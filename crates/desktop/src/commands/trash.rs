@@ -2,7 +2,7 @@ use mypikpak_core::trash::{
     TRASH_EMPTY_OPERATION, TRASH_LIST_OPERATION, TRASH_PURGE_OPERATION, TRASH_REMOVE_OPERATION,
     TRASH_RESTORE_OPERATION, TrashListOutcome,
 };
-use mypikpak_domain::drive::{EntryId, FilterCategory, MutationReceiptId, SortDirection};
+use mypikpak_domain::drive::{EntryId, FilterCategory, SortDirection};
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::trash::{ConfirmationScope, RestoreOutcome, TrashListQuery};
 use tauri::{Runtime, State, WebviewWindow};
@@ -10,7 +10,9 @@ use tauri::{Runtime, State, WebviewWindow};
 use crate::{
     commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
-        command::{WindowScope, require_scope, run_blocking},
+        command::{
+            WindowScope, reconcile_mutation_command, require_scope, run_blocking, timed_command,
+        },
         dto::{
             BatchResultsDto, ConfirmationTicketDto, ReconcileInputDto, ReconcileResultDto,
             TrashDeleteResultDto, TrashEmptyResultDto, TrashIssueConfirmationInputDto,
@@ -23,6 +25,8 @@ use crate::{
 };
 
 const ROOT_LABEL: &str = "全部文件";
+const TRASH_ISSUE_CONFIRMATION_OPERATION: &str = "trash.issue_confirmation";
+const TRASH_RECONCILE_MUTATION_OPERATION: &str = "trash.reconcile_mutation";
 
 fn ids(input: Vec<String>) -> Vec<EntryId> {
     input.into_iter().map(EntryId).collect()
@@ -80,55 +84,59 @@ pub async fn trash_move<R: Runtime>(
     input: TrashMoveInputDto,
 ) -> Result<BatchResultsDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let expected = input.expected_session_id.clone();
-    let request_id = input.request_id.clone();
-    match state
-        .trash
-        .move_to_trash(&expected, &request_id, ids(input.entry_ids))
-        .await
-    {
-        Ok(results) => {
-            if let Some(collections) = state.collections.clone() {
-                let session = expected.clone();
-                let succeeded: Vec<_> = results
-                    .iter()
-                    .filter(|item| {
-                        item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded
+    timed_command(&state, TRASH_REMOVE_OPERATION, |error| error, async {
+        let expected = input.expected_session_id.clone();
+        let request_id = input.request_id.clone();
+        match state
+            .trash
+            .move_to_trash(&expected, &request_id, ids(input.entry_ids))
+            .await
+        {
+            Ok(results) => {
+                if let Some(collections) = state.collections.clone() {
+                    let session = expected.clone();
+                    let succeeded: Vec<_> = results
+                        .iter()
+                        .filter(|item| {
+                            item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded
+                        })
+                        .map(|item| item.entry_id.0.clone())
+                        .collect();
+                    let _ =
+                        run_blocking(move || collections.purge_entries(&session, &succeeded)).await;
+                }
+                if let Some(pins) = state.pins.clone() {
+                    let session = expected.clone();
+                    let succeeded: Vec<_> = results
+                        .iter()
+                        .filter(|item| {
+                            item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded
+                        })
+                        .map(|item| item.entry_id.0.clone())
+                        .collect();
+                    let _ = run_blocking(move || {
+                        for id in succeeded {
+                            let _ = pins.unpin(&session, &id);
+                        }
+                        Ok(())
                     })
-                    .map(|item| item.entry_id.0.clone())
-                    .collect();
-                let _ = run_blocking(move || collections.purge_entries(&session, &succeeded)).await;
-            }
-            if let Some(pins) = state.pins.clone() {
-                let session = expected.clone();
-                let succeeded: Vec<_> = results
-                    .iter()
-                    .filter(|item| {
-                        item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded
-                    })
-                    .map(|item| item.entry_id.0.clone())
-                    .collect();
-                let _ = run_blocking(move || {
-                    for id in succeeded {
-                        let _ = pins.unpin(&session, &id);
-                    }
-                    Ok(())
+                    .await;
+                }
+                Ok(BatchResultsDto {
+                    results: batch_results(results),
                 })
-                .await;
             }
-            Ok(BatchResultsDto {
-                results: batch_results(results),
-            })
+            Err(DomainError::MutationUnknown) => {
+                Err(trash_unknown(&state, &expected, &request_id, TRASH_REMOVE_OPERATION).await)
+            }
+            Err(error) => Err(IpcError::write(
+                error,
+                TRASH_REMOVE_OPERATION,
+                "trash.mutation_failed",
+            )),
         }
-        Err(DomainError::MutationUnknown) => {
-            Err(trash_unknown(&state, &expected, &request_id, TRASH_REMOVE_OPERATION).await)
-        }
-        Err(error) => Err(IpcError::write(
-            error,
-            TRASH_REMOVE_OPERATION,
-            "trash.mutation_failed",
-        )),
-    }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -189,41 +197,44 @@ pub async fn trash_restore<R: Runtime>(
     input: TrashRestoreInputDto,
 ) -> Result<TrashRestoreResultDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let expected = input.expected_session_id.clone();
-    let request_id = input.request_id.clone();
-    let target = input.target_folder_id.map(EntryId);
-    let outcome = match state
-        .trash
-        .restore_entries(&expected, &request_id, ids(input.entry_ids), target.clone())
-        .await
-    {
-        Ok(outcome) => outcome,
-        Err(DomainError::MutationUnknown) => {
-            return Err(
-                trash_unknown(&state, &expected, &request_id, TRASH_RESTORE_OPERATION).await,
-            );
+    timed_command(&state, TRASH_RESTORE_OPERATION, |error| error, async {
+        let expected = input.expected_session_id.clone();
+        let request_id = input.request_id.clone();
+        let target = input.target_folder_id.map(EntryId);
+        let outcome = match state
+            .trash
+            .restore_entries(&expected, &request_id, ids(input.entry_ids), target.clone())
+            .await
+        {
+            Ok(outcome) => outcome,
+            Err(DomainError::MutationUnknown) => {
+                return Err(
+                    trash_unknown(&state, &expected, &request_id, TRASH_RESTORE_OPERATION).await,
+                );
+            }
+            Err(error) => {
+                return Err(IpcError::write(
+                    error,
+                    TRASH_RESTORE_OPERATION,
+                    "trash.mutation_failed",
+                ));
+            }
+        };
+        match outcome {
+            RestoreOutcome::Restored(results) => Ok(TrashRestoreResultDto::Restored {
+                results: batch_results(results),
+                target_label: target_label(&state, &expected, target.as_ref()).await,
+            }),
+            RestoreOutcome::OriginalParentMissing {
+                missing_ids,
+                original_path_label,
+            } => Ok(TrashRestoreResultDto::OriginalParentMissing {
+                missing_entry_ids: missing_ids.into_iter().map(|id| id.0).collect(),
+                original_path_label,
+            }),
         }
-        Err(error) => {
-            return Err(IpcError::write(
-                error,
-                TRASH_RESTORE_OPERATION,
-                "trash.mutation_failed",
-            ));
-        }
-    };
-    match outcome {
-        RestoreOutcome::Restored(results) => Ok(TrashRestoreResultDto::Restored {
-            results: batch_results(results),
-            target_label: target_label(&state, &expected, target.as_ref()).await,
-        }),
-        RestoreOutcome::OriginalParentMissing {
-            missing_ids,
-            original_path_label,
-        } => Ok(TrashRestoreResultDto::OriginalParentMissing {
-            missing_entry_ids: missing_ids.into_iter().map(|id| id.0).collect(),
-            original_path_label,
-        }),
-    }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -234,28 +245,36 @@ pub async fn trash_issue_confirmation<R: Runtime>(
     input: TrashIssueConfirmationInputDto,
 ) -> Result<ConfirmationTicketDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let (scope, operation) = match input.scope {
-        crate::ipc::dto::ConfirmationScopeInputDto::DeleteSelected { target_ids } => (
-            ConfirmationScope::DeleteSelected {
-                target_ids: ids(target_ids),
-            },
-            TRASH_PURGE_OPERATION,
-        ),
-        crate::ipc::dto::ConfirmationScopeInputDto::EmptyAll => (
-            ConfirmationScope::EmptyAll {
-                discovered_total_count: 0,
-                scope_epoch: 0,
-            },
-            TRASH_EMPTY_OPERATION,
-        ),
-    };
-    state
-        .trash
-        .issue_confirmation(&input.expected_session_id, scope)
-        .await
-        .map_err(|error| IpcError::trash(error, DriveContext::Initial, operation))?
-        .try_into()
-        .map_err(IpcError::from)
+    timed_command(
+        &state,
+        TRASH_ISSUE_CONFIRMATION_OPERATION,
+        |error| error,
+        async {
+            let (scope, operation) = match input.scope {
+                crate::ipc::dto::ConfirmationScopeInputDto::DeleteSelected { target_ids } => (
+                    ConfirmationScope::DeleteSelected {
+                        target_ids: ids(target_ids),
+                    },
+                    TRASH_PURGE_OPERATION,
+                ),
+                crate::ipc::dto::ConfirmationScopeInputDto::EmptyAll => (
+                    ConfirmationScope::EmptyAll {
+                        discovered_total_count: 0,
+                        scope_epoch: 0,
+                    },
+                    TRASH_EMPTY_OPERATION,
+                ),
+            };
+            state
+                .trash
+                .issue_confirmation(&input.expected_session_id, scope)
+                .await
+                .map_err(|error| IpcError::trash(error, DriveContext::Initial, operation))?
+                .try_into()
+                .map_err(IpcError::from)
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -266,26 +285,29 @@ pub async fn trash_delete_permanently<R: Runtime>(
     input: TrashTokenInputDto,
 ) -> Result<TrashDeleteResultDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let expected = input.expected_session_id.clone();
-    match state
-        .trash
-        .delete_permanently(&expected, &input.confirmation_token)
-        .await
-    {
-        Ok(outcome) => outcome.try_into().map_err(IpcError::from),
-        Err(DomainError::MutationUnknown) => Err(trash_unknown(
-            &state,
-            &expected,
-            &input.confirmation_token,
-            TRASH_PURGE_OPERATION,
-        )
-        .await),
-        Err(error) => Err(IpcError::write(
-            error,
-            TRASH_PURGE_OPERATION,
-            "trash.mutation_failed",
-        )),
-    }
+    timed_command(&state, TRASH_PURGE_OPERATION, |error| error, async {
+        let expected = input.expected_session_id.clone();
+        match state
+            .trash
+            .delete_permanently(&expected, &input.confirmation_token)
+            .await
+        {
+            Ok(outcome) => outcome.try_into().map_err(IpcError::from),
+            Err(DomainError::MutationUnknown) => Err(trash_unknown(
+                &state,
+                &expected,
+                &input.confirmation_token,
+                TRASH_PURGE_OPERATION,
+            )
+            .await),
+            Err(error) => Err(IpcError::write(
+                error,
+                TRASH_PURGE_OPERATION,
+                "trash.mutation_failed",
+            )),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -296,26 +318,29 @@ pub async fn trash_empty<R: Runtime>(
     input: TrashTokenInputDto,
 ) -> Result<TrashEmptyResultDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let expected = input.expected_session_id.clone();
-    match state
-        .trash
-        .empty_trash(&expected, &input.confirmation_token)
-        .await
-    {
-        Ok(outcome) => outcome.try_into().map_err(IpcError::from),
-        Err(DomainError::MutationUnknown) => Err(trash_unknown(
-            &state,
-            &expected,
-            &input.confirmation_token,
-            TRASH_EMPTY_OPERATION,
-        )
-        .await),
-        Err(error) => Err(IpcError::write(
-            error,
-            TRASH_EMPTY_OPERATION,
-            "trash.mutation_failed",
-        )),
-    }
+    timed_command(&state, TRASH_EMPTY_OPERATION, |error| error, async {
+        let expected = input.expected_session_id.clone();
+        match state
+            .trash
+            .empty_trash(&expected, &input.confirmation_token)
+            .await
+        {
+            Ok(outcome) => outcome.try_into().map_err(IpcError::from),
+            Err(DomainError::MutationUnknown) => Err(trash_unknown(
+                &state,
+                &expected,
+                &input.confirmation_token,
+                TRASH_EMPTY_OPERATION,
+            )
+            .await),
+            Err(error) => Err(IpcError::write(
+                error,
+                TRASH_EMPTY_OPERATION,
+                "trash.mutation_failed",
+            )),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -325,16 +350,22 @@ pub async fn trash_reconcile_mutation<R: Runtime>(
     state: State<'_, AppState>,
     input: ReconcileInputDto,
 ) -> Result<ReconcileResultDto, IpcError> {
-    require_scope(&window, WindowScope::Workspace)?;
-    state
-        .trash
-        .reconcile(
-            &input.expected_session_id,
-            &MutationReceiptId(input.mutation_receipt_id),
-        )
-        .await
-        .map(ReconcileResultDto::from)
-        .map_err(|error| {
-            IpcError::write(error, "trash.reconcile_mutation", "trash.mutation_failed")
-        })
+    let trash = state.trash.clone();
+    reconcile_mutation_command(
+        &window,
+        &state,
+        TRASH_RECONCILE_MUTATION_OPERATION,
+        input,
+        move |expected_session_id, receipt| async move {
+            trash.reconcile(&expected_session_id, &receipt).await
+        },
+        |error| {
+            IpcError::write(
+                error,
+                TRASH_RECONCILE_MUTATION_OPERATION,
+                "trash.mutation_failed",
+            )
+        },
+    )
+    .await
 }

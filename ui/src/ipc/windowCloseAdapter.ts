@@ -1,7 +1,8 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { CloseRequest, WindowClosePort } from "../domain/windowClose";
 import { callIpc } from "./client";
-import { commands, type CloseRequestedEventDto } from "./generated/bindings";
+import { commands } from "./commands";
+import { type CloseRequestedEventDto } from "./generated/bindings";
 
 function isCloseRequest(value: unknown): value is CloseRequestedEventDto {
   if (typeof value !== "object" || value === null) return false;
@@ -27,9 +28,9 @@ export function createWindowCloseAdapter(): { windowClosePort: WindowClosePort }
         unlisten?.();
       };
     },
-    ack: (generation) => callIpc(() => commands.windowAckCloseRequest({ generation })).then(() => undefined),
-    confirm: (generation) => callIpc(() => commands.windowConfirmClose({ generation })).then(() => undefined),
-    cancel: (generation) => callIpc(() => commands.windowCancelClose({ generation })).then(() => undefined),
+    ack: (generation) => callIpc("window_ack_close_request", () => commands.windowAckCloseRequest({ generation })).then(() => undefined),
+    confirm: (generation) => callIpc("window_confirm_close", () => commands.windowConfirmClose({ generation })).then(() => undefined),
+    cancel: (generation) => callIpc("window_cancel_close", () => commands.windowCancelClose({ generation })).then(() => undefined),
   };
   return { windowClosePort };
 }

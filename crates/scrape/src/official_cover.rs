@@ -144,7 +144,13 @@ mod tests {
         fn send(&self, r: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
             assert_eq!(r.site, self.site);
             let body = self.bytes.clone();
-            Box::pin(async move { Ok(HttpResponse { status: 200, body }) })
+            Box::pin(async move {
+                Ok(HttpResponse {
+                    status: 200,
+                    body,
+                    location: None,
+                })
+            })
         }
     }
 

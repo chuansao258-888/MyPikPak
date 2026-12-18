@@ -1,14 +1,8 @@
 import { Channel } from "@tauri-apps/api/core";
 import type { AuthPortError, LoginMethod, SessionPort } from "../features/login";
 import { callIpc, normalizeIpcError } from "./client";
-import {
-  commands,
-  type LoginAttemptEvent_Deserialize as LoginAttemptEvent,
-  type SessionEventDto_Deserialize as SessionEvent,
-  type SessionLoginMethodInput,
-  type SessionProjectionDto,
-  type SessionProjectionDto_Serialize as SessionProjection,
-} from "./generated/bindings";
+import { commands } from "./commands";
+import { type LoginAttemptEvent_Deserialize as LoginAttemptEvent, type SessionEventDto_Deserialize as SessionEvent, type SessionLoginMethodInput, type SessionProjectionDto, type SessionProjectionDto_Serialize as SessionProjection } from "./generated/bindings";
 
 function toWireMethod(method: LoginMethod): SessionLoginMethodInput {
   switch (method.kind) {
@@ -84,7 +78,7 @@ export function createSessionAdapter() {
       }
       listeners.add(close);
       try {
-        const response = await callIpc(() => commands.sessionStartLogin({
+        const response = await callIpc("session_start_login", () => commands.sessionStartLogin({
           method: toWireMethod(method),
         }, channel));
         if (!closed) {
@@ -97,7 +91,7 @@ export function createSessionAdapter() {
             pending.forEach(deliver);
           }, 0);
         } else {
-          void callIpc(() => commands.sessionCancelLogin({ attemptId: response.attemptId })).catch(() => undefined);
+          void callIpc("session_cancel_login", () => commands.sessionCancelLogin({ attemptId: response.attemptId })).catch(() => undefined);
         }
         return response;
       } catch (error) {
@@ -107,13 +101,13 @@ export function createSessionAdapter() {
     },
     async cancelLogin(attemptId) {
       attempts.get(attemptId)?.();
-      await callIpc(() => commands.sessionCancelLogin({ attemptId }));
+      await callIpc("session_cancel_login", () => commands.sessionCancelLogin({ attemptId }));
     },
     async submitLoginCode(attemptId, code) {
-      await callIpc(() => commands.sessionSubmitLoginCode({ attemptId, code }));
+      await callIpc("session_submit_login_code", () => commands.sessionSubmitLoginCode({ attemptId, code }));
     },
     async logout(sessionId) {
-      await callIpc(() => commands.sessionLogout({ expectedSessionId: sessionId }));
+      await callIpc("session_logout", () => commands.sessionLogout({ expectedSessionId: sessionId }));
     },
   };
 
@@ -172,7 +166,7 @@ export function createSessionAdapter() {
       const requestedIdentity = identity;
       const requestedAt = revision;
       const stillCurrent = () => ownsSubscription() && identity === requestedIdentity;
-      pending = callIpc(commands.sessionGet).then((projection) => {
+      pending = callIpc("session_get", () => commands.sessionGet()).then((projection) => {
         if (stillCurrent()) apply(projection);
       }).catch((error: AuthPortError) => {
         if (stillCurrent() && revision <= Math.max(0, requestedAt)) onError(error);
@@ -200,7 +194,7 @@ export function createSessionAdapter() {
       drain();
     });
     void read().catch(() => undefined);
-    void callIpc(() => commands.sessionSubscribe(channel)).catch((error: AuthPortError) => {
+    void callIpc("session_subscribe", () => commands.sessionSubscribe(channel)).catch((error: AuthPortError) => {
       if (ownsSubscription()) onError(error);
     });
 
@@ -221,7 +215,7 @@ export function createSessionAdapter() {
         await resyncCurrent?.(expectedSessionId);
       },
       async retryLogout(retryRevision: number) {
-        await callIpc(() => commands.sessionLogout({ retryRevision }));
+        await callIpc("session_logout", () => commands.sessionLogout({ retryRevision }));
       },
     },
   };

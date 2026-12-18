@@ -1,4 +1,5 @@
-import { commands, type DiagnosticsLogLevelDto } from "./generated/bindings";
+import { commands } from "./commands";
+import { type DiagnosticsLogLevelDto } from "./generated/bindings";
 
 let listenersInstalled = false;
 

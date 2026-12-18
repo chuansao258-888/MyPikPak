@@ -8,26 +8,30 @@ pub async fn cloud_create_tar_pack<R: Runtime>(
     input: TarCreateInputDto,
 ) -> Result<TarCreateResultDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let result = async {
-        require_session(&state, &input.expected_session_id).await?;
-        let result = state
-            .cloud
-            .create_tar_pack(
-                &input.expected_session_id,
-                TarCreateInput {
-                    request_id: input.request_id,
-                    request: mypikpak_domain::cloud::TarPackRequest {
-                        entry_ids: input.entry_ids,
-                        origin_folder_id: input.origin_folder_id,
-                        file_name: input.file_name,
+    timed_command(
+        &state,
+        TAR_CREATE_OPERATION,
+        |error| IpcError::cloud(error, TAR_CREATE_OPERATION),
+        async {
+            require_session(&state, &input.expected_session_id).await?;
+            let result = state
+                .cloud
+                .create_tar_pack(
+                    &input.expected_session_id,
+                    TarCreateInput {
+                        request_id: input.request_id,
+                        request: mypikpak_domain::cloud::TarPackRequest {
+                            entry_ids: input.entry_ids,
+                            origin_folder_id: input.origin_folder_id,
+                            file_name: input.file_name,
+                        },
                     },
-                },
-            )
-            .await?;
-        TarCreateResultDto::try_from(result)
-    }
-    .await;
-    result.map_err(|error| IpcError::cloud(error, TAR_CREATE_OPERATION))
+                )
+                .await?;
+            TarCreateResultDto::try_from(result)
+        },
+    )
+    .await
 }
 
 #[tauri::command]

@@ -271,23 +271,26 @@ pub async fn drive_cancel_thumbnails<R: Runtime>(
     input: DriveCancelThumbnailsInputDto,
 ) -> Result<(), IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let count = input.entry_ids.len();
-    let ids: Vec<EntryId> = input.entry_ids.into_iter().map(EntryId).collect();
-    state.thumbnail_handles.cancel_entries(window.label(), &ids);
-    crate::wiring::log_event(
-        crate::wiring::DiagLogLevel::Debug,
-        "thumb",
-        &crate::wiring::DiagEvent {
-            op: "legacy",
-            code: "-",
-            elapsed_ms: None,
-            fields: &[("msg", &format!("handles_cancelled count={count}"))],
-        },
-    );
-    state
-        .thumbnails
-        .cancel_entries(&input.expected_session_id, &ids)
-        .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))
+    timed_command(&state, CANCEL_THUMBNAILS_OPERATION, |error| error, async {
+        let count = input.entry_ids.len();
+        let ids: Vec<EntryId> = input.entry_ids.into_iter().map(EntryId).collect();
+        state.thumbnail_handles.cancel_entries(window.label(), &ids);
+        crate::wiring::log_event(
+            crate::wiring::DiagLogLevel::Debug,
+            "thumb",
+            &crate::wiring::DiagEvent {
+                op: "legacy",
+                code: "-",
+                elapsed_ms: None,
+                fields: &[("msg", &format!("handles_cancelled count={count}"))],
+            },
+        );
+        state
+            .thumbnails
+            .cancel_entries(&input.expected_session_id, &ids)
+            .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))
+    })
+    .await
 }
 
 #[tauri::command]

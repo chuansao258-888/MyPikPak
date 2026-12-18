@@ -33,7 +33,10 @@ pub async fn drive_move<R: Runtime>(
     input: DriveBatchInputDto,
 ) -> Result<DriveBatchResultDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    drive_batch(state, input, MOVE_OPERATION, true).await
+    timed_command(&state, MOVE_OPERATION, |error| error, async {
+        drive_batch(state.inner(), input, MOVE_OPERATION, true).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -44,11 +47,14 @@ pub async fn drive_copy<R: Runtime>(
     input: DriveBatchInputDto,
 ) -> Result<DriveBatchResultDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    drive_batch(state, input, COPY_OPERATION, false).await
+    timed_command(&state, COPY_OPERATION, |error| error, async {
+        drive_batch(state.inner(), input, COPY_OPERATION, false).await
+    })
+    .await
 }
 
 async fn drive_batch(
-    state: State<'_, AppState>,
+    state: &AppState,
     input: DriveBatchInputDto,
     operation: &'static str,
     is_move: bool,
@@ -111,18 +117,20 @@ pub async fn drive_reconcile_mutation<R: Runtime>(
     state: State<'_, AppState>,
     input: ReconcileInputDto,
 ) -> Result<ReconcileResultDto, IpcError> {
-    require_scope(&window, WindowScope::Workspace)?;
-    state
-        .drive
-        .reconcile_mutation(
-            &input.expected_session_id,
-            &MutationReceiptId(input.mutation_receipt_id),
-        )
-        .await
-        .map(ReconcileResultDto::from)
-        .map_err(|error| {
-            IpcError::write(error, "drive.reconcile_mutation", "drive.mutation_failed")
-        })
+    let drive = state.drive.clone();
+    reconcile_mutation_command(
+        &window,
+        &state,
+        RECONCILE_MUTATION_OPERATION,
+        input,
+        move |expected_session_id, receipt| async move {
+            drive
+                .reconcile_mutation(&expected_session_id, &receipt)
+                .await
+        },
+        |error| IpcError::write(error, RECONCILE_MUTATION_OPERATION, "drive.mutation_failed"),
+    )
+    .await
 }
 
 #[cfg(test)]

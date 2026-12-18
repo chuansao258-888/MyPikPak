@@ -305,7 +305,7 @@ impl CloudWritePort for Cloud {
             loop {
                 let page = self
                     .drive
-                    .list_directory(
+                    .list_directory_raw(
                         session,
                         DriveListQuery {
                             parent_id: Some(EntryId(folder.into())),

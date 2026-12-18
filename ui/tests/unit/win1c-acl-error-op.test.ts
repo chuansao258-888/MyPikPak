@@ -1,5 +1,5 @@
-// WIN-1c: an ACL rejection string names the denied command; the rolling log
-// must show it in `op=` instead of `-`.
+// WIN-1c / GATE-A1: every callIpc call names its command, so the rolling log
+// shows an attribution in `op=` instead of `-`.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const logged = vi.hoisted(() => [] as string[]);
@@ -19,28 +19,28 @@ describe("WIN-1c ACL error logs the command name", () => {
 
   it("win_1c_acl_error_logs_command_name", async () => {
     await expect(
-      callIpc(() => Promise.reject("Command drive_list_pins not allowed by ACL")),
+      callIpc("drive_list_pins", () => Promise.reject("Command drive_list_pins not allowed by ACL")),
     ).rejects.toMatchObject({ code: "permission_denied" });
     expect(logged).toEqual(["code=permission_denied op=drive_list_pins key=ipc.permission_denied"]);
 
     logged.length = 0;
     await expect(
-      callIpc(() => Promise.reject("session_start_login not allowed on window login")),
+      callIpc("session_start_login", () => Promise.reject("session_start_login not allowed on window login")),
     ).rejects.toMatchObject({ code: "permission_denied" });
     expect(logged).toEqual(["code=permission_denied op=session_start_login key=ipc.permission_denied"]);
   });
 
-  it("keeps an explicit caller command and normalizes non-ACL errors to op=-", async () => {
+  it("keeps the attributed caller command and normalizes non-ACL errors under it", async () => {
     await expect(
-      callIpc(() => Promise.reject("Command drive_list_pins not allowed by ACL"), "drive_force_sync"),
+      callIpc("drive_force_sync", () => Promise.reject("Command drive_list_pins not allowed by ACL")),
     ).rejects.toMatchObject({ code: "permission_denied" });
     expect(logged).toEqual(["code=permission_denied op=drive_force_sync key=ipc.permission_denied"]);
 
     logged.length = 0;
-    await expect(callIpc(() => Promise.reject("internal failure"))).rejects.toMatchObject({
-      code: "ipc_failed",
-    });
-    expect(logged).toEqual(["code=ipc_failed op=- key=ipc.failed"]);
+    await expect(
+      callIpc("drive_force_sync", () => Promise.reject("internal failure")),
+    ).rejects.toMatchObject({ code: "ipc_failed" });
+    expect(logged).toEqual(["code=ipc_failed op=drive_force_sync key=ipc.failed"]);
 
     // The normalized error shape is unchanged by WIN-1c.
     expect(normalizeIpcError("Command drive_list_pins not allowed by ACL")).toEqual({

@@ -7,12 +7,8 @@ import type {
   HistoryViewPreference,
 } from "../features/history";
 import { callIpc, hasCapability } from "./client";
-import {
-  commands,
-  type CapabilitySnapshotDto,
-  type HistoryClearScope as IpcHistoryClearScope,
-  type HistoryEntryDto,
-} from "./generated/bindings";
+import { commands } from "./commands";
+import { type CapabilitySnapshotDto, type HistoryClearScope as IpcHistoryClearScope, type HistoryEntryDto } from "./generated/bindings";
 
 export const HISTORY_VIEW_MODE_KEY = "history.view_mode" as const;
 export const HISTORY_FILTER_KEY = "history.filter" as const;
@@ -63,14 +59,13 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
 
   const historyPort: HistoryPort = {
     async list({ filter, after, pageToken, expectedSessionId }) {
-      const res = await callIpc(() =>
+      const res = await callIpc("play_history_list", () =>
         commands.playHistoryList({
           filter,
           ...(after ? { after } : {}),
           ...(pageToken ? { pageToken } : {}),
           expectedSessionId,
-        }),
-      );
+        }));
       return {
         entries: res.entries.map(mapHistoryEntry),
         nextCursor: res.nextCursor,
@@ -78,19 +73,15 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
       };
     },
     async snapshot({ filter, expectedSessionId }) {
-      const res = await callIpc(
-        () => commands.playHistorySnapshot({ filter, expectedSessionId }),
-        "play_history_snapshot",
-      );
+      const res = await callIpc("play_history_snapshot", () => commands.playHistorySnapshot({ filter, expectedSessionId }));
       return res ? { entries: res.entries.map(mapHistoryEntry), nextCursor: res.nextCursor, nextPageToken: res.nextPageToken } : null;
     },
     async issueClearToken({ scope, expectedSessionId }) {
-      const res = await callIpc(() =>
+      const res = await callIpc("play_history_issue_clear_token", () =>
         commands.playHistoryIssueClearToken({
           scope: mapScopeToIpc(scope),
           expectedSessionId,
-        }),
-      );
+        }));
       return {
         token: res.token,
         affectedCount: res.affectedCount,
@@ -98,13 +89,12 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
       };
     },
     async clear({ scope, token, expectedSessionId }) {
-      const res = await callIpc(() =>
+      const res = await callIpc("play_history_clear", () =>
         commands.playHistoryClear({
           scope: mapScopeToIpc(scope),
           token,
           expectedSessionId,
-        }),
-      );
+        }));
       return {
         entries: res.entries.map(mapHistoryEntry),
         nextPageToken: res.nextPageToken ?? null,
@@ -112,18 +102,16 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
       };
     },
     async deleteEntries({ entryIds, expectedSessionId }) {
-      const res = await callIpc(() =>
-        commands.playHistoryDelete({ entryIds, expectedSessionId }),
-      );
+      const res = await callIpc("play_history_delete", () =>
+        commands.playHistoryDelete({ entryIds, expectedSessionId }));
       return {
         entries: res.entries.map(mapHistoryEntry),
         historyClearEpoch: res.historyClearEpoch,
       };
     },
     async getView({ expectedSessionId }): Promise<HistoryViewPreference> {
-      const snapshot = await callIpc(() =>
-        commands.settingsGet({ expectedSessionId }),
-      );
+      const snapshot = await callIpc("settings_get", () =>
+        commands.settingsGet({ expectedSessionId }));
       const modeEntry = snapshot.entries.find((e) => e.key === HISTORY_VIEW_MODE_KEY);
       const filterEntry = snapshot.entries.find((e) => e.key === HISTORY_FILTER_KEY);
       const nextView: HistoryViewPreference = {
@@ -141,24 +129,22 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
       const updates: Promise<unknown>[] = [];
       if (!lastView || lastView.viewMode !== viewMode) {
         updates.push(
-          callIpc(() =>
+          callIpc("settings_update", () =>
             commands.settingsUpdate({
               expectedSessionId,
               key: HISTORY_VIEW_MODE_KEY,
               value: { kind: "text", value: viewMode },
-            }),
-          ),
+            })),
         );
       }
       if (!lastView || lastView.filter !== filter) {
         updates.push(
-          callIpc(() =>
+          callIpc("settings_update", () =>
             commands.settingsUpdate({
               expectedSessionId,
               key: HISTORY_FILTER_KEY,
               value: { kind: "text", value: filter },
-            }),
-          ),
+            })),
         );
       }
       if (updates.length > 0) {

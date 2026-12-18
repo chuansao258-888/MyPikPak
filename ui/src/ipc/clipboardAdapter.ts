@@ -3,7 +3,9 @@ import type { ClipboardMagnetHit, ClipboardPort } from "../features/clipboard";
 import type { ClipPopupPayload } from "../domain/clipboard";
 import type { CloudAdmissionItem, CloudLinkPreview } from "../domain/cloud";
 import { callIpc } from "./client";
-import { commands, type ClipboardMagnetHitDto } from "./generated/bindings";
+import { mapLinkPreview } from "./cloudAdapter";
+import { commands } from "./commands";
+import { type ClipboardMagnetHitDto } from "./generated/bindings";
 
 /** MAG-1c: the desktop emits this after a warm-start `magnet:` handoff. */
 const EXTERNAL_MAGNET_EVENT = "external_magnet_received";
@@ -43,13 +45,13 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
   return {
     clipboardPort: {
       readShare: (input) =>
-        callIpc(() => commands.cloudReadClipboardShare(input)).then(
+        callIpc("cloud_read_clipboard_share", () => commands.cloudReadClipboardShare(input)).then(
           (dto) => (dto ? { url: dto.url, passcode: dto.passcode ?? null } : null),
         ),
       detectMagnet: (input) =>
-        callIpc(() => commands.cloudDetectClipboardMagnet(input)).then(toMagnetHit),
+        callIpc("cloud_detect_clipboard_magnet", () => commands.cloudDetectClipboardMagnet(input)).then(toMagnetHit),
       takePendingMagnet: (input) =>
-        callIpc(() => commands.cloudTakePendingMagnet(input)).then(toMagnetHit),
+        callIpc("cloud_take_pending_magnet", () => commands.cloudTakePendingMagnet(input)).then(toMagnetHit),
       subscribeExternalMagnet: (onReceived) =>
         subscribeEvent(EXTERNAL_MAGNET_EVENT, () => onReceived()),
       subscribeLinkHit: (onHit) =>
@@ -95,14 +97,14 @@ export function createClipPopupAdapter(): ClipPopupAppPort {
   return {
     async load() {
       const [payload, projection] = await Promise.all([
-        callIpc(() => commands.clipPopupPayload()),
-        callIpc(() => commands.sessionGet()),
+        callIpc("clip_popup_payload", () => commands.clipPopupPayload()),
+        callIpc("session_get", () => commands.sessionGet()),
       ]);
       if (!projection.session) return null;
       return { payload, sessionId: projection.session.sessionId };
     },
     createTasks: (input) =>
-      callIpc(() => commands.cloudCreateTasks(input)).then((items) =>
+      callIpc("cloud_create_tasks", () => commands.cloudCreateTasks(input)).then((items) =>
         items.map((item) => ({
           index: item.index,
           operationId: item.operationId,
@@ -115,23 +117,12 @@ export function createClipPopupAdapter(): ClipPopupAppPort {
         })),
       ),
     listFolders: (input) =>
-      callIpc(() => commands.driveListFolders(input)).then((page) => ({
+      callIpc("drive_list_folders", () => commands.driveListFolders(input)).then((page) => ({
         items: page.items.map((item) => ({ id: item.id, name: item.name })),
         nextCursor: page.nextCursor ?? null,
       })),
-    openMain: () => callIpc(() => commands.clipPopupOpenMain()).then(() => undefined),
-    linkPreview: (input) => callIpc(() => commands.cloudLinkPreview(input)).then((dto) => ({
-      preview: dto.preview
-        ? {
-            name: dto.preview.name ?? null,
-            size: dto.preview.size ?? null,
-            fileCount: dto.preview.fileCount ?? null,
-            isFolder: dto.preview.isFolder,
-            coverDataUrl: dto.preview.coverDataUrl ?? null,
-          }
-        : null,
-      resourceStatus: dto.resourceStatus,
-    })),
+    openMain: () => callIpc("clip_popup_open_main", () => commands.clipPopupOpenMain()).then(() => undefined),
+    linkPreview: (input) => callIpc("cloud_link_preview", () => commands.cloudLinkPreview(input)).then(mapLinkPreview),
     subscribePayloadUpdated: (onUpdated) =>
       subscribeEvent(POPUP_PAYLOAD_UPDATED_EVENT, () => onUpdated()),
     close() {

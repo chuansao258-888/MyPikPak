@@ -114,6 +114,22 @@ pub fn folder_display_key(parent_id: Option<&EntryId>) -> String {
     }
 }
 
+/// True for the scrape staging names written by library cloud-write steps:
+/// `.{name}.mpk-{hash12}.tmp`.
+// reuse-ignore: domain filename-shape predicate for local scrape staging names; cloud_sha1 resolves a staged file hash by prefix and GCID on disk, unrelated responsibility
+pub fn is_internal_staging_name(name: &str) -> bool {
+    let Some(body) = name
+        .strip_prefix('.')
+        .and_then(|rest| rest.strip_suffix(".tmp"))
+    else {
+        return false;
+    };
+    let Some((original, hash)) = body.rsplit_once(".mpk-") else {
+        return false;
+    };
+    !original.is_empty() && hash.len() == 12 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 pub fn resolve_folder_sort(
     global: Option<&FolderDisplayMode>,
     folder: Option<&FolderDisplayMode>,
@@ -288,5 +304,33 @@ mod tests {
         );
         assert!(serde_json::from_str::<DriveFacet>("\"playback\"").is_err());
         assert!(serde_json::from_str::<DriveFacet>("\"Recent\"").is_err());
+    }
+
+    #[test]
+    fn internal_staging_name_matches_produced_shape_only() {
+        let cases = [
+            (".movie.nfo.mpk-aaaaaaaaaaaa.tmp", true),
+            (".fanart.jpg.mpk-0123456789ab.tmp", true),
+            (".a.mpk-abcdefabcdef.tmp", true),
+            (".x.mpk-y.mpk-1234567890ab.tmp", true),
+            ("movie.nfo.mpk-aaaaaaaaaaaa.tmp", false),
+            (".movie.nfo.mpk-aaaaaaaaaaaa.tmp.txt", false),
+            ("a.mpk-x.tmp.txt", false),
+            (".movie.nfo.mpk-aaaaaaaaaaa.tmp", false),
+            (".movie.nfo.mpk-aaaaaaaaaaaaa.tmp", false),
+            (".movie.nfo.mpk-aaaaaaaaaaag.tmp", false),
+            (".movie.nfo.mpk-.tmp", false),
+            ("..mpk-aaaaaaaaaaaa.tmp", false),
+            (".movie.nfo.mpk-aaaaaaaaaaaa", false),
+            (".movie.nfo.tmp", false),
+            ("", false),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(
+                is_internal_staging_name(name),
+                expected,
+                "is_internal_staging_name({name:?})"
+            );
+        }
     }
 }

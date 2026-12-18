@@ -5,12 +5,14 @@ use mypikpak_core::{
     },
     thumbnails::ThumbnailCancelToken,
 };
-use mypikpak_domain::drive::{EntryId, EntryKind, MutationReceiptId};
+use mypikpak_domain::drive::{EntryId, EntryKind};
 use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
     ipc::{
-        command::{WindowScope, require_scope, run_blocking, timed_command},
+        command::{
+            WindowScope, reconcile_mutation_command, require_scope, run_blocking, timed_command,
+        },
         dto::{
             CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto,
             DriveCancelThumbnailsInputDto, DriveChangeDto, DriveCreateFolderInputDto,
@@ -29,6 +31,9 @@ use crate::{
 
 const ROOT_LABEL: &str = "全部文件";
 const INITIAL_PREVIEW_FOLDERS: usize = 48;
+const CANCEL_THUMBNAILS_OPERATION: &str = "drive.thumbnails.cancel";
+const DISPLAY_SET_OPERATION: &str = "drive.display.set";
+const RECONCILE_MUTATION_OPERATION: &str = "drive.reconcile_mutation";
 
 pub(crate) mod display;
 pub(crate) mod preview;

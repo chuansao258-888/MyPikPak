@@ -15,6 +15,9 @@ pub const PASSCODE_MIN: usize = 4;
 pub const POPUP_DEDUP_WINDOW_MS: i64 = 43_200_000;
 
 // cloud
+/// CLD-LINK-R3: unified cloud link length cap across precheck, clipboard and submit.
+#[allow(dead_code)]
+pub const CLOUD_LINK_MAX_CHARS: usize = 16_384;
 pub const MAX_ARCHIVE_PATH_CHARS: usize = 1024;
 pub const MAX_ARCHIVE_PATHS: usize = 4096;
 pub const MAX_CLOUD_LINES: usize = 64;
@@ -151,6 +154,21 @@ pub const SCOPE_GATE_PERMITS: usize = 1;
 pub const SCRAPE_THROTTLE_BACKOFF_BASE_SECS: u64 = 3;
 pub const SCRAPE_THROTTLE_MAX_RETRIES: u32 = 4;
 pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500;
+/// FB-05: hard wall-clock cap for scraping one library item.
+#[allow(dead_code)]
+pub const SCRAPE_ITEM_BUDGET_MS: u64 = 15_000;
+/// FB-05: per-item wall-clock cap for cover probe fallbacks.
+#[allow(dead_code)]
+pub const SCRAPE_COVER_PROBE_BUDGET_MS: u64 = 6_000;
+/// FB-05: maximum unlearned DMM prefix fallback probes per item.
+#[allow(dead_code)]
+pub const SCRAPE_DMM_FALLBACK_PROBES: usize = 4;
+/// FB-05: throttle spacing for DMM static CDN image probes (`pics.dmm.co.jp`).
+#[allow(dead_code)]
+pub const SCRAPE_CDN_THROTTLE_SPACING_MS: u64 = 250;
+/// FB-05: throttle spacing for the DMM GraphQL API lane.
+#[allow(dead_code)]
+pub const SCRAPE_API_THROTTLE_SPACING_MS: u64 = 1_000;
 pub const SUBTITLE_RETRY_INITIAL_DELAY_MS: u64 = 500;
 pub const SUBTITLE_RETRY_MAX_DELAY_MS: u64 = 1_000;
 pub const SUBTITLE_RETRY_POLICY: RetryPolicy = RetryPolicy {

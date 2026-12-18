@@ -1,6 +1,7 @@
 import { callIpc } from "./client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { commands, type LibraryChangedDto, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
+import { commands } from "./commands";
+import { type LibraryChangedDto, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
 import type { LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
@@ -20,16 +21,16 @@ function parseState(state: string): LibraryWork["state"] {
 
 export function createLibraryAdapter(): { libraryPort: LibraryPort } {
   const libraryPort: LibraryPort = {
-    scrapePreview: (input) => callIpc(() => commands.libraryScrapePreview(input)),
-    scrapeChoose: (input) => callIpc(() => commands.libraryScrapeChoose(input)).then(() => undefined),
-    scrapeCancel: (input) => callIpc(() => commands.libraryScrapeCancel(input)).then(() => undefined),
-    scrapeCommit: (input) => callIpc(() => commands.libraryScrapeCommit(input)),
-    subtitleEnqueue: (input) => callIpc(() => commands.librarySubtitleEnqueue(input)).then(() => undefined),
-    subtitleStatus: (input) => callIpc(() => commands.librarySubtitleStatus(input))
+    scrapePreview: (input) => callIpc("library_scrape_preview", () => commands.libraryScrapePreview(input)),
+    scrapeChoose: (input) => callIpc("library_scrape_choose", () => commands.libraryScrapeChoose(input)).then(() => undefined),
+    scrapeCancel: (input) => callIpc("library_scrape_cancel", () => commands.libraryScrapeCancel(input)).then(() => undefined),
+    scrapeCommit: (input) => callIpc("library_scrape_commit", () => commands.libraryScrapeCommit(input)),
+    subtitleEnqueue: (input) => callIpc("library_subtitle_enqueue", () => commands.librarySubtitleEnqueue(input)).then(() => undefined),
+    subtitleStatus: (input) => callIpc("library_subtitle_status", () => commands.librarySubtitleStatus(input))
       .then((list) => list.map((item) => ({ ...item, state: item.state as LibrarySubtitleStatus["state"] }))),
-    writeOpsList: (input) => callIpc(() => commands.libraryWriteOpsList(input)),
-    writeRetry: (input) => callIpc(() => commands.libraryWriteRetry(input)).then(() => undefined),
-    writeDiscard: (input) => callIpc(() => commands.libraryWriteDiscard(input)).then(() => undefined),
+    writeOpsList: (input) => callIpc("library_write_ops_list", () => commands.libraryWriteOpsList(input)),
+    writeRetry: (input) => callIpc("library_write_retry", () => commands.libraryWriteRetry(input)).then(() => undefined),
+    writeDiscard: (input) => callIpc("library_write_discard", () => commands.libraryWriteDiscard(input)).then(() => undefined),
     onScrapeProgress: (handler) => getCurrentWebviewWindow().listen<LibraryScrapeProgressDto>(
       "library://scrape-progress", ({ payload }) => handler(payload),
     ),
@@ -40,29 +41,29 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
       "library://changed", ({ payload }) => handler(payload as LibraryChanged),
     ),
     rootsList: (input) =>
-      callIpc(() => commands.libraryRootsList(input)).then((roots) =>
+      callIpc("library_roots_list", () => commands.libraryRootsList(input)).then((roots) =>
         roots.map((root) => ({ ...root, contentKind: "jav" as const })),
       ),
-    rootsImport: (input) => callIpc(() => commands.libraryRootsImport(input)),
-    rootsMergeCount: (input) => callIpc(() => commands.libraryRootsMergeCount(input)),
-    rootRemove: (input) => callIpc(() => commands.libraryRootRemove(input)).then(() => undefined),
-    rootsContains: (input) => callIpc(() => commands.libraryRootsContains(input)),
+    rootsImport: (input) => callIpc("library_roots_import", () => commands.libraryRootsImport(input)),
+    rootsMergeCount: (input) => callIpc("library_roots_merge_count", () => commands.libraryRootsMergeCount(input)),
+    rootRemove: (input) => callIpc("library_root_remove", () => commands.libraryRootRemove(input)).then(() => undefined),
+    rootsContains: (input) => callIpc("library_roots_contains", () => commands.libraryRootsContains(input)),
     worksPage: (input) =>
-      callIpc(() => commands.libraryWorksPage(input)).then((page) => ({
+      callIpc("library_works_page", () => commands.libraryWorksPage(input)).then((page) => ({
         ...page,
         works: page.works.map((work) => ({ ...work, state: parseState(work.state) })),
       })),
-    facets: (input) => callIpc(() => commands.libraryFacets(input)),
-    entitiesPage: (input) => callIpc(() => commands.libraryEntitiesPage({ ...input, cursor: input.cursor ?? null, limit: input.limit ?? 200 }))
+    facets: (input) => callIpc("library_facets", () => commands.libraryFacets(input)),
+    entitiesPage: (input) => callIpc("library_entities_page", () => commands.libraryEntitiesPage({ ...input, cursor: input.cursor ?? null, limit: input.limit ?? 200 }))
       .then((page) => ({ ...page, items: page.items.map((item) => ({ ...item, kind: item.kind as LibraryEntityKind })) })),
-    workDetail: (input) => callIpc(() => commands.libraryWorkDetail(input)).then((detail) => ({ ...detail, state: parseState(detail.state) })),
-    workDetails: (input) => callIpc(() => commands.libraryWorkDetails(input))
+    workDetail: (input) => callIpc("library_work_detail", () => commands.libraryWorkDetail(input)).then((detail) => ({ ...detail, state: parseState(detail.state) })),
+    workDetails: (input) => callIpc("library_work_details", () => commands.libraryWorkDetails(input))
       .then((details) => details.map((detail) => ({ ...detail, state: parseState(detail.state) }))),
-    tagsEdit: (input) => callIpc(() => commands.libraryTagsEdit(input)),
-    tagRename: (input) => callIpc(() => commands.libraryTagRename(input)),
-    tagDelete: (input) => callIpc(() => commands.libraryTagDelete(input)),
-    syncNow: (input) => callIpc(() => commands.librarySyncNow(input)).then(() => undefined),
-    setManualCode: (input) => callIpc(() => commands.librarySetManualCode(input)).then(() => undefined),
+    tagsEdit: (input) => callIpc("library_tags_edit", () => commands.libraryTagsEdit(input)),
+    tagRename: (input) => callIpc("library_tag_rename", () => commands.libraryTagRename(input)),
+    tagDelete: (input) => callIpc("library_tag_delete", () => commands.libraryTagDelete(input)),
+    syncNow: (input) => callIpc("library_sync_now", () => commands.librarySyncNow(input)).then(() => undefined),
+    setManualCode: (input) => callIpc("library_set_manual_code", () => commands.librarySetManualCode(input)).then(() => undefined),
   };
   return { libraryPort };
 }

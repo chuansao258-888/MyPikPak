@@ -1,7 +1,8 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { DropPort, UploadDragPhase, UploadDroppedEvent } from "../features/uploads";
 import { callIpc } from "./client";
-import { commands, type UploadDragEventDto, type UploadDroppedEventDto } from "./generated/bindings";
+import { commands } from "./commands";
+import { type UploadDragEventDto, type UploadDroppedEventDto } from "./generated/bindings";
 
 function subscribe<T>(eventName: string, handler: (payload: T) => void): () => void {
   let cancelled = false;
@@ -34,7 +35,7 @@ export function createDropAdapter(): { dropPort: DropPort } {
       subscribeUploadDropped: (onDropped: (event: UploadDroppedEvent) => void) =>
         subscribe<UploadDroppedEventDto>("upload_dropped", (payload) =>
           onDropped({ dropId: payload.dropId, error: payload.error ?? undefined })),
-      takeDroppedSources: (input) => callIpc(() => commands.transferTakeDroppedSources(input)),
+      takeDroppedSources: (input) => callIpc("transfer_take_dropped_sources", () => commands.transferTakeDroppedSources(input)),
     },
   };
 }

@@ -262,6 +262,7 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
         map_error(&WireError {
             status: 401,
             code: None,
+            error_code: None,
             description: None
         }),
         DomainError::AuthExpired
@@ -270,6 +271,7 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
         map_error(&WireError {
             status: 403,
             code: None,
+            error_code: None,
             description: None
         }),
         DomainError::PermissionDenied
@@ -278,6 +280,7 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
         map_error(&WireError {
             status: 404,
             code: None,
+            error_code: None,
             description: None
         }),
         DomainError::DriveNotFound
@@ -286,6 +289,7 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
         map_error(&WireError {
             status: 509,
             code: None,
+            error_code: None,
             description: None
         }),
         DomainError::NetworkFailed
@@ -294,6 +298,7 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
         map_error(&WireError {
             status: 400,
             code: Some("file_space_not_enough".into()),
+            error_code: None,
             description: None
         }),
         DomainError::UploadLimitExceeded

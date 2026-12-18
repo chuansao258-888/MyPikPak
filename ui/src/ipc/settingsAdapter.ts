@@ -11,23 +11,8 @@ import type {
   WallpaperPreference,
 } from "../features/settings";
 import { callIpc, hasCapability, ipcError } from "./client";
-import {
-  commands,
-  type CapabilitySnapshotDto,
-  type LoginItemState,
-  type NotificationPermission,
-  type PreferenceKey as IpcPreferenceKey,
-  type PreferenceValueDto_Serialize as IpcPreferenceValueDto,
-  type PreferenceValueInputDto_Serialize as IpcPreferenceValueInputDto,
-  type ProxyInputDto_Serialize as IpcProxyInputDto,
-  type ProxyValueDto_Serialize as IpcProxyValueDto,
-  type SettingsApplyStatus as IpcSettingsApplyStatus,
-  type SettingsCategory as IpcSettingsCategory,
-  type SettingsSnapshotDto_Serialize as IpcSettingsSnapshotDto,
-  type UpdateCheckResult_Serialize as IpcUpdateCheckResult,
-  type WallpaperSelection,
-  type WallpaperSelectionDto,
-} from "./generated/bindings";
+import { commands } from "./commands";
+import { type CapabilitySnapshotDto, type LoginItemState, type NotificationPermission, type PreferenceKey as IpcPreferenceKey, type PreferenceValueDto_Serialize as IpcPreferenceValueDto, type PreferenceValueInputDto_Serialize as IpcPreferenceValueInputDto, type ProxyInputDto_Serialize as IpcProxyInputDto, type ProxyValueDto_Serialize as IpcProxyValueDto, type SettingsApplyStatus as IpcSettingsApplyStatus, type SettingsCategory as IpcSettingsCategory, type SettingsSnapshotDto_Serialize as IpcSettingsSnapshotDto, type UpdateCheckResult_Serialize as IpcUpdateCheckResult, type WallpaperSelection, type WallpaperSelectionDto } from "./generated/bindings";
 
 export interface SettingsAdapterOptions {
   proxyAvailable?: boolean;
@@ -315,25 +300,24 @@ export function createSettingsAdapter(
 
   const settingsPort: SettingsPort = {
     async get({ expectedSessionId }) {
-      const dto = await callIpc(() => commands.settingsGet({ expectedSessionId }));
+      const dto = await callIpc("settings_get", () => commands.settingsGet({ expectedSessionId }));
       const mapped = mapSnapshotDto(dto);
       currentVersion = mapped.summary.appVersion;
       return mapped;
     },
 
     async update({ expectedSessionId, key, value }) {
-      const status = await callIpc(() =>
+      const status = await callIpc("settings_update", () =>
         commands.settingsUpdate({
           expectedSessionId,
           key,
           value: mapPreferenceValueToInput(value),
-        }),
-      );
+        }));
       return mapApplyStatus(status);
     },
 
     async pickWallpaper({ expectedSessionId }) {
-      const res = await callIpc(() => commands.settingsPickWallpaper({ expectedSessionId }));
+      const res = await callIpc("settings_pick_wallpaper", () => commands.settingsPickWallpaper({ expectedSessionId }));
       if (res.cancelled || !res.token || !res.displayName || !res.previewUrl) {
         return { cancelled: true };
       }
@@ -346,7 +330,7 @@ export function createSettingsAdapter(
     },
 
     async pickDirectory({ expectedSessionId }) {
-      const res = await callIpc(() => commands.transferPickDirectory({ expectedSessionId, pick: true }));
+      const res = await callIpc("transfer_pick_directory", () => commands.transferPickDirectory({ expectedSessionId, pick: true }));
       if (res.cancelled || !res.destination) {
         return { cancelled: true };
       }
@@ -358,34 +342,33 @@ export function createSettingsAdapter(
     },
 
     async clearCache({ expectedSessionId }) {
-      return callIpc(() => commands.settingsClearCache({ expectedSessionId }));
+      return callIpc("settings_clear_cache", () => commands.settingsClearCache({ expectedSessionId }));
     },
 
     async getDiagnosticsStatus() {
-      return callIpc(() => commands.diagnosticsGetStatus());
+      return callIpc("diagnostics_get_status", () => commands.diagnosticsGetStatus());
     },
 
     async setDebugLogging(enabled) {
-      return callIpc(() => commands.diagnosticsSetDebugLogging({ enabled }));
+      return callIpc("diagnostics_set_debug_logging", () => commands.diagnosticsSetDebugLogging({ enabled }));
     },
 
     async openLogsDir() {
-      await callIpc(() => commands.diagnosticsOpenLogsDir());
+      await callIpc("diagnostics_open_logs_dir", () => commands.diagnosticsOpenLogsDir());
     },
 
     async exportDiagnosticsBundle() {
-      return callIpc(() => commands.diagnosticsExportBundle());
+      return callIpc("diagnostics_export_bundle", () => commands.diagnosticsExportBundle());
     },
   };
 
   if (allowProxy) {
     settingsPort.testProxy = async ({ expectedSessionId, proxy }) => {
-      const res = await callIpc(() =>
+      const res = await callIpc("settings_test_proxy", () =>
         commands.settingsTestProxy({
           expectedSessionId,
           proxy: mapProxyToInputDto(proxy),
-        }),
-      );
+        }));
       if (res.ok) {
         return { ok: true, label: res.label ?? "" };
       }
@@ -399,7 +382,7 @@ export function createSettingsAdapter(
 
   if (allowUpdate) {
     settingsPort.checkUpdate = async ({ expectedSessionId }) => {
-      const res = await callIpc(() => commands.desktopCheckUpdate({ expectedSessionId }));
+      const res = await callIpc("desktop_check_update", () => commands.desktopCheckUpdate({ expectedSessionId }));
       return mapUpdateResult(res, currentVersion);
     };
   }

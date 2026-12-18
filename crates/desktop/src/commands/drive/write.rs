@@ -60,37 +60,40 @@ pub async fn drive_create_folder<R: Runtime>(
     input: DriveCreateFolderInputDto,
 ) -> Result<CreateFolderResultDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let expected = input.expected_session_id.clone();
-    let request_id = input.request_id.clone();
-    let outcome = state
-        .drive
-        .create_folder(
-            &expected,
-            &request_id,
-            input.parent_id.map(EntryId),
-            input.name,
-        )
-        .await;
-    let outcome = match outcome {
-        Ok(outcome) => outcome,
-        Err(mypikpak_domain::error::DomainError::MutationUnknown) => {
-            return Err(mutation_unknown_error(
-                state.drive.as_ref(),
+    timed_command(&state, CREATE_FOLDER_OPERATION, |error| error, async {
+        let expected = input.expected_session_id.clone();
+        let request_id = input.request_id.clone();
+        let outcome = state
+            .drive
+            .create_folder(
                 &expected,
                 &request_id,
-                CREATE_FOLDER_OPERATION,
+                input.parent_id.map(EntryId),
+                input.name,
             )
-            .await);
-        }
-        Err(error) => {
-            return Err(IpcError::write(
-                error,
-                CREATE_FOLDER_OPERATION,
-                "drive.mutation_failed",
-            ));
-        }
-    };
-    outcome.try_into().map_err(IpcError::from)
+            .await;
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(mypikpak_domain::error::DomainError::MutationUnknown) => {
+                return Err(mutation_unknown_error(
+                    state.drive.as_ref(),
+                    &expected,
+                    &request_id,
+                    CREATE_FOLDER_OPERATION,
+                )
+                .await);
+            }
+            Err(error) => {
+                return Err(IpcError::write(
+                    error,
+                    CREATE_FOLDER_OPERATION,
+                    "drive.mutation_failed",
+                ));
+            }
+        };
+        outcome.try_into().map_err(IpcError::from)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -101,45 +104,48 @@ pub async fn drive_rename<R: Runtime>(
     input: DriveRenameInputDto,
 ) -> Result<RenameResultDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let expected = input.expected_session_id.clone();
-    let request_id = input.request_id.clone();
-    let outcome = state
-        .drive
-        .rename_entry(
-            &expected,
-            &request_id,
-            EntryId(input.entry_id),
-            input.new_name,
-        )
-        .await;
-    let outcome = match outcome {
-        Ok(outcome) => outcome,
-        Err(mypikpak_domain::error::DomainError::MutationUnknown) => {
-            return Err(mutation_unknown_error(
-                state.drive.as_ref(),
+    timed_command(&state, RENAME_OPERATION, |error| error, async {
+        let expected = input.expected_session_id.clone();
+        let request_id = input.request_id.clone();
+        let outcome = state
+            .drive
+            .rename_entry(
                 &expected,
                 &request_id,
-                RENAME_OPERATION,
+                EntryId(input.entry_id),
+                input.new_name,
             )
-            .await);
+            .await;
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(mypikpak_domain::error::DomainError::MutationUnknown) => {
+                return Err(mutation_unknown_error(
+                    state.drive.as_ref(),
+                    &expected,
+                    &request_id,
+                    RENAME_OPERATION,
+                )
+                .await);
+            }
+            Err(error) => {
+                return Err(IpcError::write(
+                    error,
+                    RENAME_OPERATION,
+                    "drive.mutation_failed",
+                ));
+            }
+        };
+        if let (Some(pins), mypikpak_domain::drive::RenameOutcome::Renamed(entry)) =
+            (state.pins.clone(), &outcome)
+        {
+            let session = expected.clone();
+            let id = entry.id.0.clone();
+            let name = entry.name.clone();
+            let _ = run_blocking(move || pins.rename(&session, &id, &name)).await;
         }
-        Err(error) => {
-            return Err(IpcError::write(
-                error,
-                RENAME_OPERATION,
-                "drive.mutation_failed",
-            ));
-        }
-    };
-    if let (Some(pins), mypikpak_domain::drive::RenameOutcome::Renamed(entry)) =
-        (state.pins.clone(), &outcome)
-    {
-        let session = expected.clone();
-        let id = entry.id.0.clone();
-        let name = entry.name.clone();
-        let _ = run_blocking(move || pins.rename(&session, &id, &name)).await;
-    }
-    outcome.try_into().map_err(IpcError::from)
+        outcome.try_into().map_err(IpcError::from)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -150,30 +156,35 @@ pub async fn drive_set_starred<R: Runtime>(
     input: DriveSetStarredInputDto,
 ) -> Result<crate::ipc::dto::BatchResultsDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let expected = input.expected_session_id.clone();
-    let request_id = input.request_id.clone();
-    let ids = input.entry_ids.into_iter().map(EntryId).collect::<Vec<_>>();
-    match state
-        .drive
-        .set_starred(&expected, &request_id, ids, input.starred)
-        .await
-    {
-        Ok(results) => Ok(crate::ipc::dto::BatchResultsDto {
-            results: crate::ipc::dto::batch_results(results),
-        }),
-        Err(mypikpak_domain::error::DomainError::MutationUnknown) => Err(mutation_unknown_error(
-            state.drive.as_ref(),
-            &expected,
-            &request_id,
-            STAR_OPERATION,
-        )
-        .await),
-        Err(error) => Err(IpcError::write(
-            error,
-            STAR_OPERATION,
-            "drive.mutation_failed",
-        )),
-    }
+    timed_command(&state, STAR_OPERATION, |error| error, async {
+        let expected = input.expected_session_id.clone();
+        let request_id = input.request_id.clone();
+        let ids = input.entry_ids.into_iter().map(EntryId).collect::<Vec<_>>();
+        match state
+            .drive
+            .set_starred(&expected, &request_id, ids, input.starred)
+            .await
+        {
+            Ok(results) => Ok(crate::ipc::dto::BatchResultsDto {
+                results: crate::ipc::dto::batch_results(results),
+            }),
+            Err(mypikpak_domain::error::DomainError::MutationUnknown) => {
+                Err(mutation_unknown_error(
+                    state.drive.as_ref(),
+                    &expected,
+                    &request_id,
+                    STAR_OPERATION,
+                )
+                .await)
+            }
+            Err(error) => Err(IpcError::write(
+                error,
+                STAR_OPERATION,
+                "drive.mutation_failed",
+            )),
+        }
+    })
+    .await
 }
 
 pub(super) async fn target_label(

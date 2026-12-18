@@ -226,6 +226,15 @@ impl ScrapeHttp for ReqwestScrapeHttp {
                 return Err(DomainError::DriveInvalidResponse);
             }
             let status = response.status().as_u16();
+            let location = matches!(status, 301 | 302 | 303 | 307 | 308)
+                .then(|| {
+                    response
+                        .headers()
+                        .get(reqwest::header::LOCATION)
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_owned)
+                })
+                .flatten();
             let mut body = Vec::new();
             if status_outcome(status) == ScrapeStatus::Ok {
                 while let Some(chunk) = response
@@ -239,7 +248,11 @@ impl ScrapeHttp for ReqwestScrapeHttp {
                     body.extend_from_slice(&chunk);
                 }
             }
-            Ok(HttpResponse { status, body })
+            Ok(HttpResponse {
+                status,
+                body,
+                location,
+            })
         })
     }
 }

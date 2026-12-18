@@ -135,6 +135,7 @@ mod tests {
                 Ok(HttpResponse {
                     status: 302,
                     body: b"now_printing".to_vec(),
+                    location: None,
                 })
             })
         }

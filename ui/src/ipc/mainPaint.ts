@@ -1,4 +1,4 @@
-import { commands } from "./generated/bindings";
+import { commands } from "./commands";
 
 /**
  * DSK-START-01 (PV2-P06): announces the main window's first paint to the host.

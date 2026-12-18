@@ -259,6 +259,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                     // `[api]` line so a 4xx that collapses into InvalidInput
                     // still says why (e.g. file_not_found, quota_scope_invalid).
                     diag.server_code = wire.code.clone();
+                    diag.server_error_code = wire.error_code;
                     let error = classify::map_signal(&signal, false, classify::ErrorPolicy::Api);
                     Err((error, Some(wire)))
                 };
@@ -306,15 +307,17 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             return Ok(response);
         }
         let wire = wire::error::parse(response.status, &response.body);
+        let mut detail = wire
+            .code
+            .as_deref()
+            .map(|code| format!(" server_code={}", crate::api_diag::safe_server_code(code)))
+            .unwrap_or_default();
+        if let Some(code) = wire.error_code {
+            detail.push_str(&format!(" server_error_code={code}"));
+        }
         crate::api_diag::record(format!(
             "api method={} path={} status={}{}",
-            request.method,
-            request.path,
-            response.status,
-            wire.code
-                .as_deref()
-                .map(|code| format!(" server_code={}", crate::api_diag::safe_server_code(code)))
-                .unwrap_or_default(),
+            request.method, request.path, response.status, detail,
         ));
         let error = classify::map_signal(&signal, true, classify::ErrorPolicy::Api);
         Err(WriteFailure {
@@ -525,6 +528,9 @@ struct ReadDiag {
     status: Option<u16>,
     /// LIB-R1-3: the failed answer's PikPak `error` code, when the body had one.
     server_code: Option<String>,
+    /// FB-24: the failed answer's numeric `error_code` (not sensitive), kept
+    /// so a future live response can be read from the log.
+    server_error_code: Option<i64>,
 }
 
 impl ReadDiag {
@@ -537,6 +543,7 @@ impl ReadDiag {
             backoff_ms: 0,
             status: None,
             server_code: None,
+            server_error_code: None,
         }
     }
 
@@ -566,6 +573,9 @@ impl Drop for ReadDiag {
                 " server_code={}",
                 crate::api_diag::safe_server_code(code)
             ));
+        }
+        if let Some(code) = self.server_error_code {
+            line.push_str(&format!(" server_error_code={code}"));
         }
         crate::api_diag::record(line);
     }

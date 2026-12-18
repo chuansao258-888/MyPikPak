@@ -2435,6 +2435,34 @@ fn probe_block(block: &syn::Block, imports: &ImportMap) -> ProbeSummary {
     probe.summary
 }
 
+const SHELL_ENTRY_PATH: &str = "crates/desktop/src/ipc/command.rs";
+
+/// BE-R3 entry-point helpers defined in the IPC command shell: functions that
+/// check the window scope and route through `timed_command` themselves.
+fn shell_entry_helpers() -> &'static BTreeSet<String> {
+    static HELPERS: OnceLock<BTreeSet<String>> = OnceLock::new();
+    HELPERS.get_or_init(|| {
+        let Some((_, source)) = sources().iter().find(|(rel, _)| rel == SHELL_ENTRY_PATH) else {
+            return BTreeSet::new();
+        };
+        let Some(ast) = parse_non_test(SHELL_ENTRY_PATH, source) else {
+            return BTreeSet::new();
+        };
+        let imports = ImportMap::build(&ast);
+        let mut records = Vec::new();
+        collect_fn_records(SHELL_ENTRY_PATH, &ast.items, &imports, &mut records);
+        records
+            .into_iter()
+            .filter(|record| !record.is_command)
+            .filter_map(|record| {
+                let probe = probe_block(record.block, &record.imports);
+                (probe.final_scope && probe.timed_shell && probe.raw_spawn_blocking == 0)
+                    .then_some(record.name)
+            })
+            .collect()
+    })
+}
+
 fn attr_is_command(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path()
@@ -2550,7 +2578,7 @@ fn analyze_r3_records(records: &[FnRecord<'_>]) -> R3File {
         .iter()
         .map(|record| first_exec_requires_scope(record.block, &record.imports))
         .collect();
-    let mut scope_helpers: BTreeSet<String> = BTreeSet::new();
+    let mut scope_helpers: BTreeSet<String> = shell_entry_helpers().clone();
     let mut changed = true;
     while changed {
         changed = false;
@@ -3169,6 +3197,212 @@ fn be_r2_no_sleep_retry_loops() {
 #[test]
 fn be_r3_commands_use_shell() {
     assert_rule(R3);
+}
+
+// ---------------------------------------------------------------------------
+// GATE-A2: state-mutating commands must log through timed_command (BE-R3)
+// ---------------------------------------------------------------------------
+
+const MUTATING_COMMANDS: &[&str] = &[
+    // drive
+    "drive_cancel_thumbnails",
+    "drive_copy",
+    "drive_create_folder",
+    "drive_display_set",
+    "drive_move",
+    "drive_reconcile_mutation",
+    "drive_rename",
+    "drive_set_starred",
+    // cloud
+    "cloud_clear_tasks",
+    "cloud_create_tar_pack",
+    "cloud_create_tasks",
+    "cloud_detect_clipboard_magnet",
+    "cloud_pick_torrent",
+    "cloud_read_clipboard_magnet",
+    "cloud_reconcile_submission",
+    "cloud_remove_task",
+    "cloud_set_polling",
+    "cloud_take_pending_magnet",
+    // share
+    "share_copy_link",
+    "share_create",
+    "share_issue_revoke_confirmation",
+    "share_reconcile_mutation",
+    "share_revoke",
+    "share_save",
+    "share_update",
+    // trash
+    "trash_delete_permanently",
+    "trash_empty",
+    "trash_issue_confirmation",
+    "trash_move",
+    "trash_reconcile_mutation",
+    "trash_restore",
+    // transfers
+    "transfer_cancel",
+    "transfer_enqueue_download",
+    "transfer_enqueue_upload",
+    "transfer_pause",
+    "transfer_pick_directory",
+    "transfer_pick_upload_sources",
+    "transfer_reconcile_upload",
+    "transfer_remove",
+    "transfer_resume",
+    "transfer_retry",
+    "transfer_reveal",
+    "transfer_take_dropped_sources",
+];
+
+const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
+    // drive
+    "drive_display_list",
+    "drive_facet_snapshot",
+    "drive_force_sync",
+    "drive_folder_previews",
+    "drive_get",
+    "drive_list",
+    "drive_list_facet",
+    "drive_list_folders",
+    "drive_subscribe_changes",
+    "drive_thumbnail_handles",
+    // cloud
+    "clip_popup_payload",
+    // Window navigation only (focus workspace + emit event), no data mutation.
+    "clip_popup_open_main",
+    "cloud_get_tar_status",
+    "cloud_link_preview",
+    "cloud_list_tasks",
+    "cloud_precheck_links",
+    "cloud_read_clipboard_share",
+    "cloud_subscribe",
+    "cloud_tasks_snapshot",
+    // share
+    "share_get",
+    "share_list",
+    "share_resolve_code",
+    "share_snapshot",
+    // trash
+    "trash_list",
+    "trash_snapshot",
+    // transfers
+    "transfer_get_snapshot",
+    "transfer_subscribe",
+];
+
+fn command_mutation_scope_path(path: &str) -> bool {
+    path.starts_with("crates/desktop/src/commands/drive/")
+        || path.starts_with("crates/desktop/src/commands/cloud/")
+        || matches!(
+            path,
+            "crates/desktop/src/commands/share.rs"
+                | "crates/desktop/src/commands/trash.rs"
+                | "crates/desktop/src/commands/transfers.rs"
+        )
+}
+
+fn analyze_command_mutations(files: &[(String, syn::File)]) -> Vec<String> {
+    let mut records: Vec<FnRecord<'_>> = Vec::new();
+    for (path, ast) in files {
+        let imports = ImportMap::build(ast);
+        collect_fn_records(path, &ast.items, &imports, &mut records);
+    }
+    let summaries: Vec<ProbeSummary> = records
+        .iter()
+        .map(|record| probe_block(record.block, &record.imports))
+        .collect();
+    let shell_helpers = shell_entry_helpers();
+    let mut timed_helpers: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (index, record) in records.iter().enumerate() {
+            if record.is_command {
+                continue;
+            }
+            let probe = &summaries[index];
+            let direct = probe.timed_shell;
+            let via_helper = probe.called.iter().any(|callee| {
+                shell_helpers.contains(callee)
+                    || timed_helpers.contains(&(record.path.to_string(), callee.clone()))
+            });
+            if (direct || via_helper)
+                && timed_helpers.insert((record.path.to_string(), record.name.clone()))
+            {
+                changed = true;
+            }
+        }
+    }
+    let mut errors = Vec::new();
+    let mut seen: BTreeMap<String, String> = BTreeMap::new();
+    for (index, record) in records.iter().enumerate() {
+        if !record.is_command {
+            continue;
+        }
+        let name = record.name.clone();
+        let path = record.path.to_string();
+        let mutating = MUTATING_COMMANDS.contains(&name.as_str());
+        let read = READ_OR_SUBSCRIBE_COMMANDS.contains(&name.as_str());
+        if mutating && read {
+            errors.push(format!(
+                "command {name} ({path}) is listed in both MUTATING_COMMANDS and READ_OR_SUBSCRIBE_COMMANDS"
+            ));
+            continue;
+        }
+        if !mutating && !read {
+            errors.push(format!(
+                "unlisted #[tauri::command] {name} ({path}): add it to MUTATING_COMMANDS (route through timed_command) or READ_OR_SUBSCRIBE_COMMANDS"
+            ));
+            continue;
+        }
+        if let Some(previous) = seen.insert(name.clone(), path.clone()) {
+            errors.push(format!(
+                "duplicate #[tauri::command] {name} ({path} and {previous})"
+            ));
+        }
+        if mutating {
+            let probe = &summaries[index];
+            let via_helper = probe.called.iter().any(|callee| {
+                shell_helpers.contains(callee)
+                    || timed_helpers.contains(&(path.clone(), callee.clone()))
+            });
+            if !probe.timed_shell && !via_helper {
+                errors.push(format!(
+                    "mutation command {name} ({path}) must route through timed_command (crates/desktop/src/ipc/command.rs:106)"
+                ));
+            }
+        }
+    }
+    for name in MUTATING_COMMANDS
+        .iter()
+        .chain(READ_OR_SUBSCRIBE_COMMANDS.iter())
+    {
+        if !seen.contains_key(*name) {
+            errors.push(format!(
+                "stale command classification entry {name}: no matching #[tauri::command] in scope"
+            ));
+        }
+    }
+    errors
+}
+
+fn command_mutation_files() -> Vec<(String, syn::File)> {
+    sources()
+        .iter()
+        .filter(|(rel, _)| command_mutation_scope_path(rel))
+        .filter_map(|(rel, source)| parse_non_test(rel, source).map(|ast| (rel.clone(), ast)))
+        .collect()
+}
+
+#[test]
+fn be_r3_write_commands_use_timed_command() {
+    let files = command_mutation_files();
+    let errors = analyze_command_mutations(&files);
+    assert!(
+        errors.is_empty(),
+        "GATE-A2 BE-R3 mutation logging gate failed:\n{}",
+        errors.join("\n")
+    );
 }
 
 #[test]

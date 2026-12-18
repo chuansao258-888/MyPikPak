@@ -9,14 +9,10 @@ import type {
   LineStatus,
   TorrentPick,
 } from "../features/cloud-downloads";
+import type { CloudLinkPreview } from "../domain/cloud";
 import { callIpc, hasCapability, normalizeIpcError } from "./client";
-import {
-  commands,
-  type CapabilitySnapshotDto,
-  type CloudSnapshotDto_Deserialize as CloudSnapshotDto,
-  type CloudTaskDto_Deserialize as CloudTaskDto,
-  type LineCheckDto_Deserialize as LineCheckDto,
-} from "./generated/bindings";
+import { commands } from "./commands";
+import { type CapabilitySnapshotDto, type CloudLinkPreviewDto_Serialize as CloudLinkPreviewDto, type CloudSnapshotDto_Deserialize as CloudSnapshotDto, type CloudTaskDto_Deserialize as CloudTaskDto, type LineCheckDto_Deserialize as LineCheckDto } from "./generated/bindings";
 
 const LINE_STATUSES: readonly LineStatus[] = [
   "valid_url", "valid_magnet", "torrent_path", "empty", "duplicate", "invalid_format", "unsupported",
@@ -72,6 +68,21 @@ function toPage(dto: {
   };
 }
 
+export function mapLinkPreview(dto: CloudLinkPreviewDto): CloudLinkPreview {
+  return {
+    preview: dto.preview
+      ? {
+          name: dto.preview.name ?? null,
+          size: dto.preview.size ?? null,
+          fileCount: dto.preview.fileCount ?? null,
+          isFolder: dto.preview.isFolder,
+          coverDataUrl: dto.preview.coverDataUrl ?? null,
+        }
+      : null,
+    resourceStatus: dto.resourceStatus,
+  };
+}
+
 export interface CloudAdapter {
   cloudPort?: CloudPort;
   canCreateCloud: boolean;
@@ -95,7 +106,7 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
   }
 
   const cloudPort: CloudPort = {
-    pickTorrent: (input) => callIpc(() => commands.cloudPickTorrent(input)).then(
+    pickTorrent: (input) => callIpc("cloud_pick_torrent", () => commands.cloudPickTorrent(input)).then(
       (dto): TorrentPick => ({
         cancelled: dto.cancelled,
         grantId: dto.grantId ?? null,
@@ -103,7 +114,7 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
       }),
     ),
 
-    precheck: (input) => callIpc(() => commands.cloudPrecheckLinks(input)).then((items) => {
+    precheck: (input) => callIpc("cloud_precheck_links", () => commands.cloudPrecheckLinks(input)).then((items) => {
       const checks: LineCheck[] = [];
       for (const dto of items) {
         const check = toLineCheck(dto);
@@ -113,7 +124,7 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
       return checks;
     }),
 
-    createTasks: (input) => callIpc(() => commands.cloudCreateTasks(input)).then(
+    createTasks: (input) => callIpc("cloud_create_tasks", () => commands.cloudCreateTasks(input)).then(
       (items): CloudAdmissionItem[] => items.map((item) => ({
         index: item.index,
         operationId: item.operationId,
@@ -125,10 +136,10 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
         thumbnailPreviewUrl: item.thumbnailPreviewUrl ?? null,
       })),
     ),
-    createTarPack: canCreateTar ? (input) => callIpc(() => commands.cloudCreateTarPack(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, replayed: dto.replayed, errorCode: dto.errorCode ?? null })) : undefined,
-    getTarStatus: canReadTar ? (input) => callIpc(() => commands.cloudGetTarStatus(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, fileName: dto.fileName ?? null, originLabel: dto.originLabel ?? null, errorCode: dto.errorCode ?? null })) : undefined,
+    createTarPack: canCreateTar ? (input) => callIpc("cloud_create_tar_pack", () => commands.cloudCreateTarPack(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, replayed: dto.replayed, errorCode: dto.errorCode ?? null })) : undefined,
+    getTarStatus: canReadTar ? (input) => callIpc("cloud_get_tar_status", () => commands.cloudGetTarStatus(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, fileName: dto.fileName ?? null, originLabel: dto.originLabel ?? null, errorCode: dto.errorCode ?? null })) : undefined,
 
-    reconcileSubmission: (input) => callIpc(() => commands.cloudReconcileSubmission(input)).then(
+    reconcileSubmission: (input) => callIpc("cloud_reconcile_submission", () => commands.cloudReconcileSubmission(input)).then(
       (dto) => ({
         operationId: dto.operationId,
         outcome: dto.outcome,
@@ -136,9 +147,9 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
       }),
     ),
 
-    listTasks: (input) => callIpc(() => commands.cloudListTasks(input)).then(toPage),
+    listTasks: (input) => callIpc("cloud_list_tasks", () => commands.cloudListTasks(input)).then(toPage),
     loadSnapshot: canListCloud
-      ? (input) => callIpc(() => commands.cloudTasksSnapshot({ expectedSessionId: input.expectedSessionId })).then(
+      ? (input) => callIpc("cloud_tasks_snapshot", () => commands.cloudTasksSnapshot({ expectedSessionId: input.expectedSessionId })).then(
           (dto) => (dto ? toPage(dto) : null),
         )
       : undefined,
@@ -151,7 +162,7 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
         revision = dto.revision;
         onEvent(toSnapshot(dto));
       });
-      void callIpc(() => commands.cloudSubscribe({ expectedSessionId }, channel)).catch((error: unknown) => {
+      void callIpc("cloud_subscribe", () => commands.cloudSubscribe({ expectedSessionId }, channel)).catch((error: unknown) => {
         if (active) onError?.(normalizeIpcError(error));
       });
       return () => {
@@ -160,34 +171,23 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
       };
     },
 
-    setPolling: (input) => callIpc(() => commands.cloudSetPolling(input)),
-    removeTask: (input) => callIpc(() => commands.cloudRemoveTask({
+    setPolling: (input) => callIpc("cloud_set_polling", () => commands.cloudSetPolling(input)),
+    removeTask: (input) => callIpc("cloud_remove_task", () => commands.cloudRemoveTask({
       expectedSessionId: input.expectedSessionId,
       taskId: input.taskId,
       deleteFiles: input.deleteFiles ?? false,
     })).then((dto) => dto.removed),
-    clearTasks: canRemoveCloud ? (input) => callIpc(() => commands.cloudClearTasks({
+    clearTasks: canRemoveCloud ? (input) => callIpc("cloud_clear_tasks", () => commands.cloudClearTasks({
       expectedSessionId: input.expectedSessionId,
       scope: input.scope,
       deleteFiles: input.deleteFiles ?? false,
     })).then((dto) => ({ cleared: dto.cleared })) : undefined,
-    readClipboardMagnet: (input) => callIpc(() => commands.cloudReadClipboardMagnet(input)).then(
+    readClipboardMagnet: (input) => callIpc("cloud_read_clipboard_magnet", () => commands.cloudReadClipboardMagnet(input)).then(
       (dto) => dto.found && dto.grantId
         ? { grantId: dto.grantId, displayHint: dto.displayHint ?? "" }
         : null,
     ),
-    linkPreview: (input) => callIpc(() => commands.cloudLinkPreview(input)).then((dto) => ({
-      preview: dto.preview
-        ? {
-            name: dto.preview.name ?? null,
-            size: dto.preview.size ?? null,
-            fileCount: dto.preview.fileCount ?? null,
-            isFolder: dto.preview.isFolder,
-            coverDataUrl: dto.preview.coverDataUrl ?? null,
-          }
-        : null,
-      resourceStatus: dto.resourceStatus,
-    })),
+    linkPreview: (input) => callIpc("cloud_link_preview", () => commands.cloudLinkPreview(input)).then(mapLinkPreview),
   };
 
   return { cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar, tarNameManagedByServer: canCreateTar };

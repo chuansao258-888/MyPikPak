@@ -35,7 +35,13 @@ impl ScrapeHttp for Http {
                 .to_vec(),
             _ => DETAIL.as_bytes().to_vec(),
         };
-        Box::pin(async move { Ok(HttpResponse { status, body }) })
+        Box::pin(async move {
+            Ok(HttpResponse {
+                status,
+                body,
+                location: None,
+            })
+        })
     }
 }
 

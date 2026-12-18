@@ -11,6 +11,17 @@ impl DriveService {
     pub async fn list_directory(
         &self,
         expected_session_id: &str,
+        query: DriveListQuery,
+    ) -> Result<DrivePage, DomainError> {
+        self.list_directory_raw(expected_session_id, query).await
+    }
+
+    /// Unfiltered directory listing used by internal cloud-write reconciliation,
+    /// which must still observe staging entries for cleanup.
+    // reuse-ignore: DriveService unfiltered directory listing over remote.list_directory with drive cursor chains; list_trash is TrashService scope-discovered listing over the trash view
+    pub async fn list_directory_raw(
+        &self,
+        expected_session_id: &str,
         mut query: DriveListQuery,
     ) -> Result<DrivePage, DomainError> {
         let _fg = self.foreground_gate.enter();

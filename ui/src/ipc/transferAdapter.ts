@@ -8,13 +8,8 @@ import type {
   TransferTask,
 } from "../features/transfers";
 import { callIpc, hasCapability, ipcError, normalizeIpcError } from "./client";
-import {
-  commands,
-  type CapabilitySnapshotDto,
-  type TransferEventDto_Deserialize as TransferEventDto,
-  type TransferSnapshotDto_Deserialize as TransferSnapshotDto,
-  type TransferTaskDto_Deserialize as TransferTaskDto,
-} from "./generated/bindings";
+import { commands } from "./commands";
+import { type CapabilitySnapshotDto, type TransferEventDto_Deserialize as TransferEventDto, type TransferSnapshotDto_Deserialize as TransferSnapshotDto, type TransferTaskDto_Deserialize as TransferTaskDto } from "./generated/bindings";
 
 function toTask(dto: TransferTaskDto): TransferTask {
   return {
@@ -66,7 +61,7 @@ function toEvent(dto: TransferEventDto): TransferEvent {
 export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
 
   const transferPort: TransferPort = {
-    getSnapshot: (input) => callIpc(() => commands.transferGetSnapshot(input)).then(toSnapshot),
+    getSnapshot: (input) => callIpc("transfer_get_snapshot", () => commands.transferGetSnapshot(input)).then(toSnapshot),
 
     subscribe({ expectedSessionId, onEvent, onError }) {
       let active = true;
@@ -103,7 +98,7 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
         if (fetching) return;
         fetching = true;
         try {
-          const dto = await callIpc(() => commands.transferGetSnapshot({ expectedSessionId }));
+          const dto = await callIpc("transfer_get_snapshot", () => commands.transferGetSnapshot({ expectedSessionId }));
           if (!active) return;
           const before = revision;
           establish(toSnapshot(dto));
@@ -137,7 +132,7 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
         if (revision < 0 || revision < neededRevision || buffer.size > 0) void refresh();
       });
 
-      void callIpc(() => commands.transferSubscribe({ expectedSessionId }, channel)).catch(report);
+      void callIpc("transfer_subscribe", () => commands.transferSubscribe({ expectedSessionId }, channel)).catch(report);
       void refresh();
 
       return () => {
@@ -148,7 +143,7 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
     },
 
     prepareDestination: (input) =>
-      callIpc(() => commands.transferPickDirectory({ ...input, pick: false })).then((result) => {
+      callIpc("transfer_pick_directory", () => commands.transferPickDirectory({ ...input, pick: false })).then((result) => {
         if (result.cancelled || !result.destination) {
           throw ipcError("destination_unavailable", "transfer.destination_unavailable", "manual");
         }
@@ -156,33 +151,39 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
       }),
 
     pickDestination: (input) =>
-      callIpc(() => commands.transferPickDirectory({ ...input, pick: true })).then((result) =>
+      callIpc("transfer_pick_directory", () => commands.transferPickDirectory({ ...input, pick: true })).then((result) =>
         result.cancelled || !result.destination
           ? { cancelled: true } as const
           : { cancelled: false, destination: result.destination as DestinationDescriptor }),
 
-    enqueueDownload: (input) => callIpc(() => commands.transferEnqueueDownload(input)).then((result) => ({
+    enqueueDownload: (input) => callIpc("transfer_enqueue_download", () => commands.transferEnqueueDownload(input)).then((result) => ({
       acceptedTransferIds: result.acceptedTransferIds,
       snapshot: toSnapshot(result.snapshot),
       partialFailures: result.partialFailures,
     })),
 
-    controlTask: ({ action, ...input }) => callIpc(() => {
-      switch (action) {
-        case "pause": return commands.transferPause(input);
-        case "resume": return commands.transferResume(input);
-        case "retry": return commands.transferRetry(input);
-        case "cancel": return commands.transferCancel(input);
-      }
-    }).then((result) => ({ snapshot: toSnapshot(result.snapshot), skippedCount: result.skippedCount })),
+    controlTask: ({ action, ...input }) => {
+      const pending = (() => {
+        switch (action) {
+          case "pause": return callIpc("transfer_pause", () => commands.transferPause(input));
+          case "resume": return callIpc("transfer_resume", () => commands.transferResume(input));
+          case "retry": return callIpc("transfer_retry", () => commands.transferRetry(input));
+          case "cancel": return callIpc("transfer_cancel", () => commands.transferCancel(input));
+        }
+      })();
+      return pending.then((result) => ({
+        snapshot: toSnapshot(result.snapshot),
+        skippedCount: result.skippedCount,
+      }));
+    },
 
-    removeRecords: (input) => callIpc(() => commands.transferRemove(input)).then((result) => ({
+    removeRecords: (input) => callIpc("transfer_remove", () => commands.transferRemove(input)).then((result) => ({
       snapshot: toSnapshot(result.snapshot),
       missingLocalFileNames: result.missingLocalFileNames,
       failedFileDeletes: result.failedFileDeletes,
     })),
 
-    reveal: (input) => callIpc(() => commands.transferReveal(input)),
+    reveal: (input) => callIpc("transfer_reveal", () => commands.transferReveal(input)),
   };
 
   return { transferPort, canDownload: hasCapability(capabilities, "transfer.download.enqueue") };

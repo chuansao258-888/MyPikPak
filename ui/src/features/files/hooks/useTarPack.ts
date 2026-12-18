@@ -83,7 +83,13 @@ export function useTarPack({
     if (!request || !createTarPack || tarBusy) return;
     setTarBusy(true);
     try {
-      await createTarPack({ ...request, fileName, expectedSessionId: sessionId, requestId: newRequestId() });
+      await createTarPack({
+        entryIds: request.entryIds,
+        originFolderId: request.originFolderId,
+        fileName,
+        expectedSessionId: sessionId,
+        requestId: newRequestId(),
+      });
       if (mountedRef.current) setTarDialog(null);
     } catch (error) {
       handleWriteError(error);

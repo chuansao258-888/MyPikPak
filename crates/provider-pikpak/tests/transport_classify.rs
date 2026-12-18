@@ -357,3 +357,37 @@ fn retry_policy_read_repeats_pv09_table() {
         );
     }
 }
+
+#[test]
+fn numeric_error_codes_are_not_special_cased() {
+    // 1001/1005/1006/601 are the official client's local PC-download task
+    // dedupe codes, not server responses: an API answer carrying them must
+    // classify through the status/code table like any other number.
+    for code in [1001, 1005, 1006, 601, 1002] {
+        let body = json!({"error": "invalid_argument", "error_code": code, "error_description": "server detail"});
+        let signal = classify::signal_from_body(400, &body);
+        assert!(
+            signal
+                .details
+                .iter()
+                .any(|detail| detail == &format!("error_code:{code}")),
+            "error_code marker kept for {code}: {:?}",
+            signal.details
+        );
+        assert_eq!(
+            classify::map_signal(&signal, false, ErrorPolicy::Api),
+            DomainError::InvalidInput,
+            "read path error_code {code}"
+        );
+        assert_eq!(
+            classify::map_signal(&signal, true, ErrorPolicy::Api),
+            DomainError::InvalidInput,
+            "write path error_code {code}"
+        );
+    }
+    let no_code = classify::signal_from_body(400, &json!({"error": "invalid_argument"}));
+    assert_eq!(
+        classify::map_signal(&no_code, true, ErrorPolicy::Api),
+        DomainError::InvalidInput
+    );
+}
