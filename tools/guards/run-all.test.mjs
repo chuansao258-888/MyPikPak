@@ -145,6 +145,24 @@ test('run_all_merge_derives_heavy_ps1_from_main_checkout_for_worktrees', () => {
   }
 });
 
+test('run_all_merge_runs_release_cfg_clippy_gate', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'run-all-release-cfg-'));
+  try {
+    initFixtureRepo(dir);
+    writeFixtureFile(dir, '.local/tools/heavy.ps1', heavyStub('main'));
+    const logPath = path.join(dir, 'heavy.log');
+    const res = runMerge(dir, { GATE_TEST_LOG: logPath });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const log = readFileSync(logPath, 'utf8');
+    assert.match(
+      log,
+      /^main cmd \/c cargo clippy -p mypikpak-desktop --lib --config profile\.dev\.debug-assertions=false -- -D warnings$/m
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('run_all_merge_missing_heavy_ps1_fails_with_fix_line', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'run-all-heavy-missing-'));
   try {

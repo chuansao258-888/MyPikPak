@@ -22,13 +22,16 @@ pub const DIAG_MAX_BACKUP_FILES: usize = 4;
 /// Per-message byte cap before a log line is truncated.
 pub const DIAG_MAX_MESSAGE_BYTES: usize = 512;
 /// A UI mark within this window of the click belongs to the current open.
+#[cfg(debug_assertions)]
 pub const TIMELINE_CLICK_FRESH_WINDOW: Duration = Duration::from_secs(2);
 /// Upper bound applied to the UI event lead reported with a timeline mark.
+#[cfg(debug_assertions)]
 pub const TIMELINE_UI_LEAD_CAP: Duration = Duration::from_secs(60);
 /// Period of the diagnostic ring pump.
 pub(crate) const DIAG_PUMP_PERIOD_MS: u64 = 2_000;
 
 /// Clamps a reported UI lead (in seconds) into the allowed timeline range.
+#[cfg(debug_assertions)]
 pub fn timeline_ui_lead(lead_secs: f64) -> Duration {
     Duration::from_secs_f64(lead_secs.clamp(0.0, TIMELINE_UI_LEAD_CAP.as_millis() as f64) / 1000.0)
 }
@@ -128,6 +131,7 @@ pub(crate) const CLIP_POPUP_STACK_OFFSET: f64 = 20.0;
 // Development
 
 /// Synthetic authorization delay in the development fake login browser.
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
 pub(crate) const DEVELOPMENT_AUTH_DELAY_MS: u64 = 2_000;
 
 // Media handles

@@ -278,6 +278,15 @@ function runCargoClippy(root) {
   return runCargo(root, 'clippy', cargoArgs, cargoLine);
 }
 
+// Release builds compile the debug-only modules out (debug_assertions=false,
+// no dev-fake), so the dev-profile clippy gate never sees their dead limits.
+function runCargoClippyReleaseCfg(root) {
+  const config = 'profile.dev.debug-assertions=false';
+  const cargoArgs = ['clippy', '-p', 'mypikpak-desktop', '--lib', '--config', config, '--', '-D', 'warnings'];
+  const cargoLine = `cargo clippy -p mypikpak-desktop --lib --config ${config} -- -D warnings`;
+  return runCargo(root, 'clippy_release_cfg', cargoArgs, cargoLine);
+}
+
 // Merge-only node gates (2026-12-17: a lane merged a test that broke `tsc`, and an
 // entry-path change broke a guard self-test, both unseen by the merge gate).
 function runNodeGate(root, name, args, cwd, fix) {
@@ -445,6 +454,7 @@ async function main() {
       if (!runCargoTest(root, gate)) ok = false;
     }
     if (!runCargoClippy(root)) ok = false;
+    if (!runCargoClippyReleaseCfg(root)) ok = false;
     if (!runUiTypecheck(root)) ok = false;
     if (!runGuardSelfTests(root)) ok = false;
   }
