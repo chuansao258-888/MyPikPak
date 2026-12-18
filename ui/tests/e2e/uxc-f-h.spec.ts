@@ -8,8 +8,11 @@ async function signIn(page: Page, scenario: string, width: number, height = 900)
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
-function refreshStyle(page: Page) {
-  return page.getByRole("button", { name: "刷新", exact: true }).evaluate((node) => {
+async function refreshStyle(page: Page) {
+  const button = page.getByRole("button", { name: "刷新", exact: true });
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+  await expect(button).toBeVisible();
+  return button.evaluate((node) => {
     const style = getComputedStyle(node);
     return {
       width: style.width,
@@ -28,6 +31,7 @@ function refreshStyle(page: Page) {
 async function shareRefreshStyle(page: Page, width: number) {
   await signIn(page, "share-lifecycle", width);
   await page.getByRole("navigation").getByRole("button", { name: "我的分享", exact: true }).click();
+  await expect(page.locator(".mp-share-table")).toBeVisible();
   const button = page.getByRole("button", { name: "刷新", exact: true });
   await expect(button).toBeEnabled();
   return refreshStyle(page);
@@ -36,6 +40,7 @@ async function shareRefreshStyle(page: Page, width: number) {
 async function trashRefreshStyle(page: Page, width: number) {
   await signIn(page, "m4-writes", width);
   await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "回收站", exact: true })).toBeVisible();
   const button = page.getByRole("button", { name: "刷新", exact: true });
   await expect(button).toBeEnabled();
   return refreshStyle(page);

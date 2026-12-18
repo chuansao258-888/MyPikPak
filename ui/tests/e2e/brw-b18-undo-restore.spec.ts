@@ -100,16 +100,17 @@ for (const width of [1440, 980]) {
     expect(await backgroundColor(restored)).toBe(baseBg);
     const tintToken = await normalizeColor(restored, await token(restored, "--color-accent-tint-row"));
     expect(await overlayColor(restored)).toBe(tintToken);
-    await restored.click();
-    await expect(restored).toHaveAttribute("aria-selected", "true");
-    await expect.poll(() => backgroundColor(restored), { timeout: 3000 }).toBe(tintToken);
-
     // Page kept: no loading state, all three pages still loaded after the page-1-only
     // revalidation settle (BRW-B18-R2), row back at its index, scroll unchanged.
     await expect(scroll(page).locator(".mp-files-loading-placeholder")).toHaveCount(0);
     await expect.poll(() => loadedCount(page), { timeout: 8000 }).toBe(20);
     expect(await indexById(page, id)).toBe(0);
     expect(Math.abs((await scroll(page).evaluate((el) => el.scrollTop)) - topBefore)).toBeLessThanOrEqual(2);
+
+    // Playwright can scroll an overscanned row into view on click. Measure undo first.
+    await restored.click();
+    await expect(restored).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => backgroundColor(restored), { timeout: 3000 }).toBe(tintToken);
 
     // The restore flag clears once the animation settles.
     await expect(restored).not.toHaveAttribute("data-restoring", { timeout: 5000 });
