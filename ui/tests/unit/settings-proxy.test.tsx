@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SettingsModal, useSettings, type SettingsPort } from "../../src/features/settings";
 import { createSyntheticSettingsPort } from "../../preview/scenarios/settings";
@@ -32,7 +32,8 @@ describe("Settings proxy section", () => {
     const saveFailure = createSyntheticSettingsPort("default");
     saveFailure.testProxy = async () => ({ ok: true, label: "http://127.0.0.1:8080" });
     saveFailure.update = async () => ({ status: "proxy_test_failed", activeLabel: "系统代理", code: "proxy_auth_failed" });
-    rerender(<Harness port={saveFailure} />);
+    // Flush the new port's settings and the form reset before selecting HTTP.
+    await act(async () => { rerender(<Harness port={saveFailure} />); });
     fireEvent.click(await screen.findByRole("button", { name: "代理" }));
     fireEvent.click(screen.getByRole("radio", { name: /HTTP 代理/ }));
     fireEvent.change(screen.getByLabelText("服务器地址"), { target: { value: "127.0.0.1" } });
@@ -68,7 +69,7 @@ describe("Settings proxy section", () => {
 
     const failPort = createSyntheticSettingsPort("proxy-fail");
     const failUpdateSpy = vi.spyOn(failPort, "update");
-    rerender(<Harness port={failPort} />);
+    await act(async () => { rerender(<Harness port={failPort} />); });
     fireEvent.click(await screen.findByRole("button", { name: "代理" }));
     fireEvent.click(screen.getByRole("radio", { name: /HTTP 代理/ }));
     fireEvent.change(screen.getByLabelText("服务器地址"), { target: { value: "127.0.0.1" } });
