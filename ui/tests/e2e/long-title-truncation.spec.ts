@@ -105,8 +105,8 @@ for (const width of [1440, 980]) {
 
     await signIn(page, "m4-writes", width);
     await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
-    await pageSettled(page);
     await expect(page.getByRole("heading", { name: "回收站", exact: true })).toBeVisible();
+    await pageSettled(page);
     expect(Math.abs(await rightmostControlRight(row) - await contentRight(row))).toBeLessThanOrEqual(1);
     // A long title does not move the toggle.
     const trashTitle = row.locator(".mp-page-title");
@@ -119,14 +119,14 @@ for (const width of [1440, 980]) {
 
     await signIn(page, "m5a-uploads", width);
     await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
-    await pageSettled(page);
     await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+    await pageSettled(page);
     expect(Math.abs(await rightmostControlRight(row) - await contentRight(row))).toBeLessThanOrEqual(1);
 
     await signIn(page, "history-list", width);
     await page.getByRole("button", { name: "播放历史" }).click();
-    await pageSettled(page);
     await expect(page.getByRole("heading", { name: "播放历史", exact: true })).toBeVisible();
+    await pageSettled(page);
     expect(Math.abs(await rightmostControlRight(row) - await contentRight(row))).toBeLessThanOrEqual(1);
   });
 
