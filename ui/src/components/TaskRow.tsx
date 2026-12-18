@@ -95,7 +95,7 @@ export function TaskRow({
             <span className="mp-task-meta mp-sr-only">{metaText}</span>
           </>
         ) : (
-          <span className="mp-task-meta">{metaText}</span>
+          <span className="mp-task-meta mp-text-truncate" title={metaText}>{metaText}</span>
         )}
       </span>
       <span className="mp-task-trailing">{trailing}</span>

@@ -12,6 +12,7 @@ import {
   FIX_G16,
   FIX_WAIVER,
   entryListHasIncrease,
+  eslintBaselineHasIncrease,
   hasIncrease,
   isDedicatedRustTestPath,
   isGuardedBaselinePath,
@@ -324,7 +325,10 @@ function checkGuardedBaselines(root, base, entries, findings, allowlistHandled) 
       }
       let increased;
       try {
-        increased = hasIncrease(oldText, newText);
+        increased =
+          rel === 'tools/guards/eslint-baseline.json'
+            ? eslintBaselineHasIncrease(oldText, newText)
+            : hasIncrease(oldText, newText);
       } catch (err) {
         findings.push({
           rule: 'WAIVER',

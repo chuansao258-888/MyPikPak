@@ -22,11 +22,7 @@ export const BACKEND_ENTRY_PATHS = {
 // UI entry points (docs/plans/ui-foundation.md R; same exemptions as the vitest
 // guards in ui/tests/unit/guards/). Only these files may hold their pattern.
 export const UI_ENTRY_PATHS = {
-  'UI-R18': ['ui/src/components/floating/'],
   'UI-R20': ['ui/src/components/styles/tokens.css', 'ui/src/components/styles/motion-reduced.css', 'ui/src/components/motion.ts'],
-  'UI-R21': ['ui/src/components/styles/tokens.css'],
-  'UI-R22/R23': ['ui/src/components/styles/tokens.css'],
-  'UI-R25': ['ui/src/components/ConfirmDialog.tsx', 'ui/src/components/Dialog.tsx'],
 };
 
 function isUiEntryPath(ruleId, rel) {
@@ -149,46 +145,9 @@ const UI_RULES = [
     fix: 'planned home ui/src/domain/reportOutcome.ts: call reportOutcome({ kind, messageKey }) instead of toast()/showToast(); do not write a parallel helper; ask the orchestrator',
   },
   {
-    id: 'UI-R18',
-    patterns: [],
-    fix: 'planned home ui/src/components/positioning.ts: use the shared anchored-positioning helper instead of getBoundingClientRect + manual style.left/top; do not write a parallel helper; ask the orchestrator',
-  },
-  {
-    id: 'UI-R19',
-    patterns: [String.raw`text-overflow:\s*ellipsis`, String.raw`-webkit-line-clamp`],
-    fix: 'planned home ui/src/components/TruncatedText.tsx: use the shared truncation component instead of ad-hoc ellipsis/line-clamp; do not write a parallel helper; ask the orchestrator',
-  },
-  {
     id: 'UI-R20',
     patterns: [],
     fix: 'entry point ui/src/components/styles/tokens.css (--motion-* tokens) and ui/src/components/motion.ts: use var(--motion-*); @keyframes live only in ui/src/components/styles/**',
-  },
-  {
-    id: 'UI-R21',
-    patterns: [String.raw`z-index:\s*-?\d+`],
-    fix: 'entry point ui/src/components/styles/tokens.css (--z-* layering tokens): use a token instead of a literal z-index',
-  },
-  {
-    id: 'UI-R22/R23',
-    patterns: [],
-    fix: 'entry point ui/src/components/styles/tokens.css (--font-size-*, --radius-*, --shadow-* tokens) and shared components: use tokens/components instead of literal font-size, border-radius or box-shadow',
-  },
-  {
-    id: 'UI-R25',
-    patterns: [String.raw`window\.confirm\(|\bconfirm\(`],
-    fix: 'entry point ui/src/components/Dialog.tsx (T4 confirmation dialog): show a shared Dialog instead of window.confirm/confirm(); do not write a parallel helper; ask the orchestrator',
-  },
-  {
-    id: 'UI-R26',
-    patterns: [String.raw`toLocaleString\(|toFixed\(|Intl\.(DateTimeFormat|NumberFormat)`],
-    scope: (rel) => !rel.startsWith('ui/src/domain/format'),
-    fix: 'entry point ui/src/domain/format.ts: use formatByteSize/formatMediaDuration/formatListTime/formatDetailTime instead of ad-hoc toFixed/toLocaleString/Intl',
-  },
-  {
-    id: 'UI-R27',
-    patterns: ['["\'`][^"\'`]*[一-鿿]'],
-    scope: (rel) => rel.endsWith('.tsx') && !rel.startsWith('ui/src/locales/'),
-    fix: 'entry point ui/src/locales/zh-CN/index.ts (zhCN.* keys): move hard-coded CJK copy into locales instead of .tsx string literals',
   },
   {
     id: 'UI-G6',
@@ -654,17 +613,6 @@ function scanBackendContent(rel, content, acc) {
   }
 }
 
-function scanUiR18(rel, content) {
-  if (!rel.endsWith('.tsx') || rel.startsWith('ui/src/components/')) {
-    return { total: 0, matchedLines: [], sites: [] };
-  }
-  const hasRect = /getBoundingClientRect\(/.test(content);
-  const hasPos =
-    /style\.(?:left|top)\b/.test(content) || /left:\s*\w+\.(?:left|right|x)\b/.test(content);
-  if (!hasRect || !hasPos) return { total: 0, matchedLines: [], sites: [] };
-  return scanContentPatterns(content, ['getBoundingClientRect\\(']);
-}
-
 function scanUiR20(rel, content) {
   if (!rel.endsWith('.css')) return { total: 0, matchedLines: [], sites: [] };
   const offsets = [];
@@ -687,27 +635,6 @@ function scanUiR20(rel, content) {
       offsets.push(match.index);
       match = keyframes.exec(content);
     }
-  }
-  return offsetsToResult(content, offsets);
-}
-
-function scanUiR22(rel, content) {
-  const offsets = [];
-  for (const pattern of ['font-size\\s*:\\s*\\d+px', 'border-radius\\s*:\\s*\\d+px']) {
-    const regex = new RegExp(pattern, 'g');
-    let match = regex.exec(content);
-    while (match !== null) {
-      offsets.push(match.index);
-      if (match.index === regex.lastIndex) regex.lastIndex += 1;
-      match = regex.exec(content);
-    }
-  }
-  const boxShadow = /box-shadow\s*:[^;}]*/g;
-  let match = boxShadow.exec(content);
-  while (match !== null) {
-    if (!match[0].includes('var(')) offsets.push(match.index);
-    if (match.index === boxShadow.lastIndex) boxShadow.lastIndex += 1;
-    match = boxShadow.exec(content);
   }
   return offsetsToResult(content, offsets);
 }
@@ -737,9 +664,7 @@ function scanUiContent(rel, content, acc) {
     if (rule.scope && !rule.scope(rel)) continue;
     if (isUiEntryPath(rule.id, rel)) continue;
     let result;
-    if (rule.id === 'UI-R18') result = scanUiR18(rel, content);
-    else if (rule.id === 'UI-R20') result = scanUiR20(rel, content);
-    else if (rule.id === 'UI-R22/R23') result = scanUiR22(rel, content);
+    if (rule.id === 'UI-R20') result = scanUiR20(rel, content);
     else if (rule.id === 'UI-G6') result = scanUiG6(rel, content);
     else result = scanRuleLines(rule, content.split(/\r?\n/));
     recordRule(acc, rule.id, rel, result);
@@ -1921,6 +1846,148 @@ function structuredHasIncrease(oldVal, newVal) {
   return false;
 }
 
+// eslint-gate baseline identity (UP2-04): identity is (file, ruleId, tag) where
+// tag is the stable rule tag each restricted message carries, e.g. (G7) or
+// (UI-R30). Legacy full-message entries map to the tag they contain so a
+// baseline format migration or a message reword is not growth; real per-tag
+// count increases still fail.
+const ESLINT_TAG_CORE_RE = /^(?:G\d+|(?:UI|FE|CONS)-[A-Z0-9]+(?:-[A-Z0-9]+)*)$/;
+const ESLINT_TAG_TOKEN_SOURCE = String.raw`\(\s*((?:G\d+|(?:UI|FE|CONS)-[A-Z0-9]+(?:-[A-Z0-9]+)*)(?:\s*\/\s*(?:G\d+|(?:UI|FE|CONS)-[A-Z0-9]+(?:-[A-Z0-9]+)*))*)\s*\)`;
+
+function eslintEntryRaw(entry) {
+  if (typeof entry === 'string') return entry;
+  if (entry && typeof entry === 'object') {
+    if (typeof entry.tag === 'string') return entry.tag;
+    if (typeof entry.text === 'string') return entry.text;
+  }
+  return String(entry ?? '');
+}
+
+export function eslintMessageTags(message) {
+  const out = [];
+  const regex = new RegExp(ESLINT_TAG_TOKEN_SOURCE, 'g');
+  let match = regex.exec(String(message ?? ''));
+  while (match !== null) {
+    for (const part of match[1].split('/')) {
+      const tag = part.trim();
+      if (ESLINT_TAG_CORE_RE.test(tag)) out.push(tag);
+    }
+    match = regex.exec(String(message ?? ''));
+  }
+  return out;
+}
+
+function pickEslintTag(tags) {
+  if (tags.length === 0) return null;
+  return tags.find((tag) => !/^G\d+$/.test(tag)) ?? tags[0];
+}
+
+export function eslintEntryIdentity(entry) {
+  const trimmed = eslintEntryRaw(entry).trim();
+  if (ESLINT_TAG_CORE_RE.test(trimmed)) return trimmed;
+  const whole = /^\(\s*([^()]+)\s*\)$/.exec(trimmed);
+  if (whole) {
+    const parts = whole[1]
+      .split('/')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length > 0 && parts.every((part) => ESLINT_TAG_CORE_RE.test(part))) {
+      return pickEslintTag(parts);
+    }
+  }
+  const tags = eslintMessageTags(trimmed);
+  if (tags.length > 0) return pickEslintTag(tags);
+  return trimmed.replace(/\s+/g, ' ').trim();
+}
+
+export function validateEslintRestrictedMessages(config) {
+  const errors = [];
+  const restricted = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-properties',
+  ]);
+  const checkMessage = (ruleName, message, where) => {
+    if (typeof message !== 'string' || !message.trim()) {
+      errors.push(`${ruleName}${where}: restricted rule message is missing`);
+      return;
+    }
+    const tags = eslintMessageTags(message);
+    if (tags.length !== 1) {
+      errors.push(
+        `${ruleName}${where}: message must carry exactly one rule tag (e.g. (G7), (UI-R30)); found ${tags.length}`
+      );
+    }
+  };
+  if (!Array.isArray(config)) return ['eslint config must be an array of flat config objects'];
+  for (const entry of config) {
+    const rules = entry && typeof entry === 'object' ? entry.rules : null;
+    if (!rules || typeof rules !== 'object') continue;
+    for (const [ruleName, ruleConf] of Object.entries(rules)) {
+      if (!restricted.has(ruleName) || !Array.isArray(ruleConf)) continue;
+      const options = ruleConf.slice(1);
+      if (ruleName === 'no-restricted-syntax') {
+        options.forEach((option, index) => {
+          if (typeof option === 'string') {
+            errors.push(
+              `no-restricted-syntax[${index}]: restricted selector needs a message with one tag`
+            );
+            return;
+          }
+          checkMessage(ruleName, option?.message, `[${index}]`);
+        });
+      } else if (ruleName === 'no-restricted-imports') {
+        options.forEach((option, index) => {
+          if (!option || typeof option !== 'object') return;
+          for (const group of ['paths', 'patterns']) {
+            const list = option[group];
+            if (!Array.isArray(list)) continue;
+            list.forEach((item, itemIndex) => {
+              const message = typeof item === 'string' ? undefined : item?.message;
+              checkMessage(ruleName, message, `[${index}].${group}[${itemIndex}]`);
+            });
+          }
+        });
+      } else if (ruleName === 'no-restricted-properties') {
+        options.forEach((option, index) =>
+          checkMessage(ruleName, option?.message, `[${index}]`)
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+function eslintBaselineCounts(value) {
+  let parsed = value;
+  if (typeof value === 'string') {
+    parsed = value.trim() ? JSON.parse(value) : {};
+  }
+  const counts = new Map();
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return counts;
+  for (const [ruleId, byFile] of Object.entries(parsed)) {
+    if (!byFile || typeof byFile !== 'object' || Array.isArray(byFile)) continue;
+    for (const [file, list] of Object.entries(byFile)) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        const identity = eslintEntryIdentity(item);
+        const key = `${ruleId}\u0000${file}\u0000${identity}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  return counts;
+}
+
+export function eslintBaselineHasIncrease(oldValue, newValue) {
+  const before = eslintBaselineCounts(oldValue);
+  const now = eslintBaselineCounts(newValue);
+  for (const [key, count] of now) {
+    if (count > (before.get(key) ?? 0)) return true;
+  }
+  return false;
+}
+
 function hasIncrease(oldText, newText) {
   let oldJson = null;
   if (oldText) {
@@ -2075,6 +2142,10 @@ function findBaselineIncreases(root, entries) {
       oldText && renames.size > 0
         ? JSON.stringify(remapBaselineKeys(JSON.parse(oldText), renames))
         : oldText;
+    if (rel === 'tools/guards/eslint-baseline.json') {
+      if (eslintBaselineHasIncrease(comparableOld, newText)) increases.push(rel);
+      continue;
+    }
     if (hasIncrease(comparableOld, newText)) increases.push(rel);
   }
   return increases;

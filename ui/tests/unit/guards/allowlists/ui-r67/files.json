@@ -1,16 +1,1 @@
-[
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgb(170 179 190 / 60%)",
-    "reason": "no exact colour token in tokens.css; awaiting orchestrator token ruling",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgb(244 246 248 / 90%)",
-    "reason": "no exact colour token in tokens.css; awaiting orchestrator token ruling",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  }
-]
+[]

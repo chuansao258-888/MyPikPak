@@ -80,16 +80,8 @@
   gap: var(--space-2);
 }
 .mp-task-failure {
-  overflow: hidden;
   color: var(--color-danger-text);
   font-size: var(--font-size-12);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mp-task-name, .mp-task-meta, .mp-download-name, .mp-delete-item-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .mp-task-name, .mp-delete-item-name { font-size: var(--font-size-14); font-weight: 500; }
 .mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: var(--font-size-12); }

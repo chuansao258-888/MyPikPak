@@ -15,6 +15,7 @@ pub struct RetryPolicy {
 
 /// Delay before the next attempt after `attempt` (zero-based) has failed.
 /// `None` means the attempt budget is exhausted.
+// reuse-ignore: the one RetryPolicy backoff function (BE-R2 entry); SUBTITLE_RETRY_POLICY is a policy constant consumed through it, not a duplicate
 pub fn next_delay_ms(
     policy: &RetryPolicy,
     attempt: u32,

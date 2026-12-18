@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  eslintBaselineHasIncrease,
+  eslintEntryIdentity,
+  validateEslintRestrictedMessages,
+} from './foundation-gate.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BUNDLED_UI_DIR = path.resolve(here, '..', '..', 'ui');
@@ -107,9 +112,24 @@ function resolveConfig(root) {
 }
 
 async function makeEslint(root) {
+  const configPath = resolveConfig(root);
+  let configModule;
+  try {
+    configModule = await import(`${pathToFileURL(configPath).href}?t=${Date.now()}`);
+  } catch (err) {
+    throw new Error(
+      `cannot load ui/eslint.config.js (${err.message}); fix: restore ui/eslint.config.js (flat config with one rule tag per restricted message)`
+    );
+  }
+  const config = configModule.default ?? configModule;
+  const errors = validateEslintRestrictedMessages(config);
+  if (errors.length > 0) {
+    throw new Error(
+      `ui/eslint.config.js restricted messages must carry exactly one rule tag: ${errors.join('; ')}; fix: add exactly one stable tag such as (G7) or (UI-R30) to each restricted message`
+    );
+  }
   const ESLint = loadEslintClass();
   const uiDir = path.join(root, 'ui');
-  const configPath = resolveConfig(root);
   return new ESLint({
     cwd: uiDir,
     overrideConfigFile: configPath,
@@ -132,8 +152,10 @@ function recordMessage(acc, rel, message) {
   }
   if (!acc.sites[ruleId]) acc.sites[ruleId] = {};
   if (!acc.sites[ruleId][rel]) acc.sites[ruleId][rel] = [];
+  const text = normalizeMessageText(message);
   acc.sites[ruleId][rel].push({
-    text: normalizeMessageText(message),
+    tag: eslintEntryIdentity(text),
+    text,
     line: message.line ?? 0,
   });
 }
@@ -251,15 +273,15 @@ function sortedObject(obj) {
   return out;
 }
 
-function siteText(entry) {
-  return typeof entry === 'string' ? entry : entry.text;
+function siteIdentity(entry) {
+  return eslintEntryIdentity(entry);
 }
 
 function countSites(entries) {
   const counts = new Map();
   for (const entry of entries) {
-    const text = siteText(entry);
-    counts.set(text, (counts.get(text) ?? 0) + 1);
+    const identity = siteIdentity(entry);
+    counts.set(identity, (counts.get(identity) ?? 0) + 1);
   }
   return counts;
 }
@@ -271,7 +293,7 @@ function normalizeSites(sites) {
     const files = {};
     for (const file of Object.keys(byFile).sort()) {
       const list = byFile[file]
-        .map((entry) => siteText(entry))
+        .map((entry) => siteIdentity(entry))
         .sort();
       if (list.length > 0) files[file] = list;
     }
@@ -302,20 +324,20 @@ function compare(current, baseline, restrictToFiles) {
       const baseCounts = countSites(baseList);
       const nowCounts = countSites(nowEntries);
       const added = [];
-      for (const [text, nowCount] of nowCounts) {
-        const extra = nowCount - (baseCounts.get(text) ?? 0);
-        for (let i = 0; i < extra; i += 1) added.push(text);
+      for (const [identity, nowCount] of nowCounts) {
+        const extra = nowCount - (baseCounts.get(identity) ?? 0);
+        for (let i = 0; i < extra; i += 1) added.push(identity);
       }
       const removed = [];
-      for (const [text, baseCount] of baseCounts) {
-        const gone = baseCount - (nowCounts.get(text) ?? 0);
-        for (let i = 0; i < gone; i += 1) removed.push(text);
+      for (const [identity, baseCount] of baseCounts) {
+        const gone = baseCount - (nowCounts.get(identity) ?? 0);
+        for (let i = 0; i < gone; i += 1) removed.push(identity);
       }
       if (added.length > 0) {
         const addedSet = new Set(added);
         const lines = nowEntries
-          .filter((entry) => addedSet.has(entry.text))
-          .map((entry) => `L${entry.line}: ${entry.text}`);
+          .filter((entry) => addedSet.has(siteIdentity(entry)))
+          .map((entry) => `L${entry.line}: ${entry.text ?? siteIdentity(entry)}`);
         fails.push({
           rule: ruleId,
           file,
@@ -388,12 +410,8 @@ async function runCheck(root, flags) {
 
 async function runWriteBaseline(root, flags) {
   const existing = loadBaseline(root);
-  if (existing !== null && !flags.shrink) {
-    console.error(
-      `GATE REFUSE: ${BASELINE_REL} already exists; use --shrink to lower it\nfix: node tools/guards/eslint-gate.mjs --shrink`
-    );
-    return 1;
-  }
+  const current = await scanTree(root);
+  const fresh = normalizeSites(current.sites);
 
   if (existing === null) {
     if (flags.shrink && !flags.writeBaseline) {
@@ -402,8 +420,6 @@ async function runWriteBaseline(root, flags) {
       );
       return 1;
     }
-    const current = await scanTree(root);
-    const fresh = normalizeSites(current.sites);
     writeBaselineFile(root, fresh);
     const entries = Object.values(fresh).reduce(
       (sum, files) => sum + Object.keys(files).length,
@@ -413,7 +429,62 @@ async function runWriteBaseline(root, flags) {
     return 0;
   }
 
-  const current = await scanTree(root);
+  if (flags.writeBaseline && !flags.shrink) {
+    const hasLegacy = Object.values(existing).some((byFile) =>
+      Object.values(byFile).some((list) =>
+        list.some((entry) => eslintEntryIdentity(entry) !== entry)
+      )
+    );
+    if (hasLegacy) {
+      // Tag-form migration: old full-message entries map to the tag they carry,
+      // preserving the multiset count per (file, ruleId, tag) exactly.
+      const migrated = {};
+      let normalizedFiles = 0;
+      for (const ruleId of Object.keys(existing).sort()) {
+        const byFile = existing[ruleId] || {};
+        const files = {};
+        for (const file of Object.keys(byFile).sort()) {
+          const list = byFile[file];
+          const mapped = list.map((entry) => eslintEntryIdentity(entry)).sort();
+          if (mapped.some((value, index) => value !== list[index])) normalizedFiles += 1;
+          files[file] = mapped;
+        }
+        if (Object.keys(files).length > 0) migrated[ruleId] = sortedObject(files);
+      }
+      if (
+        eslintBaselineHasIncrease(existing, migrated) ||
+        eslintBaselineHasIncrease(migrated, existing)
+      ) {
+        throw new Error(
+          `${BASELINE_REL} tag migration changed (file, ruleId, tag) counts; fix: inspect the old message tags before rewriting`
+        );
+      }
+      writeBaselineFile(root, migrated);
+      const entries = Object.values(migrated).reduce(
+        (sum, files) => sum + Object.keys(files).length,
+        0
+      );
+      console.log(
+        `Baseline written: ${BASELINE_REL} (${entries} entries; tag-form migration, ${normalizedFiles} file(s) normalized)`
+      );
+      return 0;
+    }
+    // Tag-form rewrite: the baseline may never grow.
+    if (eslintBaselineHasIncrease(existing, fresh)) {
+      console.error(
+        `GATE REFUSE: ${BASELINE_REL} would increase; only lowering is allowed\nfix: node tools/guards/eslint-gate.mjs --shrink`
+      );
+      return 1;
+    }
+    writeBaselineFile(root, fresh);
+    const entries = Object.values(fresh).reduce(
+      (sum, files) => sum + Object.keys(files).length,
+      0
+    );
+    console.log(`Baseline written: ${BASELINE_REL} (${entries} entries)`);
+    return 0;
+  }
+
   const shrunk = {};
   let changed = 0;
   for (const ruleId of Object.keys(existing).sort()) {
@@ -425,10 +496,10 @@ async function runWriteBaseline(root, flags) {
       const baseCounts = countSites(baseList);
       const nowCounts = countSites(nowEntries);
       const keptList = [];
-      for (const text of [...baseCounts.keys()].sort()) {
-        const baseCount = baseCounts.get(text);
-        const keepCount = Math.min(baseCount, nowCounts.get(text) ?? 0);
-        for (let i = 0; i < keepCount; i += 1) keptList.push(text);
+      for (const identity of [...baseCounts.keys()].sort()) {
+        const baseCount = baseCounts.get(identity);
+        const keepCount = Math.min(baseCount, nowCounts.get(identity) ?? 0);
+        for (let i = 0; i < keepCount; i += 1) keptList.push(identity);
       }
       if (keptList.length < baseList.length) {
         changed += 1;

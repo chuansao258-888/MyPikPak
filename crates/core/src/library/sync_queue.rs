@@ -162,6 +162,7 @@ impl LibrarySyncQueue {
 
     /// Builds the queue with a shared host-wide task registry so its index
     /// worker thread is stopped by exit teardown.
+    // reuse-ignore: library index queue constructor (store + notifier + registry); the flagged mpv event thread is an unrelated FFI owner (token overlap only)
     pub fn with_tasks(
         store: Arc<dyn LibraryStore>,
         notifier: Arc<dyn SyncNotifier>,

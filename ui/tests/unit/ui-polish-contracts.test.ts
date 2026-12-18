@@ -88,7 +88,9 @@ it("ux_13_transfer_error_under_name", () => {
   const taskRow = readFileSync(path.join(sourceRoot, "components/TaskRow.tsx"), "utf8");
   const transferCss = readFileSync(path.join(sourceRoot, "features/transfers/transfers.css"), "utf8");
   expect(taskRow).toMatch(/mp-task-info[\s\S]*mp-task-name[\s\S]*mp-task-failure[\s\S]*mp-task-meta/);
-  expect(transferCss).toMatch(/\.mp-task-failure\s*\{[^}]*color:\s*var\(--color-danger-text\)[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/s);
+  // UIF Phase 3: truncation comes from the shared utility class and full text lives in title.
+  expect(taskRow).toMatch(/className="mp-task-failure mp-text-truncate"[^>]*title=/);
+  expect(transferCss).toMatch(/\.mp-task-failure\s*\{[^}]*color:\s*var\(--color-danger-text\)/s);
 });
 
 it("ux_19_logout_not_destructive_style", () => {

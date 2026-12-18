@@ -137,6 +137,8 @@ describe("ui_r67_no_literal_colors", () => {
     }
     const errors = evaluate(sources, allowlist);
     expect(errors).toEqual([]);
-    expect(allowlist.length).toBeGreaterThan(0);
+    // Non-vacuity (matching uif_tokens R2): literals shrank to zero as lanes migrated,
+    // so the scan itself must prove it ran over the repository CSS.
+    expect(sources.size).toBeGreaterThan(20);
   });
 });
