@@ -127,7 +127,8 @@ jobs:
         run: npx --prefix ui playwright install chromium
 
       - name: Playwright full e2e (includes smoke and control-size matrix)
-        run: npx --prefix ui playwright test --config ui/playwright.config.ts --workers=2
+        # Avoid competing Chromium workers during first-paint measurements.
+        run: npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1
 
       - name: Visual compare against base SHA
         run: node tools/visual/compare.mjs $env:BASE_SHA

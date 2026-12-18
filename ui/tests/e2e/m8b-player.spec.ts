@@ -121,6 +121,10 @@ test("VWR-B17 player open paints the cover, shows the poster, and fades after st
 
   await page.setViewportSize({ width: 1440, height: 720 });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Keep the preview's 300 ms first-frame timer pending until the cover is inspected.
+  const start = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 60_000));
   await page.goto("/viewer.html?kind=player&scenario=player-open-fade");
 
   await expect(page.getByRole("main", { name: "视频播放器" })).toBeVisible();
@@ -129,6 +133,7 @@ test("VWR-B17 player open paints the cover, shows the poster, and fades after st
   await expect(page.locator(".mp-player-loading-cover img")).toBeVisible();
 
   // The session starts ~300 ms in; the cover fades and unmounts.
+  await page.clock.resume();
   await expect(page.locator(".mp-player-loading-cover")).toHaveCount(0, { timeout: 5_000 });
   await expect(page.getByTestId("player-native-surface")).toBeVisible();
   await page.screenshot({ path: path.join(SHOTS_DIR, "player-open-fade-started.png") });
