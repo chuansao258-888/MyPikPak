@@ -107,25 +107,30 @@ export function useSharePages(
       );
       return;
     }
-    setLoad((previous) => ({ ...previous, status: "appending", error: null }));
+    const appending = { ...loadRef.current, status: "appending" as const, error: null };
+    loadRef.current = appending;
+    setLoad(appending);
     await loadMorePage(
       (next) => list({ expectedSessionId: sessionId, statusFilter: filter, cursor: next }),
       {
         onPage: (result, meta) => {
-          setLoad((previous) => {
-            const items = new Map(previous.page?.items.map((item) => [item.id, item]));
-            for (const item of result.items) items.set(item.id, item);
-            return {
-              page: { ...result, items: [...items.values()], nextCursor: meta.nextCursor },
-              status: meta.stopped ? "duplicate" : "ready",
-              error: null,
-            };
-          });
+          const previous = loadRef.current;
+          const items = new Map(previous.page?.items.map((item) => [item.id, item]));
+          for (const item of result.items) items.set(item.id, item);
+          const next: LoadState = {
+            page: { ...result, items: [...items.values()], nextCursor: meta.nextCursor },
+            status: meta.stopped ? "duplicate" : "ready",
+            error: null,
+          };
+          loadRef.current = next;
+          setLoad(next);
         },
         onError: (failure) => {
           const error = shareError(failure, sessionId, onSessionChangedRef.current);
           const invalidCursor = Boolean(cursor) && ["invalid_input", "pagination_limit"].includes(error.code);
-          setLoad((previous) => ({ ...previous, error, status: invalidCursor ? "reload" : "append_error" }));
+          const next: LoadState = { ...loadRef.current, error, status: invalidCursor ? "reload" : "append_error" };
+          loadRef.current = next;
+          setLoad(next);
         },
       },
     );
@@ -209,8 +214,11 @@ export function useSharePages(
     const sentinel = tail.current;
     if (!active || !cursor || load.status !== "ready" || !scroll || !sentinel) return;
     const check = () => {
+      const current = loadRef.current;
+      const nextCursor = current.page?.nextCursor;
+      if (current.status !== "ready" || !nextCursor) return;
       if (scroll.clientHeight > 0 && sentinel.getBoundingClientRect().top <= scroll.getBoundingClientRect().bottom) {
-        void fetch(cursor);
+        void fetch(nextCursor);
       }
     };
     scroll.addEventListener("scroll", check, { passive: true });

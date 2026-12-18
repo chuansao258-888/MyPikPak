@@ -95,7 +95,6 @@
    hidden keep-alive pages (inline display: none, WorkspacePages/content.tsx) do not count. */
 .mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"]):not([style*="display: none"] *)) {
   padding-bottom: var(--space-84);
-  scroll-padding-bottom: 84px;
 }
 
 .mp-content-scroll::-webkit-scrollbar {
