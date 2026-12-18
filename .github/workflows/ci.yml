@@ -115,6 +115,14 @@ jobs:
       - name: UI preview build
         run: npm --prefix ui run build:preview
 
+      - name: Load DESIGN-UI-03 reference font for this Windows session
+        run: |
+          $font = Join-Path $env:RUNNER_TEMP 'NotoSansSC-VF.ttf'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf' -OutFile $font
+          if ((Get-FileHash $font -Algorithm SHA256).Hash -ne 'D68BAFCB48A2707749396AA12BBBD833CB70401F3A9A689FD2902C7E0D295964') { throw 'Noto Sans SC checksum mismatch' }
+          Add-Type -Name Fonts -Namespace CI -MemberDefinition '[System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet=CharSet.Unicode)] public static extern int AddFontResourceW(string path);'
+          if ([CI.Fonts]::AddFontResourceW($font) -lt 1) { throw 'Noto Sans SC registration failed' }
+
       - name: Install Playwright Chromium
         run: npx --prefix ui playwright install chromium
 
@@ -163,7 +171,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Rust workspace tests
-        run: cargo test --workspace --no-fail-fast
+        run: cargo test --workspace --no-fail-fast -- --show-output
 
       - name: Backend foundation and IPC permissions gates
         run: cargo test -p mypikpak-desktop --test backend_foundation --test ipc_permissions
