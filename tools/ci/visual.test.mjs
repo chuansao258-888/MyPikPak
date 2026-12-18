@@ -5,7 +5,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +16,7 @@ import {
   cleanupArchivedBase,
   comparePngBuffers,
   createNodeModulesJunction,
+  createVisualWorkDir,
   decodePng,
   encodePng,
   evaluateAndWriteShots,
@@ -163,6 +166,22 @@ test("visual-change junction cleanup removes only the link and keeps node_module
     } catch {
       // already removed with baseDir
     }
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("visual-change work dir is canonical when TEMP is reached through an alias (8.3 short path / junction)", () => {
+  const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "visual-alias-")));
+  const real = path.join(root, "a-long-real-temp-directory");
+  const alias = path.join(root, "alias");
+  try {
+    mkdirSync(real);
+    symlinkSync(real, alias, process.platform === "win32" ? "junction" : "dir");
+    const workDir = createVisualWorkDir(alias);
+    assert.equal(path.dirname(workDir), real);
+    assert.equal(realpathSync.native(workDir), workDir);
+  } finally {
+    removeJunctionSafely(alias);
     rmSync(root, { recursive: true, force: true });
   }
 });

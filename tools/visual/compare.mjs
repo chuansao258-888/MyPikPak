@@ -573,6 +573,15 @@ function extractArchive(baseSha, tarPath, zipPath, destDir) {
   }
 }
 
+/**
+ * Windows runners expose TEMP as an 8.3 short path (RUNNER~1) while Vite resolves the
+ * long real path for its root, so the emitted HTML name became a "../" escape. Always
+ * build from the canonical path.
+ */
+export function createVisualWorkDir(tmpRoot = os.tmpdir()) {
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(tmpRoot, "mypikpak-visual-")));
+}
+
 export function archiveBaseCommit(baseSha, workDir) {
   runGit(["rev-parse", "--verify", `${baseSha}^{commit}`]);
   fs.mkdirSync(workDir, { recursive: true });
@@ -790,7 +799,7 @@ export async function main(argv = process.argv.slice(2)) {
   let failure;
 
   try {
-    workDir = fs.mkdtempSync(path.join(os.tmpdir(), "mypikpak-visual-"));
+    workDir = createVisualWorkDir();
     console.log(`[visual] archiving base ${baseSha}`);
     baseDir = archiveBaseCommit(baseSha, workDir);
     const baseUi = path.join(baseDir, "ui");
