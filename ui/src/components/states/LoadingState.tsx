@@ -56,19 +56,17 @@ export function LoadingState({
   if (variant === "skeleton") {
     return (
       <div ref={hostRef} className={classes} role="status" aria-busy="true" aria-label={label}>
-        {onScreen ? (
-          <div className="mp-loading-skeleton" aria-hidden="true">
-            {Array.from({ length: Math.max(1, rows) }, (_, index) => (
-              <div className="mp-loading-skeleton-row" key={index}>
-                <span className="mp-loading-skeleton-thumb" />
-                <span className="mp-loading-skeleton-lines">
-                  <span className="mp-loading-skeleton-line" />
-                  <span className="mp-loading-skeleton-line mp-loading-skeleton-line--short" />
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <div className="mp-loading-skeleton" aria-hidden="true">
+          {Array.from({ length: Math.max(1, rows) }, (_, index) => (
+            <div className="mp-loading-skeleton-row" key={index}>
+              <span className="mp-loading-skeleton-thumb" />
+              <span className="mp-loading-skeleton-lines">
+                <span className="mp-loading-skeleton-line" />
+                <span className="mp-loading-skeleton-line mp-loading-skeleton-line--short" />
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
