@@ -11,6 +11,7 @@ Run `Release` from `master` with **Actions → Release → Run workflow**:
 | Input | Purpose |
 |---|---|
 | `channel` | `beta` (GitHub prerelease) or `stable` (promotes the latest beta) |
+| `ci_run_id` | Successful full CI run ID from a master push of the versioned commit. Leave empty to run full CI within this release. |
 | `previous_tag` | Optional prior release tag `vX.Y.Z` / `vX.Y.Z-beta.N`; empty selects the latest release tag |
 | `no_p1` | Confirms review/fix finished with no open P1 |
 | `visual_evidence` | Confirms every visual change has inspected 1440×900 and 980×720 screenshots |
@@ -45,14 +46,23 @@ policy evidence while approving:
    version consistency, bilingual changelog sections, live checks for beta, prior tag existence and
    ancestry, target version not tagged locally or on `origin`, stable promotion rules, and dispatch
    attestations. Outputs the exact tested commit, tag, and prior-tag commit SHA.
-2. **ci**: calls `./.github/workflows/ci.yml` with `base: <prior-tag commit SHA>` (a string input)
-   so the CI lane scopes its checks to the release range.
-3. **build** (Windows, read permissions): runs the mandatory foundation gates
-   `node tools/guards/run-all.mjs --merge --base <SHA>`, builds the UI app
-   (`npm --prefix ui run build`), runs `scripts/build-release.ps1`, scans the installer with
-   `tools/check-release-fake.ps1`, prepares `.local/releases/v<version>/` with the installer,
-   `notes.md`, `release.json`, and `.local/releases/SHA256SUMS.txt`, then uploads the release
-   artifacts.
+2. **ci** calls `./.github/workflows/ci.yml` with the prior-tag SHA as `base` when `ci_run_id`
+   is empty. Otherwise the verification job checks the supplied run via the Actions API.
+   Only this repository's CI workflow on a master push at the exact commit qualifies.
+   All five jobs must have passed on the current attempt. Partial reruns do not qualify.
+3. **build** stages the tested installer with read-only permissions. It downloads only
+   `windows-installer-<attempt>` from the selected run. The installer and `ci-evidence.json`
+   must match the expected commit, prior-tag SHA, full tier, filename and SHA-256.
+   Missing, expired or mismatched evidence blocks the release. To obtain fresh evidence,
+   dispatch again with an empty run ID. The job builds UI resources, runs
+   `node tools/guards/run-all.mjs --merge --base <SHA>`, and scans the installer.
+   The disposable GitHub-hosted Windows runner performs a silent fresh installation and
+   uninstall. When the previous tag is a beta, it also verifies that release asset's GitHub
+   digest, installs it, upgrades it and compares the result with the fresh installation.
+   Each candidate installation must pass the executable fake scan and pinned libmpv check.
+   These checks cover installed files only. Real account data, migrations and interactive
+   playback remain live checks. After verifying the original installer again, the job
+   prepares checksums and notes under `.local/releases/` and uploads the release artifacts.
 4. **publish** (Windows, `contents: write`, protected `beta`/`stable` environment): downloads the
    artifacts, re-verifies policy, metadata, installer SHA-256, and notes, tags the exact tested
    commit (`git tag v<version> <commit>`), pushes only that tag, creates the GitHub release with
@@ -80,7 +90,7 @@ through environment variables, never through shell interpolation.
 Run the policy tests without building, installing packages, or touching the network:
 
 ```text
-node --test tools/ci/release.test.mjs
+node --test tools/ci/release.test.mjs tools/ci/evidence.test.mjs
 ```
 
 The policy module is `tools/ci/release-policy.mjs`; the CLI used by the workflow is

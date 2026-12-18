@@ -10,6 +10,11 @@ on:
         options:
           - beta
           - stable
+      ci_run_id:
+        description: Successful master push CI run ID for this commit (empty runs full CI)
+        required: false
+        type: string
+        default: ''
       previous_tag:
         description: Prior release tag (vX.Y.Z or vX.Y.Z-beta.N) used as the CI base; empty selects the latest release tag
         required: false
@@ -91,7 +96,7 @@ jobs:
   ci:
     name: CI
     needs: preflight
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && inputs.ci_run_id == ''
     uses: ./.github/workflows/ci.yml
     with:
       base: ${{ needs.preflight.outputs.base }}
@@ -99,13 +104,20 @@ jobs:
       contents: read
 
   build:
-    name: Build release artifacts
+    name: Verify and stage the tested installer
     needs: [preflight, ci]
-    if: github.ref == 'refs/heads/master'
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/master' && needs.preflight.result == 'success' &&
+      ((inputs.ci_run_id == '' && needs.ci.result == 'success') ||
+       (inputs.ci_run_id != '' && needs.ci.result == 'skipped'))
     runs-on: windows-latest
     timeout-minutes: 120
     permissions:
       contents: read
+      actions: read
+    env:
+      RELEASE_INSTALLER: ${{ needs.preflight.outputs.installer_name }}
+      RELEASE_BASE: ${{ needs.preflight.outputs.base }}
     steps:
       - name: Checkout master with full history and tags
         uses: actions/checkout@v4
@@ -113,34 +125,45 @@ jobs:
           ref: master
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
       - name: Install shared toolchain
         uses: ./.github/actions/setup
         env:
           MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}
-      - name: Foundation gates
-        shell: pwsh
+      - name: Resolve exact successful CI attempt
+        id: source
         env:
-          RELEASE_BASE: ${{ needs.preflight.outputs.base }}
-        run: node tools/guards/run-all.mjs --merge --base $env:RELEASE_BASE
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        run: node tools/ci/evidence.mjs source
+      - name: Download only the selected installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          name: windows-installer-${{ steps.source.outputs.attempt }}
+          path: target/release/bundle/nsis
+      - name: Validate commit, full tier, base, filename and digest
+        run: node tools/ci/evidence.mjs verify
       - name: Build UI app
         shell: pwsh
         run: npm --prefix ui run build
-      - name: Build release
+      - name: Foundation gates
         shell: pwsh
-        run: pwsh -NoProfile -File scripts/build-release.ps1
+        run: node tools/guards/run-all.mjs --merge --base $env:RELEASE_BASE
       - name: Scan installer for fake provider symbols
         shell: pwsh
-        env:
-          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
         run: |
-          $installer = "target/release/bundle/nsis/MyPikPak_${env:RELEASE_VERSION}_x64-setup.exe"
-          if (-not (Test-Path -LiteralPath $installer)) {
-            throw "installer not found: $installer"
-          }
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path "target/release/bundle/nsis/$env:RELEASE_INSTALLER"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path $installer
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify fresh install, upgrade, installed binary, DLL and uninstall
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_TAG: ${{ needs.preflight.outputs.previous_tag }}
+        run: ./tools/ci/installer-smoke.ps1
+      - name: Revalidate installer bytes before staging
+        run: node tools/ci/evidence.mjs verify
       - name: Hash release artifacts and prepare notes
         shell: pwsh
         env:
@@ -159,8 +182,9 @@ jobs:
 
   publish:
     name: Publish protected release
-    needs: [preflight, ci, build]
-    if: github.ref == 'refs/heads/master'
+    needs: [preflight, build]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/master' && needs.preflight.result == 'success' && needs.build.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 30
     environment:

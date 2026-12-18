@@ -209,7 +209,7 @@ test('base SHA resolves from PR merge-base via git', () => {
 });
 
 test('unsupported events and malformed SHA inputs are rejected', () => {
-  assert.throws(() => resolveBaseSha({ eventName: 'schedule' }), /unsupported CI event/);
+  assert.throws(() => resolveBaseSha({ eventName: 'issues' }), /unsupported CI event/);
   assert.throws(() => resolveBaseSha({ eventName: 'push', pushBefore: '1234' }), /40-character hex SHA/);
 });
 

@@ -430,10 +430,28 @@ export function validateWorkflow(text) {
   const lines = normalizeLines(content);
   const errors = [];
   checkWorkflowTop(content, lines, errors);
+  for (const required of [
+    'cron:', 'node tools/ci/ci-tier.mjs plan $base', 'node tools/ci/ci-tier.mjs specs',
+    "if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate'",
+    "if: needs.fast.outputs.tier == 'full'", "if: needs.fast.outputs.tier != 'full'",
+    'node tools/ci/ci-tier.mjs evidence', 'target/release/bundle/nsis/ci-evidence.json',
+    'if-no-files-found: error', 'if ($result -ne $expected)', '$tier = $needs.fast.outputs.tier',
+  ]) {
+    if (!content.includes(required)) errors.push('missing CI tier contract: ' + required);
+  }
   const { jobs, map } = jobBlocks(lines);
   if (!jobs) {
     errors.push('workflow must define jobs');
     return errors;
+  }
+  for (const name of ['app', 'rust']) {
+    if (!map.get(name)?.text.includes("if: needs.fast.outputs.tier == 'full' || needs.fast.outputs.tier == 'master-ui'")) {
+      errors.push(name + ' must run for full and master-ui');
+    }
+  }
+  const ui = map.get('ui')?.text ?? '';
+  if (!/if: needs.fast.outputs.tier == 'full'\s+run: npx --prefix ui playwright test --config ui\/playwright\.config\.ts --workers=1\s*$/m.test(ui)) {
+    errors.push('full tier must run unfiltered isolated Playwright');
   }
   checkJobShapes(lines, map, errors);
   checkFastJob(map.get('fast'), errors);

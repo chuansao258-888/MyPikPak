@@ -57,6 +57,13 @@ export function resolveBaseSha(options = {}) {
     );
   }
 
+  if (eventName === 'schedule') {
+    const result = runGit(['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD^']);
+    if (result.status !== 0) throw new Error('Cannot resolve nightly comparison tag');
+    return gitMergeBase(['rev-parse', '--verify', '--end-of-options',
+      result.stdout.trim() + '^{commit}'], runGit, 'nightly tag');
+  }
+
   if (eventName === 'push') {
     const before = String(options.pushBefore ?? process.env.PUSH_BEFORE ?? '').trim();
     if (!before) throw new Error('push requires github.event.before');

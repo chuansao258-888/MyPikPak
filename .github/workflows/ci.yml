@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  schedule:
+    - cron: '17 18 * * *'
   pull_request:
   push:
     branches:
@@ -40,6 +42,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       base_sha: ${{ steps.base.outputs.base_sha }}
+      tier: ${{ steps.base.outputs.tier }}
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@v4
@@ -68,7 +71,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $base = "$base".Trim()
           if (-not $base) { throw 'base SHA resolution returned empty output' }
-          "base_sha=$base" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          node tools/ci/ci-tier.mjs plan $base
 
       - name: Foundation gates (base-scoped)
         env:
@@ -83,6 +86,7 @@ jobs:
 
   ui:
     name: UI full
+    if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate'
     needs: fast
     runs-on: windows-2025
     timeout-minutes: 120
@@ -126,7 +130,15 @@ jobs:
       - name: Install Playwright Chromium
         run: npx --prefix ui playwright install chromium
 
+      - name: Playwright scoped checks
+        if: needs.fast.outputs.tier != 'full'
+        run: |
+          $filter = node tools/ci/ci-tier.mjs specs
+          if ($LASTEXITCODE -ne 0 -or -not $filter) { throw 'Missing scoped test filter' }
+          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 $filter
+
       - name: Playwright full e2e (includes smoke and control-size matrix)
+        if: needs.fast.outputs.tier == 'full'
         # Avoid competing Chromium workers during first-paint measurements.
         run: npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1
 
@@ -148,6 +160,7 @@ jobs:
   rust:
     name: Rust full
     needs: fast
+    if: needs.fast.outputs.tier == 'full' || needs.fast.outputs.tier == 'master-ui'
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -180,6 +193,7 @@ jobs:
   app:
     name: Windows app build
     needs: fast
+    if: needs.fast.outputs.tier == 'full' || needs.fast.outputs.tier == 'master-ui'
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -209,13 +223,20 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path 'target/release/mypikpak-desktop.exe'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Bind scanned installer to checkout and CI base
+        env:
+          BASE_SHA: ${{ needs.fast.outputs.base_sha }}
+          TIER: ${{ needs.fast.outputs.tier }}
+        run: node tools/ci/ci-tier.mjs evidence
+
       - name: Upload installer artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-installer-${{ github.run_attempt }}
-          path: target/release/bundle/nsis/*-setup.exe
-          if-no-files-found: ignore
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/nsis/ci-evidence.json
+          if-no-files-found: error
           retention-days: 14
 
   ci-required:
@@ -230,13 +251,18 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           $needs = $env:NEEDS_JSON | ConvertFrom-Json
+          $tier = $needs.fast.outputs.tier
+          if ($tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate')) { exit 1 }
           $bad = @()
           foreach ($lane in @('fast', 'ui', 'rust', 'app')) {
             $result = $needs.$lane.result
-            if ($result -ne 'success') { $bad += "$lane=$result" }
+            $expected = 'success'
+            if ($lane -ne 'fast' -and $tier -in @('docs', 'duplicate')) { $expected = 'skipped' }
+            if ($lane -in @('rust', 'app') -and $tier -eq 'ui') { $expected = 'skipped' }
+            if ($result -ne $expected) { $bad += "$lane=$result" }
           }
           if ($bad.Count -gt 0) {
             Write-Host "CI FAILED: $($bad -join ', ')"
             exit 1
           }
-          Write-Host 'ci-required: all lanes succeeded'
+          Write-Host 'ci-required: all required lanes succeeded'

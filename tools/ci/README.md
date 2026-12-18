@@ -9,7 +9,7 @@ npm dependencies; Node 24 built-ins only).
 
 - `pull_request`: the base SHA is the merge-base of `origin/<base ref>` and `HEAD`
   (`git merge-base origin/$GITHUB_BASE_REF HEAD`).
-- `push` to `master` and `int/**`: the base SHA is the pushed `github.event.before`.
+- `push` to `master` and `int/**`: the default base SHA is the pushed `github.event.before`.
   For a brand-new branch (all-zero `before`) it falls back to
   `git merge-base origin/master HEAD`.
 - `workflow_call`: requires the string input `base`. Release callers pass the prior
@@ -25,6 +25,26 @@ npm dependencies; Node 24 built-ins only).
 The workflow is read-only (`permissions: contents: read`), checks out with full
 history (`fetch-depth: 0`, `persist-credentials: false`), and uses no secrets.
 Branch protection should require the final `ci-required` check.
+
+## CI tiers (CD1 and CD2)
+
+Fast gates run on every trigger. A nightly run at 18:17 UTC checks the full
+suite against the nearest reachable release tag before HEAD. A master push
+touching any version manifest also uses this release base. Manual and reusable
+runs always use the supplied base and the full suite.
+
+| Changes on PR or push | Additional jobs after fast |
+| --- | --- |
+| Integration push already at the fetched master SHA | None. This duplicate cannot authorize a release |
+| Only root README or CHANGELOG files | None |
+| Local duplicate finder or trash views, individual UI unit tests and E2E specs | Scoped UI. On master also run Rust and Windows packaging |
+| Everything else, including shared UI, test helpers, workflows and backend code | All full jobs |
+
+Scoped UI keeps the normal UI checks with the smoke set, control-size matrix,
+affected view specs and changed E2E specs. The full suite stays in a single
+Playwright invocation with one worker to prevent first-paint contention and
+retain all failure traces. The aggregate check rejects any unexpected job
+outcome, including a skipped required job or unknown tier.
 
 ## Jobs, timeouts and artifacts
 
@@ -58,8 +78,11 @@ Branch protection should require the final `ci-required` check.
   (including a skipped lane after `fast` fails) blocks the required check.
 
 Uploaded artifacts are retained for 14 days. UI failure artifacts cover Playwright
-traces and `.shots`; the Windows installer artifact contains
-`target/release/bundle/nsis/*-setup.exe`.
+traces and `.shots`; the Windows installer artifact
+`windows-installer-<attempt>` contains the scanned NSIS installer from
+`target/release/bundle/nsis/*-setup.exe` and `ci-evidence.json`. The evidence
+binds the checkout SHA, comparison base, tier, installer filename and SHA-256.
+Only a successful full run is eligible for release reuse.
 
 ## Shared setup composite
 

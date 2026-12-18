@@ -616,7 +616,8 @@ test('release-policy positive: workflow is manual Windows master-only CD with pr
   const publishSection = yaml.slice(publishIndex);
   assert.match(publishSection, /environment:\n\s+name: \$\{\{ inputs\.channel \}\}/);
   assert.match(yaml, /node tools\/guards\/run-all\.mjs --merge --base \$env:RELEASE_BASE/);
-  assert.match(yaml, /scripts\/build-release\.ps1/);
+  assert.doesNotMatch(yaml, /scripts\/build-release\.ps1/);
+  assert.match(yaml, /evidence\.mjs verify/);
   assert.match(yaml, /tools\/check-release-fake\.ps1/);
   assert.match(yaml, /node tools\/ci\/release\.mjs preflight/);
   assert.match(yaml, /node tools\/ci\/release\.mjs prepare-artifacts/);
