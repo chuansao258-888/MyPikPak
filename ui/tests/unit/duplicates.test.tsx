@@ -210,7 +210,9 @@ describe("duplicate finder UI", () => {
     }))) });
     renderView(p);
     fireEvent.click(await screen.findByRole("button", { name: "移到回收站" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    });
     const toggle = await screen.findByRole("button", { name: "查看跳过的文件（1）" });
     expect(toggle).toHaveClass("mp-btn", "mp-btn--ghost", "mp-btn--sm");
     expect(screen.queryByRole("list", { name: "已跳过的文件" })).toBeNull();
@@ -247,7 +249,9 @@ describe("duplicate finder UI", () => {
     });
     renderView(p);
     fireEvent.click(await screen.findByRole("button", { name: "移到回收站" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    });
     const notice = await screen.findByText(/已移到回收站 1 个/);
     expect(notice).toHaveTextContent("已移到回收站 1 个，1 个无法确认已跳过，1 个已跳过，失败 1 个。");
     const toggle = screen.getByRole("button", { name: "查看跳过的文件（2）" });
