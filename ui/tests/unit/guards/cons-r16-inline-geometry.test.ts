@@ -629,7 +629,9 @@ describe("cons_r16_inline_geometry", () => {
     ]);
   });
 
-  it("inline-geometry passes the current source tree without any allowlist", () => {
+  // Scans every TSX source; under a loaded pre-commit run (all guards in parallel,
+  // ~2 GB free) the default 5 s timed out without any violation (2026-12-19).
+  it("inline-geometry passes the current source tree without any allowlist", { timeout: 30_000 }, () => {
     expect(findInlineGeometryOverrides(tsxSources())).toEqual([]);
   });
 });

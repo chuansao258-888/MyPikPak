@@ -398,6 +398,30 @@ describe("LUR2-8 navigation stack", () => {
     expect(api().entity).toBeNull();
   });
 
+  it("lur2_8_route_focus_keeps_focus_that_moved_before_its_frame", async () => {
+    const callbacks: FrameRequestCallback[] = [];
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    try {
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 32)); });
+      const { api, view } = renderHookHost({ works: [work("w1")], entities: [] });
+      const workTitle = view.container.querySelector<HTMLElement>(".mp-work-heading h1")!;
+      act(() => api().openWork("w1"));
+      // The user moves focus (e.g. opens the work menu) before the route frame runs.
+      const elsewhere = document.createElement("button");
+      document.body.appendChild(elsewhere);
+      elsewhere.focus();
+      await flushFrame(callbacks);
+      expect(document.activeElement).toBe(elsewhere);
+      expect(document.activeElement).not.toBe(workTitle);
+      elsewhere.remove();
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
   it("lur2_8_focus_moves_to_destination_heading", async () => {
     const callbacks: FrameRequestCallback[] = [];
     const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {

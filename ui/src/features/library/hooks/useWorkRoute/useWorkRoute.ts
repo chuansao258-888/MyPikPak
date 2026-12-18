@@ -62,7 +62,11 @@ export function useWorkRoute(options: Options) {
     const selector = kind === "work" ? ".mp-work-heading h1"
       : kind === "entity" ? ".mp-lib-entity-header h1"
       : ".mp-page-title";
+    const focusAtRoute = document.activeElement;
     requestAnimationFrame(() => {
+      // Focus moved before this frame (e.g. the work menu opened): leave it there (same rule as e95ec2d5).
+      const now = document.activeElement;
+      if (now !== focusAtRoute && now && now !== document.body) return;
       const node = document.querySelector<HTMLElement>(selector);
       if (node) { node.tabIndex = -1; node.focus({ preventScroll: true }); }
     });
