@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { shortcutRegistry } from "../../src/components/shortcuts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /** L06: the frameless, always-on-top popup window can always be dismissed. */
@@ -35,6 +36,9 @@ describe("L06 popup load error", () => {
   it("h0_l06_load_error_escape_closes", async () => {
     render(<ClipPopupApp />);
     await screen.findByRole("alert");
+    await waitFor(() => expect(shortcutRegistry.list()).toContainEqual(
+      expect.objectContaining({ id: "clip-popup.escape", scope: "window" }),
+    ));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(adapter.close).toHaveBeenCalledTimes(1);
   });
