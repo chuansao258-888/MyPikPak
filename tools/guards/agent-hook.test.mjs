@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -59,8 +59,35 @@ function gitFixture(dir, ...args) {
   return res.stdout;
 }
 
+// Long-name form of the nearest existing ancestor (CI temp dirs are 8.3 short names).
 function normPath(p) {
-  return process.platform === 'win32' ? p.toLowerCase() : p;
+  let head = path.resolve(p);
+  const tail = [];
+  let full = head;
+  for (;;) {
+    try {
+      full = path.join(realpathSync.native(head), ...tail);
+      break;
+    } catch {
+      const parent = path.dirname(head);
+      if (parent === head) break;
+      tail.unshift(path.basename(head));
+      head = parent;
+    }
+  }
+  return process.platform === 'win32' ? full.toLowerCase() : full;
+}
+
+// Windows 8.3 short form of an existing path (same path where short names are off).
+function shortPath(p) {
+  if (process.platform !== 'win32') return p;
+  const res = spawnSync('cmd.exe', ['/d', '/c', `for %I in ("${p}") do @echo %~sI`], {
+    encoding: 'utf8',
+    windowsHide: true,
+    windowsVerbatimArguments: true,
+  });
+  const out = String(res.stdout || '').trim();
+  return res.status === 0 && out ? out : p;
 }
 
 function blocked(input, re, opts = {}) {
@@ -361,6 +388,21 @@ test('AH1 cwd subdir resolves git root and active hooksPath', () => {
       tool_input: { input: '*** Begin Patch\n*** Update File: .husky/pre-commit\n*** End Patch' },
     }, /git hooks/);
     allowed({ ...base, tool_name: 'Bash', tool_input: { command: 'git status' } });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('AH1 short-name cwd still blocks the active hooksPath (CI 8.3 temp dirs)', () => {
+  const dir = makeRepo();
+  try {
+    gitFixture(dir, 'config', 'core.hooksPath', '.husky');
+    mkdirSync(path.join(dir, '.husky', 'long-hooks-folder'), { recursive: true });
+    writeFileSync(path.join(dir, '.husky', 'pre-commit'), '#!/bin/sh\n');
+    const shortSub = path.join(shortPath(dir), 'sub');
+    const base = { hook_event_name: 'PreToolUse', cwd: shortSub };
+    blocked({ ...base, tool_name: 'Write', tool_input: { file_path: '../.husky/pre-commit' } }, /git hooks/);
+    blocked({ ...base, tool_name: 'Edit', tool_input: { file_path: path.join(shortPath(path.join(dir, '.husky', 'long-hooks-folder')), 'x') } }, /git hooks/);
+    blocked({ ...base, tool_name: 'Bash', tool_input: { command: 'echo x > ../.husky/pre-commit' } }, /git hooks/);
+    allowed({ ...base, tool_name: 'Edit', tool_input: { file_path: '../src/a.ts' } });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

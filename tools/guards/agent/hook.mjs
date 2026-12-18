@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -30,9 +30,26 @@ function runGit(args, cwd) {
   return spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanGitEnv(), windowsHide: true });
 }
 
+// Expand Windows 8.3 short names (RUNNER~1 style segments) and links on the nearest existing
+// ancestor, so a short-name cwd and git's long-name output compare equal (fail closed).
+function canonicalPath(p) {
+  let head = path.resolve(p);
+  const tail = [];
+  for (;;) {
+    try {
+      return path.join(realpathSync.native(head), ...tail);
+    } catch {
+      const parent = path.dirname(head);
+      if (parent === head) return path.resolve(p);
+      tail.unshift(path.basename(head));
+      head = parent;
+    }
+  }
+}
+
 function buildContext(input) {
   const ti = input && typeof input.tool_input === 'object' && input.tool_input ? input.tool_input : {};
-  const cwd = path.resolve(String(input?.cwd || ti.workdir || input?.workdir || process.cwd()));
+  const cwd = canonicalPath(String(input?.cwd || ti.workdir || input?.workdir || process.cwd()));
   let root = cwd;
   let gitDir = path.join(root, '.git');
   let commonDir = gitDir;
@@ -74,7 +91,7 @@ function buildContext(input) {
 }
 
 function keyOf(p) {
-  const n = path.resolve(p);
+  const n = canonicalPath(p);
   return process.platform === 'win32' ? n.toLowerCase() : n;
 }
 
