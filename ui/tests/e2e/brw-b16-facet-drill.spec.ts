@@ -49,7 +49,12 @@ for (const c of CASES) {
           const area = el.closest<HTMLElement>(".mp-content-scroll")!;
           const row = el.getBoundingClientRect();
           const box = area.getBoundingClientRect();
-          return row.top >= box.top && row.bottom <= box.bottom ? 1 : 0;
+          // "Fully visible" honours the scroll-padding (floating-ball clearance, bd9a0e07):
+          // a row inside it would be nudged by the double-click's scrollIntoView.
+          const style = getComputedStyle(area);
+          const padTop = Number.parseFloat(style.scrollPaddingTop) || 0;
+          const padBottom = Number.parseFloat(style.scrollPaddingBottom) || 0;
+          return row.top >= box.top + padTop && row.bottom <= box.bottom - padBottom ? 1 : 0;
         });
         if (visible) return 1;
       }
