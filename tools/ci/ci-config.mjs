@@ -319,7 +319,7 @@ function checkJobShapes(lines, map, errors) {
   }
 }
 
-function checkFastJob(job, errors) {
+function checkFastJob(job, lines, errors) {
   if (!job) return;
   const text = job.text;
   if (!/tools\/ci\/ci-base\.mjs/.test(text)) {
@@ -330,6 +330,19 @@ function checkFastJob(job, errors) {
   }
   if (!/^ *outputs:\s*$/m.test(text) || !/base_sha:/.test(text)) {
     errors.push('fast job must expose the resolved base SHA as an output');
+  }
+  if (!/^ *package:\s*\$\{\{\s*steps\.base\.outputs\.package\s*\}\}\s*$/m.test(text)) {
+    errors.push('fast job must expose the package decision as an output');
+  }
+  const fastSteps = stepBlocks(lines, job.start, job.end);
+  const planUpload = fastSteps.find((step) => /name:\s*ci-plan-\$\{\{\s*github\.run_attempt\s*\}\}/.test(step.text));
+  if (!planUpload) {
+    errors.push('fast job must upload ci-plan-${{ github.run_attempt }} on every event');
+  } else {
+    if (!/^ *path:\s*ci-plan\.json\s*$/m.test(planUpload.text)) errors.push('fast job ci-plan artifact must upload ci-plan.json');
+    if (!/^ *retention-days:\s*30\s*$/m.test(planUpload.text)) errors.push('fast job ci-plan artifact must retain 30 days');
+    if (!/^ *if-no-files-found:\s*error\s*$/m.test(planUpload.text)) errors.push('fast job ci-plan artifact must fail when missing');
+    if (/^ *if:\s*/m.test(planUpload.text)) errors.push('fast job ci-plan artifact must upload on every event including workflow_call');
   }
   if (!/node tools\/guards\/run-all\.mjs --check --base\b/.test(text)) {
     errors.push('fast job must run node tools/guards/run-all.mjs --check --base SHA');
@@ -451,23 +464,30 @@ function checkRustJob(job, lines, errors) {
 function checkAppJob(job, lines, errors) {
   if (!job) return;
   const text = job.text;
+  if (!/^ *if:\s*needs\.fast\.outputs\.package\s*==\s*'true'\s*$/m.test(text)) {
+    errors.push("app job must run only when needs.fast.outputs.package == 'true'");
+  }
+  if (!usesStep(text, './.github/actions/package')) {
+    errors.push('app job must package through ./.github/actions/package');
+  }
+  if (/scripts\/build-release\.ps1/.test(text)) {
+    errors.push('app job must not call scripts/build-release.ps1 outside ./.github/actions/package');
+  }
+  if (/tools\/check-release-fake\.ps1|npm --prefix ui run build|ci-evidence\.json|ci-tier\.mjs evidence/.test(text)) {
+    errors.push('app job packaging commands belong in ./.github/actions/package');
+  }
   if (!/^ *MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}\s*$/m.test(text)) {
     errors.push('app job must pass MPV_ARCHIVE_URL from repository variables via job env');
-  }
-  if (!/npm --prefix ui run build(?:\s|$)/m.test(text)) {
-    errors.push('app job must run npm --prefix ui run build');
-  }
-  if (!/scripts\/build-release\.ps1/.test(text)) errors.push('app job must build the Tauri release installer');
-  if (!/tools\/check-release-fake\.ps1/.test(text)) {
-    errors.push('app job must run the release fake-symbol scan');
-  }
-  if (!/target\/release\/bundle\/nsis/.test(text)) {
-    errors.push('app job artifact must point at the NSIS installer');
   }
   checkRustCacheStep(job, 'app', lines, 'app-release', errors);
   const steps = stepBlocks(lines, job.start, job.end);
   const upload = steps.find((step) => /uses:\s*actions\/upload-artifact@/.test(step.text));
-  if (!upload) errors.push('app job must upload the installer artifact');
+  if (upload) errors.push('app job must not upload installer or evidence artifacts');
+  const packageIndex = steps.findIndex((step) => usesStep(step.text, './.github/actions/package'));
+  const cacheIndex = steps.findIndex((step) => usesStep(step.text, 'Swatinem/rust-cache@v2'));
+  if (packageIndex >= 0 && cacheIndex >= 0 && packageIndex !== cacheIndex + 1) {
+    errors.push('app job must run ./.github/actions/package directly after Rust build cache');
+  }
 }
 
 export function validateWorkflow(text) {
@@ -477,12 +497,16 @@ export function validateWorkflow(text) {
   const lines = normalizeLines(content);
   const errors = [];
   checkWorkflowTop(content, lines, errors);
+  if (/scripts\/build-release\.ps1/.test(content)) {
+    errors.push('workflow steps must not call scripts/build-release.ps1 outside ./.github/actions/package');
+  }
   for (const required of [
     'cron:', 'node tools/ci/ci-tier.mjs plan $base', 'node tools/ci/ci-tier.mjs specs',
     "if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate'",
     "if: needs.fast.outputs.tier == 'full'", "if: needs.fast.outputs.tier != 'full'",
-    'node tools/ci/ci-tier.mjs evidence', 'target/release/bundle/nsis/ci-evidence.json',
     'if-no-files-found: error', 'if ($result -ne $expected)', '$tier = $needs.fast.outputs.tier',
+    '$package = $needs.fast.outputs.package', "if: needs.fast.outputs.package == 'true'",
+    'uses: ./.github/actions/package', 'ci-plan.json', 'ci-plan-${{ github.run_attempt }}',
   ]) {
     if (!content.includes(required)) errors.push('missing CI tier contract: ' + required);
   }
@@ -491,20 +515,234 @@ export function validateWorkflow(text) {
     errors.push('workflow must define jobs');
     return errors;
   }
-  for (const name of ['app', 'rust']) {
-    if (!map.get(name)?.text.includes("if: needs.fast.outputs.tier == 'full' || needs.fast.outputs.tier == 'master-ui'")) {
-      errors.push(name + ' must run for full and master-ui');
-    }
+  if (!map.get('rust')?.text.includes("if: needs.fast.outputs.tier == 'full' || needs.fast.outputs.tier == 'master-ui'")) {
+    errors.push('rust must run for full and master-ui');
   }
   const ui = map.get('ui')?.text ?? '';
   if (!/if: needs.fast.outputs.tier == 'full'\s+run: npx --prefix ui playwright test --config ui\/playwright\.config\.ts --workers=1\s*$/m.test(ui)) {
     errors.push('full tier must run unfiltered isolated Playwright');
   }
   checkJobShapes(lines, map, errors);
-  checkFastJob(map.get('fast'), errors);
+  checkFastJob(map.get('fast'), lines, errors);
   checkUiJob(map.get('ui'), lines, errors);
   checkRustJob(map.get('rust'), lines, errors);
   checkAppJob(map.get('app'), lines, errors);
+  return errors;
+}
+
+export function validatePackageAction(text) {
+  const errors = [];
+  const raw = stripComments(String(text ?? ''));
+  if (!raw.trim()) return ['package action is empty'];
+  if (/\t/.test(raw)) errors.push('package action must use spaces, not tabs');
+  if (/\$\{\{\s*secrets\./.test(raw)) errors.push('package action must not reference secrets');
+  if (/\$\{\{\s*vars\./.test(raw)) errors.push('package action must not read vars.* directly; the workflow passes MPV_ARCHIVE_URL via env');
+  if (/\$\{\{\s*inputs\./.test(raw) || /\binputs\./.test(raw)) errors.push('package action must not read inputs');
+  const lines = normalizeLines(raw);
+  if (rootKey(lines, 'inputs')) errors.push('package action must not declare inputs');
+  const runs = rootKey(lines, 'runs');
+  if (!runs) {
+    errors.push('package action must define runs');
+  } else if (!/^ *using:\s*composite\s*$/m.test(runs.text)) {
+    errors.push('package action must be a composite action');
+  }
+  if (!/npm --prefix ui run build/.test(raw)) errors.push('package action must build the UI app bundle');
+  if (!/scripts\/build-release\.ps1/.test(raw)) errors.push('package action must build the Tauri release installer');
+  if (!/tools\/check-release-fake\.ps1/.test(raw)) errors.push('package action must run the release fake-symbol scan');
+  const scans = raw.match(/tools\/check-release-fake\.ps1/g)?.length ?? 0;
+  if (scans < 2) errors.push('package action must scan both the NSIS installer and the release binary');
+  if (!/-Filter\s+'\*-setup\.exe'/.test(raw) || !/Count\s*-ne\s*1/.test(raw) || !/expected one NSIS installer/.test(raw)) {
+    errors.push('package action must require exactly one NSIS installer');
+  }
+  if (!/target\/release\/mypikpak-desktop\.exe/.test(raw)) {
+    errors.push('package action must scan target/release/mypikpak-desktop.exe');
+  }
+  const blocks = runBlocks(lines, 0, lines.length);
+  if (blocks.length < 3) errors.push('package action must define UI build, installer build and fake scan steps');
+  for (const block of blocks) {
+    if (!/\$ErrorActionPreference\s*=\s*'Stop'/.test(block.text)) {
+      errors.push('package action run steps must set $ErrorActionPreference = Stop');
+    }
+    if (!/\$LASTEXITCODE\s*-ne\s*0/.test(block.text)) {
+      errors.push('package action run steps must fail fast on native command errors');
+    }
+  }
+  const pwshShells = raw.match(/^ *shell:\s*pwsh\s*$/gm)?.length ?? 0;
+  if (pwshShells < blocks.length) {
+    errors.push('every composite run step must declare shell: pwsh');
+  }
+  return errors;
+}
+
+export function validateReleaseWorkflow(text) {
+  const raw = String(text ?? '');
+  if (!raw.trim()) return ['release workflow is empty'];
+  const content = stripComments(raw);
+  const lines = normalizeLines(content);
+  const errors = [];
+  if (/\t/.test(content)) errors.push('release workflow must use spaces, not tabs');
+  if (/continue-on-error/.test(content)) errors.push('release workflow must not use continue-on-error');
+  if (/ci_run_id/.test(content)) errors.push('release workflow must not accept or use ci_run_id');
+  if (/scripts\/build-release\.ps1/.test(content)) {
+    errors.push('release workflow must not call scripts/build-release.ps1 outside ./.github/actions/package');
+  }
+  if (/evidence\.mjs|ci-evidence\.json/.test(content)) {
+    errors.push('release workflow must not use evidence.mjs or ci-evidence.json');
+  }
+  if (!/^on:\n  workflow_dispatch:/m.test(content)) {
+    errors.push('release workflow must be manually dispatched');
+  }
+  const permissions = rootKey(lines, 'permissions');
+  if (!permissions) {
+    errors.push('release workflow must declare read-only permissions');
+  } else {
+    const permLines = normalizeLines(permissions.text).map((line) => line.trim()).filter(Boolean);
+    if (!permLines.includes('contents: read')) errors.push('release workflow permissions must be contents: read');
+    if (permLines.some((line) => /:\s*write\b/.test(line))) {
+      errors.push('release workflow top-level permissions must not include write');
+    }
+  }
+  const { jobs, map } = jobBlocks(lines);
+  if (!jobs) {
+    errors.push('release workflow must define jobs');
+    return errors;
+  }
+  if (map.has('build')) errors.push('release workflow must not define job build');
+  for (const required of ['preflight', 'ci', 'package', 'publish']) {
+    if (!map.has(required)) errors.push(`release workflow must define job ${required}`);
+  }
+  const preflight = map.get('preflight');
+  if (preflight) {
+    const text = preflight.text;
+    if (!/^ *actions:\s*read\s*$/m.test(text)) errors.push('release preflight must have actions: read');
+    for (const output of ['tests', 'ci_run', 'ci_attempt', 'visual_auto']) {
+      if (!new RegExp('^ *' + output + ':', 'm').test(text)) {
+        errors.push(`release preflight must expose output ${output}`);
+      }
+    }
+    if (!/GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/.test(text)) errors.push('release preflight must pass GH_TOKEN');
+    if (!/node tools\/ci\/release\.mjs select-ci/.test(text)) {
+      errors.push('release preflight must run node tools/ci/release.mjs select-ci');
+    }
+    if (!/node tools\/ci\/release\.mjs preflight/.test(text)) {
+      errors.push('release preflight must run node tools/ci/release.mjs preflight');
+    }
+    if (!/node tools\/guards\/run-all\.mjs --check --base/.test(text)) {
+      errors.push('release preflight must run node tools/guards/run-all.mjs --check --base');
+    }
+    if (/run-all\.mjs --merge/.test(text)) errors.push('release preflight must not run run-all.mjs --merge');
+    const steps = stepBlocks(lines, preflight.start, preflight.end);
+    const installIndex = steps.findIndex((step) => /\bnpm --prefix ui ci\b/.test(step.text));
+    const gateIndex = steps.findIndex((step) => /run-all\.mjs --check --base\b/.test(step.text));
+    if (installIndex < 0 || (gateIndex >= 0 && installIndex > gateIndex)) {
+      errors.push('release preflight must install UI dependencies (npm --prefix ui ci) before the range gate');
+    } else {
+      const install = steps[installIndex];
+      if (!/^ *shell:\s*pwsh\s*$/m.test(install.text)) {
+        errors.push('release preflight UI dependency install must use shell: pwsh');
+      }
+      if (!/\$LASTEXITCODE\s*-ne\s*0/.test(install.text)) {
+        errors.push('release preflight UI dependency install must fail on native command errors');
+      }
+    }
+  }
+  const ci = map.get('ci');
+  if (ci) {
+    if (!/uses:\s*\.\/\.github\/workflows\/ci\.yml/.test(ci.text)) {
+      errors.push('release ci job must call ./.github/workflows/ci.yml');
+    }
+    if (!/if:.*needs\.preflight\.outputs\.tests == 'run'/.test(ci.text)) {
+      errors.push("release ci job must run only when needs.preflight.outputs.tests == 'run'");
+    }
+    if (!/with:\s*\n\s+base:\s*\$\{\{\s*needs\.preflight\.outputs\.base\s*\}\}/.test(ci.text)) {
+      errors.push('release ci job must pass the prior release tag as base');
+    }
+  }
+  const pkg = map.get('package');
+  if (pkg) {
+    const text = pkg.text;
+    if (!/needs:.*\bpreflight\b/.test(text) || !/needs:.*\bci\b/.test(text)) {
+      errors.push('release package job must need preflight and ci');
+    }
+    if (!/tests == 'reuse'/.test(text) || !/tests == 'run'/.test(text)) {
+      errors.push('release package job must handle reuse and run test routing');
+    }
+    if (!/^ *actions:\s*read\s*$/m.test(text) || !/contents:\s*read/.test(text)) {
+      errors.push('release package job must have contents: read and actions: read');
+    }
+    if (!/persist-credentials:\s*false/.test(text)) {
+      errors.push('release package job must not persist checkout credentials');
+    }
+    if (!/fetch-depth:\s*0/.test(text) || !/fetch-tags:\s*true/.test(text)) {
+      errors.push('release package job must checkout full history and tags');
+    }
+    if (!usesStep(text, './.github/actions/setup')) errors.push('release package job must use ./.github/actions/setup');
+    if (!/MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}/.test(text)) {
+      errors.push('release package job must pass MPV_ARCHIVE_URL from repository variables');
+    }
+    if (!usesStep(text, 'Swatinem/rust-cache@v2')) {
+      errors.push('release package job must restore the Rust build cache with Swatinem/rust-cache@v2');
+    }
+    if (!/key:\s*app-release\s*$/m.test(text)) errors.push('release package job Rust build cache key must be app-release');
+    if (!/cache-on-failure:\s*false\s*$/m.test(text)) {
+      errors.push('release package job Rust build cache must set cache-on-failure: false');
+    }
+    if (!RUST_CACHE_SAVE_IF.test(text) &&
+        !/^ *save-if:\s*\$\{\{\s*github\.ref\s*==\s*'refs\/heads\/master'\s*\}\}\s*$/m.test(text)) {
+      errors.push('release package job Rust build cache must save on master releases');
+    }
+    const steps = stepBlocks(lines, pkg.start, pkg.end);
+    const setupIndex = steps.findIndex((step) => usesStep(step.text, './.github/actions/setup'));
+    const cacheIndex = steps.findIndex((step) => usesStep(step.text, 'Swatinem/rust-cache@v2'));
+    const packageIndex = steps.findIndex((step) => usesStep(step.text, './.github/actions/package'));
+    if (setupIndex < 0 || cacheIndex !== setupIndex + 1) {
+      errors.push('release package job must run Rust build cache directly after Shared Windows setup');
+    }
+    if (packageIndex !== cacheIndex + 1) {
+      errors.push('release package job must run ./.github/actions/package directly after Rust build cache');
+    }
+    if (!/tools\/ci\/installer-smoke\.ps1/.test(text)) errors.push('release package job must run installer-smoke.ps1');
+    if (!/PREVIOUS_TAG:\s*\$\{\{\s*needs\.preflight\.outputs\.previous_tag\s*\}\}/.test(text)) {
+      errors.push('release package job must pass PREVIOUS_TAG from preflight');
+    }
+    if (!/node tools\/ci\/release\.mjs prepare-artifacts/.test(text)) {
+      errors.push('release package job must run release.mjs prepare-artifacts');
+    }
+    if (/run-all|--merge/.test(text)) errors.push('release package job must not run foundation merge gates');
+    if (/actions\/download-artifact@/.test(text)) {
+      errors.push('release package job must not download CI installer artifacts');
+    }
+    if (/npm --prefix ui run build|scripts\/build-release\.ps1|check-release-fake\.ps1/.test(text)) {
+      errors.push('release package job packaging commands belong in ./.github/actions/package');
+    }
+    if (!/uses:\s*actions\/upload-artifact@v4/.test(text)) {
+      errors.push('release package job must upload release artifacts');
+    }
+    if (!/RELEASE_INSTALLER:\s*\$\{\{\s*needs\.preflight\.outputs\.installer_name\s*\}\}/.test(text)) {
+      errors.push('release package job must pass RELEASE_INSTALLER');
+    }
+  }
+  const publish = map.get('publish');
+  if (publish) {
+    const text = publish.text;
+    if (!/needs:.*\bpreflight\b/.test(text) || !/needs:.*\bpackage\b/.test(text)) {
+      errors.push('release publish job must need preflight and package');
+    }
+    if (!/needs\.package\.result == 'success'/.test(text)) {
+      errors.push('release publish must require a successful package job');
+    }
+    if (!/environment:/.test(text)) errors.push('release publish must use a protected environment');
+    if (!/^ *contents:\s*write\s*$/m.test(text)) errors.push('release publish must have contents: write');
+    if (!/^ *actions:\s*read\s*$/m.test(text)) errors.push('release publish must have actions: read');
+    if (!/node tools\/ci\/release\.mjs publish/.test(text)) {
+      errors.push('release publish must run release.mjs publish');
+    }
+    if (!/RELEASE_CI_RUN:/.test(text) || !/RELEASE_CI_ATTEMPT:/.test(text)) {
+      errors.push('release publish must pass the selected CI run and attempt');
+    }
+  }
+  const writeCount = (content.match(/^ *contents:\s*write\s*$/gm) || []).length;
+  if (writeCount !== 1) errors.push('release workflow must grant contents: write only in publish');
   return errors;
 }
 
@@ -660,6 +898,10 @@ export function validateReadme(text) {
     ['fast 3 minute target', /3\s*min/i],
     ['full 120 minute timeout', /120\s*min/i],
     ['no secrets', /no secrets/i],
+    ['release-meta tier', /release-meta/i],
+    ['package composite', /\.github\/actions\/package/],
+    ['ci-plan artifact', /ci-plan/],
+    ['package condition', /needs\.fast\.outputs\.package|package output/i],
   ];
   for (const [label, pattern] of requirements) {
     if (!pattern.test(raw)) errors.push(`CI README must document ${label}`);
@@ -671,7 +913,9 @@ export function validateRepositoryCi(rootDir) {
   const read = (rel) => readFileSync(path.join(rootDir, rel), 'utf8');
   return {
     workflow: validateWorkflow(read('.github/workflows/ci.yml')),
+    release: validateReleaseWorkflow(read('.github/workflows/release.yml')),
     setup: validateSetupAction(read('.github/actions/setup/action.yml')),
+    package: validatePackageAction(read('.github/actions/package/action.yml')),
     readme: validateReadme(read('tools/ci/README.md')),
   };
 }
@@ -685,7 +929,9 @@ if (invokedDirectly) {
   const result = validateRepositoryCi(root);
   const failures = [
     ...result.workflow.map((error) => `workflow: ${error}`),
+    ...result.release.map((error) => `release: ${error}`),
     ...result.setup.map((error) => `setup: ${error}`),
+    ...result.package.map((error) => `package: ${error}`),
     ...result.readme.map((error) => `readme: ${error}`),
   ];
   if (failures.length > 0) {

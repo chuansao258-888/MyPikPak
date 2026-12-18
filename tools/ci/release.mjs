@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -7,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ReleasePolicyError,
   assertVersionNotReused,
+  isReleaseMetaFile,
   normalizeNotesForCompare,
   parseCargoWorkspaceVersion,
   selectPreviousTag,
@@ -56,11 +58,11 @@ function envBoolean(name) {
   fail(`${name} must be true or false`);
 }
 
-function attestationsFromEnv() {
+function validateAttestationsFromEnv(visualEvidence) {
   validateAttestations({
     channel: process.env.RELEASE_CHANNEL,
     noP1: envBoolean('RELEASE_NO_P1'),
-    visualEvidence: envBoolean('RELEASE_VISUAL_EVIDENCE'),
+    visualEvidence,
     liveChecksConfirmed: envBoolean('RELEASE_LIVE_CHECKS_CONFIRMED'),
     noOpenIssues: envBoolean('RELEASE_NO_OPEN_ISSUES'),
   });
@@ -108,6 +110,269 @@ function readFileAtRevision(root, revision, file) {
   return result.status === 0 ? result.stdout : null;
 }
 
+function ghApiJson(endpoint) {
+  const result = spawnSync('gh', ['api', endpoint], {
+    encoding: 'utf8',
+    timeout: 60000,
+    maxBuffer: 64 * 1024 * 1024,
+    env: process.env,
+  });
+  if (result.error) fail(`gh api ${endpoint} could not start: ${result.error.message}`);
+  if (result.status !== 0) {
+    fail(`gh api ${endpoint} failed: ${(result.stderr || result.stdout || '').trim()}`);
+  }
+  try {
+    return JSON.parse(result.stdout);
+  } catch (err) {
+    fail(`gh api ${endpoint} returned invalid JSON: ${err.message}`);
+  }
+}
+
+function ghWorkflowId(repo, workflow) {
+  const data = ghApiJson(`repos/${repo}/actions/workflows/${workflow}`);
+  if (!Number.isSafeInteger(data?.id)) fail(`gh api workflows/${workflow} returned no workflow id`);
+  return data.id;
+}
+
+export function defaultListRuns({ repo, workflow, sha }) {
+  const runs = [];
+  for (let page = 1; page <= 50; page += 1) {
+    const data = ghApiJson(
+      `repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=100&page=${page}`
+    );
+    if (!Array.isArray(data?.workflow_runs)) fail(`gh api workflow runs for ${workflow} returned no runs`);
+    runs.push(...data.workflow_runs);
+    const total = Number(data.total_count ?? runs.length);
+    if (data.workflow_runs.length < 100 || runs.length >= total) break;
+  }
+  return runs;
+}
+
+export function defaultGetJobs({ repo, runId, attempt }) {
+  const jobs = [];
+  let total = null;
+  for (let page = 1; page <= 50; page += 1) {
+    const data = ghApiJson(
+      `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100&page=${page}`
+    );
+    if (!Array.isArray(data?.jobs)) fail(`gh api jobs for run ${runId} returned no jobs`);
+    if (total === null) total = Number(data.total_count ?? data.jobs.length);
+    jobs.push(...data.jobs);
+    if (data.jobs.length < 100 || jobs.length >= total) break;
+  }
+  if (jobs.length !== total) fail(`gh api jobs for run ${runId} attempt ${attempt} are incomplete`);
+  return jobs;
+}
+
+export function defaultReadCiPlan({ repo, runId, attempt }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mypikpak-ci-plan-'));
+  try {
+    const result = spawnSync(
+      'gh',
+      ['run', 'download', String(runId), '--repo', repo, '--name', `ci-plan-${attempt}`, '--dir', dir],
+      { encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024, env: process.env }
+    );
+    if (result.error || result.status !== 0) return null;
+    const file = path.join(dir, 'ci-plan.json');
+    if (!fs.existsSync(file)) return null;
+    const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return isValidCiPlan(plan) ? plan : null;
+  } catch {
+    return null;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function isValidCiPlan(plan) {
+  return Boolean(plan) && typeof plan === 'object' &&
+    typeof plan.sha === 'string' && /^[0-9a-f]{40}$/.test(plan.sha) &&
+    typeof plan.base === 'string' && /^[0-9a-f]{40}$/.test(plan.base) &&
+    typeof plan.tier === 'string' && typeof plan.package === 'boolean' &&
+    typeof plan.event === 'string';
+}
+
+export const REQUIRED_CI_JOBS = ['Fast gates', 'UI full', 'Rust full', 'ci-required'];
+export const RELEASE_CI_JOB_PREFIX = 'CI / ';
+
+export function verifyRunIdentity(run, { repo, sha, id, workflowPath, workflowId, events }) {
+  if (String(run.id) !== String(id) || !Number.isSafeInteger(workflowId) || run.workflow_id !== workflowId ||
+      run.path !== workflowPath || !events.includes(run.event) ||
+      run.repository?.full_name !== repo || run.head_repository?.full_name !== repo ||
+      run.head_branch !== 'master' || run.head_sha !== sha ||
+      run.status !== 'completed' || run.conclusion !== 'success' ||
+      !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
+    fail(`expected successful master CI run for ${sha}`);
+  }
+  return run.run_attempt;
+}
+
+export function verifyRunJobs(jobs, { attempt, packageFlag, prefix = '' }) {
+  if (!Array.isArray(jobs)) fail('CI run jobs do not match the expected job set');
+  const scoped = prefix
+    ? jobs.filter((job) => typeof job.name === 'string' && job.name.startsWith(prefix))
+    : jobs;
+  const expected = [
+    ...REQUIRED_CI_JOBS.map((name) => ({ name: prefix + name, conclusion: 'success' })),
+    { name: prefix + 'Windows app build', conclusion: packageFlag ? 'success' : 'skipped' },
+  ];
+  if (scoped.length !== expected.length) {
+    fail('CI run jobs do not match the expected job set');
+  }
+  for (const { name, conclusion } of expected) {
+    const matches = scoped.filter((job) => job.name === name);
+    if (matches.length !== 1) fail(`CI job ${name} is missing or duplicated`);
+    const job = matches[0];
+    if (job.run_attempt !== attempt || job.status !== 'completed' || job.conclusion !== conclusion) {
+      fail(`CI job ${name} did not finish ${conclusion} on attempt ${attempt}`);
+    }
+  }
+  if (prefix) {
+    const preflight = jobs.filter((job) => job.name === 'Release preflight');
+    if (preflight.length !== 1) fail('release preflight job is missing or duplicated');
+    const job = preflight[0];
+    if (job.run_attempt !== attempt || job.status !== 'completed' || job.conclusion !== 'success') {
+      fail(`release preflight job did not finish success on attempt ${attempt}`);
+    }
+  }
+  return attempt;
+}
+
+export function selectCiEvidence({
+  repo,
+  head,
+  base,
+  channel,
+  betaSha = null,
+  history,
+  workflowIds,
+  rangeIsReleaseMeta,
+  isAncestorOfBeta = () => true,
+  listRuns,
+  getJobs,
+  readPlan,
+}) {
+  for (const sha of history) {
+    if (sha !== head && !rangeIsReleaseMeta(sha)) continue;
+    if (channel === 'stable' && betaSha && !isAncestorOfBeta(sha)) continue;
+    const runs = [...(listRuns(sha) || [])].sort((a, b) => Number(b.id) - Number(a.id));
+    for (const run of runs) {
+      const workflowPath = run.path;
+      const kind = workflowPath === '.github/workflows/ci.yml' ? 'ci'
+        : workflowPath === '.github/workflows/release.yml' ? 'release' : null;
+      if (!kind) continue;
+      const events = kind === 'ci' ? ['push', 'schedule'] : ['workflow_dispatch'];
+      const workflowId = workflowIds[kind];
+      try {
+        const attempt = verifyRunIdentity(run, {
+          repo,
+          sha,
+          id: run.id,
+          workflowPath,
+          workflowId,
+          events,
+        });
+        const plan = readPlan(run, attempt);
+        if (!isValidCiPlan(plan) || plan.sha !== sha || plan.tier !== 'full') continue;
+        const jobs = getJobs(run, attempt);
+        verifyRunJobs(jobs, {
+          attempt,
+          packageFlag: plan.package,
+          prefix: kind === 'release' ? RELEASE_CI_JOB_PREFIX : '',
+        });
+        return {
+          tests: 'reuse',
+          runId: String(run.id),
+          attempt,
+          plan,
+          visualAuto: plan.base === base,
+        };
+      } catch {
+        continue;
+      }
+    }
+  }
+  return { tests: 'run', runId: '', attempt: '', plan: null, visualAuto: true };
+}
+
+export function verifyPublishVisual({ state, plan, visualEvidence }) {
+  const auto = isValidCiPlan(plan) && plan.tier === 'full' && plan.base === state.base;
+  if (!auto && visualEvidence !== true) {
+    fail(
+      'release requires explicit visual-evidence attestation (visual_evidence=true); the selected CI compared against a different base'
+    );
+  }
+  return auto ? 'auto' : 'attested';
+}
+
+function releaseMetaRange(root, from, to) {
+  const diff = tryGit(root, ['diff', '--no-renames', '--name-only', '-z', from, to]);
+  if (diff.status !== 0) return false;
+  const files = diff.stdout.split('\0').filter(Boolean);
+  return files.every((file) =>
+    isReleaseMetaFile(file, readFileAtRevision(root, from, file), readFileAtRevision(root, to, file))
+  );
+}
+
+function selectCiFromEnv(root) {
+  const state = resolveReleaseState({ root });
+  const repo = process.env.GITHUB_REPOSITORY || '';
+  if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) fail('GITHUB_REPOSITORY is required');
+  const head = state.commit;
+  const history = gitText(root, ['rev-list', '--first-parent', 'HEAD'])
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  let betaSha = null;
+  if (state.channel === 'stable') {
+    betaSha = gitText(root, ['rev-parse', '--verify', `refs/tags/${state.betaTag}^{commit}`])
+      .trim()
+      .toLowerCase();
+  }
+  const workflowIds = {
+    ci: ghWorkflowId(repo, 'ci.yml'),
+    release: ghWorkflowId(repo, 'release.yml'),
+  };
+  const runsCache = new Map();
+  const listRuns = (sha) => {
+    if (!runsCache.has(sha)) {
+      runsCache.set(sha, [
+        ...defaultListRuns({ repo, workflow: 'ci.yml', sha }),
+        ...defaultListRuns({ repo, workflow: 'release.yml', sha }),
+      ]);
+    }
+    return runsCache.get(sha);
+  };
+  const selection = selectCiEvidence({
+    repo,
+    head,
+    base: state.base,
+    channel: state.channel,
+    betaSha,
+    history,
+    workflowIds,
+    rangeIsReleaseMeta: (sha) => releaseMetaRange(root, sha, head),
+    isAncestorOfBeta: (sha) => {
+      if (!betaSha) return true;
+      return tryGit(root, ['merge-base', '--is-ancestor', sha, betaSha]).status === 0;
+    },
+    listRuns,
+    getJobs: (run, attempt) => defaultGetJobs({ repo, runId: run.id, attempt }),
+    readPlan: (run, attempt) => defaultReadCiPlan({ repo, runId: run.id, attempt }),
+  });
+  if (selection.tests === 'run') {
+    const runId = String(process.env.GITHUB_RUN_ID || '');
+    const attempt = String(process.env.GITHUB_RUN_ATTEMPT || '');
+    if (!/^[1-9][0-9]*$/.test(runId) || !/^[1-9][0-9]*$/.test(attempt)) {
+      fail('select-ci requires GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT when tests run');
+    }
+    selection.runId = runId;
+    selection.attempt = Number(attempt);
+    selection.visualAuto = true;
+  }
+  return { state, selection };
+}
+
 export function resolveReleaseState({ root }) {
   requireMasterDispatch();
   const expectedCommit = expectedCommitFromEnv();
@@ -121,6 +386,7 @@ export function resolveReleaseState({ root }) {
   const tauriConfText = readText(root, 'crates/desktop/tauri.conf.json');
   const uiPackageText = readText(root, 'ui/package.json');
   const cargoLockText = readText(root, 'Cargo.lock');
+  const packageLockText = readText(root, 'ui/package-lock.json');
   const enMarkdown = readText(root, 'CHANGELOG.md');
   const zhMarkdown = readText(root, 'CHANGELOG.zh-CN.md');
 
@@ -131,6 +397,7 @@ export function resolveReleaseState({ root }) {
     tauriConfText,
     uiPackageText,
     cargoLockText,
+    packageLockText,
   });
   const notes = validateChangelog({ version, channel, enMarkdown, zhMarkdown });
 
@@ -189,6 +456,7 @@ export function resolveReleaseState({ root }) {
         'Cargo.lock',
         'crates/desktop/tauri.conf.json',
         'ui/package.json',
+        'ui/package-lock.json',
       ])
     );
     validateStableSources({
@@ -526,8 +794,9 @@ function writeGithubOutputs(outputs) {
 
 function parseCliArgs(argv) {
   const [command, ...rest] = argv;
-  if (command !== 'preflight' && command !== 'prepare-artifacts' && command !== 'publish') {
-    fail('usage: node tools/ci/release.mjs <preflight|prepare-artifacts|publish> [--root <dir>]');
+  if (command !== 'preflight' && command !== 'prepare-artifacts' && command !== 'publish' &&
+      command !== 'select-ci') {
+    fail('usage: node tools/ci/release.mjs <preflight|select-ci|prepare-artifacts|publish> [--root <dir>]');
   }
   let root = process.cwd();
   for (let i = 0; i < rest.length; i += 1) {
@@ -545,9 +814,24 @@ function parseCliArgs(argv) {
 
 export function main(argv = process.argv.slice(2)) {
   const { command, root } = parseCliArgs(argv);
+  if (command === 'select-ci') {
+    const { selection } = selectCiFromEnv(root);
+    writeGithubOutputs({
+      tests: selection.tests,
+      ci_run: selection.runId,
+      ci_attempt: String(selection.attempt),
+      visual_auto: selection.visualAuto ? 'true' : 'false',
+    });
+    console.log(
+      `SELECT-CI tests=${selection.tests} run=${selection.runId || ''} attempt=${selection.attempt || ''} visual_auto=${selection.visualAuto}`
+    );
+    return;
+  }
   if (command === 'preflight') {
     const state = resolveReleaseState({ root });
-    attestationsFromEnv();
+    const visualAuto = envBoolean('RELEASE_VISUAL_AUTO');
+    const visualEvidence = envBoolean('RELEASE_VISUAL_EVIDENCE');
+    validateAttestationsFromEnv(visualAuto || visualEvidence);
     writeGithubOutputs({
       version: state.version,
       tag: state.tag,
@@ -582,7 +866,17 @@ export function main(argv = process.argv.slice(2)) {
   }
   const state = resolveReleaseState({ root });
   assertExpectedBase(state);
-  attestationsFromEnv();
+  const repo = process.env.GITHUB_REPOSITORY || '';
+  if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) fail('GITHUB_REPOSITORY is required');
+  const runId = String(process.env.RELEASE_CI_RUN || '');
+  const attempt = String(process.env.RELEASE_CI_ATTEMPT || '');
+  if (!/^[1-9][0-9]*$/.test(runId) || !/^[1-9][0-9]*$/.test(attempt)) {
+    fail('RELEASE_CI_RUN and RELEASE_CI_ATTEMPT are required');
+  }
+  const plan = defaultReadCiPlan({ repo, runId, attempt });
+  const visualEvidence = envBoolean('RELEASE_VISUAL_EVIDENCE');
+  const visual = verifyPublishVisual({ state, plan, visualEvidence });
+  validateAttestationsFromEnv(visual === 'auto' ? true : visualEvidence);
   publishRelease({ root, state });
 }
 

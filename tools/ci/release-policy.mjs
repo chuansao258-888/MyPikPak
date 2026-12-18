@@ -339,6 +339,7 @@ export function validateVersionState({
   tauriConfText,
   uiPackageText,
   cargoLockText,
+  packageLockText,
 }) {
   const parsed = parseReleaseVersion(version);
   if (channel === 'beta' && !parsed.isBeta) {
@@ -356,6 +357,14 @@ export function validateVersionState({
   if (ui !== version) fail(`ui/package.json version is ${ui}, expected ${version}`);
   if (typeof cargoLockText !== 'string') fail('Cargo.lock is missing');
   validateCargoLockVersion(cargoLockText, version);
+  if (typeof packageLockText !== 'string') fail('ui/package-lock.json is missing');
+  const lock = normalizePackageLockVersion(packageLockText);
+  if (lock.versions.length === 0) fail('ui/package-lock.json has no version fields');
+  for (const lockVersion of lock.versions) {
+    if (lockVersion !== version) {
+      fail(`ui/package-lock.json version is ${lockVersion}, expected ${version}`);
+    }
+  }
   return { version, parsed };
 }
 
@@ -388,6 +397,52 @@ const STABLE_VERSION_PATHS = new Set([
   'ui/package.json',
   'ui/package-lock.json',
 ]);
+
+const RELEASE_META_DOC = /^(?:README|CHANGELOG)(?:[.-][\w.-]*)?\.md$/;
+const VERSION_SOURCE_NORMALIZERS = new Map([
+  ['Cargo.toml', (text) => normalizeCargoTomlVersion(text)],
+  ['Cargo.lock', (text) => normalizeCargoLockForStable(text)],
+  ['crates/desktop/tauri.conf.json', (text) => normalizeJsonVersion(text, 'crates/desktop/tauri.conf.json')],
+  ['ui/package.json', (text) => normalizeJsonVersion(text, 'ui/package.json')],
+  ['ui/package-lock.json', (text) => normalizePackageLockVersion(text).normalized],
+]);
+const PACKAGING_SENSITIVE = [
+  /^Cargo\.toml$/,
+  /^Cargo\.lock$/,
+  /^crates\/desktop\/Cargo\.toml$/,
+  /^crates\/desktop\/build\.rs$/,
+  /^crates\/desktop\/tauri\.conf\.json$/,
+  /^crates\/desktop\/tauri\.release\.conf\.json$/,
+  /^crates\/desktop\/installer\//,
+  /^scripts\/build-release\.ps1$/,
+  /^scripts\/vendor-libmpv\.ps1$/,
+  /^tools\/check-release-fake\.ps1$/,
+  /^\.github\/actions\/setup\//,
+];
+
+export function isReleaseMetaDoc(file) {
+  return RELEASE_META_DOC.test(String(file));
+}
+
+export function isReleaseMetaFile(file, baseText, headText) {
+  if (isReleaseMetaDoc(file)) return true;
+  const normalize = VERSION_SOURCE_NORMALIZERS.get(file);
+  if (!normalize) return false;
+  if (typeof baseText !== 'string' || typeof headText !== 'string') return false;
+  try {
+    return normalize(baseText) === normalize(headText);
+  } catch {
+    return false;
+  }
+}
+
+export function isPackagingSensitive(file) {
+  return PACKAGING_SENSITIVE.some((pattern) => pattern.test(String(file)));
+}
+
+export function isPackagingSensitiveChange(file, baseText, headText) {
+  return isPackagingSensitive(file) && !isReleaseMetaFile(file, baseText, headText);
+}
 
 export function validateStableSources({
   betaTag,

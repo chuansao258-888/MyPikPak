@@ -1,7 +1,8 @@
 # CI (GitHub Actions)
 
 The Windows CI workflow is `.github/workflows/ci.yml`; the shared setup composite is
-`.github/actions/setup/action.yml`. Contract tests live in
+`.github/actions/setup/action.yml` and the single packaging entry point is
+`.github/actions/package/action.yml`. Contract tests live in
 `tools/ci/ci-contract.test.mjs` and run with `node --test tools/ci/*.test.mjs` (no new
 npm dependencies; Node 24 built-ins only).
 
@@ -26,31 +27,50 @@ The workflow is read-only (`permissions: contents: read`), checks out with full
 history (`fetch-depth: 0`, `persist-credentials: false`), and uses no secrets.
 Branch protection should require the final `ci-required` check.
 
-## CI tiers (CD1 and CD2)
+## CI tiers (CD1 and CD2, CIR-01..CIR-04)
 
 Fast gates run on every trigger. A nightly run at 18:17 UTC checks the full
-suite against the nearest reachable release tag before HEAD. Every master push
-with a version manifest change since that tag runs the full suite against
-the same release base, including follow-up fixes. Manual and reusable
+suite against the nearest reachable release tag before HEAD. Manual and reusable
 runs always use the supplied base and the full suite.
+
+A **release-meta** change is a diff whose only changes are `README*.md` / `CHANGELOG*.md`
+files, or version sources whose normalised base and head contents are equal
+(`Cargo.toml`, workspace member versions in `Cargo.lock`,
+`crates/desktop/tauri.conf.json`, `ui/package.json`, `ui/package-lock.json`). A diff
+with only release-meta changes uses the `docs` tier (Fast gates only); version plus
+code stays `full`.
+
+Packaging runs only when `package=true` (CIR-03, PR-4):
+`event` is `push` or `pull_request`, the tier is not `docs` or `duplicate`, and at
+least one packaging-sensitive file changes beyond version fields. Packaging-sensitive
+paths are `Cargo.toml`, `Cargo.lock`,
+`crates/desktop/{Cargo.toml,build.rs,tauri.conf.json,tauri.release.conf.json,installer/**}`,
+`scripts/build-release.ps1`, `scripts/vendor-libmpv.ps1`, `tools/check-release-fake.ps1`,
+and `.github/actions/setup/**`. Schedule, `workflow_dispatch`, `workflow_call`,
+duplicate and docs runs never package. The `fast` job exposes the `package` output;
+the `app` job runs only when `needs.fast.outputs.package == 'true'`.
 
 | Changes on PR or push | Additional jobs after fast |
 | --- | --- |
 | Integration push already at the fetched master SHA | None. This duplicate cannot authorize a release |
-| Only root README or CHANGELOG files | None |
-| Local duplicate finder or trash views, individual UI unit tests and E2E specs | Scoped UI. On master also run Rust and Windows packaging |
-| Everything else, including shared UI, test helpers, workflows and backend code | All full jobs |
+| Only release-meta files (README/CHANGELOG or version-only changes) | None (docs tier) |
+| Local duplicate finder or trash views, individual UI unit tests and E2E specs | Scoped UI. On master also run Rust; packaging only if a packaging-sensitive path changed |
+| Everything else, including shared UI, test helpers, workflows and backend code | Full UI and Rust; packaging only when a packaging-sensitive path changed beyond version fields |
 
 Scoped UI keeps the normal UI checks with the smoke set, control-size matrix,
 affected view specs and changed E2E specs. The full suite stays in a single
 Playwright invocation with one worker to prevent first-paint contention and
 retain all failure traces. The aggregate check rejects any unexpected job
-outcome, including a skipped required job or unknown tier.
+outcome, including a skipped required job or unknown tier, and expects `app` to be
+`skipped` when the package output is false and `success` when true.
 
 ## Jobs, timeouts and artifacts
 
 - `fast` (target **3 min**, timeout 15 min): Node 24 + `npm ci`, resolves the base
-  SHA, runs `node tools/guards/run-all.mjs --check --base SHA`,
+  SHA, runs `node tools/ci/ci-base.mjs` and `node tools/ci/ci-tier.mjs plan`, writes
+  `ci-plan.json` (`{sha, base, tier, package, event}`), uploads the `ci-plan-<attempt>`
+  artifact on every event including `workflow_call` (retention 30 days, fail when
+  missing), then runs `node tools/guards/run-all.mjs --check --base SHA`,
   `node --test tools/guards/*.test.mjs`, and `node --test tools/ci/*.test.mjs`.
   It is Node-only so it does not pay Rust/Tauri setup cost. Its 3 min target keeps
   change-scoped feedback fast; full lanes have a 120 min timeout per job.
@@ -73,19 +93,16 @@ outcome, including a skipped required job or unknown tier.
     (release-cfg clippy, now run in `Rust full`),
     `cargo test --workspace --no-fail-fast`, and the explicit
     `backend_foundation` + `ipc_permissions` desktop gates.
-  - `app`: shared setup, UI app build, Tauri release installer build through
-    `scripts/build-release.ps1`, fake-symbol scan of the installer and release
-    exe via `tools/check-release-fake.ps1`, and installer artifact upload.
+  - `app`: runs only when `needs.fast.outputs.package == 'true'`; shared setup,
+    Rust build cache, then `./.github/actions/package` (no evidence file and no
+    installer artifact upload).
 - `ci-required`: runs with `if: always()` and depends on `fast`, `ui`, `rust`,
-  `app`; it exits non-zero unless every needed job succeeded. Any failure
-  (including a skipped lane after `fast` fails) blocks the required check.
+  `app`; it exits non-zero unless every needed job matched its expected outcome.
+  Any failure (including a skipped lane after `fast` fails) blocks the required check.
 
-Uploaded artifacts are retained for 14 days. UI failure artifacts cover Playwright
-traces and `.shots`; the Windows installer artifact
-`windows-installer-<attempt>` contains the scanned NSIS installer from
-`target/release/bundle/nsis/*-setup.exe` and `ci-evidence.json`. The evidence
-binds the checkout SHA, comparison base, tier, installer filename and SHA-256.
-Only a successful full run is eligible for release reuse.
+Uploaded artifacts are retained for 30 days for `ci-plan-<attempt>` and 14 days for
+UI failure artifacts. UI failure artifacts cover Playwright traces and `.shots`.
+Only a successful full-tier run with `ci-plan` is eligible for release reuse.
 
 ## Shared setup composite
 
@@ -113,15 +130,27 @@ Every composite run step sets `$ErrorActionPreference = 'Stop'` and checks
 `$LASTEXITCODE` after native commands so any failure stops the job immediately
 (fail fast). If `MPV_ARCHIVE_URL` is unset, the action fetches the pinned LGPL build from zhongfly/mpv-winbuild. Mirrors must serve identical bytes.
 
+## Package composite
+
+`./.github/actions/package` is the single packaging entry point (no inputs, no
+`vars.`/`secrets.`), used by the CI `app` job and by the release `package` job;
+no workflow step outside the composite may call `scripts/build-release.ps1`. Its
+steps build the UI app bundle (`npm --prefix ui run build`), build the Tauri
+release installer through `scripts/build-release.ps1`, require exactly one NSIS
+installer, and run `tools/check-release-fake.ps1` against both the installer and
+`target/release/mypikpak-desktop.exe`. Every step declares `shell: pwsh` and fails
+fast on `$LASTEXITCODE`.
+
 ## Rust cache
 
 `Swatinem/rust-cache@v2` caches the Cargo registry/git checkouts and `target/`
 for the `rust` and `app` jobs immediately after the shared setup step. The two
 jobs use separate keys (`rust-full` for the dev-profile `Rust full` lane and
 `app-release` for the release-profile Windows app build) so their targets never
-evict each other. `cache-on-failure: false` keeps failed builds from writing
+evict each other. The release package job also uses `app-release` and saves it on
+master releases. `cache-on-failure: false` keeps failed builds from writing
 entries, and `save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}`
-means only pushes to `master` save the cache; PRs and release `workflow_call`
+means only pushes to `master` save the CI cache; PRs and release `workflow_call`
 runs only restore it, keeping usage under the 10 GB repository cache limit.
 Top-level `CARGO_INCREMENTAL: '0'` disables incremental Rust artifacts so the
 cached `target/` directories stay small. Release-cfg clippy
@@ -135,12 +164,12 @@ a major version like the other actions (`actions/checkout@v4`,
 ## Environment
 
 - Repository variable (Settings → Variables): `MPV_ARCHIVE_URL`, passed into the
-  `rust` and `app` jobs via job env.
+  `rust`, `app` and release package jobs via workflow env.
 - Workflow/job env: `CI=true` (the Tauri CLI reads `CI` as its `--ci` flag and accepts
   only `true`/`false`), top-level `CARGO_INCREMENTAL='0'`, `BASE_SHA` (resolved base
   SHA passed to the visual compare), `MYPIKPAK_PREVIEW_PORT=5173` for Playwright.
 - `INPUT_BASE`/`PR_BASE_REF`/`PUSH_BEFORE` feed `tools/ci/ci-base.mjs`.
-- No GitHub secrets are referenced by the workflow or the setup action.
+- No GitHub secrets are referenced by the workflow, the setup action or the package action.
 
 ## Gate changes require user approval
 
@@ -160,6 +189,7 @@ node tools/ci/ci-config.mjs
 
 `ci-contract.test.mjs` asserts the triggers, required `base` input and manual
 `workflow_dispatch` handling, read-only permissions, full fetch, timeouts, job
-commands, setup pins, preinstalled-version enforcement, fail-fast native error
-checks, artifacts (including hidden `.shots`), and the `ci-required` failure
-behaviour, and proves that malformed workflow/setup configs are rejected.
+commands, setup/package pins, preinstalled-version enforcement, fail-fast native error
+checks, artifacts (including hidden `.shots` and `ci-plan`), the package condition,
+the release workflow shape, and the `ci-required` failure behaviour, and proves
+that malformed workflow/setup/package configs are rejected.

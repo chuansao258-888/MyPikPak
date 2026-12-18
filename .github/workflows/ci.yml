@@ -44,6 +44,7 @@ jobs:
     outputs:
       base_sha: ${{ steps.base.outputs.base_sha }}
       tier: ${{ steps.base.outputs.tier }}
+      package: ${{ steps.base.outputs.package }}
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@v4
@@ -73,6 +74,14 @@ jobs:
           $base = "$base".Trim()
           if (-not $base) { throw 'base SHA resolution returned empty output' }
           node tools/ci/ci-tier.mjs plan $base
+
+      - name: Upload CI plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-plan-${{ github.run_attempt }}
+          path: ci-plan.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Foundation gates (base-scoped)
         env:
@@ -204,7 +213,7 @@ jobs:
   app:
     name: Windows app build
     needs: fast
-    if: needs.fast.outputs.tier == 'full' || needs.fast.outputs.tier == 'master-ui'
+    if: needs.fast.outputs.package == 'true'
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -226,36 +235,8 @@ jobs:
           cache-on-failure: false
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
-      - name: Build UI app bundle
-        run: npm --prefix ui run build
-
-      - name: Build Tauri release installer
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1
-
-      - name: Scan release installer and binary for fake markers
-        run: |
-          $installers = @(Get-ChildItem -Path 'target/release/bundle/nsis' -Filter '*-setup.exe' -File -ErrorAction SilentlyContinue)
-          if ($installers.Count -ne 1) { throw "expected one NSIS installer, found $($installers.Count)" }
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path $installers[0].FullName
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path 'target/release/mypikpak-desktop.exe'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Bind scanned installer to checkout and CI base
-        env:
-          BASE_SHA: ${{ needs.fast.outputs.base_sha }}
-          TIER: ${{ needs.fast.outputs.tier }}
-        run: node tools/ci/ci-tier.mjs evidence
-
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-installer-${{ github.run_attempt }}
-          path: |
-            target/release/bundle/nsis/*-setup.exe
-            target/release/bundle/nsis/ci-evidence.json
-          if-no-files-found: error
-          retention-days: 14
+      - name: Package Windows installer
+        uses: ./.github/actions/package
 
   ci-required:
     name: ci-required
@@ -270,13 +251,16 @@ jobs:
         run: |
           $needs = $env:NEEDS_JSON | ConvertFrom-Json
           $tier = $needs.fast.outputs.tier
+          $package = $needs.fast.outputs.package
           if ($tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate')) { exit 1 }
+          if ($package -notin @('true', 'false')) { exit 1 }
           $bad = @()
           foreach ($lane in @('fast', 'ui', 'rust', 'app')) {
             $result = $needs.$lane.result
             $expected = 'success'
             if ($lane -ne 'fast' -and $tier -in @('docs', 'duplicate')) { $expected = 'skipped' }
             if ($lane -in @('rust', 'app') -and $tier -eq 'ui') { $expected = 'skipped' }
+            if ($lane -eq 'app') { $expected = if ($package -eq 'true') { 'success' } else { 'skipped' } }
             if ($result -ne $expected) { $bad += "$lane=$result" }
           }
           if ($bad.Count -gt 0) {

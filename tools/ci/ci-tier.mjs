@@ -1,18 +1,26 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import {
+  isPackagingSensitive,
+  isReleaseMetaDoc,
+  isReleaseMetaFile,
+} from './release-policy.mjs';
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
 const hash = /^[a-f0-9]{40}$/;
 const localFeature = /^ui\/src\/features\/(duplicates|trash)\/[\w/-]+\.(?:ts|tsx|css)$/;
 const spec = /^ui\/tests\/e2e\/[\w/-]+\.spec\.ts$/;
-const docs = /^(?:README(?:\.zh-CN)?|CHANGELOG(?:\.zh-CN)?)\.md$/;
 
-export function classify({ event, ref }, files) {
+function gitRun(...args) {
+  const output = execFileSync('git', args, { encoding: 'utf8' });
+  return args[0] === 'show' ? output : output.trimEnd();
+}
+
+export function classify({ event, ref }, files, isMeta = () => false) {
   if (!['push', 'pull_request'].includes(event) || !files.length) return 'full';
-  if (files.every(file => docs.test(file))) return 'docs';
-  if (!files.every(file => docs.test(file) || localFeature.test(file) || spec.test(file) ||
+  const releaseMeta = (file) => isReleaseMetaDoc(file) || isMeta(file);
+  if (files.every(releaseMeta)) return 'docs';
+  if (!files.every((file) => releaseMeta(file) || localFeature.test(file) || spec.test(file) ||
     /^ui\/tests\/unit\/[\w-]+\.test\.tsx?$/.test(file))) return 'full';
   return ref === 'refs/heads/master' ? 'master-ui' : 'ui';
 }
@@ -23,21 +31,35 @@ function changes(base, run) {
   return run('diff', '--no-renames', '--name-only', '-z', base, 'HEAD').split('\0').filter(Boolean);
 }
 
-export function resolvePlan(context, base, run = git) {
+function readAt(run, revision, file) {
+  try {
+    const value = run('show', `${revision}:${file}`);
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolvePlan(context, base, run = gitRun) {
   const { event, ref, sha } = context;
   if (event === 'push' && ref.startsWith('refs/heads/int/') &&
-      sha === run('rev-parse', 'origin/master')) return { tier: 'duplicate', base };
+      sha === run('rev-parse', 'origin/master')) return { tier: 'duplicate', base, package: false };
   const files = changes(base, run);
-  if (event === 'push' && ref === 'refs/heads/master') {
-    const tag = run('describe','--tags','--abbrev=0','--match','v[0-9]*','HEAD^');
-    const prior = run('rev-parse', '--verify', '--end-of-options', tag + '^{commit}');
-    // A follow-up push can be part of the same unpublished release candidate.
-    if (changes(prior, run).some(file =>
-      ['Cargo.toml','ui/package.json','crates/desktop/tauri.conf.json'].includes(file))) {
-      return { tier: 'full', base: prior };
-    }
-  }
-  return { tier: classify(context, files), base };
+  const contents = new Map();
+  const text = (revision, file) => {
+    const key = `${revision}:${file}`;
+    if (!contents.has(key)) contents.set(key, readAt(run, revision, file));
+    return contents.get(key);
+  };
+  const isMeta = (file) => isReleaseMetaFile(file, text(base, file), text('HEAD', file));
+  const tier = classify(context, files, isMeta);
+  const packaging = ['push', 'pull_request'].includes(event) &&
+    !['docs', 'duplicate'].includes(tier) &&
+    files.some((file) => {
+      if (!isPackagingSensitive(file)) return false;
+      return !isMeta(file);
+    });
+  return { tier, base, package: packaging };
 }
 
 export function scopedSpecs(files) {
@@ -53,35 +75,32 @@ export function scopedSpecs(files) {
   return [...names];
 }
 
-export function evidence({ sha, base, tier, installer }, bytes) {
-  if (!hash.test(sha) || !hash.test(base) || !['full','master-ui'].includes(tier) ||
-      !/^MyPikPak_[\w.-]+_x64-setup\.exe$/.test(installer) || !bytes.length) {
-    throw new Error('Invalid CI installer evidence');
-  }
-  return { sha, base, tier, installer, sha256: createHash('sha256').update(bytes).digest('hex') };
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_SHA: sha, BASE_SHA: base, TIER: tier } = process.env;
-  if (git('rev-parse','HEAD') !== sha) throw new Error('Checkout does not match run');
+  const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_SHA: sha, BASE_SHA: base } = process.env;
+  if (gitRun('rev-parse', 'HEAD') !== sha) throw new Error('Checkout does not match run');
   switch (process.argv[2]) {
     case 'plan': {
       const plan = resolvePlan({ event, ref, sha }, process.argv[3]);
-      appendFileSync(process.env.GITHUB_OUTPUT, 'tier=' + plan.tier + '\nbase_sha=' + plan.base + '\n');
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        'tier=' + plan.tier + '\nbase_sha=' + plan.base + '\npackage=' + plan.package + '\n'
+      );
+      writeFileSync(
+        'ci-plan.json',
+        JSON.stringify({
+          sha,
+          base: plan.base,
+          tier: plan.tier,
+          package: plan.package,
+          event,
+        }) + '\n'
+      );
       console.log(plan);
       break;
     }
     case 'specs':
-      console.log('(' + scopedSpecs(changes(base, git)).join('|') + ')\\.spec\\.ts$');
+      console.log('(' + scopedSpecs(changes(base, gitRun)).join('|') + ')\\.spec\\.ts$');
       break;
-    case 'evidence': {
-      const dir = 'target/release/bundle/nsis/';
-      const files = readdirSync(dir).filter(name => name.endsWith('-setup.exe'));
-      if (files.length !== 1) throw new Error('Expected one installer');
-      const data = evidence({ sha, base, tier, installer: files[0] }, readFileSync(dir + files[0]));
-      writeFileSync(dir + 'ci-evidence.json', JSON.stringify(data) + '\n');
-      break;
-    }
-    default: throw new Error('Expected plan, specs or evidence');
+    default: throw new Error('Expected plan or specs');
   }
 }

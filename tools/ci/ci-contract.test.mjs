@@ -5,7 +5,14 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { resolveBaseSha } from './ci-base.mjs';
-import { validateSetupAction, validateWorkflow, validateReadme } from './ci-config.mjs';
+import {
+  validatePackageAction,
+  validateReadme,
+  validateReleaseWorkflow,
+  validateSetupAction,
+  validateWorkflow,
+} from './ci-config.mjs';
+import { verifyRunIdentity, verifyRunJobs } from './release.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -49,6 +56,231 @@ test('CI-B1 rust cache and release-cfg clippy are enforced', () => {
 test('shared Windows setup action satisfies the CI contract', () => {
   const errors = validateSetupAction(read('.github/actions/setup/action.yml'));
   assert.deepEqual(errors, []);
+});
+
+test('repository release workflow and package action satisfy the CI contract', () => {
+  assert.deepEqual(validateReleaseWorkflow(read('.github/workflows/release.yml')), []);
+  assert.deepEqual(validatePackageAction(read('.github/actions/package/action.yml')), []);
+});
+
+test('PR-5 package composite enforced', () => {
+  const valid = read('.github/actions/package/action.yml');
+  assert.deepEqual(validatePackageAction(valid), []);
+  const mutations = [
+    ['not composite', valid.replace(/using:\s*composite/, 'using: node24')],
+    ['adds inputs', valid.replace(/runs:/, 'inputs:\n  foo:\n    required: false\nruns:')],
+    ['reads inputs', valid.replace('npm --prefix ui run build', 'npm --prefix ui run ${{ inputs.mode }}')],
+    ['vars context', valid.replace(/runs:/, 'env:\n  MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}\nruns:')],
+    ['secret reference', valid.replace(/runs:/, 'env:\n  TOKEN: ${{ secrets.TOKEN }}\nruns:')],
+    ['missing UI build', valid.replace('npm --prefix ui run build', 'npm --prefix ui run test')],
+    ['missing build-release', valid.replace(/scripts\/build-release\.ps1/g, 'scripts/missing.ps1')],
+    ['missing fake scan', valid.replaceAll('tools/check-release-fake.ps1', 'tools/missing.ps1')],
+    ['missing binary scan', valid.replace("'target/release/mypikpak-desktop.exe'", "'target/release/missing.exe'")],
+    ['missing single-NSIS check', valid.replace(/if \(\$installers\.Count -ne 1\)[^\n]*\n/, '')],
+    ['missing fail-fast preference', valid.replaceAll("$ErrorActionPreference = 'Stop'\n", '')],
+    ['missing exit checks', valid.replaceAll('$LASTEXITCODE -ne 0', '$LASTEXITCODE -ne 42')],
+    ['shell not pwsh', valid.replaceAll('shell: pwsh', 'shell: bash')],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validatePackageAction(mutated).length > 0, `malformed package action rejected: ${label}`);
+  }
+});
+
+test('PR-5 app job packages only via composite and condition', () => {
+  const valid = read('.github/workflows/ci.yml');
+  assert.deepEqual(validateWorkflow(valid), []);
+  const mutations = [
+    [
+      'missing package condition',
+      valid.replace(/^    if: needs\.fast\.outputs\.package == 'true'\s*$/m, ''),
+    ],
+    [
+      'wrong package condition',
+      valid.replace(/^    if: needs\.fast\.outputs\.package == 'true'\s*$/m, "    if: needs.fast.outputs.tier == 'full'"),
+    ],
+    [
+      'missing package composite',
+      valid.replace(/^      - name: Package Windows installer\n        uses: \.\/\.github\/actions\/package\s*$/m, ''),
+    ],
+    [
+      'direct build-release step in app',
+      valid.replace(
+        '      - name: Package Windows installer\n        uses: ./.github/actions/package\n',
+        '      - name: Package Windows installer\n        run: pwsh -NoProfile -File scripts/build-release.ps1\n'
+      ),
+    ],
+    [
+      'direct UI build in app',
+      valid.replace(
+        '      - name: Package Windows installer\n        uses: ./.github/actions/package\n',
+        '      - name: Build UI app bundle\n        run: npm --prefix ui run build\n'
+      ),
+    ],
+    [
+      'installer artifact upload in app',
+      valid.replace(
+        '      - name: Package Windows installer\n        uses: ./.github/actions/package\n',
+        '      - name: Package Windows installer\n        uses: ./.github/actions/package\n      - name: Upload\n        uses: actions/upload-artifact@v4\n'
+      ),
+    ],
+    [
+      'missing package output',
+      valid.replace(/^      package: \$\{\{ steps\.base\.outputs\.package \}\}\s*$/m, ''),
+    ],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validateWorkflow(mutated).length > 0, `malformed CI workflow rejected: ${label}`);
+  }
+});
+
+test('PR-5 release package job shape (MPV env, cache, no merge gates)', () => {
+  const valid = read('.github/workflows/release.yml');
+  assert.deepEqual(validateReleaseWorkflow(valid), []);
+  const mutations = [
+    ['missing MPV env', valid.replace(/\n *MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}\s*\n/g, '\n')],
+    ['missing rust cache', valid.replace(/      - name: Rust build cache\n        uses: Swatinem\/rust-cache@v2\n        with:\n          key: app-release\n          cache-on-failure: false\n          save-if: \$\{\{ github\.ref == 'refs\/heads\/master' \}\}\n/, '')],
+    ['wrong cache key', valid.replace(/key:\s*app-release/, 'key: rust-full')],
+    ['merge gate in package', valid.replace(
+      '      - name: Hash release artifacts and prepare notes',
+      '      - name: Foundation gates\n        run: node tools/guards/run-all.mjs --merge --base HEAD\n      - name: Hash release artifacts and prepare notes'
+    )],
+    ['direct build-release step', valid.replace('        uses: ./.github/actions/package', '        run: pwsh -NoProfile -File scripts/build-release.ps1')],
+    ['missing package composite', valid.replace(/      - name: Package Windows installer\n        uses: \.\/\.github\/actions\/package\s*\n/, '')],
+    ['missing range gate', valid.replace('        run: node tools/guards/run-all.mjs --check --base $env:BASE_SHA\n', '')],
+    ['ci_run_id input', valid.replace('      previous_tag:', '      ci_run_id:\n        required: false\n        type: string\n      previous_tag:')],
+    ['missing publish visual recheck inputs', valid.replace(/^          RELEASE_CI_RUN:.*\n          RELEASE_CI_ATTEMPT:.*\n/m, '')],
+    ['missing package permissions', valid.replace(/      contents: read\n      actions: read\n    env:\n      RELEASE_INSTALLER:/, '      contents: read\n    env:\n      RELEASE_INSTALLER:')],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validateReleaseWorkflow(mutated).length > 0, `malformed release workflow rejected: ${label}`);
+  }
+});
+
+test('CIB2-R1 release preflight installs UI dependencies before the range gate', () => {
+  const valid = read('.github/workflows/release.yml');
+  assert.deepEqual(validateReleaseWorkflow(valid), []);
+  const installStep =
+    '      - name: Install UI dependencies\n' +
+    '        shell: pwsh\n' +
+    '        run: |\n' +
+    '          npm --prefix ui ci\n' +
+    '          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n';
+  assert.ok(valid.includes(installStep));
+  const removed = valid.replace(installStep, '');
+  assert.notEqual(removed, valid);
+  assert.ok(validateReleaseWorkflow(removed).length > 0, 'missing UI dependency install rejected');
+  const gateRun = '        run: node tools/guards/run-all.mjs --check --base $env:BASE_SHA\n';
+  const movedAfterGate = removed.replace(gateRun, gateRun + installStep);
+  assert.notEqual(movedAfterGate, removed);
+  assert.ok(validateReleaseWorkflow(movedAfterGate).length > 0, 'install after range gate rejected');
+});
+
+test('CD3 ported verifyRun identity checks accept only matching successful runs and jobs', () => {
+  const commit = 'a'.repeat(40);
+  const run = {
+    id: 123,
+    workflow_id: 777,
+    path: '.github/workflows/ci.yml',
+    event: 'push',
+    repository: { full_name: 'example/repo' },
+    head_repository: { full_name: 'example/repo' },
+    head_branch: 'master',
+    head_sha: commit,
+    run_attempt: 2,
+    status: 'completed',
+    conclusion: 'success',
+  };
+  const scope = {
+    repo: 'example/repo',
+    sha: commit,
+    id: '123',
+    workflowPath: '.github/workflows/ci.yml',
+    workflowId: 777,
+    events: ['push', 'schedule'],
+  };
+  assert.equal(verifyRunIdentity(run, scope), 2);
+  for (const bad of [
+    { event: 'pull_request' },
+    { head_branch: 'int/x' },
+    { workflow_id: 778 },
+    { id: 124 },
+    { path: '.github/workflows/release.yml' },
+    { status: 'queued' },
+    { conclusion: 'failure' },
+    { head_sha: 'b'.repeat(40) },
+    { repository: { full_name: 'other/repo' } },
+    { head_repository: null },
+  ]) {
+    assert.throws(() => verifyRunIdentity({ ...run, ...bad }, scope));
+  }
+  const jobs = ['Fast gates', 'UI full', 'Rust full', 'ci-required'].map((name) => ({
+    name,
+    run_attempt: 2,
+    status: 'completed',
+    conclusion: 'success',
+  }));
+  jobs.push({ name: 'Windows app build', run_attempt: 2, status: 'completed', conclusion: 'skipped' });
+  assert.equal(verifyRunJobs(jobs, { attempt: 2, packageFlag: false }), 2);
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 3, packageFlag: false }));
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: true }));
+  assert.throws(() => verifyRunJobs(jobs.slice(1), { attempt: 2, packageFlag: false }));
+  assert.throws(() => verifyRunJobs([...jobs, jobs[0]], { attempt: 2, packageFlag: false }));
+  assert.throws(() =>
+    verifyRunJobs(
+      jobs.map((job) => (job.name === 'Fast gates' ? { ...job, run_attempt: 1 } : job)),
+      { attempt: 2, packageFlag: false }
+    )
+  );
+  for (const bad of ['skipped', 'cancelled', 'failure']) {
+    assert.throws(() =>
+      verifyRunJobs(
+        jobs.map((job) => (job.name === 'Fast gates' ? { ...job, conclusion: bad } : job)),
+        { attempt: 2, packageFlag: false }
+      )
+    );
+  }
+});
+
+test('CD3/CD4 release workflow fails closed on package, smoke and publish verification', () => {
+  const yaml = read('.github/workflows/release.yml');
+  const validate = (source) => {
+    assert.match(source, /needs: \[preflight, package\]/);
+    assert.match(source, /needs\.package\.result == 'success'/);
+    assert.doesNotMatch(source, /continue-on-error/);
+    assert.doesNotMatch(source, /evidence\.mjs|ci-evidence\.json/);
+    assert.match(source, /uses: \.\/\.github\/actions\/package/);
+    const stages = [
+      'uses: ./.github/actions/package',
+      'installer-smoke.ps1',
+      'release.mjs prepare-artifacts',
+      'release.mjs publish',
+    ];
+    let cursor = 0;
+    for (const stage of stages) {
+      const next = source.indexOf(stage, cursor);
+      assert.ok(next >= cursor, stage);
+      cursor = next + stage.length;
+    }
+    const pkg = source.split('  package:\n')[1].split('  publish:\n')[0];
+    assert.match(pkg, /actions: read/);
+    assert.match(pkg, /contents: read/);
+    assert.match(pkg, /tools\/ci\/installer-smoke\.ps1/);
+    assert.doesNotMatch(pkg, /run-all|--merge/);
+    assert.doesNotMatch(pkg, /actions\/download-artifact@/);
+    assert.doesNotMatch(source, /scripts\/build-release\.ps1/);
+  };
+  validate(yaml);
+  for (const gate of ['uses: ./.github/actions/package', 'installer-smoke.ps1', 'actions: read']) {
+    assert.throws(() => validate(yaml.replaceAll(gate, 'removed')));
+  }
+  const smoke = read('tools/ci/installer-smoke.ps1');
+  for (const rule of ['RUNNER_ENVIRONMENT', 'github-hosted', 'WaitForExit', 'libmpv-2.dll',
+    'check-release-fake.ps1', 'uninstall.exe', 'Get-FileHash', '.digest', 'Upgrade']) {
+    assert.ok(smoke.includes(rule), rule);
+  }
 });
 
 test('CI README documents setup, branches, env, gate approval, compare and artifacts', () => {
@@ -117,6 +349,14 @@ test('workflow is rejected when required triggers, permissions, jobs, setup or a
     [
       'fast job wrong base input',
       valid.replace(/INPUT_BASE:\s*\$\{\{\s*inputs\.base\s*\}\}/, "INPUT_BASE: ${{ inputs['base-sha'] }}"),
+    ],
+    [
+      'fast missing ci-plan upload',
+      valid.replace(/name:\s*ci-plan-\$\{\{\s*github\.run_attempt\s*\}\}/, 'name: other-plan'),
+    ],
+    [
+      'fast ci-plan short retention',
+      valid.replace(/^          retention-days:\s*30\s*$/m, '          retention-days: 14'),
     ],
   ];
   for (const [label, mutated] of mutations) {

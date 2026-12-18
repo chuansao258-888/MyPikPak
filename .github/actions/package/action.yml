@@ -1,0 +1,30 @@
+name: MyPikPak package
+description: Build the UI app bundle, build the Tauri release installer, and scan the single NSIS installer and release binary for fake markers. Takes no inputs; the caller passes MPV_ARCHIVE_URL via workflow env and uses no secrets.
+
+runs:
+  using: composite
+  steps:
+    - name: Build UI app bundle
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        npm --prefix ui run build
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Build Tauri release installer
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Scan release installer and binary for fake markers
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $installers = @(Get-ChildItem -Path 'target/release/bundle/nsis' -Filter '*-setup.exe' -File -ErrorAction SilentlyContinue)
+        if ($installers.Count -ne 1) { throw "expected one NSIS installer, found $($installers.Count)" }
+        powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path $installers[0].FullName
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path 'target/release/mypikpak-desktop.exe'
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -27,7 +27,9 @@ import {
   buildGhVerifyArgs,
   buildLocalReleasePlan,
   releasePaths,
+  selectCiEvidence,
   sha256File,
+  verifyPublishVisual,
 } from './release.mjs';
 
 // Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
@@ -282,6 +284,7 @@ test('release-policy positive: beta version files and bilingual live checks pass
     tauriConfText: tauriConf(version),
     uiPackageText: uiPackage(version),
     cargoLockText: cargoLock(version),
+    packageLockText: uiPackageLock(version),
   });
   const notes = validateChangelog({
     version,
@@ -342,6 +345,7 @@ test('release-policy negative: version/channel mismatch and stale lock are rejec
         tauriConfText: tauriConf(stable),
         uiPackageText: uiPackage(stable),
         cargoLockText: cargoLock(stable),
+        packageLockText: uiPackageLock(stable),
       }),
     /beta channel requires a -beta\.N version/
   );
@@ -354,6 +358,7 @@ test('release-policy negative: version/channel mismatch and stale lock are rejec
         tauriConfText: tauriConf(beta),
         uiPackageText: uiPackage(beta),
         cargoLockText: cargoLock(beta),
+        packageLockText: uiPackageLock(beta),
       }),
     /stable channel requires a stable version/
   );
@@ -366,8 +371,22 @@ test('release-policy negative: version/channel mismatch and stale lock are rejec
         tauriConfText: tauriConf(beta),
         uiPackageText: uiPackage(beta),
         cargoLockText: cargoLock('0.11.0-beta.4'),
+        packageLockText: uiPackageLock(beta),
       }),
     /Cargo\.lock package mypikpak-core has version/
+  );
+  assert.throws(
+    () =>
+      validateVersionState({
+        version: beta,
+        channel: 'beta',
+        cargoToml: cargoToml(beta),
+        tauriConfText: tauriConf(beta),
+        uiPackageText: uiPackage(beta),
+        cargoLockText: cargoLock(beta),
+        packageLockText: uiPackageLock('0.11.0-beta.4'),
+      }),
+    /ui\/package-lock\.json version/
   );
   assert.throws(
     () =>
@@ -378,6 +397,7 @@ test('release-policy negative: version/channel mismatch and stale lock are rejec
         tauriConfText: tauriConf('0.11.0-beta.4'),
         uiPackageText: uiPackage(beta),
         cargoLockText: cargoLock(beta),
+        packageLockText: uiPackageLock(beta),
       }),
     /tauri\.conf\.json version/
   );
@@ -594,6 +614,7 @@ test('release-policy positive: workflow is manual Windows master-only CD with pr
   assert.match(yaml, /^on:\n  workflow_dispatch:/m);
   assert.doesNotMatch(yaml, /^\s+push:/m);
   assert.doesNotMatch(yaml, /^\s+pull_request:/m);
+  assert.doesNotMatch(yaml, /ci_run_id/);
   assert.match(yaml, /options:\n\s+- beta\n\s+- stable/);
   assert.ok((yaml.match(/runs-on: windows-latest/g) || []).length >= 3);
   assert.ok((yaml.match(/fetch-depth: 0/g) || []).length >= 3);
@@ -616,18 +637,407 @@ test('release-policy positive: workflow is manual Windows master-only CD with pr
   assert.ok(publishIndex > 0 && writeIndex > publishIndex);
   const publishSection = yaml.slice(publishIndex);
   assert.match(publishSection, /environment:\n\s+name: \$\{\{ inputs\.channel \}\}/);
-  assert.match(yaml, /node tools\/guards\/run-all\.mjs --merge --base \$env:RELEASE_BASE/);
+  assert.match(yaml, /node tools\/guards\/run-all\.mjs --check --base \$env:BASE_SHA/);
+  assert.doesNotMatch(yaml, /run-all\.mjs --merge/);
   assert.doesNotMatch(yaml, /scripts\/build-release\.ps1/);
-  assert.match(yaml, /evidence\.mjs verify/);
-  assert.match(yaml, /tools\/check-release-fake\.ps1/);
+  assert.doesNotMatch(yaml, /evidence\.mjs|ci-evidence\.json/);
+  assert.match(yaml, /uses: \.\/\.github\/actions\/package/);
+  assert.match(yaml, /tools\/ci\/installer-smoke\.ps1/);
+  assert.match(yaml, /node tools\/ci\/release\.mjs select-ci/);
   assert.match(yaml, /node tools\/ci\/release\.mjs preflight/);
   assert.match(yaml, /node tools\/ci\/release\.mjs prepare-artifacts/);
   assert.match(yaml, /node tools\/ci\/release\.mjs publish/);
   assert.match(yaml, /actions\/upload-artifact@v4/);
   assert.match(yaml, /actions\/download-artifact@v4/);
+  assert.match(yaml, /RELEASE_VISUAL_AUTO: \$\{\{ steps\.select\.outputs\.visual_auto \}\}/);
   for (const block of readRunBlocks(yaml)) {
     assert.doesNotMatch(block, /\$\{\{/, 'untrusted expressions must not be interpolated into run scripts');
   }
+});
+
+const repo = 'example/repo';
+const workflowIds = { ci: 777, release: 888 };
+
+function ciPlan(sha, planBase, packageFlag = false, overrides = {}) {
+  return { sha, base: planBase, tier: 'full', package: packageFlag, event: 'push', ...overrides };
+}
+
+function ciJobs(attempt, packageFlag, overrides = {}, prefix = '') {
+  const jobs = ['Fast gates', 'UI full', 'Rust full', 'ci-required'].map((name) => ({
+    name: prefix + name,
+    run_attempt: attempt,
+    status: 'completed',
+    conclusion: 'success',
+  }));
+  jobs.push({
+    name: prefix + 'Windows app build',
+    run_attempt: attempt,
+    status: 'completed',
+    conclusion: packageFlag ? 'success' : 'skipped',
+  });
+  return jobs.map((job) => ({
+    ...job,
+    ...(overrides[job.name.slice(prefix.length)] ?? overrides[job.name] ?? {}),
+  }));
+}
+
+function releaseJobs(attempt, packageFlag, overrides = {}) {
+  const jobs = [
+    ...ciJobs(attempt, packageFlag, overrides, 'CI / '),
+    { name: 'Release preflight', run_attempt: attempt, status: 'completed', conclusion: 'success' },
+    { name: 'Package the release installer', run_attempt: attempt, status: 'completed', conclusion: 'success' },
+    { name: 'Publish protected release', run_attempt: attempt, status: 'completed', conclusion: 'success' },
+  ];
+  return jobs.map((job) => ({ ...job, ...(overrides[job.name] ?? {}) }));
+}
+
+function makeRun(id, sha, overrides = {}) {
+  return {
+    id,
+    workflow_id: workflowIds.ci,
+    path: '.github/workflows/ci.yml',
+    event: 'push',
+    repository: { full_name: repo },
+    head_repository: { full_name: repo },
+    head_branch: 'master',
+    head_sha: sha,
+    run_attempt: 1,
+    status: 'completed',
+    conclusion: 'success',
+    ...overrides,
+  };
+}
+
+function selectFrom({
+  head,
+  planBase,
+  channel = 'beta',
+  betaSha = null,
+  history,
+  rangeMeta = () => true,
+  betaAncestors = null,
+  runsBySha,
+  plansByRun,
+  jobsByRun = new Map(),
+}) {
+  return selectCiEvidence({
+    repo,
+    head,
+    base: planBase,
+    channel,
+    betaSha,
+    history,
+    workflowIds,
+    rangeIsReleaseMeta: rangeMeta,
+    isAncestorOfBeta: betaAncestors ?? (() => true),
+    listRuns: (sha) => runsBySha.get(sha) ?? [],
+    getJobs: (run, attempt) => {
+      const custom = jobsByRun.get(run.id);
+      if (typeof custom === 'function') return custom(attempt);
+      if (custom) return custom;
+      const plan = plansByRun.get(run.id);
+      return ciJobs(attempt, Boolean(plan?.package));
+    },
+    readPlan: (run) => plansByRun.get(run.id) ?? null,
+  });
+}
+
+test('CIR-02 select-ci reuses newest full run when only release-meta follows', () => {
+  const head = '3'.repeat(40);
+  const metaSha = '2'.repeat(40);
+  const fullSha = '1'.repeat(40);
+  const olderSha = '0'.repeat(40);
+  const priorBase = '9'.repeat(40);
+  const result = selectFrom({
+    head,
+    planBase: priorBase,
+    history: [head, metaSha, fullSha, olderSha],
+    rangeMeta: () => true,
+    runsBySha: new Map([
+      [fullSha, [makeRun(100, fullSha)]],
+      [olderSha, [makeRun(90, olderSha)]],
+    ]),
+    plansByRun: new Map([
+      [100, ciPlan(fullSha, priorBase, true)],
+      [90, ciPlan(olderSha, priorBase, true)],
+    ]),
+  });
+  assert.equal(result.tests, 'reuse');
+  assert.equal(result.runId, '100');
+  assert.equal(result.attempt, 1);
+  assert.equal(result.visualAuto, true);
+});
+
+test('CIR-02 select-ci runs tests when a scoped-only commit follows', () => {
+  const head = '4'.repeat(40);
+  const fullSha = '2'.repeat(40);
+  const priorBase = '9'.repeat(40);
+  const result = selectFrom({
+    head,
+    planBase: priorBase,
+    history: [head, fullSha],
+    rangeMeta: () => false,
+    runsBySha: new Map([
+      [head, [makeRun(150, head)]],
+      [fullSha, [makeRun(140, fullSha)]],
+    ]),
+    plansByRun: new Map([
+      [150, ciPlan(head, priorBase, false, { tier: 'master-ui' })],
+      [140, ciPlan(fullSha, priorBase, false)],
+    ]),
+  });
+  assert.equal(result.tests, 'run');
+  assert.equal(result.visualAuto, true);
+});
+
+test('PR-1 stable reuses a beta whose tests ran inside the beta release run', () => {
+  const stableHead = '5'.repeat(40);
+  const betaSha = '4'.repeat(40);
+  const stableBase = '9'.repeat(40);
+  const betaBase = '8'.repeat(40);
+  const betaRun = makeRun(500, betaSha, {
+    workflow_id: workflowIds.release,
+    path: '.github/workflows/release.yml',
+    event: 'workflow_dispatch',
+  });
+  const releasePlan = {
+    sha: betaSha,
+    base: betaBase,
+    tier: 'full',
+    package: false,
+    event: 'workflow_dispatch',
+  };
+  const result = selectFrom({
+    head: stableHead,
+    planBase: stableBase,
+    channel: 'stable',
+    betaSha,
+    history: [stableHead, betaSha],
+    rangeMeta: (sha) => sha === betaSha,
+    betaAncestors: (sha) => sha === betaSha,
+    runsBySha: new Map([[betaSha, [betaRun]]]),
+    plansByRun: new Map([[500, releasePlan]]),
+    jobsByRun: new Map([[500, releaseJobs(1, false)]]),
+  });
+  assert.equal(result.tests, 'reuse');
+  assert.equal(result.runId, '500');
+  assert.equal(result.attempt, 1);
+  assert.equal(result.visualAuto, false);
+
+  // A full run on the stable promotion commit is not reachable from the beta tag.
+  const promotionRun = makeRun(600, stableHead);
+  const stableRun = selectFrom({
+    head: stableHead,
+    planBase: stableBase,
+    channel: 'stable',
+    betaSha,
+    history: [stableHead, betaSha],
+    rangeMeta: (sha) => sha === betaSha,
+    betaAncestors: (sha) => sha === betaSha,
+    runsBySha: new Map([
+      [stableHead, [promotionRun]],
+      [betaSha, [betaRun]],
+    ]),
+    plansByRun: new Map([
+      [600, ciPlan(stableHead, stableBase, false)],
+      [500, releasePlan],
+    ]),
+    jobsByRun: new Map([[500, releaseJobs(1, false)]]),
+  });
+  assert.equal(stableRun.tests, 'reuse');
+  assert.equal(stableRun.runId, '500');
+});
+
+test('CIB2-R2 release-run evidence rejects unprefixed or missing CI jobs', () => {
+  const stableHead = '5'.repeat(40);
+  const betaSha = '4'.repeat(40);
+  const stableBase = '9'.repeat(40);
+  const betaBase = '8'.repeat(40);
+  const betaRun = makeRun(500, betaSha, {
+    workflow_id: workflowIds.release,
+    path: '.github/workflows/release.yml',
+    event: 'workflow_dispatch',
+  });
+  const releasePlan = {
+    sha: betaSha,
+    base: betaBase,
+    tier: 'full',
+    package: false,
+    event: 'workflow_dispatch',
+  };
+  const baseOptions = {
+    head: stableHead,
+    planBase: stableBase,
+    channel: 'stable',
+    betaSha,
+    history: [stableHead, betaSha],
+    rangeMeta: (sha) => sha === betaSha,
+    betaAncestors: (sha) => sha === betaSha,
+    runsBySha: new Map([[betaSha, [betaRun]]]),
+    plansByRun: new Map([[500, releasePlan]]),
+  };
+
+  const unprefixed = selectFrom({
+    ...baseOptions,
+    jobsByRun: new Map([
+      [
+        500,
+        [
+          ...ciJobs(1, false),
+          { name: 'Release preflight', run_attempt: 1, status: 'completed', conclusion: 'success' },
+          { name: 'Package the release installer', run_attempt: 1, status: 'completed', conclusion: 'success' },
+          { name: 'Publish protected release', run_attempt: 1, status: 'completed', conclusion: 'success' },
+        ],
+      ],
+    ]),
+  });
+  assert.equal(unprefixed.tests, 'run');
+
+  const missingRust = selectFrom({
+    ...baseOptions,
+    jobsByRun: new Map([
+      [500, releaseJobs(1, false).filter((job) => job.name !== 'CI / Rust full')],
+    ]),
+  });
+  assert.equal(missingRust.tests, 'run');
+
+  const missingPreflight = selectFrom({
+    ...baseOptions,
+    jobsByRun: new Map([
+      [500, releaseJobs(1, false).filter((job) => job.name !== 'Release preflight')],
+    ]),
+  });
+  assert.equal(missingPreflight.tests, 'run');
+
+  const failedPreflight = selectFrom({
+    ...baseOptions,
+    jobsByRun: new Map([
+      [
+        500,
+        releaseJobs(1, false, { 'Release preflight': { conclusion: 'failure' } }),
+      ],
+    ]),
+  });
+  assert.equal(failedPreflight.tests, 'run');
+});
+
+test('PR-7 partial rerun, skipped app and missing ci-plan are handled', () => {
+  const head = '6'.repeat(40);
+  const priorBase = '9'.repeat(40);
+  const baseOptions = {
+    head,
+    planBase: priorBase,
+    history: [head],
+    rangeMeta: () => true,
+    runsBySha: new Map([[head, [makeRun(700, head, { run_attempt: 2 })]]]),
+  };
+  const partial = selectFrom({
+    ...baseOptions,
+    plansByRun: new Map([[700, ciPlan(head, priorBase, false)]]),
+    jobsByRun: new Map([
+      [700, (attempt) => ciJobs(attempt, false, { 'Rust full': { run_attempt: 1 } })],
+    ]),
+  });
+  assert.equal(partial.tests, 'run');
+
+  const skippedApp = selectFrom({
+    ...baseOptions,
+    plansByRun: new Map([[700, ciPlan(head, priorBase, false)]]),
+  });
+  assert.equal(skippedApp.tests, 'reuse');
+
+  const appRequired = selectFrom({
+    ...baseOptions,
+    plansByRun: new Map([[700, ciPlan(head, priorBase, true)]]),
+    jobsByRun: new Map([[700, (attempt) => ciJobs(attempt, false)]]),
+  });
+  assert.equal(appRequired.tests, 'run');
+
+  const missingPlan = selectFrom({
+    ...baseOptions,
+    plansByRun: new Map(),
+  });
+  assert.equal(missingPlan.tests, 'run');
+
+  const missingJob = selectFrom({
+    ...baseOptions,
+    plansByRun: new Map([[700, ciPlan(head, priorBase, false)]]),
+    jobsByRun: new Map([[700, (attempt) => ciJobs(attempt, false).filter((job) => job.name !== 'ci-required')]]),
+  });
+  assert.equal(missingJob.tests, 'run');
+});
+
+test('PR-3 base == prior tag auto-passes visual, other base requires attestation', () => {
+  const head = '7'.repeat(40);
+  const priorTag = '9'.repeat(40);
+  const otherBase = '8'.repeat(40);
+  const state = { base: priorTag, commit: head };
+
+  const same = selectFrom({
+    head,
+    planBase: priorTag,
+    history: [head],
+    runsBySha: new Map([[head, [makeRun(800, head)]]]),
+    plansByRun: new Map([[800, ciPlan(head, priorTag, false)]]),
+  });
+  assert.equal(same.tests, 'reuse');
+  assert.equal(same.visualAuto, true);
+  assert.equal(
+    verifyPublishVisual({ state, plan: same.plan, visualEvidence: false }),
+    'auto'
+  );
+
+  const other = selectFrom({
+    head,
+    planBase: priorTag,
+    history: [head],
+    runsBySha: new Map([[head, [makeRun(810, head)]]]),
+    plansByRun: new Map([[810, ciPlan(head, otherBase, false)]]),
+  });
+  assert.equal(other.tests, 'reuse');
+  assert.equal(other.visualAuto, false);
+  assert.throws(
+    () => verifyPublishVisual({ state, plan: other.plan, visualEvidence: false }),
+    /visual-evidence/
+  );
+  assert.equal(
+    verifyPublishVisual({ state, plan: other.plan, visualEvidence: true }),
+    'attested'
+  );
+
+  const inRun = selectFrom({ head, planBase: priorTag, history: [head], runsBySha: new Map() });
+  assert.equal(inRun.tests, 'run');
+  assert.equal(inRun.visualAuto, true);
+});
+
+test('PR-10 publish re-verifies visual_auto', () => {
+  const commit = '7'.repeat(40);
+  const priorTag = '9'.repeat(40);
+  const otherBase = '8'.repeat(40);
+  const state = { base: priorTag, commit };
+
+  assert.equal(
+    verifyPublishVisual({ state, plan: ciPlan(commit, priorTag, false), visualEvidence: false }),
+    'auto'
+  );
+  assert.throws(
+    () => verifyPublishVisual({ state, plan: ciPlan(commit, otherBase, false), visualEvidence: false }),
+    /visual-evidence/
+  );
+  assert.equal(
+    verifyPublishVisual({ state, plan: ciPlan(commit, otherBase, false), visualEvidence: true }),
+    'attested'
+  );
+  assert.throws(
+    () => verifyPublishVisual({ state, plan: null, visualEvidence: false }),
+    /visual-evidence/
+  );
+
+  const yaml = readFileSync(workflowPath, 'utf8').replace(/\r\n?/g, '\n');
+  const publish = yaml.slice(yaml.indexOf('  publish:'));
+  assert.match(publish, /RELEASE_CI_RUN: \$\{\{ needs\.preflight\.outputs\.ci_run \}\}/);
+  assert.match(publish, /RELEASE_CI_ATTEMPT: \$\{\{ needs\.preflight\.outputs\.ci_attempt \}\}/);
+  assert.doesNotMatch(publish, /RELEASE_VISUAL_AUTO/);
 });
 
 test('release-policy positive: stable preflight CLI verifies tag ancestry and version-only promotion', () => {

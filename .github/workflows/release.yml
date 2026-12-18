@@ -10,11 +10,6 @@ on:
         options:
           - beta
           - stable
-      ci_run_id:
-        description: Successful master push CI run ID for this commit (empty runs full CI)
-        required: false
-        type: string
-        default: ''
       previous_tag:
         description: Prior release tag (vX.Y.Z or vX.Y.Z-beta.N) used as the CI base; empty selects the latest release tag
         required: false
@@ -26,7 +21,7 @@ on:
         type: boolean
         default: false
       visual_evidence:
-        description: Every visual change has inspected 1440x900 and 980x720 screenshots (or no visual change)
+        description: Every visual change has inspected 1440x900 and 980x720 screenshots (not needed when the selected CI compared against the prior release tag)
         required: false
         type: boolean
         default: false
@@ -55,7 +50,7 @@ jobs:
       contents: read
       actions: read
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.preflight.outputs.version }}
       tag: ${{ steps.preflight.outputs.tag }}
@@ -64,6 +59,10 @@ jobs:
       commit: ${{ steps.preflight.outputs.commit }}
       channel: ${{ steps.preflight.outputs.channel }}
       installer_name: ${{ steps.preflight.outputs.installer_name }}
+      tests: ${{ steps.select.outputs.tests }}
+      ci_run: ${{ steps.select.outputs.ci_run }}
+      ci_attempt: ${{ steps.select.outputs.ci_attempt }}
+      visual_auto: ${{ steps.select.outputs.visual_auto }}
     steps:
       - name: Verify master dispatch
         shell: pwsh
@@ -87,37 +86,59 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/release-environment.mjs
+      - name: Select previous CI results
+        id: select
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_EXPECTED_COMMIT: ${{ github.sha }}
+        run: node tools/ci/release.mjs select-ci
       - name: Verify release policy
         id: preflight
         shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_CHANNEL: ${{ inputs.channel }}
           RELEASE_PREVIOUS_TAG: ${{ inputs.previous_tag }}
           RELEASE_NO_P1: ${{ inputs.no_p1 }}
           RELEASE_VISUAL_EVIDENCE: ${{ inputs.visual_evidence }}
+          RELEASE_VISUAL_AUTO: ${{ steps.select.outputs.visual_auto }}
           RELEASE_LIVE_CHECKS_CONFIRMED: ${{ inputs.live_checks_confirmed }}
           RELEASE_NO_OPEN_ISSUES: ${{ inputs.no_open_issues }}
           RELEASE_REF: ${{ github.ref }}
           RELEASE_EXPECTED_COMMIT: ${{ github.sha }}
         run: node tools/ci/release.mjs preflight
+      - name: Install UI dependencies
+        shell: pwsh
+        run: |
+          npm --prefix ui ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Cumulative range gate (node-only)
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ steps.preflight.outputs.base }}
+        run: node tools/guards/run-all.mjs --check --base $env:BASE_SHA
 
   ci:
     name: CI
     needs: preflight
-    if: github.ref == 'refs/heads/master' && inputs.ci_run_id == ''
+    if: github.ref == 'refs/heads/master' && needs.preflight.outputs.tests == 'run'
     uses: ./.github/workflows/ci.yml
     with:
       base: ${{ needs.preflight.outputs.base }}
     permissions:
       contents: read
 
-  build:
-    name: Verify and stage the tested installer
+  package:
+    name: Package the release installer
     needs: [preflight, ci]
     if: >-
       !cancelled() && github.ref == 'refs/heads/master' && needs.preflight.result == 'success' &&
-      ((inputs.ci_run_id == '' && needs.ci.result == 'success') ||
-       (inputs.ci_run_id != '' && needs.ci.result == 'skipped'))
+      ((needs.preflight.outputs.tests == 'reuse' && needs.ci.result == 'skipped') ||
+       (needs.preflight.outputs.tests == 'run' && needs.ci.result == 'success'))
     runs-on: windows-latest
     timeout-minutes: 120
     permissions:
@@ -134,44 +155,24 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      - name: Install shared toolchain
+      - name: Shared Windows setup
         uses: ./.github/actions/setup
         env:
           MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}
-      - name: Resolve exact successful CI attempt
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CI_RUN_ID: ${{ inputs.ci_run_id }}
-        run: node tools/ci/evidence.mjs source
-      - name: Download only the selected installer artifact
-        uses: actions/download-artifact@v4
+      - name: Rust build cache
+        uses: Swatinem/rust-cache@v2
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.source.outputs.run_id }}
-          name: windows-installer-${{ steps.source.outputs.attempt }}
-          path: target/release/bundle/nsis
-      - name: Validate commit, full tier, base, filename and digest
-        run: node tools/ci/evidence.mjs verify
-      - name: Build UI app
-        shell: pwsh
-        run: npm --prefix ui run build
-      - name: Foundation gates
-        shell: pwsh
-        run: node tools/guards/run-all.mjs --merge --base $env:RELEASE_BASE
-      - name: Scan installer for fake provider symbols
-        shell: pwsh
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path "target/release/bundle/nsis/$env:RELEASE_INSTALLER"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          key: app-release
+          cache-on-failure: false
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - name: Package Windows installer
+        uses: ./.github/actions/package
       - name: Verify fresh install, upgrade, installed binary, DLL and uninstall
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS_TAG: ${{ needs.preflight.outputs.previous_tag }}
         run: ./tools/ci/installer-smoke.ps1
-      - name: Revalidate installer bytes before staging
-        run: node tools/ci/evidence.mjs verify
       - name: Hash release artifacts and prepare notes
         shell: pwsh
         env:
@@ -190,9 +191,9 @@ jobs:
 
   publish:
     name: Publish protected release
-    needs: [preflight, build]
+    needs: [preflight, package]
     if: >-
-      !cancelled() && github.ref == 'refs/heads/master' && needs.preflight.result == 'success' && needs.build.result == 'success'
+      !cancelled() && github.ref == 'refs/heads/master' && needs.preflight.result == 'success' && needs.package.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 30
     environment:
@@ -234,4 +235,6 @@ jobs:
           RELEASE_REF: ${{ github.ref }}
           RELEASE_EXPECTED_COMMIT: ${{ needs.preflight.outputs.commit }}
           RELEASE_EXPECTED_BASE: ${{ needs.preflight.outputs.base }}
+          RELEASE_CI_RUN: ${{ needs.preflight.outputs.ci_run }}
+          RELEASE_CI_ATTEMPT: ${{ needs.preflight.outputs.ci_attempt }}
         run: node tools/ci/release.mjs publish
