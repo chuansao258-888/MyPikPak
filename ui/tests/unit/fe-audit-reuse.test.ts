@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { createElement, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useDismissOnOutsideClick } from "../../src/components";
@@ -190,6 +190,8 @@ describe("FE-REUSE-06 CollectionsPage interaction", () => {
     fireEvent.doubleClick(await screen.findByRole("option", { name: /旅行/ }));
 
     const innerOption = await screen.findByRole("option", { name: /内部文件/ });
+    // The rows paint before the route effect clears the old selection; flush it before clicking.
+    await act(async () => {});
     fireEvent.click(innerOption);
     await waitFor(() => expect(innerOption).toHaveAttribute("aria-selected", "true"));
 
