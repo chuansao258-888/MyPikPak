@@ -198,12 +198,19 @@ export function FilesPage({
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
   const onDownloadSelection = useCallback((entries: DriveEntry[]) => {
     const requestedIds = new Set(entries.map((entry) => entry.id));
-    onDownload?.(entries, () => updateFiles((prev) => {
-      const selectedIds = prev.selectedIds.filter((id) => !requestedIds.has(id));
-      return selectedIds.length === prev.selectedIds.length
-        ? prev
-        : { ...prev, selectedIds, selectionAnchorId: requestedIds.has(prev.selectionAnchorId ?? "") ? null : prev.selectionAnchorId };
-    }));
+    onDownload?.(entries, () => {
+      updateFiles((prev) => {
+        const selectedIds = prev.selectedIds.filter((id) => !requestedIds.has(id));
+        return selectedIds.length === prev.selectedIds.length
+          ? prev
+          : { ...prev, selectedIds, selectionAnchorId: requestedIds.has(prev.selectionAnchorId ?? "") ? null : prev.selectionAnchorId };
+      });
+      // UX-01 rollback (FB-06 2026-12-19): a full enqueue rejection restores the cleared selection.
+      return () => updateFiles((prev) => {
+        const restored = [...requestedIds].filter((id) => !prev.selectedIds.includes(id) && prev.items.some((item) => item.id === id));
+        return restored.length === 0 ? prev : { ...prev, selectedIds: [...prev.selectedIds, ...restored] };
+      });
+    });
   }, [onDownload, updateFiles]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
   // BRN-08: per-success in-place name patch; App coalesces the one refresh.

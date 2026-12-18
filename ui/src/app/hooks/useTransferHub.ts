@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useOptionalFeedback } from "../../components/feedback";
 import type { CloudSnapshot } from "../../domain/cloud";
 import type { DrivePortError } from "../../domain/drive";
 import type { CloudPort } from "../../features/cloud-downloads";
@@ -10,6 +11,8 @@ import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
 import { applyOptimisticTransfers, clearOptimisticTransfers, setOptimisticTransfersBatch, type OptimisticTransferMap } from "./optimisticTransfers";
 import { clearPendingDownload, findPendingDownload, markPendingDownload, revokeRequestId, upsertPendingDownload, type PendingDownload } from "./pendingDownloads";
+
+type EnqueueAck = () => (() => void) | void;
 
 interface UseTransferHubOptions {
   sessionId: string | undefined;
@@ -28,8 +31,10 @@ interface UseTransferHubOptions {
    * uploads' completions to at most one call per second (no contentRevision
    * bump — the listing refreshes from the published DriveChange). */
   onUploadCompleted?: () => void;
-  /** UX-1: show in-place feedback toast instead of jumping to transfers page. */
-  onEnqueuedNotice?: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
+  /** UX-1: show in-place feedback toast instead of jumping to transfers page; returns its toast key. */
+  onEnqueuedNotice?: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => number | void;
+  /** UX-01: withdraw the optimistic enqueue toast when the enqueue is fully rejected or fails. */
+  onWithdrawNotice?: (key: number) => void;
 }
 
 export function useTransferHub({
@@ -46,8 +51,13 @@ export function useTransferHub({
   onSessionChanged = () => undefined,
   onUploadCompleted,
   onEnqueuedNotice,
+  onWithdrawNotice,
 }: UseTransferHubOptions) {
-  const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[]; onEnqueued?: () => void } | null>(null);
+  const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[]; onEnqueued?: EnqueueAck } | null>(null);
+  const feedback = useOptionalFeedback();
+  const acknowledgedRef = useRef<Set<string>>(new Set());
+  const rollbacksRef = useRef<Map<string, () => void>>(new Map());
+  const enqueueNoticeKeysRef = useRef<Map<string, number>>(new Map());
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [transferSnapshotReady, setTransferSnapshotReady] = useState(false);
   const [queueKind, setQueueKind] = useState<"upload" | "download">("download");
@@ -91,6 +101,9 @@ export function useTransferHub({
     authoritativeRevisionRef.current = 0;
     optimisticTokensRef.current = new Map();
     optimisticTokenSeqRef.current = 0;
+    acknowledgedRef.current = new Set();
+    rollbacksRef.current = new Map();
+    enqueueNoticeKeysRef.current = new Map();
     setTransferTasks([]);
   }, [sessionId]);
 
@@ -343,12 +356,48 @@ export function useTransferHub({
     revokedRequestIdsRef.current = next;
   }, []);
 
+  const publishErrorNotice = useCallback((message: string, action?: { label: string; onClick: () => void }) => {
+    if (feedback) feedback.publish({ kind: "error", tone: "error", message, action, region: "app" });
+    else onEnqueuedNotice?.(message, "alert", action);
+  }, [feedback, onEnqueuedNotice]);
+
+  const acknowledgeEnqueued = useCallback((requestId: string, onEnqueued?: EnqueueAck) => {
+    if (!onEnqueued || acknowledgedRef.current.has(requestId)) return;
+    acknowledgedRef.current.add(requestId);
+    const rollback = onEnqueued();
+    if (typeof rollback === "function") rollbacksRef.current.set(requestId, rollback);
+  }, []);
+
+  const clearAcknowledgement = useCallback((requestId: string) => {
+    acknowledgedRef.current.delete(requestId);
+    rollbacksRef.current.delete(requestId);
+  }, []);
+
+  const rollbackSelection = useCallback((requestId: string) => {
+    acknowledgedRef.current.delete(requestId);
+    const rollback = rollbacksRef.current.get(requestId);
+    rollbacksRef.current.delete(requestId);
+    rollback?.();
+  }, []);
+
+  const forgetEnqueueNotice = useCallback((requestId: string) => {
+    enqueueNoticeKeysRef.current.delete(requestId);
+  }, []);
+
+  const withdrawEnqueueNotice = useCallback((requestId: string) => {
+    const key = enqueueNoticeKeysRef.current.get(requestId);
+    if (key === undefined) return;
+    enqueueNoticeKeysRef.current.delete(requestId);
+    onWithdrawNotice?.(key);
+  }, [onWithdrawNotice]);
+
   const finishEnqueue = useCallback(async (
     pending: PendingDownload,
     result: EnqueueResult,
-    onEnqueued?: () => void,
   ) => {
     if (activeSessionIdRef.current !== pending.sessionId) {
+      clearAcknowledgement(pending.requestId);
+      forgetEnqueueNotice(pending.requestId);
       updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
       clearRevokedRequest(pending.requestId);
       return;
@@ -358,6 +407,8 @@ export function useTransferHub({
     const wasRevoked = revokedRequestIdsRef.current.has(pending.requestId);
     updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
     if (wasRevoked) {
+      clearAcknowledgement(pending.requestId);
+      forgetEnqueueNotice(pending.requestId);
       if (result.acceptedTransferIds.length > 0 && transferPort) {
         try {
           const cancelled = await transferPort.controlTask({
@@ -377,7 +428,15 @@ export function useTransferHub({
       return;
     }
 
-    if (result.acceptedTransferIds.length > 0) onEnqueued?.();
+    // FB-06 / UX-01: a full rejection rolls back the optimistic selection clear and withdraws
+    // the optimistic enqueue toast; a partial failure keeps it because some items were added.
+    if (result.acceptedTransferIds.length === 0) {
+      rollbackSelection(pending.requestId);
+      withdrawEnqueueNotice(pending.requestId);
+    } else {
+      clearAcknowledgement(pending.requestId);
+      forgetEnqueueNotice(pending.requestId);
+    }
     const rejectedIds = new Set(result.partialFailures.map((failure) => failure.entryId));
     if (rejectedIds.size > 0) {
       const rejectedEntries = pending.entries.filter((entry) => rejectedIds.has(entry.id));
@@ -392,7 +451,7 @@ export function useTransferHub({
       updatePendingDownloads((items) => upsertPendingDownload(items, rejectedPending));
       const notice = zhCN.transfers.partialFailed(result.partialFailures.map((failure) => failure.name).join("、"));
       setTransferNotice(null);
-      onEnqueuedNotice?.(notice, "alert", viewTransfersAction());
+      publishErrorNotice(notice, viewTransfersAction());
     } else if (result.acceptedTransferIds.length > 0) {
       // UX-01: the success toast was already shown on click; a second one would re-animate (flash).
       setTransferNotice(null);
@@ -403,23 +462,27 @@ export function useTransferHub({
       setTransferFilter(undefined);
       setActivePage("transfers");
     }
-  }, [activeSessionIdRef, clearRevokedRequest, onEnqueuedNotice, reconcileHubSnapshot, setActivePage, transferPort, updatePendingDownloads, viewTransfersAction]);
+  }, [activeSessionIdRef, clearAcknowledgement, clearRevokedRequest, forgetEnqueueNotice, publishErrorNotice, reconcileHubSnapshot, rollbackSelection, setActivePage, transferPort, updatePendingDownloads, viewTransfersAction, withdrawEnqueueNotice]);
 
   const failEnqueue = useCallback((pending: PendingDownload, raw: unknown) => {
     const error = parseTransferPortError(raw);
     if (error.code === "session_changed") {
+      clearAcknowledgement(pending.requestId);
+      forgetEnqueueNotice(pending.requestId);
       updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
       clearRevokedRequest(pending.requestId);
       onSessionChanged(error, pending.sessionId);
       return;
     }
+    rollbackSelection(pending.requestId);
+    withdrawEnqueueNotice(pending.requestId);
     updatePendingDownloads((items) => markPendingDownload(items, pending.requestId, "notAdded", { error }));
     const notice = resolveMessage(error.messageKey);
     setTransferNotice(null);
-    onEnqueuedNotice?.(notice, "alert", viewTransfersAction());
-  }, [clearRevokedRequest, onEnqueuedNotice, onSessionChanged, updatePendingDownloads, viewTransfersAction]);
+    publishErrorNotice(notice, viewTransfersAction());
+  }, [clearAcknowledgement, clearRevokedRequest, forgetEnqueueNotice, onSessionChanged, publishErrorNotice, rollbackSelection, updatePendingDownloads, viewTransfersAction, withdrawEnqueueNotice]);
 
-  const enqueuePending = useCallback((pending: PendingDownload, destinationGrant: string, onEnqueued?: () => void) => {
+  const enqueuePending = useCallback((pending: PendingDownload, destinationGrant: string) => {
     if (!transferPort) return;
     const request = { ...pending, destinationGrant };
     updatePendingDownloads((items) => markPendingDownload(items, pending.requestId, "preparing", { destinationGrant, error: undefined }));
@@ -428,28 +491,33 @@ export function useTransferHub({
       destinationGrant,
       expectedSessionId: pending.sessionId,
       requestId: pending.requestId,
-    }).then((result) => finishEnqueue(request, result, onEnqueued), (error: unknown) => failEnqueue(request, error));
+    }).then((result) => finishEnqueue(request, result), (error: unknown) => failEnqueue(request, error));
   }, [failEnqueue, finishEnqueue, transferPort, updatePendingDownloads]);
 
-  const prepareAndEnqueue = useCallback((pending: PendingDownload, onEnqueued?: () => void) => {
+  const prepareAndEnqueue = useCallback((pending: PendingDownload, onEnqueued?: EnqueueAck) => {
     if (!transferPort) return;
     void transferPort.prepareDestination({ expectedSessionId: pending.sessionId }).then((destination) => {
       if (activeSessionIdRef.current !== pending.sessionId) {
+        clearAcknowledgement(pending.requestId);
+        forgetEnqueueNotice(pending.requestId);
         updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
         clearRevokedRequest(pending.requestId);
         return;
       }
       if (destination.fellBack) {
+        forgetEnqueueNotice(pending.requestId);
         updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
         clearRevokedRequest(pending.requestId);
         setDownloadRequest({ entries: pending.entries, onEnqueued });
         return;
       }
-      enqueuePending(pending, destination.destinationGrant, onEnqueued);
+      // UX-01 / FB-06: confirm clears the selection optimistically in frame 0.
+      acknowledgeEnqueued(pending.requestId, onEnqueued);
+      enqueuePending(pending, destination.destinationGrant);
     }, (error: unknown) => failEnqueue(pending, error));
-  }, [activeSessionIdRef, clearRevokedRequest, enqueuePending, failEnqueue, transferPort, updatePendingDownloads]);
+  }, [acknowledgeEnqueued, activeSessionIdRef, clearAcknowledgement, clearRevokedRequest, enqueuePending, failEnqueue, forgetEnqueueNotice, transferPort, updatePendingDownloads]);
 
-  const startDownload = useCallback((entries: DriveEntry[], destination?: { destinationGrant: string; destinationLabel: string }, onEnqueued?: () => void) => {
+  const startDownload = useCallback((entries: DriveEntry[], destination?: { destinationGrant: string; destinationLabel: string }, onEnqueued?: EnqueueAck) => {
     if (!transferPort || !canDownload || !sessionId || entries.length === 0) return;
     const entryIds = entries.map((entry) => entry.id);
     if (findPendingDownload(pendingDownloadsRef.current, entryIds)) {
@@ -469,10 +537,15 @@ export function useTransferHub({
     pendingDownloadsRef.current = upsertPendingDownload(pendingDownloadsRef.current, pending);
     setPendingDownloads(pendingDownloadsRef.current);
     setTransferNotice(null);
-    onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(entries.length), "check", viewTransfersAction());
-    if (destination) enqueuePending(pending, destination.destinationGrant, onEnqueued);
-    else prepareAndEnqueue(pending, onEnqueued);
-  }, [canDownload, enqueuePending, onEnqueuedNotice, prepareAndEnqueue, sessionId, transferPort, viewTransfersAction]);
+    const noticeKey = onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(entries.length), "check", viewTransfersAction());
+    if (typeof noticeKey === "number") enqueueNoticeKeysRef.current.set(pending.requestId, noticeKey);
+    if (destination) {
+      acknowledgeEnqueued(pending.requestId, onEnqueued);
+      enqueuePending(pending, destination.destinationGrant);
+    } else {
+      prepareAndEnqueue(pending, onEnqueued);
+    }
+  }, [acknowledgeEnqueued, canDownload, enqueuePending, onEnqueuedNotice, prepareAndEnqueue, sessionId, transferPort, viewTransfersAction]);
 
   const retryPendingDownload = useCallback((requestId: string) => {
     const pending = pendingDownloadsRef.current.find((item) => item.requestId === requestId);
@@ -527,7 +600,7 @@ export function useTransferHub({
     if (requestIds.length) revokePendingDownload([...new Set(requestIds)]);
   }, [revokePendingDownload, updatePendingDownloads]);
 
-  const handleDownload = useCallback((entries: DriveEntry[], onEnqueued?: () => void) => {
+  const handleDownload = useCallback((entries: DriveEntry[], onEnqueued?: EnqueueAck) => {
     if (!transferPort || !canDownload || entries.length === 0) return;
     if (!askBeforeDownload) {
       startDownload(entries, undefined, onEnqueued);
@@ -536,7 +609,7 @@ export function useTransferHub({
     setDownloadRequest({ entries, onEnqueued });
   }, [transferPort, canDownload, askBeforeDownload, startDownload]);
 
-  const handleEnqueued = useCallback((result: EnqueueResult, onEnqueued?: () => void) => {
+  const handleEnqueued = useCallback((result: EnqueueResult, onEnqueued?: EnqueueAck) => {
     setDownloadRequest(null);
     reconcileHubSnapshot(result.snapshot);
     if (result.acceptedTransferIds.length > 0) onEnqueued?.();

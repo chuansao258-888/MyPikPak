@@ -100,6 +100,7 @@ export function FloatingBubble({
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const effectiveBottom = insets.bottom;
+  const dragged = insets.right !== 36 || insets.bottom !== 20;
   const reducedMotion = isReducedMotionActive();
 
   useEffect(() => {
@@ -375,6 +376,7 @@ export function FloatingBubble({
     <div className="mp-bubble-layer" data-dragging={dragging ? "true" : "false"}>
       <div
         className="mp-bubble-anchor"
+        data-dragged={dragged ? "true" : "false"}
         style={{
           right: insets.right - MARGIN,
           bottom: effectiveBottom - MARGIN,

@@ -25396,7 +25396,7 @@
       "kind": "ts-component",
       "name": "BatchResultNotice",
       "path": "ui/src/components/BatchResultNotice.tsx",
-      "line": 34,
+      "line": 35,
       "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, onClose, }: BatchResultNoticeProps)",
       "doc": "Per-item batch outcome notice (Figma 167): succeeded/failed/unknown groups."
     },
@@ -25474,6 +25474,14 @@
     },
     {
       "kind": "ts-component",
+      "name": "FieldShell",
+      "path": "ui/src/components/FieldShell.tsx",
+      "line": 14,
+      "signature": "export function FieldShell({ active = false, className = \"\", children, ...rest }: FieldShellProps)",
+      "doc": "reuse-ignore: FieldShell is the single composite-input shell entry point (GATE-D3)"
+    },
+    {
+      "kind": "ts-component",
       "name": "FileCard",
       "path": "ui/src/components/FileCard.tsx",
       "line": 70,
@@ -25532,7 +25540,7 @@
       "kind": "ts-component",
       "name": "Icon",
       "path": "ui/src/components/Icon.tsx",
-      "line": 76,
+      "line": 77,
       "signature": "export function Icon({ name, size = 20, className }: IconProps)",
       "doc": ""
     },
@@ -25548,8 +25556,8 @@
       "kind": "ts-component",
       "name": "InlineNotice",
       "path": "ui/src/components/InlineNotice.tsx",
-      "line": 13,
-      "signature": "export function InlineNotice({ tone = \"info\", message, action }: InlineNoticeProps)",
+      "line": 16,
+      "signature": "export function InlineNotice({ tone = \"info\", message, action, onDismiss, dismissLabel, fullWidth = false }: InlineNoticeProps)",
       "doc": ""
     },
     {
@@ -25607,6 +25615,22 @@
       "line": 16,
       "signature": "export function NavigationItem({ label, subtitle, icon, active = false, onClick, badge, badgeDescription }: NavigationItemProps)",
       "doc": "Navigation destination item (DESIGN-UI-07 rule 8: represents location & selection only)."
+    },
+    {
+      "kind": "ts-component",
+      "name": "NoticeCard",
+      "path": "ui/src/components/NoticeCard.tsx",
+      "line": 28,
+      "signature": "export function NoticeCard({ tone = \"info\", message, icon, action, onDismiss, dismissLabel, fullWidth = false, role, className = \"\", ref, ...rest }: NoticeCardProps)",
+      "doc": "reuse-ignore: UIF R17/NoticeCard entry point (FB-21), consumed by Toast and InlineNotice"
+    },
+    {
+      "kind": "ts-component",
+      "name": "OverlayScrim",
+      "path": "ui/src/components/OverlayScrim.tsx",
+      "line": 17,
+      "signature": "export function OverlayScrim({ mode = \"modal\", onDismiss, className = \"\", ...rest }: OverlayScrimProps)",
+      "doc": "reuse-ignore: OverlayScrim is the single overlay scrim entry point (UIF-R31)"
     },
     {
       "kind": "ts-component",
@@ -25698,17 +25722,25 @@
     },
     {
       "kind": "ts-component",
+      "name": "ActionTray",
+      "path": "ui/src/components/SelectionActionBar.tsx",
+      "line": 42,
+      "signature": "export function SelectionActionBar(props: SelectionActionBarProps | ActionTrayProps)",
+      "doc": "UIF-R33: the one bottom tray — icon-only selection actions or a summary/progress/actions tray —"
+    },
+    {
+      "kind": "ts-component",
       "name": "SelectionActionBar",
       "path": "ui/src/components/SelectionActionBar.tsx",
-      "line": 16,
-      "signature": "export function SelectionActionBar({ open, groups }: { open: boolean",
-      "doc": "Floating, icon-only actions shared by file collections."
+      "line": 42,
+      "signature": "export function SelectionActionBar(props: SelectionActionBarProps | ActionTrayProps)",
+      "doc": "UIF-R33: the one bottom tray — icon-only selection actions or a summary/progress/actions tray —"
     },
     {
       "kind": "ts-component",
       "name": "SelectionActionMenuItems",
       "path": "ui/src/components/SelectionActionBar.tsx",
-      "line": 39,
+      "line": 85,
       "signature": "export function SelectionActionMenuItems({ groups, onSelect }: { groups: readonly (readonly SelectionAction[])[]",
       "doc": "Renders the same descriptors used by a selection bar inside a page context menu."
     },
@@ -25740,8 +25772,8 @@
       "kind": "ts-component",
       "name": "SortMenu",
       "path": "ui/src/components/SortMenu.tsx",
-      "line": 26,
-      "signature": "export function SortMenu<T extends string = string>({ label, value, options, compact, onChange, menuExtra }: SortMenuProps<T>)",
+      "line": 56,
+      "signature": "export function SortMenu<T extends string = string>({ label, value, options, groups, compact, onChange, compactTrigger, menuExtra, popoverClassName = \"mp-sort-popover\", }: SortMenuProps<T>)",
       "doc": "Shared sort control (LIB-B28): triggered text/icon button plus a DriveMenu of"
     },
     {
@@ -25751,6 +25783,14 @@
       "line": 11,
       "signature": "export function Spinner({ size = \"md\", appearance = \"default\", label = LOADING_COPY, className = \"\", ...props }: SpinnerProps)",
       "doc": "Shared loading indicator. Its motion is a single 1.2 second cycle."
+    },
+    {
+      "kind": "ts-component",
+      "name": "StickyPageHeader",
+      "path": "ui/src/components/StickyPageHeader.tsx",
+      "line": 14,
+      "signature": "export function StickyPageHeader({ children, className = \"\", ...rest }: StickyPageHeaderProps)",
+      "doc": "reuse-ignore: StickyPageHeader is the single sticky page header entry point (UIF-R32)"
     },
     {
       "kind": "ts-component",
@@ -25764,9 +25804,9 @@
       "kind": "ts-component",
       "name": "Toast",
       "path": "ui/src/components/Toast.tsx",
-      "line": 59,
+      "line": 61,
       "signature": "export function Toast({ message, icon = \"check\", action, onDone, renewal = 0 }: ToastProps)",
-      "doc": "§9 T2 capsule: one line, ✓ + result + optional action, bottom-centre, role=\"status\"."
+      "doc": "§9 T2 capsule: one line, leading icon chip + result + optional action, bottom-centre, role=\"status\"."
     },
     {
       "kind": "ts-component",

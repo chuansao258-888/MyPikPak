@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Dialog, Icon, InlineNotice } from "../../../components";
+import { Button, Dialog, FieldShell, Icon, InlineNotice } from "../../../components";
 import { dispatchCollectionMembershipChanged } from "../../../components/collectionMembershipEvents";
 import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
 import { rememberRecentCollections } from "../../../components";
@@ -92,7 +92,7 @@ export function CollectionPickerDialog({ port, sessionId, accountKey = sessionId
   return <Dialog open className="mp-collection-picker-dialog" labelledBy="collection-picker-title" pending={pending} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="collection-picker-title">{t.pickerTitle}</h2></header>
     <div className="mp-dialog-body mp-collection-picker-body">
-    <div className="mp-collection-picker-search"><Icon name="search" size={15} /><input aria-label={t.searchLabel} placeholder={t.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+    <FieldShell className="mp-collection-picker-search"><Icon name="search" size={15} /><input aria-label={t.searchLabel} placeholder={t.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)} /></FieldShell>
     <div className="mp-collection-picker-tree">{renderNodes(null, 0)}</div>
     <div className="mp-collection-picker-create"><input placeholder={t.newCollectionPlaceholder} aria-label={t.newCollectionNameAria} value={name} onChange={(event) => setName(event.target.value)} />
       <Button variant="secondary" size="sm" pending={pending} disabled={!name.trim()} onClick={() => void create()}>{t.newCollection}</Button></div>

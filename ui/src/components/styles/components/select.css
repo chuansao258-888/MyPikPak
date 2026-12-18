@@ -21,14 +21,14 @@
 [aria-checked="true"] > .mp-toggle { background: var(--color-accent); }
 [aria-checked="true"] > .mp-toggle::after { transform: translateX(16px); }
 
-.mp-checkbox { position: relative; display: flex; align-items: flex-start; gap: var(--space-10); min-height: 28px; }
+.mp-checkbox { position: relative; display: flex; align-items: center; gap: var(--space-10); min-height: 28px; }
 .mp-checkbox input { position: absolute; width: 28px; height: 28px; margin: 0; opacity: 0; }
 .mp-checkbox-box {
   display: grid;
   place-items: center;
   width: 19px;
   height: 19px;
-  margin: calc((1.5em - var(--space-19)) / 2) var(--space-5) 0 var(--space-4);
+  margin: 0 var(--space-5) 0 var(--space-4);
   border: 1px solid var(--color-ink-muted);
   border-radius: var(--radius-5);
   background: var(--surface-secondary-btn-bg);
@@ -41,7 +41,6 @@
 .mp-checkbox input:focus-visible + .mp-checkbox-box { outline: 2px solid var(--color-accent-ring); outline-offset: 3px; }
 /* CHK-1: a class, not :has(), so DOM mutations do not trigger broad style invalidation. */
 .mp-checkbox--bare { align-items: center; }
-.mp-checkbox--bare .mp-checkbox-box { margin-block-start: 0; }
 .mp-checkbox--disabled .mp-checkbox-box { opacity: .55; }
 .mp-checkbox-text { display: grid; gap: var(--space-4); font-size: var(--font-size-14); }
 .mp-checkbox-label { color: inherit; }

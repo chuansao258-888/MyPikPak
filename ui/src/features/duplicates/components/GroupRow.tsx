@@ -1,3 +1,4 @@
+import { Icon, IconButton } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { formatDetailTime } from "../../../domain/format";
 import type { DuplicateEntry } from "../../../domain/duplicates";
@@ -39,16 +40,24 @@ export function GroupRow({
           </span>
         ) : null}
       </div>
-      <Truncate as="span" className="mp-duplicate-path" text={entry.parentPath || t.rootDirectory} />
-      <span className="mp-duplicate-time">
-        {entry.createdAt ? formatDetailTime(Date.parse(entry.createdAt), { dateOnly: true }) : t.unknownUploadTime}
-      </span>
+      <div className="mp-duplicate-meta">
+        <Truncate as="span" className="mp-duplicate-path" text={entry.parentPath || t.rootDirectory} />
+        <span className="mp-duplicate-meta-sep" aria-hidden="true">·</span>
+        <span className="mp-duplicate-time">
+          {entry.createdAt ? formatDetailTime(Date.parse(entry.createdAt), { dateOnly: true }) : t.unknownUploadTime}
+        </span>
+      </div>
       {onOpenFolder && entry.parentId ? (
-        <button type="button" className="mp-duplicate-open" onClick={() => onOpenFolder(entry)}>
-          {t.openContainingFolder}
-        </button>
+        <IconButton
+          size="sm"
+          label={t.openContainingFolder}
+          className="mp-duplicate-open"
+          onClick={() => onOpenFolder(entry)}
+        >
+          <Icon name="folder-open" size={15} />
+        </IconButton>
       ) : (
-        <span />
+        <span className="mp-duplicate-open-placeholder" />
       )}
     </div>
   );

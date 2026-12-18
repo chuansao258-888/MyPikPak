@@ -34,7 +34,10 @@ const renderView = (p: DuplicatesPort, props: Partial<React.ComponentProps<typeo
 );
 
 describe("duplicate finder UI", () => {
-  beforeEach(() => { vi.restoreAllMocks(); });
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
+  });
   it("dup_02_partial_coverage_notice", async () => {
     const p = port({ find: vi.fn(async () => result([], { coverage: { files: 10, filesWithHash: 7, building: false } })) });
     renderView(p); expect(await screen.findByText(/3 个文件尚无指纹/)).toBeVisible();
@@ -279,5 +282,87 @@ describe("duplicate finder UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "重试失败项" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "查看跳过的文件（1）" })).toHaveAttribute("aria-expanded", "false"));
     expect(screen.queryByRole("list", { name: "已跳过的文件" })).toBeNull();
+  });
+});
+
+function stubCompactViewport(compact: boolean) {
+  const originalWidth = window.innerWidth;
+  const originalMatchMedia = window.matchMedia;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: compact, media: query, onchange: null,
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+  }));
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: compact ? 980 : 1440 });
+  return () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: originalWidth });
+    window.matchMedia = originalMatchMedia;
+    vi.unstubAllGlobals();
+  };
+}
+
+describe("duplicates FB-18 compact filters and W1D-R5 row action", () => {
+  it("fb18_compact_moves_min_size_and_strategy_into_one_filter_menu", async () => {
+    const restore = stubCompactViewport(true);
+    try {
+      const p = port();
+      renderView(p);
+      await screen.findByText("remove");
+      expect(document.querySelector(".mp-duplicates-filters .mp-select-trigger")).toBeNull();
+      expect(document.querySelector(".mp-duplicates-select-field")).toBeNull();
+      const trigger = screen.getByRole("button", { name: "重复文件筛选" });
+      expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+      fireEvent.click(trigger);
+      const menu = await screen.findByRole("menu", { name: "重复文件筛选" });
+      expect(within(menu).getByText("最小大小")).toBeVisible();
+      expect(within(menu).getByText("保留策略")).toBeVisible();
+      expect(within(menu).getByRole("menuitemradio", { name: "最早上传" })).toHaveAttribute("aria-checked", "true");
+      expect(within(menu).getByRole("menuitemradio", { name: "1 MB" })).toHaveAttribute("aria-checked", "true");
+
+      fireEvent.click(within(menu).getByRole("menuitemradio", { name: "最近上传" }));
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "重复文件筛选" }));
+      const reopened = await screen.findByRole("menu", { name: "重复文件筛选" });
+      expect(within(reopened).getByRole("menuitemradio", { name: "最近上传" })).toHaveAttribute("aria-checked", "true");
+
+      fireEvent.click(within(reopened).getByRole("menuitemradio", { name: "100 MB" }));
+      await waitFor(() => expect(p.find).toHaveBeenLastCalledWith(expect.objectContaining({ minSizeBytes: 104_857_600 })));
+    } finally {
+      restore();
+    }
+  });
+
+  it("fb18_wide_keeps_selects_in_the_filter_row", async () => {
+    const restore = stubCompactViewport(false);
+    try {
+      renderView(port());
+      await screen.findByText("remove");
+      expect(document.querySelectorAll(".mp-duplicates-filters .mp-select-trigger")).toHaveLength(2);
+      expect(document.querySelector(".mp-duplicates-filter-trigger")).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it("w1d_r5_compact_row_uses_shared_icon_button_for_open_folder", async () => {
+    const restore = stubCompactViewport(true);
+    try {
+      const onOpenFolder = vi.fn();
+      const withParents = group([
+        entry("keep", { starred: true, parentId: "folder-1", parentPath: "旅行照片" }),
+        entry("remove", { parentId: "folder-1", parentPath: "旅行照片" }),
+      ]);
+      renderView(port({ find: vi.fn(async () => result([withParents])) }), { onOpenFolder });
+      await screen.findByText("remove");
+      expect(document.querySelector(".mp-duplicate-row button.mp-duplicate-open.mp-btn")).toBeNull();
+      const openButtons = screen.getAllByRole("button", { name: "打开所在文件夹" });
+      expect(openButtons.length).toBeGreaterThan(0);
+      expect(openButtons[0]).toHaveClass("mp-icon-button", "mp-icon-button--sm", "mp-duplicate-open");
+      expect(document.querySelector(".mp-duplicate-meta-sep")).toBeInTheDocument();
+      fireEvent.click(openButtons[0]!);
+      expect(onOpenFolder).toHaveBeenCalledWith(expect.objectContaining({ id: "keep", parentId: "folder-1" }));
+    } finally {
+      restore();
+    }
   });
 });

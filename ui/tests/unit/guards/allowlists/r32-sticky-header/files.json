@@ -1,0 +1,7 @@
+[
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "selector": ".mp-batch-grid th",
+    "reason": "stock-freeze 2026-12-19 (GATE-D2; shrink-only until migrated)"
+  }
+]

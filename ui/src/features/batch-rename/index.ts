@@ -1,2 +1,2 @@
 export { BatchRenameDialog } from "./BatchRenameDialog";
-export { ProgressView } from "./components/ProgressView";
+export { ProgressView, ProgressView as BatchRenameStatusTray } from "./components/ProgressView";

@@ -1,4 +1,4 @@
-/* Files page-only rules: batch confirm dialog, batch result notice (REF-1c). */
+/* Files page-only rules: batch confirm dialog (REF-1c). */
 
 /* M4: batch confirm dialog (Figma 1136:111614) */
 .mp-batch-confirm {
@@ -55,91 +55,6 @@
   color: var(--color-ink-muted);
 }
 
-/* M4: per-item batch result notice (Figma 167) */
-.mp-batch-result {
-  position: fixed;
-  left: var(--main-col-center);
-  bottom: 24px;
-  translate: -50% 0;
-  z-index: calc(var(--z-selection-bar) + 5);
-  width: min(400px, calc(100vw - var(--sidebar-width) - var(--content-gap) - 48px));
-  max-height: 60vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-  border-radius: var(--radius-16);
-  padding: var(--space-14) var(--space-16);
-}
-
-.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-batch-result {
-  bottom: 112px;
-}
-
-.mp-batch-groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-.mp-batch-group h3 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  margin: 0;
-  font-size: var(--font-size-13);
-  font-weight: 600;
-  line-height: 20px;
-  color: var(--color-ink-strong);
-}
-
-.mp-batch-group ul {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-22);
-  font-size: var(--font-size-13);
-  line-height: 20px;
-  color: var(--color-ink-secondary);
-}
-
-.mp-batch-group li {
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.mp-batch-group--ok svg {
-  color: var(--color-accent);
-}
-
-.mp-batch-group--error h3,
-.mp-batch-group--error svg {
-  color: var(--color-danger);
-}
-
-.mp-batch-group--unknown h3,
-.mp-batch-group--unknown svg {
-  color: var(--color-warning);
-}
-
-.mp-batch-result-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-8);
-  flex-wrap: wrap;
-}
-
-/* Multi-outcome notice keeps its card, on elevated glass, with the same icon chips */
-.mp-batch-result.mp-glass {
-  border-radius: var(--radius-18);
-  background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
-  box-shadow: var(--surface-elevated-shadow);
-}
-
-.mp-batch-group--ok svg {
-  color: var(--color-ok-icon);
-}
 /* R59-F O3 (C6): FilesBody mounts the loading notice only after 200 ms without
    data (the local answer usually paints first); the 120 ms reveal keeps the
    late notice from snapping in while the grown flex chain stays intact for

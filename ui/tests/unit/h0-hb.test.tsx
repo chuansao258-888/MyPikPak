@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClipboardMagnetHit } from "../../src/domain/clipboard";
@@ -50,6 +52,19 @@ describe("L02 facet menu placement", () => {
     expect(placed.top).toBeGreaterThanOrEqual(8);
     expect(placed.top + tall.height).toBeLessThanOrEqual(viewport.height);
     expect(placed.left).toBe(viewport.width - tall.width - 8);
+  });
+});
+
+describe("FB-06 toast slot (user 2026-12-19)", () => {
+  it("h0_l08_toast_slot_and_dragged_bubble_clearance", () => {
+    // FB-06 user 2026-12-19: toast shares the selection-bar slot, lifts to 108 px while
+    // the bar stays open, and to 104 px only for a dragged floating ball.
+    const toast = fs.readFileSync(path.join(import.meta.dirname, "../../src/components/styles/components/toast.css"), "utf8");
+    expect(toast).toContain("bottom: var(--space-46);");
+    expect(toast).toContain('body:has(.mp-bubble-anchor[data-dragged="true"]) .mp-toast');
+    expect(toast).toContain("bottom: 104px;");
+    expect(toast).toContain('.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-toast');
+    expect(toast).toContain("bottom: 108px;");
   });
 });
 

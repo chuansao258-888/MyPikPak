@@ -1,0 +1,7 @@
+[
+  {
+    "file": "features/duplicates/duplicates.css",
+    "selector": ".mp-duplicate-card",
+    "reason": "stock-freeze 2026-12-19 (GATE-D1; shrink-only until migrated)"
+  }
+]

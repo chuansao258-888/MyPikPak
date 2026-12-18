@@ -20,7 +20,7 @@ interface Loaded {
  */
 export function ClipPopupApp() {
   return (
-    <FeedbackProvider defaultRegion="clip-popup">
+    <FeedbackProvider defaultRegion="clip-popup" dismissLabel={zhCN.common.close}>
       <FeedbackRegion id="clip-popup" />
       <ClipPopupContent />
     </FeedbackProvider>

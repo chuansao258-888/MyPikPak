@@ -1,6 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  cssDeclarationSite,
   evaluateSiteAllowlist,
   findCallExpressions,
   lineNumberAt,
@@ -8,6 +9,7 @@ import {
   loadSiteAllowlistDir,
   normalizeSnippet,
   parseAllOpeningTags,
+  parseCssTrees,
   readSources,
   SRC_ROOT,
   splitTopLevelArgs,
@@ -70,6 +72,42 @@ export function stockR17Violations(): SiteViolation[] {
   return findR17Violations(readSources(SRC_ROOT, files));
 }
 
+// GATE-D5 (FB-21 option A, user 2026-12-19): NoticeCard (notice-card.css) owns the notice
+// background, border, radius and shadow. Features, content.css and feedback.css may not override them.
+const NOTICE_SELECTOR = /\.(?:mp-inline-notice|mp-notice-card|mp-toast)(?:--[\w-]+)?(?![\w-])/;
+const NOTICE_SURFACE_PROP = /^(?:background|border|border-radius|border-color|border-width|border-style|box-shadow|backdrop-filter|-webkit-backdrop-filter)/;
+
+function isNoticeOverrideScope(file: string): boolean {
+  return file.startsWith("features/")
+    || file === "components/styles/components/content.css"
+    || file === "components/feedback/feedback.css";
+}
+
+export function findR17NoticeCssViolations(sources: SourceMap): SiteViolation[] {
+  const cssSources: SourceMap = new Map();
+  for (const [file, raw] of sources) {
+    if (file.endsWith(".css") && isNoticeOverrideScope(file)) cssSources.set(file, raw);
+  }
+  const violations: SiteViolation[] = [];
+  for (const { file, root } of parseCssTrees(cssSources)) {
+    root.walkRules((rule) => {
+      const selectors = rule.selectors.filter((selector) => NOTICE_SELECTOR.test(selector));
+      if (selectors.length === 0) return;
+      const selector = selectors.join(", ");
+      rule.walkDecls((decl) => {
+        if (!NOTICE_SURFACE_PROP.test(decl.prop.toLowerCase())) return;
+        violations.push({ file, snippet: cssDeclarationSite(selector, decl), line: decl.source?.start?.line });
+      });
+    });
+  }
+  return violations.sort((a, b) => `${a.file}|${a.snippet}`.localeCompare(`${b.file}|${b.snippet}`));
+}
+
+export function stockR17NoticeCssViolations(): SiteViolation[] {
+  const files = walkFiles(SRC_ROOT, [".css"]);
+  return findR17NoticeCssViolations(readSources(SRC_ROOT, files));
+}
+
 describe("uif_r17_feedback", () => {
   it("r17_seeded_violation_new_toast_alert_and_local_state_fail", () => {
     const sample: SourceMap = new Map([
@@ -107,5 +145,27 @@ describe("uif_r17_feedback", () => {
 
   it("r17_feedback_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
     expect(evaluateSiteAllowlist(stockR17Violations(), loadSiteAllowlistDir(R17_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR17NoticeCssViolations(), loadSiteAllowlistDir(R17_ALLOWLIST))).toEqual([]);
+  });
+
+  it("r17_notice_card_surface_overrides_outside_noticecard_fail", () => {
+    const sample: SourceMap = new Map([
+      ["features/demo/demo.css", ".mp-inline-notice { background: var(--surface-notice-base-bg); border-color: red; border-radius: 4px; color: blue; }"],
+      ["components/feedback/feedback.css", ".mp-inline-notice--success { background: linear-gradient(red, red), white; }"],
+      ["components/styles/components/content.css", ".mp-notice-card { box-shadow: none; }"],
+      ["components/styles/components/notice-card.css", ".mp-notice-card { border-radius: var(--radius-14); }"],
+      ["features/demo/clean.css", ".mp-demo-row { color: inherit; }"],
+    ]);
+    const violations = findR17NoticeCssViolations(sample);
+    expect(violations.map((v) => v.file)).toEqual([
+      "components/feedback/feedback.css",
+      "components/styles/components/content.css",
+      "features/demo/demo.css",
+      "features/demo/demo.css",
+      "features/demo/demo.css",
+    ]);
+    expect(violations.some((v) => v.snippet.includes("color: blue"))).toBe(false);
+    expect(violations.some((v) => v.file.endsWith("notice-card.css"))).toBe(false);
+    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(5);
   });
 });

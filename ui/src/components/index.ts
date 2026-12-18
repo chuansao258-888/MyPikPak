@@ -59,6 +59,10 @@ export { Icon, type IconName, type IconProps } from "./Icon";
 export { CollectionRecentSubmenu, type RecentCollection } from "./CollectionRecentSubmenu";
 export { readRecentCollections, rememberRecentCollections, collectionRecentKey } from "./collectionRecent";
 export { InlineNotice, type InlineNoticeProps, type InlineNoticeTone } from "./InlineNotice";
+export { NoticeCard, type NoticeCardProps, type NoticeCardTone } from "./NoticeCard";
+export { FieldShell, type FieldShellProps } from "./FieldShell";
+export { OverlayScrim, type OverlayScrimProps } from "./OverlayScrim";
+export { StickyPageHeader, type StickyPageHeaderProps } from "./StickyPageHeader";
 export { Input, type InputProps } from "./Input";
 export { ListItem, type ListItemProps } from "./ListItem";
 export { MediaStepButton } from "./MediaStepButton";
@@ -69,7 +73,13 @@ export { Sidebar, type SidebarNavEntry, type SidebarProps, type SidebarToolEntry
 export { NavIndicator, useNavIndicator, type NavIndicatorRefs } from "./NavIndicator";
 export { AccountCard, type AccountCardProps } from "./AccountCard";
 export { Avatar } from "./Avatar";
-export { SelectionActionBar, SelectionActionMenuItems, type SelectionAction } from "./SelectionActionBar";
+export {
+  SelectionActionBar,
+  SelectionActionBar as ActionTray,
+  SelectionActionMenuItems,
+  type ActionTrayAction,
+  type SelectionAction,
+} from "./SelectionActionBar";
 export { SelectionSummary } from "./ContentHeader";
 export { HeaderActionButton } from "./HeaderActionButton";
 export { selectInList, type ListSelection } from "./selection/listSelection";
@@ -77,7 +87,13 @@ export { SelectAllButton, type SelectAllButtonProps } from "./SelectAllButton";
 export { SelectionCircle, type SelectionCircleProps } from "./SelectionCircle";
 export { Slider, type SliderProps } from "./Slider";
 export { MenuTrigger, type MenuTriggerProps } from "./MenuTrigger";
-export { SortMenu, type SortMenuOption, type SortMenuProps } from "./SortMenu";
+export {
+  SortMenu,
+  type SortMenuCompactTrigger,
+  type SortMenuGroup,
+  type SortMenuOption,
+  type SortMenuProps,
+} from "./SortMenu";
 export { TaskRow, type TaskRowProps } from "./TaskRow";
 export { Toast, type ToastProps } from "./Toast";
 export { Toggle, type ToggleProps } from "./Toggle";

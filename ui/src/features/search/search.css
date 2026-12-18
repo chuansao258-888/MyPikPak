@@ -18,10 +18,6 @@
   cursor: text;
 }
 .mp-search-field:hover { background: color-mix(in srgb, var(--color-primary-fg) 84%, transparent); }
-.mp-search-field:focus-within,
-.mp-search-field[data-active="true"] {
-  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px color-mix(in srgb, var(--color-accent) 18%, transparent);
-}
 .mp-search-field-icon { color: color-mix(in srgb, var(--surface-toolbar-action-border) 90%, transparent); flex: none; }
 .mp-search-field .mp-search-field-input {
   flex: 1;
@@ -64,11 +60,6 @@
   .mp-search-field {
     background: Field;
     border-color: ButtonText;
-  }
-
-  .mp-search-field:focus-within,
-  .mp-search-field[data-active="true"] {
-    box-shadow: var(--shadow-focus-forced);
   }
 }
 

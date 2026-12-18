@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent, type RefObject } from "react";
-import { Icon, IconButton, Input } from "../../../components";
+import { FieldShell, Icon, IconButton, Input } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export interface SearchToolbarFieldProps {
@@ -49,9 +49,9 @@ export function SearchToolbarField({
   };
 
   return (
-    <div
+    <FieldShell
       className="mp-search-field"
-      data-active={active || undefined}
+      active={active}
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("button")) return;
         fieldRef.current?.focus();
@@ -80,6 +80,6 @@ export function SearchToolbarField({
           <Icon name="x" size={14} />
         </IconButton>
       ) : null}
-    </div>
+    </FieldShell>
   );
 }

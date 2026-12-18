@@ -11,13 +11,13 @@ import {
   LibraryPage,
   DownloadConfirmDialog,
   HistoryPage,
-  ProgressView,
   SharesPage,
   TransfersPage,
   TrashPage,
 } from "./pageLoads";
 import { BatchResultNotice, InlineNotice, type BreadcrumbItem as Breadcrumb } from "../../components";
 import { FilesPage } from "../../features/files";
+import { BatchRenameStatusTray } from "../../features/batch-rename";
 import { beginDirectoryNavigation, useDirectoryListing } from "../../features/files";
 import type { TransferTask } from "../../features/transfers";
 import { UploadAdmissionNotice } from "../../features/uploads";
@@ -336,12 +336,12 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
           <BatchRenameDialog controller={batchRename} port={batchRename.port} sessionId={sessionId} />
         </Suspense>
       ) : null}
-      {batchRename.progress?.running && !batchRename.dialogOpen ? (
-        <div className="mp-batch-rename-status mp-glass">
-          <Suspense fallback={null}>
-            <ProgressView progress={batchRename.progress} onStop={batchRename.stop} />
-          </Suspense>
-        </div>
+      {batchRename.progress ? (
+        <BatchRenameStatusTray
+          open={Boolean(batchRename.progress.running && !batchRename.dialogOpen)}
+          progress={batchRename.progress}
+          onStop={batchRename.stop}
+        />
       ) : null}
       {batchRename.summary ? (
         <>

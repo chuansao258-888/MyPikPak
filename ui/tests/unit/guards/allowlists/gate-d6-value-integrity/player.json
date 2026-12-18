@@ -1,0 +1,26 @@
+[
+  {
+    "file": "features/player/player.css",
+    "selector": ".mp-player-progress-slider::-webkit-slider-thumb",
+    "value": "var(--color-primary-fg)fff",
+    "reason": "stock-freeze 2026-12-19 (GATE-D6; lane E fixes in wave 2)"
+  },
+  {
+    "file": "features/player/player.css",
+    "selector": ".mp-player-tab--active",
+    "value": "var(--color-primary-fg)fff",
+    "reason": "stock-freeze 2026-12-19 (GATE-D6; lane E fixes in wave 2)"
+  },
+  {
+    "file": "features/player/player.css",
+    "selector": ".mp-player-failure-card",
+    "value": "var(--color-primary-fg)fff",
+    "reason": "stock-freeze 2026-12-19 (GATE-D6; lane E fixes in wave 2)"
+  },
+  {
+    "file": "features/player/player.css",
+    "selector": ".mp-player-failure-title",
+    "value": "var(--color-primary-fg)fff",
+    "reason": "stock-freeze 2026-12-19 (GATE-D6; lane E fixes in wave 2)"
+  }
+]

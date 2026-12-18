@@ -83,6 +83,7 @@
   --color-info-border: rgba(0, 122, 255, 0.24);
   --color-success: #17663a;
   --color-success-tint: rgba(31, 138, 76, 0.11);
+  --color-success-border: rgba(31, 138, 76, 0.28);
 
   /* Liquid Glass surface tokens (HTML prototype + Figma baseline) */
   --glass-alpha-scale: 1;

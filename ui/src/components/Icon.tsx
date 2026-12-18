@@ -38,6 +38,7 @@ export type IconName =
   | "move"
   | "copy"
   | "sort"
+  | "filter"
   | "share"
   | "plus"
   | "x"
@@ -186,6 +187,8 @@ function renderIconPaths(name: IconName) {
           <path d="M7 17.5h4" />
         </>
       );
+    case "filter":
+      return <path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" />;
     case "chevron-down":
       return <path d="M6.5 9.5 12 15l5.5-5.5" />;
     case "chevron-right":

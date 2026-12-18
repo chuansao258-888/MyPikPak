@@ -2,6 +2,7 @@ import { useId } from "react";
 import { SegmentedControl, Select } from "../../../components";
 import type { DuplicateScope, KeepStrategy } from "../../../domain/duplicates";
 import { zhCN } from "../../../locales/zh-CN";
+import { MIN_SIZE_OPTIONS, STRATEGY_OPTIONS } from "./duplicatesFilterOptions";
 
 const t = zhCN.duplicates;
 
@@ -13,6 +14,7 @@ export function DuplicatesToolbar({
   onMinSize,
   strategy,
   onStrategy,
+  compact = false,
 }: {
   scope: DuplicateScope;
   folderScope: DuplicateScope | null;
@@ -21,6 +23,7 @@ export function DuplicatesToolbar({
   onMinSize: (value: number) => void;
   strategy: KeepStrategy;
   onStrategy: (value: KeepStrategy) => void;
+  compact?: boolean;
 }) {
   const minSizeId = useId();
   const strategyId = useId();
@@ -39,28 +42,26 @@ export function DuplicatesToolbar({
           ]}
         />
       ) : null}
-      <div className="mp-duplicates-selects">
-        <div className="mp-duplicates-select-field">
-          <label htmlFor={minSizeId}>{t.minSizeLabel}</label>
-          <Select id={minSizeId} size="sm" value={String(minSize)} onChange={(val) => onMinSize(Number(val))}>
-            <option value="0">{t.minSizeUnlimited}</option>
-            <option value="1048576">1 MB</option>
-            <option value="10485760">10 MB</option>
-            <option value="104857600">100 MB</option>
-            <option value="1073741824">1 GB</option>
-          </Select>
+      {compact ? null : (
+        <div className="mp-duplicates-selects">
+          <div className="mp-duplicates-select-field">
+            <label htmlFor={minSizeId}>{t.minSizeLabel}</label>
+            <Select id={minSizeId} size="sm" value={String(minSize)} onChange={(val) => onMinSize(Number(val))}>
+              {MIN_SIZE_OPTIONS.map((option) => (
+                <option key={option.value} value={String(option.value)}>{option.label}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="mp-duplicates-select-field">
+            <label htmlFor={strategyId}>{t.strategyLabel}</label>
+            <Select id={strategyId} size="sm" value={strategy} onChange={(val) => onStrategy(val as KeepStrategy)}>
+              {STRATEGY_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </Select>
+          </div>
         </div>
-        <div className="mp-duplicates-select-field">
-          <label htmlFor={strategyId}>{t.strategyLabel}</label>
-          <Select id={strategyId} size="sm" value={strategy} onChange={(val) => onStrategy(val as KeepStrategy)}>
-            <option value="oldest">{t.strategyOldest}</option>
-            <option value="newest">{t.strategyNewest}</option>
-            <option value="shortest-path">{t.strategyShortestPath}</option>
-            <option value="preferred-folder">{t.strategyPreferredFolder}</option>
-            <option value="clean-name">{t.strategyCleanName}</option>
-          </Select>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
