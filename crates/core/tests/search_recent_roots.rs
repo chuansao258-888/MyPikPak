@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BRW-B20: Recent lists what was added, not its contents.
 //!
 //! BRW-B20a (roots-only SQL) is covered in `crates/storage-sqlite`; this file

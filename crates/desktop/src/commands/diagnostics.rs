@@ -11,8 +11,8 @@ use crate::{
         error::IpcError,
     },
     wiring::{
-        self, DiagLogLevel, diag_export_bundle, diag_is_debug_enabled, diag_log,
-        diag_logs_dir_label, diag_open_logs_dir, diag_set_debug_enabled,
+        self, DiagEvent, DiagLogLevel, diag_export_bundle, diag_is_debug_enabled,
+        diag_logs_dir_label, diag_open_logs_dir, diag_set_debug_enabled, log_event,
     },
 };
 
@@ -34,7 +34,16 @@ pub async fn diagnostics_log_ui<R: Runtime>(
         DiagnosticsLogLevelDto::Error => DiagLogLevel::Error,
     };
     let target = format!("ui:{}", input.source);
-    diag_log(level, &target, &input.message);
+    log_event(
+        level,
+        &target,
+        &DiagEvent {
+            op: "legacy",
+            code: "-",
+            elapsed_ms: None,
+            fields: &[("msg", &input.message)],
+        },
+    );
     Ok(())
 }
 
@@ -78,7 +87,16 @@ pub async fn diagnostics_open_logs_dir<R: Runtime>(
     run_blocking_or(diag_open_logs_dir, DomainError::FileFailed)
         .await
         .map_err(IpcError::from)?;
-    wiring::diag_log(DiagLogLevel::Info, "diag", "opened logs directory");
+    wiring::log_event(
+        DiagLogLevel::Info,
+        "diag",
+        &wiring::DiagEvent {
+            op: "legacy",
+            code: "-",
+            elapsed_ms: None,
+            fields: &[("msg", "opened logs directory")],
+        },
+    );
     Ok(())
 }
 
@@ -91,6 +109,15 @@ pub async fn diagnostics_export_bundle<R: Runtime>(
     let folder_label = run_blocking_or(diag_export_bundle, DomainError::FileFailed)
         .await
         .map_err(IpcError::from)?;
-    wiring::diag_log(DiagLogLevel::Info, "diag", "exported diagnostics bundle");
+    wiring::log_event(
+        DiagLogLevel::Info,
+        "diag",
+        &wiring::DiagEvent {
+            op: "legacy",
+            code: "-",
+            elapsed_ms: None,
+            fields: &[("msg", "exported diagnostics bundle")],
+        },
+    );
     Ok(DiagnosticsExportResultDto { folder_label })
 }

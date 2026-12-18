@@ -170,7 +170,7 @@ impl PlaybackService {
             let metadata = metadata.clone();
             let joined = before_deadline(
                 deadline.as_mut(),
-                tokio::task::spawn_blocking(move || {
+                crate::tasks::spawn_blocking(move || {
                     let sort_config = film::resolve_parent_sort(
                         display_store.as_deref(),
                         &account,

@@ -56,6 +56,7 @@ pub(crate) fn settle_once<T>(
     }
 }
 
+pub(crate) use crate::platform::diag::{DiagEvent, log_event};
 pub use crate::platform::diag::{
     LogLevel as DiagLogLevel, playback_switch_return, playback_switch_start,
     playback_timeline_mark, playback_timeline_open_start,
@@ -64,6 +65,7 @@ pub use crate::platform::diag::{
 /// Layer bridge (code-layout): `ipc`/`commands`/`lib` reach the rolling file
 /// logger through `wiring` only. Legacy free-text callers are routed through
 /// the BE-R6 `log_event` entry point as a single `msg` field.
+#[cfg(test)]
 pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
     crate::platform::diag::log_event(
         level,
@@ -147,10 +149,10 @@ pub(crate) fn drain_provider_diag() {
 /// so a slow API leg is visible without a failed request. Runs on the app's
 /// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
-    crate::platform::tasks::registry().spawn_poller(
+    registry().spawn_poller(
         "wiring.diag_pump",
-        crate::platform::tasks::TaskScope::Global,
-        crate::platform::tasks::PollSpec::new(crate::limits::DIAG_PUMP_PERIOD_MS)
+        mypikpak_core::tasks::TaskScope::Global,
+        mypikpak_core::tasks::PollSpec::new(crate::limits::DIAG_PUMP_PERIOD_MS)
             .with_next_delay(|_| Some(crate::limits::DIAG_PUMP_PERIOD_MS)),
         |_| async {
             if diag_is_debug_enabled() {
@@ -158,7 +160,7 @@ pub(crate) fn start_diag_pump() {
                 drain_api_diag();
             }
             drain_provider_diag();
-            crate::platform::tasks::PollTick::Active
+            mypikpak_core::tasks::PollTick::Active
         },
     );
 }
@@ -186,12 +188,33 @@ pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::Dom
 pub(crate) fn qr_svg(value: &str) -> Result<String, ()> {
     crate::platform::qr::svg(value).map_err(|_| ())
 }
-pub(crate) use crate::platform::tasks::{TaskScope, registry};
+static DESKTOP_TASKS: std::sync::OnceLock<mypikpak_core::tasks::TaskRegistry> =
+    std::sync::OnceLock::new();
+
+/// The desktop-wide registry bound to Tauri's runtime handle, so spawning is
+/// safe from setup, window events, protocol handlers and plain OS threads.
+/// It also owns the single source of truth for the active account scope.
+pub(crate) fn registry() -> &'static mypikpak_core::tasks::TaskRegistry {
+    DESKTOP_TASKS.get_or_init(|| {
+        mypikpak_core::tasks::TaskRegistry::with_runtime(tauri::async_runtime::handle().inner())
+    })
+}
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};
 pub use media_handles::{
     MEDIA_HANDLE_MAX_BYTES, MEDIA_HANDLE_MAX_ITEMS, MediaHandleRegistry, extract_media_handle,
     is_valid_media_handle, media_handle_url,
 };
+pub(crate) use mypikpak_core::tasks::TaskScope;
+
+/// Desktop Tauri context entry: `tauri::generate_context!` expands to a
+/// panic-catching wrapper that prints with `eprintln!` (vendor macro code).
+#[allow(
+    clippy::disallowed_macros,
+    reason = "third-party tauri::generate_context! expansion logs its panic; BE-R4 desktop assembly entry"
+)]
+pub(crate) fn tauri_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
 pub use notifications::NotificationBridge;
 pub use pikpak::{PikPakPorts, build_pikpak_state, build_pikpak_state_with_catalog};
 #[doc(hidden)]

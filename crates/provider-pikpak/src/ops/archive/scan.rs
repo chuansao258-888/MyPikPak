@@ -34,7 +34,7 @@ pub(crate) async fn list_children<T: ApiTransport, S: Sleeper>(
         ("parent_id".to_owned(), folder_id.to_owned()),
         ("limit".to_owned(), ARCHIVE_PAGE_SIZE.to_string()),
         ("with_audit".to_owned(), "true".to_owned()),
-        ("filters".to_owned(), filters(Some(false), None, None)),
+        ("filters".to_owned(), filters(Some(false), None, None)?),
         (PASSWORD_QUERY.to_owned(), password.to_owned()),
     ];
     if let Some(token_value) = cursor {

@@ -1,4 +1,15 @@
 #![cfg_attr(
+    test,
+    allow(
+        clippy::disallowed_methods,
+        clippy::disallowed_macros,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic
+    )
+)]
+#![doc = "SQLite storage: migrations, writer queue, read pool and store lanes."]
+#![cfg_attr(
     not(test),
     deny(
         clippy::unwrap_used,
@@ -9,6 +20,7 @@
         clippy::unimplemented
     )
 )]
+#![doc = "Storage layer: SQLite migrations, reader pool and single writer."]
 pub mod migrations;
 mod store;
 

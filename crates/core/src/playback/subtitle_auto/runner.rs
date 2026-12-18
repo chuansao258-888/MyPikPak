@@ -113,7 +113,7 @@ impl PlaybackService {
             let store = Arc::clone(store);
             let account = record.account.clone();
             let entry_id = entry.entry_id.clone();
-            tokio::task::spawn_blocking(move || store.get(&account, &entry_id).ok().flatten())
+            crate::tasks::spawn_blocking(move || store.get(&account, &entry_id).ok().flatten())
                 .await
                 .ok()
                 .flatten()

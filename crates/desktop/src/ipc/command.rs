@@ -86,7 +86,7 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, DomainError> + Send + 'static,
 {
-    match tokio::task::spawn_blocking(f).await {
+    match mypikpak_core::tasks::spawn_blocking(f).await {
         Ok(result) => result,
         Err(_) => Err(join_error),
     }

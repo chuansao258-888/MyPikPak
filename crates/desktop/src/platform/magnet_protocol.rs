@@ -327,21 +327,10 @@ mod windows_magnet_protocol {
         }
     }
 
-    impl MagnetProtocolPort for WindowsMagnetProtocolPort {
-        fn status(&self) -> SettingsFuture<'_, LoginItemState> {
-            Box::pin(async move {
-                Ok(tokio::task::spawn_blocking(query_status)
-                    .await
-                    .unwrap_or(LoginItemState::Unknown))
-            })
-        }
-
-        fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome> {
-            Box::pin(async move {
-                Ok(tokio::task::spawn_blocking(move || apply_enabled(enabled))
-                    .await
-                    .unwrap_or(LoginItemOutcome::Unknown))
-            })
-        }
-    }
+    crate::platform::blocking_settings_port!(
+        MagnetProtocolPort,
+        WindowsMagnetProtocolPort,
+        query_status,
+        apply_enabled
+    );
 }

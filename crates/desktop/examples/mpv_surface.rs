@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! One-shot M8b libmpv prototype gate probe (§6.7.3.6, M8-R44..M8-R53).
 //! Not shipped; lives only under examples/ and its module directory.
 //!

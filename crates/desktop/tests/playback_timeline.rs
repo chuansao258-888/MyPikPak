@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! M8-R98 step 1: the ACL boundary of the debug-only playback timeline channel.
 //!
 //! The UI sends its `click` / `cover_hidden` marks over a webview-to-host

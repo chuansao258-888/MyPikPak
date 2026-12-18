@@ -345,7 +345,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> TransferRemote
                 .list_files(
                     &id.0,
                     FOLDER_CHILD_PAGE_SIZE,
-                    filters(Some(false), None, None),
+                    filters(Some(false), None, None)?,
                     cursor,
                 )
                 .await?;

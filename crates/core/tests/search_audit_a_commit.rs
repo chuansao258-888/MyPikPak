@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BRW-B05a: the final page of an `lr1:` folder reconcile is re-checked before it
 //! is written, and the write itself is serialized against a page-1 epoch bump.
 

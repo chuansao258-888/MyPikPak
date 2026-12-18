@@ -1,0 +1,25 @@
+# Backend foundation layer hard gates (BEF Phase 2, P2R-08): every repeated
+# backend pattern is banned at compile time outside its single entry point.
+# Entry items carry an item-level #[allow(..., reason = "BE-Rn entry point")];
+# tests/examples/benches and the recorded api-probe exemption carry a crate-root
+# allow. Proven by crates/desktop/tests/clippy_gate_fixtures.rs.
+
+disallowed-macros = [
+    { path = "std::println", reason = "BE-R6: log through desktop::platform::diag::log_event / DiagEvent, never raw stdout" },
+    { path = "std::eprintln", reason = "BE-R6: log through desktop::platform::diag::log_event / DiagEvent, never raw stderr" },
+    { path = "std::dbg", reason = "BE-R6: log through desktop::platform::diag::log_event / DiagEvent, never dbg!" },
+]
+
+disallowed-methods = [
+    { path = "std::thread::spawn", reason = "BE-R4: launch tasks through mypikpak_core::tasks::TaskRegistry (spawn_os_thread / spawn)" },
+    { path = "tokio::task::spawn", reason = "BE-R4: launch tasks through mypikpak_core::tasks::TaskRegistry" },
+    { path = "tokio::spawn", reason = "BE-R4: launch tasks through mypikpak_core::tasks::TaskRegistry (re-export of tokio::task::spawn)" },
+    { path = "tauri::async_runtime::spawn", reason = "BE-R4: launch tasks through desktop::wiring::registry() (mypikpak_core::tasks::TaskRegistry)" },
+    { path = "tokio::task::spawn_blocking", reason = "BE-R4: run blocking work through mypikpak_core::tasks::spawn_blocking" },
+    { path = "std::time::SystemTime::now", reason = "BE-R7: read the wall clock through the platform clock entry (desktop::platform::clock, provider_pikpak::platform::clock, storage_sqlite::store::now_ms)" },
+    { path = "chrono::Utc::now", reason = "BE-R7: read the wall clock through the platform clock entry (desktop::platform::clock, provider_pikpak::platform::clock)", allow-invalid = true },
+    { path = "uuid::Uuid::new_v4", reason = "BE-R7: generate ids through core::shared::ids / platform random entry", allow-invalid = true },
+    { path = "reqwest::Client::new", reason = "BE-R9: build HTTP clients through provider_pikpak::transport::planes::Planes::from_policies or scrape::http::client_from_policy" },
+    { path = "reqwest::Client::builder", reason = "BE-R9: build HTTP clients through provider_pikpak::transport::planes::Planes::from_policies or scrape::http::client_from_policy" },
+    { path = "reqwest::ClientBuilder::new", reason = "BE-R9: build HTTP clients through provider_pikpak::transport::planes::Planes::from_policies or scrape::http::client_from_policy" },
+]

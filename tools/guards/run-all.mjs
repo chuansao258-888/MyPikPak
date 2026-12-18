@@ -79,14 +79,16 @@ function isGitHubHostedWindows(env = process.env) {
 }
 
 function localMainRoot(root) {
-  const res = git(['rev-parse', '--git-common-dir'], root);
+  const res = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
   if (res.status !== 0 || res.error) return root;
   const common = res.stdout.trim();
   if (!common) return root;
-  return path.dirname(path.resolve(root, common));
+  return path.dirname(path.resolve(common));
 }
 
-function heavyPs1Path(root) {
+function heavyPs1Path(root, env = process.env) {
+  const override = env.MYPIKPAK_HEAVY_PS1;
+  if (override && override.trim()) return path.resolve(root, override.trim());
   return path.join(localMainRoot(root), '.local', 'tools', 'heavy.ps1');
 }
 
@@ -225,7 +227,7 @@ function runCargo(root, name, cargoArgs, cargoLine) {
     const heavyPs1 = heavyPs1Path(root);
     if (!existsSync(heavyPs1)) {
       console.error(
-        `GATE FAIL: ${name} gate needs heavy.ps1 at ${heavyPs1}; fix: restore the heavy lock helper`
+        `GATE FAIL: ${name} gate needs heavy.ps1 at ${heavyPs1}; fix: restore ${heavyPs1} or set MYPIKPAK_HEAVY_PS1 to an existing heavy.ps1 (cargo gates are never skipped)`
       );
       return false;
     }
@@ -274,6 +276,15 @@ function runCargoClippy(root) {
   const cargoArgs = ['clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'];
   const cargoLine = 'cargo clippy --workspace --all-targets -- -D warnings';
   return runCargo(root, 'clippy', cargoArgs, cargoLine);
+}
+
+// Release builds compile the debug-only modules out (debug_assertions=false,
+// no dev-fake), so the dev-profile clippy gate never sees their dead limits.
+function runCargoClippyReleaseCfg(root) {
+  const config = 'profile.dev.debug-assertions=false';
+  const cargoArgs = ['clippy', '-p', 'mypikpak-desktop', '--lib', '--config', config, '--', '-D', 'warnings'];
+  const cargoLine = `cargo clippy -p mypikpak-desktop --lib --config ${config} -- -D warnings`;
+  return runCargo(root, 'clippy_release_cfg', cargoArgs, cargoLine);
 }
 
 // Merge-only node gates (2026-12-17: a lane merged a test that broke `tsc`, and an
@@ -432,11 +443,18 @@ async function main() {
         testRel: 'crates/desktop/tests/ipc_permissions.rs',
         filter: 'bindings_are_current',
       },
+      {
+        name: 'clippy_gate_fixtures',
+        packageName: 'mypikpak-desktop',
+        test: 'clippy_gate_fixtures',
+        testRel: 'crates/desktop/tests/clippy_gate_fixtures.rs',
+      },
     ];
     for (const gate of cargoGates) {
       if (!runCargoTest(root, gate)) ok = false;
     }
     if (!runCargoClippy(root)) ok = false;
+    if (!runCargoClippyReleaseCfg(root)) ok = false;
     if (!runUiTypecheck(root)) ok = false;
     if (!runGuardSelfTests(root)) ok = false;
   }

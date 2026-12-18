@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! Versioning rule (AGENTS.md, user 2026-12-05): `[workspace.package] version` in
 //! the root `Cargo.toml` is the single source; the Tauri config and the UI
 //! package must carry the same version, and it must be SemVer without build

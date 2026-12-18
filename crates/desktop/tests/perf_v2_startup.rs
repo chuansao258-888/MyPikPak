@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! PERF-V2 Part 2 (DSK-START-01): the app starts with no white window.
 //! Both main windows are built hidden with a native background matching the
 //! page's first paint, and `window_main_ready` (PV2-P06) is granted only to

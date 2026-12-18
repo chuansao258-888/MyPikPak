@@ -46,9 +46,9 @@ pub fn start(on_change: Arc<dyn Fn() + Send + Sync>) -> ClipboardListener {
     let (ready, thread_id) = std::sync::mpsc::sync_channel(1);
     let running_id = Arc::new(AtomicU32::new(0));
     let stop_id = running_id.clone();
-    let spawned = crate::platform::tasks::registry().spawn_os_thread_with_stop(
+    let spawned = crate::wiring::registry().spawn_os_thread_with_stop(
         "mypikpak-clipboard",
-        crate::platform::tasks::TaskScope::Global,
+        mypikpak_core::tasks::TaskScope::Global,
         move || {
             let id = stop_id.load(Ordering::SeqCst);
             if id != 0 {

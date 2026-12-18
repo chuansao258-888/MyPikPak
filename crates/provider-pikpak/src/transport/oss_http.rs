@@ -23,7 +23,7 @@ impl ReqwestOssHttpPort {
         // budget is far wider than the 20 s JSON plane uses; a connect timeout
         // still bounds a dead host without killing a slow-but-progressing send.
         Ok(Self {
-            planes: crate::transport::planes::Planes::system(),
+            planes: crate::transport::planes::Planes::system().map_err(|_| TransportError)?,
         })
     }
     pub fn with_planes(planes: std::sync::Arc<crate::transport::planes::Planes>) -> Self {

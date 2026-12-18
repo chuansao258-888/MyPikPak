@@ -61,7 +61,7 @@ impl WindowsWallpaperStore {
     ) -> Result<Option<(Vec<u8>, &'static str)>, DomainError> {
         let root_dir = self.root_dir.clone();
         let token = token.to_owned();
-        tokio::task::spawn_blocking(move || read_by_token_sync(&root_dir, &token))
+        mypikpak_core::tasks::spawn_blocking(move || read_by_token_sync(&root_dir, &token))
             .await
             .map_err(|_| DomainError::StorageFailed)?
     }
@@ -116,10 +116,11 @@ impl WallpaperStore for WindowsWallpaperStore {
                 return Ok(None);
             };
             let root_dir = self.root_dir.clone();
-            let picked =
-                tokio::task::spawn_blocking(move || import_from_path_sync(&root_dir, &source))
-                    .await
-                    .map_err(|_| DomainError::StorageFailed)??;
+            let picked = mypikpak_core::tasks::spawn_blocking(move || {
+                import_from_path_sync(&root_dir, &source)
+            })
+            .await
+            .map_err(|_| DomainError::StorageFailed)??;
 
             let previous = {
                 let mut pending = mypikpak_core::sync::lock(&self.uncommitted);
@@ -131,8 +132,10 @@ impl WallpaperStore for WindowsWallpaperStore {
                 && !mypikpak_core::sync::lock(&self.committed).contains(&old_token)
             {
                 let root_dir = self.root_dir.clone();
-                let _ =
-                    tokio::task::spawn_blocking(move || discard_sync(&root_dir, &old_token)).await;
+                let _ = mypikpak_core::tasks::spawn_blocking(move || {
+                    discard_sync(&root_dir, &old_token)
+                })
+                .await;
             }
             Ok(Some(picked))
         })
@@ -152,7 +155,8 @@ impl WallpaperStore for WindowsWallpaperStore {
             mypikpak_core::sync::lock(&self.committed).remove(token);
             let root_dir = self.root_dir.clone();
             let token = token.to_owned();
-            let _ = tokio::task::spawn_blocking(move || discard_sync(&root_dir, &token)).await;
+            let _ =
+                mypikpak_core::tasks::spawn_blocking(move || discard_sync(&root_dir, &token)).await;
             Ok(())
         })
     }

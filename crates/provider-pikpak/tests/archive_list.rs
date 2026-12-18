@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! `PikPakArchive` listing on the ARC-B1 + ARC-B3 chain.
 
 mod archive_common;

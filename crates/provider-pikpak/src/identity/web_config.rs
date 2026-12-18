@@ -21,7 +21,8 @@ impl std::fmt::Debug for ReqwestWebConfigSource {
 impl ReqwestWebConfigSource {
     pub fn new() -> Result<Self, crate::transport::TransportError> {
         Ok(Self {
-            planes: crate::transport::planes::Planes::system(),
+            planes: crate::transport::planes::Planes::system()
+                .map_err(|_| crate::transport::TransportError)?,
         })
     }
     pub fn with_planes(planes: std::sync::Arc<crate::transport::planes::Planes>) -> Self {

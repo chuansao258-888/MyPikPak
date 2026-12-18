@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 // INTEGRATION NOTE (human): these tests import
 // `mypikpak_provider_pikpak::transport::oss`, which requires adding
 // `pub mod oss;` to `crates/provider-pikpak/src/transport/mod.rs`.

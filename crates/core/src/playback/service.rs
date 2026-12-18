@@ -220,7 +220,7 @@ impl PlaybackService {
             let account = account.to_owned();
             let entry_id = entry_id.clone();
             let _ =
-                tokio::task::spawn_blocking(move || store.set(&account, &entry_id, &choice)).await;
+                crate::tasks::spawn_blocking(move || store.set(&account, &entry_id, &choice)).await;
         }
     }
 

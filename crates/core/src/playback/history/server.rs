@@ -261,7 +261,7 @@ impl HistoryService {
             let store = Arc::clone(store);
             let account = account.clone();
             let clear_scope = scope.clone();
-            let _ = tokio::task::spawn_blocking(move || store.clear(&account, &clear_scope)).await;
+            let _ = crate::tasks::spawn_blocking(move || store.clear(&account, &clear_scope)).await;
         }
         Ok((deleted, new_epoch))
     }

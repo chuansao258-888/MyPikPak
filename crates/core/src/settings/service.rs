@@ -99,7 +99,7 @@ impl SettingsService {
         scope: PreferenceScope,
     ) -> Result<LoadedPreferences, DomainError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.load_all(&scope))
+        crate::tasks::spawn_blocking(move || store.load_all(&scope))
             .await
             .map_err(|_| DomainError::StorageFailed)?
     }
@@ -112,7 +112,7 @@ impl SettingsService {
         updated_at_ms: i64,
     ) -> Result<(), DomainError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || {
+        crate::tasks::spawn_blocking(move || {
             store.put(
                 &scope,
                 key,
@@ -131,7 +131,7 @@ impl SettingsService {
         key: PreferenceKey,
     ) -> Result<(), DomainError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.remove(&scope, key))
+        crate::tasks::spawn_blocking(move || store.remove(&scope, key))
             .await
             .map_err(|_| DomainError::StorageFailed)?
     }

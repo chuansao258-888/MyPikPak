@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_provider_pikpak::wire::{decode_page, next_token};
 use mypikpak_provider_pikpak::{ApiHost, ApiRequest, SecretText};
 use serde_json::json;

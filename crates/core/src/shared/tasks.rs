@@ -178,10 +178,23 @@ impl RegistryState {
     }
 }
 
+/// BE-R4 blocking-task entry: the only workspace call to
+/// `tokio::task::spawn_blocking`.
+#[allow(clippy::disallowed_methods, reason = "BE-R4 entry point")]
+pub fn spawn_blocking<F, R>(f: F) -> JoinHandle<R>
+where
+    F: FnOnce() -> R + Send + 'static,
+    R: Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+}
+
 #[derive(Default)]
 struct RegistryInner {
     runtime: OnceLock<Handle>,
     state: Mutex<RegistryState>,
+    #[cfg(any(test, feature = "test-support"))]
+    fail_os_spawn: std::sync::atomic::AtomicBool,
 }
 
 /// Owns cancellation handles for spawned core tasks. `shutdown` signals every
@@ -285,10 +298,13 @@ impl TaskRegistry {
         Self::with_optional_runtime(Some(runtime.clone()))
     }
 
-    /// Binds an explicit runtime handle when the registry was created outside
-    /// a runtime context.
-    pub fn bind_runtime(&self, runtime: &Handle) {
-        let _ = self.inner.runtime.set(runtime.clone());
+    /// Test-support hook: makes the next OS-thread spawn report an error so
+    /// callers can prove the error is propagated instead of swallowed.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fail_next_os_spawn_for_test(&self) {
+        self.inner
+            .fail_os_spawn
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     fn resolve_runtime(&self) -> Handle {
@@ -417,6 +433,14 @@ impl TaskRegistry {
                 io::ErrorKind::PermissionDenied,
                 "account scope is closed or stale",
             ));
+        }
+        #[cfg(any(test, feature = "test-support"))]
+        if self
+            .inner
+            .fail_os_spawn
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(io::Error::other("injected os-thread spawn failure"));
         }
         let handle = std::thread::Builder::new().name(name.clone()).spawn(f)?;
         let entry = TaskEntry::Os {

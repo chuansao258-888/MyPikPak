@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! P-6b content integrity (PV-40): the answer must cover a whole, consistent
 //! object and no pull may exceed what the adapter asked for.
 

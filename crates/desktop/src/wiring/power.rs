@@ -3,13 +3,13 @@ use tokio::sync::watch;
 pub fn wire_power<F>(
     mut signal: watch::Receiver<bool>,
     on_active_changed: F,
-) -> crate::platform::tasks::TaskHandle<()>
+) -> mypikpak_core::tasks::TaskHandle<()>
 where
     F: Fn(bool) + Send + Sync + 'static,
 {
-    crate::platform::tasks::registry().spawn(
+    crate::wiring::registry().spawn(
         "wiring.power_observer",
-        crate::platform::tasks::TaskScope::Global,
+        mypikpak_core::tasks::TaskScope::Global,
         async move {
             let mut previous = None;
             loop {

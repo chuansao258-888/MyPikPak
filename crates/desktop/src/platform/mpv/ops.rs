@@ -71,7 +71,7 @@ impl MediaSessionController for MpvController {
             let inputs = self.player_inputs(&key);
             let start_c = start.clone();
             let (player, fwd, track_state, mut temp_subs, _) =
-                tokio::task::spawn_blocking(move || {
+                mypikpak_core::tasks::spawn_blocking(move || {
                     start_and_wait_sync(
                         inputs.api,
                         inputs.allow_file,
@@ -110,7 +110,7 @@ impl MediaSessionController for MpvController {
                     self.event_sink.clone(),
                     key.clone(),
                 );
-                tokio::task::spawn_blocking(move || {
+                mypikpak_core::tasks::spawn_blocking(move || {
                     handoff_older_sync(
                         older,
                         &sink_swap,
@@ -191,7 +191,7 @@ impl MediaSessionController for MpvController {
             };
             let sessions = self.sessions.clone();
             let map_key = (key.window_label.0.clone(), key.generation);
-            tokio::task::spawn_blocking(move || {
+            mypikpak_core::tasks::spawn_blocking(move || {
                 if reenable {
                     let _guard = mypikpak_core::sync::lock(&slock);
                     let still_active = mypikpak_core::sync::lock(&sessions)
@@ -277,7 +277,7 @@ impl MediaSessionController for MpvController {
             let (player, _, _) = self.live_player(&key)?;
             let path = write_private_subtitle_file(&source)?;
             let path_str = path.to_string_lossy().into_owned();
-            let res = tokio::task::spawn_blocking(move || {
+            let res = mypikpak_core::tasks::spawn_blocking(move || {
                 player.command_async(&["sub-add", &path_str, "select"], MPV_COMMAND_TIMEOUT)
             })
             .await
@@ -319,7 +319,7 @@ impl MediaSessionController for MpvController {
             );
             let start_paused = start.paused;
             let (cand, cand_fwd, cand_ts, mut new_subs, _) =
-                tokio::task::spawn_blocking(move || {
+                mypikpak_core::tasks::spawn_blocking(move || {
                     switch_candidate_sync(
                         api,
                         allow_file,
@@ -361,7 +361,7 @@ impl MediaSessionController for MpvController {
                 }
             };
             if let Some(old) = prev {
-                let _ = tokio::task::spawn_blocking(move || old.close()).await;
+                let _ = mypikpak_core::tasks::spawn_blocking(move || old.close()).await;
             }
             if start_paused && let Ok(rt) = tokio::runtime::Handle::try_current() {
                 Self::sync_pause_slot(
@@ -404,7 +404,7 @@ impl MediaSessionController for MpvController {
                 ));
             }
             let (outcome, result) = if let Some(player) = player {
-                match tokio::task::spawn_blocking(move || player.close()).await {
+                match mypikpak_core::tasks::spawn_blocking(move || player.close()).await {
                     Ok(Ok(())) => ("ok", Ok(())),
                     Ok(Err(error)) => ("close_failed", Err(map_cmd_err(error))),
                     Err(_) => ("join_failed", Err(DomainError::NetworkFailed)),

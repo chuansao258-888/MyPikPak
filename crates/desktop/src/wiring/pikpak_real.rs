@@ -70,7 +70,7 @@ pub fn assemble_ports(
     content: Arc<dyn ContentTransport>,
     objects: Arc<dyn ObjectStorage>,
     challenge: Option<Arc<dyn ChallengeSolver>>,
-) -> RealPorts {
+) -> Result<RealPorts, RealPortsError> {
     let clock: Arc<dyn ClockSec> = Arc::new(SystemClock);
     let hub = Arc::new(TokenHub::new(
         RefreshContext {
@@ -106,7 +106,7 @@ pub fn assemble_ports(
         let auth = Arc::clone(&revoke_auth);
         Box::pin(async move { auth.revoke_and_clear().await })
     });
-    RealPorts {
+    Ok(RealPorts {
         ports: PikPakPorts {
             auth: auth_remote,
             api,
@@ -116,12 +116,13 @@ pub fn assemble_ports(
         },
         auth,
         rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule::System,
-        planes: mypikpak_provider_pikpak::transport::planes::Planes::system(),
+        planes: mypikpak_provider_pikpak::transport::planes::Planes::system()
+            .map_err(|_| RealPortsError::HttpUnavailable)?,
         drive_host: String::new(),
         mpv_proxy_option: Arc::new(std::sync::RwLock::new(
             crate::platform::mpv::proxy_option::MpvProxyOption::default(),
         )),
-    }
+    })
 }
 
 /// Stable pseudonymous device id (not account data): a plain file in the app
@@ -216,7 +217,7 @@ pub fn real_ports<R: Runtime>(
         content,
         objects,
         Some(challenge),
-    );
+    )?;
     real.auth.set_web_config(Arc::new(web_config));
     Ok(RealPorts {
         ports: real.ports,

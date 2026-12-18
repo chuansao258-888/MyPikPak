@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-U06 (I-06): `drive_timeout` is a first-class transient upload code and
 //! `outcome_unknown` becomes retryable — a Retry reconciles first and only an
 //! unconfirmed row re-runs.

@@ -9,6 +9,7 @@ use mypikpak_domain::time::CalendarDate;
 
 /// Wall-clock read entry point (BE-R7): every platform module reads the wall
 /// clock through here so the ban surface stays one file.
+#[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
 pub(crate) fn now_utc() -> SystemTime {
     SystemTime::now()
 }
@@ -68,6 +69,7 @@ impl Default for MonotonicClock {
 }
 
 impl Clock for MonotonicClock {
+    #[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
     fn unix_ms(&self) -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -107,6 +109,7 @@ impl ShareClock for MonotonicClock {
     }
 }
 
+#[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
 fn local_calendar_date_now() -> CalendarDate {
     #[cfg(windows)]
     {

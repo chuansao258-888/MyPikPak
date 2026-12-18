@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! SCRX R2: the background subtitle worker against the real store. Web/server
 //! sources, cloud and staging are faked; the queue and SQL are real.
 

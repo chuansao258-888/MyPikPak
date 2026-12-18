@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_domain::error::DomainError;
 use mypikpak_provider_pikpak::wire::{WireError, error::parse, map_error};
 use serde_json::json;

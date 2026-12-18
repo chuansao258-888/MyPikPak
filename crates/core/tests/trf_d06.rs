@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-D06: a transfer worker that dies abnormally never leaves an active task.
 //!
 //! The real case was three downloads stuck in 「正在暂停」 after a panic inside the

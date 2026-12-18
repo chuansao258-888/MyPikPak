@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! Manual 500k-row baseline: cargo test -p mypikpak-storage-sqlite --release --test facet_baseline -- --ignored --nocapture
 #[path = "../../core/tests/search_common/session.rs"]
 #[allow(dead_code)]

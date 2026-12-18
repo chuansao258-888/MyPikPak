@@ -43,18 +43,8 @@ impl Planes {
     pub fn new(rule: &ProxyRule) -> Result<Arc<Self>, ProxyBuildError> {
         Self::from_policies(rule, &tuning::plane_policies())
     }
-    pub fn system() -> Arc<Self> {
-        Self::from_policies(&ProxyRule::System, &tuning::plane_policies()).unwrap_or_else(|_| {
-            Arc::new(Self {
-                current: RwLock::new(Arc::new(ClientSet {
-                    json: reqwest::Client::new(),
-                    content: reqwest::Client::new(),
-                    oss: reqwest::Client::new(),
-                    web_config: reqwest::Client::new(),
-                })),
-                policies: tuning::plane_policies(),
-            })
-        })
+    pub fn system() -> Result<Arc<Self>, ProxyBuildError> {
+        Self::from_policies(&ProxyRule::System, &tuning::plane_policies())
     }
     pub fn client(&self, plane: Plane) -> reqwest::Client {
         let set = self.snapshot();
@@ -96,6 +86,7 @@ impl Planes {
 /// proxy rule. The only `reqwest::Client` construction point in the provider
 /// (BE-R9); timeouts are configured once on the client.
 // reuse-ignore: BE-R9 provider client factory (Planes::from_policies); desktop scrape_client is scrape wiring
+#[allow(clippy::disallowed_methods, reason = "BE-R9 entry point")]
 pub fn client_from_policy(
     rule: &ProxyRule,
     policy: &ClientPolicy,

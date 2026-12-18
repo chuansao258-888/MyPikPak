@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BEF micro-overhead baseline (plan F10 `bef_overhead`, BE-R1..BE-R10).
 //!
 //! Run release only:
@@ -6,10 +13,15 @@
 //! Only entry points that exist on today's tree are measured; missing Phase
 //! 1a/1b entry points are marked TODO with their plan rule IDs.
 
+use mypikpak_core::tasks::{TaskRegistry, TaskScope};
 use mypikpak_provider_pikpak::wire::{WireError, map_error};
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use std::{
     hint::black_box,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -53,8 +65,6 @@ fn bef_overhead() {
     // (Phase 1b bef-core); no baseline retry-executor overhead measured.
     // TODO(BE-R3): desktop::ipc::command::timed_command does not exist yet
     // (Phase 1b bef-ipc); budget wrapper < 5 us is checked once it lands.
-    // TODO(BE-R4): core::shared::tasks::TaskRegistry does not exist yet
-    // (Phase 1b bef-core); no baseline spawn overhead measured.
     // TODO(BE-R6): desktop::platform::diag::log_event does not exist yet
     // (Phase 1b bef-diag); no baseline log overhead measured.
     // TODO(BE-R7): core::shared::ids and provider_pikpak::platform::clock do
@@ -87,4 +97,79 @@ fn bef_overhead() {
     );
     drop(store);
     drop(directory);
+
+    // BE-R4 (P2R-09): TaskRegistry spawn/shutdown overhead, best-of-5 in release.
+    // Budgets: measured 2390 ns/call spawn and 1430 ns/task shutdown, rounded up
+    // to max(3x best, 10 us floor).
+    const SPAWN_ITERS: u32 = 200;
+    const SPAWN_BATCHES: u32 = 5;
+    const SPAWN_BUDGET_NS: f64 = 10_000.0;
+    const SHUTDOWN_TASKS: usize = 50;
+    const SHUTDOWN_BATCHES: u32 = 5;
+    const SHUTDOWN_BUDGET_NS: f64 = 10_000.0;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let registry = TaskRegistry::with_runtime(runtime.handle());
+    let mut best_spawn = Duration::MAX;
+    for _ in 0..SPAWN_BATCHES {
+        let started = Instant::now();
+        let mut handles = Vec::with_capacity(SPAWN_ITERS as usize);
+        for _ in 0..SPAWN_ITERS {
+            handles.push(registry.spawn("bef.spawn", TaskScope::Global, async {}));
+        }
+        let elapsed = started.elapsed();
+        runtime.block_on(async {
+            for handle in handles {
+                handle.await.unwrap();
+            }
+        });
+        best_spawn = best_spawn.min(elapsed);
+    }
+    let spawn_ns = best_spawn.as_nanos() as f64 / f64::from(SPAWN_ITERS);
+    println!(
+        "baseline BE-R4 TaskRegistry::spawn Global trivial future awaited: {:.1} ns/call (best-of-{SPAWN_BATCHES}, budget < {:.0} ns)",
+        spawn_ns, SPAWN_BUDGET_NS
+    );
+    assert!(
+        spawn_ns < SPAWN_BUDGET_NS,
+        "TaskRegistry::spawn exceeds {SPAWN_BUDGET_NS} ns budget: {spawn_ns:.1} ns"
+    );
+
+    let shutdown_registry = TaskRegistry::with_runtime(runtime.handle());
+    let mut best_shutdown = Duration::MAX;
+    for _ in 0..SHUTDOWN_BATCHES {
+        let started_count = Arc::new(AtomicUsize::new(0));
+        let mut handles = Vec::with_capacity(SHUTDOWN_TASKS);
+        for _ in 0..SHUTDOWN_TASKS {
+            let started_count = Arc::clone(&started_count);
+            handles.push(
+                shutdown_registry.spawn("bef.shutdown", TaskScope::Global, async move {
+                    started_count.fetch_add(1, Ordering::SeqCst);
+                    std::future::pending::<()>().await;
+                }),
+            );
+        }
+        runtime.block_on(async {
+            while started_count.load(Ordering::SeqCst) < SHUTDOWN_TASKS {
+                tokio::task::yield_now().await;
+            }
+        });
+        let started = Instant::now();
+        runtime.block_on(shutdown_registry.shutdown());
+        best_shutdown = best_shutdown.min(started.elapsed());
+        for handle in handles {
+            handle.abort();
+        }
+    }
+    let shutdown_ns = best_shutdown.as_nanos() as f64 / SHUTDOWN_TASKS as f64;
+    println!(
+        "baseline BE-R4 TaskRegistry::shutdown {SHUTDOWN_TASKS} registered tasks: {:.1} ns/task (best-of-{SHUTDOWN_BATCHES}, budget < {:.0} ns/task)",
+        shutdown_ns, SHUTDOWN_BUDGET_NS
+    );
+    assert!(
+        shutdown_ns < SHUTDOWN_BUDGET_NS,
+        "TaskRegistry::shutdown exceeds {SHUTDOWN_BUDGET_NS} ns/task budget: {shutdown_ns:.1} ns"
+    );
 }

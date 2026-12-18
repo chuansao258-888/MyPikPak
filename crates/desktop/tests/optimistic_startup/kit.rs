@@ -287,7 +287,8 @@ pub fn build_state(http: Arc<ScriptedHttp>) -> (Arc<AppState>, tempfile::TempDir
         Arc::new(DeadContent) as Arc<dyn ContentTransport>,
         Arc::new(UnavailableObjectStorage) as Arc<dyn ObjectStorage>,
         None,
-    );
+    )
+    .expect("planes");
     let ports: PikPakPorts = real.ports;
     let host = HostServices {
         credentials: creds,

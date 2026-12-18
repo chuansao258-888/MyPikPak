@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 // IPC surface contract tests split by module (REF-1a); shared fixtures live in
 // `ipc_common` and every aspect file below is one `mod` of this test binary.
 #[path = "ipc_common/mod.rs"]

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! M8-R98b-3 step 1: measure the cold-vs-warm costs of a media open with
 //! real libmpv, to decide what is worth pre-warming.
 //!

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! M8-R98b-4: no step of `playback_open` may outlive `PLAYBACK_OPEN_TIMEOUT`.
 //! Both tests park a step that runs after the resolve (or behind the open
 //! gate of a stalled open) and assert the call is reported as a timeout

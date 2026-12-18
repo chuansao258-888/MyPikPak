@@ -165,9 +165,9 @@ impl Player {
         let done: EventThreadDone = Arc::new((Mutex::new(false), Condvar::new()));
         let signal = done.clone();
         let stop_shared = self.shared.clone();
-        let spawned = crate::platform::tasks::registry().spawn_os_thread_with_stop(
+        let spawned = crate::wiring::registry().spawn_os_thread_with_stop(
             "mypikpak-mpv-events",
-            crate::platform::tasks::TaskScope::Global,
+            mypikpak_core::tasks::TaskScope::Global,
             move || {
                 stop_shared.stopped.store(true, Ordering::SeqCst);
             },

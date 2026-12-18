@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BE-R1..BE-R10 hard gates (plan `docs/plans/backend-foundation.md` section R).
 //!
 //! Every rule scans non-test `crates/*/src` with `syn` (same file walker and
@@ -216,12 +223,12 @@ const ENTRY_PATHS: &[(&str, &str)] = &[
     (R2, "crates/provider-pikpak/src/transport/sleeper.rs"),
     (R4, "crates/core/src/shared/tasks.rs"),
     (R4, "crates/core/src/tasks.rs"),
-    // Transitional desktop boundary until Phase 2 points it at TaskRegistry.
-    (R4, "crates/desktop/src/platform/tasks.rs"),
+    (R4, "crates/desktop/src/wiring/mod.rs"),
     (R7, "crates/desktop/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/random.rs"),
     (R7, "crates/core/src/shared/ids.rs"),
+    (R7, "crates/storage-sqlite/src/store/mod.rs"),
     (R9, "crates/provider-pikpak/src/transport/planes/client.rs"),
     (R9, "crates/scrape/src/http.rs"),
     (R10, "crates/domain/src/limits.rs"),
@@ -4608,4 +4615,545 @@ fn allowlist_site_identity_detects_removed_duplicate_and_policy_change() {
         1,
         "policy change leaves the old identity stale"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Clippy disallowed_* allow-scope guard (BEF P2R-08)
+// ---------------------------------------------------------------------------
+
+fn is_entry_path_file(path: &str) -> bool {
+    ENTRY_PATHS.iter().any(|(_, entry_path)| {
+        if entry_path.ends_with('/') {
+            path.starts_with(entry_path)
+        } else {
+            path == *entry_path
+        }
+    })
+}
+
+fn disallowed_lints_in_attr(attr: &Attribute) -> Vec<String> {
+    if !(attr.path().is_ident("allow") || attr.path().is_ident("expect")) {
+        return Vec::new();
+    }
+    let Ok(list) = attr.meta.require_list() else {
+        return Vec::new();
+    };
+    let compact: String = list
+        .tokens
+        .to_string()
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    let mut found = Vec::new();
+    let mut rest = compact.as_str();
+    while let Some(index) = rest.find("clippy::disallowed_") {
+        let tail = &rest[index..];
+        let end = tail
+            .char_indices()
+            .find(|(_, character)| {
+                !(character.is_ascii_alphanumeric() || *character == '_' || *character == ':')
+            })
+            .map_or(tail.len(), |(index, _)| index);
+        let lint = &tail[..end];
+        if !found.iter().any(|existing| existing == lint) {
+            found.push(lint.to_owned());
+        }
+        rest = &tail[end..];
+    }
+    found
+}
+
+fn record_disallowed_allows(
+    path: &str,
+    source: &str,
+    attrs: &[Attribute],
+    entry: bool,
+    out: &mut Vec<String>,
+) {
+    if entry {
+        return;
+    }
+    for attr in attrs {
+        for lint in disallowed_lints_in_attr(attr) {
+            let line = source
+                .lines()
+                .position(|text| text.contains(&lint))
+                .map_or(1, |index| index + 1);
+            out.push(format!(
+                "{path}:{line}: {lint} outside ENTRY_PATHS; move the call to its BE entry point (BE-R4 mypikpak_core::tasks, BE-R6 desktop::platform::diag::log_event, BE-R7 platform clock entry, BE-R9 provider_pikpak::transport::planes::Planes::from_policies / scrape::http::client_from_policy); item-level allow/expect of clippy::disallowed_* is allowed only on entry items in ENTRY_PATHS files"
+            ));
+        }
+    }
+}
+
+fn item_attrs(item: &Item) -> &[Attribute] {
+    match item {
+        Item::Const(item) => &item.attrs,
+        Item::Enum(item) => &item.attrs,
+        Item::ExternCrate(item) => &item.attrs,
+        Item::Fn(item) => &item.attrs,
+        Item::ForeignMod(item) => &item.attrs,
+        Item::Impl(item) => &item.attrs,
+        Item::Macro(item) => &item.attrs,
+        Item::Mod(item) => &item.attrs,
+        Item::Static(item) => &item.attrs,
+        Item::Struct(item) => &item.attrs,
+        Item::Trait(item) => &item.attrs,
+        Item::TraitAlias(item) => &item.attrs,
+        Item::Type(item) => &item.attrs,
+        Item::Union(item) => &item.attrs,
+        Item::Use(item) => &item.attrs,
+        Item::Verbatim(_) => &[],
+        _ => &[],
+    }
+}
+
+fn impl_item_attrs(item: &syn::ImplItem) -> &[Attribute] {
+    match item {
+        syn::ImplItem::Const(item) => &item.attrs,
+        syn::ImplItem::Fn(item) => &item.attrs,
+        syn::ImplItem::Type(item) => &item.attrs,
+        syn::ImplItem::Macro(item) => &item.attrs,
+        syn::ImplItem::Verbatim(_) => &[],
+        _ => &[],
+    }
+}
+
+fn trait_item_attrs(item: &syn::TraitItem) -> &[Attribute] {
+    match item {
+        syn::TraitItem::Const(item) => &item.attrs,
+        syn::TraitItem::Fn(item) => &item.attrs,
+        syn::TraitItem::Type(item) => &item.attrs,
+        syn::TraitItem::Macro(item) => &item.attrs,
+        syn::TraitItem::Verbatim(_) => &[],
+        _ => &[],
+    }
+}
+
+struct ClippyAllowGuard<'a> {
+    path: &'a str,
+    source: &'a str,
+    entry: bool,
+    violations: Vec<String>,
+}
+
+impl<'ast> Visit<'ast> for ClippyAllowGuard<'_> {
+    fn visit_item(&mut self, item: &'ast Item) {
+        let attrs = item_attrs(item);
+        if attrs.iter().any(is_cfg_test) {
+            return;
+        }
+        record_disallowed_allows(
+            self.path,
+            self.source,
+            attrs,
+            self.entry,
+            &mut self.violations,
+        );
+        visit::visit_item(self, item);
+    }
+
+    fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
+        let attrs = impl_item_attrs(item);
+        if attrs.iter().any(is_cfg_test) {
+            return;
+        }
+        record_disallowed_allows(
+            self.path,
+            self.source,
+            attrs,
+            self.entry,
+            &mut self.violations,
+        );
+        visit::visit_impl_item(self, item);
+    }
+
+    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
+        let attrs = trait_item_attrs(item);
+        if attrs.iter().any(is_cfg_test) {
+            return;
+        }
+        record_disallowed_allows(
+            self.path,
+            self.source,
+            attrs,
+            self.entry,
+            &mut self.violations,
+        );
+        visit::visit_trait_item(self, item);
+    }
+}
+
+fn clippy_allow_violations(path: &str, source: &str) -> Vec<String> {
+    let ast = syn::parse_file(source).unwrap_or_else(|error| panic!("parse {path}: {error}"));
+    let entry = is_entry_path_file(path);
+    let mut guard = ClippyAllowGuard {
+        path,
+        source,
+        entry,
+        violations: Vec::new(),
+    };
+    record_disallowed_allows(path, source, &ast.attrs, entry, &mut guard.violations);
+    guard.visit_file(&ast);
+    guard.violations
+}
+
+#[test]
+fn clippy_disallowed_allows_only_in_entry_paths() {
+    let mut violations = Vec::new();
+    for (path, source) in sources() {
+        let Some(_ast) = parse_non_test(path, source) else {
+            continue;
+        };
+        violations.extend(clippy_allow_violations(path, source));
+    }
+    assert!(
+        violations.is_empty(),
+        "allow/expect of clippy::disallowed_* in non-test src outside ENTRY_PATHS:\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn seeded_clippy_disallow_allow_outside_entry_path_fails() {
+    let source = "fn outer() {\n    #[allow(clippy::disallowed_methods)]\n    fn helper() {}\n}\n";
+    let violations = clippy_allow_violations("crates/core/src/outside.rs", source);
+    assert!(
+        violations.iter().any(|violation| {
+            violation.contains("crates/core/src/outside.rs:2")
+                && violation.contains("clippy::disallowed_methods")
+                && violation.contains("entry point")
+        }),
+        "seeded non-entry allow must fail naming file:line and the entry point: {violations:?}"
+    );
+    let root_blanket = clippy_allow_violations(
+        "crates/core/src/lib.rs",
+        "#![allow(clippy::disallowed_macros)]\nfn f() {}\n",
+    );
+    assert_eq!(root_blanket.len(), 1, "{root_blanket:?}");
+    assert!(root_blanket[0].contains("crates/core/src/lib.rs:1"));
+    assert!(
+        clippy_allow_violations(
+            "crates/core/src/shared/tasks.rs",
+            "#[allow(clippy::disallowed_methods, reason = \"BE-R4 entry point\")]\npub fn f() {}\n"
+        )
+        .is_empty(),
+        "entry item inside ENTRY_PATHS stays allowed"
+    );
+    assert!(
+        clippy_allow_violations(
+            "crates/core/src/outside.rs",
+            "#[cfg(test)]\nmod tests {\n    #[allow(clippy::disallowed_macros)]\n    fn t() {}\n}\n"
+        )
+        .is_empty(),
+        "cfg(test) modules are test code, not non-test src"
+    );
+}
+
+fn crate_root_files() -> Vec<(String, String)> {
+    let repo = root();
+    let mut roots = Vec::new();
+    for krate in CRATES {
+        for name in ["lib.rs", "main.rs", "build.rs"] {
+            let path = repo.join("crates").join(krate).join("src").join(name);
+            let path = if name == "build.rs" {
+                repo.join("crates").join(krate).join(name)
+            } else {
+                path
+            };
+            if path.is_file() {
+                let rel = support::relative(&path, &repo);
+                roots.push((
+                    rel,
+                    fs::read_to_string(&path)
+                        .unwrap_or_else(|error| panic!("read {path:?}: {error}")),
+                ));
+            }
+        }
+    }
+    if let Ok(entries) = fs::read_dir(repo.join("tools")) {
+        let mut dirs = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>();
+        dirs.sort();
+        for dir in dirs {
+            for name in ["lib.rs", "main.rs"] {
+                let path = dir.join("src").join(name);
+                if path.is_file() {
+                    let rel = support::relative(&path, &repo);
+                    roots.push((
+                        rel,
+                        fs::read_to_string(&path)
+                            .unwrap_or_else(|error| panic!("read {path:?}: {error}")),
+                    ));
+                }
+            }
+        }
+    }
+    roots
+}
+
+fn has_blanket_disallowed_allow(path: &str, source: &str) -> bool {
+    let ast = syn::parse_file(source).unwrap_or_else(|error| panic!("parse {path}: {error}"));
+    ast.attrs.iter().any(|attr| {
+        if !attr.path().is_ident("allow") {
+            return false;
+        }
+        let Ok(list) = attr.meta.require_list() else {
+            return false;
+        };
+        let compact: String = list
+            .tokens
+            .to_string()
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect();
+        compact.contains("clippy::disallowed_methods")
+            && compact.contains("clippy::disallowed_macros")
+    })
+}
+
+#[test]
+fn api_probe_is_the_only_blanket_clippy_exemption() {
+    let roots = crate_root_files();
+    assert!(
+        roots
+            .iter()
+            .any(|(path, _)| path == "tools/api-probe/src/main.rs"),
+        "crate root scan must include tools/api-probe/src/main.rs"
+    );
+    let exempt: Vec<String> = roots
+        .iter()
+        .filter(|(path, source)| has_blanket_disallowed_allow(path, source))
+        .map(|(path, _)| path.clone())
+        .collect();
+    assert_eq!(
+        exempt,
+        vec!["tools/api-probe/src/main.rs".to_owned()],
+        "tools/api-probe is the recorded BEF F2 exemption (dev evidence CLI, never shipped)"
+    );
+    let (_, probe_source) = roots
+        .iter()
+        .find(|(path, _)| path == "tools/api-probe/src/main.rs")
+        .expect("api-probe root");
+    assert!(
+        probe_source.contains("BEF F2"),
+        "api-probe exemption reason must cite BEF F2"
+    );
+    // Seeded violation: the same blanket allow on any other crate root fails.
+    assert!(has_blanket_disallowed_allow(
+        "crates/core/src/main.rs",
+        "#![allow(clippy::disallowed_methods, clippy::disallowed_macros)]\nfn main() {}\n"
+    ));
+    assert!(!has_blanket_disallowed_allow(
+        "tools/api-probe/src/main.rs",
+        "#![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_macros))]\nfn main() {}\n"
+    ));
+}
+
+// ---------------------------------------------------------------------------
+// BE-R6 legacy diag_log migration parity (W3 carry, ruling R11)
+// ---------------------------------------------------------------------------
+
+struct LegacyLogCall {
+    level: String,
+    target: String,
+    message: String,
+    is_format: bool,
+}
+
+fn expr_path_tail(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Path(path) => path
+            .path
+            .segments
+            .last()
+            .map(|segment| segment.ident.to_string()),
+        _ => None,
+    }
+}
+
+fn unwrap_reference(expr: &Expr) -> &Expr {
+    match expr {
+        Expr::Reference(reference) => unwrap_reference(&reference.expr),
+        other => other,
+    }
+}
+
+fn message_expr(expr: &Expr) -> Option<(String, bool)> {
+    match unwrap_reference(expr) {
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Str(text) => Some((text.value(), false)),
+            _ => None,
+        },
+        Expr::Macro(mac) if mac.mac.path.is_ident("format") => {
+            Some((mac.mac.tokens.to_string(), true))
+        }
+        _ => None,
+    }
+}
+
+fn parse_legacy_log_call(call: &syn::ExprCall) -> Option<LegacyLogCall> {
+    if expr_path_tail(&call.func).as_deref() != Some("log_event") || call.args.len() != 3 {
+        return None;
+    }
+    let level = expr_path_tail(&call.args[0])?;
+    let Expr::Lit(target_lit) = &call.args[1] else {
+        return None;
+    };
+    let Lit::Str(target) = &target_lit.lit else {
+        return None;
+    };
+    let Expr::Struct(event) = unwrap_reference(&call.args[2]) else {
+        return None;
+    };
+    let field = |name: &str| {
+        event
+            .fields
+            .iter()
+            .find(|field| match &field.member {
+                Member::Named(ident) => ident == name,
+                Member::Unnamed(_) => false,
+            })
+            .map(|field| &field.expr)
+    };
+    let op = match field("op")? {
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Str(text) => text.value(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let code = match field("code")? {
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Str(text) => text.value(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if op != "legacy" || code != "-" {
+        return None;
+    }
+    if expr_path_tail(field("elapsed_ms")?)?.as_str() != "None" {
+        return None;
+    }
+    let Expr::Array(fields) = unwrap_reference(field("fields")?) else {
+        return None;
+    };
+    let Expr::Tuple(pair) = fields.elems.first()? else {
+        return None;
+    };
+    if pair.elems.len() != 2 {
+        return None;
+    }
+    let Expr::Lit(key) = &pair.elems[0] else {
+        return None;
+    };
+    let Lit::Str(key) = &key.lit else {
+        return None;
+    };
+    if key.value() != "msg" {
+        return None;
+    }
+    let (message, is_format) = message_expr(&pair.elems[1])?;
+    Some(LegacyLogCall {
+        level,
+        target: target.value(),
+        message,
+        is_format,
+    })
+}
+
+#[derive(Default)]
+struct LegacyLogCalls {
+    calls: Vec<LegacyLogCall>,
+}
+
+impl<'ast> Visit<'ast> for LegacyLogCalls {
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let Some(parsed) = parse_legacy_log_call(call) {
+            self.calls.push(parsed);
+        }
+        visit::visit_expr_call(self, call);
+    }
+}
+
+#[test]
+fn be_r6_migrated_diag_log_sites_keep_level_target_and_message() {
+    let expected: &[(&str, &str, &str, &str, bool)] = &[
+        (
+            "crates/desktop/src/commands/cloud/preview.rs",
+            "Warn",
+            "link_preview",
+            "link_preview outcome=failed",
+            false,
+        ),
+        (
+            "crates/desktop/src/commands/cloud/write.rs",
+            "Warn",
+            "cloud",
+            "create_rejected reason=line_shape text={} grant={}",
+            true,
+        ),
+        (
+            "crates/desktop/src/commands/diagnostics.rs",
+            "Info",
+            "diag",
+            "opened logs directory",
+            false,
+        ),
+        (
+            "crates/desktop/src/commands/drive/preview.rs",
+            "Warn",
+            "thumb",
+            "prepare_batch_err count={requested} err={error:?}",
+            true,
+        ),
+        (
+            "crates/desktop/src/ipc/access.rs",
+            "Warn",
+            "acl",
+            "window_denied window={label} at={}:{}",
+            true,
+        ),
+        (
+            "crates/desktop/src/lib.rs",
+            "Warn",
+            "thumb",
+            "status=404 kind=preview reason=empty_bytes",
+            false,
+        ),
+    ];
+    for (path, level, target, message, is_format) in expected {
+        let source = fs::read_to_string(root().join(path))
+            .unwrap_or_else(|error| panic!("read {path}: {error}"));
+        let ast = syn::parse_file(&source).unwrap_or_else(|error| panic!("parse {path}: {error}"));
+        let mut calls = LegacyLogCalls::default();
+        calls.visit_file(&ast);
+        let matched = calls.calls.iter().any(|call| {
+            call.level == *level
+                && call.target == *target
+                && call.is_format == *is_format
+                && if *is_format {
+                    call.message.contains(&format!("\"{message}\""))
+                } else {
+                    call.message == *message
+                }
+        });
+        assert!(
+            matched,
+            "{path}: migrated log_event site must keep level={level} target={target} message={message:?}; found {:?}",
+            calls
+                .calls
+                .iter()
+                .map(|call| (&call.level, &call.target, &call.message, call.is_format))
+                .collect::<Vec<_>>()
+        );
+        let legacy = source.matches("diag_log(").count();
+        assert_eq!(
+            legacy, 0,
+            "{path}: diag_log calls must be migrated to log_event"
+        );
+    }
 }

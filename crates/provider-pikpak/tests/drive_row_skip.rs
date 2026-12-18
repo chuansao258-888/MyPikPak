@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! R59-B-F2: one unreadable row never loses a page; only a malformed envelope
 //! stays a `drive_invalid_response`. Each skip is counted and named by field.
 

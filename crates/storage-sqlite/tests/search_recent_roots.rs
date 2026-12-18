@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BRW-B20a: the Recent facet lists added roots only — a row is hidden when
 //! its parent is itself inside the window. Both Recent queries carry the
 //! NOT EXISTS predicate and must keep their planned access paths (no new

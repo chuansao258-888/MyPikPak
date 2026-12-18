@@ -280,6 +280,7 @@ impl Drop for SqliteTransferStore {
     }
 }
 
+#[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
 pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! AUTH-2 slice A provider proofs: LGN-02..LGN-05 and CAP-01 flows against a
 //! scripted `HttpPort` (invented values, `example.invalid` hosts, no network).
 

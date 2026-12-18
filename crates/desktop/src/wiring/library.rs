@@ -212,7 +212,7 @@ impl AppState {
             // reactor: the registry's stored runtime handle spawns from any thread.
             self.tasks.spawn(
                 "library.import_nfos",
-                crate::platform::tasks::TaskScope::Global,
+                mypikpak_core::tasks::TaskScope::Global,
                 async move {
                     if service.nfo_import(&session, reader.as_ref()).await.is_err() {
                         crate::platform::diag::log_event(
@@ -322,11 +322,12 @@ impl CloudWritePort for Cloud {
                     {
                         let staging = self.staging.clone();
                         let name = item.name.clone();
-                        sha1 =
-                            tokio::task::spawn_blocking(move || staging.cloud_sha1(&name, &gcid))
-                                .await
-                                .map_err(|_| DomainError::FileFailed)?
-                                .unwrap_or_default();
+                        sha1 = mypikpak_core::tasks::spawn_blocking(move || {
+                            staging.cloud_sha1(&name, &gcid)
+                        })
+                        .await
+                        .map_err(|_| DomainError::FileFailed)?
+                        .unwrap_or_default();
                     }
                     entries.push(CloudEntry {
                         id: item.id.0,

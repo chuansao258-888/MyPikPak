@@ -1,3 +1,9 @@
+// `#[tauri::command]` on async commands with reference arguments expands a
+// dead type probe that calls the unreachable macro (tauri-macros wrapper.rs),
+// so clippy::unreachable cannot be denied at crate root for these modules. The
+// G0 BE-R8 ratchet still fails any raw unreachable/todo/unimplemented macro
+// call here (desktop baseline 0).
+#![allow(clippy::unreachable)]
 pub mod account;
 pub mod archive;
 pub mod capability;

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-U02 step 5 revision (UPL-PR-1): a create that was issued but named
 //! nothing recoverable allows a fresh probe after the restart instead of
 //! poisoning the task with `OutcomeUnknown`.

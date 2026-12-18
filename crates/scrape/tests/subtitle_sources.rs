@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! SCRX-CR-5: the source chain treats a non-transient 4xx as "no result here"
 //! and falls through to the next source; 429 stays a retryable error.
 

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_core::clipboard::{
     ClipboardLinkKind, MAX_CLIPBOARD_CHARS, MagnetLink, extract_magnet_from_args,
     parse_clipboard_download_link, parse_magnet_link, parse_share_link,

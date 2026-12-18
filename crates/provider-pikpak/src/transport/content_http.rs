@@ -32,7 +32,7 @@ impl HttpContentTransport {
         // the connection and never answers, and surfaces as the same
         // retryable transport failure any other dead read does.
         Ok(Self {
-            planes: super::planes::Planes::system(),
+            planes: super::planes::Planes::system().map_err(|_| TransportError)?,
         })
     }
     pub fn with_planes(planes: std::sync::Arc<super::planes::Planes>) -> Self {

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! M8-R98 hard requirement: prove libmpv (vo=gpu-next, d3d11) still decodes
 //! and reports `PLAYBACK_RESTART` while its window is NOT shown.
 //!

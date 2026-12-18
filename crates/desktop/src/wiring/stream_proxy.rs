@@ -11,7 +11,7 @@ use mypikpak_core::retry::{
     PollFuture, RetryFuture, TokioSleeper, run_poller_with_state, run_retry,
 };
 use mypikpak_core::sync::lock;
-use mypikpak_core::tasks::{PollSpec, PollTick};
+use mypikpak_core::tasks::{PollSpec, PollTick, TaskScope};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -92,10 +92,10 @@ impl StreamProxy {
                 fields: &[("port", &port_text)],
             },
         );
-        crate::platform::tasks::registry().spawn_on(
+        crate::wiring::registry().spawn_on(
             &handle,
             "stream_proxy.accept_loop",
-            crate::platform::tasks::TaskScope::Global,
+            TaskScope::Global,
             accept_loop(listener, streams, alive, shutdown, handle.clone()),
         );
         Some(proxy)
@@ -394,10 +394,10 @@ impl StreamEntry {
 
         let entry = Arc::clone(self);
         let flight_task = Arc::clone(&flight);
-        let join = crate::platform::tasks::registry().spawn_on(
+        let join = crate::wiring::registry().spawn_on(
             &self.runtime,
             "stream_proxy.chunk_fetch",
-            crate::platform::tasks::TaskScope::Global,
+            TaskScope::Global,
             async move {
                 let mut guard = FlightGuard {
                     entry: Arc::clone(&entry),
@@ -599,10 +599,10 @@ async fn accept_loop(
                 return PollTick::Active;
             };
             let streams = Arc::clone(&accept.streams);
-            crate::platform::tasks::registry().spawn_on(
+            crate::wiring::registry().spawn_on(
                 &accept.runtime,
                 "stream_proxy.connection",
-                crate::platform::tasks::TaskScope::Global,
+                TaskScope::Global,
                 async move {
                     let _permit = permit;
                     let _ = handle_connection(socket, streams).await;

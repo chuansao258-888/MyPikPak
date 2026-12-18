@@ -3,6 +3,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Current wall-clock instant.
+#[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
 pub fn now() -> SystemTime {
     SystemTime::now()
 }

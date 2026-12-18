@@ -83,6 +83,7 @@ pub fn scrape_client_policy() -> ClientPolicy {
 
 /// The single scrape HTTP client factory (BE-R9): applies the domain policy to
 /// the caller's proxied builder and builds one client with one timeout layer.
+// reuse-ignore: BE-R9 scrape client factory; desktop wiring scrape_client already builds through it (caller, not a duplicate)
 pub fn client_from_policy(
     builder: ClientBuilder,
     policy: &ClientPolicy,

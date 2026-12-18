@@ -67,7 +67,7 @@ pub(crate) fn install<R: Runtime>(app: &AppHandle<R>) {
         let app = callback_app.clone();
         tasks.spawn(
             "clip_popup.update",
-            crate::platform::tasks::TaskScope::Global,
+            mypikpak_core::tasks::TaskScope::Global,
             async move {
                 let now = clipboard_now_ms();
                 app.state::<AppState>().on_clipboard_update(now).await;

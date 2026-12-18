@@ -241,7 +241,7 @@ impl SearchService {
             parent_id: parent.clone(),
             entries: indexed,
         };
-        let committed = tokio::task::spawn_blocking(move || {
+        let committed = crate::tasks::spawn_blocking(move || {
             let _gate = crate::shared::sync::lock(&gate);
             {
                 let state = crate::shared::sync::lock(&state);
@@ -406,7 +406,7 @@ impl SearchService {
         let store = self.store_ref()?.clone();
         let account = account.clone();
         let folder_id = folder_id.0.clone();
-        tokio::task::spawn_blocking(move || {
+        crate::tasks::spawn_blocking(move || {
             store.folder_stats(
                 &account,
                 &folder_id,

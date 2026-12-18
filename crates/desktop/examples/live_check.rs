@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 // P02 phase-1 live verification harness. NOT a test: it hits the real PikPak
 // account using the persisted session and prints ONLY sanitized verdicts
 // (PASS/FAIL/EMPTY + counts) — never tokens, ids, names or links. Gated by

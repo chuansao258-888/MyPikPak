@@ -253,6 +253,7 @@ test('run_all_propagates_base_to_check_and_merge_gates', () => {
     'tools/guards/ui-baseline.json': '{"ui":{}}\n',
     'crates/desktop/tests/backend_foundation.rs': 'fn placeholder() {}\n',
     'crates/desktop/tests/ipc_permissions.rs': 'fn placeholder() {}\n',
+    'crates/desktop/tests/clippy_gate_fixtures.rs': 'fn placeholder() {}\n',
     'crates/storage-sqlite/tests/migrations_append_only.rs': 'fn placeholder() {}\n',
   });
   try {

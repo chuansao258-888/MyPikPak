@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 mod library_support;
 #[path = "../../core/tests/session_common/mod.rs"]
 #[allow(dead_code, unused_imports)]

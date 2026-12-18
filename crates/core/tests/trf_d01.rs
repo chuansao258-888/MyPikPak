@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-D01 (audit #4): a content-stream open that never resolves must not keep
 //! a download in `Pausing`, because the scheduler slot stays held.
 

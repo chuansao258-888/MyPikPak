@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-D04 (2026-12-07): 「同时删除本地文件」is always selectable and the
 //! backend handles each selected item on its own.
 

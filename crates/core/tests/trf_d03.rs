@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-D03 (audit #10): restart recovery keeps a Failed download Failed.
 
 #[path = "transfer_common.rs"]

@@ -52,7 +52,7 @@ impl StagingPort for Staging {
         let name = name.to_owned();
         Box::pin(async move {
             let guard = CLEANUP_GATE.lock().await;
-            tokio::task::spawn_blocking(move || {
+            mypikpak_core::tasks::spawn_blocking(move || {
                 let _guard = guard;
                 let hash = digest(&bytes);
                 let path = checked(&root, &hash, &name)?;
@@ -89,7 +89,7 @@ impl StagingPort for Staging {
         let path = checked(&self.root, sha1, formal);
         let (hash, session, name) = (sha1.to_owned(), session.to_owned(), temp.to_owned());
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            mypikpak_core::tasks::spawn_blocking(move || {
                 let path = path?;
                 // FILE_SHARE_READ pins the verified bytes through fingerprinting.
                 let _pin = open_checked(&path)?;
@@ -104,7 +104,7 @@ impl StagingPort for Staging {
         let root = self.root.clone();
         let hash = sha1.to_owned();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            mypikpak_core::tasks::spawn_blocking(move || {
                 if !valid(&hash) {
                     return;
                 }
