@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ReleasePolicyError,
   assertVersionNotReused,
+  isCiToolsFile,
   isReleaseMetaFile,
   normalizeNotesForCompare,
   parseCargoWorkspaceVersion,
@@ -305,11 +306,12 @@ export function verifyPublishVisual({ state, plan, visualEvidence }) {
   return auto ? 'auto' : 'attested';
 }
 
-function releaseMetaRange(root, from, to) {
+export function releaseMetaRange(root, from, to) {
   const diff = tryGit(root, ['diff', '--no-renames', '--name-only', '-z', from, to]);
   if (diff.status !== 0) return false;
   const files = diff.stdout.split('\0').filter(Boolean);
   return files.every((file) =>
+    isCiToolsFile(file) ||
     isReleaseMetaFile(file, readFileAtRevision(root, from, file), readFileAtRevision(root, to, file))
   );
 }

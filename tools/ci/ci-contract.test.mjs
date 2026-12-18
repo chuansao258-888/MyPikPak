@@ -135,6 +135,21 @@ test('PR-5 app job packages only via composite and condition', () => {
   }
 });
 
+test('CI-B2b ui job and ci-required handle ci-tools', () => {
+  const valid = read('.github/workflows/ci.yml');
+  assert.deepEqual(validateWorkflow(valid), []);
+  const uiCondition = "if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate'";
+  assert.ok(valid.includes(uiCondition + " && needs.fast.outputs.tier != 'ci-tools'"));
+  const withoutUi = valid.replace(" && needs.fast.outputs.tier != 'ci-tools'", '');
+  assert.notEqual(withoutUi, valid, 'mutation applied: ui drops ci-tools');
+  assert.ok(validateWorkflow(withoutUi).length > 0, 'ui condition without ci-tools rejected');
+  const tierList = "$tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate', 'ci-tools')";
+  assert.ok(valid.includes(tierList));
+  const withoutRequired = valid.replace(tierList, "$tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate')");
+  assert.notEqual(withoutRequired, valid, 'mutation applied: ci-required drops ci-tools');
+  assert.ok(validateWorkflow(withoutRequired).length > 0, 'ci-required tier list without ci-tools rejected');
+});
+
 test('PR-5 release package job shape (MPV env, cache, no merge gates)', () => {
   const valid = read('.github/workflows/release.yml');
   assert.deepEqual(validateReleaseWorkflow(valid), []);

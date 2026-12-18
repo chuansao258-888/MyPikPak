@@ -96,7 +96,7 @@ jobs:
 
   ui:
     name: UI full
-    if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate'
+    if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'
     needs: fast
     runs-on: windows-2025
     timeout-minutes: 120
@@ -252,13 +252,13 @@ jobs:
           $needs = $env:NEEDS_JSON | ConvertFrom-Json
           $tier = $needs.fast.outputs.tier
           $package = $needs.fast.outputs.package
-          if ($tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate')) { exit 1 }
+          if ($tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate', 'ci-tools')) { exit 1 }
           if ($package -notin @('true', 'false')) { exit 1 }
           $bad = @()
           foreach ($lane in @('fast', 'ui', 'rust', 'app')) {
             $result = $needs.$lane.result
             $expected = 'success'
-            if ($lane -ne 'fast' -and $tier -in @('docs', 'duplicate')) { $expected = 'skipped' }
+            if ($lane -ne 'fast' -and $tier -in @('docs', 'duplicate', 'ci-tools')) { $expected = 'skipped' }
             if ($lane -in @('rust', 'app') -and $tier -eq 'ui') { $expected = 'skipped' }
             if ($lane -eq 'app') { $expected = if ($package -eq 'true') { 'success' } else { 'skipped' } }
             if ($result -ne $expected) { $bad += "$lane=$result" }

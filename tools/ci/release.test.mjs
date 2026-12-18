@@ -26,6 +26,7 @@ import {
   buildGhCreateArgs,
   buildGhVerifyArgs,
   buildLocalReleasePlan,
+  releaseMetaRange,
   releasePaths,
   selectCiEvidence,
   sha256File,
@@ -846,6 +847,47 @@ test('PR-1 stable reuses a beta whose tests ran inside the beta release run', ()
   });
   assert.equal(stableRun.tests, 'reuse');
   assert.equal(stableRun.runId, '500');
+});
+
+test('CI-B2b select-ci reuses a full run followed by ci-tools-only commits', () => {
+  const dir = initRepo();
+  try {
+    writeFixtureFile(dir, 'crates/core/src/lib.rs', 'pub fn value() -> u32 { 1 }\n');
+    const fullSha = commitAll(dir, 'full');
+    writeFixtureFile(dir, '.github/workflows/release.yml', 'name: Release\n');
+    const ciToolsSha = commitAll(dir, 'release workflow');
+    writeFixtureFile(dir, 'tools/ci/release.mjs', '// tweak\n');
+    writeFixtureFile(dir, '.github/actions/package/action.yml', 'name: package\n');
+    writeFixtureFile(dir, 'scripts/bump-version.mjs', '// tweak\n');
+    const head = commitAll(dir, 'ci tools');
+    assert.equal(releaseMetaRange(dir, fullSha, head), true);
+
+    writeFixtureFile(dir, 'CHANGELOG.md', '# Changelog\n');
+    const metaSha = commitAll(dir, 'changelog');
+    assert.equal(releaseMetaRange(dir, fullSha, metaSha), true);
+
+    writeFixtureFile(dir, 'crates/core/src/lib.rs', 'pub fn value() -> u32 { 2 }\n');
+    const codeSha = commitAll(dir, 'code');
+    assert.equal(releaseMetaRange(dir, fullSha, codeSha), false);
+
+    writeFixtureFile(dir, 'tools/ci/ci-tier.mjs', '// tweak\n');
+    const tierSha = commitAll(dir, 'fast gate script');
+    assert.equal(releaseMetaRange(dir, codeSha, tierSha), false);
+
+    const result = selectFrom({
+      head,
+      planBase: fullSha,
+      history: [head, ciToolsSha, fullSha],
+      rangeMeta: (sha) => releaseMetaRange(dir, sha, head),
+      runsBySha: new Map([[fullSha, [makeRun(200, fullSha)]]]),
+      plansByRun: new Map([[200, ciPlan(fullSha, fullSha, false)]]),
+    });
+    assert.equal(result.tests, 'reuse');
+    assert.equal(result.runId, '200');
+    assert.equal(result.attempt, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('CIB2-R2 release-run evidence rejects unprefixed or missing CI jobs', () => {

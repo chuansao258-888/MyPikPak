@@ -235,6 +235,59 @@ test('PR-4 version+code push does not package unless a packaging file changes be
   assert.equal(withCargoCode.package, true);
 });
 
+test('CI-B2b release.yml or tools/ci release scripts only → ci-tools', () => {
+  for (const files of [
+    ['.github/workflows/release.yml'],
+    ['.github/actions/package/action.yml'],
+    ['tools/ci/release.mjs', 'tools/ci/README.md'],
+    ['tools/ci/ci-tier.test.mjs'],
+    ['scripts/bump-version.mjs'],
+    ['README.md', 'tools/ci/release.mjs'],
+  ]) {
+    assert.equal(classify(pr, files), 'ci-tools', files.join(','));
+    assert.equal(classify(master, files), 'ci-tools', files.join(','));
+  }
+  const plan = resolvePlan(pr, base, gitRun({
+    '.github/actions/package/action.yml': { base: 'old\n', head: 'new\n' },
+  }));
+  assert.equal(plan.tier, 'ci-tools');
+  assert.equal(plan.package, false);
+});
+
+test('CI-B2b ci.yml, setup action or ci-tier/ci-base/ci-config → not ci-tools', () => {
+  for (const file of [
+    '.github/workflows/ci.yml',
+    '.github/actions/setup/action.yml',
+    'tools/ci/ci-tier.mjs',
+    'tools/ci/ci-base.mjs',
+    'tools/ci/ci-config.mjs',
+  ]) {
+    assert.equal(classify(pr, [file]), 'full', file);
+  }
+});
+
+test('CI-B2b ci-tools + code → full', () => {
+  assert.equal(classify(pr, ['.github/workflows/release.yml', 'crates/core/src/lib.rs']), 'full');
+  assert.equal(classify(pr, ['tools/ci/release.mjs', 'ui/src/features/files/shared.ts']), 'full');
+  const plan = resolvePlan(pr, base, gitRun({
+    'tools/ci/release.mjs': { base: 'old\n', head: 'new\n' },
+    'crates/core/src/lib.rs': { base: 'a\n', head: 'b\n' },
+  }));
+  assert.equal(plan.tier, 'full');
+  assert.equal(plan.package, false);
+});
+
+test('CI-B2b schedule/workflow_call stay full', () => {
+  for (const event of ['schedule', 'workflow_call', 'workflow_dispatch']) {
+    assert.equal(classify({ ...master, event }, ['.github/workflows/release.yml']), 'full', event);
+    const plan = resolvePlan({ ...master, event }, base, gitRun({
+      'tools/ci/release.mjs': { base: 'old\n', head: 'new\n' },
+    }));
+    assert.equal(plan.tier, 'full', event);
+    assert.equal(plan.package, false, event);
+  }
+});
+
 test('CD1/CD2 workflow rejects broken tier, result and package routing', () => {
   const yaml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.deepEqual(validateWorkflow(yaml), []);

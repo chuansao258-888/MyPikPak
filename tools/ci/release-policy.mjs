@@ -424,6 +424,21 @@ export function isReleaseMetaDoc(file) {
   return RELEASE_META_DOC.test(String(file));
 }
 
+const FAST_GATE_CI_SCRIPTS = new Set([
+  'tools/ci/ci-tier.mjs',
+  'tools/ci/ci-base.mjs',
+  'tools/ci/ci-config.mjs',
+]);
+
+export function isCiToolsFile(file) {
+  const path = String(file).replace(/\\/g, '/');
+  if (path === '.github/workflows/release.yml') return true;
+  if (path.startsWith('.github/actions/package/')) return true;
+  if (path === 'scripts/bump-version.mjs') return true;
+  if (path.startsWith('tools/ci/')) return !FAST_GATE_CI_SCRIPTS.has(path);
+  return false;
+}
+
 export function isReleaseMetaFile(file, baseText, headText) {
   if (isReleaseMetaDoc(file)) return true;
   const normalize = VERSION_SOURCE_NORMALIZERS.get(file);

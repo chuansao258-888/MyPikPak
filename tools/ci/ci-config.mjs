@@ -502,7 +502,9 @@ export function validateWorkflow(text) {
   }
   for (const required of [
     'cron:', 'node tools/ci/ci-tier.mjs plan $base', 'node tools/ci/ci-tier.mjs specs',
-    "if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate'",
+    "if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'",
+    "if ($tier -notin @('full', 'master-ui', 'ui', 'docs', 'duplicate', 'ci-tools')) { exit 1 }",
+    "if ($lane -ne 'fast' -and $tier -in @('docs', 'duplicate', 'ci-tools')) { $expected = 'skipped' }",
     "if: needs.fast.outputs.tier == 'full'", "if: needs.fast.outputs.tier != 'full'",
     'if-no-files-found: error', 'if ($result -ne $expected)', '$tier = $needs.fast.outputs.tier',
     '$package = $needs.fast.outputs.package', "if: needs.fast.outputs.package == 'true'",
@@ -899,6 +901,7 @@ export function validateReadme(text) {
     ['full 120 minute timeout', /120\s*min/i],
     ['no secrets', /no secrets/i],
     ['release-meta tier', /release-meta/i],
+    ['ci-tools tier', /ci-tools/],
     ['package composite', /\.github\/actions\/package/],
     ['ci-plan artifact', /ci-plan/],
     ['package condition', /needs\.fast\.outputs\.package|package output/i],

@@ -54,6 +54,7 @@ the `app` job runs only when `needs.fast.outputs.package == 'true'`.
 | --- | --- |
 | Integration push already at the fetched master SHA | None. This duplicate cannot authorize a release |
 | Only release-meta files (README/CHANGELOG or version-only changes) | None (docs tier) |
+| Only release tooling plus release-meta: `.github/workflows/release.yml`, `.github/actions/package/**`, `tools/ci/**` except `ci-tier.mjs`, `ci-base.mjs`, `ci-config.mjs`, `scripts/bump-version.mjs` | None (ci-tools tier) |
 | Local duplicate finder or trash views, individual UI unit tests and E2E specs | Scoped UI. On master also run Rust; packaging only if a packaging-sensitive path changed |
 | Everything else, including shared UI, test helpers, workflows and backend code | Full UI and Rust; packaging only when a packaging-sensitive path changed beyond version fields |
 

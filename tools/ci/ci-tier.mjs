@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
+  isCiToolsFile,
   isPackagingSensitive,
   isReleaseMetaDoc,
   isReleaseMetaFile,
@@ -20,6 +21,9 @@ export function classify({ event, ref }, files, isMeta = () => false) {
   if (!['push', 'pull_request'].includes(event) || !files.length) return 'full';
   const releaseMeta = (file) => isReleaseMetaDoc(file) || isMeta(file);
   if (files.every(releaseMeta)) return 'docs';
+  if (files.some(isCiToolsFile) && files.every((file) => releaseMeta(file) || isCiToolsFile(file))) {
+    return 'ci-tools';
+  }
   if (!files.every((file) => releaseMeta(file) || localFeature.test(file) || spec.test(file) ||
     /^ui\/tests\/unit\/[\w-]+\.test\.tsx?$/.test(file))) return 'full';
   return ref === 'refs/heads/master' ? 'master-ui' : 'ui';
@@ -54,7 +58,7 @@ export function resolvePlan(context, base, run = gitRun) {
   const isMeta = (file) => isReleaseMetaFile(file, text(base, file), text('HEAD', file));
   const tier = classify(context, files, isMeta);
   const packaging = ['push', 'pull_request'].includes(event) &&
-    !['docs', 'duplicate'].includes(tier) &&
+    !['docs', 'duplicate', 'ci-tools'].includes(tier) &&
     files.some((file) => {
       if (!isPackagingSensitive(file)) return false;
       return !isMeta(file);
