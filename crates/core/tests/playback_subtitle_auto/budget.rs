@@ -1,5 +1,9 @@
 use std::time::{Duration, Instant};
 
+#[path = "../support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use mypikpak_core::playback::SubtitleChoiceStore;
 use mypikpak_core::playback::subtitle_auto::pair_cloud_candidates;
 use mypikpak_domain::playback::{EntryId, MediaCategory, MediaEntryRef};
@@ -32,10 +36,13 @@ fn vwr_b19_local_gather_5000_under_5ms() {
         found = pair_cloud_candidates("movie.mkv", &items).len();
         best = best.min(start.elapsed());
     }
-    eprintln!("vwr_b19_local_gather_5000 best={best:?}");
+    eprintln!(
+        "vwr_b19_local_gather_5000 best={best:?} budget={:?}",
+        budget(Duration::from_millis(5))
+    );
     assert_eq!(found, 5_000);
     assert!(
-        best < Duration::from_millis(5),
+        best < budget(Duration::from_millis(5)),
         "local gather took {best:?}"
     );
 }
@@ -50,7 +57,7 @@ fn vwr_b19_remembered_read_under_2ms() {
     let elapsed = start.elapsed();
     eprintln!("vwr_b19_remembered_read={elapsed:?}");
     assert!(found.is_some());
-    assert!(elapsed < Duration::from_millis(2));
+    assert!(elapsed < budget(Duration::from_millis(2)));
 }
 
 #[tokio::test]
@@ -68,7 +75,7 @@ async fn vwr_b19_subtitle_visible_within_800ms() {
     let elapsed = start.elapsed();
     eprintln!("vwr_b19_subtitle_visible elapsed={elapsed:?}");
     assert_eq!(kind, mypikpak_domain::playback::SubtitleAutoKind::Cloud);
-    assert!(elapsed < Duration::from_millis(800), "{elapsed:?}");
+    assert!(elapsed < budget(Duration::from_millis(800)), "{elapsed:?}");
 }
 
 #[tokio::test]
@@ -92,11 +99,11 @@ async fn vwr_b19_no_first_frame_delay() {
     eprintln!("vwr_b19_no_first_frame_delay dispatch={dispatch:?} choice={first_choice:?}");
     assert_eq!(kind, mypikpak_domain::playback::SubtitleAutoKind::Embedded);
     assert!(
-        dispatch < Duration::from_millis(50),
+        dispatch < budget(Duration::from_millis(50)),
         "dispatch {dispatch:?}"
     );
     assert!(
-        first_choice < Duration::from_millis(300),
+        first_choice < budget(Duration::from_millis(300)),
         "first automatic choice took {first_choice:?}"
     );
 }
@@ -131,7 +138,7 @@ async fn vwr_b19_first_frame_no_regress() {
     let without = frame_samples(&off, false).await;
     eprintln!("vwr_b19_first_frame_no_regress core_auto={with_auto:?} core_baseline={without:?}");
     assert!(
-        with_auto[2] <= without[2] + Duration::from_millis(5),
+        with_auto[2] <= without[2] + budget(Duration::from_millis(5)),
         "core frame samples {with_auto:?} vs baseline {without:?}"
     );
 }

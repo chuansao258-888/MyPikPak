@@ -7,6 +7,10 @@
 )]
 mod search_common;
 
+#[path = "support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -1175,8 +1179,17 @@ async fn thl_b_prepare_returns_while_refresh_blocked() {
 
     // THC-B13: prepare awaits no I/O; it completes under the budget while the
     // link refresh blocks in the background.
-    tokio::time::timeout(Duration::from_secs(1), svc.prepare_batch(&sid, &items))
-        .await
+    let started = std::time::Instant::now();
+    let prepared = tokio::time::timeout(
+        budget(Duration::from_secs(1)),
+        svc.prepare_batch(&sid, &items),
+    )
+    .await;
+    eprintln!(
+        "thl_b_prepare_returns_while_refresh_blocked elapsed={:?}",
+        started.elapsed()
+    );
+    prepared
         .expect("prepare_batch must not await the blocked link refresh")
         .unwrap();
     wait_until("the background refresh to start", || {

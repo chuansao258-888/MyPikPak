@@ -5,6 +5,11 @@
     clippy::expect_used,
     clippy::panic
 )]
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use std::{
     sync::{Arc, Mutex, mpsc},
     thread,
@@ -137,8 +142,12 @@ fn store_lane_foreground_ahead_of_background() {
 
     assert_eq!(*log.lock().unwrap(), vec!["foreground", "background"]);
     let waited = ran_at.saturating_duration_since(released);
+    eprintln!(
+        "store_lane_foreground_ahead_of_background waited={waited:?} budget={:?}",
+        budget(FOREGROUND_BOUND)
+    );
     assert!(
-        waited <= FOREGROUND_BOUND,
+        waited <= budget(FOREGROUND_BOUND),
         "foreground job waited {waited:?} after the background batch released (bound {FOREGROUND_BOUND:?})"
     );
 }

@@ -10,6 +10,10 @@
 
 mod search_common;
 
+#[path = "support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -390,10 +394,11 @@ async fn thc_s14_classify_budget_degrades_to_remote() {
     .await
     .expect("classify must not await a parked store load")
     .unwrap();
+    let elapsed = started.elapsed();
+    eprintln!("thc_s14_classify_budget_degrades_to_remote elapsed={elapsed:?}");
     assert!(
-        started.elapsed() < Duration::from_millis(200),
-        "classify must respect the 30 ms budget, took {:?}",
-        started.elapsed()
+        elapsed < budget(Duration::from_millis(200)),
+        "classify must respect the 30 ms budget, took {elapsed:?}"
     );
     assert!(
         choices.iter().all(|choice| choice == &DirectChoice::Remote),

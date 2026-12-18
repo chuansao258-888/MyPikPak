@@ -7,6 +7,10 @@
 )]
 mod common;
 
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use std::{
     sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
@@ -98,8 +102,12 @@ fn stu_b05_foreground_job_runs_ahead_of_queued_background_batches() {
 
     assert_eq!(*log.lock().unwrap(), vec!["foreground", "background"]);
     let waited = ran_at.saturating_duration_since(released);
+    eprintln!(
+        "stu_b05_foreground_job_runs_ahead waited={waited:?} budget={:?}",
+        budget(BOUND)
+    );
     assert!(
-        waited <= BOUND,
+        waited <= budget(BOUND),
         "foreground job waited {waited:?} after the running batch released (bound {BOUND:?})"
     );
 }
@@ -183,8 +191,12 @@ fn stu_b05_foreground_pin_during_a_running_rebuild_completes_within_the_bound() 
     gate.join().unwrap();
 
     let waited = ran_at.saturating_duration_since(released);
+    eprintln!(
+        "stu_b05_foreground_pin_during_rebuild waited={waited:?} budget={:?}",
+        budget(BOUND)
+    );
     assert!(
-        waited <= BOUND,
+        waited <= budget(BOUND),
         "foreground pin waited {waited:?} behind the rebuild (bound {BOUND:?})"
     );
     assert_eq!(

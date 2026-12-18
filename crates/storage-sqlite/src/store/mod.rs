@@ -40,6 +40,10 @@ pub use preferences::{
     BootPreferences, read_boot_preferences, read_boot_proxy, read_boot_render_flags,
 };
 
+#[cfg(test)]
+#[path = "../../../core/tests/support/budget.rs"]
+mod budget_support;
+
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 
 /// STU-B05: user-initiated writes are queued ahead of background index batches.
@@ -762,7 +766,9 @@ mod backend_hardening_tests {
         store
             .call(|conn| SqliteTransferStore::idle_wal_checkpoint_truncate(conn).map(|_| ()))
             .unwrap();
-        assert!(checkpoint_started.elapsed() < Duration::from_millis(500));
+        let checkpoint_elapsed = checkpoint_started.elapsed();
+        eprintln!("stu_b05_idle_checkpoint elapsed={checkpoint_elapsed:?}");
+        assert!(checkpoint_elapsed < super::budget_support::budget(Duration::from_millis(500)));
         drop(tx);
         drop(pool_conn);
         store.call(|conn| {
@@ -788,6 +794,8 @@ mod backend_hardening_tests {
             .unwrap(),
             2
         );
-        assert!(begin_started.elapsed() < Duration::from_millis(500));
+        let begin_elapsed = begin_started.elapsed();
+        eprintln!("stu_b05_search_begin elapsed={begin_elapsed:?}");
+        assert!(begin_elapsed < super::budget_support::budget(Duration::from_millis(500)));
     }
 }

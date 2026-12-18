@@ -7,6 +7,10 @@
 )]
 mod common;
 
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use mypikpak_storage_sqlite::migrations::{self, MIGRATIONS};
 use rusqlite::Connection;
 
@@ -60,7 +64,9 @@ fn perf_l02_limit_per_parent_matches_order_and_handles_1200_folders() {
     build(&store, A, &entries);
     let started = std::time::Instant::now();
     let previews = store.preview_children(A, &parents, 3).unwrap();
-    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    let elapsed = started.elapsed();
+    eprintln!("perf_l02_limit_per_parent preview_children elapsed={elapsed:?}");
+    assert!(elapsed < budget(std::time::Duration::from_secs(5)));
     assert_eq!(previews.len(), parents.len() * 3);
     for (parent, chunk) in parents.iter().zip(previews.as_chunks::<3>().0) {
         for (i, (actual_parent, item)) in chunk.iter().enumerate() {

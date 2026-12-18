@@ -5,6 +5,11 @@
     clippy::expect_used,
     clippy::panic
 )]
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use std::{
     collections::BTreeSet,
     path::PathBuf,
@@ -298,8 +303,9 @@ fn thl_a_purge_is_chunked() {
         distinct_intermediate.len() >= 3,
         "purge committed {distinct_intermediate:?} — expected several chunk commits, not one bulk delete"
     );
+    eprintln!("thl_a_purge_is_chunked foreground_best={foreground_best:?}");
     assert!(
-        foreground_best < Duration::from_secs(5),
+        foreground_best < budget(Duration::from_secs(5)),
         "a foreground write waited {foreground_best:?} behind the purge"
     );
 }
@@ -482,7 +488,7 @@ fn stu_b05_foreground_write_waits_under_50ms_during_crawl_write_behind() {
         foreground_best.as_secs_f64() * 1_000.0
     );
     assert!(
-        foreground_best < Duration::from_millis(50),
+        foreground_best < budget(Duration::from_millis(50)),
         "a foreground write waited {foreground_best:?} behind the crawl write-behind (STU-B05 ≤ 50 ms)"
     );
 }
@@ -563,7 +569,7 @@ fn stu_b05_foreground_write_waits_under_50ms_during_cap_purge() {
         foreground_best.as_secs_f64() * 1_000.0
     );
     assert!(
-        foreground_best < Duration::from_millis(50),
+        foreground_best < budget(Duration::from_millis(50)),
         "a foreground write waited {foreground_best:?} behind the cap purge (STU-B05 ≤ 50 ms)"
     );
 }

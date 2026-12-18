@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst},
     },
     time::Duration,
 };
@@ -99,6 +99,17 @@ impl SourceGrants for SizedSource {
 pub struct CheckpointMemStore {
     inner: UploadStore,
     checkpoints: Mutex<HashMap<TransferId, UploadMultipartCheckpoint>>,
+    save_delay_ms: AtomicU64,
+}
+
+impl CheckpointMemStore {
+    /// Slows every `save_upload` commit, modelling a slow writer thread.
+    pub fn delay_saves(&self, delay: Duration) {
+        self.save_delay_ms.store(
+            u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
 }
 
 impl TransferStore for CheckpointMemStore {
@@ -237,6 +248,12 @@ impl TransferStore for CheckpointMemStore {
         previous: TransferState,
         attempt: u64,
     ) -> Result<(), StorageError> {
+        let delay_ms = self
+            .save_delay_ms
+            .load(std::sync::atomic::Ordering::Relaxed);
+        if delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+        }
         self.inner.save_upload(record, previous, attempt)
     }
     fn load_upload_multipart_checkpoint(

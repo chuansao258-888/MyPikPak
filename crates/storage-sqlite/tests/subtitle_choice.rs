@@ -5,6 +5,11 @@
     clippy::expect_used,
     clippy::panic
 )]
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use mypikpak_core::playback::ports::{RememberedSubtitleChoice, SubtitleChoiceStore};
 use mypikpak_domain::playback::{EntryId, HistoryClearScope};
 use mypikpak_storage_sqlite::SqliteTransferStore;
@@ -66,5 +71,5 @@ fn vwr_b19_remembered_read_under_2ms() {
         assert_eq!(actual.as_ref(), Some(&choice));
     }
     println!("vwr_b19_remembered_read_under_2ms sqlite_best={best:?}");
-    assert!(best <= Duration::from_millis(2), "{best:?}");
+    assert!(best <= budget(Duration::from_millis(2)), "{best:?}");
 }

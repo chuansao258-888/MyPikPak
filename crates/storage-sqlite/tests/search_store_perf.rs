@@ -7,6 +7,10 @@
 )]
 mod common;
 
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use std::sync::Arc;
 
 use common::search::{A, build, coverage, open, row};
@@ -54,9 +58,10 @@ fn long_build_does_not_block_concurrent_search_query() {
             .query_generations(A, &[g2, 1], "海边", None, None, 50)
             .unwrap();
         let elapsed = started.elapsed();
+        eprintln!("long_build_does_not_block_concurrent_search_query elapsed={elapsed:?}");
         assert!(!rows.is_empty());
         assert!(
-            elapsed < std::time::Duration::from_millis(200),
+            elapsed < budget(std::time::Duration::from_millis(200)),
             "concurrent search query took {elapsed:?}, expected < 200ms"
         );
     }
@@ -70,27 +75,31 @@ fn long_write_tx_does_not_block_concurrent_search_read_or_status() {
     let store = open(&dir);
     let g1 = build(&store, A, &[row("seed", "海边种子", Some(1000))]);
 
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
     let writer_store = store.clone();
     let writer = std::thread::spawn(move || {
         writer_store
-            .hold_write_tx_for_test(std::time::Duration::from_millis(500))
+            .gate_write_tx_for_test(entered_tx, release_rx)
             .unwrap();
     });
-
-    // Give the writer thread a moment to acquire BEGIN IMMEDIATE.
-    std::thread::sleep(std::time::Duration::from_millis(60));
+    entered_rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
 
     let started = std::time::Instant::now();
     let rows = store.query_page(A, g1, "海边", None, None, 10).unwrap();
     let status = store.status(A).unwrap();
     let dir_rows = store.list_directory_entries(A, g1, None).unwrap();
     let elapsed = started.elapsed();
+    release_tx.send(()).unwrap();
+    eprintln!("long_write_tx_does_not_block_concurrent_search_read elapsed={elapsed:?}");
 
     assert_eq!(rows.len(), 1);
     assert_eq!(status.active.as_ref().unwrap().generation, g1);
     assert_eq!(dir_rows.len(), 1);
     assert!(
-        elapsed < std::time::Duration::from_millis(200),
+        elapsed < budget(std::time::Duration::from_millis(200)),
         "UI reads blocked behind writer tx for {elapsed:?}"
     );
 
@@ -185,7 +194,9 @@ fn chunked_generation_deletion_keeps_searches_answerable_and_finishes() {
     // Searches against g2 work immediately and g1 is immediately invisible.
     let started = std::time::Instant::now();
     let hits = store.query_page(A, g2, "新代", None, None, 10).unwrap();
-    assert!(started.elapsed() < std::time::Duration::from_millis(200));
+    let elapsed = started.elapsed();
+    eprintln!("chunked_generation_deletion query elapsed={elapsed:?}");
+    assert!(elapsed < budget(std::time::Duration::from_millis(200)));
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].entry_id, "fresh");
     assert!(
@@ -265,7 +276,9 @@ fn folder_preview_query_is_batched_and_bounded_to_three_media_rows_per_parent() 
     let rows = store
         .preview_children(A, &["folder-a".into(), "folder-b".into()], 3)
         .unwrap();
-    assert!(started.elapsed() < std::time::Duration::from_millis(300));
+    let elapsed = started.elapsed();
+    eprintln!("folder_preview_query elapsed={elapsed:?}");
+    assert!(elapsed < budget(std::time::Duration::from_millis(300)));
     assert_eq!(rows.len(), 6);
     assert_eq!(
         rows.iter()

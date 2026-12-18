@@ -37,6 +37,39 @@ fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
     cond()
 }
 
+/// `clear_account` retires generations and hands their chunked deletion to the
+/// background purge worker. Wait on the persisted state until that work has
+/// actually drained instead of assuming a fixed wall-clock window.
+fn wait_purge_drained(path: &std::path::Path) {
+    let observer = rusqlite::Connection::open(path).unwrap();
+    observer.busy_timeout(Duration::from_secs(5)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let entries: i64 = observer
+            .query_row(
+                "SELECT COUNT(*) FROM search_index_entries WHERE account_scope = ?1",
+                [A],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let generations: i64 = observer
+            .query_row(
+                "SELECT COUNT(*) FROM search_index_generations WHERE account_scope = ?1",
+                [A],
+                |row| row.get(0),
+            )
+            .unwrap();
+        if entries == 0 && generations == 0 {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "background purge did not finish (entries={entries}, generations={generations})"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn new_db_reports_incremental_auto_vacuum() {
     let dir = tempfile::tempdir().unwrap();
@@ -55,6 +88,7 @@ fn deleting_generation_shrinks_page_count_across_idle_ticks() {
     let page_count_before = store.page_count_for_test().unwrap();
 
     store.clear_account(A).unwrap();
+    wait_purge_drained(&path);
     assert!(
         wait_until(Duration::from_secs(5), || {
             store.freelist_count_for_test().unwrap_or(0) > 4096
@@ -81,6 +115,7 @@ fn idle_ticks_do_not_vacuum_while_generation_is_building() {
     let entries = bulk_rows(20_000);
     build(&store, A, &entries);
     store.clear_account(A).unwrap();
+    wait_purge_drained(&path);
     assert!(
         wait_until(Duration::from_secs(5), || {
             store.freelist_count_for_test().unwrap_or(0) > 4096

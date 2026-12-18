@@ -293,19 +293,30 @@ impl Harness {
     }
 
     pub async fn wait_until_settled(&self, session_id: &str) -> SearchIndexPhase {
-        let _ = self.service.status(session_id).unwrap();
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
-        loop {
-            let status = self.service.status(session_id).unwrap();
-            if status.phase != SearchIndexPhase::Building {
-                return status.phase;
-            }
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "timed out waiting for search build"
-            );
-            tokio::time::sleep(Duration::from_millis(1)).await;
+        wait_until_settled(&self.service, session_id).await
+    }
+}
+
+/// Waits for the background build to settle and returns its final phase.
+/// Activation/finalization runs on the blocking pool, so a fixed yield count
+/// can expire before the builder task is woken under parallel test load; wait
+/// on the authoritative status with a real-time safety deadline instead.
+pub async fn wait_until_settled(
+    service: &Arc<SearchService>,
+    session_id: &str,
+) -> SearchIndexPhase {
+    let _ = service.status(session_id).unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let status = service.status(session_id).unwrap();
+        if status.phase != SearchIndexPhase::Building {
+            return status.phase;
         }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for search build"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
 }
 

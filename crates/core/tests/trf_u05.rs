@@ -12,6 +12,7 @@
 mod trf_common;
 
 use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
 
 use mypikpak_core::transfers::ControlAction;
 use mypikpak_domain::{
@@ -42,6 +43,7 @@ async fn trf_u05_auto_retry_max_three_then_stays_failed() {
     // Parts 1/3/4 land, part 2 keeps failing: 5/15/45 s re-queues only, then
     // the row stays `Failed(network_failed)` with the breakpoint intact.
     let env = Env::new(trf_common::SIZE).await;
+    env.store.delay_saves(Duration::from_millis(10));
     let server = Server::new();
     let remote = RecoveryRemote::new(
         server.clone(),
@@ -60,9 +62,13 @@ async fn trf_u05_auto_retry_max_three_then_stays_failed() {
     assert_eq!(env.done_parts(&task).len(), 3, "breakpoint after run 1");
     assert_eq!(remote.resumed(), 0);
 
-    // The chain: three timed re-queues, each resuming only part 2.
-    settle_clock(900).await;
-    wait_row(&env, &task, TransferState::Failed).await;
+    // The chain: three timed re-queues, each resuming only part 2. Wait on
+    // each rerun's Failed event (emitted after its durable Failed write) so the
+    // paused clock advances only while the engine is idle, instead of jumping
+    // a fixed virtual horizon ahead of real blocking store writes.
+    for _ in 0..3 {
+        wait_state_long(&mut stream, &task, TransferState::Failed).await;
+    }
     assert_eq!(remote.resumed(), 3, "5/15/45 s only — three automatic runs");
     assert_eq!(
         env.row(&task).error.as_deref(),

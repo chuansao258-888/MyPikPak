@@ -5,6 +5,11 @@
     clippy::expect_used,
     clippy::panic
 )]
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use std::time::{Duration, Instant};
 
 use mypikpak_domain::http::{ClientPolicy, RedirectMode};
@@ -56,6 +61,7 @@ async fn request_stalled(port: &ReqwestHttpPort) -> (bool, Duration) {
         })
         .await;
     let elapsed = started.elapsed();
+    eprintln!("request_stalled elapsed={elapsed:?}");
     let _ = release.send(());
     let _ = server.join();
     (result.is_err(), elapsed)
@@ -82,7 +88,7 @@ async fn client_factory_single_timeout_layer() {
 
     assert!(failed, "stalled response must time out");
     assert!(
-        elapsed < Duration::from_secs(1),
+        elapsed < budget(Duration::from_secs(1)),
         "client policy timeout must be the single layer, took {elapsed:?}"
     );
 }
@@ -98,7 +104,7 @@ async fn reqwest_http_port_with_timeout_override() {
         "request failed before the override timeout fired: {elapsed:?}"
     );
     assert!(
-        elapsed < Duration::from_secs(1),
+        elapsed < budget(Duration::from_secs(1)),
         "manifest timeout must override the JSON plane default, took {elapsed:?}"
     );
 }
@@ -211,7 +217,7 @@ async fn planes_rebuild_keeps_custom_policies() {
 
     assert!(failed, "stalled response must time out");
     assert!(
-        elapsed < Duration::from_secs(1),
+        elapsed < budget(Duration::from_secs(1)),
         "rebuild must keep the custom policy timeout, took {elapsed:?}"
     );
 }

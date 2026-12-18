@@ -78,6 +78,9 @@ impl SearchIndexStore for GatedStore {
         indexed_entries: u64,
         finished_at_ms: i64,
     ) -> Result<(), DomainError> {
+        // Activation runs on the blocking pool; slow it so the build-settle
+        // wait is exercised instead of passing on a fast yield budget.
+        std::thread::sleep(Duration::from_millis(50));
         self.inner.activate_generation(
             account,
             generation,
@@ -335,14 +338,8 @@ async fn brw_b05a_bump_during_commit_is_serialized() {
         .session
         .unwrap()
         .session_id;
-    for _ in 0..400 {
-        if service.status(&sid).unwrap().phase != SearchIndexPhase::Building {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
     assert_eq!(
-        service.status(&sid).unwrap().phase,
+        search_common::incremental::wait_until_settled(&service, &sid).await,
         SearchIndexPhase::Active
     );
 
@@ -479,14 +476,8 @@ async fn brw_unrelated_folder_read_during_commit() {
         .session
         .unwrap()
         .session_id;
-    for _ in 0..400 {
-        if service.status(&sid).unwrap().phase != SearchIndexPhase::Building {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
     assert_eq!(
-        service.status(&sid).unwrap().phase,
+        search_common::incremental::wait_until_settled(&service, &sid).await,
         SearchIndexPhase::Active
     );
 
@@ -594,14 +585,8 @@ async fn brw_epoch_eviction_keeps_active_gate() {
         .session
         .unwrap()
         .session_id;
-    for _ in 0..400 {
-        if service.status(&sid).unwrap().phase != SearchIndexPhase::Building {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
     assert_eq!(
-        service.status(&sid).unwrap().phase,
+        search_common::incremental::wait_until_settled(&service, &sid).await,
         SearchIndexPhase::Active
     );
 

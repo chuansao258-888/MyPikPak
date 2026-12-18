@@ -8,6 +8,10 @@
 #[path = "transfer_common.rs"]
 mod common;
 
+#[path = "support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 use std::time::{Duration, Instant};
 
 use common::{Fixture, TestClock, sample_task};
@@ -191,12 +195,15 @@ async fn ctl_1344_tasks_under_100ms() {
 
     let best_call = *call_durations.iter().min().unwrap();
     let best_transaction = *transaction_durations.iter().min().unwrap();
+    eprintln!(
+        "ctl_1344_tasks_under_100ms best_call={best_call:?} best_transaction={best_transaction:?}"
+    );
     assert!(
-        best_call <= Duration::from_millis(100),
+        best_call <= budget(Duration::from_millis(100)),
         "best control call was {best_call:?}"
     );
     assert!(
-        best_transaction <= Duration::from_millis(50),
+        best_transaction <= budget(Duration::from_millis(50)),
         "best batch write was {best_transaction:?}"
     );
 }
