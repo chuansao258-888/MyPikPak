@@ -16,6 +16,36 @@ test('repository CI workflow satisfies the CI contract', () => {
   assert.deepEqual(errors, []);
 });
 
+test('CI-B1 rust cache and release-cfg clippy are enforced', () => {
+  const valid = read('.github/workflows/ci.yml');
+  assert.deepEqual(validateWorkflow(valid), []);
+  const rustCacheStep = (key) =>
+    `      - name: Rust build cache\n` +
+    `        uses: Swatinem/rust-cache@v2\n` +
+    `        with:\n` +
+    `          key: ${key}\n` +
+    `          cache-on-failure: false\n` +
+    `          save-if: \${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}\n\n`;
+  const mutations = [
+    ['missing CARGO_INCREMENTAL', valid.replace(/^ *CARGO_INCREMENTAL:\s*'0'\s*\n/m, '')],
+    ['missing rust cache in rust job', valid.replace(rustCacheStep('rust-full'), '')],
+    ['missing rust cache in app job', valid.replace(rustCacheStep('app-release'), '')],
+    ['save-if always true', valid.replace(/^ *save-if:.*$/m, '          save-if: true')],
+    ['cache-on-failure true', valid.replace(/cache-on-failure:\s*false/, 'cache-on-failure: true')],
+    [
+      'missing release-cfg clippy line',
+      valid.replace(
+        /^ *run: cargo clippy -p mypikpak-desktop --lib --config profile\.dev\.debug-assertions=false -- -D warnings\s*\n/m,
+        ''
+      ),
+    ],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validateWorkflow(mutated).length > 0, `malformed workflow rejected: ${label}`);
+  }
+});
+
 test('shared Windows setup action satisfies the CI contract', () => {
   const errors = validateSetupAction(read('.github/actions/setup/action.yml'));
   assert.deepEqual(errors, []);

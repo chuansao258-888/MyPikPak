@@ -6,6 +6,8 @@ export const RUST_PIN_PATTERN = /^\d+\.\d+\.\d+$/;
 export const TAURI_CLI_PIN_PATTERN = /^\d+\.\d+\.\d+$/;
 export const EXPECTED_RUST_VERSION = '1.100.0';
 export const EXPECTED_TAURI_CLI_VERSION = '2.12.6';
+const RUST_CACHE_SAVE_IF =
+  /^ *save-if:\s*\$\{\{\s*github\.event_name\s*==\s*'push'\s*&&\s*github\.ref\s*==\s*'refs\/heads\/master'\s*\}\}\s*$/m;
 
 function normalizeLines(text) {
   return String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
@@ -219,6 +221,11 @@ function checkWorkflowTop(content, lines, errors) {
     checkBaseInput(lines, 'workflow_dispatch', on, errors);
   }
 
+  const env = rootKey(lines, 'env');
+  if (!env || !/^ *CARGO_INCREMENTAL:\s*'0'\s*$/m.test(env.text)) {
+    errors.push("workflow top-level env must set CARGO_INCREMENTAL: '0'");
+  }
+
   const permissions = rootKey(lines, 'permissions');
   if (!permissions) {
     errors.push('workflow must declare read-only permissions');
@@ -382,7 +389,36 @@ function checkUiJob(job, lines, errors) {
   }
 }
 
-function checkRustJob(job, errors) {
+function checkRustCacheStep(job, jobName, lines, expectedKey, errors) {
+  const steps = stepBlocks(lines, job.start, job.end);
+  const cacheIndex = steps.findIndex((step) => usesStep(step.text, 'Swatinem/rust-cache@v2'));
+  if (cacheIndex < 0) {
+    errors.push(`${jobName} job must restore the Rust build cache with Swatinem/rust-cache@v2`);
+    return;
+  }
+  const cache = steps[cacheIndex];
+  if (!/^ *uses:\s*Swatinem\/rust-cache@v2\s*$/m.test(cache.text)) {
+    errors.push(`${jobName} job must use Swatinem/rust-cache@v2`);
+  }
+  if (!/^ *-\s*name:\s*Rust build cache\s*$/m.test(cache.text)) {
+    errors.push(`${jobName} job must name the cache step Rust build cache`);
+  }
+  const setupIndex = steps.findIndex((step) => usesStep(step.text, './.github/actions/setup'));
+  if (setupIndex < 0 || cacheIndex !== setupIndex + 1) {
+    errors.push(`${jobName} job must run Rust build cache directly after Shared Windows setup`);
+  }
+  if (!new RegExp('^ *key:\\s*' + escapeRegExp(expectedKey) + '\\s*$', 'm').test(cache.text)) {
+    errors.push(`${jobName} job Rust build cache key must be ${expectedKey}`);
+  }
+  if (!/^ *cache-on-failure:\s*false\s*$/m.test(cache.text)) {
+    errors.push(`${jobName} job Rust build cache must set cache-on-failure: false`);
+  }
+  if (!RUST_CACHE_SAVE_IF.test(cache.text)) {
+    errors.push(`${jobName} job Rust build cache must save only on master pushes`);
+  }
+}
+
+function checkRustJob(job, lines, errors) {
   if (!job) return;
   const text = job.text;
   if (!/npm --prefix ui run build(?:\s|$)/m.test(text)) {
@@ -391,9 +427,19 @@ function checkRustJob(job, errors) {
   if (!/^ *MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}\s*$/m.test(text)) {
     errors.push('rust job must pass MPV_ARCHIVE_URL from repository variables via job env');
   }
+  checkRustCacheStep(job, 'rust', lines, 'rust-full', errors);
   if (!/cargo fmt --all --check/.test(text)) errors.push('rust job must run cargo fmt --all --check');
   if (!/cargo clippy --workspace --all-targets -- -D warnings/.test(text)) {
     errors.push('rust job must run cargo clippy --workspace --all-targets -- -D warnings');
+  }
+  if (!/^ *run:\s*cargo clippy -p mypikpak-desktop --lib --config profile\.dev\.debug-assertions=false -- -D warnings\s*$/m.test(text)) {
+    errors.push('rust job must run cargo clippy -p mypikpak-desktop --lib --config profile.dev.debug-assertions=false -- -D warnings');
+  }
+  const steps = stepBlocks(lines, job.start, job.end);
+  const clippyIndex = steps.findIndex((step) => /^ *-\s*name:\s*Rust clippy\s*$/m.test(step.text));
+  const releaseIndex = steps.findIndex((step) => /^ *-\s*name:\s*Rust clippy \(release cfg\)\s*$/m.test(step.text));
+  if (clippyIndex >= 0 && releaseIndex >= 0 && releaseIndex !== clippyIndex + 1) {
+    errors.push('rust job Rust clippy (release cfg) must directly follow Rust clippy');
   }
   if (!/cargo test --workspace --no-fail-fast/.test(text)) {
     errors.push('rust job must run cargo test --workspace --no-fail-fast');
@@ -418,6 +464,7 @@ function checkAppJob(job, lines, errors) {
   if (!/target\/release\/bundle\/nsis/.test(text)) {
     errors.push('app job artifact must point at the NSIS installer');
   }
+  checkRustCacheStep(job, 'app', lines, 'app-release', errors);
   const steps = stepBlocks(lines, job.start, job.end);
   const upload = steps.find((step) => /uses:\s*actions\/upload-artifact@/.test(step.text));
   if (!upload) errors.push('app job must upload the installer artifact');
@@ -456,7 +503,7 @@ export function validateWorkflow(text) {
   checkJobShapes(lines, map, errors);
   checkFastJob(map.get('fast'), errors);
   checkUiJob(map.get('ui'), lines, errors);
-  checkRustJob(map.get('rust'), errors);
+  checkRustJob(map.get('rust'), lines, errors);
   checkAppJob(map.get('app'), lines, errors);
   return errors;
 }

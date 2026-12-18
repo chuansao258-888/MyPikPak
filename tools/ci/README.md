@@ -69,6 +69,8 @@ outcome, including a skipped required job or unknown tier.
     (`npm --prefix ui run build`) so the Tauri desktop crate has `ui/dist/app` for
     its tests, then `cargo fmt --all --check`,
     `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo clippy -p mypikpak-desktop --lib --config profile.dev.debug-assertions=false -- -D warnings`
+    (release-cfg clippy, now run in `Rust full`),
     `cargo test --workspace --no-fail-fast`, and the explicit
     `backend_foundation` + `ipc_permissions` desktop gates.
   - `app`: shared setup, UI app build, Tauri release installer build through
@@ -111,13 +113,32 @@ Every composite run step sets `$ErrorActionPreference = 'Stop'` and checks
 `$LASTEXITCODE` after native commands so any failure stops the job immediately
 (fail fast). If `MPV_ARCHIVE_URL` is unset, the action fetches the pinned LGPL build from zhongfly/mpv-winbuild. Mirrors must serve identical bytes.
 
+## Rust cache
+
+`Swatinem/rust-cache@v2` caches the Cargo registry/git checkouts and `target/`
+for the `rust` and `app` jobs immediately after the shared setup step. The two
+jobs use separate keys (`rust-full` for the dev-profile `Rust full` lane and
+`app-release` for the release-profile Windows app build) so their targets never
+evict each other. `cache-on-failure: false` keeps failed builds from writing
+entries, and `save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}`
+means only pushes to `master` save the cache; PRs and release `workflow_call`
+runs only restore it, keeping usage under the 10 GB repository cache limit.
+Top-level `CARGO_INCREMENTAL: '0'` disables incremental Rust artifacts so the
+cached `target/` directories stay small. Release-cfg clippy
+(`cargo clippy -p mypikpak-desktop --lib --config profile.dev.debug-assertions=false -- -D warnings`)
+now runs in `Rust full` directly after `Rust clippy`.
+
+New dependency: `Swatinem/rust-cache@v2` (no Rust cache existed before), pinned to
+a major version like the other actions (`actions/checkout@v4`,
+`actions/setup-node@v4`, `actions/upload-artifact@v4`).
+
 ## Environment
 
 - Repository variable (Settings → Variables): `MPV_ARCHIVE_URL`, passed into the
   `rust` and `app` jobs via job env.
 - Workflow/job env: `CI=true` (the Tauri CLI reads `CI` as its `--ci` flag and accepts
-  only `true`/`false`), `BASE_SHA` (resolved base SHA passed to the visual
-  compare), `MYPIKPAK_PREVIEW_PORT=5173` for Playwright.
+  only `true`/`false`), top-level `CARGO_INCREMENTAL='0'`, `BASE_SHA` (resolved base
+  SHA passed to the visual compare), `MYPIKPAK_PREVIEW_PORT=5173` for Playwright.
 - `INPUT_BASE`/`PR_BASE_REF`/`PUSH_BEFORE` feed `tools/ci/ci-base.mjs`.
 - No GitHub secrets are referenced by the workflow or the setup action.
 

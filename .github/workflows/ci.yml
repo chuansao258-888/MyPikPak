@@ -34,6 +34,7 @@ defaults:
 
 env:
   CI: 'true'
+  CARGO_INCREMENTAL: '0'
 
 jobs:
   fast:
@@ -175,6 +176,13 @@ jobs:
       - name: Shared Windows setup
         uses: ./.github/actions/setup
 
+      - name: Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-full
+          cache-on-failure: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+
       - name: Build UI app bundle
         run: npm --prefix ui run build
 
@@ -183,6 +191,9 @@ jobs:
 
       - name: Rust clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust clippy (release cfg)
+        run: cargo clippy -p mypikpak-desktop --lib --config profile.dev.debug-assertions=false -- -D warnings
 
       - name: Rust workspace tests
         run: cargo test --workspace --no-fail-fast -- --show-output
@@ -207,6 +218,13 @@ jobs:
 
       - name: Shared Windows setup
         uses: ./.github/actions/setup
+
+      - name: Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: app-release
+          cache-on-failure: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
       - name: Build UI app bundle
         run: npm --prefix ui run build
