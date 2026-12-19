@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon, IconButton } from "./components";
+import { Button, Icon, IconButton } from "./components";
 import { PlayerPage, type PlayerPort } from "./features/player";
 import { PlayerLoadingCover } from "./features/player/components/PlayerLoadingCover";
 import {
@@ -287,13 +287,9 @@ export function ViewerBootstrapShell({
               {isSessionClosed ? zhCN.viewer.bootstrapClosedDesc : zhCN.viewer.bootstrapFailedDesc}
             </p>
             <div className="mp-viewer-overlay-actions">
-              <button
-                type="button"
-                className="mp-viewer-overlay-btn mp-viewer-overlay-btn--primary"
-                onClick={requestClose}
-              >
+              <Button variant="primary" onClick={requestClose}>
                 {zhCN.viewer.closeWindow}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

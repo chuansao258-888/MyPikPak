@@ -91,6 +91,51 @@
   );
 }
 
+/* CONS-R16 / W4-A-2 (2026-12-19): overlay appearance for dark media surfaces. */
+.mp-slider--overlay {
+  height: 20px;
+}
+
+.mp-slider--overlay::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--radius-999);
+  background: linear-gradient(
+    to right,
+    var(--color-accent) 0%,
+    var(--color-accent) var(--mp-slider-pct, 0%),
+    var(--color-progress-overlay) var(--mp-slider-pct, 0%),
+    var(--color-progress-overlay) 100%
+  );
+}
+
+.mp-slider--overlay::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: var(--space-neg-4);
+  border-radius: var(--radius-999);
+  background: var(--color-primary-fg);
+  border: 1px solid var(--color-slate-2);
+  box-shadow: var(--shadow-slider-thumb-strong);
+}
+
+.mp-slider--overlay::-moz-range-track {
+  height: 6px;
+  background: var(--color-progress-overlay);
+}
+
+.mp-slider--overlay::-moz-range-progress {
+  height: 6px;
+}
+
+.mp-slider--overlay::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-999);
+  background: var(--color-primary-fg);
+  border: 1px solid var(--color-slate-2);
+  box-shadow: var(--shadow-slider-thumb-strong);
+}
+
 @media (forced-colors: active) {
   .mp-slider {
     forced-color-adjust: none;

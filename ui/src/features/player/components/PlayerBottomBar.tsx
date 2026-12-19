@@ -1,5 +1,5 @@
-import { useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Icon, IconButton } from "../../../components";
+import { useRef, useState, type RefObject } from "react";
+import { Button, Icon, IconButton, Slider } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import { PlayerVolumeControl } from "./PlayerVolumeControl";
 import { formatPlayerTime, getRateLabel, getVariantLabel } from "../state/format";
@@ -61,7 +61,6 @@ export function PlayerBottomBar({
 
   const durationMs = Math.max(0, playerState.durationMs);
   const displayPosMs = dragPosMs ?? playerState.positionMs;
-  const pct = durationMs > 0 ? Math.max(0, Math.min(100, (displayPosMs / durationMs) * 100)) : 0;
   const currentVariant = playerState.variants.find((v) => v.id === playerState.variantId);
   const hasQuality = playerState.variants.length > 0 && Boolean(currentVariant);
   const variantText = currentVariant ? getVariantLabel(currentVariant.label) : "—";
@@ -82,45 +81,27 @@ export function PlayerBottomBar({
         <span className="mp-player-time-slot" data-testid="player-current-time">
           {formatPlayerTime(displayPosMs, durationMs)}
         </span>
-        <input
-          type="range"
+        <Slider
           className="mp-player-progress-slider"
-          aria-label={zhCN.player.seekLabel}
+          appearance="overlay"
+          ariaLabel={zhCN.player.seekLabel}
           min={0}
           max={durationMs}
           step={1000}
           value={Math.min(displayPosMs, durationMs)}
-          aria-valuemin={0}
-          aria-valuemax={durationMs}
-          aria-valuenow={Math.min(displayPosMs, durationMs)}
-          aria-valuetext={formatPlayerTime(displayPosMs, durationMs)}
+          valueText={formatPlayerTime(displayPosMs, durationMs)}
           tabIndex={hiddenTabIndex}
-          style={{ "--mp-slider-pct": `${pct}%` } as CSSProperties}
-          onPointerDown={(e) => {
-            draggingRef.current = true;
-            onDragChange(true);
-            setDragPosMs(Number(e.currentTarget.value));
+          onChange={(next) => {
+            if (draggingRef.current) setDragPosMs(next);
           }}
-          onChange={(e) => {
-            const next = Number(e.currentTarget.value);
-            if (draggingRef.current) {
-              setDragPosMs(next);
-            } else {
-              onSeek(next);
-            }
-          }}
-          onPointerUp={(e) => {
-            if (!draggingRef.current) return;
-            draggingRef.current = false;
-            onDragChange(false);
-            const target = Number(e.currentTarget.value);
+          onCommit={(next) => {
             setDragPosMs(null);
-            onSeek(target);
+            onSeek(next);
           }}
-          onPointerCancel={() => {
-            draggingRef.current = false;
-            onDragChange(false);
-            setDragPosMs(null);
+          onDragChange={(dragging) => {
+            draggingRef.current = dragging;
+            setDragPosMs(dragging ? Math.min(playerState.positionMs, durationMs) : null);
+            onDragChange(dragging);
           }}
         />
         <span className="mp-player-time-slot mp-player-time-slot--end" data-testid="player-duration-time">
@@ -163,10 +144,11 @@ export function PlayerBottomBar({
         </div>
 
         <div className="mp-player-right-group">
-          <button
+          <Button
             ref={qualityBtnRef}
-            type="button"
-            className="mp-player-text-btn mp-player-quality-btn"
+            variant="ghost"
+            appearance="overlay"
+            className="mp-player-quality-btn"
             aria-label={`${zhCN.player.qualityButtonLabel} ${variantText}`}
             aria-haspopup="menu"
             aria-expanded={activeMenu === "quality"}
@@ -175,11 +157,12 @@ export function PlayerBottomBar({
             onClick={() => onToggleMenu(activeMenu === "quality" ? null : "quality")}
           >
             {variantText}
-          </button>
-          <button
+          </Button>
+          <Button
             ref={rateBtnRef}
-            type="button"
-            className="mp-player-text-btn mp-player-rate-btn"
+            variant="ghost"
+            appearance="overlay"
+            className="mp-player-rate-btn"
             aria-label={`${zhCN.player.rateButtonLabel} ${rateText}`}
             aria-haspopup="menu"
             aria-expanded={activeMenu === "rate"}
@@ -188,7 +171,7 @@ export function PlayerBottomBar({
             onClick={() => onToggleMenu(activeMenu === "rate" ? null : "rate")}
           >
             {rateText}
-          </button>
+          </Button>
           <IconButton appearance="overlay" label={zhCN.player.subtitleButtonLabel}
             className="mp-player-icon-btn mp-player-subtitle-btn"
             aria-haspopup="dialog"

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { Icon, IconButton, MediaStepButton } from "../../components";
+import { Button, Icon, IconButton, MediaStepButton } from "../../components";
 import { Thumb } from "../../components/Thumb";
 import { isReducedMotionActive } from "../../components/motion";
 import { useShortcut } from "../../components/shortcuts";
@@ -369,13 +369,9 @@ export function ViewerPage({
             <h2 className="mp-viewer-overlay-title">{zhCN.viewer.loadFailedTitle}</h2>
             <p className="mp-viewer-overlay-desc">{loadErrorCode === "rate_limited" ? zhCN.viewer.loadRateLimited : loadErrorCode === "network_failed" ? zhCN.viewer.loadNetworkFailed : loadErrorCode === "transfer_source_expired" ? zhCN.viewer.loadSourceExpired : zhCN.viewer.loadFailedDesc}</p>
             <div className="mp-viewer-overlay-actions">
-              <button
-                type="button"
-                className="mp-viewer-overlay-btn mp-viewer-overlay-btn--primary"
-                onClick={retryLoad}
-              >
+              <Button variant="primary" onClick={retryLoad}>
                 {zhCN.viewer.retryLoad}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -396,20 +392,16 @@ export function ViewerPage({
             </h2>
             <p className="mp-viewer-overlay-desc">{zhCN.viewer.boundaryDesc}</p>
             <div className="mp-viewer-overlay-actions">
-              <button
-                type="button"
-                className="mp-viewer-overlay-btn mp-viewer-overlay-btn--primary"
-                onClick={dismissBoundary}
-              >
+              <Button variant="primary" onClick={dismissBoundary}>
                 {zhCN.viewer.backToCurrent}
-              </button>
-              <button
-                type="button"
-                className="mp-viewer-overlay-btn"
+              </Button>
+              <Button
+                variant="secondary"
+                appearance="overlay"
                 onClick={boundary === "first" ? stepNext : stepPrev}
               >
                 {boundary === "first" ? zhCN.viewer.nextItem : zhCN.viewer.prevItem}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -429,8 +421,9 @@ export function ViewerPage({
               disabled={!hasReadyImage} onClick={() => dispatchTransform({ type: "zoom_in", ...dims })}>
               <span aria-hidden="true">+</span>
             </IconButton>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              appearance="overlay"
               className="mp-viewer-zoom-label"
               aria-label={zoomText}
               title={zhCN.viewer.actualSize}
@@ -438,15 +431,15 @@ export function ViewerPage({
               onClick={() => dispatchTransform({ type: "set_actual_size" })}
             >
               {zoomText}
-            </button>
-            <button
-              type="button"
-              className="mp-viewer-fit-btn"
+            </Button>
+            <Button
+              variant="secondary"
+              appearance="overlay"
               disabled={!hasReadyImage}
               onClick={() => dispatchTransform({ type: "set_fit" })}
             >
               {zhCN.viewer.fitWindow}
-            </button>
+            </Button>
             <IconButton appearance="overlay" label={zhCN.viewer.rotateRight}
               type="button"
               className="mp-viewer-rotate-btn"

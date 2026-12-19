@@ -250,7 +250,7 @@ export function PlayerPage({
       data-video-transparent={videoTransparent ? "true" : "false"}
       aria-label={regionLabel}
       tabIndex={-1}
-      style={{ outline: "none" }}
+      data-focus-sink
       onPointerMove={revealControls}
       onPointerUpCapture={handlePointerInteractionEnd}
       onPointerCancelCapture={handlePointerInteractionEnd}

@@ -16,6 +16,8 @@ export interface SliderProps {
   onDragChange?: (dragging: boolean) => void;
   className?: string;
   tabIndex?: number;
+  /** CONS-R16 / W4-A-2: dark media surface variant (6 px track, 14 px thumb). */
+  appearance?: "default" | "overlay";
 }
 
 /**
@@ -38,11 +40,14 @@ export function Slider({
   onDragChange,
   className = "",
   tabIndex,
+  appearance = "default",
 }: SliderProps) {
   const draggingRef = useRef(false);
   const lastCommittedRef = useRef(value);
+  if (!draggingRef.current) lastCommittedRef.current = value;
   const span = max - min;
   const pct = span > 0 ? Math.max(0, Math.min(100, ((value - min) / span) * 100)) : 0;
+  const appearanceClass = appearance === "overlay" ? " mp-slider--overlay" : "";
 
   const commit = (next: number) => {
     if (next !== lastCommittedRef.current) {
@@ -65,7 +70,7 @@ export function Slider({
       aria-label={ariaLabel}
       aria-valuetext={valueText}
       tabIndex={tabIndex}
-      className={`mp-slider ${className}`.trim()}
+      className={`mp-slider${appearanceClass}${className ? ` ${className}` : ""}`}
       style={{ "--mp-slider-pct": `${pct}%` } as CSSProperties}
       onPointerDown={() => {
         draggingRef.current = true;

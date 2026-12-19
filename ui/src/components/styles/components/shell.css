@@ -46,6 +46,12 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
+/* UIF R29 / W4-A-12 (2026-12-19): programmatic focus sinks (media player root) suppress the ring. */
+[data-focus-sink]:focus,
+[data-focus-sink]:focus-visible {
+  outline: none;
+}
+
 /* Shared glass & solid fallback surfaces */
 .mp-glass {
   background: var(--surface-glass-bg);
@@ -369,6 +375,38 @@ a:focus-visible,
   background: var(--color-primary-fg);
   border-color: transparent;
   box-shadow: var(--shadow-ring);
+}
+
+/* CONS-R16 / W4-A-6 (2026-12-19): overlay appearance for shared Button on dark media surfaces. */
+.mp-btn--overlay {
+  color: var(--color-primary-fg);
+}
+
+.mp-btn--overlay.mp-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.mp-btn--overlay.mp-btn--ghost:hover:not(:disabled),
+.mp-btn--overlay.mp-btn--ghost:focus-visible:not(:disabled) {
+  background: var(--media-overlay-hover-strong);
+}
+
+.mp-btn--overlay.mp-btn--secondary {
+  background: var(--media-overlay-hover-strong);
+  border-color: color-mix(in srgb, var(--color-primary-fg) 30%, transparent);
+  color: var(--color-primary-fg);
+  box-shadow: none;
+}
+
+.mp-btn--overlay.mp-btn--secondary:hover:not(:disabled),
+.mp-btn--overlay.mp-btn--secondary:focus-visible:not(:disabled) {
+  background: var(--media-overlay-hover-stronger);
+}
+
+.mp-btn--overlay[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-accent) 36%, transparent);
+  border-color: transparent;
 }
 
 /* Content and shared-component refinements. */
