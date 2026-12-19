@@ -6,6 +6,60 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.12.0-beta.3] - 2026-12-19
+
+### Added
+
+- **Folder picker search.** The move/copy/download location picker is larger and can search your folders (local index, instant).
+- **Upload same-name dialog.** Uploading files whose names already exist in the target folder asks 取消上传 / 保留两者 / 跳过这些文件, like the official client.
+- **取消分享 on every share.** Every row in My Shares, in any status, can be cancelled; the row ⋯ button opens the menu.
+- **修改时间 column** in My Shares.
+- Library scraping shows the current step for each item (正在查询元数据 → 正在匹配封面 → 未找到匹配 / 超时).
+
+### Changed
+
+- **Share status matches the official client.** All official statuses are shown (e.g. 文件已被删除 instead of 已取消分享, 该分享已被禁止访问, 审核中); active shares show 永久有效 / N天后过期 / N小时后过期. 复制链接 is offered only for shares that still work.
+- **Move and copy follow the official rule.** Neither can target the current folder or a subfolder of a selected folder; the picker says 不能移动或复制到当前或当前子目录下. 复制到此处 means the folder you are viewing.
+- **One look for notices.** Short confirmations and persistent errors share one card style; errors stay until closed and offer 重试 / 关闭.
+- **Selection bar and notices no longer jump.** After 下载 / 移动 / 移到回收站 the bar slides away first, then the notice appears in the same place; if nothing was added, the notice is withdrawn and your selection comes back.
+- **Faster scraping.** DMM cover probing stops early on region redirects, tries at most 4 fallbacks, and every item finishes within 15 s instead of hanging in 正在查找.
+- **Opening a folder from the Library is instant** (local index first).
+- **Faster local search at start-up** on large drives (seconds → milliseconds).
+- Library tabs keep their scroll position; the Library header and scrape panel overlay use the shared sticky header and scrim.
+- Duplicates: header controls share one height and never clip; on narrow windows 最小大小 / 保留策略 move into a filter menu; 打开所在文件夹 is an icon at the end of each row; the cleanup bar matches the selection bar.
+- Search box, password fields and other form fields share one control style and a single focus ring.
+- Local downloads skip files that already exist (本地已存在的文件将不会被重新下载); adding a file that is already downloading says 文件下载中，请勿重复创建。
+- Cloud links: longer magnet links, thunder:// links ending in /, ed2k names containing %7C, international domain names and IPv6 hosts are accepted; 读取剪贴板 also reads ed2k / thunder / ftp links.
+
+### Fixed
+
+- **New folders appear immediately** where you created them, without refreshing.
+- **打包为 tar works again** (it failed before reaching the app).
+- **Player:** no longer see-through over the Library while loading or after an error; buttons are no longer white boxes; a dropped video chunk is retried and shows 网络传输中断 with 重试 instead of 播放链接已失效; switching videos quickly no longer shows a stale error.
+- Scrape temporary files (`.mpk-….tmp`) never show up in lists, search or downloads, and leftovers are cleaned up.
+- Right-click on empty space anywhere in the Files list (below the filters and at the right edge) opens the menu.
+- My Shares columns line up with their headers; long status text no longer overflows.
+- Share create/update that timed out is reconciled correctly instead of being reported as failed.
+- Every change that modifies data is now logged, so failures can be traced.
+
+### Live checks
+
+Please try these on your real account and report each one:
+
+1. **New folder.** In a subfolder of Files, create a folder. It appears at once in the list without refreshing.
+2. **Move / copy rule.** Select a file and choose 复制到. The current folder shows 不能移动或复制到当前或当前子目录下 and cannot be confirmed; open another folder and 复制到此处 works. Try the same with 移动到 and with a selected folder's own subfolder.
+3. **Folder picker search.** In 移动到 or the cloud-download location picker, type part of a folder name: matching folders appear instantly and can be chosen.
+4. **Upload same name.** Upload a file that already exists in the target folder: the dialog offers 取消上传 / 保留两者 / 跳过这些文件 and each choice does what it says.
+5. **Shares.** In 我的分享, statuses read like the official client (e.g. 文件已被删除); 取消分享 works on an active and on an invalid share; 复制链接 is missing for invalid shares; opening details or copying a link is instant for listed shares.
+6. **Temp files.** After a Library scrape that writes to the cloud, no `.mpk-….tmp` file shows up in Files, search or downloads.
+7. **Scrape speed.** Scrape a few works, including one that was slow before (e.g. ABF-017): each item finishes or says 未找到匹配 / 超时 within about 15 s.
+8. **Player.** Open a video from a Library work page: while loading and after an error the player is dark (nothing shows through); buttons look normal; if the network blips, you see 网络传输中断 with 重试, and 重试 continues playback.
+9. **Tar.** Select files and choose 打包为 tar: the task starts and finishes.
+10. **Downloads.** Download a file that already exists in the download folder: it is skipped with 本地已存在的文件将不会被重新下载. Download the same file twice quickly: the second says 文件下载中，请勿重复创建。
+11. **Start-up search.** Right after start-up, search for a file name: results appear within a moment.
+12. **Notices and selection bar.** Select files, choose 下载: the bar slides away and then the notice appears in the same place, without jumping.
+13. **Still open from 0.12.0-beta.2.** Please also repeat beta.2 checks 1–5, 7 and 8 (background work stops cleanly, sign out and back in, retries after a network drop, dialogs and menus, loading and error states, diagnostics, keyboard focus); check 6 is replaced by check 1 above.
+
 ## [0.12.0-beta.2] - 2026-12-18
 
 ### Changed
