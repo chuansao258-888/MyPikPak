@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { HeaderActionButton, Icon, IconButton } from "../../../components";
+import { HeaderActionButton, Icon, IconButton, Input } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
 import type { CollectionNode } from "../../../domain/collections";
 import { useTreeDrag } from "../hooks/useTreeDrag";
@@ -72,7 +72,7 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
     else if (event.shiftKey && event.key === "F10") { event.preventDefault(); openMenu(node, event.currentTarget); }
   };
   const editInput = () => <form className="mp-collection-inline-form" onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
-    <input autoFocus aria-label={editing?.id ? t.collectionRenameAria : t.collectionCreateAria} value={editing?.name ?? ""} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(""); }}
+    <Input autoFocus aria-label={editing?.id ? t.collectionRenameAria : t.collectionCreateAria} value={editing?.name ?? ""} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(""); }}
       onBlur={() => void saveEdit()} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); cancelEdit(); } else if (event.key === "Enter") { event.preventDefault(); void saveEdit(); } }} />
     {editError && <span className="mp-collection-edit-error" role="alert">{editError}</span>}
   </form>;

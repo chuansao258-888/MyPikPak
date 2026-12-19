@@ -375,76 +375,6 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".is-ready",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-actions",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-also",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-cover--button",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-cover-sharp",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-facts",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-hero",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-main",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-more",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-others-toggle",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-primary",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-resume",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-secondary",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkPage.tsx",
-    "snippet": ".mp-work-section",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "components/works/WorkReels.tsx",
     "snippet": ".mp-work-reel",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
@@ -491,17 +421,7 @@
   },
   {
     "file": "components/works/WorkReels.tsx",
-    "snippet": ".mp-work-section",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkReels.tsx",
     "snippet": ".mp-work-subtitle",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/works/WorkStills.tsx",
-    "snippet": ".mp-work-section",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {

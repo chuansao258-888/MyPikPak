@@ -25844,8 +25844,8 @@
       "kind": "ts-component",
       "name": "Checkbox",
       "path": "ui/src/components/Checkbox.tsx",
-      "line": 14,
-      "signature": "export function Checkbox({ checked, onChange, disabled = false, label, hint, className = \"\", hideLabel = false, }: CheckboxProps)",
+      "line": 19,
+      "signature": "export function Checkbox({ checked, onChange, disabled = false, label, hint, className = \"\", hideLabel = false, indeterminate = false, children, }: CheckboxProps)",
       "doc": ""
     },
     {

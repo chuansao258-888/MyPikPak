@@ -89,10 +89,10 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
       {/* BRW-B22-R2: the summary lives in the title row (like PageHeader's rightSlot), so selecting never moves the list.
           SEL-R2: 全选 joins the same pushed group, before the summary; the 40px title row already fits the 36px button. */}
       {/* CONS-R9: refresh is a title-row tool in the same centred group (tools → 全选 → summary). */}
-      {(selectAll || (onRefresh && refreshLabel)) ? <div className="mp-header-end" style={{ marginInlineStart: "auto", alignSelf: "center", display: "inline-flex", alignItems: "center", gap: 8 }}>
+      {(selectAll || (onRefresh && refreshLabel)) ? <div className="mp-header-end">
         {onRefresh && refreshLabel && <IconButton size="sm" className="mp-glass mp-lit mp-press" label={refreshLabel} onClick={onRefresh}><Icon name="refresh" size={15} /></IconButton>}
         {selectAll}{selectionSummary}</div> : selectionSummary}
-      {showViewToggle && <div className="mp-cinema-view-toggle" style={selectAll || (onRefresh && refreshLabel) ? { marginInlineStart: 0 } : undefined}>
+      {showViewToggle && <div className="mp-cinema-view-toggle">
         <ViewToggle viewMode={view} gridLabel={zhCN.common.gridView} listLabel={zhCN.common.listView} onChange={onView} />
       </div>}
     </div>}

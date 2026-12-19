@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon, IconButton, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
 import { useFloatingPlacement } from "../../../components/floating";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
@@ -84,7 +84,7 @@ export function ScrapeProgress({ job, disabled = false, open: openProp, onOpenCh
         className="mp-glass mp-glass-menu mp-scrape-progress-popover"
         style={floating.style}>
         <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>
-        {job.progressError && <p role="alert" className="mp-library-error">{job.progressError}</p>}
+        {job.progressError && <InlineNotice tone="error" message={job.progressError} />}
         <ul className="mp-scrape-progress-list">
           {job.progressRows.map((row) => <li key={row.folderId} data-state={row.state}>
             <span className="mp-scrape-progress-name mp-text-truncate" title={row.title}>{row.title}</span>

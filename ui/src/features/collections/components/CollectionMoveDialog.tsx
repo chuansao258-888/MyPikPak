@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Dialog } from "../../../components";
+import { Button, Dialog, Select } from "../../../components";
 import type { CollectionNode } from "../../../domain/collections";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -19,12 +19,18 @@ export function CollectionMoveDialog({ tree, movingId, onClose, onMove }: { tree
   return <Dialog open labelledBy="collection-move-title" onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="collection-move-title">{t.moveTitle}</h2></header>
     <div className="mp-dialog-body mp-collection-move-form">
-      <label>{t.targetCollection}<select value={parentId ?? ""} onChange={(event) => { setParentId(event.target.value || null); setBeforeId(null); }}>
-        <option value="">{t.rootFolder}</option>{eligible.map((node) => <option key={node.collectionId} value={node.collectionId}>{node.name}</option>)}
-      </select></label>
-      <label>{t.position}<select value={beforeId ?? ""} onChange={(event) => setBeforeId(event.target.value || null)}>
-        <option value="">{t.endOption}</option>{eligible.filter((node) => node.parentId === parentId).map((node) => <option key={node.collectionId} value={node.collectionId}>{t.beforeNode(node.name)}</option>)}
-      </select></label>
+      <div className="mp-collection-move-field">
+        <label htmlFor="collection-move-parent">{t.targetCollection}</label>
+        <Select id="collection-move-parent" value={parentId ?? ""} onChange={(value) => { setParentId(value || null); setBeforeId(null); }}>
+          <option value="">{t.rootFolder}</option>{eligible.map((node) => <option key={node.collectionId} value={node.collectionId}>{node.name}</option>)}
+        </Select>
+      </div>
+      <div className="mp-collection-move-field">
+        <label htmlFor="collection-move-position">{t.position}</label>
+        <Select id="collection-move-position" value={beforeId ?? ""} onChange={(value) => setBeforeId(value || null)}>
+          <option value="">{t.endOption}</option>{eligible.filter((node) => node.parentId === parentId).map((node) => <option key={node.collectionId} value={node.collectionId}>{t.beforeNode(node.name)}</option>)}
+        </Select>
+      </div>
     </div>
     <footer className="mp-dialog-footer"><Button variant="secondary" onClick={onClose}>{t.cancel}</Button><Button variant="primary" pending={busy} onClick={() => void submit()}>{t.moveConfirm}</Button></footer>
   </Dialog>;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Icon, LoadingState, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, StickyPageHeader, useCompactViewport } from "../../components";
+import { Icon, InlineNotice, LoadingState, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, StickyPageHeader, useCompactViewport } from "../../components";
 import { useScrapeJob } from "./hooks/useScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
 import { ScrapeProgress } from "./components/ScrapeProgress";
@@ -721,13 +721,9 @@ function LibrarySession({
         onClose={() => setContext(null)}>
         <SelectionActionMenuItems groups={actionGroups} />
       </DriveMenu>}
-      {!job.open && job.error && <p role="alert" className="mp-library-error">{job.error}</p>}
-      {notice && <p className="mp-library-notice" role="status">{notice}</p>}
-      {pageError && (
-        <p className="mp-library-error" role="alert">
-          {pageError}
-        </p>
-      )}
+      {!job.open && job.error && <InlineNotice tone="error" message={job.error} />}
+      {notice && <InlineNotice tone="info" message={notice} />}
+      {pageError && <InlineNotice tone="error" message={pageError} />}
       <div
         className="mp-library-content"
         style={{ display: prefs.segment === "collections" ? "none" : "flex" }}
@@ -759,7 +755,7 @@ function LibrarySession({
                   onOpenTag={openTagWithSave}
                   onChanged={refreshTagSurfaces}
                 />
-                : detailError ? <p className="mp-library-error" role="alert">{detailError}</p> : null}
+                : detailError ? <InlineNotice tone="error" message={detailError} /> : null}
               saveCode={async (code) => {
                 setPageError("");
                 const previous = detail;

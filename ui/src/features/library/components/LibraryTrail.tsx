@@ -1,3 +1,4 @@
+import { Button } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { LibraryTrailCrumb, LibraryTrailTarget } from "../hooks/useWorkRoute";
 
@@ -14,7 +15,7 @@ export function LibraryTrail({ crumbs, onSelect }: {
       {crumb.current
         ? <span className="mp-lib-trail-current mp-text-truncate" aria-current="page" title={crumb.label}>{crumb.label}</span>
         : crumb.target
-          ? <button type="button" className="mp-text-truncate" title={crumb.label} onClick={() => onSelect(crumb.target!)}>{crumb.label}</button>
+          ? <Button variant="ghost" size="sm" className="mp-text-truncate" title={crumb.label} onClick={() => onSelect(crumb.target!)}>{crumb.label}</Button>
           : <span className="mp-lib-trail-plain mp-text-truncate" title={crumb.label}>{crumb.label}</span>}
     </span>)}
   </nav>;

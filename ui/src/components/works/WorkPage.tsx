@@ -2,6 +2,8 @@ import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import type { DriveEntry, WorkDetail, WorkPageLabels, WorkSummary } from "./types";
 import { formatByteSize, formatFixed } from "../../domain/format";
 import { Icon } from "../Icon";
+import { Button } from "../Button";
+import { IconButton } from "../IconButton";
 import { DriveMenu } from "../DriveMenu";
 import { FileList } from "../FileList";
 import { formatWorkTime, WorkReels } from "./WorkReels";
@@ -112,13 +114,13 @@ export function WorkPage({ labels, extraActions, moreActions, metadataSection, f
           </div>
           {metadataSection}
           {memberships.length > 0 && <div className="mp-work-also">{labels.alsoIn}
-            {memberships.map(({ id, label }) => <button key={id} type="button" onClick={() => onAlsoIn(id)}>{label}</button>)}
+            {memberships.map(({ id, label }) => <Button key={id} variant="secondary" size="sm" onClick={() => onAlsoIn(id)}>{label}</Button>)}
           </div>}
           <div className="mp-work-actions">
-            <button type="button" className="mp-work-primary" onClick={() => onPlay(resumeVideo?.entry.id ?? detail.videos[0]?.entry.id ?? null, Boolean(resumeVideo))}><Icon name="play" size={18} />{resumeVideo ? labels.continuePlay : labels.play}</button>
-            <button type="button" className="mp-work-secondary" onClick={onDownload}><Icon name="download" size={16} />{labels.download}</button>
-            <button type="button" className="mp-work-secondary" onClick={onAdd}><Icon name="collection" size={16} />{labels.addToCollection}</button>
-            <button type="button" className="mp-work-more" aria-label={labels.moreAria} aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={(event) => setMenu(menu ? null : event.currentTarget)}><Icon name="ellipsis" size={18} /></button>
+            <Button variant="primary" size="sm" onClick={() => onPlay(resumeVideo?.entry.id ?? detail.videos[0]?.entry.id ?? null, Boolean(resumeVideo))}><Icon name="play" size={18} />{resumeVideo ? labels.continuePlay : labels.play}</Button>
+            <Button variant="secondary" size="sm" onClick={onDownload}><Icon name="download" size={16} />{labels.download}</Button>
+            <Button variant="secondary" size="sm" onClick={onAdd}><Icon name="collection" size={16} />{labels.addToCollection}</Button>
+            <IconButton size="md" label={labels.moreAria} aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={(event) => setMenu(menu ? null : event.currentTarget)}><Icon name="ellipsis" size={18} /></IconButton>
           </div>
           {resumeVideo && resumePosition !== undefined && <p className="mp-work-resume">{labels.resume(resumeVideo.entry.name, formatWorkTime(resumePosition))}</p>}
           {menu && <DriveMenu className="mp-context-menu" label={labels.menuLabel} anchor={menu} placement="bottom-end" offset={0} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button, FieldShell, Icon, IconButton, Input } from "../../../components";
 import type { LibraryEntityRef, LibraryFacetValue } from "../../../domain/library";
 import { foldLibraryName } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
@@ -95,30 +96,30 @@ export function TagEditor({ tags, suggestions, onAdd, onRemove, onOpenTag, busy 
     }
   };
   const collapsed = !expanded && layout.hidden > 0;
-  const addButton = <button type="button" className="mp-lib-tag-add" disabled={busy}
-    aria-label={text.addAria} onClick={() => { expand(); setEditing(true); }}>{text.add}</button>;
+  const addButton = <IconButton size="sm" label={text.addAria} disabled={busy}
+    onClick={() => { expand(); setEditing(true); }}><Icon name="plus" size={14} /></IconButton>;
 
   return <div className="mp-lib-tags" ref={containerRef}>
     {tags.map((tag, index) => <span key={tag.entityId} data-tag-index={index}
       className="mp-lib-tag" hidden={!expanded && index >= layout.visible}>
-      <button type="button" className="mp-lib-tag-name" onClick={() => tag.entityId > 0 && onOpenTag(tag)}>
+      <Button variant="ghost" size="sm" className="mp-lib-tag-name" onClick={() => tag.entityId > 0 && onOpenTag(tag)}>
         {tag.name}
-      </button>
-      <button type="button" className="mp-lib-tag-x" disabled={busy} aria-label={text.removeTag(tag.name)}
-        onClick={() => onRemove(tag)}>×</button>
+      </Button>
+      <IconButton size="sm" disabled={busy} label={text.removeTag(tag.name)}
+        onClick={() => onRemove(tag)}><Icon name="x" size={12} /></IconButton>
     </span>)}
     {!collapsed && !expanded && !editing && addButton}
     {collapsed && <>
-      <button type="button" className="mp-lib-tag-more" aria-label={text.moreAria(layout.hidden)}
-        onFocus={expand} onClick={expand}>{text.more(layout.hidden)}</button>
-      <button type="button" className="mp-lib-tag-add mp-lib-tag-add--compact" aria-label={text.addAria}
-        onFocus={expand} onClick={() => { expand(); setEditing(true); }}>{text.addCompact}</button>
+      <Button variant="ghost" size="sm" aria-label={text.moreAria(layout.hidden)}
+        onFocus={expand} onClick={expand}>{text.more(layout.hidden)}</Button>
+      <Button variant="ghost" size="sm" aria-label={text.addAria}
+        onFocus={expand} onClick={() => { expand(); setEditing(true); }}>{text.addCompact}</Button>
     </>}
-    {expanded && !editing && <button type="button" className="mp-lib-tag-add" disabled={busy}
-      aria-label={text.addAria} onClick={() => setEditing(true)}>{text.add}</button>}
-    {expanded && <button type="button" className="mp-lib-tag-collapse" onClick={() => setExpanded(false)}>{text.collapse}</button>}
+    {expanded && !editing && <Button variant="ghost" size="sm" disabled={busy}
+      aria-label={text.addAria} onClick={() => setEditing(true)}>{text.add}</Button>}
+    {expanded && <Button variant="ghost" size="sm" onClick={() => setExpanded(false)}>{text.collapse}</Button>}
     {editing && <span className="mp-lib-tag-input">
-      <input ref={inputRef} value={value} aria-label={text.placeholder} autoComplete="off"
+      <FieldShell variant="boxed"><Input ref={inputRef} variant="embedded" value={value} aria-label={text.placeholder} autoComplete="off"
         onChange={(event) => { setValue(event.target.value); setActive(0); }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
@@ -134,7 +135,7 @@ export function TagEditor({ tags, suggestions, onAdd, onRemove, onOpenTag, busy 
             event.preventDefault();
             choose(active);
           }
-        }} />
+        }} /></FieldShell>
       {(options.length > 0 || showNew) && <ul className="mp-lib-tag-suggest mp-glass-menu" role="listbox" aria-label={text.placeholder}>
         {options.map((item, index) => <li key={item.entityId} role="option" aria-selected={index === active}
           className={index === active ? "is-active" : undefined}

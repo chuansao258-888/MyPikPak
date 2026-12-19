@@ -1,0 +1,64 @@
+/* WorkPage (components/works/WorkPage.tsx) — shared component styles moved out of
+   features/collections/collections-works.css (W4-A-10). Loaded after the feature
+   sheets so the heading cascade matches the original order. */
+.mp-work-page {
+  --color-ink-secondary: var(--color-ink-primary);
+  --color-ink-subtle: var(--color-ink-primary);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-22);
+  margin-top: var(--space-6);
+  color: var(--color-ink-primary);
+}
+.mp-work-main { min-width: 0; max-width: 860px; }
+.mp-work-cover { position: relative; width: min(100%, 760px); aspect-ratio: var(--cover-ratio, 1.5); max-height: 480px; margin-inline: auto; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-14); background: var(--surface-card-bg); box-shadow: 0 12px 32px var(--color-slate-14), 0 0 0 1px var(--surface-border-color); transition: aspect-ratio var(--motion-duration-normal) var(--motion-ease-standard); }
+/* LIB-R1-2: an image cover is a button that opens the viewer; reset the control
+   chrome and reuse the press-scale token so it reads like the stills. */
+.mp-work-cover--button { padding: 0; border: 0; color: inherit; font: inherit; cursor: pointer; transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-work-cover--button:active { transform: scale(var(--motion-press-scale)); }
+/* COL-3g-3: the sharp cover (original bytes / SIZE_LARGE) cross-fades over the grid thumbnail once decoded. */
+.mp-work-cover .mp-work-cover-sharp { opacity: 0; transition: opacity var(--motion-duration-cover-crossfade) var(--motion-ease-standard); pointer-events: none; z-index: calc(var(--z-base) + 1); }
+.mp-work-cover .mp-work-cover-sharp.is-ready { opacity: 1; }
+.mp-work-heading { min-width: 0; }
+.mp-work-heading h1 {
+  margin: var(--space-4) 0 var(--space-10);
+  overflow-wrap: anywhere;
+  font: 700 var(--font-size-38)/1.25 var(--cinema-title-font, serif);
+  letter-spacing: .02em;
+  color: var(--color-ink-strong);
+}
+.mp-work-facts, .mp-work-also { display: flex; flex-wrap: wrap; align-items: center; font-size: var(--font-size-13-5); }
+/* The facts row always keeps 18px above the action row, with or without 「也在」. */
+.mp-work-facts { gap: var(--space-18); margin-bottom: var(--space-18); color: var(--color-ink-secondary); }
+.mp-work-also { gap: var(--space-8); margin: var(--space-neg-6) 0 var(--space-18); color: var(--color-ink-secondary); }
+.mp-work-actions { display: flex; flex-wrap: wrap; gap: var(--space-10); align-items: center; }
+.mp-work-resume { margin: var(--space-12) 0 0; font-size: var(--font-size-13); color: var(--color-ink-secondary); }
+.mp-work-section { margin-top: var(--space-26); }
+.mp-work-section h2 { display: flex; align-items: baseline; gap: var(--space-8); margin: 0 0 var(--space-8); font-size: var(--font-size-14); font-weight: 600; color: var(--color-ink-primary); }
+.mp-work-section h2 small { color: var(--color-ink-secondary); font-size: var(--font-size-12); font-weight: 400; }
+.mp-work-others-toggle { display: flex; align-items: center; gap: var(--space-6); width: 100%; padding: var(--space-10) var(--space-12); color: var(--color-ink-secondary); background: var(--surface-card-bg); border: 1px solid var(--surface-border-color); border-radius: var(--radius-10); font-weight: 600; cursor: pointer; }
+@media (max-width: 1024px) {
+  .mp-work-cover { width: min(100%, 640px); }
+  .mp-work-heading h1 { font-size: var(--font-size-28); }
+}
+@media (max-width: 760px) {
+  .mp-work-cover { width: 100%; max-height: none; }
+}
+/* LIB-B07 two-column work hero (user 2026-12-13 「封面太大了，本来一个屏幕装得下的」):
+   cover left, title/facts/actions/resume right, video list and stills full width below.
+   LUR2-1/LUR2-2: the cover column grew to 58 % of the panel and the right column
+   shrank to the approved compact type scale so the video list keeps the first
+   screen at 1440×900. The same shell serves 片单 work pages (R9). */
+@media (min-width: 761px) {
+  .mp-work-page { grid-template-columns: minmax(320px, 58%) minmax(0, 1fr); column-gap: var(--space-24); row-gap: var(--space-16); }
+  .mp-work-main { display: contents; min-width: 0; max-width: none; }
+  .mp-work-page .mp-work-cover { grid-column: 1; grid-row: 1; width: min(100%, var(--cover-max, 780px)); max-width: 100%; justify-self: center; }
+  .mp-work-hero { grid-column: 2; grid-row: 1; align-self: start; }
+  .mp-work-main > :not(.mp-work-hero) { grid-column: 1 / -1; }
+  .mp-work-heading.mp-work-heading h1 { font-size: var(--font-size-22); line-height: 1.3; margin: 0 0 var(--space-6); display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .mp-work-facts.mp-work-facts { font-size: var(--font-size-12-5); gap: var(--space-12); margin-bottom: var(--space-8); }
+  .mp-work-actions.mp-work-actions { gap: var(--space-5); }
+  .mp-work-resume.mp-work-resume { margin-top: var(--space-8); font-size: var(--font-size-12); }
+}

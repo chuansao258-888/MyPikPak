@@ -89,7 +89,7 @@ describe("LUR2-1/R5/R9 hero cover", () => {
     loadImage(".mp-work-cover .mp-cover-foreground", 420, 600);
     expect(cover.style.getPropertyValue("--cover-ratio")).toBe("0.7");
     expect(cover.style.getPropertyValue("--cover-max")).toBe("336.00px");
-    const css = readUi("src/features/collections/collections-works.css");
+    const css = readUi("src/components/styles/components/work-page.css");
     const ownRule = ruleBody(css, ".mp-work-cover");
     expect(ownRule).toContain("max-height: 480px");
     expect(ownRule).toContain("margin-inline: auto");

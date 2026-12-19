@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Dialog } from "../../../components";
+import { Button, Dialog, Input } from "../../../components";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import type { LibraryEntity, LibraryPort, LibraryTagMerge } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
@@ -56,7 +56,7 @@ export function TagRenameDialog({ open, tag, port, sessionId, originElement, onC
     <div className="mp-lib-tag-dialog">
       {merge ? <p>{text.mergeBody(tag?.name ?? "", merge.targetName, merge.targetWorkCount)}</p> : <>
         <label htmlFor="mp-lib-tag-name">{text.renameLabel}</label>
-        <input id="mp-lib-tag-name" value={name} autoFocus onChange={(event) => setName(event.target.value)}
+        <Input id="mp-lib-tag-name" value={name} autoFocus onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") void submit(false); }} />
       </>}
       {error && <p role="alert">{error}</p>}
@@ -186,7 +186,7 @@ export function BatchTagDialog({ open, works, port, sessionId, tagOptions, origi
     <div className="mp-lib-tag-dialog mp-lib-batch-tags">
       <p>{text.batchHint(works.length)}</p>
       <div className="mp-lib-batch-add">
-        <input value={value} aria-label={text.placeholder} placeholder={text.placeholder}
+        <Input value={value} aria-label={text.placeholder} placeholder={text.placeholder}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
         <Button variant="secondary" pending={pending} disabled={!value.trim()} onClick={add}>{text.batchAdd}</Button>

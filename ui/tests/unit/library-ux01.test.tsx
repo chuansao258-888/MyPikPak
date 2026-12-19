@@ -120,7 +120,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: zhCN.library.emptyTitle })).toBeTruthy(),
     );
-    expect(document.querySelector(".mp-library-error[role='alert']")?.textContent).toBe(
+    expect(document.querySelector(".mp-inline-notice[role='alert']")?.textContent).toBe(
       zhCN.library.importFailed,
     );
   });
@@ -154,7 +154,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
       await expect(removeCall.promise).rejects.toThrow("ipc down");
     });
     await waitFor(() => expect(document.querySelectorAll(".mp-work-poster-card").length).toBeGreaterThan(0));
-    expect(document.querySelector(".mp-library-error[role='alert']")?.textContent).toBe(
+    expect(document.querySelector(".mp-inline-notice[role='alert']")?.textContent).toBe(
       zhCN.library.removeFailed,
     );
   });
@@ -191,7 +191,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
       });
     });
     expect(screen.getByRole("heading", { name: zhCN.library.emptyTitle })).toBeTruthy();
-    expect(document.querySelector(".mp-library-error[role='alert']")?.textContent).toBe(
+    expect(document.querySelector(".mp-inline-notice[role='alert']")?.textContent).toBe(
       zhCN.library.importFailed,
     );
     expect(feedback).toHaveBeenCalledWith(zhCN.library.importFailed, "alert");
