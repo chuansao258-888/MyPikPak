@@ -1,4 +1,3 @@
-use mypikpak_core::clipboard::ClipboardLinkKind;
 use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
@@ -29,15 +28,6 @@ pub struct ClipPopupPayloadDto {
     pub items: Vec<ClipPopupItemDto>,
 }
 
-fn kind_dto(kind: ClipboardLinkKind) -> ClipboardLinkKindDto {
-    match kind {
-        ClipboardLinkKind::Magnet => ClipboardLinkKindDto::Magnet,
-        ClipboardLinkKind::Ed2k => ClipboardLinkKindDto::Ed2k,
-        ClipboardLinkKind::Thunder => ClipboardLinkKindDto::Thunder,
-        ClipboardLinkKind::Ftp => ClipboardLinkKindDto::Ftp,
-    }
-}
-
 impl From<ClipPopupPayload> for ClipPopupPayloadDto {
     fn from(payload: ClipPopupPayload) -> Self {
         Self {
@@ -47,7 +37,7 @@ impl From<ClipPopupPayload> for ClipPopupPayloadDto {
                 .items
                 .into_iter()
                 .map(|item| ClipPopupItemDto {
-                    kind: kind_dto(item.kind),
+                    kind: item.kind.into(),
                     grant_id: item.grant_id,
                     fingerprint: item.fingerprint,
                     display_name: item.display_name,

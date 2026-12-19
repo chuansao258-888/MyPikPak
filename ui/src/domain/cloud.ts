@@ -65,6 +65,8 @@ export interface TorrentPick {
 export interface ClipboardMagnet {
   grantId: string;
   displayHint: string;
+  /** CLD-LINK-R3: magnet keeps its kind, ed2k/thunder/ftp submit as `url`. */
+  kind?: "magnet" | "url";
 }
 
 export interface CloudCreateLineInput {

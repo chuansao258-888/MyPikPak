@@ -11,7 +11,12 @@ pub(super) fn parse(text: &str) -> Option<Option<Ed2kLink>> {
     {
         return None;
     }
-    let normalized = replace_encoded_pipes(text);
+    // CLD-LINK-R3: only decode `%7C` when the link has no raw `|` delimiter.
+    let normalized = if text.contains('|') {
+        text.to_owned()
+    } else {
+        replace_encoded_pipes(text)
+    };
     let parts: Vec<_> = normalized.split('|').collect();
     if parts.len() < 5 || !parts[1].eq_ignore_ascii_case("file") {
         return Some(None);

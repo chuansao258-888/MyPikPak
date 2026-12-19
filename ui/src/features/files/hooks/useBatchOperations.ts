@@ -220,14 +220,14 @@ export function useBatchOperations({
 
   const openPicker = useCallback((mode: "move" | "copy", origin: HTMLElement | null = null) => {
     const ids = stateRef.current.selectedIds;
-    if (ids.length > 0) setPicker({ mode, ids, origin });
+    if (ids.length > 0) setPicker({ mode, ids, origin, sourceParentId: stateRef.current.parentId });
   }, [stateRef]);
 
   const openPickerForEntries = useCallback((mode: "move" | "copy", entries: DriveEntry[], origin: HTMLElement | null = null) => {
     if (entries.length > 0) {
-      setPicker({ mode, ids: entries.map((e) => e.id), entries, origin });
+      setPicker({ mode, ids: entries.map((e) => e.id), entries, origin, sourceParentId: stateRef.current.parentId });
     }
-  }, []);
+  }, [stateRef]);
 
   const openTrashConfirmForEntries = useCallback((entries: DriveEntry[], _origin: HTMLElement | null = null) => {
     if (!moveToTrash || entries.length === 0) return;

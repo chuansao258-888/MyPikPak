@@ -49,6 +49,11 @@ pub struct MemStore {
     /// test can prove a reconcile commit treats a failed stored read as
     /// structural.
     pub fail_children: std::sync::atomic::AtomicBool,
+    /// FB-20 purge-retry test: total calls, successes, and the first call index
+    /// that still fails.
+    pub purge_calls: std::sync::atomic::AtomicUsize,
+    pub purge_successes: std::sync::atomic::AtomicUsize,
+    pub fail_purge_until: std::sync::atomic::AtomicUsize,
     pub between_take_and_activate: ActivateHook,
     pub after_activate: ActivateHook,
     pub folder_coverage: Mutex<HashMap<(String, String), FolderCoverage>>,
@@ -712,5 +717,19 @@ impl SearchIndexStore for MemStore {
             .unwrap()
             .get(&(account.to_owned(), format!("{:?}", query.facet)))
             .cloned())
+    }
+
+    fn purge_internal_staging(
+        &self,
+        _account: &str,
+        _generation: i64,
+    ) -> Result<usize, DomainError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let call = self.purge_calls.fetch_add(1, SeqCst) + 1;
+        if call <= self.fail_purge_until.load(SeqCst) {
+            return Err(StorageFailed);
+        }
+        self.purge_successes.fetch_add(1, SeqCst);
+        Ok(0)
     }
 }

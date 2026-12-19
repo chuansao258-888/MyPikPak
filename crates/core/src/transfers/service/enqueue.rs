@@ -106,6 +106,7 @@ impl super::facade::TransferService {
                 accepted_transfer_ids,
                 snapshot,
                 partial_failures,
+                skipped_existing_count: 0,
             });
         }
 
@@ -115,6 +116,7 @@ impl super::facade::TransferService {
         let mut items = Vec::new();
         let mut partial_failures = Vec::new();
         let mut accepted_items = HashSet::new();
+        let mut skipped_existing_count = 0u64;
         for entry_id in &entry_ids {
             self.session
                 .with_committed_account(expected, Some(epoch), |_, _| Ok(()))?;
@@ -128,6 +130,7 @@ impl super::facade::TransferService {
                     request_id,
                     now,
                     &mut folder_tasks,
+                    &mut skipped_existing_count,
                 )
                 .await;
             let mut folder_items = HashSet::new();
@@ -218,6 +221,7 @@ impl super::facade::TransferService {
                     accepted_transfer_ids,
                     snapshot,
                     partial_failures,
+                    skipped_existing_count: 0,
                 });
             }
         }
@@ -233,6 +237,7 @@ impl super::facade::TransferService {
             accepted_transfer_ids,
             snapshot,
             partial_failures,
+            skipped_existing_count,
         })
     }
 
@@ -246,11 +251,16 @@ impl super::facade::TransferService {
         request_id: &str,
         now: u64,
         tasks: &mut Vec<TransferTask>,
+        skipped_existing: &mut u64,
     ) -> Result<(), (&'static str, String)> {
         let source = remote
             .resolve_source(account, entry_id)
             .await
             .map_err(|error| (stable_code(error), entry_id.0.clone()))?;
+        // FB-20: scrape staging files are never enqueued.
+        if mypikpak_domain::drive::is_internal_staging_name(&source.name) {
+            return Ok(());
+        }
         match source.kind {
             DownloadSourceKind::File => {
                 let task = self.task_from_source(
@@ -265,7 +275,17 @@ impl super::facade::TransferService {
                     request_id,
                     now,
                 )?;
-                tasks.push(task);
+                // FB-24: an entry whose final path already exists is skipped, never renamed.
+                if matches!(
+                    self.files
+                        .inspect_candidate(&destination.path, "", &task.display_name)
+                        .await,
+                    Ok(crate::transfers::ports::CandidateState::Present { .. })
+                ) {
+                    *skipped_existing += 1;
+                } else {
+                    tasks.push(task);
+                }
                 Ok(())
             }
             DownloadSourceKind::Folder => {
@@ -301,6 +321,10 @@ impl super::facade::TransferService {
                             identity,
                         } in page.items
                         {
+                            // FB-20: staging files are excluded from folder walks too.
+                            if mypikpak_domain::drive::is_internal_staging_name(&child.name) {
+                                continue;
+                            }
                             match child.kind {
                                 mypikpak_domain::drive::EntryKind::Folder => {
                                     let segment =
@@ -351,7 +375,20 @@ impl super::facade::TransferService {
                                             now,
                                         )
                                         .inspect_err(|_| tasks.truncate(base_len))?;
-                                    tasks.push(task);
+                                    if matches!(
+                                        self.files
+                                            .inspect_candidate(
+                                                &destination.path,
+                                                &dir,
+                                                &task.display_name,
+                                            )
+                                            .await,
+                                        Ok(crate::transfers::ports::CandidateState::Present { .. })
+                                    ) {
+                                        *skipped_existing += 1;
+                                    } else {
+                                        tasks.push(task);
+                                    }
                                 }
                             }
                         }

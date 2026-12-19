@@ -127,6 +127,9 @@ impl SearchService {
             .map_err(|_| DomainError::StorageFailed)??
         };
 
+        // FB-20 / GATE-C1: scrape staging rows never surface in search results.
+        rows.retain(|row| !mypikpak_domain::drive::is_internal_staging_name(&row.display_name));
+
         // SRC-B07a: the effective sort mode decides both the row order and how
         // the keyset tail is read, so a page whose mode flipped (an index that
         // grew past, or dropped under, the bounded candidate limit) restarts at

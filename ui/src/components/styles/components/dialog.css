@@ -171,9 +171,11 @@
 }
 
 /* M4: folder picker (Figma 161/162) */
+/* FB-22 (2026-12-19): official desktop proportions, >= 7 rows visible. */
 .mp-folder-picker {
-  width: min(620px, calc(100vw - 32px));
-  height: min(321px, calc(100vh - 32px));
+  width: min(560px, calc(100vw - 32px));
+  min-height: min(480px, calc(100vh - 48px));
+  height: min(600px, calc(100vh - 48px));
 }
 
 .mp-folder-picker .mp-dialog-header {
@@ -210,6 +212,33 @@
   padding: var(--space-10) var(--space-12);
   font-size: var(--font-size-13);
   color: var(--color-ink-secondary);
+}
+
+/* FB-22: local folder search field above the picker list. */
+.mp-picker-search {
+  flex: 0 0 auto;
+  padding: var(--space-10) var(--space-20) 0;
+}
+
+.mp-picker-search-icon {
+  flex: none;
+  color: var(--color-ink-muted);
+}
+
+.mp-picker-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mp-picker-row {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* FB-23: official disallow-move-or-copy-files-to-same-dir message. */
+.mp-picker-notice {
+  flex: 0 0 auto;
+  padding: 0 var(--space-20);
 }
 
 /* M4: shared list item (Figma 660:3839, 54 px row) */

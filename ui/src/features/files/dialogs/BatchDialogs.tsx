@@ -31,6 +31,8 @@ export interface PickerState {
   ids: string[];
   entries?: DriveEntry[];
   origin: HTMLElement | null;
+  /** FB-23: sources' current parent folder (blocked as a target). */
+  sourceParentId: string | null;
 }
 
 interface BatchDialogsProps {
@@ -84,6 +86,7 @@ export function BatchDialogs({
           open={picker !== null}
           mode={picker?.mode ?? "move"}
           sourceIds={picker?.ids ?? []}
+          sourceParentId={picker?.sourceParentId}
           sessionId={sessionId}
           originElement={picker?.origin ?? null}
           labels={{

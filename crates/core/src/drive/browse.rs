@@ -13,7 +13,10 @@ impl DriveService {
         expected_session_id: &str,
         query: DriveListQuery,
     ) -> Result<DrivePage, DomainError> {
-        self.list_directory_raw(expected_session_id, query).await
+        let mut page = self.list_directory_raw(expected_session_id, query).await?;
+        page.items
+            .retain(|entry| !mypikpak_domain::drive::is_internal_staging_name(&entry.name));
+        Ok(page)
     }
 
     /// Unfiltered directory listing used by internal cloud-write reconciliation,
@@ -120,6 +123,8 @@ impl DriveService {
                 let chain = continuation.map(|(id, _)| id);
                 chains.check_live(chain)?;
                 let mut page = result?;
+                page.items
+                    .retain(|entry| !mypikpak_domain::drive::is_internal_staging_name(&entry.name));
                 page.next_cursor = page
                     .next_cursor
                     .map(|upstream| chains.issue(key.clone(), chain, None, upstream))

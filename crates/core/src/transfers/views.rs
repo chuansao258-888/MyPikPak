@@ -76,6 +76,8 @@ pub struct EnqueueOutcome {
     pub accepted_transfer_ids: Vec<TransferId>,
     pub snapshot: TransferSnapshot,
     pub partial_failures: Vec<PartialFailure>,
+    /// FB-24: files skipped because their final destination already exists.
+    pub skipped_existing_count: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

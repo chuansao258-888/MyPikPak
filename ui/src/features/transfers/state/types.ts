@@ -65,6 +65,8 @@ export interface EnqueueResult {
   acceptedTransferIds: string[];
   snapshot: TransferSnapshot;
   partialFailures: PartialFailure[];
+  /** FB-24: files skipped because the final destination already exists. */
+  skippedExistingCount?: number;
 }
 
 export interface ControlResult {

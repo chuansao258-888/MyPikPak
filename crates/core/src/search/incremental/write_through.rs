@@ -5,8 +5,8 @@ use std::{
 
 use mypikpak_domain::{
     drive::{
-        BatchItemResult, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
-        DrivePage, EntryId, FilterCategory, FolderCreateOutcome, MutationOutcome, RenameOutcome,
+        BatchItemResult, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage,
+        EntryId, FilterCategory, FolderCreateOutcome, MutationOutcome, RenameOutcome,
     },
     error::DomainError,
     session::AccountScope,
@@ -19,7 +19,8 @@ use crate::{
     search::{
         SearchService,
         fold::fold_name,
-        ports::{IndexPatch, IndexedEntry},
+        local::rows::{indexed_from_drive_entry, rename_entry_patch},
+        ports::IndexPatch,
     },
     trash::{TrashFuture, TrashRemote},
 };
@@ -34,26 +35,6 @@ use super::{
 /// early enough for the first screen's direct upgrade.
 pub use crate::limits::FOLDER_RECONCILE_SETTLE_MS;
 use crate::limits::RECONCILE_COOLDOWN_MS;
-
-fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
-    IndexedEntry {
-        width: entry.width,
-        height: entry.height,
-        entry_id: entry.id.0.clone(),
-        parent_id: parent_id.map(|id| id.0.clone()),
-        display_name: entry.name.clone(),
-        folded_name: fold_name(&entry.name),
-        entry_kind: entry.kind,
-        category: entry.category,
-        size_bytes: entry.size_bytes,
-        content_hash: entry.content_hash.clone(),
-        modified_at_ms: parse_rfc3339_utc_ms(entry.modified_at.as_deref()),
-        created_at_ms: parse_rfc3339_utc_ms(entry.created_at.as_deref()),
-        starred: entry.starred,
-        shared: None,
-        uploaded: None,
-    }
-}
 
 /// Port decorator around `DriveRemote` for L1 write-through, L2 browse-diff,
 /// L3 triggers, and L4 missing-entry self-repair (M7-R3).
@@ -265,7 +246,7 @@ impl DriveRemote for ObservedDriveRemote {
                     if let Some((parent_id, entries)) = completed {
                         let indexed = entries
                             .iter()
-                            .map(|entry| to_indexed(entry, parent_id.as_ref()))
+                            .map(|entry| indexed_from_drive_entry(entry, parent_id.as_ref()))
                             .collect();
                         let outcome = self.search.apply_changes(
                             account,
@@ -425,8 +406,10 @@ impl DriveRemote for ObservedDriveRemote {
         Box::pin(async move {
             let result = self.inner.create_folder(account, parent, name).await;
             if let Ok(FolderCreateOutcome::Created(entry)) = &result {
-                self.search
-                    .apply_changes(account, vec![IndexPatch::Upsert(to_indexed(entry, parent))]);
+                self.search.apply_changes(
+                    account,
+                    vec![IndexPatch::Upsert(indexed_from_drive_entry(entry, parent))],
+                );
                 self.search.mark_dirty_and_trigger_l3(account);
             }
             result
@@ -442,15 +425,8 @@ impl DriveRemote for ObservedDriveRemote {
         Box::pin(async move {
             let result = self.inner.rename_entry(account, id, new_name).await;
             if let Ok(RenameOutcome::Renamed(entry)) = &result {
-                self.search.apply_changes(
-                    account,
-                    vec![IndexPatch::Rename {
-                        entry_id: entry.id.0.clone(),
-                        display_name: entry.name.clone(),
-                        folded_name: fold_name(&entry.name),
-                        modified_at_ms: parse_rfc3339_utc_ms(entry.modified_at.as_deref()),
-                    }],
-                );
+                self.search
+                    .apply_changes(account, vec![rename_entry_patch(entry)]);
                 self.search.mark_dirty_and_trigger_l3(account);
             }
             result

@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { FieldShell } from "./FieldShell";
 import { Icon } from "./Icon";
+import { InlineNotice } from "./InlineNotice";
+import { Input } from "./Input";
 import { ListItem } from "./ListItem";
 import { useCursorPagination } from "./useCursorPagination";
 
 export interface PickerFolder {
   id: string;
   name: string;
+  /** Full display path for the row tooltip (search results carry one). */
+  path?: string;
 }
 
 export interface FolderPickerLabels {
@@ -21,12 +26,33 @@ export interface FolderPickerLabels {
   reloadLabel: string;
   confirmLabel: string;
   cancelLabel: string;
+  searchPlaceholder?: string;
+  searchLabel?: string;
+  searchEmptyLabel?: string;
+  blockedTargetLabel?: string;
 }
+
+/** FB-22: local folder search supplied once at App level (0 HTTP). */
+export interface FolderPickerContextLabels {
+  searchPlaceholder: string;
+  searchLabel: string;
+  searchEmptyLabel: string;
+  blockedTargetLabel: string;
+}
+
+export interface FolderPickerContextValue {
+  labels: FolderPickerContextLabels;
+  searchFolders?(input: { keyword: string; expectedSessionId: string }): Promise<PickerFolder[]>;
+}
+
+export const FolderPickerContext = createContext<FolderPickerContextValue | null>(null);
 
 export interface FolderPickerDialogProps {
   open: boolean;
   mode: "move" | "copy";
   sourceIds: readonly string[];
+  /** FB-23: the sources' current parent; targets equal to it are blocked. */
+  sourceParentId?: string | null;
   allowRoot?: boolean;
   sessionId: string;
   labels: FolderPickerLabels;
@@ -45,12 +71,13 @@ export interface FolderPickerDialogProps {
 /**
  * Shared target picker (161/162). Reuses the drive_list_folders pagination with
  * FE-D10 single-flight load more, explicit retry, duplicate-cursor stop and silent last page.
- * move mode disables selected folders and their drilled-in subtrees client-side (Rust re-checks).
+ * FB-23 (2026-12-19): move and copy share one target block rule — the source parent and
+ * selected-folder subtrees are blocked with the official message.
  */
 export function FolderPickerDialog({
   open,
-  mode,
   sourceIds,
+  sourceParentId,
   allowRoot = true,
   sessionId,
   labels,
@@ -67,9 +94,14 @@ export function FolderPickerDialog({
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [selected, setSelected] = useState<{ id: string | null; name: string } | null>(null);
   const [requestEpoch, setRequestEpoch] = useState(0);
+  const [searchText, setSearchText] = useState("");
+  const [searchResults, setSearchResults] = useState<PickerFolder[] | null>(null);
+  const [searchState, setSearchState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const listRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const lastExecutedRef = useRef<string | null>(null);
+  const pickerContext = useContext(FolderPickerContext);
+  const searchApi = pickerContext?.searchFolders;
 
   const current = path.at(-1) ?? { id: null, name: labels.rootLabel };
   const scopeKey = `${open ? 1 : 0}|${sessionId}|${current.id ?? ""}|${requestEpoch}`;
@@ -93,6 +125,9 @@ export function FolderPickerDialog({
     setFolders([]);
     setSelected(null);
     setStatus("loading");
+    setSearchText("");
+    setSearchResults(null);
+    setSearchState("idle");
     resetPagination();
     setRequestEpoch((n) => n + 1);
   }, [open, labels.rootLabel, resetPagination]);
@@ -115,6 +150,41 @@ export function FolderPickerDialog({
       },
     );
   }, [scopeKey, open, current.id, sessionId, listFolders, runFirst]);
+
+  const keyword = searchText.trim();
+  useEffect(() => {
+    if (!open || keyword.length === 0) {
+      setSearchResults(null);
+      setSearchState("idle");
+      return;
+    }
+    if (!searchApi) {
+      setSearchResults([]);
+      setSearchState("ready");
+      return;
+    }
+    let cancelled = false;
+    setSearchState("loading");
+    const timer = setTimeout(() => {
+      void searchApi({ keyword, expectedSessionId: sessionId })
+        .then(
+          (items) => {
+            if (cancelled) return;
+            setSearchResults(items);
+            setSearchState("ready");
+          },
+          () => {
+            if (cancelled) return;
+            setSearchResults([]);
+            setSearchState("error");
+          },
+        );
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, keyword, searchApi, sessionId]);
 
   const loadMore = useCallback(() => {
     void loadMorePage(
@@ -183,9 +253,25 @@ export function FolderPickerDialog({
     setRequestEpoch((n) => n + 1);
   };
 
-  const sourceSet = new Set(sourceIds);
-  const subtreeBlocked = mode === "move" && path.some((crumb) => crumb.id !== null && sourceSet.has(crumb.id));
-  const confirmBlocked = mode === "move" && selected !== null && selected.id !== null && sourceSet.has(selected.id);
+  const sourceSet = useMemo(() => new Set(sourceIds), [sourceIds]);
+  const effectiveTarget = selected ?? current;
+  const targetId = effectiveTarget.id;
+  const isSourceParent =
+    sourceParentId !== undefined && (targetId ?? null) === sourceParentId;
+  const targetIsSource = targetId !== null && sourceSet.has(targetId);
+  const breadcrumbBlocked = path.some(
+    (crumb) => crumb.id !== null && sourceSet.has(crumb.id),
+  );
+  const blocked = isSourceParent || targetIsSource || breadcrumbBlocked;
+  const rootBlocked = targetId === null && !allowRoot;
+  const confirmDisabled = blocked || rootBlocked;
+  const blockedLabel = labels.blockedTargetLabel ?? pickerContext?.labels.blockedTargetLabel ?? "";
+  const searchPlaceholder = labels.searchPlaceholder ?? pickerContext?.labels.searchPlaceholder ?? "";
+  const searchLabel = labels.searchLabel ?? searchPlaceholder;
+  const searchEmptyLabel = labels.searchEmptyLabel ?? pickerContext?.labels.searchEmptyLabel ?? "";
+  const searching = keyword.length > 0;
+  const fullPathOf = (folder: PickerFolder) =>
+    folder.path ?? [...path.map((crumb) => crumb.name), folder.name].join(" / ");
 
   return (
     <Dialog
@@ -208,89 +294,140 @@ export function FolderPickerDialog({
         <h2 id="folder-picker-title">{labels.title}</h2>
         <span className="mp-dialog-location mp-text-truncate" title={labels.currentLocationLabel(current.name)}>{labels.currentLocationLabel(current.name)}</span>
       </header>
-      <div ref={listRef} className="mp-picker-list" role="listbox" aria-label={labels.title}>
-        {allowRoot && path.length <= 1 ? (
-          <ListItem
-            label={labels.rootLabel}
-            selected={selected?.id === null}
-            onClick={() => setSelected({ id: null, name: labels.rootLabel })}
+      <div className="mp-picker-search">
+        <FieldShell variant="boxed">
+          <Icon name="search" size={16} className="mp-picker-search-icon" />
+          <Input
+            variant="embedded"
+            className="mp-picker-search-input"
+            aria-label={searchLabel}
+            placeholder={searchPlaceholder}
+            value={searchText}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setSearchText(event.currentTarget.value)}
           />
-        ) : null}
-        {status === "loading" ? (
-          <p className="mp-picker-status">{labels.loadingLabel}</p>
-        ) : status === "error" ? (
-          <p className="mp-picker-status">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setStatus("loading");
-                setRequestEpoch((n) => n + 1);
-              }}
-            >
-              {labels.retryLabel}
-            </Button>
-          </p>
-        ) : (
-          folders.map((folder, index) => {
-            const blocked = mode === "move" && sourceSet.has(folder.id);
-            return (
-              <ListItem
-                key={folder.id}
-                label={folder.name}
-                disabled={blocked}
-                selected={selected?.id === folder.id}
-                onFocus={() => {
-                  if (index >= folders.length - 4 && appendStatus === "idle") loadMore();
-                }}
-                trailing={
-                  <button
-                    type="button"
-                    className="mp-list-item-chevron mp-press"
-                    aria-label={folder.name}
-                    disabled={blocked}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (!blocked) drillInto(folder);
-                    }}
-                  >
-                    <Icon name="chevron-right" size={16} />
-                  </button>
-                }
-                onClick={() => setSelected({ id: folder.id, name: folder.name })}
-                onOpen={() => {
-                  if (!blocked) drillInto(folder);
-                }}
-              />
-            );
-          })
-        )}
-        {status === "ready" && folders.length === 0 && path.length > 1 ? (
-          <p className="mp-picker-status">{labels.emptyLabel}</p>
-        ) : null}
-        {appendStatus === "loading" ? <p className="mp-picker-status">{labels.loadingLabel}</p> : null}
-        {appendStatus === "error" ? (
-          <p className="mp-picker-status">
-            <Button variant="secondary" size="sm" onClick={loadMore}>
-              {labels.retryLabel}
-            </Button>
-          </p>
-        ) : null}
-        {appendStatus === "stopped" ? (
-          <p className="mp-picker-status">
-            <Button variant="secondary" size="sm" onClick={reload}>
-              {labels.reloadLabel}
-            </Button>
-          </p>
-        ) : null}
-        <div ref={sentinelRef} aria-hidden="true" />
+        </FieldShell>
       </div>
+      <div ref={listRef} className="mp-picker-list" role="listbox" aria-label={labels.title}>
+        {searching ? (
+          searchState === "loading" || searchState === "idle" ? (
+            <p className="mp-picker-status">{labels.loadingLabel}</p>
+          ) : searchState === "error" ? (
+            <p className="mp-picker-status">{searchEmptyLabel}</p>
+          ) : searchResults && searchResults.length > 0 ? (
+            searchResults.map((folder) => {
+              const blockedRow = sourceSet.has(folder.id);
+              return (
+                <div key={folder.id} className="mp-picker-row" title={fullPathOf(folder)}>
+                  <ListItem
+                    label={folder.name}
+                    disabled={blockedRow}
+                    selected={selected?.id === folder.id}
+                    onClick={() => setSelected({ id: folder.id, name: folder.name })}
+                    onOpen={() => setSelected({ id: folder.id, name: folder.name })}
+                    trailing={<Icon name="folder" size={16} />}
+                  />
+                </div>
+              );
+            })
+          ) : (
+            <p className="mp-picker-status">{searchEmptyLabel}</p>
+          )
+        ) : (
+          <>
+            {allowRoot && path.length <= 1 ? (
+              <ListItem
+                label={labels.rootLabel}
+                selected={selected?.id === null}
+                onClick={() => setSelected({ id: null, name: labels.rootLabel })}
+              />
+            ) : null}
+            {status === "loading" ? (
+              <p className="mp-picker-status">{labels.loadingLabel}</p>
+            ) : status === "error" ? (
+              <p className="mp-picker-status">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setStatus("loading");
+                    setRequestEpoch((n) => n + 1);
+                  }}
+                >
+                  {labels.retryLabel}
+                </Button>
+              </p>
+            ) : (
+              folders.map((folder, index) => {
+                const rowBlocked = sourceSet.has(folder.id);
+                return (
+                  <div key={folder.id} className="mp-picker-row" title={fullPathOf(folder)}>
+                    <ListItem
+                      label={folder.name}
+                      disabled={rowBlocked}
+                      selected={selected?.id === folder.id}
+                      onFocus={() => {
+                        if (index >= folders.length - 4 && appendStatus === "idle") loadMore();
+                      }}
+                      trailing={
+                        <button
+                          type="button"
+                          className="mp-list-item-chevron mp-press"
+                          aria-label={folder.name}
+                          disabled={rowBlocked}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (!rowBlocked) drillInto(folder);
+                          }}
+                        >
+                          <Icon name="chevron-right" size={16} />
+                        </button>
+                      }
+                      onClick={() => setSelected({ id: folder.id, name: folder.name })}
+                      onOpen={() => {
+                        if (!rowBlocked) drillInto(folder);
+                      }}
+                    />
+                  </div>
+                );
+              })
+            )}
+            {status === "ready" && folders.length === 0 && path.length > 1 ? (
+              <p className="mp-picker-status">{labels.emptyLabel}</p>
+            ) : null}
+            {appendStatus === "loading" ? <p className="mp-picker-status">{labels.loadingLabel}</p> : null}
+            {appendStatus === "error" ? (
+              <p className="mp-picker-status">
+                <Button variant="secondary" size="sm" onClick={loadMore}>
+                  {labels.retryLabel}
+                </Button>
+              </p>
+            ) : null}
+            {appendStatus === "stopped" ? (
+              <p className="mp-picker-status">
+                <Button variant="secondary" size="sm" onClick={reload}>
+                  {labels.reloadLabel}
+                </Button>
+              </p>
+            ) : null}
+            <div ref={sentinelRef} aria-hidden="true" />
+          </>
+        )}
+      </div>
+      {blocked ? (
+        <div className="mp-picker-notice">
+          <InlineNotice tone="error" fullWidth message={blockedLabel} />
+        </div>
+      ) : null}
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel>{labels.cancelLabel}</Button>
         <Button
           variant="primary"
-          disabled={selected === null || subtreeBlocked || confirmBlocked}
-          onClick={() => selected && onConfirm(selected)}
+          disabled={confirmDisabled}
+          onClick={() => {
+            if (!confirmDisabled) onConfirm({ id: targetId, name: effectiveTarget.name });
+          }}
         >
           {labels.confirmLabel}
         </Button>

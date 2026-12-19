@@ -115,6 +115,7 @@ impl SearchService {
                 .iter()
                 .filter_map(|id| rows.remove(id))
                 .map(row_to_entry)
+                .filter(|entry| !mypikpak_domain::drive::is_internal_staging_name(&entry.name))
                 .collect();
             let end = offset + ids.len();
             return Ok(DrivePage {

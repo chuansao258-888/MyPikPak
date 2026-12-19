@@ -38,6 +38,10 @@ impl SqliteTransferStore {
             Err(_) => return Err(storage_error()),
         };
         for entry in entries {
+            // FB-20 / GATE-C1: skip scrape staging names at ingestion.
+            if mypikpak_domain::drive::is_internal_staging_name(&entry.display_name) {
+                continue;
+            }
             statement
                 .execute(params![
                     account,

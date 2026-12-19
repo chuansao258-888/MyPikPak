@@ -184,7 +184,11 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
     })).then((dto) => ({ cleared: dto.cleared })) : undefined,
     readClipboardMagnet: (input) => callIpc("cloud_read_clipboard_magnet", () => commands.cloudReadClipboardMagnet(input)).then(
       (dto) => dto.found && dto.grantId
-        ? { grantId: dto.grantId, displayHint: dto.displayHint ?? "" }
+        ? {
+            grantId: dto.grantId,
+            displayHint: dto.displayHint ?? "",
+            kind: dto.kind && dto.kind !== "magnet" ? "url" as const : "magnet" as const,
+          }
         : null,
     ),
     linkPreview: (input) => callIpc("cloud_link_preview", () => commands.cloudLinkPreview(input)).then(mapLinkPreview),

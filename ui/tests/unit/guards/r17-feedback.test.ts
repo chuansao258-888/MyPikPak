@@ -1,9 +1,9 @@
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   cssDeclarationSite,
   evaluateSiteAllowlist,
-  findCallExpressions,
   lineNumberAt,
   lineSnippetAt,
   loadSiteAllowlistDir,
@@ -12,7 +12,6 @@ import {
   parseCssTrees,
   readSources,
   SRC_ROOT,
-  splitTopLevelArgs,
   stripTsComments,
   walkFiles,
   type SiteViolation,
@@ -28,9 +27,176 @@ export const R17_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r17-f
 
 const TOAST_HOST_FILES = new Set(["components/Toast.tsx"]);
 const LOCAL_TOAST_STATE_HOSTS = new Set(["app/hooks/useAppFeedback.ts"]);
+const TOAST_PUBLISHER_NAMES = new Set(["publishFeedback", "showToast"]);
 
 function isToastHost(file: string): boolean {
   return file.startsWith("app/") || TOAST_HOST_FILES.has(file);
+}
+
+interface R17Binding {
+  kind: "function" | "toast" | "init";
+  init?: ts.Expression;
+}
+
+interface R17File {
+  sourceFile: ts.SourceFile;
+  bindings: Map<string, R17Binding[]>;
+}
+
+interface R17PassSite {
+  file: string;
+  expr: ts.Expression;
+}
+
+function unwrapExpression(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  while (
+    ts.isParenthesizedExpression(current)
+    || ts.isAsExpression(current)
+    || ts.isNonNullExpression(current)
+    || ts.isTypeAssertionExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function addBinding(map: Map<string, R17Binding[]>, name: string, binding: R17Binding) {
+  const list = map.get(name) ?? [];
+  list.push(binding);
+  map.set(name, list);
+}
+
+function collectR17Bindings(sourceFile: ts.SourceFile): Map<string, R17Binding[]> {
+  const bindings = new Map<string, R17Binding[]>();
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name) {
+      addBinding(bindings, node.name.text, { kind: "function" });
+    } else if (ts.isVariableDeclaration(node) && node.initializer) {
+      if (ts.isIdentifier(node.name)) {
+        addBinding(bindings, node.name.text, { kind: "init", init: node.initializer });
+      } else if (ts.isObjectBindingPattern(node.name)) {
+        for (const element of node.name.elements) {
+          if (!ts.isIdentifier(element.name)) continue;
+          if (element.propertyName && ts.isIdentifier(element.propertyName) && element.propertyName.text === "publishFeedback") {
+            addBinding(bindings, element.name.text, { kind: "toast" });
+          } else if (!element.propertyName && element.name.text === "publishFeedback") {
+            addBinding(bindings, element.name.text, { kind: "toast" });
+          } else if (element.propertyName && ts.isIdentifier(element.propertyName) && !TOAST_PUBLISHER_NAMES.has(element.propertyName.text)) {
+            addBinding(bindings, element.name.text, { kind: "init", init: element.initializer ?? element.propertyName });
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return bindings;
+}
+
+function propertyNameText(name: ts.PropertyName): string | null {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) return name.text;
+  return null;
+}
+
+function collectR17PassSites(files: Map<string, R17File>): Map<string, R17PassSite[]> {
+  const sites = new Map<string, R17PassSite[]>();
+  const add = (name: string, file: string, expr: ts.Expression) => {
+    const list = sites.get(name) ?? [];
+    list.push({ file, expr });
+    sites.set(name, list);
+  };
+  for (const [file, { sourceFile }] of files) {
+    const visit = (node: ts.Node) => {
+      if (ts.isPropertyAssignment(node)) {
+        const name = propertyNameText(node.name);
+        if (name) add(name, file, node.initializer);
+      } else if (ts.isShorthandPropertyAssignment(node)) {
+        add(node.name.text, file, node.name);
+      } else if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) {
+        const init = node.initializer;
+        if (init && ts.isJsxExpression(init) && init.expression) add(node.name.text, file, init.expression);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  return sites;
+}
+
+function isToastPublisherExpression(
+  expr: ts.Expression,
+  file: string,
+  files: Map<string, R17File>,
+  passSites: Map<string, R17PassSite[]>,
+  seen: Set<string>,
+  depth = 0,
+): boolean {
+  if (depth > 12) return false;
+  const node = unwrapExpression(expr);
+  if (ts.isPropertyAccessExpression(node)) return TOAST_PUBLISHER_NAMES.has(node.name.text);
+  if (ts.isCallExpression(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return false;
+  if (!ts.isIdentifier(node)) return false;
+  const name = node.text;
+  const local = files.get(file)?.bindings.get(name);
+  if (local && local.length > 0) {
+    return local.some((binding) => {
+      if (binding.kind === "toast") return true;
+      if (binding.kind === "function" || !binding.init) return false;
+      return isToastPublisherExpression(binding.init, file, files, passSites, new Set(seen), depth + 1);
+    });
+  }
+  if (TOAST_PUBLISHER_NAMES.has(name)) return true;
+  const key = `prop:${name}`;
+  if (seen.has(key)) return false;
+  const nextSeen = new Set(seen);
+  nextSeen.add(key);
+  return (passSites.get(name) ?? []).some((site) =>
+    isToastPublisherExpression(site.expr, site.file, files, passSites, nextSeen, depth + 1));
+}
+
+function isAlertIconArgument(args: readonly ts.Expression[]): boolean {
+  const arg = args[1];
+  if (!arg) return false;
+  const node = unwrapExpression(arg);
+  return (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === "alert";
+}
+
+/** AST-based call scan: optional calls, aliases and props bound to a toast publisher. */
+export function findR17CallViolations(sources: SourceMap): SiteViolation[] {
+  const files = new Map<string, R17File>();
+  for (const [file, raw] of sources) {
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx")) continue;
+    const sourceFile = ts.createSourceFile(
+      file,
+      raw,
+      ts.ScriptTarget.Latest,
+      true,
+      file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
+    files.set(file, { sourceFile, bindings: collectR17Bindings(sourceFile) });
+  }
+  const passSites = collectR17PassSites(files);
+  const violations: SiteViolation[] = [];
+  for (const [file, { sourceFile }] of files) {
+    if (LOCAL_TOAST_STATE_HOSTS.has(file)) continue;
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isCallExpression(node)
+        && isAlertIconArgument(node.arguments)
+        && isToastPublisherExpression(node.expression, file, files, passSites, new Set())
+      ) {
+        violations.push({
+          file,
+          snippet: normalizeSnippet(node.getText(sourceFile)),
+          line: sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1,
+        });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  return violations;
 }
 
 export function findR17Violations(sources: SourceMap): SiteViolation[] {
@@ -41,13 +207,6 @@ export function findR17Violations(sources: SourceMap): SiteViolation[] {
       for (const tag of parseAllOpeningTags(source)) {
         if (tag.name !== "Toast") continue;
         violations.push({ file, snippet: lineSnippetAt(source, tag.start), line: tag.line });
-      }
-    }
-    for (const name of ["showToast", "publishFeedback"] as const) {
-      for (const call of findCallExpressions(source, name)) {
-        const iconArg = splitTopLevelArgs(call.args)[1] ?? "";
-        if (!/["'`]alert["'`]/.test(iconArg)) continue;
-        violations.push({ file, snippet: normalizeSnippet(call.text), line: call.line });
       }
     }
     if (!LOCAL_TOAST_STATE_HOSTS.has(file)) {
@@ -64,6 +223,7 @@ export function findR17Violations(sources: SourceMap): SiteViolation[] {
       }
     }
   }
+  violations.push(...findR17CallViolations(sources));
   return violations.sort((a, b) => `${a.file}|${a.snippet}`.localeCompare(`${b.file}|${b.snippet}`));
 }
 
@@ -113,11 +273,19 @@ describe("uif_r17_feedback", () => {
     const sample: SourceMap = new Map([
       ["features/demo/Demo.tsx", [
         'const [toast, setToast] = useState<{ id: number; message: string; icon: string } | null>(null);',
-        'function Demo() {',
+        'function Demo({ feedback }: { feedback: { publishFeedback: (m: string, i?: "check" | "alert") => void } }) {',
+        '  const notify = feedback.publishFeedback;',
         '  showToast("失败", "alert");',
         '  publishFeedback("失败", "alert");',
+        '  publishFeedback?.("x", "alert");',
+        '  notify?.("x", "alert");',
+        '  onEnqueuedNotice?.("x", "alert");',
         '  return <Toast message="ok" onDone={() => setToast(null)} />;',
         '}',
+      ].join("\n")],
+      ["app/App.tsx", [
+        'const wiring = { onEnqueuedNotice: feedback.publishFeedback };',
+        'wiring.onEnqueuedNotice;',
       ].join("\n")],
       ["features/demo/Clean.tsx", 'function Clean() { showToast("完成"); return <div />; }'],
     ]);
@@ -129,6 +297,9 @@ describe("uif_r17_feedback", () => {
     );
     expect(violations.some((v) => v.snippet.includes('showToast("失败", "alert")'))).toBe(true);
     expect(violations.some((v) => v.snippet.includes('publishFeedback("失败", "alert")'))).toBe(true);
+    expect(violations.some((v) => v.snippet.includes('publishFeedback?.("x", "alert")'))).toBe(true);
+    expect(violations.some((v) => v.snippet.includes('notify?.("x", "alert")'))).toBe(true);
+    expect(violations.some((v) => v.snippet.includes('onEnqueuedNotice?.("x", "alert")'))).toBe(true);
     expect(violations.some((v) => v.snippet.includes("<Toast"))).toBe(true);
     expect(violations.some((v) => v.snippet.includes("const [toast, setToast]"))).toBe(true);
     expect(violations.some((v) => v.file === "features/demo/Clean.tsx")).toBe(false);

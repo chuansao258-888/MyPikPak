@@ -140,7 +140,12 @@ impl SearchService {
             },
         )?;
         let generation = page.generation.unwrap_or_default();
-        let items: Vec<DriveEntry> = page.rows.into_iter().map(row_to_entry).collect();
+        let items: Vec<DriveEntry> = page
+            .rows
+            .into_iter()
+            .map(row_to_entry)
+            .filter(|entry| !mypikpak_domain::drive::is_internal_staging_name(&entry.name))
+            .collect();
         let end = offset.saturating_add(items.len());
         let next_cursor = page
             .has_more

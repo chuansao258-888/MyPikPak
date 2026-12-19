@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import { newRequestId } from "../../../domain/id";
 import { zhCN } from "../../../locales/zh-CN";
 import type { BatchKind } from "../dialogs/BatchDialogs";
-import { beginOptimisticFilesOperation, parseDrivePortError, replaceOptimisticFilesEntry, rollbackOptimisticFilesOperation, settleOptimisticFilesOperation } from "../state/reducer";
+import { beginOptimisticFilesOperation, parseDrivePortError, rollbackOptimisticFilesOperation, settleCreatedFilesEntry, settleOptimisticFilesOperation } from "../state/reducer";
 import type { BatchItemResult, DriveEntry, DrivePort, FilesState } from "../state/types";
 
 interface UseNameDialogOptions {
@@ -84,13 +84,11 @@ export function useNameDialog({
       }
       setNameDialog(null);
       if (outcome.status === "created") {
-        // BRW-B24: stay in the current directory; swap the pending row for the created entry in place.
-        updateFiles((prev) => settleOptimisticFilesOperation(
-          prev.parentId !== parentId
-            ? prev
-            : replaceOptimisticFilesEntry(prev, `pending:${input.requestId}`, outcome.entry),
-          [pendingId],
-        ));
+        // BRW-B24 + FB-03: swap the pending row for the created entry at its sorted index
+        // and floor it against a stale in-flight localOnly response.
+        updateFiles((prev) => prev.parentId !== parentId
+          ? prev
+          : settleCreatedFilesEntry(prev, `pending:${input.requestId}`, pendingId, outcome.entry));
         // §9 T0: the new folder appears in place; announce politely instead of a toast.
         announce(zhCN.files.folderCreatedToast);
       } else {

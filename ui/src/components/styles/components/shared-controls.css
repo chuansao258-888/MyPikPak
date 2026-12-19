@@ -25,6 +25,14 @@
   gap: var(--space-8);
   min-width: 0;
 }
+/* CONS-R16: shared boxed-field variant owns the visible field surface. */
+.mp-field-shell--boxed {
+  height: 40px;
+  padding: 0 var(--space-14);
+  border: 1px solid var(--surface-hair-color);
+  border-radius: var(--radius-control);
+  background: var(--color-white-82);
+}
 .mp-field-shell:focus-within,
 .mp-field-shell[data-active="true"] {
   box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px var(--color-accent-focus-halo);
@@ -33,6 +41,15 @@
 .mp-field-shell input:focus-visible {
   outline: none;
   outline-width: 0;
+}
+/* CONS-R16: embedded input renders borderless inside a boxed shell. */
+.mp-input--embedded {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 @media (forced-colors: active) {
   .mp-field-shell:focus-within,

@@ -1,6 +1,7 @@
 use crate::cloud::links;
 
-use super::MAX_CLIPBOARD_CHARS;
+// CLD-LINK-R3: cloud download links share the unified 16_384-char cap.
+use crate::limits::CLOUD_LINK_MAX_CHARS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipboardLinkKind {
@@ -21,7 +22,7 @@ pub struct ClipboardDownloadLink {
 }
 
 pub fn parse_clipboard_download_link(text: &str) -> Option<ClipboardDownloadLink> {
-    if text.chars().count() > MAX_CLIPBOARD_CHARS {
+    if text.chars().count() > CLOUD_LINK_MAX_CHARS {
         return None;
     }
     if let Some(link) = super::parse_magnet_link(text) {
@@ -83,7 +84,7 @@ pub fn parse_clipboard_download_link(text: &str) -> Option<ClipboardDownloadLink
 /// parser, so the URI stays in the core and only safe display data leaves.
 pub fn parse_clipboard_download_links(text: &str) -> Vec<ClipboardDownloadLink> {
     let mut links = Vec::new();
-    if text.chars().count() > MAX_CLIPBOARD_CHARS {
+    if text.chars().count() > CLOUD_LINK_MAX_CHARS {
         return links;
     }
     let lowered = text.to_ascii_lowercase();

@@ -358,8 +358,7 @@ export function useTransferHub({
 
   const publishErrorNotice = useCallback((message: string, action?: { label: string; onClick: () => void }) => {
     if (feedback) feedback.publish({ kind: "error", tone: "error", message, action, region: "app" });
-    else onEnqueuedNotice?.(message, "alert", action);
-  }, [feedback, onEnqueuedNotice]);
+  }, [feedback]);
 
   const acknowledgeEnqueued = useCallback((requestId: string, onEnqueued?: EnqueueAck) => {
     if (!onEnqueued || acknowledgedRef.current.has(requestId)) return;
@@ -438,6 +437,7 @@ export function useTransferHub({
       forgetEnqueueNotice(pending.requestId);
     }
     const rejectedIds = new Set(result.partialFailures.map((failure) => failure.entryId));
+    const skippedExisting = result.skippedExistingCount ?? 0;
     if (rejectedIds.size > 0) {
       const rejectedEntries = pending.entries.filter((entry) => rejectedIds.has(entry.id));
       const rejectedPending: PendingDownload = {
@@ -455,6 +455,10 @@ export function useTransferHub({
     } else if (result.acceptedTransferIds.length > 0) {
       // UX-01: the success toast was already shown on click; a second one would re-animate (flash).
       setTransferNotice(null);
+    } else if (skippedExisting > 0) {
+      // FB-24: every file already exists on disk; nothing was enqueued.
+      setTransferNotice(null);
+      onEnqueuedNotice?.(zhCN.transfers.skippedExisting, "check", viewTransfersAction());
     } else {
       const notice = zhCN.transfers.downloadDialog.emptyFolderReason;
       setTransferNotice(notice);
@@ -462,7 +466,10 @@ export function useTransferHub({
       setTransferFilter(undefined);
       setActivePage("transfers");
     }
-  }, [activeSessionIdRef, clearAcknowledgement, clearRevokedRequest, forgetEnqueueNotice, publishErrorNotice, reconcileHubSnapshot, rollbackSelection, setActivePage, transferPort, updatePendingDownloads, viewTransfersAction, withdrawEnqueueNotice]);
+    if (skippedExisting > 0 && result.acceptedTransferIds.length > 0) {
+      onEnqueuedNotice?.(zhCN.transfers.skippedExisting, "check", viewTransfersAction());
+    }
+  }, [activeSessionIdRef, clearAcknowledgement, clearRevokedRequest, forgetEnqueueNotice, onEnqueuedNotice, publishErrorNotice, reconcileHubSnapshot, rollbackSelection, setActivePage, transferPort, updatePendingDownloads, viewTransfersAction, withdrawEnqueueNotice]);
 
   const failEnqueue = useCallback((pending: PendingDownload, raw: unknown) => {
     const error = parseTransferPortError(raw);
@@ -520,8 +527,18 @@ export function useTransferHub({
   const startDownload = useCallback((entries: DriveEntry[], destination?: { destinationGrant: string; destinationLabel: string }, onEnqueued?: EnqueueAck) => {
     if (!transferPort || !canDownload || !sessionId || entries.length === 0) return;
     const entryIds = entries.map((entry) => entry.id);
+    // FB-24 / FB-24b: reuse the existing pending + active-queue dedupe; never create a duplicate.
+    const activeInQueue = authoritativeTasksRef.current.some(
+      (task) =>
+        (task.state === "queued" || task.state === "running" || task.state === "pausing") &&
+        entryIds.includes(task.sourceEntryId),
+    );
     if (findPendingDownload(pendingDownloadsRef.current, entryIds)) {
       onEnqueuedNotice?.(zhCN.shell.app.downloadQueued, "check", viewTransfersAction());
+      return;
+    }
+    if (activeInQueue) {
+      publishErrorNotice(zhCN.transfers.duplicateActive, viewTransfersAction());
       return;
     }
     const pending: PendingDownload = {
@@ -545,7 +562,7 @@ export function useTransferHub({
     } else {
       prepareAndEnqueue(pending, onEnqueued);
     }
-  }, [acknowledgeEnqueued, canDownload, enqueuePending, onEnqueuedNotice, prepareAndEnqueue, sessionId, transferPort, viewTransfersAction]);
+  }, [acknowledgeEnqueued, canDownload, enqueuePending, onEnqueuedNotice, prepareAndEnqueue, publishErrorNotice, sessionId, transferPort, viewTransfersAction]);
 
   const retryPendingDownload = useCallback((requestId: string) => {
     const pending = pendingDownloadsRef.current.find((item) => item.requestId === requestId);

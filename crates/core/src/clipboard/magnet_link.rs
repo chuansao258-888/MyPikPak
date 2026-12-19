@@ -43,7 +43,7 @@ where
 /// First plausible `magnet:?…` token in the text, or `None`. Oversized input is
 /// rejected before scanning so a huge clipboard dump costs nothing.
 fn magnet_in_text(text: &str) -> Option<MagnetLink> {
-    if text.chars().count() > super::MAX_CLIPBOARD_CHARS {
+    if text.chars().count() > crate::limits::CLOUD_LINK_MAX_CHARS {
         return None;
     }
     let lowered = text.to_ascii_lowercase();

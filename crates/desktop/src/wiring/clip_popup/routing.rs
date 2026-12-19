@@ -14,7 +14,7 @@ pub fn clipboard_now_ms() -> i64 {
     crate::wiring::wall_clock_now_ms()
 }
 
-fn kind_label(kind: ClipboardLinkKind) -> &'static str {
+pub(crate) fn kind_label(kind: ClipboardLinkKind) -> &'static str {
     match kind {
         ClipboardLinkKind::Magnet => "magnet",
         ClipboardLinkKind::Ed2k => "ed2k",

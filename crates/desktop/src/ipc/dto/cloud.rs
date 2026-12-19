@@ -542,6 +542,7 @@ pub struct ClipboardMagnetDto {
     pub found: bool,
     pub grant_id: Option<String>,
     pub display_hint: Option<String>,
+    pub kind: Option<ClipboardLinkKindDto>,
 }
 
 /// CLIP-1: normalized share link hit. Deliberately without `Debug` so the
@@ -574,6 +575,33 @@ pub enum ClipboardLinkKindDto {
     Ftp,
 }
 
+impl From<mypikpak_core::clipboard::ClipboardLinkKind> for ClipboardLinkKindDto {
+    fn from(kind: mypikpak_core::clipboard::ClipboardLinkKind) -> Self {
+        use mypikpak_core::clipboard::ClipboardLinkKind;
+        match kind {
+            ClipboardLinkKind::Magnet => Self::Magnet,
+            ClipboardLinkKind::Ed2k => Self::Ed2k,
+            ClipboardLinkKind::Thunder => Self::Thunder,
+            ClipboardLinkKind::Ftp => Self::Ftp,
+        }
+    }
+}
+
+impl From<&str> for ClipboardLinkKindDto {
+    fn from(label: &str) -> Self {
+        use mypikpak_core::clipboard::ClipboardLinkKind;
+        let kind = match label {
+            "magnet" => ClipboardLinkKind::Magnet,
+            "ed2k" => ClipboardLinkKind::Ed2k,
+            "thunder" => ClipboardLinkKind::Thunder,
+            "ftp" => ClipboardLinkKind::Ftp,
+            // The core parser only emits those four kinds.
+            _ => ClipboardLinkKind::Magnet,
+        };
+        Self::from(kind)
+    }
+}
+
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardMagnetHitDto {
@@ -586,14 +614,7 @@ pub struct ClipboardMagnetHitDto {
 impl From<crate::wiring::ClipboardMagnetHit> for ClipboardMagnetHitDto {
     fn from(value: crate::wiring::ClipboardMagnetHit) -> Self {
         Self {
-            kind: match value.kind.as_str() {
-                "magnet" => ClipboardLinkKindDto::Magnet,
-                "ed2k" => ClipboardLinkKindDto::Ed2k,
-                "thunder" => ClipboardLinkKindDto::Thunder,
-                "ftp" => ClipboardLinkKindDto::Ftp,
-                // The core parser only emits those four kinds.
-                _ => ClipboardLinkKindDto::Magnet,
-            },
+            kind: ClipboardLinkKindDto::from(value.kind.as_str()),
             grant_id: value.grant_id,
             fingerprint: value.fingerprint,
             display_name: value.display_name,

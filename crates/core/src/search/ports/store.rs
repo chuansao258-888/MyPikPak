@@ -349,4 +349,15 @@ pub trait SearchIndexStore: Send + Sync {
     fn cache_bytes(&self, _account: &str) -> Result<u64, DomainError> {
         Ok(0)
     }
+
+    /// FB-20 / W1219-PR-16: one-shot cleanup of scrape staging rows
+    /// (`.*.mpk-*.tmp`) in one generation through the normal delete path so
+    /// the FTS triggers stay consistent.
+    fn purge_internal_staging(
+        &self,
+        _account: &str,
+        _generation: i64,
+    ) -> Result<usize, DomainError> {
+        Ok(0)
+    }
 }

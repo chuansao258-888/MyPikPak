@@ -335,6 +335,10 @@ impl SqliteTransferStore {
 
         let mut out = Vec::with_capacity(raw_rows.len());
         for (raw, location_label) in raw_rows.into_iter().zip(labels) {
+            // FB-20 / GATE-C1: staging rows are never search hits.
+            if mypikpak_domain::drive::is_internal_staging_name(&raw.display_name) {
+                continue;
+            }
             out.push(raw_to_indexed(raw, location_label)?);
         }
         Ok(out)

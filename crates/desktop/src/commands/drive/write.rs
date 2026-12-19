@@ -63,14 +63,10 @@ pub async fn drive_create_folder<R: Runtime>(
     timed_command(&state, CREATE_FOLDER_OPERATION, |error| error, async {
         let expected = input.expected_session_id.clone();
         let request_id = input.request_id.clone();
+        let parent_id = input.parent_id.clone().map(EntryId);
         let outcome = state
             .drive
-            .create_folder(
-                &expected,
-                &request_id,
-                input.parent_id.map(EntryId),
-                input.name,
-            )
+            .create_folder(&expected, &request_id, parent_id.clone(), input.name)
             .await;
         let outcome = match outcome {
             Ok(outcome) => outcome,
@@ -91,6 +87,18 @@ pub async fn drive_create_folder<R: Runtime>(
                 ));
             }
         };
+        // FB-03: the new folder is indexed on the foreground writer lane before
+        // the command returns, so an immediate localOnly read already sees it.
+        if let mypikpak_domain::drive::FolderCreateOutcome::Created(entry) = &outcome {
+            let search = state.search.clone();
+            let session = expected.clone();
+            let parent = parent_id.clone();
+            let entry = entry.clone();
+            let _ = run_blocking(move || {
+                search.upsert_local_entry_for_session(&session, parent.as_ref(), &entry)
+            })
+            .await;
+        }
         outcome.try_into().map_err(IpcError::from)
     })
     .await
@@ -142,6 +150,14 @@ pub async fn drive_rename<R: Runtime>(
             let id = entry.id.0.clone();
             let name = entry.name.clone();
             let _ = run_blocking(move || pins.rename(&session, &id, &name)).await;
+        }
+        // FB-03: renamed entries are patched on the foreground writer lane too.
+        if let mypikpak_domain::drive::RenameOutcome::Renamed(entry) = &outcome {
+            let search = state.search.clone();
+            let session = expected.clone();
+            let entry = entry.clone();
+            let _ =
+                run_blocking(move || search.rename_local_entry_for_session(&session, &entry)).await;
         }
         outcome.try_into().map_err(IpcError::from)
     })

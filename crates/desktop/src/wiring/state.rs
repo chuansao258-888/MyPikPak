@@ -421,12 +421,13 @@ impl AppState {
         if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
             return None;
         }
+        // CLD-LINK-R3: the manual clipboard read accepts ed2k/thunder/ftp/magnet and preserves the kind.
         let link = self
             .read_clipboard_text_on_window(window)
             .await
             .as_deref()
-            .and_then(mypikpak_core::clipboard::parse_magnet_link);
-        self.magnet_hit(window_label, session, link)
+            .and_then(mypikpak_core::clipboard::parse_clipboard_download_link);
+        self.clipboard_link_hit(window_label, session, link)
     }
 
     /// CLIP-2b: focus-triggered magnet detection. Preference off performs zero
@@ -507,9 +508,11 @@ impl AppState {
         session: &str,
         link: Option<mypikpak_core::clipboard::MagnetLink>,
     ) -> Option<ClipboardMagnetHit> {
+        use mypikpak_core::clipboard::ClipboardLinkKind;
+
         let link = link?;
         Some(ClipboardMagnetHit {
-            kind: "magnet".into(),
+            kind: super::clip_popup::kind_label(ClipboardLinkKind::Magnet).into(),
             grant_id: self
                 .cloud_grants
                 .issue_magnet(window, session, link.uri.clone()),
@@ -527,12 +530,7 @@ impl AppState {
         use mypikpak_core::clipboard::ClipboardLinkKind;
 
         let link = link?;
-        let kind = match link.kind {
-            ClipboardLinkKind::Magnet => "magnet",
-            ClipboardLinkKind::Ed2k => "ed2k",
-            ClipboardLinkKind::Thunder => "thunder",
-            ClipboardLinkKind::Ftp => "ftp",
-        };
+        let kind = super::clip_popup::kind_label(link.kind);
         let grant_id = match link.kind {
             ClipboardLinkKind::Magnet => self.cloud_grants.issue_magnet(window, session, link.uri),
             _ => self.cloud_grants.issue_link(
