@@ -2,7 +2,7 @@ import { callIpc } from "./client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands } from "./commands";
 import { type LibraryChangedDto, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
-import type { LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork } from "../domain/library";
+import type { LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork, ScrapeProgress } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
   unscraped: "unscraped",
@@ -31,9 +31,18 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     writeOpsList: (input) => callIpc("library_write_ops_list", () => commands.libraryWriteOpsList(input)),
     writeRetry: (input) => callIpc("library_write_retry", () => commands.libraryWriteRetry(input)).then(() => undefined),
     writeDiscard: (input) => callIpc("library_write_discard", () => commands.libraryWriteDiscard(input)).then(() => undefined),
-    onScrapeProgress: (handler) => getCurrentWebviewWindow().listen<LibraryScrapeProgressDto>(
-      "library://scrape-progress", ({ payload }) => handler(payload),
-    ),
+    onScrapeProgress: (handler) => {
+      const progress = getCurrentWebviewWindow().listen<LibraryScrapeProgressDto>(
+        "library://scrape-progress", ({ payload }) => handler(payload),
+      );
+      const stage = getCurrentWebviewWindow().listen<{ sessionId: string; jobId: string; folderId: string; stage: "metadata" | "cover" }>(
+        "library://scrape-stage", ({ payload }) => handler(payload as unknown as ScrapeProgress),
+      );
+      return Promise.all([progress, stage]).then(([offProgress, offStage]) => () => {
+        offProgress();
+        offStage();
+      });
+    },
     onWriteProgress: (handler) => getCurrentWebviewWindow().listen<LibraryWriteProgressDto_Serialize>(
       "library://write-progress", ({ payload }) => handler(payload),
     ),

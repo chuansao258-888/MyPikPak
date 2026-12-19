@@ -37,6 +37,15 @@ pub fn status_outcome(status: u16) -> ScrapeStatus {
     }
 }
 
+/// Whether `status` is an HTTP redirect (BE-R1 via `classify_http`).
+pub fn is_redirect_status(status: u16) -> bool {
+    let signal = ErrorSignal {
+        status,
+        ..ErrorSignal::default()
+    };
+    classify_http(&signal, false) == HttpClass::Redirect
+}
+
 /// Whether a status carries a usable body: `Ok(true)` for 200, `Ok(false)`
 /// for "this source has no result", `Err` for transient/other errors.
 pub fn usable(status: u16) -> Result<bool, DomainError> {

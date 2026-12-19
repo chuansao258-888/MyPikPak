@@ -67,6 +67,25 @@ async fn with_fallback(
     Ok(matches)
 }
 
+enum ItemCompletion<T> {
+    Done(Result<T, DomainError>),
+    TimedOut,
+}
+
+async fn with_item_budget<T>(
+    work: impl std::future::Future<Output = Result<T, DomainError>>,
+) -> ItemCompletion<T> {
+    match tokio::time::timeout(
+        std::time::Duration::from_millis(crate::limits::SCRAPE_ITEM_BUDGET_MS),
+        work,
+    )
+    .await
+    {
+        Ok(result) => ItemCompletion::Done(result),
+        Err(_) => ItemCompletion::TimedOut,
+    }
+}
+
 impl Sources {
     pub async fn lookup(
         &self,
@@ -98,17 +117,43 @@ impl Sources {
         account: &str,
         folder: &str,
     ) -> Result<ScrapeOutcome, DomainError> {
+        self.preview_with_stage(http, store, account, folder, &|_| {})
+            .await
+    }
+
+    /// FB-05: one item is bounded by `SCRAPE_ITEM_BUDGET_MS`; stage progress is
+    /// reported before metadata lookup and before cover matching (1/2 -> 2/2).
+    pub async fn preview_with_stage(
+        &self,
+        http: &dyn ScrapeHttp,
+        store: &dyn LibraryStore,
+        account: &str,
+        folder: &str,
+        on_stage: &(dyn Fn(crate::library::ScrapeStage) + Send + Sync),
+    ) -> Result<ScrapeOutcome, DomainError> {
         let old = store.work_metadata(account, folder)?;
         let kind = store
             .work_code_kind(account, folder)?
             .as_deref()
             .and_then(CodeKind::decode);
         let removed = store.list_removed_values(account, folder)?;
-        let mut hits = self.lookup_kind(http, &old.code, kind).await?;
-        for hit in &mut hits {
-            self.covers.resolve(http, store, hit).await?;
-            hit.diff = merge::additive(&mut old.clone(), &hit.metadata, &removed);
-        }
+        let work = async {
+            on_stage(crate::library::ScrapeStage::Metadata);
+            let mut hits = self.lookup_kind(http, &old.code, kind).await?;
+            if !hits.is_empty() {
+                on_stage(crate::library::ScrapeStage::Cover);
+            }
+            for hit in &mut hits {
+                self.covers.resolve(http, store, hit).await?;
+                hit.diff = merge::additive(&mut old.clone(), &hit.metadata, &removed);
+            }
+            Ok::<_, DomainError>(hits)
+        };
+        let mut hits = match with_item_budget(work).await {
+            ItemCompletion::Done(Ok(hits)) => hits,
+            ItemCompletion::Done(Err(error)) => return Err(error),
+            ItemCompletion::TimedOut => return Ok(ScrapeOutcome::Failed("timeout".into())),
+        };
         Ok(match hits.len() {
             0 => ScrapeOutcome::NotFound,
             1 => ScrapeOutcome::Matched(Box::new(hits.remove(0))),
@@ -426,5 +471,20 @@ mod tests {
         assert_eq!(r.one.calls(), 1);
         assert_eq!(r.paco.calls(), 1);
         assert_eq!(r.ten.calls(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn scrape_item_hard_budget_15s() {
+        let started = tokio::time::Instant::now();
+        let completion = with_item_budget(std::future::pending::<
+            Result<Vec<ScrapeCandidate>, DomainError>,
+        >())
+        .await;
+        assert!(matches!(completion, ItemCompletion::TimedOut));
+        assert_eq!(
+            started.elapsed(),
+            std::time::Duration::from_millis(crate::limits::SCRAPE_ITEM_BUDGET_MS),
+            "one item stops at the hard 15 s budget instead of hanging in 正在查找"
+        );
     }
 }

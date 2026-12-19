@@ -59,6 +59,7 @@ impl Runner<'_> {
                         .get_or_insert_with(|| crate::transfers::stable_code(e).to_owned());
                     self.save(&mut op)?;
                     self.emit(&op);
+                    self.cleanup_after_failure(&op).await;
                     return Err(e);
                 }
             }

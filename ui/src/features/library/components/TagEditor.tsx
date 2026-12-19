@@ -135,7 +135,7 @@ export function TagEditor({ tags, suggestions, onAdd, onRemove, onOpenTag, busy 
             choose(active);
           }
         }} />
-      {(options.length > 0 || showNew) && <ul className="mp-lib-tag-suggest" role="listbox" aria-label={text.placeholder}>
+      {(options.length > 0 || showNew) && <ul className="mp-lib-tag-suggest mp-glass-menu" role="listbox" aria-label={text.placeholder}>
         {options.map((item, index) => <li key={item.entityId} role="option" aria-selected={index === active}
           className={index === active ? "is-active" : undefined}
           onMouseDown={(event) => { event.preventDefault(); commit(item.name); }}>

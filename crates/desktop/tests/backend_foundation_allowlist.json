@@ -1,23 +1,5 @@
 [
   {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/core/src/library/scrape/throttle.rs",
-    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
-    "rule": "BE-R1",
-    "snippet": "send: status match: response.status != 429",
-    "snippet_hash": "59934dc01a4521ec"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/core/src/library/scrape/throttle.rs",
-    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
-    "rule": "BE-R1",
-    "snippet": "send: status range: 500..600.contains(&response.status)",
-    "snippet_hash": "763c133522500f68"
-  },
-  {
     "category": "protocol-status",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",

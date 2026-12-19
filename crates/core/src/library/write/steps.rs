@@ -1,5 +1,7 @@
 use super::*;
 use crate::{library::nfo, transfers::sanitize_segment};
+use mypikpak_domain::drive::is_internal_staging_name;
+use std::collections::HashSet;
 use WriteOpStep::*;
 
 pub(super) fn temp(file: &WriteFile) -> Result<String, DomainError> {
@@ -12,9 +14,58 @@ fn named<'a>(entries: &'a [CloudEntry], name: &str) -> Option<&'a CloudEntry> {
     entries.iter().find(|v| v.name.eq_ignore_ascii_case(name))
 }
 impl Runner<'_> {
+    /// FB-20: `.mpk-*.tmp` names that belong to an incomplete write op in this
+    /// folder are resumable and must stay; any other staging name is an orphan.
+    fn owned_staging(&self, folder: &str) -> Result<HashSet<String>, DomainError> {
+        let mut owned = HashSet::new();
+        for op in self.service.store.list_incomplete(&self.account)? {
+            for file in &op.payload.files {
+                if file.folder_id == folder
+                    && let Ok(name) = temp(file)
+                {
+                    owned.insert(name);
+                }
+            }
+        }
+        Ok(owned)
+    }
+    async fn cleanup_stale_staging(
+        &self,
+        folder: &str,
+        entries: Vec<CloudEntry>,
+    ) -> Result<Vec<CloudEntry>, DomainError> {
+        let owned = self.owned_staging(folder)?;
+        let mut kept = Vec::with_capacity(entries.len());
+        for entry in entries {
+            if !entry.folder
+                && is_internal_staging_name(&entry.name)
+                && !owned.contains(&entry.name)
+            {
+                self.fence()?;
+                // Best effort: a failed trash never fails the listing or the write.
+                let _ = self.ports.cloud.trash(self.session, &entry.id).await;
+                continue;
+            }
+            kept.push(entry);
+        }
+        Ok(kept)
+    }
     async fn list(&self, folder: &str) -> Result<Vec<CloudEntry>, DomainError> {
         self.fence()?;
-        self.ports.cloud.list(self.session, folder).await
+        let entries = self.ports.cloud.list(self.session, folder).await?;
+        self.cleanup_stale_staging(folder, entries).await
+    }
+    pub(super) async fn cleanup_after_failure(&self, op: &WriteOp) {
+        let mut folders = vec![op.folder_id.clone()];
+        for file in &op.payload.files {
+            if !folders.contains(&file.folder_id) {
+                folders.push(file.folder_id.clone());
+            }
+        }
+        for folder in folders {
+            // Best effort: network/session failures end the cleanup pass quietly.
+            let _ = self.list(&folder).await;
+        }
     }
     async fn folder(&self, parent: &str, name: &str) -> Result<String, DomainError> {
         let rows = self.list(parent).await?;

@@ -318,6 +318,8 @@ pub trait ScrapeSource: Send + Sync {
     }
 }
 pub trait CoverResolver: Send + Sync {
+    /// FB-05: start one preview run; stateful resolvers reset per-run breakers here.
+    fn begin_run(&self) {}
     fn resolve<'a>(
         &'a self,
         http: &'a dyn ScrapeHttp,

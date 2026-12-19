@@ -3,25 +3,5 @@
     "file": "features/collections/collections-works.css",
     "selector": ".mp-content-panel",
     "reason": "stock-freeze 2026-12-19 (GATE-D1; shrink-only until migrated)"
-  },
-  {
-    "file": "features/library/library-entities.css",
-    "selector": ".mp-lib-tag-suggest",
-    "reason": "stock-freeze 2026-12-19 (GATE-D1; shrink-only until migrated)"
-  },
-  {
-    "file": "features/library/library-overlays.css",
-    "selector": ".mp-scrape-scrim",
-    "reason": "stock-freeze 2026-12-19 (GATE-D1; shrink-only until migrated)"
-  },
-  {
-    "file": "features/library/library.css",
-    "selector": ".mp-library-sticky",
-    "reason": "stock-freeze 2026-12-19 (GATE-D1; shrink-only until migrated)"
-  },
-  {
-    "file": "features/library/library.css",
-    "selector": ".mp-scrape-panel",
-    "reason": "stock-freeze 2026-12-19 (GATE-D1; shrink-only until migrated)"
   }
 ]

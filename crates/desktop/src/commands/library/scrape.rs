@@ -1,7 +1,7 @@
 use super::*;
 use crate::ipc::command::run_blocking;
 use crate::ipc::dto::library::*;
-use mypikpak_core::library::write::WritePorts;
+use mypikpak_core::library::{ScrapeStage, ScrapeStageEvent, write::WritePorts};
 use tauri::Emitter;
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -35,6 +35,34 @@ pub(super) fn writes<R: Runtime>(
     Ok(runtime.ports(tx))
 }
 
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum LibraryScrapeStageDto {
+    Metadata,
+    Cover,
+}
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LibraryScrapeStageEventDto {
+    session_id: String,
+    job_id: String,
+    folder_id: String,
+    stage: LibraryScrapeStageDto,
+}
+impl From<ScrapeStageEvent> for LibraryScrapeStageEventDto {
+    fn from(e: ScrapeStageEvent) -> Self {
+        Self {
+            session_id: e.session_id,
+            job_id: e.job_id,
+            folder_id: e.folder_id,
+            stage: match e.stage {
+                ScrapeStage::Metadata => LibraryScrapeStageDto::Metadata,
+                ScrapeStage::Cover => LibraryScrapeStageDto::Cover,
+            },
+        }
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn library_scrape_preview<R: Runtime>(
@@ -66,7 +94,14 @@ pub async fn library_scrape_preview<R: Runtime>(
         });
     }
     let (tx, mut rx) = unbounded_channel();
-    let job_id = svc.preview(s, input.folder_ids, runtime.queue.clone(), tx)?;
+    let (stage_tx, mut stage_rx) = unbounded_channel();
+    let job_id = svc.preview_with_stage(
+        s,
+        input.folder_ids,
+        runtime.queue.clone(),
+        tx,
+        stage_tx,
+    )?;
     *slot = Some((s.clone(), input.request_id, job_id.clone()));
     let session = s.clone();
     let job = job_id.clone();
@@ -75,17 +110,42 @@ pub async fn library_scrape_preview<R: Runtime>(
     state
         .tasks
         .spawn("library.preview_progress", scope, async move {
-            while let Some(event) = rx.recv().await {
-                if window
-                    .emit_to(
-                        window.label(),
-                        "library://scrape-progress",
-                        LibraryScrapeProgressDto::from(event),
-                    )
-                    .is_err()
-                {
-                    svc.cancel(&session, &job);
-                    break;
+            let mut progress_open = true;
+            let mut stage_open = true;
+            while progress_open || stage_open {
+                tokio::select! {
+                    event = rx.recv(), if progress_open => match event {
+                        Some(event) => {
+                            if window
+                                .emit_to(
+                                    window.label(),
+                                    "library://scrape-progress",
+                                    LibraryScrapeProgressDto::from(event),
+                                )
+                                .is_err()
+                            {
+                                svc.cancel(&session, &job);
+                                break;
+                            }
+                        }
+                        None => progress_open = false,
+                    },
+                    stage = stage_rx.recv(), if stage_open => match stage {
+                        Some(stage) => {
+                            if window
+                                .emit_to(
+                                    window.label(),
+                                    "library://scrape-stage",
+                                    LibraryScrapeStageEventDto::from(stage),
+                                )
+                                .is_err()
+                            {
+                                svc.cancel(&session, &job);
+                                break;
+                            }
+                        }
+                        None => stage_open = false,
+                    },
                 }
             }
         });

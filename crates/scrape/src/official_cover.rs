@@ -69,7 +69,7 @@ pub struct OfficialSiteCover {
 impl Default for OfficialSiteCover {
     fn default() -> Self {
         Self {
-            inner: OfficialCover,
+            inner: OfficialCover::default(),
         }
     }
 }
@@ -99,6 +99,9 @@ async fn resolve_official(
 }
 
 impl CoverResolver for OfficialSiteCover {
+    fn begin_run(&self) {
+        self.inner.begin_run();
+    }
     fn resolve<'a>(
         &'a self,
         http: &'a dyn ScrapeHttp,

@@ -13,9 +13,36 @@ pub trait Diagnostics: Send + Sync {
 pub struct ThrottledHttp {
     inner: Arc<dyn ScrapeHttp>,
     diag: Arc<dyn Diagnostics>,
-    lanes: [Mutex<tokio::time::Instant>; Site::COUNT],
+    lanes: [Mutex<tokio::time::Instant>; ThrottledHttp::LANE_COUNT],
 }
 impl ThrottledHttp {
+    /// FB-05: one lane per site plus a dedicated DMM static-image CDN lane, so
+    /// cover probes (`pics.dmm.co.jp`, 250 ms spacing) never queue behind the
+    /// DMM GraphQL API lane (1000 ms spacing).
+    const DMM_CDN_LANE: usize = Site::COUNT;
+    const LANE_COUNT: usize = Site::COUNT + 1;
+    fn is_dmm_cdn(site: Site, url: &str) -> bool {
+        site == Site::Dmm
+            && (url.starts_with("https://pics.dmm.co.jp/")
+                || url.starts_with("https://awsimgsrc.dmm.co.jp/"))
+    }
+    fn lane_index(site: Site, url: &str) -> usize {
+        if Self::is_dmm_cdn(site, url) {
+            Self::DMM_CDN_LANE
+        } else {
+            site as usize
+        }
+    }
+    fn spacing_ms(site: Site, url: &str) -> u64 {
+        if site != Site::Dmm {
+            return crate::limits::SCRAPE_THROTTLE_SPACING_MS;
+        }
+        if Self::is_dmm_cdn(site, url) {
+            crate::limits::SCRAPE_CDN_THROTTLE_SPACING_MS
+        } else {
+            crate::limits::SCRAPE_API_THROTTLE_SPACING_MS
+        }
+    }
     pub fn new(inner: Arc<dyn ScrapeHttp>, diag: Arc<dyn Diagnostics>) -> Self {
         Self {
             inner,
@@ -28,7 +55,8 @@ impl ScrapeHttp for ThrottledHttp {
     fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
         Box::pin(async move {
             let site = request.site;
-            let mut next = self.lanes[site as usize].lock().await;
+            let spacing = Duration::from_millis(Self::spacing_ms(site, &request.url));
+            let mut next = self.lanes[Self::lane_index(site, &request.url)].lock().await;
             let outcome: Arc<std::sync::Mutex<Option<Result<HttpResponse, DomainError>>>> =
                 Arc::new(std::sync::Mutex::new(None));
             let inner = Arc::clone(&self.inner);
@@ -46,8 +74,7 @@ impl ScrapeHttp for ThrottledHttp {
                     Box::pin(async move {
                         sleep_until(*next).await;
                         let start = tokio::time::Instant::now();
-                        *next = start
-                            + Duration::from_millis(crate::limits::SCRAPE_THROTTLE_SPACING_MS);
+                        *next = start + spacing;
                         let result = timeout(
                             Duration::from_millis(mypikpak_domain::limits::HTTP_REQUEST_TIMEOUT_MS),
                             inner.send(req),
@@ -66,8 +93,18 @@ impl ScrapeHttp for ThrottledHttp {
                                 return crate::shared::tasks::PollTick::Stop;
                             }
                         };
-                        // Legacy predicate: retry only 429 and every 5xx.
-                        if response.status != 429 && !(500..600).contains(&response.status) {
+                        // BE-R1: one classifier decides whether a scrape response retries.
+                        let signal = mypikpak_domain::http::ErrorSignal {
+                            status: response.status,
+                            ..Default::default()
+                        };
+                        let retry = matches!(
+                            mypikpak_domain::http::classify_http(&signal, false),
+                            mypikpak_domain::http::HttpClass::RateLimited { .. }
+                                | mypikpak_domain::http::HttpClass::Retryable { .. }
+                                | mypikpak_domain::http::HttpClass::ServerError
+                        );
+                        if !retry {
                             *crate::shared::sync::lock(&slot) = Some(Ok(response));
                             return crate::shared::tasks::PollTick::Stop;
                         }
@@ -143,16 +180,33 @@ mod tests {
         );
         let t = Arc::new(Transport::default());
         let http = ThrottledHttp::new(t.clone(), t);
-        assert_eq!(http.lanes.len(), Site::COUNT);
+        assert_eq!(http.lanes.len(), Site::COUNT + 1);
+        for site in Site::ALL {
+            assert!(
+                ThrottledHttp::lane_index(site, "https://example.test/")
+                    < ThrottledHttp::LANE_COUNT
+            );
+        }
+        assert_eq!(
+            ThrottledHttp::lane_index(Site::Dmm, "https://pics.dmm.co.jp/a.jpg"),
+            ThrottledHttp::DMM_CDN_LANE
+        );
+        assert_eq!(
+            ThrottledHttp::lane_index(Site::Dmm, "https://api.video.dmm.co.jp/graphql"),
+            Site::Dmm as usize
+        );
     }
     #[tokio::test(start_paused = true)]
     async fn lib_b13_one_in_flight_and_spacing() {
-        let t = Arc::new(Transport::default());
+        let t = Arc::new(Transport {
+            status: 200,
+            ..Default::default()
+        });
         let http = ThrottledHttp::new(t.clone(), t.clone());
         let (a, b) = tokio::join!(http.send(request()), http.send(request()));
         assert!(a.is_ok() && b.is_ok());
         let log = crate::shared::sync::lock(&t.log);
-        assert!(log[1].2 - log[0].2 >= Duration::from_millis(1500));
+        assert!(log[1].2 - log[0].2 >= Duration::from_millis(250));
     }
     #[tokio::test(start_paused = true)]
     async fn lib_b13_backoff_then_fail() {
@@ -177,7 +231,7 @@ mod tests {
     }
     #[tokio::test(start_paused = true)]
     async fn throttle_retry_status_matrix_matches_legacy() {
-        for status in [200, 403, 404, 408] {
+        for status in [200, 403, 404] {
             let t = Arc::new(Transport {
                 status,
                 ..Default::default()
@@ -191,7 +245,8 @@ mod tests {
                 "status {status} must return Ok on the first attempt"
             );
         }
-        for status in [429, 500, 501, 503, 599] {
+        // BE-R1 classify_http: 408 is Retryable (read), so it joins 429 and 5xx.
+        for status in [408, 429, 500, 501, 503, 599] {
             let t = Arc::new(Transport {
                 status,
                 ..Default::default()
@@ -241,5 +296,70 @@ mod tests {
             .unwrap();
         let report = format!("{:?}", crate::shared::sync::lock(&t.log));
         assert!(report.contains("Dmm") && !report.contains("secret") && !report.contains("https"));
+    }
+    #[tokio::test(start_paused = true)]
+    async fn throttle_separates_dmm_cdn_and_api_lanes() {
+        struct Lanes(std::sync::Mutex<Vec<(String, tokio::time::Instant)>>);
+        impl ScrapeHttp for Lanes {
+            fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+                Box::pin(async move {
+                    crate::shared::sync::lock(&self.0)
+                        .push((request.url, tokio::time::Instant::now()));
+                    tokio::task::yield_now().await;
+                    Ok(HttpResponse {
+                        status: 200,
+                        body: vec![],
+                        location: None,
+                    })
+                })
+            }
+        }
+        impl Diagnostics for Lanes {
+            fn record(&self, _: Site, _: u16, _: Duration) {}
+        }
+        let inner = Arc::new(Lanes(std::sync::Mutex::new(vec![])));
+        let http = ThrottledHttp::new(inner.clone(), inner.clone());
+        let api = || HttpRequest {
+            site: Site::Dmm,
+            url: "https://api.video.dmm.co.jp/graphql".into(),
+            json: Some(serde_json::json!({})),
+            no_redirect: true,
+        };
+        let cdn = || HttpRequest {
+            site: Site::Dmm,
+            url: "https://pics.dmm.co.jp/digital/video/abp00100/abp00100pl.jpg".into(),
+            json: None,
+            no_redirect: true,
+        };
+        let (a, b, c, d) = tokio::join!(
+            http.send(api()),
+            http.send(cdn()),
+            http.send(api()),
+            http.send(cdn())
+        );
+        assert!(a.is_ok() && b.is_ok() && c.is_ok() && d.is_ok());
+        let log = crate::shared::sync::lock(&inner.0);
+        let api_times: Vec<_> = log
+            .iter()
+            .filter(|(url, _)| url.contains("api.video.dmm.co.jp"))
+            .map(|(_, at)| *at)
+            .collect();
+        let cdn_times: Vec<_> = log
+            .iter()
+            .filter(|(url, _)| url.contains("pics.dmm.co.jp"))
+            .map(|(_, at)| *at)
+            .collect();
+        assert_eq!(api_times.len(), 2);
+        assert_eq!(cdn_times.len(), 2);
+        assert!(
+            api_times[1] - api_times[0] >= Duration::from_millis(1_000),
+            "DMM API lane keeps the 1000 ms spacing"
+        );
+        let cdn_gap = cdn_times[1] - cdn_times[0];
+        assert!(cdn_gap >= Duration::from_millis(250), "DMM CDN lane spacing");
+        assert!(
+            cdn_gap < Duration::from_millis(1_000),
+            "CDN probes do not wait on the API lane"
+        );
     }
 }

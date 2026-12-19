@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Checkbox, Icon, IconButton } from "../../../components";
+import { Button, Checkbox, Icon, IconButton, OverlayScrim } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { reason, ScrapeRow } from "./ScrapeRow";
@@ -93,8 +93,10 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
   }, [job.rows]);
 
   return <div className="mp-scrape-dock" ref={dock}>
-    <div className="mp-scrape-scrim" aria-hidden="true" onClick={() => job.cancelPreview()} />
-    <aside className="mp-scrape-panel" aria-label={text.panel} onKeyDown={(event) => {
+    <div className="mp-scrape-scrim-layer">
+      <OverlayScrim mode="column" className="mp-scrape-scrim" onDismiss={() => job.cancelPreview()} />
+    </div>
+    <aside className="mp-scrape-panel mp-glass-menu" aria-label={text.panel} onKeyDown={(event) => {
       if (event.key === "Escape" && !event.defaultPrevented) job.cancelPreview();
     }}>
       <header>
@@ -116,10 +118,10 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
         {job.rows.length > 0 && <><Checkbox label={text.overwrite} checked={job.overwrite} disabled={job.busy} onChange={job.setOverwrite} />
         <span>{text.selected(job.selected.length)}</span></>}
         <div>
-          {job.cursor && <Button pending={job.busy} disabled={ready !== job.rows.length} onClick={() => void job.startPreview(undefined, job.cursor)}>{text.next}</Button>}
-          <Button onClick={job.cancelPreview}>{job.busy ? text.close : text.cancel}</Button>
+          {job.cursor && <Button size="sm" pending={job.busy} disabled={ready !== job.rows.length} onClick={() => void job.startPreview(undefined, job.cursor)}>{text.next}</Button>}
+          <Button size="sm" onClick={job.cancelPreview}>{job.busy ? text.close : text.cancel}</Button>
           {job.rows.length > 0 && <Checkbox label={text.withSubtitles} checked={job.withSubtitles} disabled={job.busy} onChange={job.setWithSubtitles} />}
-          {job.rows.length > 0 && <Button variant="primary" pending={job.busy} disabled={!job.selected.length} onClick={() => void job.commitSelected()}>
+          {job.rows.length > 0 && <Button size="sm" variant="primary" pending={job.busy} disabled={!job.selected.length} onClick={() => void job.commitSelected()}>
             {job.busy ? text.writing : text.commit}
           </Button>}
         </div>

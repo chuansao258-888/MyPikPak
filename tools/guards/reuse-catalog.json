@@ -2666,9 +2666,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "known_prefix",
+      "path": "crates/core/src/library/cover/cid.rs",
+      "line": 50,
+      "signature": "pub fn known_prefix(prefix: &str) -> bool",
+      "doc": "Whether `prefix` is a known DMM image prefix (learned values are trusted)."
+    },
+    {
+      "kind": "rust-fn",
       "name": "mgstage",
       "path": "crates/core/src/library/cover/cid.rs",
-      "line": 44,
+      "line": 53,
       "signature": "pub fn mgstage(code: &str) -> Option<String>",
       "doc": ""
     },
@@ -2753,18 +2761,50 @@
       "doc": ""
     },
     {
+      "kind": "rust-enum",
+      "name": "ScrapeStage",
+      "path": "crates/core/src/library/jobs.rs",
+      "line": 85,
+      "signature": "pub enum ScrapeStage",
+      "doc": "FB-05: per-item stage of a scrape preview (metadata lookup -> cover match)."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ScrapeStageEvent",
+      "path": "crates/core/src/library/jobs.rs",
+      "line": 90,
+      "signature": "pub struct ScrapeStageEvent",
+      "doc": ""
+    },
+    {
       "kind": "rust-fn",
       "name": "preview",
       "path": "crates/core/src/library/jobs.rs",
-      "line": 84,
+      "line": 97,
       "signature": "pub fn preview( self: &Arc<Self>, expected: &str, folders: Vec<String>, queue: Arc<PreviewQueue>, events: UnboundedSender<ScrapeProgressEvent>, ) -> Result<String, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "preview_with_stage",
+      "path": "crates/core/src/library/jobs.rs",
+      "line": 107,
+      "signature": "pub fn preview_with_stage( self: &Arc<Self>, expected: &str, folders: Vec<String>, queue: Arc<PreviewQueue>, events: UnboundedSender<ScrapeProgressEvent>, stages: UnboundedSender<ScrapeStageEvent>, ) -> Result<String, DomainError>",
+      "doc": "FB-05: preview plus per-item stage progress events."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "preview_inner",
+      "path": "crates/core/src/library/jobs.rs",
+      "line": 118,
+      "signature": "fn preview_inner( self: &Arc<Self>, expected: &str, folders: Vec<String>, queue: Arc<PreviewQueue>, events: UnboundedSender<ScrapeProgressEvent>, stages: Option<UnboundedSender<ScrapeStageEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "choose",
       "path": "crates/core/src/library/jobs.rs",
-      "line": 170,
+      "line": 218,
       "signature": "pub fn choose( &self, expected: &str, job: &str, folder: &str, candidate: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -2772,7 +2812,7 @@
       "kind": "rust-fn",
       "name": "cancel",
       "path": "crates/core/src/library/jobs.rs",
-      "line": 192,
+      "line": 240,
       "signature": "pub fn cancel(&self, expected: &str, job: &str)",
       "doc": ""
     },
@@ -2796,7 +2836,7 @@
       "kind": "rust-fn",
       "name": "fold_facet_query",
       "path": "crates/core/src/library/mod.rs",
-      "line": 19,
+      "line": 23,
       "signature": "pub fn fold_facet_query(value: &str) -> String",
       "doc": "Fold facet search text exactly like the indexed `folded_name` values."
     },
@@ -2988,7 +3028,7 @@
       "kind": "rust-trait",
       "name": "NfoContentReader",
       "path": "crates/core/src/library/ports.rs",
-      "line": 329,
+      "line": 331,
       "signature": "pub trait NfoContentReader: Send + Sync",
       "doc": ""
     },
@@ -2996,7 +3036,7 @@
       "kind": "rust-trait",
       "name": "StagingPort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 333,
+      "line": 335,
       "signature": "pub trait StagingPort: Send + Sync",
       "doc": "Host stores bytes at staging/library/<sha1>/<name>. Only the digest survives restart."
     },
@@ -3004,7 +3044,7 @@
       "kind": "rust-struct",
       "name": "CloudEntry",
       "path": "crates/core/src/library/ports.rs",
-      "line": 349,
+      "line": 351,
       "signature": "pub struct CloudEntry",
       "doc": ""
     },
@@ -3012,7 +3052,7 @@
       "kind": "rust-trait",
       "name": "CloudWritePort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 356,
+      "line": 358,
       "signature": "pub trait CloudWritePort: Send + Sync",
       "doc": "The host fences all calls by session and supplies fully paginated listings."
     },
@@ -3028,7 +3068,7 @@
       "kind": "rust-fn",
       "name": "lookup",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 71,
+      "line": 90,
       "signature": "pub async fn lookup( &self, http: &dyn ScrapeHttp, code: &str, ) -> Result<Vec<ScrapeCandidate>, DomainError>",
       "doc": ""
     },
@@ -3036,7 +3076,7 @@
       "kind": "rust-fn",
       "name": "lookup_kind",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 78,
+      "line": 97,
       "signature": "pub async fn lookup_kind( &self, http: &dyn ScrapeHttp, code: &str, kind: Option<CodeKind>, ) -> Result<Vec<ScrapeCandidate>, DomainError>",
       "doc": ""
     },
@@ -3044,15 +3084,23 @@
       "kind": "rust-fn",
       "name": "preview",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 94,
+      "line": 113,
       "signature": "pub async fn preview( &self, http: &dyn ScrapeHttp, store: &dyn LibraryStore, account: &str, folder: &str, ) -> Result<ScrapeOutcome, DomainError>",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "preview_with_stage",
+      "path": "crates/core/src/library/scrape/queue.rs",
+      "line": 126,
+      "signature": "pub async fn preview_with_stage( &self, http: &dyn ScrapeHttp, store: &dyn LibraryStore, account: &str, folder: &str, on_stage: &(dyn Fn(crate::library::ScrapeStage) + Send + Sync), ) -> Result<ScrapeOutcome, DomainError>",
+      "doc": "FB-05: one item is bounded by `SCRAPE_ITEM_BUDGET_MS`; stage progress is"
     },
     {
       "kind": "rust-struct",
       "name": "ScrapeRouter",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 123,
+      "line": 168,
       "signature": "pub struct ScrapeRouter",
       "doc": "R9: one `ScrapeSource` that selects the factory by `CodeKind`. Official"
     },
@@ -3060,7 +3108,7 @@
       "kind": "rust-fn",
       "name": "route",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 148,
+      "line": 193,
       "signature": "async fn route( &self, http: &dyn ScrapeHttp, code: &str, kind: CodeKind, ) -> Result<Vec<ScrapeCandidate>, DomainError>",
       "doc": ""
     },
@@ -3068,7 +3116,7 @@
       "kind": "rust-fn",
       "name": "lookup",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 208,
+      "line": 253,
       "signature": "fn lookup<'a>( &'a self, http: &'a dyn ScrapeHttp, code: &'a str, ) -> LibraryFuture<'a, Vec<ScrapeCandidate>>",
       "doc": ""
     },
@@ -3076,7 +3124,7 @@
       "kind": "rust-fn",
       "name": "lookup_kind",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 218,
+      "line": 263,
       "signature": "fn lookup_kind<'a>( &'a self, http: &'a dyn ScrapeHttp, code: &'a str, kind: Option<CodeKind>, ) -> LibraryFuture<'a, Vec<ScrapeCandidate>>",
       "doc": ""
     },
@@ -3098,9 +3146,33 @@
     },
     {
       "kind": "rust-fn",
+      "name": "is_dmm_cdn",
+      "path": "crates/core/src/library/scrape/throttle.rs",
+      "line": 24,
+      "signature": "fn is_dmm_cdn(site: Site, url: &str) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "lane_index",
+      "path": "crates/core/src/library/scrape/throttle.rs",
+      "line": 29,
+      "signature": "fn lane_index(site: Site, url: &str) -> usize",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "spacing_ms",
+      "path": "crates/core/src/library/scrape/throttle.rs",
+      "line": 36,
+      "signature": "fn spacing_ms(site: Site, url: &str) -> u64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/library/scrape/throttle.rs",
-      "line": 19,
+      "line": 46,
       "signature": "pub fn new(inner: Arc<dyn ScrapeHttp>, diag: Arc<dyn Diagnostics>) -> Self",
       "doc": ""
     },
@@ -3108,7 +3180,7 @@
       "kind": "rust-fn",
       "name": "send",
       "path": "crates/core/src/library/scrape/throttle.rs",
-      "line": 28,
+      "line": 55,
       "signature": "fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse>",
       "doc": ""
     },
@@ -3692,7 +3764,7 @@
       "kind": "rust-fn",
       "name": "write_ops_list",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 70,
+      "line": 71,
       "signature": "pub fn write_ops_list(&self, expected: &str) -> Result<Vec<WriteOp>, DomainError>",
       "doc": ""
     },
@@ -3700,7 +3772,7 @@
       "kind": "rust-fn",
       "name": "write_discard",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 76,
+      "line": 77,
       "signature": "pub async fn write_discard( &self, expected: &str, id: &str, cloud: &dyn CloudWritePort, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3708,7 +3780,7 @@
       "kind": "rust-fn",
       "name": "write_retry",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 111,
+      "line": 112,
       "signature": "pub async fn write_retry( &self, expected: &str, id: &str, ports: &WritePorts, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3716,7 +3788,7 @@
       "kind": "rust-fn",
       "name": "commit",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 137,
+      "line": 138,
       "signature": "pub async fn commit( &self, expected: &str, job: &str, folders: &[String], overwrite_cover: bool, with_subtitles: bool, ports: &WritePorts, ) -> Result<Vec<String>, DomainError>",
       "doc": ""
     },
@@ -3740,23 +3812,47 @@
       "kind": "rust-fn",
       "name": "temp",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 5,
+      "line": 7,
       "signature": "pub(super) fn temp(file: &WriteFile) -> Result<String, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "owned_staging",
+      "path": "crates/core/src/library/write/steps.rs",
+      "line": 19,
+      "signature": "fn owned_staging(&self, folder: &str) -> Result<HashSet<String>, DomainError>",
+      "doc": "FB-20: `.mpk-*.tmp` names that belong to an incomplete write op in this"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cleanup_stale_staging",
+      "path": "crates/core/src/library/write/steps.rs",
+      "line": 32,
+      "signature": "async fn cleanup_stale_staging( &self, folder: &str, entries: Vec<CloudEntry>, ) -> Result<Vec<CloudEntry>, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "list",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 15,
+      "line": 53,
       "signature": "async fn list(&self, folder: &str) -> Result<Vec<CloudEntry>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cleanup_after_failure",
+      "path": "crates/core/src/library/write/steps.rs",
+      "line": 58,
+      "signature": "pub(super) async fn cleanup_after_failure(&self, op: &WriteOp)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "folder",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 19,
+      "line": 70,
       "signature": "async fn folder(&self, parent: &str, name: &str) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -3764,7 +3860,7 @@
       "kind": "rust-fn",
       "name": "organize",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 33,
+      "line": 84,
       "signature": "async fn organize(&self, op: &mut WriteOp) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3772,7 +3868,7 @@
       "kind": "rust-fn",
       "name": "stage",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 57,
+      "line": 108,
       "signature": "async fn stage( &self, folder: &str, name: &str, bytes: Vec<u8>, ) -> Result<WriteFile, DomainError>",
       "doc": ""
     },
@@ -3780,7 +3876,7 @@
       "kind": "rust-fn",
       "name": "image",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 76,
+      "line": 127,
       "signature": "async fn image(&self, url: &str) -> Result<Vec<u8>, DomainError>",
       "doc": ""
     },
@@ -3788,7 +3884,7 @@
       "kind": "rust-fn",
       "name": "prepare",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 81,
+      "line": 132,
       "signature": "async fn prepare(&self, op: &mut WriteOp) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3796,7 +3892,7 @@
       "kind": "rust-fn",
       "name": "upload",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 160,
+      "line": 211,
       "signature": "async fn upload(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3804,7 +3900,7 @@
       "kind": "rust-fn",
       "name": "finalize",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 211,
+      "line": 262,
       "signature": "async fn finalize( &self, file: &WriteFile, step: WriteOpStep, overwrite_cover: bool, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3812,7 +3908,7 @@
       "kind": "rust-fn",
       "name": "advance",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 250,
+      "line": 301,
       "signature": "pub(super) async fn advance(&self, op: &mut WriteOp) -> Result<WriteOpStep, DomainError>",
       "doc": ""
     },
