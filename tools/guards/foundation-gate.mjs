@@ -14,7 +14,7 @@ export const BACKEND_ENTRY_PATHS = {
   'BE-R1': ['crates/domain/src/http.rs', 'crates/provider-pikpak/src/transport/classify.rs', 'crates/scrape/src/http.rs'],
   'BE-R2': ['crates/domain/src/retry.rs', 'crates/core/src/shared/retry.rs', 'crates/core/src/retry.rs', 'crates/provider-pikpak/src/transport/sleeper.rs'],
   'BE-R4': ['crates/core/src/shared/tasks.rs', 'crates/core/src/tasks.rs', 'crates/desktop/src/wiring/mod.rs'],
-  'BE-R7': ['crates/desktop/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/random.rs', 'crates/core/src/shared/ids.rs', 'crates/storage-sqlite/src/store/mod.rs'],
+  'BE-R7': ['crates/desktop/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/random.rs', 'crates/core/src/shared/ids.rs', 'crates/core/src/shared/clock.rs', 'crates/storage-sqlite/src/store/mod.rs'],
   'BE-R9': ['crates/provider-pikpak/src/transport/planes/client.rs', 'crates/scrape/src/http.rs'],
   'BE-R10': ['crates/domain/src/limits.rs', 'crates/core/src/limits.rs', 'crates/desktop/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
 };
