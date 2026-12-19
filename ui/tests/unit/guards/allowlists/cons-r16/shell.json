@@ -1162,13 +1162,6 @@
     "ruling": "CONS-R16 (W4 2026-12-19)"
   },
   {
-    "file": "features/login/LoginPage.css",
-    "selector": ".mp-login-pw .mp-input",
-    "property": "padding-right",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
-    "ruling": "CONS-R16 (W4 2026-12-19)"
-  },
-  {
     "file": "features/settings/settings.css",
     "selector": ".mp-dialog-panel.mp-settings-dialog",
     "property": "height",

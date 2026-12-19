@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Icon, IconButton, Input } from "../../../components";
+import { FieldShell, Icon, IconButton, Input } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export function PasswordField({
@@ -20,8 +20,10 @@ export function PasswordField({
   return (
     <div className="mp-form-field">
       <label className="mp-form-field-label" htmlFor={id}>{label}</label>
-      <div className="mp-login-pw">
+      <FieldShell variant="form">
         <Input
+          variant="embedded"
+          className="mp-login-pw-input"
           id={id}
           type={visible ? "text" : "password"}
           value={value}
@@ -31,14 +33,13 @@ export function PasswordField({
         />
         <IconButton
           size="sm"
-          className="mp-login-pw-toggle"
           label={visible ? zhCN.login.hidePassword : zhCN.login.showPassword}
           aria-pressed={visible}
           onClick={() => setVisible((v) => !v)}
         >
           <Icon name={visible ? "eye-off" : "eye"} size={18} />
         </IconButton>
-      </div>
+      </FieldShell>
     </div>
   );
 }

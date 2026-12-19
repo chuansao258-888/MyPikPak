@@ -37,6 +37,12 @@
   min-width: 82px;
 }
 
+.mp-login-brand-mini-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-8);
+}
+
 .mp-login-card {
   position: relative;
   z-index: calc(var(--z-base) + 2);
@@ -44,11 +50,7 @@
   border-radius: var(--radius-20);
   background: var(--surface-login-bg);
   padding: var(--space-28) var(--space-32) var(--space-32);
-  border: 0;
-  outline-width: var(--surface-border-width);
-  outline-style: solid;
-  outline-color: var(--surface-border-color);
-  outline-offset: calc(-1 * var(--surface-border-width));
+  border: var(--surface-border-width) solid var(--surface-border-color);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -71,6 +73,12 @@
   align-items: center;
   gap: var(--space-10);
   margin-bottom: var(--space-12);
+}
+
+.mp-login-card-brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-10);
 }
 
 .mp-login-title {
@@ -144,7 +152,6 @@
 
 /* AUTH-2B multi-method login (UI-L1 / UI-L2 / UI-L3) */
 .mp-login-notice {
-  width: 100%;
   text-align: left;
 }
 
@@ -235,13 +242,6 @@
   box-shadow: var(--shadow-badge);
 }
 
-.mp-login-tab:focus-visible {
-  outline-width: 2px;
-  outline-style: solid;
-  outline-color: var(--color-accent-ring);
-  outline-offset: 1px;
-}
-
 .mp-login-panel {
   width: 100%;
 }
@@ -255,20 +255,9 @@
   text-align: left;
 }
 
-.mp-login-pw {
-  position: relative;
-}
-
-.mp-login-pw .mp-input {
-  padding-right: var(--space-40);
-}
-
-.mp-login-pw-toggle {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--color-ink-secondary);
+.mp-login-pw-input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .mp-login-resend-row {

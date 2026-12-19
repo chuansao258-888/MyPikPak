@@ -29,9 +29,7 @@ export function EmailLogin({ state, onPasswordSubmit, onBack }: EmailLoginProps)
       <p className="mp-login-subtitle">{zhCN.login.emailSubtitle}</p>
 
       {showError && state.error ? (
-        <div className="mp-login-notice">
-          <InlineNotice tone="error" message={resolveMessage(state.error.messageKey)} />
-        </div>
+        <InlineNotice className="mp-login-notice" tone="error" message={resolveMessage(state.error.messageKey)} />
       ) : null}
 
       {verifying ? (

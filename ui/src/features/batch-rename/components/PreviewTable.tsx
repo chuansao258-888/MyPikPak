@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Checkbox, Icon } from "../../../components";
+import { Button, Checkbox, Icon, Input } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ValidatedRow } from "../domain/validate";
 
@@ -127,7 +127,7 @@ export function PreviewTable({
                     }}
                   >
                     {isEditing ? (
-                      <input
+                      <Input
                         className="mp-batch-inline-input"
                         value={draftName}
                         autoFocus

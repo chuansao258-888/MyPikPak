@@ -2,10 +2,40 @@ import { expect, test } from "@playwright/test";
 
 test.use({ locale: "zh-CN", reducedMotion: "reduce" });
 
-async function openLogin(page: import("@playwright/test").Page, scenario: string) {
-  await page.setViewportSize({ width: 1440, height: 900 });
+async function openLogin(
+  page: import("@playwright/test").Page,
+  scenario: string,
+  viewport = { width: 1440, height: 900 },
+) {
+  await page.setViewportSize(viewport);
   await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
   await expect(page.locator('.mp-login-screen[data-login-motion="idle"]')).toBeVisible();
+}
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 980, height: 720 },
+]) {
+  test(`UI-L1 phone password FieldShell matches the phone Input surface at ${viewport.width}px`, async ({ page }) => {
+    await openLogin(page, "normal", viewport);
+    await page.getByRole("button", { name: "手机", exact: true }).click();
+    await page.getByRole("tab", { name: "密码" }).click();
+    const shell = page.locator("#mp-login-panel-password .mp-field-shell");
+    await expect(shell).toBeVisible();
+    const readStyles = (selector: string) => page.locator(selector).evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        borderTopColor: style.borderTopColor,
+        borderTopWidth: style.borderTopWidth,
+        backgroundColor: style.backgroundColor,
+        borderRadius: style.borderRadius,
+        height: style.height,
+      };
+    });
+    const phone = await readStyles("#mp-login-pw-phone");
+    const password = await readStyles("#mp-login-panel-password .mp-field-shell");
+    expect(password).toEqual(phone);
+  });
 }
 
 test("UI-L1 login main page shows providers and quick operations", async ({ page }) => {

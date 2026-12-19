@@ -1,0 +1,6 @@
+.mp-login-session-dock {
+  position: fixed;
+  bottom: var(--space-24);
+  right: var(--space-24);
+  z-index: var(--z-toast);
+}

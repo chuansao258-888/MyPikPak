@@ -11,9 +11,10 @@ export interface InlineNoticeProps {
   onDismiss?: () => void;
   dismissLabel?: string;
   fullWidth?: boolean;
+  className?: string;
 }
 
-export function InlineNotice({ tone = "info", message, action, onDismiss, dismissLabel, fullWidth = false }: InlineNoticeProps) {
+export function InlineNotice({ tone = "info", message, action, onDismiss, dismissLabel, fullWidth = false, className = "" }: InlineNoticeProps) {
   return (
     <NoticeCard
       tone={tone}
@@ -22,7 +23,7 @@ export function InlineNotice({ tone = "info", message, action, onDismiss, dismis
       onDismiss={onDismiss}
       dismissLabel={dismissLabel}
       fullWidth={fullWidth}
-      className={`mp-inline-notice mp-inline-notice--${tone}`}
+      className={`mp-inline-notice mp-inline-notice--${tone}${className ? ` ${className}` : ""}`}
     />
   );
 }

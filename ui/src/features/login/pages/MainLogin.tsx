@@ -33,7 +33,7 @@ export function MainLogin({ state, onStartProvider, onOpenPage, onCancel }: Main
     return (
       <>
         <div className="mp-login-card-brand">
-          <Thumb className="mp-thumb-contents" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ width: 40, height: 40, borderRadius: 10, opacity: undefined }} />
+          <Thumb className="mp-thumb-contents" imgClassName="mp-login-card-brand-mark" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ opacity: undefined }} />
           <span className="mp-login-brand-mini-title">{zhCN.brandName}</span>
         </div>
         <h1 className="mp-login-title">
@@ -79,7 +79,7 @@ export function MainLogin({ state, onStartProvider, onOpenPage, onCancel }: Main
   return (
     <>
       <div className="mp-login-card-brand">
-        <Thumb className="mp-thumb-contents" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ width: 40, height: 40, borderRadius: 10, opacity: undefined }} />
+        <Thumb className="mp-thumb-contents" imgClassName="mp-login-card-brand-mark" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ opacity: undefined }} />
         <span className="mp-login-brand-mini-title">{zhCN.brandName}</span>
       </div>
       <h1 className="mp-login-title">
@@ -88,12 +88,11 @@ export function MainLogin({ state, onStartProvider, onOpenPage, onCancel }: Main
       <p className="mp-login-subtitle">{zhCN.login.subtitle}</p>
 
       {showNotice && state.error ? (
-        <div className="mp-login-notice">
-          <InlineNotice
-            tone={state.phase === "cancelled" ? "info" : "error"}
-            message={resolveMessage(state.error.messageKey)}
-          />
-        </div>
+        <InlineNotice
+          className="mp-login-notice"
+          tone={state.phase === "cancelled" ? "info" : "error"}
+          message={resolveMessage(state.error.messageKey)}
+        />
       ) : null}
 
       <div className="mp-login-provider-list" role="group" aria-label={zhCN.login.providerGroupAria}>

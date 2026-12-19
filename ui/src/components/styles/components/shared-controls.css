@@ -25,6 +25,17 @@
   gap: var(--space-8);
   min-width: 0;
 }
+/* CONS-R16: form-field shell matches the shared Input surface inside `.mp-form-field`. */
+.mp-form-field .mp-field-shell--form {
+  height: 40px;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-primary-fg);
+  box-shadow: var(--shadow-ring-strong);
+  color: var(--color-ink-primary);
+  transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
 /* CONS-R16: shared boxed-field variant owns the visible field surface. */
 .mp-field-shell--boxed {
   height: 40px;
@@ -41,10 +52,12 @@
 .mp-field-shell input:focus-visible {
   outline: none;
   outline-width: 0;
+  box-shadow: none;
 }
 /* CONS-R16: embedded input renders borderless inside a boxed shell. */
-.mp-input--embedded {
+.mp-input.mp-input--embedded {
   height: 100%;
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
