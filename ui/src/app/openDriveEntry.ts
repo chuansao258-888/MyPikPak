@@ -1,5 +1,13 @@
 import type { BreadcrumbItem } from "../components";
 import { canOpenMediaEntry, type DriveEntryDetail } from "../features/files";
+import { parsePortError } from "../domain/portError";
+
+const UNKNOWN_PORT_ERROR = { code: "unknown", messageKey: "error.unexpected" };
+
+function isDriveNotFound(error: unknown): boolean {
+  const failure = parsePortError(error, UNKNOWN_PORT_ERROR).code;
+  return failure === "drive_not_found" || failure === "DriveNotFound";
+}
 
 export interface DriveEntryOpenTarget {
   id: string;
@@ -9,7 +17,7 @@ export interface DriveEntryOpenTarget {
 
 export interface OpenDriveEntryDeps {
   sessionId: string | null;
-  getEntry?: (input: { entryId: string; expectedSessionId: string }) => Promise<DriveEntryDetail>;
+  getEntry?: (input: { entryId: string; expectedSessionId: string; localOnly?: boolean }) => Promise<DriveEntryDetail>;
   activeSessionIdRef: { current: string | null };
   canPlayMedia: boolean;
   openMediaEntry: (entryId: string, autoResume: boolean, category: string) => void;
@@ -34,7 +42,14 @@ export function openDriveEntry(
   if (!sessionId || !getEntry) return;
   const requestSeq = ++navSeqRef.current;
   const stale = () => activeSessionIdRef.current !== sessionId || navSeqRef.current !== requestSeq;
-  void getEntry({ entryId: target.id, expectedSessionId: sessionId }).then((detail) => {
+  // FB-09a: the local SQLite index answers in <= 50 ms with zero network; the
+  // remote walk runs only when the entry is not in the local index.
+  const local = getEntry({ entryId: target.id, expectedSessionId: sessionId, localOnly: true });
+  const detail = local.catch((error: unknown) => {
+    if (!isDriveNotFound(error) || stale()) throw error;
+    return getEntry({ entryId: target.id, expectedSessionId: sessionId });
+  });
+  void detail.then((detail) => {
     if (stale()) return;
     const revealing = reveal !== false;
     if (!revealing && canOpenMediaEntry({ kind: target.kind, category: target.category, name: detail.name }, deps.canPlayMedia)) {

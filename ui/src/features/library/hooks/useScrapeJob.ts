@@ -12,6 +12,7 @@ export interface PreviewRow {
   checked: boolean;
   choosing?: boolean;
   step?: LibraryWriteOp["step"];
+  stage?: "metadata" | "cover";
 }
 
 export type ProgressState = "queued" | "fetching" | "writing" | "done" | "failed";
@@ -76,11 +77,13 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
 
   function receive(event: ScrapeProgress) {
     if (event.sessionId !== expectedSessionId) return;
+    const stage = (event as ScrapeProgress & { stage?: "metadata" | "cover" }).stage;
     // Fast sources may finish before the preview invoke resolves.
     if (early.current) {
       early.current.push(event);
     } else if (event.jobId === job.current) {
-      patch(event.folderId, { outcome: event.outcome, checked: event.outcome.kind === "matched" });
+      if (stage) patch(event.folderId, { stage });
+      else patch(event.folderId, { outcome: event.outcome, checked: event.outcome.kind === "matched", stage: undefined });
     }
   }
 

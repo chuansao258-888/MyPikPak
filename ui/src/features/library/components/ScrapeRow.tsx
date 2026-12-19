@@ -35,7 +35,10 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   const code = work.manualCode ?? work.code;
   const hit = outcome?.kind === "matched" ? outcome.value : null;
   const choices = outcome?.kind === "ambiguous" ? outcome.value : null;
-  const status = step ? text.steps[step] : !outcome ? text.loading
+  const timedOut = outcome?.kind === "failed" && outcome.value === "timeout";
+  const status = step ? text.steps[step]
+    : !outcome ? (row.stage === "cover" ? text.stage.cover : text.stage.metadata)
+    : timedOut ? text.timeout
     : hit?.cover === "no_official_cover" ? text.noCover : text[outcome.kind];
   const selectable = job.eligible(row);
   // L18: a missing official cover is a warning state, not a success match, and
@@ -65,6 +68,6 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
       </option>)}
       </Select>
     </div>}
-    {outcome?.kind === "failed" && <small>{reason(outcome.value)}</small>}
+    {outcome?.kind === "failed" && !timedOut && <small>{reason(outcome.value)}</small>}
   </li>;
 }

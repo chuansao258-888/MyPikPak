@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Icon, LoadingState, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, useCompactViewport } from "../../components";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { Icon, LoadingState, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, StickyPageHeader, useCompactViewport } from "../../components";
 import { useScrapeJob } from "./hooks/useScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
 import { ScrapeProgress } from "./components/ScrapeProgress";
@@ -114,6 +114,11 @@ function LibrarySession({
   onAddWorkToCollection,
 }: Props) {
   const prefs = useLibraryPrefs(accountKey);
+  // FB-08: per-account, per-tab scroll memory (wall list only; work/entity pages
+  // keep it untouched).
+  const panelRef = useRef<HTMLElement>(null);
+  const scrollByTab = useRef<Map<string, number>>(new Map());
+  const tabKey = `${accountKey}:${prefs.segment}`;
   const isCompactViewport = useCompactViewport();
   const compact = isCompactViewport && Boolean(compactToolbar);
   const [filter, setFilter] = useState<LibraryFacetFilter>(EMPTY_LIBRARY_FILTER);
@@ -175,6 +180,37 @@ function LibrarySession({
     },
   });
   const { selectedWork, entity, entityCount, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
+  const entityKey = entity ? `${entity.kind}:${entity.entityId}` : null;
+  const saveTabScroll = useCallback(() => {
+    const panel = panelRef.current;
+    if (!panel || selectedWork || entityKey) return;
+    scrollByTab.current.set(tabKey, panel.scrollTop);
+  }, [entityKey, selectedWork, tabKey]);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || selectedWork || entityKey) return;
+    panel.scrollTop = scrollByTab.current.get(tabKey) ?? 0;
+  }, [entityKey, selectedWork, tabKey]);
+  const changeTab = useCallback((segment: typeof prefs.segment) => {
+    saveTabScroll();
+    changeSegment(segment);
+  }, [changeSegment, saveTabScroll]);
+  const openWorkWithSave = useCallback((folderId: string) => {
+    saveTabScroll();
+    openWork(folderId);
+  }, [openWork, saveTabScroll]);
+  const openEntityWithSave = useCallback((value: LibraryEntity) => {
+    saveTabScroll();
+    openEntity(value);
+  }, [openEntity, saveTabScroll]);
+  const openEntityRefWithSave = useCallback((kind: Parameters<typeof openEntityRef>[0], ref: Parameters<typeof openEntityRef>[1]) => {
+    saveTabScroll();
+    openEntityRef(kind, ref);
+  }, [openEntityRef, saveTabScroll]);
+  const openTagWithSave = useCallback((tag: Parameters<typeof openTag>[0]) => {
+    saveTabScroll();
+    openTag(tag);
+  }, [openTag, saveTabScroll]);
   const [context, setContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   const selected = model.works.filter((work) => selectedIds.includes(work.folderId));
   // R18: the range anchor is an id, not "the last selected card", so a shelf
@@ -524,8 +560,8 @@ function LibrarySession({
     scrollSelector=".mp-library-panel"
     selectedIds={selected.map((work) => work.folderId)}
     onVisible={publishVisible}
-    onOpen={(entry) => openWork(entry.id)}
-    onPlay={(entry) => openWork(entry.id)}
+    onOpen={(entry) => openWorkWithSave(entry.id)}
+    onPlay={(entry) => openWorkWithSave(entry.id)}
     onSelect={selectOnWall}
     onClearSelection={() => { selectionAnchorRef.current = null; setSelectedIds([]); }}
     onContext={openCardContext}
@@ -555,7 +591,7 @@ function LibrarySession({
           thumbnailUrls={thumbs.thumbnailUrls}
           cardDetails={cardDetails}
           selectedIds={selected.map((work) => work.folderId)}
-          onOpen={openWork}
+          onOpen={openWorkWithSave}
           onSelect={selectFrom(section.works.map((work) => work.folderId))}
           onContext={openCardContext}
         />)}
@@ -584,8 +620,8 @@ function LibrarySession({
     error={segmentModel.error}
     thumbnailUrls={thumbs.thumbnailUrls}
     coverFor={coverFor}
-    onOpen={openEntity}
-    onOpenTag={openTag}
+    onOpen={openEntityWithSave}
+    onOpenTag={openTagWithSave}
     onRenameTag={(tag, anchor) => setRenameTag({ tag, anchor })}
     onDeleteTag={(tag, anchor) => setDeleteTag({ tag, anchor })}
   />;
@@ -613,6 +649,7 @@ function LibrarySession({
 
   return (
     <main
+      ref={panelRef}
       className="mp-library-page mp-content-panel mp-library-panel"
       data-testid="library-content-panel"
       onMouseDown={blockMouseBack}
@@ -620,6 +657,7 @@ function LibrarySession({
       onMouseUp={onMouseBack}
       onScroll={(event) => {
         event.currentTarget.dataset.scrolled = String(event.currentTarget.scrollTop > 2);
+        if (!selectedWork && !entityKey) scrollByTab.current.set(tabKey, event.currentTarget.scrollTop);
         if (prefs.segment !== "works" && prefs.segment !== "collections" &&
             event.currentTarget.scrollHeight - event.currentTarget.scrollTop - event.currentTarget.clientHeight < event.currentTarget.clientHeight * 2) {
           void segmentModel.loadNext();
@@ -629,7 +667,8 @@ function LibrarySession({
       {job.open && <ScrapePanel job={job} />}
       <LibraryImportAction host={toolbarActionsHost} active={active && !compact && prefs.segment !== "collections"}
         onImport={() => setDialogOpen(true)} />
-      <div className="mp-library-sticky">
+      <StickyPageHeader className="mp-library-sticky">
+        <div className="mp-library-sticky-inner">
         <LibraryHeader
           selection={<SelectionSummary count={selected.length} text={zhCN.library.scrape.selected(selected.length)}
             clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelectedIds([])} />}
@@ -640,12 +679,13 @@ function LibrarySession({
             ? () => void job.startPreview() : undefined}
           meta={headerMeta}
           segment={prefs.segment}
-          onSegment={changeSegment}
+          onSegment={changeTab}
           onManage={(anchor) => setMenuAnchor(menuAnchor ? null : anchor)}
           manageExpanded={Boolean(menuAnchor)}
         />
         {showFacet && facetBar}
-      </div>
+        </div>
+      </StickyPageHeader>
       {menuAnchor && (
         <DriveMenu
           className="mp-library-root-menu"
@@ -715,8 +755,8 @@ function LibrarySession({
                   tagOptions={tagOptions}
                   port={libraryPort}
                   sessionId={sessionId}
-                  onOpenEntity={openEntityRef}
-                  onOpenTag={openTag}
+                  onOpenEntity={openEntityRefWithSave}
+                  onOpenTag={openTagWithSave}
                   onChanged={refreshTagSurfaces}
                 />
                 : detailError ? <p className="mp-library-error" role="alert">{detailError}</p> : null}

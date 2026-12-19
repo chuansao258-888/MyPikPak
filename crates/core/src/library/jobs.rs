@@ -80,6 +80,19 @@ pub struct PreviewQueue {
     pub sources: Sources,
     pub http: Arc<ThrottledHttp>,
 }
+/// FB-05: per-item stage of a scrape preview (metadata lookup -> cover match).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrapeStage {
+    Metadata,
+    Cover,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScrapeStageEvent {
+    pub session_id: String,
+    pub job_id: String,
+    pub folder_id: String,
+    pub stage: ScrapeStage,
+}
 impl LibraryService {
     pub fn preview(
         self: &Arc<Self>,
@@ -87,6 +100,28 @@ impl LibraryService {
         folders: Vec<String>,
         queue: Arc<PreviewQueue>,
         events: UnboundedSender<ScrapeProgressEvent>,
+    ) -> Result<String, DomainError> {
+        self.preview_inner(expected, folders, queue, events, None)
+    }
+    /// FB-05: preview plus per-item stage progress events.
+    pub fn preview_with_stage(
+        self: &Arc<Self>,
+        expected: &str,
+        folders: Vec<String>,
+        queue: Arc<PreviewQueue>,
+        events: UnboundedSender<ScrapeProgressEvent>,
+        stages: UnboundedSender<ScrapeStageEvent>,
+    ) -> Result<String, DomainError> {
+        self.preview_inner(expected, folders, queue, events, Some(stages))
+    }
+    // reuse-ignore: internal split of preview/preview_with_stage (optional stage channel)
+    fn preview_inner(
+        self: &Arc<Self>,
+        expected: &str,
+        folders: Vec<String>,
+        queue: Arc<PreviewQueue>,
+        events: UnboundedSender<ScrapeProgressEvent>,
+        stages: Option<UnboundedSender<ScrapeStageEvent>>,
     ) -> Result<String, DomainError> {
         if folders.is_empty() || folders.len() > 500 {
             return Err(DomainError::InvalidInput);
@@ -122,11 +157,24 @@ impl LibraryService {
         let job = id.clone();
         let s = expected.to_owned();
         let store = self.store.clone();
+        let job_id = id.clone();
+        let session = expected.to_owned();
         self.tasks.spawn(
             "library.preview-folders",
             crate::shared::tasks::TaskScope::Global,
             async move {
+            queue.sources.covers.begin_run();
             for folder in folders {
+                let on_stage = |stage: ScrapeStage| {
+                    if let Some(tx) = &stages {
+                        let _ = tx.send(ScrapeStageEvent {
+                            session_id: session.clone(),
+                            job_id: job_id.clone(),
+                            folder_id: folder.clone(),
+                            stage,
+                        });
+                    }
+                };
                 let outcome = tokio::select! {
                     biased;
                     _ = stop.changed() => return,
@@ -136,7 +184,7 @@ impl LibraryService {
                         }
                         return;
                     },
-                    result = queue.sources.preview(queue.http.as_ref(), store.as_ref(), &account, &folder) => {
+                    result = queue.sources.preview_with_stage(queue.http.as_ref(), store.as_ref(), &account, &folder, &on_stage) => {
                         result.unwrap_or_else(|e| ScrapeOutcome::Failed(crate::transfers::stable_code(e).into()))
                     }
                 };

@@ -37,7 +37,7 @@ async function mount(count = 5) {
 it("lib_b08_panel_states", async () => {
   await mount();
   await screen.findByText("无官方封面");
-  for (const label of ["待选", "未找到", "失败"]) expect(screen.getByText(label)).toBeTruthy();
+  for (const label of ["待选", "未找到匹配", "失败"]) expect(screen.getByText(label)).toBeTruthy();
   expect((screen.getByLabelText("覆盖已有封面") as HTMLInputElement).checked).toBe(false);
 });
 
@@ -78,7 +78,7 @@ it("session-mismatch-drops-events", async () => {
     emit({ ...event, sessionId: "stale" });
     emit({ ...event, jobId: "other" });
   });
-  expect(screen.queryByText("未找到")).toBeNull();
+  expect(screen.queryByText("未找到匹配")).toBeNull();
   expect(screen.getByText("匹配")).toBeTruthy();
 });
 

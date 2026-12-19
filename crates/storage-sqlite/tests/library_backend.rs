@@ -10,7 +10,7 @@ mod library_support;
 #[allow(dead_code, unused_imports)]
 mod session_common;
 use library_support::*;
-use mypikpak_core::library::{LibraryService, LibraryStore, cover::cid};
+use mypikpak_core::library::{LibraryService, LibraryStore, ScrapeStage, cover::cid};
 use mypikpak_domain::{error::DomainError, library::*};
 use std::sync::{Arc, atomic::Ordering::SeqCst};
 
@@ -251,4 +251,55 @@ async fn lib_b09_discard_trashes_only_verified_temporary_uploads() {
     assert!(h.store.library_staging_hashes().unwrap().is_empty());
     assert_eq!(h.cloud().count("movie.nfo"), 1);
     assert_eq!(h.cloud().calls, ["enqueue", "trash 1"]);
+}
+
+#[tokio::test]
+async fn fb20_stale_staging_entry_removed_inflight_one_kept() {
+    let h = Harness::new().await;
+    h.cloud()
+        .add("w", "stale", ".stale.nfo.mpk-bbbbbbbbbbbb.tmp", false);
+    h.cloud().rename_fail = true;
+    let op = h.fail().await;
+    {
+        let cloud = h.cloud();
+        assert_eq!(
+            cloud.count(".stale.nfo.mpk-bbbbbbbbbbbb.tmp"),
+            0,
+            "a stale staging entry not owned by an incomplete write is trashed"
+        );
+        assert_eq!(
+            cloud.count(".movie.nfo.mpk-aaaaaaaaaaaa.tmp"),
+            1,
+            "the in-flight write's temporary upload stays for resume"
+        );
+    }
+    h.retry(&op).await;
+    assert_eq!(h.cloud().count("movie.nfo"), 1);
+}
+
+#[tokio::test]
+async fn fb05_preview_reports_metadata_then_cover_stage() {
+    let h = Harness::new().await;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let (stage_tx, mut stage_rx) = tokio::sync::mpsc::unbounded_channel();
+    let job = h
+        .service
+        .preview_with_stage(
+            &h.sid,
+            vec!["w".into()],
+            h.ports.queue.clone(),
+            tx,
+            stage_tx,
+        )
+        .unwrap();
+    let event = bounded(rx.recv()).await.unwrap();
+    assert_eq!(event.job_id, job);
+    let mut stages = vec![];
+    while let Ok(stage) = stage_rx.try_recv() {
+        if stage.folder_id == "w" {
+            stages.push(stage.stage);
+        }
+    }
+    assert_eq!(stages, vec![ScrapeStage::Metadata, ScrapeStage::Cover]);
+    h.service.cancel(&h.sid, &job);
 }

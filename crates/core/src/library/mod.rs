@@ -1,6 +1,10 @@
 mod jobs;
 pub mod scrape;
-pub use jobs::PreviewQueue;
+pub use jobs::{PreviewQueue, ScrapeStage, ScrapeStageEvent};
+pub use crate::limits::{
+    SCRAPE_API_THROTTLE_SPACING_MS, SCRAPE_CDN_THROTTLE_SPACING_MS, SCRAPE_COVER_PROBE_BUDGET_MS,
+    SCRAPE_DMM_FALLBACK_PROBES, SCRAPE_ITEM_BUDGET_MS,
+};
 mod code;
 pub mod cover;
 mod discover;

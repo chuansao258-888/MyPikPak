@@ -41,13 +41,22 @@ pub fn candidates(code: &str, learned: Option<&str>) -> Vec<(String, String)> {
     }
     urls
 }
+/// FB-05: Prestige/MGS label prefixes whose cover lives on `image.mgstage.com`
+/// under the shared `prestige` directory (same layout as `200gana`/`300mium`).
+const MGSTAGE_PRESTIGE_LABELS: [&str; 12] = [
+    "abf", "abw", "abp", "chn", "edd", "sga", "tre", "yrh", "docp", "maan", "ntk", "ara",
+];
+/// Whether `prefix` is a known DMM image prefix (learned values are trusted).
+pub fn known_prefix(prefix: &str) -> bool {
+    PREFIXES.contains(&prefix)
+}
 pub fn mgstage(code: &str) -> Option<String> {
     let (label, _) = parts(code)?;
     let dir = match label.as_str() {
         "siro" => "shirouto",
-        "200gana" => "prestige",
-        "300mium" => "prestige",
+        "200gana" | "300mium" => "prestige",
         "259luxu" => "luxurytv",
+        _ if MGSTAGE_PRESTIGE_LABELS.contains(&label.as_str()) => "prestige",
         _ => return None,
     };
     let (_, num) = code.rsplit_once('-')?;
@@ -68,4 +77,18 @@ fn lib_b19_cid_candidates_table() {
             .unwrap()
             .ends_with("/shirouto/siro/1000/pb_e_siro-1000.jpg")
     );
+    // FB-05: Prestige/MGS labels resolve directly to image.mgstage.com.
+    for label in [
+        "abf", "abw", "abp", "chn", "edd", "sga", "tre", "yrh", "docp", "maan", "ntk", "ara",
+    ] {
+        let url = mgstage(&format!("{}-017", label.to_ascii_uppercase())).unwrap();
+        assert_eq!(
+            url,
+            format!(
+                "https://image.mgstage.com/images/prestige/{label}/017/pb_e_{label}-017.jpg"
+            ),
+            "mgstage label {label}"
+        );
+    }
+    assert!(mgstage("XYZ-017").is_none());
 }

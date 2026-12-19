@@ -1,12 +1,7 @@
 [
   {
     "file": "features/library/library.css",
-    "selector": ".mp-library-sticky",
-    "reason": "stock-freeze 2026-12-19 (GATE-D2; shrink-only until migrated)"
-  },
-  {
-    "file": "features/library/library.css",
     "selector": ".mp-scrape-dock",
-    "reason": "stock-freeze 2026-12-19 (GATE-D2; shrink-only until migrated)"
+    "reason": "scrape drawer dock anchor, not a page header (FB-07 2026-12-19)"
   }
 ]

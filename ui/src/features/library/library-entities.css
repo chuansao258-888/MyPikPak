@@ -81,7 +81,8 @@
 .mp-lib-tag-collapse { border: 0; color: var(--color-ink-secondary); background: transparent; }
 .mp-lib-tag-input { position: relative; display: inline-flex; }
 .mp-lib-tag-input input { width: 140px; height: 28px; padding: 0 var(--space-10); border: 1px solid var(--color-accent); border-radius: var(--radius-pill); outline-style: none; box-shadow: 0 0 0 3px var(--color-accent-ring); color: var(--color-ink-primary); background: var(--surface-inset-bg); font-size: var(--font-size-meta); }
-.mp-lib-tag-suggest { position: absolute; left: 0; top: 32px; z-index: var(--z-popover); min-width: 200px; max-height: 230px; overflow: auto; padding: var(--space-4); border-radius: var(--radius-panel); background: var(--surface-menu-bg); box-shadow: var(--surface-elevated-shadow); backdrop-filter: var(--surface-backdrop-filter); list-style: none; margin: 0; }
+/* UIF-R31: the elevated glass surface comes from the shared .mp-glass-menu. */
+.mp-lib-tag-suggest { position: absolute; left: 0; top: 32px; z-index: var(--z-popover); min-width: 200px; max-height: 230px; overflow: auto; padding: var(--space-4); border-radius: var(--radius-panel); list-style: none; margin: 0; }
 .mp-lib-tag-suggest li { display: flex; gap: var(--space-12); padding: var(--space-6) var(--space-10); border-radius: var(--radius-inner); color: var(--color-ink-primary); font-size: var(--font-size-body); cursor: pointer; }
 .mp-lib-tag-suggest li.is-active { background: var(--color-accent-tint); }
 .mp-lib-tag-suggest em { margin-left: auto; color: var(--color-ink-muted); font-style: normal; }

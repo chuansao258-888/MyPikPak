@@ -32,25 +32,15 @@
   max-height: var(--mp-scrape-max, calc(100dvh - var(--topbar-height) - var(--content-top) - 128px));
 }
 
-/* N4: the scrim is absolute inside the sticky dock, measured in the dock's own
-   coordinates. A fixed scrim is anchored by the glass content panel (its
-   backdrop-filter makes it the containing block), which shifted the dimming one
-   panel-width right and left the first card column bright. */
-.mp-scrape-scrim {
+/* N4 / UIF-R31: the scrim tokens live on the shared OverlayScrim (mode column);
+   this layer only lays out its measured box inside the sticky dock. */
+.mp-scrape-scrim-layer {
   position: absolute;
   top: 0;
   left: var(--mp-scrape-scrim-left, 0px);
   width: var(--mp-scrape-scrim-width, 0px);
   height: var(--mp-scrape-scrim-height, 0px);
   z-index: -1;
-  background: var(--surface-scrim-bg);
-  -webkit-backdrop-filter: var(--surface-scrim-filter);
-  backdrop-filter: var(--surface-scrim-filter);
-}
-
-:root[data-reduced-transparency="true"] .mp-scrape-scrim {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* L17: fixed-height list keeps a visible 4 px scroll thumb (DESIGN-PREF-22). */
