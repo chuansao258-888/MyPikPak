@@ -8,6 +8,7 @@ mod windows;
 
 #[doc(hidden)]
 pub use routing::clipboard_now_ms;
+pub(crate) use routing::kind_label;
 pub(crate) use runtime::ClipPopupRuntime;
 #[doc(hidden)]
 pub use runtime::ClipboardPopupHost;

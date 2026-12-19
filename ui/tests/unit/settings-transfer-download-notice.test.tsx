@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { FeedbackProvider, FeedbackRegion } from "../../src/components";
 import { useTransferHub } from "../../src/app/hooks/useTransferHub";
 import type { AppRoute } from "../../src/app/routes";
 import type { DriveEntry } from "../../src/features/files";
@@ -108,7 +109,6 @@ describe("Settings transfer, download and notifications sections", () => {
   it("M7B-U-12: unknown and definite enqueue failures stay in the transfer hub without reopening confirmation", async () => {
     const seenRequestIds: string[] = [];
     const onEnqueuedNotice = vi.fn();
-    const alertCalls = () => onEnqueuedNotice.mock.calls.filter(([, icon]) => icon === "alert");
     const unknownPort = createTransferMock(async ({ requestId }) => {
       seenRequestIds.push(requestId);
       throw { code: "outcome_unknown", messageKey: "transfers.outcome_unknown", retry: "reconcile" };
@@ -138,19 +138,25 @@ describe("Settings transfer, download and notifications sections", () => {
           <span data-testid="notice">{hub.transferNotice ?? ""}</span>
           <span data-testid="has-dialog">{String(Boolean(hub.downloadRequest))}</span>
           <span data-testid={`row-${entry.id}`} data-pending-kind={row?.pendingKind}>{row?.error?.code}</span>
+          <FeedbackRegion id="app" />
           <button type="button" onClick={() => hub.handleDownload([entry])}>dl</button>
         </div>
       );
     }
 
-    const { rerender } = render(<HubHarness transferPort={unknownPort} />);
+    const { rerender } = render(
+      <FeedbackProvider dismissLabel="关闭">
+        <HubHarness transferPort={unknownPort} />
+      </FeedbackProvider>,
+    );
     await act(async () => {
       fireEvent.click(screen.getByText("dl"));
     });
     const unknownRow = screen.getByTestId("row-f1");
     await waitFor(() => expect(unknownRow).toHaveAttribute("data-pending-kind", "notAdded"), { timeout: 1_000 });
     expect(unknownRow).toHaveTextContent("outcome_unknown");
-    expect(alertCalls()).toHaveLength(1);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveClass("mp-inline-notice", "mp-inline-notice--error");
     expect(screen.getByTestId("notice")).toBeEmptyDOMElement();
     expect(screen.getByTestId("page")).toHaveTextContent("files");
     expect(screen.getByTestId("has-dialog")).toHaveTextContent("false");
@@ -159,14 +165,18 @@ describe("Settings transfer, download and notifications sections", () => {
       seenRequestIds.push(requestId);
       throw { code: "network_failed", messageKey: "transfers.enqueue_failed", retry: "manual" };
     });
-    rerender(<HubHarness transferPort={failPort} entry={{ ...sampleEntry, id: "sample-entry-2" }} />);
+    rerender(
+      <FeedbackProvider dismissLabel="关闭">
+        <HubHarness transferPort={failPort} entry={{ ...sampleEntry, id: "sample-entry-2" }} />
+      </FeedbackProvider>,
+    );
     await act(async () => {
       fireEvent.click(screen.getByText("dl"));
     });
     const failedRow = screen.getByTestId("row-sample-entry-2");
     await waitFor(() => expect(failedRow).toHaveAttribute("data-pending-kind", "notAdded"), { timeout: 1_000 });
     expect(failedRow).toHaveTextContent("network_failed");
-    expect(alertCalls()).toHaveLength(2);
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
     expect(screen.getByTestId("notice")).toBeEmptyDOMElement();
     expect(screen.getByTestId("page")).toHaveTextContent("files");
     expect(screen.getByTestId("has-dialog")).toHaveTextContent("false");

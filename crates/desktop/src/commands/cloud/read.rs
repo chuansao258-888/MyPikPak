@@ -85,12 +85,14 @@ pub async fn cloud_read_clipboard_magnet<R: Runtime>(
                     found: false,
                     grant_id: None,
                     display_hint: None,
+                    kind: None,
                 });
             };
             Ok(ClipboardMagnetDto {
                 found: true,
                 grant_id: Some(hit.grant_id),
                 display_hint: Some(hit.display_name),
+                kind: Some(ClipboardLinkKindDto::from(hit.kind.as_str())),
             })
         },
     )

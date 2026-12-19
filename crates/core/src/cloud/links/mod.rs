@@ -138,11 +138,27 @@ fn human_size(bytes: u64) -> String {
 fn url_host(text: &str) -> Option<&str> {
     let rest = text.split_once("://")?.1;
     let rest = rest.split(['/', '?', '#']).next()?;
-    let host = rest.split('@').next_back()?.split(':').next()?;
+    let authority = rest.rsplit('@').next()?;
+    // CLD-LINK-R3: bracketed IPv6 literal (`[2001:db8::1]` with optional port).
+    if let Some(inner) = authority.strip_prefix('[') {
+        let end = inner.find(']')?;
+        let host = &inner[..end];
+        if host.is_empty()
+            || !host
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() || matches!(c, ':' | '.'))
+        {
+            return None;
+        }
+        let close = authority.len() - inner.len() + end + 1;
+        return Some(&authority[..close]);
+    }
+    let host = authority.split(':').next()?;
+    // CLD-LINK-R3: accept Unicode IDN labels in addition to ASCII hostnames.
     if host.is_empty()
         || !host
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'))
     {
         return None;
     }
@@ -180,7 +196,7 @@ fn is_spoofing_format(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_display;
+    use super::{ParseResult, classify, clipboard_target, sanitize_display, url_host};
 
     #[test]
     fn sanitize_display_drops_bidi_and_zero_width() {
@@ -188,5 +204,66 @@ mod tests {
         assert_eq!(sanitize_display(dirty, 160), "abcdefgh");
         // Ordinary text (including spaces) keeps its behaviour on the 64 hint path.
         assert_eq!(sanitize_display("示例 视频.mkv", 64), "示例 视频.mkv");
+    }
+
+    #[test]
+    fn thunder_trailing_slash_is_accepted_and_garbage_rejected() {
+        // "http://example.com/a" base64 with the thunder AA..ZZ wrapper.
+        let payload = "QUFodHRwOi8vZXhhbXBsZS5jb20vYVpa";
+        assert!(matches!(
+            classify(&format!("thunder://{payload}")),
+            ParseResult::Parsed(_)
+        ));
+        assert!(matches!(
+            classify(&format!("thunder://{payload}/")),
+            ParseResult::Parsed(_)
+        ));
+        assert!(matches!(
+            classify("thunder://not-base64!!"),
+            ParseResult::Invalid
+        ));
+    }
+
+    #[test]
+    fn ed2k_decodes_encoded_pipes_only_without_raw_pipes() {
+        let encoded = "ed2k://%7Cfile%7Cname.bin%7C10%7C0123456789abcdef0123456789abcdef%7C/";
+        assert!(matches!(classify(encoded), ParseResult::Parsed(_)));
+        let raw = "ed2k://|file|name.bin|10|0123456789abcdef0123456789abcdef|/";
+        assert!(matches!(classify(raw), ParseResult::Parsed(_)));
+        // A raw delimiter wins, so a literal %7C in the name is not transformed into a delimiter.
+        assert!(matches!(classify("ed2k://|file|bad"), ParseResult::Invalid));
+    }
+
+    #[test]
+    fn url_host_accepts_idn_and_bracketed_ipv6() {
+        assert_eq!(url_host("https://例子.测试/a"), Some("例子.测试"));
+        assert_eq!(
+            url_host("http://[2001:db8::1]:8080/a"),
+            Some("[2001:db8::1]")
+        );
+        assert_eq!(url_host("https://[::1]/a"), Some("[::1]"));
+        assert_eq!(url_host("https://exa mple.com/a"), None);
+        assert_eq!(url_host("https://[not-ipv6]/a"), None);
+        assert_eq!(url_host("https://bad host/a"), None);
+    }
+
+    #[test]
+    fn manual_clipboard_preserves_ed2k_thunder_ftp_kinds() {
+        let ed2k = "ed2k://|file|name.bin|10|0123456789abcdef0123456789abcdef|/";
+        assert_eq!(
+            clipboard_target(ed2k).map(|(kind, _, _)| kind),
+            Some("ed2k")
+        );
+        let thunder = "thunder://QUFodHRwOi8vZXhhbXBsZS5jb20vYVpa";
+        assert_eq!(
+            clipboard_target(thunder).map(|(kind, _, _)| kind),
+            Some("thunder")
+        );
+        assert_eq!(
+            clipboard_target("ftp://example.com/a.bin").map(|(kind, _, _)| kind),
+            Some("ftp")
+        );
+        assert_eq!(clipboard_target("http://example.com/a.bin"), None);
+        assert_eq!(clipboard_target("ed2k://|file|bad"), None);
     }
 }

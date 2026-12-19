@@ -44,7 +44,7 @@ pub struct TransferService {
     pub(in crate::transfers) session: Arc<SessionService>,
     remote: Option<Arc<dyn TransferRemote>>,
     store: Option<Arc<dyn TransferStore>>,
-    files: Arc<dyn TransferFileSystem>,
+    pub(in crate::transfers) files: Arc<dyn TransferFileSystem>,
     pub(in crate::transfers) clock: Arc<dyn Clock>,
     rate: Arc<RateLimiter>,
     commands: mpsc::UnboundedSender<EngineCommand>,

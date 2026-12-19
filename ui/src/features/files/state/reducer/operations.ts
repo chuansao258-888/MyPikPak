@@ -1,8 +1,11 @@
 import type { CollectionViewMode } from "../../../../components";
-import type { DriveEntry, FilesState } from "../types";
+import type { DriveEntry, FilesState, RecentCreatedEntry } from "../types";
 import type { RestoreRecord, RestorableEntry } from "../restoreRecords";
 import { applyPendingOverlay, optimisticOverlay, settlePendingOverlay } from "../../../../domain/pendingOverlay";
-import { collectionOf } from "./helpers";
+import { collectionOf, sortDriveEntries } from "./helpers";
+
+/** FB-03: a just-created entry stays visible for this long despite stale responses. */
+export const RECENT_CREATED_FLOOR_MS = 5_000;
 
 export function setFilesViewMode(state: FilesState, viewMode: CollectionViewMode): FilesState {
   if (state.viewMode === viewMode) {
@@ -47,23 +50,80 @@ export function beginOptimisticFilesOperation(
   operation: import("../../../../domain/pendingOverlay").PendingOperationInput<DriveEntry>,
 ): FilesState {
   const index = state.items.findIndex((item) => item.id === operation.entry.id);
-  const pendingOverlay = optimisticOverlay(state.pendingOverlay, operationId, operation, collectionOf(state), index < 0 ? state.items.length : index);
-  const items = applyPendingOverlay(state.items, pendingOverlay, collectionOf(state));
+  // FB-03: a new folder is previewed at its sorted position under the current query.
+  const baseItems = operation.kind === "add" && index < 0
+    ? sortDriveEntries([...state.items, operation.entry], state.query)
+    : state.items;
+  const sortedIndex = operation.kind === "add" && index < 0
+    ? Math.max(0, baseItems.findIndex((item) => item.id === operation.entry.id))
+    : index < 0 ? state.items.length : index;
+  const pendingOverlay = optimisticOverlay(state.pendingOverlay, operationId, operation, collectionOf(state), sortedIndex);
+  const items = applyPendingOverlay(baseItems, pendingOverlay, collectionOf(state));
   const ids = new Set(items.map((item) => item.id));
   return { ...state, pendingOverlay, items, selectedIds: state.selectedIds.filter((id) => ids.has(id)) };
 }
 
-/** Replaces an optimistic row in place (keeps its position) with the settled entry. */
+/** FB-03: replaces an optimistic row and inserts the settled entry at its sorted index. */
 export function replaceOptimisticFilesEntry(state: FilesState, entryId: string, entry: DriveEntry): FilesState {
   const pendingIndex = state.items.findIndex((item) => item.id === entryId);
   if (pendingIndex < 0) {
     return state;
   }
-  const duplicate = state.items.some((item, index) => index !== pendingIndex && item.id === entry.id);
-  const items = duplicate
-    ? state.items.filter((_, index) => index !== pendingIndex)
-    : state.items.map((item, index) => (index === pendingIndex ? entry : item));
+  const remaining = state.items.filter((item, index) => index !== pendingIndex && item.id !== entry.id);
+  const items = sortDriveEntries([...remaining, entry], state.query);
   return { ...state, items };
+}
+
+/** FB-03: records a short-lived floor for an entry just created in this scope. */
+export function recordRecentCreatedEntry(state: FilesState, entry: DriveEntry): FilesState {
+  const now = Date.now();
+  const kept = (state.recentlyCreatedEntries ?? []).filter(
+    (item) => item.expiresAtMs > now && item.entry.id !== entry.id,
+  );
+  const record: RecentCreatedEntry = {
+    entry,
+    sessionId: state.sessionId,
+    parentId: state.parentId,
+    facet: state.facet,
+    expiresAtMs: now + RECENT_CREATED_FLOOR_MS,
+  };
+  return { ...state, recentlyCreatedEntries: [...kept, record] };
+}
+
+/** FB-03: re-applies active created-entry floors onto an authoritative page. */
+export function applyRecentCreatedFloor(
+  state: FilesState,
+  items: DriveEntry[],
+): { items: DriveEntry[]; recentlyCreatedEntries: RecentCreatedEntry[] } {
+  const now = Date.now();
+  const active = (state.recentlyCreatedEntries ?? []).filter(
+    (item) =>
+      item.expiresAtMs > now &&
+      item.sessionId === state.sessionId &&
+      item.parentId === state.parentId &&
+      (item.facet ?? null) === (state.facet ?? null),
+  );
+  if (active.length === 0) {
+    return { items, recentlyCreatedEntries: (state.recentlyCreatedEntries ?? []).filter((item) => item.expiresAtMs > now) };
+  }
+  const known = new Set(items.map((item) => item.id));
+  const missing = active.map((item) => item.entry).filter((entry) => !known.has(entry.id));
+  const next = missing.length > 0 ? sortDriveEntries([...items, ...missing], state.query) : items;
+  return { items: next, recentlyCreatedEntries: active };
+}
+
+/** FB-03: settles the create dialog's optimistic row and records the floor in one update. */
+export function settleCreatedFilesEntry(
+  state: FilesState,
+  pendingEntryId: string,
+  operationId: string,
+  entry: DriveEntry,
+): FilesState {
+  const settled = settleOptimisticFilesOperation(
+    replaceOptimisticFilesEntry(state, pendingEntryId, entry),
+    [operationId],
+  );
+  return recordRecentCreatedEntry(settled, entry);
 }
 
 /** Drops settled intents; failed intents restore their original snapshot via the next overlay projection. */

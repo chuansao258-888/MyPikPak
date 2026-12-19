@@ -31,6 +31,11 @@ impl SqliteTransferStore {
                 .map_err(|_| storage_error())?;
             raw.map(|row| raw_to_indexed(row, String::new()))
                 .transpose()
+                .map(|row| {
+                    row.filter(|indexed| {
+                        !mypikpak_domain::drive::is_internal_staging_name(&indexed.display_name)
+                    })
+                })
         })
     }
 
@@ -64,7 +69,10 @@ impl SqliteTransferStore {
                     .map_err(|_| storage_error())?;
                 for raw in rows {
                     let raw = raw.map_err(|_| storage_error())?;
-                    out.push(raw_to_indexed(raw, String::new())?);
+                    let indexed = raw_to_indexed(raw, String::new())?;
+                    if !mypikpak_domain::drive::is_internal_staging_name(&indexed.display_name) {
+                        out.push(indexed);
+                    }
                 }
             }
             Ok(out)
@@ -91,8 +99,14 @@ impl SqliteTransferStore {
             let rows = statement
                 .query_map(params![account, generation, parent_id], RawEntryRow::from_row)
                 .map_err(|_| storage_error())?;
-            rows.map(|row| raw_to_indexed(row.map_err(|_| storage_error())?, String::new()))
-                .collect()
+            let mut out = Vec::new();
+            for row in rows {
+                let indexed = raw_to_indexed(row.map_err(|_| storage_error())?, String::new())?;
+                if !mypikpak_domain::drive::is_internal_staging_name(&indexed.display_name) {
+                    out.push(indexed);
+                }
+            }
+            Ok(out)
         })
     }
 

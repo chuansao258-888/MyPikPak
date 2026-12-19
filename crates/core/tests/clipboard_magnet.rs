@@ -6,9 +6,11 @@
     clippy::panic
 )]
 use mypikpak_core::clipboard::{
-    ClipboardLinkKind, MAX_CLIPBOARD_CHARS, MagnetLink, extract_magnet_from_args,
-    parse_clipboard_download_link, parse_magnet_link, parse_share_link,
+    ClipboardLinkKind, MagnetLink, extract_magnet_from_args, parse_clipboard_download_link,
+    parse_magnet_link, parse_share_link,
 };
+// CLD-LINK-R3 (2026-12-19): clipboard download links share the unified cap.
+use mypikpak_core::cloud::precheck::CLOUD_LINK_MAX_CHARS;
 
 const HASH: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
@@ -135,16 +137,16 @@ fn clip2a_multiline_text_is_searched() {
 /// CLIP-2a: oversized input is rejected before scanning.
 #[test]
 fn clip2a_oversized_text_is_rejected() {
-    let padded = "x".repeat(MAX_CLIPBOARD_CHARS - 4);
+    let padded = "x".repeat(CLOUD_LINK_MAX_CHARS - 4);
     let big = format!("{padded} magnet:?xt=urn:btih:{HASH}");
-    assert!(big.chars().count() > MAX_CLIPBOARD_CHARS);
+    assert!(big.chars().count() > CLOUD_LINK_MAX_CHARS);
     assert_eq!(parse_magnet_link(&big), None);
     // Exactly at the cap is still scanned.
     let fits = format!(
         "{}magnet:?xt=urn:btih:{HASH}",
-        "x".repeat(MAX_CLIPBOARD_CHARS - 60)
+        "x".repeat(CLOUD_LINK_MAX_CHARS - 60)
     );
-    assert_eq!(fits.chars().count(), MAX_CLIPBOARD_CHARS);
+    assert_eq!(fits.chars().count(), CLOUD_LINK_MAX_CHARS);
     assert!(parse_magnet_link(&fits).is_some());
 }
 
@@ -283,7 +285,7 @@ fn mag1a_args_are_trimmed_and_quoted() {
     // Oversized arguments are rejected like clipboard text.
     let big = format!(
         "magnet:?xt=urn:btih:{HASH}&dn={}",
-        "y".repeat(MAX_CLIPBOARD_CHARS)
+        "y".repeat(CLOUD_LINK_MAX_CHARS)
     );
     assert_eq!(extract_magnet_from_args([big]), None);
 }

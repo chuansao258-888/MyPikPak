@@ -253,6 +253,80 @@ impl SearchService {
         self.trigger_l3_for_account(&account);
     }
 
+    /// FB-20 / W1219-PR-16: runs the scrape-staging row purge once per account
+    /// in the background (never on the startup read path). The done flag is
+    /// only set after every purge succeeds inside the task, so a transient
+    /// store error is retried on the next trigger.
+    // reuse-ignore: one-shot staging-row purge scheduling and retry; on_sign_in starts/resumes index builds, distinct responsibility
+    pub(crate) fn maybe_spawn_staging_purge(self: &Arc<Self>, account: &AccountScope) {
+        let Ok(store) = self.store_ref().cloned() else {
+            return;
+        };
+        {
+            let mut state = crate::shared::sync::lock(&self.state);
+            if state.staging_purge_done.contains(account)
+                || !state.staging_purge_inflight.insert(account.clone())
+            {
+                return;
+            }
+        }
+        let account = account.clone();
+        let service = Arc::clone(self);
+        self.tasks.spawn(
+            "search.staging-purge",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                struct InflightGuard {
+                    state: Arc<Mutex<crate::search::service::ServiceState>>,
+                    account: AccountScope,
+                }
+                impl Drop for InflightGuard {
+                    fn drop(&mut self) {
+                        crate::shared::sync::lock(&self.state)
+                            .staging_purge_inflight
+                            .remove(&self.account);
+                    }
+                }
+                let _inflight = InflightGuard {
+                    state: Arc::clone(&service.state),
+                    account: account.clone(),
+                };
+                let status_store = Arc::clone(&store);
+                let status_account = account.clone();
+                let Ok(Ok(status)) =
+                    crate::tasks::spawn_blocking(move || status_store.status(&status_account))
+                        .await
+                else {
+                    return;
+                };
+                let mut generations: Vec<i64> = Vec::new();
+                if let Some(active) = status.active.as_ref() {
+                    generations.push(active.generation);
+                }
+                if let Some(latest) = status.latest.as_ref()
+                    && latest.state == crate::search::ports::GenerationState::Building
+                    && !generations.contains(&latest.generation)
+                {
+                    generations.push(latest.generation);
+                }
+                for generation in generations {
+                    let store = Arc::clone(&store);
+                    let account = account.clone();
+                    let Ok(Ok(_)) = crate::tasks::spawn_blocking(move || {
+                        store.purge_internal_staging(&account, generation)
+                    })
+                    .await
+                    else {
+                        return;
+                    };
+                }
+                crate::shared::sync::lock(&service.state)
+                    .staging_purge_done
+                    .insert(account);
+            },
+        );
+    }
+
     /// Forced scene sync uses the official ten-minute look-back and never
     /// advances the persisted watermark.
     pub fn force_l3_for_account(self: &Arc<Self>, account: &AccountScope) {

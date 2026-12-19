@@ -187,7 +187,7 @@ pub(in crate::cloud) fn validate_create(input: &CloudCreateInput) -> Result<(), 
                     return Err(DomainError::InvalidInput);
                 };
                 if text.trim().is_empty()
-                    || text.chars().count() > 4096
+                    || text.chars().count() > crate::limits::CLOUD_LINK_MAX_CHARS
                     || text.chars().any(char::is_control)
                     || line.torrent_display_name.is_some()
                 {
@@ -238,5 +238,29 @@ mod tests {
         let digest = line_digest(&line, None);
         assert!(digest.starts_with("cloud:"));
         assert!(!digest.contains("example"));
+    }
+
+    #[test]
+    fn validate_create_uses_unified_link_cap() {
+        let make = |len: usize| {
+            let base = "https://example.com/";
+            let text = format!("{base}{}", "a".repeat(len - base.len()));
+            CloudCreateInput {
+                request_id: "req-1".into(),
+                target_folder_id: None,
+                lines: vec![CloudCreateLine {
+                    index: 0,
+                    kind: CloudTaskKind::Url,
+                    text: Some(text),
+                    torrent_display_name: None,
+                    operation_id: OperationId("op-1".into()),
+                }],
+            }
+        };
+        assert!(validate_create(&make(crate::limits::CLOUD_LINK_MAX_CHARS)).is_ok());
+        assert!(matches!(
+            validate_create(&make(crate::limits::CLOUD_LINK_MAX_CHARS + 1)),
+            Err(DomainError::InvalidInput)
+        ));
     }
 }

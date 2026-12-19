@@ -521,12 +521,14 @@ export type ClipboardMagnetDto_Deserialize = {
 	found: boolean,
 	grantId?: string | null,
 	displayHint?: string | null,
+	kind?: ClipboardLinkKindDto | null,
 };
 
 export type ClipboardMagnetDto_Serialize = {
 	found: boolean,
 	grantId: string | null,
 	displayHint: string | null,
+	kind: ClipboardLinkKindDto | null,
 };
 
 export type ClipboardMagnetHitDto = {
@@ -1634,12 +1636,14 @@ export type EnqueueResultDto_Deserialize = {
 	acceptedTransferIds: string[],
 	snapshot: TransferSnapshotDto_Deserialize,
 	partialFailures: PartialFailureDto[],
+	skippedExistingCount: number,
 };
 
 export type EnqueueResultDto_Serialize = {
 	acceptedTransferIds: string[],
 	snapshot: TransferSnapshotDto_Serialize,
 	partialFailures: PartialFailureDto[],
+	skippedExistingCount: number,
 };
 
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";

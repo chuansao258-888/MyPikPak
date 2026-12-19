@@ -1,5 +1,7 @@
 pub(super) fn decode(text: &str) -> Result<String, ()> {
     let payload = text.get(10..).ok_or(())?;
+    // CLD-LINK-R3: some shared thunder links carry a trailing `/` after the Base64 payload.
+    let payload = payload.strip_suffix('/').unwrap_or(payload);
     let decoded = decode_base64(payload)?;
     let value = String::from_utf8(decoded).map_err(|_| ())?;
     value

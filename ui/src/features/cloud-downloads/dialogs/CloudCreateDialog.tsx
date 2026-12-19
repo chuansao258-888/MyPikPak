@@ -248,7 +248,7 @@ export function CloudCreateDialog({
     if (!clipboard) return;
     setGrants((prev) => [...prev, {
       grantId: clipboard.grantId,
-      kind: "magnet",
+      kind: clipboard.kind ?? "magnet",
       displayName: labels.clipboardRowName,
     }]);
     setClipboard(null);

@@ -1,6 +1,7 @@
 import { PinnedEntriesPage, parseDrivePortError, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, Toast, useOptionalFeedback } from "../components";
+import { AppShell, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, Toast, useOptionalFeedback, type IconName } from "../components";
+import { FolderPickerContext, type FolderPickerContextValue } from "../components/FolderPickerDialog";
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
 import { FloatingBubble } from "../features/floating-bubble";
@@ -94,6 +95,30 @@ function WorkspaceApp({
   // COL-R09: one app-owned collection picker request shared by Files and search results.
   const [collectionPickerRequest, setCollectionPickerRequest] = useState<{ sessionId: string; entryIds: string[] } | null>(null);
   const canUpload = Boolean(uploadPort && transferPort);
+  // FB-22: one local-index folder search and picker copy provider for every FolderPickerDialog caller.
+  const folderPicker = useMemo<FolderPickerContextValue>(
+    () => ({
+      labels: {
+        searchPlaceholder: zhCN.files.pickerSearchPlaceholder,
+        searchLabel: zhCN.files.pickerSearchLabel,
+        searchEmptyLabel: zhCN.files.pickerSearchEmptyLabel,
+        blockedTargetLabel: zhCN.files.pickerBlockedTargetLabel,
+      },
+      searchFolders: searchPort
+        ? async ({ keyword, expectedSessionId }: { keyword: string; expectedSessionId: string }) => {
+            const page = await searchPort.query({ keyword, filter: "folder", expectedSessionId });
+            return page.items
+              .filter((item) => item.kind === "folder")
+              .map((item) => ({
+                id: item.id,
+                name: item.name,
+                path: item.locationLabel ? `${item.locationLabel} / ${item.name}` : undefined,
+              }));
+          }
+        : undefined,
+    }),
+    [searchPort],
+  );
 
   // Suppress native browser/WebView2 context menus everywhere outside editable text fields.
   useEffect(() => {
@@ -118,6 +143,20 @@ function WorkspaceApp({
     if (inlineFeedback) inlineFeedback.publish({ kind: "error", tone: "error", message, region: "app", replaceKey: "app-error" });
     else feedback.publishFeedback(message);
   }, [inlineFeedback, feedback.publishFeedback]);
+  // R17: alert icons from child surfaces route to the T3 error region, never a 4 s toast.
+  const publishNotice = useCallback((
+    message: string,
+    icon?: IconName,
+    action?: { label: string; onClick: () => void },
+    onDone?: () => void,
+  ) => {
+    if (icon === "alert") {
+      publishError(message);
+      onDone?.();
+      return;
+    }
+    return feedback.publishFeedback(message, icon, action, onDone);
+  }, [feedback.publishFeedback, publishError]);
   const sessionLife = useSessionLifecycle({
     sessionPort, sessionControl, windowLabel,
     enableSignedOutCard: Boolean(accountPort),
@@ -182,7 +221,8 @@ function WorkspaceApp({
   const cloud = useCloudFeed({
     sessionId, cloudPort, canListCloud: canListCloud && !isRestoring,
     publishFeedback: feedback.publishFeedback, setActivePage, setContentRevision,
-    onCloudCompleted: notifyStorageChanged,
+    // FB-24: a completed cloud task may land as server-renamed `name(1)`; refresh the listing.
+    onCloudCompleted: () => { notifyStorageChanged(); setContentRevision((n) => n + 1); },
   });
 
   const clipboard = useClipboardWorkflow({
@@ -217,7 +257,7 @@ function WorkspaceApp({
 
   const upload = useUploadFlow({
     sessionId, activeSessionIdRef, uploadPort, dropPort, drivePort, activePage, currentFilesFolderId,
-    announceApp: feedback.announceApp, publishFeedback: feedback.publishFeedback, setActivePage,
+    announceApp: feedback.announceApp, publishFeedback: publishNotice, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
     setTransferNotice: transfers.setTransferNotice, setQueueKind: transfers.setQueueKind,
     setTransferFilter: transfers.setTransferFilter, setTransferEpoch: transfers.setTransferEpoch,
@@ -315,6 +355,7 @@ function WorkspaceApp({
   }
 
   return (
+    <FolderPickerContext.Provider value={folderPicker}>
     <AppShell
       wallpaperSrc={prefs.wallpaperSrc}
       wallpaperStyle={prefs.wallpaperStyle}
@@ -378,7 +419,7 @@ function WorkspaceApp({
         onUndoTrash={trashPort?.restore && !isRestoring ? trash.handleUndoTrash : undefined}
         canUndoTrash={Boolean(trash.trashUndo)}
         reconcileTrashMutation={!isRestoring ? trashPort?.reconcileMutation : undefined}
-        onPublishFeedback={feedback.publishFeedback}
+        onPublishFeedback={publishNotice}
         onContentRevision={() => setContentRevision((n) => n + 1)}
         onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
         onDownload={transfers.handleDownload}
@@ -466,7 +507,7 @@ function WorkspaceApp({
           onCurrentFolderChange={setCurrentFilesFolderId}
           onSessionChanged={sessionLife.handleSessionChanged}
           onContentRevision={appActions.handleContentRevision}
-          onPublishFeedback={feedback.publishFeedback}
+          onPublishFeedback={publishNotice}
           onShare={appActions.handleShareEntries}
           onTrashSucceeded={trash.handleTrashSucceeded} onUndoTrash={trash.handleUndoTrash}
           onOpenArchive={appActions.handleOpenArchive} onCloseArchive={appActions.handleCloseArchive}
@@ -537,5 +578,6 @@ function WorkspaceApp({
           onOpenFull={appActions.handleBubbleOpenFull} onOpenFailed={appActions.handleBubbleOpenFailed} />
       ) : null}
     </AppShell>
+    </FolderPickerContext.Provider>
   );
 }

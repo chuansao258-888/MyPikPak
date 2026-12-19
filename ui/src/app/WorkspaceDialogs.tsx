@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Button, Dialog, FolderPickerDialog } from "../components";
+import { UploadConflictDialog } from "../features/uploads";
 import type { CloudPort } from "../features/cloud-downloads";
 import { GLOBAL_DISPLAY_KEY, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError } from "../features/files";
 import { ShareCreateDialog, type SharePort } from "../features/shares";
@@ -125,6 +126,16 @@ export function WorkspaceDialogs({
           onClose={() => { upload.setUploadDraft(null); upload.setUploadError(null); upload.setUploadAdmission(null); }}
           onConfirm={() => void upload.confirmUpload()}
         /></Suspense>
+      ) : null}
+      {upload.uploadConflict ? (
+        <UploadConflictDialog
+          open
+          name={upload.uploadConflict.collisions[0]?.displayName ?? ""}
+          count={upload.uploadConflict.collisions.length}
+          onCancel={() => upload.resolveUploadConflict("cancel")}
+          onKeepBoth={() => upload.resolveUploadConflict("keepBoth")}
+          onSkip={() => upload.resolveUploadConflict("skip")}
+        />
       ) : null}
       {draft && drivePort.listFolders && upload.choosingUploadTarget ? (
         <FolderPickerDialog

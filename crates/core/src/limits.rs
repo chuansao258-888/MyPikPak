@@ -16,13 +16,11 @@ pub const POPUP_DEDUP_WINDOW_MS: i64 = 43_200_000;
 
 // cloud
 /// CLD-LINK-R3: unified cloud link length cap across precheck, clipboard and submit.
-#[allow(dead_code)]
 pub const CLOUD_LINK_MAX_CHARS: usize = 16_384;
 pub const MAX_ARCHIVE_PATH_CHARS: usize = 1024;
 pub const MAX_ARCHIVE_PATHS: usize = 4096;
 pub const MAX_CLOUD_LINES: usize = 64;
 pub const MAX_CLOUD_TERMINAL_BASELINE: usize = 4096;
-pub const MAX_LINE_CHARS: usize = 2048;
 pub const MAX_LIST_PAGES: usize = 8;
 pub const MAX_PRECHECK_LINES: usize = 128;
 pub const MAX_TAR_ENTRIES: usize = 1000;

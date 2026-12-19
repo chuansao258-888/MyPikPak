@@ -94,3 +94,21 @@
 
 /* R59-C: the 32x32 round glass 返回上一级 uses IconButton appearance="glass"
    (geometry lives with the shared icon button). */
+
+/* FB-01 (2026-12-19): the Files list region fills the whole content column from
+   the filter row to the window bottom and right edge, so blank-area right-clicks
+   open the menu even for 0- or 2-item folders. */
+.mp-files-root {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.mp-files-root .mp-page-canvas,
+.mp-files-root .mp-file-region {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}

@@ -215,6 +215,15 @@ export interface RequestScope {
   keepTailPages?: boolean;
 }
 
+/** FB-03: keeps a just-created entry through a stale in-flight localOnly response. */
+export interface RecentCreatedEntry {
+  entry: DriveEntry;
+  sessionId: string;
+  parentId: string | null;
+  facet: DriveFacet | null;
+  expiresAtMs: number;
+}
+
 export interface FilesState {
   sessionId: string;
   parentId: string | null;
@@ -233,6 +242,8 @@ export interface FilesState {
    * were. Cleared on scope/session change and when App's undo target is replaced.
    */
   restorableTrash: RestoreRecord | null;
+  /** FB-03: short-lived floor for a folder created in this scope. */
+  recentlyCreatedEntries?: RecentCreatedEntry[];
   selectedIds: string[];
   selectionAnchorId: string | null;
   requestEpoch: number;

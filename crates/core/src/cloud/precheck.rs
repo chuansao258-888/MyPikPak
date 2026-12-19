@@ -6,8 +6,7 @@ use mypikpak_domain::cloud::CloudTaskKind;
 
 use super::links::{self, ParseResult, sanitize_hint};
 
-use crate::limits::MAX_LINE_CHARS;
-pub use crate::limits::MAX_PRECHECK_LINES;
+pub use crate::limits::{CLOUD_LINK_MAX_CHARS, MAX_PRECHECK_LINES};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkInput {
@@ -64,7 +63,7 @@ fn check_line(line: &LinkInput, seen: &mut HashSet<String>) -> LineCheck {
     if text.is_empty() {
         return empty(line.index, LineStatus::Empty);
     }
-    if text.chars().count() > MAX_LINE_CHARS || text.chars().any(char::is_control) {
+    if text.chars().count() > CLOUD_LINK_MAX_CHARS || text.chars().any(char::is_control) {
         return empty(line.index, LineStatus::InvalidFormat);
     }
     match links::classify(text) {
@@ -142,5 +141,24 @@ mod tests {
         assert_eq!(checks[3].display_hint, "example.com");
         assert_eq!(checks[7].display_hint, "sample.torrent");
         assert!(!checks[0].display_hint.contains('/'));
+    }
+
+    #[test]
+    fn link_length_cap_is_unified_16384() {
+        let base = "https://example.com/";
+        let at_cap = format!("{base}{}", "a".repeat(CLOUD_LINK_MAX_CHARS - base.len()));
+        let over_cap = format!(
+            "{base}{}",
+            "a".repeat(CLOUD_LINK_MAX_CHARS - base.len() + 1)
+        );
+        assert_eq!(at_cap.chars().count(), CLOUD_LINK_MAX_CHARS);
+        assert_eq!(
+            precheck_lines(&[link(0, &at_cap)], &[])[0].status,
+            LineStatus::ValidUrl
+        );
+        assert_eq!(
+            precheck_lines(&[link(0, &over_cap)], &[])[0].status,
+            LineStatus::InvalidFormat
+        );
     }
 }

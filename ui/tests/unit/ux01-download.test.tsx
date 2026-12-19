@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FeedbackProvider, FeedbackRegion } from "../../src/components";
 import type { DriveEntry } from "../../src/domain/drive";
 import { useTransferHub } from "../../src/app/hooks/useTransferHub";
 import { TransfersPage } from "../../src/features/transfers/TransfersPage";
@@ -18,11 +20,17 @@ function createHub(transferPort: TransferPort, askBeforeDownload = true) {
   const setActivePage = vi.fn();
   const onEnqueuedNotice = vi.fn();
   const onSessionChanged = vi.fn();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <FeedbackProvider dismissLabel="关闭">
+      {children}
+      <FeedbackRegion id="app" />
+    </FeedbackProvider>
+  );
   const hook = renderHook(() => useTransferHub({
     sessionId: "session-1", activeSessionIdRef, transferPort,
     canDownload: true, canUpload: true, canListCloud: false, cloudSnapshot: null,
     askBeforeDownload, setActivePage, setContentRevision: vi.fn(), onEnqueuedNotice, onSessionChanged,
-  }));
+  }), { wrapper });
   return { ...hook, setActivePage, onEnqueuedNotice, onSessionChanged };
 }
 
@@ -88,9 +96,10 @@ describe("UX-01 download and transfer hub", () => {
         error: expect.objectContaining({ code: "drive_not_found" }),
       }),
     ]);
-    expect(onEnqueuedNotice.mock.calls.filter(([, icon]) => icon === "alert")).toEqual([
-      [expect.stringContaining(entry2.name), "alert", expect.objectContaining({ label: "查看" })],
-    ]);
+    const notice = screen.getByRole("alert");
+    expect(notice).toHaveTextContent(entry2.name);
+    expect(notice).toHaveClass("mp-inline-notice", "mp-inline-notice--error");
+    expect(onEnqueuedNotice.mock.calls.filter(([, icon]) => icon === "alert")).toEqual([]);
     expect(result.current.transferNotice).toBeNull();
   });
 

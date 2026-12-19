@@ -12,6 +12,7 @@ import {
   type UploadPort,
   type UploadTarget,
 } from "../../features/uploads";
+import { useOptionalFeedback } from "../../components/feedback";
 import { newRequestId } from "../../domain/id";
 import { zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
@@ -60,12 +61,17 @@ export function useUploadFlow({
   setTransferFilter,
   setTransferEpoch,
 }: UseUploadFlowOptions) {
+  const feedback = useOptionalFeedback();
   const [uploadDraft, setUploadDraft] = useState<UploadDraft | null>(null);
   const [uploadAdmission, setUploadAdmission] = useState<UploadAdmission | null>(null);
   const [uploadError, setUploadError] = useState<UploadError | null>(null);
   const [choosingUploadTarget, setChoosingUploadTarget] = useState(false);
   const [uploadTargetOrigin, setUploadTargetOrigin] = useState<HTMLElement | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadConflict, setUploadConflict] = useState<{
+    draft: UploadDraft;
+    collisions: UploadCandidate[];
+  } | null>(null);
   const uploadPending = useRef<symbol | null>(null);
 
   const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
@@ -76,6 +82,7 @@ export function useUploadFlow({
     setUploadError(null);
     setUploadDraft(null);
     setUploadAdmission(null);
+    setUploadConflict(null);
     setChoosingUploadTarget(false);
     setUploadTargetOrigin(null);
   }, [sessionId]);
@@ -137,20 +144,25 @@ export function useUploadFlow({
     uploadPort,
   ]);
 
-  const confirmUpload = useCallback(async () => {
-    if (!draft || !uploadPort || draft.candidates.every((item) => item.fileCount === 0)) return;
-    const token = startUploadAction();
-    if (!token) return;
-    const requestId = draft.requestId ?? newRequestId();
-    setUploadDraft({ ...draft, requestId });
+  const enqueueDraft = useCallback(async (
+    targetDraft: UploadDraft,
+    candidates: UploadCandidate[],
+    token: symbol,
+  ) => {
+    if (!uploadPort) {
+      finishUploadAction(token);
+      return;
+    }
+    const requestId = targetDraft.requestId ?? newRequestId();
+    setUploadDraft({ ...targetDraft, candidates, requestId });
     try {
       const result = await uploadPort.enqueueUpload({
-        expectedSessionId: draft.sessionId,
+        expectedSessionId: targetDraft.sessionId,
         requestId,
-        targetFolderId: draft.target.id,
-        sourceGrantIds: draft.candidates.map((item) => item.sourceGrantId),
+        targetFolderId: targetDraft.target.id,
+        sourceGrantIds: candidates.map((item) => item.sourceGrantId),
       });
-      if (activeSessionIdRef.current !== draft.sessionId) return;
+      if (activeSessionIdRef.current !== targetDraft.sessionId) return;
       setUploadAdmission(result);
       if (result.acceptedCount > 0) {
         const message = zhCN.uploads.acceptedAnnouncement(result.acceptedCount);
@@ -166,25 +178,85 @@ export function useUploadFlow({
         setTransferEpoch((n) => n + 1);
       }
     } catch (error) {
-      reportUploadError(error, draft.sessionId);
+      reportUploadError(error, targetDraft.sessionId);
     } finally {
       finishUploadAction(token);
     }
   }, [
     activeSessionIdRef,
     announceApp,
-    draft,
     finishUploadAction,
     publishFeedback,
-    setActivePage,
     reportUploadError,
+    setActivePage,
     setQueueKind,
     setTransferEpoch,
     setTransferFilter,
     setTransferNotice,
+    uploadPort,
+  ]);
+
+  const performEnqueue = useCallback(async (targetDraft: UploadDraft, candidates: UploadCandidate[]) => {
+    const token = startUploadAction();
+    if (!token) return;
+    await enqueueDraft(targetDraft, candidates, token);
+  }, [enqueueDraft, startUploadAction]);
+
+  const confirmUpload = useCallback(async () => {
+    if (!draft || !uploadPort || draft.candidates.every((item) => item.fileCount === 0)) return;
+    const token = startUploadAction();
+    if (!token) return;
+    // FB-23: compare top-level names with the target's local-index children before enqueueing.
+    let collisions: UploadCandidate[] = [];
+    try {
+      const page = await drivePort.listDirectory({
+        parentId: draft.target.id,
+        expectedSessionId: draft.sessionId,
+        localOnly: true,
+      });
+      const existingNames = new Set(page.items.map((item) => item.name));
+      collisions = draft.candidates.filter((candidate) => existingNames.has(candidate.displayName));
+    } catch {
+      collisions = [];
+    }
+    if (activeSessionIdRef.current !== draft.sessionId) {
+      finishUploadAction(token);
+      return;
+    }
+    if (collisions.length > 0) {
+      finishUploadAction(token);
+      setUploadConflict({ draft, collisions });
+      return;
+    }
+    await enqueueDraft(draft, draft.candidates, token);
+  }, [
+    activeSessionIdRef,
+    draft,
+    drivePort,
+    enqueueDraft,
+    finishUploadAction,
     startUploadAction,
     uploadPort,
   ]);
+
+  const resolveUploadConflict = useCallback((choice: "cancel" | "keepBoth" | "skip") => {
+    const conflict = uploadConflict;
+    if (!conflict) return;
+    setUploadConflict(null);
+    if (choice === "cancel") return;
+    if (choice === "keepBoth") {
+      void performEnqueue(conflict.draft, conflict.draft.candidates);
+      return;
+    }
+    const colliding = new Set(conflict.collisions.map((item) => item.sourceGrantId));
+    const remaining = conflict.draft.candidates.filter((item) => !colliding.has(item.sourceGrantId));
+    if (remaining.length === 0 || remaining.every((item) => item.fileCount === 0)) {
+      feedback?.publish({ kind: "state", tone: "info", message: zhCN.uploads.conflict.allSkipped, region: "app" });
+      return;
+    }
+    setUploadDraft({ ...conflict.draft, candidates: remaining, requestId: undefined });
+    void performEnqueue(conflict.draft, remaining);
+  }, [feedback, performEnqueue, uploadConflict]);
 
   // TRF-DD03: a native drop claims its candidates and enqueues straight into
   // the current folder (no confirm dialog, official); failures fall back to
@@ -253,8 +325,10 @@ export function useUploadFlow({
     uploadTargetOrigin,
     setUploadTargetOrigin,
     uploadBusy,
+    uploadConflict,
     pickUpload,
     confirmUpload,
+    resolveUploadConflict,
     dropUpload,
   };
 }

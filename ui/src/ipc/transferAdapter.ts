@@ -160,6 +160,7 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
       acceptedTransferIds: result.acceptedTransferIds,
       snapshot: toSnapshot(result.snapshot),
       partialFailures: result.partialFailures,
+      skippedExistingCount: result.skippedExistingCount ?? 0,
     })),
 
     controlTask: ({ action, ...input }) => {

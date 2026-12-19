@@ -49,23 +49,15 @@ impl SearchIndexStore for SqliteTransferStore {
 
     fn commit_build_page(
         &self,
-        account: &str,
-        generation: i64,
-        entries: &[IndexedEntry],
-        resume_page_token: Option<&str>,
-        sync_time: Option<&str>,
-        scanned_directories: u64,
-        indexed_entries: u64,
+        acct: &str,
+        generation_id: i64,
+        rows: &[IndexedEntry],
+        token: Option<&str>,
+        sync: Option<&str>,
+        dirs: u64,
+        count: u64,
     ) -> Result<(), DomainError> {
-        self.store_commit_build_page(
-            account,
-            generation,
-            entries,
-            resume_page_token,
-            sync_time,
-            scanned_directories,
-            indexed_entries,
-        )
+        self.store_commit_build_page(acct, generation_id, rows, token, sync, dirs, count)
     }
 
     fn activate_generation(
@@ -328,5 +320,9 @@ impl SearchIndexStore for SqliteTransferStore {
 
     fn cache_bytes(&self, account: &str) -> Result<u64, DomainError> {
         self.store_cache_bytes(account)
+    }
+
+    fn purge_internal_staging(&self, account: &str, generation: i64) -> Result<usize, DomainError> {
+        self.store_purge_internal_staging(account, generation)
     }
 }

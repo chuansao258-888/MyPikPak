@@ -46,6 +46,8 @@ export const transfers = {
   deleteFileOwnershipUnconfirmed: (name: string) => `“${name}”未删除（无法确认是本应用下载的文件）`,
   partialFailed: (names: string) => `部分条目未能加入下载队列：${names}`,
   enqueuedToast: (count: number) => (count <= 1 ? "已加入下载队列" : `已将 ${count} 项加入下载队列`),
+  duplicateActive: "文件下载中，请勿重复创建。",
+  skippedExisting: "本地已存在的文件将不会被重新下载",
   liveSummary: (active: number, completed: number) => `${active} 项未完成下载，${completed} 项已完成`,
   liveSummaryUpload: (active: number, completed: number) => `${active} 项未完成上传，${completed} 项已完成`,
   downloadDialog: {

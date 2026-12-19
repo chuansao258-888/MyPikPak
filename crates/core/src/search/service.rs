@@ -50,6 +50,10 @@ pub(super) struct ServiceState {
     pub(super) recent_chains: super::recent_snapshot::RecentSnapshots,
     pub(super) entry_limit: u64,
     pub(super) drive_change_subscribers: Vec<DriveChangeSubscriber>,
+    /// FB-20: accounts whose one-shot staging-row purge has finished successfully.
+    pub(super) staging_purge_done: HashSet<AccountScope>,
+    /// FB-20: accounts with a staging-row purge task currently in flight.
+    pub(super) staging_purge_inflight: HashSet<AccountScope>,
 }
 
 impl Default for ServiceState {
@@ -74,6 +78,8 @@ impl Default for ServiceState {
             recent_chains: super::recent_snapshot::RecentSnapshots::default(),
             entry_limit: INDEX_ENTRY_LIMIT,
             drive_change_subscribers: Vec::new(),
+            staging_purge_done: HashSet::new(),
+            staging_purge_inflight: HashSet::new(),
         }
     }
 }
@@ -279,6 +285,8 @@ impl SearchService {
         else {
             return;
         };
+        // FB-20: schedule the one-shot background purge of scrape staging rows.
+        self.maybe_spawn_staging_purge(&account);
         if self.source.is_none() || self.is_auto_build_suppressed(&account) {
             return;
         }
@@ -335,6 +343,8 @@ impl SearchService {
             .building
             .as_ref()
             .is_some_and(|build| build.account == account);
+        // FB-20: schedule the one-shot background purge of scrape staging rows.
+        self.maybe_spawn_staging_purge(&account);
         let needs_resume = record
             .latest
             .as_ref()

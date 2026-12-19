@@ -2,6 +2,7 @@ import type { DrivePortError, FilesState, RequestScope } from "../types";
 import { parseDriveListOutput, parseDrivePortError } from "../parse";
 import { LOCAL_RECONCILE_CURSOR_PREFIX, dedupeEntries, projectPending, reconcileEntries, sortDriveEntries } from "./helpers";
 import { isMatchingRequestScope } from "./state";
+import { applyRecentCreatedFloor } from "./operations";
 
 export type FilesOutcome =
   | { ok: true; data: unknown }
@@ -102,12 +103,14 @@ export function settleFilesRequest(
           mergedCursor = state.nextCursor;
         }
       }
-      const projected = projectPending(state, merged);
+      const floored = applyRecentCreatedFloor(state, merged);
+      const flooredState = { ...state, ...floored };
+      const projected = projectPending(flooredState, floored.items);
       const visible = projected.items;
       const liveIds = new Set(visible.map((item) => item.id));
       return {
         state: {
-          ...state, ...projected, inFlight: null, items: visible, localRefreshItems: undefined,
+          ...flooredState, ...projected, inFlight: null, items: visible, localRefreshItems: undefined,
           selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
           seenCursors: [], nextCursor: mergedCursor,
           loadStatus: merged.length === 0 && mergedCursor === null ? "empty" : "ready",
@@ -115,16 +118,18 @@ export function settleFilesRequest(
         }, notifySessionChanged: false,
       };
     }
+    const floored = applyRecentCreatedFloor(state, deduped);
+    const flooredState = { ...state, ...floored };
     return {
       state: {
-        ...state,
+        ...flooredState,
         inFlight: null,
-        ...projectPending(state, deduped),
+        ...projectPending(flooredState, floored.items),
         selectedIds: [],
         selectionAnchorId: null,
         seenCursors: [],
         nextCursor: parsed.nextCursor,
-        loadStatus: deduped.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
+        loadStatus: floored.items.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
         paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",
         error: null,
       },
@@ -140,11 +145,13 @@ export function settleFilesRequest(
         nextCursor: parsed.nextCursor, paginationStatus: "has_more", error: null }, notifySessionChanged: false };
     }
     const reconciled = reconcileEntries(state.items, accumulated);
-    const projected = projectPending(state, reconciled);
+    const floored = applyRecentCreatedFloor(state, reconciled);
+    const flooredState = { ...state, ...floored };
+    const projected = projectPending(flooredState, floored.items);
     const liveIds = new Set(projected.items.map(item => item.id));
-    return { state: { ...state, ...projected, inFlight: null, localRefreshItems: undefined,
+    return { state: { ...flooredState, ...projected, inFlight: null, localRefreshItems: undefined,
       selectedIds: state.selectedIds.filter(id => liveIds.has(id)), seenCursors, nextCursor: null,
-      loadStatus: reconciled.length ? "ready" : "empty", paginationStatus: "exhausted", error: null }, notifySessionChanged: false };
+      loadStatus: floored.items.length ? "ready" : "empty", paginationStatus: "exhausted", error: null }, notifySessionChanged: false };
   }
 
   const nextSeen =
@@ -153,18 +160,20 @@ export function settleFilesRequest(
       : state.seenCursors;
   if (scope.cursor?.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX) || scope.cursor?.startsWith("ls1:")) {
     const reconciled = reconcileEntries(state.items, parsed.items);
-    const projected = projectPending(state, reconciled);
+    const floored = applyRecentCreatedFloor(state, reconciled);
+    const flooredState = { ...state, ...floored };
+    const projected = projectPending(flooredState, floored.items);
     const visible = projected.items;
     const liveIds = new Set(visible.map((item) => item.id));
     return {
       state: {
-        ...state, ...projected,
+        ...flooredState, ...projected,
         inFlight: null,
         items: visible,
         selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
         seenCursors: nextSeen,
         nextCursor: parsed.nextCursor,
-        loadStatus: reconciled.length === 0 ? "empty" : "ready",
+        loadStatus: floored.items.length === 0 ? "empty" : "ready",
         paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",
         error: null,
       },
@@ -172,15 +181,18 @@ export function settleFilesRequest(
     };
   }
   const merged = sortDriveEntries(dedupeEntries(state.items, parsed.items), state.query);
+  const floorApplied = applyRecentCreatedFloor(state, merged);
+  const flooredMerged = floorApplied.items;
+  const floorState = { ...state, ...floorApplied };
   const duplicateCursor =
     parsed.nextCursor !== null && nextSeen.includes(parsed.nextCursor);
 
   if (duplicateCursor) {
     return {
       state: {
-        ...state,
+        ...floorState,
         inFlight: null,
-        ...projectPending(state, merged),
+        ...projectPending(floorState, flooredMerged),
         seenCursors: nextSeen,
         nextCursor: null,
         paginationStatus: "stopped_duplicate_cursor",
@@ -196,10 +208,10 @@ export function settleFilesRequest(
 
   return {
     state: {
-      ...state,
+      ...floorState,
       inFlight: null,
-      ...projectPending(state, merged),
-      loadStatus: merged.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
+      ...projectPending(floorState, flooredMerged),
+      loadStatus: flooredMerged.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
       seenCursors: nextSeen,
       nextCursor: parsed.nextCursor,
       paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more",

@@ -190,6 +190,8 @@ pub struct EnqueueResultDto {
     accepted_transfer_ids: Vec<String>,
     snapshot: TransferSnapshotDto,
     partial_failures: Vec<PartialFailureDto>,
+    #[specta(type = Number)]
+    skipped_existing_count: u64,
 }
 
 impl TryFrom<EnqueueOutcome> for EnqueueResultDto {
@@ -212,6 +214,7 @@ impl TryFrom<EnqueueOutcome> for EnqueueResultDto {
                     code: failure.code,
                 })
                 .collect(),
+            skipped_existing_count: safe_integer(outcome.skipped_existing_count)?,
         })
     }
 }
