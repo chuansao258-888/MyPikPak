@@ -1,4 +1,4 @@
-import { Button } from "../../../components";
+import { Button, NoticeCard } from "../../../components";
 import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -16,20 +16,28 @@ export function ViewerUnsupportedCard({
   onOpenDefaultApp,
 }: ViewerUnsupportedCardProps) {
   return (
-    <div className="mp-viewer-overlay-card" role="alert">
-      <h2 className="mp-viewer-overlay-title">{zhCN.viewer.unsupportedTitle}</h2>
-      <p className="mp-viewer-overlay-desc">
-        {name} · {formatByteSize(sizeBytes, "file", zhCN.viewer.unsupportedSizeUnknown)}
-      </p>
-      <p className="mp-viewer-overlay-desc">{zhCN.viewer.unsupportedDesc}</p>
-      <div className="mp-viewer-overlay-actions">
-        <Button variant="primary" onClick={onDownload}>
-          {zhCN.viewer.unsupportedDownload}
-        </Button>
-        <Button variant="secondary" appearance="overlay" onClick={onOpenDefaultApp}>
-          {zhCN.viewer.unsupportedOpenDefaultApp}
-        </Button>
-      </div>
-    </div>
+    <NoticeCard
+      className="mp-viewer-overlay-card"
+      tone="error"
+      message={(
+        <>
+          <h2 className="mp-viewer-overlay-title">{zhCN.viewer.unsupportedTitle}</h2>
+          <p className="mp-viewer-overlay-desc">
+            {name} · {formatByteSize(sizeBytes, "file", zhCN.viewer.unsupportedSizeUnknown)}
+          </p>
+          <p className="mp-viewer-overlay-desc">{zhCN.viewer.unsupportedDesc}</p>
+        </>
+      )}
+      action={(
+        <div className="mp-viewer-overlay-actions">
+          <Button variant="primary" onClick={onDownload}>
+            {zhCN.viewer.unsupportedDownload}
+          </Button>
+          <Button variant="secondary" appearance="overlay" onClick={onOpenDefaultApp}>
+            {zhCN.viewer.unsupportedOpenDefaultApp}
+          </Button>
+        </div>
+      )}
+    />
   );
 }

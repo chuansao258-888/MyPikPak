@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FilterChips } from "../../components/FilterChips";
+import { FilterChip, FilterChips } from "../../components/FilterChips";
+import { MenuItem } from "../../components/MenuItem";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { DriveDetails } from "./DriveDetails";
 import { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
@@ -435,10 +436,10 @@ export function FilesPage({
       </PageHeader>
       <div className="mp-page-canvas">
         {canList ? <FilterChips ariaLabel={zhCN.files.filterAriaLabel}>
-          {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
-            aria-pressed={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
+          {filters.map((filter) => <FilterChip key={filter} className="mp-press"
+            selected={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
             {zhCN.files.filter[filter]}
-          </button>)}
+          </FilterChip>)}
         </FilterChips> : null}
         <div className="mp-file-region">
         <FilesBody
@@ -498,82 +499,82 @@ export function FilesPage({
           point={{ x: openContext.x, y: openContext.y }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
           {(openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)) && singleContextEntry ? (
-            <button type="button" role="menuitem" onClick={() => {
+            <MenuItem onClick={() => {
               const { entry, anchor } = openContext; nav.setContext(null);
               if (entry.kind === "folder") nav.focusAfterNavigation.current = true; else anchor.focus({ preventScroll: true });
               nav.handleOpenEntry(entry);
-            }}><Icon name="folder-open" size={16} />{zhCN.files.open}</button>
+            }}><Icon name="folder-open" size={16} />{zhCN.files.open}</MenuItem>
           ) : null}
           {drivePort.getEntry && contextSelectedIds.length === 1 ? (
-            <button type="button" role="menuitem" onClick={() => {
+            <MenuItem onClick={() => {
               openContext.anchor.focus({ preventScroll: true });
               nav.setContext(null); nav.requestDetails(openContext.entry.id, openContext.anchor);
-            }}><Icon name="info" size={16} />{zhCN.files.details}</button>
+            }}><Icon name="info" size={16} />{zhCN.files.details}</MenuItem>
           ) : null}
           {contextFirstGroupCount > 0 && contextMiddleCount > 0 ? <DriveMenuSeparator /> : null}
           {drivePort.setStarred ? (
-            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.runStarForEntries(contextSelectedEntries); }}>
+            <MenuItem onClick={() => { nav.setContext(null); batchOps.runStarForEntries(contextSelectedEntries); }}>
               <Icon name="star" size={16} />{contextAllSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
-            </button>
+            </MenuItem>
           ) : null}
-          {localPins ? <button type="button" role="menuitem" onClick={() => {
+          {localPins ? <MenuItem onClick={() => {
             nav.setContext(null);
             const ids = contextSelectedEntries.map((entry) => entry.id);
             if (contextAllSelectedPinned) void localPins.unpinEntries(ids);
             else void localPins.pinEntries(contextSelectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId);
-          }}><Icon name="pin" size={16} />{contextAllSelectedPinned ? zhCN.files.unpin : zhCN.files.pin}</button> : null}
+          }}><Icon name="pin" size={16} />{contextAllSelectedPinned ? zhCN.files.unpin : zhCN.files.pin}</MenuItem> : null}
           {onAddToCollections ? <CollectionRecentSubmenu labels={zhCN.shell.components.recentSubmenu} recent={recentCollections} onChoose={(id) => { onQuickAddToCollection?.(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id], id); nav.setContext(null); }} onChoosePicker={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }} /> : null}
           {onImportToLibrary && contextSelectedEntries.length > 0 && contextSelectedEntries.every((entry) => entry.kind === "folder") ? (
-            <button type="button" role="menuitem" onClick={() => {
+            <MenuItem onClick={() => {
               const folderIds = contextSelectedEntries.map((entry) => entry.id);
               nav.setContext(null);
               onImportToLibrary(folderIds);
-            }}><Icon name="plus" size={16} />{zhCN.library.importToLibrary}</button>
+            }}><Icon name="plus" size={16} />{zhCN.library.importToLibrary}</MenuItem>
           ) : null}
           {contextFileActionCount > 0 && contextFirstGroupCount + contextMiddleCount > 0 ? <DriveMenuSeparator /> : null}
           {drivePort.renameEntry && contextSelectedIds.length === 1 ? (
-            <button type="button" role="menuitem" onClick={() => {
+            <MenuItem onClick={() => {
               nav.setContext(null); nameDlg.openNameDialog("rename", contextSelectedEntries[0], openContext.anchor);
-            }}><Icon name="pencil" size={16} />{zhCN.files.rename}</button>
+            }}><Icon name="pencil" size={16} />{zhCN.files.rename}</MenuItem>
           ) : null}
           {openBatchRename && contextSelectedIds.length >= 2 ? (
-            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); openBatchRename(); }}>
+            <MenuItem onClick={() => { nav.setContext(null); openBatchRename(); }}>
               <Icon name="pencil" size={16} />{zhCN.files.batchRename}
-            </button>
+            </MenuItem>
           ) : null}
           {drivePort.listFolders && drivePort.moveEntries ? (
-            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("move", contextSelectedEntries, openContext.anchor); }}>
+            <MenuItem onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("move", contextSelectedEntries, openContext.anchor); }}>
               <Icon name="move" size={16} />{zhCN.files.moveTo}
-            </button>
+            </MenuItem>
           ) : null}
           {drivePort.listFolders && drivePort.copyEntries ? (
-            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("copy", contextSelectedEntries, openContext.anchor); }}>
+            <MenuItem onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("copy", contextSelectedEntries, openContext.anchor); }}>
               <Icon name="copy" size={16} />{zhCN.files.copyTo}
-            </button>
+            </MenuItem>
           ) : null}
           {onDownload ? (
-            <button type="button" role="menuitem" onClick={() => {
+            <MenuItem onClick={() => {
               openContext.anchor.focus({ preventScroll: true }); nav.setContext(null);
               onDownloadSelection(contextSelectedEntries);
-            }}><Icon name="download" size={16} />{zhCN.files.download}</button>
+            }}><Icon name="download" size={16} />{zhCN.files.download}</MenuItem>
           ) : null}
           {selectionActionById.get("archive") ? <SelectionActionMenuItems groups={[[selectionActionById.get("archive")!]]}
             onSelect={(action) => { openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); action.onSelect(); }} /> : null}
-          {onShare ? <button type="button" role="menuitem" onClick={() => {
+          {onShare ? <MenuItem onClick={() => {
             nav.setContext(null);
             const target = state.items.find((entry) => entry.id === openContext.entry.id);
             if (target) onShare(selectedEntries.some((entry) => entry.id === target.id) ? selectedEntries : [target], openContext.anchor);
-          }}><Icon name="share" size={16} />{zhCN.files.share}</button> : null}
+          }}><Icon name="share" size={16} />{zhCN.files.share}</MenuItem> : null}
           {selectionActionById.get("duplicates") ? <SelectionActionMenuItems groups={[[selectionActionById.get("duplicates")!]]}
             onSelect={(action) => { nav.setContext(null); action.onSelect(); }} /> : null}
-          {openContext.entry.kind === "folder" && onFindDuplicates ? <button type="button" role="menuitem" onClick={() => {
+          {openContext.entry.kind === "folder" && onFindDuplicates ? <MenuItem onClick={() => {
             const id = openContext.entry.id; nav.setContext(null); onFindDuplicates({ kind: "folder", id, recursive: true });
-          }}><Icon name="search" size={16} />{zhCN.files.findDuplicatesInFolder}</button> : null}
+          }}><Icon name="search" size={16} />{zhCN.files.findDuplicatesInFolder}</MenuItem> : null}
           {moveToTrash && contextFirstGroupCount + contextMiddleCount + contextFileActionCount > 0 ? <DriveMenuSeparator /> : null}
           {moveToTrash ? (
-            <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { nav.setContext(null); batchOps.openTrashConfirmForEntries(contextSelectedEntries, openContext.anchor); }}>
+            <MenuItem className="mp-menu-danger" onClick={() => { nav.setContext(null); batchOps.openTrashConfirmForEntries(contextSelectedEntries, openContext.anchor); }}>
               <Icon name="trash" size={16} />{zhCN.files.moveToTrash}
-            </button>
+            </MenuItem>
           ) : null}
         </DriveMenu>
       ) : null}
@@ -582,24 +583,24 @@ export function FilesPage({
           point={{ x: openBlankContext.x, y: openBlankContext.y }}
           onClose={(restore) => { if (restore) openBlankContext.anchor.focus({ preventScroll: true }); nav.setBlankContext(null); }}>
           {!facetList && drivePort.createFolder ? (
-            <button type="button" role="menuitem" onClick={() => {
+            <MenuItem onClick={() => {
               nav.setBlankContext(null); nameDlg.openNameDialog("create", undefined, openBlankContext.anchor);
-            }}><Icon name="plus" size={16} />{zhCN.files.newFolder}</button>
+            }}><Icon name="plus" size={16} />{zhCN.files.newFolder}</MenuItem>
           ) : null}
-          <button type="button" role="menuitem" onClick={() => {
+          <MenuItem onClick={() => {
             nav.setBlankContext(null);
             nav.handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid");
           }}>
             <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />
             {state.viewMode === "grid" ? zhCN.files.viewToList : zhCN.files.viewToGrid}
-          </button>
-          <button type="button" role="menuitem" onClick={() => {
+          </MenuItem>
+          <MenuItem onClick={() => {
             nav.setBlankContext(null);
             void drivePort.forceSync?.({ expectedSessionId: sessionId });
             listing.handleRetryInitial();
           }}>
             <Icon name="refresh" size={16} />{zhCN.files.refreshLabel}
-          </button>
+          </MenuItem>
         </DriveMenu>
       ) : null}
       {detail ? (

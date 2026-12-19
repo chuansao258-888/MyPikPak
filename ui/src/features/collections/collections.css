@@ -7,7 +7,7 @@
 .mp-collection-resize-hit { position: absolute; left: calc(var(--collection-sidebar-width, 256px) + var(--space-12)); z-index: calc(var(--z-base) + 2); top: 0; bottom: 0; width: 8px; margin-left: var(--space-neg-4); cursor: col-resize; touch-action: none; }
 .mp-collection-resize-hit::after { content: ""; position: absolute; inset: 0 3px; background: transparent; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-collection-resize-hit:hover::after, .mp-collection-resize-hit:focus-visible::after { background: var(--surface-border-color); }
-.mp-collection-show-tree { display: inline-flex; align-items: center; gap: var(--space-6); min-height: 28px; padding: 0 var(--space-8); border: 1px solid var(--surface-border-color); border-radius: var(--radius-control); color: var(--color-ink-primary); background: var(--surface-card-bg); cursor: pointer; }
+.mp-collection-show-tree { display: inline-flex; align-items: center; gap: var(--space-6); color: var(--color-ink-primary); cursor: pointer; }
 .mp-nav-item[data-collections-drop="true"] { box-shadow: inset 0 0 0 2px var(--color-primary-bg); background: var(--color-accent-tint-row); }
 .mp-collections-sidebar-head .mp-btn { display: inline-flex; align-items: center; gap: var(--space-6); }
 /* L13: 新建片单 is a labelled action, not a bare plus glyph. */
@@ -39,7 +39,7 @@
 .mp-collection-inline-form .mp-input { flex: 1; min-width: 0; }
 .mp-collection-edit-error { flex-basis: 100%; color: var(--color-danger); font-size: var(--font-size-12); }
 .mp-collection-overview { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); align-content: start; gap: var(--space-14); padding: var(--space-8) 0; }
-.mp-collection-overview-card { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-10); width: 100%; min-width: 0; min-height: 84px; height: auto; padding: var(--space-16); text-align: left; border: 1px solid var(--surface-border-color); border-radius: var(--radius-shell); color: var(--color-ink-primary); background: var(--surface-card-bg); cursor: pointer; }
+.mp-collection-overview-card { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-10); width: 100%; min-width: 0; text-align: left; color: var(--color-ink-primary); cursor: pointer; }
 .mp-collection-card-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; text-align: left; }
 .mp-collection-overview-name, .mp-collection-card-name { overflow: hidden; white-space: nowrap; font-weight: 600; }
 .mp-collection-overview-count, .mp-child-collection-summary { overflow: hidden; color: var(--color-ink-subtle); font-size: var(--font-size-12); white-space: nowrap; }
@@ -60,8 +60,7 @@
 .mp-collection-breadcrumb { display: inline-flex; align-items: center; min-width: 0; gap: var(--space-4); }
 .mp-collection-breadcrumb [aria-current="page"], .mp-collection-breadcrumb button { display: inline-flex; align-items: center; gap: var(--space-5); }
 .mp-collection-breadcrumb [aria-current="page"] { overflow: hidden; white-space: nowrap; }
-.mp-collection-membership { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: var(--space-6); padding: var(--space-1) var(--space-4); border-radius: var(--radius-999); color: var(--color-ink-subtle); background: var(--color-accent-tint-row); font-size: var(--font-size-11); line-height: 1.3; vertical-align: middle; }
-.mp-file-card-name .mp-collection-membership { margin-left: var(--space-5); }
+/* W4 (styles-ownership): .mp-collection-membership moved to file-list.css. */
 .mp-child-collection-strip { padding: var(--space-10) 0; }
 .mp-child-collection-strip h2 { margin: 0 0 var(--space-8); font-size: var(--font-size-13); color: var(--color-ink-subtle); }
 .mp-child-collection-strip > div { display: flex; flex-wrap: wrap; gap: var(--space-8); }
@@ -69,17 +68,14 @@
 .mp-collection-card-mosaic { display: inline-flex; flex: none; align-items: center; gap: var(--space-3); width: auto; height: 24px; margin-left: auto; }
 .mp-collection-card-mosaic img { width: 18px; height: 24px; object-fit: cover; border-radius: var(--radius-4); border: 1px solid var(--color-primary-fg); }
 .mp-child-collection-strip .mp-collection-card-mosaic:empty { display: none; }
-.mp-collection-recent-menu { position: relative; }
-.mp-context-menu > .mp-collection-recent-menu { width: 100%; }
-.mp-context-menu > .mp-collection-recent-menu > button[role="menuitem"] { width: 100%; }
-.mp-collection-recent-chevron { margin-left: auto; }
-.mp-context-menu.mp-collection-recent-submenu { position: absolute; z-index: var(--z-popover); }
-.mp-collection-recent-submenu button span { overflow: hidden; white-space: nowrap; }
+/* W4 (styles-ownership): the recent-submenu rules moved to menu.css. */
 @media (prefers-reduced-transparency: reduce) { .mp-collections-sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface-card-bg); } }
 :root[data-reduced-transparency="true"] .mp-collections-sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface-card-bg); }
 @media (max-width: 1024px) {
   .mp-collection-resize-hit { display: none; }
-  .mp-collections-sidebar { position: fixed; z-index: var(--z-popover); inset: var(--topbar-height, 0) auto 0 var(--sidebar-width); width: min(340px, calc(100vw - var(--sidebar-width) - 24px)) !important; max-height: none; border-radius: 0 var(--radius-shell) var(--radius-shell) 0; box-shadow: var(--shadow-sidebar); }
+  /* W4 (UIF-R33): the drawer positioning moved to components/styles/components/sidebar.css
+     (feature CSS may not pair position: fixed with a bottom anchor). */
+  .mp-collections-sidebar { width: min(340px, calc(100vw - var(--sidebar-width) - 24px)) !important; max-height: none; }
   .mp-collections .mp-collection-drawer-scrim { position: fixed; top: 0; left: var(--sidebar-width); right: 0; height: 100dvh; z-index: calc(var(--z-popover) - 1); }
 }
 

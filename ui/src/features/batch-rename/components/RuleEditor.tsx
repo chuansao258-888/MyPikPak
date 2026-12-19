@@ -1,4 +1,4 @@
-import { Checkbox, Input, SegmentedControl } from "../../../components";
+import { Checkbox, InlineNotice, Input, SegmentedControl } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { RenameRule } from "../domain/rules";
 
@@ -128,7 +128,7 @@ export function RuleEditor({ rule, issue, onChange }: RuleEditorProps) {
         </div>
       ) : null}
 
-      {issue ? <p className="mp-batch-rule-error" role="alert">{issue}</p> : null}
+      {issue ? <InlineNotice tone="error" message={issue} /> : null}
     </div>
   );
 }

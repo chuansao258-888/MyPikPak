@@ -3,9 +3,9 @@
 
 /* `.mp-transfers-actions` stays for the archive/cloud toolbars that reuse this class;
    the transfers page itself now uses `.mp-header-actions` (TOP-R2). */
+/* TaskRow surface lives in components/styles/components/task-row.css (W4 styles-ownership). */
 .mp-transfers-actions,
 .mp-selection-header,
-.mp-task-actions,
 .mp-task-status-text,
 .mp-download-field,
 .mp-download-footer,
@@ -53,60 +53,23 @@
 .mp-transfer-total-speed-icon { color: var(--color-accent-text); }
 .mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
 .mp-task-list { overflow: hidden; border-radius: var(--radius-14); }
-.mp-task-row {
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) minmax(100px, 200px) minmax(0, 242px);
-  align-items: center;
-  gap: var(--space-12);
-  height: 56px;
-  padding: 0 var(--space-12);
-  border-top: 1px solid var(--surface-row-separator);
-  border-top-color: var(--surface-row-separator);
-}
-.mp-task-row[aria-selected="true"] { background: var(--color-accent-tint-row); }
-.mp-task-row:focus-visible { outline-offset: -3px; }
-.mp-task-tile {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-10);
-}
-.mp-task-info, .mp-download-summary-text {
+.mp-download-summary-text {
   display: grid;
   min-width: 0;
   gap: var(--space-2);
 }
-.mp-task-failure {
-  color: var(--color-danger-text);
-  font-size: var(--font-size-12);
-}
-.mp-task-name, .mp-delete-item-name { font-size: var(--font-size-14); font-weight: 500; }
-.mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: var(--font-size-12); }
-.mp-task-meta, .mp-download-meta { opacity: .75; }
+.mp-delete-item-name { font-size: var(--font-size-14); font-weight: 500; }
+.mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: var(--font-size-12); }
+.mp-download-meta { opacity: .75; }
 .mp-task-status { display: grid; gap: var(--space-8); }
 .mp-task-status--error, .mp-task-status-text--error { color: var(--color-danger-text); }
 .mp-task-check { color: var(--color-success); animation: mp-transfer-check var(--motion-duration-slow) var(--motion-ease-standard) both; }
-.mp-task-actions { position: relative; z-index: var(--z-raised); justify-content: flex-end; }
-.mp-task-icon-action { opacity: 0; }
-.mp-task-row:hover .mp-task-icon-action,
-.mp-task-row:focus-within .mp-task-icon-action,
-.mp-task-row[aria-selected="true"] .mp-task-icon-action { opacity: 1; }
 .mp-task-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-4);
-  height: 32px;
-  padding: 0 var(--space-9);
-  border: 0;
-  border-radius: var(--radius-16);
-  background: var(--color-accent-tint);
   color: var(--color-primary-bg);
-  font: inherit;
-  font-size: var(--font-size-12);
   white-space: nowrap;
 }
 .mp-task-btn:disabled { opacity: .5; }
@@ -118,17 +81,9 @@
   color: var(--color-danger-text);
 }
 
-.mp-dialog.mp-download-dialog, .mp-dialog.mp-delete-dialog,
-.mp-dialog-panel.mp-download-dialog, .mp-dialog-panel.mp-delete-dialog {
-  /* CHK-1: a modal <dialog> is inset:0 + margin:auto; height:auto would stretch it to max-height. */
-  height: fit-content;
-  max-height: calc(100vh - 32px);
-  padding: 0;
-  border-radius: var(--radius-20);
-  max-width: calc(100vw - 32px);
-}
-.mp-dialog.mp-download-dialog, .mp-dialog-panel.mp-download-dialog { width: min(520px, calc(100vw - 32px)); height: fit-content; }
-.mp-dialog.mp-delete-dialog, .mp-dialog-panel.mp-delete-dialog { width: min(620px, calc(100vw - 32px)); height: fit-content; }
+/* W4 (CONS-R16): dialog panel geometry lives in components/styles/components/dialog.css. */
+.mp-dialog.mp-download-dialog, .mp-dialog-panel.mp-download-dialog { max-width: calc(100vw - 32px); width: min(520px, calc(100vw - 32px)); }
+.mp-dialog.mp-delete-dialog, .mp-dialog-panel.mp-delete-dialog { max-width: calc(100vw - 32px); width: min(620px, calc(100vw - 32px)); }
 .mp-dialog.mp-download-dialog .mp-dialog-body,
 .mp-dialog.mp-delete-dialog .mp-dialog-body,
 .mp-dialog-panel.mp-download-dialog .mp-dialog-body,
@@ -149,7 +104,7 @@
 }
 .mp-download-name { font-size: var(--font-size-15); font-weight: 500; }
 .mp-download-form { display: grid; gap: var(--space-10); padding: var(--space-16) 0 0; }
-.mp-download-caption, .mp-download-change { font-size: var(--font-size-14); }
+.mp-download-caption { font-size: var(--font-size-14); }
 .mp-download-dest {
   flex: 1;
   display: flex;
@@ -162,9 +117,6 @@
   overflow-wrap: anywhere;
 }
 .mp-download-change {
-  padding: var(--space-8);
-  border: 0;
-  background: transparent;
   color: var(--color-accent-link);
 }
 .mp-delete-body { display: grid; gap: var(--space-12); }
@@ -176,28 +128,18 @@
 .mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog {
   width: min(620px, calc(100vw - 32px));
 }
-.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header {
-  height: 60px;
-  min-height: 60px;
-  padding: 0 var(--space-20);
-  border-bottom: 1px solid var(--glass-border-subtle);
-}
+/* W4 (CONS-R16): the guarded header/body/footer geometry of this alert moved to dialog.css. */
 .mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header h2 {
-  font-size: var(--font-size-17);
   line-height: 24px;
 }
 .mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-body {
   flex: 1 1 auto;
-  padding: var(--space-16) var(--space-20) var(--space-18);
 }
 .mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-10);
-  min-height: auto;
-  padding: var(--space-12) var(--space-20) var(--space-18);
-  border-top: 1px solid var(--glass-border-subtle);
 }
 .mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer .mp-btn {
   width: auto;
@@ -211,7 +153,6 @@
 }
 
 @media (max-width: 1100px) {
-  .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }
   .mp-task-btn--reveal { min-width: 0; }
 }
 
@@ -264,19 +205,7 @@
 }
 
 .mp-task-row .mp-task-btn {
-  height: 32px;
-  padding: 0 var(--space-10);
-  border: 0;
-  border-radius: var(--radius-8);
-  background: transparent;
-  box-shadow: none;
   color: var(--color-accent-text);
-  font-size: var(--font-size-12-5);
-  font-weight: 500;
-}
-
-.mp-task-row .mp-task-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 }
 
 .mp-task-row .mp-task-btn--danger {

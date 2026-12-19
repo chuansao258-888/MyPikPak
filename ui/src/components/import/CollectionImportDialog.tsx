@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Button, Dialog, FieldShell, Icon } from "..";
+import { Button, Dialog, FieldShell, Icon, InlineNotice } from "..";
 import type { SharedDriveEntry as DriveEntry } from "../SharedDriveEntry";
 import { formatByteSize } from "../../domain/format";
 import { useImportBrowser, type ImportFolder, type ImportLabels, type ImportRow } from "./useImportBrowser";
@@ -165,7 +165,7 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
       {browser.appendStatus === "error" ? <p className="mp-import-status"><Button size="sm" onClick={browser.loadMore}>{labels.retry}</Button></p> : null}
       {browser.appendStatus === "stopped" ? <p className="mp-import-status">{labels.appendStopped}</p> : null}
       {browser.notice ? <p className="mp-import-notice" role="status">{browser.notice}</p> : null}
-      {error ? <p className="mp-import-error" role="alert">{error}</p> : null}
+      {error ? <InlineNotice className="mp-import-error" tone="error" message={error} /> : null}
       <div data-import-tail="true" aria-hidden="true" />
     </div>
     {footer ?? <footer className="mp-dialog-footer mp-import-footer">

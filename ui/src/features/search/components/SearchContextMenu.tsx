@@ -1,4 +1,4 @@
-import { CollectionRecentSubmenu, Icon, type RecentCollection } from "../../../components";
+import { CollectionRecentSubmenu, Icon, MenuItem, type RecentCollection } from "../../../components";
 import { DriveMenu, DriveMenuSeparator, canOpenMediaEntry, type DriveEntry, type DrivePort } from "../../files";
 import { SelectionActionMenuItems, type SelectionAction } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
@@ -60,30 +60,30 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
       point={{ x: target.x, y: target.y }}
       onClose={p.onClose}>
       {(hit.kind === "folder" || canOpenMediaEntry(hit, p.onOpenMedia)) && singleContextEntry ? (
-        <button type="button" role="menuitem" onClick={() => {
+        <MenuItem onClick={() => {
           p.onDismiss();
           if (hit.kind === "folder") { p.onOpenFolder(hit); return; }
           anchor.focus({ preventScroll: true });
           p.onOpenMedia?.({ id: hit.id, name: hit.name, category: hit.category });
-        }}><Icon name="folder-open" size={16} />{zhCN.search.open}</button>
+        }}><Icon name="folder-open" size={16} />{zhCN.search.open}</MenuItem>
       ) : null}
       {p.onOpenLocation && singleContextEntry ? (
-        <button type="button" role="menuitem" onClick={run(() => p.onOpenLocation?.(hit))}>
+        <MenuItem onClick={run(() => p.onOpenLocation?.(hit))}>
           <Icon name="folder-open" size={16} />{zhCN.search.openLocation}
-        </button>
+        </MenuItem>
       ) : null}
       {drivePort.getEntry && singleContextEntry ? (
-        <button type="button" role="menuitem" onClick={() => { anchor.focus({ preventScroll: true }); p.onDismiss(); p.onDetails(hit.id, anchor); }}>
+        <MenuItem onClick={() => { anchor.focus({ preventScroll: true }); p.onDismiss(); p.onDetails(hit.id, anchor); }}>
           <Icon name="info" size={16} />{zhCN.files.details}
-        </button>
+        </MenuItem>
       ) : null}
       {firstGroupCount > 0 && middleGroupCount > 0 ? <DriveMenuSeparator /> : null}
       {actionsById.get("star") ? <SelectionActionMenuItems groups={[[actionsById.get("star")!]]} onSelect={invoke} /> : null}
       {/* CONS-R11 (SEL-A04) / CONS-R4+R8: 固定/取消固定 sits after 星标 like FilesPage.tsx:513-518. */}
       {p.localPins ? (
-        <button type="button" role="menuitem" onClick={() => { p.onDismiss(); p.onTogglePins?.(scopedIds); }}>
+        <MenuItem onClick={() => { p.onDismiss(); p.onTogglePins?.(scopedIds); }}>
           <Icon name="pin" size={16} />{scopedAllPinned ? zhCN.search.unpin : zhCN.search.pin}
-        </button>
+        </MenuItem>
       ) : null}
       {onAddToCollections ? (
         <CollectionRecentSubmenu labels={zhCN.shell.components.recentSubmenu} recent={p.recentCollections ?? []} onChoose={(id) => { p.onQuickAddToCollection?.(scopedIds, id); p.onDismiss(); }} onChoosePicker={run(() => { anchor.focus({ preventScroll: true }); onAddToCollections(scopedIds); })} />

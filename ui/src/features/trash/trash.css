@@ -19,49 +19,16 @@
   background: var(--color-accent-tint-strong);
 }
 
-.mp-trash-header-tools {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-height: 32px;
-  flex: 0 1 auto;
-}
-
+/* W4 (styles-ownership): the TrashHeaderTools classes (.mp-trash-header-tools,
+   -group, .mp-trash-count, .mp-trash-refresh, .mp-trash-empty-btn,
+   .mp-trash-tools-separator and the 720 px collapse) live in
+   components/styles/components/trash-header-tools.css. */
 .mp-content-header:has(.mp-trash-header-tools) { margin-bottom: var(--space-14); }
-
-
-.mp-trash-header-tools-group {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.mp-trash-count {
-  font-size: var(--font-size-13);
-  line-height: 20px;
-  color: var(--color-ink-secondary);
-  margin-right: 0;
-}
-.mp-trash-header-tools .mp-trash-count:empty { display: none; }
-
-/* UXC-F: `.mp-trash-refresh` only marks the shared IconButton for tests;
-   all styling comes from `.mp-icon-button` so the three network pages match. */
-.mp-trash-tools-separator {
-  width: 1px;
-  height: 18px;
-  flex: none;
-  background: color-mix(in srgb, var(--color-ink-secondary) 18%, transparent);
-}
 
 @media (width < 900px) {
   .mp-trash-inline-btn {
     padding: var(--space-2) var(--space-8);
   }
-}
-
-@media (width < 720px) {
-  .mp-trash-header-tools { order: 3; width: 100%; margin-left: 0; justify-content: flex-end; }
 }
 
 /* Row-level actions (trash, transfers, shares): quiet text buttons; only destructive ones turn red.

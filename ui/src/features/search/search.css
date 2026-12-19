@@ -1,36 +1,25 @@
 /* M7a search surfaces (Figma 283:2060, 707:56637, 707:74422/80530, 707:78579/57732).
    New surfaces only: existing Stage I selectors are untouched. */
 
+/* W4 (CONS-R16): the FieldShell toolbar surface geometry (height, padding, border, radius,
+   backgrounds, focus states) lives in components/styles/components/shared-controls.css;
+   layout and non-visual members stay here. */
 .mp-search-field {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   width: 400px;
   min-width: 180px;
-  height: 40px;
-  padding-inline: var(--space-14);
-  border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-primary-fg) 75%, transparent);
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
     box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
   cursor: text;
 }
-.mp-search-field:hover { background: color-mix(in srgb, var(--color-primary-fg) 84%, transparent); }
 .mp-search-field-icon { color: color-mix(in srgb, var(--surface-toolbar-action-border) 90%, transparent); flex: none; }
 .mp-search-field .mp-search-field-input {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
   font-family: var(--font-sans);
-  font-size: var(--font-size-15);
-  font-weight: 500;
   line-height: 1.5;
   color: var(--color-ink-strong);
 }
@@ -44,24 +33,8 @@
   cursor: pointer;
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .mp-search-field {
-    background: var(--surface-toolbar-bg);
-    border-color: var(--surface-border-color);
-  }
-}
-
-:root[data-reduced-transparency="true"] .mp-search-field {
-  background: var(--surface-toolbar-bg);
-  border-color: var(--surface-border-color);
-}
-
-@media (forced-colors: active) {
-  .mp-search-field {
-    background: Field;
-    border-color: ButtonText;
-  }
-}
+/* W4 (CONS-R16): the reduced-transparency and forced-colors search-field states
+   live in components/styles/components/shared-controls.css (FieldShell own sheet). */
 
 .mp-search-overlay {
   position: fixed;
@@ -75,9 +48,7 @@
 .mp-search-overlay-body { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-20); }
 .mp-search-section-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .mp-search-section-title { font-size: var(--font-size-13); font-weight: 500; color: var(--color-ink-muted); }
-.mp-search-link-action {
-  border: 0; background: none; padding: 0; cursor: pointer;
-  font: inherit; font-size: var(--font-size-13); color: var(--color-ink-muted);
+.mp-search-link-action { cursor: pointer; color: var(--color-ink-muted);
 }
 .mp-search-link-action:hover { color: var(--color-ink-secondary); }
 .mp-search-clear-confirm { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--font-size-13); color: var(--color-ink-secondary); }
@@ -92,9 +63,7 @@
 }
 .mp-search-history-row:hover { background: var(--color-search-row-hover); }
 .mp-search-history-keyword {
-  display: flex; align-items: center; gap: var(--space-10); flex: 1; min-width: 0;
-  border: 0; background: none; padding: 0; cursor: pointer;
-  font: inherit; font-size: var(--font-size-14); color: var(--color-ink-primary); text-align: start;
+  display: flex; align-items: center; gap: var(--space-10); flex: 1; min-width: 0; cursor: pointer; color: var(--color-ink-primary); text-align: start;
 }
 .mp-search-history-keyword svg { flex: none; color: var(--color-ink-secondary); }
 .mp-search-history-remove {
@@ -107,8 +76,7 @@
 .mp-search-divider { width: 100%; height: 1px; border: 0; margin: 0; background: var(--color-search-divider); }
 .mp-search-chips { display: flex; flex-wrap: wrap; gap: var(--space-10); margin: 0; }
 .mp-search-share-footer {
-  display: flex; align-items: center; gap: var(--space-12); width: 100%;
-  padding: var(--space-6) var(--space-4) var(--space-2); border: 0; background: none; cursor: pointer; text-align: start;
+  display: flex; align-items: center; gap: var(--space-12); width: 100%; cursor: pointer; text-align: start;
   color: var(--color-accent-link); font: inherit;
 }
 .mp-search-share-footer > svg:first-child { flex: none; }
@@ -124,18 +92,14 @@
   background: var(--color-info-tint); color: var(--color-accent-link);
 }
 .mp-search-index-building { display: inline-flex; align-items: center; gap: var(--space-10); font-size: var(--font-size-12); color: var(--color-ink-secondary); }
-mark.mp-search-mark {
-  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
-  color: inherit;
-  border-radius: var(--radius-3);
-  padding: 0 var(--space-1);
-}
+/* W4 (styles-ownership): `mark.mp-search-mark` (FileCard highlight) moved to
+   components/styles/components/file-list.css. */
 /* R59-E N2: keeps the cached results page mounted while a folder opened from
    it is on screen (same box model as the Files keep-alive). */
 .mp-search-keepalive { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 
 .mp-share-code { width: min(620px, calc(100vw - 32px)); }
-.mp-share-code .mp-dialog-footer { min-height: 77px; }
+/* W4 (CONS-R16): the footer min-height lives in components/styles/components/dialog.css. */
 .mp-share-code .mp-dialog-body { display: flex; flex-direction: column; gap: var(--space-12); }
 
 .mp-page-canvas > .mp-loading-state {

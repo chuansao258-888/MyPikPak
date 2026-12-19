@@ -92,13 +92,12 @@
   width: 100%;
 }
 
+/* W4 (UIF-R31): the backdrop-filter pair lives in components/styles/components/glass-surfaces.css. */
 .mp-duplicate-card {
   box-sizing: border-box;
   border: var(--surface-border-width) solid var(--surface-border-color);
   border-radius: var(--radius-card);
   background: var(--surface-card-bg);
-  -webkit-backdrop-filter: var(--surface-backdrop-filter);
-  backdrop-filter: var(--surface-backdrop-filter);
   box-shadow: var(--surface-panel-shadow);
   overflow: hidden;
   transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
@@ -222,12 +221,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  padding: var(--space-3) var(--space-10);
-  font: inherit;
-  font-size: var(--font-size-meta);
-  font-weight: 600;
   cursor: pointer;
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
@@ -235,13 +228,10 @@
 }
 
 .mp-duplicate-keep.is-keep {
-  background: var(--color-success-tint);
   color: var(--color-success);
 }
 
 .mp-duplicate-keep.is-trash {
-  background: var(--glass-surface-subtle);
-  border-color: var(--glass-border-subtle);
   color: var(--color-danger-text);
 }
 

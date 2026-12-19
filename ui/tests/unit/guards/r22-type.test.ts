@@ -162,7 +162,10 @@ describe("uif_r22_type", () => {
 
   it("r22_type_guard_passes_stock_tree_with_shrink_only_allowlist", { timeout: 30_000 }, () => {
     const violations = stockR22Violations();
-    expect(violations.length).toBeGreaterThan(0);
+    // W4 close-out (M1 batch, 2026-12-19): the last frozen px-font sites migrated to
+    // `--font-size-*` tokens; production stock is zero. Detection is proven by the
+    // seeded positive fixtures above.
+    expect(violations).toEqual([]);
     expect(evaluateSiteAllowlist(violations, loadSiteAllowlistDir(R22_ALLOWLIST))).toEqual([]);
   });
 });

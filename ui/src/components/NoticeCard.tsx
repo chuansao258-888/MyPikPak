@@ -6,7 +6,7 @@ export type NoticeCardTone = "info" | "warning" | "error" | "success";
 export interface NoticeCardProps extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "role"> {
   tone?: NoticeCardTone;
   message: ReactNode;
-  icon?: IconName;
+  icon?: IconName | null;
   action?: ReactNode;
   onDismiss?: () => void;
   dismissLabel?: string;
@@ -46,11 +46,11 @@ export function NoticeCard({
   ].filter(Boolean).join(" ");
   return (
     <div ref={ref} className={classes} role={role ?? (tone === "error" ? "alert" : "status")} {...rest}>
-      <span className={`mp-notice-icon mp-notice-icon--${tone}`} aria-hidden="true">
+      {icon !== null && <span className={`mp-notice-icon mp-notice-icon--${tone}`} aria-hidden="true">
         <Icon name={icon ?? TONE_ICON[tone]} size={16} />
-      </span>
-      <span className="mp-notice-card-text">{message}</span>
-      {action ? <span className="mp-notice-card-action">{action}</span> : null}
+      </span>}
+      <div className="mp-notice-card-text">{message}</div>
+      {action ? <div className="mp-notice-card-action">{action}</div> : null}
       {onDismiss ? (
         <button type="button" className="mp-notice-close" aria-label={dismissLabel} onClick={onDismiss}>
           <Icon name="x" size={16} />

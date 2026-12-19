@@ -1,11 +1,5 @@
-/* M5b floating transfer bubble. BUB-3: 4-tab Liquid Glass card, lightweight rows. */
-
-.mp-bubble-layer {
-  position: fixed;
-  inset: 0;
-  z-index: calc(var(--z-selection-bar) + 5);
-  pointer-events: none;
-}
+/* M5b floating transfer bubble. BUB-3: 4-tab Liquid Glass card, lightweight rows.
+   W4 (UIF-R33): the `.mp-bubble-layer` fixed layer lives in components/styles/components/bubble.css. */
 
 .mp-bubble-anchor {
   position: fixed;
@@ -19,13 +13,7 @@
   display: grid;
   place-items: center;
   width: 56px;
-  height: 56px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--surface-glass-bg);
   color: var(--color-accent);
-  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
   cursor: grab;
   touch-action: none;
   transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
@@ -35,10 +23,6 @@
 
 .mp-bubble-ball:hover {
   transform: translateY(-1px);
-}
-
-.mp-bubble-ball:focus-visible {
-  box-shadow: 0 0 0 3px var(--color-accent-ring);
 }
 
 .mp-bubble-layer[data-dragging="true"] .mp-bubble-anchor .mp-bubble-ball {
@@ -79,8 +63,7 @@
   padding: var(--space-10) var(--space-10) var(--space-8);
   border-radius: var(--radius-shell);
   background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
+  /* W4 (UIF-R31): the backdrop-filter pair lives in components/styles/components/glass-surfaces.css. */
   border: 1px solid var(--surface-border-color);
   box-shadow: var(--surface-elevated-shadow);
   animation: mp-bubble-panel-in var(--motion-duration-normal) var(--motion-ease-standard) both;
@@ -354,13 +337,7 @@
   align-items: center;
   gap: var(--space-6);
   width: 100%;
-  padding: var(--space-6) var(--space-10);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--color-danger-tint);
   color: var(--color-danger-text);
-  font: inherit;
-  font-size: var(--font-size-meta);
   text-align: left;
   cursor: pointer;
 }

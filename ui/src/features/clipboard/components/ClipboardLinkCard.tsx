@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Icon } from "../../../components";
+import { Icon, InlineNotice } from "../../../components";
 import { isReducedMotionActive } from "../../../components/motion";
 import { Thumb } from "../../../components/Thumb";
 import { Truncate } from "../../../components/Truncate";
@@ -173,7 +173,7 @@ export function ClipboardLinkCard({
         <p className="mp-clipboard-preview-arrival" role="status">{arrival}</p>
       ) : null}
       {blocked && blockedReason ? (
-        <p className="mp-clipboard-preview-blocked" role="alert">{blockedReason}</p>
+        <InlineNotice tone="error" message={blockedReason} />
       ) : null}
     </>
   );

@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from "react";
-import { Icon, IconButton, SelectionCircle } from "../../../components";
+import { ActionButton, Icon, IconButton, MenuItem, SelectionCircle } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { DriveMenu } from "../../../components/DriveMenu";
 import { useWindowedList } from "../../../components/useWindowedList";
@@ -61,7 +61,7 @@ export function ArchiveEntriesList({ entries, selected, navigate, selectEntry, s
                 label={checked ? labels.unselectItem(name) : labels.selectItem(name)}
                 selected={checked} onSelect={(id, modifiers) => selectEntry(id, modifiers)} />
             </span>
-            <button type="button" className="mp-archive-entry-name mp-press"
+            <ActionButton intent="row" className="mp-archive-entry-name mp-press"
               onClick={(event) => bodyClick(event, entry)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && entry.isDirectory) {
@@ -73,7 +73,7 @@ export function ArchiveEntriesList({ entries, selected, navigate, selectEntry, s
               <small>
                 {entry.isDirectory ? labels.directory : formatByteSize(entry.sizeBytes, "file", "—")}
               </small>
-            </button>
+            </ActionButton>
             {entry.isDirectory ? (
               <IconButton size="sm" tone="accent" className="mp-press" label={labels.openDir(name)}
                 onClick={() => navigate(entry.path)}>
@@ -89,14 +89,14 @@ export function ArchiveEntriesList({ entries, selected, navigate, selectEntry, s
           point={{ x: menu.x, y: menu.y }}
           onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}>
           {menu.entry.isDirectory ? (
-            <button type="button" role="menuitem" onClick={() => { const p = menu.entry.path; setMenu(null); navigate(p); }}>
+            <MenuItem onClick={() => { const p = menu.entry.path; setMenu(null); navigate(p); }}>
               <Icon name="folder-open" size={16} />{labels.openAction}
-            </button>
+            </MenuItem>
           ) : null}
           {canExtract ? (
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); onExtractSelected(); }}>
+            <MenuItem onClick={() => { setMenu(null); onExtractSelected(); }}>
               <Icon name="archive" size={16} />{labels.extract}
-            </button>
+            </MenuItem>
           ) : null}
         </DriveMenu>
       ) : null}

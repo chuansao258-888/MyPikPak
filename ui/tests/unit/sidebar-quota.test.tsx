@@ -16,7 +16,7 @@ function renderQuota(storage: { usedBytes: number; totalBytes: number } | null, 
         totalLabel={storage ? formatBytesCompact(storage.totalBytes) : ""}
         usedSuffix={zhCN.account.usedSuffix}
         settingsLabel={zhCN.account.settingsLabel}
-        placeholderLabel={zhCN.account.quotaPlaceholder} accountLabel="账号与存储空间" displayName="测试账号"
+        placeholderLabel={zhCN.account.quotaPlaceholder} cardAria={(progressLabel) => `账号与存储空间：${progressLabel}`} displayName="测试账号"
         onOpenAccount={onOpenAccount} onOpenSettings={onOpenSettings} />}
     />,
   );

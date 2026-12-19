@@ -1,3 +1,8 @@
+/* W4 (styles-ownership): ErrorState renders these classes; the visuals come from the
+   NoticeCard/feedback composition, the wrapper itself is intentionally unstyled. */
+.mp-error-state { }
+.mp-error-state--inline { }
+
 .mp-loading-state {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Icon, IconButton, InlineNotice, Input } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice, Input, TabButton } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { LoginState } from "../state/types";
 import { PasswordField } from "./PasswordField";
@@ -88,11 +88,9 @@ export function PhoneLogin({
       <p className="mp-login-subtitle">{zhCN.login.phoneSubtitle}</p>
 
       <div className="mp-login-tabs" role="tablist" aria-label={zhCN.login.phoneTabsAria} onKeyDown={onTabKeyDown}>
-        <button
-          type="button"
-          role="tab"
+        <TabButton
           id="mp-login-tab-code"
-          aria-selected={tab === "code"}
+          selected={tab === "code"}
           aria-controls="mp-login-panel-code"
           tabIndex={tab === "code" ? 0 : -1}
           className={`mp-login-tab mp-press${tab === "code" ? " mp-login-tab--on" : ""}`}
@@ -100,12 +98,10 @@ export function PhoneLogin({
           onClick={() => switchTab("code")}
         >
           {zhCN.login.codeTab}
-        </button>
-        <button
-          type="button"
-          role="tab"
+        </TabButton>
+        <TabButton
           id="mp-login-tab-password"
-          aria-selected={tab === "password"}
+          selected={tab === "password"}
           aria-controls="mp-login-panel-password"
           tabIndex={tab === "password" ? 0 : -1}
           className={`mp-login-tab mp-press${tab === "password" ? " mp-login-tab--on" : ""}`}
@@ -113,7 +109,7 @@ export function PhoneLogin({
           onClick={() => switchTab("password")}
         >
           {zhCN.login.passwordTab}
-        </button>
+        </TabButton>
       </div>
 
       {showError && state.error ? (

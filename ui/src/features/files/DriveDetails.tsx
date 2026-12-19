@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Dialog, Icon, InlineNotice, type BreadcrumbItem } from "../../components";
+import { ActionButton, Button, Dialog, Icon, InlineNotice, type BreadcrumbItem } from "../../components";
 import { Thumb } from "../../components/Thumb";
 import { formatByteSize, formatDetailTime } from "../../domain/format";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
@@ -174,8 +174,7 @@ export function DriveDetails({
             <dt>{zhCN.files.detailsLocation}</dt>
             <dd>
               {locationTarget ? (
-                <button
-                  type="button"
+                <ActionButton intent="link"
                   className="mp-detail-link"
                   onClick={() => {
                     navigate(locationTarget.path);
@@ -183,7 +182,7 @@ export function DriveDetails({
                   }}
                 >
                   {locationTarget.label}
-                </button>
+                </ActionButton>
               ) : loading ? (
                 <DetailSkeleton width={96} />
               ) : (
@@ -231,14 +230,13 @@ export function DriveDetails({
                   ) : (
                     <span className="mp-detail-source-link mp-text-truncate" title={sourceLink}>{sourceLink}</span>
                   )}
-                  <button
-                    type="button"
+                  <ActionButton intent="link"
                     className="mp-detail-copy-btn"
                     aria-label={zhCN.files.detailsCopyLink}
                     onClick={() => void handleCopySourceLink(sourceLink)}
                   >
                     {zhCN.files.detailsCopy}
-                  </button>
+                  </ActionButton>
                 </dd>
               </>
             ) : null}

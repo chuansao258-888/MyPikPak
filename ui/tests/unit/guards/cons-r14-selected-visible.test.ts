@@ -10,10 +10,10 @@ const css = (rel: string) => fs.readFileSync(path.join(SRC, rel), "utf8");
 
 describe("cons_r14_selected_state_is_visible", () => {
   it.each([
-    ["features/collections/collections-works.css", ".mp-collection-overview-card[aria-selected=\"true\"]"],
-    ["components/styles/components/control-variants.css", ".mp-child-collection-card[aria-selected=\"true\"]"],
-    ["features/collections/collections-works.css", ".mp-work-poster-card[aria-selected=\"true\"]"],
-    ["features/library/library-entities.css", ".mp-lib-entity-card[aria-selected=\"true\"]"],
+    ["components/styles/components/shared-controls.css", ".mp-collection-overview-card[aria-selected=\"true\"]"],
+    ["components/styles/components/shell.css", ".mp-child-collection-card[aria-selected=\"true\"]"],
+    ["components/styles/components/works.css", ".mp-work-poster-card[aria-selected=\"true\"]"],
+    ["components/styles/components/shared-controls.css", ".mp-lib-entity-card[aria-selected=\"true\"]"],
   ])("%s styles %s", (file, selector) => {
     expect(css(file)).toContain(selector);
   });

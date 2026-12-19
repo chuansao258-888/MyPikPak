@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon, IconButton } from "../../components";
+import { Icon, IconButton, MenuItem } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { DriveMenu } from "./DriveMenu";
 
@@ -31,16 +31,16 @@ export function DriveToolbarMore({
         label={zhCN.files.more}
         onClose={close}>
         {onCloudCreate ? (
-          <button type="button" role="menuitem" onClick={() => { close(true); onCloudCreate(menu); }}>
+          <MenuItem onClick={() => { close(true); onCloudCreate(menu); }}>
             <Icon name="download" size={16} />
             {zhCN.cloud.entry}
-          </button>
+          </MenuItem>
         ) : null}
         {onCreate ? (
-          <button type="button" role="menuitem" onClick={() => { close(true); onCreate(menu); }}>
+          <MenuItem onClick={() => { close(true); onCreate(menu); }}>
             <Icon name="plus" size={16} />
             {zhCN.files.newFolder}
-          </button>
+          </MenuItem>
         ) : null}
       </DriveMenu>
     ) : null}

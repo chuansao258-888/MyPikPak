@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
+import { ActionButton } from "./ActionButton";
 import { INDICATOR_DURATION_MS, isReducedMotionActive, SPRING_INDICATOR_EASING } from "./motion";
 
 export function FilterChips({ ariaLabel, className, children }: { ariaLabel: string; className?: string; children: ReactNode }) {
@@ -61,4 +62,21 @@ export function FilterChips({ ariaLabel, className, children }: { ariaLabel: str
     <span ref={plate} className="mp-filter-chip-indicator" aria-hidden="true" />
     {children}
   </div>;
+}
+
+export interface FilterChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** Maps to aria-pressed; the group indicator tracks the pressed chip. */
+  selected: boolean;
+  ref?: Ref<HTMLButtonElement>;
+  children: ReactNode;
+}
+
+/**
+ * CONS-R16 / W4-A-2 (2026-12-19): the one chip button inside a FilterChips
+ * group. The indicator animation queries `.mp-filter-chip[aria-pressed="true"]`,
+ * so hand-rolled chips broke the group; this entry owns the chip class and the
+ * pressed state. Feature chrome (e.g. `mp-press`) rides through className.
+ */
+export function FilterChip({ selected, className, type, ...chip }: FilterChipProps) {
+  return <ActionButton intent={{ kind: "chip", selected }} {...chip} className={className ? `mp-filter-chip ${className}` : "mp-filter-chip"} />;
 }

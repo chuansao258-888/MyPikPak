@@ -1,7 +1,1 @@
-[
-  {
-    "file": "features/transfers/transfers.css",
-    "snippet": ".mp-task-row:focus-visible { outline-offset: -3px; }",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  }
-]
+[]

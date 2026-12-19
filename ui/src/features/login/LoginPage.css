@@ -226,13 +226,7 @@
 
 .mp-login-tab {
   flex: 1;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius-7);
-  background: transparent;
   color: var(--color-ink-secondary);
-  font-size: var(--font-size-13);
-  font-weight: 500;
   cursor: pointer;
 }
 
@@ -331,16 +325,12 @@
 .mp-login-qr-expired {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-14);
-  background: var(--color-white-94);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--space-10);
-  padding: var(--space-14);
   text-align: center;
-  font-size: var(--font-size-13);
   line-height: 18px;
   color: var(--color-ink-primary);
 }

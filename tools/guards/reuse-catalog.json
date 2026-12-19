@@ -25788,9 +25788,17 @@
       "kind": "ts-component",
       "name": "AccountCard",
       "path": "ui/src/components/AccountCard.tsx",
-      "line": 20,
-      "signature": "export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, usedSuffix, settingsLabel, placeholderLabel, accountLabel, displayName, restoringStatus, onOpenAccount, onOpenSettings }: AccountCardProps)",
+      "line": 21,
+      "signature": "export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, usedSuffix, settingsLabel, placeholderLabel, cardAria, displayName, restoringStatus, onOpenAccount, onOpenSettings }: AccountCardProps)",
       "doc": ""
+    },
+    {
+      "kind": "ts-component",
+      "name": "ActionButton",
+      "path": "ui/src/components/ActionButton.tsx",
+      "line": 39,
+      "signature": "export function ActionButton({ intent, className, children, ...rest }: ActionButtonProps)",
+      "doc": "CONS-R16 / W4-A-1 (2026-12-19): the one non-submit action primitive for bespoke"
     },
     {
       "kind": "ts-component",
@@ -25940,9 +25948,17 @@
       "kind": "ts-component",
       "name": "FilterChips",
       "path": "ui/src/components/FilterChips.tsx",
-      "line": 4,
+      "line": 5,
       "signature": "export function FilterChips({ ariaLabel, className, children }: { ariaLabel: string",
       "doc": ""
+    },
+    {
+      "kind": "ts-component",
+      "name": "FilterChip",
+      "path": "ui/src/components/FilterChips.tsx",
+      "line": 80,
+      "signature": "export function FilterChip({ selected, className, type, ...chip }: FilterChipProps)",
+      "doc": "CONS-R16 / W4-A-2 (2026-12-19): the one chip button inside a FilterChips"
     },
     {
       "kind": "ts-component",
@@ -25956,7 +25972,7 @@
       "kind": "ts-component",
       "name": "FormField",
       "path": "ui/src/components/FormField.tsx",
-      "line": 15,
+      "line": 16,
       "signature": "export function FormField({ label, value, onChange, error, suggestion, autoFocus, type }: FormFieldProps)",
       "doc": ""
     },
@@ -26002,6 +26018,14 @@
     },
     {
       "kind": "ts-component",
+      "name": "Textarea",
+      "path": "ui/src/components/Input.tsx",
+      "line": 20,
+      "signature": "export function Textarea({ className = \"\", ...rest }: TextareaProps)",
+      "doc": "CONS-R16 / W4-A-1 (2026-12-19): the shared multiline input; owns the .mp-input surface like `Input`."
+    },
+    {
+      "kind": "ts-component",
       "name": "ListItem",
       "path": "ui/src/components/ListItem.tsx",
       "line": 20,
@@ -26015,6 +26039,14 @@
       "line": 9,
       "signature": "export function MediaStepButton({ direction, className, ...props }: MediaStepButtonProps)",
       "doc": "UI-R65: the shared stage-edge previous/next button for the image viewer and the video player."
+    },
+    {
+      "kind": "ts-component",
+      "name": "MenuItem",
+      "path": "ui/src/components/MenuItem.tsx",
+      "line": 20,
+      "signature": "export function MenuItem({ role = \"menuitem\", checked, type, ...item }: MenuItemProps)",
+      "doc": "CONS-R16 / W4-A-1 (2026-12-19): the one menu item entry for shared menus"
     },
     {
       "kind": "ts-component",
@@ -26223,6 +26255,14 @@
       "line": 14,
       "signature": "export function StickyPageHeader({ children, className = \"\", ...rest }: StickyPageHeaderProps)",
       "doc": "reuse-ignore: StickyPageHeader is the single sticky page header entry point (UIF-R32)"
+    },
+    {
+      "kind": "ts-component",
+      "name": "TabButton",
+      "path": "ui/src/components/TabButton.tsx",
+      "line": 18,
+      "signature": "export function TabButton({ selected, type, ...tab }: TabButtonProps)",
+      "doc": "CONS-R16 / W4-A-1 (2026-12-19): the one role=\"tab\" entry for bespoke tab strips"
     },
     {
       "kind": "ts-component",

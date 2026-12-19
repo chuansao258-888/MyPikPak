@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BackButton, Checkbox, HeaderActionButton, Icon, IconButton, Input, SortMenu, ViewToggle, useCompactViewport, type CollectionViewMode } from "../../../components";
+import { ActionButton, BackButton, Checkbox, HeaderActionButton, Icon, IconButton, Input, SortMenu, ViewToggle, useCompactViewport, type CollectionViewMode } from "../../../components";
 import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionSortDirection, CollectionSortField } from "../collectionItems";
 import { ChildCollectionStrip } from "./ChildCollectionStrip";
@@ -71,17 +71,17 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
   return <header className="mp-cinema-header">
     <div className="mp-work-route-bar">
       {activeId && <BackButton label={zhCN.common.back} onClick={onBack} />}
-      {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label={`${t.showTree(hostedInLibrary)}（${t.treeShortcut}）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{t.showTree(hostedInLibrary)}</button>}
+      {treeCollapsed && <ActionButton intent="link" className="mp-collection-show-tree" aria-label={`${t.showTree(hostedInLibrary)}（${t.treeShortcut}）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{t.showTree(hostedInLibrary)}</ActionButton>}
       {treeCollapsed && onNewCollection && <HeaderActionButton className="mp-collection-new" onClick={onNewCollection}><Icon name="plus" size={16} />{t.newCollection(hostedInLibrary)}</HeaderActionButton>}
       <nav className="mp-collection-breadcrumb" aria-label={t.breadcrumb}>
         {hostedInLibrary && onLibraryRoot && <>
-          <button type="button" className="mp-collection-library-root mp-text-truncate" title={zhCN.library.title} aria-label={t.libraryRoot} onClick={onLibraryRoot}>{zhCN.library.title}</button>
+          <ActionButton intent="link" className="mp-collection-library-root mp-text-truncate" title={zhCN.library.title} aria-label={t.libraryRoot} onClick={onLibraryRoot}>{zhCN.library.title}</ActionButton>
           <span aria-hidden="true"> / </span>
         </>}
-        <button type="button" className="mp-text-truncate" title={t.overview(hostedInLibrary)} aria-current={!activeId ? "page" : undefined} onClick={onOverview}>{t.overview(hostedInLibrary)}</button>
-        {path.map((node, index) => <span key={node.collectionId}><span aria-hidden="true"> / </span><button type="button" className="mp-text-truncate" title={node.name} aria-current={!trail.length && !workOpen && index === path.length - 1 ? "page" : undefined} onClick={() => onSelect(node.collectionId)}>{node.name}</button></span>)}
-        {trail.map((entry, index) => <span key={entry.id}><span aria-hidden="true"> / </span><button type="button" className="mp-text-truncate" title={entry.name} aria-current={!workOpen && index === trail.length - 1 ? "page" : undefined} onClick={() => onTrail(index)}>{entry.name}</button></span>)}
-        {work && <span><span aria-hidden="true"> / </span><button type="button" className="mp-text-truncate" title={work.name} aria-current="page" onClick={() => onTrail(trail.length)}>{work.name}</button></span>}
+        <ActionButton intent="link" className="mp-text-truncate" title={t.overview(hostedInLibrary)} aria-current={!activeId ? "page" : undefined} onClick={onOverview}>{t.overview(hostedInLibrary)}</ActionButton>
+        {path.map((node, index) => <span key={node.collectionId}><span aria-hidden="true"> / </span><ActionButton intent="link" className="mp-text-truncate" title={node.name} aria-current={!trail.length && !workOpen && index === path.length - 1 ? "page" : undefined} onClick={() => onSelect(node.collectionId)}>{node.name}</ActionButton></span>)}
+        {trail.map((entry, index) => <span key={entry.id}><span aria-hidden="true"> / </span><ActionButton intent="link" className="mp-text-truncate" title={entry.name} aria-current={!workOpen && index === trail.length - 1 ? "page" : undefined} onClick={() => onTrail(index)}>{entry.name}</ActionButton></span>)}
+        {work && <span><span aria-hidden="true"> / </span><ActionButton intent="link" className="mp-text-truncate" title={work.name} aria-current="page" onClick={() => onTrail(trail.length)}>{work.name}</ActionButton></span>}
       </nav>
     </div>
     {!workOpen && <div className="mp-cinema-title"><Title tabIndex={-1} className="mp-text-truncate" title={title}>{title}</Title>

@@ -11,3 +11,21 @@
   -webkit-backdrop-filter: var(--surface-backdrop-filter);
   backdrop-filter: var(--surface-backdrop-filter);
 }
+
+/* W4 (UIF-R32): the remaining shared sticky rules relocated from feature sheets
+   (feature CSS declares no `position: sticky`; shrink-only stock retired 2026-12-19).
+   Selectors, values and flush-top offsets unchanged. */
+.mp-batch-grid th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+}
+.mp-scrape-dock {
+  position: sticky;
+  top: 0;
+}
+.mp-history-group-title {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+}

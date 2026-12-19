@@ -13,6 +13,7 @@ export function StorageQuotaCard({ summary, accountLabel, restoringStatus, onOpe
   return <AccountCard storage={storage} storageLabel={zhCN.account.storageQuotaLabel}
     usedLabel={storage ? formatBytesCompact(storage.usedBytes) : ""} totalLabel={storage ? formatBytesCompact(storage.totalBytes) : ""}
     usedSuffix={zhCN.account.usedSuffix} settingsLabel={zhCN.account.settingsLabel} placeholderLabel={zhCN.account.quotaPlaceholder}
-    accountLabel={zhCN.account.accountCardLabel} displayName={summary?.accountLabel ?? accountLabel} restoringStatus={restoringStatus}
+    displayName={summary?.accountLabel ?? accountLabel} restoringStatus={restoringStatus}
+    cardAria={(progressLabel) => `${zhCN.account.accountCardLabel}：${progressLabel}`}
     onOpenAccount={onOpenAccount} onOpenSettings={onOpenSettings} />;
 }

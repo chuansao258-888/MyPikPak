@@ -39,8 +39,7 @@
   height: 56px;
   padding: var(--space-7) var(--space-14);
   background: var(--v-glass-bg);
-  -webkit-backdrop-filter: var(--v-glass-filter);
-  backdrop-filter: var(--v-glass-filter);
+  /* W4 (UIF-R31): backdrop-filter pairs live in components/styles/components/glass-surfaces.css. */
   border-bottom: 1px solid var(--v-glass-border);
   color: var(--v-glass-fg);
 }
@@ -171,30 +170,8 @@
   animation: mp-viewer-image-fade-in var(--motion-duration-fade-in) var(--motion-ease-standard) both;
 }
 
-.mp-viewer-side-nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: var(--z-raised);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  padding: 0;
-  border: 1px solid var(--v-glass-border);
-  border-radius: 50%;
-  background: var(--v-glass-bg);
-  -webkit-backdrop-filter: var(--v-glass-filter);
-  backdrop-filter: var(--v-glass-filter);
-  color: var(--v-glass-fg);
-  cursor: pointer;
-}
-
-.mp-viewer-side-nav--prev { left: 16px; }
-.mp-viewer-side-nav--next { right: 16px; }
-.mp-viewer-side-nav:hover,
-.mp-viewer-side-nav:focus-visible { background: var(--color-viewer-glass-strong); }
+/* W4 (styles-ownership): the MediaStepButton surface rules (.mp-viewer-side-nav*,
+   UI-R65) live in components/styles/components/media-step-button.css. */
 
 /* UI-R65: image-viewer edge nav uses the shared .mp-viewer-side-nav base visuals (same as the
    player stage edges) and is always visible while available; no image-only override. */
@@ -208,10 +185,6 @@
   align-items: center;
   gap: var(--space-12);
   max-width: 360px;
-  padding: var(--space-20) var(--space-24);
-  border-radius: var(--radius-18);
-  background: var(--color-viewer-scrim);
-  border: 1px solid color-mix(in srgb, var(--color-primary-fg) 22%, transparent);
   color: var(--color-primary-fg);
   text-align: center;
 }
@@ -240,8 +213,6 @@
   padding: 0 var(--space-14);
   border-radius: var(--radius-18);
   background: var(--v-elevated-bg);
-  -webkit-backdrop-filter: var(--v-elevated-filter);
-  backdrop-filter: var(--v-elevated-filter);
   border: 1px solid color-mix(in srgb, var(--color-primary-fg) 85%, transparent);
   color: var(--color-ink-primary);
   font-size: var(--font-size-13);
@@ -260,8 +231,6 @@
   height: 52px;
   padding: var(--space-4) var(--space-16);
   background: var(--v-glass-bg);
-  -webkit-backdrop-filter: var(--v-glass-filter);
-  backdrop-filter: var(--v-glass-filter);
   border-top: 1px solid var(--v-glass-border);
   color: var(--v-glass-fg);
 }
@@ -276,8 +245,6 @@
   width: 100%;
   padding: var(--space-3) var(--space-22) var(--space-8);
   background: var(--v-glass-bg);
-  -webkit-backdrop-filter: var(--v-glass-filter);
-  backdrop-filter: var(--v-glass-filter);
   border-top: 1px solid var(--v-glass-border);
   color: var(--v-glass-fg);
 }
@@ -334,8 +301,6 @@
   padding: var(--space-6) var(--space-16);
   border-top: 1px solid var(--v-glass-border);
   background: var(--v-glass-bg);
-  -webkit-backdrop-filter: var(--v-glass-filter);
-  backdrop-filter: var(--v-glass-filter);
   color: var(--v-glass-fg);
 }
 
@@ -398,8 +363,6 @@
   color: var(--color-ink-primary);
   box-shadow: var(--shadow-menu);
   border: 1px solid color-mix(in srgb, var(--color-primary-fg) 85%, transparent);
-  backdrop-filter: var(--v-elevated-filter);
-  -webkit-backdrop-filter: var(--v-elevated-filter);
   background: var(--v-elevated-bg);
 }
 
@@ -408,20 +371,10 @@
   align-items: center;
   gap: var(--space-10);
   width: 100%;
-  height: 36px;
-  padding: 0 var(--space-10);
-  border: 0;
-  border-radius: var(--radius-9);
-  background: transparent;
   color: inherit;
-  font: inherit;
-  font-size: var(--font-size-13);
   text-align: left;
   cursor: pointer;
 }
-
-.mp-viewer-more-item:hover,
-.mp-viewer-more-item:focus-visible { background: var(--color-accent-tint); }
 .mp-viewer-more-item--danger { color: var(--color-danger); }
 .mp-viewer-more-sep { height: 1px; margin: var(--space-4) var(--space-8); background: var(--glass-border-subtle); }
 
@@ -441,7 +394,7 @@
     --v-glass-bg: Canvas; --v-glass-filter: none; --v-glass-fg: CanvasText; --v-glass-fg-muted: CanvasText;
     --v-elevated-bg: Canvas; --v-elevated-filter: none;
   }
-  .mp-viewer-topbar, .mp-viewer-bottom-bar, .mp-viewer-bottom-band, .mp-viewer-filmstrip, .mp-viewer-side-nav, .mp-viewer-more-menu, .mp-viewer-overlay-card {
+  .mp-viewer-topbar, .mp-viewer-bottom-bar, .mp-viewer-bottom-band, .mp-viewer-filmstrip, .mp-viewer-side-nav, .mp-viewer-more-menu {
     border-color: CanvasText;
   }
 }

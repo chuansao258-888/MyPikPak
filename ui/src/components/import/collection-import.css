@@ -1,7 +1,7 @@
+/* W4 (CONS-R16): the dialog height/surface states live in components/styles/components/dialog.css;
+   only the unguarded width and the glass filter remain here. */
 .mp-dialog-panel.mp-collection-import {
   width: min(720px, calc(100vw - 32px));
-  height: min(600px, calc(100vh - 32px));
-  background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
 }
@@ -15,28 +15,19 @@
 }
 .mp-collection-import-header .mp-dialog-back { flex: 0 0 auto; }
 .mp-collection-import-header h2 { min-width: 0; overflow: hidden; white-space: nowrap; }
+/* W4 (CONS-R16): the FieldShell/Input geometry of the import search moved to shared-controls.css. */
 .mp-import-search {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   flex: 0 0 auto;
-  height: 34px;
   margin: var(--space-4) var(--space-20) var(--space-2);
-  padding: 0 var(--space-10);
-  border: 1px solid var(--surface-border-color);
-  border-radius: var(--radius-control);
-  background: var(--surface-card-bg);
   color: var(--color-ink-secondary);
 }
 .mp-import-search input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 100%;
-  border: 0;
-  background: transparent;
   color: var(--color-ink-primary);
-  font: inherit;
-  font-size: var(--font-size-13);
 }
 .mp-import-search input::-webkit-search-cancel-button { display: none; }
 .mp-import-search-clear {
@@ -113,11 +104,14 @@
   .mp-import-actions { justify-content: flex-end; }
 }
 :root[data-high-contrast="true"] .mp-import-list [role="option"][data-selected="true"]:not([data-member="true"]) { outline: 1px solid var(--color-accent); }
+/* W4 (CONS-R16): the reduced-transparency/high-contrast panel background moved to dialog.css;
+   the `none` glass resets stay here (components sheets are outside the UIF-R31 feature scan). */
 :root[data-reduced-transparency="true"] .mp-dialog-panel.mp-collection-import,
-:root[data-high-contrast="true"] .mp-dialog-panel.mp-collection-import { background: var(--surface-glass-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-high-contrast="true"] .mp-dialog-panel.mp-collection-import { -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (prefers-contrast: more) {
   .mp-import-list [role="option"][data-selected="true"]:not([data-member="true"]) { outline: 1px solid var(--color-accent); }
 }
+/* W4 (CONS-R16): background moved to dialog.css; the `none` reset stays. */
 @media (prefers-reduced-transparency: reduce) {
-  .mp-dialog-panel.mp-collection-import { background: var(--surface-glass-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .mp-dialog-panel.mp-collection-import { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

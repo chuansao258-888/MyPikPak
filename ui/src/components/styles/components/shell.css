@@ -142,6 +142,10 @@ a:focus-visible,
   cursor: not-allowed;
 }
 
+/* W4 (styles-ownership): Button's pending spinner slot; layout comes from .mp-btn,
+   the icon hook itself is intentionally unstyled. */
+.mp-btn-pending-icon { }
+
 .mp-btn--sm {
   height: 32px;
   padding: 0 var(--space-12);
@@ -164,6 +168,11 @@ a:focus-visible,
   color: var(--color-primary-fg);
   font-weight: 500;
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+  /* W4 (CONS-R16): surface knobs consumed by the ToolbarAction sheet (toolbar.css). */
+  --mp-toolbar-action-bg: var(--color-primary-bg);
+  --mp-toolbar-action-hover-bg: var(--color-primary-hover);
+  --mp-toolbar-action-press-bg: var(--color-primary-press);
+  --mp-toolbar-action-shadow: none;
 }
 
 .mp-btn--primary:hover:not(:disabled) {
@@ -305,15 +314,17 @@ a:focus-visible,
 
 .mp-thumb-contents { display: contents; }
 
+/* W4 (styles-ownership): Thumb (UIF R30) wrapper classes. The surface rules are context
+   selectors in the consumer sheets; the base wrappers are intentionally unstyled. */
+.mp-thumb { }
+.mp-thumb-img { }
+
 .mp-sr-only {
   position: absolute;
   top: 0;
   left: 0;
   width: 1px;
-  height: 1px;
   margin: 0;
-  padding: 0;
-  border: 0;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   clip-path: inset(50%);
@@ -524,3 +535,35 @@ a:focus-visible,
   .mp-select-popover,
   .mp-crumb-popover
 )::-webkit-scrollbar-thumb:active { background-color: var(--scrollbar-thumb-active-bg); }
+
+/* ===== W4 (CONS-R16): Button variant geometry relocated from control-variants.css,
+   dialog.css (.mp-dialog-footer .mp-btn*), selection-bar.css (.mp-detail-action) and
+   content.css (.mp-content-title-row .mp-btn--sm). Selectors and declarations are kept
+   identical; only the owning sheet changes (Button geometry lives in shell.css). ===== */
+.mp-batch-preset-chip { height: 28px; padding: 0 var(--space-11); border-radius: var(--radius-999); border: 1px solid var(--surface-hair-color); background: var(--surface-card-bg); font-size: var(--font-size-meta); }
+.mp-batch-preset-chip:hover { border-color: var(--surface-border-color); }
+.mp-batch-add-btn { padding: 0 var(--space-6); height: 30px; font-size: var(--font-size-12); }
+.mp-history-resume-btn { height: 32px; padding: 0 var(--space-14); border-radius: var(--radius-16); font-size: var(--font-size-12); }
+.mp-login-cta { border: 0; border-radius: var(--radius-12); background: var(--color-primary-bg); font-weight: 500; box-shadow: none; }
+.mp-login-cta:hover:not(:disabled) { background: var(--color-primary-hover); }
+.mp-login-provider { min-height: 44px; font-weight: 500; }
+.mp-login-quick-btn { min-height: 62px; font-size: var(--font-size-12); }
+.mp-child-collection-strip .mp-child-collection-card { height: auto; min-height: 64px; padding: var(--space-12) var(--space-14); }
+.mp-child-collection-strip .mp-child-collection-card[aria-selected="true"] { box-shadow: 0 0 0 2px var(--color-accent); }
+.mp-content-title-row .mp-btn--sm { height: var(--pinned-title-row-height, 36px); }
+.mp-dialog-footer .mp-btn { height: 36px; border-radius: var(--radius-control); }
+.mp-selection-bar .mp-detail-action { width: 40px; color: var(--color-ink-primary); }
+
+/* CONS-R13: one danger-tint confirm in every dialog footer (relocated from dialog.css). */
+.mp-dialog-footer .mp-btn.mp-btn--danger-tint { background: color-mix(in srgb, var(--color-danger) 10%, var(--surface-secondary-btn-bg)); border-color: color-mix(in srgb, var(--color-danger) 24%, transparent); color: var(--color-danger); }
+.mp-dialog-footer .mp-btn.mp-btn--danger-tint:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 16%, var(--surface-secondary-btn-bg)); }
+@supports not (background: color-mix(in srgb, red 10%, white)) {
+  .mp-dialog-footer .mp-btn.mp-btn--danger-tint { background: var(--color-danger-tint); border-color: var(--color-danger-border); }
+}
+@media (prefers-contrast: more) {
+  .mp-dialog-footer .mp-btn.mp-btn--danger-tint { background: var(--surface-secondary-btn-bg); border-color: var(--color-danger); }
+}
+:root[data-high-contrast="true"] .mp-dialog-footer .mp-btn.mp-btn--danger-tint { background: var(--surface-secondary-btn-bg); border-color: var(--color-danger); }
+@media (forced-colors: active) {
+  .mp-dialog-footer .mp-btn.mp-btn--danger-tint { border-color: ButtonText; color: ButtonText; }
+}

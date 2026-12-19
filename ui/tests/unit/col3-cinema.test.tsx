@@ -32,7 +32,7 @@ describe("COL-3 cinema", () => {
     Object.defineProperties(wide, { naturalWidth: { value: 1600, configurable: true }, naturalHeight: { value: 900, configurable: true } });
     fireEvent.load(wide);
     expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "fill");
-    expect(view.container.querySelector(".mp-cover-backdrop")).toBeNull();
+    expect(view.container.querySelector(".mp-cover-matte")).toBeNull();
 
     view.rerender(<CoverImage src="/panorama.jpg" placeholder={placeholder} />);
     expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "pending");
@@ -41,7 +41,7 @@ describe("COL-3 cinema", () => {
     Object.defineProperties(panorama, { naturalWidth: { value: 2350, configurable: true }, naturalHeight: { value: 1000, configurable: true } });
     fireEvent.load(panorama);
     expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "matted");
-    expect(view.container.querySelector(".mp-cover-backdrop")).toHaveAttribute("src", "/panorama.jpg");
+    expect(view.container.querySelector(".mp-cover-matte")).toHaveAttribute("src", "/panorama.jpg");
 
     view.rerender(<CoverImage src="/portrait.jpg" placeholder={placeholder} />);
     expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "pending");
@@ -49,7 +49,7 @@ describe("COL-3 cinema", () => {
     Object.defineProperties(portrait, { naturalWidth: { value: 600, configurable: true }, naturalHeight: { value: 900, configurable: true } });
     fireEvent.load(portrait);
     expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "matted");
-    expect(view.container.querySelector(".mp-cover-backdrop")).toHaveAttribute("src", "/portrait.jpg");
+    expect(view.container.querySelector(".mp-cover-matte")).toHaveAttribute("src", "/portrait.jpg");
   });
 
   it("col_4_cover_cached_image_resolves_on_mount", () => {
@@ -64,7 +64,7 @@ describe("COL-3 cinema", () => {
       const view = render(<CoverImage src="/cached.jpg" placeholder={<span>正在加载封面</span>} />);
       expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "matted");
       expect(view.queryByText("正在加载封面")).toBeNull();
-      expect(view.container.querySelector(".mp-cover-backdrop")).toHaveAttribute("src", "/cached.jpg");
+      expect(view.container.querySelector(".mp-cover-matte")).toHaveAttribute("src", "/cached.jpg");
       view.unmount();
     } finally {
       for (const [key, descriptor] of descriptors) {
@@ -84,7 +84,7 @@ describe("COL-3 cinema", () => {
       Object.defineProperties(portrait, { naturalWidth: { value: 600, configurable: true }, naturalHeight: { value: 900, configurable: true } });
       fireEvent.load(portrait);
       expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "matted");
-      expect(view.container.querySelector(".mp-cover-backdrop")).toHaveAttribute("src", "/portrait.jpg");
+      expect(view.container.querySelector(".mp-cover-matte")).toHaveAttribute("src", "/portrait.jpg");
       expect(root).toHaveAttribute("data-reduced-transparency", "true");
     } finally {
       if (previous === null) root.removeAttribute("data-reduced-transparency");

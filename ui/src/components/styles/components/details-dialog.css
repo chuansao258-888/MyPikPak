@@ -107,9 +107,6 @@
 .mp-detail-path { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
 
 .mp-detail-link {
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--color-accent);
   font: inherit;
   text-align: left;
@@ -141,20 +138,9 @@
 
 .mp-detail-copy-btn {
   flex: 0 0 auto;
-  height: 26px;
-  padding: 0 var(--space-10);
-  border: 1px solid color-mix(in srgb, var(--color-ink-primary) 14%, transparent);
-  border-radius: var(--radius-8);
-  background: var(--surface-secondary-btn-bg);
   color: var(--color-ink-primary);
-  font: inherit;
-  font-size: var(--font-size-12);
   cursor: pointer;
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
-}
-
-.mp-detail-copy-btn:hover {
-  background: var(--surface-card-hover-bg);
 }
 
 .mp-detail-local-status {

@@ -1,7 +1,1 @@
-[
-  {
-    "file": "features/collections/collections-works.css",
-    "selector": ".mp-content-panel",
-    "reason": "stock-freeze 2026-12-19 (GATE-D1; shrink-only until migrated)"
-  }
-]
+[]

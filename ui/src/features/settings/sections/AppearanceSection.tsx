@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import defaultWallpaperImg, { BUILTIN_WALLPAPERS } from "../../../assets/wallpaper";
-import { Slider, WallpaperTile } from "../../../components";
+import { InlineNotice, Slider, WallpaperTile } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { KeyFeedback, LiveAppearance } from "../hooks/useSettings";
 import type { PreferenceKey, SettingsValues } from "../state/types";
@@ -95,12 +95,11 @@ export function AppearanceSection({
         ) : null}
       </div>
       {wallpaperFeedback ? (
-        <p
+        <InlineNotice
           className={`mp-setting-status mp-setting-status--${wallpaperFeedback.kind === "saved" ? "saved" : "error"}`}
-          role={wallpaperFeedback.kind === "saved" ? "status" : "alert"}
-        >
-          {wallpaperFeedback.message}
-        </p>
+          tone={wallpaperFeedback.kind === "saved" ? "success" : "error"}
+          message={wallpaperFeedback.message}
+        />
       ) : null}
 
       <h3 className="mp-settings-group-title">{t.sectionEffects}</h3>

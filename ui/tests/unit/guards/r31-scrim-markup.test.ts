@@ -104,7 +104,7 @@ describe("r31_scrim_markup_guard", () => {
 
   it("r31_scrim_markup_guard_passes_stock_tree_with_shrink_only_allowlist", { timeout: 30_000 }, () => {
     const violations = stockR31MarkupViolations();
-    expect(violations.length).toBeGreaterThan(0);
+    expect(violations).toEqual([]);
     expect(evaluateSiteAllowlist(violations, loadSiteAllowlistDir(R31_MARKUP_ALLOWLIST))).toEqual([]);
   });
 });

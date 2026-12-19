@@ -1,9 +1,8 @@
 /* AccountDialog (1440: 960x490, zero overflow/scrollbars) + QuotaDialog */
 
+/* W4 (CONS-R16): height/padding live in components/styles/components/dialog.css. */
 .mp-dialog-panel.mp-account-dialog {
   width: min(960px, calc(100vw - 32px));
-  height: min(490px, calc(100vh - 32px));
-  padding: 0;
 }
 
 .mp-account-header {

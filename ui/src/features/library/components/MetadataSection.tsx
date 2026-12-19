@@ -3,10 +3,11 @@ import type { LibraryEntityRef, LibraryFacetValue, LibraryPort, LibrarySubtitleS
 import { foldLibraryName } from "../../../domain/library";
 import { formatRating } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
-import { Icon } from "../../../components";
+import { ActionButton, Icon } from "../../../components";
 import { SubtitleBadge } from "./SubtitleBadge";
 import { TagEditor } from "./TagEditor";
 import { Thumb } from "../../../components/Thumb";
+import { InlineNotice } from "../../../components/InlineNotice";
 
 interface Props {
   detail: LibraryWorkDetail;
@@ -66,12 +67,12 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
   };
   const actor = (entity: LibraryEntityRef) => {
     const url = entity.avatarEntryId ? thumbnailUrls.get(entity.avatarEntryId) : undefined;
-    return <button key={entity.entityId} type="button" className="mp-lib-person" onClick={() => onOpenEntity("actor", entity)}>
+    return <ActionButton intent="link" key={entity.entityId} className="mp-lib-person" onClick={() => onOpenEntity("actor", entity)}>
       <span className="mp-lib-avatar mp-lib-avatar--sm" aria-hidden="true">
         <Thumb src={url} kind="avatar" fallback={<span>{entity.name.charAt(0)}</span>} />
       </span>
       {entity.name}
-    </button>;
+    </ActionButton>;
   };
 
   const edit = async (add: string[], remove: number[], optimistic: () => void, rollback: () => void) => {
@@ -119,9 +120,9 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
         <dt>{text.facts.code}</dt>
         <dd><span className="mp-lib-meta-code">
           <span className="mp-lib-meta-plain">{code}</span>
-          <button type="button" className="mp-lib-copy" aria-label={text.copyCode} title={text.copyCode} onClick={() => copyCode(code)}>
+          <ActionButton intent="link" className="mp-lib-copy" aria-label={text.copyCode} title={text.copyCode} onClick={() => copyCode(code)}>
             <Icon name="copy" size={14} />
-          </button>
+          </ActionButton>
           {copy !== "idle" && <span className={`mp-lib-copy-state${copy === "failed" ? " is-failed" : ""}`} role="status">
             {copy === "failed" ? text.copyFailed : text.copied}
           </span>}
@@ -131,11 +132,11 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
       {detail.runtimeMin !== null && <><dt>{text.facts.runtime}</dt><dd><span className="mp-lib-meta-plain">{text.minutes(detail.runtimeMin)}</span></dd></>}
       {detail.rating !== null && <><dt>{text.facts.rating}</dt><dd><span className="mp-lib-meta-plain">{formatRating(detail.rating)}</span></dd></>}
       {detail.directors.length > 0 && <><dt>{text.facts.director}</dt><dd className="mp-lib-people">
-        {detail.directors.map((director) => <button key={director.entityId} type="button" className="mp-lib-meta-link" onClick={() => onOpenEntity("director", director)}>{director.name}</button>)}
+        {detail.directors.map((director) => <ActionButton intent="link" key={director.entityId} className="mp-lib-meta-link" onClick={() => onOpenEntity("director", director)}>{director.name}</ActionButton>)}
       </dd></>}
-      {detail.studio && <><dt>{text.facts.studio}</dt><dd><button type="button" className="mp-lib-meta-link" onClick={() => onOpenEntity("studio", detail.studio!)}>{detail.studio.name}</button></dd></>}
-      {detail.label && <><dt>{text.facts.label}</dt><dd><button type="button" className="mp-lib-meta-link" onClick={() => onOpenEntity("label", detail.label!)}>{detail.label.name}</button></dd></>}
-      {detail.series && <><dt>{text.facts.series}</dt><dd><button type="button" className="mp-lib-meta-link" onClick={() => onOpenEntity("series", detail.series!)}>{detail.series.name}</button></dd></>}
+      {detail.studio && <><dt>{text.facts.studio}</dt><dd><ActionButton intent="link" className="mp-lib-meta-link" onClick={() => onOpenEntity("studio", detail.studio!)}>{detail.studio.name}</ActionButton></dd></>}
+      {detail.label && <><dt>{text.facts.label}</dt><dd><ActionButton intent="link" className="mp-lib-meta-link" onClick={() => onOpenEntity("label", detail.label!)}>{detail.label.name}</ActionButton></dd></>}
+      {detail.series && <><dt>{text.facts.series}</dt><dd><ActionButton intent="link" className="mp-lib-meta-link" onClick={() => onOpenEntity("series", detail.series!)}>{detail.series.name}</ActionButton></dd></>}
       {detail.actors.length > 0 && <><dt>{text.facts.actors}</dt><dd className="mp-lib-people">{detail.actors.map(actor)}</dd></>}
       {subtitleCount > 0 && <>
         <dt>{text.facts.subtitle}</dt>
@@ -151,7 +152,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
         <dt>{text.facts.subtitle}</dt>
         <dd className="mp-lib-subtitle">
           <span className="mp-lib-meta-error" role="status">{text.subtitleFailed}</span>
-          {onRetrySubtitle && <button type="button" className="mp-lib-meta-link" onClick={onRetrySubtitle}>{zhCN.library.scrape.retry}</button>}
+          {onRetrySubtitle && <ActionButton intent="link" className="mp-lib-meta-link" onClick={onRetrySubtitle}>{zhCN.library.scrape.retry}</ActionButton>}
         </dd>
       </>}
       <dt className="mp-lib-tag-label">{text.label}</dt>
@@ -160,6 +161,6 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
           onOpenTag={onOpenTag} busy={busy} />
       </dd>
     </dl>
-    {error && <p className="mp-lib-meta-error" role="alert">{error}</p>}
+    {error && <InlineNotice className="mp-lib-meta-error" tone="error" message={error} />}
   </>;
 }

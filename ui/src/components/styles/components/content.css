@@ -49,6 +49,10 @@
   height: 0;
 }
 
+/* W4 (styles-ownership): PinnedHeaderSlot pre-hoist wrapper; unstyled on purpose
+   (the row keeps its in-flow position until the portal takes over). */
+.mp-pinned-header-local { }
+
 .mp-scroll-wrap--pinned .mp-pinned-header-slot {
   height: calc(var(--content-top) + var(--pinned-title-row-height));
   margin-top: var(--topbar-height);
@@ -264,19 +268,7 @@
   color: var(--color-ink-primary);
 }
 
-.mp-selection-toggle {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-}
-
-.mp-selection-toggle:hover {
-  background: var(--color-accent-tint);
-}
+/* W4 (CONS-R16): `.mp-selection-toggle` geometry lives in shared-controls.css (IconButton own sheet). */
 
 /* TOP-R1 / TOP-PR-6 (DESIGN-PREF-44): the title row's trailing group keeps the order
    tools → actions → selection summary, the summary always last. Action buttons share
@@ -302,9 +294,7 @@
 }
 
 /* GATE-D4 / FB-18 (2026-12-19): labelled header-row buttons share the 36 px header tier. */
-.mp-content-title-row .mp-btn--sm {
-  height: var(--pinned-title-row-height, 36px);
-}
+/* W4 (CONS-R16): `.mp-content-title-row .mp-btn--sm` height lives in shell.css (Button own sheet). */
 
 .mp-header-action svg {
   width: 14px;
@@ -345,16 +335,12 @@
   flex: 0 1 auto;
 }
 
+/* W4 (CONS-R16): height/padding/border/border-radius/background/font-weight and the
+   overflow-wrap hover tint live in shared-controls.css (IconButton own sheet). */
 .mp-crumb-btn {
   display: inline-flex;
   align-items: center;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-6);
-  background: transparent;
   color: inherit;
-  font-weight: 400;
   cursor: pointer;
   min-width: 0;
   max-width: 240px;
@@ -364,10 +350,6 @@
 
 .mp-crumb-btn:hover {
   text-decoration: underline;
-}
-
-.mp-crumb-overflow-wrap > .mp-crumb-btn:hover {
-  background: var(--color-accent-tint);
 }
 
 .mp-crumb-current {
@@ -435,11 +417,6 @@
   align-items: center;
   gap: var(--space-8);
   width: 100%;
-  min-height: 34px;
-  padding: var(--space-6) var(--space-10);
-  border: 0;
-  border-radius: var(--radius-10);
-  background: transparent;
   color: var(--color-ink-primary);
   text-align: left;
   cursor: pointer;
@@ -453,7 +430,6 @@
 
 .mp-crumb-menu-item:hover,
 .mp-crumb-menu-item:focus-visible {
-  background: var(--color-accent-tint);
   color: var(--color-accent-link);
 }
 

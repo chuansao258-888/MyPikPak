@@ -2,12 +2,9 @@
 
 /* Floating ball (prototype .ball / .ring): glass disc, accent glyph, real progress ring */
 .mp-bubble-ball {
-  background: var(--surface-glass-bg);
   -webkit-backdrop-filter: var(--surface-backdrop-filter);
   backdrop-filter: var(--surface-backdrop-filter);
-  border: 1px solid var(--surface-border-color);
   color: var(--color-accent);
-  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
 }
 
 .mp-bubble-ring {
@@ -37,6 +34,15 @@
   background: var(--color-danger);
   color: var(--color-primary-fg);
   box-shadow: 0 0 0 2px var(--surface-border-color);
+}
+
+/* W4 (UIF-R33): fixed full-viewport layer relocated from features/floating-bubble/floating-bubble.css
+   (feature CSS may not pair position: fixed with a bottom anchor). */
+.mp-bubble-layer {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-selection-bar) + 5);
+  pointer-events: none;
 }
 
 /* Bubble summary card = elevated glass (prototype .ballcard) */

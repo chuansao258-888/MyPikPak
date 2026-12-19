@@ -2,14 +2,13 @@
 .mp-share-create { height: min(419.6px, calc(100vh - 32px)); }
 .mp-share-success { height: min(470.6px, calc(100vh - 32px)); }
 .mp-share-success-compact { height: min(412.6px, calc(100vh - 32px)); }
-/* SHR-UI-R1: centred on the window (no left shift), fit-content height, 52px header, no ✕. */
-.mp-share-details { width: min(520px, calc(100vw - 32px)); height: fit-content; max-height: calc(100vh - 32px); }
-.mp-share-details .mp-dialog-header { height: 52px; min-height: 52px; }
+/* SHR-UI-R1: centred on the window (no left shift), fit-content height, 52px header, no ✕.
+   W4 (CONS-R16): the dialog/header/footer/body geometry lives in components/styles/components/dialog.css. */
+.mp-share-details { width: min(520px, calc(100vw - 32px)); }
 .mp-share-details .mp-dialog-header h2 { width: 100%; text-align: center; }
 .mp-share-revoke { width: min(620px, calc(100vw - 32px)); height: min(266.6px, calc(100vh - 32px)); }
-.mp-share-dialog .mp-dialog-footer { min-height: 77px; }
-.mp-share-dialog .mp-share-body { display: flex; flex-direction: column; gap: var(--space-14); padding-inline: var(--space-28) var(--space-48); }
-.mp-share-dialog.mp-share-details .mp-share-body { padding: var(--space-24); gap: var(--space-16); }
+.mp-share-dialog .mp-share-body { display: flex; flex-direction: column; gap: var(--space-14); }
+.mp-share-dialog.mp-share-details .mp-share-body { gap: var(--space-16); }
 .mp-share-create .mp-share-body { padding-bottom: 0; }
 .mp-share-success .mp-share-body { padding-right: var(--space-53); padding-bottom: 0; }
 .mp-share-success .mp-share-summary { min-height: 142px; }
@@ -56,7 +55,7 @@
 .mp-share-hero-status[data-status="sensitiveResource"],
 .mp-share-hero-status[data-status="sensitiveWord"],
 .mp-share-hero-status[data-status="prohibited"] { color: var(--color-danger-text); }
-.mp-share-hero-link { border: 0; background: transparent; padding: 0; font-size: var(--font-size-13); color: var(--color-accent-link); cursor: pointer; text-decoration: none; }
+.mp-share-hero-link { color: var(--color-accent-link); cursor: pointer; text-decoration: none; }
 .mp-share-hero-link:hover { text-decoration: underline; }
 /* SHR-UI-R3 Stats strip: three equal columns on a 10% card fill with hairlines. */
 .mp-share-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 64px; border: var(--surface-card-border-width) solid var(--surface-card-border-color); border-radius: var(--radius-control); background: var(--surface-card-bg); }
@@ -110,14 +109,13 @@
 }
 .mp-share-table tbody tr[data-selected=true] { background-color: var(--color-accent-tint-row); }
 .mp-share-table tbody tr:hover { background-color: var(--color-slate-04); }
-/* CON-R-1 (CONS-R5): keyboard focus ring on rows, same geometry as history/file rows. */
-.mp-share-table tbody tr:focus-visible { outline-offset: -2px; }
+/* CON-R-1 (CONS-R5): keyboard focus ring on rows — the outline-offset moved to
+   components/styles/components/file-list.css (UIF-R29: feature CSS declares no outline). */
 /* Reveal the unchecked badge ring while the row itself holds keyboard focus (selection-circle.css). */
 .mp-share-table tbody tr:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring { opacity: 1; }
 .mp-share-row-name {
-  display: flex; align-items: center; gap: var(--space-8); border: 0; background: transparent;
-  text-align: left; color: inherit; font: inherit; padding: var(--space-4) 0; cursor: pointer;
-  min-height: 40px; min-width: 0; max-width: 100%;
+  display: flex; align-items: center; gap: var(--space-8);
+  text-align: left; color: inherit; font: inherit; cursor: pointer; min-width: 0; max-width: 100%;
 }
 .mp-share-row-name-cell { display: flex; align-items: center; gap: var(--space-8); min-width: 0; max-width: 100%; }
 .mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
@@ -156,7 +154,6 @@
 .mp-share-table tbody tr:focus-within .mp-share-row-action,
 .mp-share-table tbody tr[data-selected="true"] .mp-share-row-action { opacity: 1; }
 @media (max-width: 580px) {
-  .mp-share-dialog .mp-share-body { padding-inline: var(--space-14); }
   .mp-share-field { grid-template-columns: 62px minmax(0, 1fr); }
   .mp-share-draft > .mp-btn { margin-left: var(--space-62); }
   .mp-share-create .mp-share-summary { min-height: 90px; }

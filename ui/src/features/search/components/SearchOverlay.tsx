@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { EmptyState, FilterChips, Icon, IconButton, useDismissOnOutsideClick } from "../../../components";
+import { ActionButton, EmptyState, FilterChip, FilterChips, Icon, IconButton, useDismissOnOutsideClick } from "../../../components";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { spanAnchor, useFloatingPlacement } from "../../../components/floating";
 import { Truncate } from "../../../components/Truncate";
@@ -88,19 +88,19 @@ export function SearchOverlay({
             <div className="mp-search-section-header">
               <span className="mp-search-section-title">{zhCN.search.historyTitle}</span>
               {history.length > 0 && !confirmClear ? (
-                <button type="button" className="mp-search-link-action" onClick={() => setConfirmClear(true)}>
+                <ActionButton intent="link" className="mp-search-link-action" onClick={() => setConfirmClear(true)}>
                   {zhCN.search.clearHistory}
-                </button>
+                </ActionButton>
               ) : null}
             </div>
             {history.length > 0 ? (
               <div className="mp-search-history-rows">
                 {history.map((keyword) => (
                   <div key={keyword} className="mp-search-history-row">
-                    <button type="button" className="mp-search-history-keyword" onClick={() => onSubmit(keyword)}>
+                    <ActionButton intent="row" className="mp-search-history-keyword" onClick={() => onSubmit(keyword)}>
                       <Icon name="clock" size={16} />
                       <Truncate text={keyword} />
-                    </button>
+                    </ActionButton>
                     <IconButton size="sm" label={`${zhCN.search.removeHistory} ${keyword}`}
                       type="button"
                       className="mp-search-history-remove"
@@ -118,28 +118,27 @@ export function SearchOverlay({
             <p className="mp-search-section-title">{zhCN.search.filterTitle}</p>
             <FilterChips ariaLabel={zhCN.search.filterAriaLabel} className="mp-search-chips">
               {chips.map((chip) => (
-                <button
-                  type="button"
+                <FilterChip
                   key={chip}
-                  className="mp-filter-chip mp-press"
-                  aria-pressed={activeFilter === chip}
+                  selected={activeFilter === chip}
+                  className="mp-press"
                   onClick={() => onFilterChange(activeFilter === chip ? null : chip)}
                 >
                   {zhCN.search.filters[chip]}
-                </button>
+                </FilterChip>
               ))}
             </FilterChips>
             {onOpenShareCode ? (
               <>
                 <hr className="mp-search-divider" />
-                <button type="button" className="mp-search-share-footer" onClick={(event) => { onOpenShareCode(event.currentTarget); }}>
+                <ActionButton intent="row" className="mp-search-share-footer" onClick={(event) => { onOpenShareCode(event.currentTarget); }}>
                   <Icon name="link" size={20} />
                   <span className="mp-search-share-text">
                     <span className="mp-search-share-title">{zhCN.search.shareCodeTitle}</span>
                     <span className="mp-search-share-subtitle">{zhCN.search.shareCodeSubtitle}</span>
                   </span>
                   <Icon name="chevron-right" size={20} />
-                </button>
+                </ActionButton>
               </>
             ) : null}
           </div>

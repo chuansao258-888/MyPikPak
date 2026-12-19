@@ -150,7 +150,7 @@ test("col_4_reduced_transparency_wall_screenshot", async ({ page }) => {
   await page.evaluate(() => document.documentElement.setAttribute("data-reduced-transparency", "true"));
   await wall(page);
   await expect(page.locator(".mp-work-poster .mp-cover-foreground").first()).toBeVisible();
-  const mattedBackdrop = page.locator(".mp-work-poster .mp-cover-backdrop").first();
+  const mattedBackdrop = page.locator(".mp-work-poster .mp-cover-matte").first();
   await expect(mattedBackdrop).toBeAttached();
   await expect(mattedBackdrop).toHaveCSS("display", "none");
   await screenshot(page, "wall", 1440, "reduced-transparency");

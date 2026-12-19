@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Dialog, InlineNotice, NavIndicator, useNavIndicator } from "../../components";
+import { ActionButton, Button, Dialog, InlineNotice, NavIndicator, useNavIndicator } from "../../components";
 import {
   runInterruptibleAnimation,
   VIEW_SWITCH_KEYFRAMES,
@@ -252,15 +252,14 @@ export function SettingsModal({
             {categories.map((cat) => {
               const active = cat === activeCategory;
               return (
-                <button
+                <ActionButton intent="row"
                   key={cat}
-                  type="button"
                   className={`mp-settings-nav-item ${active ? "mp-settings-nav-item--active" : ""}`}
                   aria-current={active ? "true" : undefined}
                   onClick={() => setActiveCategory(cat)}
                 >
                   {t.categories[cat]}
-                </button>
+                </ActionButton>
               );
             })}
           </nav>

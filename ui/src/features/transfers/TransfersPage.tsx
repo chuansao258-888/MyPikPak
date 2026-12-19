@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { FilterChips } from "../../components/FilterChips";
+import { FilterChip, FilterChips } from "../../components/FilterChips";
+import { MenuItem } from "../../components/MenuItem";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { ActionButton, Button, EmptyState, ErrorState, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
 import { handleListShortcut } from "../../components/listShortcuts";
 import { DriveMenu } from "../../components/DriveMenu";
@@ -134,10 +135,10 @@ export function TransfersPage({
     if (task.pendingKind) {
       return <>
         {task.pendingKind !== "preparing" ? (
-          <button type="button" className="mp-task-btn mp-task-btn--primary"
+          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
             onClick={() => task.pendingRequestId && onRetryPending(task.pendingRequestId)}>
             <Icon name="retry" size={14} /><span>{zhCN.transfers.retry}</span>
-          </button>
+          </ActionButton>
         ) : null}
         <IconButton size="sm" className="mp-task-icon-action"
           label={`${zhCN.files.more} ${task.name}`}
@@ -156,18 +157,18 @@ export function TransfersPage({
           </IconButton>
         ) : null}
         {task.state === "paused" && canRun && !(upload && task.error?.code === "source_unreadable") ? (
-          <button type="button" className="mp-task-btn mp-task-btn--primary"
+          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
             onClick={() => runControl([task.transferId], "resume")}>
             <Icon name="play" size={14} />
             <span>{zhCN.transfers.resume}</span>
-          </button>
+          </ActionButton>
         ) : null}
         {task.state === "failed" && canRun && (!upload || task.error?.retry === "manual") ? (
-          <button type="button" className="mp-task-btn mp-task-btn--primary"
+          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
             onClick={() => runControl([task.transferId], "retry")}>
             <Icon name="retry" size={14} />
             <span>{zhCN.transfers.retry}</span>
-          </button>
+          </ActionButton>
         ) : null}
         {upload && onReconcileUpload && task.error?.code === "outcome_unknown" ? (
           <IconButton size="sm" className="mp-task-icon-action"
@@ -177,15 +178,15 @@ export function TransfersPage({
         ) : null}
         {upload && onReselectUpload && (task.error?.code === "source_changed"
           || (task.state === "paused" && task.error?.code === "source_unreadable")) ? (
-          <button type="button" className="mp-task-btn mp-task-btn--primary"
-            onClick={() => onReselectUpload(task)}>{uploadLabels.reselect}</button>
+          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
+            onClick={() => onReselectUpload(task)}>{uploadLabels.reselect}</ActionButton>
         ) : null}
         {!upload && task.state === "completed" ? (
-          <button type="button" className="mp-task-btn mp-task-btn--primary"
+          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
             onClick={() => handleReveal(task)}>
             <Icon name="folder-open" size={14} />
             <span>{zhCN.transfers.reveal}</span>
-          </button>
+          </ActionButton>
         ) : null}
         <IconButton size="sm" className="mp-task-icon-action"
           label={`${zhCN.files.more} ${task.name}`}
@@ -200,11 +201,11 @@ export function TransfersPage({
   const filterChips = (
     <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>
       {(["active", "completed", ...(upload ? ["failed" as const] : [])] as const).map((filter) => (
-        <button type="button" key={filter} className="mp-filter-chip mp-press"
-          aria-pressed={state.filter === filter} onClick={() => handleFilter(filter)}>
+        <FilterChip key={filter} selected={state.filter === filter} className="mp-press"
+          onClick={() => handleFilter(filter)}>
           {filter === "failed" ? uploadLabels.failed : upload && filter === "active"
             ? uploadLabels.active : zhCN.transfers.filter[filter]}
-        </button>
+        </FilterChip>
       ))}
     </FilterChips>
   );
@@ -368,10 +369,10 @@ export function TransfersPage({
           anchor row — same contract as the files/trash pages. */}
       {rowMenu ? <DriveMenu className="mp-context-menu" label={zhCN.transfers.menuLabel} anchor={rowMenu.anchor} placement="bottom-end"
         onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
-        <button type="button" role="menuitem" onClick={() => {
+        <MenuItem onClick={() => {
           requestDelete([rowMenu.task], rowMenu.anchor);
           setRowMenu(null);
-        }}>{upload ? uploadLabels.remove : zhCN.transfers.remove}</button>
+        }}>{upload ? uploadLabels.remove : zhCN.transfers.remove}</MenuItem>
       </DriveMenu> : null}
       {contextMenu ? <DriveMenu className="mp-context-menu" label={zhCN.transfers.menuLabel} anchor={contextMenu.anchor}
         point={contextMenu.point} onClose={(restore) => { if (restore) contextMenu.anchor.focus({ preventScroll: true }); setContextMenu(null); }}>

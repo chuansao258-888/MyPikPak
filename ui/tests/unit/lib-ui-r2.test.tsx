@@ -81,7 +81,7 @@ describe("LUR2-1/R5/R9 hero cover", () => {
     expect(cover.style.getPropertyValue("--cover-ratio")).toBe(String(ratio));
     expect(cover.style.getPropertyValue("--cover-max")).toBe(`${(480 * ratio).toFixed(2)}px`);
     // LUR2-1: no blurred matte behind the hero picture.
-    expect(document.querySelector(".mp-cover-backdrop")).toBeNull();
+    expect(document.querySelector(".mp-cover-matte")).toBeNull();
   });
 
   it("lur2_1_portrait_capped_and_centred", () => {
@@ -107,7 +107,7 @@ describe("LUR2-1/R5/R9 hero cover", () => {
     // R5: the sharp layer arrives later and wins the frame ratio.
     loadImage(".mp-work-cover-sharp .mp-cover-foreground", 800, 538);
     expect(cover.style.getPropertyValue("--cover-ratio")).toBe(String(800 / 538));
-    expect(document.querySelectorAll(".mp-cover-backdrop").length).toBe(0);
+    expect(document.querySelectorAll(".mp-cover-matte").length).toBe(0);
   });
 
   it("lur2_r9_collection_work_page_hero", () => {

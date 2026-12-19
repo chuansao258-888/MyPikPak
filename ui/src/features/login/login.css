@@ -1,10 +1,9 @@
 /* Login page-only rules: elevated card with primary CTA, logout confirmation (REF-1c). */
 
-/* Login: elevated glass card, primary CTA */
+/* Login: elevated glass card, primary CTA.
+   W4 (UIF-R31): the backdrop-filter pair lives in components/styles/components/glass-surfaces.css. */
 .mp-login-card.mp-glass {
   background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
   border: 1px solid var(--color-white-85);
   border-radius: var(--radius-24);
   box-shadow: var(--surface-elevated-shadow);

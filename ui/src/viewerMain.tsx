@@ -1,5 +1,7 @@
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
+// FB-27 / W4: feature stylesheets load through the single entry after the shared index.
+import "./feature-styles.css";
 import "./features/player/player.css";
 import "./components/styles/motion-reduced.css";
 import { createRoot } from "react-dom/client";

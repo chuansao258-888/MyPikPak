@@ -1,0 +1,54 @@
+/* W4 (styles-ownership): shared TaskRow surface, relocated from
+   features/transfers/transfers.css. TaskRow is a shared component, so its
+   classes live in the components sheets (Figma 493:3616, DEC-081). */
+
+.mp-task-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(100px, 200px) minmax(0, 242px);
+  align-items: center;
+  gap: var(--space-12);
+  height: 56px;
+  padding: 0 var(--space-12);
+  border-top: 1px solid var(--surface-row-separator);
+  border-top-color: var(--surface-row-separator);
+}
+.mp-task-row[aria-selected="true"] { background: var(--color-accent-tint-row); }
+.mp-task-row:focus-visible { outline-offset: -3px; }
+.mp-task-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-10);
+}
+.mp-task-info {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.mp-task-failure {
+  color: var(--color-danger-text);
+  font-size: var(--font-size-12);
+}
+.mp-task-name { font-size: var(--font-size-14); font-weight: 500; }
+.mp-task-meta { font-size: var(--font-size-12); opacity: .75; }
+.mp-task-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  position: relative;
+  z-index: var(--z-raised);
+  justify-content: flex-end;
+}
+/* Structural hook used by TaskRow.tsx and feature layouts; intentionally unstyled. */
+.mp-task-trailing { }
+.mp-task-icon-action { opacity: 0; }
+.mp-task-row:hover .mp-task-icon-action,
+.mp-task-row:focus-within .mp-task-icon-action,
+.mp-task-row[aria-selected="true"] .mp-task-icon-action { opacity: 1; }
+
+@media (max-width: 1100px) {
+  .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }
+}

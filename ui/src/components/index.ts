@@ -47,7 +47,7 @@ export { PagedListFooter, type PagedListFooterLabels, type PagedListFooterProps 
 export { FileCard, type CollectionEntry, type CollectionMembershipBadge, type EntryCategory, type FileCardProps } from "./FileCard";
 export { FileList, type FileListLabels, type FileListProps } from "./FileList";
 export { FileRow, type FileRowProps } from "./FileRow";
-export { FilterChips } from "./FilterChips";
+export { FilterChips, FilterChip, type FilterChipProps } from "./FilterChips";
 export {
   FolderPickerDialog,
   type FolderPickerDialogProps,
@@ -63,7 +63,10 @@ export { NoticeCard, type NoticeCardProps, type NoticeCardTone } from "./NoticeC
 export { FieldShell, type FieldShellProps } from "./FieldShell";
 export { OverlayScrim, type OverlayScrimProps } from "./OverlayScrim";
 export { StickyPageHeader, type StickyPageHeaderProps } from "./StickyPageHeader";
-export { Input, type InputProps } from "./Input";
+export { Input, Textarea, type InputProps, type TextareaProps } from "./Input";
+export { MenuItem, type MenuItemProps } from "./MenuItem";
+export { TabButton, type TabButtonProps } from "./TabButton";
+export { ActionButton, type ActionButtonProps, type ActionIntent } from "./ActionButton";
 export { ListItem, type ListItemProps } from "./ListItem";
 export { MediaStepButton } from "./MediaStepButton";
 export { NavigationItem, type NavigationItemProps } from "./NavigationItem";

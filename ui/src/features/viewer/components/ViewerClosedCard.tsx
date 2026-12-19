@@ -1,4 +1,4 @@
-import { Button } from "../../../components";
+import { Button, NoticeCard } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export interface ViewerClosedCardProps {
@@ -15,15 +15,23 @@ export function ViewerClosedCard({
   return (
     <main className="mp-viewer-root" aria-label={zhCN.viewer.regionLabel}>
       <div className="mp-viewer-stage">
-        <div className="mp-viewer-overlay-card" role="alert">
-          <h1 className="mp-viewer-overlay-title">{title}</h1>
-          <p className="mp-viewer-overlay-desc">{description}</p>
-          <div className="mp-viewer-overlay-actions">
-            <Button variant="primary" onClick={onClose}>
-              {zhCN.viewer.closeWindow}
-            </Button>
-          </div>
-        </div>
+        <NoticeCard
+          className="mp-viewer-overlay-card"
+          tone="error"
+          message={(
+            <>
+              <h1 className="mp-viewer-overlay-title">{title}</h1>
+              <p className="mp-viewer-overlay-desc">{description}</p>
+            </>
+          )}
+          action={(
+            <div className="mp-viewer-overlay-actions">
+              <Button variant="primary" onClick={onClose}>
+                {zhCN.viewer.closeWindow}
+              </Button>
+            </div>
+          )}
+        />
       </div>
     </main>
   );

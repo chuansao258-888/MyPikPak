@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Icon, InlineNotice } from "../../../components";
+import { ActionButton, Button, Dialog, Icon, InlineNotice } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import type { DriveEntry } from "../../../domain/drive";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
@@ -131,8 +131,8 @@ export function DownloadConfirmDialog({
               <span className="mp-download-dest" role="status">
                 {picking ? labels.picking : destination ? destination.destinationLabel : preparing ? labels.preparing : "—"}
               </span>
-              <button type="button" className="mp-download-change" disabled={preparing || picking}
-                onClick={handleChangeDestination}>{labels.change}</button>
+              <ActionButton intent="link" className="mp-download-change" disabled={preparing || picking}
+                onClick={handleChangeDestination}>{labels.change}</ActionButton>
             </div>
             {destError ? (
               <InlineNotice tone="error" message={resolveMessage(destError.messageKey)}

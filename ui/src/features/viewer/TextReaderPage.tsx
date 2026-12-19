@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "../../components";
+import { Button, InlineNotice } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
 import { isMonospaceTextFile, prettyPrintJson } from "./state/text";
@@ -106,7 +106,7 @@ export function TextReaderPage({ port, opened, sessionId, onClose, onSessionChan
         {content?.truncated ? <span className="mp-text-reader-truncated" role="status">{zhCN.viewer.textTruncatedNotice}</span> : null}
       </div>
       <section className="mp-text-reader-stage">
-        {failed ? <p role="alert">{zhCN.viewer.textLoadFailed}</p> : null}
+        {failed ? <InlineNotice tone="error" message={zhCN.viewer.textLoadFailed} /> : null}
         {!failed && !content ? <p>{zhCN.viewer.textLoading}</p> : null}
         {content
           ? chunks.map((chunk, idx) => (

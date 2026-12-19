@@ -5,6 +5,7 @@ import {
   EmptyState,
   HeaderActionButton,
   ErrorState,
+  FilterChip,
   FilterChips,
   FolderPickerDialog,
   Icon,
@@ -229,15 +230,14 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
           <div className="mp-duplicates-filters">
             <FilterChips ariaLabel={t.categoryLabel}>
               {CATEGORY_CHIPS.map((chip) => (
-                <button
+                <FilterChip
                   key={chip.value || "all"}
-                  type="button"
-                  className="mp-filter-chip mp-press"
-                  aria-pressed={category === chip.value}
+                  selected={category === chip.value}
+                  className="mp-press"
                   onClick={() => { setCategory(chip.value); setVisibleLimit(PAGE_STEP); }}
                 >
                   {chip.label}
-                </button>
+                </FilterChip>
               ))}
             </FilterChips>
             <DuplicatesToolbar

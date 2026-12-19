@@ -1,0 +1,96 @@
+/* W4 (styles-ownership): the shared work surfaces (CoverImage, PosterCard, PosterWall,
+   WorkReels, WorkStills, BackButton) live in the components sheets — relocated verbatim
+   from features/collections/collections-works.css (M1 batch, 2026-12-19). Relative order
+   and values are unchanged. */
+
+.mp-cinema-back { background: transparent; border: 0; color: inherit; cursor: pointer; font-size: var(--font-size-13); display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; }
+.mp-cinema-back:hover { background: var(--surface-secondary-btn-bg); }
+
+.mp-work-poster-scroll { flex: none; padding: var(--space-5); }
+/* LIB-R1-1: the grid carries NO padding of its own — the virtualiser's spacer
+   padding must be the only thing setting the wall height, or a full-render frame
+   (spacer undefined) flips against the base padding and the thumb jumps 10 px. */
+.mp-work-poster-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: var(--space-22); row-gap: var(--space-24); align-items: stretch; }
+.mp-work-poster-card { position: relative; min-width: 0; }
+.mp-work-poster-frame { position: relative; }
+.mp-work-poster {
+  display: grid;
+  width: 100%;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-6);
+  color: var(--color-ink-primary);
+  background: var(--surface-card-bg);
+  box-shadow: 0 0 0 1px var(--surface-border-color), var(--surface-panel-shadow);
+  cursor: pointer;
+}
+.mp-cover-image { position: absolute; inset: 0; display: block; overflow: hidden; background: var(--surface-card-bg); }
+.mp-cover-image > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mp-cover-placeholder { position: absolute; inset: 0; z-index: calc(var(--z-base) + 2); display: grid; place-items: center; color: inherit; }
+.mp-cover-matte { z-index: var(--z-base); object-fit: cover; transform: scale(1.25); filter: var(--blur-18) saturate(1.25); }
+.mp-cover-foreground { z-index: calc(var(--z-base) + 1); object-fit: contain; }
+.mp-cover-image[data-cover-fit="fill"] .mp-cover-foreground { object-fit: cover; }
+.mp-cover-image[data-cover-fit="pending"] { background: var(--surface-card-bg); }
+:root[data-reduced-transparency="true"] .mp-cover-matte,
+:root[data-high-contrast="true"] .mp-cover-matte { display: none; }
+@media (prefers-contrast: more) { .mp-cover-matte { display: none; } }
+@media (forced-colors: active) { .mp-cover-matte { display: none; } }
+.mp-work-stills img, .mp-work-reel-thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* LUR2-1/R5: the hero frame never crops — it takes the image's own ratio and
+   the picture is contained inside it (no matte, no blurred fill). */
+.mp-cover-image[data-cover-fit="hero"] .mp-cover-foreground { object-fit: contain; }
+.mp-work-stills button[role="option"] { cursor: pointer; }
+.mp-work-stills button[role="option"][aria-selected="true"] { box-shadow: 0 0 0 2px var(--color-accent); }
+.mp-work-poster .mp-cover-image, .mp-work-cover .mp-cover-image, .mp-cinema-fan .mp-cover-image { position: absolute; inset: 0; }
+.mp-work-poster--folder { background: var(--tint-folder); color: var(--hue-folder); }
+.mp-work-poster--tint { background: var(--poster-tint); color: var(--poster-hue); }
+/* L19: a work without a cover uses the same tinted placeholder as its
+   neighbours instead of the white card surface (relocated from library-overlays). */
+.mp-work-poster.mp-work-poster--frame {
+  background: var(--tint-video);
+  color: var(--hue-video);
+}
+.mp-work-poster--frame .mp-work-frame-label {
+  background: var(--surface-secondary-btn-bg);
+  color: var(--color-ink-secondary);
+}
+.mp-work-frame-label { position: absolute; top: 8px; left: 8px; padding: var(--space-1) var(--space-6); border-radius: var(--radius-4); background: var(--color-black-35); color: var(--color-work-code); font-size: var(--font-size-11); }
+.mp-work-poster-fallback { display: grid; place-items: center; gap: var(--space-6); color: inherit; }
+.mp-work-poster { position: relative; }
+.mp-work-poster:hover { box-shadow: var(--surface-panel-shadow); filter: drop-shadow(0 10px 18px var(--color-accent-tint)); }
+.mp-work-poster-card:focus-visible::before { content: ""; position: absolute; z-index: calc(var(--z-base) + 4); inset: -3px; border: 2px solid var(--color-accent); border-radius: var(--radius-9); box-shadow: 0 0 0 3px var(--color-accent-tint); pointer-events: none; }
+.mp-work-poster-card[aria-selected="true"] .mp-work-poster-frame::after { content: ""; position: absolute; z-index: calc(var(--z-base) + 3); inset: 0; border: 2px solid var(--color-accent); border-radius: var(--radius-6); pointer-events: none; }
+.mp-work-selected-badge { position: absolute; z-index: calc(var(--z-base) + 3); top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--color-primary-fg); background: var(--color-primary-bg); box-shadow: var(--surface-panel-shadow); pointer-events: none; }
+.mp-work-play { position: absolute; right: 10px; bottom: 12px; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; color: var(--color-primary-fg); background: var(--color-primary-bg); opacity: 0; cursor: pointer; box-shadow: var(--shadow-play); }
+.mp-work-poster-frame:hover .mp-work-play, .mp-work-poster-frame:focus-within .mp-work-play { opacity: 1; }
+.mp-work-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; background: var(--color-black-35); }
+.mp-work-progress::after { content: ""; display: block; width: var(--work-progress); height: 100%; background: var(--color-accent); }
+.mp-work-poster-title { display: -webkit-box; width: 100%; height: 2.7em; margin-top: var(--space-9); overflow: hidden; -webkit-box-orient: vertical; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: var(--font-size-14); font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }
+.mp-work-poster-copy { min-width: 0; margin-top: var(--space-8); }
+.mp-work-poster-copy .mp-work-poster-title { margin-top: 0; }
+.mp-work-poster-code { overflow: hidden; min-height: 1.2em; line-height: 1.2; color: var(--color-ink-secondary); font-size: var(--font-size-12); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* LIB-R1-1: every card reserves the same code line, two title lines and one meta
+   line (badge/empty included) so the wall has one stride regardless of content. */
+.mp-work-poster-meta { display: flex; align-items: center; height: 20px; margin-top: var(--space-2); overflow: hidden; color: var(--color-ink-secondary); font-size: var(--font-size-12); }
+
+.mp-work-reels { overflow: hidden; border-radius: var(--radius-14); background: var(--surface-card-bg); box-shadow: 0 0 0 1px var(--surface-border-color); }
+.mp-work-reel { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto 32px; align-items: center; gap: var(--space-16); padding: var(--space-10) var(--space-12) var(--space-10) var(--space-10); color: var(--color-ink-primary); }
+.mp-work-reel + .mp-work-reel { border-top: 1px solid var(--surface-border-color); }
+.mp-work-reel-thumb { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-5); background: var(--tint-video); color: var(--hue-video); }
+.mp-work-reel-thumb i { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--work-progress); background: var(--color-accent); }
+.mp-work-reel-ph { color: var(--hue-video); }
+.mp-work-reel-copy { min-width: 0; display: block; }
+.mp-work-reel-name { display: block; overflow: hidden; white-space: nowrap; font-size: var(--font-size-14); }
+.mp-work-reel-sub { display: flex; gap: var(--space-10); align-items: center; margin-top: var(--space-3); color: var(--color-ink-secondary); font-size: var(--font-size-12); min-height: 18px; }
+.mp-work-reel-numbers { display: flex; gap: var(--space-12); justify-content: flex-end; color: var(--color-ink-secondary); font-size: var(--font-size-12-5); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mp-work-subtitle { display: inline-flex; align-items: center; height: 18px; padding: 0 var(--space-6); border-radius: var(--radius-4); background: var(--color-accent-tint-row); color: var(--color-accent-text); font-size: var(--font-size-11); font-weight: 600; }
+.mp-work-reel-play { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--radius-16); background: var(--surface-secondary-btn-bg); color: var(--color-ink-primary); cursor: pointer; }
+.mp-work-stills { display: flex; gap: var(--space-10); overflow-x: auto; overflow-y: hidden; padding: var(--space-4) var(--space-2) var(--space-24); }
+.mp-work-stills button { flex: 0 0 156px; height: 104px; aspect-ratio: 3 / 2; display: grid; place-items: center; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-6); background: var(--tint-image); color: var(--hue-image); box-shadow: var(--shadow-still); cursor: pointer; }
+.mp-work-still-placeholder { display: grid; place-items: center; color: var(--hue-image); }
+
+/* LUR2-R4: the restored anchor's work disappeared while we were away. */
+.mp-work-anchor-missing { margin: 0 0 var(--space-8); padding: var(--space-8) var(--space-12); border-radius: var(--radius-control); color: var(--color-ink-secondary); background: var(--surface-secondary-btn-bg); font-size: var(--font-size-13); }

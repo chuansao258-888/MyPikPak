@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, Input } from "../../../components";
+import { Button, Input, MenuItem } from "../../../components";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { IncompleteWrites } from "./ScrapePanel";
 import type { DriveEntry } from "../../../domain/drive";
@@ -80,18 +80,18 @@ export function LibraryWorkRoute({
           </form>}
         </>}
         moreActions={(run) => <>
-          <button type="button" role="menuitem" disabled={saving || job.busy || job.open}
+          <MenuItem disabled={saving || job.busy || job.open}
             onClick={() => run(() => void job.startPreview([work]))}>
             {work.state === "scraped" || work.state === "nfo" ? text.again : text.start}
-          </button>
-          <button type="button" role="menuitem" disabled={saving || job.busy}
+          </MenuItem>
+          <MenuItem disabled={saving || job.busy}
             onClick={() => run(() => void job.findSubtitle([work.folderId]))}>
             {text.findSubtitle}
-          </button>
-          <button type="button" role="menuitem" disabled={saving || job.open} onClick={() => run(() => {
+          </MenuItem>
+          <MenuItem disabled={saving || job.open} onClick={() => run(() => {
             setCode(work.manualCode ?? work.code ?? "");
             setEditing(true);
-          })}>{text.manual}</button>
+          })}>{text.manual}</MenuItem>
         </>}
         metadataSection={metadataSection}
         folder={folder}

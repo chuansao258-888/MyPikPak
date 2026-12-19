@@ -1,4 +1,5 @@
-import { Button, Checkbox, EmptyState, Icon } from "../../../components";
+import { ActionButton, Button, Checkbox, EmptyState, Icon } from "../../../components";
+import { InlineNotice } from "../../../components/InlineNotice";
 import { zhCN } from "../../../locales/zh-CN";
 import { ruleSummary, type RenameRule, type RenameRuleKind } from "../domain/rules";
 import { RuleEditor } from "./RuleEditor";
@@ -65,12 +66,12 @@ export function RuleList({
                   if (Number.isInteger(from)) onReorder(from, index);
                 }}>
                 <div className="mp-batch-rule-row">
-                  <button type="button" className="mp-batch-rule-title" onClick={() => onSelect(rule.id)}
-                    aria-expanded={selectedId === rule.id}>
+                  <ActionButton intent="row" className="mp-batch-rule-title" onClick={() => onSelect(rule.id)}
+                    aria-expanded={selectedId === rule.id}
+                    aria-describedby={issue ? `mp-batch-rule-issue-${rule.id}` : undefined}>
                     <span className="mp-batch-rule-index">{index + 1}</span>
                     <span>{ruleSummary(rule)}</span>
-                    {issue ? <span className="mp-batch-rule-flag" role="alert">{t.invalidRule}: {issue}</span> : null}
-                  </button>
+                  </ActionButton>
                   <span className="mp-batch-rule-actions">
                     <Button variant="ghost" size="sm" aria-label={t.moveRuleUp} disabled={index === 0}
                       onClick={() => onMove(rule.id, -1)}><Icon name="chevron-up" size={14} /></Button>
@@ -80,6 +81,11 @@ export function RuleList({
                       onClick={() => onRemove(rule.id)}><Icon name="trash" size={14} /></Button>
                   </span>
                 </div>
+                {issue ? (
+                  <div id={`mp-batch-rule-issue-${rule.id}`} className="mp-batch-rule-flag">
+                    <InlineNotice tone="error" message={`${t.invalidRule}: ${issue}`} />
+                  </div>
+                ) : null}
                 {selectedId === rule.id ? (
                   <RuleEditor rule={rule} issue={issue} onChange={(patch) => onUpdate(rule.id, patch)} />
                 ) : null}

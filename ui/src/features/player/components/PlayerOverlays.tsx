@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { Button, Dialog, Icon, Radio } from "../../../components";
+import { Button, Dialog, Icon, NoticeCard, Radio } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import { formatPlayerTime } from "../state/format";
 import type { ExternalPlayer, PlayerState } from "../state/types";
@@ -122,57 +122,81 @@ export function PlayerOverlays({
       ) : null}
 
       {playerState.phase === "failed" && !qualityFallbackOpen && !subtitleFailedOpen ? (
-        <div className="mp-player-failure-card" role="alert">
-          <h2 className="mp-player-failure-title">
-            {playerState.failureKind === "link_expired"
-              ? zhCN.player.linkExpiredTitle
-              : playerState.failureKind === "network_failed"
-                ? zhCN.player.networkFailedTitle
-                : zhCN.viewer.loadFailedTitle}
-          </h2>
-          <p className="mp-player-failure-desc">
-            {playerState.failureKind === "link_expired"
-              ? zhCN.player.linkExpiredDesc
-              : playerState.failureKind === "network_failed"
-                ? zhCN.player.networkFailedDesc
-                : zhCN.viewer.loadFailedDesc}
-          </p>
-          <div className="mp-player-failure-actions">
-            {playerState.failureKind === "network_failed" ? (
-              <Button variant="primary" onClick={onReconnectStream}>
-                {zhCN.player.networkFailedRetry}
-              </Button>
-            ) : (
-              <Button variant="primary" onClick={onRefreshStream}>
-                {zhCN.player.linkExpiredRetry}
-              </Button>
-            )}
-          </div>
-        </div>
+        <NoticeCard
+          className="mp-player-failure-card"
+          tone="error"
+          message={(
+            <>
+              <h2 className="mp-player-failure-title">
+                {playerState.failureKind === "link_expired"
+                  ? zhCN.player.linkExpiredTitle
+                  : playerState.failureKind === "network_failed"
+                    ? zhCN.player.networkFailedTitle
+                    : zhCN.viewer.loadFailedTitle}
+              </h2>
+              <p className="mp-player-failure-desc">
+                {playerState.failureKind === "link_expired"
+                  ? zhCN.player.linkExpiredDesc
+                  : playerState.failureKind === "network_failed"
+                    ? zhCN.player.networkFailedDesc
+                    : zhCN.viewer.loadFailedDesc}
+              </p>
+            </>
+          )}
+          action={(
+            <div className="mp-player-failure-actions">
+              {playerState.failureKind === "network_failed" ? (
+                <Button variant="primary" onClick={onReconnectStream}>
+                  {zhCN.player.networkFailedRetry}
+                </Button>
+              ) : (
+                <Button variant="primary" onClick={onRefreshStream}>
+                  {zhCN.player.linkExpiredRetry}
+                </Button>
+              )}
+            </div>
+          )}
+        />
       ) : null}
 
       {qualityFallbackOpen ? (
-        <div className="mp-player-failure-card" role="alert">
-          <h2 className="mp-player-failure-title">{zhCN.player.qualityFallbackTitle}</h2>
-          <p className="mp-player-failure-desc">{zhCN.player.qualityFallbackDesc}</p>
-          <div className="mp-player-failure-actions">
-            <Button variant="primary" onClick={onDismissQualityFallback}>
-              {zhCN.player.qualityFallbackConfirm}
-            </Button>
-          </div>
-        </div>
+        <NoticeCard
+          className="mp-player-failure-card"
+          tone="error"
+          message={(
+            <>
+              <h2 className="mp-player-failure-title">{zhCN.player.qualityFallbackTitle}</h2>
+              <p className="mp-player-failure-desc">{zhCN.player.qualityFallbackDesc}</p>
+            </>
+          )}
+          action={(
+            <div className="mp-player-failure-actions">
+              <Button variant="primary" onClick={onDismissQualityFallback}>
+                {zhCN.player.qualityFallbackConfirm}
+              </Button>
+            </div>
+          )}
+        />
       ) : null}
 
       {subtitleFailedOpen ? (
-        <div className="mp-player-failure-card" role="alert">
-          <h2 className="mp-player-failure-title">{zhCN.player.subtitleFailedTitle}</h2>
-          <p className="mp-player-failure-desc">{zhCN.player.subtitleFailedDesc}</p>
-          <div className="mp-player-failure-actions">
-            <Button variant="primary" onClick={onDismissSubtitleFailed}>
-              {zhCN.player.subtitleFailedConfirm}
-            </Button>
-          </div>
-        </div>
+        <NoticeCard
+          className="mp-player-failure-card"
+          tone="error"
+          message={(
+            <>
+              <h2 className="mp-player-failure-title">{zhCN.player.subtitleFailedTitle}</h2>
+              <p className="mp-player-failure-desc">{zhCN.player.subtitleFailedDesc}</p>
+            </>
+          )}
+          action={(
+            <div className="mp-player-failure-actions">
+              <Button variant="primary" onClick={onDismissSubtitleFailed}>
+                {zhCN.player.subtitleFailedConfirm}
+              </Button>
+            </div>
+          )}
+        />
       ) : null}
 
       {boundary ? (

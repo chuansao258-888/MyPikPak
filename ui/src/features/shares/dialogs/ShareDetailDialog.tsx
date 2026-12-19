@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Icon, IconButton, InlineNotice, LoadingState } from "../../../components";
+import { ActionButton, Button, Dialog, Icon, IconButton, InlineNotice, LoadingState } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { dateLabel } from "../../../components/DatePickerPopover";
 import { shareEntryVisual } from "../../../domain/entryVisual";
@@ -150,8 +150,8 @@ export function ShareDetailDialog({ id, sessionId, port, now, initialRecord, ori
             </span>
           </p>
           <p className="mp-share-hero-status" data-status={record.status}>{shareStatusLabel(record)}</p>
-          {detail ? <button type="button" className="mp-share-hero-link"
-            onClick={() => { openShareExternally(detail.shareUrl); onClose(); }}>{shares.detail.viewFiles}</button> : null}
+          {detail ? <ActionButton intent="link" className="mp-share-hero-link"
+            onClick={() => { openShareExternally(detail.shareUrl); onClose(); }}>{shares.detail.viewFiles}</ActionButton> : null}
         </section>
         <section className="mp-share-stats" aria-label={shares.detail.statsAria}>
           <div><span className="mp-share-stat-value">{statistic(record.viewCount)}</span><span className="mp-share-stat-label">{shares.detail.views}</span></div>

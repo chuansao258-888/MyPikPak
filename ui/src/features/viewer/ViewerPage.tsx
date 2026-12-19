@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { Button, Icon, IconButton, MediaStepButton } from "../../components";
+import { Button, Icon, IconButton, MediaStepButton, NoticeCard } from "../../components";
 import { Thumb } from "../../components/Thumb";
 import { isReducedMotionActive } from "../../components/motion";
 import { useShortcut } from "../../components/shortcuts";
@@ -365,15 +365,23 @@ export function ViewerPage({
         ) : null}
 
         {loadStatus === "failed" ? (
-          <div className="mp-viewer-overlay-card" role="alert">
-            <h2 className="mp-viewer-overlay-title">{zhCN.viewer.loadFailedTitle}</h2>
-            <p className="mp-viewer-overlay-desc">{loadErrorCode === "rate_limited" ? zhCN.viewer.loadRateLimited : loadErrorCode === "network_failed" ? zhCN.viewer.loadNetworkFailed : loadErrorCode === "transfer_source_expired" ? zhCN.viewer.loadSourceExpired : zhCN.viewer.loadFailedDesc}</p>
-            <div className="mp-viewer-overlay-actions">
-              <Button variant="primary" onClick={retryLoad}>
-                {zhCN.viewer.retryLoad}
-              </Button>
-            </div>
-          </div>
+          <NoticeCard
+            className="mp-viewer-overlay-card"
+            tone="error"
+            message={(
+              <>
+                <h2 className="mp-viewer-overlay-title">{zhCN.viewer.loadFailedTitle}</h2>
+                <p className="mp-viewer-overlay-desc">{loadErrorCode === "rate_limited" ? zhCN.viewer.loadRateLimited : loadErrorCode === "network_failed" ? zhCN.viewer.loadNetworkFailed : loadErrorCode === "transfer_source_expired" ? zhCN.viewer.loadSourceExpired : zhCN.viewer.loadFailedDesc}</p>
+              </>
+            )}
+            action={(
+              <div className="mp-viewer-overlay-actions">
+                <Button variant="primary" onClick={retryLoad}>
+                  {zhCN.viewer.retryLoad}
+                </Button>
+              </div>
+            )}
+          />
         ) : null}
 
         {loadStatus === "unsupported" ? (

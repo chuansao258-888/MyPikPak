@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "../../components";
+import { ActionButton, Icon } from "../../components";
 import { isReducedMotionActive } from "../../components/motion";
 import type { QueueSummary, QueueSummaryItem } from "../../domain/queues";
 import { zhCN } from "../../locales/zh-CN";
@@ -440,9 +440,8 @@ export function FloatingBubble({
             />
           </>
         ) : null}
-        <button
+        <ActionButton intent="row"
           ref={ballRef}
-          type="button"
           className="mp-bubble-ball mp-press"
           style={{ left: MARGIN, bottom: MARGIN, ...(reducedMotion ? { transform: "none" } : {}) }}
           aria-label={labels.ariaLabel(activeTotal)}
@@ -471,7 +470,7 @@ export function FloatingBubble({
           {activeTotal > 0 ? (
             <span className="mp-bubble-badge" aria-hidden="true">{activeTotal > 99 ? "99+" : activeTotal}</span>
           ) : null}
-        </button>
+        </ActionButton>
       </div>
     </div>
   ), document.body);

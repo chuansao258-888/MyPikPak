@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, FolderPickerDialog, Icon, IconButton, InlineNotice } from "../../../components";
+import { Button, Dialog, FolderPickerDialog, Icon, IconButton, InlineNotice, Textarea } from "../../../components";
 import { useAutoGrowTextarea } from "../../../components/useAutoGrowTextarea";
 import { Truncate } from "../../../components/Truncate";
 import type { PickerFolder } from "../../../components";
@@ -366,9 +366,9 @@ export function CloudCreateDialog({
         </div>
         <label className="mp-cloud-lines">
           <span>{labels.linesLabel}</span>
-          <textarea
+          <Textarea
             ref={textareaRef}
-            className="mp-input mp-cloud-textarea"
+            className="mp-cloud-textarea"
             aria-label={labels.linesLabel}
             value={text}
             readOnly={locked}

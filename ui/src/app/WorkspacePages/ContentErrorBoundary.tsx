@@ -1,5 +1,5 @@
 import { Component, Fragment, type ErrorInfo, type ReactNode } from "react";
-import { Button, EmptyState } from "../../components";
+import { Button, EmptyState, NoticeCard } from "../../components";
 import { logUiDiagnostic } from "../../ipc/diagnostics";
 import { zhCN } from "../../locales/zh-CN";
 
@@ -36,12 +36,17 @@ export class ContentErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.error) {
-      return <div className="mp-content-error" role="alert" style={{ display: "flex", flex: "1 1 auto", minHeight: 0, flexDirection: "column", justifyContent: "center" }}>
-        <EmptyState
-          icon="alert"
-          title={zhCN.common.pageError.title}
-          description={zhCN.common.pageError.description}
-          action={<Button variant="secondary" onClick={this.retry}>{zhCN.common.pageError.retry}</Button>}
+      return <div className="mp-content-error" style={{ display: "flex", flex: "1 1 auto", minHeight: 0, flexDirection: "column", justifyContent: "center" }}>
+        <NoticeCard
+          tone="error"
+          message={(
+            <EmptyState
+              icon="alert"
+              title={zhCN.common.pageError.title}
+              description={zhCN.common.pageError.description}
+              action={<Button variant="secondary" onClick={this.retry}>{zhCN.common.pageError.retry}</Button>}
+            />
+          )}
         />
       </div>;
     }

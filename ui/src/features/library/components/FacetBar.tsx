@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FilterChips, Input, MenuTrigger, SortMenu, useCompactViewport } from "../../../components";
+import { FilterChip, FilterChips, Input, MenuTrigger, MenuItem, SortMenu, useCompactViewport } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
 import type { LibraryEntityKind, LibraryFacetFilter, LibraryFacetValue, LibrarySort } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
@@ -136,14 +136,14 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
       </div>
       <div className="mp-library-facet-end">
         <FilterChips ariaLabel={zhCN.library.facets.status} className="mp-library-state-chips">
-          {chips.map((chip) => <button key={chip.label} type="button" aria-pressed={filter.state === chip.value}
-            className="mp-filter-chip" onClick={() => onChange({ ...filter, state: chip.value })}>
+          {chips.map((chip) => <FilterChip key={chip.label} selected={filter.state === chip.value}
+            onClick={() => onChange({ ...filter, state: chip.value })}>
             {chip.label} {chip.count}
-          </button>)}
-          <button key="subtitle" type="button" aria-pressed={subtitleOn}
-            className="mp-filter-chip" onClick={() => onChange({ ...filter, subtitle: subtitleOn ? null : true })}>
+          </FilterChip>)}
+          <FilterChip key="subtitle" selected={subtitleOn}
+            onClick={() => onChange({ ...filter, subtitle: subtitleOn ? null : true })}>
             {zhCN.library.facets.subtitle} {subtitled}
-          </button>
+          </FilterChip>
         </FilterChips>
         <SortMenu label={zhCN.library.facets.sort} value={sort} options={SORTS} compact={compact} onChange={onSort} />
       </div>
@@ -155,13 +155,13 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Escape") close(true); }} />
         </div>
-        {visible.map((value) => <button key={value.entityId} type="button" role="menuitemcheckbox"
-          aria-checked={active.includes(value.entityId)}
+        {visible.map((value) => <MenuItem key={value.entityId} role="menuitemcheckbox"
+          checked={active.includes(value.entityId)}
           onClick={() => { close(true); onChange(toggleFacet(filter, picker.kind, value.entityId)); }}>
           <span className="mp-library-facet-check" aria-hidden="true">{active.includes(value.entityId) ? "✓" : ""}</span>
           <span>{value.name}</span>
           <em>{value.count}</em>
-        </button>)}
+        </MenuItem>)}
         {visible.length === 0 && <p className="mp-library-facet-none">{zhCN.library.facets.empty}</p>}
       </DriveMenu>}
     </div>

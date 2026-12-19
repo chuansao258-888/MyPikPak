@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, FeedbackProvider, FeedbackRegion } from "../components";
+import { Button, FeedbackProvider, FeedbackRegion, InlineNotice } from "../components";
 import { useShortcut } from "../components/shortcuts";
 import { ClipPopupView } from "../features/clipboard";
 import type { ClipPopupPayload } from "../domain/clipboard";
@@ -76,7 +76,7 @@ function ClipPopupContent() {
         <header className="mp-clip-popup-titlebar" data-tauri-drag-region>
           <strong>{zhCN.clipboard.popupTitle}</strong>
         </header>
-        <p className="mp-clip-popup-error" role="alert">{zhCN.clipboard.popupLoadError}</p>
+        <InlineNotice tone="error" message={zhCN.clipboard.popupLoadError} />
         <div className="mp-clipboard-dialog-actions">
           <Button variant="secondary" className="mp-clip-popup-close" onClick={adapter.close}>
             {zhCN.common.close}

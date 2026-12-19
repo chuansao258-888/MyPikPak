@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { DriveMenu } from "../../../components/DriveMenu";
+import { MenuItem } from "../../../components/MenuItem";
 import type { LibraryEntity } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -71,9 +72,9 @@ export function TagList({ items, onOpen, onRename, onDelete }: Props) {
     </div>
     {menu && <DriveMenu className="mp-context-menu" label={zhCN.library.entities.rename} anchor={menu.anchor}
       point={{ x: menu.x, y: menu.y }} onClose={() => setMenu(null)}>
-      <button type="button" role="menuitem" onClick={() => { const entity = menu.entity; setMenu(null); open(entity); }}>{text.open}</button>
-      <button type="button" role="menuitem" onClick={() => { const { entity, anchor } = menu; setMenu(null); onRename(entity, anchor); }}>{text.rename}<kbd>F2</kbd></button>
-      <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { const { entity, anchor } = menu; setMenu(null); onDelete(entity, anchor); }}>{text.delete}</button>
+      <MenuItem onClick={() => { const entity = menu.entity; setMenu(null); open(entity); }}>{text.open}</MenuItem>
+      <MenuItem onClick={() => { const { entity, anchor } = menu; setMenu(null); onRename(entity, anchor); }}>{text.rename}<kbd>F2</kbd></MenuItem>
+      <MenuItem className="mp-menu-danger" onClick={() => { const { entity, anchor } = menu; setMenu(null); onDelete(entity, anchor); }}>{text.delete}</MenuItem>
     </DriveMenu>}
   </>;
 }

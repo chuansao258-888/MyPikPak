@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { HeaderActionButton, Icon, IconButton, Input } from "../../../components";
+import { HeaderActionButton, Icon, IconButton, Input, MenuItem } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
+import { InlineNotice } from "../../../components/InlineNotice";
 import type { CollectionNode } from "../../../domain/collections";
 import { useTreeDrag } from "../hooks/useTreeDrag";
 import { CollectionMoveDialog } from "./CollectionMoveDialog";
@@ -74,7 +75,7 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
   const editInput = () => <form className="mp-collection-inline-form" onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
     <Input autoFocus aria-label={editing?.id ? t.collectionRenameAria : t.collectionCreateAria} value={editing?.name ?? ""} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(""); }}
       onBlur={() => void saveEdit()} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); cancelEdit(); } else if (event.key === "Enter") { event.preventDefault(); void saveEdit(); } }} />
-    {editError && <span className="mp-collection-edit-error" role="alert">{editError}</span>}
+    {editError && <InlineNotice className="mp-collection-edit-error" tone="error" message={editError} />}
   </form>;
   const render = (parentId: string | null, depth: number): React.ReactNode => {
     const rows = tree.filter((node) => node.parentId === parentId).map((node) => {
@@ -109,10 +110,10 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
       {editing && editing.id === null && editing.parentId === null && <div className="mp-collection-inline-new">{editInput()}</div>}
     </div>
     {menu && <DriveMenu className="mp-context-menu" label={t.treeMenuLabel} anchor={menu.anchor} point={{ x: menu.x, y: menu.y }} onClose={() => { setMenu(null); menu.anchor.focus({ preventScroll: true }); }}>
-      <button type="button" role="menuitem" onClick={() => { const node = menu.node; if (!expanded.includes(node.collectionId)) onExpanded([...expanded, node.collectionId]); beginEdit({ id: null, parentId: node.collectionId, name: "", initialName: "" }); }}><Icon name="plus" size={16} />{t.newSubCollection}</button>
-      <button type="button" role="menuitem" onClick={() => { const node = menu.node; beginEdit({ id: node.collectionId, parentId: node.parentId, name: node.name, initialName: node.name }); }}>{t.rename}</button>
-      <button type="button" role="menuitem" onClick={() => { setMoving(menu.node.collectionId); setMenu(null); }}>{t.moveTitle}</button>
-      <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => void deleteAndFocus(menu.node)}>{t.deleteCollection}</button>
+      <MenuItem onClick={() => { const node = menu.node; if (!expanded.includes(node.collectionId)) onExpanded([...expanded, node.collectionId]); beginEdit({ id: null, parentId: node.collectionId, name: "", initialName: "" }); }}><Icon name="plus" size={16} />{t.newSubCollection}</MenuItem>
+      <MenuItem onClick={() => { const node = menu.node; beginEdit({ id: node.collectionId, parentId: node.parentId, name: node.name, initialName: node.name }); }}>{t.rename}</MenuItem>
+      <MenuItem onClick={() => { setMoving(menu.node.collectionId); setMenu(null); }}>{t.moveTitle}</MenuItem>
+      <MenuItem className="mp-menu-danger" onClick={() => void deleteAndFocus(menu.node)}>{t.deleteCollection}</MenuItem>
     </DriveMenu>}
     {moving && <CollectionMoveDialog tree={tree} movingId={moving} onClose={() => setMoving(null)} onMove={(parentId, beforeId) => moveAndFocus(moving, parentId, beforeId)} />}
   </section>;

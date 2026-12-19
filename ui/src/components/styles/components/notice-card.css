@@ -145,3 +145,48 @@
   flex-wrap: wrap;
   width: 100%;
 }
+
+/* W4 (CONS-R16): NoticeCard-instance geometry relocated from toast.css and dialog.css
+   (the Toast card receives these classes through NoticeCard; values unchanged). */
+.mp-toast { height: 44px; padding: 0 var(--space-10) 0 var(--space-14); }
+.mp-batch-result.mp-notice-slot { max-height: 60vh; }
+:root[data-reduced-transparency="true"] .mp-toast {
+  background: var(--color-primary-fg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--color-border-solid);
+}
+
+/* Shared control variants */
+.mp-form-field-error {
+  font-size: var(--font-size-13);
+}
+.mp-viewer-overlay-card {
+  padding: var(--space-20) var(--space-24);
+  border-radius: var(--radius-18);
+  background: var(--color-viewer-scrim);
+  border: 1px solid color-mix(in srgb, var(--color-primary-fg) 22%, transparent);
+}
+@media (forced-colors: active) {
+  .mp-viewer-overlay-card {
+    border-color: CanvasText;
+  }
+}
+.mp-login-qr-expired {
+  border-radius: var(--radius-14);
+  background: var(--color-white-94);
+  padding: var(--space-14);
+  font-size: var(--font-size-13);
+}
+.mp-player-failure-card {
+  padding: var(--space-20) var(--space-24);
+  border-radius: var(--radius-18);
+  background: var(--color-player-scrim);
+  border: 1px solid color-mix(in srgb, var(--color-primary-fg) 18%, transparent);
+}
+@media (forced-colors: active) {
+  .mp-player-failure-card {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+}

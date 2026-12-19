@@ -1,5 +1,9 @@
 /* Toasts and notices: placement, slot, motion surface (FB-06 / FB-21). Card visuals live in notice-card.css. */
 
+/* W4 (styles-ownership): Toast marks errors with this class; the semantic border comes
+   from NoticeCard's --error variant, so the hook is intentionally unstyled here. */
+.mp-toast--error { }
+
 .mp-drop-pill {
   position: fixed;
   left: var(--main-col-center);
@@ -22,14 +26,13 @@
 
 /* FB-06 (user 2026-12-19): resting toast shares the selection-bar bottom-centre slot
    (44 px card at bottom 46 px) and is width-capped clear of the corner floating ball. */
+/* W4: .mp-toast card height/padding live in notice-card.css (NoticeCard own sheet). */
 .mp-toast {
   position: fixed;
   left: var(--main-col-center);
   bottom: var(--space-46);
   translate: -50% 0;
   z-index: var(--z-toast);
-  height: 44px;
-  padding: 0 var(--space-10) 0 var(--space-14);
   white-space: nowrap;
   max-width: calc(100vw - var(--sidebar-width) - var(--content-gap) - 180px);
 }
@@ -53,10 +56,10 @@ body:has(.mp-bubble-anchor[data-dragged="true"]) .mp-toast {
   z-index: var(--z-toast);
 }
 
+/* W4: max-height lives in notice-card.css (NoticeCard own sheet). */
 .mp-batch-result.mp-notice-slot {
   width: min(420px, calc(100vw - var(--sidebar-width) - var(--content-gap) - 180px));
   max-width: none;
-  max-height: 60vh;
   overflow-y: auto;
 }
 

@@ -1,7 +1,1 @@
-[
-  {
-    "file": "features/login/login.css",
-    "selector": ".mp-login-card.mp-glass",
-    "reason": "stock-freeze 2026-12-19 (GATE-D1; shrink-only until migrated)"
-  }
-]
+[]

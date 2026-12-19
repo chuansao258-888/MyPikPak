@@ -1,22 +1,9 @@
 /* Files page-only rules: batch confirm dialog (REF-1c). */
 
-/* M4: batch confirm dialog (Figma 1136:111614) */
-.mp-batch-confirm {
-  width: min(620px, calc(100vw - 32px));
-  height: min(441px, calc(100vh - 32px));
-}
-
-.mp-batch-confirm--single-trash {
-  height: min(264px, calc(100vh - 32px));
-}
-
-.mp-batch-summary {
-  margin: 0;
-  font-size: var(--font-size-13);
-  line-height: 20px;
-  color: var(--color-ink-secondary);
-}
-
+/* M4: batch confirm dialog (Figma 1136:111614).
+   W4 (styles-ownership / CONS-R16): the ConfirmDialog classes `.mp-batch-confirm`,
+   `.mp-batch-confirm--single-trash`, `.mp-batch-summary`, `.mp-batch-item-name` and
+   `.mp-batch-item-size` live in components/styles/components/dialog.css. */
 .mp-batch-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -39,20 +26,6 @@
 
 .mp-batch-item:hover {
   background: color-mix(in srgb, var(--glass-border-subtle) 56.25%, transparent);
-}
-
-.mp-batch-item-name {
-  min-width: 0;
-  font-size: var(--font-size-14);
-  line-height: 20px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.mp-batch-item-size {
-  font-size: var(--font-size-12);
-  line-height: 18px;
-  color: var(--color-ink-muted);
 }
 
 /* R59-F O3 (C6): FilesBody mounts the loading notice only after 200 ms without

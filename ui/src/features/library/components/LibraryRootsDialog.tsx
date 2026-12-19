@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { LibraryPort } from "../../../domain/library";
 import { useImportBrowser, type ImportBrowserOptions } from "../../../components/import/useImportBrowser";
 import { CollectionImportDialog } from "../../../components/import/CollectionImportDialog";
-import { Button, Icon } from "../../../components";
+import { Button, Icon, InlineNotice } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 interface Props {
@@ -56,11 +56,11 @@ export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory,
   const confirm = () => onConfirm(selectedIds);
   const footer = (
     <footer className="mp-dialog-footer mp-import-footer">
-      <span aria-live="polite">
+      <div aria-live="polite">
         {zhCN.library.selectedFolders(selectedIds.length)}
         {mergeCount > 0 && <span className="mp-library-merge-notice">　{zhCN.library.mergeNotice(mergeCount)}</span>}
-        {error && <span role="alert">　{error}</span>}
-      </span>
+        {error && <InlineNotice tone="error" message={error} />}
+      </div>
       <div className="mp-import-actions">
         <Button variant="secondary" onClick={onClose}>
           {zhCN.library.cancel}

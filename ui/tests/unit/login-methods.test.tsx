@@ -78,6 +78,7 @@ describe("AUTH-2B login pages (UI-L1, UI-L2)", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "扫码" })));
     act(() => h.emit("att-1", c => c.onQrScanned("att-1")));
     expect(screen.getByText("扫描成功")).toBeInTheDocument();
+    expect(screen.getByText("扫描成功").closest('[role="alert"]')?.querySelectorAll("svg")).toHaveLength(1);
     expect(screen.getByText("请在手机端确认登录")).toBeInTheDocument();
     const qr = screen.getByRole("img", { name: "扫码登录" });
     expect(qr.querySelector(".mp-login-qr-svg svg")).toBeInTheDocument();

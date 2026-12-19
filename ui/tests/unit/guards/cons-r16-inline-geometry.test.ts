@@ -12,6 +12,11 @@ import { readSources, SRC_ROOT, walkFiles, type SourceMap } from "./guard-helper
 
 const SHARED_CONTROL_TAGS = new Set([
   "Button",
+  "ActionButton",
+  "MenuItem",
+  "TabButton",
+  "FilterChip",
+  "Textarea",
   "IconButton",
   "SegmentedControl",
   "Select",
@@ -514,6 +519,16 @@ function tsxSources(): SourceMap {
 }
 
 describe("cons_r16_inline_geometry", () => {
+  it.each(["ActionButton", "MenuItem", "TabButton", "FilterChip", "Textarea"])(
+    "guards inline geometry on %s",
+    (tag) => {
+      const tsx = new Map([["features/Demo.tsx", `const control = <${tag} style={{ padding: 4, width: 80 }} />;`]]);
+      expect(findInlineGeometryOverrides(tsx)).toEqual([
+        expect.objectContaining({ element: tag, property: "padding" }),
+      ]);
+    },
+  );
+
   it("inline-geometry catches literal geometry and type limits on shared components", () => {
     const sources: SourceMap = new Map([[
       "features/Demo.tsx",

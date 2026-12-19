@@ -75,9 +75,6 @@
 
 .mp-sort-popover .mp-folders-first {
   margin-top: var(--space-6);
-  border-top: 1px solid var(--surface-row-separator);
-  border-radius: 0;
-  padding: var(--space-6) var(--space-10) 0;
 }
 
 .mp-more-popover { width: 160px; }
@@ -157,3 +154,12 @@
   background: var(--color-accent-tint-row);
   color: var(--color-accent-text);
 }
+
+/* W4 (styles-ownership): CollectionRecentSubmenu rules relocated from
+   features/collections/collections.css (shared component, same selectors). */
+.mp-collection-recent-menu { position: relative; }
+.mp-context-menu > .mp-collection-recent-menu { width: 100%; }
+.mp-context-menu > .mp-collection-recent-menu > button[role="menuitem"] { width: 100%; }
+.mp-collection-recent-chevron { margin-left: auto; }
+.mp-context-menu.mp-collection-recent-submenu { position: absolute; z-index: var(--z-popover); }
+.mp-collection-recent-submenu button span { overflow: hidden; white-space: nowrap; }

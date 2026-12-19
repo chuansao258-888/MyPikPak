@@ -1,4 +1,4 @@
-import { Icon, IconButton } from "../../../components";
+import { ActionButton, Icon, IconButton } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { formatDetailTime } from "../../../domain/format";
 import type { DuplicateEntry } from "../../../domain/duplicates";
@@ -21,8 +21,7 @@ export function GroupRow({
 }) {
   return (
     <div className={`mp-duplicate-row${keep ? " is-keep" : " is-trash"}`}>
-      <button
-        type="button"
+      <ActionButton intent="link"
         className={`mp-duplicate-keep${keep ? " is-keep" : " is-trash"}`}
         aria-label={t.keepThisOne}
         aria-pressed={keep}
@@ -30,7 +29,7 @@ export function GroupRow({
         onClick={onKeep}
       >
         {keep ? t.keepBadge : t.trashBadge}
-      </button>
+      </ActionButton>
       <div className="mp-duplicate-name-cell">
         <Truncate as="span" className="mp-duplicate-name" text={entry.name} />
         {entry.starred || entry.inCollections > 0 ? (

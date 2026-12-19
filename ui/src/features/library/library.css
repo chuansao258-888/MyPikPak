@@ -49,9 +49,8 @@
 .mp-scrape-progress-list li[data-state="done"] .mp-scrape-progress-state { color: var(--color-success); }
 .mp-scrape-progress-footer { display: flex; justify-content: flex-end; gap: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--surface-border-color); }
 
+/* W4 (UIF-R32): `position: sticky; top: 0` lives in sticky-page-header.css. */
 .mp-scrape-dock {
-  position: sticky;
-  top: 0;
   z-index: calc(var(--z-sticky) + 3);
   flex: none;
   align-self: flex-end;
@@ -147,9 +146,9 @@
 /* LUR2-3: 番号 plain text with a copy control that appears on hover/focus. */
 .mp-lib-meta-code { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; color: var(--color-ink-primary); }
 .mp-lib-meta-plain { color: var(--color-ink-primary); }
-.mp-lib-copy { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-control); color: var(--color-ink-muted); background: transparent; opacity: 0; cursor: pointer; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard), background-color var(--motion-duration-fast) var(--motion-ease-standard), color var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-lib-copy { display: inline-grid; place-items: center; flex: none; width: 22px; color: var(--color-ink-muted); opacity: 0; cursor: pointer; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard), background-color var(--motion-duration-fast) var(--motion-ease-standard), color var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-lib-meta dd:hover .mp-lib-copy, .mp-lib-copy:focus-visible { opacity: 1; }
-.mp-lib-copy:hover { color: var(--color-ink-strong); background: var(--surface-card-hover-bg); }
+.mp-lib-copy:hover { color: var(--color-ink-strong); }
 .mp-lib-copy:active { transform: scale(var(--motion-press-scale)); }
 .mp-lib-copy-state { color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
 .mp-lib-copy-state.is-failed { color: var(--color-danger-text); }

@@ -1,7 +1,1 @@
-[
-  {
-    "file": "features/floating-bubble/floating-bubble.css",
-    "selector": ".mp-bubble-layer",
-    "reason": "stock-freeze 2026-12-19 (UIF-R33; full-viewport fixed interaction layer for the floating bubble, not a bottom tray; shrink-only until migrated)"
-  }
-]
+[]

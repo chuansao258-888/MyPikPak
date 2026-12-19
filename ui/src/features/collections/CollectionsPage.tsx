@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, EmptyState, FileList, Icon, InlineNotice, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
+import { ActionButton, Button, EmptyState, FileList, Icon, InlineNotice, MenuItem, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
 import { areAllSelected } from "../../components/SelectAllButton";
 import { handleListShortcut } from "../../components/listShortcuts";
 import { DriveMenu } from "../../components/DriveMenu";
@@ -584,7 +584,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     ? <span className="mp-lib-collection-selection">
       <SelectionSummary count={selectedCollections.length} text={t.selectedCollections(selectedCollections.length)}
         clearLabel={zhCN.bubble.clearSelection} onClear={clearCollectionSelection} />
-      {selectedCollections.length === 1 && <button type="button" className="mp-lib-entity-selection-action" onClick={() => openCollectionCard(selectedCollections[0]!)}>{t.open}</button>}
+      {selectedCollections.length === 1 && <ActionButton intent="link" className="mp-lib-entity-selection-action" onClick={() => openCollectionCard(selectedCollections[0]!)}>{t.open}</ActionButton>}
     </span>
     : undefined;
   return <div className="mp-collections mp-page" onKeyDown={(event) => {
@@ -769,35 +769,35 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     {collectionContext && <DriveMenu className="mp-context-menu" label={t.collectionContextLabel(collectionContext.name)} anchor={collectionContext.anchor}
       point={{ x: collectionContext.x, y: collectionContext.y }}
       onClose={(restore) => { if (restore) collectionContext.anchor.focus({ preventScroll: true }); setCollectionContext(null); }}>
-      <button type="button" role="menuitem" onClick={() => {
+      <MenuItem onClick={() => {
         const id = collectionContext.id;
         setCollectionContext(null);
         openCollectionCard(id);
-      }}>{t.open}</button>
+      }}>{t.open}</MenuItem>
     </DriveMenu>}
     {blankContext ? (
       <DriveMenu className="mp-context-menu" label={t.blankContextLabel} anchor={blankContext.anchor} dismissOnAnchorClick
         point={{ x: blankContext.x, y: blankContext.y }}
         onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
         {!collections.activeId ? (
-          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); setCreateRootRequest((value) => value + 1); }}>
+          <MenuItem onClick={() => { setBlankContext(null); setCreateRootRequest((value) => value + 1); }}>
             <Icon name="plus" size={16} />{t.create}
-          </button>
+          </MenuItem>
         ) : (
           <>
             {drivePort.listDirectory ? (
-              <button type="button" role="menuitem" onClick={() => { setBlankContext(null); setImportOpen(true); }}>
+              <MenuItem onClick={() => { setBlankContext(null); setImportOpen(true); }}>
                 <Icon name="plus" size={16} />{t.importFromDrive}
-              </button>
+              </MenuItem>
             ) : null}
-            <button type="button" role="menuitem" onClick={() => { setBlankContext(null); updatePreferences((old) => ({ ...old, view: old.view === "grid" ? "list" : "grid" })); }}>
+            <MenuItem onClick={() => { setBlankContext(null); updatePreferences((old) => ({ ...old, view: old.view === "grid" ? "list" : "grid" })); }}>
               <Icon name={view === "grid" ? "list" : "grid"} size={16} />{view === "grid" ? t.switchToList : t.switchToPoster}
-            </button>
+            </MenuItem>
           </>
         )}
-        <button type="button" role="menuitem" onClick={() => { setBlankContext(null); void Promise.all([collections.refreshTree(), collections.activeId ? collections.refreshItems(includeDescendants) : Promise.resolve()]); }}>
+        <MenuItem onClick={() => { setBlankContext(null); void Promise.all([collections.refreshTree(), collections.activeId ? collections.refreshItems(includeDescendants) : Promise.resolve()]); }}>
           <Icon name="refresh" size={16} />{t.refresh}
-        </button>
+        </MenuItem>
       </DriveMenu>
     ) : null}
     {picker && <CollectionPickerDialog port={port} sessionId={sessionId} accountKey={accountLabel ?? sessionId} entryIds={picker} onClose={() => setPicker(null)} onSaved={(changedIds) => {

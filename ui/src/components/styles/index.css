@@ -6,26 +6,22 @@
 @import "./components/sidebar.css";
 @import "./components/toolbar.css";
 @import "./components/content.css";
+@import "./components/trash-header-tools.css";
 @import "./components/segmented.css";
 @import "./components/file-grid.css";
 @import "./components/file-list.css";
+@import "./components/task-row.css";
+@import "./components/media-step-button.css";
 @import "./components/selection-circle.css";
 @import "./components/chips.css";
 @import "./components/selection-bar.css";
 @import "./components/dialog.css";
 @import "./components/details-dialog.css";
-@import "../../features/login/login.css";
 @import "./components/notice-card.css";
 @import "./components/toast.css";
 @import "./components/overlay-scrim.css";
 @import "./components/sticky-page-header.css";
 @import "./components/date-picker.css";
-@import "../../features/clipboard/clipboard.css";
-@import "../../features/files/files-page.css";
-@import "../../features/batch-rename/batch-rename.css";
-@import "../../features/trash/trash.css";
-@import "../../features/transfers/transfers.css";
-@import "../../features/uploads/upload-drop.css";
 @import "./components/progress.css";
 @import "./components/shared-controls.css";
 @import "./components/select.css";
@@ -35,13 +31,11 @@
 @import "./components/wallpaper-tile.css";
 @import "./components/menu.css";
 @import "./components/bubble.css";
-@import "../../features/shares/shares-page.css";
-@import "../../features/settings/settings.css";
-@import "../../features/account/account.css";
-@import "../../features/viewer/viewer-filmstrip.css";
-@import "../../features/viewer/viewer.css";
-@import "../../features/history/history.css";
-@import "../../features/collections/collections-works.css";
+@import "./components/works.css";
 @import "./components/work-page.css";
-@import "../../features/library/library-overlays.css";
 @import "./components/control-variants.css";
+@import "./components/glass-surfaces.css";
+
+/* W4 (styles-ownership): feature stylesheets are no longer imported here.
+   Every app entry loads them after this index through the single feature
+   entry `src/feature-styles.css`, which keeps the old relative order (FB-27). */

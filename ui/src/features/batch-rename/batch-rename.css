@@ -1,13 +1,9 @@
 /* BRN-02: batch rename dialog. Width is capped so a 980 viewport keeps a
    >= 24 px margin on both sides. All colors use theme tokens (UI-R67). */
+/* W4 (CONS-R16): max-height and the body padding live in components/styles/components/dialog.css. */
 .mp-batch-rename {
   width: min(920px, calc(100vw - 48px));
   max-width: min(920px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
-}
-
-.mp-batch-rename .mp-dialog-body {
-  padding: var(--space-12) var(--space-20) var(--space-8);
 }
 
 .mp-batch-desc {
@@ -106,8 +102,8 @@
   color: var(--color-ink-primary);
 }
 
+/* W4 (CONS-R16): font-size lives in components/styles/components/select.css (Checkbox own sheet). */
 .mp-batch-check {
-  font-size: var(--font-size-meta);
   color: var(--color-ink-secondary);
 }
 
@@ -172,12 +168,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-6) var(--space-8);
-  border: 0;
-  background: transparent;
   color: var(--color-ink-primary);
-  font: inherit;
-  font-size: var(--font-size-control);
   text-align: left;
   cursor: pointer;
 }
@@ -265,10 +256,8 @@
   font-size: var(--font-size-meta);
 }
 
+/* W4 (UIF-R32): `position: sticky; top: 0; z-index` lives in sticky-page-header.css. */
 .mp-batch-grid th {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
   padding: var(--space-9) var(--space-10);
   text-align: left;
   font-weight: 600;

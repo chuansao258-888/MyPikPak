@@ -1,6 +1,7 @@
 import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionEntry } from "../../../components/FileCard";
 import { Icon } from "../../../components/Icon";
+import { ActionButton } from "../../../components/ActionButton";
 import { CoverImage } from "./works/CoverImage";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -38,7 +39,7 @@ export function CollectionOverview({ roots, allNodes, shelves, thumbnails, selec
       const posters = shelf?.posters.slice(0, 3) ?? [];
       const counts = countLabel(childCount, shelf?.count ?? 0);
       const selected = selectedIds.includes(node.collectionId);
-      return <button key={node.collectionId} type="button" className="mp-collection-overview-card mp-cinema-shelf" aria-label={t.overviewCardLabel(node.name, counts)}
+      return <ActionButton intent="row" key={node.collectionId} className="mp-collection-overview-card mp-cinema-shelf" aria-label={t.overviewCardLabel(node.name, counts)}
         aria-selected={selected}
         onClick={(event) => onSelect?.(node.collectionId, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey })}
         onDoubleClick={() => onOpen(node.collectionId)}
@@ -61,7 +62,7 @@ export function CollectionOverview({ roots, allNodes, shelves, thumbnails, selec
           <span className="mp-collection-overview-name mp-text-truncate" title={node.name}>{node.name}</span>
           <span className="mp-collection-overview-count mp-text-truncate" title={counts}>{counts}</span>
         </span>
-      </button>;
+      </ActionButton>;
     })}
   </div>;
 }

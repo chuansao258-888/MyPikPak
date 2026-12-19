@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Button,
   ContentHeaderTools,
+  FilterChip,
   FilterChips,
   InlineNotice,
   PageHeader,
@@ -91,15 +92,15 @@ export function SearchResultsHeader({
           }}
           onChangeViewMode={(mode) => onChannelViewMode?.(mode)} />}
         filters={<FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
-          <button type="button" className="mp-filter-chip mp-press" aria-pressed={state.filter === null}
+          <FilterChip className="mp-press" selected={state.filter === null}
             onClick={() => onFilterChange(null)}>
             {zhCN.search.filterAll}
-          </button>
+          </FilterChip>
           {chips.map((chip) => (
-            <button type="button" key={chip} className="mp-filter-chip mp-press" aria-pressed={state.filter === chip}
+            <FilterChip key={chip} className="mp-press" selected={state.filter === chip}
               onClick={() => onFilterChange(state.filter === chip ? null : chip)}>
               {zhCN.search.filters[chip]}
-            </button>
+            </FilterChip>
           ))}
         </FilterChips>}
       />

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Dialog, Input } from "../../../components";
+import { ActionButton, Button, Dialog, Input } from "../../../components";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { InlineNotice } from "../../../components/InlineNotice";
 import type { LibraryEntity, LibraryPort, LibraryTagMerge } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -59,7 +60,7 @@ export function TagRenameDialog({ open, tag, port, sessionId, originElement, onC
         <Input id="mp-lib-tag-name" value={name} autoFocus onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") void submit(false); }} />
       </>}
-      {error && <p role="alert">{error}</p>}
+      {error && <InlineNotice tone="error" message={error} />}
     </div>
   </Dialog>;
 }
@@ -96,7 +97,7 @@ export function TagDeleteDialog({ open, tag, port, sessionId, originElement, onC
   return <ConfirmDialog open={open} tier="destructive" title={text.deleteTitle}
     body={<div className="mp-lib-tag-dialog">
       <p>{tag ? text.deleteBody(tag.name, tag.count) : ""}</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <InlineNotice tone="error" message={error} />}
     </div>}
     confirmLabel={text.deleteConfirm} cancelLabel={zhCN.library.scrape.cancel}
     pending={pending} originElement={originElement} onClose={onClose} onConfirm={() => void remove()} />;
@@ -196,12 +197,12 @@ export function BatchTagDialog({ open, works, port, sessionId, tagOptions, origi
           <li key={entityId}>
             <span className="mp-text-truncate" title={entry.name}>{entry.name}</span>
             <span className="mp-lib-batch-coverage">{entry.folders.size >= works.length ? text.coverageAll : text.coverage(entry.folders.size, works.length)}</span>
-            <button type="button" aria-label={text.batchRemove(entry.name)} disabled={pending}
-              onClick={() => remove(entityId)}>×</button>
+            <ActionButton intent="link" aria-label={text.batchRemove(entry.name)} disabled={pending}
+              onClick={() => remove(entityId)}>×</ActionButton>
           </li>
         ))}
       </ul>
-      {error && <p role="alert">{error}</p>}
+      {error && <InlineNotice tone="error" message={error} />}
     </div>
   </Dialog>;
 }

@@ -10,6 +10,7 @@ import {
   Icon,
   InlineNotice,
   LoadingState,
+  MenuItem,
   SelectionActionBar,
   SelectionActionMenuItems,
   SelectionSummary,
@@ -47,7 +48,7 @@ function TrashRowActions({ item, canRestore, canDelete, onRestore, onDelete }: {
     }}><Icon name="ellipsis" size={16} /></IconButton> : null}
     {menu ? <DriveMenu className="mp-context-menu" label={zhCN.trash.rowMenuLabel} anchor={menu.anchor}
       placement="bottom-end" offset={6} margin={8} onClose={() => setMenu(null)}>
-      <button type="button" role="menuitem" onClick={() => { onDelete(menu.anchor); setMenu(null); }}>{zhCN.trash.deleteLabel}</button>
+      <MenuItem onClick={() => { onDelete(menu.anchor); setMenu(null); }}>{zhCN.trash.deleteLabel}</MenuItem>
     </DriveMenu> : null}</>;
 }
 
@@ -358,16 +359,16 @@ export function TrashPage({
         <DriveMenu className="mp-context-menu" label={zhCN.trash.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
           point={{ x: blankContext.x, y: blankContext.y }}
           onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
-          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid"); }}>
+          <MenuItem onClick={() => { setBlankContext(null); handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid"); }}>
             <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />{state.viewMode === "grid" ? zhCN.trash.switchToList : zhCN.trash.switchToGrid}
-          </button>
-          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); handleRefresh(); }}>
+          </MenuItem>
+          <MenuItem onClick={() => { setBlankContext(null); handleRefresh(); }}>
             <Icon name="refresh" size={16} />{zhCN.trash.refreshLabel}
-          </button>
+          </MenuItem>
           {canEmpty && canEmptyNow ? (
-            <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setBlankContext(null); startEmpty(blankContext.anchor); }}>
+            <MenuItem className="mp-menu-danger" onClick={() => { setBlankContext(null); startEmpty(blankContext.anchor); }}>
               <Icon name="trash" size={16} />{zhCN.trash.emptyTrashLabel}
-            </button>
+            </MenuItem>
           ) : null}
         </DriveMenu>
       ) : null}

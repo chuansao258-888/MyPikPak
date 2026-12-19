@@ -21,6 +21,11 @@ interface SharedControlDef {
 }
 
 const SHARED_CONTROLS: readonly SharedControlDef[] = [
+  { name: "ActionButton", classes: [], ownSheets: ["components/styles/components/shared-controls.css"] },
+  { name: "MenuItem", classes: [], ownSheets: ["components/styles/components/shared-controls.css"] },
+  { name: "TabButton", classes: [], ownSheets: ["components/styles/components/shared-controls.css"] },
+  { name: "FilterChip", classes: [], ownSheets: ["components/styles/components/chips.css"] },
+  { name: "Textarea", classes: [], ownSheets: ["components/styles/components/shared-controls.css"] },
   {
     name: "Button",
     classes: ["mp-btn", "mp-btn-danger", "mp-btn-danger-solid"],
@@ -113,6 +118,11 @@ const SHARED_CONTROLS: readonly SharedControlDef[] = [
 
 const SHARED_COMPONENTS = [
   "Button",
+  "ActionButton",
+  "MenuItem",
+  "TabButton",
+  "FilterChip",
+  "Textarea",
   "IconButton",
   "SegmentedControl",
   "Select",
@@ -202,6 +212,11 @@ function controlsForSelector(
       for (const owner of ownerMap.get(token) ?? []) controls.add(owner);
     }
   }
+  // The panel scopes native text fields. Its own geometry and other controls stay guarded.
+  const target = lastCompound(selector);
+  const panelField = /\.mp-dialog-panel(?:\s+|\s*>\s*)$/.test(selector.slice(0, -target.length))
+    && /^(?:textarea|input\[type=["']text["']\])(?::|$)/.test(target);
+  if (panelField && controls.delete("Dialog")) controls.add("Input");
   if (controls.size === 0 && RAW_FORM_ELEMENTS.has(lastCompoundElement(selector) ?? "")) {
     controls.add("Input");
   }
@@ -287,6 +302,17 @@ export function evaluateGeometry(violations: readonly GeometryViolation[], allow
 }
 
 describe("cons_r16_control_geometry", () => {
+  it.each(["ActionButton", "MenuItem", "TabButton", "FilterChip", "Textarea"])(
+    "guards custom %s classes outside their owning sheet",
+    (tag) => {
+      const tsx = new Map([["features/Demo.tsx", `<${tag} className="mp-demo" />`]]);
+      const css = new Map([["features/demo.css", ".mp-demo { padding: 4px; width: 50%; }"]]);
+      expect(findGeometryOverrides(css, collectSharedComponentClassOwners(tsx))).toEqual([
+        expect.objectContaining({ selector: ".mp-demo", property: "padding" }),
+      ]);
+    },
+  );
+
   it("detects a shared-control geometry override and ignores layout-only rules", () => {
     const sample: SourceMap = new Map([[
       "features/demo.css",
@@ -413,6 +439,18 @@ describe("cons_r16_control_geometry", () => {
       ".mp-login-pw .mp-input { color: inherit; } .mp-library-facet-search input { display: block; }",
     ]]);
     expect(findGeometryOverrides(removed, collectSharedComponentClassOwners(tsx))).toEqual([]);
+  });
+
+  it("assigns dialog text fields to Input without reassigning the panel or other controls", () => {
+    const fields = '.mp-dialog-panel input[type="text"]:focus-visible, .mp-dialog-panel textarea::-webkit-scrollbar-thumb { border: 0; }';
+    const panel = ".mp-dialog-panel, .mp-dialog-panel .mp-btn, .mp-dialog-panel input[type=checkbox] { height: 30px; }";
+    const shared = "components/styles/components/shared-controls.css";
+    const dialog = "components/styles/components/dialog.css";
+    expect(findGeometryOverrides(new Map([[shared, fields], [dialog, ".mp-dialog-panel { height: 40px; }"]]))).toEqual([]);
+    expect(findGeometryOverrides(new Map([[shared, panel]]))).toHaveLength(3);
+    for (const file of [dialog, "features/example.css"]) {
+      expect(findGeometryOverrides(new Map([[file, fields]]))).toHaveLength(2);
+    }
   });
 
   it("all stylesheets keep shared control geometry in the control sheets", { timeout: 30_000 }, () => {

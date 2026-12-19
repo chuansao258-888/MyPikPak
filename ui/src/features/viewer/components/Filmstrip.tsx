@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { Icon, IconButton } from "../../../components";
+import { ActionButton, Icon, IconButton } from "../../../components";
 import { Thumb } from "../../../components/Thumb";
 import { zhCN } from "../../../locales/zh-CN";
 import {
@@ -348,15 +348,14 @@ export const Filmstrip = memo(function Filmstrip({
   const trackRow = !collapsed ? (
     <div className="mp-viewer-filmstrip-track-row">
       {showGroupNav ? (
-        <button
-          type="button"
+        <ActionButton intent="row"
           className="mp-viewer-filmstrip-group-btn"
           aria-label={zhCN.viewer.prevGroup}
           disabled={!canPrevGroup}
           onClick={() => setGroupIndex(clampedGroup - 1)}
         >
           <Icon name="chevron-left" size={18} />
-        </button>
+        </ActionButton>
       ) : null}
       <div
         ref={trackRef}
@@ -371,9 +370,8 @@ export const Filmstrip = memo(function Filmstrip({
           const thumbUrl = thumbUrls[item.entryId];
           const isActive = index === currentIndex;
           return (
-            <button
+            <ActionButton intent="row"
               key={item.entryId}
-              type="button"
               role="listitem"
               aria-label={item.name}
               aria-current={isActive ? "true" : undefined}
@@ -388,20 +386,19 @@ export const Filmstrip = memo(function Filmstrip({
                   <Icon name="image" size={18} />
                 </span>
               )}
-            </button>
+            </ActionButton>
           );
         })}
       </div>
       {showGroupNav ? (
-        <button
-          type="button"
+        <ActionButton intent="row"
           className="mp-viewer-filmstrip-group-btn"
           aria-label={zhCN.viewer.nextGroup}
           disabled={!canNextGroup}
           onClick={() => setGroupIndex(clampedGroup + 1)}
         >
           <Icon name="chevron-right" size={18} />
-        </button>
+        </ActionButton>
       ) : null}
     </div>
   ) : null;

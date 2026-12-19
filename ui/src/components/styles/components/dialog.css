@@ -142,10 +142,7 @@
   padding: var(--space-12) var(--space-20) var(--space-18);
 }
 
-.mp-dialog-footer .mp-btn {
-  height: 36px;
-  border-radius: var(--radius-control);
-}
+/* W4: `.mp-dialog-footer .mp-btn` geometry lives in shell.css (Button own sheet). */
 
 .mp-dialog-back {
   display: grid;
@@ -316,7 +313,6 @@
 
 .mp-form-field-error {
   margin: 0;
-  font-size: var(--font-size-13);
   line-height: 18px;
   color: var(--color-danger);
 }
@@ -553,52 +549,16 @@
 
 .mp-dialog-panel--alert .mp-dialog-footer .mp-btn {
   width: 100%;
-  height: 36px;
   justify-content: center;
 }
 
-/* CONS-R13: one danger-tint confirm in every dialog footer (alert panels and native dialogs alike). */
-.mp-dialog-footer .mp-btn.mp-btn--danger-tint {
-  background: color-mix(in srgb, var(--color-danger) 10%, var(--surface-secondary-btn-bg));
-  border-color: color-mix(in srgb, var(--color-danger) 24%, transparent);
-  color: var(--color-danger);
-}
-
-.mp-dialog-footer .mp-btn.mp-btn--danger-tint:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-danger) 16%, var(--surface-secondary-btn-bg));
-}
-
-@supports not (background: color-mix(in srgb, red 10%, white)) {
-  .mp-dialog-footer .mp-btn.mp-btn--danger-tint {
-    background: var(--color-danger-tint);
-    border-color: var(--color-danger-border);
-  }
-}
-
-@media (prefers-contrast: more) {
-  .mp-dialog-footer .mp-btn.mp-btn--danger-tint {
-    background: var(--surface-secondary-btn-bg);
-    border-color: var(--color-danger);
-  }
-}
-
-:root[data-high-contrast="true"] .mp-dialog-footer .mp-btn.mp-btn--danger-tint {
-  background: var(--surface-secondary-btn-bg);
-  border-color: var(--color-danger);
-}
-
-@media (forced-colors: active) {
-  .mp-dialog-footer .mp-btn.mp-btn--danger-tint {
-    border-color: ButtonText;
-    color: ButtonText;
-  }
-}
+/* W4: the CONS-R13 danger-tint confirm rules (alert panels and native dialogs)
+   live in shell.css — Button geometry belongs to the Button own sheet. */
 
 /* ---------- accessibility: keep solid fallbacks winning ---------- */
 :root[data-reduced-transparency="true"] .mp-dialog-panel.mp-glass,
 :root[data-reduced-transparency="true"] .mp-glass-menu,
-:root[data-reduced-transparency="true"] .mp-upload-menu,
-:root[data-reduced-transparency="true"] .mp-toast {
+:root[data-reduced-transparency="true"] .mp-upload-menu {
   background: var(--color-primary-fg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -621,63 +581,117 @@
   backdrop-filter: none;
 }
 
-/* Fields: white, 12px radius, hairline; focus = soft accent ring (replaces the 2px black outline) */
-.mp-form-field input,
-.mp-form-field textarea,
-.mp-form-field select,
-.mp-dialog-panel input[type="text"],
-.mp-dialog-panel textarea {
-  min-height: 40px;
-  padding: 0 var(--space-12);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--color-primary-fg);
-  box-shadow: var(--shadow-ring-strong);
-  color: var(--color-ink-primary);
-  font: inherit;
+/* ===== W4 (CONS-R16): Dialog-panel geometry relocated from feature sheets (M1 batch,
+   2026-12-19). Selectors and declarations are kept identical; only the owning sheet
+   changes (Dialog geometry lives in dialog.css). Layout-only members stayed in the
+   feature files. ===== */
+
+/* transfers.css: download/delete dialogs */
+.mp-dialog.mp-download-dialog, .mp-dialog.mp-delete-dialog,
+.mp-dialog-panel.mp-download-dialog, .mp-dialog-panel.mp-delete-dialog {
+  /* CHK-1: a modal <dialog> is inset:0 + margin:auto; height:auto would stretch it to max-height. */
+  height: fit-content;
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border-radius: var(--radius-20);
+}
+.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header {
+  height: 60px;
+  min-height: 60px;
+  padding: 0 var(--space-20);
+  border-bottom: 1px solid var(--glass-border-subtle);
+}
+.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header h2 { font-size: var(--font-size-17); }
+.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-body { padding: var(--space-16) var(--space-20) var(--space-18); }
+.mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer {
+  min-height: auto;
+  padding: var(--space-12) var(--space-20) var(--space-18);
+  border-top: 1px solid var(--glass-border-subtle);
+}
+
+/* shares.css / search.css */
+.mp-share-details { height: fit-content; max-height: calc(100vh - 32px); }
+.mp-share-details .mp-dialog-header { height: 52px; min-height: 52px; }
+.mp-share-dialog .mp-dialog-footer { min-height: 77px; }
+.mp-share-dialog .mp-share-body { padding-inline: var(--space-28) var(--space-48); }
+.mp-share-dialog.mp-share-details .mp-share-body { padding: var(--space-24); }
+.mp-share-code .mp-dialog-footer { min-height: 77px; }
+@media (max-width: 580px) {
+  .mp-share-dialog .mp-share-body { padding-inline: var(--space-14); }
+}
+
+/* cloud.css */
+.mp-cloud-dialog {
+  border-radius: var(--radius-20);
+  padding: var(--space-24) var(--space-29) var(--space-20);
+}
+.mp-cloud-dialog { padding: 0; max-height: calc(100dvh - 40px); }
+.mp-cloud-dialog > .mp-dialog-header { padding-inline: var(--space-29); }
+.mp-cloud-dialog > .mp-dialog-footer { padding: var(--space-12) var(--space-29) var(--space-20); }
+
+/* archive.css */
+.mp-archive-password {
+  border-radius: var(--radius-20);
+  padding: var(--space-24) var(--space-29) var(--space-20);
+}
+.mp-archive-password p { font-size: var(--font-size-13); }
+
+/* batch-rename.css */
+.mp-batch-rename { max-height: calc(100vh - 48px); }
+.mp-batch-rename .mp-dialog-body { padding: var(--space-12) var(--space-20) var(--space-8); }
+
+/* account.css / settings.css / clipboard.css (clipboard hand-off: feedback lane integrates later) */
+.mp-dialog-panel.mp-account-dialog { height: min(490px, calc(100vh - 32px)); padding: 0; }
+.mp-dialog-panel.mp-settings-dialog { height: min(484px, calc(100vh - 32px)); padding: 0; }
+.mp-clipboard-dialog { border-radius: var(--radius-22); padding: var(--space-18); }
+
+/* W4 (UIF-R31): glass filter relocated from features/cloud-downloads/cloud.css. */
+.mp-cloud-task-list {
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+}
+
+/* ConfirmDialog / BatchConfirmDialog surface, relocated from features/files/files-page.css
+   (W4 styles-ownership: shared components must not depend on a feature sheet). */
+.mp-batch-confirm {
+  width: min(620px, calc(100vw - 32px));
+  height: min(441px, calc(100vh - 32px));
+}
+.mp-batch-confirm--single-trash {
+  height: min(264px, calc(100vh - 32px));
+}
+.mp-batch-summary {
+  margin: 0;
+  font-size: var(--font-size-13);
+  line-height: 20px;
+  color: var(--color-ink-secondary);
+}
+.mp-batch-item-name {
+  min-width: 0;
   font-size: var(--font-size-14);
-  outline: none;
-  transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mp-batch-item-size {
+  font-size: var(--font-size-12);
+  line-height: 18px;
+  color: var(--color-ink-muted);
 }
 
-.mp-form-field textarea,
-.mp-dialog-panel textarea {
-  padding: var(--space-10) var(--space-12);
-  resize: none;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-scrollbar-field) transparent;
+/* collection-import (components/import) panel surface, relocated per CONS-R16. */
+.mp-dialog-panel.mp-collection-import { height: min(600px, calc(100vh - 32px)); background: var(--surface-elevated-bg); }
+:root[data-reduced-transparency="true"] .mp-dialog-panel.mp-collection-import,
+:root[data-high-contrast="true"] .mp-dialog-panel.mp-collection-import { background: var(--surface-glass-bg); }
+@media (prefers-reduced-transparency: reduce) {
+  .mp-dialog-panel.mp-collection-import { background: var(--surface-glass-bg); }
 }
 
-.mp-form-field textarea::-webkit-scrollbar,
-.mp-dialog-panel textarea::-webkit-scrollbar {
-  width: 8px;
+/* Shared control variants */
+.mp-archive-password {
+  border-radius: var(--radius-20);
+  padding: var(--space-24) var(--space-29) var(--space-20);
 }
-
-.mp-form-field textarea::-webkit-scrollbar-button,
-.mp-dialog-panel textarea::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.mp-form-field textarea::-webkit-scrollbar-thumb,
-.mp-dialog-panel textarea::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: var(--radius-4);
-  background: var(--color-scrollbar-field);
-  background-clip: padding-box;
-}
-
-.mp-form-field input:focus-visible,
-.mp-form-field textarea:focus-visible,
-.mp-form-field select:focus-visible,
-.mp-dialog-panel input[type="text"]:focus-visible,
-.mp-dialog-panel textarea:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px var(--color-accent-focus-halo);
-}
-
-.mp-form-field[aria-invalid="true"] input,
-.mp-form-field input[aria-invalid="true"] {
-  box-shadow: 0 0 0 1px var(--color-danger), 0 0 0 4px var(--color-danger-ring);
+.mp-archive-password p {
+  font-size: var(--font-size-13);
 }

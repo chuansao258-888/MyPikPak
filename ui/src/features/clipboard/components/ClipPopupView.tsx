@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, FolderPickerDialog, Icon, IconButton } from "../../../components";
+import { Button, FolderPickerDialog, Icon, IconButton, InlineNotice } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { useShortcut } from "../../../components/shortcuts";
 import { newRequestId } from "../../../domain/id";
@@ -218,7 +218,7 @@ export function ClipPopupView({
         <ClipboardTargetRow target={target} canChoose={Boolean(listFolders)} onChoose={() => setChoosingTarget(true)} />
       ) : null}
 
-      {failed ? <p className="mp-clip-popup-error" role="alert">{reason ? labels.popupFailedWithReason(reason) : labels.popupFailed}</p> : null}
+      {failed ? <InlineNotice tone="error" message={reason ? labels.popupFailedWithReason(reason) : labels.popupFailed} /> : null}
 
       <div className="mp-clipboard-dialog-actions">
         {succeeded ? <span className="mp-clip-popup-countdown" role="status">{labels.popupCountdown(countdown)}</span> : null}

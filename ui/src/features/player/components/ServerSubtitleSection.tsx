@@ -1,5 +1,6 @@
-import { Button } from "../../../components";
+import { ActionButton, Button } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
+import { InlineNotice } from "../../../components/InlineNotice";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ServerSubtitleView } from "../hooks/useServerSubtitles";
 
@@ -21,9 +22,7 @@ export function ServerSubtitleSection({ view, onSelect, onRetry }: ServerSubtitl
       ) : null}
       {view.status === "error" ? (
         <div className="mp-player-field-row">
-          <p className="mp-player-server-subtitle-note" role="alert">
-            {zhCN.player.serverSubtitleFailed}
-          </p>
+          <InlineNotice className="mp-player-server-subtitle-note" tone="error" message={zhCN.player.serverSubtitleFailed} />
           <Button variant="secondary" size="sm" onClick={onRetry}>
             {zhCN.player.serverSubtitleRetry}
           </Button>
@@ -38,8 +37,7 @@ export function ServerSubtitleSection({ view, onSelect, onRetry }: ServerSubtitl
         <ul className="mp-player-server-subtitle-list">
           {view.matches.map((match) => (
             <li key={match.matchId}>
-              <button
-                type="button"
+              <ActionButton intent="row"
                 className="mp-player-menu-item"
                 disabled={view.loadingMatchId !== null}
                 aria-busy={view.loadingMatchId === match.matchId || undefined}
@@ -47,7 +45,7 @@ export function ServerSubtitleSection({ view, onSelect, onRetry }: ServerSubtitl
               >
                 <Truncate text={match.name} className="mp-player-server-subtitle-name" />
                 <span className="mp-player-server-subtitle-ext">{match.ext}</span>
-              </button>
+              </ActionButton>
             </li>
           ))}
         </ul>

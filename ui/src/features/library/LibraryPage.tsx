@@ -6,6 +6,7 @@ import { ScrapeProgress } from "./components/ScrapeProgress";
 import { LibraryImportAction } from "./components/LibraryImportAction";
 import type { DriveEntry } from "../../domain/drive";
 import { DriveMenu } from "../../components/DriveMenu";
+import { MenuItem } from "../../components/MenuItem";
 import { useThumbnails, type ThumbnailPort } from "../../components/useThumbnails";
 import { driveEntryToListItem as driveEntryToListItemBase } from "../../components/works/driveEntryToListItem";
 import { PosterWall } from "../../components/works/PosterWall";
@@ -696,24 +697,22 @@ function LibrarySession({
           onClose={() => setMenuAnchor(null)}
         >
           {/* R-LIB6: a compact window keeps 导入… in the header's ··· menu. */}
-          {compact && prefs.segment !== "collections" && <button type="button" role="menuitem" onClick={() => {
+          {compact && prefs.segment !== "collections" && <MenuItem onClick={() => {
             setMenuAnchor(null);
             setDialogOpen(true);
-          }}>{zhCN.library.import}</button>}
-          {job.ops.length > 0 && !job.open && <button type="button" role="menuitem" onClick={() => {
+          }}>{zhCN.library.import}</MenuItem>}
+          {job.ops.length > 0 && !job.open && <MenuItem onClick={() => {
             setMenuAnchor(null);
             setProgressOpen(true);
-          }}>{zhCN.library.scrape.viewIncompleteWrites(job.ops.length)}</button>}
-          <button
-            type="button"
-            role="menuitem"
+          }}>{zhCN.library.scrape.viewIncompleteWrites(job.ops.length)}</MenuItem>}
+          <MenuItem
             onClick={() => {
               setMenuAnchor(null);
               setManageOpen(true);
             }}
           >
             {zhCN.library.manageRoots}
-          </button>
+          </MenuItem>
         </DriveMenu>
       )}
       {context && selected.length > 0 && <DriveMenu className="mp-context-menu"

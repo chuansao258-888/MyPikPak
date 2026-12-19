@@ -251,3 +251,32 @@
 @media (prefers-reduced-transparency: reduce) {
   .mp-sidebar.mp-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* W4 (UIF-R29): OS high-contrast active category outline relocated from
+   features/settings/settings.css — feature CSS declares no outline*. */
+@media (forced-colors: active) {
+  .mp-settings-nav-item--active {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-color: Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* W4 (styles-ownership): NavigationItem subtitle and the Sidebar tool row are addressed
+   through these hooks; the visible rules match the shared .mp-nav-item selectors. */
+.mp-nav-sublabel { }
+.mp-sidebar-tool-item { }
+
+/* W4 (UIF-R33): collections drawer positioning relocated from
+   features/collections/collections.css (feature CSS may not pair position: fixed
+   with a bottom anchor); the width/max-height members stay in the feature sheet. */
+@media (max-width: 1024px) {
+  .mp-collections-sidebar {
+    position: fixed;
+    z-index: var(--z-popover);
+    inset: var(--topbar-height, 0) auto 0 var(--sidebar-width);
+    border-radius: 0 var(--radius-shell) var(--radius-shell) 0;
+    box-shadow: var(--shadow-sidebar);
+  }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FilterChips } from "../../components/FilterChips";
+import { FilterChip, FilterChips } from "../../components/FilterChips";
+import { MenuItem } from "../../components/MenuItem";
 import { useWindowedList } from "../../components/useWindowedList";
 import {
   Button,
@@ -268,10 +269,10 @@ export function CloudTasksPage({
       <div className="mp-page-canvas">
       <FilterChips ariaLabel={labels.filterGroupLabel}>
         {(["active", "completed", "failed"] as const).map((item) => (
-          <button type="button" key={item} className="mp-filter-chip mp-press"
-            aria-pressed={filter === item} onClick={() => setFilter(item)}>
+          <FilterChip key={item} selected={filter === item} className="mp-press"
+            onClick={() => setFilter(item)}>
             {labels.filter[item]}
-          </button>
+          </FilterChip>
         ))}
       </FilterChips>
 
@@ -332,11 +333,11 @@ export function CloudTasksPage({
       )}
       {removeMenu ? <DriveMenu className="mp-context-menu" label={labels.removeMenuLabel} anchor={removeMenu.anchor} placement="bottom-end"
         onClose={(restore) => { if (restore) removeMenu.anchor.focus({ preventScroll: true }); setRemoveMenu(null); }}>
-        <button type="button" role="menuitem" onClick={() => {
+        <MenuItem onClick={() => {
           setRemoveOrigin(removeMenu.anchor);
           setRemoveTarget(removeMenu.task);
           setRemoveMenu(null);
-        }}>{labels.removeRecord}</button>
+        }}>{labels.removeRecord}</MenuItem>
       </DriveMenu> : null}
 
       <PagedListFooter
@@ -375,13 +376,13 @@ export function CloudTasksPage({
           point={{ x: blankContext.x, y: blankContext.y }}
           onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
           {canCreate ? (
-            <button type="button" role="menuitem" onClick={() => { setBlankContext(null); onNewTask(blankContext.anchor); }}>
+            <MenuItem onClick={() => { setBlankContext(null); onNewTask(blankContext.anchor); }}>
               <Icon name="plus" size={16} />{labels.newTask}
-            </button>
+            </MenuItem>
           ) : null}
-          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); void loadFirst(); }}>
+          <MenuItem onClick={() => { setBlankContext(null); void loadFirst(); }}>
             <Icon name="refresh" size={16} />{labels.refresh}
-          </button>
+          </MenuItem>
         </DriveMenu>
       ) : null}
     </div>

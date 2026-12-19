@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { BatchResultNotice, Button, EmptyState, ErrorState, FeedbackRegion, FilterChips, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, type IconName, type SelectionAction } from "../../components";
+import { ActionButton, BatchResultNotice, Button, EmptyState, ErrorState, FeedbackRegion, FilterChip, FilterChips, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, MenuItem, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { Truncate } from "../../components/Truncate";
 import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
@@ -351,12 +351,12 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         </span>
         {/* CONS-R2: the name is part of the row — a single click selects like files;
             double-click or Enter opens 分享详情. */}
-        <button type="button" className="mp-share-row-name" title={record.name} tabIndex={-1}>
+        <ActionButton intent="row" className="mp-share-row-name" title={record.name} tabIndex={-1}>
           <span className="mp-file-row-name-text">
             <span className="mp-file-row-name mp-text-truncate" title={record.name}>{record.name}</span>
             {record.fileCount !== null ? <span className="mp-file-row-secondary">{shares.fileCount(record.fileCount)}</span> : null}
           </span>
-        </button>
+        </ActionButton>
       </div>
     ) as ReactNode;
     // FB-17: truncation lives on an inner element, never on the table cell itself.
@@ -477,10 +477,10 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       </div>} />
     <div className="mp-page-canvas">
     <FilterChips ariaLabel={shares.filterAria}>
-      {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"
-        aria-pressed={filter === key} key={key} onClick={() => setFilter(key)}>
+      {(Object.keys(filters) as ShareFilter[]).map((key) => <FilterChip className="mp-press"
+        selected={filter === key} key={key} onClick={() => setFilter(key)}>
         {filters[key]}{load.page?.counts ? ` ${load.page.counts[key]}` : ""}
-      </button>)}
+      </FilterChip>)}
     </FilterChips>
     <FeedbackRegion id="shares" />
     {load.status === "loading" ? <div className="mp-share-loading">
@@ -515,8 +515,8 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
             : undefined
       } /> : null}
       {load.status === "ready" && load.page?.nextCursor ? (
-        <button type="button" className="mp-sr-only mp-share-tail-button" onFocus={() => void fetch(load.page!.nextCursor)}
-          onClick={() => void fetch(load.page!.nextCursor)}>{shares.loadMore}</button>
+        <ActionButton intent="row" className="mp-sr-only mp-share-tail-button" onFocus={() => void fetch(load.page!.nextCursor)}
+          onClick={() => void fetch(load.page!.nextCursor)}>{shares.loadMore}</ActionButton>
       ) : null}
     </div>
     </div>
@@ -563,9 +563,9 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       <DriveMenu className="mp-context-menu" label={shares.blankActionsAria} anchor={blankContext.anchor} dismissOnAnchorClick
         point={{ x: blankContext.x, y: blankContext.y }}
         onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
-        <button type="button" role="menuitem" onClick={() => { setBlankContext(null); void refresh(); }}>
+        <MenuItem onClick={() => { setBlankContext(null); void refresh(); }}>
           <Icon name="refresh" size={16} />{shares.refresh}
-        </button>
+        </MenuItem>
       </DriveMenu>
     ) : null}
   </div>;

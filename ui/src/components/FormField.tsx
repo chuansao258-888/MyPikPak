@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Button } from "./Button";
 import { Input } from "./Input";
+import { NoticeCard } from "./NoticeCard";
 
 export interface FormFieldProps {
   label: string;
@@ -26,7 +27,7 @@ export function FormField({ label, value, onChange, error, suggestion, autoFocus
         aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => onChange(event.currentTarget.value)}
       />
-      {error ? <p className="mp-form-field-error" id={`${id}-error`} role="alert">{error}</p> : null}
+      {error ? <NoticeCard className="mp-form-field-error" id={`${id}-error`} tone="error" message={error} /> : null}
       {suggestion ? (
         <Button variant="ghost" size="sm" type="button" onClick={suggestion.onClick}>
           {suggestion.label}

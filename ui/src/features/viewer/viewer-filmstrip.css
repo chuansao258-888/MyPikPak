@@ -9,8 +9,7 @@
   height: 112px;
   padding: var(--space-8) var(--space-22) var(--space-10);
   background: var(--v-glass-bg);
-  -webkit-backdrop-filter: var(--v-glass-filter);
-  backdrop-filter: var(--v-glass-filter);
+  /* W4 (UIF-R31): the backdrop-filter pair lives in components/styles/components/glass-surfaces.css. */
   border-top: 1px solid var(--v-glass-border);
   color: var(--v-glass-fg);
 }
@@ -63,11 +62,6 @@
   align-items: center;
   justify-content: center;
   width: 38px;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-10);
-  background: color-mix(in srgb, var(--color-primary-fg) 12%, transparent);
   color: inherit;
   cursor: pointer;
 }
@@ -95,12 +89,7 @@
 .mp-viewer-thumb-btn {
   flex: 0 0 auto;
   width: 92px;
-  height: 56px;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: var(--radius-8);
   overflow: hidden;
-  background: color-mix(in srgb, var(--color-primary-fg) 10%, transparent);
   cursor: pointer;
 }
 
@@ -123,5 +112,5 @@
   .mp-viewer-bottom-band-row1 > .mp-viewer-floating-toolbar { grid-column: 1; justify-self: start; }
   .mp-viewer-bottom-counter { grid-column: 2; }
   .mp-viewer-bottom-band .mp-viewer-filmstrip-track-row { height: 61px; }
-  .mp-viewer-thumb-btn { width: 96px; height: 61px; }
+  .mp-viewer-thumb-btn { width: 96px; }
 }

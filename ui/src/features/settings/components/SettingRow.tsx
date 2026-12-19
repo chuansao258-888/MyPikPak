@@ -39,12 +39,13 @@ export function SettingRow({
                 {zhCN.settings.saving}
               </span>
             ) : showInlineStatus && feedback ? (
-              <span
-                className={`mp-setting-status mp-setting-status--${feedback.kind === "saved" ? "saved" : "error"}`}
-                role={feedback.kind === "saved" ? "status" : "alert"}
-              >
-                {feedback.message}
-              </span>
+              feedback.kind === "saved" ? (
+                <span className="mp-setting-status mp-setting-status--saved" role="status">
+                  {feedback.message}
+                </span>
+              ) : (
+                <InlineNotice className="mp-setting-status mp-setting-status--error" tone="error" message={feedback.message} />
+              )
             ) : null}
           </div>
           {description ? <p className="mp-setting-row-desc">{description}</p> : null}

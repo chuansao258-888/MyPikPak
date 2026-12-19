@@ -1,0 +1,75 @@
+/* UIF-R31 (W4 close-out, M1 batch migration 2026-12-19): backdrop-filter belongs to the
+   shared surface rules — feature stylesheets declare none. These blocks were relocated
+   verbatim (selector, tokens and `none`-reset behaviour unchanged); the reduced-transparency
+   resets stay in the feature files because a `none` value is permitted there. */
+
+/* features/login/login.css (.mp-login-card.mp-glass) */
+.mp-login-card.mp-glass {
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+}
+
+/* features/duplicates/duplicates.css (.mp-duplicate-card) */
+.mp-duplicate-card {
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+}
+
+/* features/collections/collections-works.css (.mp-content-panel) */
+.mp-content-panel {
+  backdrop-filter: var(--surface-backdrop-filter);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+}
+
+/* features/clipboard/clipboard.css (.mp-clipboard-preview-glyph; clipboard hand-off) */
+.mp-clipboard-preview-glyph {
+  -webkit-backdrop-filter: blur(calc(6px * var(--glass-blur-scale)));
+  backdrop-filter: blur(calc(6px * var(--glass-blur-scale)));
+}
+
+/* features/player/player.css */
+.mp-player-bottom-bar {
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+}
+.mp-player-loading-cover--buffering .mp-player-loading-status {
+  -webkit-backdrop-filter: blur(calc(8px * var(--glass-blur-scale)));
+  backdrop-filter: blur(calc(8px * var(--glass-blur-scale)));
+}
+.mp-player-popover, .mp-player-resume-pill {
+  -webkit-backdrop-filter: var(--v-elevated-filter);
+  backdrop-filter: var(--v-elevated-filter);
+}
+
+/* features/viewer/viewer-filmstrip.css (.mp-viewer-filmstrip) */
+.mp-viewer-filmstrip {
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+}
+
+/* features/viewer/viewer.css */
+.mp-viewer-topbar {
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+}
+.mp-viewer-bottom-bar,
+.mp-viewer-bottom-band {
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+}
+.mp-viewer-floating-toolbar {
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+}
+.mp-viewer-more-menu {
+  backdrop-filter: var(--v-elevated-filter);
+  -webkit-backdrop-filter: var(--v-elevated-filter);
+}
+.mp-viewer-recovered-pill {
+  -webkit-backdrop-filter: var(--v-elevated-filter);
+  backdrop-filter: var(--v-elevated-filter);
+}
+.mp-viewer-side-nav {
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+}

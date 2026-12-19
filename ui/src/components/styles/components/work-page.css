@@ -1,6 +1,7 @@
 /* WorkPage (components/works/WorkPage.tsx) — shared component styles moved out of
-   features/collections/collections-works.css (W4-A-10). Loaded after the feature
-   sheets so the heading cascade matches the original order. */
+   features/collections/collections-works.css (W4-A-10). W4 close-out: the feature sheet
+   no longer re-declares `.mp-work-heading h1`, so this sheet keeps the heading owner
+   without needing to load after features. */
 .mp-work-page {
   --color-ink-secondary: var(--color-ink-primary);
   --color-ink-subtle: var(--color-ink-primary);

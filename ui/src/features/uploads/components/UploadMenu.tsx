@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, MenuItem, useDismissOnOutsideClick } from "../../../components";
 import { useFloatingPlacement } from "../../../components/floating";
 import { zhCN } from "../../../locales/zh-CN";
 import type { UploadMode } from "../state/types";
@@ -64,11 +64,11 @@ export function UploadMenu({ disabled, title, onPick }: {
         }}>
         <div className="mp-sort-heading mp-upload-menu-heading">{labels.title}</div>
         {(["files", "folder"] as const).map((mode) => (
-          <button type="button" role="menuitem" key={mode}
+          <MenuItem key={mode}
             aria-describedby={`upload-hint-${mode}`} onClick={() => { close(); onPick(mode); }}>
             <Icon name={mode === "files" ? "doc" : "folder"} size={16} />
             <span>{labels.pick[mode]}</span>
-          </button>
+          </MenuItem>
         ))}
         {(["files", "folder"] as const).map((mode) => (
           <span key={mode} id={`upload-hint-${mode}`} className="mp-sr-only">{labels.pickHint[mode]}</span>

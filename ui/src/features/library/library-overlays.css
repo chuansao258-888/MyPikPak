@@ -34,7 +34,7 @@
 
 /* N4 / UIF-R31: the scrim tokens live on the shared OverlayScrim (mode column);
    this layer only lays out its measured box inside the sticky dock. */
-.mp-scrape-scrim-layer {
+.mp-scrape-dock-layer {
   position: absolute;
   top: 0;
   left: var(--mp-scrape-scrim-left, 0px);
@@ -83,17 +83,8 @@
   background: var(--color-warning-tint);
 }
 
-/* L19: a work without a cover uses the same tinted placeholder as its
-   neighbours instead of the white card surface. */
-.mp-work-poster.mp-work-poster--frame {
-  background: var(--tint-video);
-  color: var(--hue-video);
-}
-
-.mp-work-poster--frame .mp-work-frame-label {
-  background: var(--surface-secondary-btn-bg);
-  color: var(--color-ink-secondary);
-}
+/* W4 (styles-ownership): the L19 `.mp-work-poster--frame` variants (shared PosterCard
+   classes) moved to components/styles/components/works.css. */
 
 /* L08/L16: the drawer covers the content column, so the floating ball (body
    portal) must not sit on top of it or behind its scrim (the toast yields in

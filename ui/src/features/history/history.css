@@ -29,10 +29,8 @@
   display: block;
 }
 
+/* W4 (UIF-R32): `position: sticky; top: 0; z-index` lives in sticky-page-header.css. */
 .mp-history-group-title {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   height: 31px;

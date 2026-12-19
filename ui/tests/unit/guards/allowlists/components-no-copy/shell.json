@@ -1,7 +1,1 @@
-[
-  {
-    "file": "components/AccountCard.tsx",
-    "snippet": "<button type=\"button\" className=\"mp-sidebar-account-card\" aria-label={`${accountLabel}：${progressLabel}`} onClick={openAccount}>",
-    "reason": "stock-freeze 2026-12-19: existing AccountCard aria-label fullwidth colon; components/** cannot import locales per architecture-boundaries Rule 2"
-  }
-]
+[]

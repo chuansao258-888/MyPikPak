@@ -404,15 +404,14 @@ describe("uif_r17_feedback", () => {
 
   it("r17_feedback_guard_passes_stock_tree_with_shrink_only_allowlist", { timeout: 30_000 }, () => {
     const allowlist = loadSiteAllowlistDir(R17_ALLOWLIST);
-    const customCss = stockR17CustomNoticeCssViolations();
-    const roleAlerts = stockR17RoleAlertViolations();
-    expect(customCss.length + roleAlerts.length).toBeGreaterThan(0);
-    expect(evaluateSiteAllowlist([
+    const violations = [
       ...stockR17Violations(),
       ...stockR17NoticeCssViolations(),
-      ...customCss,
-      ...roleAlerts,
-    ], allowlist)).toEqual([]);
+      ...stockR17CustomNoticeCssViolations(),
+      ...stockR17RoleAlertViolations(),
+    ];
+    expect(violations).toEqual([]);
+    expect(evaluateSiteAllowlist(violations, allowlist)).toEqual([]);
   });
 
   it("r17_custom_notice_surfaces_and_role_alert_outside_entry_points_fail_and_pass_when_removed", () => {

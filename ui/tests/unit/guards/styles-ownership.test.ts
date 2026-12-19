@@ -159,8 +159,11 @@ describe("styles_ownership_guard", () => {
     const allowlist = loadSiteAllowlistDir(STYLES_OWNERSHIP_ALLOWLIST);
     const imports = stockStylesOwnershipImportViolations();
     const classes = stockComponentClassOwnershipViolations();
-    expect(imports.length).toBeGreaterThan(0);
-    expect(classes.length).toBeGreaterThan(0);
+    // W4 close-out (M1 batch, 2026-12-19): feature imports moved to the entries through
+    // src/feature-styles.css and every shared-component class lives in a components
+    // sheet; production stock is zero. Detection is proven by the seeded fixture above.
+    expect(imports).toEqual([]);
+    expect(classes).toEqual([]);
     expect(evaluateSiteAllowlist([...imports, ...classes], allowlist)).toEqual([]);
   });
 });

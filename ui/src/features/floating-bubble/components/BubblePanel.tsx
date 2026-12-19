@@ -1,5 +1,5 @@
 import { type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
-import { Button, EmptyState, Icon, IconButton, ProgressBar, SegmentedControl, type IconName } from "../../../components";
+import { ActionButton, Button, EmptyState, Icon, IconButton, ProgressBar, SegmentedControl, type IconName } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { formatByteSize } from "../../../domain/format";
 import type { QueueKind, QueueSectionSummary, QueueSummaryItem } from "../../../domain/queues";
@@ -232,12 +232,12 @@ export function BubblePanel({
         ) : (
           <div className="mp-bubble-section mp-bubble-completed">
             {firstFailedKind ? (
-              <button type="button" className="mp-bubble-alert mp-press"
+              <ActionButton intent="row" className="mp-bubble-alert mp-press"
                 onClick={() => onOpenFailed(firstFailedKind)}>
                 <Icon name="alert" size={14} />
                 <span className="mp-bubble-alert-text">{labels.failedSummary(failedTotal)}</span>
                 <span className="mp-bubble-alert-action">{labels.goView}</span>
-              </button>
+              </ActionButton>
             ) : null}
             {renderList(completedRows, labels.emptyCompleted)}
           </div>

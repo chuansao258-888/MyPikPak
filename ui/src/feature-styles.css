@@ -1,0 +1,20 @@
+/* FB-27 / W4 (styles-ownership): the single feature-stylesheet entry.
+   Every app entry (main, viewerMain and the preview equivalents) imports the
+   shared component entry `components/styles/index.css` first, then this file,
+   then `motion-reduced.css`. The order below preserves the cascade each
+   feature sheet had inside the old index.css. */
+@import "./features/login/login.css";
+@import "./features/clipboard/clipboard.css";
+@import "./features/files/files-page.css";
+@import "./features/batch-rename/batch-rename.css";
+@import "./features/trash/trash.css";
+@import "./features/transfers/transfers.css";
+@import "./features/uploads/upload-drop.css";
+@import "./features/shares/shares-page.css";
+@import "./features/settings/settings.css";
+@import "./features/account/account.css";
+@import "./features/viewer/viewer-filmstrip.css";
+@import "./features/viewer/viewer.css";
+@import "./features/history/history.css";
+@import "./features/collections/collections-works.css";
+@import "./features/library/library-overlays.css";

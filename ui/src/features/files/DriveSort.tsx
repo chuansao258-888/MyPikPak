@@ -1,3 +1,4 @@
+import { MenuItem } from "../../components/MenuItem";
 import { SortMenu } from "../../components/SortMenu";
 import { zhCN } from "../../locales/zh-CN";
 import type { DriveQueryOptions, DriveSortDirection, DriveSortField } from "./state/types";
@@ -29,9 +30,9 @@ export function DriveSort({
       const [sortField, sortDirection] = next.split("-") as [DriveSortField, DriveSortDirection];
       onChange({ sortField, sortDirection });
     }}
-    menuExtra={(close) => <button className="mp-folders-first" type="button" role="menuitemcheckbox" aria-checked={query.foldersFirst}
+    menuExtra={(close) => <MenuItem role="menuitemcheckbox" checked={query.foldersFirst} className="mp-folders-first"
       onClick={() => { close(true); onChange({ foldersFirst: !query.foldersFirst }); }}>
       {zhCN.files.folderFirst}<span className="mp-toggle" aria-hidden="true" />
-    </button>}
+    </MenuItem>}
   />;
 }

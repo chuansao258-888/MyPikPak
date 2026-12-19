@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ActionButton } from "../../../components/ActionButton";
 import type { LibraryEntity } from "../../../domain/library";
 import { useVirtualRows } from "../../../components/useVirtualRows";
 import { useRowPitch } from "../../../components/useRowPitch";
@@ -43,7 +44,7 @@ export function EntityCardGrid({ items, coverFor, onOpen, selectedIds = [], onSe
       onClick={(event) => { if (event.target === event.currentTarget) onClearSelection?.(); }}>
       {rendered.map((entity) => {
         const id = String(entity.entityId);
-        return <button key={entity.entityId} type="button" role="option" className="mp-lib-entity-card"
+        return <ActionButton intent="row" key={entity.entityId} role="option" className="mp-lib-entity-card"
           data-entity-id={entity.entityId} aria-selected={selectedIds.includes(id)} tabIndex={activeId === id ? 0 : -1}
           onClick={(event) => onSelect?.(entity, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey })}
           onDoubleClick={() => onOpen(entity)}
@@ -76,7 +77,7 @@ export function EntityCardGrid({ items, coverFor, onOpen, selectedIds = [], onSe
           </span>
           <span className="mp-lib-entity-card-name mp-text-truncate" title={entity.name}>{entity.name}</span>
           <span className="mp-lib-entity-count">{zhCN.library.entities.works(entity.count)}</span>
-        </button>;
+        </ActionButton>;
       })}
     </div>
   </div>;

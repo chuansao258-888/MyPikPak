@@ -43,7 +43,7 @@ export function CoverImage({ src, className = "", placeholder, mode = "card", on
   return <span className={`mp-cover-image ${className}`} data-cover-fit={fit}>
     {fit === "pending" && placeholder && <span className="mp-cover-placeholder">{placeholder}</span>}
     {src && src !== erroredSrc && <>
-      {fit === "matted" && <img key={`backdrop:${src}`} className="mp-cover-backdrop" src={src} alt="" aria-hidden="true" />}
+      {fit === "matted" && <img key={`matte:${src}`} className="mp-cover-matte" src={src} alt="" aria-hidden="true" />}
       <img key={`foreground:${src}`} ref={imageRef} className="mp-cover-foreground" src={src} alt="" onLoad={(event) => { resolveImageFit(event.currentTarget); onLoad?.(); }} onError={() => { setErroredSrc(src); onError?.(); }} />
     </>}
   </span>;

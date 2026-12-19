@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Icon, IconButton, useDismissOnOutsideClick, type BreadcrumbItem } from "../../../components";
+import { ActionButton, Icon, IconButton, MenuItem, useDismissOnOutsideClick, type BreadcrumbItem } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export function FilesBreadcrumbs({ segments, label, onNavigate }: {
@@ -54,17 +54,17 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
       <span aria-hidden="true">/</span>
       {open ? <div ref={menu} id={menuId} role="menu" aria-label={zhCN.files.collapsedMenuLabel} className="mp-crumb-popover mp-glass mp-glass-menu"
         onKeyDown={handleMenuKeyDown}>
-        {hidden.map((segment) => <button key={segment.id ?? "__root__"} type="button" role="menuitem" className="mp-crumb-menu-item"
+        {hidden.map((segment) => <MenuItem key={segment.id ?? "__root__"} className="mp-crumb-menu-item"
           onClick={() => { setOpen(false); onNavigate(segment); }}>
           <Icon name="folder" size={16} /><span className="mp-text-truncate" title={segment.name}>{segment.name}</span>
-        </button>)}
+        </MenuItem>)}
       </div> : null}
     </div> : null}
     <ol className="mp-crumb-list">
       {visible.map((segment, index) => <li key={segment.id ?? "__root__"} className="mp-crumb-item">
         {index > 0 ? <span aria-hidden="true">/</span> : null}
         {index === visible.length - 1 ? <span className="mp-crumb-current mp-text-truncate" aria-current="location" title={segment.name}>{segment.name}</span> : (
-          <button type="button" className="mp-crumb-btn mp-text-truncate" title={segment.name} onClick={() => onNavigate(segment)}>{segment.name}</button>
+          <ActionButton intent="link" className="mp-crumb-btn mp-text-truncate" title={segment.name} onClick={() => onNavigate(segment)}>{segment.name}</ActionButton>
         )}
       </li>)}
     </ol>

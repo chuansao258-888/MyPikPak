@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Icon, IconButton, InlineNotice } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice, NoticeCard } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { LoginState } from "../state/types";
 
@@ -63,8 +63,13 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
           >
             <div className="mp-login-qr-svg" dangerouslySetInnerHTML={{ __html: state.qr.svg }} />
             {showOverlay ? (
-              <div className={`mp-login-qr-expired${scanned ? " mp-login-qr-expired--scanned" : ""}`} role="alert">
-                {scanned ? (
+              <NoticeCard
+                className={`mp-login-qr-expired${scanned ? " mp-login-qr-expired--scanned" : ""}`}
+                tone={scanned ? "success" : "error"}
+                icon={scanned ? null : undefined}
+                role="alert"
+                fullWidth
+                message={scanned ? (
                   <>
                     <svg className="mp-login-qr-scanned-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
                       <circle cx="24" cy="24" r="22" stroke="currentColor" strokeWidth="3" />
@@ -74,11 +79,11 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
                     <p>{zhCN.login.qrScannedDesc}</p>
                   </>
                 ) : <p>{overlayMessage}</p>}
-                {!scanned ? <Button variant="secondary" size="sm" onClick={onRefresh}>
+                action={!scanned ? <Button variant="secondary" size="sm" onClick={onRefresh}>
                   <Icon name="refresh" size={16} />
                   <span>{zhCN.login.qrRefresh}</span>
-                </Button> : null}
-              </div>
+                </Button> : undefined}
+              />
             ) : null}
           </div>
           {!invalid && !verifying ? (

@@ -19,8 +19,7 @@
 
 .mp-lib-actor-scroll, .mp-lib-entity-scroll { min-width: 0; }
 .mp-lib-actor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: var(--space-26) var(--space-16); }
-.mp-lib-actor { display: flex; flex-direction: column; align-items: center; gap: var(--space-7); padding: var(--space-10) var(--space-8) var(--space-12); border: 0; border-radius: var(--radius-card); color: var(--color-ink-primary); background: transparent; cursor: pointer; }
-.mp-lib-actor:hover, .mp-lib-actor:focus-visible { background: var(--surface-card-hover-bg); }
+.mp-lib-actor { display: flex; flex-direction: column; align-items: center; gap: var(--space-7); color: var(--color-ink-primary); cursor: pointer; }
 .mp-lib-avatar { display: inline-grid; flex: none; place-items: center; width: 104px; height: 104px; overflow: hidden; border-radius: 50%; color: var(--color-accent-text); background: var(--color-accent-tint); box-shadow: var(--surface-highlight-shadow); font-size: var(--font-size-38); }
 .mp-lib-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .mp-lib-avatar--sm { --mp-avatar-sm-shadow: none; width: 24px; height: 24px; font-size: var(--font-size-12); box-shadow: var(--mp-avatar-sm-shadow); }
@@ -31,10 +30,9 @@
 .mp-lib-entity-count { min-height: 1.3em; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; line-height: 1.3; }
 
 .mp-lib-entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: var(--space-28) var(--space-22); }
-.mp-lib-entity-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); padding: 0; border: 0; color: var(--color-ink-primary); background: transparent; text-align: start; cursor: pointer; }
+.mp-lib-entity-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); color: var(--color-ink-primary); text-align: start; cursor: pointer; }
 /* H0-L34: the elevated shadow's inset #fff highlight drew a stray 1 px line in
    the rotated stack; the panel shadow has no inset highlight. */
-.mp-lib-entity-card:hover .mp-lib-fan, .mp-lib-entity-card:focus-visible .mp-lib-fan { box-shadow: var(--surface-panel-shadow); }
 .mp-lib-fan { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: var(--radius-card); transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-lib-fan-slot { position: absolute; display: grid; place-items: center; width: 72%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-6); background: var(--surface-card-bg); box-shadow: var(--surface-panel-shadow); }
 .mp-lib-fan-slot img { width: 100%; height: 100%; object-fit: cover; }
@@ -59,7 +57,7 @@
 .mp-lib-meta { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-3) var(--space-12); margin: var(--space-8) 0 var(--space-10); align-items: start; color: var(--color-ink-primary); font-size: var(--font-size-body); }
 .mp-lib-meta dt { color: var(--color-ink-muted); line-height: 22px; white-space: nowrap; }
 .mp-lib-meta dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-12); min-height: 22px; margin: 0; }
-.mp-lib-meta-link, .mp-lib-person { padding: 0; border: 0; color: var(--color-accent-link); background: transparent; cursor: pointer; }
+.mp-lib-meta-link, .mp-lib-person { color: var(--color-accent-link); cursor: pointer; }
 .mp-lib-meta-link:hover, .mp-lib-person:hover { text-decoration: underline; }
 .mp-lib-person { display: inline-flex; align-items: center; gap: var(--space-6); color: var(--color-ink-primary); }
 .mp-lib-tag-label { align-self: center; }
@@ -93,7 +91,7 @@
 
 @media (max-width: 980px) {
   .mp-lib-actor-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--space-20) var(--space-12); }
-  .mp-lib-actor .mp-lib-avatar { width: 84px; height: 84px; font-size: var(--font-size-30); }
+  .mp-lib-actor .mp-lib-avatar { width: 84px; }
   .mp-lib-avatar--xl { width: 104px; height: 104px; }
   .mp-library-entity-tools { flex-wrap: wrap; }
   .mp-lib-entity-header { gap: var(--space-16); }
@@ -118,8 +116,6 @@
 
 /* CONS-R14/R17: selected entity cards and tag rows; the selection actions sit
    in the tools row ("打开" only for a single selection, "复制名称" always). */
-.mp-lib-actor[aria-selected="true"] { background: var(--color-accent-tint); }
-.mp-lib-entity-card[aria-selected="true"] .mp-lib-fan { box-shadow: 0 0 0 2px var(--color-accent), var(--surface-panel-shadow); }
 .mp-lib-tag-row[aria-selected="true"] { background: var(--color-accent-tint); }
 
 /* Thumb wrapper stays layout-transparent inside avatar and fan slots. */

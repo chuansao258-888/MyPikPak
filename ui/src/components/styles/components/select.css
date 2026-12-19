@@ -1,5 +1,9 @@
 /* Form controls: toggle switch, checkbox, custom select (REF-1c). */
 
+/* W4 (styles-ownership): Select renders the value label class; the layout comes from
+   the trigger rule below, so the base definition is intentionally unstyled. */
+.mp-select-value { }
+
 .mp-toggle {
   display: block;
   position: relative;
@@ -15,7 +19,7 @@
   inset: 3px auto 3px 3px;
   width: 18px;
   border-radius: 50%;
-  background: white;
+  background: var(--color-white-100);
 }
 
 [aria-checked="true"] > .mp-toggle { background: var(--color-accent); }
@@ -135,3 +139,6 @@
   backdrop-filter: none;
   border-color: var(--color-border-solid);
 }
+
+/* W4 (CONS-R16): Checkbox label density relocated from features/batch-rename/batch-rename.css. */
+.mp-batch-check { font-size: var(--font-size-meta); }

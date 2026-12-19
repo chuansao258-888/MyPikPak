@@ -79,6 +79,10 @@
 .mp-menu-trigger svg { flex: none; transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-menu-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 
+/* W4 (styles-ownership): MenuTrigger renders the open-state hook `.is-active` itself;
+   the visible state comes from the attribute rules above, so the class stays unstyled. */
+.is-active { }
+
 /* The sort trigger keeps its fixed 174 px track; the shared trigger owns the rest. */
 .mp-sort-trigger { width: 174px; }
 .mp-compact-more-host { display: none; }

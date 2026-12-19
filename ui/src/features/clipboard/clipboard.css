@@ -1,10 +1,10 @@
 /* CLIP-1/CLIP-2: clipboard detection surfaces. CLIP-3a replaced the bottom
    capsules with Apple-glass modal dialogs; the class names stay so the existing
    contracts keep addressing them. */
+/* W4 (CONS-R16): border-radius/padding live in components/styles/components/dialog.css
+   (Dialog own sheet; clipboard hand-off — feedback lane integrates later). */
 .mp-clipboard-dialog {
   width: min(460px, calc(100vw - 48px));
-  padding: var(--space-18);
-  border-radius: var(--radius-22);
   color: var(--color-ink-primary);
 }
 
@@ -91,8 +91,7 @@
   height: 74px;
   border-radius: var(--radius-22);
   background: color-mix(in srgb, var(--color-primary-fg) 10%, transparent);
-  -webkit-backdrop-filter: blur(calc(6px * var(--glass-blur-scale)));
-  backdrop-filter: blur(calc(6px * var(--glass-blur-scale)));
+  /* W4 (UIF-R31): the blur pair lives in components/styles/components/glass-surfaces.css. */
   border: 1px solid color-mix(in srgb, var(--color-primary-fg) 18%, transparent);
   color: color-mix(in srgb, var(--color-primary-fg) 92%, transparent);
   transition: transform var(--motion-duration-normal) var(--motion-ease-standard), opacity var(--motion-duration-normal) var(--motion-ease-standard);
@@ -187,16 +186,6 @@
 .mp-clipboard-preview-arrival {
   margin: var(--space-8) 0 0;
   color: var(--color-ink-secondary);
-  font-size: var(--font-size-meta);
-}
-
-/* CLD-PV-3: CLD-09 said the link cannot be saved; the reason sits under the card. */
-.mp-clipboard-preview-blocked {
-  margin: var(--space-8) 0 0;
-  padding: var(--space-6) var(--space-10);
-  border-radius: var(--radius-8);
-  background: var(--color-danger-tint);
-  color: var(--color-danger-text);
   font-size: var(--font-size-meta);
 }
 
@@ -339,15 +328,6 @@ body.mp-clip-popup-body {
 
 .mp-clip-popup-done {
   color: var(--color-success);
-  font-size: var(--font-size-meta);
-}
-
-.mp-clip-popup-error {
-  margin: 0;
-  padding: var(--space-6) var(--space-10);
-  border-radius: var(--radius-8);
-  background: var(--color-danger-tint);
-  color: var(--color-danger-text);
   font-size: var(--font-size-meta);
 }
 

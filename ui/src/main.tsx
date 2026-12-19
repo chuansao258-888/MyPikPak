@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { InlineNotice } from "./components";
 import { ClipPopupApp } from "./app/ClipPopupApp";
 import { LoginApp } from "./app/LoginApp";
 import { createDriveAdapter } from "./ipc/driveAdapter";
@@ -29,6 +30,8 @@ import { createLibraryAdapter } from "./ipc/libraryAdapter";
 import { installGlobalDiagnosticsListeners } from "./ipc/diagnostics";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
+// FB-27 / W4: feature stylesheets load through the single entry after the shared index.
+import "./feature-styles.css";
 import "./components/styles/motion-reduced.css";
 
 // WIN-1a: the window label is read once at boot; the login window must not
@@ -88,7 +91,7 @@ if (windowLabel.startsWith("clip-popup-")) {
     announceMainPaint();
   }).catch((error: unknown) => {
     console.error("app bootstrap failed", error);
-    root.render(<p role="alert">{zhCN.shell.app.bootstrapFailed}</p>);
+    root.render(<InlineNotice tone="error" message={zhCN.shell.app.bootstrapFailed} />);
     announceMainPaint();
   });
 }

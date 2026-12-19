@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { Button, Icon, Radio, Select, Slider, Toggle, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, MenuItem, Radio, Select, Slider, TabButton, Toggle, useDismissOnOutsideClick } from "../../../components";
 import { useFloatingPlacement } from "../../../components/floating";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ServerSubtitleView } from "../hooks/useServerSubtitles";
@@ -132,11 +132,10 @@ export function PlayerPopovers({
         {playerState.variants.map((variant) => {
           const checked = variant.id === playerState.variantId;
           return (
-            <button
+            <MenuItem
               key={variant.id}
-              type="button"
               role="menuitemradio"
-              aria-checked={checked}
+              checked={checked}
               aria-disabled={!variant.selectable || undefined}
               disabled={!variant.selectable}
               className={`mp-player-menu-item${checked ? " mp-player-menu-item--active" : ""}`}
@@ -152,7 +151,7 @@ export function PlayerPopovers({
                 {checked ? <Icon name="check" size={14} /> : null}
               </span>
               <span>{getVariantLabel(variant.label)}</span>
-            </button>
+            </MenuItem>
           );
         })}
       </div>
@@ -172,11 +171,10 @@ export function PlayerPopovers({
         {PLAYBACK_RATES_DESC.map((rate) => {
           const checked = rate === playerState.rate;
           return (
-            <button
+            <MenuItem
               key={rate}
-              type="button"
               role="menuitemradio"
-              aria-checked={checked}
+              checked={checked}
               className={`mp-player-menu-item${checked ? " mp-player-menu-item--active" : ""}`}
               onClick={() => {
                 onSetRate(rate);
@@ -189,7 +187,7 @@ export function PlayerPopovers({
                 {checked ? <Icon name="check" size={14} /> : null}
               </span>
               <span>{getRateLabel(rate)}</span>
-            </button>
+            </MenuItem>
           );
         })}
       </div>
@@ -209,24 +207,20 @@ export function PlayerPopovers({
       style={floating.style}
     >
       <div className="mp-player-tabs" role="tablist" aria-label={zhCN.player.settingsTitle}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={settingsTab === "subtitle"}
+        <TabButton
+          selected={settingsTab === "subtitle"}
           className={`mp-player-tab${settingsTab === "subtitle" ? " mp-player-tab--active" : ""}`}
           onClick={() => onChangeTab("subtitle")}
         >
           {zhCN.player.tabSubtitle}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={settingsTab === "sound"}
+        </TabButton>
+        <TabButton
+          selected={settingsTab === "sound"}
           className={`mp-player-tab${settingsTab === "sound" ? " mp-player-tab--active" : ""}`}
           onClick={() => onChangeTab("sound")}
         >
           {zhCN.player.tabSound}
-        </button>
+        </TabButton>
       </div>
 
       {settingsTab === "subtitle" ? (

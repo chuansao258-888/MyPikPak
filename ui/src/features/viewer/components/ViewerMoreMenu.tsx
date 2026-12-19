@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { Icon, useDismissOnOutsideClick, type IconName } from "../../../components";
+import { Icon, MenuItem, useDismissOnOutsideClick, type IconName } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ViewerHostAction } from "../state/types";
 
@@ -96,10 +96,8 @@ export function ViewerMoreMenu({
         <div key={groupIndex} role="group">
           {groupIndex > 0 ? <div className="mp-viewer-more-sep" role="separator" /> : null}
           {group.map((item) => (
-            <button
+            <MenuItem
               key={item.action}
-              type="button"
-              role="menuitem"
               className={`mp-viewer-more-item${item.danger ? " mp-viewer-more-item--danger" : ""}`}
               onClick={() => {
                 onSelect(item.action);
@@ -108,7 +106,7 @@ export function ViewerMoreMenu({
             >
               <Icon name={item.icon} size={16} />
               <span>{item.label}</span>
-            </button>
+            </MenuItem>
           ))}
         </div>
       ))}

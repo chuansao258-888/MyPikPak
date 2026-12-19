@@ -93,7 +93,7 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
   }, [job.rows]);
 
   return <div className="mp-scrape-dock" ref={dock}>
-    <div className="mp-scrape-scrim-layer">
+    <div className="mp-scrape-dock-layer">
       <OverlayScrim mode="column" className="mp-scrape-scrim" onDismiss={() => job.cancelPreview()} />
     </div>
     <aside className="mp-scrape-panel mp-glass-menu" aria-label={text.panel} onKeyDown={(event) => {

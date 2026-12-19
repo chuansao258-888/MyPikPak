@@ -51,7 +51,7 @@ describe("h0 review lane H-B guards", () => {
   });
 
   it("h0_l19_frame_placeholder_uses_the_card_tint", () => {
-    const css = overlays();
+    const css = read("components/styles/components/works.css");
     expect(css).toMatch(/\.mp-work-poster\.mp-work-poster--frame\s*\{[^}]*background: var\(--tint-video\)/);
     expect(css).toMatch(/\.mp-work-poster--frame \.mp-work-frame-label\s*\{[^}]*var\(--surface-secondary-btn-bg\)/);
   });

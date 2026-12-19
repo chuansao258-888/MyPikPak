@@ -1,0 +1,27 @@
+/* W4 (styles-ownership): MediaStepButton (UI-R65) is a shared component — relocated
+   verbatim from features/viewer/viewer.css (M1 batch, 2026-12-19). */
+
+.mp-viewer-side-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: var(--z-raised);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--v-glass-border);
+  border-radius: 50%;
+  background: var(--v-glass-bg);
+  color: var(--v-glass-fg);
+  cursor: pointer;
+}
+
+.mp-viewer-side-nav--prev { left: 16px; }
+.mp-viewer-side-nav--next { right: 16px; }
+.mp-viewer-side-nav:hover,
+.mp-viewer-side-nav:focus-visible { background: var(--color-viewer-glass-strong); }
+
+/* The backdrop-filter pair lives in components/styles/components/glass-surfaces.css (UIF-R31). */

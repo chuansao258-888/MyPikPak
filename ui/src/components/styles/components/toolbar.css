@@ -54,13 +54,14 @@
 .mp-toolbar-leading { flex: 1; }
 .mp-toolbar-account { width: fit-content; max-width: 100%; }
 
+/* W4 (CONS-R16): IconButton/Box geometry passes through the shared size knob; the
+   compound `.mp-toolbar-more.mp-icon-button` override is no longer needed. */
 .mp-toolbar-more {
+  --mp-icon-button-size: 40px;
   width: 40px;
   height: 40px;
   border-radius: var(--radius-control);
 }
-
-.mp-toolbar-more.mp-icon-button { width: 40px; height: 40px; }
 
 /* UXC-A: upload stays in the compact toolbar; cloud download moves into the compact "more" menu,
    which only the Files group fills. Pages without that menu keep their cloud download button. */
@@ -70,31 +71,30 @@
 
 /* Top bar: exactly one prominent action (the primary variant, e.g. 上传); every other action is a
    quiet white button — buttons.md › "Keep the number of prominent buttons to one or two per view" (AD-04) */
+/* W4 (CONS-R16): the surface values are knobs; the Button own sheet (shell.css)
+   fills them for the primary variant, so no Button geometry is declared here. */
 .mp-toolbar .mp-toolbar-action {
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--color-primary-fg);
+  background: var(--mp-toolbar-action-bg, var(--color-primary-fg));
   color: var(--color-ink-primary);
-  box-shadow: var(--shadow-ring);
+  box-shadow: var(--mp-toolbar-action-shadow, var(--shadow-ring));
   font-weight: 500;
 }
 
 .mp-toolbar .mp-toolbar-action:hover:not(:disabled) {
-  background: var(--surface-toolbar-action-hover);
+  background: var(--mp-toolbar-action-hover-bg, var(--surface-toolbar-action-hover));
 }
 
+/* Press feedback for the primary variant keeps the Button own-sheet knob (the pointer
+   always hovers while pressed; keyboard activation never renders :active alone). */
+.mp-toolbar .mp-toolbar-action:active:not(:disabled) {
+  background: var(--mp-toolbar-action-press-bg, var(--surface-toolbar-action-hover));
+}
+
+/* `color` is not control geometry; the primary ink stays in the toolbar sheet. */
 .mp-toolbar .mp-toolbar-action.mp-btn--primary {
-  background: var(--color-primary-bg);
   color: var(--color-primary-fg);
-  box-shadow: none;
-}
-
-.mp-toolbar .mp-toolbar-action.mp-btn--primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-}
-
-.mp-toolbar .mp-toolbar-action.mp-btn--primary:active:not(:disabled) {
-  background: var(--color-primary-press);
 }
 
 /* TD-UI-01: .mp-toolbar border-radius merged into the base rule above. */

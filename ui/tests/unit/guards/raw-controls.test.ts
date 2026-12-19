@@ -16,7 +16,9 @@ import { classNameTokensOfJsx, elementSnippet, jsxAttributeLiteral, parseTsx } f
 // features/** and app/** may not render raw <select>, <textarea>, <input> (hidden/file
 // stay allowed for shared components) or <button>; pages use Button, IconButton,
 // HeaderActionButton, Input, FieldShell, Checkbox, Toggle, Slider, Select and shared
-// menu items. Stock sites live in allowlists/raw-controls/<folder>.json (shrink-only).
+// menu items (MenuItem, FilterChip, FilterChips, TabButton, ActionButton, Textarea).
+// W4-A-4c (M508, 2026-12-19) migrated all 125 frozen stock sites; the
+// allowlists/raw-controls/<folder>.json files are empty and any new raw site fails.
 
 export const RAW_CONTROLS_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "raw-controls");
 const RAW_TAGS = new Set(["select", "textarea", "input", "button"]);
@@ -110,9 +112,16 @@ describe("raw_controls_guard", () => {
     ]);
   });
 
-  it("raw_controls_guard_passes_stock_tree_with_shrink_only_allowlist", { timeout: 30_000 }, () => {
+  it("raw_controls_tree_stays_empty_with_empty_allowlists", { timeout: 30_000 }, () => {
+    // Non-vacuity: the seeded sample above proves the scanner finds raw controls;
+    // after the 4c migration the stock tree must report zero sites and the
+    // allowlist directories must stay empty (shrink-to-zero complete).
+    const sources = readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".tsx"]).filter((file) => file.startsWith("features/") || file.startsWith("app/")));
+    expect(sources.size).toBeGreaterThan(80);
     const violations = stockRawControlViolations();
-    expect(violations.length).toBeGreaterThan(0);
-    expect(evaluateSiteAllowlist(violations, loadSiteAllowlistDir(RAW_CONTROLS_ALLOWLIST))).toEqual([]);
+    expect(violations).toEqual([]);
+    const allowlist = loadSiteAllowlistDir(RAW_CONTROLS_ALLOWLIST);
+    expect(allowlist).toEqual([]);
+    expect(evaluateSiteAllowlist(violations, allowlist)).toEqual([]);
   });
 });

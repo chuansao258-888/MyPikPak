@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DriveMenu } from "../../components/DriveMenu";
+import { MenuItem } from "../../components/MenuItem";
 import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
 import {
   Button,
   EmptyState,
   ErrorState,
   FeedbackRegion,
+  FilterChip,
   FilterChips,
   HeaderActionButton,
   Icon,
@@ -333,15 +335,13 @@ export function HistoryPage({
       <PageHeader className="mp-history-header" title={zhCN.history.title}
         filters={<FilterChips ariaLabel={zhCN.history.filterAriaLabel} className="mp-history-chips">
               {FILTER_OPTIONS.map((option) => (
-                <button
+                <FilterChip
                   key={option.value}
-                  type="button"
-                  className="mp-filter-chip"
-                  aria-pressed={filter === option.value}
+                  selected={filter === option.value}
                   onClick={() => changeFilter(option.value)}
                 >
                   {option.label}
-                </button>
+                </FilterChip>
               ))}
             </FilterChips>}
         // TOP-R1: tools (refresh) → actions → summary; the summary is always last.
@@ -608,13 +608,13 @@ export function HistoryPage({
         <DriveMenu className="mp-context-menu" label={zhCN.history.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
           point={{ x: blankContext.x, y: blankContext.y }}
           onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
-          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); retryLoad(); }}>
+          <MenuItem onClick={() => { setBlankContext(null); retryLoad(); }}>
             <Icon name="refresh" size={16} />{zhCN.files.refreshLabel}
-          </button>
+          </MenuItem>
           {loadStatus === "ready" && entries.length > 0 ? (
-            <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setBlankContext(null); openClearConfirm({ kind: "all" }, blankContext.anchor); }}>
+            <MenuItem className="mp-menu-danger" onClick={() => { setBlankContext(null); openClearConfirm({ kind: "all" }, blankContext.anchor); }}>
               <Icon name="trash" size={16} />{zhCN.history.clearAll}
-            </button>
+            </MenuItem>
           ) : null}
         </DriveMenu>
       ) : null}

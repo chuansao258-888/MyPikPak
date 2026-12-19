@@ -1,4 +1,4 @@
-import { Button, Icon } from "../../../components";
+import { ActionButton, Button, Icon } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PageStatus } from "../hooks/useArchiveBrowser";
 import type { ArchiveEntry } from "../state/types";
@@ -24,15 +24,15 @@ export function ArchiveLocationRow({ segments, navigate, goUp, selected, entries
             goUp();
           }
         }}>
-        <button type="button" className="mp-archive-crumb mp-press"
-          onClick={() => navigate(null)}>{labels.rootCrumb}</button>
+        <ActionButton intent="link" className="mp-archive-crumb mp-press"
+          onClick={() => navigate(null)}>{labels.rootCrumb}</ActionButton>
         {segments.map((segment, index) => {
           const path = segments.slice(0, index + 1).join("/");
           return (
             <span key={path} className="mp-archive-crumb-group">
               <Icon name="chevron-right" size={12} />
-              <button type="button" className="mp-archive-crumb mp-press"
-                onClick={() => navigate(path)}>{segment}</button>
+              <ActionButton intent="link" className="mp-archive-crumb mp-press"
+                onClick={() => navigate(path)}>{segment}</ActionButton>
             </span>
           );
         })}

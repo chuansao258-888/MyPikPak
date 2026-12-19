@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { DriveMenu } from "../../../components/DriveMenu";
+import { MenuItem } from "../../../components/MenuItem";
 import { Button, EmptyState, InlineNotice, Input, LoadingState, SelectionSummary, SortMenu, useCompactViewport } from "../../../components";
 import type { LibraryEntity, LibraryEntitySort } from "../../../domain/library";
 import { selectInList, type ListSelection } from "../../../components/selection/listSelection";
@@ -110,8 +111,8 @@ export function EntitySegment(props: Props) {
             selectedIds={selection.selectedIds} onSelect={select} onContext={onContext} onClearSelection={clear} />}
     {menu && <DriveMenu className="mp-context-menu" label={menu.entity.name} anchor={menu.anchor}
       point={{ x: menu.x, y: menu.y }} onClose={() => setMenu(null)}>
-      <button type="button" role="menuitem" onClick={() => { const entity = menu.entity; setMenu(null); clear(); props.onOpen(entity); }}>{zhCN.library.entities.open}</button>
-      <button type="button" role="menuitem" onClick={() => { copyNames(selection.selectedIds.length ? selection.selectedIds : [String(menu.entity.entityId)]); setMenu(null); }}>{zhCN.library.entities.copyNames}</button>
+      <MenuItem onClick={() => { const entity = menu.entity; setMenu(null); clear(); props.onOpen(entity); }}>{zhCN.library.entities.open}</MenuItem>
+      <MenuItem onClick={() => { copyNames(selection.selectedIds.length ? selection.selectedIds : [String(menu.entity.entityId)]); setMenu(null); }}>{zhCN.library.entities.copyNames}</MenuItem>
     </DriveMenu>}
   </>;
 }

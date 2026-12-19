@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Icon, IconButton } from "./components";
+import { Button, Icon, IconButton, NoticeCard } from "./components";
 import { PlayerPage, type PlayerPort } from "./features/player";
 import { PlayerLoadingCover } from "./features/player/components/PlayerLoadingCover";
 import {
@@ -279,19 +279,27 @@ export function ViewerBootstrapShell({
     return (
       <main className="mp-viewer-root" aria-label={zhCN.viewer.regionLabel}>
         <div className="mp-viewer-stage">
-          <div className="mp-viewer-overlay-card" role="alert">
-            <h1 className="mp-viewer-overlay-title">
-              {isSessionClosed ? zhCN.viewer.bootstrapClosedTitle : zhCN.viewer.bootstrapFailedTitle}
-            </h1>
-            <p className="mp-viewer-overlay-desc">
-              {isSessionClosed ? zhCN.viewer.bootstrapClosedDesc : zhCN.viewer.bootstrapFailedDesc}
-            </p>
-            <div className="mp-viewer-overlay-actions">
-              <Button variant="primary" onClick={requestClose}>
-                {zhCN.viewer.closeWindow}
-              </Button>
-            </div>
-          </div>
+          <NoticeCard
+            className="mp-viewer-overlay-card"
+            tone="error"
+            message={(
+              <>
+                <h1 className="mp-viewer-overlay-title">
+                  {isSessionClosed ? zhCN.viewer.bootstrapClosedTitle : zhCN.viewer.bootstrapFailedTitle}
+                </h1>
+                <p className="mp-viewer-overlay-desc">
+                  {isSessionClosed ? zhCN.viewer.bootstrapClosedDesc : zhCN.viewer.bootstrapFailedDesc}
+                </p>
+              </>
+            )}
+            action={(
+              <div className="mp-viewer-overlay-actions">
+                <Button variant="primary" onClick={requestClose}>
+                  {zhCN.viewer.closeWindow}
+                </Button>
+              </div>
+            )}
+          />
         </div>
       </main>
     );

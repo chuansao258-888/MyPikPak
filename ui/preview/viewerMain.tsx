@@ -1,5 +1,7 @@
 import "../src/components/styles/tokens.css";
 import "../src/components/styles/index.css";
+// FB-27 / W4: feature stylesheets load through the single entry after the shared index.
+import "../src/feature-styles.css";
 import "../src/features/player/player.css";
 import "./PreviewHost.css";
 import "../src/components/styles/motion-reduced.css";
