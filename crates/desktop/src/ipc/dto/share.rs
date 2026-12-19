@@ -110,6 +110,10 @@ pub struct ShareRecordDto {
     name: String,
     status: ShareStatus,
     expiration_display_label: Option<String>,
+    /// FB-13 sanitized server `share_status_text`; snapshots written before it
+    /// lack this key.
+    #[serde(default)]
+    status_label: Option<String>,
     created_at: Option<String>,
     modified_at: Option<String>,
     #[specta(type = Option<Number>)]
@@ -136,6 +140,7 @@ impl TryFrom<ShareRecord> for ShareRecordDto {
             name: record.name,
             status: record.status,
             expiration_display_label: record.expiration_display_label,
+            status_label: record.status_label,
             created_at: record.created_at,
             modified_at: record.modified_at,
             size_bytes: record.size_bytes.map(safe_integer).transpose()?,
@@ -291,4 +296,75 @@ pub struct ShareSavedDto {
     pub results: Vec<BatchItemResultDto>,
     pub saved_count: u32,
     pub target_path_label: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ShareListPageDto, ShareRecordDto};
+    use mypikpak_domain::share::{ShareId, ShareListLink, ShareListPage, ShareRecord, ShareStatus};
+    use std::collections::HashMap;
+
+    #[test]
+    fn share_snapshot_dto_never_serializes_list_links() {
+        let mut links = HashMap::new();
+        links.insert(
+            ShareId("SH1".into()),
+            ShareListLink {
+                share_url: "https://example.invalid/SH1".into(),
+                pass_code: Some("secret-code".into()),
+            },
+        );
+        let page = ShareListPage {
+            items: vec![ShareRecord {
+                id: ShareId("SH1".into()),
+                name: "样例".into(),
+                status: ShareStatus::Active,
+                expiration_display_label: Some("永久有效".into()),
+                status_label: None,
+                created_at: None,
+                modified_at: None,
+                size_bytes: None,
+                view_count: None,
+                save_count: None,
+                follower_count: None,
+                file_count: None,
+                entry_kind: None,
+            }],
+            next_cursor: None,
+            counts: None,
+            links,
+        };
+        let dto = ShareListPageDto::try_from(page).unwrap();
+        let json = serde_json::to_string(&dto).unwrap();
+        assert!(!json.contains("share_url"), "{json}");
+        assert!(!json.contains("pass_code"), "{json}");
+        assert!(!json.contains("secret-code"), "{json}");
+        let record = serde_json::to_string(
+            &ShareRecordDto::try_from(ShareRecord {
+                id: ShareId("SH2".into()),
+                name: "样例".into(),
+                status: ShareStatus::Deleted,
+                expiration_display_label: None,
+                status_label: Some("文件已被删除".into()),
+                created_at: None,
+                modified_at: None,
+                size_bytes: None,
+                view_count: None,
+                save_count: None,
+                follower_count: None,
+                file_count: None,
+                entry_kind: None,
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(
+            record.contains("\"statusLabel\":\"文件已被删除\""),
+            "{record}"
+        );
+        assert!(
+            !record.contains("shareUrl") && !record.contains("passCode"),
+            "{record}"
+        );
+    }
 }

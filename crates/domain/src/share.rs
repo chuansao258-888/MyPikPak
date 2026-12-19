@@ -44,6 +44,16 @@ impl ShareExpiration {
             Self::Custom { date } => date.is_valid() && *date >= today,
         }
     }
+
+    /// Official My Shares active-status wording (`T(e)` in the 2.16.1 renderer):
+    /// `永久有效` / `{N}天后过期` / custom date.
+    pub fn status_label(&self) -> String {
+        match self {
+            Self::Forever => "永久有效".into(),
+            Self::Preset { days } => format!("{}天后过期", days.as_u16()),
+            Self::Custom { date } => format!("{}年{}月{}日", date.year, date.month, date.day),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -51,7 +61,37 @@ impl ShareExpiration {
 pub enum ShareStatus {
     Active,
     Expired,
+    Deleted,
     Revoked,
+    Auditing,
+    SensitiveResource,
+    SensitiveWord,
+    MaxRestoreCount,
+    NotFound,
+    Prohibited,
+}
+
+impl ShareStatus {
+    /// FB-14/15: only an active share exposes a usable link.
+    pub const fn is_valid_link(self) -> bool {
+        matches!(self, Self::Active)
+    }
+
+    /// Stable wording key shared by the truth table and the UI fallbacks.
+    pub const fn label_key(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Expired => "expired",
+            Self::Deleted => "deleted",
+            Self::Revoked => "revoked",
+            Self::Auditing => "auditing",
+            Self::SensitiveResource => "sensitive_resource",
+            Self::SensitiveWord => "sensitive_word",
+            Self::MaxRestoreCount => "max_restore_count",
+            Self::NotFound => "not_found",
+            Self::Prohibited => "prohibited",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +100,8 @@ pub struct ShareRecord {
     pub name: String,
     pub status: ShareStatus,
     pub expiration_display_label: Option<String>,
+    /// Sanitized server `share_status_text` (FB-13); empty values stay `None`.
+    pub status_label: Option<String>,
     pub created_at: Option<String>,
     pub modified_at: Option<String>,
     pub size_bytes: Option<u64>,
@@ -117,11 +159,42 @@ pub enum ShareSort {
     Created,
     Modified,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// PR-9 / FB-16: list-carried link data kept internal to the provider/core
+/// boundary. It never enters DTOs, snapshots or logs, and every `Debug` redacts
+/// both fields like `CreatedShare`.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ShareListLink {
+    pub share_url: String,
+    pub pass_code: Option<String>,
+}
+
+impl std::fmt::Debug for ShareListLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShareListLink")
+            .field("share_url", &"[REDACTED]")
+            .field("pass_code", &self.pass_code.as_ref().map(|_| "[REDACTED]"))
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct ShareListPage {
     pub items: Vec<ShareRecord>,
     pub next_cursor: Option<String>,
     pub counts: Option<ShareListCounts>,
+    /// Internal link cache seed (FB-16); never serialized into DTOs/snapshots.
+    pub links: std::collections::HashMap<ShareId, ShareListLink>,
+}
+
+impl std::fmt::Debug for ShareListPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShareListPage")
+            .field("items", &self.items)
+            .field("next_cursor", &self.next_cursor)
+            .field("counts", &self.counts)
+            .field("links", &self.links.len())
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

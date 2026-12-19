@@ -40,6 +40,8 @@ pub enum ShareStatusCode {
     SensitiveResource,
     #[serde(rename = "SENSITIVE_WORD")]
     SensitiveWord,
+    #[serde(rename = "PROHIBITED")]
+    Prohibited,
 }
 
 impl ShareStatusCode {
@@ -58,8 +60,26 @@ impl ShareStatusCode {
             "MAX_RESTORE_COUNT" => Self::MaxRestoreCount,
             "SENSITIVE_RESOURCE" => Self::SensitiveResource,
             "SENSITIVE_WORD" => Self::SensitiveWord,
+            "PROHIBITED" => Self::Prohibited,
             _ => return None,
         })
+    }
+
+    /// FB-13: explicit owner-state mapping; `None` keeps the expiration-derived
+    /// fallback for `OK`, the passcode states and unlisted list values.
+    // reuse-ignore: wire ShareStatusCode -> domain ShareStatus mapping is distinct from ShareStatus::label_key wording
+    fn domain_status(self) -> Option<ShareStatus> {
+        match self {
+            Self::Deleted => Some(ShareStatus::Deleted),
+            Self::Expired => Some(ShareStatus::Expired),
+            Self::Auditing => Some(ShareStatus::Auditing),
+            Self::SensitiveResource => Some(ShareStatus::SensitiveResource),
+            Self::SensitiveWord => Some(ShareStatus::SensitiveWord),
+            Self::MaxRestoreCount => Some(ShareStatus::MaxRestoreCount),
+            Self::NotFound => Some(ShareStatus::NotFound),
+            Self::Prohibited => Some(ShareStatus::Prohibited),
+            Self::Ok | Self::PassCodeEmpty | Self::PassCodeError => None,
+        }
     }
 }
 
@@ -71,6 +91,10 @@ pub struct ShareRowWire {
     /// Raw here: an unknown value in the LIST keeps the row (PV3-03), unlike
     /// the strict `ShareOpenWire.share_status`.
     pub share_status: String,
+    /// Owner-side state text supplied by the server (FB-13); sanitized before it
+    /// reaches the domain record.
+    #[serde(default)]
+    pub share_status_text: Option<String>,
     #[serde(default)]
     pub share_url: Option<String>,
     #[serde(default)]
@@ -98,6 +122,8 @@ pub struct ShareRowWire {
     #[serde(default, deserialize_with = "i64_opt")]
     pub expiration_days: Option<i64>,
     #[serde(default, deserialize_with = "i64_opt")]
+    pub expiration_left: Option<i64>,
+    #[serde(default, deserialize_with = "i64_opt")]
     pub expiration_left_seconds: Option<i64>,
 }
 
@@ -106,6 +132,10 @@ impl std::fmt::Debug for ShareRowWire {
         f.debug_struct("ShareRowWire")
             .field("share_id", &self.share_id)
             .field("share_status", &self.share_status)
+            .field(
+                "share_status_text",
+                &self.share_status_text.as_ref().map(|_| "[REDACTED]"),
+            )
             .field("share_url", &secret(&self.share_url))
             .field("pass_code", &secret(&self.pass_code))
             .field("title", &self.title.as_ref().map(|_| "[REDACTED]"))
@@ -117,6 +147,7 @@ impl std::fmt::Debug for ShareRowWire {
             .field("follow_count", &self.follow_count)
             .field("create_time", &self.create_time)
             .field("expiration_days", &self.expiration_days)
+            .field("expiration_left", &self.expiration_left)
             .field("expiration_left_seconds", &self.expiration_left_seconds)
             .finish()
     }
@@ -246,23 +277,73 @@ pub fn decode_share_restore(value: &Value) -> Result<ShareRestoreWire, WireDecod
     serde_json::from_value(value.clone()).map_err(|_| WireDecodeError::Invalid)
 }
 
-/// List-row validity from `share_status` (API-I11): `DELETED` revokes and
-/// `EXPIRED` expires; a forever share ignores its countdown (PV3-02) and an
-/// unlisted value keeps the row, judged by `expiration_left_seconds` alone
-/// (PV3-03 — list only; resolve and save stay strict).
+/// List-row validity from `share_status` (API-I11, FB-13): every official
+/// 2.16.1 code has its own domain state. `OK` and the passcode variants are
+/// ordinary active owner shares (official `chunk/1445`: the owner menu excludes
+/// only `SENSITIVE_WORD`, `SENSITIVE_RESOURCE`, `DELETED` and `PROHIBITED`,
+/// proving `PASS_CODE_*` stays an ordinary active share); `DELETED` is its own
+/// `Deleted` state and `Revoked` stays reserved for the optimistic local
+/// revoke. A forever share ignores its countdown (PV3-02) and an unlisted
+/// value keeps the row, judged by `expiration_left_seconds` alone (PV3-03 —
+/// list only; resolve and save stay strict).
 pub fn record_status(
     code: Option<ShareStatusCode>,
     days: Option<i64>,
     left_seconds: Option<i64>,
 ) -> ShareStatus {
-    match code {
-        Some(ShareStatusCode::Deleted) => ShareStatus::Revoked,
-        Some(ShareStatusCode::Expired) => ShareStatus::Expired,
+    match code.and_then(ShareStatusCode::domain_status) {
+        Some(status) => status,
+        // OK / PASS_CODE_EMPTY / PASS_CODE_ERROR / unlisted:
         // PV3-02: a forever share ignores the countdown.
-        _ if days == Some(-1) => ShareStatus::Active,
-        _ if left_seconds.is_some_and(|left| left <= 0) => ShareStatus::Expired,
-        _ => ShareStatus::Active,
+        None if days == Some(-1) => ShareStatus::Active,
+        None if left_seconds.is_some_and(|left| left <= 0) => ShareStatus::Expired,
+        None => ShareStatus::Active,
     }
+}
+
+/// Official `T(e)` active label (`main.1469fcd0.js`):
+/// - `expiration_at == "-1"` (or forever days) -> `永久有效`;
+/// - days left >= 1 -> `{N}天后过期` (official `shared-expired-days`);
+/// - otherwise remaining hours -> `{N}小时后过期` (official `shared-expired-hours`).
+pub fn active_expiration_label(
+    expiration_at: Option<&str>,
+    expiration_days: Option<i64>,
+    expiration_left: Option<i64>,
+    expiration_left_seconds: Option<i64>,
+) -> String {
+    if expiration_at == Some("-1") || expiration_days == Some(-1) {
+        return ShareExpiration::Forever.display_label();
+    }
+    let base_days = expiration_left.or(expiration_days).unwrap_or(0);
+    let days_left = match expiration_left_seconds {
+        Some(seconds) if seconds < 0 => base_days - 1,
+        _ => base_days,
+    };
+    if days_left >= 1 {
+        return format!("{days_left}天后过期");
+    }
+    if let Some(seconds) = expiration_left_seconds.filter(|seconds| *seconds != 0) {
+        let hours = (((86400 + seconds) as f64) / 3600.0).ceil() as i64;
+        return format!("{}小时后过期", hours.max(1));
+    }
+    expiration_label(expiration_days, expiration_at)
+        .unwrap_or_else(|| ShareExpiration::Forever.display_label())
+}
+
+/// Server `share_status_text` is display-only text: drop control characters,
+/// trim and cap its length so it can never break layout or carry markup.
+pub fn sanitize_status_text(value: Option<&str>) -> Option<String> {
+    let cleaned: String = value?
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let capped: String = trimmed.chars().take(128).collect();
+    let capped = capped.trim_end();
+    (!capped.is_empty()).then(|| capped.to_owned())
 }
 
 /// Server rows carry `expiration_days` as a string number and `expiration_at`
@@ -311,6 +392,21 @@ pub fn entry_kind(file_kind: Option<&str>) -> Option<EntryKind> {
 }
 
 pub fn row_to_record(row: &ShareRowWire) -> ShareRecord {
+    let status = record_status(
+        row.status_code(),
+        row.expiration_days,
+        row.expiration_left_seconds,
+    );
+    let expiration_display_label = if status == ShareStatus::Active {
+        Some(active_expiration_label(
+            row.expiration_at.as_deref(),
+            row.expiration_days,
+            row.expiration_left,
+            row.expiration_left_seconds,
+        ))
+    } else {
+        expiration_label(row.expiration_days, row.expiration_at.as_deref())
+    };
     ShareRecord {
         id: ShareId(row.share_id.clone()),
         name: row
@@ -318,15 +414,9 @@ pub fn row_to_record(row: &ShareRowWire) -> ShareRecord {
             .clone()
             .filter(|title| !title.is_empty())
             .unwrap_or_default(),
-        status: record_status(
-            row.status_code(),
-            row.expiration_days,
-            row.expiration_left_seconds,
-        ),
-        expiration_display_label: expiration_label(
-            row.expiration_days,
-            row.expiration_at.as_deref(),
-        ),
+        status,
+        expiration_display_label,
+        status_label: sanitize_status_text(row.share_status_text.as_deref()),
         created_at: row.create_time.clone().filter(|value| !value.is_empty()),
         // The server list exposes no modification field: `modified_at`
         // stays None and Modified sorting reuses the created order.
@@ -372,4 +462,112 @@ pub fn phrase_share_id(value: &Value) -> Option<String> {
         .map(str::trim)
         .find(|value| !value.is_empty())
         .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        ShareRowWire, ShareStatus, ShareStatusCode, active_expiration_label, decode_share_list,
+        record_status, row_to_record, sanitize_status_text,
+    };
+
+    #[test]
+    fn share_status_truth_table_maps_all_eleven_official_codes() {
+        let cases = [
+            ("OK", ShareStatus::Active, "active"),
+            ("PASS_CODE_EMPTY", ShareStatus::Active, "active"),
+            ("PASS_CODE_ERROR", ShareStatus::Active, "active"),
+            (
+                "MAX_RESTORE_COUNT",
+                ShareStatus::MaxRestoreCount,
+                "max_restore_count",
+            ),
+            ("EXPIRED", ShareStatus::Expired, "expired"),
+            ("DELETED", ShareStatus::Deleted, "deleted"),
+            (
+                "SENSITIVE_RESOURCE",
+                ShareStatus::SensitiveResource,
+                "sensitive_resource",
+            ),
+            (
+                "SENSITIVE_WORD",
+                ShareStatus::SensitiveWord,
+                "sensitive_word",
+            ),
+            ("AUDITING", ShareStatus::Auditing, "auditing"),
+            ("NOT_FOUND", ShareStatus::NotFound, "not_found"),
+            ("PROHIBITED", ShareStatus::Prohibited, "prohibited"),
+        ];
+        assert_eq!(cases.len(), 11, "all official 2.16.1 share status codes");
+        for (wire, status, label_key) in cases {
+            let code = ShareStatusCode::from_wire(wire);
+            assert!(code.is_some(), "wire code {wire} must decode");
+            assert_eq!(
+                record_status(code, Some(7), Some(3600)),
+                status,
+                "wire code {wire} maps to {status:?}"
+            );
+            assert_eq!(status.label_key(), label_key, "label key for {wire}");
+            assert_eq!(
+                status.is_valid_link(),
+                status == ShareStatus::Active,
+                "valid link only for active ({wire})"
+            );
+        }
+        assert_eq!(ShareStatusCode::from_wire("UNLISTED"), None);
+        // Unknown list values keep the row and derive status from expiration.
+        assert_eq!(
+            record_status(None, Some(7), Some(3600)),
+            ShareStatus::Active
+        );
+        assert_eq!(record_status(None, Some(7), Some(0)), ShareStatus::Expired);
+        assert_eq!(record_status(None, Some(-1), Some(0)), ShareStatus::Active);
+    }
+
+    #[test]
+    fn decode_row_reads_status_text_and_active_label_formula() {
+        let decoded = decode_share_list(&serde_json::json!({
+            "data": [{
+                "share_id": "SH1",
+                "share_status": "DELETED",
+                "share_status_text": " 文件已被删除\u{0001} ",
+                "title": "t"
+            }],
+            "next_page_token": ""
+        }))
+        .unwrap();
+        let row = decoded.data.unwrap().remove(0);
+        let record = row_to_record(&row);
+        assert_eq!(record.status, ShareStatus::Deleted);
+        assert_eq!(record.status_label.as_deref(), Some("文件已被删除"));
+
+        let mut wire: ShareRowWire = serde_json::from_value(serde_json::json!({
+            "share_id": "SH2",
+            "share_status": "OK",
+            "expiration_at": "-1"
+        }))
+        .unwrap();
+        assert_eq!(
+            row_to_record(&wire).expiration_display_label.as_deref(),
+            Some("永久有效")
+        );
+        wire.expiration_at = Some("2026-12-01T00:00:00Z".into());
+        wire.expiration_left = Some(4);
+        wire.expiration_left_seconds = Some(3600);
+        assert_eq!(
+            row_to_record(&wire).expiration_display_label.as_deref(),
+            Some("4天后过期")
+        );
+        wire.expiration_left = Some(0);
+        wire.expiration_left_seconds = Some(3600);
+        assert_eq!(
+            active_expiration_label(wire.expiration_at.as_deref(), None, Some(0), Some(3600)),
+            "25小时后过期"
+        );
+        assert_eq!(
+            active_expiration_label(None, Some(7), None, Some(86400)),
+            "7天后过期"
+        );
+        assert_eq!(sanitize_status_text(Some("  ")), None);
+    }
 }

@@ -6,6 +6,7 @@ pub fn record(id: &str, expiration: &ShareExpiration) -> ShareRecord {
         name: "照片".into(),
         status: ShareStatus::Active,
         expiration_display_label: Some(expiration.display_label()),
+        status_label: None,
         created_at: None,
         modified_at: None,
         size_bytes: None,

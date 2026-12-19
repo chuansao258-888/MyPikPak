@@ -67,7 +67,8 @@ test("G2: shares table hides secondary columns at 980x700 without clipping 取�
 
   await page.setViewportSize({ width: 980, height: 700 });
   await expect(table.getByRole("columnheader", { name: "关注人数" })).toBeHidden();
-  await expect(table.getByRole("columnheader", { name: "修改时间" })).toBeHidden();
+  // FB-17: 修改时间 is part of the shared column template at both widths.
+  await expect(table.getByRole("columnheader", { name: "修改时间" })).toBeVisible();
 
   const wrap = page.locator(".mp-share-table-wrap");
   const overflow = await wrap.evaluate((node) => ({
@@ -76,8 +77,9 @@ test("G2: shares table hides secondary columns at 980x700 without clipping 取�
   }));
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
 
-  const revokeBtn = table.getByRole("button", { name: /^取消分享/ }).first();
-  await expect(revokeBtn).toBeVisible();
+  // FB-14/15: the trailing row menu trigger is present on every row.
+  const actionBtn = table.locator(".mp-share-row-action").first();
+  await expect(actionBtn).toBeVisible();
   const rects = await page.evaluate(() => {
     const wrapRect = document.querySelector<HTMLElement>(".mp-share-table-wrap")!.getBoundingClientRect();
     const btnRect = document.querySelector<HTMLElement>(".mp-share-table .mp-share-row-action")!.getBoundingClientRect();

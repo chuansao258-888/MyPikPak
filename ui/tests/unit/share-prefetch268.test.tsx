@@ -64,12 +64,12 @@ describe("shares prefetch is filter-scoped (AUD-R08)", () => {
 
     expect(await screen.findByText("永久分享.mp4")).toBeVisible();
     // CONS-R8 (SEL-A06): the row action verb is 取消分享.
-    expect(screen.getByRole("button", { name: `取消分享 ${permanent.name}` })).toBeEnabled();
+    expect(screen.getByRole("button", { name: `更多操作 ${permanent.name}` })).toBeEnabled();
     fireEvent.click(chip("已过期"));
     // Stale rows are dropped before the filtered read lands, so the permanent share
     // can neither be seen nor actioned under 已过期.
     expect(screen.queryByText("永久分享.mp4")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: `取消分享 ${permanent.name}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `更多操作 ${permanent.name}` })).not.toBeInTheDocument();
 
     expect(await screen.findByText("过期分享.zip")).toBeVisible();
     expect(calls.some((call) => call.statusFilter === "expired")).toBe(true);

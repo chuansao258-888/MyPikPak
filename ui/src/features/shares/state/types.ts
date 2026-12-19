@@ -6,7 +6,17 @@ export type ShareExpiration =
   | { kind: "forever" }
   | { kind: "preset"; days: SharePresetDays }
   | { kind: "custom"; date: CalendarDate };
-export type ShareStatus = "active" | "expired" | "revoked";
+export type ShareStatus =
+  | "active"
+  | "expired"
+  | "deleted"
+  | "revoked"
+  | "auditing"
+  | "sensitiveResource"
+  | "sensitiveWord"
+  | "maxRestoreCount"
+  | "notFound"
+  | "prohibited";
 export type ShareFilter = "all" | "active" | "expired";
 
 export interface ShareRecord {
@@ -14,6 +24,8 @@ export interface ShareRecord {
   name: string;
   status: ShareStatus;
   expirationDisplayLabel: string | null;
+  /** FB-13 sanitized server share_status_text when present. */
+  statusLabel?: string | null;
   createdAt: string | null;
   modifiedAt: string | null;
   sizeBytes: number | null;

@@ -4,6 +4,7 @@ use super::*;
 pub struct Probe {
     pub writes: AtomicUsize,
     pub lists: AtomicUsize,
+    pub gets: AtomicUsize,
     pub unknown: AtomicBool,
     pub ambiguous: AtomicBool,
     pub blank_name: AtomicBool,
@@ -91,23 +92,33 @@ impl ShareRemote for Probe {
     ) -> ShareFuture<'a, ShareListPage> {
         Box::pin(async move {
             self.lists.fetch_add(1, SeqCst);
+            let shares = self.shares.lock().unwrap();
+            let links = shares
+                .iter()
+                .filter(|item| !item.share_url.is_empty())
+                .map(|item| {
+                    (
+                        item.record.id.clone(),
+                        mypikpak_domain::share::ShareListLink {
+                            share_url: item.share_url.clone(),
+                            pass_code: item.passcode.clone(),
+                        },
+                    )
+                })
+                .collect();
             Ok(ShareListPage {
-                items: self
-                    .shares
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .map(|item| item.record.clone())
-                    .collect(),
+                items: shares.iter().map(|item| item.record.clone()).collect(),
                 next_cursor: (self.repeat_cursor.load(SeqCst)
                     || query.filter == ShareStatusFilter::Active)
                     .then(|| "upstream-fixture".into()),
                 counts: None,
+                links,
             })
         })
     }
     fn get<'a>(&'a self, _: &'a AccountScope, id: &'a ShareId) -> ShareFuture<'a, ShareDetail> {
         Box::pin(async move {
+            self.gets.fetch_add(1, SeqCst);
             self.shares
                 .lock()
                 .unwrap()

@@ -85,7 +85,8 @@ it("CONS-R13 revoke confirm uses the danger-tint secondary button", async () => 
     revoke: vi.fn().mockResolvedValue({ results: [] }),
   });
   await bodyRows();
-  fireEvent.click(await screen.findByRole("button", { name: "取消分享 测试文件.mp4" }));
+  fireEvent.click(await screen.findByRole("button", { name: "更多操作 测试文件.mp4" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "取消分享" }));
   const dialog = await screen.findByRole("dialog", { name: "取消 1 个分享？" });
   const footer = dialog.querySelector(".mp-dialog-footer")!;
   const [keep, confirm] = within(footer as HTMLElement).getAllByRole("button");

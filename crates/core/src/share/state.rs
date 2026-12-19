@@ -1,9 +1,12 @@
 use mypikpak_domain::{
     drive::{BatchItemResult, EntryId, MutationOutcome, MutationReceiptId},
     error::DomainError,
-    share::{CreatedShare, ShareExpiration, ShareId, ShareListQuery, ShareRecord},
+    share::{
+        CreatedShare, ShareDetail, ShareExpiration, ShareId, ShareListLink, ShareListQuery,
+        ShareRecord,
+    },
 };
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use crate::shared::cursor_chain::CursorChains;
 
@@ -62,6 +65,7 @@ pub(super) struct ShareState {
     ledger: VecDeque<(String, LedgerEntry)>,
     tickets: VecDeque<(String, Vec<ShareId>)>,
     chains: CursorChains<ShareListQuery>,
+    detail_cache: HashMap<ShareId, ShareDetail>,
 }
 
 impl ShareState {
@@ -200,6 +204,43 @@ impl ShareState {
         upstream: String,
     ) -> Result<String, DomainError> {
         self.chains.issue(query, id, None, upstream)
+    }
+
+    pub fn cached_detail(&self, id: &ShareId) -> Option<ShareDetail> {
+        self.detail_cache.get(id).cloned()
+    }
+
+    pub fn cache_detail(&mut self, detail: ShareDetail) {
+        if !detail.share_url.is_empty() {
+            self.detail_cache.insert(detail.record.id.clone(), detail);
+        }
+    }
+
+    pub fn cache_list_links(
+        &mut self,
+        items: &[ShareRecord],
+        links: &HashMap<ShareId, ShareListLink>,
+    ) {
+        for item in items {
+            if let Some(link) = links.get(&item.id)
+                && !link.share_url.is_empty()
+            {
+                self.detail_cache.insert(
+                    item.id.clone(),
+                    CreatedShare {
+                        record: item.clone(),
+                        share_url: link.share_url.clone(),
+                        passcode: link.pass_code.clone(),
+                    },
+                );
+            }
+        }
+    }
+
+    pub fn evict_details(&mut self, ids: &[ShareId]) {
+        for id in ids {
+            self.detail_cache.remove(id);
+        }
     }
 }
 

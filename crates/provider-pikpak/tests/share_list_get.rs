@@ -56,7 +56,10 @@ async fn list_reads_data_key_and_string_numbers() {
     assert_eq!(record.save_count, Some(3));
     assert_eq!(record.follower_count, Some(1));
     assert_eq!(record.created_at.as_deref(), Some("2026-11-01T00:00:00Z"));
-    assert_eq!(record.expiration_display_label.as_deref(), Some("30 天"));
+    assert_eq!(
+        record.expiration_display_label.as_deref(),
+        Some("30天后过期")
+    );
     assert_eq!(page.next_cursor.as_deref(), Some("P1"));
 }
 
@@ -139,7 +142,7 @@ async fn list_filters_active_and_expired_client_side() {
             ShareStatus::Active,
             ShareStatus::Expired,
             ShareStatus::Expired,
-            ShareStatus::Revoked
+            ShareStatus::Deleted
         ]
     );
     let active = d

@@ -85,6 +85,7 @@ impl FakeShare {
                         name: name.to_string(),
                         status,
                         expiration_display_label: text(expiration),
+                        status_label: None,
                         created_at: text(created),
                         modified_at: text(modified),
                         size_bytes: number(size),

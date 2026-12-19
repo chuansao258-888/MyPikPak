@@ -27,7 +27,7 @@ test("fb_1a_no_item_count_under_titles; list, details edit and renewed revoke co
   await chooseExpiration(page, detail, "14天");
   await expect(detail.getByText("已更新有效期")).toBeVisible();
   await expect(detail.getByRole("button", { name: "保存有效期" })).toHaveCount(0);
-  await expect(detail.getByText("14 天后过期").first()).toBeVisible();
+  await expect(detail.getByText("14天后过期").first()).toBeVisible();
   await detail.getByRole("button", { name: "取消分享" }).click();
   // CONS-R8 (SEL-A06): one verb 取消分享 in title, body, confirm button and feedback.
   const confirm = page.getByRole("dialog", { name: "取消 1 个分享？" });
@@ -121,7 +121,7 @@ test("shr_ui_r2_r4_r5_detail_parity", async ({ page }) => {
     await detail.getByRole("button", { name: "修改" }).click();
     await chooseExpiration(page, detail, "7天");
     await expect(detail.getByText("已更新有效期")).toBeVisible();
-    await expect(detail.getByText("7 天后过期").first()).toBeVisible();
+    await expect(detail.getByText("7天后过期").first()).toBeVisible();
     // R5: footer = 取消分享 leading … 关闭 + primary 复制链接.
     const footer = detail.locator(".mp-dialog-footer");
     await expect(footer.locator("button")).toHaveText(["取消分享", "关闭", "复制链接"]);
@@ -143,9 +143,9 @@ test("shr_ui_r6_r7_list_selection_and_status_words", async ({ page }) => {
   await expect(table.getByRole("row")).toHaveCount(6);
   for (const size of SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
-    // R8: 修改时间 dropped; R7 status wording.
-    await expect(table.getByRole("columnheader", { name: "修改时间" })).toHaveCount(0);
-    for (const word of ["永久有效", "4 天后过期", "分享已过期", "已取消分享"]) {
+    // FB-17: 修改时间 added; R7 status wording.
+    await expect(table.getByRole("columnheader", { name: "修改时间" })).toHaveCount(1);
+    for (const word of ["永久有效", "4天后过期", "分享已过期", "已取消分享"]) {
       await expect(table.getByText(word, { exact: true }).first(), `${word} at ${size.width}`).toBeVisible();
     }
     // SEL-R2: the superseded header checkbox is gone; the group toggle is a header button
@@ -199,7 +199,7 @@ test("shr_ui_r6_r7_list_selection_and_status_words", async ({ page }) => {
     await page.locator(".mp-selection-header").getByRole("button", { name: "取消选择" }).click();
     await expect(page.getByLabel(/已选/)).toHaveCount(0);
     await expect(page.locator(".mp-selection-bar[data-open=\"true\"]")).toHaveCount(0);
-    // SHR-UI-F4: one row-actions button per active row, and every cell — including
+    // FB-14/15: every row has the trailing menu trigger, and every cell — including
     // the actions column — lies fully inside the card (no clipped ghost ellipsis).
     const frame = await table.evaluate((node) => {
       const wrap = node.closest<HTMLElement>(".mp-share-table-wrap")!;
@@ -219,7 +219,7 @@ test("shr_ui_r6_r7_list_selection_and_status_words", async ({ page }) => {
     });
     expect(frame.overflow, `table overflow at ${size.width}`).toBeLessThanOrEqual(1);
     for (const row of frame.rows) {
-      expect(row.buttonRights).toHaveLength(row.active ? 1 : 0);
+      expect(row.buttonRights).toHaveLength(1);
       expect(row.clippedCells, "clipped cell renders a ghost ellipsis").toBe(0);
       for (const right of row.buttonRights) expect(right).toBeLessThanOrEqual(frame.wrapRight - 8);
     }

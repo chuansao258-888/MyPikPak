@@ -8,6 +8,8 @@
 #[path = "share_common/mod.rs"]
 mod share_common;
 
+#[path = "share_lifecycle/cache.rs"]
+mod cache;
 #[path = "share_lifecycle/clipboard.rs"]
 mod clipboard;
 #[path = "share_lifecycle/create.rs"]

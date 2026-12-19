@@ -116,19 +116,19 @@ async fn fake_create_and_update_round_trip_all_expiration_variants() {
             ShareExpiration::Preset {
                 days: SharePresetDays::Seven,
             },
-            "7 天",
+            "7天后过期",
         ),
         (
             ShareExpiration::Preset {
                 days: SharePresetDays::Fourteen,
             },
-            "14 天",
+            "14天后过期",
         ),
         (
             ShareExpiration::Preset {
                 days: SharePresetDays::Thirty,
             },
-            "30 天",
+            "30天后过期",
         ),
         (
             ShareExpiration::Custom {

@@ -5,7 +5,8 @@ use mypikpak_domain::{
     session::AccountScope,
     share::{
         CreatedShare, ResolveOutcome, ShareDetail, ShareExpiration, ShareId, ShareListCounts,
-        ShareListPage, ShareListQuery, ShareRecord, ShareSort, ShareStatus, ShareStatusFilter,
+        ShareListLink, ShareListPage, ShareListQuery, ShareRecord, ShareSort, ShareStatus,
+        ShareStatusFilter,
     },
 };
 use std::sync::atomic::Ordering::Relaxed;
@@ -53,7 +54,8 @@ impl ShareRemote for FakeShare {
                         id: ShareId(id.clone()),
                         name: names.join("、"),
                         status: ShareStatus::Active,
-                        expiration_display_label: Some(expiration.display_label()),
+                        expiration_display_label: Some(expiration.status_label()),
+                        status_label: None,
                         created_at: Some(NOW.into()),
                         modified_at: Some(NOW.into()),
                         size_bytes,
@@ -103,6 +105,19 @@ impl ShareRemote for FakeShare {
                         .filter(|item| !state.removed.contains(&item.record.id))
                 })
                 .collect();
+            let links: std::collections::HashMap<_, _> = shares
+                .iter()
+                .filter(|item| !item.share_url.is_empty())
+                .map(|item| {
+                    (
+                        item.record.id.clone(),
+                        ShareListLink {
+                            share_url: item.share_url.clone(),
+                            pass_code: item.passcode.clone(),
+                        },
+                    )
+                })
+                .collect();
             let counts = ShareListCounts {
                 all: shares.len() as u64,
                 active: shares
@@ -146,6 +161,7 @@ impl ShareRemote for FakeShare {
                 next_cursor: (start.saturating_add(PAGE_SIZE) < matching.len())
                     .then(|| (start + PAGE_SIZE).to_string()),
                 counts: Some(counts),
+                links,
             })
         })
     }
@@ -180,7 +196,7 @@ impl ShareRemote for FakeShare {
                 .and_then(|shares| shares.records.iter_mut().find(|item| item.record.id == *id))
                 .filter(|item| item.record.status == ShareStatus::Active)
                 .ok_or(DomainError::ShareNotFound)?;
-            item.record.expiration_display_label = Some(expiration.display_label());
+            item.record.expiration_display_label = Some(expiration.status_label());
             item.record.modified_at = Some(NOW.into());
             if self.scenario == ShareScenario::UpdateTimeoutUnknown {
                 return Err(DomainError::MutationUnknown);

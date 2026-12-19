@@ -87,6 +87,12 @@ async fn resolve_every_documented_status() {
             }),
         ),
         (
+            "PROHIBITED",
+            Ok(ResolveOutcome::Unavailable {
+                reason: ExternalUnavailableReason::NotFound,
+            }),
+        ),
+        (
             "SHARE_STATUS_UNLISTED",
             Err(DomainError::DriveInvalidResponse),
         ),

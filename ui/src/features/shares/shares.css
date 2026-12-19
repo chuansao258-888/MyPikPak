@@ -78,8 +78,15 @@
 .mp-share-hero-status { display: inline-flex; align-items: center; gap: var(--space-6); margin: 0; font-size: var(--font-size-13); }
 .mp-share-hero-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .mp-share-hero-status[data-status="active"] { color: var(--color-success); }
-.mp-share-hero-status[data-status="expired"] { color: var(--color-ink-secondary); }
-.mp-share-hero-status[data-status="revoked"] { color: var(--color-danger-text); }
+.mp-share-hero-status[data-status="expired"],
+.mp-share-hero-status[data-status="auditing"],
+.mp-share-hero-status[data-status="maxRestoreCount"],
+.mp-share-hero-status[data-status="notFound"] { color: var(--color-ink-secondary); }
+.mp-share-hero-status[data-status="revoked"],
+.mp-share-hero-status[data-status="deleted"],
+.mp-share-hero-status[data-status="sensitiveResource"],
+.mp-share-hero-status[data-status="sensitiveWord"],
+.mp-share-hero-status[data-status="prohibited"] { color: var(--color-danger-text); }
 .mp-share-hero-link { border: 0; background: transparent; padding: 0; font-size: var(--font-size-13); color: var(--color-accent-link); cursor: pointer; text-decoration: none; }
 .mp-share-hero-link:hover { text-decoration: underline; }
 /* SHR-UI-R3 Stats strip: three equal columns on a 10% card fill with hairlines. */
@@ -106,9 +113,7 @@
 /* Shares list = files LIST visual language (header/row geometry mirrored from file-list.css). */
 .mp-share-table-wrap { overflow-x: auto; }
 .mp-share-table { width: 100%; min-width: 932px; table-layout: fixed; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: var(--font-size-14); }
-/* UXC-H: the action track keeps the shared colgroup template; the name track
-   absorbs whatever width the hidden columns and the compact action track free. */
-.mp-share-table col:last-child { width: 100px; }
+/* FB-17: header and cells share one column template (same width/alignment/padding). */
 .mp-share-table th, .mp-share-table td { box-sizing: border-box; text-align: left; padding-inline: var(--space-8); }
 /* CONS-R12 (user 2026-12-13 「空隙太大了，跟其他页面不一样」, supersedes SHR-UI-R8's 30px):
    row insets match the shared file list (.mp-file-row padding 0 16px). */
@@ -119,6 +124,8 @@
 .mp-share-table .mp-share-table-align--end { text-align: right; }
 .mp-share-table .mp-share-table-pad-end { padding-right: var(--space-24); }
 .mp-share-table-numeric { font-variant-numeric: tabular-nums; }
+/* FB-17: truncation lives inside the cell, never on the cell itself. */
+.mp-share-cell-text { display: block; }
 .mp-share-table thead tr { background: color-mix(in srgb, var(--color-primary-fg) 9.41%, transparent); }
 .mp-share-table th { font-size: var(--font-size-13); font-weight: 400; height: 36px; color: var(--color-ink-subtle); }
 .mp-share-table td {
@@ -149,11 +156,19 @@
 .mp-share-row-name-cell { display: flex; align-items: center; gap: var(--space-8); min-width: 0; max-width: 100%; }
 .mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
 /* SHR-UI-R7 status wording with a leading dot (never colour alone). */
-.mp-share-status { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--font-size-13); color: var(--color-ink-secondary); }
+.mp-share-status { display: flex; align-items: center; gap: var(--space-6); min-width: 0; max-width: 100%; font-size: var(--font-size-13); color: var(--color-ink-secondary); }
 .mp-share-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .mp-share-status[data-status="active"] { color: var(--color-success); }
-.mp-share-status[data-status="expired"] { color: var(--color-ink-secondary); }
-.mp-share-status[data-status="revoked"] { color: var(--color-danger-text); }
+.mp-share-status[data-status="expired"],
+.mp-share-status[data-status="auditing"],
+.mp-share-status[data-status="maxRestoreCount"],
+.mp-share-status[data-status="notFound"] { color: var(--color-ink-secondary); }
+.mp-share-status[data-status="revoked"],
+.mp-share-status[data-status="deleted"],
+.mp-share-status[data-status="sensitiveResource"],
+.mp-share-status[data-status="sensitiveWord"],
+.mp-share-status[data-status="prohibited"] { color: var(--color-danger-text); }
+.mp-share-status-text { display: block; flex: 0 1 auto; }
 .mp-share-tail { min-height: 1px; }
 .mp-external-save { width: 104px; white-space: nowrap; }
 .mp-external-share .mp-share-page-header { padding-top: var(--space-6); }
@@ -167,9 +182,6 @@
 @media (max-width: 1180px) {
   .mp-share-table { min-width: 0; }
   .mp-share-table .mp-share-table-col--compact-hidden { display: none; }
-  /* SHR-UI-F4: the action track must fit padding(16)+28px button so the cell never
-     clips its content (a clipped cell renders a ghost text-overflow ellipsis). */
-  .mp-share-table col:last-child { width: 68px; }
 }
 
 /* Stage I surface ownership: share revoke action. */
