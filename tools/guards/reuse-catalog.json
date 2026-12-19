@@ -25828,8 +25828,8 @@
       "kind": "ts-component",
       "name": "Button",
       "path": "ui/src/components/Button.tsx",
-      "line": 24,
-      "signature": "export function Button({ variant = \"secondary\", size = \"regular\", tone = \"default\", pending = false, disabled, className = \"\", type = \"button\", onClick, onPointerMove, children, ...rest }: ButtonProps)",
+      "line": 27,
+      "signature": "export function Button({ variant = \"secondary\", size = \"regular\", tone = \"default\", appearance = \"default\", pending = false, disabled, className = \"\", type = \"button\", onClick, onPointerMove, children, ...rest }: ButtonProps)",
       "doc": "Shared Button primitive."
     },
     {
@@ -26188,8 +26188,8 @@
       "kind": "ts-component",
       "name": "Slider",
       "path": "ui/src/components/Slider.tsx",
-      "line": 25,
-      "signature": "export function Slider({ id, value, min, max, step = 1, disabled = false, busy = false, labelledBy, ariaLabel, valueText, onChange, onCommit, onDragChange, className = \"\", tabIndex, }: SliderProps)",
+      "line": 27,
+      "signature": "export function Slider({ id, value, min, max, step = 1, disabled = false, busy = false, labelledBy, ariaLabel, valueText, onChange, onCommit, onDragChange, className = \"\", tabIndex, appearance = \"default\", }: SliderProps)",
       "doc": "Shared range slider (4 px track, 18 px thumb). Fires `onChange` live and `onCommit`"
     },
     {

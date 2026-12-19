@@ -192,6 +192,8 @@ describe("uif_r29_focus", () => {
   it("r29_focus_guard_passes_stock_tree_with_shrink_only_allowlist", { timeout: 30_000 }, () => {
     const violations = stockR29Violations();
     expect(evaluateSiteAllowlist(violations, loadSiteAllowlistDir(R29_ALLOWLIST))).toEqual([]);
-    expect(violations.some((violation) => violation.snippet.includes('outline: "none"'))).toBe(true);
+    expect(findR29InlineStyleViolations(new Map([
+      ["features/demo/Demo.tsx", 'export function Demo() { return <div style={{ outline: "none" }} />; }'],
+    ])).some((violation) => violation.snippet.includes('outline: "none"'))).toBe(true);
   });
 });

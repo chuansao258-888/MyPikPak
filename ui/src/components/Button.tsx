@@ -5,11 +5,14 @@ import { usePointerSpecular } from "./usePointerSpecular";
 export type ButtonVariant = "primary" | "secondary" | "glass" | "ghost" | "dangerTint";
 export type ButtonSize = "regular" | "md" | "sm";
 export type ButtonTone = "default" | "danger";
+export type ButtonAppearance = "default" | "overlay";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   tone?: ButtonTone;
+  /** CONS-R16 / W4-A-6: overlay appearance for dark media surfaces (player/viewer). */
+  appearance?: ButtonAppearance;
   /** R28: shows the shared spinner, marks `aria-busy`, and blocks duplicate submits. */
   pending?: boolean;
   ref?: Ref<HTMLButtonElement>;
@@ -25,6 +28,7 @@ export function Button({
   variant = "secondary",
   size = "regular",
   tone = "default",
+  appearance = "default",
   pending = false,
   disabled,
   className = "",
@@ -36,8 +40,9 @@ export function Button({
 }: ButtonProps) {
   const dangerTint = variant === "dangerTint";
   const baseVariant = dangerTint ? "secondary" : variant;
-  const usesSpecular = baseVariant === "glass" || baseVariant === "secondary";
-  const usesPressScale = baseVariant !== "primary";
+  const overlay = appearance === "overlay";
+  const usesSpecular = !overlay && (baseVariant === "glass" || baseVariant === "secondary");
+  const usesPressScale = !overlay && baseVariant !== "primary";
   const specularHandlers = usePointerSpecular<HTMLButtonElement>();
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (pending) {
@@ -54,6 +59,7 @@ export function Button({
     dangerTint ? "mp-btn--danger-tint" : "",
     tone === "danger" ? "mp-btn--danger-tone" : "",
     sizeClass,
+    overlay ? "mp-btn--overlay" : "",
     pending ? "mp-btn--pending" : "",
     usesSpecular ? "mp-lit" : "",
     usesPressScale ? "mp-press" : "",

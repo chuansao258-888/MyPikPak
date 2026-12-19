@@ -1,3 +1,4 @@
+import { Button } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 export interface ViewerClosedCardProps {
@@ -18,13 +19,9 @@ export function ViewerClosedCard({
           <h1 className="mp-viewer-overlay-title">{title}</h1>
           <p className="mp-viewer-overlay-desc">{description}</p>
           <div className="mp-viewer-overlay-actions">
-            <button
-              type="button"
-              className="mp-viewer-overlay-btn mp-viewer-overlay-btn--primary"
-              onClick={onClose}
-            >
+            <Button variant="primary" onClick={onClose}>
               {zhCN.viewer.closeWindow}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

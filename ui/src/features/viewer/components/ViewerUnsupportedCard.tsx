@@ -1,3 +1,4 @@
+import { Button } from "../../../components";
 import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -22,16 +23,12 @@ export function ViewerUnsupportedCard({
       </p>
       <p className="mp-viewer-overlay-desc">{zhCN.viewer.unsupportedDesc}</p>
       <div className="mp-viewer-overlay-actions">
-        <button
-          type="button"
-          className="mp-viewer-overlay-btn mp-viewer-overlay-btn--primary"
-          onClick={onDownload}
-        >
+        <Button variant="primary" onClick={onDownload}>
           {zhCN.viewer.unsupportedDownload}
-        </button>
-        <button type="button" className="mp-viewer-overlay-btn" onClick={onOpenDefaultApp}>
+        </Button>
+        <Button variant="secondary" appearance="overlay" onClick={onOpenDefaultApp}>
           {zhCN.viewer.unsupportedOpenDefaultApp}
-        </button>
+        </Button>
       </div>
     </div>
   );

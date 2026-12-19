@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Button } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
 import { isMonospaceTextFile, prettyPrintJson } from "./state/text";
@@ -70,16 +71,37 @@ export function TextReaderPage({ port, opened, sessionId, onClose, onSessionChan
         onToggleMaximize={() => void port.toggleMaximizeWindow?.().catch(() => undefined)}
       />
       <div className="mp-text-reader-toolbar" role="toolbar" aria-label={zhCN.viewer.textToolbarLabel}>
-        <button type="button" aria-pressed={wrap} onClick={() => setWrap((value) => !value)}>
+        <Button
+          variant="secondary"
+          appearance="overlay"
+          size="sm"
+          aria-pressed={wrap}
+          onClick={() => setWrap((value) => !value)}
+        >
           {zhCN.viewer.wrapText}
-        </button>
+        </Button>
         {isJson ? (
-          <button type="button" aria-pressed={pretty} onClick={() => setPretty((value) => !value)}>
+          <Button
+            variant="secondary"
+            appearance="overlay"
+            size="sm"
+            aria-pressed={pretty}
+            onClick={() => setPretty((value) => !value)}
+          >
             {zhCN.viewer.prettyJson}
-          </button>
+          </Button>
         ) : null}
-        <button type="button" disabled={!content}
-          onClick={() => void navigator.clipboard?.writeText(display)}>{zhCN.viewer.copyText}</button>
+        <Button
+          variant="secondary"
+          appearance="overlay"
+          size="sm"
+          disabled={!content}
+          onClick={() => {
+            navigator.clipboard?.writeText(display).catch(() => undefined);
+          }}
+        >
+          {zhCN.viewer.copyText}
+        </Button>
         {content ? <span className="mp-text-reader-encoding">{content.encoding}</span> : null}
         {content?.truncated ? <span className="mp-text-reader-truncated" role="status">{zhCN.viewer.textTruncatedNotice}</span> : null}
       </div>

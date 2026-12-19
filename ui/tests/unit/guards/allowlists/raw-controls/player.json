@@ -10,21 +10,6 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "features/player/components/PlayerBottomBar.tsx",
-    "snippet": "<button.mp-player-quality-btn.mp-player-text-btn>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/player/components/PlayerBottomBar.tsx",
-    "snippet": "<button.mp-player-rate-btn.mp-player-text-btn>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/player/components/PlayerBottomBar.tsx",
-    "snippet": "<input.mp-player-progress-slider>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "features/player/components/PlayerPopovers.tsx",
     "snippet": "<button.mp-player-menu-item.mp-player-menu-item--active>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
@@ -65,63 +50,8 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "features/viewer/components/ViewerClosedCard.tsx",
-    "snippet": "<button.mp-viewer-overlay-btn.mp-viewer-overlay-btn--primary>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "features/viewer/components/ViewerMoreMenu.tsx",
     "snippet": "<button.mp-viewer-more-item.mp-viewer-more-item--danger>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/components/ViewerUnsupportedCard.tsx",
-    "snippet": "<button.mp-viewer-overlay-btn.mp-viewer-overlay-btn--primary>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/components/ViewerUnsupportedCard.tsx",
-    "snippet": "<button.mp-viewer-overlay-btn>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/TextReaderPage.tsx",
-    "snippet": "<button>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/TextReaderPage.tsx",
-    "snippet": "<button>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/TextReaderPage.tsx",
-    "snippet": "<button>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/ViewerPage.tsx",
-    "snippet": "<button.mp-viewer-fit-btn>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/ViewerPage.tsx",
-    "snippet": "<button.mp-viewer-overlay-btn.mp-viewer-overlay-btn--primary>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/ViewerPage.tsx",
-    "snippet": "<button.mp-viewer-overlay-btn.mp-viewer-overlay-btn--primary>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/ViewerPage.tsx",
-    "snippet": "<button.mp-viewer-overlay-btn>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/viewer/ViewerPage.tsx",
-    "snippet": "<button.mp-viewer-zoom-label>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   }
 ]

@@ -2,7 +2,7 @@ export { AppShell, type AppShellProps } from "./AppShell";
 export { BackButton } from "./BackButton";
 export { BatchConfirmDialog, type BatchConfirmDialogProps, type BatchConfirmItem } from "./BatchConfirmDialog";
 export { BatchResultNotice, type BatchNoticeItem, type BatchResultNoticeProps } from "./BatchResultNotice";
-export { Button, type ButtonProps, type ButtonSize, type ButtonTone, type ButtonVariant } from "./Button";
+export { Button, type ButtonAppearance, type ButtonProps, type ButtonSize, type ButtonTone, type ButtonVariant } from "./Button";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
 export {
   ContentHeader,
