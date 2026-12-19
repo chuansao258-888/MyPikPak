@@ -26,6 +26,7 @@ pub use ports::{
     SearchClock, SearchFuture, SearchIndexSource, SearchIndexStore, SearchRemote, SiblingNames,
     is_known_epoch_ms,
 };
+pub use query::sort_key_to_drive_entry;
 pub use service::SearchService;
 
 pub const QUERY_OPERATION: &str = "search.query";

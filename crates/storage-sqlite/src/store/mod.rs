@@ -293,7 +293,7 @@ pub(crate) fn now_ms() -> u64 {
 
 /// Monotonic timestamp entry (BE-R7): the single storage call to `Instant::now`.
 #[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
-pub(crate) fn monotonic_now() -> Instant {
+pub fn monotonic_now() -> Instant {
     Instant::now()
 }
 

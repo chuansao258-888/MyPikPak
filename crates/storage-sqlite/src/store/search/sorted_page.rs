@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use mypikpak_core::search::{escape_like_pattern, ports::IndexedRow};
+use mypikpak_core::search::{escape_like_pattern, ports::IndexedRow, sort_key_to_drive_entry};
 use mypikpak_domain::{
     drive::{DriveEntry, EntryId},
     drive_sort::compare_entries,
@@ -15,8 +15,8 @@ use crate::store::{SqliteTransferStore, category_from};
 use super::{
     labels::resolve_location_labels,
     query::{
-        RawEntryRow, build_query_sql, collect_candidate_rowids, exclude_generations_clause,
-        execute_page_query, generation_is_live, raw_to_indexed,
+        RawEntryRow, build_query_sql, candidate_rowids_json, collect_candidate_rowids,
+        exclude_generations_clause, execute_page_query, generation_is_live, raw_to_indexed,
     },
     rows::{ROW_COLUMNS, filter_clause, kind_from, newest_first_key, storage_error},
 };
@@ -39,20 +39,24 @@ pub(super) fn raw_to_drive_entry(raw: &RawEntryRow) -> Result<DriveEntry, Domain
     })
 }
 
-fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
-    DriveEntry {
-        width: None,
-        height: None,
-        id: EntryId(key.entry_id.clone()),
-        name: key.name.clone(),
-        kind: key.kind,
-        category: key.category,
-        size_bytes: key.size_bytes,
-        content_hash: None,
-        modified_at: key.modified_at_ms.map(format_rfc3339_utc_ms),
-        created_at: None,
-        starred: false,
-    }
+/// FB-09b: the bounded candidate list drives the join so every row is fetched
+/// by rowid primary key. A literal `rowid IN (...)` list made SQLite scan the
+/// whole `(account_scope, generation)` range and test the list per row.
+pub(super) fn build_bounded_candidates_sql(
+    exclude_generations: &[i64],
+    filter: Option<SearchFilter>,
+) -> String {
+    let exclude_clause = exclude_generations_clause(exclude_generations);
+    let filter_sql = filter.map_or(String::new(), |value| filter_clause(value).to_owned());
+    format!(
+        "SELECT {ROW_COLUMNS} FROM json_each(?4) AS candidate_rowids
+         CROSS JOIN search_index_entries
+         ON search_index_entries.rowid = candidate_rowids.value
+         WHERE account_scope = ?1 AND generation = ?2
+           {exclude_clause}
+           AND folded_name LIKE '%' || ?3 || '%' ESCAPE '\\'
+           {filter_sql}"
+    )
 }
 
 fn load_bounded_candidates(
@@ -64,25 +68,12 @@ fn load_bounded_candidates(
     escaped_pattern: &str,
     filter: Option<SearchFilter>,
 ) -> Result<Vec<RawEntryRow>, DomainError> {
-    let joined_rowids = candidate_rowids
-        .iter()
-        .map(i64::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
-    let exclude_clause = exclude_generations_clause(exclude_generations);
-    let filter_sql = filter.map_or(String::new(), |value| filter_clause(value).to_owned());
-    let sql = format!(
-        "SELECT {ROW_COLUMNS} FROM search_index_entries
-         WHERE account_scope = ?1 AND generation = ?2
-           AND rowid IN ({joined_rowids})
-           {exclude_clause}
-           AND folded_name LIKE '%' || ?3 || '%' ESCAPE '\\'
-           {filter_sql}"
-    );
+    let sql = build_bounded_candidates_sql(exclude_generations, filter);
+    let candidate_json = candidate_rowids_json(candidate_rowids);
     let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
     let rows = statement
         .query_map(
-            params![account, generation, escaped_pattern],
+            params![account, generation, escaped_pattern, candidate_json],
             RawEntryRow::from_row,
         )
         .map_err(|_| storage_error())?;
@@ -203,6 +194,7 @@ fn page_in_order(
             escaped_pattern,
             sql_after,
             limit_i64,
+            plan.candidate_rowids.as_deref(),
         )?;
         return hydrate_rows(conn, account, generation, raw_rows);
     }
@@ -430,8 +422,24 @@ impl SqliteTransferStore {
 
 #[cfg(test)]
 mod tests {
-    use super::{GenerationPlan, PageOrder, page_in_order};
+    use super::{GenerationPlan, PageOrder, build_bounded_candidates_sql, page_in_order};
+    use crate::store::search::{assert_bounded_rowid_lookup_plan, explain_query_plan};
     use mypikpak_domain::error::DomainError;
+
+    /// FB-09b / STU-B02: the UserSort bounded path (UI default sort has
+    /// `folders_first = true`) must fetch the candidate rowids by primary key
+    /// instead of scanning the whole generation range per search.
+    #[test]
+    fn bounded_candidates_sql_loops_json_list_and_probes_rowid_pk() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::migrations::apply(&mut conn, crate::migrations::MIGRATIONS).unwrap();
+        let joined = explain_query_plan(
+            &conn,
+            &build_bounded_candidates_sql(&[], None),
+            rusqlite::params!["acc", 1i64, "ab", "[1,2,3]"],
+        );
+        assert_bounded_rowid_lookup_plan(&joined);
+    }
 
     #[test]
     fn sorted_page_rejects_user_sort_without_bounded_candidates() {
