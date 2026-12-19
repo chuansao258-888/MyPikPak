@@ -179,12 +179,12 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
     {resolved?.status === "unavailable" ? <EmptyState icon="alert" title={copy.external.unavailable[resolved.reason]} description={copy.external.unavailableDesc} /> : null}
     {resolved?.status === "ok" ? <ul className="mp-external-items" aria-label={resolved.snapshot.titleLabel ?? copy.external.filesAria}>
       {items.map((item) => <li key={item.id}>
-        <button type="button" className="mp-share-row-name" aria-pressed={selected.includes(item.id)}
+        <Button variant="row" className="mp-external-item" aria-pressed={selected.includes(item.id)}
           onClick={() => setSelected((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])}>
           <Icon name={item.kind === "folder" ? "folder" : "doc"} />
           <strong>{item.name}</strong><small className="mp-external-item-status">{copy.external.previewable}</small>
           <small>{formatByteSize(item.sizeBytes, item.kind === "folder" ? "folder" : "file", "—")}</small>
-        </button>
+        </Button>
       </li>)}
     </ul> : null}
     <ShareFeedback error={error} onReload={() => { onContentRevision(); onBack(); }} />

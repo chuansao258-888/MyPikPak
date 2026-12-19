@@ -1,0 +1,24 @@
+/* Shared DatePickerPopover (moved from features/shares/shares.css, W4-A-10). */
+.mp-date-picker-shell {
+  position: absolute; z-index: var(--z-dialog-popover); top: min(50px, calc(50vh - 400px)); right: -40px;
+  display: grid; grid-template-columns: 114px minmax(0, 308px);
+  width: min(422px, calc(100vw - 64px)); min-height: 304px;
+  border: 0; border-radius: var(--radius-14); background-color: var(--surface-menu-bg);
+}
+.mp-date-picker { padding: var(--space-12) var(--space-14) var(--space-14); }
+.mp-date-picker-presets { padding: var(--space-10) var(--space-8); border-inline-end: 1px solid var(--surface-row-separator); }
+.mp-date-picker-presets .mp-btn { width: 100%; justify-content: flex-start; }
+.mp-date-picker-month { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.mp-date-picker p { margin: var(--space-6) 0; font-size: var(--font-size-12); color: var(--color-ink-secondary); }
+.mp-date-picker-days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: var(--font-size-12); gap: var(--space-2); }
+.mp-date-picker-days > * { min-height: 27px; align-content: center; }
+.mp-date-picker-days button { border: 0; background: transparent; color: inherit; border-radius: var(--radius-8); cursor: pointer; }
+.mp-date-picker-days button:disabled { opacity: .35; cursor: default; }
+.mp-date-picker-days button:not(:disabled):hover, .mp-date-picker-days button[aria-pressed=true] { background: color-mix(in srgb, var(--color-accent) 18%, transparent); }
+.mp-date-picker-days button[data-today=true] { color: var(--color-accent-link); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.mp-date-picker-next-month-day { opacity: .35; }
+
+@media (max-width: 580px) {
+  .mp-date-picker-shell { right: 0; grid-template-columns: minmax(0, 308px); width: min(308px, calc(100vw - 64px)); }
+  .mp-date-picker-presets { display: none; }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Icon, IconButton, LoadingState } from "../../../components";
+import { Button, Dialog, Icon, IconButton, InlineNotice, LoadingState } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { dateLabel } from "../../../components/DatePickerPopover";
 import { shareEntryVisual } from "../../../domain/entryVisual";
@@ -28,7 +28,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, initialRecord, ori
   const [error, setError] = useState<DrivePortError | null>(null);
   const [draft, setDraft] = useState<ExpirationDraft>({ option: "current", day: null });
   const [editing, setEditing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; message: string } | null>(null);
   const [displayDate, setDisplayDate] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [copying, setCopying] = useState(false);
@@ -38,7 +38,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, initialRecord, ori
   const primary = useRef<HTMLButtonElement>(null);
   const today = todayDay(now);
 
-  const notifySuccess = (message: string) => setNotice(message);
+  const notifySuccess = (message: string) => setNotice({ tone: "success", message });
 
   useEffect(() => {
     let current = true;
@@ -106,7 +106,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, initialRecord, ori
         else {
           receipt.current = null;
           setEditing(false);
-          setNotice(shares.detail.noExpirationChange);
+          setNotice({ tone: "warning", message: shares.detail.noExpirationChange });
           reload();
         }
       }
@@ -122,7 +122,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, initialRecord, ori
     try {
       const { copied } = await copyShare(port, sessionId, detail, kind);
       if (copied) notifySuccess(shares.copied);
-      else setNotice(shares.copyFailed);
+      else setNotice({ tone: "error", message: shares.copyFailed });
     } catch (failure) { setError(shareError(failure, sessionId, onSessionChanged)); }
     finally { setCopying(false); }
   };
@@ -180,7 +180,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, initialRecord, ori
           </div>
         </section> : null}
       </> : null}
-      {notice ? <p role="status" className="mp-share-notice">{notice}</p> : null}
+      {notice ? <InlineNotice tone={notice.tone} message={notice.message} /> : null}
       <ShareFeedback error={error} onReconcile={(id2) => void reconcile(id2)} onReload={reload} />
       {!detail && error?.retry === "manual" ? <Button variant="secondary" onClick={reload}>{shareTexts.retryAction}</Button> : null}
     </div>

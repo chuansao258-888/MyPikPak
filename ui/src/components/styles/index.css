@@ -19,6 +19,7 @@
 @import "./components/toast.css";
 @import "./components/overlay-scrim.css";
 @import "./components/sticky-page-header.css";
+@import "./components/date-picker.css";
 @import "../../features/clipboard/clipboard.css";
 @import "../../features/files/files-page.css";
 @import "../../features/batch-rename/batch-rename.css";

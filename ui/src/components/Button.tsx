@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 import { Spinner } from "./Spinner";
 import { usePointerSpecular } from "./usePointerSpecular";
 
-export type ButtonVariant = "primary" | "secondary" | "glass" | "ghost" | "dangerTint";
+export type ButtonVariant = "primary" | "secondary" | "glass" | "ghost" | "dangerTint" | "row";
 export type ButtonSize = "regular" | "md" | "sm";
 export type ButtonTone = "default" | "danger";
 

@@ -35,23 +35,8 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "features/shares/components/ShareLinkFields.tsx",
-    "snippet": "<input.mp-share-link.mp-text-truncate>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/shares/components/ShareLinkFields.tsx",
-    "snippet": "<input>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "features/shares/dialogs/ShareDetailDialog.tsx",
     "snippet": "<button.mp-share-hero-link>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/shares/ExternalSharePage.tsx",
-    "snippet": "<button.mp-share-row-name>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {

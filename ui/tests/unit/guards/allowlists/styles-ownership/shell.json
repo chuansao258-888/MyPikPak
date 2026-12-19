@@ -45,36 +45,6 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "components/DatePickerPopover.tsx",
-    "snippet": ".mp-share-calendar",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/DatePickerPopover.tsx",
-    "snippet": ".mp-share-calendar-presets",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/DatePickerPopover.tsx",
-    "snippet": ".mp-share-calendar-shell",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/DatePickerPopover.tsx",
-    "snippet": ".mp-share-days",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/DatePickerPopover.tsx",
-    "snippet": ".mp-share-month",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "components/DatePickerPopover.tsx",
-    "snippet": ".mp-share-next-month-day",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "components/FileCard.tsx",
     "snippet": ".mp-collection-membership",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"

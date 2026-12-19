@@ -105,7 +105,7 @@ it("UI-R55 date picker uses M-07 enter and exit motion", () => {
   const onClose = vi.fn();
   render(<DatePickerPopover labels={zhCN.shell.components.datePicker} firstDay={20_000} lastDay={20_030} value={null} onPick={vi.fn()} onClose={onClose} presets={null} />);
   expect(calls[0]?.options.duration).toBe(140);
-  fireEvent.keyDown(document.querySelector(".mp-share-calendar-shell")!, { key: "Escape" });
+  fireEvent.keyDown(document.querySelector(".mp-date-picker-shell")!, { key: "Escape" });
   expect(calls.at(-1)?.options.duration).toBe(100);
   expect(onClose).not.toHaveBeenCalled();
 });

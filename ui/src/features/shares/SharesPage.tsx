@@ -63,7 +63,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [detail, setDetail] = useState<{ id: string; record: ShareRecord; origin: HTMLElement | null } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [error, setError] = useState<DrivePortError | null>(null);
   const [batch, setBatch] = useState<BatchItemResult[]>([]);
   const [batchError, setBatchError] = useState<DrivePortError | null>(null);
@@ -75,11 +75,11 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const publishSuccess = useCallback((message: string) => {
     if (onPublishFeedback) onPublishFeedback(message);
     else if (feedback) feedback.publish({ kind: "success", tone: "success", message });
-    else setNotice(message);
+    else setNotice({ tone: "success", message });
   }, [feedback, onPublishFeedback]);
   const publishError = useCallback((message: string) => {
     if (feedback) feedback.publish({ kind: "error", tone: "error", message, region: "shares", replaceKey: "shares-page" });
-    else setNotice(message);
+    else setNotice({ tone: "error", message });
   }, [feedback]);
   const busy = useRef(false);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
@@ -543,7 +543,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       onConfirm={() => void revoke()}
       onClose={() => setConfirmation(null)}
     /> : null}
-    {notice ? <p role="status" className="mp-share-notice">{notice}</p> : null}
+    {notice ? <InlineNotice tone={notice.tone} message={notice.message} /> : null}
     {batch.length ? <BatchResultNotice results={batch}
       groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel} groupSkippedLabel={zhCN.shell.components.batchSkipped}
       groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}

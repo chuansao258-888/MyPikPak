@@ -16,13 +16,13 @@
 .mp-share-success-compact .mp-share-summary { min-height: 110px; }
 .mp-share-success .mp-share-passcode { margin-top: var(--space-2); }
 .mp-share-success .mp-share-body > .mp-dialog-desc { margin-top: var(--space-neg-8); line-height: 1.3; }
-.mp-share-dialog:has(.mp-share-calendar-shell),
-.mp-share-dialog:has(.mp-share-calendar-shell) .mp-share-body { overflow: visible; }
+.mp-share-dialog:has(.mp-date-picker-shell),
+.mp-share-dialog:has(.mp-date-picker-shell) .mp-share-body { overflow: visible; }
 .mp-share-summary {
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
   gap: var(--space-8); min-height: 74px; text-align: center;
 }
-.mp-share-summary-thumb { width: 128px; height: 88px; flex: none; display: grid; place-items: center; border-radius: var(--radius-16); color: white; }
+.mp-share-summary-thumb { width: 128px; height: 88px; flex: none; display: grid; place-items: center; border-radius: var(--radius-16); color: var(--color-primary-fg); }
 .mp-share-success-compact .mp-share-summary-thumb { height: 60px; width: 96px; }
 .mp-share-create .mp-share-summary { min-height: 157px; }
 .mp-share-summary strong { overflow-wrap: anywhere; }
@@ -34,44 +34,13 @@
 .mp-share-draft > .mp-btn { margin: var(--space-10) 0 0 var(--space-100); }
 .mp-share-expiration { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
 .mp-share-expiration:has(> button) { grid-template-columns: minmax(0, 1fr) auto; }
-.mp-share-select, .mp-share-value input {
-  color: var(--color-ink-primary); background: color-mix(in srgb, var(--color-primary-fg) 50%, transparent);
-  border: 1px solid var(--color-neutral-25); border-radius: var(--radius-10); min-width: 0;
-  font: inherit; min-height: 40px; padding-inline: var(--space-10);
-}
-.mp-share-select option { color: CanvasText; background: Canvas; }
-.mp-share-toggle {
-  width: 40px; height: 24px; border-radius: var(--radius-999); border: 0;
-  padding: var(--space-3); background: var(--color-neutral-40); cursor: pointer; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
-}
-.mp-share-toggle::after { content: ""; display: block; height: 18px; width: 18px; border-radius: 100%; background: white; }
-.mp-share-toggle[aria-checked="true"] { background: var(--color-accent); }
-.mp-share-toggle[aria-checked="true"]::after { transform: translateX(16px); }
 .mp-share-password { margin-top: var(--space-14); }
 .mp-share-password > span:first-child { padding-top: var(--space-2); }
 .mp-share-password p { margin-top: var(--space-3); line-height: 1.35; }
-.mp-share-calendar-shell {
-  position: absolute; z-index: var(--z-dialog-popover); top: min(50px, calc(50vh - 400px)); right: -40px;
-  display: grid; grid-template-columns: 114px minmax(0, 308px);
-  width: min(422px, calc(100vw - 64px)); min-height: 304px;
-  border: 0; border-radius: var(--radius-14); background-color: var(--surface-menu-bg);
-}
-.mp-share-calendar { padding: var(--space-12) var(--space-14) var(--space-14); }
-.mp-share-calendar-presets { padding: var(--space-10) var(--space-8); border-inline-end: 1px solid var(--surface-row-separator); }
-.mp-share-calendar-presets .mp-btn { width: 100%; justify-content: flex-start; }
-.mp-share-month { display: flex; align-items: center; justify-content: space-between; height: 44px; }
-.mp-share-calendar p { margin: var(--space-6) 0; font-size: var(--font-size-12); color: var(--color-ink-secondary); }
-.mp-share-days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: var(--font-size-12); gap: var(--space-2); }
-.mp-share-days > * { min-height: 27px; align-content: center; }
-.mp-share-days button { border: 0; background: transparent; color: inherit; border-radius: var(--radius-8); cursor: pointer; }
-.mp-share-days button:disabled { opacity: .35; cursor: default; }
-.mp-share-days button:not(:disabled):hover, .mp-share-days button[aria-pressed=true] { background: color-mix(in srgb, var(--color-accent) 18%, transparent); }
-.mp-share-days button[data-today=true] { color: var(--color-accent-link); box-shadow: inset 0 0 0 1px var(--color-accent); }
-.mp-share-next-month-day { opacity: .35; }
 .mp-share-value { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: var(--space-6); }
 /* SHR-UI-R2 Hero: centred column, preview + name + meta + status dot + text link. */
 .mp-share-hero { display: flex; flex-direction: column; align-items: center; gap: var(--space-6); text-align: center; }
-.mp-share-hero-media { width: 160px; height: 96px; flex: none; display: grid; place-items: center; border-radius: var(--radius-control); color: white; }
+.mp-share-hero-media { width: 160px; height: 96px; flex: none; display: grid; place-items: center; border-radius: var(--radius-control); color: var(--color-primary-fg); }
 .mp-share-hero-name { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); max-width: 100%; margin: var(--space-2) 0 0; }
 .mp-share-hero-title { font-size: var(--font-size-15); font-weight: 600; line-height: 1.35; color: var(--color-ink-primary); }
 .mp-share-hero-meta { font-size: var(--font-size-12); color: var(--color-ink-secondary); }
@@ -97,7 +66,7 @@
 .mp-share-stat-label { font-size: var(--font-size-12); color: var(--color-ink-secondary); }
 /* SHR-UI-R4 Field group: one inset group, 44px rows, grid 64px / value / control. */
 .mp-share-fields { display: flex; flex-direction: column; border: var(--surface-card-border-width) solid var(--surface-card-border-color); border-radius: var(--radius-control); background: var(--surface-card-bg); overflow: hidden; }
-.mp-share-fields:has(.mp-share-calendar-shell) { overflow: visible; }
+.mp-share-fields:has(.mp-date-picker-shell) { overflow: visible; }
 .mp-share-field-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); min-height: 44px; padding: 0 var(--space-10) 0 var(--space-12); }
 .mp-share-field-row + .mp-share-field-row { border-top: 1px solid var(--surface-row-separator); }
 .mp-share-field-label { font-size: var(--font-size-13); color: var(--color-ink-secondary); }
@@ -107,7 +76,6 @@
 .mp-share-expiry-editor .mp-share-field { grid-template-columns: minmax(0, 1fr); }
 /* SHR-UI-R5 Footer: destructive 取消分享 leads; 关闭 + primary trail. */
 .mp-share-revoke-lead { margin-inline-end: auto; }
-.mp-share-notice { margin: 0; font-size: var(--font-size-13); color: var(--color-ink-secondary); }
 .mp-share-page-header { min-height: 0; }
 .mp-share-page-header p { margin: 0; color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
 /* Shares list = files LIST visual language (header/row geometry mirrored from file-list.css). */
@@ -146,8 +114,6 @@
 .mp-share-table tbody tr:focus-visible { outline-offset: -2px; }
 /* Reveal the unchecked badge ring while the row itself holds keyboard focus (selection-circle.css). */
 .mp-share-table tbody tr:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring { opacity: 1; }
-.mp-external-items button[aria-pressed=true] { background: color-mix(in srgb, var(--color-accent) 8%, transparent); }
-.mp-external-items button:hover { background: var(--color-accent-tint); }
 .mp-share-row-name {
   display: flex; align-items: center; gap: var(--space-8); border: 0; background: transparent;
   text-align: left; color: inherit; font: inherit; padding: var(--space-4) 0; cursor: pointer;
@@ -176,8 +142,8 @@
 .mp-external-items { list-style: none; margin: var(--space-16) 0 0; padding: 0; }
 .mp-external-items li { position: relative; }
 .mp-external-items li + li::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--surface-row-separator); }
-.mp-external-items button { width: 100%; height: 56px; padding: 0 var(--space-16); }
-.mp-external-items button .mp-external-item-status { margin-inline-start: auto; }
+.mp-external-item { width: 100%; }
+.mp-external-item-status { margin-inline-start: auto; }
 
 @media (max-width: 1180px) {
   .mp-share-table { min-width: 0; }
@@ -191,8 +157,6 @@
 .mp-share-table tbody tr[data-selected="true"] .mp-share-row-action { opacity: 1; }
 @media (max-width: 580px) {
   .mp-share-dialog .mp-share-body { padding-inline: var(--space-14); }
-  .mp-share-calendar-shell { right: 0; grid-template-columns: minmax(0, 308px); width: min(308px, calc(100vw - 64px)); }
-  .mp-share-calendar-presets { display: none; }
   .mp-share-field { grid-template-columns: 62px minmax(0, 1fr); }
   .mp-share-draft > .mp-btn { margin-left: var(--space-62); }
   .mp-share-create .mp-share-summary { min-height: 90px; }

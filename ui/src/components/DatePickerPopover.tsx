@@ -60,23 +60,23 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
     exit.finished.then(onClose).catch(() => undefined);
   };
 
-  return <div ref={popover} className="mp-share-calendar-shell mp-glass"
+  return <div ref={popover} className="mp-date-picker-shell mp-glass"
     onKeyDown={(event) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
       requestClose();
     }}>
-    <div className="mp-share-calendar-presets" role="group" aria-label={labels.presetsAria}
+    <div className="mp-date-picker-presets" role="group" aria-label={labels.presetsAria}
       onClick={(event) => { if ((event.target as HTMLElement).closest("button")) requestClose(); }}>{presets}</div>
-    <div className="mp-share-calendar" role="group" aria-label={labels.calendarAria}>
-    <div className="mp-share-month">
+    <div className="mp-date-picker" role="group" aria-label={labels.calendarAria}>
+    <div className="mp-date-picker-month">
       <IconButton size="md" label={labels.prevMonth} disabled={firstInMonth <= firstDay}
         onClick={() => setMonth(previousMonth)}><Icon name="chevron-left" size={20} /></IconButton>
       <span aria-live="polite">{labels.monthTitle(date.getUTCFullYear(), date.getUTCMonth() + 1)}</span>
       <IconButton size="md" label={labels.nextMonth} disabled={nextMonth / DAY_MS > lastDay}
         onClick={() => setMonth(nextMonth)}><Icon name="chevron-right" size={20} /></IconButton>
     </div>
-    <div className="mp-share-days">
+    <div className="mp-date-picker-days">
       {labels.weekdays.map((day) => <span key={day}>{day}</span>)}
       {Array.from({ length: monthOffset }, (_, index) => <span key={`blank-${index}`} />)}
       {Array.from({ length: (nextMonth - month) / DAY_MS }, (_, index) => {
@@ -85,7 +85,7 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
           disabled={day < firstDay || day > lastDay} onClick={() => { onPick(day); requestClose(); }}>{index + 1}</button>;
       })}
       {Array.from({ length: (7 - new Date(nextMonth).getUTCDay()) % 7 }, (_, index) =>
-        <span className="mp-share-next-month-day" key={index} aria-hidden="true">{index + 1}</span>)}
+        <span className="mp-date-picker-next-month-day" key={index} aria-hidden="true">{index + 1}</span>)}
     </div>
     <p>{labels.hint}</p>
     </div>
