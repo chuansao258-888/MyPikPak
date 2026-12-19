@@ -205,6 +205,23 @@ a:focus-visible,
   background: var(--color-accent-tint);
 }
 
+/* Selectable list row: shared Button geometry with ink text and a pressed tint (W4-A-6). */
+.mp-btn--row {
+  justify-content: flex-start;
+  background: transparent;
+  color: var(--color-ink-primary);
+  font-weight: 400;
+  text-align: left;
+}
+
+.mp-btn--row:hover:not(:disabled) {
+  background: var(--color-accent-tint);
+}
+
+.mp-btn--row[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+
 /* Input */
 .mp-input {
   width: 100%;

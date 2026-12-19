@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
-import { Button, Dialog, Icon } from "../../../components";
+import { Button, Dialog, Icon, Toggle } from "../../../components";
 import { dateLabel } from "../../../components/DatePickerPopover";
-import { Toggle } from "../../../components/FormField";
 import { formatByteSize } from "../../../domain/format";
 import { newRequestId } from "../../../domain/id";
 import { shares as copy } from "../../../locales/zh-CN/shares";
@@ -128,7 +127,7 @@ export function ShareCreateDialog({ entries, sessionId, port, now, originElement
           <div className="mp-share-field mp-share-password">
             <span id="mp-share-password-label">{copy.create.password}</span>
             <div>
-              <Toggle className="mp-share-toggle" labelledBy="mp-share-password-label" checked={password} onChange={setPassword} />
+              <Toggle labelledBy="mp-share-password-label" checked={password} onChange={setPassword} />
               <p className="mp-dialog-desc">{password ? copy.create.passwordOn : copy.create.passwordOff}</p>
             </div>
           </div>

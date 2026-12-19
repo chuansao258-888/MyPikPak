@@ -15,12 +15,12 @@ for (const mode of ["", "clipboard-failure"]) {
     const create = await beginShare(page);
     await box(create, 560, 419.6, 440, 240);
     await box(create.locator("footer"), 557.4, 77, 441, 581);
-    await box(create.getByRole("switch"), 40, 24, 569, 533);
+    await box(create.getByRole("switch"), 44, 26, 569, 530);
     await box(create.getByLabel("有效期"), 376, 40, 569, 479);
     await chooseExpiration(page, create, "自定义日期");
     const calendar = create.getByRole("group", { name: "自定义有效期" });
     await box(calendar, 308, 304, 683, 529);
-    await box(calendar.locator(".mp-share-month"), 280, 44, 697, 541);
+    await box(calendar.locator(".mp-date-picker-month"), 280, 44, 697, 541);
     await create.getByRole("button", { name: "2026年11月22日" }).click();
     if (!mode) await create.getByRole("switch", { name: "密码" }).click();
     await create.getByRole("button", { name: "创建分享" }).click();
