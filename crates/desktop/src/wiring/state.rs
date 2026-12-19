@@ -301,7 +301,7 @@ impl AppState {
     /// emitted at most once per 100 ms. `Enter` always passes and re-arms.
     pub(crate) fn allow_upload_drag_over(&self) -> bool {
         let mut last = lock(&self.upload_drag_throttle);
-        let now = Instant::now();
+        let now = crate::platform::clock::monotonic_now();
         if last.is_some_and(|at| now.duration_since(at) < limits::UPLOAD_DRAG_THROTTLE) {
             return false;
         }

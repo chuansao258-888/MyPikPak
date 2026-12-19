@@ -17,6 +17,7 @@ pub trait Sleeper: Send + Sync {
 pub struct TokioSleeper;
 
 impl Sleeper for TokioSleeper {
+    #[allow(clippy::disallowed_methods, reason = "BE-R2 entry point")]
     fn sleep<'a>(&'a self, delay_ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(async move {
             tokio::time::sleep(Duration::from_millis(delay_ms)).await;
@@ -28,14 +29,34 @@ pub type RetryFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Sen
 
 /// Poller wait helper used by `shared::tasks` so its driver loops keep every
 /// sleep call in this entry module.
+#[allow(clippy::disallowed_methods, reason = "BE-R2 entry point")]
 pub async fn sleep_ms(delay_ms: u64) {
     tokio::time::sleep(Duration::from_millis(delay_ms)).await;
 }
 
 /// Timer construction for call sites that need the concrete `Sleep` type
 /// (BE-R2): keeps `tokio::time::sleep` in this entry module.
+#[allow(clippy::disallowed_methods, reason = "BE-R2 entry point")]
 pub fn sleep_for(delay: Duration) -> tokio::time::Sleep {
     tokio::time::sleep(delay)
+}
+
+/// Synchronous wait for blocking thread owners (BE-R2): keeps
+/// `std::thread::sleep` in this entry module.
+#[allow(clippy::disallowed_methods, reason = "BE-R2 entry point")]
+pub fn sleep_blocking(delay: Duration) {
+    std::thread::sleep(delay);
+}
+
+/// Synchronous bounded pump (BE-R2): runs `pump` once per `interval` until
+/// `budget` elapses. Keeps `park_timeout` and `Instant::now` in this entry.
+#[allow(clippy::disallowed_methods, reason = "BE-R2 entry point")]
+pub fn pump_for(budget: Duration, interval: Duration, mut pump: impl FnMut()) {
+    let until = crate::shared::clock::monotonic_now() + budget;
+    while crate::shared::clock::monotonic_now() < until {
+        pump();
+        std::thread::park_timeout(interval);
+    }
 }
 
 // reuse-ignore: async bounded retry executor; it already delegates delay math to domain::retry::next_delay_ms rather than duplicating it

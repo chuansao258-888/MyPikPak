@@ -79,11 +79,18 @@ pub async fn search_history_remove<R: Runtime>(
     input: crate::ipc::dto::SearchHistoryRemoveInputDto,
 ) -> Result<SearchKeywordsDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    state
-        .search
-        .history_remove(&input.expected_session_id, &input.keyword)
-        .map(|keywords| SearchKeywordsDto { keywords })
-        .map_err(|error| IpcError::search(error, SearchContext::History, HISTORY_REMOVE_OPERATION))
+    timed_command(
+        &state,
+        HISTORY_REMOVE_OPERATION,
+        |error| IpcError::search(error, SearchContext::History, HISTORY_REMOVE_OPERATION),
+        async {
+            state
+                .search
+                .history_remove(&input.expected_session_id, &input.keyword)
+                .map(|keywords| SearchKeywordsDto { keywords })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -94,13 +101,20 @@ pub async fn search_history_clear<R: Runtime>(
     input: SearchSessionInputDto,
 ) -> Result<SearchKeywordsDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    state
-        .search
-        .history_clear(&input.expected_session_id)
-        .map(|()| SearchKeywordsDto {
-            keywords: Vec::new(),
-        })
-        .map_err(|error| IpcError::search(error, SearchContext::History, HISTORY_CLEAR_OPERATION))
+    timed_command(
+        &state,
+        HISTORY_CLEAR_OPERATION,
+        |error| IpcError::search(error, SearchContext::History, HISTORY_CLEAR_OPERATION),
+        async {
+            state
+                .search
+                .history_clear(&input.expected_session_id)
+                .map(|()| SearchKeywordsDto {
+                    keywords: Vec::new(),
+                })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -128,11 +142,18 @@ pub async fn search_rebuild<R: Runtime>(
 ) -> Result<SearchIndexStatusDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id;
-    state
-        .search
-        .rebuild(&expected)
-        .map(SearchIndexStatusDto::from)
-        .map_err(|error| IpcError::search(error, SearchContext::Index, REBUILD_OPERATION))
+    timed_command(
+        &state,
+        REBUILD_OPERATION,
+        |error| IpcError::search(error, SearchContext::Index, REBUILD_OPERATION),
+        async {
+            state
+                .search
+                .rebuild(&expected)
+                .map(SearchIndexStatusDto::from)
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -144,11 +165,18 @@ pub async fn search_cancel_rebuild<R: Runtime>(
 ) -> Result<SearchIndexStatusDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id;
-    state
-        .search
-        .cancel_rebuild(&expected)
-        .map(SearchIndexStatusDto::from)
-        .map_err(|error| IpcError::search(error, SearchContext::Index, CANCEL_OPERATION))
+    timed_command(
+        &state,
+        CANCEL_OPERATION,
+        |error| IpcError::search(error, SearchContext::Index, CANCEL_OPERATION),
+        async {
+            state
+                .search
+                .cancel_rebuild(&expected)
+                .map(SearchIndexStatusDto::from)
+        },
+    )
+    .await
 }
 
 /// BRN-05: read-only sibling names from the local index for batch rename

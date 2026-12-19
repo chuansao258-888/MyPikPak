@@ -659,12 +659,19 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
                 && let Ok(guard) = crate::platform::scrape_staging::CLEANUP_GATE.try_lock()
             {
                 let database = store.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let _guard = guard;
-                    if let Ok(keep) = database.library_staging_hashes() {
-                        crate::platform::scrape_staging::cleanup(&staging, &keep);
-                    }
-                });
+                super::registry().spawn(
+                    "setup.library_staging_cleanup",
+                    mypikpak_core::tasks::TaskScope::Global,
+                    async move {
+                        let _ = mypikpak_core::tasks::spawn_blocking(move || {
+                            let _guard = guard;
+                            if let Ok(keep) = database.library_staging_hashes() {
+                                crate::platform::scrape_staging::cleanup(&staging, &keep);
+                            }
+                        })
+                        .await;
+                    },
+                );
             }
             Some((
                 store.clone() as Arc<dyn TransferStore>,

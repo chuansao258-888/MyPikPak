@@ -1,4 +1,4 @@
-use crate::http::{allowed, is_redirect_status, status_outcome, ScrapeStatus};
+use crate::http::{ScrapeStatus, allowed, is_redirect_status, status_outcome};
 use image::{ImageFormat, ImageReader, imageops::FilterType};
 use mypikpak_core::library::{
     LibraryStore, SCRAPE_COVER_PROBE_BUDGET_MS, SCRAPE_DMM_FALLBACK_PROBES,
@@ -339,6 +339,9 @@ mod tests {
         );
         let urls = miss.0.lock().unwrap();
         assert_eq!(urls.len(), SCRAPE_DMM_FALLBACK_PROBES);
-        assert!(urls.iter().all(|url| url.starts_with("https://pics.dmm.co.jp/")));
+        assert!(
+            urls.iter()
+                .all(|url| url.starts_with("https://pics.dmm.co.jp/"))
+        );
     }
 }

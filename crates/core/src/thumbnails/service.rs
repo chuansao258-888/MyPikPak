@@ -544,7 +544,7 @@ impl ThumbnailService {
             };
             // DIAG-2: phase 1 (re-probe memory, one batched blocking disk probe)
             // and phase 2 (the DRV-05 batch) are timed separately.
-            let probed = tokio::time::Instant::now();
+            let probed = crate::shared::clock::monotonic_now();
             // Phase 1: re-probe memory (a fetch may have filled entries since
             // registration), then one batched blocking disk probe.
             let live = Self::probe_memory_misses(&mem_cache, &account_id, &own, size);
@@ -561,7 +561,7 @@ impl ThumbnailService {
             _guard.tx_send(Some(Arc::clone(&miss_set)));
             // Phase 2: batch refresh; errors never propagate — an unresolved
             // id self-refreshes in the provider on fetch (THC-B13).
-            let refreshed = tokio::time::Instant::now();
+            let refreshed = crate::shared::clock::monotonic_now();
             let mut refresh = "ok".to_owned();
             // THC-B17: the provider reports every chunk as it lands; dropping
             // those ids from the shared set and re-sending releases exactly the
@@ -701,7 +701,7 @@ impl ThumbnailService {
                 .with_committed_account(expected_session_id, None, |_, account| {
                     Ok(AccountScope::from(account))
                 })?;
-        let started = tokio::time::Instant::now();
+        let started = crate::shared::clock::monotonic_now();
         let deadline = started + Duration::from_millis(DIRECT_CLASSIFY_BUDGET_MS);
         // Every id starts on today's path; each stage can only improve it.
         let mut choices = vec![DirectChoice::Remote; items.len()];
@@ -734,7 +734,7 @@ impl ThumbnailService {
             && let Some(disk) = self.disk_cache.as_ref().map(Arc::clone)
         {
             let remaining = deadline
-                .checked_duration_since(tokio::time::Instant::now())
+                .checked_duration_since(crate::shared::clock::monotonic_now())
                 .unwrap_or(Duration::ZERO);
             if remaining.is_zero() {
                 return Ok((account, choices));
@@ -776,7 +776,7 @@ impl ThumbnailService {
             return Ok((account, choices));
         }
         let remaining = deadline
-            .checked_duration_since(tokio::time::Instant::now())
+            .checked_duration_since(crate::shared::clock::monotonic_now())
             .unwrap_or(Duration::ZERO);
         if remaining.is_zero() {
             return Ok((account, choices));
@@ -805,7 +805,7 @@ impl ThumbnailService {
     /// report whether direct load is currently paused. Crossing the threshold
     /// logs one counters-only diag line (never an id or URL).
     fn note_direct_retries(&self, account: &AccountScope, retries: usize) -> bool {
-        let now = tokio::time::Instant::now();
+        let now = crate::shared::clock::monotonic_now();
         let mut paused = false;
         let mut fired: Option<usize> = None;
         {
@@ -981,7 +981,7 @@ impl ThumbnailService {
         let ticket = crate::shared::sync::lock(&self.link_prepares)
             .get(&(account.clone(), entry_id.0.clone(), size))
             .map(|(_, rx)| rx.clone());
-        let prepared = tokio::time::Instant::now();
+        let prepared = crate::shared::clock::monotonic_now();
         if let Some(rx) = ticket
             && wait_for_prepare(rx, entry_id.0.clone(), &cancel).await
         {
@@ -997,7 +997,7 @@ impl ThumbnailService {
         // reaches the CDN (perf_l08), so tiles scrolled past off-screen do not
         // start network work.
         let sem = Arc::clone(&self.semaphore);
-        let permitted = tokio::time::Instant::now();
+        let permitted = crate::shared::clock::monotonic_now();
         let permit = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Err(DomainError::Cancelled),
@@ -1035,7 +1035,7 @@ impl ThumbnailService {
             // DIAG-2: the waits are the caller's, the remote leg and its
             // outcome are measured here, so the line appears even when the
             // caller scrolled away and cancelled while the fetch ran.
-            let remote_started = tokio::time::Instant::now();
+            let remote_started = crate::shared::clock::monotonic_now();
             let mut result = remote_owned
                 .thumbnail_bytes_sized(&account, &entry, size)
                 .await;
@@ -1252,7 +1252,7 @@ impl ThumbnailService {
     /// after 10 s so a test can never hang (PK-008).
     #[doc(hidden)]
     pub async fn wait_prepares_idle_for_test(&self) -> Result<(), DomainError> {
-        let deadline = tokio::time::Instant::now() + PREPARE_WAIT_MAX;
+        let deadline = crate::shared::clock::monotonic_now() + PREPARE_WAIT_MAX;
         loop {
             let pending: Vec<watch::Receiver<Option<PrepareMisses>>> =
                 crate::shared::sync::lock(&self.link_prepares)
@@ -1353,7 +1353,7 @@ async fn wait_for_prepare(
         rx,
         entry,
         cancel,
-        deadline: tokio::time::Instant::now() + PREPARE_WAIT_MAX,
+        deadline: crate::shared::clock::monotonic_now() + PREPARE_WAIT_MAX,
         outcome: false,
     };
     crate::shared::tasks::run_poller_with_state(

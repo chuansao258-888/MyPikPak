@@ -1,4 +1,4 @@
-use std::{sync::atomic::Ordering, time::Instant};
+use std::sync::atomic::Ordering;
 
 use mypikpak_core::thumbnails::ThumbnailCancelToken;
 use mypikpak_domain::{
@@ -40,11 +40,22 @@ pub async fn playback_open<R: Runtime>(
 ) -> Result<OpenedPlaybackDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
     crate::wiring::playback_timeline_open_start();
-    let started = Instant::now();
+    let started = crate::wiring::monotonic_now();
+    let state_ref: &AppState = &state;
+    timed_command(&state, "playback_open", |error| error, async move {
+        playback_open_inner(state_ref, input, started).await
+    })
+    .await
+}
+
+// reuse-ignore: command shell extracted verbatim from playback_open to wrap the existing body in timed_command (BE-R3); it orchestrates host windows and delegates stream resolution to PlaybackService::open_for_kind, not a duplicate of the core resolver
+async fn playback_open_inner(
+    state: &AppState,
+    input: PlaybackOpenInputDto,
+    started: std::time::Instant,
+) -> Result<OpenedPlaybackDto, IpcError> {
     if state.playback.active_window_count() >= crate::windows::viewer::VIEWER_MAX_WINDOWS {
-        let res = Err(IpcError::too_many_viewers());
-        state.diag_report("playback_open", started, &res);
-        return res;
+        return Err(IpcError::too_many_viewers());
     }
     // VWR-B02: a later workspace click owns presentation. The completed
     // session from an older request is closed before it can create a viewer.
@@ -56,14 +67,13 @@ pub async fn playback_open<R: Runtime>(
     // VWR-B17a-1: probe the local index before the network stream resolve so a
     // video/audio player window can be created immediately. The probe is a
     // short WAL read (< 1 ms), kept off the async worker per STU-B02.
-    let early_media = local_media_probe(&state, &input).await;
+    let early_media = local_media_probe(state, &input).await;
     let mut armed_label: Option<String> = None;
     let mut armed_player = false;
     let mut armed_attempt = 0u64;
     let mut early_label: Option<String> = None;
     if let Some(entry) = early_media {
-        let early =
-            reserve_early_player_window(&state, &input, entry, seq, viewer_windows.as_ref());
+        let early = reserve_early_player_window(state, &input, entry, seq, viewer_windows.as_ref());
         if let Some((label, attempt)) = early {
             early_label = Some(label.clone());
             armed_label = Some(label);
@@ -112,7 +122,7 @@ pub async fn playback_open<R: Runtime>(
             );
         }
     };
-    let result = match opened {
+    match opened {
         Ok(opened) => {
             let viewer_label = opened.key.window_label.0.clone();
             let was_early = early_label.as_deref() == Some(viewer_label.as_str());
@@ -125,10 +135,8 @@ pub async fn playback_open<R: Runtime>(
                 if was_early {
                     state.viewer_windows.close(&viewer_label);
                 }
-                retire_unused_early_window(&state, early_label.as_deref(), &viewer_label);
-                let result = Err(IpcError::stale_request());
-                state.diag_report("playback_open", started, &result);
-                return result;
+                retire_unused_early_window(state, early_label.as_deref(), &viewer_label);
+                return Err(IpcError::stale_request());
             }
             let current = &opened.film.items[opened.film.index as usize];
             let transparent = matches!(
@@ -138,7 +146,7 @@ pub async fn playback_open<R: Runtime>(
             );
             // The local probe and the network resolve disagreed (or a newer
             // open already replaced it): retire the mismatched early window.
-            retire_unused_early_window(&state, early_label.as_deref(), &viewer_label);
+            retire_unused_early_window(state, early_label.as_deref(), &viewer_label);
             // The early window was built for the player kind; a network
             // category of image/text means the local probe disagreed, so the
             // label is rebuilt with the resolved kind.
@@ -155,9 +163,7 @@ pub async fn playback_open<R: Runtime>(
                 state.media_handles.remove_window(&viewer_label);
                 state.thumbnail_handles.remove_window(&viewer_label);
                 state.pending_viewer_opens.cancel(&viewer_label);
-                let result = Err(IpcError::stale_request());
-                state.diag_report("playback_open", started, &result);
-                return result;
+                return Err(IpcError::stale_request());
             }
             if !reuse_early
                 && let Err(err) = state.viewer_windows.create(
@@ -194,7 +200,7 @@ pub async fn playback_open<R: Runtime>(
                             state.media_handles.remove_window(&viewer_label);
                             state.thumbnail_handles.remove_window(&viewer_label);
                             fail_attach(
-                                &state,
+                                state,
                                 &viewer_label,
                                 reuse_early,
                                 PendingOpenFailure::Timeout,
@@ -210,7 +216,7 @@ pub async fn playback_open<R: Runtime>(
                             state.media_handles.remove_window(&viewer_label);
                             state.thumbnail_handles.remove_window(&viewer_label);
                             fail_attach(
-                                &state,
+                                state,
                                 &viewer_label,
                                 reuse_early,
                                 PendingOpenFailure::Open(err),
@@ -253,15 +259,13 @@ pub async fn playback_open<R: Runtime>(
             // A kind mismatch may have allocated a different label; the early
             // player window is retired with its barrier and poster handle.
             retire_unused_early_window(
-                &state,
+                state,
                 early_label.as_deref(),
                 armed_label.as_deref().unwrap_or_default(),
             );
             Err(ipc)
         }
-    };
-    state.diag_report("playback_open", started, &result);
-    result
+    }
 }
 
 /// VWR-B17a-1: local index probe that decides whether a player window may be
@@ -390,12 +394,20 @@ pub async fn playback_viewer_ready<R: Runtime>(
     input: PlaybackViewerReadyInputDto,
 ) -> Result<(), IpcError> {
     require_scope(&window, WindowScope::Viewer)?;
-    // PV2-P02: reveal only for the window's current attempt token; any other
-    // token (an older open) is ignored.
-    state
-        .viewer_windows
-        .show_when_ready_attempt(window.label(), input.attempt);
-    Ok(())
+    timed_command(
+        &state,
+        "playback_viewer_ready",
+        |error: IpcError| error,
+        async {
+            // PV2-P02: reveal only for the window's current attempt token; any other
+            // token (an older open) is ignored.
+            state
+                .viewer_windows
+                .show_when_ready_attempt(window.label(), input.attempt);
+            Ok(())
+        },
+    )
+    .await
 }
 
 #[tauri::command]

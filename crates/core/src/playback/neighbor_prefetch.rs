@@ -165,7 +165,7 @@ impl NeighborPrefetch {
                             entry: resolved.entry,
                             descriptor: resolved.descriptor,
                             initial_grant: resolved.initial_grant,
-                            cached_at: tokio::time::Instant::now(),
+                            cached_at: crate::shared::clock::monotonic_now(),
                         },
                     );
                     Ok(())

@@ -224,7 +224,8 @@ impl AccountTransition {
         let count = self.cancelled.len();
         stop_entries(
             self.cancelled,
-            tokio::time::Instant::now() + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
+            crate::shared::clock::monotonic_now()
+                + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
         )
         .await;
         count
@@ -513,7 +514,8 @@ impl TaskRegistry {
         let count = entries.len();
         stop_entries(
             entries,
-            tokio::time::Instant::now() + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
+            crate::shared::clock::monotonic_now()
+                + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
         )
         .await;
         count
@@ -530,7 +532,8 @@ impl TaskRegistry {
         let count = entries.len();
         stop_entries(
             entries,
-            tokio::time::Instant::now() + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
+            crate::shared::clock::monotonic_now()
+                + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
         )
         .await;
         count
@@ -625,7 +628,8 @@ impl TaskRegistry {
         };
         stop_entries(
             entries,
-            tokio::time::Instant::now() + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
+            crate::shared::clock::monotonic_now()
+                + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
         )
         .await;
     }
@@ -654,8 +658,9 @@ async fn stop_async_entry(
     deadline: tokio::time::Instant,
 ) {
     let mut guard = AbortGuard(Some(abort));
-    let grace_deadline = deadline
-        .min(tokio::time::Instant::now() + Duration::from_millis(limits::CANCEL_GRACE_WAIT_MS));
+    let grace_deadline = deadline.min(
+        crate::shared::clock::monotonic_now() + Duration::from_millis(limits::CANCEL_GRACE_WAIT_MS),
+    );
     let _ = tokio::time::timeout_at(grace_deadline, async {
         let _ = stopped.wait_for(|stopped| *stopped).await;
     })
@@ -671,7 +676,7 @@ async fn stop_async_entry(
 async fn stop_os_entry(handle: std::thread::JoinHandle<()>, deadline: tokio::time::Instant) {
     let spec = PollSpec::new(limits::OS_STOP_POLL_INTERVAL_MS);
     let _ = run_poller(spec, |_state| {
-        let finished = handle.is_finished() || tokio::time::Instant::now() >= deadline;
+        let finished = handle.is_finished() || crate::shared::clock::monotonic_now() >= deadline;
         async move {
             if finished {
                 PollTick::Stop

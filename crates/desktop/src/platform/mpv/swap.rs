@@ -329,6 +329,7 @@ fn redacted_stream_host(url: &str) -> String {
     format!("{scheme}://{host}")
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn make_forwarder(
     sink: mpsc::UnboundedSender<PlaybackEvent>,
     key: SessionKey,
@@ -367,7 +368,6 @@ pub(crate) fn make_forwarder(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_player_sync(
     api: Arc<dyn MpvApi>,

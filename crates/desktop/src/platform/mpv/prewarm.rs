@@ -37,7 +37,6 @@ pub fn run_dummy_player(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_o
 
 #[cfg(windows)]
 fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &str) {
-    use std::time::Instant;
     use windows_sys::Win32::Foundation::HINSTANCE;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging as wm;
@@ -109,8 +108,8 @@ fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &s
     options.push(("http-proxy", proxy_option));
     let player = Player::new(api, &options, wid, forward);
     if let Ok(player) = player {
-        let until = Instant::now() + WARM_WINDOW;
-        while Instant::now() < until {
+        // BE-R2 bounded pump: the timeout path is owned by core::retry::pump_for.
+        mypikpak_core::retry::pump_for(WARM_WINDOW, MPV_PREWARM_PUMP_INTERVAL, || {
             // Keep this thread's message queue moving while the VO thread
             // brings up against the hidden surface (the real webview loop
             // does the same while visible).
@@ -122,9 +121,7 @@ fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &s
                     wm::DispatchMessageW(&msg);
                 }
             }
-            // Protocol wait: keep polling the queue while the VO thread brings up.
-            std::thread::park_timeout(MPV_PREWARM_PUMP_INTERVAL);
-        }
+        });
         let _ = player.close();
     }
     // SAFETY: this thread created and still owns `hwnd`; it was never shown.

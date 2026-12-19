@@ -14,6 +14,13 @@ pub(crate) fn now_utc() -> SystemTime {
     SystemTime::now()
 }
 
+/// Monotonic timestamp entry point (BE-R7): the single desktop call to
+/// `Instant::now`.
+#[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
+pub(crate) fn monotonic_now() -> std::time::Instant {
+    std::time::Instant::now()
+}
+
 /// Opaque in-memory token tag from process-randomised hashing (BE-R7).
 pub(crate) fn random_hash_tag(parts: &[&[u8]], salt: u8) -> String {
     use std::collections::hash_map::RandomState;
@@ -56,7 +63,7 @@ impl MonotonicClock {
         #[cfg(not(windows))]
         {
             Self {
-                origin: std::time::Instant::now(),
+                origin: monotonic_now(),
             }
         }
     }

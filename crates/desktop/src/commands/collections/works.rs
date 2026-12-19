@@ -11,6 +11,9 @@ use crate::{
 use mypikpak_domain::{drive::EntryId, error::DomainError};
 use tauri::{Runtime, State, WebviewWindow};
 
+const SET_WORK_COVER_OPERATION: &str = "collection_set_work_cover";
+const WORK_COVER_IMAGE_OPERATION: &str = "collections.work_cover_image";
+
 #[tauri::command]
 #[specta::specta]
 pub async fn collection_work_summaries<R: Runtime>(
@@ -77,20 +80,22 @@ pub async fn collection_set_work_cover<R: Runtime>(
         .collections
         .clone()
         .ok_or_else(|| work_error(DomainError::StorageFailed))?;
-    run_blocking(move || {
-        svc.set_work_cover(
-            &input.expected_session_id,
-            &input.folder_id,
-            input.image_entry_id.as_deref(),
-        )
-        .and_then(|cover| {
-            Ok(CollectionSetWorkCoverOutput {
-                cover: cover.map(TryInto::try_into).transpose()?,
+    timed_command(&state, SET_WORK_COVER_OPERATION, work_error, async move {
+        run_blocking(move || {
+            svc.set_work_cover(
+                &input.expected_session_id,
+                &input.folder_id,
+                input.image_entry_id.as_deref(),
+            )
+            .and_then(|cover| {
+                Ok(CollectionSetWorkCoverOutput {
+                    cover: cover.map(TryInto::try_into).transpose()?,
+                })
             })
         })
+        .await
     })
     .await
-    .map_err(work_error)
 }
 
 /// COL-3g: the work-page hero of an image cover reads the image's ORIGINAL
@@ -104,12 +109,9 @@ pub async fn collection_work_cover_image<R: Runtime>(
     state: State<'_, AppState>,
     input: CollectionWorkCoverImageInput,
 ) -> Result<MediaHandleUrlDto, IpcError> {
-    timed_command(
-        &state,
-        "collections.work_cover_image",
-        |error| error,
-        async { work_cover_image_inner(window, &state, input).await },
-    )
+    timed_command(&state, WORK_COVER_IMAGE_OPERATION, |error| error, async {
+        work_cover_image_inner(window, &state, input).await
+    })
     .await
 }
 

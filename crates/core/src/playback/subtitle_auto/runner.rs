@@ -61,7 +61,7 @@ impl PlaybackService {
         key: SessionKey,
         generation_snapshot: u64,
     ) {
-        let started = tokio::time::Instant::now();
+        let started = crate::shared::clock::monotonic_now();
         let (entry, state) = {
             let _command = record.command_lock.lock().await;
             if !record.holds(&key) || record.current_entry().category != MediaCategory::Video {

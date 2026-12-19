@@ -1,5 +1,11 @@
 use super::*;
 
+const CREATE_OPERATION: &str = "collection_create";
+const RENAME_OPERATION: &str = "collection_rename";
+const MOVE_OPERATION: &str = "collection_move";
+const DELETE_OPERATION: &str = "collection_delete";
+const RESTORE_OPERATION: &str = "collection_restore";
+
 #[tauri::command]
 #[specta::specta]
 pub async fn collection_list_tree<R: Runtime>(
@@ -26,18 +32,21 @@ pub async fn collection_create<R: Runtime>(
     input: CollectionCreateInput,
 ) -> Result<CollectionNodeDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    let clock = state.clock.clone();
-    run_blocking(move || {
-        svc.create(
-            &input.expected_session_id,
-            input.parent_id.as_deref(),
-            &input.name,
-            clock_now_ms(&clock)?,
-        )?
-        .try_into()
+    let state_ref: &AppState = &state;
+    timed_command(&state, CREATE_OPERATION, error, async move {
+        let clock = state_ref.clock.clone();
+        run_blocking(move || {
+            svc.create(
+                &input.expected_session_id,
+                input.parent_id.as_deref(),
+                &input.name,
+                clock_now_ms(&clock)?,
+            )?
+            .try_into()
+        })
+        .await
     })
     .await
-    .map_err(error)
 }
 
 #[tauri::command]
@@ -48,18 +57,21 @@ pub async fn collection_rename<R: Runtime>(
     input: CollectionRenameInput,
 ) -> Result<CollectionNodeDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    let clock = state.clock.clone();
-    run_blocking(move || {
-        svc.rename(
-            &input.expected_session_id,
-            &input.collection_id,
-            &input.name,
-            clock_now_ms(&clock)?,
-        )?
-        .try_into()
+    let state_ref: &AppState = &state;
+    timed_command(&state, RENAME_OPERATION, error, async move {
+        let clock = state_ref.clock.clone();
+        run_blocking(move || {
+            svc.rename(
+                &input.expected_session_id,
+                &input.collection_id,
+                &input.name,
+                clock_now_ms(&clock)?,
+            )?
+            .try_into()
+        })
+        .await
     })
     .await
-    .map_err(error)
 }
 
 #[tauri::command]
@@ -70,16 +82,18 @@ pub async fn collection_move<R: Runtime>(
     input: CollectionMoveInput,
 ) -> Result<(), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    run_blocking(move || {
-        svc.move_collection(
-            &input.expected_session_id,
-            &input.collection_id,
-            input.new_parent_id.as_deref(),
-            input.before_id.as_deref(),
-        )
+    timed_command(&state, MOVE_OPERATION, error, async move {
+        run_blocking(move || {
+            svc.move_collection(
+                &input.expected_session_id,
+                &input.collection_id,
+                input.new_parent_id.as_deref(),
+                input.before_id.as_deref(),
+            )
+        })
+        .await
     })
     .await
-    .map_err(error)
 }
 
 #[tauri::command]
@@ -90,12 +104,14 @@ pub async fn collection_delete<R: Runtime>(
     input: CollectionIdInput,
 ) -> Result<DeletedCollectionSnapshotDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    run_blocking(move || {
-        svc.delete(&input.expected_session_id, &input.collection_id)
-            .map(Into::into)
+    timed_command(&state, DELETE_OPERATION, error, async move {
+        run_blocking(move || {
+            svc.delete(&input.expected_session_id, &input.collection_id)
+                .map(Into::into)
+        })
+        .await
     })
     .await
-    .map_err(error)
 }
 
 #[tauri::command]
@@ -107,9 +123,10 @@ pub async fn collection_restore<R: Runtime>(
 ) -> Result<(), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
     let snapshot = input.snapshot.into();
-    run_blocking(move || svc.restore(&input.expected_session_id, snapshot))
-        .await
-        .map_err(error)
+    timed_command(&state, RESTORE_OPERATION, error, async move {
+        run_blocking(move || svc.restore(&input.expected_session_id, snapshot)).await
+    })
+    .await
 }
 
 #[tauri::command]

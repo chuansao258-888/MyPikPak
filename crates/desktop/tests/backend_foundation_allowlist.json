@@ -279,15 +279,6 @@
     "snippet_hash": "264856af7bd8bae5"
   },
   {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/playback.rs",
-    "reason": "Stock timed command without shell; migrate to desktop::ipc::command::timed_command (BE-R3)",
-    "rule": "BE-R3",
-    "snippet": "fn playback_open: legacy timing without timed_command",
-    "snippet_hash": "b835b527eb01cda5"
-  },
-  {
     "category": "owner",
     "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/storage-sqlite/src/store/mod.rs",

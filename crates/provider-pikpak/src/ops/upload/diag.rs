@@ -22,7 +22,7 @@ impl UploadStage {
         Self {
             stage,
             attempt,
-            started: std::time::Instant::now(),
+            started: crate::platform::clock::monotonic_now(),
         }
     }
 

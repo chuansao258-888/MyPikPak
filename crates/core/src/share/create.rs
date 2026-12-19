@@ -61,7 +61,7 @@ impl ShareService {
             Observation::Share {
                 id: None,
                 name,
-                expiration: expiration.display_label(),
+                expiration: expiration.status_label(),
                 before,
             },
         )?;

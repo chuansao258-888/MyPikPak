@@ -1,8 +1,8 @@
 use super::*;
 use crate::{library::nfo, transfers::sanitize_segment};
+use WriteOpStep::*;
 use mypikpak_domain::drive::is_internal_staging_name;
 use std::collections::HashSet;
-use WriteOpStep::*;
 
 pub(super) fn temp(file: &WriteFile) -> Result<String, DomainError> {
     if file.sha1.len() != 40 || !file.sha1.bytes().all(|b| b.is_ascii_hexdigit()) {

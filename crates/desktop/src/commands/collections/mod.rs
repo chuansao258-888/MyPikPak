@@ -17,7 +17,7 @@ pub use works::{
 
 use crate::{
     ipc::{
-        command::{WindowScope, require_scope, run_blocking},
+        command::{WindowScope, require_scope, run_blocking, timed_command},
         dto::collections::*,
         error::{DriveContext, IpcError},
     },

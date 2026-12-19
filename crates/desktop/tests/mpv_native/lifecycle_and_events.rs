@@ -252,7 +252,12 @@ fn failure_mapping_table() {
     );
     let no_record = FixedLookup(None);
     assert_eq!(
-        map_mpv_failure(MPV_ERROR_LOADING_FAILED, false, Some(&no_record), Some("s1")),
+        map_mpv_failure(
+            MPV_ERROR_LOADING_FAILED,
+            false,
+            Some(&no_record),
+            Some("s1")
+        ),
         PlaybackFailure::LinkExpired
     );
     assert_eq!(

@@ -29,7 +29,7 @@ use ipc_common::{
 };
 use mypikpak_desktop::{
     ipc::{
-        command::{run_blocking, run_blocking_or, timed_command},
+        command::{run_blocking, run_blocking_or, timed_command, timed_command_sync},
         error::IpcError,
     },
     platform::diag::{self, init_file_logger},
@@ -52,6 +52,8 @@ const LEGACY_SCOPE_CALLS: &[&str] = &[
     "require_workspace_or_clip_popup",
     "require_matching_viewer",
 ];
+
+const SHELL_ENTRY_PATH: &str = "crates/desktop/src/ipc/command.rs";
 
 struct FnRecord<'a> {
     path: String,
@@ -254,6 +256,33 @@ fn command_files() -> Vec<(String, syn::File)> {
         .collect()
 }
 
+/// Shell entry points defined in `ipc/command.rs`: non-command functions that
+/// check the window scope and route through a timing shell themselves, matching
+/// `backend_foundation::shell_entry_helpers`.
+fn verified_shell_helpers_from(path: &str, source: &str) -> BTreeSet<String> {
+    let ast = syn::parse_file(source).unwrap_or_else(|error| panic!("parse {path}: {error}"));
+    let mut all = Vec::new();
+    collect_records(path, &ast.items, &mut all);
+    all.into_iter()
+        .filter(|record| !record.is_command)
+        .filter_map(|record| {
+            let probe = probe(record.block);
+            let checks_scope = probe.calls.iter().any(|name| name == "require_scope");
+            let uses_timing_shell = probe
+                .calls
+                .iter()
+                .any(|name| name == "timed_command" || name == "timed_command_sync");
+            (checks_scope && uses_timing_shell && probe.raw_spawn_blocking == 0)
+                .then_some(record.name)
+        })
+        .collect()
+}
+
+fn verified_shell_helpers() -> BTreeSet<String> {
+    let source = fs::read_to_string(support::root().join(SHELL_ENTRY_PATH)).unwrap();
+    verified_shell_helpers_from(SHELL_ENTRY_PATH, &source)
+}
+
 fn records<'a>(files: &'a [(String, syn::File)]) -> Vec<FnRecord<'a>> {
     let mut out = Vec::new();
     for (path, ast) in files {
@@ -318,14 +347,45 @@ fn record_in<'a>(records: &'a [FnRecord<'a>], path_suffix: &str, name: &str) -> 
         .unwrap_or_else(|| panic!("{path_suffix}::{name} missing"))
 }
 
+fn check_command_first_call(
+    record: &FnRecord<'_>,
+    probe: &Probe,
+    is_scope: &dyn Fn(&str) -> bool,
+    shell_helpers: &BTreeSet<String>,
+) -> Result<(), String> {
+    let preview = &probe.calls[..probe.calls.len().min(4)];
+    let accepted = |name: &str| is_scope(name) || shell_helpers.contains(name);
+    match probe.calls.first().map(String::as_str) {
+        Some(name) if accepted(name) => Ok(()),
+        Some("timed_command" | "timed_command_sync" | "run_blocking" | "run_blocking_or") => {
+            let next = probe.calls.get(1).map(String::as_str);
+            if next.is_some_and(accepted) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{}::{} must check scope first inside the shell (got {preview:?})",
+                    record.path, record.name
+                ))
+            }
+        }
+        other => Err(format!(
+            "{}::{} must start with require_scope or a scope helper, first call was {other:?} ({preview:?})",
+            record.path, record.name
+        )),
+    }
+}
+
 #[test]
 fn command_shell_scope_first() {
     let files = command_files();
     let records = records(&files);
     let helpers = scope_helpers(&records);
     let definitions = helper_definitions(&records);
+    let shell_helpers = verified_shell_helpers();
     let is_scope = |name: &str| {
-        name == "require_scope" || name_is_scoped_helper(name, &helpers, &definitions, &records)
+        name == "require_scope"
+            || name_is_scoped_helper(name, &helpers, &definitions, &records)
+            || (shell_helpers.contains(name) && !definitions.contains_key(name))
     };
     for record in &records {
         let probe = probe(record.block);
@@ -340,27 +400,16 @@ fn command_shell_scope_first() {
             record.path, record.name
         );
         if record.is_command {
-            match probe.calls.first().map(String::as_str) {
-                Some(name) if is_scope(name) => {}
-                Some("timed_command" | "run_blocking" | "run_blocking_or") => {
-                    let next = probe.calls.get(1).map(String::as_str);
-                    assert!(
-                        next.is_some_and(is_scope),
-                        "{}::{} must check scope first inside the shell (got {:?})",
-                        record.path,
-                        record.name,
-                        &probe.calls[..probe.calls.len().min(4)]
-                    );
-                }
-                other => panic!(
-                    "{}::{} must start with require_scope or a scope helper, first call was {other:?} ({:?})",
-                    record.path,
-                    record.name,
-                    &probe.calls[..probe.calls.len().min(4)]
-                ),
+            if let Err(message) =
+                check_command_first_call(record, &probe, &is_scope, &shell_helpers)
+            {
+                panic!("{message}");
             }
             assert!(
-                probe.calls.iter().any(|name| is_scope(name)),
+                probe
+                    .calls
+                    .iter()
+                    .any(|name| is_scope(name) || shell_helpers.contains(name)),
                 "{}::{} has no scope check in its body or helpers",
                 record.path,
                 record.name
@@ -386,8 +435,100 @@ fn command_shell_scope_first() {
     }
 }
 
+#[test]
+fn command_shell_rejects_arbitrary_non_shell_helper_first() {
+    let shell_helpers = verified_shell_helpers();
+    assert!(
+        shell_helpers.contains("reconcile_mutation_command"),
+        "reconcile_mutation_command must be verified as a shell entry: {shell_helpers:?}"
+    );
+    for not_shell in [
+        "require_scope",
+        "timed_command",
+        "timed_command_sync",
+        "run_blocking",
+        "run_blocking_or",
+    ] {
+        assert!(
+            !shell_helpers.contains(not_shell),
+            "{not_shell} is not a scope+timing shell helper: {shell_helpers:?}"
+        );
+    }
+
+    let seeded = r#"
+fn full_shell(window: &Window) {
+    require_scope(window, Scope::Workspace)?;
+    timed_command(&state, "op", |e| e, async {});
+}
+fn sync_shell(window: &Window) {
+    require_scope(window, Scope::Workspace)?;
+    timed_command_sync(&state, "op", |e| e, || Ok(()));
+}
+fn scope_only(window: &Window) {
+    require_scope(window, Scope::Workspace)?;
+}
+fn timing_only(state: State) {
+    timed_command(&state, "op", |e| e, async {});
+}
+fn spawns_and_scopes(window: &Window) {
+    require_scope(window, Scope::Workspace)?;
+    spawn_blocking(|| Ok(()));
+    timed_command(&state, "op", |e| e, async {});
+}
+"#;
+    let seeded_helpers = verified_shell_helpers_from("seeded_command.rs", seeded);
+    assert!(seeded_helpers.contains("full_shell"));
+    assert!(seeded_helpers.contains("sync_shell"));
+    assert!(!seeded_helpers.contains("scope_only"));
+    assert!(!seeded_helpers.contains("timing_only"));
+    assert!(!seeded_helpers.contains("spawns_and_scopes"));
+
+    let files = [(
+        "crates/desktop/src/commands/fake.rs".to_string(),
+        syn::parse_file(
+            r#"
+fn untrusted_helper(window: &Window) {
+    drop(window);
+}
+#[tauri::command]
+async fn fake_cmd(window: Window) {
+    untrusted_helper(&window);
+}
+#[tauri::command]
+async fn fake_ok(window: Window) {
+    reconcile_mutation_command(&window).await;
+}
+"#,
+        )
+        .unwrap(),
+    )];
+    let all = records(&files);
+    let helpers = scope_helpers(&all);
+    let definitions = helper_definitions(&all);
+    let is_scope = |name: &str| {
+        name == "require_scope"
+            || name_is_scoped_helper(name, &helpers, &definitions, &all)
+            || (shell_helpers.contains(name) && !definitions.contains_key(name))
+    };
+    let fake = record_in(&all, "commands/fake.rs", "fake_cmd");
+    let error = check_command_first_call(fake, &probe(fake.block), &is_scope, &shell_helpers)
+        .expect_err("a command starting with an arbitrary non-shell helper must fail");
+    assert!(
+        error.contains("first call was Some(\"untrusted_helper\")"),
+        "{error}"
+    );
+    let ok = record_in(&all, "commands/fake.rs", "fake_ok");
+    assert!(
+        check_command_first_call(ok, &probe(ok.block), &is_scope, &shell_helpers).is_ok(),
+        "a command routed through the verified shell helper must pass"
+    );
+}
+
 fn direct_timing_in_timed_body(probe: &Probe) -> bool {
-    probe.calls.iter().any(|name| name == "timed_command")
+    probe
+        .calls
+        .iter()
+        .any(|name| name == "timed_command" || name == "timed_command_sync")
         && (probe.direct_diag_report || probe.direct_instant_now || probe.start_instant)
 }
 
@@ -609,6 +750,34 @@ async fn timed_command_reports_once() {
         before + 2,
         "success must be reported exactly once"
     );
+    let sync_mapped = AtomicUsize::new(0);
+    let sync_failure: Result<(), IpcError> = timed_command_sync(
+        &state,
+        operation,
+        |error: DomainError| {
+            sync_mapped.fetch_add(1, Ordering::SeqCst);
+            IpcError::from(error)
+        },
+        || Err::<(), DomainError>(DomainError::InvalidInput),
+    );
+    assert!(sync_failure.is_err());
+    assert_eq!(sync_mapped.load(Ordering::SeqCst), 1);
+    let sync_success: Result<u32, IpcError> = timed_command_sync(
+        &state,
+        operation,
+        |error: DomainError| {
+            sync_mapped.fetch_add(1, Ordering::SeqCst);
+            IpcError::from(error)
+        },
+        || Ok(7),
+    );
+    assert_eq!(sync_success.unwrap(), 7);
+    assert_eq!(sync_mapped.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        diag::count(operation),
+        before + 4,
+        "sync success and failure must each be reported exactly once"
+    );
 }
 
 fn log_root() -> PathBuf {
@@ -716,12 +885,41 @@ fn timed_command_error_paths_preserve_legacy_reporting() {
         let open = record_in(&all, "commands/playback.rs", "playback_open");
         let open_probe = probe(open.block);
         assert!(
-            !open_probe.calls.iter().any(|name| name == "timed_command"),
-            "playback_open keeps its legacy silent attach-timeout/attach-error returns"
+            open_probe.calls.iter().any(|name| name == "timed_command"),
+            "playback_open wrapper must route through the timed_command shell"
         );
         assert!(
-            open_probe.direct_diag_report && open_probe.direct_instant_now,
-            "playback_open keeps its legacy Instant::now + diag_report tail"
+            open_probe
+                .calls
+                .iter()
+                .any(|name| name == "playback_open_inner"),
+            "playback_open wrapper must delegate its body to playback_open_inner"
+        );
+        assert!(
+            !open_probe.direct_diag_report && !open_probe.direct_instant_now,
+            "playback_open wrapper must not time or report directly"
+        );
+        let inner = record_in(&all, "commands/playback.rs", "playback_open_inner");
+        let inner_probe = probe(inner.block);
+        assert!(
+            !inner_probe
+                .calls
+                .iter()
+                .any(|name| name == "timed_command" || name == "timed_command_sync"),
+            "playback_open_inner must not open a second timing shell"
+        );
+        assert!(
+            !inner_probe.direct_diag_report && !inner_probe.direct_instant_now,
+            "playback_open_inner must not time or report directly"
+        );
+        assert!(
+            inner_probe
+                .calls
+                .iter()
+                .any(|name| name == "local_media_probe")
+                && inner_probe.calls.iter().any(|name| name == "fail_attach"),
+            "playback_open_inner must keep the open/attach work (got {:?})",
+            &inner_probe.calls[..inner_probe.calls.len().min(8)]
         );
     });
 }

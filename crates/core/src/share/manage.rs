@@ -97,7 +97,7 @@ impl ShareService {
             Observation::Share {
                 id: Some(id.clone()),
                 name: None,
-                expiration: expiration.display_label(),
+                expiration: expiration.status_label(),
                 before: None,
             },
         )?;

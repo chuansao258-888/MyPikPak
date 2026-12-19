@@ -84,9 +84,7 @@ fn lib_b19_cid_candidates_table() {
         let url = mgstage(&format!("{}-017", label.to_ascii_uppercase())).unwrap();
         assert_eq!(
             url,
-            format!(
-                "https://image.mgstage.com/images/prestige/{label}/017/pb_e_{label}-017.jpg"
-            ),
+            format!("https://image.mgstage.com/images/prestige/{label}/017/pb_e_{label}-017.jpg"),
             "mgstage label {label}"
         );
     }

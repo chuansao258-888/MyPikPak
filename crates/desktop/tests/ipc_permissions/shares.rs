@@ -180,7 +180,10 @@ fn share_create_list_update_copy_revoke_and_confirm_invalidation() {
             .await
             .unwrap();
         assert_eq!(created["record"], replay["record"]);
-        assert_eq!(created["record"]["expirationDisplayLabel"], "30 天");
+        // FB-13 user ruling 2026-12-19: active shares show the official
+        // `{N}天后过期` formula in `expirationDisplayLabel` (the field the UI
+        // renders in shareStatus.ts); there is no separate duration field.
+        assert_eq!(created["record"]["expirationDisplayLabel"], "30天后过期");
         assert_eq!(created["passcode"].as_str().map(str::len), Some(4));
         assert_eq!(created["clipboardCopied"], false);
         let copy = call(

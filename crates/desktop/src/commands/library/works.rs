@@ -1,7 +1,11 @@
 use super::*;
-use crate::ipc::command::run_blocking;
+use crate::ipc::command::{run_blocking, timed_command};
 use crate::ipc::dto::library::*;
 use mypikpak_domain::library::WorkSort;
+
+const SET_MANUAL_CODE_OPERATION: &str = "library_set_manual_code";
+const SYNC_NOW_OPERATION: &str = "library_sync_now";
+
 #[tauri::command]
 #[specta::specta]
 pub async fn library_works_page<R: Runtime>(
@@ -63,18 +67,26 @@ pub async fn library_set_manual_code<R: Runtime>(
     input: LibrarySetManualCodeInput,
 ) -> Result<(), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    let clock = state.clock.clone();
-    run_blocking(move || {
-        let now = i64::try_from(clock.unix_ms()).unwrap_or(0);
-        svc.set_manual_code(
-            &input.expected_session_id,
-            &input.folder_id,
-            input.code.as_deref(),
-            now,
-        )
-    })
+    let state_ref: &AppState = &state;
+    timed_command(
+        &state,
+        SET_MANUAL_CODE_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async move {
+            let clock = state_ref.clock.clone();
+            run_blocking(move || {
+                let now = i64::try_from(clock.unix_ms()).unwrap_or(0);
+                svc.set_manual_code(
+                    &input.expected_session_id,
+                    &input.folder_id,
+                    input.code.as_deref(),
+                    now,
+                )
+            })
+            .await
+        },
+    )
     .await
-    .map_err(IpcError::from)
 }
 #[tauri::command]
 #[specta::specta]
@@ -84,6 +96,11 @@ pub async fn library_sync_now<R: Runtime>(
     input: LibrarySessionInput,
 ) -> Result<(), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    svc.request_sync(&input.expected_session_id)
-        .map_err(IpcError::from)
+    timed_command(
+        &state,
+        SYNC_NOW_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async move { svc.request_sync(&input.expected_session_id) },
+    )
+    .await
 }

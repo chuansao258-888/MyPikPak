@@ -2,7 +2,7 @@
 //! poller drivers from `shared`.
 
 pub use crate::shared::retry::{
-    RetryFuture, Sleeper, TokioSleeper, run_retry, sleep_for, sleep_ms,
+    RetryFuture, Sleeper, TokioSleeper, pump_for, run_retry, sleep_blocking, sleep_for, sleep_ms,
 };
 pub use crate::shared::tasks::{
     NextDelay, PollFuture, PollOutcome, PollSpec, PollState, PollTick, StopPredicate, run_poller,

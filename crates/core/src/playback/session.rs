@@ -292,6 +292,7 @@ impl SessionRecord {
         crate::shared::sync::lock(&self.core).resume_from_ms
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn apply_step_locked(
         core: &mut SessionCore,
         new_key: &SessionKey,
