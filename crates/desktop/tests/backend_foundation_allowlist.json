@@ -19,24 +19,6 @@
   },
   {
     "category": "protocol-status",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",
-    "rule": "BE-R1",
-    "snippet": "fetch_chunk_once: status match: response.status != 206",
-    "snippet_hash": "3d7cfced03a2f8ed"
-  },
-  {
-    "category": "protocol-status",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",
-    "rule": "BE-R1",
-    "snippet": "ensure_total_size: status match: response.status != 206",
-    "snippet_hash": "9eb1241915231da8"
-  },
-  {
-    "category": "protocol-status",
     "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/download.rs",
     "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",

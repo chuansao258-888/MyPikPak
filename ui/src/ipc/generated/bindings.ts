@@ -2682,7 +2682,7 @@ export type PlaybackExternalPlayersResultDto = {
 	candidates: ExternalPlayerDto[],
 };
 
-export type PlaybackFailure = "linkExpired" | "qualityFallback" | "subtitleUnavailable" | "mediaUnavailable";
+export type PlaybackFailure = "linkExpired" | "networkFailed" | "qualityFallback" | "subtitleUnavailable" | "mediaUnavailable";
 
 export type PlaybackFitWindowInputDto = {
 	playbackId: string,

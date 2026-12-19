@@ -4,7 +4,7 @@ use mypikpak_domain::{
     error::DomainError,
     playback::{
         ExternalPlayer, PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase,
-        SessionKey,
+        PlaybackState, SessionKey, StreamGrant,
     },
 };
 
@@ -15,8 +15,22 @@ use super::{
     session::{DomainErrorKind, SessionRecord},
 };
 
+fn reconnect_variant_id(record: &SessionRecord, state: &PlaybackState) -> String {
+    state
+        .variant_id
+        .clone()
+        .or_else(|| {
+            record
+                .current_variants()
+                .first()
+                .map(|variant| variant.variant_id.clone())
+        })
+        .unwrap_or_default()
+}
+
 impl PlaybackService {
-    /// M8-R60: manual stream refresh, allowed only in `Failed(LinkExpired)`.
+    /// M8-R60: manual stream refresh, allowed in `Failed(LinkExpired)` (fresh
+    /// grant) or `Failed(NetworkFailed)` (FB-12 same-grant reconnect).
     /// Runs the same M8-R25 path as automatic reconnect and returns a new key.
     pub async fn refresh_stream(
         &self,
@@ -26,12 +40,35 @@ impl PlaybackService {
         self.capability.require_enabled(STREAM_REFRESH_OPERATION)?;
         let (record, account, _) = self.command_target(key, expected_session_id)?;
         let _command = self.lock_command(&record, key, &account).await?;
-        if record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::LinkExpired) {
+        match record.current_phase() {
+            PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => {
+                crate::shared::sync::lock(&self.descriptor_cache)
+                    .evict(&account, &record.current_entry().entry_id);
+                self.reconnect_locked(&record, key).await?;
+                Ok(Self::snapshot(&record))
+            }
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
+                self.reconnect_same_grant_locked(&record, key).await?;
+                Ok(Self::snapshot(&record))
+            }
+            _ => Err(DomainError::InvalidInput),
+        }
+    }
+
+    /// FB-12: manual retry from the network failure card. Same grant, current
+    /// position; only allowed in `Failed(NetworkFailed)`.
+    // reuse-ignore: public card-retry entry (lock + phase precondition); run_reconnect is the event-pump reconnect driver
+    pub async fn reconnect_stream(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+    ) -> Result<OpenedPlayback, DomainError> {
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_command(&record, key, &account).await?;
+        if record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) {
             return Err(DomainError::InvalidInput);
         }
-        crate::shared::sync::lock(&self.descriptor_cache)
-            .evict(&account, &record.current_entry().entry_id);
-        self.reconnect_locked(&record, key).await?;
+        self.reconnect_same_grant_locked(&record, key).await?;
         Ok(Self::snapshot(&record))
     }
 
@@ -43,16 +80,7 @@ impl PlaybackService {
     ) -> Result<SessionKey, DomainError> {
         let entry = record.current_entry();
         let state = record.current_state();
-        let variant_id = state
-            .variant_id
-            .clone()
-            .or_else(|| {
-                record
-                    .current_variants()
-                    .first()
-                    .map(|variant| variant.variant_id.clone())
-            })
-            .unwrap_or_default();
+        let variant_id = reconnect_variant_id(record, &state);
         record.set_phase(PlaybackPhase::Reconnecting);
         self.send_state(record, key);
         let grant = match self
@@ -68,8 +96,42 @@ impl PlaybackService {
                 return Err(error);
             }
         };
+        self.start_reconnect_locked(record, key, grant, PlaybackFailure::LinkExpired)
+            .await
+    }
+
+    /// FB-12: one automatic same-grant reconnect (same grant, current
+    /// position) reusing `start_reconnect_locked`.
+    // reuse-ignore: same-grant NetworkFailed policy shared by the event pump and manual retry; not the phase-dispatching driver
+    pub(super) async fn reconnect_same_grant_locked(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+    ) -> Result<SessionKey, DomainError> {
+        let Some(grant) = record.active_grant() else {
+            self.reconnect_failed_as(record, key, PlaybackFailure::NetworkFailed);
+            return Err(DomainError::InvalidInput);
+        };
+        record.set_phase(PlaybackPhase::Reconnecting);
+        self.send_state(record, key);
+        self.start_reconnect_locked(record, key, grant, PlaybackFailure::NetworkFailed)
+            .await
+    }
+
+    // reuse-ignore: reconnect generation handoff (key identity kept, old generation released, history session restart) differs from reopen_inner
+    async fn start_reconnect_locked(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+        grant: StreamGrant,
+        failure: PlaybackFailure,
+    ) -> Result<SessionKey, DomainError> {
+        let entry = record.current_entry();
+        let state = record.current_state();
+        let variant_id = reconnect_variant_id(record, &state);
         let new_key = record.key_with(key.generation + 1);
         let subtitle = record.current_subtitle_start();
+        let grant_for_record = grant.clone();
         let start = MediaStart {
             account: record.account.clone(),
             grant,
@@ -90,7 +152,7 @@ impl PlaybackService {
             drop(guard);
             self.still_owned(record)
                 .map_err(DomainErrorKind::into_error)?;
-            self.reconnect_failed(record, key);
+            self.reconnect_failed_as(record, key, failure);
             return Err(error);
         }
         if let Err(kind) = self.still_owned(record) {
@@ -107,6 +169,7 @@ impl PlaybackService {
         let _ = self
             .history
             .begin_session(new_key.clone(), &record.account, &entry.entry_id.0);
+        record.set_active_grant(grant_for_record);
         guard.disarm();
         self.commit_and_drain_pending(record, &new_key, false, |core| {
             SessionRecord::apply_reconnect_locked(core, new_key.generation);
@@ -117,7 +180,16 @@ impl PlaybackService {
     }
 
     pub(super) fn reconnect_failed(&self, record: &SessionRecord, key: &SessionKey) {
-        record.set_phase(PlaybackPhase::Failed(PlaybackFailure::LinkExpired));
+        self.reconnect_failed_as(record, key, PlaybackFailure::LinkExpired);
+    }
+
+    pub(super) fn reconnect_failed_as(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+        failure: PlaybackFailure,
+    ) {
+        record.set_phase(PlaybackPhase::Failed(failure));
         self.send_state(record, key);
     }
 

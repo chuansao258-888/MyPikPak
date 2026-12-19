@@ -31,6 +31,7 @@ export type PlayerPhase =
 
 export type PlayerFailureKind =
   | "link_expired"
+  | "network_failed"
   | "media_unavailable"
   | "subtitle_unavailable"
   | "quality_fallback"
@@ -168,6 +169,11 @@ export interface PlayerPort {
     expectedSessionId: string;
   }): Promise<{ grantId: string; fileName: string; trackId: string }>;
   refreshStream(input: {
+    key: PlaybackSessionKey;
+    expectedSessionId: string;
+  }): Promise<OpenedPlayback & { playerState?: PlayerState }>;
+  /** FB-12: same-grant reconnect from the network failure card (not a link refresh). */
+  reconnectStream?(input: {
     key: PlaybackSessionKey;
     expectedSessionId: string;
   }): Promise<OpenedPlayback & { playerState?: PlayerState }>;

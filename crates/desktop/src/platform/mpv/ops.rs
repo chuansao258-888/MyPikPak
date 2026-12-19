@@ -46,15 +46,17 @@ impl MediaSessionController for MpvController {
                     return Err(DomainError::StaleSession);
                 }
             }
-            let resolved_url = self.resolver.resolve(&start.account, &start.grant)?;
+            let resolved = self.resolver.resolve_stream(&start.account, &start.grant)?;
             let Some(wid) = (self.wid_lookup)(&key.window_label.0) else {
+                let stream_id = resolved.stream_id.clone();
                 mypikpak_core::sync::lock(&self.sessions).insert(
                     (key.window_label.0.clone(), key.generation),
                     SessionSlot {
                         player: None,
                         forward_enabled: Arc::new(AtomicBool::new(false)),
                         track_state: Arc::new(Mutex::new(EventTrackState::default())),
-                        pending: Some((key.clone(), start, resolved_url)),
+                        pending: Some((key.clone(), start, resolved)),
+                        stream_id,
                         temp_subtitles: Vec::new(),
                         released: false,
                         timer_handle: None,
@@ -68,8 +70,10 @@ impl MediaSessionController for MpvController {
             let has_older = mypikpak_core::sync::lock(&self.sessions)
                 .iter()
                 .any(|((w, g), s)| w == &key.window_label.0 && *g != key.generation && !s.released);
-            let inputs = self.player_inputs(&key);
+            let inputs_stream_id = resolved.stream_id.clone();
+            let inputs = self.player_inputs(&key, resolved.stream_id.clone());
             let start_c = start.clone();
+            let resolved_url = resolved.url;
             let (player, fwd, track_state, mut temp_subs, _) =
                 mypikpak_core::tasks::spawn_blocking(move || {
                     start_and_wait_sync(
@@ -81,6 +85,8 @@ impl MediaSessionController for MpvController {
                         wid,
                         &start_c,
                         &resolved_url,
+                        inputs.stream_id,
+                        inputs.failure_lookup,
                         has_older,
                         inputs.observer,
                         inputs.reveal,
@@ -141,6 +147,7 @@ impl MediaSessionController for MpvController {
                             forward_enabled: fwd,
                             track_state,
                             pending: None,
+                            stream_id: inputs_stream_id,
                             temp_subtitles: std::mem::take(&mut temp_subs),
                             released: false,
                             timer_handle: None,
@@ -306,7 +313,10 @@ impl MediaSessionController for MpvController {
         let key = key.clone();
         Box::pin(async move {
             let (old_player, old_fwd, old_ts) = self.live_player(&key)?;
-            let resolved_url = self.resolver.resolve(&start.account, &start.grant)?;
+            let resolved = self.resolver.resolve_stream(&start.account, &start.grant)?;
+            let resolved_url = resolved.url;
+            let stream_id = resolved.stream_id;
+            let failure_lookup = self.resolver.failure_lookup();
             let wid = (self.wid_lookup)(&key.window_label.0).ok_or(DomainError::InvalidInput)?;
             let (api, allow_file, ao_null, sink, k2, obs, proxy_option) = (
                 self.api.clone(),
@@ -318,6 +328,7 @@ impl MediaSessionController for MpvController {
                 mypikpak_core::sync::read(&self.proxy_option).0.clone(),
             );
             let start_paused = start.paused;
+            let cand_stream_id = stream_id.clone();
             let (cand, cand_fwd, cand_ts, mut new_subs, _) =
                 mypikpak_core::tasks::spawn_blocking(move || {
                     switch_candidate_sync(
@@ -329,6 +340,8 @@ impl MediaSessionController for MpvController {
                         wid,
                         &start,
                         &resolved_url,
+                        cand_stream_id,
+                        failure_lookup,
                         &old_player,
                         &old_fwd,
                         &old_ts,
@@ -347,6 +360,7 @@ impl MediaSessionController for MpvController {
                         slot.silence_active = true;
                         slot.forward_enabled = cand_fwd;
                         slot.track_state = cand_ts;
+                        slot.stream_id = stream_id;
                         slot.temp_subtitles.append(&mut new_subs);
                         Ok(slot.player.replace(cand.clone()))
                     }

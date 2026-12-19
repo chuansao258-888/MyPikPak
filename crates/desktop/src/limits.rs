@@ -206,12 +206,13 @@ pub(crate) const STREAM_MAX_HEADER_BYTES: usize = 16 * 1024;
 pub(crate) const STREAM_ACCEPT_IMMEDIATE_DELAY_MS: u64 = 0;
 /// Accept-poll back-off after an accept error.
 pub(crate) const STREAM_ACCEPT_ERROR_DELAY_MS: u64 = 50;
-/// Two attempts, no backoff delay: a failed chunk is retried once immediately.
+/// FB-12: three attempts with 200 ms then 500 ms backoff before a chunk
+/// failure aborts the stream.
 pub(crate) const STREAM_CHUNK_RETRY_POLICY: RetryPolicy = RetryPolicy {
-    max_attempts: 2,
-    initial_delay_ms: 0,
-    max_delay_ms: 0,
-    multiplier_x10: 10,
+    max_attempts: 3,
+    initial_delay_ms: 200,
+    max_delay_ms: 500,
+    multiplier_x10: 25,
     jitter: false,
     honor_retry_after: false,
 };

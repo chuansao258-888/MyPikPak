@@ -5092,7 +5092,7 @@
       "kind": "rust-fn",
       "name": "close",
       "path": "crates/core/src/playback/control.rs",
-      "line": 321,
+      "line": 324,
       "signature": "pub async fn close( &self, key: &SessionKey, expected_session_id: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -5260,7 +5260,7 @@
       "kind": "rust-fn",
       "name": "apply_media_event_sync",
       "path": "crates/core/src/playback/events.rs",
-      "line": 69,
+      "line": 70,
       "signature": "pub fn apply_media_event_sync(&self, event: PlaybackEvent) -> Option<SessionKey>",
       "doc": "Synchronously applies the event state change, subscriber delivery, and"
     },
@@ -5268,15 +5268,15 @@
       "kind": "rust-fn",
       "name": "run_reconnect",
       "path": "crates/core/src/playback/events.rs",
-      "line": 90,
+      "line": 92,
       "signature": "pub async fn run_reconnect(&self, key: SessionKey)",
-      "doc": "Runs the asynchronous `LinkExpired` reconnect for `key` (M8-R89)."
+      "doc": "Runs the asynchronous reconnect for `key`: the M8-R89 `LinkExpired`"
     },
     {
       "kind": "rust-fn",
       "name": "commit_and_drain_pending",
       "path": "crates/core/src/playback/events.rs",
-      "line": 103,
+      "line": 111,
       "signature": "pub(super) async fn commit_and_drain_pending<F>( &self, record: &SessionRecord, new_key: &SessionKey, allow_reconnect: bool, mutate_core: F, ) where F: FnOnce(&mut SessionCore),",
       "doc": ""
     },
@@ -5284,7 +5284,7 @@
       "kind": "rust-fn",
       "name": "apply_media_event",
       "path": "crates/core/src/playback/events.rs",
-      "line": 144,
+      "line": 157,
       "signature": "pub(super) fn apply_media_event( &self, record: &SessionRecord, event: PlaybackEvent, ) -> EventOutcome",
       "doc": ""
     },
@@ -5292,7 +5292,7 @@
       "kind": "rust-fn",
       "name": "apply_media_event_locked",
       "path": "crates/core/src/playback/events.rs",
-      "line": 153,
+      "line": 166,
       "signature": "fn apply_media_event_locked( &self, record: &SessionRecord, core: &mut SessionCore, event: PlaybackEvent, ) -> EventOutcome",
       "doc": ""
     },
@@ -5300,7 +5300,7 @@
       "kind": "rust-fn",
       "name": "subscribe_events",
       "path": "crates/core/src/playback/events.rs",
-      "line": 322,
+      "line": 349,
       "signature": "pub async fn subscribe_events( &self, key: &SessionKey, expected_session_id: &str, ) -> Result<mpsc::UnboundedReceiver<PlaybackEvent>, DomainError>",
       "doc": ""
     },
@@ -5308,7 +5308,7 @@
       "kind": "rust-fn",
       "name": "stale_event_count",
       "path": "crates/core/src/playback/events.rs",
-      "line": 334,
+      "line": 361,
       "signature": "pub fn stale_event_count(&self) -> u64",
       "doc": ""
     },
@@ -5316,7 +5316,7 @@
       "kind": "rust-enum",
       "name": "EventOutcome",
       "path": "crates/core/src/playback/events.rs",
-      "line": 339,
+      "line": 366,
       "signature": "pub(super) enum EventOutcome",
       "doc": ""
     },
@@ -5956,7 +5956,7 @@
       "kind": "rust-const",
       "name": "HISTORY_LIST_OPERATION",
       "path": "crates/core/src/playback/mod.rs",
-      "line": 50,
+      "line": 51,
       "signature": "pub const HISTORY_LIST_OPERATION: &str = \"playback.history.list\"",
       "doc": ""
     },
@@ -5964,7 +5964,7 @@
       "kind": "rust-const",
       "name": "HISTORY_REPORT_OPERATION",
       "path": "crates/core/src/playback/mod.rs",
-      "line": 51,
+      "line": 52,
       "signature": "pub const HISTORY_REPORT_OPERATION: &str = \"playback.history.report\"",
       "doc": ""
     },
@@ -5972,7 +5972,7 @@
       "kind": "rust-const",
       "name": "HISTORY_DELETE_OPERATION",
       "path": "crates/core/src/playback/mod.rs",
-      "line": 52,
+      "line": 53,
       "signature": "pub const HISTORY_DELETE_OPERATION: &str = \"playback.history.delete\"",
       "doc": ""
     },
@@ -5980,7 +5980,7 @@
       "kind": "rust-const",
       "name": "HISTORY_CLEAR_OPERATION",
       "path": "crates/core/src/playback/mod.rs",
-      "line": 53,
+      "line": 54,
       "signature": "pub const HISTORY_CLEAR_OPERATION: &str = \"playback.history.clear\"",
       "doc": ""
     },
@@ -5988,7 +5988,7 @@
       "kind": "rust-const",
       "name": "HISTORY_OPERATIONS",
       "path": "crates/core/src/playback/mod.rs",
-      "line": 54,
+      "line": 55,
       "signature": "pub const HISTORY_OPERATIONS: [&str; 4] = [ HISTORY_LIST_OPERATION, HISTORY_REPORT_OPERATION, HISTORY_DELETE_OPERATION, HISTORY_CLEAR_OPERATION, ]",
       "doc": ""
     },
@@ -6148,7 +6148,7 @@
       "kind": "rust-fn",
       "name": "resolve_open_network",
       "path": "crates/core/src/playback/open.rs",
-      "line": 384,
+      "line": 387,
       "signature": "async fn resolve_open_network( &self, account: &str, entry_id: &EntryId, mut deadline: Pin<&mut tokio::time::Sleep>, ) -> Result<ResolvedOpen, DomainError>",
       "doc": ""
     },
@@ -6156,8 +6156,8 @@
       "kind": "rust-fn",
       "name": "commit_window",
       "path": "crates/core/src/playback/open.rs",
-      "line": 416,
-      "signature": "fn commit_window( &self, window: &str, owner: &SessionOwner, film: FilmQueue, descriptor: &MediaDescriptor, variant_id: Option<String>, cached_grant: Option<StreamGrant>, resume_from_ms: Option<u64>, volume_preference: (u8, bool), ) -> (SessionKey, Arc<SessionRecord>, Option<WindowSlot>)",
+      "line": 419,
+      "signature": "fn commit_window( &self, window: &str, owner: &SessionOwner, film: FilmQueue, descriptor: &MediaDescriptor, variant_id: Option<String>, cached_grant: Option<StreamGrant>, active_grant: Option<StreamGrant>, resume_from_ms: Option<u64>, volume_preference: (u8, bool), ) -> (SessionKey, Arc<SessionReco…",
       "doc": ""
     },
     {
@@ -6233,10 +6233,26 @@
       "doc": ""
     },
     {
+      "kind": "rust-enum",
+      "name": "UpstreamFailureClass",
+      "path": "crates/core/src/playback/ports.rs",
+      "line": 148,
+      "signature": "pub enum UpstreamFailureClass",
+      "doc": "FB-12: class of the last upstream chunk transfer failure recorded by the"
+    },
+    {
+      "kind": "rust-trait",
+      "name": "StreamFailureLookup",
+      "path": "crates/core/src/playback/ports.rs",
+      "line": 157,
+      "signature": "pub trait StreamFailureLookup: Send + Sync",
+      "doc": "FB-12: desktop port linking the loopback stream proxy (records per stream"
+    },
+    {
       "kind": "rust-struct",
       "name": "MediaDescriptor",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 146,
+      "line": 163,
       "signature": "pub struct MediaDescriptor",
       "doc": ""
     },
@@ -6244,7 +6260,7 @@
       "kind": "rust-struct",
       "name": "ResolvedOpen",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 152,
+      "line": 169,
       "signature": "pub struct ResolvedOpen",
       "doc": ""
     },
@@ -6252,7 +6268,7 @@
       "kind": "rust-trait",
       "name": "PlaybackRemote",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 158,
+      "line": 175,
       "signature": "pub trait PlaybackRemote: Send + Sync",
       "doc": ""
     },
@@ -6260,7 +6276,7 @@
       "kind": "rust-struct",
       "name": "SiblingsPage",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 213,
+      "line": 230,
       "signature": "pub struct SiblingsPage",
       "doc": ""
     },
@@ -6268,7 +6284,7 @@
       "kind": "rust-trait",
       "name": "FilmSource",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 218,
+      "line": 235,
       "signature": "pub trait FilmSource: Send + Sync",
       "doc": ""
     },
@@ -6276,7 +6292,7 @@
       "kind": "rust-struct",
       "name": "LocalFolderFilm",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 234,
+      "line": 251,
       "signature": "pub struct LocalFolderFilm",
       "doc": ""
     },
@@ -6284,7 +6300,7 @@
       "kind": "rust-trait",
       "name": "LocalFilmSource",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 239,
+      "line": 256,
       "signature": "pub trait LocalFilmSource: Send + Sync",
       "doc": ""
     },
@@ -6292,7 +6308,7 @@
       "kind": "rust-trait",
       "name": "SiblingSource",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 251,
+      "line": 268,
       "signature": "pub trait SiblingSource: Send + Sync",
       "doc": "Port for loading sibling entries (prev/next queue) for a playback session."
     },
@@ -6300,7 +6316,7 @@
       "kind": "rust-struct",
       "name": "FilmSourceSiblings",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 261,
+      "line": 278,
       "signature": "pub struct FilmSourceSiblings(pub std::sync::Arc<dyn FilmSource>)",
       "doc": ""
     },
@@ -6308,7 +6324,7 @@
       "kind": "rust-fn",
       "name": "siblings_page",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 264,
+      "line": 281,
       "signature": "fn siblings_page<'a>( &'a self, account: &'a str, parent: Option<&'a EntryId>, category: MediaCategory, cursor: Option<&'a str>, ) -> PinFuture<'a, Result<SiblingsPage, DomainError>>",
       "doc": ""
     },
@@ -6316,7 +6332,7 @@
       "kind": "rust-enum",
       "name": "SubtitleStart",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 279,
+      "line": 296,
       "signature": "pub enum SubtitleStart",
       "doc": ""
     },
@@ -6324,7 +6340,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 285,
+      "line": 302,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -6332,7 +6348,7 @@
       "kind": "rust-struct",
       "name": "MediaStart",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 294,
+      "line": 311,
       "signature": "pub struct MediaStart",
       "doc": ""
     },
@@ -6340,7 +6356,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 308,
+      "line": 325,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -6348,24 +6364,8 @@
       "kind": "rust-struct",
       "name": "SubtitleSource",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 325,
+      "line": 342,
       "signature": "pub struct SubtitleSource",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fmt",
-      "path": "crates/core/src/playback/ports.rs",
-      "line": 333,
-      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
-      "doc": ""
-    },
-    {
-      "kind": "rust-struct",
-      "name": "PickedSubtitle",
-      "path": "crates/core/src/playback/ports.rs",
-      "line": 344,
-      "signature": "pub struct PickedSubtitle",
       "doc": ""
     },
     {
@@ -6377,10 +6377,26 @@
       "doc": ""
     },
     {
+      "kind": "rust-struct",
+      "name": "PickedSubtitle",
+      "path": "crates/core/src/playback/ports.rs",
+      "line": 361,
+      "signature": "pub struct PickedSubtitle",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/core/src/playback/ports.rs",
+      "line": 367,
+      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
+      "doc": ""
+    },
+    {
       "kind": "rust-trait",
       "name": "SubtitlePicker",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 358,
+      "line": 375,
       "signature": "pub trait SubtitlePicker: Send + Sync",
       "doc": ""
     },
@@ -6388,7 +6404,7 @@
       "kind": "rust-trait",
       "name": "ServerSubtitleFetcher",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 367,
+      "line": 384,
       "signature": "pub trait ServerSubtitleFetcher: Send + Sync",
       "doc": "Fetches the bytes of one server subtitle match. The implementation owns"
     },
@@ -6396,7 +6412,7 @@
       "kind": "rust-trait",
       "name": "ExternalLauncher",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 374,
+      "line": 391,
       "signature": "pub trait ExternalLauncher: Send + Sync",
       "doc": ""
     },
@@ -6404,7 +6420,7 @@
       "kind": "rust-trait",
       "name": "MediaSessionController",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 384,
+      "line": 401,
       "signature": "pub trait MediaSessionController: Send + Sync",
       "doc": ""
     },
@@ -6412,7 +6428,7 @@
       "kind": "rust-struct",
       "name": "SwitchVariantResult",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 428,
+      "line": 445,
       "signature": "pub struct SwitchVariantResult",
       "doc": ""
     },
@@ -6420,7 +6436,7 @@
       "kind": "rust-trait",
       "name": "DefaultAppOpener",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 434,
+      "line": 451,
       "signature": "pub trait DefaultAppOpener: Send + Sync",
       "doc": ""
     },
@@ -6428,7 +6444,7 @@
       "kind": "rust-trait",
       "name": "HostActionSink",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 438,
+      "line": 455,
       "signature": "pub trait HostActionSink: Send + Sync",
       "doc": ""
     },
@@ -6436,7 +6452,7 @@
       "kind": "rust-struct",
       "name": "OpenedPlayback",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 448,
+      "line": 465,
       "signature": "pub struct OpenedPlayback",
       "doc": ""
     },
@@ -6444,7 +6460,7 @@
       "kind": "rust-struct",
       "name": "BootstrappedPlayback",
       "path": "crates/core/src/playback/ports.rs",
-      "line": 457,
+      "line": 474,
       "signature": "pub struct BootstrappedPlayback",
       "doc": ""
     },
@@ -6452,31 +6468,63 @@
       "kind": "rust-fn",
       "name": "refresh_stream",
       "path": "crates/core/src/playback/refresh.rs",
-      "line": 21,
+      "line": 35,
       "signature": "pub async fn refresh_stream( &self, key: &SessionKey, expected_session_id: &str, ) -> Result<OpenedPlayback, DomainError>",
-      "doc": "M8-R60: manual stream refresh, allowed only in `Failed(LinkExpired)`."
+      "doc": "M8-R60: manual stream refresh, allowed in `Failed(LinkExpired)` (fresh"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "reconnect_stream",
+      "path": "crates/core/src/playback/refresh.rs",
+      "line": 61,
+      "signature": "pub async fn reconnect_stream( &self, key: &SessionKey, expected_session_id: &str, ) -> Result<OpenedPlayback, DomainError>",
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "reconnect_locked",
       "path": "crates/core/src/playback/refresh.rs",
-      "line": 39,
+      "line": 76,
       "signature": "pub(super) async fn reconnect_locked( &self, record: &SessionRecord, key: &SessionKey, ) -> Result<SessionKey, DomainError>",
       "doc": "M8-R25/M8-R60/M8-R72 shared reconnect path; caller holds `record.command_lock`."
     },
     {
       "kind": "rust-fn",
+      "name": "reconnect_same_grant_locked",
+      "path": "crates/core/src/playback/refresh.rs",
+      "line": 106,
+      "signature": "pub(super) async fn reconnect_same_grant_locked( &self, record: &SessionRecord, key: &SessionKey, ) -> Result<SessionKey, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "start_reconnect_locked",
+      "path": "crates/core/src/playback/refresh.rs",
+      "line": 122,
+      "signature": "async fn start_reconnect_locked( &self, record: &SessionRecord, key: &SessionKey, grant: StreamGrant, failure: PlaybackFailure, ) -> Result<SessionKey, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "reconnect_failed",
       "path": "crates/core/src/playback/refresh.rs",
-      "line": 119,
+      "line": 182,
       "signature": "pub(super) fn reconnect_failed(&self, record: &SessionRecord, key: &SessionKey)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "reconnect_failed_as",
+      "path": "crates/core/src/playback/refresh.rs",
+      "line": 186,
+      "signature": "pub(super) fn reconnect_failed_as( &self, record: &SessionRecord, key: &SessionKey, failure: PlaybackFailure, )",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "send_state",
       "path": "crates/core/src/playback/refresh.rs",
-      "line": 124,
+      "line": 196,
       "signature": "pub(super) fn send_state(&self, record: &SessionRecord, key: &SessionKey)",
       "doc": ""
     },
@@ -6484,7 +6532,7 @@
       "kind": "rust-fn",
       "name": "list_external_players",
       "path": "crates/core/src/playback/refresh.rs",
-      "line": 137,
+      "line": 209,
       "signature": "pub async fn list_external_players( &self, key: &SessionKey, expected_session_id: &str, ) -> Result<Vec<ExternalPlayer>, DomainError>",
       "doc": "M8-R61/M8-R72: checks the ownership triple and returns an empty list when"
     },
@@ -6492,7 +6540,7 @@
       "kind": "rust-fn",
       "name": "launch_external_player",
       "path": "crates/core/src/playback/refresh.rs",
-      "line": 151,
+      "line": 223,
       "signature": "pub async fn launch_external_player( &self, key: &SessionKey, expected_session_id: &str, app_id: &str, ) -> Result<(), DomainError>",
       "doc": "M8-R61: launches an external player for an active media session."
     },
@@ -6972,7 +7020,7 @@
       "kind": "rust-enum",
       "name": "SubtitleOrigin",
       "path": "crates/core/src/playback/session.rs",
-      "line": 72,
+      "line": 78,
       "signature": "pub(super) enum SubtitleOrigin",
       "doc": ""
     },
@@ -6980,7 +7028,7 @@
       "kind": "rust-struct",
       "name": "SessionRecord",
       "path": "crates/core/src/playback/session.rs",
-      "line": 78,
+      "line": 84,
       "signature": "pub(super) struct SessionRecord",
       "doc": ""
     },
@@ -6988,7 +7036,7 @@
       "kind": "rust-fn",
       "name": "key",
       "path": "crates/core/src/playback/session.rs",
-      "line": 107,
+      "line": 113,
       "signature": "pub(super) fn key(&self) -> SessionKey",
       "doc": ""
     },
@@ -6996,7 +7044,7 @@
       "kind": "rust-fn",
       "name": "key_with",
       "path": "crates/core/src/playback/session.rs",
-      "line": 112,
+      "line": 118,
       "signature": "pub(super) fn key_with(&self, generation: u64) -> SessionKey",
       "doc": ""
     },
@@ -7004,7 +7052,7 @@
       "kind": "rust-fn",
       "name": "holds",
       "path": "crates/core/src/playback/session.rs",
-      "line": 121,
+      "line": 127,
       "signature": "pub(super) fn holds(&self, key: &SessionKey) -> bool",
       "doc": "Ownership triple check: playback id, window label and generation (M8-R19/M8-R20)."
     },
@@ -7012,7 +7060,7 @@
       "kind": "rust-fn",
       "name": "is_released",
       "path": "crates/core/src/playback/session.rs",
-      "line": 125,
+      "line": 131,
       "signature": "pub(super) fn is_released(&self) -> bool",
       "doc": ""
     },
@@ -7020,7 +7068,7 @@
       "kind": "rust-fn",
       "name": "current_entry",
       "path": "crates/core/src/playback/session.rs",
-      "line": 129,
+      "line": 135,
       "signature": "pub(super) fn current_entry(&self) -> MediaEntryRef",
       "doc": ""
     },
@@ -7028,7 +7076,7 @@
       "kind": "rust-fn",
       "name": "position_and_duration",
       "path": "crates/core/src/playback/session.rs",
-      "line": 134,
+      "line": 140,
       "signature": "pub(super) fn position_and_duration(&self) -> (u64, u64)",
       "doc": ""
     },
@@ -7036,7 +7084,7 @@
       "kind": "rust-fn",
       "name": "set_phase",
       "path": "crates/core/src/playback/session.rs",
-      "line": 139,
+      "line": 145,
       "signature": "pub(super) fn set_phase(&self, phase: PlaybackPhase)",
       "doc": ""
     },
@@ -7044,7 +7092,7 @@
       "kind": "rust-fn",
       "name": "set_pending_key",
       "path": "crates/core/src/playback/session.rs",
-      "line": 143,
+      "line": 149,
       "signature": "pub(super) fn set_pending_key(&self, key: SessionKey)",
       "doc": ""
     },
@@ -7052,7 +7100,7 @@
       "kind": "rust-fn",
       "name": "take_pending_events",
       "path": "crates/core/src/playback/session.rs",
-      "line": 147,
+      "line": 153,
       "signature": "pub(super) fn take_pending_events(&self) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -7060,15 +7108,31 @@
       "kind": "rust-fn",
       "name": "apply_reconnect_locked",
       "path": "crates/core/src/playback/session.rs",
-      "line": 153,
+      "line": 159,
       "signature": "pub(super) fn apply_reconnect_locked(core: &mut SessionCore, generation: u64)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "active_grant",
+      "path": "crates/core/src/playback/session.rs",
+      "line": 167,
+      "signature": "pub(super) fn active_grant(&self) -> Option<StreamGrant>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_active_grant",
+      "path": "crates/core/src/playback/session.rs",
+      "line": 171,
+      "signature": "pub(super) fn set_active_grant(&self, grant: StreamGrant)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "restore_phase_if_buffering",
       "path": "crates/core/src/playback/session.rs",
-      "line": 161,
+      "line": 175,
       "signature": "pub(super) fn restore_phase_if_buffering(&self, phase: PlaybackPhase) -> bool",
       "doc": ""
     },
@@ -7076,7 +7140,7 @@
       "kind": "rust-fn",
       "name": "current_phase",
       "path": "crates/core/src/playback/session.rs",
-      "line": 171,
+      "line": 185,
       "signature": "pub(super) fn current_phase(&self) -> PlaybackPhase",
       "doc": ""
     },
@@ -7084,7 +7148,7 @@
       "kind": "rust-fn",
       "name": "current_state",
       "path": "crates/core/src/playback/session.rs",
-      "line": 175,
+      "line": 189,
       "signature": "pub(super) fn current_state(&self) -> PlaybackState",
       "doc": ""
     },
@@ -7092,7 +7156,7 @@
       "kind": "rust-fn",
       "name": "current_variants",
       "path": "crates/core/src/playback/session.rs",
-      "line": 179,
+      "line": 193,
       "signature": "pub(super) fn current_variants(&self) -> Vec<MediaVariant>",
       "doc": ""
     },
@@ -7100,7 +7164,7 @@
       "kind": "rust-fn",
       "name": "set_position",
       "path": "crates/core/src/playback/session.rs",
-      "line": 183,
+      "line": 197,
       "signature": "pub(super) fn set_position(&self, position_ms: u64)",
       "doc": ""
     },
@@ -7108,7 +7172,7 @@
       "kind": "rust-fn",
       "name": "set_rate",
       "path": "crates/core/src/playback/session.rs",
-      "line": 187,
+      "line": 201,
       "signature": "pub(super) fn set_rate(&self, rate: PlaybackRate)",
       "doc": ""
     },
@@ -7116,7 +7180,7 @@
       "kind": "rust-fn",
       "name": "set_volume",
       "path": "crates/core/src/playback/session.rs",
-      "line": 191,
+      "line": 205,
       "signature": "pub(super) fn set_volume(&self, volume: u8, muted: bool)",
       "doc": ""
     },
@@ -7124,7 +7188,7 @@
       "kind": "rust-fn",
       "name": "set_variant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 197,
+      "line": 211,
       "signature": "pub(super) fn set_variant(&self, variant_id: String)",
       "doc": ""
     },
@@ -7132,7 +7196,7 @@
       "kind": "rust-fn",
       "name": "set_audio_track",
       "path": "crates/core/src/playback/session.rs",
-      "line": 201,
+      "line": 215,
       "signature": "pub(super) fn set_audio_track(&self, track_id: Option<String>)",
       "doc": ""
     },
@@ -7140,7 +7204,7 @@
       "kind": "rust-fn",
       "name": "set_subtitle_track",
       "path": "crates/core/src/playback/session.rs",
-      "line": 205,
+      "line": 219,
       "signature": "pub(super) fn set_subtitle_track(&self, track_id: Option<String>)",
       "doc": ""
     },
@@ -7148,7 +7212,7 @@
       "kind": "rust-fn",
       "name": "register_subtitle_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 209,
+      "line": 223,
       "signature": "pub(super) fn register_subtitle_grant(&self, source: SubtitleSource)",
       "doc": ""
     },
@@ -7156,7 +7220,7 @@
       "kind": "rust-fn",
       "name": "has_subtitle_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 217,
+      "line": 231,
       "signature": "pub(super) fn has_subtitle_grant(&self, grant_id: &str) -> bool",
       "doc": ""
     },
@@ -7164,7 +7228,7 @@
       "kind": "rust-fn",
       "name": "subtitle_grant_count",
       "path": "crates/core/src/playback/session.rs",
-      "line": 224,
+      "line": 238,
       "signature": "pub(super) fn subtitle_grant_count(&self) -> usize",
       "doc": ""
     },
@@ -7172,7 +7236,7 @@
       "kind": "rust-fn",
       "name": "current_subtitle_start",
       "path": "crates/core/src/playback/session.rs",
-      "line": 228,
+      "line": 242,
       "signature": "pub(super) fn current_subtitle_start(&self) -> Option<SubtitleStart>",
       "doc": ""
     },
@@ -7180,7 +7244,7 @@
       "kind": "rust-fn",
       "name": "clear_subtitle_grants",
       "path": "crates/core/src/playback/session.rs",
-      "line": 238,
+      "line": 252,
       "signature": "pub(super) fn clear_subtitle_grants(&self)",
       "doc": ""
     },
@@ -7188,7 +7252,7 @@
       "kind": "rust-fn",
       "name": "set_server_subtitles",
       "path": "crates/core/src/playback/session.rs",
-      "line": 244,
+      "line": 258,
       "signature": "pub(super) fn set_server_subtitles(&self, matches: Vec<(String, ServerSubtitleMatch)>)",
       "doc": ""
     },
@@ -7196,7 +7260,7 @@
       "kind": "rust-fn",
       "name": "server_subtitle",
       "path": "crates/core/src/playback/session.rs",
-      "line": 248,
+      "line": 262,
       "signature": "pub(super) fn server_subtitle(&self, match_id: &str) -> Option<ServerSubtitleMatch>",
       "doc": ""
     },
@@ -7204,7 +7268,7 @@
       "kind": "rust-fn",
       "name": "current_film",
       "path": "crates/core/src/playback/session.rs",
-      "line": 256,
+      "line": 270,
       "signature": "pub(super) fn current_film(&self) -> FilmQueue",
       "doc": ""
     },
@@ -7212,7 +7276,7 @@
       "kind": "rust-fn",
       "name": "cached_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 260,
+      "line": 274,
       "signature": "pub(super) fn cached_grant(&self) -> Option<StreamGrant>",
       "doc": ""
     },
@@ -7220,7 +7284,7 @@
       "kind": "rust-fn",
       "name": "clear_cached_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 264,
+      "line": 278,
       "signature": "pub(super) fn clear_cached_grant(&self)",
       "doc": ""
     },
@@ -7228,7 +7292,7 @@
       "kind": "rust-fn",
       "name": "mark_siblings_loaded",
       "path": "crates/core/src/playback/session.rs",
-      "line": 268,
+      "line": 282,
       "signature": "pub(super) fn mark_siblings_loaded(&self)",
       "doc": ""
     },
@@ -7236,7 +7300,7 @@
       "kind": "rust-fn",
       "name": "is_siblings_loaded",
       "path": "crates/core/src/playback/session.rs",
-      "line": 273,
+      "line": 287,
       "signature": "pub(super) fn is_siblings_loaded(&self) -> bool",
       "doc": ""
     },
@@ -7244,7 +7308,7 @@
       "kind": "rust-fn",
       "name": "resume_from_ms",
       "path": "crates/core/src/playback/session.rs",
-      "line": 277,
+      "line": 291,
       "signature": "pub(super) fn resume_from_ms(&self) -> Option<u64>",
       "doc": ""
     },
@@ -7252,15 +7316,15 @@
       "kind": "rust-fn",
       "name": "apply_step_locked",
       "path": "crates/core/src/playback/session.rs",
-      "line": 281,
-      "signature": "pub(super) fn apply_step_locked( core: &mut SessionCore, new_key: &SessionKey, film: FilmQueue, descriptor: &crate::playback::ports::MediaDescriptor, variant_id: Option<String>, cached_grant: Option<StreamGrant>, resume_from_ms: Option<u64>, )",
+      "line": 295,
+      "signature": "pub(super) fn apply_step_locked( core: &mut SessionCore, new_key: &SessionKey, film: FilmQueue, descriptor: &crate::playback::ports::MediaDescriptor, variant_id: Option<String>, cached_grant: Option<StreamGrant>, active_grant: Option<StreamGrant>, resume_from_ms: Option<u64>, )",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "set_subscriber",
       "path": "crates/core/src/playback/session.rs",
-      "line": 333,
+      "line": 350,
       "signature": "pub(super) fn set_subscriber(&self, sender: mpsc::UnboundedSender<PlaybackEvent>)",
       "doc": ""
     },
@@ -7268,7 +7332,7 @@
       "kind": "rust-fn",
       "name": "send_event",
       "path": "crates/core/src/playback/session.rs",
-      "line": 337,
+      "line": 354,
       "signature": "pub(super) fn send_event(&self, event: PlaybackEvent)",
       "doc": ""
     },
@@ -7276,7 +7340,7 @@
       "kind": "rust-fn",
       "name": "subscriber",
       "path": "crates/core/src/playback/session.rs",
-      "line": 343,
+      "line": 360,
       "signature": "pub(super) fn subscriber(&self) -> Option<mpsc::UnboundedSender<PlaybackEvent>>",
       "doc": ""
     },
@@ -7284,7 +7348,7 @@
       "kind": "rust-struct",
       "name": "SessionOwner",
       "path": "crates/core/src/playback/session.rs",
-      "line": 350,
+      "line": 367,
       "signature": "pub(super) struct SessionOwner",
       "doc": "The login identity a session record belongs to; re-checked after every"
     },
@@ -7292,7 +7356,7 @@
       "kind": "rust-struct",
       "name": "WindowSlot",
       "path": "crates/core/src/playback/session.rs",
-      "line": 356,
+      "line": 373,
       "signature": "pub(super) struct WindowSlot",
       "doc": ""
     },
@@ -7300,7 +7364,7 @@
       "kind": "rust-fn",
       "name": "rollback_open",
       "path": "crates/core/src/playback/session.rs",
-      "line": 365,
+      "line": 382,
       "signature": "pub(super) async fn rollback_open( &self, window: &str, ours: &Arc<SessionRecord>, replaced: Option<WindowSlot>, restore: bool, )",
       "doc": "Undo a failed open (M8A-43). `restore` is only true for a plain failure"
     },
@@ -7308,7 +7372,7 @@
       "kind": "rust-fn",
       "name": "has_window",
       "path": "crates/core/src/playback/session.rs",
-      "line": 397,
+      "line": 414,
       "signature": "pub fn has_window(&self, window: &str) -> bool",
       "doc": "True while the window holds a session; close paths remove the slot"
     },
@@ -7316,7 +7380,7 @@
       "kind": "rust-fn",
       "name": "window_account",
       "path": "crates/core/src/playback/session.rs",
-      "line": 402,
+      "line": 419,
       "signature": "pub fn window_account(&self, window: &str) -> Option<String>",
       "doc": "Account that owns the window's live playback session, if any."
     },
@@ -7324,7 +7388,7 @@
       "kind": "rust-fn",
       "name": "window_entry_id",
       "path": "crates/core/src/playback/session.rs",
-      "line": 411,
+      "line": 428,
       "signature": "pub fn window_entry_id(&self, window: &str) -> Option<String>",
       "doc": "M8-R98b-2: the entry the window's live session is opening/playing."
     },
@@ -7332,7 +7396,7 @@
       "kind": "rust-fn",
       "name": "slot",
       "path": "crates/core/src/playback/session.rs",
-      "line": 423,
+      "line": 440,
       "signature": "pub(super) fn slot(&self, window: &str) -> Option<Arc<SessionRecord>>",
       "doc": ""
     },
@@ -7340,7 +7404,7 @@
       "kind": "rust-fn",
       "name": "owns",
       "path": "crates/core/src/playback/session.rs",
-      "line": 431,
+      "line": 448,
       "signature": "pub(super) fn owns(record: &SessionRecord, account: &str) -> bool",
       "doc": "True when the caller's login session still controls the account that"
     },
@@ -7348,7 +7412,7 @@
       "kind": "rust-fn",
       "name": "still_owned",
       "path": "crates/core/src/playback/session.rs",
-      "line": 438,
+      "line": 455,
       "signature": "pub(super) fn still_owned(&self, record: &SessionRecord) -> Result<(), DomainErrorKind>",
       "doc": "Fence that must still hold after every controller start (M8-R24): the"
     },
@@ -7356,7 +7420,7 @@
       "kind": "rust-fn",
       "name": "claim_and_release",
       "path": "crates/core/src/playback/session.rs",
-      "line": 459,
+      "line": 476,
       "signature": "pub(super) async fn claim_and_release(&self, record: &Arc<SessionRecord>)",
       "doc": "M8-R24 close protocol: claim `released` outside the command lock so an"
     },
@@ -7364,7 +7428,7 @@
       "kind": "rust-fn",
       "name": "finish_claimed_release",
       "path": "crates/core/src/playback/session.rs",
-      "line": 465,
+      "line": 482,
       "signature": "async fn finish_claimed_release(&self, record: &Arc<SessionRecord>)",
       "doc": ""
     },
@@ -7372,7 +7436,7 @@
       "kind": "rust-fn",
       "name": "release_controller_locked",
       "path": "crates/core/src/playback/session.rs",
-      "line": 471,
+      "line": 488,
       "signature": "pub(super) async fn release_controller_locked(&self, record: &Arc<SessionRecord>)",
       "doc": "Caller holds `record.command_lock` and has set `released`."
     },
@@ -7380,7 +7444,7 @@
       "kind": "rust-fn",
       "name": "close_window",
       "path": "crates/core/src/playback/session.rs",
-      "line": 498,
+      "line": 515,
       "signature": "pub async fn close_window(&self, window: &str)",
       "doc": "Viewer window closed: deterministic close without the caller's key."
     },
@@ -7388,7 +7452,7 @@
       "kind": "rust-fn",
       "name": "close_account",
       "path": "crates/core/src/playback/session.rs",
-      "line": 510,
+      "line": 527,
       "signature": "pub async fn close_account(&self, account: &str)",
       "doc": "Composition-root hook for account switch and logout (M8A-14): every"
     },
@@ -7396,7 +7460,7 @@
       "kind": "rust-fn",
       "name": "retain_login_session",
       "path": "crates/core/src/playback/session.rs",
-      "line": 537,
+      "line": 554,
       "signature": "pub async fn retain_login_session(&self, active_login_session: Option<&str>) -> Vec<String>",
       "doc": "Closes every active viewer session not owned by `active_login_session`"
     },
@@ -7404,7 +7468,7 @@
       "kind": "rust-fn",
       "name": "active_window_count",
       "path": "crates/core/src/playback/session.rs",
-      "line": 566,
+      "line": 583,
       "signature": "pub fn active_window_count(&self) -> usize",
       "doc": ""
     },
@@ -7412,7 +7476,7 @@
       "kind": "rust-enum",
       "name": "DomainErrorKind",
       "path": "crates/core/src/playback/session.rs",
-      "line": 571,
+      "line": 588,
       "signature": "pub(super) enum DomainErrorKind",
       "doc": ""
     },
@@ -7420,7 +7484,7 @@
       "kind": "rust-fn",
       "name": "into_error",
       "path": "crates/core/src/playback/session.rs",
-      "line": 579,
+      "line": 596,
       "signature": "pub(super) fn into_error(self) -> mypikpak_domain::error::DomainError",
       "doc": ""
     },
@@ -16372,7 +16436,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 69,
+      "line": 71,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -16380,7 +16444,7 @@
       "kind": "rust-struct",
       "name": "MpvController",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 74,
+      "line": 76,
       "signature": "pub struct MpvController",
       "doc": ""
     },
@@ -16388,7 +16452,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 91,
+      "line": 93,
       "signature": "pub fn new( api: Arc<dyn MpvApi>, resolver: Arc<dyn GrantResolver>, wid_lookup: WidLookup, allow_file_in_debug: bool, event_sink: mpsc::UnboundedSender<PlaybackEvent>, ) -> Self",
       "doc": ""
     },
@@ -16396,7 +16460,7 @@
       "kind": "rust-fn",
       "name": "new_with_proxy",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 110,
+      "line": 112,
       "signature": "pub fn new_with_proxy( api: Arc<dyn MpvApi>, resolver: Arc<dyn GrantResolver>, wid_lookup: WidLookup, allow_file_in_debug: bool, event_sink: mpsc::UnboundedSender<PlaybackEvent>, proxy_option: Arc<RwLock<MpvProxyOption>>, ) -> Self",
       "doc": ""
     },
@@ -16404,7 +16468,7 @@
       "kind": "rust-fn",
       "name": "with_clock",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 131,
+      "line": 133,
       "signature": "pub fn with_clock( api: Arc<dyn MpvApi>, resolver: Arc<dyn GrantResolver>, wid_lookup: WidLookup, allow_file_in_debug: bool, clock: Arc<dyn PauseClock>, event_sink: mpsc::UnboundedSender<PlaybackEvent>, ) -> Self",
       "doc": ""
     },
@@ -16412,7 +16476,7 @@
       "kind": "rust-fn",
       "name": "new_for_smoke_test",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 152,
+      "line": 154,
       "signature": "pub fn new_for_smoke_test( api: Arc<dyn MpvApi>, resolver: Arc<dyn GrantResolver>, wid_lookup: WidLookup, allow_file_in_debug: bool, ao_null: bool, event_sink: mpsc::UnboundedSender<PlaybackEvent>, ) -> Self",
       "doc": ""
     },
@@ -16420,7 +16484,7 @@
       "kind": "rust-fn",
       "name": "build",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 173,
+      "line": 175,
       "signature": "fn build( api: Arc<dyn MpvApi>, resolver: Arc<dyn GrantResolver>, wid_lookup: WidLookup, allow_file_in_debug: bool, ao_null: bool, clock: Arc<dyn PauseClock>, event_sink: mpsc::UnboundedSender<PlaybackEvent>, proxy_option: Arc<RwLock<MpvProxyOption>>, ) -> Self",
       "doc": ""
     },
@@ -16428,7 +16492,7 @@
       "kind": "rust-fn",
       "name": "set_reveal_hook",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 203,
+      "line": 205,
       "signature": "pub fn set_reveal_hook(&self, notify: LabelRevealNotify)",
       "doc": "M8-R98-A: wiring installs the window-reveal notification here; every"
     },
@@ -16436,7 +16500,7 @@
       "kind": "rust-fn",
       "name": "prewarm",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 211,
+      "line": 213,
       "signature": "pub fn prewarm(self: &Arc<Self>)",
       "doc": "M8-R98b-3: one-shot, silent GPU/VO pre-warm (measured cold-first-frame"
     },
@@ -16444,7 +16508,7 @@
       "kind": "rust-fn",
       "name": "session_count",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 233,
+      "line": 235,
       "signature": "pub fn session_count(&self) -> usize",
       "doc": ""
     },
@@ -16452,7 +16516,7 @@
       "kind": "rust-fn",
       "name": "active_timer_count",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 238,
+      "line": 240,
       "signature": "pub fn active_timer_count(&self) -> usize",
       "doc": ""
     },
@@ -16460,7 +16524,7 @@
       "kind": "rust-fn",
       "name": "released_key_count",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 243,
+      "line": 245,
       "signature": "pub fn released_key_count(&self) -> usize",
       "doc": ""
     },
@@ -16468,15 +16532,15 @@
       "kind": "rust-fn",
       "name": "player_inputs",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 248,
-      "signature": "pub(super) fn player_inputs(&self, key: &SessionKey) -> PlayerInputs",
+      "line": 250,
+      "signature": "pub(super) fn player_inputs( &self, key: &SessionKey, stream_id: Option<String>, ) -> PlayerInputs",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "pause_observer",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 261,
+      "line": 269,
       "signature": "pub(super) fn pause_observer(&self) -> Option<PauseObserver>",
       "doc": ""
     },
@@ -16484,7 +16548,7 @@
       "kind": "rust-fn",
       "name": "sync_pause_slot",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 273,
+      "line": 281,
       "signature": "pub(super) fn sync_pause_slot( sessions: &SessionMap, clock: &Arc<dyn PauseClock>, active_timers: &Arc<AtomicUsize>, rt: &tokio::runtime::Handle, key: &SessionKey, is_paused: bool, )",
       "doc": ""
     },
@@ -16492,7 +16556,7 @@
       "kind": "rust-fn",
       "name": "attach_window",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 362,
+      "line": 370,
       "signature": "pub async fn attach_window(&self, window_label: &str, wid: u64) -> Result<(), DomainError>",
       "doc": "Attaches the newly created viewer window HWND when `playback_open`"
     },
@@ -16500,7 +16564,7 @@
       "kind": "rust-fn",
       "name": "discard_player",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 441,
+      "line": 453,
       "signature": "pub(super) async fn discard_player(player: Arc<Player>, mut temp_subs: Vec<PathBuf>)",
       "doc": ""
     },
@@ -16508,7 +16572,7 @@
       "kind": "rust-fn",
       "name": "run_on_live_player",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 447,
+      "line": 459,
       "signature": "pub(super) fn run_on_live_player<'a, T, F>( &'a self, key: &'a SessionKey, op: F, ) -> PinFuture<'a, Result<T, DomainError>> where T: Send + 'static, F: FnOnce(Arc<Player>) -> Result<T, DomainError> + Send + 'static,",
       "doc": "Runs one blocking mpv call on the live player off the async workers."
     },
@@ -16516,7 +16580,7 @@
       "kind": "rust-fn",
       "name": "set_prop",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 465,
+      "line": 477,
       "signature": "pub(super) fn set_prop<'a>( &'a self, key: &'a SessionKey, prop: &'static str, val: String, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -16524,7 +16588,7 @@
       "kind": "rust-fn",
       "name": "live_player",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 476,
+      "line": 488,
       "signature": "pub(super) fn live_player(&self, key: &SessionKey) -> Result<LiveSlot, DomainError>",
       "doc": ""
     },
@@ -16532,15 +16596,15 @@
       "kind": "rust-fn",
       "name": "map_mpv_failure",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 31,
-      "signature": "pub fn map_mpv_failure(mpv_error: c_int, is_local_file: bool) -> PlaybackFailure",
+      "line": 34,
+      "signature": "pub fn map_mpv_failure( mpv_error: c_int, is_local_file: bool, lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>, stream_id: Option<&str>, ) -> PlaybackFailure",
       "doc": "Maps libmpv end-file error and source locality to `PlaybackFailure` (M8-R86)."
     },
     {
       "kind": "rust-enum",
       "name": "MpvDecodedEvent",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 45,
+      "line": 63,
       "signature": "pub enum MpvDecodedEvent",
       "doc": ""
     },
@@ -16548,7 +16612,7 @@
       "kind": "rust-enum",
       "name": "Life",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 54,
+      "line": 72,
       "signature": "pub enum Life",
       "doc": ""
     },
@@ -16556,7 +16620,7 @@
       "kind": "rust-struct",
       "name": "RawHandle",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 60,
+      "line": 78,
       "signature": "pub(crate) struct RawHandle(pub *mut MpvHandle)",
       "doc": ""
     },
@@ -16564,7 +16628,7 @@
       "kind": "rust-struct",
       "name": "ArgKeep",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 69,
+      "line": 87,
       "signature": "pub(crate) struct ArgKeep",
       "doc": "Pins async command node buffers until libmpv emits `COMMAND_REPLY` (M8-R77)."
     },
@@ -16572,7 +16636,7 @@
       "kind": "rust-struct",
       "name": "Shared",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 81,
+      "line": 99,
       "signature": "pub(crate) struct Shared",
       "doc": ""
     },
@@ -16580,7 +16644,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 97,
+      "line": 115,
       "signature": "pub(crate) fn new() -> Self",
       "doc": ""
     },
@@ -16588,7 +16652,7 @@
       "kind": "rust-fn",
       "name": "event_loop",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 141,
+      "line": 159,
       "signature": "pub(crate) fn event_loop( api: Arc<dyn MpvApi>, h: RawHandle, shared: Arc<Shared>, forward: EventForwarder, )",
       "doc": "Event thread body: polls `mpv_wait_event` with a bounded timeout, routes"
     },
@@ -16596,7 +16660,7 @@
       "kind": "rust-struct",
       "name": "EventTrackState",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 278,
+      "line": 296,
       "signature": "pub(crate) struct EventTrackState",
       "doc": ""
     },
@@ -16604,7 +16668,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 295,
+      "line": 313,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -16612,7 +16676,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 315,
+      "line": 333,
       "signature": "pub(crate) fn new(not_started_phase: PlaybackPhase) -> Self",
       "doc": ""
     },
@@ -16620,7 +16684,7 @@
       "kind": "rust-fn",
       "name": "position_ms",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 321,
+      "line": 339,
       "signature": "pub(crate) fn position_ms(&self) -> u64",
       "doc": ""
     },
@@ -16628,7 +16692,7 @@
       "kind": "rust-fn",
       "name": "is_buffering",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 325,
+      "line": 343,
       "signature": "fn is_buffering(&self) -> bool",
       "doc": ""
     },
@@ -16636,7 +16700,7 @@
       "kind": "rust-fn",
       "name": "current_phase",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 329,
+      "line": 347,
       "signature": "fn current_phase(&self) -> PlaybackPhase",
       "doc": ""
     },
@@ -16644,7 +16708,7 @@
       "kind": "rust-fn",
       "name": "snapshot_if_needed",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 344,
+      "line": 362,
       "signature": "pub(crate) fn snapshot_if_needed(&mut self, key: &SessionKey) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -16652,15 +16716,15 @@
       "kind": "rust-fn",
       "name": "translate_event",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 375,
-      "signature": "pub(crate) fn translate_event( key: &SessionKey, state_lock: &Mutex<EventTrackState>, is_local_file: bool, decoded: MpvDecodedEvent, ) -> Vec<PlaybackEvent>",
+      "line": 393,
+      "signature": "pub(crate) fn translate_event( key: &SessionKey, state_lock: &Mutex<EventTrackState>, is_local_file: bool, lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>, stream_id: Option<&str>, decoded: MpvDecodedEvent, ) -> Vec<PlaybackEvent>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "state_changed_event",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 563,
+      "line": 583,
       "signature": "pub(crate) fn state_changed_event( key: &SessionKey, phase: PlaybackPhase, position_ms: u64, duration_ms: u64, ) -> PlaybackEvent",
       "doc": ""
     },
@@ -17212,7 +17276,7 @@
       "kind": "rust-fn",
       "name": "play",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 174,
+      "line": 181,
       "signature": "fn play<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17220,7 +17284,7 @@
       "kind": "rust-fn",
       "name": "pause",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 213,
+      "line": 220,
       "signature": "fn pause<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17228,7 +17292,7 @@
       "kind": "rust-fn",
       "name": "seek",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 217,
+      "line": 224,
       "signature": "fn seek<'a>( &'a self, key: &'a SessionKey, position_ms: u64, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17236,7 +17300,7 @@
       "kind": "rust-fn",
       "name": "set_rate",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 229,
+      "line": 236,
       "signature": "fn set_rate<'a>( &'a self, key: &'a SessionKey, rate: PlaybackRate, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17244,7 +17308,7 @@
       "kind": "rust-fn",
       "name": "set_volume",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 241,
+      "line": 248,
       "signature": "fn set_volume<'a>( &'a self, key: &'a SessionKey, volume: u8, muted: bool, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17252,7 +17316,7 @@
       "kind": "rust-fn",
       "name": "select_track",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 257,
+      "line": 264,
       "signature": "fn select_track<'a>( &'a self, key: &'a SessionKey, kind: TrackKind, track_id: Option<&'a str>, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17260,7 +17324,7 @@
       "kind": "rust-fn",
       "name": "load_subtitle",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 270,
+      "line": 277,
       "signature": "fn load_subtitle<'a>( &'a self, key: &'a SessionKey, source: SubtitleSource, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17268,7 +17332,7 @@
       "kind": "rust-fn",
       "name": "switch_variant",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 301,
+      "line": 308,
       "signature": "fn switch_variant<'a>( &'a self, key: &'a SessionKey, start: MediaStart, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17276,7 +17340,7 @@
       "kind": "rust-fn",
       "name": "release_once",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 380,
+      "line": 394,
       "signature": "fn release_once<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17652,7 +17716,7 @@
       "kind": "rust-fn",
       "name": "set_audio_silence",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 46,
+      "line": 48,
       "signature": "pub(crate) fn set_audio_silence(player: &Player, enabled: bool)",
       "doc": ""
     },
@@ -17660,7 +17724,7 @@
       "kind": "rust-struct",
       "name": "SecretText",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 63,
+      "line": 65,
       "signature": "pub struct SecretText(String)",
       "doc": ""
     },
@@ -17668,7 +17732,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 66,
+      "line": 68,
       "signature": "pub fn new(value: impl Into<String>) -> Self",
       "doc": ""
     },
@@ -17676,7 +17740,7 @@
       "kind": "rust-fn",
       "name": "expose",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 70,
+      "line": 72,
       "signature": "pub fn expose(&self) -> &str",
       "doc": ""
     },
@@ -17684,7 +17748,39 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 76,
+      "line": 78,
+      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ResolvedGrant",
+      "path": "crates/desktop/src/platform/mpv/swap.rs",
+      "line": 86,
+      "signature": "pub struct ResolvedGrant",
+      "doc": "FB-12: a resolved grant URL plus the loopback proxy stream id when the URL"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/platform/mpv/swap.rs",
+      "line": 92,
+      "signature": "pub fn new(url: SecretText, stream_id: Option<String>) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "direct",
+      "path": "crates/desktop/src/platform/mpv/swap.rs",
+      "line": 96,
+      "signature": "pub fn direct(url: SecretText) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/desktop/src/platform/mpv/swap.rs",
+      "line": 105,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -17692,7 +17788,7 @@
       "kind": "rust-trait",
       "name": "GrantResolver",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 82,
+      "line": 114,
       "signature": "pub trait GrantResolver: Send + Sync",
       "doc": "Desktop-side grant resolver port (M8-R81)."
     },
@@ -17700,7 +17796,7 @@
       "kind": "rust-fn",
       "name": "redact_init_detail",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 88,
+      "line": 136,
       "signature": "pub(crate) fn redact_init_detail(msg: &str) -> String",
       "doc": ""
     },
@@ -17708,7 +17804,7 @@
       "kind": "rust-fn",
       "name": "map_cmd_err",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 113,
+      "line": 161,
       "signature": "pub(crate) fn map_cmd_err(err: MpvError) -> DomainError",
       "doc": ""
     },
@@ -17716,7 +17812,7 @@
       "kind": "rust-fn",
       "name": "apply_start_properties",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 127,
+      "line": 175,
       "signature": "pub(crate) fn apply_start_properties( player: &Player, start: &MediaStart, resolved_url: &SecretText, force_muted_paused: bool, temp_subs: &mut Vec<PathBuf>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -17724,7 +17820,7 @@
       "kind": "rust-fn",
       "name": "enable_forwarding_with_snapshot",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 208,
+      "line": 259,
       "signature": "pub(crate) fn enable_forwarding_with_snapshot( sink: &mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, fwd: &AtomicBool, ts: &Mutex<EventTrackState>, )",
       "doc": ""
     },
@@ -17732,7 +17828,7 @@
       "kind": "rust-fn",
       "name": "handoff_older_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 222,
+      "line": 273,
       "signature": "pub(crate) fn handoff_older_sync( older: Vec<(Arc<Player>, Arc<AtomicBool>)>, sink: &mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, new_player: &Player, new_fwd: &AtomicBool, new_ts: &Mutex<EventTrackState>, muted: bool, paused: bool, )",
       "doc": ""
     },
@@ -17740,7 +17836,7 @@
       "kind": "rust-fn",
       "name": "is_local_url",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 260,
+      "line": 311,
       "signature": "pub(crate) fn is_local_url(url: &SecretText) -> bool",
       "doc": ""
     },
@@ -17748,39 +17844,39 @@
       "kind": "rust-fn",
       "name": "make_forwarder",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 281,
-      "signature": "pub(crate) fn make_forwarder( sink: mpsc::UnboundedSender<PlaybackEvent>, key: SessionKey, forward_enabled: Arc<AtomicBool>, track_state: Arc<Mutex<EventTrackState>>, is_local_file: bool, on_pause: Option<PauseObserver>, ) -> EventForwarder",
+      "line": 332,
+      "signature": "pub(crate) fn make_forwarder( sink: mpsc::UnboundedSender<PlaybackEvent>, key: SessionKey, forward_enabled: Arc<AtomicBool>, track_state: Arc<Mutex<EventTrackState>>, is_local_file: bool, stream_id: Option<String>, failure_lookup: Option<Arc<dyn mypikpak_core::playback::StreamFailureLookup>>, on_pa…",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "build_player_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 311,
-      "signature": "pub(crate) fn build_player_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, force_muted_paused: bool, initial_forward: bool, not_started_phase: PlaybackPhase,…",
+      "line": 372,
+      "signature": "pub(crate) fn build_player_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, stream_id: Option<String>, failure_lookup: Option<Arc<dyn mypikpak_core::playback::…",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "start_and_wait_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 372,
-      "signature": "pub(crate) fn start_and_wait_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, wait_loaded: bool, on_pause: Option<PauseObserver>, reveal: Option<LabelRevealNot…",
+      "line": 437,
+      "signature": "pub(crate) fn start_and_wait_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, stream_id: Option<String>, failure_lookup: Option<Arc<dyn mypikpak_core::playback…",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "switch_candidate_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 418,
-      "signature": "pub(crate) fn switch_candidate_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, old_player: &Player, old_fwd: &AtomicBool, old_ts: &Mutex<EventTrackState>, on_…",
+      "line": 487,
+      "signature": "pub(crate) fn switch_candidate_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, stream_id: Option<String>, failure_lookup: Option<Arc<dyn mypikpak_core::playba…",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "parse_track_list",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 489,
+      "line": 562,
       "signature": "pub(crate) fn parse_track_list( value: &MpvValue, ) -> (Vec<MediaTrack>, Option<String>, Option<String>)",
       "doc": ""
     },
@@ -20498,9 +20594,25 @@
     },
     {
       "kind": "rust-fn",
+      "name": "resolve_stream",
+      "path": "crates/desktop/src/wiring/pikpak.rs",
+      "line": 62,
+      "signature": "fn resolve_stream( &self, account: &str, grant: &mypikpak_domain::playback::StreamGrant, ) -> Result<crate::platform::mpv::ResolvedGrant, mypikpak_domain::error::DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "failure_lookup",
+      "path": "crates/desktop/src/wiring/pikpak.rs",
+      "line": 82,
+      "signature": "fn failure_lookup( &self, ) -> Option<std::sync::Arc<dyn mypikpak_core::playback::StreamFailureLookup>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "offset_secs",
       "path": "crates/desktop/src/wiring/pikpak.rs",
-      "line": 72,
+      "line": 94,
       "signature": "fn offset_secs(&self, date: mypikpak_domain::time::CalendarDate) -> i32",
       "doc": ""
     },
@@ -20508,7 +20620,7 @@
       "kind": "rust-fn",
       "name": "build_pikpak_state",
       "path": "crates/desktop/src/wiring/pikpak.rs",
-      "line": 77,
+      "line": 99,
       "signature": "pub fn build_pikpak_state( instance: String, host: HostServices, ports: PikPakPorts, ) -> Result<AppState, CatalogError>",
       "doc": ""
     },
@@ -20516,7 +20628,7 @@
       "kind": "rust-fn",
       "name": "build_pikpak_state_with_catalog",
       "path": "crates/desktop/src/wiring/pikpak.rs",
-      "line": 88,
+      "line": 110,
       "signature": "pub fn build_pikpak_state_with_catalog( instance: String, host: HostServices, ports: PikPakPorts, catalog: &str, ) -> Result<AppState, CatalogError>",
       "doc": "Test-only constructor accepting a synthetic catalog JSON string."
     },
@@ -22060,7 +22172,7 @@
       "kind": "rust-struct",
       "name": "StreamProxy",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 47,
+      "line": 48,
       "signature": "pub struct StreamProxy",
       "doc": ""
     },
@@ -22068,7 +22180,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 57,
+      "line": 58,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -22076,7 +22188,7 @@
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 66,
+      "line": 67,
       "signature": "pub fn start(content: Arc<dyn ContentTransport>) -> Option<Arc<Self>>",
       "doc": "Starts the loopback listener on the active Tokio runtime. Returns `None`"
     },
@@ -22084,7 +22196,7 @@
       "kind": "rust-fn",
       "name": "should_proxy",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 106,
+      "line": 107,
       "signature": "pub fn should_proxy(url: &str) -> bool",
       "doc": "True for HTTP(S) direct media files; false for playlists/manifests,"
     },
@@ -22092,15 +22204,39 @@
       "kind": "rust-fn",
       "name": "register",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 120,
-      "signature": "pub fn register(&self, upstream: SecretText) -> Option<String>",
+      "line": 121,
+      "signature": "pub fn register(&self, upstream: SecretText) -> Option<RegisteredStream>",
       "doc": "Registers an upstream URL under an opaque token and returns the loopback"
+    },
+    {
+      "kind": "rust-struct",
+      "name": "RegisteredStream",
+      "path": "crates/desktop/src/wiring/stream_proxy.rs",
+      "line": 161,
+      "signature": "pub struct RegisteredStream",
+      "doc": "FB-12: the loopback URL of one registered stream and the id the mpv"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "record_stream_failure",
+      "path": "crates/desktop/src/wiring/stream_proxy.rs",
+      "line": 167,
+      "signature": "fn record_stream_failure(&self, stream_id: &str, class: UpstreamFailureClass)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "last_stream_failure",
+      "path": "crates/desktop/src/wiring/stream_proxy.rs",
+      "line": 174,
+      "signature": "fn last_stream_failure(&self, stream_id: &str) -> Option<UpstreamFailureClass>",
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 159,
+      "line": 191,
       "signature": "fn new(is_prefetch: bool) -> Self",
       "doc": ""
     },
@@ -22108,7 +22244,7 @@
       "kind": "rust-fn",
       "name": "set_abort",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 168,
+      "line": 200,
       "signature": "fn set_abort(&self, handle: AbortHandle)",
       "doc": ""
     },
@@ -22116,7 +22252,7 @@
       "kind": "rust-fn",
       "name": "abort",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 172,
+      "line": 204,
       "signature": "fn abort(&self)",
       "doc": ""
     },
@@ -22124,7 +22260,7 @@
       "kind": "rust-fn",
       "name": "finish",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 179,
+      "line": 211,
       "signature": "fn finish(&self, outcome: Result<Arc<[u8]>, ()>)",
       "doc": ""
     },
@@ -22132,7 +22268,7 @@
       "kind": "rust-fn",
       "name": "wait",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 188,
+      "line": 220,
       "signature": "async fn wait(&self) -> Result<Arc<[u8]>, ()>",
       "doc": ""
     },
@@ -22140,7 +22276,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 210,
+      "line": 242,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -22148,7 +22284,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 229,
+      "line": 261,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -22156,7 +22292,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 255,
+      "line": 288,
       "signature": "fn new( upstream: SecretText, content: Arc<dyn ContentTransport>, chunk_size: u64, runtime: tokio::runtime::Handle, ) -> Self",
       "doc": ""
     },
@@ -22164,15 +22300,39 @@
       "kind": "rust-fn",
       "name": "known_total_size",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 276,
+      "line": 310,
       "signature": "fn known_total_size(&self) -> Option<u64>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "record_failure",
+      "path": "crates/desktop/src/wiring/stream_proxy.rs",
+      "line": 314,
+      "signature": "fn record_failure(&self, class: UpstreamFailureClass)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "clear_failure",
+      "path": "crates/desktop/src/wiring/stream_proxy.rs",
+      "line": 318,
+      "signature": "fn clear_failure(&self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "last_failure",
+      "path": "crates/desktop/src/wiring/stream_proxy.rs",
+      "line": 322,
+      "signature": "fn last_failure(&self) -> Option<UpstreamFailureClass>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "ensure_total_size",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 282,
+      "line": 328,
       "signature": "async fn ensure_total_size(self: &Arc<Self>) -> Result<u64, ()>",
       "doc": "Fast 1-byte probe (`bytes=0-0`) so `libmpv` receives `Content-Length`"
     },
@@ -22180,7 +22340,7 @@
       "kind": "rust-fn",
       "name": "insert_ready_locked",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 331,
+      "line": 393,
       "signature": "fn insert_ready_locked(&self, cache: &mut ChunkCache, idx: u64, bytes: Arc<[u8]>)",
       "doc": ""
     },
@@ -22188,7 +22348,7 @@
       "kind": "rust-fn",
       "name": "abort_all_in_flight",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 343,
+      "line": 405,
       "signature": "fn abort_all_in_flight(&self)",
       "doc": ""
     },
@@ -22196,7 +22356,7 @@
       "kind": "rust-fn",
       "name": "abort_stale_prefetches",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 355,
+      "line": 417,
       "signature": "fn abort_stale_prefetches(&self, window_start: u64, window_end: u64)",
       "doc": "Aborts background prefetch tasks far from the current playback window so"
     },
@@ -22204,7 +22364,7 @@
       "kind": "rust-fn",
       "name": "ensure_chunk_started",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 373,
+      "line": 435,
       "signature": "fn ensure_chunk_started( self: &Arc<Self>, idx: u64, total_size: u64, is_prefetch: bool, ) -> Option<Arc<InFlightChunk>>",
       "doc": ""
     },
@@ -22212,7 +22372,7 @@
       "kind": "rust-fn",
       "name": "fetch_chunk_with_retry",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 430,
+      "line": 492,
       "signature": "async fn fetch_chunk_with_retry( self: &Arc<Self>, offset: u64, len: u64, is_prefetch: bool, ) -> Result<Arc<[u8]>, ()>",
       "doc": ""
     },
@@ -22220,24 +22380,32 @@
       "kind": "rust-fn",
       "name": "chunk_attempt",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 459,
-      "signature": "fn chunk_attempt<'a>( entry: Arc<Self>, offset: u64, len: u64, attempt: &'a mut u32, ) -> RetryFuture<'a, Arc<[u8]>, &'static str>",
+      "line": 528,
+      "signature": "fn chunk_attempt<'a>( entry: Arc<Self>, offset: u64, len: u64, attempt: &'a mut u32, ) -> RetryFuture<'a, Arc<[u8]>, ChunkFailure>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "fetch_chunk_once",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 495,
-      "signature": "async fn fetch_chunk_once(&self, offset: u64, len: u64) -> Result<Vec<u8>, &'static str>",
+      "line": 564,
+      "signature": "async fn fetch_chunk_once(&self, offset: u64, len: u64) -> Result<Vec<u8>, ChunkFailure>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "get_chunk",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 516,
+      "line": 597,
       "signature": "async fn get_chunk(self: &Arc<Self>, idx: u64, total_size: u64) -> Result<Arc<[u8]>, ()>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "network",
+      "path": "crates/desktop/src/wiring/stream_proxy.rs",
+      "line": 1001,
+      "signature": "fn network(reason: &'static str) -> Self",
       "doc": ""
     },
     {
@@ -23948,7 +24116,7 @@
       "kind": "rust-struct",
       "name": "PlaybackEvent",
       "path": "crates/domain/src/playback.rs",
-      "line": 298,
+      "line": 301,
       "signature": "pub struct PlaybackEvent",
       "doc": ""
     },
@@ -23956,7 +24124,7 @@
       "kind": "rust-enum",
       "name": "PlaybackEventKind",
       "path": "crates/domain/src/playback.rs",
-      "line": 311,
+      "line": 314,
       "signature": "pub enum PlaybackEventKind",
       "doc": ""
     },
@@ -23964,7 +24132,7 @@
       "kind": "rust-enum",
       "name": "SubtitleAutoKind",
       "path": "crates/domain/src/playback.rs",
-      "line": 334,
+      "line": 337,
       "signature": "pub enum SubtitleAutoKind",
       "doc": ""
     },
@@ -23972,7 +24140,7 @@
       "kind": "rust-struct",
       "name": "FilmQueue",
       "path": "crates/domain/src/playback.rs",
-      "line": 343,
+      "line": 346,
       "signature": "pub struct FilmQueue",
       "doc": ""
     },
@@ -23980,7 +24148,7 @@
       "kind": "rust-struct",
       "name": "HistoryEntry",
       "path": "crates/domain/src/playback.rs",
-      "line": 352,
+      "line": 355,
       "signature": "pub struct HistoryEntry",
       "doc": ""
     },
@@ -23988,7 +24156,7 @@
       "kind": "rust-struct",
       "name": "HistoryCursor",
       "path": "crates/domain/src/playback.rs",
-      "line": 363,
+      "line": 366,
       "signature": "pub struct HistoryCursor",
       "doc": ""
     },
@@ -23996,7 +24164,7 @@
       "kind": "rust-struct",
       "name": "HistoryPage",
       "path": "crates/domain/src/playback.rs",
-      "line": 369,
+      "line": 372,
       "signature": "pub struct HistoryPage",
       "doc": ""
     },
@@ -24004,7 +24172,7 @@
       "kind": "rust-enum",
       "name": "HistoryStatus",
       "path": "crates/domain/src/playback.rs",
-      "line": 376,
+      "line": 379,
       "signature": "pub enum HistoryStatus",
       "doc": ""
     },
@@ -24012,7 +24180,7 @@
       "kind": "rust-enum",
       "name": "HistoryFilter",
       "path": "crates/domain/src/playback.rs",
-      "line": 382,
+      "line": 385,
       "signature": "pub enum HistoryFilter",
       "doc": ""
     },
@@ -24020,7 +24188,7 @@
       "kind": "rust-struct",
       "name": "ServerPlayEvent",
       "path": "crates/domain/src/playback.rs",
-      "line": 393,
+      "line": 396,
       "signature": "pub struct ServerPlayEvent",
       "doc": "One server-owned TYPE_PLAY event. Missing file metadata means the original"
     },
@@ -24028,7 +24196,7 @@
       "kind": "rust-struct",
       "name": "ServerPlayPage",
       "path": "crates/domain/src/playback.rs",
-      "line": 405,
+      "line": 408,
       "signature": "pub struct ServerPlayPage",
       "doc": ""
     },
@@ -24036,7 +24204,7 @@
       "kind": "rust-enum",
       "name": "HistoryClearScope",
       "path": "crates/domain/src/playback.rs",
-      "line": 412,
+      "line": 415,
       "signature": "pub enum HistoryClearScope",
       "doc": ""
     },
@@ -24044,7 +24212,7 @@
       "kind": "rust-struct",
       "name": "HistoryClearToken",
       "path": "crates/domain/src/playback.rs",
-      "line": 418,
+      "line": 421,
       "signature": "pub struct HistoryClearToken(String)",
       "doc": ""
     },
@@ -24052,7 +24220,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/domain/src/playback.rs",
-      "line": 420,
+      "line": 423,
       "signature": "pub fn new(value: String) -> Self",
       "doc": ""
     },
@@ -24060,7 +24228,7 @@
       "kind": "rust-fn",
       "name": "expose",
       "path": "crates/domain/src/playback.rs",
-      "line": 423,
+      "line": 426,
       "signature": "pub fn expose(&self) -> &str",
       "doc": ""
     },
@@ -24068,7 +24236,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/playback.rs",
-      "line": 428,
+      "line": 431,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -24076,7 +24244,7 @@
       "kind": "rust-enum",
       "name": "HistoryWriteVerdict",
       "path": "crates/domain/src/playback.rs",
-      "line": 435,
+      "line": 438,
       "signature": "pub enum HistoryWriteVerdict",
       "doc": ""
     },
@@ -24084,7 +24252,7 @@
       "kind": "rust-enum",
       "name": "ProgressReason",
       "path": "crates/domain/src/playback.rs",
-      "line": 442,
+      "line": 445,
       "signature": "pub enum ProgressReason",
       "doc": ""
     },
@@ -24092,7 +24260,7 @@
       "kind": "rust-enum",
       "name": "PlaybackAction",
       "path": "crates/domain/src/playback.rs",
-      "line": 452,
+      "line": 455,
       "signature": "pub enum PlaybackAction",
       "doc": ""
     },
@@ -24100,7 +24268,7 @@
       "kind": "rust-enum",
       "name": "ViewerHostAction",
       "path": "crates/domain/src/playback.rs",
-      "line": 464,
+      "line": 467,
       "signature": "pub enum ViewerHostAction",
       "doc": ""
     },
@@ -24108,7 +24276,7 @@
       "kind": "rust-struct",
       "name": "StreamGrant",
       "path": "crates/domain/src/playback.rs",
-      "line": 478,
+      "line": 481,
       "signature": "pub struct StreamGrant(String)",
       "doc": ""
     },
@@ -24116,7 +24284,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/domain/src/playback.rs",
-      "line": 480,
+      "line": 483,
       "signature": "pub fn new(value: String) -> Self",
       "doc": ""
     },
@@ -24124,7 +24292,7 @@
       "kind": "rust-fn",
       "name": "expose",
       "path": "crates/domain/src/playback.rs",
-      "line": 483,
+      "line": 486,
       "signature": "pub fn expose(&self) -> &str",
       "doc": ""
     },
@@ -24132,7 +24300,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/playback.rs",
-      "line": 488,
+      "line": 491,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },

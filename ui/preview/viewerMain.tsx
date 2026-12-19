@@ -1,13 +1,6 @@
 import "../src/components/styles/tokens.css";
-import "../src/components/styles/keyframes.css";
-import "../src/components/styles/components/shell.css";
-import "../src/components/styles/components/dialog.css";
-import "../src/components/styles/components/select.css";
-import "../src/components/styles/components/toggle.css";
-import "../src/components/styles/components/slider.css";
-import "../src/components/styles/components/radio.css";
-import "../src/features/viewer/viewer-filmstrip.css";
-import "../src/features/viewer/viewer.css";
+import "../src/components/styles/index.css";
+import "../src/features/player/player.css";
 import "./PreviewHost.css";
 import "../src/components/styles/motion-reduced.css";
 import { createRoot } from "react-dom/client";

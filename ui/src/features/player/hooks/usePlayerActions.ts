@@ -1,5 +1,6 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject } from "react";
 import type { OpenedPlayback, PlaybackPort, PlaybackSessionKey } from "../../viewer";
+import { failureKindFromErrorCode } from "../state/failure";
 import type { PlayerStateAction } from "../state/reducer";
 import type { PlaybackRate, PlayerPort, PlayerState } from "../state/types";
 
@@ -17,7 +18,11 @@ export interface UsePlayerActionsOptions {
   setQualityFallbackOpen: (value: boolean) => void;
   setSubtitleFailedOpen: (value: boolean) => void;
   onCloseActiveMenu: () => void;
-  handleSessionError: (err: unknown, reqSessionId: string) => Promise<boolean>;
+  handleSessionError: (
+    err: unknown,
+    reqSessionId: string,
+    reqKey?: PlaybackSessionKey | null,
+  ) => Promise<boolean>;
 }
 
 export function usePlayerActions({
@@ -59,7 +64,7 @@ export function usePlayerActions({
       staleResyncAttemptedRef.current = false;
       if (next.state !== "ready") dispatch({ type: "set_phase", phase: next.state });
     } catch (err) {
-      if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current);
+      if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current, key);
     }
   }, [activeKeyRef, activeSessionIdRef, dispatch, handleSessionError, mountedRef, playerStateRef, portRef, staleResyncAttemptedRef]);
 
@@ -99,7 +104,7 @@ export function usePlayerActions({
           }
         }
       } catch (err) {
-        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current);
+        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current, key);
       } finally {
         seekInFlightRef.current = false;
         inFlightSeekMsRef.current = null;
@@ -136,7 +141,7 @@ export function usePlayerActions({
           dispatch({ type: "set_rate", rate: res.rate });
         }
       } catch (err) {
-        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current);
+        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current, key);
       }
     },
     [activeKeyRef, activeSessionIdRef, dispatch, handleSessionError, mountedRef, playerPortRef, staleResyncAttemptedRef],
@@ -161,7 +166,7 @@ export function usePlayerActions({
           dispatch({ type: "set_volume", volume: res.volume, muted: res.muted });
         }
       } catch (err) {
-        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current);
+        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current, key);
       }
     },
     [activeKeyRef, activeSessionIdRef, dispatch, handleSessionError, mountedRef, playerPortRef, staleResyncAttemptedRef],
@@ -189,7 +194,7 @@ export function usePlayerActions({
         }
       } catch (err) {
         if (!mountedRef.current) return;
-        const handled = await handleSessionError(err, activeSessionIdRef.current);
+        const handled = await handleSessionError(err, activeSessionIdRef.current, key);
         if (!handled) {
           onCloseActiveMenu();
           setQualityFallbackOpen(true);
@@ -220,7 +225,7 @@ export function usePlayerActions({
         }
       } catch (err) {
         if (!mountedRef.current) return;
-        const handled = await handleSessionError(err, activeSessionIdRef.current);
+        const handled = await handleSessionError(err, activeSessionIdRef.current, key);
         if (!handled && kind === "subtitle") {
           onCloseActiveMenu();
           setSubtitleFailedOpen(true);
@@ -244,7 +249,7 @@ export function usePlayerActions({
       });
     } catch (err) {
       if (!mountedRef.current) return;
-      const handled = await handleSessionError(err, activeSessionIdRef.current);
+      const handled = await handleSessionError(err, activeSessionIdRef.current, key);
       if (!handled) {
         onCloseActiveMenu();
         setSubtitleFailedOpen(true);
@@ -252,14 +257,16 @@ export function usePlayerActions({
     }
   }, [activeKeyRef, activeSessionIdRef, dispatch, handleSessionError, mountedRef, onCloseActiveMenu, playerPortRef, setSubtitleFailedOpen, staleResyncAttemptedRef]);
 
-  const refreshStream = useCallback(async () => {
+  const runStreamRestart = useCallback(async (
+    run: (key: PlaybackSessionKey, expectedSessionId: string) => Promise<OpenedPlayback & { playerState?: PlayerState }>,
+    kindOnFailure: (err: unknown) => "link_expired" | "network_failed",
+  ) => {
     const key = activeKeyRef.current;
-    const pPort = playerPortRef.current;
-    if (!key || !pPort || refreshInFlightRef.current) return;
+    if (!key || refreshInFlightRef.current) return;
     refreshInFlightRef.current = true;
     dispatch({ type: "set_phase", phase: "reconnecting" });
     try {
-      const refreshed = await pPort.refreshStream({ key, expectedSessionId: activeSessionIdRef.current });
+      const refreshed = await run(key, activeSessionIdRef.current);
       if (!mountedRef.current) return;
       staleResyncAttemptedRef.current = false;
       const nextKey: PlaybackSessionKey = {
@@ -277,12 +284,31 @@ export function usePlayerActions({
       setRecoveredNotice(true);
     } catch (err) {
       if (!mountedRef.current) return;
-      const handled = await handleSessionError(err, activeSessionIdRef.current);
-      if (!handled) dispatch({ type: "set_phase", phase: "failed", failureKind: "link_expired" });
+      const handled = await handleSessionError(err, activeSessionIdRef.current, key);
+      if (!handled) dispatch({ type: "set_phase", phase: "failed", failureKind: kindOnFailure(err) });
     } finally {
       refreshInFlightRef.current = false;
     }
-  }, [activeKeyRef, activeSessionIdRef, dispatch, handleSessionError, mountedRef, playerPortRef, setOpened, setRecoveredNotice, staleResyncAttemptedRef]);
+  }, [activeKeyRef, activeSessionIdRef, dispatch, handleSessionError, mountedRef, setOpened, setRecoveredNotice, staleResyncAttemptedRef]);
+
+  const refreshStream = useCallback(async () => {
+    const pPort = playerPortRef.current;
+    if (!pPort) return;
+    await runStreamRestart((key, expectedSessionId) => pPort.refreshStream({ key, expectedSessionId }), () => "link_expired");
+  }, [playerPortRef, runStreamRestart]);
+
+  const reconnectStream = useCallback(async () => {
+    const pPort = playerPortRef.current;
+    if (!pPort) return;
+    const run = pPort.reconnectStream ?? pPort.refreshStream;
+    await runStreamRestart(
+      (key, expectedSessionId) => run.call(pPort, { key, expectedSessionId }),
+      (err) => {
+        const kind = failureKindFromErrorCode((err as { code?: string } | null)?.code);
+        return kind === "link_expired" ? "link_expired" : "network_failed";
+      },
+    );
+  }, [playerPortRef, runStreamRestart]);
 
   const launchExternal = useCallback(
     async (playerId: string) => {
@@ -293,7 +319,7 @@ export function usePlayerActions({
         await pPort.launchExternal({ key, playerId, expectedSessionId: activeSessionIdRef.current });
         if (mountedRef.current) staleResyncAttemptedRef.current = false;
       } catch (err) {
-        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current);
+        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current, key);
       }
     },
     [activeKeyRef, activeSessionIdRef, handleSessionError, mountedRef, playerPortRef, staleResyncAttemptedRef],
@@ -315,7 +341,7 @@ export function usePlayerActions({
           dispatch({ type: "set_fullscreen", fullscreen: res.fullscreen });
         }
       } catch (err) {
-        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current);
+        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current, key);
       }
     },
     [activeKeyRef, activeSessionIdRef, dispatch, handleSessionError, mountedRef, playerPortRef, staleResyncAttemptedRef],
@@ -333,6 +359,7 @@ export function usePlayerActions({
     selectTrack,
     pickSubtitle,
     refreshStream,
+    reconnectStream,
     launchExternal,
     setFullscreen,
   };

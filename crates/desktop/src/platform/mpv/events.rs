@@ -26,9 +26,17 @@ use mypikpak_domain::playback::{
 pub use crate::limits::MPV_CONTROLLER_TICK_MIN_INTERVAL;
 
 /// Maps libmpv end-file error and source locality to `PlaybackFailure` (M8-R86).
-/// Local file sources always yield `MediaUnavailable`; network load/stream
-/// interruptions yield `LinkExpired`; unplayable formats yield `MediaUnavailable`.
-pub fn map_mpv_failure(mpv_error: c_int, is_local_file: bool) -> PlaybackFailure {
+/// Local file sources always yield `MediaUnavailable`; a network load failure
+/// consults the stream failure lookup for this generation's stream id and is
+/// `NetworkFailed` only when the proxy recorded a network class for it, else
+/// `LinkExpired` (auth class or no record; FB-12). Unplayable formats yield
+/// `MediaUnavailable`.
+pub fn map_mpv_failure(
+    mpv_error: c_int,
+    is_local_file: bool,
+    lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>,
+    stream_id: Option<&str>,
+) -> PlaybackFailure {
     if is_local_file {
         return PlaybackFailure::MediaUnavailable;
     }
@@ -36,7 +44,17 @@ pub fn map_mpv_failure(mpv_error: c_int, is_local_file: bool) -> PlaybackFailure
         MPV_ERROR_NOTHING_TO_PLAY | MPV_ERROR_UNKNOWN_FORMAT | MPV_ERROR_UNSUPPORTED => {
             PlaybackFailure::MediaUnavailable
         }
-        MPV_ERROR_LOADING_FAILED | 0 => PlaybackFailure::LinkExpired,
+        MPV_ERROR_LOADING_FAILED | 0 => {
+            let recorded =
+                lookup.and_then(|lookup| stream_id.and_then(|id| lookup.last_stream_failure(id)));
+            if recorded
+                == Some(mypikpak_core::playback::UpstreamFailureClass::NetworkFailed)
+            {
+                PlaybackFailure::NetworkFailed
+            } else {
+                PlaybackFailure::LinkExpired
+            }
+        }
         _ => PlaybackFailure::MediaUnavailable,
     }
 }
@@ -376,6 +394,8 @@ pub(crate) fn translate_event(
     key: &SessionKey,
     state_lock: &Mutex<EventTrackState>,
     is_local_file: bool,
+    lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>,
+    stream_id: Option<&str>,
     decoded: MpvDecodedEvent,
 ) -> Vec<PlaybackEvent> {
     let mut out = Vec::new();
@@ -518,7 +538,7 @@ pub(crate) fn translate_event(
                     st.duration_ms,
                 ));
             } else if reason == MPV_END_FILE_REASON_ERROR {
-                let failure = map_mpv_failure(error, is_local_file);
+                let failure = map_mpv_failure(error, is_local_file, lookup, stream_id);
                 out.push(PlaybackEvent {
                     session: key.clone(),
                     kind: PlaybackEventKind::Failed,
@@ -610,6 +630,8 @@ mod tests {
             &key(),
             &state,
             false,
+            None,
+            None,
             MpvDecodedEvent::Property("pause".into(), MpvValue::Flag(false)),
         );
         assert!(events.is_empty());
@@ -618,7 +640,14 @@ mod tests {
     #[test]
     fn first_playback_restart_emits_playing() {
         let state = Mutex::new(EventTrackState::default());
-        let events = translate_event(&key(), &state, false, MpvDecodedEvent::PlaybackRestart);
+        let events = translate_event(
+            &key(),
+            &state,
+            false,
+            None,
+            None,
+            MpvDecodedEvent::PlaybackRestart,
+        );
         assert_eq!(phase(events), PlaybackPhase::Playing);
     }
 
@@ -629,9 +658,18 @@ mod tests {
             &key(),
             &state,
             false,
+            None,
+            None,
             MpvDecodedEvent::Property("pause".into(), MpvValue::Flag(true)),
         );
-        let events = translate_event(&key(), &state, false, MpvDecodedEvent::PlaybackRestart);
+        let events = translate_event(
+            &key(),
+            &state,
+            false,
+            None,
+            None,
+            MpvDecodedEvent::PlaybackRestart,
+        );
         assert_eq!(phase(events), PlaybackPhase::Paused);
     }
 
@@ -658,6 +696,8 @@ mod tests {
             &key(),
             &state,
             false,
+            None,
+            None,
             MpvDecodedEvent::EndFile {
                 reason: MPV_END_FILE_REASON_ERROR,
                 error: MPV_ERROR_LOADING_FAILED,
@@ -673,12 +713,21 @@ mod tests {
     fn seeking_and_cache_stall_emit_buffering_and_restore_phase() {
         let key = key();
         let state = Mutex::new(EventTrackState::default());
-        let _ = translate_event(&key, &state, false, MpvDecodedEvent::PlaybackRestart);
+        let _ = translate_event(
+            &key,
+            &state,
+            false,
+            None,
+            None,
+            MpvDecodedEvent::PlaybackRestart,
+        );
 
         let seeking_on = translate_event(
             &key,
             &state,
             false,
+            None,
+            None,
             MpvDecodedEvent::Property("seeking".into(), MpvValue::Flag(true)),
         );
         assert_eq!(seeking_on.len(), 1);
@@ -689,6 +738,8 @@ mod tests {
             &key,
             &state,
             false,
+            None,
+            None,
             MpvDecodedEvent::Property("track-list".into(), MpvValue::Array(Vec::new())),
         );
         assert_eq!(
@@ -696,7 +747,14 @@ mod tests {
             PlaybackPhase::Buffering
         );
 
-        let restarted = translate_event(&key, &state, false, MpvDecodedEvent::PlaybackRestart);
+        let restarted = translate_event(
+            &key,
+            &state,
+            false,
+            None,
+            None,
+            MpvDecodedEvent::PlaybackRestart,
+        );
         assert_eq!(phase(restarted), PlaybackPhase::Playing);
     }
 }

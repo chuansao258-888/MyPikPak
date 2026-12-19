@@ -46,6 +46,12 @@ pub(super) struct SessionCore {
     pub(super) state: PlaybackState,
     pub(super) variants: Vec<MediaVariant>,
     pub(super) cached_grant: Option<StreamGrant>,
+    /// FB-12: the stream grant last handed to the media controller, reused by
+    /// the one automatic same-grant reconnect on `Failed(NetworkFailed)`.
+    pub(super) active_grant: Option<StreamGrant>,
+    /// FB-12: one automatic network reconnect is allowed per failure episode;
+    /// reset when playback reaches `Playing`.
+    pub(super) network_reconnect_spent: bool,
     pub(super) siblings_loaded: bool,
     pub(super) resume_from_ms: Option<u64>,
     pub(super) last_tick_emit_ms: Option<i64>,
@@ -156,6 +162,14 @@ impl SessionRecord {
         core.server_subtitles.clear();
         core.last_tick_emit_ms = None;
         core.state.phase = PlaybackPhase::Playing;
+    }
+
+    pub(super) fn active_grant(&self) -> Option<StreamGrant> {
+        crate::shared::sync::lock(&self.core).active_grant.clone()
+    }
+
+    pub(super) fn set_active_grant(&self, grant: StreamGrant) {
+        crate::shared::sync::lock(&self.core).active_grant = Some(grant);
     }
 
     pub(super) fn restore_phase_if_buffering(&self, phase: PlaybackPhase) -> bool {
@@ -285,6 +299,7 @@ impl SessionRecord {
         descriptor: &crate::playback::ports::MediaDescriptor,
         variant_id: Option<String>,
         cached_grant: Option<StreamGrant>,
+        active_grant: Option<StreamGrant>,
         resume_from_ms: Option<u64>,
     ) {
         let rate = core.state.rate;
@@ -312,6 +327,8 @@ impl SessionRecord {
         core.film = film;
         core.variants = descriptor.variants.clone();
         core.cached_grant = cached_grant;
+        core.active_grant = active_grant;
+        core.network_reconnect_spent = false;
         core.resume_from_ms = resume_from_ms;
         core.last_tick_emit_ms = None;
         core.subtitle_grants.clear();

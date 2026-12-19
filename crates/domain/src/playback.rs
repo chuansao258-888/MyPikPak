@@ -288,6 +288,9 @@ impl Default for PlaybackState {
 #[serde(rename_all = "camelCase")]
 pub enum PlaybackFailure {
     LinkExpired,
+    // FB-12: upstream chunk transfer failure (timeout/IO/5xx/short chunk),
+    // not an expired CDN link.
+    NetworkFailed,
     QualityFallback,
     SubtitleUnavailable,
     MediaUnavailable,

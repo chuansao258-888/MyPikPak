@@ -1,5 +1,6 @@
 import { useEffect, type Dispatch, type MutableRefObject } from "react";
 import { isSamePlaybackKey, type OpenedPlayback, type PlaybackEventDto, type PlaybackPort, type PlaybackSessionKey } from "../../viewer";
+import { failureKindFromErrorCode } from "../state/failure";
 import type { PlayerStateAction } from "../state/reducer";
 import type { ExternalPlayer, PlayerEvent, PlayerPort } from "../state/types";
 
@@ -21,7 +22,11 @@ export interface UsePlayerSubscriptionsOptions {
   setExternalPlayers: (list: ExternalPlayer[]) => void;
   onCloseActiveMenu: () => void;
   onSubtitleCandidatesChanged: () => void;
-  handleSessionError: (err: unknown, reqSessionId: string) => Promise<boolean>;
+  handleSessionError: (
+    err: unknown,
+    reqSessionId: string,
+    reqKey?: PlaybackSessionKey | null,
+  ) => Promise<boolean>;
 }
 
 export function usePlayerSubscriptions({
@@ -85,7 +90,7 @@ export function usePlayerSubscriptions({
             dispatch({
               type: "set_phase",
               phase: "failed",
-              failureKind: event.errorCode === "link_expired" ? "link_expired" : "media_unavailable",
+              failureKind: failureKindFromErrorCode(event.errorCode),
             });
           } else if (event.kind === "ended") {
             dispatch({ type: "set_phase", phase: "ended" });
@@ -96,7 +101,7 @@ export function usePlayerSubscriptions({
       },
       (err) => {
         if (!mountedRef.current || isSupersededStaleError(err)) return;
-        void handleSessionError(err, activeSessionIdRef.current);
+        void handleSessionError(err, activeSessionIdRef.current, subscribedKey);
       },
     );
 
@@ -128,7 +133,7 @@ export function usePlayerSubscriptions({
       },
       (err) => {
         if (!mountedRef.current || isSupersededStaleError(err)) return;
-        void handleSessionError(err, activeSessionIdRef.current);
+        void handleSessionError(err, activeSessionIdRef.current, subscribedKey);
       },
     );
 
