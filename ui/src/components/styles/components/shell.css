@@ -239,6 +239,13 @@ a:focus-visible,
   color: var(--color-ink-primary);
 }
 
+/* UIF-R29 (2026-12-19): the shared Input owns its focus halo everywhere, not only inside
+   .mp-form-field / dialogs; FieldShell suppresses it for embedded inputs. */
+.mp-input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px var(--color-accent-focus-halo);
+}
+
 /* AppShell */
 .mp-shell {
   --shell-right: 46px;

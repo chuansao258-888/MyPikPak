@@ -386,8 +386,11 @@ async fn removal_intent_crash_windows_settle_deterministically() {
     );
 }
 
+// FB-24 user ruling 2026-12-19 (official download-file-existed): a file that already exists
+// at the final path is skipped at admission and never touched; numbering around a file that
+// appears after admission stays covered by third_party_candidate_is_kept_and_the_commit_is_numbered_around_it.
 #[tokio::test]
-async fn live_commit_numbers_around_an_existing_file_without_touching_it() {
+async fn live_commit_skips_an_existing_file_without_touching_it() {
     let f = Fixture::new();
     let intruder = sample_identity("intruder");
     f.fs.put_final(&format!("{DEST}/video.bin"), 5_000, Some(intruder.clone()));
@@ -395,20 +398,14 @@ async fn live_commit_numbers_around_an_existing_file_without_touching_it() {
     f.remote
         .add_file("e1", "video.bin", EntryCategory::Video, 1_024);
     let outcome = f.enqueue(&session, "req-1", &["e1"]).await.unwrap();
-    let id = outcome.accepted_transfer_ids[0].clone();
-    f.wait_state(&session, &id, TransferState::Completed).await;
+    assert!(outcome.accepted_transfer_ids.is_empty());
+    assert_eq!(outcome.skipped_existing_count, 1);
     assert_eq!(
         f.fs.final_entry(&format!("{DEST}/video.bin")),
         Some((5_000, Some(intruder)))
     );
-    assert_eq!(
-        f.fs.final_entry(&format!("{DEST}/video(1).bin")).unwrap().0,
-        1_024
-    );
-    assert_eq!(
-        f.fs.finalize_log(),
-        vec![format!("{DEST}/video.bin"), format!("{DEST}/video(1).bin")]
-    );
+    assert!(f.fs.final_entry(&format!("{DEST}/video(1).bin")).is_none());
+    assert!(f.fs.finalize_log().is_empty());
     assert_eq!(f.fs.staging_count(), 0);
 }
 
