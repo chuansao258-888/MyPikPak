@@ -153,7 +153,8 @@ function importBoundaryFailures(): string[] {
 }
 
 describe("GATE-A1 IPC entry-point source scan", () => {
-  it("only ui/src/ipc/commands.ts imports commands from generated/bindings and invoke stays in ipc/", () => {
+  // Full ui/src TypeScript AST scan: exceeds the 5 s default under parallel load (same as cons-r16-inline-geometry).
+  it("only ui/src/ipc/commands.ts imports commands from generated/bindings and invoke stays in ipc/", { timeout: 30_000 }, () => {
     expect(importBoundaryFailures()).toEqual([]);
   });
 });
