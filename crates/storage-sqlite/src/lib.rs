@@ -26,7 +26,8 @@ mod store;
 
 pub use store::SqliteTransferStore;
 pub use store::{
-    BootPreferences, StoreLane, read_boot_preferences, read_boot_proxy, read_boot_render_flags,
+    BootPreferences, StoreLane, monotonic_now, read_boot_preferences, read_boot_proxy,
+    read_boot_render_flags,
 };
 
 pub(crate) fn transfers_storage_failed() -> mypikpak_core::transfers::ports::StorageError {

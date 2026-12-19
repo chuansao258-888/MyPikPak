@@ -55,3 +55,33 @@ impl SqliteTransferStore {
             .map_err(|_| rows::storage_error())?
     }
 }
+
+#[cfg(test)]
+pub(crate) fn explain_query_plan(
+    conn: &rusqlite::Connection,
+    sql: &str,
+    params: impl rusqlite::Params,
+) -> String {
+    let details: Vec<String> = conn
+        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .unwrap()
+        .query_map(params, |row| row.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    details.join(" | ")
+}
+
+#[cfg(test)]
+pub(crate) fn assert_bounded_rowid_lookup_plan(joined: &str) {
+    assert!(
+        joined.contains("SCAN candidate_rowids VIRTUAL TABLE")
+            && joined.contains("SEARCH search_index_entries USING INTEGER PRIMARY KEY (rowid=?)"),
+        "bounded candidates must loop the JSON list and probe rowid, got: {joined}"
+    );
+    assert!(
+        !joined.contains("idx_search_entries_parent")
+            && !joined.contains("idx_search_entries_sort"),
+        "bounded candidates must not scan the generation range: {joined}"
+    );
+}

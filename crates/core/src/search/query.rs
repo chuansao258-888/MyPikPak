@@ -395,7 +395,7 @@ pub(super) fn error_code(error: &DomainError) -> &'static str {
     }
 }
 
-fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
+pub fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
     DriveEntry {
         width: None,
         height: None,

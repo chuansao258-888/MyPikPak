@@ -1,4 +1,4 @@
-use rusqlite::params;
+use rusqlite::{params, params_from_iter, types::Value};
 
 use mypikpak_core::search::{escape_like_pattern, ports::IndexedRow};
 use mypikpak_domain::{error::DomainError, limits, search::SearchFilter};
@@ -88,6 +88,15 @@ fn fts_phrase(folded_keyword: &str) -> String {
     format!("\"{}\"", folded_keyword.replace('"', "\"\""))
 }
 
+const FTS_CANDIDATE_SQL: &str = r#"
+    SELECT e.rowid
+    FROM search_index_fts f
+    JOIN search_index_entries e ON e.rowid = f.rowid
+    WHERE f.search_index_fts MATCH ?1
+      AND e.account_scope = ?2
+      AND e.generation = ?3
+    LIMIT ?4"#;
+
 fn fetch_fts_candidates(
     conn: &rusqlite::Connection,
     account: &str,
@@ -96,15 +105,7 @@ fn fetch_fts_candidates(
 ) -> Result<Vec<i64>, DomainError> {
     let phrase = fts_phrase(folded_keyword);
     let mut statement = conn
-        .prepare(
-            "SELECT e.rowid
-             FROM search_index_fts f
-             JOIN search_index_entries e ON e.rowid = f.rowid
-             WHERE f.search_index_fts MATCH ?1
-               AND e.account_scope = ?2
-               AND e.generation = ?3
-             LIMIT ?4",
-        )
+        .prepare(FTS_CANDIDATE_SQL)
         .map_err(|_| storage_error())?;
     let rows = statement
         .query_map(
@@ -215,37 +216,50 @@ pub(super) fn exclude_generations_clause(exclude_generations: &[i64]) -> String 
     }
 }
 
+pub(super) fn candidate_rowids_json(rowids: &[i64]) -> String {
+    format!(
+        "[{}]",
+        rowids
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+}
+
+/// FB-09b: bounded candidates are joined from a JSON rowid array and looked up
+/// by rowid primary key. Embedding `rowid IN (literal list)` made SQLite scan
+/// the whole `(account_scope, generation)` index range and test the list per
+/// row (0.5 s warm, 6.6 s cold for 792 candidates on the real 1.07 M-row index).
 pub(super) fn build_query_sql(
     candidate_rowids: Option<&[i64]>,
     exclude_generations: &[i64],
     filter: Option<SearchFilter>,
     has_after: bool,
 ) -> String {
-    let rowid_clause = match candidate_rowids {
-        Some(rowids) => {
-            let joined = rowids
-                .iter()
-                .map(i64::to_string)
-                .collect::<Vec<_>>()
-                .join(",");
-            format!("AND rowid IN ({joined})")
-        }
-        None => String::new(),
-    };
     let exclude_clause = exclude_generations_clause(exclude_generations);
     let filter_sql = filter.map_or(String::new(), |value| filter_clause(value).to_owned());
-    let (after_clause, limit_param) = if has_after {
+    let (after_clause, limit_param, candidate_param) = if has_after {
         (
             "AND COALESCE(modified_at, -1) <= ?4 AND (COALESCE(modified_at, -1) < ?4 OR (COALESCE(modified_at, -1) = ?4 AND entry_id > ?5))",
             "?6",
+            "?7",
         )
     } else {
-        ("", "?4")
+        ("", "?4", "?5")
+    };
+    let from_clause = if candidate_rowids.is_some() {
+        format!(
+            "FROM json_each({candidate_param}) AS candidate_rowids
+             CROSS JOIN search_index_entries
+             ON search_index_entries.rowid = candidate_rowids.value"
+        )
+    } else {
+        "FROM search_index_entries".to_owned()
     };
     format!(
-        "SELECT {ROW_COLUMNS} FROM search_index_entries
+        "SELECT {ROW_COLUMNS} {from_clause}
          WHERE account_scope = ?1 AND generation = ?2
-           {rowid_clause}
            {exclude_clause}
            AND folded_name LIKE '%' || ?3 || '%' ESCAPE '\\'
            {filter_sql}
@@ -255,6 +269,7 @@ pub(super) fn build_query_sql(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn execute_page_query(
     conn: &rusqlite::Connection,
     sql: &str,
@@ -263,26 +278,25 @@ pub(super) fn execute_page_query(
     escaped_pattern: &str,
     after: Option<(i64, &str)>,
     limit: i64,
+    candidate_rowids: Option<&[i64]>,
 ) -> Result<Vec<RawEntryRow>, DomainError> {
-    let mut statement = conn.prepare(sql).map_err(|_| storage_error())?;
-    let rows = match after {
-        Some((after_time, after_id)) => statement.query_map(
-            params![
-                account,
-                generation,
-                escaped_pattern,
-                after_time,
-                after_id,
-                limit
-            ],
-            RawEntryRow::from_row,
-        ),
-        None => statement.query_map(
-            params![account, generation, escaped_pattern, limit],
-            RawEntryRow::from_row,
-        ),
+    let mut values = vec![
+        Value::Text(account.to_owned()),
+        Value::Integer(generation),
+        Value::Text(escaped_pattern.to_owned()),
+    ];
+    if let Some((after_time, after_id)) = after {
+        values.push(Value::Integer(after_time));
+        values.push(Value::Text(after_id.to_owned()));
     }
-    .map_err(|_| storage_error())?;
+    values.push(Value::Integer(limit));
+    if let Some(rowids) = candidate_rowids {
+        values.push(Value::Text(candidate_rowids_json(rowids)));
+    }
+    let mut statement = conn.prepare(sql).map_err(|_| storage_error())?;
+    let rows = statement
+        .query_map(params_from_iter(values), RawEntryRow::from_row)
+        .map_err(|_| storage_error())?;
 
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|_| storage_error())
@@ -327,6 +341,7 @@ impl SqliteTransferStore {
             &escaped_pattern,
             after,
             limit,
+            candidate_rowids.as_deref(),
         )?;
 
         let parent_ids: Vec<Option<String>> =
@@ -427,7 +442,66 @@ mod tests {
 
     use crate::migrations;
 
-    use super::{NAME_INDEX_CANDIDATE_SQL, build_query_sql};
+    use super::{FTS_CANDIDATE_SQL, NAME_INDEX_CANDIDATE_SQL, build_query_sql};
+    use crate::store::search::{assert_bounded_rowid_lookup_plan, explain_query_plan};
+
+    /// STU-B02 / FB-09b: production databases carry no `sqlite_stat1` (the store
+    /// never runs ANALYZE). The FTS table must stay the outer loop: scan the
+    /// MATCH result, then look every rowid up by primary key. If the planner
+    /// ever flips to entries-outer it probes the FTS virtual table once per row
+    /// (> 10 s at the 1.07 M-row real index).
+    #[test]
+    fn fts_candidate_query_scans_fts_first_then_rowid_lookup_without_analyze() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        conn.execute(
+            "INSERT INTO search_index_generations(account_scope, generation, state, coverage, started_at)
+             VALUES ('acc', 1, 'active', 'complete', 1)",
+            [],
+        )
+        .unwrap();
+        {
+            let tx = conn.transaction().unwrap();
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO search_index_entries(account_scope, generation, entry_id,
+                       display_name, folded_name, entry_kind, category, modified_at)
+                     VALUES ('acc', 1, ?1, ?2, ?2, 'file', 'video', ?3)",
+                )
+                .unwrap();
+            for i in 0..20_000i64 {
+                stmt.execute(params![format!("id-{i:05}"), format!("海边视频-{i:05}"), i])
+                    .unwrap();
+            }
+            drop(stmt);
+            tx.commit().unwrap();
+        }
+
+        let joined = explain_query_plan(
+            &conn,
+            FTS_CANDIDATE_SQL,
+            params![
+                "\"海边视频\"".to_owned(),
+                "acc",
+                1i64,
+                (mypikpak_domain::limits::SEARCH_FTS_CANDIDATE_LIMIT + 1) as i64
+            ],
+        );
+        let fts_pos = joined.find("SCAN f VIRTUAL TABLE INDEX 0:M1");
+        let rowid_pos = joined.find("SEARCH e USING INTEGER PRIMARY KEY (rowid=?)");
+        assert!(
+            fts_pos.is_some() && rowid_pos.is_some(),
+            "expected FTS MATCH scan then rowid primary-key lookup, got: {joined}"
+        );
+        assert!(
+            fts_pos < rowid_pos,
+            "FTS virtual table must be the outer loop, got: {joined}"
+        );
+        assert!(
+            !joined.contains("idx_search_entries_parent"),
+            "candidate query must not scan entries and probe FTS per row: {joined}"
+        );
+    }
 
     /// SRC-B02: the 1-2 character candidate query must ride the covering name
     /// index. Measured on the same scale as the latency contract (50 000 rows in
@@ -487,6 +561,55 @@ mod tests {
                     .contains("SCAN TABLE SEARCH_INDEX_ENTRIES "),
                 "keyword {keyword:?} candidate plan must not scan the table: {joined}"
             );
+        }
+    }
+
+    /// FB-09b / STU-B02: a bounded candidate set must be fetched by rowid
+    /// primary key from the JSON list, never by scanning the generation range
+    /// and testing `rowid IN (...)` per row (measured 0.5 s warm / 6.6 s cold
+    /// for 792 candidates on the real 1.07 M-row index without ANALYZE).
+    #[test]
+    fn bounded_candidate_query_looks_up_each_rowid_by_primary_key_without_analyze() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        conn.execute(
+            "INSERT INTO search_index_generations(account_scope, generation, state, coverage, started_at)
+             VALUES ('acc', 1, 'active', 'complete', 1)",
+            [],
+        )
+        .unwrap();
+        {
+            let tx = conn.transaction().unwrap();
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO search_index_entries(account_scope, generation, entry_id,
+                       display_name, folded_name, entry_kind, category, modified_at)
+                     VALUES ('acc', 1, ?1, ?2, ?2, 'file', 'video', ?3)",
+                )
+                .unwrap();
+            for i in 0..20_000i64 {
+                stmt.execute(params![format!("id-{i:05}"), format!("1080p-{i:05}"), i])
+                    .unwrap();
+            }
+            drop(stmt);
+            tx.commit().unwrap();
+        }
+
+        for has_after in [false, true] {
+            let sql = build_query_sql(Some(&[1, 2, 3]), &[], None, has_after);
+            let mut values: Vec<rusqlite::types::Value> = vec![
+                rusqlite::types::Value::Text("acc".to_owned()),
+                rusqlite::types::Value::Integer(1),
+                rusqlite::types::Value::Text("1080".to_owned()),
+            ];
+            if has_after {
+                values.push(rusqlite::types::Value::Integer(0));
+                values.push(rusqlite::types::Value::Text("id-00000".to_owned()));
+            }
+            values.push(rusqlite::types::Value::Integer(50));
+            values.push(rusqlite::types::Value::Text("[1,2,3]".to_owned()));
+            let joined = explain_query_plan(&conn, &sql, rusqlite::params_from_iter(values));
+            assert_bounded_rowid_lookup_plan(&joined);
         }
     }
 

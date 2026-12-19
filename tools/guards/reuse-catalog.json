@@ -9140,7 +9140,7 @@
       "kind": "rust-const",
       "name": "QUERY_OPERATION",
       "path": "crates/core/src/search/mod.rs",
-      "line": 31,
+      "line": 32,
       "signature": "pub const QUERY_OPERATION: &str = \"search.query\"",
       "doc": ""
     },
@@ -9148,7 +9148,7 @@
       "kind": "rust-const",
       "name": "LIST_ALL_PAGE_SIZE",
       "path": "crates/core/src/search/mod.rs",
-      "line": 37,
+      "line": 38,
       "signature": "pub const LIST_ALL_PAGE_SIZE: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize",
       "doc": ""
     },
@@ -9156,7 +9156,7 @@
       "kind": "rust-const",
       "name": "FOCUS_L3_THROTTLE_MS",
       "path": "crates/core/src/search/mod.rs",
-      "line": 43,
+      "line": 44,
       "signature": "pub const FOCUS_L3_THROTTLE_MS: i64 = L3_THROTTLE_MS",
       "doc": ""
     },
@@ -9164,7 +9164,7 @@
       "kind": "rust-const",
       "name": "L3_APPLY_CHUNK",
       "path": "crates/core/src/search/mod.rs",
-      "line": 48,
+      "line": 49,
       "signature": "pub const L3_APPLY_CHUNK: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize",
       "doc": "PR-9: max patches per `apply_changes_with_sync` call within an L3 per-page"
     },
@@ -9172,7 +9172,7 @@
       "kind": "rust-fn",
       "name": "track_max_sync_time",
       "path": "crates/core/src/search/mod.rs",
-      "line": 58,
+      "line": 59,
       "signature": "pub(in crate::search) fn track_max_sync_time( best: &mut Option<(i64, String)>, candidate: Option<&str>, )",
       "doc": "D9c (S9): fold a page's `sync_time` into the running watermark, defined as the"
     },
@@ -9398,6 +9398,14 @@
       "path": "crates/core/src/search/query.rs",
       "line": 387,
       "signature": "pub(super) fn error_code(error: &DomainError) -> &'static str",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "sort_key_to_drive_entry",
+      "path": "crates/core/src/search/query.rs",
+      "line": 398,
+      "signature": "pub fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry",
       "doc": ""
     },
     {
