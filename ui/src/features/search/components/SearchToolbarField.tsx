@@ -50,6 +50,7 @@ export function SearchToolbarField({
 
   return (
     <FieldShell
+      variant="toolbar"
       className="mp-search-field"
       active={active}
       onClick={(event) => {

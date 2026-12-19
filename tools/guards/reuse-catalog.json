@@ -25900,8 +25900,8 @@
       "kind": "ts-component",
       "name": "FieldShell",
       "path": "ui/src/components/FieldShell.tsx",
-      "line": 16,
-      "signature": "export function FieldShell({ active = false, variant = \"plain\", className = \"\", children, ...rest }: FieldShellProps)",
+      "line": 19,
+      "signature": "export function FieldShell({ active = false, variant = \"form\", className = \"\", children, ...rest }: FieldShellProps)",
       "doc": "reuse-ignore: FieldShell is the single composite-input shell entry point (GATE-D3)"
     },
     {
@@ -25980,8 +25980,8 @@
       "kind": "ts-component",
       "name": "InlineNotice",
       "path": "ui/src/components/InlineNotice.tsx",
-      "line": 16,
-      "signature": "export function InlineNotice({ tone = \"info\", message, action, onDismiss, dismissLabel, fullWidth = false }: InlineNoticeProps)",
+      "line": 17,
+      "signature": "export function InlineNotice({ tone = \"info\", message, action, onDismiss, dismissLabel, fullWidth = false, className = \"\" }: InlineNoticeProps)",
       "doc": ""
     },
     {

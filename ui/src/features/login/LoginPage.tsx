@@ -225,7 +225,7 @@ export function LoginPage({
 
       <header className="mp-login-topbar" ref={motion.topbarRef}>
         <div className="mp-login-brand-mini">
-          <Thumb className="mp-thumb-contents" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ width: 32, height: 32, borderRadius: 8, opacity: undefined }} />
+          <Thumb className="mp-thumb-contents" imgClassName="mp-login-brand-mini-mark" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ opacity: undefined }} />
           <p className="mp-login-brand-mini-title">{zhCN.brandName}</p>
         </div>
       </header>

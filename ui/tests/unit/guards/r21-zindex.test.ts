@@ -209,7 +209,7 @@ describe("uif_r21_zindex", () => {
   it("r21_zindex_guard_passes_stock_tree_with_shrink_only_allowlist", { timeout: 30_000 }, () => {
     const allowlist = loadSiteAllowlistDir(R21_ALLOWLIST);
     const inline = stockR21InlineViolations();
-    expect(inline.length).toBeGreaterThan(0);
+    expect(inline).toEqual([]);
     expect(evaluateSiteAllowlist([...stockR21Violations(), ...inline], allowlist)).toEqual([]);
   });
 });

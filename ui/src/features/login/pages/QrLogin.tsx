@@ -47,12 +47,11 @@ export function QrLogin({ state, onRefresh, onBack }: QrLoginProps) {
       <p className="mp-login-subtitle">{zhCN.login.qrSubtitle}</p>
 
       {state.error && failed && !showOverlay ? (
-        <div className="mp-login-notice">
-          <InlineNotice
-            tone={state.phase === "cancelled" ? "info" : "error"}
-            message={state.qr === null && state.error.code === "launch_failed" ? zhCN.login.qrLoadFailed : resolveMessage(state.error.messageKey)}
-          />
-        </div>
+        <InlineNotice
+          className="mp-login-notice"
+          tone={state.phase === "cancelled" ? "info" : "error"}
+          message={state.qr === null && state.error.code === "launch_failed" ? zhCN.login.qrLoadFailed : resolveMessage(state.error.messageKey)}
+        />
       ) : null}
 
       {state.qr ? (

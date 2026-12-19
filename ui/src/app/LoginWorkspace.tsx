@@ -1,5 +1,6 @@
 import { Button, InlineNotice } from "../components";
 import { LoginPage } from "../features/login";
+import "./LoginWorkspace.css";
 import { zhCN } from "../locales/zh-CN";
 import type { useSessionLifecycle } from "./hooks/useSessionLifecycle";
 import type { AppProps } from "./types";
@@ -18,7 +19,7 @@ export function LoginWorkspace({ sessionPort, sessionControl, sessionLife }: {
       onAuthenticated={sessionLife.handleAuthenticated}
     />
     {sessionControl && (sessionLife.logoutFailure || sessionLife.restoreFailed) ? (
-      <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 2 }}>
+      <div className="mp-login-session-dock">
         <InlineNotice
           tone="error"
           message={sessionLife.logoutFailure ? zhCN.logout.failure : zhCN.files.restoreSessionFailed}

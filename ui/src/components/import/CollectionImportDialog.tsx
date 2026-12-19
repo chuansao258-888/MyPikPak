@@ -95,7 +95,7 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
       <button type="button" className="mp-dialog-back mp-press" aria-label={labels.backAria} disabled={(browser.path.length <= 1 && !browser.isSearching) || pending} onClick={() => browser.isSearching ? browser.setSearchQuery("") : browser.back()}><Icon name="chevron-left" size={18} /></button>
       <h2 id="collection-import-title" className="mp-text-truncate" title={dialogTitle}>{dialogTitle}</h2>
     </header>
-    <FieldShell className="mp-import-search">
+    <FieldShell variant="toolbar" className="mp-import-search">
       <Icon name="search" size={15} />
       <input
         ref={searchInputRef}

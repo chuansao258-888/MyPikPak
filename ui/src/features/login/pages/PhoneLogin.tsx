@@ -117,12 +117,11 @@ export function PhoneLogin({
       </div>
 
       {showError && state.error ? (
-        <div className="mp-login-notice">
-          <InlineNotice
-            tone={state.phase === "cancelled" ? "info" : "error"}
-            message={resolveMessage(state.error.messageKey)}
-          />
-        </div>
+        <InlineNotice
+          className="mp-login-notice"
+          tone={state.phase === "cancelled" ? "info" : "error"}
+          message={resolveMessage(state.error.messageKey)}
+        />
       ) : null}
 
       {tab === "code" ? (

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, InlineNotice, Input, Radio } from "../../../components";
+import { Button, Checkbox, InlineNotice, Input, Radio } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { KeyFeedback } from "../hooks/useSettings";
 import type { PreferenceKey, ProxyMode, ProxyPreference, SettingsValues } from "../state/types";
@@ -160,15 +160,12 @@ export function ProxySection({
                 autoComplete="off"
               />
               {committed.hasPassword ? (
-                <label className="mp-proxy-clear-pw">
-                  <input
-                    type="checkbox"
-                    checked={clearPassword}
-                    disabled={busy}
-                    onChange={(e) => setClearPassword(e.currentTarget.checked)}
-                  />
-                  <span>{t.clearSavedPassword}</span>
-                </label>
+                <Checkbox
+                  checked={clearPassword}
+                  disabled={busy}
+                  onChange={setClearPassword}
+                  label={t.clearSavedPassword}
+                />
               ) : null}
             </div>
           </div>

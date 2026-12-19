@@ -43,9 +43,7 @@ export function HistoryClearDialog({
       onClose={onCancel}
     >
       {confirm.notice ? (
-        <div className="mp-history-dialog-notice">
-          <InlineNotice tone="warning" message={confirm.notice} />
-        </div>
+        <InlineNotice tone="warning" message={confirm.notice} />
       ) : undefined}
     </ConfirmDialog>
   );
