@@ -83,7 +83,7 @@ impl ContentTransport for HttpContentTransport {
                 }
             };
             let status = response.status().as_u16();
-            if is_thumb && !(200..300).contains(&status) {
+            if is_thumb && super::classify::is_rejection_status(status) {
                 crate::thumb_diag::record(format!(
                     "thumbdiag http host={host} range={range} status={status}"
                 ));

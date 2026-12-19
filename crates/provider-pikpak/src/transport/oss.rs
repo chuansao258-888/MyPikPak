@@ -386,7 +386,7 @@ impl OssObjectStorage {
             .await
             .map_err(|_| ObjectError::NoResponse)
             .and_then(|response| {
-                if (200..300).contains(&response.status) {
+                if !super::classify::is_rejection_status(response.status) {
                     Ok(response)
                 } else {
                     Err(match xml_tag_value(&response.body, "Code").as_deref() {

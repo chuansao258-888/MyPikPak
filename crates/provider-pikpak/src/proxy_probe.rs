@@ -25,18 +25,16 @@ fn error_code(error: &reqwest::Error) -> String {
         source = cause.source();
     }
     let messages = messages.to_ascii_lowercase();
+    let failure = error.status().and_then(|s| response_code(s.as_u16()).err());
     if error.is_timeout() {
         "proxy_timeout".into()
-    } else if error.status() == Some(reqwest::StatusCode::PROXY_AUTHENTICATION_REQUIRED)
+    } else if failure.as_deref() == Some("proxy_auth_failed")
         || messages.contains("407")
         || messages.contains("proxy authentication")
         || messages.contains("proxy authorization required")
     {
         "proxy_auth_failed".into()
-    } else if error
-        .status()
-        .is_some_and(|s| (502..=504).contains(&s.as_u16()))
-        || (502..=504).any(|status| messages.contains(&status.to_string()))
+    } else if failure.is_some() || (502..=504).any(|status| messages.contains(&status.to_string()))
     {
         "proxy_test_failed".into()
     } else if error.is_connect() {

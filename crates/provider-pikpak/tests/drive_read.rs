@@ -256,6 +256,26 @@ async fn rate_limited_read_honours_retry_after_as_a_minimum_delay() {
     assert_eq!(&*delays.lock().unwrap(), &[750]);
 }
 
+#[tokio::test]
+async fn rate_limited_read_caps_oversized_body_delay_without_retry_after_header() {
+    use mypikpak_provider_pikpak::http_port::RETRY_AFTER_MAX_MS;
+
+    let fake = Fake::make(vec![
+        ApiResponse {
+            status: 429,
+            body: json!({"_mypikpak_retry_after_ms": u64::MAX}),
+        },
+        page(vec![], None),
+    ]);
+    let delays = Arc::new(Mutex::new(Vec::new()));
+    let drive = PikPakDrive::with_sleeper(fake, Clock(delays.clone()));
+    drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(&*delays.lock().unwrap(), &[RETRY_AFTER_MAX_MS]);
+}
+
 #[test]
 fn maps_all_stable_error_classes_and_redacts_secrets() {
     assert_eq!(

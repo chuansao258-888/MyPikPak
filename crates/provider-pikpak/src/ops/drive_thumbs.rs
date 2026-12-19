@@ -21,6 +21,7 @@ use crate::ops::download::expired_status;
 use crate::ops::drive_read::{HarvestSource, OP_BATCH_GET, PikPakDrive};
 use crate::ops::link_cache::LinkCache;
 use crate::thumb_diag;
+use crate::transport::classify;
 use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper, sleeper::CoreRetrySleeper};
 
 /// THC-B14 (amended 2026-12-10, live log evidence): batchGet requests carrying
@@ -443,7 +444,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 {
                     Ok(Ok(response)) => {
                         let code = response.status;
-                        (code.to_string(), (200..=299).contains(&code))
+                        (code.to_string(), !classify::is_rejection_status(code))
                     }
                     Ok(Err(_)) => ("error".to_owned(), false),
                     Err(_) => ("timeout".to_owned(), false),
@@ -553,7 +554,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 dead_url: Some(url.expose().to_owned()),
             });
         }
-        if !(200..300).contains(&response.status) {
+        if classify::is_rejection_status(response.status) {
             return Err(DomainError::SourceUnreadable.into());
         }
         Ok(collect_thumbnail_body(response.body, budget).await?)

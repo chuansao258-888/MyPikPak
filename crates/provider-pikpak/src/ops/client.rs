@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::ops::task_wait::{TaskOutcome, wait_for_task};
 use crate::wire::{self, FileWire, WireError, decode_file};
 use crate::{
-    http_port::RETRY_AFTER_MS_FIELD,
+    http_port::{RETRY_AFTER_MAX_MS, RETRY_AFTER_MS_FIELD},
     transport::{ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper, classify},
 };
 
@@ -268,7 +268,9 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 .body
                 .get(RETRY_AFTER_MS_FIELD)
                 .and_then(Value::as_u64)
-                .unwrap_or_default();
+                .unwrap_or_default()
+                // Without a Retry-After header this field may originate in the JSON body.
+                .min(RETRY_AFTER_MAX_MS);
             diag.timed(self.sleeper.sleep(delay.max(retry_after))).await;
             delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
         }
