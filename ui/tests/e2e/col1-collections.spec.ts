@@ -321,7 +321,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "待移动子项", exact: true }).hover();
     await page.getByRole("button", { name: "待移动子项 操作" }).click();
     await page.getByRole("menuitem", { name: "移动到…" }).click();
-    const dialog = page.getByRole("dialog"); await dialog.getByLabel("目标合集").selectOption({ label: "移动目标" });
+    const dialog = page.getByRole("dialog"); await dialog.getByLabel("目标合集").click(); await page.getByRole("listbox").getByRole("option", { name: "移动目标", exact: true }).click();
     await dialog.getByRole("button", { name: "移动", exact: true }).click();
     const target = tree.getByRole("treeitem", { name: "移动目标" }); await target.focus(); await target.press("ArrowRight");
     await expect(tree.getByRole("treeitem", { name: "待移动子项" })).toBeFocused();
@@ -384,7 +384,7 @@ for (const width of [1440, 980]) {
     await expect(dialog.getByRole("heading", { name: "删除合集“撤销合集”？" })).toBeVisible();
     await expect(dialog).toContainText("包含 1 个子合集、1 个项目，云盘文件不受影响");
     await dialog.getByRole("button", { name: "删除合集" }).click();
-    if (width === 980) await page.getByRole("button", { name: "关闭合集树" }).click();
+    if (width === 980) await page.locator(".mp-collection-drawer-scrim").click();
     await page.getByRole("button", { name: "撤销" }).click();
     await showCollectionTreeIfNeeded(page, width);
     expect(await rootOrder()).toEqual(orderBeforeDelete);

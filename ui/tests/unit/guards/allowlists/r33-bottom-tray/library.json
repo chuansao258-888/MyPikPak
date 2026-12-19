@@ -3,10 +3,5 @@
     "file": "features/collections/collections.css",
     "selector": ".mp-collections-sidebar",
     "reason": "stock-freeze 2026-12-19 (UIF-R33; full-height fixed drawer, not a bottom tray; shrink-only until migrated)"
-  },
-  {
-    "file": "features/collections/collections.css",
-    "selector": ".mp-collection-drawer-scrim",
-    "reason": "stock-freeze 2026-12-19 (UIF-R33; full-height fixed scrim, not a bottom tray; shrink-only until migrated)"
   }
 ]

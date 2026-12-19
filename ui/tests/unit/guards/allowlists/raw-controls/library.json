@@ -1,11 +1,6 @@
 [
   {
     "file": "features/collections/CollectionsPage.tsx",
-    "snippet": "<button.mp-collection-drawer-scrim>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/collections/CollectionsPage.tsx",
     "snippet": "<button.mp-lib-entity-selection-action>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
@@ -45,16 +40,6 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "features/collections/components/CollectionMoveDialog.tsx",
-    "snippet": "<select>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/collections/components/CollectionMoveDialog.tsx",
-    "snippet": "<select>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "features/collections/components/CollectionOverview.tsx",
     "snippet": "<button.mp-cinema-shelf.mp-collection-overview-card>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
@@ -90,21 +75,6 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "features/collections/components/CollectionPickerDialog.tsx",
-    "snippet": "<input>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/collections/components/CollectionPickerDialog.tsx",
-    "snippet": "<input>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/collections/components/CollectionPickerDialog.tsx",
-    "snippet": "<input>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "features/collections/components/CollectionTree.tsx",
     "snippet": "<button.mp-menu-danger>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
@@ -122,16 +92,6 @@
   {
     "file": "features/collections/components/CollectionTree.tsx",
     "snippet": "<button>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/collections/components/CollectionTree.tsx",
-    "snippet": "<input>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/collections/components/CollectionTreeRow.tsx",
-    "snippet": "<button.mp-collection-tree-name>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
@@ -170,11 +130,6 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "features/library/components/LibraryTrail.tsx",
-    "snippet": "<button.mp-text-truncate>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "features/library/components/LibraryWorkRoute.tsx",
     "snippet": "<button>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
@@ -187,11 +142,6 @@
   {
     "file": "features/library/components/LibraryWorkRoute.tsx",
     "snippet": "<button>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/LibraryWorkRoute.tsx",
-    "snippet": "<input>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
@@ -232,56 +182,6 @@
   {
     "file": "features/library/components/TagDialogs.tsx",
     "snippet": "<button>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagDialogs.tsx",
-    "snippet": "<input>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagDialogs.tsx",
-    "snippet": "<input>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagEditor.tsx",
-    "snippet": "<button.mp-lib-tag-add.mp-lib-tag-add--compact>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagEditor.tsx",
-    "snippet": "<button.mp-lib-tag-add>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagEditor.tsx",
-    "snippet": "<button.mp-lib-tag-add>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagEditor.tsx",
-    "snippet": "<button.mp-lib-tag-collapse>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagEditor.tsx",
-    "snippet": "<button.mp-lib-tag-more>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagEditor.tsx",
-    "snippet": "<button.mp-lib-tag-name>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagEditor.tsx",
-    "snippet": "<button.mp-lib-tag-x>",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/TagEditor.tsx",
-    "snippet": "<input>",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {

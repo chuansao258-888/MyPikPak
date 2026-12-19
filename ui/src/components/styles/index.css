@@ -41,5 +41,6 @@
 @import "../../features/viewer/viewer.css";
 @import "../../features/history/history.css";
 @import "../../features/collections/collections-works.css";
+@import "./components/work-page.css";
 @import "../../features/library/library-overlays.css";
 @import "./components/control-variants.css";

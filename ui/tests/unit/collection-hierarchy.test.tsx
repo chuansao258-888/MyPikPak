@@ -43,8 +43,9 @@ describe("COL-2.2 collection hierarchy", () => {
   it("col_2h_indent_capped_at_level_4", () => {
     const nodes = Array.from({ length: 6 }, (_, index): CollectionNode => ({ collectionId: `n${index}`, parentId: index ? `n${index - 1}` : null, name: `层级 ${index + 1}`, itemCount: index === 0 ? 1 : 0, directItemCount: 0, createdAtMs: index, updatedAtMs: index }));
     render(<CollectionTree tree={nodes} activeId="n0" expanded={nodes.map((node) => node.collectionId)} createRootRequest={0} onSelect={() => {}} onExpanded={() => {}} onCreate={async () => root} onRename={async () => undefined} onDelete={async () => undefined} onMove={async () => {}} onMembershipDrop={async () => {}} />);
-    const rows = screen.getAllByRole("treeitem").map((item) => item.querySelector<HTMLElement>(".mp-collection-tree-row")!.style.paddingLeft);
-    expect(rows[3]).toBe(rows[4]); expect(rows[4]).toBe(rows[5]);
+    const rows = screen.getAllByRole("treeitem").map((item) => item.querySelector<HTMLElement>(".mp-collection-tree-row")!.style.getPropertyValue("--tree-indent-px"));
+    expect(rows[0]).toBe("0px");
+    expect(rows[3]).toBe(rows[4]); expect(rows[4]).toBe(rows[5]); expect(rows[3]).toBe("36px");
     expect(screen.getByRole("treeitem", { name: "层级 2" }).querySelector('[data-icon="collection"]')).toBeInTheDocument();
     expect(screen.getByRole("treeitem", { name: "层级 2" })).not.toHaveTextContent("0");
   });
@@ -134,7 +135,9 @@ describe("COL-2.2 collection hierarchy", () => {
     const rootItem = screen.getByRole("treeitem", { name: "合集根" }); act(() => { rootItem.focus(); fireEvent.keyDown(rootItem, { key: "Delete" }); });
     await waitFor(() => expect(screen.getByRole("treeitem", { name: "旁边合集" })).toHaveFocus());
     fireEvent.mouseOver(screen.getByRole("treeitem", { name: "合集根" })); fireEvent.click(screen.getByRole("button", { name: "合集根 操作" })); fireEvent.click(screen.getByRole("menuitem", { name: "移动到…" }));
-    fireEvent.change(screen.getByLabelText("目标合集"), { target: { value: "sibling" } }); fireEvent.click(screen.getByRole("button", { name: "移动" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "目标合集" }));
+    fireEvent.click(screen.getByRole("option", { name: "旁边合集" }));
+    fireEvent.click(screen.getByRole("button", { name: "移动" }));
     await waitFor(() => expect(props.onMove).toHaveBeenCalledWith("root", "sibling", null));
     await waitFor(() => expect(screen.getByRole("treeitem", { name: "合集根" })).toHaveFocus());
   });

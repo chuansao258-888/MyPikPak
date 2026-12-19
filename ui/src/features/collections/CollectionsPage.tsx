@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, EmptyState, FileList, Icon, InlineNotice, SelectAllButton, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
+import { Button, EmptyState, FileList, Icon, InlineNotice, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
 import { areAllSelected } from "../../components/SelectAllButton";
 import { handleListShortcut } from "../../components/listShortcuts";
 import { DriveMenu } from "../../components/DriveMenu";
@@ -613,7 +613,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       if (handleListShortcut(event, { onSelectAll: selectAllFromKeyboard })) return;
     }
   }}>
-    {sidebar.isNarrow && sidebar.drawerOpen && <button type="button" aria-label={t.closeTreeAriaLabel} className="mp-collection-drawer-scrim" onClick={() => sidebar.close(true)} />}
+    {sidebar.isNarrow && sidebar.drawerOpen && <OverlayScrim mode="column" className="mp-collection-drawer-scrim" onDismiss={() => sidebar.close(true)} />}
     {!sidebar.collapsed && <CollectionTree hostedInLibrary={hostedInLibrary} tree={collections.tree} activeId={collections.activeId} expanded={collections.expanded} createRootRequest={createRootRequest} width={sidebar.width} onCollapse={sidebar.toggle} countPulseId={countPulseId}
       onSelect={(id) => { collections.setActiveId(id); setSelected([]); if (sidebar.isNarrow) sidebar.close(true); }} onExpanded={collections.setExpanded}
       onCreate={collections.create} onRename={collections.rename} onDelete={deleteCollection} onMove={async (id, parentId, beforeId) => { await collections.move(id, parentId, beforeId); collections.setActiveId(id); }}
@@ -640,7 +640,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       aria-valuemax={400}
       aria-valuenow={sidebar.width}
       className="mp-collection-resize-hit"
-      style={{ left: sidebar.width + 12 }}
+      style={{ "--collection-sidebar-width": `${sidebar.width}px` } as React.CSSProperties}
       onPointerDown={startResize}
       onDoubleClick={sidebar.resetWidth}
       onKeyDown={(event) => {

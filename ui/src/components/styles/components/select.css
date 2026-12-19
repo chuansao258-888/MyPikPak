@@ -39,6 +39,8 @@
   color: var(--color-primary-fg);
 }
 .mp-checkbox input:focus-visible + .mp-checkbox-box { outline: 2px solid var(--color-accent-ring); outline-offset: 3px; }
+.mp-checkbox input:indeterminate + .mp-checkbox-box { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-primary-fg); }
+.mp-checkbox-dash { width: 10px; height: 2px; border-radius: var(--radius-2); background: currentColor; }
 /* CHK-1: a class, not :has(), so DOM mutations do not trigger broad style invalidation. */
 .mp-checkbox--bare { align-items: center; }
 .mp-checkbox--disabled .mp-checkbox-box { opacity: .55; }

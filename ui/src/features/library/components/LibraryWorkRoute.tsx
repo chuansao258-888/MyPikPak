@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button } from "../../../components";
+import { Button, Input } from "../../../components";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { IncompleteWrites } from "./ScrapePanel";
 import type { DriveEntry } from "../../../domain/drive";
@@ -73,7 +73,7 @@ export function LibraryWorkRoute({
             setSaving(true);
             void saveCode(code.trim() || null).finally(() => setSaving(false));
           }}>
-            <input autoFocus aria-label={text.manual} value={code} onChange={(event) => setCode(event.target.value)}
+            <Input autoFocus aria-label={text.manual} value={code} onChange={(event) => setCode(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} />
             <Button size="sm" type="submit" variant="primary">{text.save}</Button>
             <Button size="sm" onClick={() => setEditing(false)}>{text.cancel}</Button>

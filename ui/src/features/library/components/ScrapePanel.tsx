@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Checkbox, Icon, IconButton, OverlayScrim } from "../../../components";
+import { Button, Checkbox, Icon, IconButton, InlineNotice, OverlayScrim } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { reason, ScrapeRow } from "./ScrapeRow";
@@ -113,7 +113,7 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
           <Button size="sm" pending={job.busy} onClick={() => void job.startPreview(failures.map((row) => row.work))}>{text.retry}</Button>}
       </div>
       {hidden > 0 && <p className="mp-scrape-more" role="status">{text.more(hidden)}</p>}
-      {job.error && <p role="alert" className="mp-library-error">{job.error}</p>}
+      {job.error && <InlineNotice tone="error" message={job.error} />}
       <footer>
         {job.rows.length > 0 && <><Checkbox label={text.overwrite} checked={job.overwrite} disabled={job.busy} onChange={job.setOverwrite} />
         <span>{text.selected(job.selected.length)}</span></>}

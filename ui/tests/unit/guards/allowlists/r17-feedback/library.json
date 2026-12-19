@@ -5,11 +5,6 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "features/library/components/EntitySegment.tsx",
-    "snippet": "<p.mp-library-error> role=\"alert\"",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "features/library/components/LibraryRootsDialog.tsx",
     "snippet": "<span> role=\"alert\"",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
@@ -20,16 +15,6 @@
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   },
   {
-    "file": "features/library/components/ScrapePanel.tsx",
-    "snippet": "<p.mp-library-error> role=\"alert\"",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/components/ScrapeProgress.tsx",
-    "snippet": "<p.mp-library-error> role=\"alert\"",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
     "file": "features/library/components/TagDialogs.tsx",
     "snippet": "<p> role=\"alert\"",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
@@ -42,41 +27,6 @@
   {
     "file": "features/library/components/TagDialogs.tsx",
     "snippet": "<p> role=\"alert\"",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/library.css",
-    "snippet": ".mp-library-error { background: var(--color-danger-tint); }",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/library.css",
-    "snippet": ".mp-library-error { border-radius: var(--radius-control); }",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/library.css",
-    "snippet": ".mp-library-notice { background: var(--surface-secondary-btn-bg); }",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/library.css",
-    "snippet": ".mp-library-notice { border-radius: var(--radius-control); }",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/LibraryPage.tsx",
-    "snippet": "<p.mp-library-error> role=\"alert\"",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/LibraryPage.tsx",
-    "snippet": "<p.mp-library-error> role=\"alert\"",
-    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
-  },
-  {
-    "file": "features/library/LibraryPage.tsx",
-    "snippet": "<p.mp-library-error> role=\"alert\"",
     "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   }
 ]

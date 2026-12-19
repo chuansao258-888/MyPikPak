@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { DriveMenu } from "../../../components/DriveMenu";
-import { Button, EmptyState, Input, LoadingState, SelectionSummary, SortMenu, useCompactViewport } from "../../../components";
+import { Button, EmptyState, InlineNotice, Input, LoadingState, SelectionSummary, SortMenu, useCompactViewport } from "../../../components";
 import type { LibraryEntity, LibraryEntitySort } from "../../../domain/library";
 import { selectInList, type ListSelection } from "../../../components/selection/listSelection";
 import { zhCN } from "../../../locales/zh-CN";
@@ -96,7 +96,7 @@ export function EntitySegment(props: Props) {
       {selectedCount > 0 && <Button variant="ghost" size="sm" className="mp-lib-entity-selection-action" onClick={() => copyNames(selection.selectedIds)}>{zhCN.library.entities.copyNames}</Button>}
       <SortMenu label={zhCN.library.entities.sort} value={props.sort} options={SORTS} compact={compact} onChange={props.onSort} />
     </div>
-    {props.error && <p className="mp-library-error" role="alert">{props.error}</p>}
+    {props.error && <InlineNotice tone="error" message={props.error} />}
     {props.items.length === 0
       ? props.loading
         ? <LoadingState variant="spinner" label={zhCN.library.entities.loading} delayMs={0} />
