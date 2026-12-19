@@ -7,6 +7,7 @@ import {
   type PlaybackSessionKey,
   type ViewerHostAction,
 } from "../../viewer";
+import { failureKindFromErrorCode } from "../state/failure";
 import { createDefaultPlayerState, playerStateReducer } from "../state/reducer";
 import type {
   ExternalPlayer,
@@ -43,11 +44,7 @@ function mapOpenedToPlayerState(opened: OpenedPlayback, prev?: PlayerState): Pla
     muted: opened.muted ?? base.muted,
     resumeFromMs: opened.resumeFromMs ?? base.resumeFromMs,
     failureKind:
-      opened.state === "failed"
-        ? opened.errorCode === "link_expired"
-          ? "link_expired"
-          : "media_unavailable"
-        : undefined,
+      opened.state === "failed" ? failureKindFromErrorCode(opened.errorCode) : undefined,
   };
 }
 
@@ -133,7 +130,11 @@ export function usePlayerSession({
       .catch(() => undefined);
   }, []);
 
-  const handleSessionError = useCallback(async (err: unknown, reqSessionId: string): Promise<boolean> => {
+  const handleSessionError = useCallback(async (
+    err: unknown,
+    reqSessionId: string,
+    reqKey?: PlaybackSessionKey | null,
+  ): Promise<boolean> => {
     const code = (err as { code?: string })?.code;
     if (code === "session_changed") {
       setSessionClosedCode("session_changed");
@@ -141,6 +142,19 @@ export function usePlayerSession({
       return true;
     }
     if (code === "stale_session") {
+      // FB-12: a stale error from a superseded generation/request is dropped
+      // silently instead of resyncing or closing the newer playback.
+      const activeKey = activeKeyRef.current;
+      if (
+        reqKey &&
+        activeKey &&
+        (activeKey.playbackId !== reqKey.playbackId ||
+          activeKey.windowId !== reqKey.windowId ||
+          activeKey.generation > reqKey.generation)
+      ) {
+        return true;
+      }
+      if (activeSessionIdRef.current !== reqSessionId) return true;
       const bootstrapFn = portRef.current.bootstrap;
       if (staleResyncAttemptedRef.current || !bootstrapFn) {
         setSessionClosedCode("stale_session");
@@ -363,7 +377,7 @@ export function usePlayerSession({
         if (mountedRef.current) staleResyncAttemptedRef.current = false;
         return res;
       } catch (err) {
-        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current);
+        if (mountedRef.current) await handleSessionError(err, activeSessionIdRef.current, key);
         return { accepted: false, route: "viewer" as const };
       }
     },

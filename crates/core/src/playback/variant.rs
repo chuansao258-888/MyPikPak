@@ -66,6 +66,7 @@ impl PlaybackService {
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
         let latest = record.current_state();
+        let started_grant = grant.clone();
         let start = MediaStart {
             account,
             grant,
@@ -84,6 +85,7 @@ impl PlaybackService {
         match result {
             Ok(()) => {
                 record.set_variant(variant_id.to_owned());
+                record.set_active_grant(started_grant);
                 record.set_phase(prev_state.phase);
                 self.send_state(&record, key);
                 Ok(SwitchVariantResult {

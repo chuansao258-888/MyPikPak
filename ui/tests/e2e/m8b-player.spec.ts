@@ -177,6 +177,28 @@ test("landscape playing, viewport matrix (1320x860, 1100x700, 480x480), no video
   expect(errors).toEqual([]);
 });
 
+// FB-27 / W2E-R1 (orchestrator ruling 2026-12-19): the viewer entry loads the shared component
+// stylesheet, so player overlay IconButtons keep the golden look (golden-m8-b: flat transparent
+// buttons, white icons) instead of a browser-default white button box.
+test("player overlay IconButtons are flat transparent with white icons, not UA buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/viewer.html?scenario=player-landscape-playing");
+  await expect(page.getByRole("button", { name: "播放设置" })).toBeVisible();
+  const buttons = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".mp-player-root .mp-icon-button--overlay")].map((el) => {
+      const style = getComputedStyle(el);
+      return { label: el.getAttribute("aria-label"), background: style.backgroundColor, border: style.borderTopStyle, color: style.color };
+    }),
+  );
+  expect(buttons.length).toBeGreaterThan(0);
+  for (const button of buttons) {
+    expect(button.background, `overlay IconButton ${button.label} background`).toBe("rgba(0, 0, 0, 0)");
+    expect(button.border, `overlay IconButton ${button.label} border`).not.toBe("outset");
+    expect(button.color, `overlay IconButton ${button.label} icon colour`).toBe("rgb(255, 255, 255)");
+  }
+});
+
 test("portrait paused at 544x992", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));

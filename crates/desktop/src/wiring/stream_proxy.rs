@@ -36,7 +36,8 @@ use crate::limits::{
     STREAM_MAX_STREAMS, STREAM_PREFETCH_AHEAD,
 };
 use crate::platform::diag::{DiagEvent, LogLevel, log_event};
-use mypikpak_domain::http::HttpClass;
+use mypikpak_core::playback::{StreamFailureLookup, UpstreamFailureClass};
+use mypikpak_domain::http::{ErrorSignal, HttpClass, classify_http};
 use mypikpak_domain::limits::{HTTP_REQUEST_TIMEOUT_MS, SLOW_OPERATION_TIMEOUT_MS};
 
 const HEADER_READ_TIMEOUT: Duration = Duration::from_millis(HTTP_REQUEST_TIMEOUT_MS);
@@ -115,9 +116,9 @@ impl StreamProxy {
     }
 
     /// Registers an upstream URL under an opaque token and returns the loopback
-    /// playback URL (`http://127.0.0.1:<port>/s/<token>`). Reuses an existing
-    /// entry when the upstream URL is identical.
-    pub fn register(&self, upstream: SecretText) -> Option<String> {
+    /// playback URL (`http://127.0.0.1:<port>/s/<token>`) plus its stream id.
+    /// Reuses an existing entry when the upstream URL is identical.
+    pub fn register(&self, upstream: SecretText) -> Option<RegisteredStream> {
         if !self.alive.load(Ordering::SeqCst) {
             return None;
         }
@@ -126,7 +127,10 @@ impl StreamProxy {
             .iter()
             .find(|(_, entry)| entry.upstream.expose() == upstream.expose())
         {
-            return Some(format!("http://127.0.0.1:{}/s/{token}", self.port));
+            return Some(RegisteredStream {
+                url: format!("http://127.0.0.1:{}/s/{token}", self.port),
+                stream_id: token.clone(),
+            });
         }
         let token = crate::platform::token::confirmation_token()?;
         while guard.len() >= STREAM_MAX_STREAMS {
@@ -144,7 +148,35 @@ impl StreamProxy {
             self.runtime.clone(),
         ));
         guard.push_back((token.clone(), entry));
-        Some(format!("http://127.0.0.1:{}/s/{token}", self.port))
+        Some(RegisteredStream {
+            url: format!("http://127.0.0.1:{}/s/{token}", self.port),
+            stream_id: token,
+        })
+    }
+}
+
+/// FB-12: the loopback URL of one registered stream and the id the mpv
+/// controller keeps per playback generation for failure classification.
+#[derive(Clone, Debug)]
+pub struct RegisteredStream {
+    pub url: String,
+    pub stream_id: String,
+}
+
+impl StreamFailureLookup for StreamProxy {
+    fn record_stream_failure(&self, stream_id: &str, class: UpstreamFailureClass) {
+        let guard = lock(&self.streams);
+        if let Some((_, entry)) = guard.iter().find(|(token, _)| token == stream_id) {
+            entry.record_failure(class);
+        }
+    }
+
+    fn last_stream_failure(&self, stream_id: &str) -> Option<UpstreamFailureClass> {
+        let guard = lock(&self.streams);
+        guard
+            .iter()
+            .find(|(token, _)| token == stream_id)
+            .and_then(|(_, entry)| entry.last_failure())
     }
 }
 
@@ -242,6 +274,7 @@ struct StreamEntry {
     content: Arc<dyn ContentTransport>,
     chunk_size: u64,
     total_size: Mutex<Option<u64>>,
+    last_failure: Mutex<Option<UpstreamFailureClass>>,
     probe_lock: tokio::sync::Mutex<()>,
     cache: Mutex<ChunkCache>,
     access_seq: AtomicU64,
@@ -263,6 +296,7 @@ impl StreamEntry {
             content,
             chunk_size,
             total_size: Mutex::new(None),
+            last_failure: Mutex::new(None),
             probe_lock: tokio::sync::Mutex::new(()),
             cache: Mutex::new(ChunkCache::default()),
             access_seq: AtomicU64::new(1),
@@ -277,6 +311,18 @@ impl StreamEntry {
         *lock(&self.total_size)
     }
 
+    fn record_failure(&self, class: UpstreamFailureClass) {
+        *lock(&self.last_failure) = Some(class);
+    }
+
+    fn clear_failure(&self) {
+        *lock(&self.last_failure) = None;
+    }
+
+    fn last_failure(&self) -> Option<UpstreamFailureClass> {
+        *lock(&self.last_failure)
+    }
+
     /// Fast 1-byte probe (`bytes=0-0`) so `libmpv` receives `Content-Length`
     /// and can jump to MP4 `moov` atoms in 1 RTT instead of waiting for 2 MiB.
     async fn ensure_total_size(self: &Arc<Self>) -> Result<u64, ()> {
@@ -287,12 +333,24 @@ impl StreamEntry {
         if let Some(total) = self.known_total_size() {
             return Ok(total);
         }
-        let response = self
-            .content
-            .get_range(&self.upstream, 0, 1)
-            .await
-            .map_err(|_| ())?;
-        if response.status != 206 {
+        let response = match self.content.get_range(&self.upstream, 0, 1).await {
+            Ok(response) => response,
+            Err(_) => {
+                self.record_failure(UpstreamFailureClass::NetworkFailed);
+                return Err(());
+            }
+        };
+        if !matches!(
+            classify_http(
+                &ErrorSignal {
+                    status: response.status,
+                    ..ErrorSignal::default()
+                },
+                false
+            ),
+            HttpClass::PartialContent
+        ) {
+            self.record_failure(classify_stream_status(response.status));
             let status = response.status.to_string();
             log_event(
                 LogLevel::Warn,
@@ -306,7 +364,11 @@ impl StreamEntry {
             );
             return Err(());
         }
-        let total = parse_content_range_total(response.content_range.as_deref()).ok_or(())?;
+        let Some(total) = parse_content_range_total(response.content_range.as_deref()) else {
+            self.record_failure(UpstreamFailureClass::NetworkFailed);
+            return Err(());
+        };
+        self.clear_failure();
         *lock(&self.total_size) = Some(total);
         let host = redacted_host(self.upstream.expose());
         let total_text = total.to_string();
@@ -441,17 +503,24 @@ impl StreamEntry {
         let _permit = sem.acquire().await.map_err(|_| ())?;
         let entry = Arc::clone(self);
         let mut attempt: u32 = 0;
-        let result: Result<Arc<[u8]>, &'static str> = run_retry(
+        let result: Result<Arc<[u8]>, ChunkFailure> = run_retry(
             &STREAM_CHUNK_RETRY_POLICY,
             false,
             &TokioSleeper,
             &mut attempt,
             |attempt: &mut u32| Self::chunk_attempt(Arc::clone(&entry), offset, len, attempt),
-            |_reason: &&'static str| HttpClass::Retryable {
-                retry_after_ms: None,
+            |failure: &ChunkFailure| match failure.class {
+                UpstreamFailureClass::NetworkFailed => HttpClass::Retryable {
+                    retry_after_ms: None,
+                },
+                UpstreamFailureClass::AuthExpired => HttpClass::AuthExpired,
             },
         )
         .await;
+        match &result {
+            Ok(_) => self.clear_failure(),
+            Err(failure) => self.record_failure(failure.class),
+        }
         result.map_err(|_| ())
     }
 
@@ -461,12 +530,12 @@ impl StreamEntry {
         offset: u64,
         len: u64,
         attempt: &'a mut u32,
-    ) -> RetryFuture<'a, Arc<[u8]>, &'static str> {
+    ) -> RetryFuture<'a, Arc<[u8]>, ChunkFailure> {
         let index = *attempt;
         Box::pin(async move {
             match entry.fetch_chunk_once(offset, len).await {
                 Ok(bytes) => Ok(Arc::from(bytes)),
-                Err(reason) => {
+                Err(failure) => {
                     let offset_text = offset.to_string();
                     let len_text = len.to_string();
                     let attempt_text = index.to_string();
@@ -481,34 +550,46 @@ impl StreamEntry {
                                 ("offset", &offset_text),
                                 ("len", &len_text),
                                 ("attempt", &attempt_text),
-                                ("reason", reason),
+                                ("reason", failure.reason),
                             ],
                         },
                     );
                     *attempt = attempt.saturating_add(1);
-                    Err(reason)
+                    Err(failure)
                 }
             }
         })
     }
 
-    async fn fetch_chunk_once(&self, offset: u64, len: u64) -> Result<Vec<u8>, &'static str> {
+    async fn fetch_chunk_once(&self, offset: u64, len: u64) -> Result<Vec<u8>, ChunkFailure> {
         let response = self
             .content
             .get_range(&self.upstream, offset, len)
             .await
-            .map_err(|_| "transport")?;
-        if response.status != 206 {
-            return Err("non_206_status");
+            .map_err(|_| ChunkFailure::network("transport"))?;
+        if !matches!(
+            classify_http(
+                &ErrorSignal {
+                    status: response.status,
+                    ..ErrorSignal::default()
+                },
+                false
+            ),
+            HttpClass::PartialContent
+        ) {
+            return Err(ChunkFailure {
+                reason: "non_206_status",
+                class: classify_stream_status(response.status),
+            });
         }
         if parse_content_range_start(response.content_range.as_deref()) != Some(offset) {
-            return Err("range_start_mismatch");
+            return Err(ChunkFailure::network("range_start_mismatch"));
         }
         let bytes = collect_body_bounded(response.body, len)
             .await
-            .map_err(|_| "body_read")?;
+            .map_err(|_| ChunkFailure::network("body_read"))?;
         if bytes.len() as u64 != len {
-            return Err("short_body");
+            return Err(ChunkFailure::network("short_body"));
         }
         Ok(bytes)
     }
@@ -762,6 +843,7 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
         };
         let chunk_offset = (pos % entry.chunk_size) as usize;
         if chunk_offset >= chunk.len() {
+            entry.record_failure(UpstreamFailureClass::NetworkFailed);
             let chunk_idx_text = chunk_idx.to_string();
             let pos_text = pos.to_string();
             let end_text = end.to_string();
@@ -906,6 +988,42 @@ async fn collect_body_bounded(
         }
     }
     Ok(out)
+}
+
+/// FB-12: one failed chunk attempt with its classification.
+#[derive(Clone, Copy, Debug)]
+struct ChunkFailure {
+    reason: &'static str,
+    class: UpstreamFailureClass,
+}
+
+impl ChunkFailure {
+    fn network(reason: &'static str) -> Self {
+        Self {
+            reason,
+            class: UpstreamFailureClass::NetworkFailed,
+        }
+    }
+}
+
+/// FB-12: CDN status classification through `domain::http::classify_http`
+/// (BE-R1). `classify_http` maps 410 Gone into the 4xx `InvalidInput` class,
+/// so every 4xx refusal (auth/forbidden/not-found/gone) is an expired link;
+/// 5xx, 429, 408 and transport/short-body failures are transient network.
+fn classify_stream_status(status: u16) -> UpstreamFailureClass {
+    match classify_http(
+        &ErrorSignal {
+            status,
+            ..ErrorSignal::default()
+        },
+        false,
+    ) {
+        HttpClass::AuthExpired
+        | HttpClass::PermissionDenied
+        | HttpClass::NotFound
+        | HttpClass::InvalidInput => UpstreamFailureClass::AuthExpired,
+        _ => UpstreamFailureClass::NetworkFailed,
+    }
 }
 
 #[cfg(test)]

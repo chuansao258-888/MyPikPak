@@ -142,6 +142,23 @@ pub trait PlaybackClock: Send + Sync {
     fn now_ms(&self) -> i64;
 }
 
+/// FB-12: class of the last upstream chunk transfer failure recorded by the
+/// loopback stream proxy for one stream id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpstreamFailureClass {
+    /// The CDN refused the range as auth/forbidden/gone (401/403/410).
+    AuthExpired,
+    /// Timeout, IO, 5xx or a short/incorrect body.
+    NetworkFailed,
+}
+
+/// FB-12: desktop port linking the loopback stream proxy (records per stream
+/// id) to mpv failure classification (reads the stream id of one generation).
+pub trait StreamFailureLookup: Send + Sync {
+    fn record_stream_failure(&self, stream_id: &str, class: UpstreamFailureClass);
+    fn last_stream_failure(&self, stream_id: &str) -> Option<UpstreamFailureClass>;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MediaDescriptor {
     pub duration_ms: u64,

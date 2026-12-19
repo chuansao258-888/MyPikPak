@@ -19,6 +19,7 @@ export interface PlayerOverlaysProps {
   onRestartFromBeginning: () => void;
   onDismissResumeNotice: () => void;
   onRefreshStream: () => void;
+  onReconnectStream: () => void;
   onDismissQualityFallback: () => void;
   onDismissSubtitleFailed: () => void;
   onDismissBoundary: () => void;
@@ -41,6 +42,7 @@ export function PlayerOverlays({
   onRestartFromBeginning,
   onDismissResumeNotice,
   onRefreshStream,
+  onReconnectStream,
   onDismissQualityFallback,
   onDismissSubtitleFailed,
   onDismissBoundary,
@@ -124,17 +126,27 @@ export function PlayerOverlays({
           <h2 className="mp-player-failure-title">
             {playerState.failureKind === "link_expired"
               ? zhCN.player.linkExpiredTitle
-              : zhCN.viewer.loadFailedTitle}
+              : playerState.failureKind === "network_failed"
+                ? zhCN.player.networkFailedTitle
+                : zhCN.viewer.loadFailedTitle}
           </h2>
           <p className="mp-player-failure-desc">
             {playerState.failureKind === "link_expired"
               ? zhCN.player.linkExpiredDesc
-              : zhCN.viewer.loadFailedDesc}
+              : playerState.failureKind === "network_failed"
+                ? zhCN.player.networkFailedDesc
+                : zhCN.viewer.loadFailedDesc}
           </p>
           <div className="mp-player-failure-actions">
-            <Button variant="primary" onClick={onRefreshStream}>
-              {zhCN.player.linkExpiredRetry}
-            </Button>
+            {playerState.failureKind === "network_failed" ? (
+              <Button variant="primary" onClick={onReconnectStream}>
+                {zhCN.player.networkFailedRetry}
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={onRefreshStream}>
+                {zhCN.player.linkExpiredRetry}
+              </Button>
+            )}
           </div>
         </div>
       ) : null}

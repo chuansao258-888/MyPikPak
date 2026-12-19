@@ -201,32 +201,81 @@ fn controller_never_waits_for_core() {
     player.close().unwrap();
 }
 
+struct FixedLookup(Option<mypikpak_core::playback::UpstreamFailureClass>);
+
+impl mypikpak_core::playback::StreamFailureLookup for FixedLookup {
+    fn record_stream_failure(
+        &self,
+        _stream_id: &str,
+        _class: mypikpak_core::playback::UpstreamFailureClass,
+    ) {
+    }
+
+    fn last_stream_failure(
+        &self,
+        _stream_id: &str,
+    ) -> Option<mypikpak_core::playback::UpstreamFailureClass> {
+        self.0
+    }
+}
+
 #[test]
 fn failure_mapping_table() {
-    // Network source (is_local_file = false)
+    use mypikpak_core::playback::UpstreamFailureClass;
+    // FB-12: `NetworkFailed` only when the proxy recorded a network class for
+    // this generation's stream; auth or no record keeps the LinkExpired path.
     assert_eq!(
-        map_mpv_failure(MPV_ERROR_LOADING_FAILED, false),
+        map_mpv_failure(MPV_ERROR_LOADING_FAILED, false, None, None),
         PlaybackFailure::LinkExpired
     );
-    assert_eq!(map_mpv_failure(0, false), PlaybackFailure::LinkExpired);
     assert_eq!(
-        map_mpv_failure(MPV_ERROR_UNKNOWN_FORMAT, false),
+        map_mpv_failure(0, false, None, None),
+        PlaybackFailure::LinkExpired
+    );
+    let auth = FixedLookup(Some(UpstreamFailureClass::AuthExpired));
+    assert_eq!(
+        map_mpv_failure(MPV_ERROR_LOADING_FAILED, false, Some(&auth), Some("s1")),
+        PlaybackFailure::LinkExpired
+    );
+    assert_eq!(
+        map_mpv_failure(MPV_ERROR_LOADING_FAILED, false, Some(&auth), None),
+        PlaybackFailure::LinkExpired
+    );
+    let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+    assert_eq!(
+        map_mpv_failure(MPV_ERROR_LOADING_FAILED, false, Some(&network), Some("s1")),
+        PlaybackFailure::NetworkFailed
+    );
+    assert_eq!(
+        map_mpv_failure(MPV_ERROR_LOADING_FAILED, false, Some(&network), None),
+        PlaybackFailure::LinkExpired
+    );
+    let no_record = FixedLookup(None);
+    assert_eq!(
+        map_mpv_failure(MPV_ERROR_LOADING_FAILED, false, Some(&no_record), Some("s1")),
+        PlaybackFailure::LinkExpired
+    );
+    assert_eq!(
+        map_mpv_failure(MPV_ERROR_UNKNOWN_FORMAT, false, None, None),
         PlaybackFailure::MediaUnavailable
     );
     assert_eq!(
-        map_mpv_failure(MPV_ERROR_NOTHING_TO_PLAY, false),
+        map_mpv_failure(MPV_ERROR_NOTHING_TO_PLAY, false, None, None),
         PlaybackFailure::MediaUnavailable
     );
     assert_eq!(
-        map_mpv_failure(MPV_ERROR_UNSUPPORTED, false),
+        map_mpv_failure(MPV_ERROR_UNSUPPORTED, false, None, None),
         PlaybackFailure::MediaUnavailable
     );
     // Local file source (is_local_file = true): always MediaUnavailable
     assert_eq!(
-        map_mpv_failure(MPV_ERROR_LOADING_FAILED, true),
+        map_mpv_failure(MPV_ERROR_LOADING_FAILED, true, Some(&auth), Some("s1")),
         PlaybackFailure::MediaUnavailable
     );
-    assert_eq!(map_mpv_failure(0, true), PlaybackFailure::MediaUnavailable);
+    assert_eq!(
+        map_mpv_failure(0, true, None, None),
+        PlaybackFailure::MediaUnavailable
+    );
 }
 
 #[test]

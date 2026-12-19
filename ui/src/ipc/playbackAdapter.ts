@@ -116,10 +116,28 @@ export function mapIpcHostActionToUi(action: IpcViewerHostAction): ViewerHostAct
   }
 }
 
+function errorCodeFromPhase(phase: PlaybackPhase | undefined): string | undefined {
+  if (typeof phase !== "object" || phase === null || !("failed" in phase)) return undefined;
+  switch (phase.failed) {
+    case "linkExpired":
+      return "link_expired";
+    case "networkFailed":
+      return "network_failed";
+    case "mediaUnavailable":
+      return "media_unavailable";
+    case "subtitleUnavailable":
+      return "subtitle_unavailable";
+    case "qualityFallback":
+      return "quality_fallback";
+    default:
+      return undefined;
+  }
+}
+
 export function mapPlaybackEventKind(
   kind: PlaybackEventKind,
   state?: { phase: PlaybackPhase } | null,
-): Pick<PlaybackEventDto, "kind" | "state" | "keep"> {
+): Pick<PlaybackEventDto, "kind" | "state" | "keep" | "errorCode"> {
   if (typeof kind === "object" && "keepLongEdge" in kind && kind.keepLongEdge) {
     return { kind: "keepLongEdge", keep: kind.keepLongEdge.keep };
   }
@@ -127,8 +145,10 @@ export function mapPlaybackEventKind(
     return { kind: "subtitleAutoSelected" };
   }
   switch (kind) {
-    case "failed":
-      return { kind: "failed", state: "failed" };
+    case "failed": {
+      const errorCode = errorCodeFromPhase(state?.phase);
+      return { kind: "failed", state: "failed", ...(errorCode ? { errorCode } : {}) };
+    }
     case "closed":
       return { kind: "ended", state: "ended" };
     case "buffering":
@@ -139,8 +159,11 @@ export function mapPlaybackEventKind(
       return { kind: "subtitleCandidatesChanged" };
     case "stateChanged":
     case "positionTick":
-    case "tracksChanged":
-      return { kind: "state", state: mapPhase(state?.phase) };
+    case "tracksChanged": {
+      const mapped = mapPhase(state?.phase);
+      const errorCode = mapped === "failed" ? errorCodeFromPhase(state?.phase) : undefined;
+      return { kind: "state", state: mapped, ...(errorCode ? { errorCode } : {}) };
+    }
   }
 }
 

@@ -65,7 +65,8 @@ impl PlaybackService {
 
     /// Synchronously applies the event state change, subscriber delivery, and
     /// history flush in FIFO order. Returns `Some(key)` when `Failed(LinkExpired)`
-    /// requires an asynchronous reconnect task (M8-R89).
+    /// (M8-R89) or the first `Failed(NetworkFailed)` (FB-12) requires an
+    /// asynchronous reconnect task.
     pub fn apply_media_event_sync(&self, event: PlaybackEvent) -> Option<SessionKey> {
         let Some(record) = self.slot(&event.session.window_label.0) else {
             self.stale_events.fetch_add(1, Ordering::Relaxed);
@@ -86,18 +87,25 @@ impl PlaybackService {
         }
     }
 
-    /// Runs the asynchronous `LinkExpired` reconnect for `key` (M8-R89).
+    /// Runs the asynchronous reconnect for `key`: the M8-R89 `LinkExpired`
+    /// refresh path, or the FB-12 same-grant `NetworkFailed` reconnect.
     pub async fn run_reconnect(&self, key: SessionKey) {
         let Some(record) = self.slot(&key.window_label.0) else {
             return;
         };
         let _command = record.command_lock.lock().await;
-        if !record.holds(&key)
-            || record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::LinkExpired)
-        {
+        if !record.holds(&key) {
             return;
         }
-        let _ = self.reconnect_locked(&record, &key).await;
+        match record.current_phase() {
+            PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => {
+                let _ = self.reconnect_locked(&record, &key).await;
+            }
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
+                let _ = self.reconnect_same_grant_locked(&record, &key).await;
+            }
+            _ => {}
+        }
     }
 
     pub(super) async fn commit_and_drain_pending<F>(
@@ -133,11 +141,16 @@ impl PlaybackService {
                 EventOutcome::Stale | EventOutcome::None | EventOutcome::Reconnect => {}
             }
         }
-        if do_reconnect
-            && record.holds(new_key)
-            && record.current_phase() == PlaybackPhase::Failed(PlaybackFailure::LinkExpired)
-        {
-            let _ = Box::pin(self.reconnect_locked(record, new_key)).await;
+        if do_reconnect && record.holds(new_key) {
+            match record.current_phase() {
+                PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => {
+                    let _ = Box::pin(self.reconnect_locked(record, new_key)).await;
+                }
+                PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
+                    let _ = Box::pin(self.reconnect_same_grant_locked(record, new_key)).await;
+                }
+                _ => {}
+            }
         }
     }
 
@@ -205,6 +218,11 @@ impl PlaybackService {
                 };
                 if let Some(ref sender) = core.subscriber {
                     let _ = sender.send(merged);
+                }
+                if core.state.phase == PlaybackPhase::Playing {
+                    // FB-12: a fresh playback failure episode gets a fresh
+                    // one-shot automatic network reconnect budget.
+                    core.network_reconnect_spent = false;
                 }
                 outcome = match core.state.phase {
                     PlaybackPhase::Paused => EventOutcome::Flush(ProgressReason::Pause),
@@ -311,9 +329,18 @@ impl PlaybackService {
                 if let Some(ref sender) = core.subscriber {
                     let _ = sender.send(merged);
                 }
-                if core.state.phase == PlaybackPhase::Failed(PlaybackFailure::LinkExpired) {
-                    outcome = EventOutcome::Reconnect;
-                }
+                outcome = match core.state.phase {
+                    PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => EventOutcome::Reconnect,
+                    PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
+                        if core.network_reconnect_spent {
+                            EventOutcome::None
+                        } else {
+                            core.network_reconnect_spent = true;
+                            EventOutcome::Reconnect
+                        }
+                    }
+                    _ => EventOutcome::None,
+                };
             }
         }
         outcome

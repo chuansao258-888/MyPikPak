@@ -240,6 +240,7 @@ impl PlaybackService {
             .start
             .as_ref()
             .map(|start| (start.volume, start.muted));
+        let mut started_grant = resolved.start.as_ref().map(|start| start.grant.clone());
         let started = self
             .start_controller(next_entry.category, &new_key, resolved.start.take())
             .await;
@@ -270,6 +271,7 @@ impl PlaybackService {
                 .as_ref()
                 .map(|start| (start.volume, start.muted));
             guard = PendingKeyGuard::new(record, new_key.clone());
+            started_grant = resolved.start.as_ref().map(|start| start.grant.clone());
             self.start_controller(next_entry.category, &new_key, resolved.start.take())
                 .await?;
         }
@@ -300,6 +302,7 @@ impl PlaybackService {
                 &descriptor,
                 selected_variant,
                 cached_grant,
+                started_grant,
                 resume_from_ms,
             );
             if let Some((volume, muted)) = start_volume {

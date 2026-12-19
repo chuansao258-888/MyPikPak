@@ -27,7 +27,7 @@ impl PauseClock for SystemPauseClock {
 }
 
 pub(crate) type LiveSlot = (Arc<Player>, Arc<AtomicBool>, Arc<Mutex<EventTrackState>>);
-pub(crate) type PendingStart = (SessionKey, MediaStart, SecretText);
+pub(crate) type PendingStart = (SessionKey, MediaStart, ResolvedGrant);
 
 pub(crate) type PauseObserver = Arc<dyn Fn(&SessionKey, bool) + Send + Sync>;
 
@@ -36,6 +36,8 @@ pub(crate) struct SessionSlot {
     pub forward_enabled: Arc<AtomicBool>,
     pub track_state: Arc<Mutex<EventTrackState>>,
     pub pending: Option<PendingStart>,
+    /// FB-12: loopback proxy stream id bound to this playback generation.
+    pub stream_id: Option<String>,
     pub temp_subtitles: Vec<PathBuf>,
     pub released: bool,
     pub timer_handle: Option<TimerHandle>,
@@ -78,9 +80,55 @@ impl fmt::Debug for SecretText {
     }
 }
 
+/// FB-12: a resolved grant URL plus the loopback proxy stream id when the URL
+/// is proxied (the mpv controller keeps it per playback generation).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ResolvedGrant {
+    pub url: SecretText,
+    pub stream_id: Option<String>,
+}
+
+impl ResolvedGrant {
+    pub fn new(url: SecretText, stream_id: Option<String>) -> Self {
+        Self { url, stream_id }
+    }
+
+    pub fn direct(url: SecretText) -> Self {
+        Self {
+            url,
+            stream_id: None,
+        }
+    }
+}
+
+impl fmt::Debug for ResolvedGrant {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ResolvedGrant")
+            .field("url", &self.url)
+            .field("stream_id", &self.stream_id)
+            .finish()
+    }
+}
+
 /// Desktop-side grant resolver port (M8-R81).
 pub trait GrantResolver: Send + Sync {
     fn resolve(&self, account: &str, grant: &StreamGrant) -> Result<SecretText, DomainError>;
+
+    /// FB-12: resolves the grant and returns the loopback proxy stream id when
+    /// the URL is proxied; direct resolvers keep the default (no stream id).
+    fn resolve_stream(
+        &self,
+        account: &str,
+        grant: &StreamGrant,
+    ) -> Result<ResolvedGrant, DomainError> {
+        Ok(ResolvedGrant::direct(self.resolve(account, grant)?))
+    }
+
+    /// FB-12: proxy failure lookup used to classify mpv loading failures for
+    /// the grant's stream id.
+    fn failure_lookup(&self) -> Option<Arc<dyn mypikpak_core::playback::StreamFailureLookup>> {
+        None
+    }
 }
 
 pub type WidLookup = Arc<dyn Fn(&str) -> Option<u64> + Send + Sync>;
@@ -170,6 +218,9 @@ pub(crate) fn apply_start_properties(
     // VWR-B13: instance-attributed mark for the open switch attempt (no-op
     // when this player is not the one bound to an attempt).
     crate::platform::diag::playback_switch_native_mark(player.instance_id(), "loadfile_sent");
+    // The native video child must stay opaque black when mpv has no frame
+    // (idle / after EndFile error), so the workspace cannot show through.
+    let _ = player.set_property_string("background-color", "#000000");
     let host = redacted_stream_host(resolved_url.expose());
     let start_ms = start.position_ms.to_string();
     crate::platform::diag::log_event(
@@ -284,10 +335,19 @@ pub(crate) fn make_forwarder(
     forward_enabled: Arc<AtomicBool>,
     track_state: Arc<Mutex<EventTrackState>>,
     is_local_file: bool,
+    stream_id: Option<String>,
+    failure_lookup: Option<Arc<dyn mypikpak_core::playback::StreamFailureLookup>>,
     on_pause: Option<PauseObserver>,
 ) -> EventForwarder {
     Arc::new(move |decoded| {
-        let events = translate_event(&key, &track_state, is_local_file, decoded);
+        let events = translate_event(
+            &key,
+            &track_state,
+            is_local_file,
+            failure_lookup.as_deref(),
+            stream_id.as_deref(),
+            decoded,
+        );
         if !forward_enabled.load(Ordering::SeqCst) {
             return;
         }
@@ -308,6 +368,7 @@ pub(crate) fn make_forwarder(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_player_sync(
     api: Arc<dyn MpvApi>,
     allow_file_in_debug: bool,
@@ -317,6 +378,8 @@ pub(crate) fn build_player_sync(
     wid: u64,
     start: &MediaStart,
     resolved_url: &SecretText,
+    stream_id: Option<String>,
+    failure_lookup: Option<Arc<dyn mypikpak_core::playback::StreamFailureLookup>>,
     force_muted_paused: bool,
     initial_forward: bool,
     not_started_phase: PlaybackPhase,
@@ -342,6 +405,8 @@ pub(crate) fn build_player_sync(
         forward_enabled.clone(),
         track_state.clone(),
         is_local_url(resolved_url),
+        stream_id,
+        failure_lookup,
         on_pause,
     );
     let player = Arc::new(Player::new(api, &options, wid, forwarder).map_err(map_cmd_err)?);
@@ -378,6 +443,8 @@ pub(crate) fn start_and_wait_sync(
     wid: u64,
     start: &MediaStart,
     resolved_url: &SecretText,
+    stream_id: Option<String>,
+    failure_lookup: Option<Arc<dyn mypikpak_core::playback::StreamFailureLookup>>,
     wait_loaded: bool,
     on_pause: Option<PauseObserver>,
     reveal: Option<LabelRevealNotify>,
@@ -392,6 +459,8 @@ pub(crate) fn start_and_wait_sync(
         wid,
         start,
         resolved_url,
+        stream_id,
+        failure_lookup,
         wait_loaded,
         !wait_loaded,
         // M8-R96: a new open (even beside an older generation) is Loading.
@@ -424,6 +493,8 @@ pub(crate) fn switch_candidate_sync(
     wid: u64,
     start: &MediaStart,
     resolved_url: &SecretText,
+    stream_id: Option<String>,
+    failure_lookup: Option<Arc<dyn mypikpak_core::playback::StreamFailureLookup>>,
     old_player: &Player,
     old_fwd: &AtomicBool,
     old_ts: &Mutex<EventTrackState>,
@@ -439,6 +510,8 @@ pub(crate) fn switch_candidate_sync(
         wid,
         start,
         resolved_url,
+        stream_id,
+        failure_lookup,
         true,
         false,
         // M8-R96: variant/refresh swap candidates show only the indicator.

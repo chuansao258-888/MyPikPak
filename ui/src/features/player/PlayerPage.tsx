@@ -90,6 +90,7 @@ export function PlayerPage({
     selectTrack,
     pickSubtitle,
     refreshStream,
+    reconnectStream,
     launchExternal,
     setFullscreen,
     stepPrev,
@@ -234,11 +235,19 @@ export function PlayerPage({
   }
 
   const hiddenTabIndex = controlsHidden ? -1 : undefined;
+  // FB-11 (GATE-E1): transparent only while video frames are actively
+  // rendering; loading/failed/ended/idle paint the opaque media surface.
+  const videoTransparent =
+    playerState.phase === "playing" ||
+    playerState.phase === "paused" ||
+    playerState.phase === "buffering" ||
+    playerState.phase === "reconnecting";
 
   return (
     <main
       ref={rootRef}
       className={`mp-viewer-root mp-player-root${controlsHidden ? " mp-player-root--controls-hidden" : ""}`}
+      data-video-transparent={videoTransparent ? "true" : "false"}
       aria-label={regionLabel}
       tabIndex={-1}
       style={{ outline: "none" }}
@@ -297,6 +306,7 @@ export function PlayerPage({
           }}
           onDismissResumeNotice={dismissResumeNotice}
           onRefreshStream={() => void refreshStream()}
+          onReconnectStream={() => void reconnectStream()}
           onDismissQualityFallback={() => setQualityFallbackOpen(false)}
           onDismissSubtitleFailed={() => setSubtitleFailedOpen(false)}
           onDismissBoundary={() => setBoundary(null)}

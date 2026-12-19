@@ -10,7 +10,7 @@ pub(crate) mod reveal;
 pub mod subtitle_fs;
 pub mod swap;
 
-pub use controller::{GrantResolver, MpvController, SecretText};
+pub use controller::{GrantResolver, MpvController, ResolvedGrant, SecretText};
 pub use events::map_mpv_failure;
 pub use lib::{DLL_FILENAME, MpvLib, REGISTERED_DLL_SHA256, resolve_exe_dir_dll_path};
 pub use player::fixed_options;

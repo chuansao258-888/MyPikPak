@@ -228,6 +228,7 @@ impl PlaybackService {
         } else {
             (None, initial_grant)
         };
+        let active_grant = media_start.as_ref().map(|start| start.grant.clone());
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
         let owner = SessionOwner {
@@ -249,6 +250,7 @@ impl PlaybackService {
             &descriptor,
             selected_variant,
             cached_grant,
+            active_grant,
             resume_from_ms,
             (volume, muted),
         );
@@ -313,6 +315,7 @@ impl PlaybackService {
                     core.state.duration_ms = descriptor.duration_ms;
                     core.state.variant_id = Some(variant.clone());
                 }
+                record.set_active_grant(grant.clone());
                 before_deadline(
                     deadline.as_mut(),
                     self.start_controller(
@@ -421,6 +424,7 @@ impl PlaybackService {
         descriptor: &MediaDescriptor,
         variant_id: Option<String>,
         cached_grant: Option<StreamGrant>,
+        active_grant: Option<StreamGrant>,
         resume_from_ms: Option<u64>,
         volume_preference: (u8, bool),
     ) -> (SessionKey, Arc<SessionRecord>, Option<WindowSlot>) {
@@ -466,6 +470,8 @@ impl PlaybackService {
                 },
                 variants: descriptor.variants.clone(),
                 cached_grant,
+                active_grant,
+                network_reconnect_spent: false,
                 siblings_loaded: false,
                 resume_from_ms,
                 last_tick_emit_ms: None,

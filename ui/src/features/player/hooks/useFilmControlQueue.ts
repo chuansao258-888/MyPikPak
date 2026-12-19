@@ -35,7 +35,11 @@ export interface FilmControlQueueDeps {
   dispatch: Dispatch<PlayerStateAction>;
   setOpened: (opened: OpenedPlayback) => void;
   setBoundary: (boundary: "first" | "last" | null) => void;
-  handleSessionError: (err: unknown, reqSessionId: string) => Promise<boolean>;
+  handleSessionError: (
+    err: unknown,
+    reqSessionId: string,
+    reqKey?: PlaybackSessionKey | null,
+  ) => Promise<boolean>;
   phase: PlayerPhase;
 }
 
@@ -145,7 +149,7 @@ export function useFilmControlQueue(deps: FilmControlQueueDeps) {
         awaitingStartRef.current = false;
         clearNav();
         if (d.mountedRef.current) {
-          await d.handleSessionError(err, d.activeSessionIdRef.current);
+          await d.handleSessionError(err, d.activeSessionIdRef.current, key);
         }
       }
     },

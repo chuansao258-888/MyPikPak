@@ -231,7 +231,11 @@ export function ViewerBootstrapShell({
       // can be closed while the stream is still resolving. Same child order as
       // PlayerPage keeps the bar node in place at hand-off (VWR-B22c).
       return (
-        <main className="mp-viewer-root mp-player-root" aria-label={zhCN.viewer.regionLabel}>
+        <main
+          className="mp-viewer-root mp-player-root"
+          data-video-transparent="false"
+          aria-label={zhCN.viewer.regionLabel}
+        >
           <div className="mp-viewer-stage mp-player-stage">
             <PlayerLoadingCover phase="loading" posterUrl={initialPosterUrl} />
           </div>

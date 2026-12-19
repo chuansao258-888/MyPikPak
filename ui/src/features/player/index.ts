@@ -1,6 +1,7 @@
 export { PlayerPage, type PlayerPageProps } from "./PlayerPage";
 export { formatPlayerTime, getRateLabel, getVariantLabel, PLAYBACK_RATES_DESC } from "./state/format";
 export { createDefaultPlayerState, playerStateReducer } from "./state/reducer";
+export { failureKindFromErrorCode } from "./state/failure";
 export { AUTO_HIDE_DELAY_MS, canAutoHideControls } from "./hooks/useControlsAutoHide";
 export type {
   ExternalPlayer,

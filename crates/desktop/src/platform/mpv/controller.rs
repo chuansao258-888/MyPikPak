@@ -16,7 +16,7 @@ use super::ffi::MpvApi;
 use super::player::Player;
 use super::proxy_option::MpvProxyOption;
 use super::subtitle_fs::{cleanup_stale_subtitle_temp_files, cleanup_temp_files};
-pub use super::swap::{GrantResolver, SecretText, WidLookup};
+pub use super::swap::{GrantResolver, ResolvedGrant, SecretText, WidLookup};
 use super::swap::{
     LabelRevealNotify, LiveSlot, MPV_PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot,
     SystemPauseClock, map_cmd_err, set_audio_silence,
@@ -61,6 +61,8 @@ pub(super) struct PlayerInputs {
     pub observer: Option<PauseObserver>,
     pub reveal: Option<LabelRevealNotify>,
     pub proxy_option: String,
+    pub stream_id: Option<String>,
+    pub failure_lookup: Option<Arc<dyn mypikpak_core::playback::StreamFailureLookup>>,
 }
 pub(super) type SessionMap = Arc<Mutex<HashMap<(String, u64), SessionSlot>>>;
 
@@ -245,7 +247,11 @@ impl MpvController {
     }
 
     // reuse-ignore: snapshots controller fields for a player build; start_and_wait_sync performs the build
-    pub(super) fn player_inputs(&self, key: &SessionKey) -> PlayerInputs {
+    pub(super) fn player_inputs(
+        &self,
+        key: &SessionKey,
+        stream_id: Option<String>,
+    ) -> PlayerInputs {
         PlayerInputs {
             api: self.api.clone(),
             allow_file: self.allow_file_in_debug,
@@ -255,6 +261,8 @@ impl MpvController {
             observer: self.pause_observer(),
             reveal: mypikpak_core::sync::lock(&self.reveal_hook).clone(),
             proxy_option: mypikpak_core::sync::read(&self.proxy_option).0.clone(),
+            stream_id,
+            failure_lookup: self.resolver.failure_lookup(),
         }
     }
 
@@ -360,7 +368,7 @@ impl MpvController {
     /// Attaches the newly created viewer window HWND when `playback_open`
     /// creates the window after `PlaybackService::open` called `start` (M8-R85).
     pub async fn attach_window(&self, window_label: &str, wid: u64) -> Result<(), DomainError> {
-        let (key, start, resolved_url) = {
+        let (key, start, resolved) = {
             let mut guard = mypikpak_core::sync::lock(&self.sessions);
             let Some((_, slot)) = guard
                 .iter_mut()
@@ -371,9 +379,11 @@ impl MpvController {
             let Some(pending) = slot.pending.take() else {
                 return Ok(());
             };
+            let stream_id = pending.2.stream_id.clone();
+            slot.stream_id = stream_id;
             pending
         };
-        let inputs = self.player_inputs(&key);
+        let inputs = self.player_inputs(&key, resolved.stream_id.clone());
         let start_paused = start.paused;
         let built = mypikpak_core::tasks::spawn_blocking(move || {
             super::swap::build_player_sync(
@@ -384,7 +394,9 @@ impl MpvController {
                 &inputs.key,
                 wid,
                 &start,
-                &resolved_url,
+                &resolved.url,
+                inputs.stream_id,
+                inputs.failure_lookup,
                 false,
                 true,
                 PlaybackPhase::Loading,

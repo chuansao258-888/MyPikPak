@@ -49,6 +49,7 @@ const VARIANT_LABEL_MAP: Record<string, VariantLabel> = {
 
 const FAILURE_KIND_MAP: Record<string, PlayerFailureKind> = {
   linkExpired: "link_expired",
+  networkFailed: "network_failed",
   subtitleUnavailable: "subtitle_unavailable",
   qualityFallback: "quality_fallback",
   mediaUnavailable: "media_unavailable",

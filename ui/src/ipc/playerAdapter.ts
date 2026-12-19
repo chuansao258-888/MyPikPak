@@ -151,6 +151,17 @@ export function createPlayerPort({
   setSessionId,
   mapOpened,
 }: CreatePlayerPortDeps): PlayerPort {
+  const adoptStreamRestart = async (key: PlaybackSessionKey, expectedSessionId: string) => {
+    setSessionId?.(expectedSessionId);
+    // FB-12: the backend routes a NetworkFailed session to the same-grant
+    // reconnect and a LinkExpired session to the fresh-grant refresh.
+    const dto = await callIpc("playback_refresh_stream", () => commands.playbackRefreshStream({ ...key, expectedSessionId }));
+    stateCache.setFromOpened(dto);
+    return {
+      ...mapOpened(dto),
+      playerState: mapPlayerState(dto.state, dto.variants, dto.resumeFromMs),
+    };
+  };
   return {
     getInitialState(key) {
       return stateCache.get(key);
@@ -220,13 +231,10 @@ export function createPlayerPort({
       return { grantId: res.grantId, fileName: res.fileName, trackId: res.grantId };
     },
     async refreshStream({ key, expectedSessionId }) {
-      setSessionId?.(expectedSessionId);
-      const dto = await callIpc("playback_refresh_stream", () => commands.playbackRefreshStream({ ...key, expectedSessionId }));
-      stateCache.setFromOpened(dto);
-      return {
-        ...mapOpened(dto),
-        playerState: mapPlayerState(dto.state, dto.variants, dto.resumeFromMs),
-      };
+      return adoptStreamRestart(key, expectedSessionId);
+    },
+    async reconnectStream({ key, expectedSessionId }) {
+      return adoptStreamRestart(key, expectedSessionId);
     },
     async listExternalPlayers({ key, expectedSessionId }) {
       setSessionId?.(expectedSessionId);

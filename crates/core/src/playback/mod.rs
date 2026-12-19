@@ -39,8 +39,9 @@ pub use ports::{
     MediaSessionController, MediaStart, OpenedPlayback, PickedSubtitle, PinFuture,
     PlayHistoryRemote, PlaybackClock, PlaybackRemote, RememberedSubtitleChoice, ResolvedOpen,
     SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES, ServerSubtitleFetcher, SiblingSource, SiblingsPage,
-    SubtitleChoiceStore, SubtitlePicker, SubtitleSource, SubtitleStart, SwitchVariantResult,
-    TEXT_MAX_BYTES, THUMB_MAX_BYTES, TextBytes, TextRead, WORK_COVER_ORIGINAL_MAX_BYTES,
+    StreamFailureLookup, SubtitleChoiceStore, SubtitlePicker, SubtitleSource, SubtitleStart,
+    SwitchVariantResult, TEXT_MAX_BYTES, THUMB_MAX_BYTES, TextBytes, TextRead,
+    UpstreamFailureClass, WORK_COVER_ORIGINAL_MAX_BYTES,
 };
 pub use server_subtitle::SERVER_SUBTITLE_MATCH_LIMIT;
 pub use service::{

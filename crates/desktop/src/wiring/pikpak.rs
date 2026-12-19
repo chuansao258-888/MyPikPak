@@ -55,14 +55,36 @@ impl<T: ApiTransport> crate::platform::mpv::GrantResolver for PikPakGrantResolve
         account: &str,
         grant: &mypikpak_domain::playback::StreamGrant,
     ) -> Result<crate::platform::mpv::SecretText, mypikpak_domain::error::DomainError> {
+        self.resolve_stream(account, grant)
+            .map(|resolved| resolved.url)
+    }
+
+    fn resolve_stream(
+        &self,
+        account: &str,
+        grant: &mypikpak_domain::playback::StreamGrant,
+    ) -> Result<crate::platform::mpv::ResolvedGrant, mypikpak_domain::error::DomainError> {
         let secret = self.playback.resolve_grant(account, grant)?;
         if let Some(proxy) = &self.proxy
             && super::stream_proxy::StreamProxy::should_proxy(secret.expose())
-            && let Some(local_url) = proxy.register(secret.clone())
+            && let Some(registered) = proxy.register(secret.clone())
         {
-            return Ok(crate::platform::mpv::SecretText::new(local_url));
+            return Ok(crate::platform::mpv::ResolvedGrant::new(
+                crate::platform::mpv::SecretText::new(registered.url),
+                Some(registered.stream_id),
+            ));
         }
-        Ok(crate::platform::mpv::SecretText::new(secret.expose()))
+        Ok(crate::platform::mpv::ResolvedGrant::direct(
+            crate::platform::mpv::SecretText::new(secret.expose()),
+        ))
+    }
+
+    fn failure_lookup(
+        &self,
+    ) -> Option<std::sync::Arc<dyn mypikpak_core::playback::StreamFailureLookup>> {
+        self.proxy
+            .as_ref()
+            .map(|proxy| Arc::clone(proxy) as Arc<dyn mypikpak_core::playback::StreamFailureLookup>)
     }
 }
 
