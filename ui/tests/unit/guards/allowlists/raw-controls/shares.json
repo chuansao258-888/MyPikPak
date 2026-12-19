@@ -1,0 +1,97 @@
+[
+  {
+    "file": "features/archive/components/ArchiveEntriesList.tsx",
+    "snippet": "<button.mp-archive-entry-name.mp-press>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/archive/components/ArchiveEntriesList.tsx",
+    "snippet": "<button>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/archive/components/ArchiveEntriesList.tsx",
+    "snippet": "<button>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/archive/components/ArchiveLocationRow.tsx",
+    "snippet": "<button.mp-archive-crumb.mp-press>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/archive/components/ArchiveLocationRow.tsx",
+    "snippet": "<button.mp-archive-crumb.mp-press>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/duplicates/components/GroupRow.tsx",
+    "snippet": "<button.mp-duplicate-keep>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/duplicates/DuplicatesView.tsx",
+    "snippet": "<button.mp-filter-chip.mp-press>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/shares/components/ShareLinkFields.tsx",
+    "snippet": "<input.mp-share-link.mp-text-truncate>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/shares/components/ShareLinkFields.tsx",
+    "snippet": "<input>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
+    "snippet": "<button.mp-share-hero-link>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/shares/ExternalSharePage.tsx",
+    "snippet": "<button.mp-share-row-name>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<button.mp-filter-chip.mp-press>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<button.mp-share-row-name>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<button.mp-share-tail-button.mp-sr-only>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<button>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "<button.mp-menu-danger>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "<button>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "<button>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "<button>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  }
+]

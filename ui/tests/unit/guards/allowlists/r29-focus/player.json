@@ -3,5 +3,10 @@
     "file": "features/player/hooks/usePointerFocusReturn.ts",
     "snippet": "window.addEventListener(\"keydown\", handleKeyDown, true);",
     "reason": "capture-phase key modality tracker (pointer vs keyboard) for VWR-B21; the shortcut registry has no capture-phase or wildcard-key listener — permanent unless the registry adds one"
+  },
+  {
+    "file": "features/player/PlayerPage.tsx",
+    "snippet": "<main.mp-player-root.mp-player-root--controls-hidden.mp-viewer-root> outline: \"none\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   }
 ]

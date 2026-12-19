@@ -1,1 +1,77 @@
-[]
+[
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-error { background: var(--color-danger-tint); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-error { border-radius: var(--radius-8); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-blocked { background: var(--color-danger-tint); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-blocked { border-radius: var(--radius-8); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/clipboard/components/ClipboardLinkCard.tsx",
+    "snippet": "<p.mp-clipboard-preview-blocked> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/clipboard/components/ClipPopupView.tsx",
+    "snippet": "<p.mp-clip-popup-error> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/player/components/PlayerOverlays.tsx",
+    "snippet": "<div.mp-player-failure-card> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/player/components/PlayerOverlays.tsx",
+    "snippet": "<div.mp-player-failure-card> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/player/components/PlayerOverlays.tsx",
+    "snippet": "<div.mp-player-failure-card> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/player/components/ServerSubtitleSection.tsx",
+    "snippet": "<p.mp-player-server-subtitle-note> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/viewer/components/ViewerClosedCard.tsx",
+    "snippet": "<div.mp-viewer-overlay-card> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/viewer/components/ViewerUnsupportedCard.tsx",
+    "snippet": "<div.mp-viewer-overlay-card> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/viewer/TextReaderPage.tsx",
+    "snippet": "<p> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/viewer/ViewerPage.tsx",
+    "snippet": "<div.mp-viewer-overlay-card> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "ViewerBootstrapShell.tsx",
+    "snippet": "<div.mp-viewer-overlay-card> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  }
+]

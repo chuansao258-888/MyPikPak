@@ -1,1 +1,1185 @@
-[]
+[
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ":root[data-high-contrast=\"true\"] .mp-dialog-panel.mp-collection-import",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ":root[data-reduced-transparency=\"true\"] .mp-dialog-panel.mp-collection-import",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-dialog-panel.mp-collection-import",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-dialog-panel.mp-collection-import",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search input",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search input",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "selector": ".mp-import-search",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-content-title-row .mp-btn--sm",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-crumb-btn",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-crumb-btn",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-crumb-btn",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-crumb-btn",
+    "property": "font-weight",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-crumb-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-crumb-btn",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-crumb-overflow-wrap > .mp-crumb-btn:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-selection-toggle:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-selection-toggle",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-selection-toggle",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-selection-toggle",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "selector": ".mp-selection-toggle",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-add-btn",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-add-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-add-btn",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-preset-chip:hover",
+    "property": "border-color",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-preset-chip",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-preset-chip",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-preset-chip",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-preset-chip",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-preset-chip",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-batch-preset-chip",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-child-collection-strip .mp-child-collection-card[aria-selected=\"true\"]",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-child-collection-strip .mp-child-collection-card",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-child-collection-strip .mp-child-collection-card",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-child-collection-strip .mp-child-collection-card",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-history-resume-btn",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-history-resume-btn",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-history-resume-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-history-resume-btn",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-cta:hover:not(:disabled)",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-cta",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-cta",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-cta",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-cta",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-cta",
+    "property": "font-weight",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-provider",
+    "property": "font-weight",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-provider",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-quick-btn",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-login-quick-btn",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-external-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-fullscreen-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-icon-btn:focus-visible",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-icon-btn:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-icon-btn",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-icon-btn",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-icon-btn",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-icon-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-icon-btn",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-settings-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-subtitle-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-transport-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-player-volume-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-field-clear:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-field-clear",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-field-clear",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-field-clear",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-field-clear",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-field-clear",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-history-remove",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-history-remove",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-history-remove",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-history-remove",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-search-history-remove",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-bottom-band .mp-viewer-icon-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-bottom-band .mp-viewer-rotate-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-filmstrip-toggle:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-filmstrip-toggle",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-filmstrip-toggle",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-filmstrip-toggle",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-filmstrip-toggle",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-filmstrip-toggle",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-icon-btn:focus-visible",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-icon-btn:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-icon-btn",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-icon-btn",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-icon-btn",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-icon-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-icon-btn",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-rotate-btn:hover:not(:disabled)",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-rotate-btn",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-rotate-btn",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-rotate-btn",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-rotate-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-rotate-btn",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn--close:focus-visible",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn--close:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn:focus-visible",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "selector": ".mp-viewer-window-btn",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ":root[data-high-contrast=\"true\"] .mp-dialog-footer .mp-btn.mp-btn--danger-tint",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ":root[data-high-contrast=\"true\"] .mp-dialog-footer .mp-btn.mp-btn--danger-tint",
+    "property": "border-color",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ":root[data-reduced-transparency=\"true\"] .mp-toast",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ":root[data-reduced-transparency=\"true\"] .mp-toast",
+    "property": "border-color",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-dialog-footer .mp-btn.mp-btn--danger-tint:hover:not(:disabled)",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-dialog-footer .mp-btn.mp-btn--danger-tint",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-dialog-footer .mp-btn.mp-btn--danger-tint",
+    "property": "border-color",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-dialog-footer .mp-btn",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-dialog-footer .mp-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-dialog-panel--alert .mp-dialog-footer .mp-btn",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input:focus-visible",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input[aria-invalid=\"true\"]",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field select:focus-visible",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field select",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field select",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field select",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field select",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field select",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field select",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field select",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea::-webkit-scrollbar-button",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea::-webkit-scrollbar-thumb",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea::-webkit-scrollbar-thumb",
+    "property": "background-clip",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea::-webkit-scrollbar-thumb",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea::-webkit-scrollbar-thumb",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea:focus-visible",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field textarea",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "selector": ".mp-form-field[aria-invalid=\"true\"] input",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "selector": ".mp-selection-bar .mp-detail-action:hover:not(:disabled)",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "selector": ".mp-selection-bar .mp-detail-action",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "selector": ".mp-selection-bar .mp-detail-action",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "selector": ".mp-selection-bar .mp-detail-action",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "selector": ".mp-selection-bar .mp-detail-action",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "selector": ".mp-selection-bar .mp-detail-action",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "selector": ".mp-selection-bar .mp-detail-action",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "selector": ".mp-batch-result.mp-notice-slot",
+    "property": "max-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "selector": ".mp-toast",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "selector": ".mp-toast",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "selector": ".mp-toolbar .mp-toolbar-action.mp-btn--primary:active:not(:disabled)",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "selector": ".mp-toolbar .mp-toolbar-action.mp-btn--primary:hover:not(:disabled)",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "selector": ".mp-toolbar .mp-toolbar-action.mp-btn--primary",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "selector": ".mp-toolbar .mp-toolbar-action.mp-btn--primary",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "selector": ".mp-toolbar-more.mp-icon-button",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/account/account.css",
+    "selector": ".mp-dialog-panel.mp-account-dialog",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/account/account.css",
+    "selector": ".mp-dialog-panel.mp-account-dialog",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "selector": ".mp-login-pw .mp-input",
+    "property": "padding-right",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/settings/settings.css",
+    "selector": ".mp-dialog-panel.mp-settings-dialog",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/settings/settings.css",
+    "selector": ".mp-dialog-panel.mp-settings-dialog",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  }
+]

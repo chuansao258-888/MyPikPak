@@ -17,6 +17,14 @@ import {
   type SiteViolation,
   type SourceMap,
 } from "./guard-helpers";
+import {
+  classNameTokensOfJsx,
+  elementSnippet,
+  expressionContainsStringLiteral,
+  findJsxAttribute,
+  jsxAttributeExpression,
+  parseTsx,
+} from "./tsx-guard-helpers";
 
 // UIF R17 / DESIGN T0-T4: one feedback entry point (`useFeedback()`), a toast is
 // only rendered by the app host, errors are never a 4 s transient toast, and no
@@ -268,6 +276,86 @@ export function stockR17NoticeCssViolations(): SiteViolation[] {
   return findR17NoticeCssViolations(readSources(SRC_ROOT, files));
 }
 
+// W4-A-11 / W4-AA-1,2,4 (2026-12-19): hand-rolled notice/banner/error/blocked
+// surfaces and role="alert" boxes outside the NoticeCard entry points. Stock sites
+// stay in the same shrink-only r17-feedback allowlist.
+const CUSTOM_NOTICE_CLASS = /(?:^|-)(?:notice|banner|error|blocked)(?:--[\w-]+)?$/;
+const NOTICE_FEEDBACK_SHEETS = new Set([
+  "components/styles/components/notice-card.css",
+  "components/styles/components/toast.css",
+]);
+const NOTICE_ENTRY_FILES = new Set([
+  "components/InlineNotice.tsx",
+  "components/NoticeCard.tsx",
+  "components/Toast.tsx",
+  "components/Dialog.tsx",
+]);
+const NOTICE_ENTRY_TAGS = new Set(["InlineNotice", "NoticeCard", "Toast", "Dialog"]);
+
+function isFeedbackSheet(file: string): boolean {
+  return NOTICE_FEEDBACK_SHEETS.has(file) || file.startsWith("components/feedback/");
+}
+
+function isNoticeEntryFile(file: string): boolean {
+  return NOTICE_ENTRY_FILES.has(file) || file.startsWith("components/feedback/");
+}
+
+export function findR17CustomNoticeCssViolations(sources: SourceMap): SiteViolation[] {
+  const violations: SiteViolation[] = [];
+  for (const [file, raw] of sources) {
+    if (!file.endsWith(".css") || isFeedbackSheet(file)) continue;
+    for (const { file: cssFile, root } of parseCssTrees(new Map([[file, raw]]))) {
+      root.walkRules((rule) => {
+        const matched = rule.selectors.filter((selector) =>
+          [...selector.matchAll(/\.([A-Za-z_][\w-]*)/g)]
+            .some((match) => CUSTOM_NOTICE_CLASS.test(match[1] as string)));
+        if (matched.length === 0) return;
+        const selector = matched.join(", ");
+        rule.walkDecls((decl) => {
+          if (!NOTICE_SURFACE_PROP.test(decl.prop.toLowerCase())) return;
+          violations.push({ file: cssFile, snippet: cssDeclarationSite(selector, decl), line: decl.source?.start?.line });
+        });
+      });
+    }
+  }
+  return violations.sort((a, b) => `${a.file}|${a.snippet}`.localeCompare(`${b.file}|${b.snippet}`));
+}
+
+export function findR17RoleAlertViolations(sources: SourceMap): SiteViolation[] {
+  const violations: SiteViolation[] = [];
+  for (const [file, raw] of sources) {
+    if (!file.endsWith(".tsx") || isNoticeEntryFile(file)) continue;
+    const sourceFile = parseTsx(file, raw);
+    const visit = (node: ts.Node): void => {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tagName = node.tagName.getText(sourceFile);
+        if (!NOTICE_ENTRY_TAGS.has(tagName)) {
+          const roleAttr = findJsxAttribute(node, "role");
+          const expression = roleAttr ? jsxAttributeExpression(roleAttr) : undefined;
+          if (expression && expressionContainsStringLiteral(expression, "alert")) {
+            violations.push({
+              file,
+              snippet: elementSnippet(tagName, classNameTokensOfJsx(node), 'role="alert"'),
+              line: sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1,
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  return violations.sort((a, b) => `${a.file}|${a.snippet}`.localeCompare(`${b.file}|${b.snippet}`));
+}
+
+export function stockR17CustomNoticeCssViolations(): SiteViolation[] {
+  return findR17CustomNoticeCssViolations(readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".css"])));
+}
+
+export function stockR17RoleAlertViolations(): SiteViolation[] {
+  return findR17RoleAlertViolations(readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".tsx"])));
+}
+
 describe("uif_r17_feedback", () => {
   it("r17_seeded_violation_new_toast_alert_and_local_state_fail", () => {
     const sample: SourceMap = new Map([
@@ -314,9 +402,62 @@ describe("uif_r17_feedback", () => {
     ]);
   });
 
-  it("r17_feedback_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR17Violations(), loadSiteAllowlistDir(R17_ALLOWLIST))).toEqual([]);
-    expect(evaluateSiteAllowlist(stockR17NoticeCssViolations(), loadSiteAllowlistDir(R17_ALLOWLIST))).toEqual([]);
+  it("r17_feedback_guard_passes_stock_tree_with_shrink_only_allowlist", { timeout: 30_000 }, () => {
+    const allowlist = loadSiteAllowlistDir(R17_ALLOWLIST);
+    const customCss = stockR17CustomNoticeCssViolations();
+    const roleAlerts = stockR17RoleAlertViolations();
+    expect(customCss.length + roleAlerts.length).toBeGreaterThan(0);
+    expect(evaluateSiteAllowlist([
+      ...stockR17Violations(),
+      ...stockR17NoticeCssViolations(),
+      ...customCss,
+      ...roleAlerts,
+    ], allowlist)).toEqual([]);
+  });
+
+  it("r17_custom_notice_surfaces_and_role_alert_outside_entry_points_fail_and_pass_when_removed", () => {
+    const sources: SourceMap = new Map([
+      ["features/demo/demo.css", [
+        ".mp-library-error { background: var(--color-danger-tint); color: blue; }",
+        ".mp-demo-banner { border-radius: 4px; }",
+        ".mp-duplicate-notice-actions { margin: 0; }",
+        ".mp-history-dialog-notice { margin-top: 10px; }",
+      ].join("\n")],
+      ["components/styles/components/notice-card.css", ".mp-notice-card { background: var(--surface-elevated-bg); }"],
+      ["components/feedback/feedback.css", ".mp-inline-notice--error { background: var(--color-danger-tint); }"],
+      ["features/demo/Demo.tsx", [
+        "export function Demo({ err }: { err: boolean }) {",
+        '  return <div>',
+        '    <p className="mp-library-error" role="alert">x</p>',
+        '    <div role={err ? "alert" : "status"} />',
+        '    <NoticeCard role="alert" message="x" />',
+        '    <span role="status">ok</span>',
+        "  </div>;",
+        "}",
+      ].join("\n")],
+      ["components/NoticeCard.tsx", 'export function NoticeCard() { return <div role="alert" />; }'],
+      ["components/feedback/FeedbackRegion.tsx", 'export function Region() { return <div role="alert" />; }'],
+    ]);
+    const cssViolations = findR17CustomNoticeCssViolations(sources);
+    expect(cssViolations.map((violation) => violation.snippet)).toEqual([
+      ".mp-demo-banner { border-radius: 4px; }",
+      ".mp-library-error { background: var(--color-danger-tint); }",
+    ]);
+    const roleViolations = findR17RoleAlertViolations(sources);
+    expect(roleViolations.map((violation) => `${violation.file}:${violation.snippet}`)).toEqual([
+      'features/demo/Demo.tsx:<div> role="alert"',
+      'features/demo/Demo.tsx:<p.mp-library-error> role="alert"',
+    ]);
+    expect(evaluateSiteAllowlist(cssViolations, [])).toHaveLength(2);
+    expect(evaluateSiteAllowlist(roleViolations, [])).toHaveLength(2);
+
+    const clean: SourceMap = new Map([
+      ["features/demo/demo.css", ".mp-demo-row { color: inherit; }"],
+      ["features/demo/Demo.tsx", 'export function Demo() { return <NoticeCard role="alert" message="x" />; }'],
+    ]);
+    expect(findR17CustomNoticeCssViolations(clean)).toEqual([]);
+    expect(findR17RoleAlertViolations(clean)).toEqual([]);
+    expect(evaluateSiteAllowlist([], [])).toEqual([]);
   });
 
   it("r17_notice_card_surface_overrides_outside_noticecard_fail", () => {

@@ -1,0 +1,7 @@
+[
+  {
+    "file": "components/works/CoverImage.tsx",
+    "snippet": "<img.mp-cover-backdrop>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  }
+]

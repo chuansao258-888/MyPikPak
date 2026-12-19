@@ -3,5 +3,65 @@
     "file": "components/useDismissOnOutsideClick.ts",
     "snippet": "document.addEventListener(\"keydown\", handleKeyDown, capture);",
     "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-card { outline-color: var(--surface-border-color); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-card { outline-offset: calc(-1 * var(--surface-border-width)); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-card { outline-style: solid; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-card { outline-width: var(--surface-border-width); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-tab:focus-visible { outline-color: var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-tab:focus-visible { outline-offset: 1px; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-tab:focus-visible { outline-style: solid; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-tab:focus-visible { outline-width: 2px; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/settings/settings.css",
+    "snippet": ".mp-settings-nav-item--active { outline-color: Highlight; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/settings/settings.css",
+    "snippet": ".mp-settings-nav-item--active { outline-offset: -2px; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/settings/settings.css",
+    "snippet": ".mp-settings-nav-item--active { outline-style: solid; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/settings/settings.css",
+    "snippet": ".mp-settings-nav-item--active { outline-width: 2px; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
   }
 ]

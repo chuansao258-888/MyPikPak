@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-table tbody tr:focus-visible { outline-offset: -2px; }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  }
+]

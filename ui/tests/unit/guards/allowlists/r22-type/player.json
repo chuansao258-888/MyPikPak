@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-text-reader-stage pre { font: 14px/1.65 var(--font-sans); }",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  }
+]

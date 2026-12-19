@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import postcss, { type Declaration, type Root, type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
-import { classNameTokens, loadJsonArrayDir, parseOpeningTags, readSources, SRC_ROOT, walkFiles, type SourceMap } from "./guard-helpers";
+import { classNameTokens, lastCompound, loadJsonArrayDir, parseOpeningTags, readSources, SRC_ROOT, walkFiles, type SourceMap } from "./guard-helpers";
 
 // CONS-R16: shared control geometry belongs to the components. Page/feature
 // stylesheets may only change layout (margin, gap, flex, alignment, container
@@ -12,20 +12,125 @@ import { classNameTokens, loadJsonArrayDir, parseOpeningTags, readSources, SRC_R
 
 const ALLOWLIST_DIR = path.join(import.meta.dirname, "allowlists", "cons-r16");
 
-const SHARED_CONTROL_CLASSES: readonly RegExp[] = [
-  /\.mp-select-trigger(?![\w])/,
-  /\.mp-sort-trigger(?![\w])/,
-  /\.mp-menu-trigger(?![\w])/,
-  /\.mp-filter-chips(?![\w])/,
-  /\.mp-filter-chip(?![\w])/,
-  /\.mp-icon-button(?![\w])/,
-  /\.mp-segmented(?![\w])/,
-  /\.mp-btn(?![\w])/,
-  /\.mp-toolbar-action(?![\w])/,
-  /\.mp-toolbar-more(?![\w])/,
+const GUARDED_PROPERTY = /^(height|min-height|max-height|font-size|font-weight|box-shadow)$|^(padding|border|background)/;
+
+interface SharedControlDef {
+  name: string;
+  classes: readonly string[];
+  ownSheets: readonly string[];
+}
+
+const SHARED_CONTROLS: readonly SharedControlDef[] = [
+  {
+    name: "Button",
+    classes: ["mp-btn", "mp-btn-danger", "mp-btn-danger-solid"],
+    ownSheets: ["components/styles/components/shell.css"],
+  },
+  {
+    name: "HeaderActionButton",
+    classes: ["mp-header-action"],
+    ownSheets: ["components/styles/components/content.css"],
+  },
+  {
+    name: "IconButton",
+    classes: ["mp-icon-button"],
+    ownSheets: ["components/styles/components/shared-controls.css"],
+  },
+  {
+    name: "SegmentedControl",
+    classes: ["mp-segmented", "mp-segmented-item"],
+    ownSheets: ["components/styles/components/segmented.css"],
+  },
+  {
+    name: "Select",
+    classes: ["mp-select-trigger", "mp-select-list", "mp-select-option"],
+    ownSheets: ["components/styles/components/select.css"],
+  },
+  {
+    name: "MenuTrigger",
+    classes: ["mp-menu-trigger", "mp-menu-trigger-value"],
+    ownSheets: ["components/styles/components/chips.css"],
+  },
+  {
+    name: "SortMenu",
+    classes: ["mp-sort-trigger"],
+    ownSheets: ["components/styles/components/chips.css"],
+  },
+  {
+    name: "FilterChips",
+    classes: ["mp-filter-chips", "mp-filter-chip", "mp-filter-chip-indicator"],
+    ownSheets: ["components/styles/components/chips.css"],
+  },
+  {
+    name: "ToolbarMore",
+    classes: ["mp-toolbar-more"],
+    ownSheets: ["components/styles/components/chips.css", "components/styles/components/toolbar.css"],
+  },
+  {
+    name: "ToolbarAction",
+    classes: ["mp-toolbar-action"],
+    ownSheets: ["components/styles/components/toolbar.css"],
+  },
+  {
+    name: "Input",
+    classes: ["mp-input"],
+    ownSheets: ["components/styles/components/shell.css", "components/styles/components/shared-controls.css"],
+  },
+  {
+    name: "FieldShell",
+    classes: ["mp-field-shell"],
+    ownSheets: ["components/styles/components/shared-controls.css"],
+  },
+  {
+    name: "Checkbox",
+    classes: ["mp-checkbox", "mp-checkbox-box", "mp-checkbox-text", "mp-checkbox-label", "mp-checkbox-hint"],
+    ownSheets: ["components/styles/components/select.css"],
+  },
+  {
+    name: "Toggle",
+    classes: ["mp-switch", "mp-switch-thumb"],
+    ownSheets: ["components/styles/components/toggle.css"],
+  },
+  {
+    name: "Slider",
+    classes: ["mp-slider"],
+    ownSheets: ["components/styles/components/slider.css"],
+  },
+  {
+    name: "Dialog",
+    classes: ["mp-dialog", "mp-dialog-panel"],
+    ownSheets: [
+      "components/styles/components/dialog.css",
+      "components/styles/components/details-dialog.css",
+    ],
+  },
+  {
+    name: "NoticeCard",
+    classes: ["mp-notice-card", "mp-notice-card-text", "mp-notice-card-action", "mp-notice-icon", "mp-notice-close"],
+    ownSheets: ["components/styles/components/notice-card.css"],
+  },
 ];
 
-const GUARDED_PROPERTY = /^(height|min-height|max-height|font-size|font-weight|box-shadow)$|^(padding|border|background)/;
+const SHARED_COMPONENTS = [
+  "Button",
+  "IconButton",
+  "SegmentedControl",
+  "Select",
+  "MenuTrigger",
+  "SortMenu",
+  "FilterChips",
+  "HeaderActionButton",
+  "Input",
+  "FieldShell",
+  "Checkbox",
+  "Toggle",
+  "Slider",
+  "Dialog",
+  "NoticeCard",
+] as const;
+
+const UTILITY_CLASSES = new Set(["mp-lit", "mp-press", "mp-glass"]);
+const RAW_FORM_ELEMENTS = new Set(["input", "select", "textarea"]);
 
 export interface GeometryAllowlistEntry {
   file: string;
@@ -42,42 +147,70 @@ export interface GeometryViolation {
   value: string;
 }
 
-const SHARED_COMPONENTS = [
-  "Button",
-  "IconButton",
-  "SegmentedControl",
-  "Select",
-  "MenuTrigger",
-  "SortMenu",
-  "FilterChips",
-  "HeaderActionButton",
-] as const;
-
-const UTILITY_CLASSES = new Set(["mp-lit", "mp-press", "mp-glass"]);
-
 /** Every mp-* className passed to one of the shared control components. */
 export function collectSharedComponentClassNames(tsxSources: SourceMap): Set<string> {
-  const classes = new Set<string>();
+  return new Set(collectSharedComponentClassOwners(tsxSources).keys());
+}
+
+/** className token -> shared control components that receive it (used to find the owning sheet). */
+export function collectSharedComponentClassOwners(tsxSources: SourceMap): Map<string, Set<string>> {
+  const owners = new Map<string, Set<string>>();
   for (const [file, source] of tsxSources) {
     if (!file.endsWith(".tsx")) continue;
     for (const component of SHARED_COMPONENTS) {
       for (const tag of parseOpeningTags(source, component)) {
         for (const token of classNameTokens(tag.attrs)) {
-          if (!UTILITY_CLASSES.has(token)) classes.add(token);
+          if (UTILITY_CLASSES.has(token)) continue;
+          const set = owners.get(token) ?? new Set<string>();
+          set.add(component);
+          owners.set(token, set);
         }
       }
     }
   }
-  return classes;
+  return owners;
 }
 
 function selectorClassTokens(selector: string): string[] {
   return [...selector.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((match) => match[1] as string);
 }
 
-function isSharedControlSelector(selector: string, sharedComponentClasses: ReadonlySet<string>): boolean {
-  if (SHARED_CONTROL_CLASSES.some((pattern) => pattern.test(selector))) return true;
-  return selectorClassTokens(selector).some((token) => sharedComponentClasses.has(token));
+function tokenMatchesClass(token: string, base: string): boolean {
+  return token === base || token.startsWith(`${base}--`);
+}
+
+function lastCompoundElement(selector: string): string | null {
+  const compound = lastCompound(selector);
+  const match = /^([A-Za-z][\w-]*)/.exec(compound);
+  return match ? (match[1] as string).toLowerCase() : null;
+}
+
+function controlsForSelector(
+  selector: string,
+  ownerMap: ReadonlyMap<string, ReadonlySet<string>>,
+): Set<string> {
+  const controls = new Set<string>();
+  for (const token of selectorClassTokens(selector)) {
+    let matchedBase = false;
+    for (const control of SHARED_CONTROLS) {
+      if (control.classes.some((base) => tokenMatchesClass(token, base))) {
+        controls.add(control.name);
+        matchedBase = true;
+      }
+    }
+    if (!matchedBase) {
+      for (const owner of ownerMap.get(token) ?? []) controls.add(owner);
+    }
+  }
+  if (controls.size === 0 && RAW_FORM_ELEMENTS.has(lastCompoundElement(selector) ?? "")) {
+    controls.add("Input");
+  }
+  return controls;
+}
+
+function isOwnSheetFor(file: string, controls: ReadonlySet<string>): boolean {
+  return [...controls].every((control) =>
+    SHARED_CONTROLS.find((def) => def.name === control)?.ownSheets.includes(file) ?? false);
 }
 
 function declaresGeometry(declaration: Declaration): boolean {
@@ -87,7 +220,7 @@ function declaresGeometry(declaration: Declaration): boolean {
 /** Pure scan shared by the guard and its self-test. */
 export function findGeometryOverrides(
   sources: SourceMap,
-  sharedComponentClasses: ReadonlySet<string> = new Set(),
+  sharedComponentClassOwners: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): GeometryViolation[] {
   const violations: GeometryViolation[] = [];
   for (const [file, css] of sources) {
@@ -104,7 +237,10 @@ export function findGeometryOverrides(
       continue;
     }
     root.walkRules((rule: Rule) => {
-      const selectors = rule.selectors.filter((selector) => isSharedControlSelector(selector, sharedComponentClasses));
+      const selectors = rule.selectors.filter((selector) => {
+        const controls = controlsForSelector(selector, sharedComponentClassOwners);
+        return controls.size > 0 && !isOwnSheetFor(file, controls);
+      });
       if (selectors.length === 0) return;
       rule.walkDecls((declaration) => {
         if (!declaresGeometry(declaration)) return;
@@ -128,9 +264,8 @@ function loadAllowlist(): GeometryAllowlistEntry[] {
   return entries;
 }
 
-function featureSources(): SourceMap {
-  const files = walkFiles(SRC_ROOT, [".css"]).filter((file) => file.startsWith("features/"));
-  return readSources(SRC_ROOT, files);
+function allCssSources(): SourceMap {
+  return readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".css"]));
 }
 
 function tsxSources(): SourceMap {
@@ -199,7 +334,7 @@ describe("cons_r16_control_geometry", () => {
       '<IconButton className="mp-collection-menu-trigger">x</IconButton>',
       '<IconButton size="sm" className="mp-batch-item-remove">x</IconButton>',
     ].join("\n")]]);
-    const violations = findGeometryOverrides(css, collectSharedComponentClassNames(tsx));
+    const violations = findGeometryOverrides(css, collectSharedComponentClassOwners(tsx));
     expect(violations).toEqual(expect.arrayContaining([
       expect.objectContaining({ selector: ".mp-x", property: "height", value: "24px" }),
       expect.objectContaining({ selector: ".mp-collection-icon-btn", property: "height", value: "24px" }),
@@ -217,7 +352,7 @@ describe("cons_r16_control_geometry", () => {
       "features/Demo.tsx",
       '<Button variant="ghost" size="sm" className="mp-duplicate-skipped-toggle">查看</Button>',
     ]]);
-    const violations = findGeometryOverrides(css, collectSharedComponentClassNames(tsx));
+    const violations = findGeometryOverrides(css, collectSharedComponentClassOwners(tsx));
     expect(violations.map((violation) => violation.property).sort()).toEqual(["border-radius", "padding"]);
   });
 
@@ -229,10 +364,61 @@ describe("cons_r16_control_geometry", () => {
     expect(evaluateGeometry(violations, [])[0]).toContain("features/broken.css: <parse-error> overrides parse-error:");
   });
 
-  it("feature stylesheets keep shared control geometry in the components", () => {
-    const sharedComponentClasses = collectSharedComponentClassNames(tsxSources());
+  it("cons_r16_new_registry_catches_descendants_and_skips_the_control_own_sheet", () => {
+    const css: SourceMap = new Map([
+      ["features/login/LoginPage.css", [
+        ".mp-login-pw .mp-input { padding-right: 40px; }",
+        ".mp-library-facet-search input { height: 30px; }",
+        ".mp-share-toggle { width: 40px; height: 24px; background: white; }",
+        ".mp-collection-picker-search { min-height: 36px; }",
+      ].join("\n")],
+      ["components/styles/components/dialog.css", [
+        ".mp-picker-search-input { flex: 1; }",
+        ".mp-picker-search-shell { padding: 0 var(--space-10); }",
+        ".mp-dialog-footer .mp-btn { height: 40px; }",
+        ".mp-dialog-panel { max-height: calc(100vh - 32px); }",
+      ].join("\n")],
+    ]);
+    const tsx: SourceMap = new Map([[
+      "features/login/PasswordField.tsx",
+      [
+        '<FieldShell className="mp-collection-picker-search" />',
+        '<FieldShell className="mp-picker-search-shell" />',
+        '<Toggle className="mp-share-toggle" />',
+        '<Input className="mp-picker-search-input" />',
+      ].join("\n"),
+    ]]);
+    const violations = findGeometryOverrides(css, collectSharedComponentClassOwners(tsx));
+    expect(violations.map((violation) => `${violation.file}:${violation.selector}:${violation.property}`)).toEqual([
+      "components/styles/components/dialog.css:.mp-dialog-footer .mp-btn:height",
+      "components/styles/components/dialog.css:.mp-picker-search-shell:padding",
+      "features/login/LoginPage.css:.mp-collection-picker-search:min-height",
+      "features/login/LoginPage.css:.mp-library-facet-search input:height",
+      "features/login/LoginPage.css:.mp-login-pw .mp-input:padding-right",
+      "features/login/LoginPage.css:.mp-share-toggle:background",
+      "features/login/LoginPage.css:.mp-share-toggle:height",
+    ]);
+    // The control's own sheet stays clean (FieldShell/Input/Toggle/Dialog), and the
+    // same rules pass once the violating feature declarations are removed.
+    const ownOnly: SourceMap = new Map([[
+      "components/styles/components/shared-controls.css",
+      ".mp-field-shell--boxed { height: 40px; }",
+    ], [
+      "components/styles/components/dialog.css",
+      ".mp-dialog-panel { max-height: calc(100vh - 32px); }",
+    ]]);
+    expect(findGeometryOverrides(ownOnly, collectSharedComponentClassOwners(tsx))).toEqual([]);
+    const removed: SourceMap = new Map([[
+      "features/login/LoginPage.css",
+      ".mp-login-pw .mp-input { color: inherit; } .mp-library-facet-search input { display: block; }",
+    ]]);
+    expect(findGeometryOverrides(removed, collectSharedComponentClassOwners(tsx))).toEqual([]);
+  });
+
+  it("all stylesheets keep shared control geometry in the control sheets", { timeout: 30_000 }, () => {
+    const owners = collectSharedComponentClassOwners(tsxSources());
     expect(evaluateGeometry(
-      findGeometryOverrides(featureSources(), sharedComponentClasses),
+      findGeometryOverrides(allCssSources(), owners),
       loadAllowlist(),
     )).toEqual([]);
   });

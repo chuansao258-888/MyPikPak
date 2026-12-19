@@ -123,7 +123,34 @@ describe("ui_r67_no_literal_colors", () => {
       .toEqual(["allowlist entry components/dup.css::#fff lacks a positive integer count"]);
   });
 
-  it("repository CSS matches the count-keyed allowlist baseline exactly (subtract-only)", () => {
+  it("ui_r67_named_and_system_colour_keywords_fail_outside_tokens_and_forced_colors", () => {
+    const sample: SourceMap = new Map([[
+      "features/demo/demo.css",
+      [
+        ".a { background: white; color: CanvasText; border-color: black; }",
+        ".ok { color: transparent; background: currentColor; mask-image: linear-gradient(var(--color-black), transparent); }",
+        '@media (forced-colors: active) { .b { background: Canvas; color: ButtonText; outline-color: Highlight; } }',
+      ].join("\n"),
+    ]]);
+    expect(findLiteralColors(".a{color:white}")).toEqual([["white", 1]]);
+    expect(evaluate(sample, [])).toEqual([
+      "unlisted literal colour black in features/demo/demo.css (1 occurrence)",
+      "unlisted literal colour canvastext in features/demo/demo.css (1 occurrence)",
+      "unlisted literal colour white in features/demo/demo.css (1 occurrence)",
+    ]);
+
+    const clean: SourceMap = new Map([[
+      "features/demo/clean.css",
+      [
+        ".a { color: var(--color-ink-primary); background: transparent; }",
+        '@media (forced-colors: active) { .b { background: Canvas; color: ButtonText; } }',
+      ].join("\n"),
+    ]]);
+    expect(evaluate(clean, [])).toEqual([]);
+    expect(findLiteralColors(".a{color:var(--color-white)}")).toEqual([]);
+  });
+
+  it("repository CSS matches the count-keyed allowlist baseline exactly (subtract-only)", { timeout: 30_000 }, () => {
     const sources = baselineSources();
     const allowlist = loadAllowlist();
     if (process.env.UI_GUARDS_UPDATE === "1") {

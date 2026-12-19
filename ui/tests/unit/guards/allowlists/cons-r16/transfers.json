@@ -1,1 +1,212 @@
-[]
+[
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "selector": ".mp-cloud-dialog > .mp-dialog-footer",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "selector": ".mp-cloud-dialog > .mp-dialog-header",
+    "property": "padding-inline",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "selector": ".mp-cloud-dialog",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "selector": ".mp-cloud-dialog",
+    "property": "max-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "selector": ".mp-cloud-dialog",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-body",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header h2",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header",
+    "property": "border-bottom",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer",
+    "property": "border-top",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-panel.mp-delete-dialog",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-panel.mp-delete-dialog",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-panel.mp-delete-dialog",
+    "property": "max-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-panel.mp-delete-dialog",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-panel.mp-download-dialog",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-panel.mp-download-dialog",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-panel.mp-download-dialog",
+    "property": "max-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog-panel.mp-download-dialog",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog.mp-delete-dialog",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog.mp-delete-dialog",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog.mp-delete-dialog",
+    "property": "max-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog.mp-delete-dialog",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog.mp-download-dialog",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog.mp-download-dialog",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog.mp-download-dialog",
+    "property": "max-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "selector": ".mp-dialog.mp-download-dialog",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  }
+]
