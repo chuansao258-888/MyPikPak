@@ -47,6 +47,7 @@ impl ShareService {
                 state.check_chain(id)?;
             }
             let mut page = result?;
+            state.cache_list_links(&page.items, &page.links);
             page.next_cursor = page
                 .next_cursor
                 .map(|upstream| state.next(scope, chain, upstream))
@@ -56,11 +57,20 @@ impl ShareService {
     }
 
     pub async fn get(&self, session: &str, id: ShareId) -> Result<ShareDetail, DomainError> {
-        let remote = self.remote(SHARE_GET_OPERATION)?;
         validate_text(&id.0)?;
-        let (epoch, account) = self.account(session)?;
+        let (epoch, account, cached) = self.scoped(session, None, |epoch, account, state| {
+            Ok((epoch, account.clone(), state.cached_detail(&id)))
+        })?;
+        if let Some(detail) = cached {
+            return Ok(detail);
+        }
+        let remote = self.remote(SHARE_GET_OPERATION)?;
         let result = remote.get(&account, &id).await;
-        self.scoped(session, Some(epoch), |_, _, _| result)
+        self.scoped(session, Some(epoch), |_, _, state| {
+            let detail = result?;
+            state.cache_detail(detail.clone());
+            Ok(detail)
+        })
     }
 
     pub async fn update(
@@ -91,12 +101,19 @@ impl ShareService {
                 before: None,
             },
         )?;
-        let result = remote
-            .update(&account, &id, &expiration)
-            .await
-            .map(|detail| Settlement::Updated(detail.record));
+        let response = remote.update(&account, &id, &expiration).await;
+        let cached = response.as_ref().ok().cloned();
+        let result = response.map(|detail| Settlement::Updated(detail.record));
         match self.settle(session, epoch, request, result)? {
-            Settlement::Updated(record) => Ok(record),
+            Settlement::Updated(record) => {
+                if let Some(detail) = cached {
+                    self.scoped(session, Some(epoch), |_, _, state| {
+                        state.cache_detail(detail);
+                        Ok(())
+                    })?;
+                }
+                Ok(record)
+            }
             _ => Err(DomainError::StorageFailed),
         }
     }
@@ -134,11 +151,18 @@ impl ShareService {
             let items = match result {
                 Ok(items) => items,
                 Err(DomainError::MutationUnknown) => ids
-                    .into_iter()
-                    .map(|id| batch_item(EntryId(id.0), String::new(), MutationOutcome::Unknown))
+                    .iter()
+                    .map(|id| {
+                        batch_item(
+                            EntryId(id.0.clone()),
+                            String::new(),
+                            MutationOutcome::Unknown,
+                        )
+                    })
                     .collect(),
                 Err(error) => return Err(error),
             };
+            state.evict_details(&ids);
             Ok(state.record_revoke(items))
         })
     }

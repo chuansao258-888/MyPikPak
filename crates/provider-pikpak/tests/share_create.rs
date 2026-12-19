@@ -61,7 +61,7 @@ async fn create_public_request_shape() {
     assert_eq!(created.record.file_count, Some(2));
     assert_eq!(
         created.record.expiration_display_label.as_deref(),
-        Some("7 天")
+        Some("7天后过期")
     );
     assert_eq!(created.share_url, "https://mypikpak.com/s/SH1");
     assert_eq!(created.passcode, None);
@@ -359,7 +359,7 @@ async fn update_custom_date_sends_only_expiration_at_with_millis() {
     );
     assert_eq!(
         detail.record.expiration_display_label.as_deref(),
-        Some("2026-12-02T23:59:59.000+08:00")
+        Some("1天后过期")
     );
 }
 

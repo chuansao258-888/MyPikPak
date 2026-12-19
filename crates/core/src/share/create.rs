@@ -79,7 +79,13 @@ impl ShareService {
                 Settlement::Created(created)
             });
         match self.settle(session, epoch, request, result)? {
-            Settlement::Created(created) => Ok(created),
+            Settlement::Created(created) => {
+                self.scoped(session, Some(epoch), |_, _, state| {
+                    state.cache_detail(created.clone());
+                    Ok(())
+                })?;
+                Ok(created)
+            }
             _ => Err(DomainError::StorageFailed),
         }
     }

@@ -18,15 +18,15 @@ it("uxc_c_share_folder_icon_from_kind", async () => {
   });
   render(<SharesPage sessionId="session" port={sharePort({ list })} contentRevision={0} onSessionChanged={vi.fn()} />);
 
-  const folder = (await screen.findByRole("button", { name: /旅行照片/ })).closest(".mp-share-row-name-cell")!;
+  const folder = (await screen.findByRole("button", { name: /^旅行照片/ })).closest(".mp-share-row-name-cell")!;
   expect(folder.querySelector("[data-icon='folder']")).not.toBeNull();
   expect(folder.querySelector(".mp-tile-folder")).not.toBeNull();
 
-  const file = (screen.getByRole("button", { name: /拍摄清单\.pdf/ })).closest(".mp-share-row-name-cell")!;
+  const file = (screen.getByRole("button", { name: /^拍摄清单\.pdf/ })).closest(".mp-share-row-name-cell")!;
   expect(file.querySelector("[data-icon='doc']")).not.toBeNull();
 
   // Rows without a kind keep the existing count/name inference.
-  const legacy = (screen.getByRole("button", { name: /旧数据/ })).closest(".mp-share-row-name-cell")!;
+  const legacy = (screen.getByRole("button", { name: /^旧数据/ })).closest(".mp-share-row-name-cell")!;
   expect(legacy.querySelector("[data-icon='folder']")).not.toBeNull();
 
   expect(shareEntryVisual("旅行照片", 1, "folder").icon).toBe("folder");

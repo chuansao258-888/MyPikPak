@@ -166,9 +166,11 @@ impl ShareService {
                     }) {
                         item.name = record.name.clone();
                         item.outcome = match record.status {
-                            ShareStatus::Revoked => MutationOutcome::Succeeded,
+                            ShareStatus::Revoked | ShareStatus::Deleted => {
+                                MutationOutcome::Succeeded
+                            }
                             ShareStatus::Active => MutationOutcome::Failed,
-                            ShareStatus::Expired => MutationOutcome::Unknown,
+                            _ => MutationOutcome::Unknown,
                         };
                     }
                     item.receipt =

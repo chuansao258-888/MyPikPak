@@ -95,7 +95,8 @@ for (const viewport of [
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const table = await openShares(page, "reconfirm");
       const target = table.getByRole("row").filter({ hasText: "海边日记.mp4" });
-      await target.getByRole("button", { name: /^取消分享 海边日记/ }).click();
+      await target.getByRole("button", { name: /^更多操作 海边日记/ }).click();
+      await page.getByRole("menu", { name: "分享操作" }).getByRole("menuitem", { name: "取消分享" }).click();
       const confirm = page.getByRole("dialog", { name: "取消 1 个分享？" });
       await expect(confirm.getByText("取消后原链接失效；源文件不受影响。")).toBeVisible();
       await expect(confirm.getByText(/撤销/)).toHaveCount(0);
@@ -104,7 +105,7 @@ for (const viewport of [
       // row back in-page (same-frame hide is proven by the unit lane test with a held promise).
       await expect(confirm.getByText("取消分享的确认已失效，请重新确认。")).toBeVisible();
       await expect(target).toBeVisible();
-      await expect(target.getByRole("button", { name: /^取消分享 海边日记/ })).toBeVisible();
+      await expect(target.getByRole("button", { name: /^更多操作 海边日记/ })).toBeVisible();
       // Renew the token and finish: the confirmed rows disappear and the copy uses 取消分享.
       await confirm.getByRole("button", { name: "取消分享" }).click();
       await confirm.getByRole("button", { name: "取消分享" }).click();

@@ -3,6 +3,7 @@
 export const shareTexts = {
   revokeAction: "取消分享",
   revokeRowAction: (name: string) => `取消分享 ${name}`,
+  rowActions: (name: string) => `更多操作 ${name}`,
   revokeSuccess: "已取消分享",
   revokeConfirmTitle: (count: number) => `取消 ${count} 个分享？`,
   revokeConfirmBody: "取消后原链接失效；源文件不受影响。",
@@ -37,11 +38,11 @@ export const shares = {
   refresh: "刷新",
   columns: {
     name: "名称",
-    createdAt: "分享时间",
     views: "浏览",
     saves: "转存",
     followers: "关注人数",
     size: "大小",
+    modifiedAt: "修改时间",
     status: "分享状态",
     actions: "操作",
   },
@@ -65,6 +66,13 @@ export const shares = {
   status: {
     revoked: "已取消分享",
     expired: "分享已过期",
+    deleted: "文件已被删除",
+    auditing: "审核中",
+    sensitiveResource: "该分享可能涉及有害或极端内容，无法访问",
+    sensitiveWord: "分享内容包含敏感信息",
+    maxRestoreCount: "分享转存次数已达上限",
+    notFound: "分享不存在",
+    prohibited: "该分享已被禁止访问",
     forever: "永久有效",
   },
   expiration: {

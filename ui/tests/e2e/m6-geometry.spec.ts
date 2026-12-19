@@ -39,7 +39,7 @@ test("share table, detail and revoke geometry", async ({ page }) => {
   await openM6(page);
   await sharesNav(page).click();
   const table = page.getByRole("table");
-  await expect(table.getByRole("columnheader")).toHaveText(["名称", "分享时间", "浏览", "转存", "关注人数", "大小", "分享状态", "操作"]);
+  await expect(table.getByRole("columnheader")).toHaveText(["名称", "浏览", "转存", "关注人数", "大小", "修改时间", "分享状态", "操作"]);
   await expect.poll(async () => Math.abs((await table.getByRole("row").nth(1).boundingBox())!.height - 56)).toBeLessThanOrEqual(2);
   const row = table.getByRole("button", { name: "海边日记.mp4 1 个文件", exact: true });
   await row.dblclick(); // CONS-R2: double-click opens 分享详情

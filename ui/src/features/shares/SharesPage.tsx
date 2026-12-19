@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BatchResultNotice, Button, EmptyState, ErrorState, FeedbackRegion, FilterChips, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
+import { Truncate } from "../../components/Truncate";
 import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
 import { handleListShortcut } from "../../components/listShortcuts";
 import { formatByteSize, formatListTime } from "../../domain/format";
@@ -14,7 +15,7 @@ import { ShareFeedback, shareError } from "./components/ShareFeedback";
 import { useOptionalFeedback } from "../../components";
 import { useSharePages } from "./hooks/useSharePages";
 import { emptySelection, selectSharesEntry, type SharesSelection } from "./state/selection";
-import { shareStatusLabel } from "./state/shareStatus";
+import { isValidShareLink, shareStatusLabel } from "./state/shareStatus";
 import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./state/types";
 
 const filters = shares.filters;
@@ -59,7 +60,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
 }) {
   const [filter, setFilter] = useState<ShareFilter>("all");
   const [selection, setSelection] = useState<SharesSelection>(emptySelection);
-  const [detail, setDetail] = useState<{ id: string; origin: HTMLElement | null } | null>(null);
+  const [detail, setDetail] = useState<{ id: string; record: ShareRecord; origin: HTMLElement | null } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,10 +70,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [revision, setRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
-  const [rowMenu, setRowMenu] = useState<{ record: ShareRecord; anchor: HTMLElement; x: number; y: number } | null>(null);
-  const [isCompactTable, setIsCompactTable] = useState<boolean>(() =>
-    typeof window !== "undefined" ? window.innerWidth <= 1180 : false,
-  );
+  const [rowMenu, setRowMenu] = useState<{ record: ShareRecord; anchor: HTMLElement; point: { x: number; y: number } | null } | null>(null);
   const feedback = useOptionalFeedback();
   const publishSuccess = useCallback((message: string) => {
     if (onPublishFeedback) onPublishFeedback(message);
@@ -83,14 +81,6 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     if (feedback) feedback.publish({ kind: "error", tone: "error", message, region: "shares", replaceKey: "shares-page" });
     else setNotice(message);
   }, [feedback]);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(max-width: 1180px)");
-    const update = () => setIsCompactTable(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
   const busy = useRef(false);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   // AUD-R08: rows from the previous scope cannot be actioned, so drop its selection with them.
@@ -164,7 +154,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, record.id, modifiers));
   }, []);
   const openDetails = useCallback((record: ShareRecord, origin: HTMLElement) => {
-    if (port.get) setDetail({ id: record.id, origin });
+    if (port.get) setDetail({ id: record.id, record, origin });
   }, [port]);
 
   // SEL-A03 (CONS-R2): the badge forwards its Shift state too, so icon Shift == body Shift.
@@ -217,15 +207,22 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     } catch (failure) {
       const parsed = shareError(failure, sessionId, onSessionChanged);
       const invalidated = parsed.code === "confirmation_invalidated";
-      // UX-01: rollback on failure — rows (and their selection) return, the error shows in the dialog.
+      // UX-01: rollback on failure — rows (and their selection) return.
       setRemoved((previous) => { const next = new Set(previous); ids.forEach((id) => next.delete(id)); return next; });
       setSelection((previous) => ({
         selectedIds: [...previous.selectedIds, ...ids.filter((id) => !previous.selectedIds.includes(id))],
         anchorId: previous.anchorId,
       }));
-      setError(parsed);
-      setConfirmation({ records: confirmation.records, token: null, reconfirm: invalidated, origin: confirmation.origin });
-      if (invalidated) reload();
+      if (invalidated) {
+        setError(parsed);
+        setConfirmation({ records: confirmation.records, token: null, reconfirm: invalidated, origin: confirmation.origin });
+        reload();
+      } else {
+        // A definite failure restores the rows and reports through the T3 notice.
+        setError(null);
+        setConfirmation(null);
+        publishError(resolveMessage(parsed.messageKey));
+      }
     } finally { busy.current = false; setPending(false); }
   };
 
@@ -260,16 +257,25 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     [visible, selectedIdSet],
   );
   const canRevoke = Boolean(port.issueConfirmation && port.revoke);
-  const revokeBlocked = pending || !canRevoke || !selectedRecords.some((record) => record.status === "active");
+  // FB-14: 取消分享 applies to every share row regardless of status.
+  const revokeBlocked = pending || !canRevoke || selectedRecords.length === 0;
+  // FB-15: only active rows carry a usable link.
+  const selectedCopyable = useMemo(
+    () => selectedRecords.filter((record) => isValidShareLink(record.status)),
+    [selectedRecords],
+  );
+  const copyBlocked = pending || !port.get || selectedCopyable.length === 0;
 
   // SHR-UI-R6: batch copy joins one link (and its password) per line through copyLink.
-  const batchCopy = async () => {
+  const batchCopy = async (records?: ShareRecord[]) => {
     if (busy.current || !port.get) return;
+    const targets = (records ?? selectedCopyable).filter((record) => isValidShareLink(record.status));
+    if (!targets.length) return;
     busy.current = true;
     setPending(true);
     try {
-      const details = await Promise.all(selection.selectedIds
-        .map((shareId) => port.get!({ shareId, expectedSessionId: sessionId })));
+      const details = await Promise.all(targets
+        .map((record) => port.get!({ shareId: record.id, expectedSessionId: sessionId })));
       const text = details.map((item) => (item.passcode ? shares.shareUrlWithPasscode(item.shareUrl, item.passcode) : item.shareUrl)).join("\n");
       const { copied } = await port.copyLink({ expectedSessionId: sessionId, shareUrl: text, passcode: null });
       if (copied) publishSuccess(shares.copied);
@@ -291,18 +297,17 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     void issue(selectedRecords);
   }, [revokeBlocked, selectedRecords, issue]);
 
+  // FB-17: one shared column template for <th> and <td> (same width, alignment and padding).
   const columns: ShareColumn[] = [
     // SEL-R2: the superseded header checkbox is gone; the group toggle lives in the header.
     { heading: shares.columns.name, align: "start" },
-    { heading: shares.columns.createdAt, align: "start", width: 108, numeric: true },
-    { heading: shares.columns.views, align: "end", width: 64, numeric: true },
-    { heading: shares.columns.saves, align: "end", width: 64, numeric: true },
-    { heading: shares.columns.followers, align: "end", width: 84, numeric: true, compactHidden: true },
-    { heading: shares.columns.size, align: "end", width: isCompactTable ? 88 : 96, numeric: true },
-    { heading: shares.columns.status, align: "end", width: isCompactTable ? 96 : 108 },
-    // UXC-H: the action track is sized in CSS so compact widths give the freed
-    // space to the name column.
-    { heading: "", align: "end" },
+    { heading: shares.columns.views, align: "end", width: 72, numeric: true },
+    { heading: shares.columns.saves, align: "end", width: 72, numeric: true },
+    { heading: shares.columns.followers, align: "end", width: 88, numeric: true, compactHidden: true },
+    { heading: shares.columns.size, align: "end", width: 96, numeric: true },
+    { heading: shares.columns.modifiedAt, align: "start", width: 132, numeric: true },
+    { heading: shares.columns.status, align: "start", width: 116 },
+    { heading: "", align: "end", width: 56 },
   ];
 
   const handleRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, record: ShareRecord) => {
@@ -327,7 +332,8 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const rows = visible.map((record) => {
     const isSelected = selectedIdSet.has(record.id);
     const visual = shareEntryVisual(record.name, record.fileCount, record.entryKind);
-    const createdAtText = formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime());
+    const modifiedSource = record.modifiedAt ?? record.createdAt;
+    const modifiedText = formatListTime(modifiedSource ? Date.parse(modifiedSource) : null, (now?.() ?? new Date()).getTime());
     const viewText = statistic(record.viewCount);
     const saveText = statistic(record.saveCount);
     const followerText = statistic(record.followerCount);
@@ -353,18 +359,30 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         </button>
       </div>
     ) as ReactNode;
+    // FB-17: truncation lives on an inner element, never on the table cell itself.
     const cells: ReactNode[] = [
       nameCell,
-      createdAtText, viewText, saveText, followerText,
-      sizeText,
-      <span className="mp-share-status" data-status={record.status}>{statusText}</span>,
-      canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action" pending={pending}
-        label={shareTexts.revokeRowAction(record.name)} onClick={(event) => { event.stopPropagation(); void issue([record], false, event.currentTarget); }}>
+      <Truncate as="span" className="mp-share-cell-text" text={viewText} />,
+      <Truncate as="span" className="mp-share-cell-text" text={saveText} />,
+      <Truncate as="span" className="mp-share-cell-text" text={followerText} />,
+      <Truncate as="span" className="mp-share-cell-text" text={sizeText} />,
+      <Truncate as="span" className="mp-share-cell-text" text={modifiedText} />,
+      <span className="mp-share-status" data-status={record.status}>
+        <Truncate as="span" className="mp-share-status-text" text={statusText} />
+      </span>,
+      // FB-14/15: every row carries the trailing menu trigger; it never revokes directly.
+      <IconButton size="sm" className="mp-share-row-action" pending={pending}
+        label={shareTexts.rowActions(record.name)} aria-haspopup="menu"
+        aria-expanded={rowMenu?.record.id === record.id}
+        onClick={(event) => {
+          event.stopPropagation();
+          setRowMenu({ record, anchor: event.currentTarget, point: null });
+        }}>
         <Icon name="ellipsis" size={16} />
-      </IconButton> : null,
+      </IconButton>,
     ];
     const cellTitles: (string | undefined)[] = [
-      record.name, createdAtText, viewText, saveText, followerText, sizeText, statusText, undefined,
+      record.name, viewText, saveText, followerText, sizeText, modifiedText, statusText, undefined,
     ];
     return (
       // CON-R-1 (CONS-R5): rows are focusable and carry the selection state for AT, like
@@ -384,22 +402,41 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
           // bulk set; an unselected row collapses the selection to itself.
           event.preventDefault();
           if (!selectedIdSet.has(record.id)) setSelection({ selectedIds: [record.id], anchorId: record.id });
-          setRowMenu({ record, anchor: event.currentTarget, x: event.clientX, y: event.clientY });
+          setRowMenu({ record, anchor: event.currentTarget, point: { x: event.clientX, y: event.clientY } });
         }}
         onKeyDown={(event) => handleRowKeyDown(event, record)}>
-        {cells.map((cell, index) => {
-          const title = cellTitles[index];
-          const className = `${columnClassName(columns[index]!)}${title !== undefined ? " mp-text-truncate" : ""}`;
-          return <td key={columns[index]!.heading || "actions"} className={className} title={title}>{cell}</td>;
-        })}
+        {cells.map((cell, index) => (
+          <td key={columns[index]!.heading || "actions"} className={columnClassName(columns[index]!)} title={cellTitles[index]}>{cell}</td>
+        ))}
       </tr>
     );
   });
 
   const selectionGroups: readonly (readonly SelectionAction[])[] = [
-    [{ id: "copy-links", icon: <Icon name="copy" />, label: shares.copyLink, onSelect: () => void batchCopy(), disabled: pending || !port.get }],
+    [{ id: "copy-links", icon: <Icon name="copy" />, label: shares.copyLink, onSelect: () => void batchCopy(selectedCopyable), disabled: copyBlocked }],
     [{ id: "revoke-shares", icon: <Icon name="unlink" />, label: shareTexts.revokeAction, tone: "danger", onSelect: () => void issue(selectedRecords), disabled: revokeBlocked }],
   ];
+  // FB-14/15: the row menu follows the same state rules — 复制链接 is omitted for an
+  // invalid single row and disabled for a batch with no active row; 取消分享 stays.
+  const rowMenuTargets = rowMenu ? (selectedIdSet.has(rowMenu.record.id) ? selectedRecords : [rowMenu.record]) : [];
+  const rowMenuCopyable = rowMenuTargets.filter((record) => isValidShareLink(record.status));
+  const rowMenuShowCopy = rowMenuTargets.length > 1 || (rowMenuTargets[0] !== undefined && isValidShareLink(rowMenuTargets[0].status));
+  const rowMenuGroups: readonly (readonly SelectionAction[])[] = rowMenu ? [
+    ...(rowMenuShowCopy ? [[{
+      id: "copy-links", icon: <Icon name="copy" />, label: shares.copyLink,
+      disabled: pending || !port.get || rowMenuCopyable.length === 0,
+      onSelect: () => { setRowMenu(null); void batchCopy(rowMenuCopyable); },
+    }]] : []),
+    [{
+      id: "revoke-shares", icon: <Icon name="unlink" />, label: shareTexts.revokeAction, tone: "danger",
+      disabled: pending || !canRevoke || rowMenuTargets.length === 0,
+      onSelect: () => {
+        const anchor = rowMenu.anchor;
+        setRowMenu(null);
+        void issue(rowMenuTargets, false, anchor);
+      },
+    }],
+  ] : [];
 
   const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   // CONS-R3: blank left-click and Esc clear the selection; blank right-click only gives the
@@ -426,7 +463,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
           onChange={(ids) => setSelection({ selectedIds: [...ids], anchorId: null })}
           disabled={visibleIds.length === 0} />
         {selection.selectedIds.length > 0 ? <div className="mp-header-actions">
-          <HeaderActionButton pending={pending} disabled={pending || !port.get} onClick={() => void batchCopy()}>
+          <HeaderActionButton pending={pending} disabled={copyBlocked} onClick={() => void batchCopy(selectedCopyable)}>
             <Icon name="copy" size={14} />
             <span>{shares.copyLink}</span>
           </HeaderActionButton>
@@ -484,7 +521,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     </div>
     </div>
     <SelectionActionBar open={selection.selectedIds.length > 0} groups={selectionGroups} />
-    {detail ? <ShareDetailDialog key={detail.id} id={detail.id} sessionId={sessionId} port={port} now={now}
+    {detail ? <ShareDetailDialog key={detail.id} id={detail.id} initialRecord={detail.record} sessionId={sessionId} port={port} now={now}
       originElement={detail.origin}
       onClose={() => setDetail(null)} onChanged={reload} onSessionChanged={onSessionChanged}
       onRevoke={canRevoke ? (record) => void issue([record]) : undefined} /> : null}
@@ -517,16 +554,9 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       // CONS-R4/R6: the row menu reuses the bottom-bar descriptors (same names, same order,
       // same functions; 取消分享 stays permission-filtered like the bar button).
       <DriveMenu className="mp-context-menu" label={shares.actionsAria} anchor={rowMenu.anchor} dismissOnAnchorClick
-        point={{ x: rowMenu.x, y: rowMenu.y }}
+        placement={rowMenu.point ? "bottom-start" : "bottom-end"} point={rowMenu.point}
         onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
-        <SelectionActionMenuItems groups={selectionGroups} onSelect={(action) => {
-          // The contextmenu handler already narrowed the selection when the row was unselected,
-          // so the menu always acts on the same set the header/bottom bar shows.
-          const targets = selectedIdSet.has(rowMenu.record.id) ? selectedRecords : [rowMenu.record];
-          setRowMenu(null);
-          if (action.id === "copy-links") void batchCopy();
-          else void issue(targets, false, rowMenu.anchor);
-        }} />
+        <SelectionActionMenuItems groups={rowMenuGroups} />
       </DriveMenu>
     ) : null}
     {blankContext ? (

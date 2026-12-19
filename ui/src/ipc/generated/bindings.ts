@@ -3430,6 +3430,11 @@ export type ShareRecordDto_Deserialize = {
 	name: string,
 	status: ShareStatus,
 	expirationDisplayLabel?: string | null,
+	/**
+	 *  FB-13 sanitized server `share_status_text`; snapshots written before it
+	 *  lack this key.
+	 */
+	statusLabel?: string | null,
 	createdAt?: string | null,
 	modifiedAt?: string | null,
 	sizeBytes?: number | null,
@@ -3446,6 +3451,11 @@ export type ShareRecordDto_Serialize = {
 	name: string,
 	status: ShareStatus,
 	expirationDisplayLabel: string | null,
+	/**
+	 *  FB-13 sanitized server `share_status_text`; snapshots written before it
+	 *  lack this key.
+	 */
+	statusLabel: string | null,
 	createdAt: string | null,
 	modifiedAt: string | null,
 	sizeBytes: number | null,
@@ -3532,7 +3542,7 @@ export type ShareSnapshotInputDto_Serialize = {
 
 export type ShareSort = "created" | "modified";
 
-export type ShareStatus = "active" | "expired" | "revoked";
+export type ShareStatus = "active" | "expired" | "deleted" | "revoked" | "auditing" | "sensitiveResource" | "sensitiveWord" | "maxRestoreCount" | "notFound" | "prohibited";
 
 export type ShareStatusFilter = "all" | "active" | "expired";
 

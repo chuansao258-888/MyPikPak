@@ -62,7 +62,8 @@ it("SEL-A03 Shift on the row badge extends the range exactly like Shift on the r
 it("SEL-A06 + CON-P-3 wording: one verb 取消分享 in the entry, dialog and feedback", async () => {
   const revoke = vi.fn().mockResolvedValue({ results: [{ entryId: record.id, name: record.name, outcome: "succeeded" }] });
   const publishFeedback = renderPage({ get: vi.fn().mockResolvedValue(detail), issueConfirmation: vi.fn().mockResolvedValue({ confirmationToken: "t1", shareIds: [record.id] }), revoke });
-  fireEvent.click(await screen.findByRole("button", { name: "取消分享 测试文件.mp4" }));
+  fireEvent.click(await screen.findByRole("button", { name: "更多操作 测试文件.mp4" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "取消分享" }));
   const dialog = await screen.findByRole("dialog", { name: "取消 1 个分享？" });
   expect(dialog.textContent).not.toMatch(/撤销/);
   expect(within(dialog).getByText("取消后原链接失效；源文件不受影响。")).toBeVisible();
@@ -75,7 +76,8 @@ it("CON-P-3 cancel is optimistic and rolls back on failure", async () => {
   let rejectRevoke!: (error: unknown) => void;
   const revoke = vi.fn().mockReturnValue(new Promise((_resolve, reject) => { rejectRevoke = reject; }));
   renderPage({ issueConfirmation: vi.fn().mockResolvedValue({ confirmationToken: "t1", shareIds: [record.id] }), revoke });
-  fireEvent.click(await screen.findByRole("button", { name: "取消分享 测试文件.mp4" }));
+  fireEvent.click(await screen.findByRole("button", { name: "更多操作 测试文件.mp4" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "取消分享" }));
   const dialog = await screen.findByRole("dialog", { name: "取消 1 个分享？" });
   fireEvent.click(within(dialog).getByRole("button", { name: "取消分享" }));
   // UX-01 (CONS-R7): the row is gone in the same frame, before the port answers.
@@ -85,7 +87,7 @@ it("CON-P-3 cancel is optimistic and rolls back on failure", async () => {
   await screen.findByText("分享操作未完成，请重试。");
   // Rollback: the row is back and still actionable.
   expect(screen.getAllByRole("row")).toHaveLength(4);
-  expect(await screen.findByRole("button", { name: "取消分享 测试文件.mp4" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "更多操作 测试文件.mp4" })).toBeEnabled();
 });
 
 it("CON-R-1 rows are keyboard operable: focus, arrows, Space, Enter, Ctrl+A, Delete, Esc", async () => {

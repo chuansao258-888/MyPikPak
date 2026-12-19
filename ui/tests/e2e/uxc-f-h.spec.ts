@@ -103,15 +103,17 @@ async function openSharesTable(page: Page, width: number) {
 test("uxc_h_shares_980_no_trailing_gap", async ({ page }) => {
   const wide = await openSharesTable(page, 1440);
   expect(Math.abs(wide.lastRight - wide.tableRight)).toBeLessThanOrEqual(16);
-  expect(wide.actionWidth).toBeGreaterThanOrEqual(99);
+  // FB-17: the 操作 column uses the shared 56px template.
+  expect(wide.actionWidth).toBeGreaterThanOrEqual(52);
+  expect(wide.actionWidth).toBeLessThanOrEqual(60);
 
   const compact = await openSharesTable(page, 980);
-  // SHR-UI-R8 dropped the fixed 修改时间 track, so the wide baseline moved; at compact
-  // width the name still absorbs the 关注人数 (84px) the hidden column frees.
-  // SHR-UI-F4: the compact action track was widened to 68px (padding 38 + 28px button)
-  // so the cell never clips a ghost ellipsis; status/size tightened to match.
-  expect(compact.actionWidth).toBeLessThanOrEqual(72);
-  expect(compact.nameWidth).toBeGreaterThan(wide.nameWidth - 120);
+  // FB-17: 关注人数 (88px) collapses at compact width; 修改时间 keeps its 132px
+  // template and the action track stays 56px so the cell never clips its button.
+  expect(compact.actionWidth).toBeLessThanOrEqual(60);
+  // FB-17: compact hides 关注人数 (88px) while 修改时间 stays; the name keeps a
+  // usable flexible track at 980 rather than collapsing.
+  expect(compact.nameWidth).toBeGreaterThan(wide.nameWidth - 160);
   expect(Math.abs(compact.lastRight - compact.tableRight)).toBeLessThanOrEqual(16);
   expect(Math.abs(compact.lastRight - compact.wrapRight)).toBeLessThanOrEqual(16);
   expect(compact.overflow).toBeLessThanOrEqual(1);

@@ -1,7 +1,7 @@
 import type { BatchItemResult, ReconcileResult } from "../../src/features/files";
 import type { ShareExpiration, SharePort, ShareRecord, SharedFile } from "../../src/features/shares/types";
 
-const presetLabel = { seven: "7 天后过期", fourteen: "14 天后过期", thirty: "30 天后过期" } as const;
+const presetLabel = { seven: "7天后过期", fourteen: "14天后过期", thirty: "30天后过期" } as const;
 function expirationLabel(expiration: ShareExpiration): string {
   if (expiration.kind === "forever") return "永久有效";
   if (expiration.kind === "preset") return presetLabel[expiration.days];
@@ -17,19 +17,33 @@ export function createSyntheticShare(
   mode: string,
   snapshotOptions: { netSnapshots?: boolean; netSnapshotFail?: boolean; netSnapshotDelayMs?: number } = {},
 ) {
+  const parityRows: { status: ShareRecord["status"]; expirationDisplayLabel: string | null; statusLabel?: string | null }[] = [
+    { status: "active", expirationDisplayLabel: "永久有效" },
+    { status: "active", expirationDisplayLabel: "4天后过期" },
+    { status: "deleted", expirationDisplayLabel: null, statusLabel: "文件已被删除" },
+    { status: "expired", expirationDisplayLabel: "7 天", statusLabel: "分享已过期" },
+    { status: "sensitiveResource", expirationDisplayLabel: null },
+    { status: "auditing", expirationDisplayLabel: null },
+    { status: "prohibited", expirationDisplayLabel: null },
+  ];
   const sample = (id: number): ShareRecord => {
-    const name = ["海边日记.mp4", "拍摄清单.pdf", "配乐参考.zip", "旅行照片", "夏季归档"][id - 1]!;
+    const names = ["海边日记.mp4", "拍摄清单.pdf", "配乐参考.zip", "旅行照片", "夏季归档", "演示视频.mkv", "文档合集"];
+    const name = names[id - 1]!;
+    const parity = mode === "parity" ? parityRows[id - 1] : undefined;
     return {
       id: `share-${id}`, name,
-      status: id === 3 ? "revoked" : id % 3 === 1 ? "active" : "expired",
-      expirationDisplayLabel: id === 4 ? "4 天后过期" : id % 3 === 1 ? "永久有效" : "7 天",
+      status: parity?.status ?? (id === 3 ? "revoked" : id % 3 === 1 ? "active" : "expired"),
+      expirationDisplayLabel: parity
+        ? parity.expirationDisplayLabel
+        : id === 4 ? "4天后过期" : id % 3 === 1 ? "永久有效" : "7 天",
+      statusLabel: parity?.statusLabel ?? null,
       createdAt: "2026-11-22T10:00:00+08:00", modifiedAt: id === 1 ? "2026-11-22T10:00:00+08:00" : null,
       sizeBytes: id === 1 ? 632291328 : null, viewCount: id === 1 ? 15 : null, saveCount: id === 1 ? 2 : null,
       followerCount: id === 1 ? 5 : null, fileCount: id === 1 ? 1 : null,
       entryKind: name.includes(".") ? "file" : "folder",
     };
   };
-  const records = [1, 2, 3, 4, 5].map(sample);
+  const records = Array.from({ length: mode === "parity" ? parityRows.length : 5 }, (_, index) => sample(index + 1));
   const secrets = new Map<string, string>();
   const revoked = new Set<string>();
   let nextId = records.length;

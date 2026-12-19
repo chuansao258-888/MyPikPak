@@ -9,7 +9,7 @@ it("displays the aligned action column and no invented counts; a row double-clic
   const get = vi.fn().mockResolvedValue(detail);
   render(<SharesPage sessionId="session" port={sharePort({ list, get })} contentRevision={0} onSessionChanged={vi.fn()} />);
   expect((await screen.findAllByRole("columnheader")).map((header) => header.textContent))
-    .toEqual(["名称", "分享时间", "浏览", "转存", "关注人数", "大小", "分享状态", "操作"]);
+    .toEqual(["名称", "浏览", "转存", "关注人数", "大小", "修改时间", "分享状态", "操作"]);
   expect(screen.getByRole("button", { name: "全部" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /全部 \d/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument();

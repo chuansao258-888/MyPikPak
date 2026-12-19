@@ -11,13 +11,15 @@ import type { DrivePortError } from "../../files";
 import { asExpiration, ExpirationField, todayDay, type ExpirationDraft } from "../components/ExpirationField";
 import { ShareFeedback, shareError } from "../components/ShareFeedback";
 import { copyShare } from "../components/ShareLinkFields";
-import { shareStatusLabel } from "../state/shareStatus";
+import { isValidShareLink, shareStatusLabel } from "../state/shareStatus";
 import type { SessionChanged, ShareDetail, ShareExpiration, SharePort, ShareRecord } from "../state/types";
 
 const statistic = (value: number | null) => value ?? "—";
 
-export function ShareDetailDialog({ id, sessionId, port, now, originElement, onClose, onChanged, onRevoke, onSessionChanged }: {
+export function ShareDetailDialog({ id, sessionId, port, now, initialRecord, originElement, onClose, onChanged, onRevoke, onSessionChanged }: {
   id: string; sessionId: string; port: SharePort; now?: () => Date;
+  /** List row already in memory: paint it immediately instead of a blocking spinner. */
+  initialRecord?: ShareRecord;
   originElement?: HTMLElement | null;
   onClose: () => void; onChanged: () => void; onRevoke?: (record: ShareRecord) => void;
   onSessionChanged: SessionChanged;
@@ -115,6 +117,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
 
   const copy = async (kind: "link" | "password" | "both") => {
     if (!detail || copying) return;
+    if (!isValidShareLink(detail.record.status)) return;
     setCopying(true);
     try {
       const { copied } = await copyShare(port, sessionId, detail, kind);
@@ -124,8 +127,8 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
     finally { setCopying(false); }
   };
 
-  const record = detail?.record ?? null;
-  const active = record?.status === "active";
+  const record = detail?.record ?? initialRecord ?? null;
+  const active = record ? isValidShareLink(record.status) : false;
   const canEditExpiration = Boolean(active && port.update);
   const visual = record ? shareEntryVisual(record.name, record.fileCount, record.entryKind) : null;
   const hasPasscode = Boolean(detail?.passcode);
@@ -133,8 +136,8 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
     closeDisabled={pending} pending={pending} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="mp-share-details-title">{shares.detail.title}</h2></header>
     <div className="mp-dialog-body mp-share-body">
-      {!detail && !error ? <LoadingState label={shares.detail.loading} /> : null}
-      {detail && record && visual ? <>
+      {!record && !error ? <LoadingState label={shares.detail.loading} /> : null}
+      {record && visual ? <>
         <section className="mp-share-hero" aria-label={shares.detail.summaryAria}>
           <div className={`mp-share-hero-media mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
             <Icon name={visual.icon} size={30} />
@@ -147,24 +150,24 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
             </span>
           </p>
           <p className="mp-share-hero-status" data-status={record.status}>{shareStatusLabel(record)}</p>
-          <button type="button" className="mp-share-hero-link"
-            onClick={() => { openShareExternally(detail.shareUrl); onClose(); }}>{shares.detail.viewFiles}</button>
+          {detail ? <button type="button" className="mp-share-hero-link"
+            onClick={() => { openShareExternally(detail.shareUrl); onClose(); }}>{shares.detail.viewFiles}</button> : null}
         </section>
         <section className="mp-share-stats" aria-label={shares.detail.statsAria}>
           <div><span className="mp-share-stat-value">{statistic(record.viewCount)}</span><span className="mp-share-stat-label">{shares.detail.views}</span></div>
           <div><span className="mp-share-stat-value">{statistic(record.saveCount)}</span><span className="mp-share-stat-label">{shares.detail.saves}</span></div>
           <div><span className="mp-share-stat-value">{statistic(record.followerCount)}</span><span className="mp-share-stat-label">{shares.detail.followers}</span></div>
         </section>
-        <section className="mp-share-fields" aria-label={shares.detail.linksAria}>
+        {detail ? <section className="mp-share-fields" aria-label={shares.detail.linksAria}>
           <div className="mp-share-field-row">
             <span className="mp-share-field-label">{shares.detail.link}</span>
             <Truncate as="span" className="mp-share-field-value mp-share-link-text" text={detail.shareUrl} />
-            <IconButton size="sm" label={shares.copyLink} pending={copying || pending} onClick={() => void copy("link")}><Icon name="copy" size={15} /></IconButton>
+            {active ? <IconButton size="sm" label={shares.copyLink} pending={copying || pending} onClick={() => void copy("link")}><Icon name="copy" size={15} /></IconButton> : null}
           </div>
           {hasPasscode ? <div className="mp-share-field-row">
             <span className="mp-share-field-label">{shares.detail.passcode}</span>
             <Truncate as="span" className="mp-share-field-value" text={detail.passcode ?? ""} />
-            <IconButton size="sm" label={shares.copyPasscode} pending={copying || pending} onClick={() => void copy("password")}><Icon name="copy" size={15} /></IconButton>
+            {active ? <IconButton size="sm" label={shares.copyPasscode} pending={copying || pending} onClick={() => void copy("password")}><Icon name="copy" size={15} /></IconButton> : null}
           </div> : null}
           <div className="mp-share-field-row">
             <span className="mp-share-field-label">{shares.detail.expiration}</span>
@@ -175,17 +178,17 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
             {canEditExpiration && !editing ? <Button variant="ghost" size="sm" disabled={pending || Boolean(receipt.current)}
               onClick={() => { setEditing(true); setNotice(null); }}>{shares.expiration.update}</Button> : null}
           </div>
-        </section>
+        </section> : null}
       </> : null}
       {notice ? <p role="status" className="mp-share-notice">{notice}</p> : null}
       <ShareFeedback error={error} onReconcile={(id2) => void reconcile(id2)} onReload={reload} />
       {!detail && error?.retry === "manual" ? <Button variant="secondary" onClick={reload}>{shareTexts.retryAction}</Button> : null}
     </div>
     <footer className="mp-dialog-footer">
-      {record && active && onRevoke ? <Button variant="dangerTint" className="mp-share-revoke-lead"
+      {record && onRevoke ? <Button variant="dangerTint" className="mp-share-revoke-lead"
         disabled={pending} onClick={() => onRevoke(record)}>{shareTexts.revokeAction}</Button> : null}
       <Button data-dialog-cancel variant="secondary" disabled={pending}>{shares.detail.close}</Button>
-      {detail ? <Button variant="primary" ref={primary} pending={copying || pending}
+      {detail && active ? <Button variant="primary" ref={primary} pending={copying || pending}
         onClick={() => void copy(hasPasscode ? "both" : "link")}>{hasPasscode ? shares.copyBoth : shares.copyLink}</Button> : null}
     </footer>
   </Dialog>;

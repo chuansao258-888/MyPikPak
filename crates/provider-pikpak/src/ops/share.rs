@@ -1,7 +1,7 @@
 //! My-shares management: SHR-01/02/03/04 mapped onto the `ShareRemote` port.
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use mypikpak_core::share::{ShareFuture, ShareRemote};
 use mypikpak_domain::{
@@ -9,8 +9,8 @@ use mypikpak_domain::{
     error::DomainError,
     session::AccountScope,
     share::{
-        CreatedShare, ShareDetail, ShareExpiration, ShareId, ShareListCounts, ShareListPage,
-        ShareListQuery, ShareStatus, ShareStatusFilter,
+        CreatedShare, ShareDetail, ShareExpiration, ShareId, ShareListCounts, ShareListLink,
+        ShareListPage, ShareListQuery, ShareStatus, ShareStatusFilter,
     },
     time::CalendarDate,
 };
@@ -157,7 +157,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 // from the request capture.
                 name: String::new(),
                 status: ShareStatus::Active,
-                expiration_display_label: Some(expiration.display_label()),
+                expiration_display_label: Some(expiration.status_label()),
+                status_label: None,
                 created_at: None,
                 modified_at: None,
                 size_bytes: None,
@@ -182,7 +183,24 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         query: &ShareListQuery,
     ) -> Result<ShareListPage, DomainError> {
         let (rows, next) = self.share_page(query.cursor.as_deref()).await?;
-        let records: Vec<_> = rows.iter().map(row_to_record).collect();
+        let mut links = HashMap::new();
+        let records: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                let record = row_to_record(row);
+                let share_url = row_to_share_url(row);
+                if !share_url.is_empty() {
+                    links.insert(
+                        record.id.clone(),
+                        ShareListLink {
+                            share_url,
+                            pass_code: row_to_passcode(row),
+                        },
+                    );
+                }
+                record
+            })
+            .collect();
         let counts = (query.cursor.is_none() && next.is_none()).then(|| ShareListCounts {
             all: records.len() as u64,
             active: records
@@ -215,6 +233,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             items,
             next_cursor: next,
             counts,
+            links,
         })
     }
 

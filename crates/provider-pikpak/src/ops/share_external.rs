@@ -217,12 +217,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             ShareStatusCode::Deleted => ResolveOutcome::Unavailable {
                 reason: ExternalUnavailableReason::Revoked,
             },
-            // Auditing and sensitive blocks make the content unreachable
-            // for the visitor: nearest listed reason is NotFound (reported).
-            ShareStatusCode::NotFound
-            | ShareStatusCode::Auditing
-            | ShareStatusCode::SensitiveResource
-            | ShareStatusCode::SensitiveWord => ResolveOutcome::Unavailable {
+            // Auditing, sensitive blocks, NOT_FOUND and PROHIBITED make the
+            // content unreachable for the visitor: nearest listed reason is NotFound.
+            _ => ResolveOutcome::Unavailable {
                 reason: ExternalUnavailableReason::NotFound,
             },
         })

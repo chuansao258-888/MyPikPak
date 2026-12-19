@@ -10764,7 +10764,7 @@
       "kind": "rust-fn",
       "name": "get",
       "path": "crates/core/src/share/manage.rs",
-      "line": 58,
+      "line": 59,
       "signature": "pub async fn get(&self, session: &str, id: ShareId) -> Result<ShareDetail, DomainError>",
       "doc": ""
     },
@@ -10772,7 +10772,7 @@
       "kind": "rust-fn",
       "name": "update",
       "path": "crates/core/src/share/manage.rs",
-      "line": 66,
+      "line": 76,
       "signature": "pub async fn update( &self, session: &str, request: &str, id: ShareId, expiration: ShareExpiration, ) -> Result<ShareRecord, DomainError>",
       "doc": ""
     },
@@ -10780,7 +10780,7 @@
       "kind": "rust-fn",
       "name": "issue_revoke_confirmation",
       "path": "crates/core/src/share/manage.rs",
-      "line": 104,
+      "line": 121,
       "signature": "pub fn issue_revoke_confirmation( &self, session: &str, ids: Vec<String>, ) -> Result<ConfirmationTicket, DomainError>",
       "doc": ""
     },
@@ -10788,7 +10788,7 @@
       "kind": "rust-fn",
       "name": "revoke",
       "path": "crates/core/src/share/manage.rs",
-      "line": 120,
+      "line": 137,
       "signature": "pub async fn revoke( &self, session: &str, token: &str, ) -> Result<Vec<BatchItemResult>, DomainError>",
       "doc": ""
     },
@@ -11004,7 +11004,7 @@
       "kind": "rust-enum",
       "name": "Digest",
       "path": "crates/core/src/share/state.rs",
-      "line": 14,
+      "line": 17,
       "signature": "pub(super) enum Digest",
       "doc": ""
     },
@@ -11012,7 +11012,7 @@
       "kind": "rust-enum",
       "name": "Settlement",
       "path": "crates/core/src/share/state.rs",
-      "line": 22,
+      "line": 25,
       "signature": "pub(super) enum Settlement",
       "doc": ""
     },
@@ -11020,7 +11020,7 @@
       "kind": "rust-struct",
       "name": "SavedShare",
       "path": "crates/core/src/share/state.rs",
-      "line": 28,
+      "line": 31,
       "signature": "pub struct SavedShare",
       "doc": ""
     },
@@ -11028,7 +11028,7 @@
       "kind": "rust-enum",
       "name": "Observation",
       "path": "crates/core/src/share/state.rs",
-      "line": 34,
+      "line": 37,
       "signature": "pub(super) enum Observation",
       "doc": ""
     },
@@ -11036,7 +11036,7 @@
       "kind": "rust-struct",
       "name": "LedgerEntry",
       "path": "crates/core/src/share/state.rs",
-      "line": 50,
+      "line": 53,
       "signature": "pub(super) struct LedgerEntry",
       "doc": ""
     },
@@ -11044,7 +11044,7 @@
       "kind": "rust-struct",
       "name": "ShareState",
       "path": "crates/core/src/share/state.rs",
-      "line": 59,
+      "line": 62,
       "signature": "pub(super) struct ShareState",
       "doc": ""
     },
@@ -11052,7 +11052,7 @@
       "kind": "rust-fn",
       "name": "select",
       "path": "crates/core/src/share/state.rs",
-      "line": 68,
+      "line": 72,
       "signature": "pub fn select(&mut self, session: &str)",
       "doc": ""
     },
@@ -11060,7 +11060,7 @@
       "kind": "rust-fn",
       "name": "sequence",
       "path": "crates/core/src/share/state.rs",
-      "line": 79,
+      "line": 83,
       "signature": "fn sequence(&mut self) -> u64",
       "doc": ""
     },
@@ -11068,7 +11068,7 @@
       "kind": "rust-fn",
       "name": "lookup",
       "path": "crates/core/src/share/state.rs",
-      "line": 84,
+      "line": 88,
       "signature": "pub fn lookup(&self, request: &str) -> Option<&LedgerEntry>",
       "doc": ""
     },
@@ -11076,7 +11076,7 @@
       "kind": "rust-fn",
       "name": "reserve",
       "path": "crates/core/src/share/state.rs",
-      "line": 91,
+      "line": 95,
       "signature": "pub fn reserve( &mut self, request: &str, digest: Digest, observation: Observation, ) -> MutationReceiptId",
       "doc": ""
     },
@@ -11084,7 +11084,7 @@
       "kind": "rust-fn",
       "name": "settle",
       "path": "crates/core/src/share/state.rs",
-      "line": 115,
+      "line": 119,
       "signature": "pub fn settle(&mut self, request: &str, result: Result<Settlement, DomainError>)",
       "doc": ""
     },
@@ -11092,7 +11092,7 @@
       "kind": "rust-fn",
       "name": "record_revoke",
       "path": "crates/core/src/share/state.rs",
-      "line": 122,
+      "line": 126,
       "signature": "pub fn record_revoke(&mut self, mut items: Vec<BatchItemResult>) -> Vec<BatchItemResult>",
       "doc": ""
     },
@@ -11100,7 +11100,7 @@
       "kind": "rust-fn",
       "name": "copy_creation_once",
       "path": "crates/core/src/share/state.rs",
-      "line": 139,
+      "line": 143,
       "signature": "pub fn copy_creation_once( &mut self, request: &str, copy: impl FnOnce() -> bool, ) -> Result<bool, DomainError>",
       "doc": ""
     },
@@ -11108,7 +11108,7 @@
       "kind": "rust-fn",
       "name": "receipt",
       "path": "crates/core/src/share/state.rs",
-      "line": 153,
+      "line": 157,
       "signature": "pub fn receipt(&self, id: &MutationReceiptId) -> Option<&LedgerEntry>",
       "doc": ""
     },
@@ -11116,7 +11116,7 @@
       "kind": "rust-fn",
       "name": "issue",
       "path": "crates/core/src/share/state.rs",
-      "line": 160,
+      "line": 164,
       "signature": "pub fn issue(&mut self, token: String, ids: Vec<ShareId>) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -11124,7 +11124,7 @@
       "kind": "rust-fn",
       "name": "consume",
       "path": "crates/core/src/share/state.rs",
-      "line": 172,
+      "line": 176,
       "signature": "pub fn consume(&mut self, token: &str) -> Result<Vec<ShareId>, DomainError>",
       "doc": ""
     },
@@ -11132,7 +11132,7 @@
       "kind": "rust-fn",
       "name": "cursor",
       "path": "crates/core/src/share/state.rs",
-      "line": 184,
+      "line": 188,
       "signature": "pub fn cursor( &mut self, query: &ShareListQuery, reference: &str, ) -> Result<(u64, String), DomainError>",
       "doc": ""
     },
@@ -11140,7 +11140,7 @@
       "kind": "rust-fn",
       "name": "check_chain",
       "path": "crates/core/src/share/state.rs",
-      "line": 192,
+      "line": 196,
       "signature": "pub fn check_chain(&self, id: u64) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -11148,8 +11148,40 @@
       "kind": "rust-fn",
       "name": "next",
       "path": "crates/core/src/share/state.rs",
-      "line": 196,
+      "line": 200,
       "signature": "pub fn next( &mut self, query: ShareListQuery, id: Option<u64>, upstream: String, ) -> Result<String, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cached_detail",
+      "path": "crates/core/src/share/state.rs",
+      "line": 209,
+      "signature": "pub fn cached_detail(&self, id: &ShareId) -> Option<ShareDetail>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cache_detail",
+      "path": "crates/core/src/share/state.rs",
+      "line": 213,
+      "signature": "pub fn cache_detail(&mut self, detail: ShareDetail)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cache_list_links",
+      "path": "crates/core/src/share/state.rs",
+      "line": 219,
+      "signature": "pub fn cache_list_links( &mut self, items: &[ShareRecord], links: &HashMap<ShareId, ShareListLink>, )",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "evict_details",
+      "path": "crates/core/src/share/state.rs",
+      "line": 240,
+      "signature": "pub fn evict_details(&mut self, ids: &[ShareId])",
       "doc": ""
     },
     {
@@ -24801,18 +24833,42 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "status_label",
+      "path": "crates/domain/src/share.rs",
+      "line": 50,
+      "signature": "pub fn status_label(&self) -> String",
+      "doc": "Official My Shares active-status wording (`T(e)` in the 2.16.1 renderer):"
+    },
+    {
       "kind": "rust-enum",
       "name": "ShareStatus",
       "path": "crates/domain/src/share.rs",
-      "line": 51,
+      "line": 61,
       "signature": "pub enum ShareStatus",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_valid_link",
+      "path": "crates/domain/src/share.rs",
+      "line": 76,
+      "signature": "pub const fn is_valid_link(self) -> bool",
+      "doc": "FB-14/15: only an active share exposes a usable link."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "label_key",
+      "path": "crates/domain/src/share.rs",
+      "line": 81,
+      "signature": "pub const fn label_key(self) -> &'static str",
+      "doc": "Stable wording key shared by the truth table and the UI fallbacks."
     },
     {
       "kind": "rust-struct",
       "name": "ShareRecord",
       "path": "crates/domain/src/share.rs",
-      "line": 58,
+      "line": 98,
       "signature": "pub struct ShareRecord",
       "doc": ""
     },
@@ -24820,7 +24876,7 @@
       "kind": "rust-struct",
       "name": "CreatedShare",
       "path": "crates/domain/src/share.rs",
-      "line": 76,
+      "line": 118,
       "signature": "pub struct CreatedShare",
       "doc": ""
     },
@@ -24828,7 +24884,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/share.rs",
-      "line": 82,
+      "line": 124,
       "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
@@ -24836,7 +24892,7 @@
       "kind": "rust-enum",
       "name": "ShareStatusFilter",
       "path": "crates/domain/src/share.rs",
-      "line": 94,
+      "line": 136,
       "signature": "pub enum ShareStatusFilter",
       "doc": ""
     },
@@ -24844,7 +24900,7 @@
       "kind": "rust-struct",
       "name": "ShareListCounts",
       "path": "crates/domain/src/share.rs",
-      "line": 101,
+      "line": 143,
       "signature": "pub struct ShareListCounts",
       "doc": ""
     },
@@ -24852,7 +24908,7 @@
       "kind": "rust-struct",
       "name": "ShareListQuery",
       "path": "crates/domain/src/share.rs",
-      "line": 107,
+      "line": 149,
       "signature": "pub struct ShareListQuery",
       "doc": ""
     },
@@ -24860,23 +24916,47 @@
       "kind": "rust-enum",
       "name": "ShareSort",
       "path": "crates/domain/src/share.rs",
-      "line": 115,
+      "line": 157,
       "signature": "pub enum ShareSort",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ShareListLink",
+      "path": "crates/domain/src/share.rs",
+      "line": 166,
+      "signature": "pub struct ShareListLink",
+      "doc": "PR-9 / FB-16: list-carried link data kept internal to the provider/core"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/domain/src/share.rs",
+      "line": 172,
+      "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
     {
       "kind": "rust-struct",
       "name": "ShareListPage",
       "path": "crates/domain/src/share.rs",
-      "line": 121,
+      "line": 181,
       "signature": "pub struct ShareListPage",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/domain/src/share.rs",
+      "line": 190,
+      "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
     {
       "kind": "rust-struct",
       "name": "SharedFileItem",
       "path": "crates/domain/src/share.rs",
-      "line": 128,
+      "line": 201,
       "signature": "pub struct SharedFileItem",
       "doc": ""
     },
@@ -24884,7 +24964,7 @@
       "kind": "rust-struct",
       "name": "ExternalShareSnapshot",
       "path": "crates/domain/src/share.rs",
-      "line": 135,
+      "line": 208,
       "signature": "pub struct ExternalShareSnapshot",
       "doc": ""
     },
@@ -24892,7 +24972,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/share.rs",
-      "line": 141,
+      "line": 214,
       "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
@@ -24900,7 +24980,7 @@
       "kind": "rust-enum",
       "name": "ExternalUnavailableReason",
       "path": "crates/domain/src/share.rs",
-      "line": 149,
+      "line": 222,
       "signature": "pub enum ExternalUnavailableReason",
       "doc": ""
     },
@@ -24908,7 +24988,7 @@
       "kind": "rust-enum",
       "name": "ResolveOutcome",
       "path": "crates/domain/src/share.rs",
-      "line": 155,
+      "line": 228,
       "signature": "pub enum ResolveOutcome",
       "doc": ""
     },
@@ -24916,7 +24996,7 @@
       "kind": "rust-struct",
       "name": "ConfirmationTicket",
       "path": "crates/domain/src/share.rs",
-      "line": 161,
+      "line": 234,
       "signature": "pub struct ConfirmationTicket",
       "doc": ""
     },
