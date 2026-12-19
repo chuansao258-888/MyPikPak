@@ -137,11 +137,9 @@ describe("CSS custom-property integrity (FE-CSS-04)", () => {
   });
 
   it("keeps the collections drawer below the dialog layer", () => {
-    const collectionsCss = fs.readFileSync(
-      path.join(SRC_ROOT, "features/collections/collections.css"),
-      "utf8",
+    const bodies = collectFiles(SRC_ROOT, /\.css$/).flatMap((file) =>
+      ruleBodies(fs.readFileSync(file, "utf8"), ".mp-collections-sidebar"),
     );
-    const bodies = ruleBodies(collectionsCss, ".mp-collections-sidebar");
     const declarations = bodies.flatMap(zIndexDeclarations);
     expect(declarations.length).toBeGreaterThan(0);
     const dialogLayer = Z_TOKENS.get("--z-dialog");

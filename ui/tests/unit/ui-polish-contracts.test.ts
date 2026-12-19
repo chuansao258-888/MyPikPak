@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MenuItem } from "../../src/components/MenuItem";
 import { TransfersPage } from "../../src/features/transfers";
 import { port, snapshot, task } from "./transfer-fixture";
 
@@ -47,7 +48,8 @@ it("ru_02_dialogs_single_close_button", () => {
 });
 
 it("ux_06_no_always_visible_destructive_row_actions", async () => {
-  const transferCss = readFileSync(path.join(sourceRoot, "features/transfers/transfers.css"), "utf8");
+  const transferCss = ["components/styles/components/task-row.css", "features/transfers/transfers.css"]
+    .map((file) => readFileSync(path.join(sourceRoot, file), "utf8")).join("\n");
   const shareCss = readFileSync(path.join(sourceRoot, "features/shares/shares.css"), "utf8");
   const transfers = readFileSync(path.join(sourceRoot, "features/transfers/TransfersPage.tsx"), "utf8");
   const trash = readFileSync(path.join(sourceRoot, "features/trash/TrashPage.tsx"), "utf8");
@@ -58,9 +60,12 @@ it("ux_06_no_always_visible_destructive_row_actions", async () => {
   expect(shareCss).toContain(".mp-share-row-action { opacity: 0; }");
   expect(shareCss).not.toMatch(/\.mp-share-row-action\s*\{[^}]*\b(?:visibility\s*:\s*hidden|display\s*:\s*none|pointer-events\s*:\s*none)/);
   expect(shareCss).toContain('.mp-share-table tbody tr[data-selected="true"] .mp-share-row-action { opacity: 1; }');
-  expect(transfers).toContain('role="menuitem"');
-  expect(trash).toContain('role="menuitem"');
-  expect(cloud).toContain('role="menuitem"');
+  expect(transfers).toContain('<MenuItem ');
+  expect(trash).toContain('<MenuItem ');
+  expect(cloud).toContain('<MenuItem ');
+  const menu = render(createElement(MenuItem, null, "action"));
+  expect(menu.getByRole("menuitem", { name: "action" })).toBeEnabled();
+  menu.unmount();
   expect(transfers).not.toContain("mp-task-btn--danger");
   expect(shareCss).not.toContain("mp-share-destructive");
 
@@ -86,7 +91,8 @@ it("ux_06_no_always_visible_destructive_row_actions", async () => {
 
 it("ux_13_transfer_error_under_name", () => {
   const taskRow = readFileSync(path.join(sourceRoot, "components/TaskRow.tsx"), "utf8");
-  const transferCss = readFileSync(path.join(sourceRoot, "features/transfers/transfers.css"), "utf8");
+  const transferCss = ["components/styles/components/task-row.css", "features/transfers/transfers.css"]
+    .map((file) => readFileSync(path.join(sourceRoot, file), "utf8")).join("\n");
   expect(taskRow).toMatch(/mp-task-info[\s\S]*mp-task-name[\s\S]*mp-task-failure[\s\S]*mp-task-meta/);
   // UIF Phase 3: truncation comes from the shared utility class and full text lives in title.
   expect(taskRow).toMatch(/className="mp-task-failure mp-text-truncate"[^>]*title=/);

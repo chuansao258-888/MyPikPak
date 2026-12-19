@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/files";
 import { TrashPage, type TrashPort } from "../../src/features/trash";
@@ -36,14 +36,16 @@ describe("BRW-B21 switching pages never shows an empty frame", () => {
     const listFacet = vi.fn(async (input: { facet: string }) => ({ items: [...(rows[input.facet] ?? [])], nextCursor: null }));
     const listDirectory = vi.fn(async () => ({ items: [...(rows.files ?? [])], nextCursor: null }));
     const drivePort: DrivePort = { listDirectory, listFacet };
-    const view = render(filesShell("s1", drivePort, null));
+    // The first row commits before useDirectoryListing saves its snapshot in a passive effect.
+    // Flush the resolved mocks and effects on cold visits only. Re-entry below must stay synchronous.
+    const view = await act(async () => render(filesShell("s1", drivePort, null)));
     await screen.findByText("f1.mp4");
     // BRW-B21a: the drive root keeps a session snapshot like the facets do.
     expect(peekFacetSnapshot("s1", null)).not.toBeNull();
 
-    view.rerender(filesShell("s1", drivePort, "recent"));
+    await act(async () => view.rerender(filesShell("s1", drivePort, "recent")));
     await screen.findByText("r1.mp4");
-    view.rerender(filesShell("s1", drivePort, "starred"));
+    await act(async () => view.rerender(filesShell("s1", drivePort, "starred")));
     await screen.findByText("s1.jpg");
 
     // Switching back between two non-empty scopes commits rows in the same render:
