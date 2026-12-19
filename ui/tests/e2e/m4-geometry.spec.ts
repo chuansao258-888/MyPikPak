@@ -35,6 +35,7 @@ test("create and picker use the adopted dialog and row dimensions", async ({ pag
   const source = picker.getByRole("option", { name: "旅行照片" });
   await expect(source).toHaveAttribute("aria-disabled", "true");
   await expect.poll(async () => Math.abs((await picker.boundingBox())!.width - 620)).toBeLessThanOrEqual(2);
-  expect(Math.abs((await picker.boundingBox())!.height - 321)).toBeLessThanOrEqual(2);
+  // FB-22 (user 2026-12-19): the picker grew from 321 px to show at least 7 rows (600 px on a 900 px window).
+  expect(Math.abs((await picker.boundingBox())!.height - 600)).toBeLessThanOrEqual(2);
   expect(Math.abs((await source.boundingBox())!.height - 54)).toBeLessThanOrEqual(2);
 });

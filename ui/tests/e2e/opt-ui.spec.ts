@@ -47,7 +47,9 @@ test("ux01 failed enqueue settles the optimistic row to 未加入 with retry", a
   await expect(row.getByRole("button", { name: /重试/ })).toBeVisible();
   const errorText = "本地下载记录存储不可用，未加入队列；登录与浏览不受影响。";
   await expect(row.locator(".mp-task-failure")).toHaveText(errorText);
-  await expect(page.locator(".mp-inline-notice").filter({ hasText: errorText })).toHaveCount(0);
+  // R17 + FB-21 (user 2026-12-19): a failure is reported once as a persistent T3 notice (no toast),
+  // alongside the row state; never twice.
+  await expect(page.locator(".mp-inline-notice").filter({ hasText: errorText })).toHaveCount(1);
 });
 
 test("ux01 the enqueue toast mounts once (no flash when the backend answers)", async ({ page }) => {

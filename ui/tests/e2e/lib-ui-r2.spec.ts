@@ -18,11 +18,16 @@ async function importRoots(page: Page, width: number): Promise<void> {
   await dialog.getByRole("button", { name: "选择 影库示例 B" }).click();
   await dialog.getByRole("button", { name: "导入", exact: true }).click();
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
+  // The wall reloads and re-sorts when the import finishes; wait for that settle point (same as
+  // lib1-home) so a double-click never lands on a card that is still moving.
+  await expect(page.getByText(/发现 40 部作品/)).toBeVisible();
 }
 
 async function openWork(page: Page, id: string): Promise<void> {
   const card = page.locator(`.mp-work-poster-card[data-work-id="${id}"]`);
-  await card.scrollIntoViewIfNeeded();
+  // FB-06 (user 2026-12-19): the bottom-centre slot holds the toast / selection tray, so bring the
+  // card to the middle of the viewport instead of the bottom edge before double-clicking it.
+  await card.evaluate((node) => node.scrollIntoView({ block: "center" }));
   await page.waitForTimeout(150);
   await card.locator(".mp-work-poster-title").dblclick();
   await expect(page.locator(".mp-work-cover")).toBeVisible();

@@ -173,7 +173,7 @@
 /* M4: folder picker (Figma 161/162) */
 /* FB-22 (2026-12-19): official desktop proportions, >= 7 rows visible. */
 .mp-folder-picker {
-  width: min(560px, calc(100vw - 32px));
+  width: min(620px, calc(100vw - 32px)); /* FB-22: never narrower than before (user: picker too small) */
   min-height: min(480px, calc(100vh - 48px));
   height: min(600px, calc(100vh - 48px));
 }
