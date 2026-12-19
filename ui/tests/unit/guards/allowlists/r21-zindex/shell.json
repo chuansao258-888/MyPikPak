@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "file": "app/LoginWorkspace.tsx",
+    "snippet": "<div> position: fixed",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "app/LoginWorkspace.tsx",
+    "snippet": "<div> z-index: 2",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  }
+]

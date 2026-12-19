@@ -19,6 +19,13 @@ const SHARED_CONTROL_TAGS = new Set([
   "SortMenu",
   "FilterChips",
   "HeaderActionButton",
+  "Input",
+  "FieldShell",
+  "Checkbox",
+  "Toggle",
+  "Slider",
+  "Dialog",
+  "NoticeCard",
 ]);
 
 const SHARED_CONTROL_CLASS_PREFIXES = [
@@ -32,6 +39,16 @@ const SHARED_CONTROL_CLASS_PREFIXES = [
   "mp-filter-chip",
   "mp-toolbar-action",
   "mp-toolbar-more",
+  "mp-header-action",
+  "mp-input",
+  "mp-field-shell",
+  "mp-checkbox",
+  "mp-switch",
+  "mp-slider",
+  "mp-dialog",
+  "mp-notice-card",
+  "mp-notice-icon",
+  "mp-notice-close",
 ];
 
 const GUARDED_PROPERTY =
@@ -627,6 +644,43 @@ describe("cons_r16_inline_geometry", () => {
     expect(findInlineGeometryOverrides(sources)).toEqual([
       expect.objectContaining({ element: "Button", property: "style", value: "style" }),
     ]);
+  });
+
+  it("cons_r16_inline_new_registry_catches_input_checkbox_toggle_slider_dialog_and_noticecard", () => {
+    const sources: SourceMap = new Map([[
+      "features/Demo.tsx",
+      [
+        'export function Demo() {',
+        '  return (',
+        '    <div>',
+        '      <Input style={{ height: 30, paddingInline: 6 }} />',
+        '      <FieldShell style={{ minHeight: 36 }}><input /></FieldShell>',
+        '      <Checkbox checked label="x" onChange={() => undefined} style={{ fontSize: 12 }} />',
+        '      <Toggle checked onChange={() => undefined} style={{ height: 24 }} />',
+        '      <Slider value={0} min={0} max={1} onChange={() => undefined} style={{ height: 18 }} />',
+        '      <Dialog open onClose={() => undefined} style={{ border: 0 }}>x</Dialog>',
+        '      <NoticeCard message="x" style={{ borderRadius: 4 }} />',
+        '      <div className="mp-switch-thumb" style={{ height: 18 }} />',
+        '      <div className="mp-dialog-panel" style={{ padding: 0 }} />',
+        '    </div>',
+        '  );',
+        '}',
+      ].join("\n"),
+    ]]);
+    const violations = findInlineGeometryOverrides(sources);
+    expect(violations.map((violation) => `${violation.element}:${violation.property}`)).toEqual([
+      "Input:height",
+      "Input:padding-inline",
+      "FieldShell:min-height",
+      "Checkbox:font-size",
+      "Toggle:height",
+      "Slider:height",
+      "Dialog:border",
+      "NoticeCard:border-radius",
+      "div.mp-switch-thumb:height",
+      "div.mp-dialog-panel:padding",
+    ]);
+    expect(findInlineGeometryOverrides(new Map([["features/Clean.tsx", "export function Clean() { return <Input style={{ width: 120 }} />; }"]]))).toEqual([]);
   });
 
   // Scans every TSX source; under a loaded pre-commit run (all guards in parallel,

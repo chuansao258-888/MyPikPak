@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "file": "features/collections/collections.css",
+    "pattern": "white",
+    "count": 2,
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "UI-R67 (W4 2026-12-19)"
+  }
+]

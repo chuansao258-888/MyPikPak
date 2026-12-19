@@ -53,11 +53,75 @@ function findBalanced(value: string, nameStart: number, openParen: number): stri
   return "";
 }
 
+// CSS named and system colour keywords (UI-R67 extension, W4 2026-12-19). Transparent,
+// currentColor and CSS-wide keywords are not palette literals.
+const NAMED_COLOR_KEYWORDS = new Set([
+  "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black",
+  "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse",
+  "chocolate", "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue",
+  "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki", "darkmagenta",
+  "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon", "darkseagreen",
+  "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink",
+  "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen",
+  "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod", "gray", "green", "greenyellow",
+  "grey", "honeydew", "hotpink", "indianred", "indigo", "ivory", "khaki", "lavender",
+  "lavenderblush", "lawngreen", "lemonchiffon", "lightblue", "lightcoral", "lightcyan",
+  "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey", "lightpink", "lightsalmon",
+  "lightseagreen", "lightskyblue", "lightslategray", "lightslategrey", "lightsteelblue",
+  "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon", "mediumaquamarine",
+  "mediumblue", "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue",
+  "mediumspringgreen", "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream",
+  "mistyrose", "moccasin", "navajowhite", "navy", "oldlace", "olive", "olivedrab", "orange",
+  "orangered", "orchid", "palegoldenrod", "palegreen", "paleturquoise", "palevioletred",
+  "papayawhip", "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "rebeccapurple",
+  "red", "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown", "seagreen",
+  "seashell", "sienna", "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow",
+  "springgreen", "steelblue", "tan", "teal", "thistle", "tomato", "turquoise", "violet",
+  "wheat", "white", "whitesmoke", "yellow", "yellowgreen",
+  // CSS system colours
+  "accentcolor", "accentcolortext", "activetext", "buttonborder", "buttonface", "buttontext",
+  "canvas", "canvastext", "field", "fieldtext", "graytext", "highlight", "highlighttext",
+  "linktext", "mark", "marktext", "selecteditem", "selecteditemtext", "visitedtext",
+  // Deprecated CSS2 system colours still accepted by browsers
+  "activeborder", "activecaption", "appworkspace", "background", "buttonhighlight",
+  "buttonshadow", "captiontext", "inactiveborder", "inactivecaption", "inactivecaptiontext",
+  "infobackground", "infotext", "menu", "menutext", "scrollbar", "threedarkshadow",
+  "threedface", "threedhighlight", "threedlightshadow", "threedshadow", "window",
+  "windowframe", "windowtext",
+]);
+
+export function findNamedColorKeywords(value: string): string[] {
+  const cleaned = value
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/"(?:[^"\\]|\\.)*"/g, " ")
+    .replace(/'(?:[^'\\]|\\.)*'/g, " ")
+    .replace(/url\((?:[^()]|\([^()]*\))*\)/gi, " ");
+  const found: string[] = [];
+  // An identifier preceded by `-` is part of a custom property or longer name (e.g. var(--color-white)).
+  for (const match of cleaned.matchAll(/(?<![\w-])([A-Za-z][A-Za-z0-9]*)(?![\w-])/g)) {
+    const keyword = (match[1] as string).toLowerCase();
+    if (NAMED_COLOR_KEYWORDS.has(keyword)) found.push(keyword);
+  }
+  return found;
+}
+
+function insideForcedColors(node: Node): boolean {
+  for (let ancestor: Node | undefined = node.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor.type === "atrule") {
+      const atRule = ancestor as AtRule;
+      if (atRule.name.toLowerCase() === "media" && /forced-colors/i.test(atRule.params)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Literal-colour patterns in one CSS source: hex colours, rgb()/rgba()/hsl()/hsla()
- * literals (balanced parens, so nested calc()/var() are captured whole), and fixed-px
- * blur(). blur(calc(...)) and blur(var(...)) respond to appearance settings, so they
- * are not fixed pixel literals. Comments (postcss nodes) and quoted/url() payloads are
+ * literals (balanced parens, so nested calc()/var() are captured whole), fixed-px
+ * blur(), and CSS named/system colour keywords (lower-cased). blur(calc(...)) and
+ * blur(var(...)) respond to appearance settings, so they are not fixed pixel literals;
+ * declarations inside `@media (forced-colors: active)` blocks are high-contrast system
+ * mappings, not palette literals. Comments (postcss nodes) and quoted/url() payloads are
  * ignored. Patterns are whitespace-normalised so reflow does not orphan an entry.
  * Returns [pattern, occurrence-count] pairs sorted by pattern (UI-GUARD-R1: the
  * allowlist is count-keyed so a new occurrence of a listed literal cannot slip in).
@@ -69,6 +133,7 @@ export function findLiteralColors(css: string): [string, number][] {
   };
   const root: Root = postcss.parse(css);
   root.walkDecls((decl: Declaration) => {
+    if (insideForcedColors(decl)) return;
     const value = stripQuotedAndUrls(decl.value);
     const hex = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-fA-F])/g;
     let m: RegExpExecArray | null;
@@ -83,6 +148,7 @@ export function findLiteralColors(css: string): [string, number][] {
     }
     const blur = /(?:^|[^\w-])blur\(\s*\d*\.?\d+px\s*\)/gi;
     while ((m = blur.exec(value))) add(m[0].slice(m[0].startsWith("b") ? 0 : 1));
+    for (const keyword of findNamedColorKeywords(decl.value)) add(keyword);
   });
   return [...counts].sort((a, b) => a[0].localeCompare(b[0]));
 }

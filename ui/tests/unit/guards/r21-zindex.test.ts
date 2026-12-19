@@ -14,6 +14,7 @@ import {
   type SiteViolation,
   type SourceMap,
 } from "./guard-helpers";
+import { collectJsxStyleSites, elementSnippet, parseTsx } from "./tsx-guard-helpers";
 
 // UIF R21: z-index uses layering tokens (`--z-*`) or the two structural values
 // `-1` (decorative back layer) and `0`; literals duplicate or exceed the layer
@@ -91,6 +92,45 @@ export function stockR21Violations(): SiteViolation[] {
   return findR21Violations(readSources(SRC_ROOT, files));
 }
 
+// W4-A-12 (2026-12-19): inline TSX style literals count too — literal `zIndex`
+// (numeric or non-token string) and inline `position: fixed|sticky` (the CSS
+// position rules are bypassed otherwise). Stock sites share the r21 allowlist.
+export function findR21InlineViolations(sources: SourceMap): SiteViolation[] {
+  const violations: SiteViolation[] = [];
+  for (const [file, raw] of sources) {
+    if (!file.endsWith(".tsx")) continue;
+    const sourceFile = parseTsx(file, raw);
+    for (const site of collectJsxStyleSites(sourceFile)) {
+      for (const literal of site.literals) {
+        if (literal.property === "z-index") {
+          const allowed = literal.kind === "string" || literal.kind === "number"
+            ? isAllowedZValue(literal.kind === "string" ? literal.value : literal.text)
+            : true;
+          if (allowed) continue;
+          violations.push({
+            file,
+            snippet: elementSnippet(site.tagName, site.classTokens, `z-index: ${literal.text}`),
+            line: literal.line,
+          });
+        } else if (literal.property === "position" && literal.kind === "string") {
+          const value = literal.value.toLowerCase();
+          if (value !== "fixed" && value !== "sticky") continue;
+          violations.push({
+            file,
+            snippet: elementSnippet(site.tagName, site.classTokens, `position: ${value}`),
+            line: literal.line,
+          });
+        }
+      }
+    }
+  }
+  return violations.sort((a, b) => `${a.file}|${a.snippet}`.localeCompare(`${b.file}|${b.snippet}`));
+}
+
+export function stockR21InlineViolations(): SiteViolation[] {
+  return findR21InlineViolations(readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".tsx"])));
+}
+
 describe("uif_r21_zindex", () => {
   it("r21_seeded_violation_new_literal_z_index_fails", () => {
     const sample: SourceMap = new Map([[
@@ -131,7 +171,45 @@ describe("uif_r21_zindex", () => {
     expect(stockTokens).not.toMatch(/--z-menu\s*:/);
   });
 
-  it("r21_zindex_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR21Violations(), loadSiteAllowlistDir(R21_ALLOWLIST))).toEqual([]);
+  it("r21_inline_zindex_and_position_seeded_violation_fails_and_removing_it_passes", () => {
+    const sample: SourceMap = new Map([[
+      "app/LoginWorkspace.tsx",
+      [
+        "export function Demo() {",
+        "  return <div>",
+        '    <div style={{ position: "fixed", bottom: 24, zIndex: 2 }} />',
+        '    <div style={{ position: "sticky", right: 0 }} />',
+        '    <div style={{ zIndex: "var(--z-popover)" }} />',
+        '    <div style={{ zIndex: -1 }} />',
+        '    <div style={{ zIndex: 0 }} />',
+        "  </div>;",
+        "}",
+      ].join("\n"),
+    ]]);
+    const violations = findR21InlineViolations(sample);
+    expect(violations.map((violation) => violation.snippet)).toEqual([
+      "<div> position: fixed",
+      "<div> position: sticky",
+      "<div> z-index: 2",
+    ]);
+    expect(evaluateSiteAllowlist(violations, [])).toEqual([
+      "new site app/LoginWorkspace.tsx: <div> position: fixed",
+      "new site app/LoginWorkspace.tsx: <div> position: sticky",
+      "new site app/LoginWorkspace.tsx: <div> z-index: 2",
+    ]);
+
+    const clean: SourceMap = new Map([[
+      "app/LoginWorkspace.tsx",
+      'export function Demo() { return <div><div style={{ zIndex: "var(--z-popover)" }} /><div style={{ zIndex: 0 }} /><div style={{ position: "relative" }} /></div>; }',
+    ]]);
+    expect(findR21InlineViolations(clean)).toEqual([]);
+    expect(evaluateSiteAllowlist(findR21InlineViolations(clean), [])).toEqual([]);
+  });
+
+  it("r21_zindex_guard_passes_stock_tree_with_shrink_only_allowlist", { timeout: 30_000 }, () => {
+    const allowlist = loadSiteAllowlistDir(R21_ALLOWLIST);
+    const inline = stockR21InlineViolations();
+    expect(inline.length).toBeGreaterThan(0);
+    expect(evaluateSiteAllowlist([...stockR21Violations(), ...inline], allowlist)).toEqual([]);
   });
 });

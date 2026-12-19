@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "file": "features/batch-rename/components/RuleEditor.tsx",
+    "snippet": "<p.mp-batch-rule-error> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/batch-rename/components/RuleList.tsx",
+    "snippet": "<span.mp-batch-rule-flag> role=\"alert\"",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  }
+]

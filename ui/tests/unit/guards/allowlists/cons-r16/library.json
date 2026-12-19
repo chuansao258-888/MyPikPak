@@ -1,1 +1,457 @@
-[]
+[
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls > input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls > input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls > input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls > input",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls > input",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls > input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls select",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls select",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls select",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls select",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls select",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "selector": ".mp-cinema-stage .mp-collection-local-controls select",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-inline-form input:focus-visible",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-inline-form input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-inline-form input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-inline-form input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-inline-form input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls > input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls > input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls > input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls > input",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls > input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls select",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls select",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls select",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls select",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-local-controls select",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-move-form select",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-move-form select",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-move-form select",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-move-form select",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-move-form select",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-create input:focus-visible",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-create input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-create input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-create input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-create input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-search input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-search input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-search",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-search",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-search",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-search",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "selector": ".mp-collection-picker-search",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-dialog input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-dialog input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-dialog input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-dialog input",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-dialog input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-input input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-input input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-input input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-input input",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-input input",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-input input",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-lib-tag-input input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-library-facet-search input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-library-facet-search input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-library-facet-search input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-library-facet-search input",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "selector": ".mp-library-facet-search input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library.css",
+    "selector": ".mp-library-code input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library.css",
+    "selector": ".mp-library-code input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library.css",
+    "selector": ".mp-library-code input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/library/library.css",
+    "selector": ".mp-library-code input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  }
+]

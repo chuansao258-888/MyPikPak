@@ -1,0 +1,22 @@
+[
+  {
+    "file": "features/login/pages/PhoneLogin.tsx",
+    "snippet": "<button.mp-login-tab.mp-login-tab--on.mp-press>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/login/pages/PhoneLogin.tsx",
+    "snippet": "<button.mp-login-tab.mp-login-tab--on.mp-press>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/settings/sections/ProxySection.tsx",
+    "snippet": "<input>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  },
+  {
+    "file": "features/settings/SettingsModal.tsx",
+    "snippet": "<button.mp-settings-nav-item.mp-settings-nav-item--active>",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)"
+  }
+]

@@ -1,1 +1,149 @@
-[]
+[
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "selector": ".mp-batch-check",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "selector": ".mp-batch-rename .mp-dialog-body",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "selector": ".mp-batch-rename",
+    "property": "max-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ":root[data-reduced-transparency=\"true\"] .mp-search-field",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ":root[data-reduced-transparency=\"true\"] .mp-search-field",
+    "property": "border-color",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field .mp-search-field-input",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field .mp-search-field-input",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field .mp-search-field-input",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field .mp-search-field-input",
+    "property": "box-shadow",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field .mp-search-field-input",
+    "property": "font-size",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field .mp-search-field-input",
+    "property": "font-weight",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field .mp-search-field-input",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field .mp-search-field-input",
+    "property": "padding",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field:hover",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field",
+    "property": "background",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field",
+    "property": "border",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field",
+    "property": "border-color",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field",
+    "property": "border-radius",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field",
+    "property": "height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-search-field",
+    "property": "padding-inline",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  },
+  {
+    "file": "features/search/search.css",
+    "selector": ".mp-share-code .mp-dialog-footer",
+    "property": "min-height",
+    "reason": "stock-freeze 2026-12-19 (W4; migrate in 4c)",
+    "ruling": "CONS-R16 (W4 2026-12-19)"
+  }
+]
