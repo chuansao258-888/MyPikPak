@@ -1,4 +1,4 @@
-use std::{future::Future, time::Instant};
+use std::future::Future;
 
 use mypikpak_core::drive::ReconcileOutcome;
 use mypikpak_domain::{drive::MutationReceiptId, error::DomainError};
@@ -118,8 +118,27 @@ where
     M: FnOnce(E) -> IpcError,
     F: Future<Output = Result<T, E>>,
 {
-    let started = Instant::now();
+    let started = crate::wiring::monotonic_now();
     let result = future.await.map_err(map);
+    state.diag_report(operation, started, &result);
+    result
+}
+
+/// BE-R3: the synchronous timed-command shell for commands whose `pub fn`
+/// signature is IPC contract surface; maps once and reports through
+/// `diag_report` exactly once, like `timed_command`.
+pub fn timed_command_sync<T, E, M, F>(
+    state: &AppState,
+    operation: &'static str,
+    map: M,
+    body: F,
+) -> Result<T, IpcError>
+where
+    M: FnOnce(E) -> IpcError,
+    F: FnOnce() -> Result<T, E>,
+{
+    let started = crate::wiring::monotonic_now();
+    let result = body().map_err(map);
     state.diag_report(operation, started, &result);
     result
 }

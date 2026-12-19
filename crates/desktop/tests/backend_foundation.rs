@@ -122,10 +122,10 @@ fn entry_help(rule: &str) -> &'static str {
             "BE-R1: use domain::http::{ErrorSignal, HttpClass, classify_http(&ErrorSignal, write)}; provider transport and scrape::http map HttpClass -> DomainError in one mapper each (protocol range logic stays under category protocol-status)"
         }
         R2 => {
-            "BE-R2: use domain::retry::RetryPolicy + core::shared::retry::run_retry(policy, sleeper, op, classify); external-stop loops are named pollers under BE-R4 (F7)"
+            "BE-R2: use domain::retry::RetryPolicy + core::shared::retry::run_retry(policy, sleeper, op, classify) or core::retry::{sleep_blocking, pump_for}; external-stop loops are named pollers under BE-R4 (F7)"
         }
         R3 => {
-            "BE-R3: every #[tauri::command] starts with desktop::ipc::command::require_scope(window, WindowScope, ..) and returns through run_blocking(f) or timed_command(state, op, map, fut); no raw spawn_blocking or map_err(|_| IpcError)"
+            "BE-R3: every #[tauri::command] starts with desktop::ipc::command::require_scope(window, WindowScope, ..) and returns through run_blocking(f), timed_command(state, op, map, fut) or timed_command_sync(state, op, map, body); no raw spawn_blocking or map_err(|_| IpcError)"
         }
         R4 => {
             "BE-R4: use core::shared::tasks::{TaskRegistry::spawn(name, TaskScope, fut), spawn_poller(name, scope, PollSpec { interval, idle_stop }, tick), cancel_scope, shutdown}; OS-thread owners register a handle"
@@ -137,7 +137,7 @@ fn entry_help(rule: &str) -> &'static str {
             "BE-R6: log via desktop::platform::diag::log_event / diag_event! with DiagEvent { op, code, elapsed_ms, fields } and file_log::sanitize_log_text; provider logs use the provider_pikpak::diag ring (F3); no println!/eprintln!/dbg! in src"
         }
         R7 => {
-            "BE-R7: use the Clock port (desktop platform/clock.rs, provider_pikpak::platform::{clock, random}) and core::shared::ids::{new_id, random_tag, new_operation_id}; no wall-clock reads or ad-hoc id helpers"
+            "BE-R7: use the Clock port (desktop platform/clock.rs, provider_pikpak::platform::{clock, random}), core::shared::clock::monotonic_now and core::shared::ids::{new_id, random_tag, new_operation_id}; no wall-clock/monotonic reads or ad-hoc id helpers"
         }
         R9 => {
             "BE-R9: use domain::http::ClientPolicy and the single factories provider_pikpak::transport::planes::Planes::from_policies / scrape::http::client_from_policy"
@@ -227,6 +227,7 @@ const ENTRY_PATHS: &[(&str, &str)] = &[
     (R7, "crates/desktop/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/random.rs"),
+    (R7, "crates/core/src/shared/clock.rs"),
     (R7, "crates/core/src/shared/ids.rs"),
     (R7, "crates/storage-sqlite/src/store/mod.rs"),
     (R9, "crates/provider-pikpak/src/transport/planes/client.rs"),
@@ -793,7 +794,10 @@ impl<'ast> Visit<'ast> for LoopProbe<'_> {
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         let method = call.method.to_string();
-        if method == "sleep" || method == "sleep_until" {
+        if matches!(
+            method.as_str(),
+            "sleep" | "sleep_until" | "park_timeout" | "park_timeout_ms"
+        ) {
             self.sleep = true;
             let args = call.args.iter().map(expr_key).collect::<Vec<_>>().join(",");
             self.sleep_calls
@@ -806,7 +810,10 @@ impl<'ast> Visit<'ast> for LoopProbe<'_> {
         if let Expr::Path(path) = &*call.func {
             let resolved = self.imports.resolve_path(&path.path);
             let last = resolved.last().cloned().unwrap_or_default();
-            if last == "sleep" || last == "sleep_until" {
+            if matches!(
+                last.as_str(),
+                "sleep" | "sleep_until" | "park_timeout" | "park_timeout_ms"
+            ) {
                 self.sleep = true;
                 let args = call.args.iter().map(expr_key).collect::<Vec<_>>().join(",");
                 self.sleep_calls
@@ -818,7 +825,7 @@ impl<'ast> Visit<'ast> for LoopProbe<'_> {
 
     fn visit_expr_macro(&mut self, mac: &'ast syn::ExprMacro) {
         let text = mac.mac.tokens.to_string().to_ascii_lowercase();
-        if text.contains("sleep") {
+        if text.contains("sleep") || text.contains("park_timeout") {
             self.sleep = true;
             let compact = macro_tokens_compact(&mac.mac);
             let preview: String = compact.chars().take(64).collect();
@@ -830,7 +837,7 @@ impl<'ast> Visit<'ast> for LoopProbe<'_> {
 
     fn visit_stmt_macro(&mut self, stmt: &'ast syn::StmtMacro) {
         let text = stmt.mac.tokens.to_string().to_ascii_lowercase();
-        if text.contains("sleep") {
+        if text.contains("sleep") || text.contains("park_timeout") {
             self.sleep = true;
             let compact = macro_tokens_compact(&stmt.mac);
             let preview: String = compact.chars().take(64).collect();
@@ -1557,6 +1564,10 @@ impl<'a> Mega<'a> {
             "JoinSet::spawn(",
             "Handle::spawn(",
             "Builder::spawn(",
+            "tauri::async_runtime::spawn_blocking(",
+            "tokio::task::spawn_blocking(",
+            "async_runtime::spawn_blocking(",
+            "task::spawn_blocking(",
         ] {
             if compact_contains_token(&compact, pattern) {
                 add(R4, pattern.to_string());
@@ -1579,6 +1590,7 @@ impl<'a> Mega<'a> {
             "SystemTime::now(",
             "Utc::now(",
             "OffsetDateTime::now_utc(",
+            "Instant::now(",
             "Uuid::new_v4(",
             "getrandom::getrandom(",
             "RandomState::new(",
@@ -1638,6 +1650,9 @@ impl<'a> Mega<'a> {
             }
             if target_text.ends_with("SystemTime::now")
                 || target_text == "std::time::SystemTime"
+                || target_text.ends_with("Instant::now")
+                || target_text == "std::time::Instant"
+                || target_text == "tokio::time::Instant"
                 || target_text.ends_with("Uuid::new_v4")
                 || target_text == "uuid::Uuid"
                 || target_text.ends_with("getrandom::getrandom")
@@ -1659,6 +1674,8 @@ impl<'a> Mega<'a> {
                     | "std::thread::Builder"
                     | "tokio::time::interval"
                     | "tokio::task::JoinSet"
+                    | "tokio::task::spawn_blocking"
+                    | "tauri::async_runtime::spawn_blocking"
             ) {
                 add(R4, alias.to_string());
             }
@@ -1713,6 +1730,11 @@ fn r4_resolved_key(resolved: &[String]) -> Option<String> {
             | "tokio::time::interval_at"
             | "time::interval"
             | "time::interval_at"
+            | "tauri::async_runtime::spawn_blocking"
+            | "async_runtime::spawn_blocking"
+            | "tokio::task::spawn_blocking"
+            | "task::spawn_blocking"
+            | "spawn_blocking"
     ) || text.ends_with("::JoinSet::spawn")
         || text == "JoinSet::spawn"
         || text.ends_with("::Handle::spawn")
@@ -1748,6 +1770,9 @@ fn r7_resolved_kind(resolved: &[String]) -> Option<(&'static str, String)> {
     let text = resolved.join("::");
     if prev == "SystemTime" && last == "now" {
         return Some(("wall", text));
+    }
+    if prev == "Instant" && last == "now" {
+        return Some(("monotonic", text));
     }
     if prev == "Utc" && last == "now" {
         return Some(("wall", text));
@@ -2390,7 +2415,7 @@ impl<'ast> Visit<'ast> for CommandProbe<'_> {
                 self.summary.final_scope = true;
             } else if LEGACY_SCOPE_CALLS.contains(&name.as_str()) {
                 self.summary.legacy_scope = true;
-            } else if name == "timed_command" {
+            } else if name == "timed_command" || name == "timed_command_sync" {
                 self.summary.timed_shell = true;
             } else if name == "run_blocking" || name == "run_blocking_or" {
                 self.summary.blocking_shell = true;
@@ -3204,6 +3229,90 @@ fn be_r3_commands_use_shell() {
 // ---------------------------------------------------------------------------
 
 const MUTATING_COMMANDS: &[&str] = &[
+    // archive
+    "archive_issue_operation_id",
+    "archive_start_extract",
+    // collections
+    "collection_create",
+    "collection_delete",
+    "collection_move",
+    "collection_remove_items",
+    "collection_rename",
+    "collection_restore",
+    "collection_set_memberships",
+    "collection_set_work_cover",
+    "collection_work_cover_image",
+    // diagnostics
+    "diagnostics_export_bundle",
+    "diagnostics_open_logs_dir",
+    "diagnostics_set_debug_logging",
+    // duplicates
+    "duplicates_find",
+    "duplicates_verify",
+    // library
+    "library_root_remove",
+    "library_roots_import",
+    "library_scrape_cancel",
+    "library_scrape_choose",
+    "library_scrape_commit",
+    "library_scrape_preview",
+    "library_set_manual_code",
+    "library_subtitle_enqueue",
+    "library_sync_now",
+    "library_tag_delete",
+    "library_tag_rename",
+    "library_tags_edit",
+    "library_write_discard",
+    "library_write_retry",
+    // pins
+    "drive_pin_entry",
+    "drive_unpin_entry",
+    // playback and player
+    "media_open_default_app",
+    "playback_bootstrap",
+    "playback_close",
+    "playback_close_window",
+    "playback_control",
+    "playback_fit_window",
+    "playback_launch_external",
+    "playback_load_server_subtitle",
+    "playback_open",
+    "playback_pick_subtitle",
+    "playback_read_image",
+    "playback_read_thumbnail",
+    "playback_refresh_stream",
+    "playback_release_media",
+    "playback_request_host_action",
+    "playback_seek",
+    "playback_select_subtitle_candidate",
+    "playback_select_track",
+    "playback_set_fullscreen",
+    "playback_set_rate",
+    "playback_set_volume",
+    "playback_switch_variant",
+    "playback_viewer_ready",
+    // play history
+    "play_history_clear",
+    "play_history_delete",
+    "play_history_issue_clear_token",
+    // search
+    "search_cancel_rebuild",
+    "search_history_clear",
+    "search_history_remove",
+    "search_rebuild",
+    // session
+    "session_cancel_login",
+    "session_logout",
+    "session_start_login",
+    "session_submit_login_code",
+    // settings
+    "settings_clear_cache",
+    "settings_pick_wallpaper",
+    "settings_update",
+    // window
+    "window_ack_close_request",
+    "window_cancel_close",
+    "window_confirm_close",
     // drive
     "drive_cancel_thumbnails",
     "drive_copy",
@@ -3255,6 +3364,59 @@ const MUTATING_COMMANDS: &[&str] = &[
 ];
 
 const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
+    // account
+    "account_get_security_summary",
+    // archive
+    "archive_get_status",
+    "archive_list_entries",
+    // capability
+    "capability_get",
+    // collections
+    "collection_delete_preview",
+    "collection_entry_memberships",
+    "collection_list_items",
+    "collection_list_tree",
+    "collection_work_detail",
+    "collection_work_summaries",
+    // diagnostics
+    "diagnostics_get_status",
+    // UI log bridge: writes a log line only, no app state mutation.
+    "diagnostics_log_ui",
+    // library
+    "library_entities_page",
+    "library_facets",
+    "library_roots_contains",
+    "library_roots_list",
+    "library_roots_merge_count",
+    "library_subtitle_status",
+    "library_work_detail",
+    "library_work_details",
+    "library_works_page",
+    "library_write_ops_list",
+    // pins
+    "drive_list_pins",
+    // playback and player
+    "playback_event",
+    "playback_list_external_players",
+    "playback_list_server_subtitles",
+    "playback_read_text",
+    "playback_subtitle_candidates",
+    "workspace_feedback",
+    // play history
+    "play_history_list",
+    "play_history_snapshot",
+    // search
+    "search_history_list",
+    "search_index_status",
+    "search_query",
+    "search_sibling_names",
+    // session
+    "session_get",
+    "session_subscribe",
+    // settings
+    "desktop_check_update",
+    "settings_get",
+    "settings_test_proxy",
     // drive
     "drive_display_list",
     "drive_facet_snapshot",
@@ -3270,6 +3432,9 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     "clip_popup_payload",
     // Window navigation only (focus workspace + emit event), no data mutation.
     "clip_popup_open_main",
+    // Window presentation only (show/focus/hide the main window), no data
+    // mutation; startup paint state is presentation, not user data.
+    "window_main_ready",
     "cloud_get_tar_status",
     "cloud_link_preview",
     "cloud_list_tasks",
@@ -3291,14 +3456,7 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
 ];
 
 fn command_mutation_scope_path(path: &str) -> bool {
-    path.starts_with("crates/desktop/src/commands/drive/")
-        || path.starts_with("crates/desktop/src/commands/cloud/")
-        || matches!(
-            path,
-            "crates/desktop/src/commands/share.rs"
-                | "crates/desktop/src/commands/trash.rs"
-                | "crates/desktop/src/commands/transfers.rs"
-        )
+    path.starts_with("crates/desktop/src/commands/")
 }
 
 fn analyze_command_mutations(files: &[(String, syn::File)]) -> Vec<String> {
@@ -3368,7 +3526,7 @@ fn analyze_command_mutations(files: &[(String, syn::File)]) -> Vec<String> {
             });
             if !probe.timed_shell && !via_helper {
                 errors.push(format!(
-                    "mutation command {name} ({path}) must route through timed_command (crates/desktop/src/ipc/command.rs:106)"
+                    "mutation command {name} ({path}) must route through timed_command or timed_command_sync (crates/desktop/src/ipc/command.rs:106)"
                 ));
             }
         }
@@ -3925,16 +4083,16 @@ impl Fixture {
         ("transfer_cancel", Shape::S2),
         ("diagnostics_log_ui", Shape::S2),
         ("capability_get", Shape::S2),
-        ("library_sync_now", Shape::S2),
+        ("library_sync_now", Shape::S4),
         ("library_works_page", Shape::S3),
         ("collection_list_tree", Shape::S3),
         ("drive_list_pins", Shape::S3),
         ("session_get", Shape::S1),
         ("window_main_ready", Shape::S1),
         ("diagnostics_get_status", Shape::S1),
-        ("diagnostics_set_debug_logging", Shape::S3),
-        ("diagnostics_open_logs_dir", Shape::S3),
-        ("diagnostics_export_bundle", Shape::S3),
+        ("diagnostics_set_debug_logging", Shape::S4),
+        ("diagnostics_open_logs_dir", Shape::S4),
+        ("diagnostics_export_bundle", Shape::S4),
     ];
     assert!(
         expected_real.len() >= 10,
@@ -4301,6 +4459,132 @@ pub fn fake_cmd(window: Window) { allow_any_app_window(window.label()); }
 }
 
 #[test]
+fn seeded_violation_fails_be_r2_park_timeout_wait_loop() {
+    let path = "crates/desktop/src/wiring/custom.rs";
+    let source = "fn f(until: std::time::Instant) { while std::time::Instant::now() < until { pump(); std::thread::park_timeout(std::time::Duration::from_millis(20)); } }\n";
+    let findings = assert_seeded_fails(R2, path, source);
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("park_timeout")),
+        "park_timeout wait loop must be flagged: {findings:?}"
+    );
+    assert_finding_contains(
+        R2,
+        path,
+        "async fn g(t: T) { loop { t.park_timeout(d); } }\n",
+        "park_timeout",
+    );
+    assert!(
+        rule_findings(
+            R2,
+            "crates/core/src/shared/retry.rs",
+            "fn f(until: std::time::Instant) { while std::time::Instant::now() < until { std::thread::park_timeout(d); } }\n",
+        )
+        .is_empty(),
+        "R2 entry path stays exempt for park_timeout waits"
+    );
+}
+
+#[test]
+fn seeded_violation_fails_be_r4_spawn_blocking_forms() {
+    let path = "crates/desktop/src/wiring/custom.rs";
+    let source = r#"
+use tauri::async_runtime::spawn_blocking as tauri_blocking;
+use tokio::task::spawn_blocking;
+fn f() {
+    tauri::async_runtime::spawn_blocking(|| {});
+    tokio::task::spawn_blocking(|| {});
+    spawn_blocking(|| {});
+    tauri_blocking(|| {});
+}
+"#;
+    let findings = assert_seeded_fails(R4, path, source);
+    assert_finding_contains(
+        R4,
+        path,
+        source,
+        "spawn: tauri::async_runtime::spawn_blocking",
+    );
+    assert_finding_contains(R4, path, source, "spawn: tokio::task::spawn_blocking");
+    assert!(
+        findings
+            .iter()
+            .filter(|finding| finding.snippet.contains("spawn_blocking"))
+            .count()
+            >= 4,
+        "every spawn_blocking spelling must be flagged: {findings:?}"
+    );
+    let entry_call = rule_findings(
+        R4,
+        path,
+        "fn g() { let _ = mypikpak_core::tasks::spawn_blocking(|| {}); }\n",
+    );
+    assert!(
+        entry_call.is_empty(),
+        "the task entry call is not a finding: {entry_call:?}"
+    );
+    let inside = rule_findings(
+        R4,
+        "crates/core/src/shared/tasks.rs",
+        "fn f() { let _ = tokio::task::spawn_blocking(|| {}); }\n",
+    );
+    assert!(
+        inside.is_empty(),
+        "R4 entry module stays exempt: {inside:?}"
+    );
+}
+
+#[test]
+fn gate_a2_classifier_covers_all_command_groups() {
+    let path = "crates/desktop/src/commands/library/fixture.rs";
+    assert!(command_mutation_scope_path(path));
+    let ast = syn::parse_file(
+        "#[tauri::command]\npub async fn fixture_mutation(window: Window, state: State) -> Result<(), IpcError> { access::require_scope(&window, Scope::Workspace)?; run_blocking(|| Ok(())).await?; Ok(()) }\n#[tauri::command]\npub async fn fixture_read(window: Window) -> Result<(), IpcError> { access::require_scope(&window, Scope::Workspace)?; Ok(()) }\n",
+    )
+    .unwrap();
+    let errors = analyze_command_mutations(&[(path.to_string(), ast)]);
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("unlisted #[tauri::command] fixture_mutation")),
+        "{errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("unlisted #[tauri::command] fixture_read")),
+        "{errors:?}"
+    );
+    let ast = syn::parse_file(
+        "#[tauri::command]\npub fn duplicates_find(window: Window) -> Result<(), IpcError> { access::require_scope(&window, Scope::Workspace)?; Ok(()) }\n",
+    )
+    .unwrap();
+    let errors = analyze_command_mutations(&[(
+        "crates/desktop/src/commands/duplicates.rs".to_string(),
+        ast,
+    )]);
+    assert!(
+        errors.iter().any(|error| {
+            error.contains("mutation command duplicates_find") && error.contains("timed_command")
+        }),
+        "a sync mutating command without the wrapper must fail: {errors:?}"
+    );
+    let ast = syn::parse_file(
+        "#[tauri::command]\npub fn duplicates_find(window: Window, state: State) -> Result<(), IpcError> { access::require_scope(&window, Scope::Workspace)?; timed_command_sync(&state, \"duplicates_find\", IpcError::from, || Ok(())) }\n",
+    )
+    .unwrap();
+    let errors = analyze_command_mutations(&[(
+        "crates/desktop/src/commands/duplicates.rs".to_string(),
+        ast,
+    )]);
+    assert!(
+        !errors.iter().any(|error| error.contains("duplicates_find")),
+        "a sync mutating command wrapped in timed_command_sync must pass: {errors:?}"
+    );
+}
+
+#[test]
 fn seeded_violation_fails_be_r4() {
     let findings = assert_seeded_fails(
         R4,
@@ -4537,6 +4821,40 @@ fn seeded_violation_fails_be_r7() {
             .iter()
             .any(|finding| finding.snippet.contains("fn now_ms"))
     );
+}
+
+#[test]
+fn seeded_violation_fails_be_r7_instant_now() {
+    let path = "crates/desktop/src/commands/custom.rs";
+    let source = r#"
+use std::time::Instant;
+use tokio::time::Instant as TokioInstant;
+fn f() {
+    let _ = std::time::Instant::now();
+    let _ = Instant::now();
+    let _ = tokio::time::Instant::now();
+    let _ = TokioInstant::now();
+}
+"#;
+    let findings = assert_seeded_fails(R7, path, source);
+    assert_finding_contains(R7, path, source, "clock/id call: std::time::Instant::now");
+    assert_finding_contains(R7, path, source, "clock/id call: tokio::time::Instant::now");
+    assert!(
+        findings.len() >= 4,
+        "every Instant::now spelling must be flagged: {findings:?}"
+    );
+    for entry in [
+        "crates/desktop/src/platform/clock.rs",
+        "crates/provider-pikpak/src/platform/clock.rs",
+        "crates/core/src/shared/clock.rs",
+        "crates/storage-sqlite/src/store/mod.rs",
+    ] {
+        let inside = rule_findings(R7, entry, "fn f() { let _ = std::time::Instant::now(); }\n");
+        assert!(
+            inside.is_empty(),
+            "{entry} R7 entry must stay exempt: {inside:?}"
+        );
+    }
 }
 
 #[test]

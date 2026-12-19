@@ -72,7 +72,7 @@ fn state() -> MutexGuard<'static, SwitchTimeline> {
 
 /// Opens a new attempt for `window` and returns its internal request id.
 pub fn playback_switch_start(window: &str) -> u64 {
-    let now = Instant::now();
+    let now = crate::platform::clock::monotonic_now();
     let mut guard = state();
     let request = guard.next_request;
     guard.next_request += 1;
@@ -120,7 +120,7 @@ pub fn playback_switch_bind(window: &str, instance: u64) {
 /// later for the same (still-current) attempt are still printed; a stale
 /// request id only drops its own record.
 pub fn playback_switch_return(window: &str, request: u64) {
-    let now = Instant::now();
+    let now = crate::platform::clock::monotonic_now();
     let mut guard = state();
     if guard
         .current
@@ -144,7 +144,7 @@ pub fn playback_switch_return(window: &str, request: u64) {
 /// attempt bound to `instance`; unbound or superseded instances are dropped.
 /// `first_frame` fires once per attempt and bound instance.
 pub fn playback_switch_native_mark(instance: u64, mark: &str) {
-    let now = Instant::now();
+    let now = crate::platform::clock::monotonic_now();
     let mut guard = state();
     let Some(attempt) = guard
         .attempts
@@ -163,7 +163,7 @@ pub fn playback_switch_native_mark(instance: u64, mark: &str) {
 }
 
 fn core_mark(window: &str, mark: &str, source: Option<&str>) {
-    let now = Instant::now();
+    let now = crate::platform::clock::monotonic_now();
     let guard = state();
     let Some(&request) = guard.current.get(window) else {
         return;

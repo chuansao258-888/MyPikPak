@@ -119,7 +119,12 @@ fn notify_finished(
 }
 
 fn merge_pending(queue: &mut QueueState, account: &str, incoming: PendingSync) {
-    merge_pending_at(queue, account, incoming, tokio::time::Instant::now());
+    merge_pending_at(
+        queue,
+        account,
+        incoming,
+        crate::shared::clock::monotonic_now(),
+    );
 }
 
 fn merge_pending_at(
@@ -199,7 +204,7 @@ impl LibrarySyncQueue {
                                 continue;
                             }
                             let Some(remaining) =
-                                queue.debounce_remaining(tokio::time::Instant::now())
+                                queue.debounce_remaining(crate::shared::clock::monotonic_now())
                             else {
                                 break;
                             };

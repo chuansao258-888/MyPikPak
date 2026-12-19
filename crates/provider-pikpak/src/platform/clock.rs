@@ -8,6 +8,12 @@ pub fn now() -> SystemTime {
     SystemTime::now()
 }
 
+/// Current monotonic instant (BE-R7): the single provider call to `Instant::now`.
+#[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
+pub fn monotonic_now() -> std::time::Instant {
+    std::time::Instant::now()
+}
+
 /// Seconds since the Unix epoch.
 pub fn now_secs() -> u64 {
     now()

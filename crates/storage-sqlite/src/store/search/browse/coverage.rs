@@ -13,7 +13,7 @@ impl SqliteTransferStore {
         timeout_ms: u64,
     ) -> Result<Option<mypikpak_domain::drive::FolderStats>, DomainError> {
         use rusqlite::OptionalExtension;
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
 
         let account = account.to_owned();
         let folder_id = folder_id.to_owned();
@@ -34,7 +34,7 @@ impl SqliteTransferStore {
                 return Ok(None);
             }
 
-            let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+            let deadline = crate::store::monotonic_now() + Duration::from_millis(timeout_ms);
 
             let limit = max_rows.min((i64::MAX - 1) as u64).saturating_add(1) as i64;
             let mut statement = conn
@@ -65,7 +65,7 @@ impl SqliteTransferStore {
             let mut partial = false;
 
             while let Some(row) = rows.next().map_err(|_| storage_error())? {
-                if visited >= max_rows || Instant::now() >= deadline {
+                if visited >= max_rows || crate::store::monotonic_now() >= deadline {
                     partial = true;
                     break;
                 }

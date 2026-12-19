@@ -6,7 +6,6 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc,
     },
-    thread,
     time::{Duration, Instant},
 };
 
@@ -292,9 +291,15 @@ pub(crate) fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Monotonic timestamp entry (BE-R7): the single storage call to `Instant::now`.
+#[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
+pub(crate) fn monotonic_now() -> Instant {
+    Instant::now()
+}
+
 // reuse-ignore: this is the single purge-yield helper; it consumes STORE_PURGE_CHUNK_YIELD_MS (name overlap only)
 pub(crate) fn yield_between_purge_chunks() {
-    thread::sleep(Duration::from_millis(limits::STORE_PURGE_CHUNK_YIELD_MS));
+    mypikpak_core::retry::sleep_blocking(Duration::from_millis(limits::STORE_PURGE_CHUNK_YIELD_MS));
 }
 impl SqliteTransferStore {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
@@ -324,7 +329,7 @@ impl SqliteTransferStore {
                 // crashed/killed process as needing a TRUNCATE checkpoint after
                 // the first idle period, even if this process performs no writes.
                 let mut dirty = true;
-                let mut last_write = Instant::now();
+                let mut last_write = monotonic_now();
                 loop {
                     let idle_delay = Duration::from_millis(
                         idle_checkpoint_ms_bg
@@ -342,7 +347,7 @@ impl SqliteTransferStore {
                             job(&mut conn);
                             if conn.total_changes() != before {
                                 dirty = true;
-                                last_write = Instant::now();
+                                last_write = monotonic_now();
                             }
                         }
                         WriterWake::Idle => {
@@ -350,14 +355,14 @@ impl SqliteTransferStore {
                                 idle_checkpoint_attempts_bg.fetch_add(1, Ordering::Relaxed);
                                 match Self::idle_wal_checkpoint_truncate(&conn) {
                                     Ok((0, _, _)) => match Self::idle_incremental_vacuum(&conn) {
-                                        Ok(true) => last_write = Instant::now(),
+                                        Ok(true) => last_write = monotonic_now(),
                                         Ok(false) => dirty = false,
-                                        Err(_) => last_write = Instant::now(),
+                                        Err(_) => last_write = monotonic_now(),
                                     },
                                     // Busy (a reader still holds a snapshot) or failed:
                                     // wait a full idle period before retrying instead of
                                     // spinning on a zero timeout.
-                                    _ => last_write = Instant::now(),
+                                    _ => last_write = monotonic_now(),
                                 }
                             }
                         }
@@ -644,7 +649,7 @@ impl SqliteTransferStore {
             let tx = conn
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(|_| StorageError::Failed)?;
-            thread::sleep(duration);
+            mypikpak_core::retry::sleep_blocking(duration);
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }

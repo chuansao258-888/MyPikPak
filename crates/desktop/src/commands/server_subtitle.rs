@@ -54,11 +54,18 @@ pub async fn playback_select_subtitle_candidate<R: Runtime>(
         },
     )?;
     let key = input.clone().into_key();
-    state
-        .playback
-        .select_subtitle_candidate(&key, &input.expected_session_id, candidate_id)
-        .await
-        .map_err(|error| IpcError::playback(error, OPERATION))
+    timed_command(
+        &state,
+        OPERATION,
+        |error| IpcError::playback(error, OPERATION),
+        async {
+            state
+                .playback
+                .select_subtitle_candidate(&key, &input.expected_session_id, candidate_id)
+                .await
+        },
+    )
+    .await
 }
 
 #[tauri::command]

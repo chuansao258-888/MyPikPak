@@ -63,15 +63,9 @@ async fn fetch(
     )
 }
 
+#[derive(Default)]
 pub struct OfficialSiteCover {
     inner: OfficialCover,
-}
-impl Default for OfficialSiteCover {
-    fn default() -> Self {
-        Self {
-            inner: OfficialCover::default(),
-        }
-    }
 }
 
 /// Validate and (on success) keep the factory's own cover; on any failure drop

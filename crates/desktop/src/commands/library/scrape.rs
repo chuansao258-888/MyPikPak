@@ -1,9 +1,17 @@
 use super::*;
-use crate::ipc::command::run_blocking;
+use crate::ipc::command::{run_blocking, timed_command};
 use crate::ipc::dto::library::*;
 use mypikpak_core::library::{ScrapeStage, ScrapeStageEvent, write::WritePorts};
 use tauri::Emitter;
 use tokio::sync::mpsc::unbounded_channel;
+
+const SCRAPE_PREVIEW_OPERATION: &str = "library_scrape_preview";
+const SCRAPE_CHOOSE_OPERATION: &str = "library_scrape_choose";
+const SCRAPE_CANCEL_OPERATION: &str = "library_scrape_cancel";
+const SCRAPE_COMMIT_OPERATION: &str = "library_scrape_commit";
+const SUBTITLE_ENQUEUE_OPERATION: &str = "library_subtitle_enqueue";
+const WRITE_RETRY_OPERATION: &str = "library_write_retry";
+const WRITE_DISCARD_OPERATION: &str = "library_write_discard";
 
 pub(super) fn writes<R: Runtime>(
     window: WebviewWindow<R>,
@@ -70,86 +78,95 @@ pub async fn library_scrape_preview<R: Runtime>(
     state: State<'_, AppState>,
     input: LibraryScrapePreviewInput,
 ) -> Result<LibraryPreviewDto, IpcError> {
-    let s = &input.expected_session_id;
-    let svc = service(&window, &state, s)?;
-
-    if input.request_id.trim().is_empty()
-        || input.request_id.len() > 128
-        || input.folder_ids.is_empty()
-        || input.folder_ids.len() > 500
-    {
-        return Err(DomainError::InvalidInput.into());
-    }
-    let runtime = state
-        .scrape
-        .as_ref()
-        .ok_or(DomainError::UnsupportedCapability)?;
-    let mut slot = mypikpak_core::sync::lock(&state.preview_job);
-    if let Some((session, request, job)) = slot.as_ref()
-        && session == s
-        && request == &input.request_id
-    {
-        return Ok(LibraryPreviewDto {
-            job_id: job.clone(),
-        });
-    }
-    let (tx, mut rx) = unbounded_channel();
-    let (stage_tx, mut stage_rx) = unbounded_channel();
-    let job_id = svc.preview_with_stage(
-        s,
-        input.folder_ids,
-        runtime.queue.clone(),
-        tx,
-        stage_tx,
-    )?;
-    *slot = Some((s.clone(), input.request_id, job_id.clone()));
-    let session = s.clone();
-    let job = job_id.clone();
-    let account = state.session.committed_account(s).map_err(IpcError::from)?;
-    let scope = state.tasks.account_scope(&account);
-    state
-        .tasks
-        .spawn("library.preview_progress", scope, async move {
-            let mut progress_open = true;
-            let mut stage_open = true;
-            while progress_open || stage_open {
-                tokio::select! {
-                    event = rx.recv(), if progress_open => match event {
-                        Some(event) => {
-                            if window
-                                .emit_to(
-                                    window.label(),
-                                    "library://scrape-progress",
-                                    LibraryScrapeProgressDto::from(event),
-                                )
-                                .is_err()
-                            {
-                                svc.cancel(&session, &job);
-                                break;
-                            }
-                        }
-                        None => progress_open = false,
-                    },
-                    stage = stage_rx.recv(), if stage_open => match stage {
-                        Some(stage) => {
-                            if window
-                                .emit_to(
-                                    window.label(),
-                                    "library://scrape-stage",
-                                    LibraryScrapeStageEventDto::from(stage),
-                                )
-                                .is_err()
-                            {
-                                svc.cancel(&session, &job);
-                                break;
-                            }
-                        }
-                        None => stage_open = false,
-                    },
-                }
+    let s = input.expected_session_id.clone();
+    let svc = service(&window, &state, &s)?;
+    timed_command(
+        &state,
+        SCRAPE_PREVIEW_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async {
+            if input.request_id.trim().is_empty()
+                || input.request_id.len() > 128
+                || input.folder_ids.is_empty()
+                || input.folder_ids.len() > 500
+            {
+                return Err(DomainError::InvalidInput);
             }
-        });
-    Ok(LibraryPreviewDto { job_id })
+            let runtime = state
+                .scrape
+                .as_ref()
+                .ok_or(DomainError::UnsupportedCapability)?;
+            let mut slot = mypikpak_core::sync::lock(&state.preview_job);
+            if let Some((session, request, job)) = slot.as_ref()
+                && session == &s
+                && request == &input.request_id
+            {
+                return Ok(LibraryPreviewDto {
+                    job_id: job.clone(),
+                });
+            }
+            let (tx, mut rx) = unbounded_channel();
+            let (stage_tx, mut stage_rx) = unbounded_channel();
+            let job_id = svc.preview_with_stage(
+                &s,
+                input.folder_ids.clone(),
+                runtime.queue.clone(),
+                tx,
+                stage_tx,
+            )?;
+            *slot = Some((s.clone(), input.request_id.clone(), job_id.clone()));
+            let session = s.clone();
+            let job = job_id.clone();
+            let account = state.session.committed_account(&s)?;
+            let scope = state.tasks.account_scope(&account);
+            let emitter = window.clone();
+            let worker = svc.clone();
+            state
+                .tasks
+                .spawn("library.preview_progress", scope, async move {
+                    let mut progress_open = true;
+                    let mut stage_open = true;
+                    while progress_open || stage_open {
+                        tokio::select! {
+                            event = rx.recv(), if progress_open => match event {
+                                Some(event) => {
+                                    if emitter
+                                        .emit_to(
+                                            emitter.label(),
+                                            "library://scrape-progress",
+                                            LibraryScrapeProgressDto::from(event),
+                                        )
+                                        .is_err()
+                                    {
+                                        worker.cancel(&session, &job);
+                                        break;
+                                    }
+                                }
+                                None => progress_open = false,
+                            },
+                            stage = stage_rx.recv(), if stage_open => match stage {
+                                Some(stage) => {
+                                    if emitter
+                                        .emit_to(
+                                            emitter.label(),
+                                            "library://scrape-stage",
+                                            LibraryScrapeStageEventDto::from(stage),
+                                        )
+                                        .is_err()
+                                    {
+                                        worker.cancel(&session, &job);
+                                        break;
+                                    }
+                                }
+                                None => stage_open = false,
+                            },
+                        }
+                    }
+                });
+            Ok(LibraryPreviewDto { job_id })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -161,8 +178,13 @@ pub async fn library_scrape_choose<R: Runtime>(
 ) -> Result<(), IpcError> {
     let s = &input.expected_session_id;
     let svc = service(&window, &state, s)?;
-    svc.choose(s, &input.job_id, &input.folder_id, &input.candidate_id)
-        .map_err(Into::into)
+    timed_command(
+        &state,
+        SCRAPE_CHOOSE_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async { svc.choose(s, &input.job_id, &input.folder_id, &input.candidate_id) },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -174,15 +196,23 @@ pub async fn library_scrape_cancel<R: Runtime>(
 ) -> Result<(), IpcError> {
     let s = &input.expected_session_id;
     let svc = service(&window, &state, s)?;
-    let mut slot = mypikpak_core::sync::lock(&state.preview_job);
-    svc.cancel(s, &input.job_id);
-    if slot
-        .as_ref()
-        .is_some_and(|(session, _, job)| session == s && job == &input.job_id)
-    {
-        *slot = None;
-    }
-    Ok(())
+    timed_command(
+        &state,
+        SCRAPE_CANCEL_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async {
+            let mut slot = mypikpak_core::sync::lock(&state.preview_job);
+            svc.cancel(s, &input.job_id);
+            if slot
+                .as_ref()
+                .is_some_and(|(session, _, job)| session == s && job == &input.job_id)
+            {
+                *slot = None;
+            }
+            Ok(())
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -195,17 +225,25 @@ pub async fn library_scrape_commit<R: Runtime>(
     let s = &input.expected_session_id;
     let svc = service(&window, &state, s)?;
     let ports = writes(window, &state)?;
-    let op_ids = svc
-        .commit(
-            s,
-            &input.job_id,
-            &input.folder_ids,
-            input.overwrite_cover,
-            input.with_subtitles,
-            &ports,
-        )
-        .await?;
-    Ok(LibraryCommitDto { op_ids })
+    timed_command(
+        &state,
+        SCRAPE_COMMIT_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async {
+            let op_ids = svc
+                .commit(
+                    s,
+                    &input.job_id,
+                    &input.folder_ids,
+                    input.overwrite_cover,
+                    input.with_subtitles,
+                    &ports,
+                )
+                .await?;
+            Ok(LibraryCommitDto { op_ids })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -218,9 +256,13 @@ pub async fn library_subtitle_enqueue<R: Runtime>(
     let session = input.expected_session_id.clone();
     let svc = service(&window, &state, &session)?;
     let folders = input.folder_ids;
-    run_blocking(move || svc.subtitle_enqueue(&session, &folders))
-        .await
-        .map_err(Into::into)
+    timed_command(
+        &state,
+        SUBTITLE_ENQUEUE_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async move { run_blocking(move || svc.subtitle_enqueue(&session, &folders)).await },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -266,9 +308,13 @@ pub async fn library_write_retry<R: Runtime>(
     let s = &input.expected_session_id;
     let svc = service(&window, &state, s)?;
     let ports = writes(window, &state)?;
-    svc.write_retry(s, &input.op_id, &ports)
-        .await
-        .map_err(Into::into)
+    timed_command(
+        &state,
+        WRITE_RETRY_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async { svc.write_retry(s, &input.op_id, &ports).await },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -281,7 +327,14 @@ pub async fn library_write_discard<R: Runtime>(
     let s = &input.expected_session_id;
     let svc = service(&window, &state, s)?;
     let ports = writes(window, &state)?;
-    svc.write_discard(s, &input.op_id, ports.cloud.as_ref())
-        .await
-        .map_err(Into::into)
+    timed_command(
+        &state,
+        WRITE_DISCARD_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async {
+            svc.write_discard(s, &input.op_id, ports.cloud.as_ref())
+                .await
+        },
+    )
+    .await
 }

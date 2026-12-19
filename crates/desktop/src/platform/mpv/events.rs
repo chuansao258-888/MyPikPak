@@ -47,9 +47,7 @@ pub fn map_mpv_failure(
         MPV_ERROR_LOADING_FAILED | 0 => {
             let recorded =
                 lookup.and_then(|lookup| stream_id.and_then(|id| lookup.last_stream_failure(id)));
-            if recorded
-                == Some(mypikpak_core::playback::UpstreamFailureClass::NetworkFailed)
-            {
+            if recorded == Some(mypikpak_core::playback::UpstreamFailureClass::NetworkFailed) {
                 PlaybackFailure::NetworkFailed
             } else {
                 PlaybackFailure::LinkExpired
@@ -407,7 +405,7 @@ pub(crate) fn translate_event(
                     && secs.is_finite()
                 {
                     st.position_ms = (secs.max(0.0) * 1000.0).round() as u64;
-                    let now = Instant::now();
+                    let now = crate::platform::clock::monotonic_now();
                     let due = st.last_tick_at.is_none_or(|prev| {
                         now.duration_since(prev) >= MPV_CONTROLLER_TICK_MIN_INTERVAL
                     });

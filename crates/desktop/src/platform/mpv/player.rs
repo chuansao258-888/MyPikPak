@@ -4,7 +4,7 @@ use std::ffi::CString;
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, RwLock, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::events::{ArgKeep, EventForwarder, Life, RawHandle, Shared, event_loop};
 use super::ffi::{
@@ -404,12 +404,13 @@ impl Player {
         {
             let mut event_thread = mypikpak_core::sync::lock(&self.event_thread);
             if let Some(done) = event_thread.take() {
-                let deadline = Instant::now() + MPV_CLOSE_JOIN_TIMEOUT;
+                let deadline = crate::platform::clock::monotonic_now() + MPV_CLOSE_JOIN_TIMEOUT;
                 let finished = {
                     let (finished_lock, cv) = &*done;
                     let mut finished = mypikpak_core::sync::lock(finished_lock);
-                    while !*finished && Instant::now() < deadline {
-                        let Some(remaining) = deadline.checked_duration_since(Instant::now())
+                    while !*finished && crate::platform::clock::monotonic_now() < deadline {
+                        let Some(remaining) = deadline
+                            .checked_duration_since(crate::platform::clock::monotonic_now())
                         else {
                             break;
                         };
@@ -485,6 +486,7 @@ mod tests {
     use std::os::raw::{c_char, c_int, c_void};
     use std::sync::atomic::AtomicU32;
     use std::sync::{Condvar, Mutex};
+    use std::time::Instant;
 
     use crate::platform::mpv::ffi::{EXPECTED_CLIENT_API_VERSION, MpvEvent};
 

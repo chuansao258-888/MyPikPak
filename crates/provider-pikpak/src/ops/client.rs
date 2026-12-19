@@ -538,7 +538,7 @@ impl ReadDiag {
         Self {
             method: request.method.clone(),
             path: request.path.clone(),
-            started: std::time::Instant::now(),
+            started: crate::platform::clock::monotonic_now(),
             attempts: 0,
             backoff_ms: 0,
             status: None,
@@ -549,7 +549,7 @@ impl ReadDiag {
 
     /// Awaits one retry sleep, billing its wall time to `backoff_ms`.
     async fn timed(&mut self, wait: impl Future) {
-        let started = std::time::Instant::now();
+        let started = crate::platform::clock::monotonic_now();
         wait.await;
         self.backoff_ms = self
             .backoff_ms

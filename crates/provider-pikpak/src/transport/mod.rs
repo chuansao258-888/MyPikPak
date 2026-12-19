@@ -14,7 +14,6 @@ pub use bytes::Bytes;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use serde_json::Value;
-use tokio::time::{Duration, sleep};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApiHost {
@@ -182,12 +181,7 @@ pub trait Sleeper: Send + Sync {
     fn sleep<'a>(&'a self, millis: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 }
 
-pub struct TokioSleeper;
-impl Sleeper for TokioSleeper {
-    fn sleep<'a>(&'a self, millis: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
-        Box::pin(sleep(Duration::from_millis(millis)))
-    }
-}
+pub use sleeper::TokioSleeper;
 
 /// Injected randomness for adapter-memory handles (PV-19/PV-24); the same
 /// shape as `core::share::TokenSource`. A `None` answer is a caller-side

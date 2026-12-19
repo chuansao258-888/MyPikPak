@@ -234,11 +234,13 @@ mod diag2_tests {
             "error_description": "secret-description-text",
         });
         let client = Client::with_sleeper(FixedReply(400, body), NoWait);
-        let failure = client
+        let failed = client
             .send_write_detailed(request("POST", "/diag2/fail-write-code", vec![], None))
-            .await
-            .err()
-            .expect("write must fail");
+            .await;
+        assert!(failed.is_err(), "write must fail");
+        let Err(failure) = failed else {
+            panic!("write must fail");
+        };
         assert_eq!(
             failure.error,
             mypikpak_domain::error::DomainError::InvalidInput

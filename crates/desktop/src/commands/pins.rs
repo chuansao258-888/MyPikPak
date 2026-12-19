@@ -1,6 +1,6 @@
 use crate::{
     ipc::{
-        command::{WindowScope, require_scope, run_blocking},
+        command::{WindowScope, require_scope, run_blocking, timed_command},
         error::{DriveContext, IpcError},
     },
     wiring::AppState,
@@ -27,6 +27,9 @@ pub struct UnpinEntryInput {
     pub expected_session_id: String,
     pub entry_id: String,
 }
+
+const PIN_ENTRY_OPERATION: &str = "drive_pin_entry";
+const UNPIN_ENTRY_OPERATION: &str = "drive_unpin_entry";
 
 fn error(error: DomainError) -> IpcError {
     IpcError::drive(error, DriveContext::Initial, "drive.local_pins")
@@ -71,9 +74,10 @@ pub async fn drive_pin_entry<R: Runtime>(
     if input.pin.pinned_at.unsigned_abs() > 9_007_199_254_740_991 {
         return Err(error(DomainError::InvalidInput));
     }
-    run_blocking(move || pins.pin(&input.expected_session_id, &input.pin))
-        .await
-        .map_err(error)
+    timed_command(&state, PIN_ENTRY_OPERATION, error, async move {
+        run_blocking(move || pins.pin(&input.expected_session_id, &input.pin)).await
+    })
+    .await
 }
 #[tauri::command]
 #[specta::specta]
@@ -91,7 +95,8 @@ pub async fn drive_unpin_entry<R: Runtime>(
         .pins
         .clone()
         .ok_or_else(|| error(DomainError::StorageFailed))?;
-    run_blocking(move || pins.unpin(&input.expected_session_id, &input.entry_id))
-        .await
-        .map_err(error)
+    timed_command(&state, UNPIN_ENTRY_OPERATION, error, async move {
+        run_blocking(move || pins.unpin(&input.expected_session_id, &input.entry_id)).await
+    })
+    .await
 }

@@ -186,19 +186,19 @@ mod playback_timeline {
     }
 
     pub fn open_start() {
-        emit(timeline().start_open(Instant::now()));
+        emit(timeline().start_open(crate::platform::clock::monotonic_now()));
     }
 
     pub fn mark(name: &str) {
-        emit(timeline().mark_at(name, Instant::now()));
+        emit(timeline().mark_at(name, crate::platform::clock::monotonic_now()));
     }
 
     pub fn mark_once(mark: PlaybackTimelineOnce) {
-        emit(timeline().mark_once_at(mark, Instant::now()));
+        emit(timeline().mark_once_at(mark, crate::platform::clock::monotonic_now()));
     }
 
     pub fn ui_mark(name: &str, mark_at: f64, sent_at: f64) {
-        let now = Instant::now();
+        let now = crate::platform::clock::monotonic_now();
         let lead = sent_at - mark_at;
         if !lead.is_finite() {
             return;
@@ -260,7 +260,7 @@ mod playback_timeline {
 
         #[test]
         fn second_restart_does_not_remark_and_a_new_open_resets() {
-            let started = Instant::now();
+            let started = crate::platform::clock::monotonic_now();
             let mut state = OpenTimeline::empty();
             assert_eq!(
                 state.start_open(started),
@@ -291,7 +291,7 @@ mod playback_timeline {
 
         #[test]
         fn once_marks_are_independent_and_stale_opens_are_silent() {
-            let started = Instant::now();
+            let started = crate::platform::clock::monotonic_now();
             let mut state = OpenTimeline::empty();
             assert_eq!(state.mark_at("loadfile_sent", started), None);
             assert_eq!(
@@ -311,7 +311,7 @@ mod playback_timeline {
 
         #[test]
         fn a_fresh_pending_click_prints_before_the_open_and_only_once() {
-            let started = Instant::now();
+            let started = crate::platform::clock::monotonic_now();
             let mut state = OpenTimeline::empty();
             assert_eq!(
                 state.note_ui_mark_at(
@@ -333,7 +333,7 @@ mod playback_timeline {
 
         #[test]
         fn a_stale_pending_click_is_dropped() {
-            let started = Instant::now();
+            let started = crate::platform::clock::monotonic_now();
             let mut state = OpenTimeline::empty();
             state.note_ui_mark_at(
                 "click",
@@ -348,7 +348,7 @@ mod playback_timeline {
 
         #[test]
         fn an_unknown_ui_mark_is_ignored_and_cover_hidden_is_timed() {
-            let started = Instant::now();
+            let started = crate::platform::clock::monotonic_now();
             let mut state = OpenTimeline::empty();
             state.start_open(started);
             assert_eq!(state.note_ui_mark_at("entry-42", started, started), None);
@@ -370,7 +370,7 @@ mod playback_timeline {
         // `mark=click` line was ever emitted in the live measurement.
         #[test]
         fn a_click_arriving_after_its_open_is_printed_for_that_open() {
-            let started = Instant::now();
+            let started = crate::platform::clock::monotonic_now();
             let mut state = OpenTimeline::empty();
             state.start_open(started);
             assert_eq!(
@@ -407,7 +407,7 @@ mod playback_timeline {
 
         #[test]
         fn a_click_more_than_two_seconds_into_the_open_belongs_to_the_next_one() {
-            let started = Instant::now();
+            let started = crate::platform::clock::monotonic_now();
             let mut state = OpenTimeline::empty();
             state.start_open(started);
             let late = started + Duration::from_secs(5);
@@ -424,7 +424,7 @@ mod playback_timeline {
         // still BEFORE `open_ipc_start`. It must print for THIS open.
         #[test]
         fn a_click_processed_just_after_the_open_prints_even_when_at_precedes_origin() {
-            let started = Instant::now();
+            let started = crate::platform::clock::monotonic_now();
             let mut state = OpenTimeline::empty();
             state.start_open(started);
             assert_eq!(

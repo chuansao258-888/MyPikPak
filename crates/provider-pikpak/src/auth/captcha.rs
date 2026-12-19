@@ -263,7 +263,7 @@ impl CaptchaService {
         }
         // DIAG-2: reaching here means no cached token served this call, so its
         // single-flight wait and init cost are recorded (never the token).
-        let waited = std::time::Instant::now();
+        let waited = crate::platform::clock::monotonic_now();
         let flight = self.flight_lock(&key);
         let _guard = flight.lock().await;
         let lock_wait_ms = waited.elapsed().as_millis() as u64;
@@ -279,7 +279,7 @@ impl CaptchaService {
             .map(|entry| entry.token.clone())
             .unwrap_or_default();
         let generation = self.generation.load(Ordering::Acquire);
-        let init_started = std::time::Instant::now();
+        let init_started = crate::platform::clock::monotonic_now();
         let initiated = self.init(action, access_token, &previous, meta).await;
         record_wait(
             action,

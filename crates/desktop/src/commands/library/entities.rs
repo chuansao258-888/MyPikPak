@@ -1,7 +1,14 @@
 use super::*;
 use crate::limits::NFO_REWRITE_DELAY;
-use crate::{ipc::command::run_blocking, ipc::dto::library::*};
+use crate::{
+    ipc::command::{run_blocking, timed_command},
+    ipc::dto::library::*,
+};
 use mypikpak_core::library::write::WritePorts;
+
+const TAGS_EDIT_OPERATION: &str = "library_tags_edit";
+const TAG_RENAME_OPERATION: &str = "library_tag_rename";
+const TAG_DELETE_OPERATION: &str = "library_tag_delete";
 
 fn schedule_nfo_writes(
     tasks: &mypikpak_core::tasks::TaskRegistry,
@@ -90,22 +97,30 @@ pub async fn library_tags_edit<R: Runtime>(
 ) -> Result<LibraryTagsEditDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
     let ports = super::scrape::writes(window, &state)?;
-    let session = input.expected_session_id.clone();
-    let worker = svc.clone();
-    let result = run_blocking(move || {
-        worker.tags_edit(
-            &input.expected_session_id,
-            &input.request_id,
-            &input.folder_ids,
-            &input.add,
-            &input.remove,
-        )
-    })
+    let state_ref: &AppState = &state;
+    timed_command(
+        &state,
+        TAGS_EDIT_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async move {
+            let session = input.expected_session_id.clone();
+            let worker = svc.clone();
+            let result = run_blocking(move || {
+                worker.tags_edit(
+                    &input.expected_session_id,
+                    &input.request_id,
+                    &input.folder_ids,
+                    &input.add,
+                    &input.remove,
+                )
+            })
+            .await?;
+            let dto = LibraryTagsEditDto::from(result);
+            schedule_nfo_writes(&state_ref.tasks, session, svc, ports, dto.op_ids.clone());
+            Ok(dto)
+        },
+    )
     .await
-    .map_err(IpcError::from)?;
-    let dto = LibraryTagsEditDto::from(result);
-    schedule_nfo_writes(&state.tasks, session, svc, ports, dto.op_ids.clone());
-    Ok(dto)
 }
 
 #[tauri::command]
@@ -117,21 +132,29 @@ pub async fn library_tag_rename<R: Runtime>(
 ) -> Result<LibraryTagRenameDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
     let ports = super::scrape::writes(window, &state)?;
-    let session = input.expected_session_id.clone();
-    let worker = svc.clone();
-    let result = run_blocking(move || {
-        worker.tag_rename(
-            &input.expected_session_id,
-            input.entity_id,
-            &input.name,
-            input.confirm_merge,
-        )
-    })
+    let state_ref: &AppState = &state;
+    timed_command(
+        &state,
+        TAG_RENAME_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async move {
+            let session = input.expected_session_id.clone();
+            let worker = svc.clone();
+            let result = run_blocking(move || {
+                worker.tag_rename(
+                    &input.expected_session_id,
+                    input.entity_id,
+                    &input.name,
+                    input.confirm_merge,
+                )
+            })
+            .await?;
+            let dto = LibraryTagRenameDto::from(result);
+            schedule_nfo_writes(&state_ref.tasks, session, svc, ports, dto.op_ids.clone());
+            Ok(dto)
+        },
+    )
     .await
-    .map_err(IpcError::from)?;
-    let dto = LibraryTagRenameDto::from(result);
-    schedule_nfo_writes(&state.tasks, session, svc, ports, dto.op_ids.clone());
-    Ok(dto)
 }
 
 #[tauri::command]
@@ -143,13 +166,22 @@ pub async fn library_tag_delete<R: Runtime>(
 ) -> Result<LibraryTagDeleteDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
     let ports = super::scrape::writes(window, &state)?;
-    let session = input.expected_session_id.clone();
-    let worker = svc.clone();
-    let result =
-        run_blocking(move || worker.tag_delete(&input.expected_session_id, input.entity_id))
-            .await
-            .map_err(IpcError::from)?;
-    let dto = LibraryTagDeleteDto::from(result);
-    schedule_nfo_writes(&state.tasks, session, svc, ports, dto.op_ids.clone());
-    Ok(dto)
+    let state_ref: &AppState = &state;
+    timed_command(
+        &state,
+        TAG_DELETE_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async move {
+            let session = input.expected_session_id.clone();
+            let worker = svc.clone();
+            let result = run_blocking(move || {
+                worker.tag_delete(&input.expected_session_id, input.entity_id)
+            })
+            .await?;
+            let dto = LibraryTagDeleteDto::from(result);
+            schedule_nfo_writes(&state_ref.tasks, session, svc, ports, dto.op_ids.clone());
+            Ok(dto)
+        },
+    )
+    .await
 }

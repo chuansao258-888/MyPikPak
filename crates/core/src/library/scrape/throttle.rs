@@ -47,7 +47,7 @@ impl ThrottledHttp {
         Self {
             inner,
             diag,
-            lanes: std::array::from_fn(|_| Mutex::new(tokio::time::Instant::now())),
+            lanes: std::array::from_fn(|_| Mutex::new(crate::shared::clock::monotonic_now())),
         }
     }
 }
@@ -56,7 +56,9 @@ impl ScrapeHttp for ThrottledHttp {
         Box::pin(async move {
             let site = request.site;
             let spacing = Duration::from_millis(Self::spacing_ms(site, &request.url));
-            let mut next = self.lanes[Self::lane_index(site, &request.url)].lock().await;
+            let mut next = self.lanes[Self::lane_index(site, &request.url)]
+                .lock()
+                .await;
             let outcome: Arc<std::sync::Mutex<Option<Result<HttpResponse, DomainError>>>> =
                 Arc::new(std::sync::Mutex::new(None));
             let inner = Arc::clone(&self.inner);
@@ -73,7 +75,7 @@ impl ScrapeHttp for ThrottledHttp {
                     let req = request.clone();
                     Box::pin(async move {
                         sleep_until(*next).await;
-                        let start = tokio::time::Instant::now();
+                        let start = crate::shared::clock::monotonic_now();
                         *next = start + spacing;
                         let result = timeout(
                             Duration::from_millis(mypikpak_domain::limits::HTTP_REQUEST_TIMEOUT_MS),
@@ -109,7 +111,7 @@ impl ScrapeHttp for ThrottledHttp {
                             return crate::shared::tasks::PollTick::Stop;
                         }
                         let retry = state.tick.min(crate::limits::SCRAPE_THROTTLE_MAX_RETRIES);
-                        *next = tokio::time::Instant::now()
+                        *next = crate::shared::clock::monotonic_now()
                             + Duration::from_secs(
                                 crate::limits::SCRAPE_THROTTLE_BACKOFF_BASE_SECS << retry,
                             );
@@ -356,7 +358,10 @@ mod tests {
             "DMM API lane keeps the 1000 ms spacing"
         );
         let cdn_gap = cdn_times[1] - cdn_times[0];
-        assert!(cdn_gap >= Duration::from_millis(250), "DMM CDN lane spacing");
+        assert!(
+            cdn_gap >= Duration::from_millis(250),
+            "DMM CDN lane spacing"
+        );
         assert!(
             cdn_gap < Duration::from_millis(1_000),
             "CDN probes do not wait on the API lane"

@@ -77,12 +77,60 @@ const BANNED: &[Banned] = &[
         aliased: "use tokio::task::spawn_blocking as go;\nfn main() {\n    let _ = go();\n}\n",
     },
     Banned {
+        path: "tauri::async_runtime::spawn_blocking",
+        lint: "disallowed_methods",
+        reported: "tauri::async_runtime::spawn_blocking",
+        qualified: "let _ = tauri::async_runtime::spawn_blocking();",
+        used: "use tauri::async_runtime::spawn_blocking;\nfn main() {\n    let _ = spawn_blocking();\n}\n",
+        aliased: "use tauri::async_runtime::spawn_blocking as go;\nfn main() {\n    let _ = go();\n}\n",
+    },
+    Banned {
+        path: "std::thread::sleep",
+        lint: "disallowed_methods",
+        reported: "std::thread::sleep",
+        qualified: "std::thread::sleep(std::time::Duration::from_millis(1));",
+        used: "use std::thread::sleep;\nfn main() {\n    sleep(std::time::Duration::from_millis(1));\n}\n",
+        aliased: "use std::thread::sleep as wait;\nfn main() {\n    wait(std::time::Duration::from_millis(1));\n}\n",
+    },
+    Banned {
+        path: "std::thread::park_timeout",
+        lint: "disallowed_methods",
+        reported: "std::thread::park_timeout",
+        qualified: "std::thread::park_timeout(std::time::Duration::from_millis(1));",
+        used: "use std::thread::park_timeout;\nfn main() {\n    park_timeout(std::time::Duration::from_millis(1));\n}\n",
+        aliased: "use std::thread::park_timeout as wait;\nfn main() {\n    wait(std::time::Duration::from_millis(1));\n}\n",
+    },
+    Banned {
+        path: "tokio::time::sleep",
+        lint: "disallowed_methods",
+        reported: "tokio::time::sleep",
+        qualified: "tokio::time::sleep(std::time::Duration::from_millis(1));",
+        used: "use tokio::time::sleep;\nfn main() {\n    sleep(std::time::Duration::from_millis(1));\n}\n",
+        aliased: "use tokio::time::sleep as wait;\nfn main() {\n    wait(std::time::Duration::from_millis(1));\n}\n",
+    },
+    Banned {
         path: "std::time::SystemTime::now",
         lint: "disallowed_methods",
         reported: "std::time::SystemTime::now",
         qualified: "let _ = std::time::SystemTime::now();",
         used: "use std::time::SystemTime;\nfn main() {\n    let _ = SystemTime::now();\n}\n",
         aliased: "use std::time::SystemTime as Clock;\nfn main() {\n    let _ = Clock::now();\n}\n",
+    },
+    Banned {
+        path: "std::time::Instant::now",
+        lint: "disallowed_methods",
+        reported: "std::time::Instant::now",
+        qualified: "let _ = std::time::Instant::now();",
+        used: "use std::time::Instant;\nfn main() {\n    let _ = Instant::now();\n}\n",
+        aliased: "use std::time::Instant as Tick;\nfn main() {\n    let _ = Tick::now();\n}\n",
+    },
+    Banned {
+        path: "tokio::time::Instant::now",
+        lint: "disallowed_methods",
+        reported: "tokio::time::Instant::now",
+        qualified: "let _ = tokio::time::Instant::now();",
+        used: "use tokio::time::Instant;\nfn main() {\n    let _ = Instant::now();\n}\n",
+        aliased: "use tokio::time::Instant as Tick;\nfn main() {\n    let _ = Tick::now();\n}\n",
     },
     Banned {
         path: "chrono::Utc::now",
@@ -175,12 +223,12 @@ fn make_fixture() -> TempDir {
     write_stub(
         root,
         "tokio",
-        "pub mod task {\n    pub fn spawn() {}\n    pub fn spawn_blocking() {}\n}\npub use task::spawn;\n",
+        "pub mod task {\n    pub fn spawn() {}\n    pub fn spawn_blocking() {}\n}\npub mod time {\n    pub fn sleep(_: std::time::Duration) {}\n    pub struct Instant;\n    impl Instant {\n        pub fn now() -> Self {\n            Instant\n        }\n    }\n}\npub use task::spawn;\n",
     );
     write_stub(
         root,
         "tauri",
-        "pub mod async_runtime {\n    pub fn spawn() {}\n}\n",
+        "pub mod async_runtime {\n    pub fn spawn() {}\n    pub fn spawn_blocking() {}\n}\n",
     );
     write_stub(
         root,

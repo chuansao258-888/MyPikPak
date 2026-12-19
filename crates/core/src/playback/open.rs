@@ -143,7 +143,7 @@ impl PlaybackService {
                             entry: metadata.clone(),
                             descriptor: descriptor.clone(),
                             initial_grant: initial_grant.clone(),
-                            cached_at: tokio::time::Instant::now(),
+                            cached_at: crate::shared::clock::monotonic_now(),
                         },
                     );
                 }

@@ -41,6 +41,12 @@ pub(crate) fn wall_clock_now_ms() -> i64 {
     i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
 }
 
+/// Monotonic timestamp through the platform clock entry (BE-R7); commands and
+/// IPC reach the clock through `wiring` only.
+pub(crate) fn monotonic_now() -> std::time::Instant {
+    crate::platform::clock::monotonic_now()
+}
+
 /// Delivers a one-shot browser/challenge outcome at most once: the first
 /// settle wins and reaches the waiter only while it is still registered.
 pub(crate) fn settle_once<T>(
