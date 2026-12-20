@@ -22,10 +22,8 @@
 /* W4 (styles-ownership): the work surfaces (.mp-cinema-back, .mp-work-poster*, .mp-cover-*,
    .mp-work-reels/-reel*, .mp-work-stills*, .mp-work-anchor-missing) live in
    components/styles/components/works.css. */
-.mp-work-route-bar nav button:not([class*="mp-btn"]) { background: transparent; border: 0; color: inherit; cursor: pointer; font-size: var(--font-size-13); }
-.mp-work-route-bar nav button:not([class*="mp-btn"]) { padding: var(--space-2) var(--space-4); border-radius: var(--radius-6); }
-.mp-work-route-bar nav button:not([class*="mp-btn"]):hover { background: var(--surface-secondary-btn-bg); }
-.mp-work-route-bar nav button:not([class*="mp-btn"])[aria-current] { color: var(--color-ink-strong); font-weight: 600; }
+.mp-work-route-bar nav button:not([class*="mp-btn"]) { color: inherit; cursor: pointer; }
+.mp-work-route-bar nav button:not([class*="mp-btn"])[aria-current] { color: var(--color-ink-strong); }
 /* LIB2-7/R-LIB7: the work-route breadcrumb truncates on one line; the title attribute keeps the full name. */
 .mp-work-route-bar nav button:not([class*="mp-btn"]) { max-width: 320px; overflow: hidden; white-space: nowrap; }
 .mp-cinema-title { display: flex; align-items: baseline; flex-wrap: nowrap; gap: var(--space-14); margin: var(--space-8) 0 var(--space-18); }

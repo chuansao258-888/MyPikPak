@@ -120,7 +120,7 @@ fn approved(path: &str, owner: &str, name: &str, attr: &Attribute, body: &syn::B
         && calls.0 == expected
 }
 
-fn restricted(attr: &Attribute) -> Option<&'static str> {
+fn restricted(attr: &Attribute) -> Option<String> {
     let list = attr.meta.require_list().ok()?;
     let conditional = attr.path().is_ident("cfg_attr");
     if !conditional && !attr.path().is_ident("allow") && !attr.path().is_ident("expect") {
@@ -136,13 +136,22 @@ fn restricted(attr: &Attribute) -> Option<&'static str> {
     if conditional && !(compact.contains("allow(") || compact.contains("expect(")) {
         return None;
     }
+    // `warnings` and the clippy groups that hold the disallowed_* lints switch them
+    // off without naming them.
     [
-        "clippy::disallowed_methods",
-        "clippy::disallowed_macros",
-        "clippy::disallowed_types",
+        "clippy::disallowed_",
+        "clippy::all",
+        "clippy::style",
+        "warnings",
     ]
     .into_iter()
-    .find(|lint| compact.contains(lint))
+    .find_map(|lint| {
+        let rest = compact.get(compact.find(lint)? + lint.len()..)?;
+        let name = rest
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .next();
+        Some(format!("{lint}{}", name.unwrap_or_default()))
+    })
 }
 
 struct Guard<'a> {
@@ -170,7 +179,7 @@ impl<'ast> Visit<'ast> for Guard<'_> {
             let line = self
                 .source
                 .lines()
-                .position(|text| text.contains(lint))
+                .position(|text| text.contains(lint.as_str()))
                 .map_or(1, |n| n + 1);
             self.violations.push(format!(
                 "{}:{line}: {lint} requires an exact BE entry point, reason and call site",
@@ -251,6 +260,9 @@ fn approval_is_scoped_to_exact_item_lint_reason_and_calls() {
             .replace("#[allow(", "#[cfg_attr(windows,allow(")
             .replace(")]", "))]"),
         format!("mod nested {{ {valid} }}"),
+        "#[allow(warnings)] fn spawn_blocking(){tokio::task::spawn(f)}".into(),
+        "#![allow(clippy::all)] fn spawn_blocking(){}".into(),
+        "#[expect(clippy::style, reason = \"tidy\")] fn spawn_blocking(){}".into(),
     ] {
         assert!(
             !clippy_allow_violations(path, &invalid).is_empty(),

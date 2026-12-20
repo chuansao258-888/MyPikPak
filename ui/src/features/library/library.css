@@ -29,8 +29,7 @@
 .mp-library-state-chips.mp-filter-chips { margin: 0; }
 .mp-library-facet-end { display: flex; align-items: center; gap: var(--space-10); min-width: 0; }
 .mp-library-root-menu { min-width: 220px; padding: var(--space-6); }
-.mp-library-root-menu button { width: 100%; padding: var(--space-8) var(--space-10); border: 0; border-radius: var(--radius-control); color: var(--color-ink-primary); background: transparent; text-align: start; cursor: pointer; }
-.mp-library-root-menu button:hover { background: var(--surface-secondary-btn-bg); }
+.mp-library-root-menu button { width: 100%; color: var(--color-ink-primary); text-align: start; cursor: pointer; }
 .mp-library-root-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-20); padding: var(--space-12) var(--space-18); border-top: 1px solid var(--surface-border-color); }
 .mp-library-root-row span { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; color: var(--color-ink-primary); }
 .mp-library-root-row small { color: var(--color-ink-secondary); }

@@ -2167,6 +2167,42 @@ test('staged_fix_without_baseline_shrink_fails', () => {
   }
 });
 
+test('staged_delete_or_rename_cannot_leave_allowance_behind', () => {
+  const rel = 'crates/core/src/a.rs';
+  const line = 'fn a() { println!("one"); }';
+  const baselineRel = 'tools/guards/backend-baseline.json';
+  const baseline = (file) => `${JSON.stringify({ 'BE-R6': { [file]: [line] } }, null, 2)}\n`;
+  for (const [label, stage, rekeyed] of [
+    ['delete', (dir) => runGit(dir, 'rm', '-q', rel), '{}\n'],
+    ['rename', (dir) => runGit(dir, 'mv', rel, 'crates/core/src/b.rs'), baseline('crates/core/src/b.rs')],
+  ]) {
+    const dir = initHookRepo({ [rel]: `${line}\n`, [baselineRel]: baseline(rel) });
+    try {
+      assert.equal(stage(dir).status, 0, label);
+      const before = commitCount(dir);
+      const refused = gitCommit(dir, `refactor: ${label}`);
+      const out = refused.stdout + refused.stderr;
+      assert.notEqual(refused.status, 0, `${label}: ${out}`);
+      assert.match(out, /crates\/core\/src\/a\.rs.*stale|stale.*crates\/core\/src\/a\.rs/s, label);
+      assert.equal(commitCount(dir), before);
+      writeFixtureFile(dir, baselineRel, rekeyed);
+      assert.equal(runGit(dir, 'add', baselineRel).status, 0);
+      const accepted = gitCommit(dir, `refactor: ${label} with its allowance`);
+      assert.equal(accepted.status, 0, `${label}: ${accepted.stdout}${accepted.stderr}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('eslint_site_key_widened_to_its_tag_is_an_increase', () => {
+  const file = (entries) => ({ 'no-restricted-syntax': { 'ui/src/features/a.tsx': entries } });
+  const site = '(G7) site:0123456789abcdef01234567';
+  assert.equal(eslintBaselineHasIncrease(file([site]), file(['(G7)'])), true);
+  assert.equal(eslintBaselineHasIncrease(file([site, '(G7)']), file([site, '(G7)'])), false);
+  assert.equal(eslintBaselineHasIncrease(file(['(G7)']), file([site])), false);
+});
+
 test('staged_fix_with_baseline_shrink_passes', () => {
   const rel = 'crates/core/src/a.rs';
   const line = 'fn a() { println!("one"); }';

@@ -3,8 +3,7 @@
 .mp-library-facet-x { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
 .mp-library-facet-x:hover { background: var(--surface-card-hover-bg); color: var(--color-ink-primary); }
 .mp-library-facet-menu { min-width: 250px; max-height: 360px; overflow: auto; padding: var(--space-6); }
-.mp-library-facet-menu button { display: flex; align-items: center; gap: var(--space-8); width: 100%; min-height: 32px; padding: 0 var(--space-8); border: 0; border-radius: var(--radius-inner); color: var(--color-ink-primary); background: transparent; text-align: start; cursor: pointer; }
-.mp-library-facet-menu button:hover, .mp-library-facet-menu button:focus-visible { background: var(--surface-card-hover-bg); }
+.mp-library-facet-menu button { display: flex; align-items: center; gap: var(--space-8); width: 100%; color: var(--color-ink-primary); text-align: start; cursor: pointer; }
 .mp-library-facet-menu em { margin-left: auto; color: var(--color-ink-muted); font-style: normal; font-variant-numeric: tabular-nums; }
 .mp-library-facet-check { width: 16px; color: var(--color-accent-text); }
 .mp-library-facet-search { padding: var(--space-4) var(--space-4) var(--space-6); }
@@ -84,8 +83,8 @@
 .mp-lib-batch-tags li { display: flex; align-items: center; gap: var(--space-10); min-height: 36px; padding: 0 var(--space-10); border-bottom: 1px solid var(--surface-row-separator); }
 .mp-lib-batch-tags li > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; }
 .mp-lib-batch-coverage { margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
-.mp-lib-batch-tags li button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; color: var(--color-ink-muted); background: transparent; cursor: pointer; }
-.mp-lib-batch-tags li button:hover { color: var(--color-ink-primary); background: var(--surface-card-hover-bg); }
+.mp-lib-batch-tags li button { width: 22px; color: var(--color-ink-muted); cursor: pointer; }
+.mp-lib-batch-tags li button:hover { color: var(--color-ink-primary); }
 .mp-lib-batch-add { display: flex; gap: var(--space-8); }
 .mp-lib-batch-add .mp-input { flex: 1; min-width: 0; }
 

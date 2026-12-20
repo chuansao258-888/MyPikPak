@@ -697,26 +697,31 @@ function scanWorkspace(root) {
 }
 
 function scanStaged(root) {
-  const res = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR'], root);
-  if (res.status !== 0 || res.error) {
-    throw gitFailure('git diff --cached failed', res);
+  // A rename is a delete plus an add here: the old path leaves with no sites, so
+  // allowance that stays behind for it is stale.
+  const staged = [];
+  const removed = [];
+  const changes = gitLines(
+    root,
+    ['diff', '--cached', '--no-renames', '--name-status'],
+    'git diff --cached failed'
+  );
+  for (const line of changes) {
+    const [status, rel] = line.split('\t');
+    (status === 'D' ? removed : staged).push(rel);
   }
-  const staged = res.stdout
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .sort();
+  staged.sort();
   const backendFiles = staged.filter(isCandidatePath);
   const uiFiles = staged.filter(isUiCandidatePath);
   const backend = createAccumulator();
-  backend.stagedFiles = new Set(backendFiles);
+  backend.stagedFiles = new Set([...backendFiles, ...removed.filter(isCandidatePath)]);
   for (const rel of backendFiles) {
     const show = git(['show', `:${rel}`], root);
     if (show.status !== 0 || show.error) throw gitFailure(`git show :${rel} failed`, show);
     scanBackendContent(rel, show.stdout, backend);
   }
   const ui = createAccumulator();
-  ui.stagedFiles = new Set(uiFiles);
+  ui.stagedFiles = new Set([...uiFiles, ...removed.filter(isUiCandidatePath)]);
   for (const rel of uiFiles) {
     const show = git(['show', `:${rel}`], root);
     if (show.status !== 0 || show.error) throw gitFailure(`git show :${rel} failed`, show);
@@ -2089,6 +2094,16 @@ export function eslintBaselineHasIncrease(oldValue, newValue) {
   const oldBuckets = eslintBaselineBuckets(oldValue);
   const newBuckets = eslintBaselineBuckets(newValue);
   for (const [bucket, newItems] of newBuckets) {
+    // Widening a site key back to its bare tag would let the slot cover any site.
+    const bare = (items) => {
+      const counts = new Map();
+      for (const item of items) if (item.site === null) incrementCount(counts, item.tag);
+      return counts;
+    };
+    const bareBefore = bare(oldBuckets.get(bucket) || []);
+    for (const [tag, count] of bare(newItems)) {
+      if (count > (bareBefore.get(tag) ?? 0)) return true;
+    }
     const oldItems = oldBuckets.get(bucket) || [];
     const oldLegacy = new Map();
     const newLegacy = new Map();

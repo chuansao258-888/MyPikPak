@@ -13,8 +13,8 @@ const WORKFLOW: &str = ".github/workflows/perf.yml";
 
 #[derive(Default)]
 struct Function {
-    /// `Some(reason)` when ignored; an ignore without a readable reason is `Some("")`.
-    ignored: Option<String>,
+    /// One reason per ignored definition of this name; unreadable reasons are "".
+    ignored: Vec<String>,
     calls: BTreeSet<String>,
 }
 
@@ -58,7 +58,7 @@ impl<'ast> Visit<'ast> for Functions {
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
         let name = item.sig.ident.to_string();
         let function = self.all.entry(name.clone()).or_default();
-        function.ignored = ignore_reason(&item.attrs).or(function.ignored.take());
+        function.ignored.extend(ignore_reason(&item.attrs));
         self.current.push(name);
         visit::visit_item_fn(self, item);
         self.current.pop();
@@ -105,41 +105,46 @@ impl Functions {
     }
 }
 
-/// Does one `cargo test` line of the workflow run this ignored test?
-fn lane_runs(line: &str, path: &str, name: &str) -> bool {
-    let Some((_, command)) = line.split_once("cargo test --release ") else {
-        return false;
+/// How often tools/ci/perf-lane.mjs finds this test: a plain `#[ignore = "perf: .."]`
+/// on its own line, then only whole-line attributes, then the function. Any other
+/// spelling would be accepted here and never run there.
+fn lane_listings(source: &str, name: &str, reason: &str) -> usize {
+    let lines: Vec<_> = source.lines().map(str::trim).collect();
+    let attribute = format!("#[ignore = \"{reason}\"]");
+    let declares = |line: &str| {
+        line.split_once("fn ").is_some_and(|(before, rest)| {
+            matches!(before.trim(), "" | "async" | "pub" | "pub async")
+                && rest
+                    .strip_prefix(name)
+                    .is_some_and(|tail| tail.starts_with(['(', '<']))
+        })
     };
-    let (cargo, harness) = command.split_once(" -- ").unwrap_or((command, ""));
-    let cargo: Vec<_> = cargo.split_whitespace().collect();
-    let value = |flag: &str| {
-        let at = cargo.iter().position(|arg| *arg == flag)?;
-        cargo.get(at + 1).copied()
-    };
-    let parts: Vec<_> = path.split('/').collect();
-    let (Some(package), Some(kind)) = (parts.get(1), parts.get(2)) else {
-        return false;
-    };
-    let target = match (*kind, value("--test")) {
-        ("src", None) => true,
-        ("tests", Some(target)) => parts
-            .get(3)
-            .is_some_and(|root| root.trim_end_matches(".rs") == target),
-        ("tests", None) => !cargo.contains(&"--lib"),
-        _ => false,
-    };
-    let filters: Vec<_> = harness
-        .split_whitespace()
-        .filter(|arg| !arg.starts_with("--"))
-        .collect();
-    cargo.contains(&"-p")
-        && value("-p") == Some(format!("mypikpak-{package}").as_str())
-        && target
-        && harness.split_whitespace().any(|arg| arg == "--ignored")
-        && (filters.is_empty() || filters.iter().any(|filter| name.contains(filter)))
+    let whole_attribute =
+        |line: &str| line.starts_with("#[") && line.find(']') == Some(line.len() - 1);
+    (0..lines.len())
+        .filter(|&at| {
+            lines[at] == attribute
+                && !reason.contains(['"', '\\'])
+                && lines[at + 1..]
+                    .iter()
+                    .find(|line| !whole_attribute(line))
+                    .is_some_and(|line| declares(line))
+        })
+        .count()
 }
 
-fn ignored_test_errors(files: &[(String, String)], workflow: &str) -> Vec<String> {
+/// The workflow must reach the runner, which takes its list from the sources and
+/// fails when a budget did not run.
+fn lane_is_wired(workflow: &str) -> bool {
+    let lines: Vec<_> = workflow.lines().map(str::trim).collect();
+    lines.contains(&"run: node tools/ci/perf-lane.mjs")
+        && lines.contains(&"schedule:")
+        && !lines
+            .iter()
+            .any(|line| line.starts_with("if:") || line.starts_with("continue-on-error"))
+}
+
+fn ignored_test_errors(files: &[(String, String)]) -> Vec<String> {
     let mut errors = Vec::new();
     for (path, source) in files {
         if !source.contains("ignore") {
@@ -148,31 +153,26 @@ fn ignored_test_errors(files: &[(String, String)], workflow: &str) -> Vec<String
         let mut functions = Functions::default();
         functions.visit_file(&syn::parse_file(source).unwrap_or_else(|e| panic!("{path}: {e}")));
         for (name, function) in &functions.all {
-            let Some(reason) = &function.ignored else {
-                continue;
-            };
-            let on_lane = workflow.lines().any(|line| lane_runs(line, path, name));
-            let kind = reason
-                .split_once(": ")
-                .filter(|(_, why)| !why.trim().is_empty())
-                .map(|(kind, _)| kind);
-            match kind {
-                Some("perf") => {
-                    if !functions.reaches_budget(name) {
+            for reason in &function.ignored {
+                let kind = reason
+                    .split_once(": ")
+                    .filter(|(_, why)| !why.trim().is_empty())
+                    .map(|(kind, _)| kind);
+                let same = function.ignored.iter().filter(|r| *r == reason).count();
+                match kind {
+                    Some("perf") if !functions.reaches_budget(name) => {
                         errors.push(format!("{path}: {name} never asserts a budget()"));
                     }
-                    if !on_lane {
-                        errors.push(format!("{path}: {name} is not run by {WORKFLOW}"));
+                    Some("perf") if lane_listings(source, name, reason) != same => {
+                        errors.push(format!(
+                            "{path}: {name}: put a plain #[ignore = \"perf: ...\"] on its own line above the fn, or tools/ci/perf-lane.mjs never runs it"
+                        ));
                     }
+                    Some("perf" | "tool" | "manual") => {}
+                    _ => errors.push(format!(
+                        "{path}: {name} needs #[ignore = \"perf: ...\" | \"tool: ...\" | \"manual: ...\"]"
+                    )),
                 }
-                Some("tool" | "manual") => {
-                    if on_lane {
-                        errors.push(format!("{path}: {WORKFLOW} must not run {name}"));
-                    }
-                }
-                _ => errors.push(format!(
-                    "{path}: {name} needs #[ignore = \"perf: ...\" | \"tool: ...\" | \"manual: ...\"]"
-                )),
             }
         }
     }
@@ -192,64 +192,123 @@ fn every_ignored_test_says_who_runs_it() {
         }
     }
     let workflow = fs::read_to_string(workspace.join(WORKFLOW)).unwrap();
-    let errors = ignored_test_errors(&files, &workflow);
+    let errors = ignored_test_errors(&files);
     assert!(errors.is_empty(), "{}", errors.join("\n"));
+    assert!(
+        lane_is_wired(&workflow),
+        "{WORKFLOW} must run the perf lane"
+    );
 }
 
 #[test]
-fn seeded_unowned_unasserted_and_unscheduled_ignored_tests_fail() {
-    let workflow = "run: cargo test --release -p mypikpak-foo --test big -- --ignored\n\
-                    run: cargo test --release -p mypikpak-bar --lib -- --ignored only_this";
-    let check = |path: &str, source: &str| {
-        ignored_test_errors(&[(path.to_owned(), source.to_owned())], workflow)
+fn seeded_unowned_and_unasserted_ignored_tests_fail() {
+    let check = |source: &str| {
+        // Spelled out, these fixtures would look like real budgets to the runner.
+        let source = source.replace("@PERF", "#[ignore = \"perf: 1M rows\"]");
+        ignored_test_errors(&[("crates/foo/tests/big.rs".to_owned(), source)])
     };
-    let asserted = r#"
-        #[test] #[ignore = "perf: 1M rows"] fn slow() { measure(); }
-        fn measure() { assert!(took <= budget(limit)); }
-    "#;
-    assert!(check("crates/foo/tests/big.rs", asserted).is_empty());
-    // A submodule of the target still belongs to it.
-    assert!(check("crates/foo/tests/big/part.rs", asserted).is_empty());
-    for (path, source, expected) in [
-        ("crates/foo/tests/other.rs", asserted, "not run by"),
-        ("crates/bar/src/lib.rs", asserted, "not run by"),
+    for source in [
+        r#"#[test]
+           @PERF
+           fn slow() { measure(); }
+           fn measure() { assert!(took <= budget(limit)); }"#,
+        r#"#[ignore = "perf: 1M rows"]
+           #[tokio::test]
+           async fn slow() { assert!(took <= budget(limit)); }"#,
+        r#"#[test] #[ignore = "manual: needs a device"] fn a() {}"#,
+        r#"#[test] #[ignore = "tool: rewrites a file"] fn a() {}"#,
+        "#[test] fn a() {}",
+    ] {
+        assert!(check(source).is_empty(), "{source}: {:?}", check(source));
+    }
+    for (source, expected) in [
         (
-            "crates/foo/tests/big.rs",
             r#"#[test] #[ignore = "perf: 1M rows"] fn slow() { println!("{}", took()); }"#,
             "never asserts",
         ),
+        // Spellings the runner does not list.
         (
-            "crates/foo/tests/big.rs",
-            "#[test] #[ignore] fn a() {}",
+            r##"#[test]
+               #[ignore = r#"perf: 1M rows"#]
+               fn slow() { budget(limit); }"##,
+            "never runs it",
+        ),
+        (
+            r#"#[test] #[ignore = "perf: 1M rows"] fn slow() { budget(limit); }"#,
+            "never runs it",
+        ),
+        (
+            r#"#[test]
+               @PERF
+               // why
+               fn slow() { budget(limit); }"#,
+            "never runs it",
+        ),
+        (
+            r#"mod a { #[test] #[ignore = "perf: 1M rows"] fn slow() { budget(limit); } }
+               mod b {
+               #[test]
+               @PERF
+               fn slow() { budget(limit); } }"#,
+            "never runs it",
+        ),
+        ("#[test] #[ignore] fn a() {}", "needs #[ignore"),
+        (r#"#[test] #[ignore = "flaky"] fn a() {}"#, "needs #[ignore"),
+        (
+            r#"#[test] #[ignore = "perf: "] fn a() {}"#,
             "needs #[ignore",
         ),
         (
-            "crates/foo/tests/big.rs",
-            r#"#[test] #[ignore = "flaky"] fn a() {}"#,
-            "needs #[ignore",
-        ),
-        (
-            "crates/foo/tests/big.rs",
             "#[test] #[cfg_attr(windows, ignore)] fn a() {}",
             "needs #[ignore",
         ),
-        (
-            "crates/foo/tests/big.rs",
-            r#"#[test] #[ignore = "tool: rewrites a file"] fn a() {}"#,
-            "must not run",
-        ),
     ] {
-        let errors = check(path, source);
+        let errors = check(source);
         assert!(
             errors.iter().any(|error| error.contains(expected)),
             "{source}: {errors:?}"
         );
     }
-    assert!(
-        check(
-            "crates/bar/src/lib.rs",
-            r#"#[test] #[ignore = "manual: needs a device"] fn a() {}"#
-        )
-        .is_empty()
+    let wired = "  schedule:\n        run: node tools/ci/perf-lane.mjs\n";
+    assert!(lane_is_wired(wired));
+    for broken in [
+        wired.replace("run: node", "# run: node"),
+        wired.replace("schedule:", "push:"),
+        format!("{wired}        continue-on-error: true\n"),
+        format!("{wired}        if: false\n"),
+    ] {
+        assert!(!lane_is_wired(&broken), "{broken}");
+    }
+}
+
+#[test]
+fn budget_reach_follows_calls_and_exact_names() {
+    let errors = |body: &str| {
+        let source =
+            format!("#[test]\n#[ignore = \"perf: rows\"]\nfn slow() {{ first(); }}\n{body}");
+        ignored_test_errors(&[("crates/foo/tests/big.rs".to_owned(), source)])
+    };
+    // Two hops, and a plain call instead of an assert! body.
+    assert!(errors("fn first() { second(); } fn second() { let limit = budget(d); }").is_empty());
+    // A call cycle without a budget ends, and is reported.
+    assert_eq!(
+        errors("fn first() { second(); } fn second() { first(); }").len(),
+        1
+    );
+    // `over_budget(` is another function.
+    assert_eq!(
+        errors("fn first() { assert!(!over_budget(took)); }").len(),
+        1
+    );
+    // A budget in an unrelated function does not count.
+    assert_eq!(errors("fn first() {} fn other() { budget(d); }").len(), 1);
+    // Ignored tests inside modules are seen.
+    assert_eq!(
+        ignored_test_errors(&[(
+            "crates/foo/src/lib.rs".to_owned(),
+            "mod tests { mod deep { #[test] #[ignore] fn a() {} } }".to_owned(),
+        )])
+        .len(),
+        1
     );
 }

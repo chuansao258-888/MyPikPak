@@ -7,6 +7,7 @@
 )]
 #[path = "support/mod.rs"]
 mod support;
+use support::attr_is_command;
 
 #[allow(unused)]
 #[path = "ipc_common/mod.rs"]
@@ -39,7 +40,7 @@ use mypikpak_desktop::{
 use mypikpak_domain::error::DomainError;
 use mypikpak_provider_fake::drive::FakeDrive;
 use syn::{
-    Attribute, Expr, Item, Pat,
+    Expr, Item, Pat,
     visit::{self, Visit},
 };
 use tauri::Manager;
@@ -98,15 +99,6 @@ fn collect_records<'a>(path: &str, items: &'a [Item], out: &mut Vec<FnRecord<'a>
             _ => {}
         }
     }
-}
-
-fn attr_is_command(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        attr.path()
-            .segments
-            .last()
-            .is_some_and(|segment| segment.ident == "command")
-    })
 }
 
 fn last_path_segment(path: &syn::Path) -> String {

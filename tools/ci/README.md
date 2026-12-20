@@ -34,8 +34,9 @@ Branch protection should require the final `ci-required` check.
 19:47 UTC and on manual dispatch. It is separate from `ci.yml` because the release flow
 verifies that workflow's exact job set. Budgets come from `crates/core/tests/support/budget.rs`
 (three times the local limit on GitHub). `every_ignored_test_says_who_runs_it` in
-`backend_foundation` fails when an ignored test has no `perf: `, `tool: ` or `manual: ` reason,
-when a perf test asserts no `budget()`, or when this workflow does not run it.
+`backend_foundation` fails when an ignored test has no `perf: `, `tool: ` or `manual: ` reason
+or when a perf test asserts no `budget()`. `tools/ci/perf-lane.mjs` takes the list from the
+sources and fails when one of them did not run and pass.
 
 ## CI tiers (CD1 and CD2, CIR-01..CIR-04)
 

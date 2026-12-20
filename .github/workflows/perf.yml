@@ -1,8 +1,8 @@
 name: Performance
 
 # Every `#[ignore = "perf: ..."]` test, in release profile. Not part of ci.yml: the
-# release flow verifies that workflow's exact job set. The Rust guard
-# `every_ignored_test_says_who_runs_it` fails when a perf test is missing here.
+# release flow verifies that workflow's exact job set. tools/ci/perf-lane.mjs takes the
+# list from the sources and fails when a budget did not run.
 on:
   schedule:
     - cron: '47 19 * * *'
@@ -41,14 +41,5 @@ jobs:
       - name: Build UI app bundle
         run: npm --prefix ui run build
 
-      - name: Storage budgets (up to 1M rows)
-        id: storage
-        run: cargo test --release -p mypikpak-storage-sqlite --no-fail-fast -- --ignored --nocapture --test-threads=1
-
-      - name: Task registry budgets
-        if: ${{ !cancelled() && steps.storage.outcome != 'skipped' }}
-        run: cargo test --release -p mypikpak-core --lib -- --ignored --nocapture --test-threads=1
-
-      - name: Backend entry point budgets
-        if: ${{ !cancelled() && steps.storage.outcome != 'skipped' }}
-        run: cargo test --release -p mypikpak-desktop --test bef_overhead -- --ignored --nocapture --test-threads=1
+      - name: Run every budget and prove that each one ran
+        run: node tools/ci/perf-lane.mjs

@@ -99,8 +99,29 @@ export function collectSharedComponentClassOwners(tsxSources: SourceMap): Map<st
   return owners;
 }
 
-function selectorClassTokens(selector: string): string[] {
-  return [...selector.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((match) => match[1] as string);
+/** Class tokens a selector can match, including `[class~="x"]`. A partial matcher
+ *  (`*=`, `^=`, `$=`, `|=`) yields every known class its value can hit. */
+function selectorClassTokens(selector: string, known: Iterable<string> = []): string[] {
+  const plain = selector.replace(/\\([^0-9a-fA-F])/g, "$1");
+  const tokens = [...plain.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((match) => match[1] as string);
+  // `:not([class*="mp-btn"])` leaves the control out, it does not reach it.
+  for (const match of plain.replace(/:not\([^)]*\)/g, "").matchAll(/\[\s*class\s*([~|^$*]?)=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))/g)) {
+    const value = match[2] ?? match[3] ?? match[4] ?? "";
+    if (match[1] === "" || match[1] === "~") tokens.push(...value.split(/\s+/).filter(Boolean));
+    else if (value) tokens.push(...[...known].filter((name) => name.includes(value) || value.includes(name)));
+  }
+  return tokens;
+}
+
+const CONTROL_CLASSES: readonly string[] = SHARED_CONTROLS.flatMap((control) => control.classes);
+
+/** Own selectors prefixed by the enclosing rules, so `.mp-btn { &.x {} }` keeps its owner. */
+function nestedSelectors(rule: Rule): string[] {
+  let prefix = "";
+  for (let parent = rule.parent; parent && parent.type === "rule"; parent = parent.parent) {
+    prefix = `${(parent as Rule).selector} ${prefix}`;
+  }
+  return rule.selectors.map((selector) => `${prefix}${selector}`);
 }
 
 function tokenMatchesClass(token: string, base: string): boolean {
@@ -118,7 +139,7 @@ function controlsForSelector(
   ownerMap: ReadonlyMap<string, ReadonlySet<string>>,
 ): Set<string> {
   const controls = new Set<string>();
-  for (const token of selectorClassTokens(selector)) {
+  for (const token of selectorClassTokens(selector, [...CONTROL_CLASSES, ...ownerMap.keys()])) {
     let matchedBase = false;
     for (const control of SHARED_CONTROLS) {
       if (control.classes.some((base) => tokenMatchesClass(token, base))) {
@@ -170,8 +191,13 @@ export function findGeometryOverrides(
       continue;
     }
     root.walkRules((rule: Rule) => {
-      const selectors = rule.selectors.filter((selector) => {
+      const selectors = nestedSelectors(rule).filter((selector) => {
         const controls = controlsForSelector(selector, sharedComponentClassOwners);
+        // Pages may not render a raw <button> (raw-controls guard), so a `button`
+        // selector there always restyles a shared control.
+        if (controls.size === 0 && /^(?:features|app)\//.test(file) && lastCompoundElement(selector) === "button") {
+          controls.add("ActionButton");
+        }
         return controls.size > 0 && !isOwnSheetFor(file, controls);
       });
       if (selectors.length === 0) return;
@@ -286,6 +312,26 @@ describe("cons_r16_control_geometry", () => {
       expect.objectContaining({ selector: ".mp-collection-menu-trigger", property: "height", value: "26px" }),
       expect.objectContaining({ selector: ".mp-batch-item-remove", property: "height", value: "26px" }),
     ]));
+  });
+
+  it("cons_r16_css_attribute_selectors_and_nesting_reach_shared_controls", () => {
+    const owners = new Map([["mp-demo-cta", new Set(["Button"])]]);
+    const hits = (css: string) => findGeometryOverrides(new Map([["features/demo.css", css]]), owners).length;
+    for (const css of [
+      '.mp-page [class~="mp-btn"] { height: 40px; }',
+      ".mp-page [class*='mp-btn'] { padding: 2px; }",
+      ".mp-page [class^=mp-demo-c] { border: 0; }",
+      '[class="mp-demo-cta"] { font-size: 10px; }',
+      ".mp\\-btn { height: 40px; }",
+      ".mp-page { .mp-btn { height: 40px; } }",
+      ".mp-page { .mp-demo-cta { background: red; } }",
+      ".mp-page nav button:hover { background: red; }",
+      '.mp-page button:not([class*="mp-btn"]) { border: 0; }',
+    ]) expect(hits(css), css).toBe(1);
+    expect(hits(".mp-demo-cta { &.is-on { background: red; } }")).toBeGreaterThan(0);
+    expect(findGeometryOverrides(new Map([["components/styles/components/menu.css", ".mp-drive-menu button { height: 32px; }"]]), owners)).toEqual([]);
+    expect(hits('.mp-page [class*="mp-zebra"] { height: 40px; }')).toBe(0);
+    expect(hits('.mp-page [class~="mp-btn"] { margin: 4px; }')).toBe(0);
   });
 
   it("cons_r16_owner_scan_reads_conditional_array_and_helper_class_names", () => {

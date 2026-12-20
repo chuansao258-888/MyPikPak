@@ -171,7 +171,7 @@ mod tests {
         fn subtitle_reset_running(&self, _: &str) -> Result<(), DomainError> {
             unimplemented!()
         }
-        fn subtitle_next_pending(&self, _: &str) -> Result<Option<SubtitleJob>, DomainError> {
+        fn subtitle_claim_next(&self, _: &str) -> Result<Option<SubtitleJob>, DomainError> {
             unimplemented!()
         }
         fn subtitle_set(

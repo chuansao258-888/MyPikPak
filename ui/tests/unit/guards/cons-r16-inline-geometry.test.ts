@@ -190,6 +190,42 @@ function jsxAttributeExpression(attribute: ts.JsxAttribute): ts.Expression | und
   return undefined;
 }
 
+/** `style` values reaching an element through `{...props}`. An object nobody can read
+ *  counts as a violation in features; a shared component may forward its own props. */
+function spreadStyles(node: ts.JsxOpeningLikeElement, info: ModuleInfo, modules: ParsedModules): {
+  styles: Array<{ expression: ts.Expression; module: ModuleInfo }>;
+  unreadable: ts.Expression[];
+} {
+  const styles: Array<{ expression: ts.Expression; module: ModuleInfo }> = [];
+  const unreadable: ts.Expression[] = [];
+  const read = (expression: ts.Expression, module: ModuleInfo, seen: ReadonlySet<string>): void => {
+    const value = unwrapExpression(expression);
+    if (ts.isObjectLiteralExpression(value)) {
+      for (const property of value.properties) {
+        if (ts.isSpreadAssignment(property)) read(property.expression, module, seen);
+        else if (ts.isShorthandPropertyAssignment(property) && property.name.text === "style") styles.push({ expression: property.name, module });
+        else if (ts.isPropertyAssignment(property) && propertyNameText(property.name) === "style") styles.push({ expression: property.initializer, module });
+      }
+    } else if (ts.isConditionalExpression(value)) {
+      read(value.whenTrue, module, seen);
+      read(value.whenFalse, module, seen);
+    } else if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+      read(value.right, module, seen);
+    } else {
+      const pos = value.getStart(module.sourceFile);
+      const resolved = ts.isIdentifier(value)
+        ? resolveIdentifier(module, value.text, pos, modules, seen)
+        : ts.isPropertyAccessExpression(value) ? resolvePropertyAccess(value, module, pos, modules, seen) : undefined;
+      if (resolved) read(resolved.expression, resolved.module, resolved.seen);
+      else if (!(ts.isIdentifier(value) && value.text === "undefined")) unreadable.push(value);
+    }
+  };
+  for (const attribute of node.attributes.properties) {
+    if (ts.isJsxSpreadAttribute(attribute)) read(attribute.expression, info, new Set());
+  }
+  return { styles, unreadable };
+}
+
 function elementLabel(node: ts.JsxOpeningLikeElement, info: ModuleInfo): string {
   const tagName = node.tagName.getText(info.sourceFile);
   const classNameAttr = findJsxAttribute(node, "className") ?? findJsxAttribute(node, "class");
@@ -222,6 +258,20 @@ export function findInlineGeometryOverrides(sources: SourceMap): InlineGeometryV
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         if (isSharedControlElement(node, info, modules)) {
           const styleAttribute = findJsxAttribute(node, "style");
+          const fromSpread = spreadStyles(node, info, modules);
+          const spreadPending: PendingViolation[] = [];
+          for (const { expression, module } of fromSpread.styles) {
+            inspectStyleExpression(expression, module, expression.getStart(module.sourceFile), modules, spreadPending, "style", new Set());
+          }
+          if (!info.file.startsWith("components/")) {
+            for (const expression of fromSpread.unreadable) {
+              spreadPending.push({ property: "<props>", value: compactValue(sourceFile, expression), line: 0 });
+            }
+          }
+          for (const { property, value } of spreadPending) {
+            const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+            violations.push({ file: info.file, element: elementLabel(node, info), property, value, line });
+          }
           if (styleAttribute) {
             const expression = jsxAttributeExpression(styleAttribute);
             if (expression) {
@@ -485,6 +535,19 @@ describe("cons_r16_inline_geometry", () => {
       expect.objectContaining({ element: "ui.Button", property: "font-size" }),
       expect.objectContaining({ element: "LocalAlias", property: "min-height" }),
     ]);
+  });
+
+  it("cons_r16_inline_reads_style_passed_through_spread_props", () => {
+    const scan = (file: string, line: string) => findInlineGeometryOverrides(new Map([[file, [
+      'const shared = { style: { padding: 2 } };',
+      `export function Demo({ on, ...rest }: Props) { return ${line}; }`,
+    ].join("\n")]])).map((hit) => hit.property);
+    expect(scan("features/Demo.tsx", "<Button {...{ style: { height: 24 } }} />")).toEqual(["height"]);
+    expect(scan("features/Demo.tsx", "<Button {...shared} />")).toEqual(["padding"]);
+    expect(scan("features/Demo.tsx", "<Button {...(on ? shared : {})} />")).toEqual(["padding"]);
+    expect(scan("features/Demo.tsx", "<Button {...rest} />")).toEqual(["<props>"]);
+    expect(scan("features/Demo.tsx", "<Button {...{ disabled: on, style: { width: 80 } }} />")).toEqual([]);
+    expect(scan("components/Demo.tsx", "<Button {...rest} />")).toEqual([]);
   });
 
   it("cons_r16_inline_placement_owned_still_guards_feature_files", () => {

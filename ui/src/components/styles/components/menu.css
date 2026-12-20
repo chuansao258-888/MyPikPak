@@ -163,3 +163,10 @@
 .mp-collection-recent-chevron { margin-left: auto; }
 .mp-context-menu.mp-collection-recent-submenu { position: absolute; z-index: var(--z-popover); }
 .mp-collection-recent-submenu button span { overflow: hidden; white-space: nowrap; }
+
+/* CONS-R16 (2026-12-20): the Library menus restyle `.mp-drive-menu button` above at equal
+   specificity, so they stay at the end of this sheet. */
+.mp-library-facet-menu button { min-height: 32px; padding: 0 var(--space-8); border: 0; border-radius: var(--radius-inner); background: transparent; }
+.mp-library-facet-menu button:hover, .mp-library-facet-menu button:focus-visible { background: var(--surface-card-hover-bg); }
+.mp-library-root-menu button { padding: var(--space-8) var(--space-10); border: 0; border-radius: var(--radius-control); background: transparent; }
+.mp-library-root-menu button:hover { background: var(--surface-secondary-btn-bg); }

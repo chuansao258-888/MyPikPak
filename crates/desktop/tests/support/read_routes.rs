@@ -124,10 +124,14 @@ const WRITE_SEGMENTS: &[&str] = &[
     "claim",
     "retire",
     "submit",
+    "admit",
+    "sync",
 ];
 
-/// Reads that must run on the writer connection itself, by exact name.
-const WRITER_CONNECTION_READS: &[&str] = &[
+/// Functions that own the writer connection itself, by exact name.
+const WRITER_CONNECTION_OWNERS: &[&str] = &[
+    // Starts the writer thread and queues the purge loop.
+    "open",
     // PRAGMA synchronous is per connection: only the writer can report its own.
     "synchronous_mode_for_test",
 ];
@@ -258,7 +262,7 @@ impl<'ast> Visit<'ast> for BodyScan<'_> {
             if let Some(Some(lane)) = call.args.first().map(|arg| self.lane_of_expr(arg)) {
                 self.site.lanes.push((lane, "queue.push".to_string()));
             }
-        } else if on_self {
+        } else if on_self || receiver_name(&call.receiver) == "store" {
             self.site.callees.push(method.clone());
         }
         visit::visit_expr_method_call(self, call);
@@ -272,12 +276,33 @@ impl<'ast> Visit<'ast> for BodyScan<'_> {
                 .iter()
                 .map(|segment| segment.ident.to_string())
                 .collect();
+            // `Self::call(self, job)`, `Store::dispatch(self, lane, job)`,
+            // `module::helper(store)`: the path form routes like the method form.
             match segments.as_slice() {
-                [single] => self.site.callees.push(single.clone()),
-                [owner, method] if owner == "Self" || owner == "self" => {
-                    self.site.callees.push(method.clone());
+                [.., owner, method] => {
+                    if let Some(lane) = entry_lane(method) {
+                        self.site.lanes.push((lane, format!("{owner}::{method}")));
+                    } else if method == "dispatch" {
+                        match call
+                            .args
+                            .iter()
+                            .nth(1)
+                            .and_then(|arg| self.lane_of_expr(arg))
+                        {
+                            Some(lane) => {
+                                self.site.lanes.push((lane, format!("{owner}::dispatch")))
+                            }
+                            None => self
+                                .site
+                                .unresolved
+                                .push(format!("{owner}::dispatch(<unresolved lane>)")),
+                        }
+                    } else if owner == "Self" || owner.starts_with(char::is_lowercase) {
+                        self.site.callees.push(method.clone());
+                    }
                 }
-                _ => {}
+                [single] => self.site.callees.push(single.clone()),
+                [] => {}
             }
         }
         visit::visit_expr_call(self, call);
@@ -429,24 +454,27 @@ impl RouteModel {
     }
 }
 
-/// Fail closed: a function that dispatches to the writer itself must say so in
-/// its name. An unknown name on the writer lane is a violation, so a read with a
-/// vocabulary nobody registered cannot slip past [`is_read_named`].
+/// Fail closed: a function that reaches the writer, directly or through another
+/// store function, must say so in its name. An unknown name on the writer lane or
+/// a lane nobody can resolve is a violation, so a read with a vocabulary nobody
+/// registered cannot slip past [`is_read_named`].
 fn unnamed_writer_routes(model: &RouteModel) -> Vec<String> {
     let mut out = Vec::new();
-    for (name, site) in &model.sites {
+    for name in model.sites.keys() {
         let names_a_write = name_segments(name)
             .iter()
             .any(|segment| WRITE_SEGMENTS.contains(&segment.as_str()));
         if names_a_write
             || LANE_ENTRY_POINTS.contains(&name.as_str())
-            || WRITER_CONNECTION_READS.contains(&name.as_str())
+            || WRITER_CONNECTION_OWNERS.contains(&name.as_str())
         {
             continue;
         }
-        for (lane, via) in site.lanes.iter().filter(|(lane, _)| lane.is_writer()) {
+        let (lanes, unresolved) = model.lanes_reachable(name);
+        for (lane, via) in lanes.iter().filter(|(lane, _)| lane.is_writer()) {
             out.push(format!("fn {name}: {} via {via}", lane.label()));
         }
+        out.extend(unresolved.iter().map(|via| format!("fn {name}: {via}")));
     }
     out
 }
@@ -526,10 +554,10 @@ fn r5_every_writer_route_in_the_store_names_a_write() {
         paths.len(),
         violations.join("\n")
     );
-    for name in WRITER_CONNECTION_READS {
+    for name in WRITER_CONNECTION_OWNERS {
         assert!(
             model.sites.contains_key(*name),
-            "stale WRITER_CONNECTION_READS entry {name}"
+            "stale WRITER_CONNECTION_OWNERS entry {name}"
         );
     }
 }
@@ -547,6 +575,28 @@ fn r5_seeded_unregistered_name_on_the_writer_lane_fails() {
     assert_eq!(violations.len(), 2, "{violations:?}");
     assert!(violations[0].starts_with("fn glance: StoreLane::WriteBackground"));
     assert!(violations[1].starts_with("fn snapshot_view: StoreLane::WriteForeground"));
+}
+
+#[test]
+fn r5_seeded_indirect_and_path_form_writer_routes_fail() {
+    for source in [
+        "fn glance(store: &S) { jobs::claim_next(store); } fn claim_next(s: &S) { s.call(job); }",
+        "fn glance(store: &S) { store.claim_next(); } impl S { fn claim_next(&self) { self.call(job); } }",
+        "impl S { fn glance(&self) { Self::call(self, job); } }",
+        "impl S { fn glance(&self) { SqliteTransferStore::call_background(self, job); } }",
+        "impl S { fn glance(&self) { S::dispatch(self, StoreLane::WriteForeground, job); } }",
+        "impl S { fn glance(&self) { self.dispatch(lane_for(self), job); } }",
+        "impl S { fn glance(&self) { S::dispatch(self, lane_for(self), job); } }",
+    ] {
+        let violations = unnamed_writer_routes(&fixture_model(&[source]));
+        assert!(
+            violations.iter().any(|v| v.starts_with("fn glance: ")),
+            "{source}: {violations:?}"
+        );
+    }
+    let read =
+        "impl S { fn glance(&self) { S::dispatch(self, StoreLane::Read, job); rows::load(c); } }";
+    assert!(unnamed_writer_routes(&fixture_model(&[read])).is_empty());
 }
 
 #[test]

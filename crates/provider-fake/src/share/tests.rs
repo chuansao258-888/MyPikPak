@@ -173,3 +173,16 @@ fn synthetic_share_fixture_loads_every_row() {
         .sum();
     assert_eq!(records, SHARES.lines().count(), "every share row must load");
 }
+
+#[test]
+fn synthetic_external_share_rows_are_well_formed() {
+    use super::{fixtures::EXTERNAL, helpers::number};
+    for row in EXTERNAL.lines() {
+        let columns: Vec<_> = row.split('\t').collect();
+        assert_eq!(columns.len(), 4, "{row}");
+        assert!(
+            columns[3].is_empty() || number(columns[3]).is_some(),
+            "{row}"
+        );
+    }
+}

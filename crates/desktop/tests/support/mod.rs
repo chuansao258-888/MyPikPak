@@ -139,6 +139,31 @@ pub fn production_cfg(meta: &syn::Meta) -> Option<bool> {
     result
 }
 
+/// `#[tauri::command]`, an imported `#[command]`, or either behind a `cfg_attr`
+/// that can hold in production.
+pub fn attr_is_command(attrs: &[syn::Attribute]) -> bool {
+    fn names_command(meta: &syn::Meta) -> bool {
+        meta.path()
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "command")
+            || conditional_names_command(meta)
+    }
+    fn conditional_names_command(meta: &syn::Meta) -> bool {
+        use syn::{Meta, Token, punctuated::Punctuated};
+        let Meta::List(list) = meta else { return false };
+        if !list.path.is_ident("cfg_attr") {
+            return false;
+        }
+        let Ok(args) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated) else {
+            return false;
+        };
+        args.first().and_then(production_cfg) != Some(false)
+            && args.iter().skip(1).any(names_command)
+    }
+    attrs.iter().any(|attr| names_command(&attr.meta))
+}
+
 pub fn is_cfg_test(attr: &syn::Attribute) -> bool {
     attr.path().is_ident("cfg")
         && attr

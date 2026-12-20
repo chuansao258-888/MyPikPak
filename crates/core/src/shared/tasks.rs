@@ -1700,6 +1700,7 @@ mod tests {
         struct Stubborn {
             dropped: Arc<AtomicBool>,
             started: Arc<AtomicBool>,
+            shutdown_began: std::sync::mpsc::Receiver<()>,
             blocked_once: bool,
         }
         impl Future for Stubborn {
@@ -1709,7 +1710,10 @@ mod tests {
                     self.blocked_once = true;
                     self.started.store(true, Ordering::SeqCst);
                     // Blocks past the cancellation grace window, so the
-                    // registry must fall back to aborting the task.
+                    // registry must fall back to aborting the task. The wait
+                    // starts after the test took its start time: counting from
+                    // `started` let a slow test thread use part of it up.
+                    let _ = self.shutdown_began.recv();
                     std::thread::sleep(
                         Duration::from_millis(limits::CANCEL_GRACE_WAIT_MS)
                             + Duration::from_millis(120),
@@ -1732,12 +1736,14 @@ mod tests {
         let registry = TaskRegistry::with_runtime(runtime.handle());
         let dropped = Arc::new(AtomicBool::new(false));
         let started = Arc::new(AtomicBool::new(false));
+        let (begin_shutdown, shutdown_began) = std::sync::mpsc::channel();
         let handle = registry.spawn(
             "stubborn",
             TaskScope::Global,
             Stubborn {
                 dropped: Arc::clone(&dropped),
                 started: Arc::clone(&started),
+                shutdown_began,
                 blocked_once: false,
             },
         );
@@ -1746,6 +1752,7 @@ mod tests {
                 tokio::task::yield_now().await;
             }
             let began = tokio::time::Instant::now();
+            begin_shutdown.send(()).expect("stubborn task is waiting");
             registry.shutdown().await;
             let elapsed = began.elapsed();
             assert!(

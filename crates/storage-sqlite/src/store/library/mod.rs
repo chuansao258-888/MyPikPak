@@ -268,7 +268,7 @@ impl LibraryStore for super::SqliteTransferStore {
     fn subtitle_reset_running(&self, account: &str) -> Result<(), DomainError> {
         subtitle_jobs::reset_running(self, account)
     }
-    fn subtitle_next_pending(
+    fn subtitle_claim_next(
         &self,
         account: &str,
     ) -> Result<Option<mypikpak_core::library::ports::SubtitleJob>, DomainError> {

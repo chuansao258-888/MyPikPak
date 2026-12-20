@@ -382,6 +382,12 @@
 .mp-lib-entity-card[aria-selected="true"] .mp-lib-fan { box-shadow: 0 0 0 2px var(--color-accent), var(--surface-panel-shadow); }
 .mp-lib-copy { height: 22px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; }
 .mp-lib-copy:hover { background: var(--surface-card-hover-bg); }
+/* CONS-R16 (2026-12-20): compact buttons that pages reached through a `button` selector. */
+.mp-lib-batch-tags li button { height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.mp-lib-batch-tags li button:hover { background: var(--surface-card-hover-bg); }
+.mp-work-route-bar nav button:not([class*="mp-btn"]) { padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-6); background: transparent; font-size: var(--font-size-13); }
+.mp-work-route-bar nav button:not([class*="mp-btn"]):hover { background: var(--surface-secondary-btn-bg); }
+.mp-work-route-bar nav button:not([class*="mp-btn"])[aria-current] { font-weight: 600; }
 .mp-login-tab {
   height: 28px;
   border: 0;

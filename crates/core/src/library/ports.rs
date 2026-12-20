@@ -226,7 +226,7 @@ pub trait LibraryStore: Send + Sync {
     /// SCRX R2: on worker start, crashed `running` rows return to `pending`.
     fn subtitle_reset_running(&self, account: &str) -> Result<(), DomainError>;
     /// SCRX R2: claim the oldest `pending` job (marks it `running`).
-    fn subtitle_next_pending(&self, account: &str) -> Result<Option<SubtitleJob>, DomainError>;
+    fn subtitle_claim_next(&self, account: &str) -> Result<Option<SubtitleJob>, DomainError>;
     fn subtitle_set(
         &self,
         account: &str,

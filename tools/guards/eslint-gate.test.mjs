@@ -348,7 +348,8 @@ test('site_keyed_entries_keep_tag_identity', () => {
     },
   };
   assert.equal(eslintBaselineHasIncrease(legacy, keyed), false);
-  assert.equal(eslintBaselineHasIncrease(keyed, legacy), false);
+  // Back to a bare tag would let the slot cover a different site.
+  assert.equal(eslintBaselineHasIncrease(keyed, legacy), true);
 });
 
 test('stale_baseline_entry_fails_check', () => {

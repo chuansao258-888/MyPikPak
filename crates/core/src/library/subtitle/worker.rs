@@ -64,7 +64,7 @@ impl SubtitleWorker {
 
     /// Process the oldest pending job. `Ok(false)` when the queue is empty.
     pub async fn process_next(&self) -> Result<bool, DomainError> {
-        let Some(job) = self.store.subtitle_next_pending(&self.account)? else {
+        let Some(job) = self.store.subtitle_claim_next(&self.account)? else {
             return Ok(false);
         };
         let metadata = match self.store.work_metadata(&self.account, &job.folder_id) {

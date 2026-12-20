@@ -32,7 +32,7 @@ use std::{
     path::Path,
     sync::{Mutex, OnceLock},
 };
-use support::{is_cfg_test, root, rust_files};
+use support::{attr_is_command, is_cfg_test, root, rust_files};
 use syn::{
     Attribute, BinOp, Expr, Item, Lit, Member, Pat, Type,
     visit::{self, Visit},
@@ -2493,15 +2493,6 @@ fn shell_entry_helpers() -> &'static BTreeSet<String> {
                     .then_some(record.name)
             })
             .collect()
-    })
-}
-
-fn attr_is_command(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        attr.path()
-            .segments
-            .last()
-            .is_some_and(|segment| segment.ident == "command")
     })
 }
 
