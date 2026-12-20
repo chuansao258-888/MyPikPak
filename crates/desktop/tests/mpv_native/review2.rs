@@ -439,10 +439,22 @@ fn order_is_kept_around_failed() {
             .await
             .unwrap()
             .unwrap();
-        let e2 = tokio::time::timeout(Duration::from_secs(2), sub.recv())
+        let mut e2 = tokio::time::timeout(Duration::from_secs(2), sub.recv())
             .await
             .unwrap()
             .unwrap();
+        // LinkExpired starts the reconnect on the registry's own runtime. It may announce
+        // itself between the two pumped events, and nothing else may (the refresh is gated).
+        if e2.kind == PlaybackEventKind::StateChanged {
+            assert_eq!(
+                e2.state.map(|state| state.phase),
+                Some(PlaybackPhase::Reconnecting)
+            );
+            e2 = tokio::time::timeout(Duration::from_secs(2), sub.recv())
+                .await
+                .unwrap()
+                .unwrap();
+        }
         assert_eq!(e1.kind, PlaybackEventKind::Failed);
         assert_eq!(e2.kind, PlaybackEventKind::Buffering);
         gate.store(false, Ordering::SeqCst);

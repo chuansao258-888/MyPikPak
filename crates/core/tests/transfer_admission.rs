@@ -71,15 +71,37 @@ async fn request_ids_are_scoped_per_account_and_entries_are_deduplicated() {
     let f = Fixture::new();
     f.remote
         .add_file("e1", "shared.bin", EntryCategory::Other, 1024);
+    // Hold the first download: once it finished, its file would be skipped (next test).
+    let (entered, _release) = f.remote.gate_first_chunk();
     let session_a = f.login("synthetic-a").await;
     let a = f.enqueue(&session_a, "req-1", &["e1", "e1"]).await.unwrap();
     assert_eq!(a.accepted_transfer_ids.len(), 1);
+    entered.await.unwrap();
     f.logout(&session_a).await;
     let session_b = f.login("synthetic-b").await;
     let b = f.enqueue(&session_b, "req-1", &["e1"]).await.unwrap();
     assert_eq!(b.accepted_transfer_ids.len(), 1);
     assert_ne!(a.accepted_transfer_ids[0], b.accepted_transfer_ids[0]);
     assert_eq!(f.store.task_count(), 2);
+}
+
+/// FB-24: the rule is about the final path, whoever downloaded the file.
+#[tokio::test]
+async fn a_file_another_account_already_finished_is_skipped() {
+    let f = Fixture::new();
+    f.remote
+        .add_file("e1", "shared.bin", EntryCategory::Other, 1024);
+    let session_a = f.login("synthetic-a").await;
+    let a = f.enqueue(&session_a, "req-1", &["e1"]).await.unwrap();
+    let id = a.accepted_transfer_ids[0].clone();
+    f.wait_state(&session_a, &id, TransferState::Completed)
+        .await;
+    f.logout(&session_a).await;
+    let session_b = f.login("synthetic-b").await;
+    let b = f.enqueue(&session_b, "req-1", &["e1"]).await.unwrap();
+    assert!(b.accepted_transfer_ids.is_empty());
+    assert_eq!(b.skipped_existing_count, 1);
+    assert_eq!(f.store.task_count(), 1);
 }
 
 #[tokio::test]
