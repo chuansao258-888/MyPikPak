@@ -6,6 +6,35 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.12.0-beta.4] - 2026-12-20
+
+### Changed
+
+- **No new features and no intended visual change.** The look of every shared control now lives with the control itself, so a page can no longer change its size or colours by accident.
+
+### Removed
+
+- Three interface components that no page used any more.
+
+### Live checks
+
+These are the checks of 0.12.0-beta.3, still open, plus one for this build. Please try them on your real account and report each one:
+
+1. **New folder.** In a subfolder of Files, create a folder. It appears at once in the list without refreshing.
+2. **Move / copy rule.** Select a file and choose 复制到. The current folder shows 不能移动或复制到当前或当前子目录下 and cannot be confirmed; open another folder and 复制到此处 works. Try the same with 移动到 and with a selected folder's own subfolder.
+3. **Folder picker search.** In 移动到 or the cloud-download location picker, type part of a folder name: matching folders appear instantly and can be chosen.
+4. **Upload same name.** Upload a file that already exists in the target folder: the dialog offers 取消上传 / 保留两者 / 跳过这些文件 and each choice does what it says.
+5. **Shares.** In 我的分享, statuses read like the official client (e.g. 文件已被删除); 取消分享 works on an active and on an invalid share; 复制链接 is missing for invalid shares; opening details or copying a link is instant for listed shares.
+6. **Temp files.** After a Library scrape that writes to the cloud, no `.mpk-….tmp` file shows up in Files, search or downloads.
+7. **Scrape speed.** Scrape a few works, including one that was slow before (e.g. ABF-017): each item finishes or says 未找到匹配 / 超时 within about 15 s.
+8. **Player.** Open a video from a Library work page: while loading and after an error the player is dark (nothing shows through); buttons look normal; if the network blips, you see 网络传输中断 with 重试, and 重试 continues playback.
+9. **Tar.** Select files and choose 打包为 tar: the task starts and finishes.
+10. **Downloads.** Download a file that already exists in the download folder: it is skipped with 本地已存在的文件将不会被重新下载. Download the same file twice quickly: the second says 文件下载中，请勿重复创建。
+11. **Start-up search.** Right after start-up, search for a file name: results appear within a moment.
+12. **Notices and selection bar.** Select files, choose 下载: the bar slides away and then the notice appears in the same place, without jumping.
+13. **Still open from 0.12.0-beta.2.** Please also repeat beta.2 checks 1–5, 7 and 8 (background work stops cleanly, sign out and back in, retries after a network drop, dialogs and menus, loading and error states, diagnostics, keyboard focus); check 6 is replaced by check 1 above.
+14. **Looks the same.** Open Settings, a share dialog, the upload dialog, Transfers, the Library and the player: sizes, colours and spacing are the same as in beta.3.
+
 ## [0.12.0-beta.3] - 2026-12-19
 
 ### Added
