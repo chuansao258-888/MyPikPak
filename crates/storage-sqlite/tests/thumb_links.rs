@@ -265,23 +265,30 @@ fn thl_a_purge_is_chunked() {
         .unwrap();
     assert_eq!(row_count(&db, account), 12_000);
 
+    // TL-PR-2: at most 1 000 rows per background job. The trigger stops the purge inside the
+    // second thousand, so exactly the first job stays committed. One 12 000-row transaction
+    // would roll back to 12 000, and no observer has to catch the counts in between.
+    let conn = Connection::open(&db).unwrap();
+    conn.busy_timeout(Duration::from_secs(5)).unwrap();
+    conn.execute_batch(
+        "CREATE TRIGGER stop_purge BEFORE DELETE ON thumbnail_links \
+         WHEN (SELECT count(*) FROM thumbnail_links) <= 10500 \
+         BEGIN SELECT RAISE(ABORT, 'stop'); END;",
+    )
+    .unwrap();
+    assert!(store.purge(account, 100).is_err());
+    assert_eq!(row_count(&db, account), 11_000);
+    conn.execute_batch("DROP TRIGGER stop_purge;").unwrap();
+
     let purge_store = store.clone();
     let purge_account = account.to_owned();
     let deadline = Instant::now() + Duration::from_secs(60);
     let purge = std::thread::spawn(move || purge_store.purge(&purge_account, 100));
 
-    // One 12 000-row transaction would commit atomically: the count would jump
-    // straight from 12 000 to 0 with no intermediate state. TL-PR-2 requires
-    // ≤ 1 000 rows per background job, so several partial commits are visible.
-    let mut distinct_intermediate = BTreeSet::new();
+    // STU-B05: a user-initiated (foreground) write still gets the writer between chunks.
     let mut foreground_best = Duration::MAX;
-    while !purge.is_finished() {
-        let count = row_count(&db, account);
-        if count > 0 && count < 12_000 {
-            distinct_intermediate.insert(count);
-        }
-        // STU-B05: a user-initiated (foreground) write still gets the writer
-        // between chunks.
+    loop {
+        let finished = purge.is_finished();
         let mark = Instant::now();
         store
             .set(
@@ -294,15 +301,14 @@ fn thl_a_purge_is_chunked() {
             )
             .unwrap();
         foreground_best = foreground_best.min(mark.elapsed());
+        if finished {
+            break;
+        }
         std::thread::sleep(Duration::from_micros(200));
         assert!(Instant::now() < deadline, "purge did not finish in time");
     }
     purge.join().unwrap().unwrap();
     assert_eq!(row_count(&db, account), 0);
-    assert!(
-        distinct_intermediate.len() >= 3,
-        "purge committed {distinct_intermediate:?} — expected several chunk commits, not one bulk delete"
-    );
     eprintln!("thl_a_purge_is_chunked foreground_best={foreground_best:?}");
     assert!(
         foreground_best < budget(Duration::from_secs(5)),
