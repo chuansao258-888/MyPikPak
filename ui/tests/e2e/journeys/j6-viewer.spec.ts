@@ -75,17 +75,32 @@ for (const vp of VIEWPORTS) {
   test(`VWR-B04: image cross-fade lasts 120 ms (${vp.width}x${vp.height})`, async ({ page }) => {
     await page.setViewportSize(vp);
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The entrance class lives only while the preview fades out (120 ms), so the styles are
+    // read in the page at the moment each image is inserted, not by a later round trip.
+    await page.addInitScript(() => {
+      const seen: Record<string, Record<string, string>> = {};
+      (window as unknown as { viewerImages: typeof seen }).viewerImages = seen;
+      new MutationObserver(() => {
+        for (const image of document.querySelectorAll("img.mp-viewer-image")) {
+          const kind = image.classList.contains("mp-viewer-image--preview") ? "preview" : "original";
+          const style = getComputedStyle(image);
+          seen[kind] ??= {
+            transitionProperty: style.transitionProperty, transitionDuration: style.transitionDuration,
+            animationName: style.animationName, animationDuration: style.animationDuration,
+          };
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
     await page.goto("/?scenario=viewer-image-ok&imageDelayMs=350&chrome=hidden&delayMs=0");
-    const preview = page.locator("img.mp-viewer-image--preview");
-    await expect(preview).toBeVisible();
-    const previewStyle = await preview.evaluate((el) => ({ property: getComputedStyle(el).transitionProperty, duration: getComputedStyle(el).transitionDuration }));
-    expect(previewStyle.property).toBe("opacity");
-    expect(previewStyle.duration).toBe("0.12s");
-    const original = page.locator("img.mp-viewer-image:not(.mp-viewer-image--preview)");
-    await expect(original).toBeAttached();
-    const originalStyle = await original.evaluate((el) => ({ name: getComputedStyle(el).animationName, duration: getComputedStyle(el).animationDuration }));
-    expect(originalStyle.name).toBe("mp-viewer-image-fade-in");
-    expect(originalStyle.duration).toBe("0.12s");
+    await expect(page.locator("img.mp-viewer-image:not(.mp-viewer-image--preview)")).toBeAttached();
+    const images = await page.evaluate(() =>
+      (window as unknown as { viewerImages: Record<string, Record<string, string>> }).viewerImages);
+    expect(images.preview?.transitionProperty).toBe("opacity");
+    expect(images.preview?.transitionDuration).toBe("0.12s");
+    expect(images.original?.animationName).toBe("mp-viewer-image-fade-in");
+    expect(images.original?.animationDuration).toBe("0.12s");
+    // The preview is gone once the cross-fade is over.
+    await expect(page.locator("img.mp-viewer-image--preview")).toHaveCount(0);
   });
 
   test(`VWR-B05: unsupported format shows card with 下载 and 用默认应用打开 (${vp.width}x${vp.height})`, async ({ page }) => {
