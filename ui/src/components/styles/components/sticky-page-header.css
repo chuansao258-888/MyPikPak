@@ -11,6 +11,11 @@
   -webkit-backdrop-filter: var(--surface-backdrop-filter);
   backdrop-filter: var(--surface-backdrop-filter);
 }
+/* Inside a content panel the header's surface reaches the panel edges: it cancels the
+   panel's side padding and takes it over, so the content stays inset the same. */
+.mp-content-panel > .mp-sticky-page-header { margin-inline: var(--space-neg-26); padding-inline: var(--space-26); }
+@media (max-width: 1024px) { .mp-content-panel > .mp-sticky-page-header { margin-inline: var(--space-neg-20); padding-inline: var(--space-20); } }
+@media (max-width: 760px) { .mp-content-panel > .mp-sticky-page-header { margin-inline: var(--space-neg-12); padding-inline: var(--space-12); } }
 
 /* W4 (UIF-R32): the remaining shared sticky rules relocated from feature sheets
    (feature CSS declares no `position: sticky`; shrink-only stock retired 2026-12-19).

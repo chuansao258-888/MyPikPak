@@ -15,6 +15,15 @@ for (const width of [1440, 980]) {
     const panel = page.getByTestId("library-content-panel");
     await expect(panel).toBeVisible();
     expect(await panel.evaluate((node) => Boolean(node.closest(".mp-workspace-content, .mp-content-shell, main")))).toBe(true);
+    // The pinned header's surface spans the panel: no strip of page shows beside it.
+    const edges = await panel.evaluate((node) => {
+      const header = node.querySelector<HTMLElement>(".mp-sticky-page-header")!.getBoundingClientRect();
+      const left = node.getBoundingClientRect().left + node.clientLeft;
+      return { left: header.left - left, right: left + node.clientWidth - header.right, overflow: node.scrollWidth - node.clientWidth };
+    });
+    expect(Math.abs(edges.left)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(edges.right)).toBeLessThanOrEqual(0.5);
+    expect(edges.overflow).toBe(0);
     const topBar = page.locator(".mp-topbar").first();
     await panel.evaluate((node) => { node.scrollTop = node.scrollHeight; });
     if (await topBar.count()) {
