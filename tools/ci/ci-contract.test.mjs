@@ -591,6 +591,13 @@ test('CI-B3 e2e matrix is sharded, isolated and fail-slow', () => {
     ],
     ['drop --shard=', valid.replaceAll(' --shard=${{ matrix.shard }}/$env:E2E_SHARDS', '')],
     ['set --workers=2', valid.replaceAll('--workers=1', '--workers=2')],
+    [
+      'drop the base of the scoped spec filter',
+      valid.replace(
+        '      BASE_SHA: ${{ needs.fast.outputs.base_sha }}\n      E2E_SHARDS:',
+        '      E2E_SHARDS:'
+      ),
+    ],
     ['drop E2E_SHARDS env', valid.replace('      E2E_SHARDS: ${{ needs.fast.outputs.e2e_shards }}\n', '')],
     [
       'drop scoped spec filter',

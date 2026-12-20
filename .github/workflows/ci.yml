@@ -148,6 +148,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 120
     env:
+      BASE_SHA: ${{ needs.fast.outputs.base_sha }}
       E2E_SHARDS: ${{ needs.fast.outputs.e2e_shards }}
       MYPIKPAK_PREVIEW_PORT: '5173'
     steps:

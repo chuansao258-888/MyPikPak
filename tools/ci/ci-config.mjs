@@ -444,6 +444,9 @@ function checkE2eJob(job, lines, errors) {
   if (!/^ *E2E_SHARDS:\s*\$\{\{\s*needs\.fast\.outputs\.e2e_shards\s*\}\}\s*$/m.test(text)) {
     errors.push('e2e job must pass E2E_SHARDS from fast');
   }
+  if (!/^ *BASE_SHA:\s*\$\{\{\s*needs\.fast\.outputs\.base_sha\s*\}\}\s*$/m.test(text)) {
+    errors.push('e2e job must pass BASE_SHA from fast: ci-tier.mjs specs reads the changed specs against it');
+  }
   if (!usesStep(text, './.github/actions/ui-browser')) {
     errors.push('e2e job must use ./.github/actions/ui-browser');
   }
