@@ -7,6 +7,7 @@ use std::{
 };
 
 use mypikpak_core::cloud::ports::ResourceStatus;
+use mypikpak_core::sync;
 use mypikpak_domain::cloud::{CloudTaskRecord, TarTaskSnapshot};
 
 use super::scenarios::{ArchiveScenario, CloudScenario};
@@ -65,21 +66,21 @@ impl FakeCloud {
 
     /// CLD-09 test seam: inject the verdict the fake provider reports.
     pub fn set_resource_status(&self, status: ResourceStatus) {
-        *self.resource_status.lock().unwrap() = status;
+        *sync::lock(&self.resource_status) = status;
     }
 
     pub fn list_filters(&self) -> Vec<Option<String>> {
-        self.list_filters.lock().unwrap().clone()
+        sync::lock(&self.list_filters).clone()
     }
 
     /// BUB-2c: `(task_id, delete_files)` in call order.
     pub fn remove_records(&self) -> Vec<(String, bool)> {
-        self.remove_records.lock().unwrap().clone()
+        sync::lock(&self.remove_records).clone()
     }
 
     /// BUB-2d: `(phases, delete_files)` in call order.
     pub fn clear_records(&self) -> Vec<(Vec<String>, bool)> {
-        self.clear_records.lock().unwrap().clone()
+        sync::lock(&self.clear_records).clone()
     }
 
     pub fn counters(&self) -> (usize, usize, usize, usize, usize) {
@@ -96,9 +97,7 @@ impl FakeCloud {
     /// this fixture state in memory; production persistence remains owned by
     /// the desktop ledger.
     pub fn seed_tar_status(&self, snapshot: TarTaskSnapshot) {
-        self.state
-            .lock()
-            .unwrap()
+        sync::lock(&self.state)
             .tar
             .insert(snapshot.operation_id.0.clone(), snapshot);
     }

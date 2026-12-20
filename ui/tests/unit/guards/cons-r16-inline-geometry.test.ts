@@ -1,60 +1,30 @@
-import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { readSources, SRC_ROOT, walkFiles, type SourceMap } from "./guard-helpers";
+import {
+  INLINE_CLASS_PREFIXES,
+  INLINE_TAGS,
+  localLookup,
+  parseModules,
+  PLACEMENT_CLASSES,
+  propertyNameText,
+  resolveIdentifier,
+  resolvePropertyAccess,
+  resolveTagName,
+  staticStringsFromExpression,
+  unwrapExpression,
+  type ModuleInfo,
+  type ParsedModules,
+} from "./cons-r16-registry";
 
 // CONS-R16 closes the CSS override hole (`cons-r16-control-geometry.test.ts`),
 // but a feature can still bypass the component contract with an inline `style`
 // prop on a shared control. This guard walks TSX with the TypeScript AST,
 // resolves local/imported style object variables and spreads, and rejects any
-// geometry / type declaration on shared controls. Existing code must comply
-// without growing an allowlist.
-
-const SHARED_CONTROL_TAGS = new Set([
-  "Button",
-  "ActionButton",
-  "MenuItem",
-  "TabButton",
-  "FilterChip",
-  "Textarea",
-  "IconButton",
-  "SegmentedControl",
-  "Select",
-  "MenuTrigger",
-  "SortMenu",
-  "FilterChips",
-  "HeaderActionButton",
-  "Input",
-  "FieldShell",
-  "Checkbox",
-  "Toggle",
-  "Slider",
-  "Dialog",
-  "NoticeCard",
-]);
-
-const SHARED_CONTROL_CLASS_PREFIXES = [
-  "mp-btn",
-  "mp-icon-button",
-  "mp-segmented",
-  "mp-select-trigger",
-  "mp-sort-trigger",
-  "mp-menu-trigger",
-  "mp-filter-chips",
-  "mp-filter-chip",
-  "mp-toolbar-action",
-  "mp-toolbar-more",
-  "mp-header-action",
-  "mp-input",
-  "mp-field-shell",
-  "mp-checkbox",
-  "mp-switch",
-  "mp-slider",
-  "mp-dialog",
-  "mp-notice-card",
-  "mp-notice-icon",
-  "mp-notice-close",
-];
+// geometry / type declaration on shared controls. Tags are matched through
+// import aliases, barrel re-exports, namespace references and `const X = Button`
+// aliases. The shared-control set lives in the single registry
+// (`cons-r16-registry.ts`) shared with the CSS guard; no allowlist here.
 
 const GUARDED_PROPERTY =
   /^(height|min-height|max-height|font|font-size|font-weight|font-family|line-height|letter-spacing|box-shadow)$|^(padding|border|background)/;
@@ -67,184 +37,10 @@ export interface InlineGeometryViolation {
   line: number;
 }
 
-interface ModuleInfo {
-  file: string;
-  sourceFile: ts.SourceFile;
-  variables: Map<string, Array<{ pos: number; initializer: ts.Expression }>>;
-  imports: Map<string, { target: string; imported: string }>;
-  exportedVariables: Map<string, ts.Expression>;
-  exportedLocals: Map<string, string>;
-}
-
-type ParsedModules = Map<string, ModuleInfo>;
-
 interface PendingViolation {
   property: string;
   value: string;
   line: number;
-}
-
-function preserveNormalizer(file: string): string {
-  return file.replaceAll("\\", "/").replace(/^\.\//, "");
-}
-
-function resolveModuleFile(fromFile: string, specifier: string, modules: ParsedModules): string | undefined {
-  if (!specifier.startsWith(".")) return undefined;
-  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
-  const candidates = [
-    base,
-    `${base}.ts`,
-    `${base}.tsx`,
-    `${base}/index.ts`,
-    `${base}/index.tsx`,
-  ];
-  return candidates.find((candidate) => modules.has(candidate));
-}
-
-function parseModules(sources: SourceMap): ParsedModules {
-  const modules: ParsedModules = new Map();
-  const fileNames = [...sources.keys()].map(preserveNormalizer);
-  const sourceByFile = new Map<string, string>();
-  for (const [file, source] of sources) sourceByFile.set(preserveNormalizer(file), source);
-
-  for (const file of fileNames) {
-    const source = sourceByFile.get(file) ?? "";
-    const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
-    const info: ModuleInfo = {
-      file,
-      sourceFile,
-      variables: new Map(),
-      imports: new Map(),
-      exportedVariables: new Map(),
-      exportedLocals: new Map(),
-    };
-    modules.set(file, info);
-  }
-
-  for (const info of modules.values()) {
-    const { sourceFile, file } = info;
-
-    const visit = (node: ts.Node): void => {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-        const list = info.variables.get(node.name.text) ?? [];
-        list.push({ pos: node.getStart(sourceFile), initializer: node.initializer });
-        info.variables.set(node.name.text, list);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(sourceFile);
-
-    for (const statement of sourceFile.statements) {
-      if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
-        const targetFile = resolveModuleFile(file, statement.moduleSpecifier.text, modules);
-        if (!targetFile) continue;
-        const clause = statement.importClause;
-        if (!clause) continue;
-        if (clause.name) {
-          info.imports.set(clause.name.text, { target: targetFile, imported: "default" });
-        }
-        if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-          for (const element of clause.namedBindings.elements) {
-            const imported = element.propertyName ? element.propertyName.getText(sourceFile) : element.name.text;
-            info.imports.set(element.name.text, { target: targetFile, imported });
-          }
-        }
-      }
-      if (ts.isVariableStatement(statement) && statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
-        for (const declaration of statement.declarationList.declarations) {
-          if (ts.isIdentifier(declaration.name) && declaration.initializer) {
-            info.exportedVariables.set(declaration.name.text, declaration.initializer);
-          }
-        }
-      }
-      if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
-        for (const element of statement.exportClause.elements) {
-          const local = element.propertyName ? element.propertyName.getText(sourceFile) : element.name.text;
-          info.exportedLocals.set(element.name.text, local);
-        }
-      }
-    }
-  }
-
-  return modules;
-}
-
-function chooseVariable(info: ModuleInfo, name: string, pos: number): ts.Expression | undefined {
-  const list = info.variables.get(name);
-  if (!list || list.length === 0) return undefined;
-  const before = list.filter((entry) => entry.pos <= pos);
-  const chosen = before.length > 0 ? before[before.length - 1] : list[0];
-  return chosen?.initializer;
-}
-
-type ResolvedExpression = { expression: ts.Expression; module: ModuleInfo; seen: Set<string> };
-
-function resolveIdentifier(
-  info: ModuleInfo,
-  name: string,
-  pos: number,
-  modules: ParsedModules,
-  seen: ReadonlySet<string>,
-): ResolvedExpression | undefined {
-  const key = `${info.file}#${name}`;
-  if (seen.has(key)) return undefined;
-  const nextSeen = new Set(seen);
-  nextSeen.add(key);
-
-  const local = chooseVariable(info, name, pos);
-  if (local) return { expression: local, module: info, seen: nextSeen };
-
-  const imported = info.imports.get(name);
-  if (imported) {
-    const target = modules.get(imported.target);
-    if (!target) return undefined;
-    const exported = target.exportedVariables.get(imported.imported);
-    if (exported) return { expression: exported, module: target, seen: nextSeen };
-    const localName = target.exportedLocals.get(imported.imported) ?? (imported.imported === "default" ? "default" : imported.imported);
-    return resolveIdentifier(target, localName, Number.MAX_SAFE_INTEGER, modules, nextSeen);
-  }
-  return undefined;
-}
-
-function unwrapExpression(expression: ts.Expression): ts.Expression {
-  let current = expression;
-  while (
-    ts.isParenthesizedExpression(current)
-    || ts.isAsExpression(current)
-    || ts.isSatisfiesExpression(current)
-    || ts.isNonNullExpression(current)
-    || ts.isTypeAssertionExpression(current)
-  ) {
-    current = current.expression;
-  }
-  return current;
-}
-
-function propertyNameText(name: ts.PropertyName | undefined): string | undefined {
-  if (!name) return undefined;
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) {
-    return name.text;
-  }
-  if (ts.isComputedPropertyName(name)) {
-    const expression = unwrapExpression(name.expression);
-    if (ts.isStringLiteralLike(expression)) return expression.text;
-  }
-  return undefined;
-}
-
-function toKebabCase(property: string): string {
-  if (property.startsWith("--")) return property;
-  return property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-}
-
-function isGuardedProperty(property: string): boolean {
-  const normalized = toKebabCase(property).replace(/^-(?:webkit|moz|ms|o)-/, "");
-  return GUARDED_PROPERTY.test(normalized);
-}
-
-function compactValue(sourceFile: ts.SourceFile, node: ts.Node): string {
-  return node.getText(sourceFile).replace(/\s+/g, " ").trim();
 }
 
 function isObjectAssignCall(expression: ts.CallExpression): boolean {
@@ -255,39 +51,6 @@ function isObjectAssignCall(expression: ts.CallExpression): boolean {
     && callee.name.text === "assign";
 }
 
-function resolvePropertyAccess(
-  node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
-  info: ModuleInfo,
-  pos: number,
-  modules: ParsedModules,
-  seen: ReadonlySet<string>,
-): ResolvedExpression | undefined {
-  let propertyName: string | undefined;
-  if (ts.isPropertyAccessExpression(node)) {
-    propertyName = node.name.text;
-  } else {
-    const argument = unwrapExpression(node.argumentExpression);
-    if (ts.isStringLiteralLike(argument)) propertyName = argument.text;
-  }
-  if (!propertyName) return undefined;
-  let base: ResolvedExpression | undefined;
-  const target = unwrapExpression(node.expression);
-  if (ts.isIdentifier(target)) {
-    base = resolveIdentifier(info, target.text, pos, modules, seen);
-  } else if (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) {
-    base = resolvePropertyAccess(target, info, pos, modules, seen);
-  }
-  if (!base) return undefined;
-  const objectLiteral = unwrapExpression(base.expression);
-  if (!ts.isObjectLiteralExpression(objectLiteral)) return undefined;
-  for (const property of objectLiteral.properties) {
-    if (ts.isPropertyAssignment(property) && propertyNameText(property.name) === propertyName) {
-      return { expression: property.initializer, module: base.module, seen: base.seen };
-    }
-  }
-  return undefined;
-}
-
 function inspectStyleExpression(
   expression: ts.Expression,
   info: ModuleInfo,
@@ -295,7 +58,7 @@ function inspectStyleExpression(
   modules: ParsedModules,
   pending: PendingViolation[],
   mode: "style" | "spread",
-  seen: Set<string>,
+  seen: ReadonlySet<string>,
 ): void {
   const sourceFile = info.sourceFile;
   const node = unwrapExpression(expression);
@@ -398,36 +161,18 @@ function inspectStyleExpression(
   });
 }
 
-function staticStringsFromExpression(expression: ts.Expression): string[] {
-  const node = unwrapExpression(expression);
-  if (ts.isStringLiteralLike(node)) return [node.text];
-  if (ts.isTemplateExpression(node)) {
-    const parts = [node.head.text];
-    for (const span of node.templateSpans) {
-      parts.push(span.literal.text);
-      parts.push(...staticStringsFromExpression(span.expression));
-    }
-    return parts;
-  }
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    return [...staticStringsFromExpression(node.left), ...staticStringsFromExpression(node.right)];
-  }
-  if (ts.isConditionalExpression(node)) {
-    return [...staticStringsFromExpression(node.whenTrue), ...staticStringsFromExpression(node.whenFalse)];
-  }
-  return [];
+function toKebabCase(property: string): string {
+  if (property.startsWith("--")) return property;
+  return property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }
 
-function classNameTokens(expression: ts.Expression | undefined): string[] {
-  if (!expression) return [];
-  return staticStringsFromExpression(expression)
-    .flatMap((value) => value.split(/\s+/))
-    .map((token) => token.replace(/^[`"']|[`"']$/g, ""))
-    .filter((token) => /^[A-Za-z_][\w-]*$/.test(token));
+function isGuardedProperty(property: string): boolean {
+  const normalized = toKebabCase(property).replace(/^-(?:webkit|moz|ms|o)-/, "");
+  return GUARDED_PROPERTY.test(normalized);
 }
 
-function isSharedControlClass(token: string): boolean {
-  return SHARED_CONTROL_CLASS_PREFIXES.some((prefix) => token === prefix || token.startsWith(`${prefix}-`));
+function compactValue(sourceFile: ts.SourceFile, node: ts.Node): string {
+  return node.getText(sourceFile).replace(/\s+/g, " ").trim();
 }
 
 function findJsxAttribute(node: ts.JsxOpeningLikeElement, name: string): ts.JsxAttribute | undefined {
@@ -448,16 +193,20 @@ function jsxAttributeExpression(attribute: ts.JsxAttribute): ts.Expression | und
 function elementLabel(node: ts.JsxOpeningLikeElement, info: ModuleInfo): string {
   const tagName = node.tagName.getText(info.sourceFile);
   const classNameAttr = findJsxAttribute(node, "className") ?? findJsxAttribute(node, "class");
-  const tokens = classNameTokens(classNameAttr ? jsxAttributeExpression(classNameAttr) : undefined);
+  const tokens = classNameAttr ? classNameTokens(jsxAttributeExpression(classNameAttr), info) : [];
   const shared = tokens.filter(isSharedControlClass);
-  return shared.length > 0 && !SHARED_CONTROL_TAGS.has(tagName) ? `${tagName}.${shared[0] ?? ""}` : tagName;
+  return shared.length > 0 && !INLINE_TAGS.has(tagName) ? `${tagName}.${shared[0] ?? ""}` : tagName;
 }
 
-function isSharedControlElement(node: ts.JsxOpeningLikeElement): boolean {
-  if (ts.isIdentifier(node.tagName) && SHARED_CONTROL_TAGS.has(node.tagName.text)) return true;
+function isSharedControlElement(node: ts.JsxOpeningLikeElement, info: ModuleInfo, modules: ParsedModules): boolean {
+  if (INLINE_TAGS.has(resolveTagName(node, info, modules))) return true;
   const classNameAttr = findJsxAttribute(node, "className") ?? findJsxAttribute(node, "class");
   if (!classNameAttr) return false;
-  return classNameTokens(jsxAttributeExpression(classNameAttr)).some(isSharedControlClass);
+  const placement = PLACEMENT_CLASSES.get(info.file);
+  return classNameTokens(jsxAttributeExpression(classNameAttr), info).some((token) =>
+    isSharedControlClass(token)
+    // The control may compute its own floating placement inline (registry: placementOwned).
+    && !(placement && [...placement].some((base) => token === base || token.startsWith(`${base}-`))));
 }
 
 /** Pure scan shared by the guard and its self-test. */
@@ -471,7 +220,7 @@ export function findInlineGeometryOverrides(sources: SourceMap): InlineGeometryV
 
     const visit = (node: ts.Node): void => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-        if (isSharedControlElement(node)) {
+        if (isSharedControlElement(node, info, modules)) {
           const styleAttribute = findJsxAttribute(node, "style");
           if (styleAttribute) {
             const expression = jsxAttributeExpression(styleAttribute);
@@ -512,6 +261,18 @@ export function findInlineGeometryOverrides(sources: SourceMap): InlineGeometryV
     || a.element.localeCompare(b.element)
     || a.property.localeCompare(b.property)
     || a.value.localeCompare(b.value));
+}
+
+function classNameTokens(expression: ts.Expression | undefined, info: ModuleInfo): string[] {
+  if (!expression) return [];
+  return staticStringsFromExpression(expression, localLookup(info, expression.getStart(info.sourceFile)))
+    .flatMap((value) => value.split(/\s+/))
+    .map((token) => token.replace(/^[`"']|[`"']$/g, ""))
+    .filter((token) => /^[A-Za-z_][\w-]*$/.test(token));
+}
+
+function isSharedControlClass(token: string): boolean {
+  return INLINE_CLASS_PREFIXES.some((prefix) => token === prefix || token.startsWith(`${prefix}-`));
 }
 
 function tsxSources(): SourceMap {
@@ -696,6 +457,44 @@ describe("cons_r16_inline_geometry", () => {
       "div.mp-dialog-panel:padding",
     ]);
     expect(findInlineGeometryOverrides(new Map([["features/Clean.tsx", "export function Clean() { return <Input style={{ width: 120 }} />; }"]]))).toEqual([]);
+  });
+
+  it("cons_r16_inline_catches_import_aliases_barrel_reexports_and_namespace_tags", () => {
+    const sources: SourceMap = new Map([
+      ["components/Button.tsx", 'export function Button(props: unknown) { return null; }'],
+      ["components/index.ts", 'export { Button, Button as CtaButton } from "./Button";'],
+      ["features/Demo.tsx", [
+        'import { Button as OkButton, CtaButton } from "../components";',
+        'import * as ui from "../components";',
+        'const LocalAlias = OkButton;',
+        'export function Demo() {',
+        '  return (',
+        '    <div>',
+        '      <OkButton style={{ height: 22 }} />',
+        '      <CtaButton style={{ padding: 2 }} />',
+        '      <ui.Button style={{ fontSize: 10 }} />',
+        '      <LocalAlias style={{ minHeight: 30 }} />',
+        '    </div>',
+        '  );',
+        '}',
+      ].join("\n")],
+    ]);
+    expect(findInlineGeometryOverrides(sources)).toEqual([
+      expect.objectContaining({ element: "OkButton", property: "height" }),
+      expect.objectContaining({ element: "CtaButton", property: "padding" }),
+      expect.objectContaining({ element: "ui.Button", property: "font-size" }),
+      expect.objectContaining({ element: "LocalAlias", property: "min-height" }),
+    ]);
+  });
+
+  it("cons_r16_inline_placement_owned_still_guards_feature_files", () => {
+    const sources: SourceMap = new Map([[
+      "features/Demo.tsx",
+      'export function Demo() { return <ul className="mp-select-list" style={{ maxHeight: 100 }} />; }',
+    ]]);
+    expect(findInlineGeometryOverrides(sources)).toEqual([
+      expect.objectContaining({ element: "ul.mp-select-list", property: "max-height", value: "100" }),
+    ]);
   });
 
   // Scans every TSX source; under a loaded pre-commit run (all guards in parallel,

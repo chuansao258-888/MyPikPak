@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const BACKEND_BASELINE_REL = 'tools/guards/backend-baseline.json';
 const UI_BASELINE_REL = 'tools/guards/ui-baseline.json';
+const RETRY_INVENTORY_REL = 'crates/desktop/tests/fixtures/bef_retry_inventory.json';
+const SHRINK_FIX = 'node tools/guards/foundation-gate.mjs --shrink';
 
 // Plan-named entry points (docs/plans/backend-foundation.md section R; same
 // table as ENTRY_PATHS in crates/desktop/tests/backend_foundation.rs, kept in
@@ -16,7 +18,7 @@ export const BACKEND_ENTRY_PATHS = {
   'BE-R4': ['crates/core/src/shared/tasks.rs', 'crates/core/src/tasks.rs', 'crates/desktop/src/wiring/mod.rs'],
   'BE-R7': ['crates/desktop/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/random.rs', 'crates/core/src/shared/ids.rs', 'crates/core/src/shared/clock.rs', 'crates/storage-sqlite/src/store/mod.rs'],
   'BE-R9': ['crates/provider-pikpak/src/transport/planes/client.rs', 'crates/scrape/src/http.rs'],
-  'BE-R10': ['crates/domain/src/limits.rs', 'crates/core/src/limits.rs', 'crates/desktop/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
+  'BE-R10': ['crates/domain/src/limits.rs', 'crates/core/src/limits.rs', 'crates/provider-fake/src/limits.rs', 'crates/desktop/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
 };
 
 // UI entry points (docs/plans/ui-foundation.md R; same exemptions as the vitest
@@ -877,6 +879,13 @@ function formatShrink(entry) {
   return `GATE SHRINK ${entry.rule} ${entry.file}: baseline ${entry.base} → now ${entry.now}`;
 }
 
+function formatStale(entry, prefix = 'GATE FAIL') {
+  return [
+    `${prefix} ${entry.rule} ${entry.file}: baseline ${entry.base} → now ${entry.now} is stale`,
+    `  fix: ${SHRINK_FIX}`,
+  ].join('\n');
+}
+
 function formatFail(entry, prefix = 'GATE FAIL') {
   const head = `${prefix} ${entry.rule} ${entry.file}: baseline ${entry.base} → now ${entry.now}`;
   const detail = [];
@@ -1061,9 +1070,10 @@ function runCheck(root, flags) {
   const summaries = [...backendEval.summaries, ...uiEval.summaries];
   for (const shrink of shrinks) console.log(formatShrink(shrink));
   const prefix = flags.warn ? 'GATE WARN' : 'GATE FAIL';
+  for (const shrink of shrinks) console.log(formatStale(shrink, prefix));
   for (const fail of fails) console.log(formatFail(fail, prefix));
   for (const summary of summaries) console.log(summary);
-  if (fails.length > 0) {
+  if (fails.length > 0 || shrinks.length > 0) {
     if (flags.warn) {
       console.log('GATE WARN: failures downgraded by --warn');
       return 0;
@@ -1803,6 +1813,62 @@ function entryListHasIncrease(oldList, newList) {
   return false;
 }
 
+function isRetryInventoryPath(rel) {
+  return rel === RETRY_INVENTORY_REL;
+}
+
+function inventoryEntryKey(item) {
+  if (!item || typeof item !== 'object') return `raw\u0000${stableStringify(item)}`;
+  return `${String(item.site ?? '')}\u0000${String(item.class ?? '')}`;
+}
+
+function inventoryEntryPlanned(item) {
+  return Boolean(item && typeof item === 'object' && item.planned === true);
+}
+
+// G26-R1: retry inventory identity is site + class. Binding a planned entry
+// (drop planned, set its test) or removing an entry is a tightening; a new
+// site+class, a class change, a re-added planned flag, re-binding an already
+// bound entry's test or a duplicate entry is an increase.
+function inventoryHasIncrease(oldList, newList) {
+  if (!Array.isArray(newList)) return false;
+  const oldItems = Array.isArray(oldList) ? oldList : [];
+  const groupByKey = (items) => {
+    const map = new Map();
+    for (const item of items) {
+      const key = inventoryEntryKey(item);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(item);
+    }
+    return map;
+  };
+  const oldGroups = groupByKey(oldItems);
+  const newGroups = groupByKey(newList);
+  for (const [key, newItems] of newGroups) {
+    const oldItemsForKey = oldGroups.get(key) || [];
+    if (newItems.length > oldItemsForKey.length) return true;
+    const used = new Set();
+    for (const newItem of newItems) {
+      const newTest = String(newItem && typeof newItem === 'object' ? newItem.test ?? '' : '');
+      let oldIndex = oldItemsForKey.findIndex(
+        (item, index) =>
+          !used.has(index) &&
+          String(item && typeof item === 'object' ? item.test ?? '' : '') === newTest
+      );
+      if (oldIndex === -1) oldIndex = oldItemsForKey.findIndex((_, index) => !used.has(index));
+      if (oldIndex === -1) return true;
+      used.add(oldIndex);
+      const oldItem = oldItemsForKey[oldIndex];
+      const oldPlanned = inventoryEntryPlanned(oldItem);
+      const newPlanned = inventoryEntryPlanned(newItem);
+      if (newPlanned && !oldPlanned) return true;
+      const oldTest = String(oldItem && typeof oldItem === 'object' ? oldItem.test ?? '' : '');
+      if (oldTest !== newTest && !oldPlanned) return true;
+    }
+  }
+  return false;
+}
+
 function isEmptyStructured(value) {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string') return value.length === 0;
@@ -1979,16 +2045,82 @@ function eslintBaselineCounts(value) {
   return counts;
 }
 
+const ESLINT_SITE_KEY_RE = /^\(\s*[^()]+\s*\)\s*site:([0-9a-f]{24})$/;
+
+function eslintEntrySiteKey(entry) {
+  const match = ESLINT_SITE_KEY_RE.exec(eslintEntryRaw(entry).trim());
+  return match ? match[1] : null;
+}
+
+function eslintBaselineBuckets(value) {
+  let parsed = value;
+  if (typeof value === 'string') {
+    parsed = value.trim() ? JSON.parse(value) : {};
+  }
+  const buckets = new Map();
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return buckets;
+  for (const [ruleId, byFile] of Object.entries(parsed)) {
+    if (!byFile || typeof byFile !== 'object' || Array.isArray(byFile)) continue;
+    for (const [file, list] of Object.entries(byFile)) {
+      if (!Array.isArray(list)) continue;
+      const key = `${ruleId}\u0000${file}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      for (const item of list) {
+        buckets.get(key).push({ tag: eslintEntryIdentity(item), site: eslintEntrySiteKey(item) });
+      }
+    }
+  }
+  return buckets;
+}
+
+function incrementCount(map, key) {
+  map.set(key, (map.get(key) ?? 0) + 1);
+}
+
 export function eslintBaselineHasIncrease(oldValue, newValue) {
   const before = eslintBaselineCounts(oldValue);
   const now = eslintBaselineCounts(newValue);
   for (const [key, count] of now) {
     if (count > (before.get(key) ?? 0)) return true;
   }
+  // G26-R3: a new site-keyed entry is growth even when the per-tag count is
+  // unchanged (substitution), unless it narrows a legacy tag-only entry of the
+  // same tag within the old count.
+  const oldBuckets = eslintBaselineBuckets(oldValue);
+  const newBuckets = eslintBaselineBuckets(newValue);
+  for (const [bucket, newItems] of newBuckets) {
+    const oldItems = oldBuckets.get(bucket) || [];
+    const oldLegacy = new Map();
+    const newLegacy = new Map();
+    const oldSites = new Map();
+    const newSites = new Map();
+    for (const item of oldItems) {
+      if (item.site === null) incrementCount(oldLegacy, item.tag);
+      else incrementCount(oldSites, `${item.tag}\u0000${item.site}`);
+    }
+    for (const item of newItems) {
+      if (item.site === null) incrementCount(newLegacy, item.tag);
+      else incrementCount(newSites, `${item.tag}\u0000${item.site}`);
+    }
+    const unseenByTag = new Map();
+    for (const [tagSite, count] of newSites) {
+      const extra = count - (oldSites.get(tagSite) ?? 0);
+      if (extra <= 0) continue;
+      const tag = tagSite.slice(0, tagSite.indexOf('\u0000'));
+      unseenByTag.set(tag, (unseenByTag.get(tag) ?? 0) + extra);
+    }
+    for (const [tag, unseen] of unseenByTag) {
+      const legacyBudget = Math.max(
+        0,
+        (oldLegacy.get(tag) ?? 0) - (newLegacy.get(tag) ?? 0)
+      );
+      if (unseen > legacyBudget) return true;
+    }
+  }
   return false;
 }
 
-function hasIncrease(oldText, newText) {
+function hasIncrease(oldText, newText, rel = '') {
   let oldJson = null;
   if (oldText) {
     try {
@@ -1998,7 +2130,11 @@ function hasIncrease(oldText, newText) {
     }
   }
   const newJson = JSON.parse(newText);
-  if (Array.isArray(newJson)) return entryListHasIncrease(oldJson, newJson);
+  if (Array.isArray(newJson)) {
+    return isRetryInventoryPath(rel)
+      ? inventoryHasIncrease(oldJson, newJson)
+      : entryListHasIncrease(oldJson, newJson);
+  }
   if (newJson && typeof newJson === 'object') return structuredHasIncrease(oldJson, newJson);
   if (typeof newJson === 'number') {
     return oldJson === null ? newJson > 0 : newJson > oldJson;
@@ -2009,7 +2145,7 @@ function hasIncrease(oldText, newText) {
 
 function isGuardedBaselinePath(rel) {
   if (rel === BACKEND_BASELINE_REL || rel === UI_BASELINE_REL) return true;
-  if (rel === 'crates/desktop/tests/fixtures/bef_retry_inventory.json') return true;
+  if (isRetryInventoryPath(rel)) return true;
   if (/^crates\/desktop\/tests\/[^/]*allowlist[^/]*\.json$/.test(rel)) return true;
   if (/^ui\/tests\/unit\/guards\/.*\.json$/.test(rel)) return true;
   if (rel === 'tools/guards/reuse-catalog.json') return false;
@@ -2146,7 +2282,7 @@ function findBaselineIncreases(root, entries) {
       if (eslintBaselineHasIncrease(comparableOld, newText)) increases.push(rel);
       continue;
     }
-    if (hasIncrease(comparableOld, newText)) increases.push(rel);
+    if (hasIncrease(comparableOld, newText, rel)) increases.push(rel);
   }
   return increases;
 }
@@ -2163,6 +2299,16 @@ function collectStagedFindings(root, entries) {
       fix: fail.fix,
       waivable: true,
       category: 'baseline',
+    });
+  }
+  for (const shrink of staged.shrinks) {
+    findings.push({
+      rule: shrink.rule,
+      file: shrink.file,
+      message: `baseline ${shrink.base} → now ${shrink.now} is stale; shrink it in this commit`,
+      fix: SHRINK_FIX,
+      waivable: false,
+      category: 'baseline-stale',
     });
   }
   findings.push(...scanTestWeakening(root, entries));
@@ -2358,6 +2504,7 @@ export {
   parsePackageDeps,
   hasIncrease,
   entryListHasIncrease,
+  inventoryHasIncrease,
   structuredHasIncrease,
   isGuardedBaselinePath,
   UI_ALLOWLIST_DIR_RE,

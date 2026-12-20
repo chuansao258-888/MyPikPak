@@ -83,7 +83,7 @@ pub(super) fn reset_running(store: &SqliteTransferStore, account: &str) -> Resul
     })
 }
 
-pub(super) fn next_pending(
+pub(super) fn claim_next_pending(
     store: &SqliteTransferStore,
     account: &str,
 ) -> Result<Option<SubtitleJob>, DomainError> {

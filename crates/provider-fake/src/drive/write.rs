@@ -1,3 +1,4 @@
+use mypikpak_core::sync;
 use std::{collections::HashMap, sync::atomic::Ordering::Relaxed};
 
 use mypikpak_domain::{
@@ -8,7 +9,7 @@ use mypikpak_domain::{
     error::DomainError,
 };
 
-use super::fixtures::{CREATED_TIME, Node, subtree_ids};
+use super::fixtures::{CREATED_TIME, Node, require_folder, subtree_ids};
 use super::scenarios::DriveScenario;
 use super::state::FakeDrive;
 
@@ -29,7 +30,8 @@ impl FakeDrive {
     }
 
     pub(crate) fn numbered_name(name: &str, is_file: bool, taken: impl Fn(&str) -> bool) -> String {
-        for n in 1.. {
+        let mut n = 1_u32;
+        loop {
             let candidate = if is_file {
                 match name.rfind('.').filter(|&dot| dot > 0) {
                     Some(dot) => format!("{}({}){}", &name[..dot], n, &name[dot..]),
@@ -41,8 +43,8 @@ impl FakeDrive {
             if !taken(&candidate) {
                 return candidate;
             }
+            n += 1;
         }
-        unreachable!("synthetic name numbering exhausted")
     }
 
     fn fresh_id(&self, prefix: &str) -> EntryId {
@@ -58,17 +60,9 @@ impl FakeDrive {
         parent: Option<&EntryId>,
         name: &str,
     ) -> Result<FolderCreateOutcome, DomainError> {
-        let mut tree = self.tree.lock().unwrap();
+        let mut tree = sync::lock(&self.tree);
         let parent_id = parent.map(|id| id.0.as_str());
-        if let Some(id) = parent_id {
-            let exists = tree
-                .get(account)
-                .and_then(|nodes| nodes.get(id))
-                .is_some_and(|node| node.entry.kind == EntryKind::Folder);
-            if !exists {
-                return Err(DomainError::DriveNotFound);
-            }
-        }
+        require_folder(&tree, account, parent_id)?;
         let forced = self.scenario == DriveScenario::WriteNameConflict
             && !self.name_conflict_once.swap(true, Relaxed);
         let siblings = Self::siblings_of(tree.get(account), parent_id);
@@ -115,7 +109,7 @@ impl FakeDrive {
         id: &EntryId,
         new_name: &str,
     ) -> Result<RenameOutcome, DomainError> {
-        let mut tree = self.tree.lock().unwrap();
+        let mut tree = sync::lock(&self.tree);
         let parent = tree
             .get(account)
             .and_then(|nodes| nodes.get(id.0.as_str()))
@@ -156,7 +150,7 @@ impl FakeDrive {
         ids: &[EntryId],
         starred: bool,
     ) -> Result<Vec<BatchItemResult>, DomainError> {
-        let mut tree = self.tree.lock().unwrap();
+        let mut tree = sync::lock(&self.tree);
         Ok(ids
             .iter()
             .enumerate()
@@ -187,17 +181,9 @@ impl FakeDrive {
         {
             return Err(DomainError::DriveNotFound);
         }
-        let mut tree = self.tree.lock().unwrap();
+        let mut tree = sync::lock(&self.tree);
         let target_id = target.map(|id| id.0.as_str());
-        if let Some(id) = target_id {
-            let exists = tree
-                .get(account)
-                .and_then(|nodes| nodes.get(id))
-                .is_some_and(|node| node.entry.kind == EntryKind::Folder);
-            if !exists {
-                return Err(DomainError::DriveNotFound);
-            }
-        }
+        require_folder(&tree, account, target_id)?;
         let mut taken = Self::siblings_of(tree.get(account), target_id);
         let results =
             ids.iter()
@@ -247,17 +233,9 @@ impl FakeDrive {
         ids: &[EntryId],
         target: Option<&EntryId>,
     ) -> Result<Vec<BatchItemResult>, DomainError> {
-        let mut tree = self.tree.lock().unwrap();
+        let mut tree = sync::lock(&self.tree);
         let target_id = target.map(|id| id.0.as_str());
-        if let Some(id) = target_id {
-            let exists = tree
-                .get(account)
-                .and_then(|nodes| nodes.get(id))
-                .is_some_and(|node| node.entry.kind == EntryKind::Folder);
-            if !exists {
-                return Err(DomainError::DriveNotFound);
-            }
-        }
+        require_folder(&tree, account, target_id)?;
         let mut taken = Self::siblings_of(tree.get(account), target_id);
         let results = ids
             .iter()

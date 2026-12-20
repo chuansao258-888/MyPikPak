@@ -5,6 +5,9 @@
     clippy::expect_used,
     clippy::panic
 )]
+#[path = "support/mod.rs"]
+mod support;
+
 #[path = "pikpak_wiring/kit.rs"]
 mod kit;
 

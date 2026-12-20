@@ -11,6 +11,7 @@ use mypikpak_core::playback::{
     PlayHistoryRemote, PlaybackRemote, SubtitleSource, TextBytes,
     ports::{MediaDescriptor, PinFuture, SiblingsPage},
 };
+use mypikpak_core::sync;
 use mypikpak_domain::{
     drive::EntryCategory,
     error::DomainError,
@@ -29,8 +30,7 @@ use super::{
 };
 
 pub const SYNTHETIC_ACCOUNT: &str = "synthetic-account";
-pub const DEMO_DURATION_MS: u64 = 60_000;
-pub const RESUME_POSITION_MS: u64 = 15_000;
+pub use crate::limits::{DEMO_DURATION_MS, RESUME_POSITION_MS};
 
 /// The single programmable fake behind every playback port: scenario-driven
 /// effects, exact call counters, no environment or wall clock reads (TEST-01).
@@ -163,7 +163,7 @@ impl FakePlayback {
 
     /// Routes the fake's synthetic first-restart events (see `event_sink`).
     pub fn set_event_sink(&self, sink: tokio::sync::mpsc::UnboundedSender<PlaybackEvent>) {
-        *self.event_sink.lock().unwrap() = Some(sink);
+        *sync::lock(&self.event_sink) = Some(sink);
     }
 
     /// M8-R98b F2: the auto-restart is ON by default, matching mpv. Tests that
@@ -183,7 +183,7 @@ impl FakePlayback {
     /// The event the real controller emits at the first `PLAYBACK_RESTART`
     /// (M8-R96 A): `Playing`, or `Paused` for a paused start.
     pub(crate) fn emit_first_restart(&self, key: &SessionKey, start: &MediaStart) {
-        let Some(sink) = self.event_sink.lock().unwrap().clone() else {
+        let Some(sink) = sync::lock(&self.event_sink).clone() else {
             return;
         };
         let phase = if start.paused {
@@ -251,8 +251,7 @@ impl FakePlayback {
             return Some(found.clone());
         }
         let tree = self.drive_tree.as_ref()?;
-        tree.lock()
-            .unwrap()
+        sync::lock(tree)
             .get(account)
             .and_then(|nodes| nodes.get(&entry.0))
             .and_then(node_to_media_entry)
@@ -267,7 +266,7 @@ impl PlayHistoryRemote for FakePlayback {
         let offset = page_token
             .and_then(|token| token.parse::<usize>().ok())
             .unwrap_or(0);
-        let events = self.play_events.lock().unwrap().clone();
+        let events = sync::lock(&self.play_events).clone();
         Box::pin(async move {
             let page = events
                 .iter()
@@ -302,7 +301,7 @@ impl PlayHistoryRemote for FakePlayback {
             .to_string();
         Box::pin(async move {
             let entry = entry.ok_or(DomainError::DriveNotFound)?;
-            let mut events = self.play_events.lock().unwrap();
+            let mut events = sync::lock(&self.play_events);
             events.retain(|event| {
                 event
                     .entry
@@ -328,9 +327,7 @@ impl PlayHistoryRemote for FakePlayback {
 
     fn delete_play<'a>(&'a self, ids: &'a [String]) -> PinFuture<'a, Result<(), DomainError>> {
         Box::pin(async move {
-            self.play_events
-                .lock()
-                .unwrap()
+            sync::lock(&self.play_events)
                 .retain(|event| !ids.iter().any(|id| id == &event.event_id));
             Ok(())
         })
@@ -338,7 +335,7 @@ impl PlayHistoryRemote for FakePlayback {
 
     fn clear_play<'a>(&'a self) -> PinFuture<'a, Result<(), DomainError>> {
         Box::pin(async move {
-            self.play_events.lock().unwrap().clear();
+            sync::lock(&self.play_events).clear();
             Ok(())
         })
     }
@@ -444,7 +441,7 @@ impl FilmSource for FakePlayback {
         if let Some(ref tree) = self.drive_tree {
             let mut seen: HashSet<String> =
                 items.iter().map(|item| item.entry_id.0.clone()).collect();
-            let guard = tree.lock().unwrap();
+            let guard = sync::lock(tree);
             if let Some(nodes) = guard.get(account) {
                 let mut drive_items: Vec<MediaEntryRef> = nodes
                     .values()
@@ -487,7 +484,7 @@ impl HostActionSink for FakePlayback {
         session: &'a SessionKey,
     ) -> PinFuture<'a, Result<bool, DomainError>> {
         self.counters.host_action.fetch_add(1, Ordering::Relaxed);
-        self.sink_calls.lock().unwrap().push((
+        sync::lock(&self.sink_calls).push((
             action.clone(),
             entry.entry_id.clone(),
             session.clone(),

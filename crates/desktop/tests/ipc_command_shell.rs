@@ -241,17 +241,21 @@ fn first_exec_requires_scope(block: &syn::Block) -> bool {
 fn command_files() -> Vec<(String, syn::File)> {
     let root = support::root();
     let dir = root.join("crates/desktop/src/commands");
-    support::rust_files(&dir)
+    let mut files: Vec<(String, String)> = support::rust_files(&dir)
         .into_iter()
-        .filter_map(|file| {
+        .map(|file| {
             let rel = support::relative(&file, &root);
-            if support::is_test_only_file(&rel) {
-                return None;
-            }
             let source = fs::read_to_string(&file).unwrap();
+            (rel, source)
+        })
+        .collect();
+    support::exclude_test_modules(&mut files);
+    files
+        .into_iter()
+        .map(|(rel, source)| {
             let ast =
                 syn::parse_file(&source).unwrap_or_else(|error| panic!("parse {rel}: {error}"));
-            Some((rel, ast))
+            (rel, ast)
         })
         .collect()
 }

@@ -12,6 +12,7 @@ use mypikpak_core::search::{
         AllPage, ChildPage, IndexedChild, ListedEntry, SearchClock, SearchFuture, SearchIndexSource,
     },
 };
+use mypikpak_core::sync;
 use mypikpak_domain::{
     drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
     error::DomainError,
@@ -23,7 +24,7 @@ use super::{Child, PAGE_WIDTH, ROOT_KEY, SearchTree, load_tree, sort_children};
 /// Deterministic bulk directory used by the coverage-limit scenario; sized to
 /// cross the core index entry bound (200 000, fake determinism: fixture-driven,
 /// no wall clock, no randomness).
-pub const PARTIAL_LIMIT_CHILDREN: usize = 200_500;
+pub use crate::limits::PARTIAL_LIMIT_CHILDREN;
 const DEFAULT_SYNC_TIME: &str = "2026-11-24T00:00:00Z";
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -153,7 +154,7 @@ impl FakeSearchSource {
     }
 
     pub fn set_sync_time(&self, sync_time: impl Into<String>) {
-        *self.initial_sync_time.lock().unwrap() = sync_time.into();
+        *sync::lock(&self.initial_sync_time) = sync_time.into();
     }
 
     pub fn push_change(
@@ -162,7 +163,7 @@ impl FakeSearchSource {
         sync_time: impl Into<String>,
         item: ListedEntry,
     ) {
-        self.change_log.lock().unwrap().push(ChangeRecord {
+        sync::lock(&self.change_log).push(ChangeRecord {
             account: account.into(),
             sync_time: sync_time.into(),
             item,
@@ -170,7 +171,7 @@ impl FakeSearchSource {
     }
 
     pub fn push_changes_error(&self, error: DomainError) {
-        self.changes_errors.lock().unwrap().push_back(error);
+        sync::lock(&self.changes_errors).push_back(error);
     }
 
     pub fn calls(&self) -> usize {
@@ -295,7 +296,7 @@ impl SearchIndexSource for FakeSearchSource {
             if self.scenario == SearchScenario::BuildSlow
                 && let Some(clock) = self.clock.as_ref()
             {
-                clock.sleep(250).await;
+                clock.sleep(crate::limits::SLOW_BUILD_PAGE_DELAY_MS).await;
             }
             Ok(self.page(scope, parent, cursor))
         })
@@ -318,7 +319,7 @@ impl SearchIndexSource for FakeSearchSource {
             if self.scenario == SearchScenario::BuildSlow
                 && let Some(clock) = self.clock.as_ref()
             {
-                clock.sleep(250).await;
+                clock.sleep(crate::limits::SLOW_BUILD_PAGE_DELAY_MS).await;
             }
             let children = self.all_children(scope);
             let offset = page_token
@@ -330,7 +331,7 @@ impl SearchIndexSource for FakeSearchSource {
             if next_token.is_some() && self.scenario == SearchScenario::DuplicateCursor {
                 next_token = Some(offset.to_string());
             }
-            let sync_time = self.initial_sync_time.lock().unwrap().clone();
+            let sync_time = sync::lock(&self.initial_sync_time).clone();
             Ok(AllPage {
                 items: items
                     .into_iter()
@@ -358,10 +359,10 @@ impl SearchIndexSource for FakeSearchSource {
     ) -> SearchFuture<'a, AllPage> {
         self.changes_calls.fetch_add(1, Relaxed);
         Box::pin(async move {
-            if let Some(error) = self.changes_errors.lock().unwrap().pop_front() {
+            if let Some(error) = sync::lock(&self.changes_errors).pop_front() {
                 return Err(error);
             }
-            let log = self.change_log.lock().unwrap();
+            let log = sync::lock(&self.change_log);
             let matching: Vec<ChangeRecord> = log
                 .iter()
                 .filter(|record| record.account == *scope && record.sync_time.as_str() > sync_time)
@@ -480,5 +481,19 @@ mod tests {
             pair.iter()
                 .all(|item| item.entry.size_bytes == Some(8_388_608))
         );
+    }
+
+    #[test]
+    fn synthetic_search_fixture_loads_every_row() {
+        let tree = load_tree();
+        let nodes: usize = tree
+            .values()
+            .map(|by_parent| by_parent.values().map(Vec::len).sum::<usize>())
+            .sum();
+        let rows = crate::search::TREE
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .count();
+        assert_eq!(nodes, rows, "every search tree row must load");
     }
 }

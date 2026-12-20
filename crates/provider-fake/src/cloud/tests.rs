@@ -9,7 +9,8 @@ use mypikpak_domain::{
 };
 
 use super::fixtures::{
-    ARCHIVE_PAGE_WIDTH, CLOUD_PAGE_WIDTH, DISAPPEARING_TASK, FAKE_ARCHIVE_PASSWORD,
+    ARCHIVE_ENTRIES, ARCHIVE_PAGE_WIDTH, CLOUD_PAGE_WIDTH, CLOUD_TASKS, DISAPPEARING_TASK,
+    FAKE_ARCHIVE_PASSWORD, archive_records, fixture_tasks,
 };
 use super::{ArchiveScenario, CloudScenario, FakeArchive, FakeCloud};
 
@@ -476,4 +477,18 @@ fn unsupported_and_wrong_password_extractions_never_start() {
         Some(DomainError::ArchivePasswordIncorrect)
     );
     assert_eq!(wrong.counters(), (0, 1, 0));
+}
+
+#[test]
+fn synthetic_cloud_fixtures_parse_every_row() {
+    assert_eq!(
+        fixture_tasks().count(),
+        CLOUD_TASKS.lines().count() - 1,
+        "every cloud task row must parse into a task"
+    );
+    assert_eq!(
+        archive_records().count(),
+        ARCHIVE_ENTRIES.lines().count() - 1,
+        "every archive row must parse into an entry"
+    );
 }

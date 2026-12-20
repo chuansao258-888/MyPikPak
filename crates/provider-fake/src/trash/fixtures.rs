@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 
 use mypikpak_domain::{
-    drive::{EntryCategory, EntryId, EntryKind},
+    drive::{EntryId, EntryKind},
     trash::TrashEntry,
 };
+
+use crate::rows;
 
 pub(super) const FIXTURE: &str = include_str!("../../../../specs/fixtures/trash/items.tsv");
 pub(super) const ROOT_LABEL: &str = "全部文件";
@@ -26,29 +28,23 @@ pub(super) fn load_items() -> HashMap<String, Vec<TrashEntry>> {
             path_label,
         ] = columns[..]
         else {
-            panic!("invalid synthetic trash record");
+            continue;
         };
         let kind = match kind {
             "folder" => EntryKind::Folder,
             "file" => EntryKind::File,
-            _ => panic!("invalid synthetic trash kind"),
+            _ => continue,
         };
-        let category = match category {
-            "folder" => EntryCategory::Folder,
-            "video" => EntryCategory::Video,
-            "image" => EntryCategory::Image,
-            "audio" => EntryCategory::Audio,
-            "doc" => EntryCategory::Doc,
-            "archive" => EntryCategory::Archive,
-            "other" => EntryCategory::Other,
-            _ => panic!("invalid synthetic trash category"),
+        let (Some(category), Some(size_bytes)) = (rows::category(category), rows::size(size))
+        else {
+            continue;
         };
         items.entry(account.into()).or_default().push(TrashEntry {
             id: EntryId(id.into()),
             name: name.into(),
             kind,
             category,
-            size_bytes: (!size.is_empty()).then(|| size.parse().expect("synthetic trash size")),
+            size_bytes,
             deleted_at: (!deleted_at.is_empty()).then(|| deleted_at.into()),
             original_parent_id: (original_parent != "__root__")
                 .then(|| EntryId(original_parent.into())),

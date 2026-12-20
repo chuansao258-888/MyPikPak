@@ -11,6 +11,7 @@ use mypikpak_core::settings::{
     ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers, SecretStore, SettingsClock,
     SettingsFuture, UpdateFeed, WallpaperStore,
 };
+use mypikpak_core::sync;
 use mypikpak_domain::{
     error::DomainError,
     settings::{
@@ -65,9 +66,7 @@ impl FakeSecretStore {
     }
 
     pub fn peek(&self, slot: &str) -> Option<String> {
-        self.slots
-            .lock()
-            .unwrap()
+        sync::lock(&self.slots)
             .get(slot)
             .map(|s| s.expose().to_owned())
     }
@@ -79,10 +78,7 @@ impl SecretStore for FakeSecretStore {
             if self.fail_set.load(Ordering::Relaxed) {
                 return Err(DomainError::StorageFailed);
             }
-            self.slots
-                .lock()
-                .unwrap()
-                .insert(slot.to_owned(), secret.clone());
+            sync::lock(&self.slots).insert(slot.to_owned(), secret.clone());
             Ok(())
         })
     }
@@ -92,7 +88,7 @@ impl SecretStore for FakeSecretStore {
             if self.fail_get.load(Ordering::Relaxed) {
                 return Err(DomainError::StorageFailed);
             }
-            Ok(self.slots.lock().unwrap().get(slot).cloned())
+            Ok(sync::lock(&self.slots).get(slot).cloned())
         })
     }
 
@@ -101,7 +97,7 @@ impl SecretStore for FakeSecretStore {
             if self.fail_clear.load(Ordering::Relaxed) {
                 return Err(DomainError::StorageFailed);
             }
-            self.slots.lock().unwrap().remove(slot);
+            sync::lock(&self.slots).remove(slot);
             Ok(())
         })
     }
@@ -127,8 +123,8 @@ impl Default for FakeLoginItemPort {
 
 impl FakeLoginItemPort {
     pub fn set_outcome(&self, outcome: LoginItemOutcome) {
-        *self.set_result.lock().unwrap() = outcome;
-        *self.status.lock().unwrap() = match outcome {
+        *sync::lock(&self.set_result) = outcome;
+        *sync::lock(&self.status) = match outcome {
             LoginItemOutcome::Applied => {
                 if self.enabled.load(Ordering::Relaxed) {
                     LoginItemState::Enabled
@@ -146,22 +142,22 @@ impl FakeLoginItemPort {
     }
 
     pub fn calls(&self) -> Vec<bool> {
-        self.calls.lock().unwrap().clone()
+        sync::lock(&self.calls).clone()
     }
 }
 
 impl LoginItemPort for FakeLoginItemPort {
     fn status(&self) -> SettingsFuture<'_, LoginItemState> {
-        Box::pin(async move { Ok(*self.status.lock().unwrap()) })
+        Box::pin(async move { Ok(*sync::lock(&self.status)) })
     }
 
     fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome> {
         Box::pin(async move {
-            self.calls.lock().unwrap().push(enabled);
-            let outcome = *self.set_result.lock().unwrap();
+            sync::lock(&self.calls).push(enabled);
+            let outcome = *sync::lock(&self.set_result);
             if outcome == LoginItemOutcome::Applied {
                 self.enabled.store(enabled, Ordering::Relaxed);
-                *self.status.lock().unwrap() = if enabled {
+                *sync::lock(&self.status) = if enabled {
                     LoginItemState::Enabled
                 } else {
                     LoginItemState::Disabled
@@ -217,25 +213,25 @@ impl Default for FakeNotificationPort {
 
 impl FakeNotificationPort {
     pub fn set_permission(&self, perm: NotificationPermission) {
-        *self.permission.lock().unwrap() = perm;
+        *sync::lock(&self.permission) = perm;
     }
 
     pub fn delivered(&self) -> Vec<NotificationKind> {
-        self.delivered.lock().unwrap().clone()
+        sync::lock(&self.delivered).clone()
     }
 }
 
 impl NotificationPort for FakeNotificationPort {
     fn permission(&self) -> SettingsFuture<'_, NotificationPermission> {
-        Box::pin(async move { Ok(*self.permission.lock().unwrap()) })
+        Box::pin(async move { Ok(*sync::lock(&self.permission)) })
     }
 
     fn deliver(&self, kind: NotificationKind) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
-            if *self.permission.lock().unwrap() != NotificationPermission::Granted {
+            if *sync::lock(&self.permission) != NotificationPermission::Granted {
                 return Err(DomainError::PermissionDenied);
             }
-            self.delivered.lock().unwrap().push(kind);
+            sync::lock(&self.delivered).push(kind);
             Ok(())
         })
     }
@@ -263,7 +259,7 @@ impl Default for FakeDirectoryGrantPort {
 impl FakeDirectoryGrantPort {
     pub fn register_grant(&self, session_id: &str, path: &str, label: &str) -> String {
         let id = format!("grant-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
-        self.grants.lock().unwrap().insert(
+        sync::lock(&self.grants).insert(
             id.clone(),
             (
                 session_id.to_owned(),
@@ -284,7 +280,7 @@ impl DirectoryGrantPort for FakeDirectoryGrantPort {
         grant_id: &'a str,
     ) -> SettingsFuture<'a, ResolvedDirectory> {
         Box::pin(async move {
-            let grants = self.grants.lock().unwrap();
+            let grants = sync::lock(&self.grants);
             let Some((session_id, dir)) = grants.get(grant_id) else {
                 return Err(DomainError::InvalidInput);
             };
@@ -303,7 +299,7 @@ impl DirectoryGrantPort for FakeDirectoryGrantPort {
     ) -> SettingsFuture<'a, String> {
         Box::pin(async move {
             let id = format!("grant-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
-            self.grants.lock().unwrap().insert(
+            sync::lock(&self.grants).insert(
                 id.clone(),
                 (
                     expected_session_id.to_owned(),
@@ -335,47 +331,41 @@ pub struct FakeWallpaperStore {
 
 impl FakeWallpaperStore {
     pub fn add_token(&self, token: &str, display_name: &str) {
-        self.tokens
-            .lock()
-            .unwrap()
-            .insert(token.to_owned(), display_name.to_owned());
+        sync::lock(&self.tokens).insert(token.to_owned(), display_name.to_owned());
     }
 
     pub fn set_next_pick(&self, outcome: Result<Option<PickedWallpaper>, DomainError>) {
-        *self.next_pick.lock().unwrap() = Some(outcome);
+        *sync::lock(&self.next_pick) = Some(outcome);
     }
 
     pub fn discarded(&self) -> Vec<String> {
-        self.discarded.lock().unwrap().clone()
+        sync::lock(&self.discarded).clone()
     }
 
     pub fn has_token(&self, token: &str) -> bool {
-        self.tokens.lock().unwrap().contains_key(token)
+        sync::lock(&self.tokens).contains_key(token)
     }
 }
 
 impl WallpaperStore for FakeWallpaperStore {
     fn import_picked(&self) -> SettingsFuture<'_, Option<PickedWallpaper>> {
         Box::pin(async move {
-            let outcome = self.next_pick.lock().unwrap().take().unwrap_or(Ok(None))?;
+            let outcome = sync::lock(&self.next_pick).take().unwrap_or(Ok(None))?;
             if let Some(picked) = &outcome {
-                self.tokens
-                    .lock()
-                    .unwrap()
-                    .insert(picked.token.clone(), picked.display_name.clone());
+                sync::lock(&self.tokens).insert(picked.token.clone(), picked.display_name.clone());
             }
             Ok(outcome)
         })
     }
 
     fn resolve<'a>(&'a self, token: &'a str) -> SettingsFuture<'a, Option<String>> {
-        Box::pin(async move { Ok(self.tokens.lock().unwrap().get(token).cloned()) })
+        Box::pin(async move { Ok(sync::lock(&self.tokens).get(token).cloned()) })
     }
 
     fn discard<'a>(&'a self, token: &'a str) -> SettingsFuture<'a, ()> {
         Box::pin(async move {
-            self.tokens.lock().unwrap().remove(token);
-            self.discarded.lock().unwrap().push(token.to_owned());
+            sync::lock(&self.tokens).remove(token);
+            sync::lock(&self.discarded).push(token.to_owned());
             Ok(())
         })
     }
@@ -395,7 +385,7 @@ pub struct FakeRuntimeConsumers {
 
 impl FakeRuntimeConsumers {
     pub fn fail_on(&self, consumer: &'static str, fail: bool) {
-        let mut set = self.fail_keys.lock().unwrap();
+        let mut set = sync::lock(&self.fail_keys);
         if fail {
             set.insert(consumer);
         } else {
@@ -407,70 +397,70 @@ impl FakeRuntimeConsumers {
 impl RuntimeConsumers for FakeRuntimeConsumers {
     fn set_max_concurrent(&self, max: u32) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
-            if self.fail_keys.lock().unwrap().contains("max_concurrent") {
+            if sync::lock(&self.fail_keys).contains("max_concurrent") {
                 return Err(DomainError::InvalidInput);
             }
-            self.max_concurrent.lock().unwrap().push(max);
+            sync::lock(&self.max_concurrent).push(max);
             Ok(())
         })
     }
 
     fn set_rate_limit(&self, kib_per_sec: u32) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
-            if self.fail_keys.lock().unwrap().contains("rate_limit") {
+            if sync::lock(&self.fail_keys).contains("rate_limit") {
                 return Err(DomainError::InvalidInput);
             }
-            self.rate_limits.lock().unwrap().push(kib_per_sec);
+            sync::lock(&self.rate_limits).push(kib_per_sec);
             Ok(())
         })
     }
 
     fn set_prevent_sleep(&self, enabled: bool) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
-            if self.fail_keys.lock().unwrap().contains("prevent_sleep") {
+            if sync::lock(&self.fail_keys).contains("prevent_sleep") {
                 return Err(DomainError::InvalidInput);
             }
-            self.prevent_sleep.lock().unwrap().push(enabled);
+            sync::lock(&self.prevent_sleep).push(enabled);
             Ok(())
         })
     }
 
     fn set_clipboard_magnet(&self, enabled: bool) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
-            if self.fail_keys.lock().unwrap().contains("clipboard_magnet") {
+            if sync::lock(&self.fail_keys).contains("clipboard_magnet") {
                 return Err(DomainError::InvalidInput);
             }
-            self.clipboard_magnet.lock().unwrap().push(enabled);
+            sync::lock(&self.clipboard_magnet).push(enabled);
             Ok(())
         })
     }
 
     fn set_clipboard_share(&self, enabled: bool) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
-            if self.fail_keys.lock().unwrap().contains("clipboard_share") {
+            if sync::lock(&self.fail_keys).contains("clipboard_share") {
                 return Err(DomainError::InvalidInput);
             }
-            self.clipboard_share.lock().unwrap().push(enabled);
+            sync::lock(&self.clipboard_share).push(enabled);
             Ok(())
         })
     }
 
     fn set_link_preview(&self, enabled: bool) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
-            if self.fail_keys.lock().unwrap().contains("link_preview") {
+            if sync::lock(&self.fail_keys).contains("link_preview") {
                 return Err(DomainError::InvalidInput);
             }
-            self.link_preview.lock().unwrap().push(enabled);
+            sync::lock(&self.link_preview).push(enabled);
             Ok(())
         })
     }
 
     fn set_notifications(&self, completed: bool, failed: bool) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
-            if self.fail_keys.lock().unwrap().contains("notifications") {
+            if sync::lock(&self.fail_keys).contains("notifications") {
                 return Err(DomainError::InvalidInput);
             }
-            self.notifications.lock().unwrap().push((completed, failed));
+            sync::lock(&self.notifications).push((completed, failed));
             Ok(())
         })
     }
@@ -492,7 +482,7 @@ impl Default for FakeProxyTester {
 
 impl FakeProxyTester {
     pub fn set_result(&self, result: Result<(), String>) {
-        *self.next_result.lock().unwrap() = result;
+        *sync::lock(&self.next_result) = result;
     }
 
     pub fn calls(&self) -> u64 {
@@ -508,7 +498,7 @@ impl ProxyTester for FakeProxyTester {
     ) -> SettingsFuture<'a, Result<(), String>> {
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::Relaxed);
-            Ok(self.next_result.lock().unwrap().clone())
+            Ok(sync::lock(&self.next_result).clone())
         })
     }
 }
@@ -525,7 +515,7 @@ impl FakeProxyConsumer {
     }
 
     pub fn applied(&self) -> Vec<(ProxyConfig, Option<String>)> {
-        self.applied.lock().unwrap().clone()
+        sync::lock(&self.applied).clone()
     }
 }
 
@@ -539,9 +529,7 @@ impl ProxyConsumer for FakeProxyConsumer {
             if self.fail_apply.load(Ordering::Relaxed) {
                 return Err(DomainError::NetworkFailed);
             }
-            self.applied
-                .lock()
-                .unwrap()
+            sync::lock(&self.applied)
                 .push((config.clone(), password.map(|s| s.expose().to_owned())));
             Ok(())
         })
@@ -562,12 +550,12 @@ impl Default for FakeUpdateFeed {
 
 impl FakeUpdateFeed {
     pub fn set_result(&self, result: Result<UpdateCheckResult, DomainError>) {
-        *self.next_result.lock().unwrap() = result;
+        *sync::lock(&self.next_result) = result;
     }
 }
 
 impl UpdateFeed for FakeUpdateFeed {
     fn check<'a>(&'a self, _current_version: &'a str) -> SettingsFuture<'a, UpdateCheckResult> {
-        Box::pin(async move { self.next_result.lock().unwrap().clone() })
+        Box::pin(async move { sync::lock(&self.next_result).clone() })
     }
 }

@@ -1,5 +1,6 @@
 use std::sync::atomic::Ordering::Relaxed;
 
+use mypikpak_core::sync;
 use mypikpak_core::transfers::{
     ports::{
         TransferFuture, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult,
@@ -22,7 +23,7 @@ use super::state::{FakeUpload, FakeUploadState};
 
 type UploadPartReply = (String, u64, Option<UploadReceipt>);
 
-const PART_BYTES: usize = 64 * 1024;
+use crate::limits::UPLOAD_PART_BYTES as PART_BYTES;
 
 impl FakeUpload {
     fn complete(
@@ -36,7 +37,7 @@ impl FakeUpload {
         if let Some(receipt) = state.receipts.get(&key) {
             return Ok(receipt.clone());
         }
-        let mut tree = self.tree.lock().unwrap();
+        let mut tree = sync::lock(&self.tree);
         let original = tree.get_mut(account).ok_or(DomainError::DriveNotFound)?;
         let mut entries = original.clone();
         let root_key = (account.to_string(), request.target.folder_group.clone());
@@ -197,7 +198,7 @@ impl UploadRemote for FakeUpload {
         account: &'a AccountScope,
         request: &'a UploadWrite<'a>,
     ) -> TransferFuture<'a, UploadReceipt> {
-        Box::pin(async move { self.complete(&mut self.state.lock().unwrap(), account, request) })
+        Box::pin(async move { self.complete(&mut sync::lock(&self.state), account, request) })
     }
 
     fn upload_whole<'a>(
@@ -216,7 +217,7 @@ impl UploadRemote for FakeUpload {
             // value. So the fake completes without recomputing the hash — the
             // `SourceChangedBeforePart` scenario drives that outcome through the
             // core fingerprint path, not through the fake's bytes.
-            self.complete(&mut self.state.lock().unwrap(), account, request)
+            self.complete(&mut sync::lock(&self.state), account, request)
         })
     }
 
@@ -228,7 +229,7 @@ impl UploadRemote for FakeUpload {
     ) -> TransferFuture<'a, UploadPartReply> {
         Box::pin(async move {
             self.parts.fetch_add(1, Relaxed);
-            let mut state = self.state.lock().unwrap();
+            let mut state = sync::lock(&self.state);
             let key = (account.clone(), request.operation.0.clone());
             let session = format!("synthetic-parts:{}", request.operation.0);
             if part.offset > 0 {
@@ -269,7 +270,7 @@ impl UploadRemote for FakeUpload {
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async move {
             self.reconciles.fetch_add(1, Relaxed);
-            let state = self.state.lock().unwrap();
+            let state = sync::lock(&self.state);
             let receipt = state.receipts.get(&(account.clone(), operation.0.clone()));
             Ok(match receipt {
                 Some(_) if self.scenario == UploadScenario::ReconcileUnknown => {
@@ -289,7 +290,7 @@ impl UploadRemote for FakeUpload {
         operation: &'a OperationId,
     ) -> TransferFuture<'a, Option<UploadRemoteRef>> {
         Box::pin(async move {
-            let state = self.state.lock().unwrap();
+            let state = sync::lock(&self.state);
             let receipt = state
                 .receipts
                 .get(&(account.clone(), operation.0.clone()))
@@ -313,7 +314,7 @@ impl UploadRemote for FakeUpload {
             let Some(file_id) = remote.remote_file_id.as_deref().filter(|id| !id.is_empty()) else {
                 return Ok(UploadResult::Unknown);
             };
-            let state = self.state.lock().unwrap();
+            let state = sync::lock(&self.state);
             let receipt = remote.receipt.clone().or_else(|| {
                 state
                     .receipts

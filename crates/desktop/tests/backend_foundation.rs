@@ -14,6 +14,12 @@
 //! Regeneration (after merges, with explicit orchestrator action):
 //! `MYPIKPAK_REGEN_BEF_ALLOWLIST=1 cargo test -p mypikpak-desktop --test backend_foundation -- --ignored regenerate_allowlist --exact`.
 
+#[path = "support/coverage.rs"]
+mod coverage;
+#[path = "support/lint_scope.rs"]
+mod lint_scope;
+#[path = "support/read_routes.rs"]
+mod read_routes;
 #[path = "support/mod.rs"]
 mod support;
 
@@ -21,6 +27,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
+    path::Path,
     sync::{Mutex, OnceLock},
 };
 use support::{is_cfg_test, root, rust_files};
@@ -189,13 +196,11 @@ fn sources() -> &'static [(String, String)] {
             let dir = root.join("crates").join(krate).join("src");
             for file in rust_files(&dir) {
                 let rel = support::relative(&file, &root);
-                if support::is_test_only_file(&rel) {
-                    continue;
-                }
                 let source = fs::read_to_string(&file).unwrap();
                 files.push((rel, source));
             }
         }
+        support::exclude_test_modules(&mut files);
         files
     })
 }
@@ -234,6 +239,7 @@ const ENTRY_PATHS: &[(&str, &str)] = &[
     (R9, "crates/scrape/src/http.rs"),
     (R10, "crates/domain/src/limits.rs"),
     (R10, "crates/core/src/limits.rs"),
+    (R10, "crates/provider-fake/src/limits.rs"),
     (R10, "crates/desktop/src/limits.rs"),
     (R10, "crates/provider-pikpak/src/transport/tuning.rs"),
     (R10, "crates/domain/src/retry_policy.rs"),
@@ -3868,16 +3874,509 @@ fn find_function_block<'a>(items: &'a [Item], name: &str) -> Option<&'a syn::Blo
     None
 }
 
-fn test_symbol_exists(test: &str, all_files: &[(String, String)]) -> bool {
-    if let Some((test_path, test_fn)) = test.rsplit_once("::") {
-        let file = root().join(test_path);
-        let Ok(source) = fs::read_to_string(&file) else {
-            return false;
+/// Evaluate a `cfg(...)` predicate as a normal `cargo test` build sees it on
+/// this host. Unknown configuration is `None` (may be active).
+fn test_cfg(meta: &syn::Meta) -> Option<bool> {
+    use syn::{Meta, Token, punctuated::Punctuated};
+    if let Meta::Path(path) = meta {
+        return if path.is_ident("test") {
+            Some(true)
+        } else if path.is_ident("windows") {
+            Some(cfg!(windows))
+        } else if path.is_ident("unix") {
+            Some(cfg!(unix))
+        } else if path.is_ident("debug_assertions") {
+            Some(cfg!(debug_assertions))
+        } else {
+            None
         };
-        return source.contains(&format!("fn {test_fn}"));
     }
-    let needle = format!("fn {test}");
-    all_files.iter().any(|(_, source)| source.contains(&needle))
+    if let Meta::NameValue(value) = meta {
+        let syn::Expr::Lit(lit) = &value.value else {
+            return None;
+        };
+        let syn::Lit::Str(text) = &lit.lit else {
+            return None;
+        };
+        if value.path.is_ident("feature") {
+            return Some(false);
+        }
+        if value.path.is_ident("target_os") {
+            return match text.value().as_str() {
+                "windows" => Some(cfg!(target_os = "windows")),
+                "linux" => Some(cfg!(target_os = "linux")),
+                "macos" => Some(cfg!(target_os = "macos")),
+                _ => None,
+            };
+        }
+        return None;
+    }
+    let Meta::List(list) = meta else {
+        return None;
+    };
+    let nested = list
+        .parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+        .ok()?;
+    if list.path.is_ident("not") {
+        if nested.len() != 1 {
+            return Some(false);
+        }
+        return test_cfg(nested.first()?).map(|value| !value);
+    }
+    if list.path.is_ident("all") {
+        let mut unknown = false;
+        for item in &nested {
+            match test_cfg(item) {
+                Some(false) => return Some(false),
+                Some(true) => {}
+                None => unknown = true,
+            }
+        }
+        return if unknown { None } else { Some(true) };
+    }
+    if list.path.is_ident("any") {
+        let mut unknown = false;
+        for item in &nested {
+            match test_cfg(item) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => unknown = true,
+            }
+        }
+        return if unknown { None } else { Some(false) };
+    }
+    None
+}
+
+fn cfg_false_description(attrs: &[Attribute]) -> Option<String> {
+    for attr in attrs {
+        if attr.path().is_ident("cfg")
+            && let Ok(meta) = attr.parse_args::<syn::Meta>()
+            && test_cfg(&meta) == Some(false)
+        {
+            let tokens = attr
+                .meta
+                .require_list()
+                .map(|list| list.tokens.to_string())
+                .unwrap_or_default();
+            let compact = tokens.split_whitespace().collect::<Vec<_>>().join(" ");
+            return Some(format!("cfg({compact})"));
+        }
+    }
+    None
+}
+
+fn has_test_attribute(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        attr.path().is_ident("test")
+            || attr
+                .path()
+                .segments
+                .last()
+                .is_some_and(|segment| segment.ident == "test")
+    })
+}
+
+fn has_ignore_attribute(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| attr.path().is_ident("ignore"))
+}
+
+fn parse_inventory_test_reference(test: &str) -> Option<(&str, &str)> {
+    let (path, name) = test.rsplit_once("::")?;
+    if !path.ends_with(".rs") || path.contains(':') || path.contains('\\') {
+        return None;
+    }
+    if path
+        .split('/')
+        .any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return None;
+    }
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    if !(first.is_ascii_alphabetic() || first == '_')
+        || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return None;
+    }
+    Some((path, name))
+}
+
+fn inventory_crate_name(rel: &str) -> Option<&str> {
+    let mut parts = rel.split('/');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some("crates"), Some(name), Some(_)) if !name.is_empty() => Some(name),
+        _ => None,
+    }
+}
+
+fn is_test_target_root(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    (parts.len() == 4
+        && parts[0] == "crates"
+        && !parts[1].is_empty()
+        && parts[2] == "tests"
+        && parts[3].ends_with(".rs"))
+        || (parts.len() == 5
+            && parts[0] == "crates"
+            && !parts[1].is_empty()
+            && parts[2] == "tests"
+            && parts[4] == "main.rs")
+}
+
+fn is_src_file(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    parts.len() >= 4 && parts[0] == "crates" && !parts[1].is_empty() && parts[2] == "src"
+}
+
+fn normalize_relative(path: &Path) -> Option<String> {
+    use std::path::Component;
+    let mut parts: Vec<String> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                parts.pop()?;
+            }
+            Component::Normal(part) => parts.push(part.to_string_lossy().into_owned()),
+            Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    Some(parts.join("/"))
+}
+
+fn module_targets(file_rel: &str, module_dir: &Path, module: &syn::ItemMod) -> Vec<String> {
+    let folder = Path::new(file_rel)
+        .parent()
+        .unwrap_or_else(|| Path::new(""));
+    let explicit = module.attrs.iter().find_map(|attr| {
+        if attr.path().is_ident("path")
+            && let syn::Meta::NameValue(value) = &attr.meta
+            && let syn::Expr::Lit(lit) = &value.value
+            && let syn::Lit::Str(text) = &lit.lit
+        {
+            return Some(text.value());
+        }
+        None
+    });
+    if let Some(rel) = explicit {
+        return normalize_relative(&folder.join(rel)).into_iter().collect();
+    }
+    let name = module.ident.to_string();
+    let mut targets = Vec::new();
+    for candidate in [
+        module_dir.join(format!("{name}.rs")),
+        module_dir.join(&name).join("mod.rs"),
+    ] {
+        if let Some(rel) = normalize_relative(&candidate) {
+            targets.push(rel);
+        }
+    }
+    targets
+}
+
+#[derive(Default)]
+struct ReachableFiles {
+    reached: BTreeSet<String>,
+    cfg_test: BTreeSet<String>,
+}
+
+struct ReachWalker<'a> {
+    root: &'a Path,
+    reach: ReachableFiles,
+    visited: BTreeSet<(String, bool)>,
+}
+
+impl ReachWalker<'_> {
+    fn walk_file(&mut self, rel: &str, inherited_cfg_test: bool) {
+        if !self.visited.insert((rel.to_string(), inherited_cfg_test)) {
+            return;
+        }
+        let path = self.root.join(rel);
+        let Ok(source) = fs::read_to_string(path) else {
+            return;
+        };
+        let Ok(ast) = syn::parse_file(&source) else {
+            return;
+        };
+        if cfg_false_description(&ast.attrs).is_some() {
+            return;
+        }
+        let under_cfg_test = inherited_cfg_test || ast.attrs.iter().any(is_cfg_test);
+        self.reach.reached.insert(rel.to_string());
+        if under_cfg_test {
+            self.reach.cfg_test.insert(rel.to_string());
+        }
+        let file_path = Path::new(rel);
+        let folder = file_path
+            .parent()
+            .unwrap_or_else(|| Path::new(""))
+            .to_path_buf();
+        let stem = file_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("");
+        let module_dir = if matches!(stem, "lib" | "main" | "mod") {
+            folder
+        } else {
+            folder.join(stem)
+        };
+        self.walk_items(rel, &module_dir, &ast.items, under_cfg_test);
+    }
+
+    fn walk_items(
+        &mut self,
+        file_rel: &str,
+        module_dir: &Path,
+        items: &[Item],
+        under_cfg_test: bool,
+    ) {
+        for item in items {
+            let Item::Mod(module) = item else {
+                continue;
+            };
+            if cfg_false_description(&module.attrs).is_some() {
+                continue;
+            }
+            let child_cfg_test = under_cfg_test || module.attrs.iter().any(is_cfg_test);
+            if let Some((_, inner)) = &module.content {
+                let child_dir = module_dir.join(module.ident.to_string());
+                self.walk_items(file_rel, &child_dir, inner, child_cfg_test);
+            } else {
+                for target in module_targets(file_rel, module_dir, module) {
+                    if self.root.join(&target).is_file() {
+                        self.walk_file(&target, child_cfg_test);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn reachable_from_roots(root: &Path, roots: &[String]) -> ReachableFiles {
+    let mut walker = ReachWalker {
+        root,
+        reach: ReachableFiles::default(),
+        visited: BTreeSet::new(),
+    };
+    for rel in roots {
+        walker.walk_file(rel, false);
+    }
+    walker.reach
+}
+
+fn test_target_roots(root: &Path, crate_name: &str) -> Vec<String> {
+    let mut roots = Vec::new();
+    let tests = root.join("crates").join(crate_name).join("tests");
+    let Ok(entries) = fs::read_dir(tests) else {
+        return roots;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if path.is_file() && path.extension().is_some_and(|ext| ext == "rs") {
+            if let Some(rel) = path.strip_prefix(root).ok().and_then(normalize_relative) {
+                roots.push(rel);
+            }
+        } else if path.is_dir() {
+            let main = path.join("main.rs");
+            if main.is_file()
+                && let Some(rel) = main.strip_prefix(root).ok().and_then(normalize_relative)
+            {
+                roots.push(rel);
+            }
+        }
+    }
+    roots.sort();
+    roots
+}
+
+fn crate_src_roots(root: &Path, crate_name: &str) -> Vec<String> {
+    let mut roots = Vec::new();
+    for name in ["lib.rs", "main.rs"] {
+        let path = root.join("crates").join(crate_name).join("src").join(name);
+        if path.is_file()
+            && let Some(rel) = path.strip_prefix(root).ok().and_then(normalize_relative)
+        {
+            roots.push(rel);
+        }
+    }
+    roots
+}
+
+struct InventoryTestFn<'a> {
+    function: &'a syn::ItemFn,
+    under_cfg_test_module: bool,
+    cfg_false: Option<String>,
+}
+
+fn collect_inventory_test_fns<'a>(
+    items: &'a [Item],
+    name: &str,
+    under_cfg_test_module: bool,
+    inherited_cfg_false: Option<String>,
+    out: &mut Vec<InventoryTestFn<'a>>,
+) {
+    for item in items {
+        match item {
+            Item::Fn(function) => {
+                if function.sig.ident == name {
+                    out.push(InventoryTestFn {
+                        function,
+                        under_cfg_test_module,
+                        cfg_false: inherited_cfg_false
+                            .clone()
+                            .or_else(|| cfg_false_description(&function.attrs)),
+                    });
+                }
+            }
+            Item::Mod(module) => {
+                let cfg_false = inherited_cfg_false
+                    .clone()
+                    .or_else(|| cfg_false_description(&module.attrs));
+                let test_module = under_cfg_test_module || module.attrs.iter().any(is_cfg_test);
+                if let Some((_, inner)) = &module.content {
+                    collect_inventory_test_fns(inner, name, test_module, cfg_false, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn retry_inventory_errors(root: &Path, array: &[Value]) -> Vec<String> {
+    let mut errors = Vec::new();
+    let mut test_reach: HashMap<String, ReachableFiles> = HashMap::new();
+    let mut src_reach: HashMap<String, ReachableFiles> = HashMap::new();
+    for item in array {
+        let site = item
+            .get("site")
+            .and_then(Value::as_str)
+            .expect("inventory site");
+        if let Some((site_path, fn_name)) = site.rsplit_once("::") {
+            let file = root.join(site_path);
+            match fs::read_to_string(&file) {
+                Ok(source) => match syn::parse_file(&source) {
+                    Ok(ast) => match find_function_block(&ast.items, fn_name) {
+                        Some(block) => {
+                            let mut finder = LoopFinder { found: false };
+                            finder.visit_block(block);
+                            if !finder.found {
+                                errors.push(format!("{site}: function does not contain a loop"));
+                            }
+                        }
+                        None => errors.push(format!("{site}: function not found in source")),
+                    },
+                    Err(error) => errors.push(format!("{site}: parse error {error}")),
+                },
+                Err(error) => errors.push(format!("{site}: file not readable ({error})")),
+            }
+        } else {
+            errors.push(format!("{site}: site must be path::function"));
+        }
+        if item.get("planned").is_some() {
+            errors.push(format!(
+                "{site}: remove the planned key; bind the entry to a real test"
+            ));
+        }
+        let Some(test) = item.get("test").and_then(Value::as_str) else {
+            errors.push(format!("{site}: missing test reference"));
+            continue;
+        };
+        let Some((test_path, test_fn)) = parse_inventory_test_reference(test) else {
+            errors.push(format!(
+                "{site}: test {test:?} must be <repo path>.rs::<fn>"
+            ));
+            continue;
+        };
+        let source = match fs::read_to_string(root.join(test_path)) {
+            Ok(source) => source,
+            Err(error) => {
+                errors.push(format!(
+                    "{site}: test file {test_path} not readable ({error})"
+                ));
+                continue;
+            }
+        };
+        let ast = match syn::parse_file(&source) {
+            Ok(ast) => ast,
+            Err(error) => {
+                errors.push(format!("{site}: test file {test_path} parse error {error}"));
+                continue;
+            }
+        };
+        let mut candidates = Vec::new();
+        collect_inventory_test_fns(
+            &ast.items,
+            test_fn,
+            ast.attrs.iter().any(is_cfg_test),
+            cfg_false_description(&ast.attrs),
+            &mut candidates,
+        );
+        if candidates.is_empty() {
+            errors.push(format!("{site}: fn {test_fn} not found in {test_path}"));
+            continue;
+        }
+        let crate_name = inventory_crate_name(test_path);
+        let mut candidate_errors = Vec::new();
+        let mut valid = false;
+        for candidate in candidates {
+            let function = candidate.function;
+            let mut problem = None;
+            if let Some(cfg) = &candidate.cfg_false {
+                problem = Some(format!(
+                    "{site}: fn {test_fn} in {test_path} is disabled by {cfg} in a normal cargo test"
+                ));
+            } else if !has_test_attribute(&function.attrs) {
+                problem = Some(format!(
+                    "{site}: fn {test_fn} in {test_path} lacks a #[test]/#[tokio::test] attribute"
+                ));
+            } else if has_ignore_attribute(&function.attrs) {
+                problem = Some(format!("{site}: fn {test_fn} in {test_path} is #[ignore]d"));
+            } else {
+                let path_ok = if is_test_target_root(test_path) {
+                    true
+                } else if is_src_file(test_path) {
+                    let Some(crate_name) = crate_name else {
+                        candidate_errors.push(format!(
+                            "{site}: test file {test_path} is not a test target root or reachable via mod/#[path] from one"
+                        ));
+                        continue;
+                    };
+                    let reach = src_reach.entry(crate_name.to_string()).or_insert_with(|| {
+                        reachable_from_roots(root, &crate_src_roots(root, crate_name))
+                    });
+                    reach.reached.contains(test_path)
+                        && (reach.cfg_test.contains(test_path) || candidate.under_cfg_test_module)
+                } else {
+                    let Some(crate_name) = crate_name else {
+                        candidate_errors.push(format!(
+                            "{site}: test file {test_path} is not a test target root or reachable via mod/#[path] from one"
+                        ));
+                        continue;
+                    };
+                    let reach = test_reach.entry(crate_name.to_string()).or_insert_with(|| {
+                        reachable_from_roots(root, &test_target_roots(root, crate_name))
+                    });
+                    reach.reached.contains(test_path)
+                };
+                if !path_ok {
+                    problem = Some(format!(
+                        "{site}: test file {test_path} is not a test target root or reachable via mod/#[path] from one (or a #[cfg(test)] module of a src file)"
+                    ));
+                }
+            }
+            if let Some(problem) = problem {
+                candidate_errors.push(problem);
+            } else {
+                valid = true;
+                break;
+            }
+        }
+        if !valid {
+            errors.extend(candidate_errors);
+        }
+    }
+    errors
 }
 
 #[test]
@@ -3886,71 +4385,105 @@ fn retry_inventory_entries_exist() {
         .unwrap_or_else(|error| panic!("read {INVENTORY_REL}: {error}"));
     let value: Value = serde_json::from_str(&text).expect("retry inventory is JSON");
     let array = value.as_array().expect("retry inventory is a JSON array");
-    let crate_files: Vec<(String, String)> = support::rust_files(&root().join("crates"))
-        .into_iter()
-        .filter_map(|path| {
-            fs::read_to_string(&path)
-                .ok()
-                .map(|source| (path.to_string_lossy().replace('\\', "/"), source))
-        })
-        .collect();
-    let mut errors = Vec::new();
-    for item in array {
-        let site = item
-            .get("site")
-            .and_then(Value::as_str)
-            .expect("inventory site");
-        let Some((site_path, fn_name)) = site.rsplit_once("::") else {
-            errors.push(format!("{site}: site must be path::function"));
-            continue;
-        };
-        let file = root().join(site_path);
-        match fs::read_to_string(&file) {
-            Ok(source) => match syn::parse_file(&source) {
-                Ok(ast) => match find_function_block(&ast.items, fn_name) {
-                    Some(block) => {
-                        let mut finder = LoopFinder { found: false };
-                        finder.visit_block(block);
-                        if !finder.found {
-                            errors.push(format!("{site}: function does not contain a loop"));
-                        }
-                    }
-                    None => errors.push(format!("{site}: function not found in source")),
-                },
-                Err(error) => errors.push(format!("{site}: parse error {error}")),
-            },
-            Err(error) => errors.push(format!("{site}: file not readable ({error})")),
-        }
-        let test = item
-            .get("test")
-            .and_then(Value::as_str)
-            .expect("inventory test");
-        let planned = item
-            .get("planned")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        if planned {
-            let suffix = test.strip_prefix("retry_policy_").unwrap_or("");
-            if suffix.is_empty()
-                || !suffix
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
-            {
-                errors.push(format!(
-                    "{site}: planned test {test:?} must match retry_policy_<site>"
-                ));
-            }
-        } else if !test_symbol_exists(test, &crate_files) {
-            errors.push(format!(
-                "{site}: referenced test {test:?} does not exist (mark it planned)"
-            ));
-        }
-    }
+    let errors = retry_inventory_errors(&root(), array);
     assert!(
         errors.is_empty(),
         "inventory errors:\n{}",
         errors.join("\n")
     );
+}
+
+#[test]
+fn retry_inventory_rejects_planned_missing_ignored_and_unreachable_tests() {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture_root = dir.path();
+    let write = |rel: &str, source: &str| {
+        let path = fixture_root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    };
+    write(
+        "crates/foo/src/site.rs",
+        "fn site_loop() { loop { break; } }\n",
+    );
+    write(
+        "crates/foo/tests/valid.rs",
+        r#"
+#[test]
+fn valid_entry() {}
+
+#[test]
+#[ignore]
+fn ignored_entry() {}
+
+fn helper_without_test() {}
+
+#[cfg(not(test))]
+#[test]
+fn never_in_normal_test() {}
+"#,
+    );
+    write(
+        "crates/foo/tests/suite.rs",
+        "#[path = \"nested/child.rs\"]\nmod child;\n",
+    );
+    write(
+        "crates/foo/tests/nested/child.rs",
+        "#[test]\nfn reachable_child() {}\n",
+    );
+    write(
+        "crates/foo/tests/nested/orphan.rs",
+        "#[test]\nfn orphan_entry() {}\n",
+    );
+    let entry = |test: &str| {
+        json!({
+            "site": "crates/foo/src/site.rs::site_loop",
+            "class": "run_retry",
+            "test": test,
+        })
+    };
+    let valid = vec![
+        entry("crates/foo/tests/valid.rs::valid_entry"),
+        entry("crates/foo/tests/nested/child.rs::reachable_child"),
+    ];
+    let errors = retry_inventory_errors(fixture_root, &valid);
+    assert!(errors.is_empty(), "valid entries must pass: {errors:?}");
+    let cases = [
+        (
+            json!({
+                "site": "crates/foo/src/site.rs::site_loop",
+                "class": "run_retry",
+                "test": "crates/foo/tests/valid.rs::valid_entry",
+                "planned": true,
+            }),
+            "planned",
+        ),
+        (entry("crates/foo/tests/valid.rs::missing_fn"), "not found"),
+        (
+            entry("crates/foo/tests/valid.rs::helper_without_test"),
+            "#[test]",
+        ),
+        (
+            entry("crates/foo/tests/valid.rs::ignored_entry"),
+            "#[ignore]",
+        ),
+        (
+            entry("crates/foo/tests/valid.rs::never_in_normal_test"),
+            "cfg",
+        ),
+        (
+            entry("crates/foo/tests/nested/orphan.rs::orphan_entry"),
+            "reachable",
+        ),
+        (entry("crates/foo/tests/valid.rs"), ".rs::"),
+    ];
+    for (case, needle) in cases {
+        let errors = retry_inventory_errors(fixture_root, std::slice::from_ref(&case));
+        assert!(
+            errors.iter().any(|error| error.contains(needle)),
+            "expected error containing {needle:?} for {case}, got {errors:?}"
+        );
+    }
 }
 
 #[test]
@@ -5173,71 +5706,6 @@ fn allowlist_site_identity_detects_removed_duplicate_and_policy_change() {
 // Clippy disallowed_* allow-scope guard (BEF P2R-08)
 // ---------------------------------------------------------------------------
 
-fn is_entry_path_file(path: &str) -> bool {
-    ENTRY_PATHS.iter().any(|(_, entry_path)| {
-        if entry_path.ends_with('/') {
-            path.starts_with(entry_path)
-        } else {
-            path == *entry_path
-        }
-    })
-}
-
-fn disallowed_lints_in_attr(attr: &Attribute) -> Vec<String> {
-    if !(attr.path().is_ident("allow") || attr.path().is_ident("expect")) {
-        return Vec::new();
-    }
-    let Ok(list) = attr.meta.require_list() else {
-        return Vec::new();
-    };
-    let compact: String = list
-        .tokens
-        .to_string()
-        .chars()
-        .filter(|character| !character.is_whitespace())
-        .collect();
-    let mut found = Vec::new();
-    let mut rest = compact.as_str();
-    while let Some(index) = rest.find("clippy::disallowed_") {
-        let tail = &rest[index..];
-        let end = tail
-            .char_indices()
-            .find(|(_, character)| {
-                !(character.is_ascii_alphanumeric() || *character == '_' || *character == ':')
-            })
-            .map_or(tail.len(), |(index, _)| index);
-        let lint = &tail[..end];
-        if !found.iter().any(|existing| existing == lint) {
-            found.push(lint.to_owned());
-        }
-        rest = &tail[end..];
-    }
-    found
-}
-
-fn record_disallowed_allows(
-    path: &str,
-    source: &str,
-    attrs: &[Attribute],
-    entry: bool,
-    out: &mut Vec<String>,
-) {
-    if entry {
-        return;
-    }
-    for attr in attrs {
-        for lint in disallowed_lints_in_attr(attr) {
-            let line = source
-                .lines()
-                .position(|text| text.contains(&lint))
-                .map_or(1, |index| index + 1);
-            out.push(format!(
-                "{path}:{line}: {lint} outside ENTRY_PATHS; move the call to its BE entry point (BE-R4 mypikpak_core::tasks, BE-R6 desktop::platform::diag::log_event, BE-R7 platform clock entry, BE-R9 provider_pikpak::transport::planes::Planes::from_policies / scrape::http::client_from_policy); item-level allow/expect of clippy::disallowed_* is allowed only on entry items in ENTRY_PATHS files"
-            ));
-        }
-    }
-}
-
 fn item_attrs(item: &Item) -> &[Attribute] {
     match item {
         Item::Const(item) => &item.attrs,
@@ -5282,73 +5750,7 @@ fn trait_item_attrs(item: &syn::TraitItem) -> &[Attribute] {
     }
 }
 
-struct ClippyAllowGuard<'a> {
-    path: &'a str,
-    source: &'a str,
-    entry: bool,
-    violations: Vec<String>,
-}
-
-impl<'ast> Visit<'ast> for ClippyAllowGuard<'_> {
-    fn visit_item(&mut self, item: &'ast Item) {
-        let attrs = item_attrs(item);
-        if attrs.iter().any(is_cfg_test) {
-            return;
-        }
-        record_disallowed_allows(
-            self.path,
-            self.source,
-            attrs,
-            self.entry,
-            &mut self.violations,
-        );
-        visit::visit_item(self, item);
-    }
-
-    fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
-        let attrs = impl_item_attrs(item);
-        if attrs.iter().any(is_cfg_test) {
-            return;
-        }
-        record_disallowed_allows(
-            self.path,
-            self.source,
-            attrs,
-            self.entry,
-            &mut self.violations,
-        );
-        visit::visit_impl_item(self, item);
-    }
-
-    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
-        let attrs = trait_item_attrs(item);
-        if attrs.iter().any(is_cfg_test) {
-            return;
-        }
-        record_disallowed_allows(
-            self.path,
-            self.source,
-            attrs,
-            self.entry,
-            &mut self.violations,
-        );
-        visit::visit_trait_item(self, item);
-    }
-}
-
-fn clippy_allow_violations(path: &str, source: &str) -> Vec<String> {
-    let ast = syn::parse_file(source).unwrap_or_else(|error| panic!("parse {path}: {error}"));
-    let entry = is_entry_path_file(path);
-    let mut guard = ClippyAllowGuard {
-        path,
-        source,
-        entry,
-        violations: Vec::new(),
-    };
-    record_disallowed_allows(path, source, &ast.attrs, entry, &mut guard.violations);
-    guard.visit_file(&ast);
-    guard.violations
-}
+use lint_scope::clippy_allow_violations;
 
 #[test]
 fn clippy_disallowed_allows_only_in_entry_paths() {
@@ -5387,7 +5789,7 @@ fn seeded_clippy_disallow_allow_outside_entry_path_fails() {
     assert!(
         clippy_allow_violations(
             "crates/core/src/shared/tasks.rs",
-            "#[allow(clippy::disallowed_methods, reason = \"BE-R4 entry point\")]\npub fn f() {}\n"
+            "#[allow(clippy::disallowed_methods, reason = \"BE-R4 entry point\")]\npub fn spawn_blocking() { tokio::task::spawn_blocking(f) }\n"
         )
         .is_empty(),
         "entry item inside ENTRY_PATHS stays allowed"

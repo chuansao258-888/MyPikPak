@@ -18,10 +18,8 @@ use super::fixtures::{downloads, tree};
 use super::scenarios::TransferScenario;
 use super::state::FakeTransfer;
 
-pub(super) const LINK_TTL_MS: u64 = 60_000;
-pub(super) const SLOW_CHUNK_DELAY_MS: u64 = 200;
-const FOLDER_PAGE_WIDTH: usize = 4;
 pub(super) const PARTIAL_FAIL_CHILD: &str = "travel-img-2";
+pub(super) use crate::limits::{FOLDER_PAGE_WIDTH, LINK_TTL_MS, SLOW_CHUNK_DELAY_MS};
 
 impl FakeTransfer {
     pub(super) fn resolve(

@@ -320,6 +320,59 @@ test('range_flags_secrets_and_new_deps_without_self_waiver', () => {
   }
 });
 
+test('range_inventory_binding_is_not_an_increase', () => {
+  const rel = 'crates/desktop/tests/fixtures/bef_retry_inventory.json';
+  const body = (items) => `${JSON.stringify(items, null, 2)}\n`;
+  const planned = {
+    site: 'crates/provider-pikpak/src/ops/a.rs::read',
+    class: 'run_retry',
+    test: 'retry_policy_a_read',
+    planned: true,
+  };
+  const repo = makeRepo({
+    [rel]: body([planned]),
+  });
+  try {
+    const base = repo.head();
+    repo.write(
+      rel,
+      body([
+        {
+          site: planned.site,
+          class: planned.class,
+          test: 'bound_retry_policy_a_read',
+        },
+      ])
+    );
+    repo.commit('test: bind planned retry inventory entry');
+    const bound = runRange(repo.root, '--base', base);
+    assert.equal(bound.status, 0, bound.stdout + bound.stderr);
+    assert.match(bound.stdout, /GATE OK/);
+
+    repo.write(
+      rel,
+      body([
+        {
+          site: planned.site,
+          class: planned.class,
+          test: 'bound_retry_policy_a_read',
+        },
+        {
+          site: 'crates/provider-pikpak/src/ops/b.rs::read',
+          class: 'run_retry',
+          test: 'retry_policy_b_read',
+        },
+      ])
+    );
+    repo.commit('test: add retry inventory site');
+    const grown = runRange(repo.root, '--base', base);
+    assert.equal(grown.status, 1, grown.stdout + grown.stderr);
+    assert.match(grown.stdout, /bef_retry_inventory\.json/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
 test('range_eslint_baseline_old_text_to_new_tag_is_not_growth', () => {
   const oldButton =
     'Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts.';

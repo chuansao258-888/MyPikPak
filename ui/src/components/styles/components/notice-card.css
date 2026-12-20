@@ -178,6 +178,8 @@
   padding: var(--space-14);
   font-size: var(--font-size-13);
 }
+.mp-login-qr-box--scanned .mp-login-qr-expired--scanned { background: var(--color-white-90); }
+.mp-login-qr-expired--scanned p { font-size: var(--font-size-15); }
 .mp-player-failure-card {
   padding: var(--space-20) var(--space-24);
   border-radius: var(--radius-18);

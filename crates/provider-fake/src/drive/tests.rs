@@ -7,7 +7,7 @@ use mypikpak_domain::{
 };
 
 use super::browse::compare_entries;
-use super::fixtures::{TRAVEL_FOLDER, subtree_ids};
+use super::fixtures::{FIXTURE, TRAVEL_FOLDER, load_tree, subtree_ids};
 use super::scenarios::DriveScenario;
 use super::state::FakeDrive;
 
@@ -234,4 +234,20 @@ fn numbered_name_inserts_before_extension_and_appends_for_dotfiles() {
         FakeDrive::numbered_name("海边日记.mp4", true, taken),
         "海边日记(3).mp4"
     );
+}
+
+#[test]
+fn synthetic_drive_fixture_loads_every_row() {
+    let rows: Vec<&str> = FIXTURE.lines().collect();
+    let keys: std::collections::HashSet<(String, String)> = rows
+        .iter()
+        .map(|row| {
+            let columns: Vec<&str> = row.split('\t').collect();
+            (columns[0].to_owned(), columns[2].to_owned())
+        })
+        .collect();
+    assert_eq!(keys.len(), rows.len(), "drive fixture ids must be unique");
+    let tree = load_tree();
+    let nodes: usize = tree.values().map(|nodes| nodes.len()).sum();
+    assert_eq!(nodes, keys.len(), "every drive row must load into the tree");
 }

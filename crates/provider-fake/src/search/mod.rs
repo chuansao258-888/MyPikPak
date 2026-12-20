@@ -6,11 +6,13 @@ pub use source::{ChangeRecord, FakeSearchSource, PARTIAL_LIMIT_CHILDREN, SearchS
 
 use std::collections::HashMap;
 
-use mypikpak_domain::drive::{DriveEntry, EntryCategory, EntryId, EntryKind};
+use mypikpak_domain::drive::DriveEntry;
+
+use crate::rows;
 
 const TREE: &str = include_str!("../../../../specs/fixtures/search/tree.tsv");
-pub(crate) const PAGE_WIDTH: usize = 6;
 pub(crate) const ROOT_KEY: &str = "__root__";
+pub(crate) use crate::limits::PAGE_WIDTH;
 
 #[derive(Clone)]
 pub(crate) struct Child {
@@ -26,55 +28,19 @@ pub(crate) type SearchTree = HashMap<String, HashMap<String, Vec<Child>>>;
 pub(crate) fn load_tree() -> SearchTree {
     let mut tree: SearchTree = HashMap::new();
     for line in TREE.lines().filter(|line| !line.starts_with('#')) {
-        let columns: Vec<_> = line.split('\t').collect();
-        let [
-            account,
-            parent,
-            id,
-            name,
-            category,
-            size,
-            time,
-            starred,
-            shared,
-            uploaded,
-        ] = columns[..]
-        else {
-            panic!("invalid synthetic search tree record");
+        let Some(row) = rows::tree_row(line) else {
+            continue;
         };
-        let category = match category {
-            "folder" => EntryCategory::Folder,
-            "video" => EntryCategory::Video,
-            "image" => EntryCategory::Image,
-            "audio" => EntryCategory::Audio,
-            "doc" => EntryCategory::Doc,
-            "archive" => EntryCategory::Archive,
-            "other" => EntryCategory::Other,
-            _ => panic!("invalid synthetic search tree category"),
+        let [shared, uploaded] = row.extra[..] else {
+            continue;
         };
-        tree.entry(account.into())
+        tree.entry(row.account.into())
             .or_default()
-            .entry(parent.into())
+            .entry(row.parent.into())
             .or_default()
             .push(Child {
-                entry: DriveEntry {
-                    width: (category == EntryCategory::Image).then_some(1920),
-                    height: (category == EntryCategory::Image).then_some(1080),
-                    id: EntryId(id.into()),
-                    name: name.into(),
-                    kind: if category == EntryCategory::Folder {
-                        EntryKind::Folder
-                    } else {
-                        EntryKind::File
-                    },
-                    category,
-                    size_bytes: (!size.is_empty()).then(|| size.parse().expect("synthetic size")),
-                    content_hash: None,
-                    modified_at: (!time.is_empty()).then(|| time.into()),
-                    created_at: (!time.is_empty()).then(|| time.into()),
-                    starred: starred == "1",
-                },
-                parent: parent.into(),
+                entry: row.entry,
+                parent: row.parent.into(),
                 shared: shared == "1",
                 uploaded: uploaded == "1",
             });

@@ -4,6 +4,7 @@ use mypikpak_core::cloud::ports::{
     ArchiveListRequest, ArchivePage, ArchiveRemote, CloudFuture, ExtractReceipt, ExtractRequest,
     ExtractStatus,
 };
+use mypikpak_core::sync;
 use mypikpak_domain::{
     cloud::{ArchiveEntry, ArchiveExtractState},
     error::DomainError,
@@ -119,7 +120,7 @@ impl FakeArchive {
         }
         let total =
             u32::try_from(request.selected_paths.len()).map_err(|_| DomainError::InvalidInput)?;
-        let mut state = self.state.lock().unwrap();
+        let mut state = sync::lock(&self.state);
         state
             .extracts
             .entry(request.operation.0.clone())
@@ -157,7 +158,7 @@ impl ArchiveRemote for FakeArchive {
     ) -> CloudFuture<'a, ExtractStatus> {
         Box::pin(async move {
             self.statuses.fetch_add(1, Relaxed);
-            let mut state = self.state.lock().unwrap();
+            let mut state = sync::lock(&self.state);
             let progress = state
                 .extracts
                 .get_mut(&operation.0)

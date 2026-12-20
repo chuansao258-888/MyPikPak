@@ -11,7 +11,7 @@ use mypikpak_domain::{
 };
 
 use super::download_remote::{LINK_TTL_MS, PARTIAL_FAIL_CHILD, SLOW_CHUNK_DELAY_MS};
-use super::fixtures::{UPLOADS, downloads};
+use super::fixtures::{DOWNLOADS, TREE, UPLOADS, downloads, tree};
 use super::{FakeTransfer, FakeUpload, TransferScenario, UploadScenario};
 
 struct TestClock {
@@ -517,4 +517,18 @@ impl FakeTransfer {
     fn default_with_clock() -> Self {
         Self::new(TransferScenario::Normal, TestClock::new())
     }
+}
+
+#[test]
+fn synthetic_transfer_fixtures_parse_every_row() {
+    assert_eq!(
+        downloads().count(),
+        DOWNLOADS.lines().count(),
+        "every download row must parse"
+    );
+    assert_eq!(
+        tree().count(),
+        TREE.lines().count(),
+        "every drive row must parse as a transfer tree record"
+    );
 }

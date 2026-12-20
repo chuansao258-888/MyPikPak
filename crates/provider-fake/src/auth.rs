@@ -4,6 +4,7 @@ use mypikpak_core::session::{
     AuthLaunchTicket, AuthRemote, DeviceLoginPoll, DeviceLoginTicket, PortFuture, PortResult,
     VerifiedAccountTokens,
 };
+use mypikpak_core::sync;
 use mypikpak_domain::{
     error::DomainError,
     session::{AccountScope, AttemptId},
@@ -82,8 +83,8 @@ pub struct FakeAuth {
 }
 
 impl FakeAuth {
-    pub fn with_refresh_rotation(mut self) -> Self {
-        self.controls.get_mut().unwrap().refresh_generations = Some(HashMap::new());
+    pub fn with_refresh_rotation(self) -> Self {
+        sync::lock(&self.controls).refresh_generations = Some(HashMap::new());
         self
     }
 
@@ -95,41 +96,39 @@ impl FakeAuth {
     }
 
     pub fn next_login(&self, account: Account, error: Option<DomainError>) {
-        self.controls.lock().unwrap().next = Scenario { account, error };
+        sync::lock(&self.controls).next = Scenario { account, error };
     }
 
     /// Dev scenario (ruling R2): the next phone-code send is for a number that
     /// has no account; submitting its code fails with `PhoneNotRegistered`.
     pub fn next_phone_unregistered(&self) {
-        self.controls.lock().unwrap().unregistered_next = true;
+        sync::lock(&self.controls).unregistered_next = true;
     }
 
     /// Dev scenario (ruling R8): the next code submit fails (e.g. wrong code)
     /// but the verification attempt stays alive for a retry.
     pub fn fail_next_phone_submit(&self, error: DomainError) {
-        self.controls.lock().unwrap().phone_submit_error = Some(error);
+        sync::lock(&self.controls).phone_submit_error = Some(error);
     }
 
     pub fn fail_next_refresh(&self, error: DomainError) {
-        self.controls.lock().unwrap().refresh_error = Some(error);
+        sync::lock(&self.controls).refresh_error = Some(error);
     }
 
     /// R12 repro: the next device poll that would settle answers this error
     /// (e.g. AuthDenied for access_denied) instead of tokens.
     pub fn fail_next_device_poll(&self, error: DomainError) {
-        let mut c = self.controls.lock().unwrap();
+        let mut c = sync::lock(&self.controls);
         c.device_poll_error = Some(error);
         c.device_poll_denials = 2;
     }
 
     pub fn next_device_poll_scanned(&self) {
-        self.controls.lock().unwrap().device_poll_scans += 1;
+        sync::lock(&self.controls).device_poll_scans += 1;
     }
 
     pub fn calls(&self, step: AuthStep) -> usize {
-        self.controls
-            .lock()
-            .unwrap()
+        sync::lock(&self.controls)
             .calls
             .get(&step)
             .copied()
@@ -140,9 +139,7 @@ impl FakeAuth {
         let (signal, entered) = oneshot::channel();
         let (release, wait) = oneshot::channel();
         assert!(
-            self.controls
-                .lock()
-                .unwrap()
+            sync::lock(&self.controls)
                 .pauses
                 .insert(step, (signal, wait))
                 .is_none()
@@ -167,7 +164,7 @@ impl AuthRemote for FakeAuth {
     fn begin_login<'a>(&'a self, attempt_id: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket> {
         Box::pin(async move {
             let (scenario, gate) = {
-                let mut controls = self.controls.lock().unwrap();
+                let mut controls = sync::lock(&self.controls);
                 let scenario = std::mem::take(&mut controls.next);
                 if scenario.error != Some(DomainError::LaunchFailed) {
                     controls.attempts.insert(attempt_id.0.clone(), scenario);
@@ -178,7 +175,7 @@ impl AuthRemote for FakeAuth {
             if scenario.error == Some(DomainError::LaunchFailed) {
                 return Err(DomainError::LaunchFailed);
             }
-            let gate = Self::take_gate(&mut self.controls.lock().unwrap(), AuthStep::BrowserReturn);
+            let gate = Self::take_gate(&mut sync::lock(&self.controls), AuthStep::BrowserReturn);
             let auto_return = self.browser_return;
             Ok(AuthLaunchTicket {
                 browser_return: Box::pin(async move {
@@ -198,7 +195,7 @@ impl AuthRemote for FakeAuth {
     ) -> PortResult<'a, VerifiedAccountTokens> {
         Box::pin(async move {
             let (scenario, gate) = {
-                let mut controls = self.controls.lock().unwrap();
+                let mut controls = sync::lock(&self.controls);
                 let scenario = controls
                     .attempts
                     .remove(&attempt_id.0)
@@ -214,7 +211,7 @@ impl AuthRemote for FakeAuth {
 
     fn cancel_login<'a>(&'a self, attempt_id: &'a AttemptId) -> PortResult<'a, ()> {
         Box::pin(async move {
-            let mut controls = self.controls.lock().unwrap();
+            let mut controls = sync::lock(&self.controls);
             controls.attempts.remove(&attempt_id.0);
             controls.devices.remove(&attempt_id.0);
             controls.registered.remove(&attempt_id.0);
@@ -231,7 +228,7 @@ impl AuthRemote for FakeAuth {
             if username.is_empty() || password.is_empty() {
                 return Err(DomainError::InvalidInput);
             }
-            let scenario = std::mem::take(&mut self.controls.lock().unwrap().next);
+            let scenario = std::mem::take(&mut sync::lock(&self.controls).next);
             match scenario.error {
                 Some(error) => Err(error),
                 None => Ok(scenario.account.credential()),
@@ -248,7 +245,7 @@ impl AuthRemote for FakeAuth {
             if phone.is_empty() {
                 return Err(DomainError::InvalidInput);
             }
-            let mut controls = self.controls.lock().unwrap();
+            let mut controls = sync::lock(&self.controls);
             let scenario = std::mem::take(&mut controls.next);
             if let Some(error) = scenario.error {
                 return Err(error);
@@ -272,7 +269,7 @@ impl AuthRemote for FakeAuth {
             if code.is_empty() {
                 return Err(DomainError::InvalidInput);
             }
-            let mut controls = self.controls.lock().unwrap();
+            let mut controls = sync::lock(&self.controls);
             let scenario = *controls
                 .attempts
                 .get(&attempt_id.0)
@@ -308,7 +305,7 @@ impl AuthRemote for FakeAuth {
         attempt_id: &'a AttemptId,
     ) -> PortResult<'a, DeviceLoginTicket> {
         Box::pin(async move {
-            let mut controls = self.controls.lock().unwrap();
+            let mut controls = sync::lock(&self.controls);
             let scenario = std::mem::take(&mut controls.next);
             if let Some(error) = scenario.error {
                 return Err(error);
@@ -316,7 +313,7 @@ impl AuthRemote for FakeAuth {
             controls.devices.insert(attempt_id.0.clone(), (scenario, 0));
             Ok(DeviceLoginTicket {
                 url: "https://example.invalid/device".into(),
-                interval_secs: 2,
+                interval_secs: crate::limits::DEVICE_POLL_INTERVAL_SECS,
                 expires_in_secs: 300,
             })
         })
@@ -327,7 +324,7 @@ impl AuthRemote for FakeAuth {
         attempt_id: &'a AttemptId,
     ) -> PortResult<'a, DeviceLoginPoll> {
         Box::pin(async move {
-            let mut controls = self.controls.lock().unwrap();
+            let mut controls = sync::lock(&self.controls);
             let entry = controls
                 .devices
                 .get_mut(&attempt_id.0)
@@ -342,7 +339,10 @@ impl AuthRemote for FakeAuth {
                 controls.device_poll_scans -= 1;
                 return Ok(DeviceLoginPoll::Scanned);
             }
-            let (scenario, _) = controls.devices.remove(&attempt_id.0).unwrap();
+            let (scenario, _) = controls
+                .devices
+                .remove(&attempt_id.0)
+                .ok_or(DomainError::Cancelled)?;
             if controls.device_poll_denials > 0 {
                 controls.device_poll_denials -= 1;
                 if let Some(error) = controls.device_poll_error {
@@ -365,7 +365,7 @@ impl AuthRemote for FakeAuth {
     ) -> PortResult<'a, VerifiedAccountTokens> {
         Box::pin(async move {
             let (error, gate) = {
-                let mut controls = self.controls.lock().unwrap();
+                let mut controls = sync::lock(&self.controls);
                 (
                     controls.refresh_error.take(),
                     Self::take_gate(&mut controls, AuthStep::Refresh),
@@ -381,7 +381,7 @@ impl AuthRemote for FakeAuth {
                 _ => return Err(DomainError::AuthExpired),
             };
             let mut credential = account.credential();
-            let mut controls = self.controls.lock().unwrap();
+            let mut controls = sync::lock(&self.controls);
             if let Some(generations) = &mut controls.refresh_generations {
                 let generation = generations.entry(scope.clone()).or_default();
                 let base = &credential.refresh_token;

@@ -4,6 +4,7 @@ use mypikpak_core::cloud::ports::{
     CloudClearRequest, CloudClearScope, CloudCreateRequest, CloudFuture, CloudListRequest,
     CloudListScope, CloudPage, CloudReceipt, CloudRemote, CloudTaskResult, ResourceStatus,
 };
+use mypikpak_core::sync;
 use mypikpak_domain::{
     cloud::{
         CloudTaskId, CloudTaskKind, CloudTaskPreview, CloudTaskRecord, CloudTaskState,
@@ -69,17 +70,14 @@ impl FakeCloud {
         request: CloudListRequest,
     ) -> Result<CloudPage, DomainError> {
         self.lists.fetch_add(1, Relaxed);
-        self.list_filters
-            .lock()
-            .unwrap()
-            .push(request.scope.phase_filter().map(str::to_owned));
+        sync::lock(&self.list_filters).push(request.scope.phase_filter().map(str::to_owned));
         if matches!(
             self.scenario,
             CloudScenario::ListDuplicateToken | CloudScenario::ListCircularToken
         ) {
             return self.cycle_page(request.cursor.as_deref());
         }
-        let mut state = self.state.lock().unwrap();
+        let mut state = sync::lock(&self.state);
         let disappearing = matches!(
             self.scenario,
             CloudScenario::ActiveDisappearsCompleted | CloudScenario::ActiveDisappearsUnknown
@@ -118,7 +116,7 @@ impl FakeCloud {
         task: &CloudTaskId,
     ) -> Result<CloudTaskRecord, DomainError> {
         self.gets.fetch_add(1, Relaxed);
-        if let Some(task) = self.state.lock().unwrap().created.get(&task.0).cloned() {
+        if let Some(task) = sync::lock(&self.state).created.get(&task.0).cloned() {
             return Ok(task);
         }
         let record = fixture_tasks()
@@ -182,7 +180,7 @@ impl FakeCloud {
         if self.scenario == CloudScenario::ReconcileFailed {
             return Err(DomainError::OutcomeUnknown);
         }
-        let mut state = self.state.lock().unwrap();
+        let mut state = sync::lock(&self.state);
         if let Some(task) = state.created.get(&request.operation.0) {
             let task_id = task.task_id.clone();
             let preview = self.preview_of(task);
@@ -241,7 +239,7 @@ impl FakeCloud {
             CloudScenario::ReconcileUnknown => Ok(CloudTaskResult::Unknown),
             CloudScenario::ReconcileFailed => Ok(CloudTaskResult::Absent),
             _ => {
-                let state = self.state.lock().unwrap();
+                let state = sync::lock(&self.state);
                 Ok(match state.created.get(&operation.0) {
                     Some(task) => CloudTaskResult::Confirmed(CloudReceipt {
                         preview: self.preview_of(task),
@@ -260,14 +258,11 @@ impl FakeCloud {
         delete_files: bool,
     ) -> Result<(), DomainError> {
         self.removes.fetch_add(1, Relaxed);
-        self.remove_records
-            .lock()
-            .unwrap()
-            .push((task.0.clone(), delete_files));
+        sync::lock(&self.remove_records).push((task.0.clone(), delete_files));
         if self.scenario == CloudScenario::RemoveRejected {
             return Err(DomainError::NetworkFailed);
         }
-        let mut state = self.state.lock().unwrap();
+        let mut state = sync::lock(&self.state);
         let created = state
             .created
             .iter()
@@ -295,13 +290,10 @@ impl FakeCloud {
             .iter()
             .map(|phase| (*phase).to_owned())
             .collect();
-        self.clear_records
-            .lock()
-            .unwrap()
-            .push((phases.clone(), delete_files));
+        sync::lock(&self.clear_records).push((phases.clone(), delete_files));
         let wants_completed = scope.phases().contains(&"PHASE_TYPE_COMPLETE");
         let wants_error = scope.phases().contains(&"PHASE_TYPE_ERROR");
-        let mut state = self.state.lock().unwrap();
+        let mut state = sync::lock(&self.state);
         let mut cleared = 0_u32;
         state.created.retain(|_, record| {
             let drop = match record.state {
@@ -334,7 +326,7 @@ impl CloudRemote for FakeCloud {
     ) -> CloudFuture<'a, TarPackReceipt> {
         Box::pin(async move {
             self.creates.fetch_add(1, Relaxed);
-            let mut state = self.state.lock().unwrap();
+            let mut state = sync::lock(&self.state);
             state
                 .tar
                 .entry(operation.0.clone())
@@ -357,7 +349,7 @@ impl CloudRemote for FakeCloud {
     ) -> CloudFuture<'a, TarTaskSnapshot> {
         Box::pin(async move {
             self.gets.fetch_add(1, Relaxed);
-            let mut state = self.state.lock().unwrap();
+            let mut state = sync::lock(&self.state);
             let task = state
                 .tar
                 .get_mut(&operation.0)
@@ -424,6 +416,6 @@ impl CloudRemote for FakeCloud {
         _account: &'a AccountScope,
         _link: &'a str,
     ) -> CloudFuture<'a, ResourceStatus> {
-        Box::pin(async move { Ok(*self.resource_status.lock().unwrap()) })
+        Box::pin(async move { Ok(*sync::lock(&self.resource_status)) })
     }
 }

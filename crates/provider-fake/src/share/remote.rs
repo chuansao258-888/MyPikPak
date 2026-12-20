@@ -1,4 +1,5 @@
 use mypikpak_core::share::{ShareFuture, ShareRemote};
+use mypikpak_core::sync;
 use mypikpak_domain::{
     drive::{BatchItemResult, DriveEntry, EntryCategory, EntryId, EntryKind},
     error::DomainError,
@@ -29,7 +30,7 @@ impl ShareRemote for FakeShare {
         Box::pin(async move {
             self.writes.fetch_add(1, Relaxed);
             let out = {
-                let tree = self.tree.lock().unwrap();
+                let tree = sync::lock(&self.tree);
                 let nodes = tree.get(account).ok_or(DomainError::DriveNotFound)?;
                 let entries = ids
                     .iter()
@@ -45,7 +46,7 @@ impl ShareRemote for FakeShare {
                 let size_bytes = entries
                     .iter()
                     .try_fold(0u64, |total, entry| total.checked_add(entry.size_bytes?));
-                let mut accounts = self.accounts.lock().unwrap();
+                let mut accounts = sync::lock(&self.accounts);
                 let shares = accounts.entry(account.clone()).or_default();
                 shares.next += 1;
                 let id = format!("share-{}", shares.next);
@@ -94,7 +95,7 @@ impl ShareRemote for FakeShare {
     ) -> ShareFuture<'a, ShareListPage> {
         Box::pin(async move {
             self.lists.fetch_add(1, Relaxed);
-            let accounts = self.accounts.lock().unwrap();
+            let accounts = sync::lock(&self.accounts);
             let shares: Vec<_> = accounts
                 .get(account)
                 .into_iter()
@@ -172,9 +173,7 @@ impl ShareRemote for FakeShare {
         id: &'a ShareId,
     ) -> ShareFuture<'a, ShareDetail> {
         Box::pin(async move {
-            self.accounts
-                .lock()
-                .unwrap()
+            sync::lock(&self.accounts)
                 .get(account)
                 .and_then(|shares| shares.records.iter().find(|item| item.record.id == *id))
                 .cloned()
@@ -190,7 +189,7 @@ impl ShareRemote for FakeShare {
     ) -> ShareFuture<'a, ShareDetail> {
         Box::pin(async move {
             self.writes.fetch_add(1, Relaxed);
-            let mut accounts = self.accounts.lock().unwrap();
+            let mut accounts = sync::lock(&self.accounts);
             let item = accounts
                 .get_mut(account)
                 .and_then(|shares| shares.records.iter_mut().find(|item| item.record.id == *id))
@@ -212,7 +211,7 @@ impl ShareRemote for FakeShare {
     ) -> ShareFuture<'a, Vec<BatchItemResult>> {
         Box::pin(async move {
             self.writes.fetch_add(1, Relaxed);
-            let mut accounts = self.accounts.lock().unwrap();
+            let mut accounts = sync::lock(&self.accounts);
             let shares = accounts.entry(account.clone()).or_default();
             Ok(ids
                 .iter()
@@ -256,7 +255,7 @@ impl ShareRemote for FakeShare {
             let ResolveOutcome::Ok(snapshot) = self.external(code, passcode)? else {
                 return Err(DomainError::ShareNotFound);
             };
-            let mut tree = self.tree.lock().unwrap();
+            let mut tree = sync::lock(&self.tree);
             let nodes = tree.get_mut(account).ok_or(DomainError::DriveNotFound)?;
             if target.is_some_and(|target| {
                 nodes

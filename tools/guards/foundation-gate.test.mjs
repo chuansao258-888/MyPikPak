@@ -14,7 +14,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BACKEND_ENTRY_PATHS, BACKEND_RULES, UI_RULES } from './foundation-gate.mjs';
+import {
+  BACKEND_ENTRY_PATHS,
+  BACKEND_RULES,
+  UI_RULES,
+  eslintBaselineHasIncrease,
+  eslintEntryIdentity,
+} from './foundation-gate.mjs';
 
 // Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
 // run from a hook they would write to the real repository (2026-12-17 incident).
@@ -102,7 +108,7 @@ test('gate_fails_on_new_file', () => {
   }
 });
 
-test('gate_passes_and_reports_shrink', () => {
+test('gate_fails_and_reports_stale_shrink', () => {
   const dir = makeFixture(
     {
       'crates/core/src/a.rs': 'fn a() { println!("one"); }\n',
@@ -118,11 +124,13 @@ test('gate_passes_and_reports_shrink', () => {
   );
   try {
     const res = runGate(dir, '--check');
-    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
     assert.match(
       res.stdout,
       /GATE SHRINK BE-R6 crates\/core\/src\/a\.rs: baseline 2 → now 1/
     );
+    assert.match(res.stdout, /GATE FAIL BE-R6 crates\/core\/src\/a\.rs: baseline 2 → now 1 is stale/);
+    assert.match(res.stdout, /fix: node tools\/guards\/foundation-gate\.mjs --shrink/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1230,7 +1238,7 @@ test('commit_msg_path_keyed_baseline_follows_renames', () => {
   const body = (map) => `${JSON.stringify({ 'UI-R20': map }, null, 2)}\n`;
   const dir = initHookRepo({ [rel]: body({ [oldCss]: ['@keyframes a'] }), [oldCss]: '.a { color: red; }\n' });
   try {
-    writeFixtureFile(dir, newCss, '.a { color: red; }\n');
+    writeFixtureFile(dir, newCss, '.a { color: red; }\n@keyframes a\n');
     assert.equal(runGit(dir, 'rm', '-q', oldCss).status, 0);
     writeFixtureFile(dir, rel, body({ [newCss]: ['@keyframes a'] }));
     assert.equal(runGit(dir, 'add', '-A').status, 0);
@@ -2024,4 +2032,251 @@ test('run_all_merge_runs_bindings_are_current', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const INVENTORY_REL = 'crates/desktop/tests/fixtures/bef_retry_inventory.json';
+const inventoryBody = (items) => `${JSON.stringify(items, null, 2)}\n`;
+const plannedEntry = {
+  site: 'crates/provider-pikpak/src/ops/a.rs::read',
+  class: 'run_retry',
+  test: 'retry_policy_a_read',
+  planned: true,
+};
+const boundEntry = {
+  site: 'crates/provider-pikpak/src/ops/a.rs::read',
+  class: 'run_retry',
+  test: 'retry_policy_a_read',
+};
+
+test('inventory_binding_planned_entry_is_not_an_increase', () => {
+  const dir = initHookRepo({ [INVENTORY_REL]: inventoryBody([plannedEntry]) });
+  const stage = (items) => {
+    writeFixtureFile(dir, INVENTORY_REL, inventoryBody(items));
+    assert.equal(runGit(dir, 'add', INVENTORY_REL).status, 0);
+  };
+  try {
+    stage([{ site: plannedEntry.site, class: plannedEntry.class, test: 'bound_retry_policy_a_read' }]);
+    const bound = gitCommit(dir, 'test: bind planned retry inventory entry');
+    assert.equal(bound.status, 0, bound.stdout + bound.stderr);
+    assert.equal(commitCount(dir), 2);
+    stage([]);
+    const removed = gitCommit(dir, 'test: remove retired inventory entry');
+    assert.equal(removed.status, 0, removed.stdout + removed.stderr);
+    assert.equal(commitCount(dir), 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('inventory_rebinding_bound_entry_needs_waiver', () => {
+  const dir = initHookRepo({ [INVENTORY_REL]: inventoryBody([boundEntry]) });
+  try {
+    writeFixtureFile(
+      dir,
+      INVENTORY_REL,
+      inventoryBody([{ ...boundEntry, test: 'retry_policy_a_read_v2' }])
+    );
+    assert.equal(runGit(dir, 'add', INVENTORY_REL).status, 0);
+    const refused = gitCommit(dir, 'test: rebind inventory entry to another test');
+    assert.notEqual(refused.status, 0, refused.stdout + refused.stderr);
+    assert.match(refused.stdout + refused.stderr, /WAIVER/);
+    assert.match(refused.stdout + refused.stderr, /bef_retry_inventory\.json/);
+    assert.equal(commitCount(dir), 1);
+    const accepted = gitCommit(
+      dir,
+      'test: rebind inventory entry\n\nGATE-WAIVER: user 2026-12-20 "approved"'
+    );
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    assert.equal(commitCount(dir), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('inventory_new_site_or_planned_flag_needs_waiver', () => {
+  const dir = initHookRepo({ [INVENTORY_REL]: inventoryBody([boundEntry]) });
+  const cases = [
+    ['new site', [boundEntry, { ...boundEntry, site: 'crates/provider-pikpak/src/ops/b.rs::read' }]],
+    ['changed class', [{ ...boundEntry, class: 'protocol' }]],
+    ['added planned flag', [{ ...boundEntry, planned: true }]],
+    ['duplicate entry', [boundEntry, boundEntry]],
+  ];
+  try {
+    for (const [label, items] of cases) {
+      writeFixtureFile(dir, INVENTORY_REL, inventoryBody(items));
+      assert.equal(runGit(dir, 'add', INVENTORY_REL).status, 0);
+      const refused = gitCommit(dir, `test: ${label}`);
+      assert.notEqual(refused.status, 0, `${label}: ${refused.stdout}${refused.stderr}`);
+      assert.match(
+        refused.stdout + refused.stderr,
+        /bef_retry_inventory\.json/,
+        `${label}: ${refused.stdout}${refused.stderr}`
+      );
+      assert.equal(commitCount(dir), 1, label);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('check_fails_on_stale_baseline_bucket', () => {
+  const line = 'fn a() { println!("one"); }';
+  const backendDir = makeFixture(
+    { 'crates/core/src/a.rs': `${line}\n` },
+    { 'BE-R6': { 'crates/core/src/a.rs': [line, line] } }
+  );
+  const uiDir = makeUiFixture(
+    { 'ui/src/features/a/a.css': '.a { color: red; }\n' },
+    { 'UI-R20': { 'ui/src/features/a/a.css': ['@keyframes a', '@keyframes a'] } }
+  );
+  try {
+    for (const dir of [backendDir, uiDir]) {
+      const res = runGate(dir, '--check');
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.match(res.stdout, /is stale/);
+      assert.match(res.stdout, /fix: node tools\/guards\/foundation-gate\.mjs --shrink/);
+    }
+  } finally {
+    rmSync(backendDir, { recursive: true, force: true });
+    rmSync(uiDir, { recursive: true, force: true });
+  }
+});
+
+test('staged_fix_without_baseline_shrink_fails', () => {
+  const rel = 'crates/core/src/a.rs';
+  const line = 'fn a() { println!("one"); }';
+  const dir = initHookRepo({
+    [rel]: `${line}\n`,
+    'tools/guards/backend-baseline.json': `${JSON.stringify(
+      { 'BE-R6': { [rel]: [line] } },
+      null,
+      2
+    )}\n`,
+  });
+  try {
+    writeFixtureFile(dir, rel, 'fn a() {}\n');
+    assert.equal(runGit(dir, 'add', rel).status, 0);
+    const before = commitCount(dir);
+    const res = gitCommit(dir, 'fix: remove println');
+    assert.notEqual(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout + res.stderr, /stale/);
+    assert.match(res.stdout + res.stderr, /fix: node tools\/guards\/foundation-gate\.mjs --shrink/);
+    assert.equal(commitCount(dir), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('staged_fix_with_baseline_shrink_passes', () => {
+  const rel = 'crates/core/src/a.rs';
+  const line = 'fn a() { println!("one"); }';
+  const dir = initHookRepo({
+    [rel]: `${line}\n`,
+    'tools/guards/backend-baseline.json': `${JSON.stringify(
+      { 'BE-R6': { [rel]: [line] } },
+      null,
+      2
+    )}\n`,
+  });
+  try {
+    writeFixtureFile(dir, rel, 'fn a() {}\n');
+    writeFixtureFile(dir, 'tools/guards/backend-baseline.json', '{}\n');
+    assert.equal(runGit(dir, 'add', rel, 'tools/guards/backend-baseline.json').status, 0);
+    const before = commitCount(dir);
+    const res = gitCommit(dir, 'fix: remove println and shrink baseline');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(commitCount(dir), before + 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('shrink_never_grows_baseline', () => {
+  const raisedLine = 'fn r() { println!("a"); println!("b"); }';
+  const goneLine = 'fn g() { println!("old"); }';
+  const dir = makeFixture(
+    {
+      'crates/core/src/raised.rs': `${raisedLine}\n`,
+      'crates/core/src/gone.rs': 'fn g() {}\n',
+      'crates/core/src/new.rs': 'fn n() { println!("new"); }\n',
+    },
+    {
+      'BE-R6': {
+        'crates/core/src/raised.rs': [raisedLine],
+        'crates/core/src/gone.rs': [goneLine],
+      },
+    }
+  );
+  try {
+    const res = runGate(dir, '--shrink');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const baseline = JSON.parse(
+      readFileSync(path.join(dir, 'tools/guards/backend-baseline.json'), 'utf8')
+    );
+    assert.deepEqual(baseline, {
+      'BE-R6': { 'crates/core/src/raised.rs': [raisedLine] },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const ESLINT_HEX_A = 'a'.repeat(24);
+const ESLINT_HEX_B = 'b'.repeat(24);
+const ESLINT_HEX_C = 'c'.repeat(24);
+const eslintBaselineBody = (entries) => ({
+  'no-restricted-syntax': {
+    'ui/src/features/a/Foo.tsx': entries,
+  },
+});
+
+test('eslint_site_key_substitution_is_an_increase', () => {
+  const old = eslintBaselineBody([`(G7) site:${ESLINT_HEX_A}`]);
+  const next = eslintBaselineBody([`(G7) site:${ESLINT_HEX_B}`]);
+  assert.equal(eslintBaselineHasIncrease(JSON.stringify(old), JSON.stringify(next)), true);
+  assert.equal(eslintBaselineHasIncrease(old, next), true);
+});
+
+test('eslint_legacy_tag_to_site_key_narrowing_is_not_an_increase', () => {
+  const legacyMessage =
+    'Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts.';
+  const old = eslintBaselineBody(['G7', legacyMessage]);
+  const narrowed = eslintBaselineBody([
+    `(G7) site:${ESLINT_HEX_A}`,
+    `(G7) site:${ESLINT_HEX_B}`,
+  ]);
+  assert.equal(eslintBaselineHasIncrease(old, narrowed), false);
+  const oneLegacy = eslintBaselineBody(['G7']);
+  const twoSitesFromOne = eslintBaselineBody([
+    `(G7) site:${ESLINT_HEX_A}`,
+    `(G7) site:${ESLINT_HEX_B}`,
+  ]);
+  assert.equal(eslintBaselineHasIncrease(oneLegacy, twoSitesFromOne), true);
+  const keptLegacyAndExtraSite = eslintBaselineBody([
+    'G7',
+    `(G7) site:${ESLINT_HEX_A}`,
+    `(G7) site:${ESLINT_HEX_B}`,
+  ]);
+  assert.equal(eslintBaselineHasIncrease(old, keptLegacyAndExtraSite), true);
+});
+
+test('eslint_site_key_removal_is_a_shrink', () => {
+  const old = eslintBaselineBody([
+    `(G7) site:${ESLINT_HEX_A}`,
+    `(G7) site:${ESLINT_HEX_B}`,
+  ]);
+  const removed = eslintBaselineBody([`(G7) site:${ESLINT_HEX_A}`]);
+  assert.equal(eslintBaselineHasIncrease(old, removed), false);
+  const added = eslintBaselineBody([
+    `(G7) site:${ESLINT_HEX_A}`,
+    `(G7) site:${ESLINT_HEX_B}`,
+    `(G7) site:${ESLINT_HEX_C}`,
+  ]);
+  assert.equal(eslintBaselineHasIncrease(removed, added), true);
+});
+
+test('eslint_site_key_entries_keep_tag_identity', () => {
+  assert.equal(eslintEntryIdentity(`(G7) site:${ESLINT_HEX_A}`), 'G7');
+  assert.equal(eslintEntryIdentity(`(UI-R30) site:${ESLINT_HEX_B}`), 'UI-R30');
+  assert.equal(eslintEntryIdentity(`(G7/UI-R30) site:${ESLINT_HEX_C}`), 'UI-R30');
 });

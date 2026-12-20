@@ -4,6 +4,7 @@ use mypikpak_domain::{
     trash::{RestoreOutcome, TrashEntry, TrashListQuery},
 };
 
+use super::fixtures::{FIXTURE, load_items};
 use super::{FakeTrash, TrashScenario};
 
 #[test]
@@ -179,4 +180,11 @@ fn scope_change_scenario_rejects_first_empty_without_applying() {
         api.empty_trash("synthetic-a").unwrap().deleted_total_count,
         Some(8)
     );
+}
+
+#[test]
+fn synthetic_trash_fixture_loads_every_row() {
+    let items = load_items();
+    let count: usize = items.values().map(Vec::len).sum();
+    assert_eq!(count, FIXTURE.lines().count(), "every trash row must load");
 }

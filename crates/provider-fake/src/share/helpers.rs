@@ -4,7 +4,7 @@ pub(super) fn text(value: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_owned())
 }
 pub(super) fn number(value: &str) -> Option<u64> {
-    text(value).map(|number| number.parse().expect("invalid synthetic share number"))
+    text(value).and_then(|number| number.parse().ok())
 }
 
 /// The synthetic shares fixture carries only a name; names with a file

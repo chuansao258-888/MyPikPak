@@ -134,6 +134,18 @@ fn assembly_has_no_runtime_switch() {
     let mut with_catalog_calls = 0usize;
     let mut prod_state_release_calls = 0usize;
     let mut prod_state_any_calls = 0usize;
+    // Modules that only compile under #[cfg(test)] may hold fake port impls. The
+    // declaration decides that, never the file name (G26-B2).
+    let mut production: Vec<(String, String)> = files
+        .iter()
+        .map(|file| {
+            (
+                crate::support::relative(file, &src_dir),
+                fs::read_to_string(file).unwrap(),
+            )
+        })
+        .collect();
+    crate::support::exclude_test_modules(&mut production);
 
     for file in &files {
         let rel = file
@@ -181,11 +193,7 @@ fn assembly_has_no_runtime_switch() {
                 "{rel} must not construct PikPakPorts literal"
             );
         }
-        // Test-only wiring modules (declared #[cfg(test)] at their #[path] site,
-        // named *_tests.rs) may contain fake port impls; they never compile into
-        // the production assembly. All other production checks still apply.
-        let test_only = rel.starts_with("wiring/") && rel.ends_with("_tests.rs");
-        if !test_only {
+        if production.iter().any(|(name, _)| *name == rel) {
             for trait_name in [
                 "impl AuthRemote for",
                 "impl ApiTransport for",

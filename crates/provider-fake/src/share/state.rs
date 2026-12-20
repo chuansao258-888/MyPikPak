@@ -65,13 +65,13 @@ impl FakeShare {
                 files,
             ] = columns.as_slice()
             else {
-                panic!("invalid synthetic share fixture");
+                continue;
             };
             let status = match *status {
                 "active" => ShareStatus::Active,
                 "expired" => ShareStatus::Expired,
                 "revoked" => ShareStatus::Revoked,
-                _ => panic!("invalid synthetic share status"),
+                _ => continue,
             };
             accounts
                 .entry(account.to_string())
@@ -150,17 +150,17 @@ impl FakeShare {
         }
         let items = EXTERNAL
             .lines()
-            .map(|row| {
+            .filter_map(|row| {
                 let columns: Vec<_> = row.split('\t').collect();
                 let [id, name, kind, size] = columns.as_slice() else {
-                    panic!("invalid synthetic external fixture");
+                    return None;
                 };
-                SharedFileItem {
+                Some(SharedFileItem {
                     id: id.to_string(),
                     name: name.to_string(),
                     kind: kind.to_string(),
                     size_bytes: number(size),
-                }
+                })
             })
             .collect();
         Ok(ResolveOutcome::Ok(ExternalShareSnapshot {

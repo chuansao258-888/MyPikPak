@@ -4,6 +4,7 @@ use mypikpak_core::playback::{
     ExternalLauncher, MediaSessionController, MediaStart, PickedSubtitle, PinFuture,
     SubtitlePicker, SubtitleSource,
 };
+use mypikpak_core::sync;
 use mypikpak_domain::{
     error::DomainError,
     playback::{
@@ -21,10 +22,7 @@ impl MediaSessionController for FakePlayback {
         start: MediaStart,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.start.fetch_add(1, Ordering::Relaxed);
-        self.started_with
-            .lock()
-            .unwrap()
-            .push((key.clone(), start.clone()));
+        sync::lock(&self.started_with).push((key.clone(), start.clone()));
         let fail = self.scenario == PlaybackScenario::ReconnectFail && key.generation > 1;
         let key = key.clone();
         Box::pin(async move {
@@ -57,7 +55,7 @@ impl MediaSessionController for FakePlayback {
         position_ms: u64,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.seek.fetch_add(1, Ordering::Relaxed);
-        self.seek_positions.lock().unwrap().push(position_ms);
+        sync::lock(&self.seek_positions).push(position_ms);
         Box::pin(async { Ok(()) })
     }
 
@@ -67,7 +65,7 @@ impl MediaSessionController for FakePlayback {
         rate: PlaybackRate,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.set_rate.fetch_add(1, Ordering::Relaxed);
-        self.rates.lock().unwrap().push(rate);
+        sync::lock(&self.rates).push(rate);
         Box::pin(async { Ok(()) })
     }
 
@@ -78,7 +76,7 @@ impl MediaSessionController for FakePlayback {
         muted: bool,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.set_volume.fetch_add(1, Ordering::Relaxed);
-        self.volumes.lock().unwrap().push((volume, muted));
+        sync::lock(&self.volumes).push((volume, muted));
         Box::pin(async { Ok(()) })
     }
 
@@ -89,10 +87,7 @@ impl MediaSessionController for FakePlayback {
         track_id: Option<&'a str>,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.select_track.fetch_add(1, Ordering::Relaxed);
-        self.selected_tracks
-            .lock()
-            .unwrap()
-            .push((kind, track_id.map(str::to_owned)));
+        sync::lock(&self.selected_tracks).push((kind, track_id.map(str::to_owned)));
         Box::pin(async { Ok(()) })
     }
 
@@ -102,7 +97,7 @@ impl MediaSessionController for FakePlayback {
         source: SubtitleSource,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.load_subtitle.fetch_add(1, Ordering::Relaxed);
-        self.loaded_subtitles.lock().unwrap().push(source);
+        sync::lock(&self.loaded_subtitles).push(source);
         let fail = self.scenario == PlaybackScenario::SubtitleReadFail;
         Box::pin(async move {
             if fail {
@@ -118,7 +113,7 @@ impl MediaSessionController for FakePlayback {
         start: MediaStart,
     ) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.switch_variant.fetch_add(1, Ordering::Relaxed);
-        self.switched_variants.lock().unwrap().push(start);
+        sync::lock(&self.switched_variants).push(start);
         let fail = self.scenario == PlaybackScenario::VariantSwitchFail;
         Box::pin(async move {
             if fail {
@@ -130,7 +125,7 @@ impl MediaSessionController for FakePlayback {
 
     fn release_once<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>> {
         self.counters.release.fetch_add(1, Ordering::Relaxed);
-        self.released_keys.lock().unwrap().push(key.clone());
+        sync::lock(&self.released_keys).push(key.clone());
         Box::pin(async { Ok(()) })
     }
 }
@@ -174,7 +169,7 @@ impl ExternalLauncher for FakePlayback {
         self.counters
             .launch_external
             .fetch_add(1, Ordering::Relaxed);
-        self.launched_external.lock().unwrap().push((
+        sync::lock(&self.launched_external).push((
             app_id.to_owned(),
             entry.entry_id.clone(),
             grant,

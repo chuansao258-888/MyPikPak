@@ -7,9 +7,8 @@ use std::{
 };
 
 use mypikpak_domain::{drive::EntryId, trash::TrashEntry};
-use tokio::sync::oneshot;
 
-use crate::drive::{Node, Tree, WriteGate, load_tree};
+use crate::drive::{GateSlot, Node, Tree, WriteGate, load_tree};
 
 use super::fixtures::load_items;
 use super::scenarios::TrashScenario;
@@ -25,7 +24,7 @@ pub struct FakeTrash {
     pub(super) timeout_once: AtomicBool,
     pub(super) scope_mutated_once: AtomicBool,
     pub(super) parent_missing_once: AtomicBool,
-    pub(super) late_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
+    pub(super) late_gate: GateSlot,
 }
 
 impl Default for FakeTrash {
@@ -65,12 +64,6 @@ impl FakeTrash {
     }
 
     pub fn arm_write_gate(&self) -> WriteGate {
-        let (entered, observed) = oneshot::channel();
-        let (release, resumed) = oneshot::channel();
-        *self.late_gate.lock().unwrap() = Some((entered, resumed));
-        WriteGate {
-            entered: observed,
-            release,
-        }
+        WriteGate::arm(&self.late_gate)
     }
 }

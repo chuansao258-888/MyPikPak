@@ -256,24 +256,17 @@ async fn rate_limited_read_honours_retry_after_as_a_minimum_delay() {
     assert_eq!(&*delays.lock().unwrap(), &[750]);
 }
 
-#[tokio::test]
-async fn rate_limited_read_caps_oversized_body_delay_without_retry_after_header() {
-    use mypikpak_provider_pikpak::http_port::RETRY_AFTER_MAX_MS;
+#[test]
+fn server_sent_retry_hint_never_survives_the_transport() {
+    use mypikpak_provider_pikpak::http_port::{RETRY_AFTER_MS_FIELD, set_retry_hint};
 
-    let fake = Fake::make(vec![
-        ApiResponse {
-            status: 429,
-            body: json!({"_mypikpak_retry_after_ms": u64::MAX}),
-        },
-        page(vec![], None),
-    ]);
-    let delays = Arc::new(Mutex::new(Vec::new()));
-    let drive = PikPakDrive::with_sleeper(fake, Clock(delays.clone()));
-    drive
-        .list_directory(&"acct".into(), &Default::default())
-        .await
-        .unwrap();
-    assert_eq!(&*delays.lock().unwrap(), &[RETRY_AFTER_MAX_MS]);
+    let mut body = json!({"error": "rate_limited", RETRY_AFTER_MS_FIELD: u64::MAX});
+    set_retry_hint(&mut body, None);
+    assert_eq!(body, json!({"error": "rate_limited"}));
+
+    let mut body = json!({RETRY_AFTER_MS_FIELD: u64::MAX});
+    set_retry_hint(&mut body, Some(3_000));
+    assert_eq!(body, json!({RETRY_AFTER_MS_FIELD: 3_000}));
 }
 
 #[test]

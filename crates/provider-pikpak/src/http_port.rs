@@ -21,6 +21,18 @@ pub fn retry_after_ms(value: &str, _now: SystemTime) -> Option<u64> {
     Some(seconds.saturating_mul(1_000).min(RETRY_AFTER_MAX_MS))
 }
 
+/// Stores the header's hint under [`RETRY_AFTER_MS_FIELD`]. The field belongs to
+/// the transport: a server-sent one is dropped, so a JSON body never sets a delay.
+#[doc(hidden)]
+pub fn set_retry_hint(body: &mut Value, retry_after: Option<u64>) {
+    if let Some(object) = body.as_object_mut() {
+        object.remove(RETRY_AFTER_MS_FIELD);
+        if let Some(retry_after) = retry_after {
+            object.insert(RETRY_AFTER_MS_FIELD.into(), Value::from(retry_after));
+        }
+    }
+}
+
 /// One outbound HTTP call. The only network seam of this crate: every account
 /// request (auth exchanges, refresh, revoke, captcha init, API plane) goes
 /// through `HttpPort`, so tests script it without sockets.
@@ -143,11 +155,7 @@ impl HttpPort for ReqwestHttpPort {
                 TransportError
             })?;
             let mut body = parse_response_body::<_, TransportError>(Ok(bytes))?;
-            if let Some(retry_after) = retry_after
-                && let Some(object) = body.as_object_mut()
-            {
-                object.insert(RETRY_AFTER_MS_FIELD.into(), Value::from(retry_after));
-            }
+            set_retry_hint(&mut body, retry_after);
             Ok(HttpResponse {
                 status,
                 body,

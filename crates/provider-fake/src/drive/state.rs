@@ -1,13 +1,13 @@
+use mypikpak_core::sync;
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
 };
 
 use mypikpak_domain::error::DomainError;
-use tokio::sync::oneshot;
 
 use super::fixtures::{Tree, load_tree};
-use super::scenarios::{DriveScenario, TimeoutOnce, WriteGate};
+use super::scenarios::{DriveScenario, GateSlot, TimeoutOnce, WriteGate};
 
 pub struct FakeDrive {
     pub(super) scenario: DriveScenario,
@@ -15,7 +15,7 @@ pub struct FakeDrive {
     pub(super) calls: AtomicUsize,
     pub(super) tree: std::sync::Arc<Mutex<Tree>>,
     pub(super) seq: AtomicUsize,
-    pub(super) write_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
+    pub(super) write_gate: GateSlot,
     pub(super) name_conflict_once: AtomicBool,
     pub(super) timeout_once: AtomicBool,
     pub(super) vanished_once: AtomicBool,
@@ -104,13 +104,7 @@ impl FakeDrive {
     }
 
     pub fn arm_write_gate(&self) -> WriteGate {
-        let (entered, observed) = oneshot::channel();
-        let (release, resumed) = oneshot::channel();
-        *self.write_gate.lock().unwrap() = Some((entered, resumed));
-        WriteGate {
-            entered: observed,
-            release,
-        }
+        WriteGate::arm(&self.write_gate)
     }
 
     pub(super) fn fail_once(&self, scenario: DriveScenario) -> Result<(), DomainError> {
@@ -122,7 +116,7 @@ impl FakeDrive {
 
     pub(super) async fn write_prologue(&self) -> Result<TimeoutOnce, DomainError> {
         let gate = if self.scenario == DriveScenario::WriteLateResponse {
-            self.write_gate.lock().unwrap().take()
+            sync::lock(&self.write_gate).take()
         } else {
             None
         };

@@ -328,7 +328,7 @@ function checkGuardedBaselines(root, base, entries, findings, allowlistHandled) 
         increased =
           rel === 'tools/guards/eslint-baseline.json'
             ? eslintBaselineHasIncrease(oldText, newText)
-            : hasIncrease(oldText, newText);
+            : hasIncrease(oldText, newText, rel);
       } catch (err) {
         findings.push({
           rule: 'WAIVER',

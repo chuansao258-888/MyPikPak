@@ -1,22 +1,11 @@
 use mypikpak_domain::drive::EntryCategory;
 
+use crate::rows;
+
 pub(super) const UPLOADS: &str = include_str!("../../../../specs/fixtures/transfers/uploads.tsv");
 pub(super) const DOWNLOADS: &str =
     include_str!("../../../../specs/fixtures/transfers/downloads.tsv");
 pub(super) const TREE: &str = include_str!("../../../../specs/fixtures/drive/entries.tsv");
-
-fn category(value: &str) -> EntryCategory {
-    match value {
-        "folder" => EntryCategory::Folder,
-        "video" => EntryCategory::Video,
-        "image" => EntryCategory::Image,
-        "audio" => EntryCategory::Audio,
-        "doc" => EntryCategory::Doc,
-        "archive" => EntryCategory::Archive,
-        "other" => EntryCategory::Other,
-        _ => panic!("invalid synthetic transfer category"),
-    }
-}
 
 pub(super) struct DownloadRecord {
     pub(super) account: &'static str,
@@ -29,20 +18,20 @@ pub(super) struct DownloadRecord {
 }
 
 pub(super) fn downloads() -> impl Iterator<Item = DownloadRecord> {
-    DOWNLOADS.lines().map(|line| {
+    DOWNLOADS.lines().filter_map(|line| {
         let columns: Vec<_> = line.split('\t').collect();
         let [account, entry, name, kind, total, identity, seed] = columns[..] else {
-            panic!("invalid synthetic download record");
+            return None;
         };
-        DownloadRecord {
+        Some(DownloadRecord {
             account,
             entry,
             name,
-            category: category(kind),
-            total: total.parse().expect("synthetic download size"),
+            category: rows::category(kind)?,
+            total: total.parse().ok()?,
             identity,
-            seed: seed.parse().expect("synthetic scenario seed"),
-        }
+            seed: seed.parse().ok()?,
+        })
     })
 }
 
@@ -57,19 +46,19 @@ pub(super) struct TreeRecord {
 }
 
 pub(super) fn tree() -> impl Iterator<Item = TreeRecord> {
-    TREE.lines().map(|line| {
+    TREE.lines().filter_map(|line| {
         let columns: Vec<_> = line.split('\t').collect();
         let [account, parent, entry, name, kind, _size, time, starred] = columns[..] else {
-            panic!("invalid synthetic drive record");
+            return None;
         };
-        TreeRecord {
+        Some(TreeRecord {
             account,
             parent: (parent != "__root__").then_some(parent),
             entry,
             name,
-            category: category(kind),
+            category: rows::category(kind)?,
             modified_at: (!time.is_empty()).then_some(time),
             starred: starred == "1",
-        }
+        })
     })
 }

@@ -283,6 +283,7 @@
   border-radius: var(--radius-8);
   background: color-mix(in srgb, var(--color-primary-fg) 10%, transparent);
 }
+.mp-viewer-thumb-btn--active { border-color: var(--color-accent); }
 @media (max-width: 640px) {
   .mp-viewer-thumb-btn { height: 61px; }
 }
@@ -389,6 +390,7 @@
   font-size: var(--font-size-13);
   font-weight: 500;
 }
+.mp-login-tab--on { background: var(--surface-panel-bg); box-shadow: var(--shadow-badge); }
 .mp-player-menu-item {
   height: 36px;
   padding: 0 var(--space-10);
@@ -404,6 +406,7 @@
   background: var(--color-accent-tint);
 }
 .mp-player-tab { height: 30px; border: 0; border-radius: var(--radius-8); background: transparent; font-size: var(--font-size-13); font-weight: 500; }
+.mp-player-tab--active { background: var(--color-primary-fg); box-shadow: var(--shadow-tab); }
 .mp-search-link-action {
   border: 0; background: none; padding: 0; font: inherit; font-size: var(--font-size-13);
 }

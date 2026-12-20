@@ -272,7 +272,7 @@ impl LibraryStore for super::SqliteTransferStore {
         &self,
         account: &str,
     ) -> Result<Option<mypikpak_core::library::ports::SubtitleJob>, DomainError> {
-        subtitle_jobs::next_pending(self, account)
+        subtitle_jobs::claim_next_pending(self, account)
     }
     fn subtitle_set(
         &self,

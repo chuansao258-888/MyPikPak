@@ -161,3 +161,15 @@ async fn fake_create_and_update_round_trip_all_expiration_variants() {
         );
     }
 }
+
+#[test]
+fn synthetic_share_fixture_loads_every_row() {
+    use super::fixtures::SHARES;
+    use mypikpak_core::sync;
+    let api = FakeShare::new(ShareScenario::default());
+    let records: usize = sync::lock(&api.accounts)
+        .values()
+        .map(|shares| shares.records.len())
+        .sum();
+    assert_eq!(records, SHARES.lines().count(), "every share row must load");
+}

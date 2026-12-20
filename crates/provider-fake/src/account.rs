@@ -1,6 +1,7 @@
 use std::{collections::HashMap, sync::Mutex};
 
 use mypikpak_core::account::{AccountFuture, AccountRemote, RemoteAccountSummary};
+use mypikpak_core::sync;
 use mypikpak_domain::{
     account::{AccountIntegrations, AccountQuota},
     error::DomainError,
@@ -22,17 +23,11 @@ pub struct FakeAccountRemote {
 
 impl FakeAccountRemote {
     pub fn set_summary(&self, account: &str, summary: RemoteAccountSummary) {
-        self.summaries
-            .lock()
-            .unwrap()
-            .insert(account.to_owned(), Ok(summary));
+        sync::lock(&self.summaries).insert(account.to_owned(), Ok(summary));
     }
 
     pub fn set_error(&self, account: &str, error: DomainError) {
-        self.summaries
-            .lock()
-            .unwrap()
-            .insert(account.to_owned(), Err(error));
+        sync::lock(&self.summaries).insert(account.to_owned(), Err(error));
     }
 
     pub fn set_scenario(&self, account: &str, scenario: FakeAccountScenario) {
@@ -98,9 +93,7 @@ impl AccountRemote for FakeAccountRemote {
         account: &'a AccountScope,
     ) -> AccountFuture<'a, RemoteAccountSummary> {
         Box::pin(async move {
-            self.summaries
-                .lock()
-                .unwrap()
+            sync::lock(&self.summaries)
                 .get(account)
                 .cloned()
                 .unwrap_or_else(|| Ok(Self::all_values_summary()))

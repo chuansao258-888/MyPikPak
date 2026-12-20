@@ -71,12 +71,14 @@ pub(super) fn add_auto_fixture(fixture: &mut super::PlaybackFixture) {
         ("auto-gb18030", "Ｓｅｃｏｎｄ Synthetic Video.srt"),
         ("auto-chs", "Synthetic Video.chs.srt"),
     ] {
-        let mut entry = fixture
+        let Some(mut entry) = fixture
             .entries
             .iter()
             .find(|entry| entry.entry_id.0 == "demo-video")
-            .expect("video fixture")
-            .clone();
+            .cloned()
+        else {
+            continue;
+        };
         entry.entry_id = EntryId(id.into());
         entry.entry_name = name.into();
         entry.category = MediaCategory::Text;

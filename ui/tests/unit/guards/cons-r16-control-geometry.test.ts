@@ -1,143 +1,32 @@
 import fs from "node:fs";
 import path from "node:path";
 import postcss, { type Declaration, type Root, type Rule } from "postcss";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { classNameTokens, lastCompound, loadJsonArrayDir, parseOpeningTags, readSources, SRC_ROOT, walkFiles, type SourceMap } from "./guard-helpers";
+import { lastCompound, loadJsonArrayDir, readSources, SRC_ROOT, walkFiles, type SourceMap } from "./guard-helpers";
+import {
+  GEOMETRY_DEFS,
+  localLookup,
+  parseModules,
+  resolveTagName,
+  staticStringsFromExpression,
+  type ModuleInfo,
+  type SharedControlDef,
+} from "./cons-r16-registry";
 
 // CONS-R16: shared control geometry belongs to the components. Page/feature
 // stylesheets may only change layout (margin, gap, flex, alignment, container
 // width, display); the guarded properties must live in the component sheets.
-// Exceptions live in allowlists/cons-r16/<folder>.json with a reason and the
-// user's agreement date.
+// The control registry is shared with the inline guard in `cons-r16-registry.ts`
+// (single source of truth, G26-U). Exceptions live in allowlists/cons-r16/
+// <folder>.json with a reason and the user's agreement date.
 
 const ALLOWLIST_DIR = path.join(import.meta.dirname, "allowlists", "cons-r16");
 
 const GUARDED_PROPERTY = /^(height|min-height|max-height|font-size|font-weight|box-shadow)$|^(padding|border|background)/;
 
-interface SharedControlDef {
-  name: string;
-  classes: readonly string[];
-  ownSheets: readonly string[];
-}
-
-const SHARED_CONTROLS: readonly SharedControlDef[] = [
-  { name: "ActionButton", classes: [], ownSheets: ["components/styles/components/shared-controls.css"] },
-  { name: "MenuItem", classes: [], ownSheets: ["components/styles/components/shared-controls.css"] },
-  { name: "TabButton", classes: [], ownSheets: ["components/styles/components/shared-controls.css"] },
-  { name: "FilterChip", classes: [], ownSheets: ["components/styles/components/chips.css"] },
-  { name: "Textarea", classes: [], ownSheets: ["components/styles/components/shared-controls.css"] },
-  {
-    name: "Button",
-    classes: ["mp-btn", "mp-btn-danger", "mp-btn-danger-solid"],
-    ownSheets: ["components/styles/components/shell.css"],
-  },
-  {
-    name: "HeaderActionButton",
-    classes: ["mp-header-action"],
-    ownSheets: ["components/styles/components/content.css"],
-  },
-  {
-    name: "IconButton",
-    classes: ["mp-icon-button"],
-    ownSheets: ["components/styles/components/shared-controls.css"],
-  },
-  {
-    name: "SegmentedControl",
-    classes: ["mp-segmented", "mp-segmented-item"],
-    ownSheets: ["components/styles/components/segmented.css"],
-  },
-  {
-    name: "Select",
-    classes: ["mp-select-trigger", "mp-select-list", "mp-select-option"],
-    ownSheets: ["components/styles/components/select.css"],
-  },
-  {
-    name: "MenuTrigger",
-    classes: ["mp-menu-trigger", "mp-menu-trigger-value"],
-    ownSheets: ["components/styles/components/chips.css"],
-  },
-  {
-    name: "SortMenu",
-    classes: ["mp-sort-trigger"],
-    ownSheets: ["components/styles/components/chips.css"],
-  },
-  {
-    name: "FilterChips",
-    classes: ["mp-filter-chips", "mp-filter-chip", "mp-filter-chip-indicator"],
-    ownSheets: ["components/styles/components/chips.css"],
-  },
-  {
-    name: "ToolbarMore",
-    classes: ["mp-toolbar-more"],
-    ownSheets: ["components/styles/components/chips.css", "components/styles/components/toolbar.css"],
-  },
-  {
-    name: "ToolbarAction",
-    classes: ["mp-toolbar-action"],
-    ownSheets: ["components/styles/components/toolbar.css"],
-  },
-  {
-    name: "Input",
-    classes: ["mp-input"],
-    ownSheets: ["components/styles/components/shell.css", "components/styles/components/shared-controls.css"],
-  },
-  {
-    name: "FieldShell",
-    classes: ["mp-field-shell"],
-    ownSheets: ["components/styles/components/shared-controls.css"],
-  },
-  {
-    name: "Checkbox",
-    classes: ["mp-checkbox", "mp-checkbox-box", "mp-checkbox-text", "mp-checkbox-label", "mp-checkbox-hint"],
-    ownSheets: ["components/styles/components/select.css"],
-  },
-  {
-    name: "Toggle",
-    classes: ["mp-switch", "mp-switch-thumb"],
-    ownSheets: ["components/styles/components/toggle.css"],
-  },
-  {
-    name: "Slider",
-    classes: ["mp-slider"],
-    ownSheets: ["components/styles/components/slider.css"],
-  },
-  {
-    name: "Dialog",
-    classes: ["mp-dialog", "mp-dialog-panel"],
-    ownSheets: [
-      "components/styles/components/dialog.css",
-      "components/styles/components/details-dialog.css",
-    ],
-  },
-  {
-    name: "NoticeCard",
-    classes: ["mp-notice-card", "mp-notice-card-text", "mp-notice-card-action", "mp-notice-icon", "mp-notice-close"],
-    ownSheets: ["components/styles/components/notice-card.css"],
-  },
-];
-
-const SHARED_COMPONENTS = [
-  "Button",
-  "ActionButton",
-  "MenuItem",
-  "TabButton",
-  "FilterChip",
-  "Textarea",
-  "IconButton",
-  "SegmentedControl",
-  "Select",
-  "MenuTrigger",
-  "SortMenu",
-  "FilterChips",
-  "HeaderActionButton",
-  "Input",
-  "FieldShell",
-  "Checkbox",
-  "Toggle",
-  "Slider",
-  "Dialog",
-  "NoticeCard",
-] as const;
+const SHARED_CONTROLS: readonly SharedControlDef[] = GEOMETRY_DEFS;
+const SHARED_COMPONENTS: readonly string[] = SHARED_CONTROLS.map((def) => def.name);
 
 const UTILITY_CLASSES = new Set(["mp-lit", "mp-press", "mp-glass"]);
 const RAW_FORM_ELEMENTS = new Set(["input", "select", "textarea"]);
@@ -162,21 +51,50 @@ export function collectSharedComponentClassNames(tsxSources: SourceMap): Set<str
   return new Set(collectSharedComponentClassOwners(tsxSources).keys());
 }
 
-/** className token -> shared control components that receive it (used to find the owning sheet). */
+/** className token -> shared control components that receive it (used to find the owning sheet).
+ *  AST-based: covers import aliases (`Button as Cta`), namespace tags (`ui.Button`), barrel
+ *  re-export chains and local `const X = Button` aliases; raw tag text is the fallback. */
 export function collectSharedComponentClassOwners(tsxSources: SourceMap): Map<string, Set<string>> {
   const owners = new Map<string, Set<string>>();
-  for (const [file, source] of tsxSources) {
-    if (!file.endsWith(".tsx")) continue;
-    for (const component of SHARED_COMPONENTS) {
-      for (const tag of parseOpeningTags(source, component)) {
-        for (const token of classNameTokens(tag.attrs)) {
-          if (UTILITY_CLASSES.has(token)) continue;
-          const set = owners.get(token) ?? new Set<string>();
-          set.add(component);
-          owners.set(token, set);
-        }
+  const modules = parseModules(tsxSources);
+  const names = new Set(SHARED_COMPONENTS);
+  const add = (token: string, component: string): void => {
+    if (UTILITY_CLASSES.has(token)) return;
+    const set = owners.get(token) ?? new Set<string>();
+    set.add(component);
+    owners.set(token, set);
+  };
+  const classValueTokens = (expression: ts.Expression, info: ModuleInfo): string[] => {
+    const out: string[] = [];
+    for (const value of staticStringsFromExpression(expression, localLookup(info, expression.getStart(info.sourceFile)))) {
+      for (const token of value.split(/\s+/)) {
+        if (/^mp-[A-Za-z][\w-]*$/.test(token)) out.push(token);
       }
     }
+    return out;
+  };
+  for (const info of modules.values()) {
+    if (!info.file.endsWith(".tsx")) continue;
+    const { sourceFile } = info;
+    const visit = (node: ts.Node): void => {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const canonical = resolveTagName(node, info, modules);
+        if (names.has(canonical)) {
+          for (const attribute of node.attributes.properties) {
+            if (!ts.isJsxAttribute(attribute)) continue;
+            const attrName = attribute.name.getText(sourceFile);
+            if (attrName !== "className") continue;
+            const initializer = attribute.initializer;
+            let expression: ts.Expression | undefined;
+            if (initializer && ts.isStringLiteral(initializer)) expression = initializer;
+            else if (initializer && ts.isJsxExpression(initializer) && initializer.expression) expression = initializer.expression;
+            if (expression) for (const token of classValueTokens(expression, info)) add(token, canonical);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
   }
   return owners;
 }
@@ -284,7 +202,8 @@ function allCssSources(): SourceMap {
 }
 
 function tsxSources(): SourceMap {
-  return readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".tsx"]));
+  // .ts barrel files join so import aliases and re-export chains resolve.
+  return readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".tsx", ".ts"]));
 }
 
 export function evaluateGeometry(violations: readonly GeometryViolation[], allowlist: readonly GeometryAllowlistEntry[]): string[] {
@@ -367,6 +286,26 @@ describe("cons_r16_control_geometry", () => {
       expect.objectContaining({ selector: ".mp-collection-menu-trigger", property: "height", value: "26px" }),
       expect.objectContaining({ selector: ".mp-batch-item-remove", property: "height", value: "26px" }),
     ]));
+  });
+
+  it("cons_r16_owner_scan_reads_conditional_array_and_helper_class_names", () => {
+    const owners = collectSharedComponentClassOwners(new Map([["features/Demo.tsx", [
+      "export function Demo({ on, extra }: Props) {",
+      '  const cls = on ? "mp-demo-const-a" : "mp-demo-const-b";',
+      "  return <>",
+      '    <Button className={on && "mp-demo-and"} />',
+      '    <Button className={extra ?? "mp-demo-fallback"} />',
+      '    <Button className={cx("mp-demo-call", on && "mp-demo-call-and")} />',
+      '    <Button className={["mp-demo-array", extra].filter(Boolean).join(" ")} />',
+      '    <Button className={`mp-demo-base ${on ? "mp-demo-hole" : ""}`} />',
+      "    <Button className={`${cls} mp-demo-tail`} />",
+      "  </>;",
+      "}",
+    ].join("\n")]]));
+    expect([...owners.keys()].sort()).toEqual([
+      "mp-demo-and", "mp-demo-array", "mp-demo-base", "mp-demo-call", "mp-demo-call-and",
+      "mp-demo-const-a", "mp-demo-const-b", "mp-demo-fallback", "mp-demo-hole", "mp-demo-tail",
+    ]);
   });
 
   it("cons_r16_guard_catches_custom_button_geometry", () => {

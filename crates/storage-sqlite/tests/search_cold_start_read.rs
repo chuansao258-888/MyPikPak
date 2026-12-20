@@ -1,5 +1,6 @@
 #![allow(
     clippy::disallowed_macros,
+    clippy::disallowed_methods,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic
@@ -12,25 +13,34 @@
 
 mod common;
 
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
 use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 
+use budget_support::budget;
 use common::search::{A, coverage};
 use mypikpak_core::retry::sleep_blocking;
 use mypikpak_core::search::ports::{IndexedEntry, SearchIndexStore};
 use mypikpak_core::search::{IndexPatch, fold_name};
 use mypikpak_core::tasks::{TaskRegistry, TaskScope};
+use mypikpak_core::transfers::ports::StorageError;
 use mypikpak_domain::{
     drive::{EntryCategory, EntryKind, SortDirection, SortField},
     search::SearchSortSpec,
 };
-use mypikpak_storage_sqlite::{SqliteTransferStore, monotonic_now};
+use mypikpak_storage_sqlite::{SqliteTransferStore, StoreLane, monotonic_now};
+
+const FOREGROUND_BOUND: Duration = Duration::from_millis(50);
+const FIRST_ROWS_BOUND: Duration = Duration::from_millis(300);
 
 fn entry(
     id: &str,
@@ -148,6 +158,166 @@ fn percentiles(samples: &mut [Duration]) -> (Duration, Duration) {
     let p50 = samples[(count - 1) / 2];
     let p95 = samples[(count * 95 / 100).min(count - 1)];
     (p50, p95)
+}
+
+/// G26-D / STU-B02+B03+B05: deterministic small CI fixture (kept non-ignored).
+/// On a seeded search index, while a background batch holds the single writer,
+/// the bounded sorted search must answer on the Read lane with a non-empty,
+/// correctly sorted page within the 300 ms first-rows budget — asserted before
+/// the writer is released — and a queued foreground write must overtake the
+/// next background batch within the 50 ms budget after release. Cleanup is
+/// guaranteed: the writer job itself bounds its wait, and the guard releases
+/// and drains the gate on drop, also under panic or timeout. The at-scale
+/// measurement stays the ignored benchmark below.
+#[test]
+fn search_sorted_read_under_held_writer_is_bounded() {
+    struct WriterReleaseGuard {
+        release: Option<mpsc::Sender<()>>,
+        done: Option<mpsc::Receiver<bool>>,
+    }
+    impl Drop for WriterReleaseGuard {
+        fn drop(&mut self) {
+            if let Some(tx) = self.release.take() {
+                let _ = tx.send(());
+            }
+            if let Some(rx) = self.done.take() {
+                let _ = rx.recv_timeout(Duration::from_secs(15));
+            }
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteTransferStore::open(&dir.path().join("mypikpak.sqlite3")).unwrap());
+    let generation = build_index(&store, 2_000);
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let (gate_done_tx, gate_done_rx) = mpsc::channel();
+    let gate_store = Arc::clone(&store);
+    let gate = thread::spawn(move || {
+        let result = gate_store.dispatch(StoreLane::WriteBackground, move |conn| {
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
+            entered_tx.send(()).map_err(|_| StorageError::Failed)?;
+            release_rx
+                .recv_timeout(Duration::from_secs(10))
+                .map_err(|_| StorageError::Failed)?;
+            tx.commit().map_err(|_| StorageError::Failed)
+        });
+        let _ = gate_done_tx.send(result.is_ok());
+    });
+    let guard = WriterReleaseGuard {
+        release: Some(release_tx),
+        done: Some(gate_done_rx),
+    };
+    entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("background batch must enter and hold the single writer");
+
+    // The search read must answer, sorted and non-empty, while the writer is held.
+    let folded = fold_name("midkey");
+    let started = monotonic_now();
+    let (rows, _sort_applied) = store
+        .query_generations_sorted(
+            A,
+            &[generation],
+            &folded,
+            None,
+            sql_default_sort(),
+            None,
+            50,
+        )
+        .expect("Read lane must answer while the writer holds its transaction");
+    let elapsed = started.elapsed();
+    let first_rows_budget = budget(FIRST_ROWS_BOUND);
+    eprintln!(
+        "search_sorted_read_under_held_writer rows={} elapsed={elapsed:?} budget={first_rows_budget:?}",
+        rows.len()
+    );
+    assert!(
+        elapsed <= first_rows_budget,
+        "bounded sorted search under a held writer took {elapsed:?} (budget {first_rows_budget:?})"
+    );
+    assert!(
+        rows.len() >= 2,
+        "seeded fixture must return a non-empty page, got {} rows",
+        rows.len()
+    );
+    assert!(
+        rows.len() <= 50,
+        "page must stay bounded, got {} rows",
+        rows.len()
+    );
+    for pair in rows.windows(2) {
+        let (left, right) = (pair[0].modified_at_ms, pair[1].modified_at_ms);
+        assert!(
+            matches!((left, right), (Some(l), Some(r)) if l >= r),
+            "page must be sorted by modified_at desc, got {left:?} before {right:?}"
+        );
+    }
+    for row in &rows {
+        assert!(
+            row.folded_name.contains("midkey"),
+            "row {} must match the keyword: {}",
+            row.entry_id,
+            row.folded_name
+        );
+    }
+
+    // Queue a background batch, then a foreground write, both behind the gate.
+    let (bg_tx, bg_rx) = mpsc::channel();
+    let bg_store = Arc::clone(&store);
+    let background = thread::spawn(move || {
+        let _ = bg_store.dispatch(StoreLane::WriteBackground, move |_conn| {
+            let _ = bg_tx.send(Instant::now());
+            Ok(())
+        });
+    });
+    thread::sleep(Duration::from_millis(50));
+    let (fg_tx, fg_rx) = mpsc::channel();
+    let fg_store = Arc::clone(&store);
+    let foreground = thread::spawn(move || {
+        let _ = fg_store.dispatch(StoreLane::WriteForeground, move |_conn| {
+            let _ = fg_tx.send(Instant::now());
+            Ok(())
+        });
+    });
+    thread::sleep(Duration::from_millis(50));
+    assert!(
+        bg_rx.try_recv().is_err() && fg_rx.try_recv().is_err(),
+        "both queued writes must still wait for the held writer"
+    );
+
+    // All search assertions above held while the writer was unreleased; release now.
+    let released = Instant::now();
+    drop(guard);
+    let fg_at = fg_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("foreground write must run after release");
+    let bg_at = bg_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("background batch must run after release");
+    foreground.join().unwrap();
+    background.join().unwrap();
+    gate.join().unwrap();
+
+    let fg_wait = fg_at.saturating_duration_since(released);
+    let bg_wait = bg_at.saturating_duration_since(released);
+    eprintln!(
+        "search_sorted_read_under_held_writer fg_wait={fg_wait:?} bg_wait={bg_wait:?} \
+         foreground_bound={:?}",
+        budget(FOREGROUND_BOUND)
+    );
+    assert!(
+        fg_at <= bg_at,
+        "STU-B05: the foreground write must be admitted ahead of the queued background \
+         batch (fg_wait={fg_wait:?} bg_wait={bg_wait:?})"
+    );
+    assert!(
+        fg_wait <= budget(FOREGROUND_BOUND),
+        "foreground write waited {fg_wait:?} after release (budget {FOREGROUND_BOUND:?})"
+    );
 }
 
 /// FB-09b at-scale measurement (ignored; run once with `--ignored --nocapture`).

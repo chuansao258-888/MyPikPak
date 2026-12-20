@@ -1,5 +1,6 @@
 use std::{cmp::Ordering, collections::HashMap, sync::atomic::Ordering::Relaxed};
 
+use mypikpak_core::sync;
 use mypikpak_core::trash::{TrashFuture, TrashRemote};
 use mypikpak_domain::{
     drive::{
@@ -11,7 +12,7 @@ use mypikpak_domain::{
     trash::{EmptyOutcome, RestoreOutcome, TrashEntry, TrashListQuery, TrashPage},
 };
 
-use crate::drive::{FakeDrive, Node, subtree_ids};
+use crate::drive::{FakeDrive, Node, require_folder, subtree_ids};
 
 use super::fixtures::{CREATED_TIME, DELETED_TIME, ROOT_LABEL};
 use super::scenarios::TrashScenario;
@@ -24,7 +25,7 @@ impl FakeTrash {
 
     async fn late_prologue(&self) -> Result<(), DomainError> {
         let gate = if self.scenario == TrashScenario::TrashLateResponse {
-            self.late_gate.lock().unwrap().take()
+            sync::lock(&self.late_gate).take()
         } else {
             None
         };
@@ -45,10 +46,7 @@ impl FakeTrash {
         } else {
             8
         };
-        let mut entries = self
-            .items
-            .lock()
-            .unwrap()
+        let mut entries = sync::lock(&self.items)
             .get(account)
             .cloned()
             .unwrap_or_default();
@@ -84,9 +82,9 @@ impl FakeTrash {
         account: &str,
         ids: &[EntryId],
     ) -> Result<Vec<BatchItemResult>, DomainError> {
-        let mut tree = self.tree.lock().unwrap();
-        let mut items = self.items.lock().unwrap();
-        let mut removed = self.removed.lock().unwrap();
+        let mut tree = sync::lock(&self.tree);
+        let mut items = sync::lock(&self.items);
+        let mut removed = sync::lock(&self.removed);
         let results = ids
             .iter()
             .enumerate()
@@ -146,19 +144,11 @@ impl FakeTrash {
                     .unwrap_or_else(|| ROOT_LABEL.into()),
             });
         }
-        let mut tree = self.tree.lock().unwrap();
-        let mut items = self.items.lock().unwrap();
-        let mut removed = self.removed.lock().unwrap();
+        let mut tree = sync::lock(&self.tree);
+        let mut items = sync::lock(&self.items);
+        let mut removed = sync::lock(&self.removed);
         let target_id = target.map(|id| id.0.as_str());
-        if let Some(id) = target_id {
-            let exists = tree
-                .get(account)
-                .and_then(|nodes| nodes.get(id))
-                .is_some_and(|node| node.entry.kind == EntryKind::Folder);
-            if !exists {
-                return Err(DomainError::DriveNotFound);
-            }
-        }
+        require_folder(&tree, account, target_id)?;
         if target_id.is_none() {
             let missing: Vec<EntryId> = ids
                 .iter()
@@ -265,8 +255,8 @@ impl FakeTrash {
         account: &str,
         ids: &[EntryId],
     ) -> Result<Vec<BatchItemResult>, DomainError> {
-        let mut items = self.items.lock().unwrap();
-        let mut removed = self.removed.lock().unwrap();
+        let mut items = sync::lock(&self.items);
+        let mut removed = sync::lock(&self.removed);
         let results = ids
             .iter()
             .enumerate()
@@ -292,7 +282,7 @@ impl FakeTrash {
         if self.scenario == TrashScenario::TrashScopeMutatesDuringConfirm
             && !self.scope_mutated_once.swap(true, Relaxed)
         {
-            let mut items = self.items.lock().unwrap();
+            let mut items = sync::lock(&self.items);
             let entries = items.entry(account.to_owned()).or_default();
             if let Some(mut added) = entries.first().cloned() {
                 added.id = EntryId("trash-scope-new".into());
@@ -301,13 +291,10 @@ impl FakeTrash {
             }
             return Err(DomainError::ConfirmationInvalidated);
         }
-        let mut items = self.items.lock().unwrap();
+        let mut items = sync::lock(&self.items);
         let count = items.get(account).map(|list| list.len()).unwrap_or(0) as u64;
         items.remove(account);
-        self.removed
-            .lock()
-            .unwrap()
-            .retain(|(owner, _), _| owner != account);
+        sync::lock(&self.removed).retain(|(owner, _), _| owner != account);
         if self.scenario == TrashScenario::TrashEmptyTimeout
             && !self.timeout_once.swap(true, Relaxed)
         {
@@ -319,7 +306,7 @@ impl FakeTrash {
     }
 
     fn first_label(&self, account: &str, ids: &[EntryId]) -> Option<String> {
-        let items = self.items.lock().unwrap();
+        let items = sync::lock(&self.items);
         ids.iter().find_map(|id| {
             items
                 .get(account)

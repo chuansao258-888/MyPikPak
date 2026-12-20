@@ -1,3 +1,4 @@
+use mypikpak_core::sync;
 use std::cmp::Ordering;
 
 use mypikpak_domain::{
@@ -15,18 +16,14 @@ use super::state::FakeDrive;
 
 impl FakeDrive {
     fn entry(&self, account: &str, id: &str) -> Option<DriveEntry> {
-        self.tree
-            .lock()
-            .unwrap()
+        sync::lock(&self.tree)
             .get(account)
             .and_then(|nodes| nodes.get(id))
             .map(|node| node.entry.clone())
     }
 
     fn folder_exists(&self, account: &str, id: &str) -> bool {
-        self.tree
-            .lock()
-            .unwrap()
+        sync::lock(&self.tree)
             .get(account)
             .and_then(|nodes| nodes.get(id))
             .is_some_and(|node| node.entry.kind == EntryKind::Folder)
@@ -54,10 +51,7 @@ impl FakeDrive {
             Some(DUPLICATE_FOLDER) => 1,
             Some(_) => 8,
         };
-        let mut entries: Vec<_> = self
-            .tree
-            .lock()
-            .unwrap()
+        let mut entries: Vec<_> = sync::lock(&self.tree)
             .get(account)
             .map(|nodes| {
                 nodes
@@ -123,10 +117,7 @@ impl FakeDrive {
         account: &str,
         query: &DriveFacetQuery,
     ) -> Result<DrivePage, DomainError> {
-        let mut entries: Vec<DriveEntry> = self
-            .tree
-            .lock()
-            .unwrap()
+        let mut entries: Vec<DriveEntry> = sync::lock(&self.tree)
             .get(account)
             .map(|nodes| {
                 nodes
@@ -195,7 +186,7 @@ impl FakeDrive {
             .entry(account, id.0.as_str())
             .ok_or(DomainError::DriveNotFound)?;
         self.fail_once(DriveScenario::DetailsFailOnce)?;
-        let tree = self.tree.lock().unwrap();
+        let tree = sync::lock(&self.tree);
         let nodes = tree.get(account).ok_or(DomainError::DriveInvalidResponse)?;
         let mut location_path = Vec::new();
         let mut parent = nodes

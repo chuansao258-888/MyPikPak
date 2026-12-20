@@ -619,6 +619,20 @@
 @media (max-width: 580px) {
   .mp-share-dialog .mp-share-body { padding-inline: var(--space-14); }
 }
+/* CONS-R16 (2026-12-20): create/result dialog geometry, moved from shares.css. Stays after
+   the media block above: the result body keeps its right padding on narrow windows. */
+.mp-share-create { height: min(419.6px, calc(100vh - 32px)); }
+.mp-share-success { height: min(470.6px, calc(100vh - 32px)); }
+.mp-share-success-compact { height: min(412.6px, calc(100vh - 32px)); }
+.mp-share-create .mp-share-body { padding-bottom: 0; }
+.mp-share-success .mp-share-body { padding-right: var(--space-53); padding-bottom: 0; }
+.mp-share-success .mp-share-summary { min-height: 142px; }
+.mp-share-success-compact .mp-share-summary { min-height: 110px; }
+.mp-share-success-compact .mp-share-summary-thumb { height: 60px; }
+.mp-share-create .mp-share-summary { min-height: 157px; }
+@media (max-width: 580px) {
+  .mp-share-create .mp-share-summary { min-height: 90px; }
+}
 
 /* cloud.css */
 .mp-cloud-dialog {

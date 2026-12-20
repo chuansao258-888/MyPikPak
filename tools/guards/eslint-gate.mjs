@@ -2,7 +2,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
+import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   eslintBaselineHasIncrease,
@@ -101,25 +102,31 @@ function loadEslintClass() {
   return eslintModule.ESLint;
 }
 
-function resolveConfig(root) {
-  const configPath = path.join(root, 'ui', 'eslint.config.js');
-  if (!existsSync(configPath)) {
-    throw new Error(
-      'ui/eslint.config.js is missing; fix: restore ui/eslint.config.js (flat config with only no-restricted-syntax/no-restricted-imports) and re-run npm --prefix ui run lint:gate'
-    );
-  }
-  return configPath;
-}
+const CONFIG_REL = 'ui/eslint.config.js';
 
-async function makeEslint(root) {
-  const configPath = resolveConfig(root);
+async function makeEslint(root, index) {
+  const url = pathToFileURL(path.join(root, CONFIG_REL)).href;
+  // Load the indexed config with normal UI package resolution. Pass the result
+  // directly to ESLint so an unstaged config can never replace it.
+  const hook = index && registerHooks({
+    resolve(specifier, context, next) {
+      return specifier === url ? { url, shortCircuit: true } : next(specifier, context);
+    },
+    load(target, context, next) {
+      return target === url
+        ? { format: 'module', source: index.get(CONFIG_REL), shortCircuit: true }
+        : next(target, context);
+    },
+  });
   let configModule;
   try {
-    configModule = await import(`${pathToFileURL(configPath).href}?t=${Date.now()}`);
+    configModule = await import(url);
   } catch (err) {
     throw new Error(
       `cannot load ui/eslint.config.js (${err.message}); fix: restore ui/eslint.config.js (flat config with one rule tag per restricted message)`
     );
+  } finally {
+    hook?.deregister();
   }
   const config = configModule.default ?? configModule;
   const errors = validateEslintRestrictedMessages(config);
@@ -130,21 +137,26 @@ async function makeEslint(root) {
   }
   const ESLint = loadEslintClass();
   const uiDir = path.join(root, 'ui');
-  return new ESLint({
-    cwd: uiDir,
-    overrideConfigFile: configPath,
-  });
+  return new ESLint({ cwd: uiDir, overrideConfigFile: true, overrideConfig: config });
 }
 
 function createAccumulator() {
   return { sites: {} };
 }
 
-function normalizeMessageText(message) {
-  return (message.message ?? '').replace(/\s+/g, ' ').trim();
+// Match the diagnostic's syntax span independently of message text and line
+// shifts. Parenthesized tags preserve the range gate's per-file count keys.
+function siteKey(lines, message, tag) {
+  if (!message.endLine || !message.endColumn) return tag;
+  const span = lines.slice(message.line - 1, message.endLine);
+  const last = span.length - 1;
+  span[last] = span[last].slice(0, message.endColumn - 1);
+  span[0] = span[0].slice(message.column - 1);
+  const digest = createHash('sha256').update(span.join('\n').trim()).digest('hex');
+  return `(${tag}) site:${digest.slice(0, 24)}`;
 }
 
-function recordMessage(acc, rel, message) {
+function recordMessage(acc, rel, message, lines) {
   let ruleId = message.ruleId;
   if (!ruleId) {
     if (message.severity >= 2) ruleId = 'fatal';
@@ -152,9 +164,10 @@ function recordMessage(acc, rel, message) {
   }
   if (!acc.sites[ruleId]) acc.sites[ruleId] = {};
   if (!acc.sites[ruleId][rel]) acc.sites[ruleId][rel] = [];
-  const text = normalizeMessageText(message);
+  const text = (message.message ?? '').replace(/\s+/g, ' ').trim();
   acc.sites[ruleId][rel].push({
     tag: eslintEntryIdentity(text),
+    key: siteKey(lines, message, eslintEntryIdentity(text)),
     text,
     line: message.line ?? 0,
   });
@@ -163,8 +176,9 @@ function recordMessage(acc, rel, message) {
 function recordResult(acc, root, result) {
   const rel = toPosix(path.relative(root, result.filePath));
   if (!isCandidatePath(rel)) return;
+  const lines = (result.source ?? '').split(/\r\n?|\n/);
   for (const message of result.messages) {
-    recordMessage(acc, rel, message);
+    recordMessage(acc, rel, message, lines);
   }
 }
 
@@ -181,37 +195,52 @@ async function scanTree(root) {
   return acc;
 }
 
-async function scanStaged(root) {
-  const diff = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR'], root);
-  if (diff.status !== 0) {
-    throw new Error(
-      `git diff --cached failed (${diff.stderr.trim()}); fix: run ${USAGE} --staged inside the git worktree`
-    );
+// Pin every input to one index listing. A full scan covers config-only changes,
+// deleted baseline entries and both sides of renames. Read blobs by object ID
+// in one batch to avoid mixing snapshots or running one git per file.
+function readIndex(root) {
+  const listing = git(['ls-files', '--stage', '-z', '--', BASELINE_REL, CONFIG_REL, 'ui/src/features'], root);
+  if (listing.status !== 0) throw new Error(listing.stderr || 'cannot list index');
+  const files = [];
+  for (const record of listing.stdout.split('\0').filter(Boolean)) {
+    const tab = record.indexOf('\t');
+    const [, oid, stage] = record.slice(0, tab).split(' ');
+    const rel = record.slice(tab + 1);
+    if (!isCandidatePath(rel) && rel !== CONFIG_REL && rel !== BASELINE_REL) continue;
+    if (stage !== '0') throw new Error(`unmerged index path: ${rel}`);
+    files.push({ rel, oid });
   }
-  const staged = diff.stdout
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .filter(isCandidatePath)
-    .sort();
+  const batch = spawnSync('git', ['-C', root, 'cat-file', '--batch'], {
+    input: files.map(({ oid }) => oid + '\n').join(''),
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (batch.status !== 0) throw new Error(batch.error?.message || 'cannot read indexed ESLint inputs');
+  const index = new Map();
+  let offset = 0;
+  for (const { rel, oid } of files) {
+    const end = batch.stdout.indexOf(10, offset);
+    const [id, type, size] = batch.stdout.toString('ascii', offset, end).split(' ');
+    if (id !== oid || type !== 'blob') throw new Error(`missing index blob: ${rel}`);
+    offset = end + 1 + Number(size);
+    index.set(rel, batch.stdout.toString('utf8', end + 1, offset));
+    offset++;
+  }
+  for (const rel of [BASELINE_REL, CONFIG_REL]) {
+    if (!index.has(rel)) throw new Error(`missing from index: ${rel}`);
+  }
+  return index;
+}
+
+async function scanStaged(root, index) {
+  const eslint = await makeEslint(root, index);
   const acc = createAccumulator();
-  acc.stagedFiles = new Set(staged);
-  if (staged.length === 0) return acc;
-  const eslint = await makeEslint(root);
-  for (const rel of staged) {
-    const show = git(['show', `:${rel}`], root);
-    if (show.status !== 0) {
-      throw new Error(
-        `git show :${rel} failed (${show.stderr.trim()}); fix: re-stage ${rel} and run ${USAGE} --staged`
-      );
-    }
-    const results = await eslint.lintText(show.stdout, {
+  for (const [rel, source] of index) {
+    if (!isCandidatePath(rel)) continue;
+    const results = await eslint.lintText(source, {
       filePath: path.join(root, rel),
       warnIgnored: false,
     });
-    for (const result of results) {
-      recordResult(acc, root, result);
-    }
+    for (const result of results) recordResult(acc, root, result);
   }
   return acc;
 }
@@ -257,16 +286,6 @@ function loadBaseline(root) {
   return parseBaselineText(readFileSync(p, 'utf8'), BASELINE_REL);
 }
 
-function loadBaselineFromIndex(root) {
-  const res = git(['show', `:${BASELINE_REL}`], root);
-  if (res.status !== 0) {
-    throw new Error(
-      `baseline missing or unreadable in git index at ${BASELINE_REL} (${res.stderr.trim()}); fix: git add ${BASELINE_REL} and run ${USAGE} --staged`
-    );
-  }
-  return parseBaselineText(res.stdout, `index:${BASELINE_REL}`);
-}
-
 function sortedObject(obj) {
   const out = {};
   for (const key of Object.keys(obj).sort()) out[key] = obj[key];
@@ -274,16 +293,26 @@ function sortedObject(obj) {
 }
 
 function siteIdentity(entry) {
-  return eslintEntryIdentity(entry);
+  if (typeof entry !== 'string') return entry.key;
+  return / site:[a-f0-9]{24}$/.test(entry) ? entry : eslintEntryIdentity(entry);
 }
 
-function countSites(entries) {
-  const counts = new Map();
-  for (const entry of entries) {
-    const identity = siteIdentity(entry);
-    counts.set(identity, (counts.get(identity) ?? 0) + 1);
+// Legacy tag-only slots can narrow to observed sites, but a site key cannot
+// be spent on a different violation with the same tag.
+function matchSites(baseList, nowEntries) {
+  const remaining = baseList.map(siteIdentity);
+  const kept = [];
+  const added = [];
+  for (const entry of nowEntries) {
+    let i = remaining.indexOf(entry.key);
+    if (i < 0) i = remaining.indexOf(entry.tag);
+    if (i < 0) added.push(entry);
+    else {
+      remaining.splice(i, 1);
+      kept.push(entry.key);
+    }
   }
-  return counts;
+  return { kept: kept.sort(), added };
 }
 
 function normalizeSites(sites) {
@@ -302,7 +331,7 @@ function normalizeSites(sites) {
   return out;
 }
 
-function compare(current, baseline, restrictToFiles) {
+function compare(current, baseline) {
   const fails = [];
   const shrinks = [];
   const ruleIds = [
@@ -312,32 +341,14 @@ function compare(current, baseline, restrictToFiles) {
   for (const ruleId of ruleIds) {
     const baseByFile = baseline[ruleId] || {};
     const nowByFile = current.sites[ruleId] || {};
-    const files = restrictToFiles
-      ? [...restrictToFiles].sort()
-      : [
-          ...new Set([...Object.keys(baseByFile), ...Object.keys(nowByFile)]),
-        ].sort();
+    const files = [...new Set([...Object.keys(baseByFile), ...Object.keys(nowByFile)])].sort();
 
     for (const file of files) {
       const baseList = Array.isArray(baseByFile[file]) ? baseByFile[file] : [];
       const nowEntries = Array.isArray(nowByFile[file]) ? nowByFile[file] : [];
-      const baseCounts = countSites(baseList);
-      const nowCounts = countSites(nowEntries);
-      const added = [];
-      for (const [identity, nowCount] of nowCounts) {
-        const extra = nowCount - (baseCounts.get(identity) ?? 0);
-        for (let i = 0; i < extra; i += 1) added.push(identity);
-      }
-      const removed = [];
-      for (const [identity, baseCount] of baseCounts) {
-        const gone = baseCount - (nowCounts.get(identity) ?? 0);
-        for (let i = 0; i < gone; i += 1) removed.push(identity);
-      }
+      const { kept, added } = matchSites(baseList, nowEntries);
       if (added.length > 0) {
-        const addedSet = new Set(added);
-        const lines = nowEntries
-          .filter((entry) => addedSet.has(siteIdentity(entry)))
-          .map((entry) => `L${entry.line}: ${entry.text ?? siteIdentity(entry)}`);
+        const lines = added.map((entry) => `L${entry.line}: ${entry.text}`);
         fails.push({
           rule: ruleId,
           file,
@@ -345,12 +356,13 @@ function compare(current, baseline, restrictToFiles) {
           now: nowEntries.length,
           lines,
         });
-      } else if (removed.length > 0) {
+      }
+      if (kept.length < baseList.length) {
         shrinks.push({
           rule: ruleId,
           file,
           base: baseList.length,
-          now: nowEntries.length,
+          now: kept.length,
         });
       }
     }
@@ -375,8 +387,9 @@ function writeBaselineFile(root, baseline) {
 }
 
 async function runCheck(root, flags) {
-  const baseline = flags.staged
-    ? loadBaselineFromIndex(root)
+  const index = flags.staged ? readIndex(root) : null;
+  const baseline = index
+    ? parseBaselineText(index.get(BASELINE_REL), BASELINE_REL)
     : loadBaseline(root);
   if (baseline === null) {
     console.error(
@@ -385,23 +398,18 @@ async function runCheck(root, flags) {
     return 1;
   }
 
-  let current;
-  let restrictToFiles = null;
-  if (flags.staged) {
-    current = await scanStaged(root);
-    restrictToFiles = current.stagedFiles;
-  } else {
-    current = await scanTree(root);
-  }
-
-  const { fails, shrinks } = compare(current, baseline, restrictToFiles);
+  const current = index ? await scanStaged(root, index) : await scanTree(root);
+  const { fails, shrinks } = compare(current, baseline);
   for (const shrink of shrinks) {
     console.log(formatShrink(shrink));
   }
   for (const fail of fails) {
     console.log(formatFail(fail));
   }
-  if (fails.length > 0) {
+  if (shrinks.length > 0) {
+    console.log('GATE FAIL: stale ESLint baseline; fix: node tools/guards/eslint-gate.mjs --shrink and stage the baseline');
+  }
+  if (fails.length > 0 || shrinks.length > 0) {
     return 1;
   }
   console.log('GATE OK');
@@ -432,7 +440,7 @@ async function runWriteBaseline(root, flags) {
   if (flags.writeBaseline && !flags.shrink) {
     const hasLegacy = Object.values(existing).some((byFile) =>
       Object.values(byFile).some((list) =>
-        list.some((entry) => eslintEntryIdentity(entry) !== entry)
+        list.some((entry) => siteIdentity(entry) !== entry)
       )
     );
     if (hasLegacy) {
@@ -445,7 +453,7 @@ async function runWriteBaseline(root, flags) {
         const files = {};
         for (const file of Object.keys(byFile).sort()) {
           const list = byFile[file];
-          const mapped = list.map((entry) => eslintEntryIdentity(entry)).sort();
+          const mapped = list.map(siteIdentity).sort();
           if (mapped.some((value, index) => value !== list[index])) normalizedFiles += 1;
           files[file] = mapped;
         }
@@ -470,7 +478,7 @@ async function runWriteBaseline(root, flags) {
       return 0;
     }
     // Tag-form rewrite: the baseline may never grow.
-    if (eslintBaselineHasIncrease(existing, fresh)) {
+    if (eslintBaselineHasIncrease(existing, fresh) || compare(current, existing).fails.length > 0) {
       console.error(
         `GATE REFUSE: ${BASELINE_REL} would increase; only lowering is allowed\nfix: node tools/guards/eslint-gate.mjs --shrink`
       );
@@ -493,14 +501,7 @@ async function runWriteBaseline(root, flags) {
     for (const file of Object.keys(baseByFile).sort()) {
       const baseList = baseByFile[file];
       const nowEntries = current.sites[ruleId]?.[file] ?? [];
-      const baseCounts = countSites(baseList);
-      const nowCounts = countSites(nowEntries);
-      const keptList = [];
-      for (const identity of [...baseCounts.keys()].sort()) {
-        const baseCount = baseCounts.get(identity);
-        const keepCount = Math.min(baseCount, nowCounts.get(identity) ?? 0);
-        for (let i = 0; i < keepCount; i += 1) keptList.push(identity);
-      }
+      const { kept: keptList } = matchSites(baseList, nowEntries);
       if (keptList.length < baseList.length) {
         changed += 1;
         console.log(
@@ -516,6 +517,7 @@ async function runWriteBaseline(root, flags) {
     }
     if (Object.keys(kept).length > 0) shrunk[ruleId] = sortedObject(kept);
   }
+  if (eslintBaselineHasIncrease(existing, shrunk)) throw new Error('shrink would grow the baseline');
   writeBaselineFile(root, shrunk);
   console.log(`Baseline shrunk: ${BASELINE_REL} (${changed} lowered)`);
   return 0;
