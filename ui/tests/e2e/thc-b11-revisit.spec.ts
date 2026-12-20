@@ -40,6 +40,10 @@ test("THC-B11 revisit A -> B -> A paints A's thumbnails in the first frame witho
   await expect(page.getByRole("heading", { name: "旅行照片" })).toBeVisible();
   const aImage = page.locator(`[data-entry-id="${A_IMAGE_ID}"] img.mp-file-card-thumb-img`);
   await expect(aImage).toHaveClass(/is-loaded/);
+  // Every visible tile of A has asked once before leaving; otherwise a slow runner sends
+  // the last first-time request after the return and it looks like a repeat.
+  await expect.poll(async () => new Set((await thumbnailCalls(page)).filter((id) => A_MEDIA_IDS.includes(id))).size)
+    .toBe(A_MEDIA_IDS.length);
 
   await page.getByRole("option", { name: /海岸与灯塔/ }).dblclick();
   await expect(page.getByRole("heading", { name: "海岸与灯塔" })).toBeVisible();
