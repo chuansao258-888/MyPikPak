@@ -108,6 +108,9 @@ for (const width of [1440, 980]) {
     await addToCollection(page, "纪录片", "SELA03");
     const list = await openCollectionList(page, "SELA03", width);
     await list.getByRole("option", { name: /纪录片/ }).first().dblclick();
+    // The collection list has a first row too: wait for the folder itself, or the first
+    // click selects in the old list and opening the folder clears it.
+    await expect(page.getByRole("heading", { name: "纪录片", level: 2 })).toBeVisible();
     await expect(list.getByRole("option").first()).toBeVisible();
     const badges = list.getByRole("checkbox");
     // Badge Shift: anchor row 0, Shift row 2 → 3 items in display order.
