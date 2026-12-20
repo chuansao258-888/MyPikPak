@@ -1,9 +1,5 @@
 /* M8a Playback History redesign (HIST-UX). */
 
-.mp-history-header {
-  min-height: 48px;
-}
-
 .mp-history-chips {
   margin: 0 0 0 var(--space-4);
 }
@@ -213,7 +209,6 @@
 
 .mp-history-clear-dialog {
   width: min(620px, calc(100vw - 32px));
-  min-height: 202px;
 }
 
 @media (max-width: 1024px) {

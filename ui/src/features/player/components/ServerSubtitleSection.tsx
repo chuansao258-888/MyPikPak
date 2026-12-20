@@ -22,7 +22,7 @@ export function ServerSubtitleSection({ view, onSelect, onRetry }: ServerSubtitl
       ) : null}
       {view.status === "error" ? (
         <div className="mp-player-field-row">
-          <InlineNotice className="mp-player-server-subtitle-note" tone="error" message={zhCN.player.serverSubtitleFailed} />
+          <InlineNotice size="sm" className="mp-player-server-subtitle-error" tone="error" message={zhCN.player.serverSubtitleFailed} />
           <Button variant="secondary" size="sm" onClick={onRetry}>
             {zhCN.player.serverSubtitleRetry}
           </Button>

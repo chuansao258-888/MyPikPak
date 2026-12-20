@@ -2,32 +2,8 @@
 
 /* M4: batch confirm dialog (Figma 1136:111614).
    W4 (styles-ownership / CONS-R16): the ConfirmDialog classes `.mp-batch-confirm`,
-   `.mp-batch-confirm--single-trash`, `.mp-batch-summary`, `.mp-batch-item-name` and
-   `.mp-batch-item-size` live in components/styles/components/dialog.css. */
-.mp-batch-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: 0 var(--space-21) var(--space-4);
-}
-
-.mp-batch-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 28px;
-  align-items: center;
-  gap: var(--space-8);
-  min-height: 38px;
-  padding: 0 0 0 var(--space-12);
-  border-radius: var(--radius-10);
-}
-
-.mp-batch-item:hover {
-  background: color-mix(in srgb, var(--glass-border-subtle) 56.25%, transparent);
-}
-
+   `.mp-batch-confirm--single-trash`, `.mp-batch-summary`, `.mp-batch-list` and
+   `.mp-batch-item*` live in components/styles/components/dialog.css. */
 /* R59-F O3 (C6): FilesBody mounts the loading notice only after 200 ms without
    data (the local answer usually paints first); the 120 ms reveal keeps the
    late notice from snapping in while the grown flex chain stays intact for
@@ -59,7 +35,6 @@
 
 .mp-files-loading-placeholder > .mp-loading-state {
   flex: 1 1 auto;
-  min-height: 0;
   transform: translateY(var(--empty-optical-offset));
   animation: mp-files-placeholder-reveal var(--motion-duration-fast) var(--motion-ease-standard) both;
 }

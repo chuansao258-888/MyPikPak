@@ -3,7 +3,7 @@
    W4 (CONS-R16): the dialog/header/footer/body geometry lives in components/styles/components/dialog.css. */
 .mp-share-details { width: min(520px, calc(100vw - 32px)); }
 .mp-share-details .mp-dialog-header h2 { width: 100%; text-align: center; }
-.mp-share-revoke { width: min(620px, calc(100vw - 32px)); height: min(266.6px, calc(100vh - 32px)); }
+.mp-share-revoke { width: min(620px, calc(100vw - 32px)); }
 .mp-share-dialog .mp-share-body { display: flex; flex-direction: column; gap: var(--space-14); }
 .mp-share-dialog.mp-share-details .mp-share-body { gap: var(--space-16); }
 .mp-share-success .mp-share-passcode { margin-top: var(--space-2); }
@@ -67,8 +67,7 @@
 .mp-share-expiry-editor .mp-share-field { grid-template-columns: minmax(0, 1fr); }
 /* SHR-UI-R5 Footer: destructive 取消分享 leads; 关闭 + primary trail. */
 .mp-share-revoke-lead { margin-inline-end: auto; }
-.mp-share-page-header { min-height: 0; }
-.mp-share-page-header p { margin: 0; color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
+.mp-share-page-header p { margin: 0; color: var(--color-ink-secondary); }
 /* Shares list = files LIST visual language (header/row geometry mirrored from file-list.css). */
 .mp-share-table-wrap { overflow-x: auto; }
 .mp-share-table { width: 100%; min-width: 932px; table-layout: fixed; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: var(--font-size-14); }
@@ -107,7 +106,7 @@
 .mp-share-table tbody tr:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring { opacity: 1; }
 .mp-share-row-name {
   display: flex; align-items: center; gap: var(--space-8);
-  text-align: left; color: inherit; font: inherit; cursor: pointer; min-width: 0; max-width: 100%;
+  text-align: left; color: inherit; cursor: pointer; min-width: 0; max-width: 100%;
 }
 .mp-share-row-name-cell { display: flex; align-items: center; gap: var(--space-8); min-width: 0; max-width: 100%; }
 .mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
@@ -127,7 +126,6 @@
 .mp-share-status-text { display: block; flex: 0 1 auto; }
 .mp-share-tail { min-height: 1px; }
 .mp-external-save { width: 104px; white-space: nowrap; }
-.mp-external-share .mp-share-page-header { padding-top: var(--space-6); }
 .mp-external-passcode { max-width: 340px; display: grid; gap: var(--space-8); }
 .mp-external-items { list-style: none; margin: var(--space-16) 0 0; padding: 0; }
 .mp-external-items li { position: relative; }

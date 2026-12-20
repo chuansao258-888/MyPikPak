@@ -10,10 +10,7 @@ import { TrashPage, type TrashPort } from "../../src/features/trash";
 
 function FilesToggleFixture() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  return <ContentHeaderTools viewMode={viewMode} labels={{
-    title: "全部文件", breadcrumbNavLabel: "路径", collapsedAncestorsLabel: "上级目录",
-    collapsedMenuLabel: "上级目录", gridViewLabel: "网格视图", listViewLabel: "列表视图",
-  }} onChangeViewMode={setViewMode} />;
+  return <ContentHeaderTools viewMode={viewMode} labels={{ gridViewLabel: "网格视图", listViewLabel: "列表视图" }} onChangeViewMode={setViewMode} />;
 }
 
 it("ru_09_files_and_trash_view_toggles_share_structure_and_pressed_colours", async () => {

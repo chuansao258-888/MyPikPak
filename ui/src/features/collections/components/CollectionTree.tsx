@@ -75,7 +75,7 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
   const editInput = () => <form className="mp-collection-inline-form" onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
     <Input autoFocus aria-label={editing?.id ? t.collectionRenameAria : t.collectionCreateAria} value={editing?.name ?? ""} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(""); }}
       onBlur={() => void saveEdit()} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); cancelEdit(); } else if (event.key === "Enter") { event.preventDefault(); void saveEdit(); } }} />
-    {editError && <InlineNotice className="mp-collection-edit-error" tone="error" message={editError} />}
+    {editError && <InlineNotice size="sm" className="mp-collection-edit-error" tone="error" message={editError} />}
   </form>;
   const render = (parentId: string | null, depth: number): React.ReactNode => {
     const rows = tree.filter((node) => node.parentId === parentId).map((node) => {

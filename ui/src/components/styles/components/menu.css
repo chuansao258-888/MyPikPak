@@ -166,6 +166,9 @@
 
 /* CONS-R16 (2026-12-20): the Library menus restyle `.mp-drive-menu button` above at equal
    specificity, so they stay at the end of this sheet. */
+/* L02: a facet list never runs past the viewport; FacetBar clamps and flips its anchor. */
+.mp-drive-menu.mp-library-facet-menu { max-height: min(60vh, 420px); }
+.mp-library-facet-menu, .mp-library-root-menu { padding: var(--space-6); }
 .mp-library-facet-menu button { min-height: 32px; padding: 0 var(--space-8); border: 0; border-radius: var(--radius-inner); background: transparent; }
 .mp-library-facet-menu button:hover, .mp-library-facet-menu button:focus-visible { background: var(--surface-card-hover-bg); }
 .mp-library-root-menu button { padding: var(--space-8) var(--space-10); border: 0; border-radius: var(--radius-control); background: transparent; }

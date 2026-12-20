@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { open } from "./fe01-geometry-helpers";
+import { bareRulesOnComponents } from "./helpers/component-surface";
 import { openLibraryImport, showCollectionTreeIfNeeded } from "./helpers/library";
 
 // CONS-R16 (user 2026-12-15 「好」): control height and type size come from the
@@ -86,7 +87,9 @@ function viewportHeight(width: number): number {
 
 // GATE-D4 / FB-18 (2026-12-19): every labelled control in a page header row shares the
 // 36 px tier, and no header control is clipped past the row/header right edge.
+// Every page of the matrix passes here, so the page-wide CONS-R16 check runs here too.
 async function assertHeaderRow(page: Page, label: string): Promise<void> {
+  expect(await bareRulesOnComponents(page), `${label}: page rules on bare elements leave components alone`).toEqual([]);
   const metrics = await page.evaluate(() => {
     const visible = (el: Element) => {
       const rect = el.getBoundingClientRect();
@@ -410,6 +413,23 @@ for (const width of [1440, 980, 1680]) {
     await assertMatrix(page, width);
   });
 }
+
+test("cons_r16_bare_page_rule_on_a_component_part_is_reported", async ({ page }) => {
+  await open(page, 1440, 900, "m5b");
+  await signIn(page);
+  expect(await bareRulesOnComponents(page)).toEqual([]);
+  // `.mp-cloud-target small` is a real page rule; give it a component part to hit.
+  await page.evaluate(() => {
+    const host = document.createElement("div");
+    host.className = "mp-cloud-target";
+    host.innerHTML = '<small class="mp-radio-label">x</small><small class="mp-page-note">y</small><p class="mp-radio-text"><small>z</small></p>';
+    document.body.append(host);
+  });
+  expect(await bareRulesOnComponents(page)).toEqual([
+    "features/cloud-downloads/cloud.css: .mp-cloud-target small restyles .mp-radio-label",
+    "features/cloud-downloads/cloud.css: .mp-cloud-target small restyles .mp-radio-text > small",
+  ]);
+});
 
 test("cons_r16_matrix_checks_all_matches_and_icon_widths", async ({ page }) => {
   test.setTimeout(240_000);

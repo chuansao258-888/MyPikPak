@@ -8,6 +8,7 @@ import {
   parseModules,
   PLACEMENT_CLASSES,
   propertyNameText,
+  resolveExportOrigin,
   resolveIdentifier,
   resolvePropertyAccess,
   resolveTagName,
@@ -16,6 +17,7 @@ import {
   type ModuleInfo,
   type ParsedModules,
 } from "./cons-r16-registry";
+import { classOwners, deriveSurfaces, isPageFile, surfaceOwners, tagOrigin, UTILITY_CLASSES, type ComponentSurfaces } from "./cons-r16-surfaces";
 
 // CONS-R16 closes the CSS override hole (`cons-r16-control-geometry.test.ts`),
 // but a feature can still bypass the component contract with an inline `style`
@@ -234,9 +236,25 @@ function elementLabel(node: ts.JsxOpeningLikeElement, info: ModuleInfo): string 
   return shared.length > 0 && !INLINE_TAGS.has(tagName) ? `${tagName}.${shared[0] ?? ""}` : tagName;
 }
 
-function isSharedControlElement(node: ts.JsxOpeningLikeElement, info: ModuleInfo, modules: ParsedModules): boolean {
+function isSharedControlElement(
+  node: ts.JsxOpeningLikeElement,
+  info: ModuleInfo,
+  modules: ParsedModules,
+  surfaces: ComponentSurfaces | undefined,
+): boolean {
   if (INLINE_TAGS.has(resolveTagName(node, info, modules))) return true;
   const classNameAttr = findJsxAttribute(node, "className") ?? findJsxAttribute(node, "class");
+  // Page code: any shared component with a surface, and any element wearing its classes.
+  if (surfaces && isPageFile(info.file)) {
+    const style = findJsxAttribute(node, "style");
+    const expression = style && jsxAttributeExpression(style);
+    if (expression && isSharedHookValue(expression, info, modules)) return false;
+    const origin = tagOrigin(node.tagName, info, modules);
+    if (origin && surfaces.withSurface.has(origin.file)) return true;
+    const tokens = classNameAttr ? classNameTokens(jsxAttributeExpression(classNameAttr), info) : [];
+    if (tokens.some((token) => !UTILITY_CLASSES.has(token) && classOwners(surfaces.rendered, token).size > 0
+      && surfaceOwners(surfaces, [token]).length > 0)) return true;
+  }
   if (!classNameAttr) return false;
   const placement = PLACEMENT_CLASSES.get(info.file);
   return classNameTokens(jsxAttributeExpression(classNameAttr), info).some((token) =>
@@ -245,10 +263,23 @@ function isSharedControlElement(node: ts.JsxOpeningLikeElement, info: ModuleInfo
     && !(placement && [...placement].some((base) => token === base || token.startsWith(`${base}-`))));
 }
 
+/** `floating.style` with `const floating = useFloatingPlacement(…)`: the shared hook computed it. */
+function isSharedHookValue(expression: ts.Expression, info: ModuleInfo, modules: ParsedModules): boolean {
+  const value = unwrapExpression(expression);
+  if (!ts.isPropertyAccessExpression(value) || !ts.isIdentifier(value.expression)) return false;
+  const source = info.variables.get(value.expression.text)?.map(({ initializer }) => unwrapExpression(initializer)) ?? [];
+  return source.length > 0 && source.every((call) => {
+    const hook = ts.isCallExpression(call) && ts.isIdentifier(call.expression) ? info.imports.get(call.expression.text) : undefined;
+    const origin = hook && resolveExportOrigin(modules, hook.target, hook.imported);
+    return origin !== undefined && !isPageFile(origin.info.file);
+  });
+}
+
 /** Pure scan shared by the guard and its self-test. */
-export function findInlineGeometryOverrides(sources: SourceMap): InlineGeometryViolation[] {
+export function findInlineGeometryOverrides(sources: SourceMap, css?: SourceMap): InlineGeometryViolation[] {
   const modules = parseModules(sources);
   const violations: InlineGeometryViolation[] = [];
+  const surfaces = css && deriveSurfaces(modules, css);
 
   for (const info of modules.values()) {
     if (!info.file.endsWith(".tsx")) continue;
@@ -256,7 +287,7 @@ export function findInlineGeometryOverrides(sources: SourceMap): InlineGeometryV
 
     const visit = (node: ts.Node): void => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-        if (isSharedControlElement(node, info, modules)) {
+        if (isSharedControlElement(node, info, modules, surfaces)) {
           const styleAttribute = findJsxAttribute(node, "style");
           const fromSpread = spreadStyles(node, info, modules);
           const spreadPending: PendingViolation[] = [];
@@ -367,6 +398,25 @@ describe("cons_r16_inline_geometry", () => {
       "SegmentedControl:font-weight",
       "SegmentedControl:line-height",
     ]);
+  });
+
+  it("inline-geometry covers every shared component with a surface, not only controls", () => {
+    const tsx = (page: string): SourceMap => new Map([
+      ["components/place.ts", "export function usePlace() { return { style: {} }; }"],
+      ["features/place.ts", "export function useOwn() { return { style: {} }; }"],
+      ["components/StepButton.tsx", 'export function StepButton(props) { return <button className="mp-step" {...props} />; }'],
+      ["components/Text.tsx", 'export function Text(props) { return <span className="mp-text" {...props} />; }'],
+      ["features/Demo.tsx", `import { StepButton } from "../components/StepButton"; import { Text } from "../components/Text"; import { usePlace } from "../components/place"; import { useOwn } from "./place"; const place = usePlace(); const own = useOwn();\nexport const demo = () => ${page};`],
+    ]);
+    const css: SourceMap = new Map([["components/styles/step.css", ".mp-step { height: 42px; } .mp-text { min-width: 0; }"]]);
+    for (const page of [
+      "<StepButton style={{ height: 10 }} />", '<i className="mp-step" style={{ padding: 0 }} />', "<StepButton {...{ style: { borderRadius: 0 } }} />",
+      '<i className="mp-step" style={own.style} />',
+    ]) expect(findInlineGeometryOverrides(tsx(page), css), page).toHaveLength(1);
+    for (const page of [
+      "<StepButton style={{ left: 10, width: 4 }} />", "<Text style={{ height: 10 }} />", '<i className="mp-own" style={{ padding: 0 }} />',
+      '<i className="mp-step" style={place.style} />',
+    ]) expect(findInlineGeometryOverrides(tsx(page), css), page).toEqual([]);
   });
 
   it("inline-geometry resolves object variables, shorthand and nested spreads", () => {
@@ -563,6 +613,6 @@ describe("cons_r16_inline_geometry", () => {
   // Scans every TSX source; under a loaded pre-commit run (all guards in parallel,
   // ~2 GB free) the default 5 s timed out without any violation (2026-12-19).
   it("inline-geometry passes the current source tree without any allowlist", { timeout: 30_000 }, () => {
-    expect(findInlineGeometryOverrides(tsxSources())).toEqual([]);
+    expect(findInlineGeometryOverrides(tsxSources(), readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".css"])))).toEqual([]);
   });
 });

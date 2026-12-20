@@ -15,8 +15,8 @@ describe("h0 review lane H-B guards", () => {
     const menu = read("components/styles/components/menu.css");
     expect(menu).toContain("max-height: min(60vh, 420px)");
     expect(menu).toMatch(/\.mp-drive-menu\s*\{[^}]*overflow: auto/);
-    const facet = overlays();
-    expect(facet).toMatch(/\.mp-drive-menu\.mp-library-facet-menu\s*\{[^}]*max-height: min\(60vh, 420px\)/);
+    // CONS-R16: the facet list's own cap sits with the menu surface, after the base rule.
+    expect(menu).toMatch(/\.mp-drive-menu\.mp-library-facet-menu\s*\{[^}]*max-height: min\(60vh, 420px\)/);
   });
 
   it("h0_l08_toast_clears_the_ball_and_yields_to_overlays", () => {

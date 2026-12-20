@@ -44,7 +44,7 @@ export function SettingRow({
                   {feedback.message}
                 </span>
               ) : (
-                <InlineNotice className="mp-setting-status mp-setting-status--error" tone="error" message={feedback.message} />
+                <InlineNotice size="sm" className="mp-setting-notice mp-setting-status--error" tone="error" message={feedback.message} />
               )
             ) : null}
           </div>

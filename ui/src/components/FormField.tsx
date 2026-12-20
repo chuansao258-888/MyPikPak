@@ -36,13 +36,3 @@ export function FormField({ label, value, onChange, error, suggestion, autoFocus
     </div>
   );
 }
-
-export function Toggle({ checked, onChange, labelledBy, className }: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  labelledBy: string;
-  className?: string;
-}) {
-  return <button type="button" className={className} role="switch" aria-labelledby={labelledBy}
-    aria-checked={checked} onClick={() => onChange(!checked)} />;
-}

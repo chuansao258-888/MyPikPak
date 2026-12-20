@@ -24,4 +24,8 @@
 .mp-viewer-side-nav:hover,
 .mp-viewer-side-nav:focus-visible { background: var(--color-viewer-glass-strong); }
 
+@media (forced-colors: active) {
+  .mp-viewer-side-nav { border-color: CanvasText; }
+}
+
 /* The backdrop-filter pair lives in components/styles/components/glass-surfaces.css (UIF-R31). */

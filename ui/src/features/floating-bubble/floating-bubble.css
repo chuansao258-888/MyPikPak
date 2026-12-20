@@ -279,10 +279,6 @@
   white-space: nowrap;
 }
 
-.mp-bubble-row-progress {
-  height: 4px;
-}
-
 .mp-bubble-source {
   flex: none;
   padding: var(--space-1) var(--space-6);

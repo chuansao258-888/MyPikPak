@@ -1,13 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
-import { PageHeader } from "./PageHeader";
 import { Toggle } from "./Toggle";
-import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
 import { ViewToggle, type ViewToggleMode } from "./ViewToggle";
 
-/** Sort and view controls retained as a PageHeader tools slot during page migration. */
-export function ContentHeaderTools({ sortControl, viewMode, labels, onChangeViewMode }: Pick<ContentHeaderProps, "sortControl" | "viewMode" | "labels" | "onChangeViewMode">) {
+export interface ContentHeaderToolsProps {
+  sortControl?: ReactNode;
+  viewMode: CollectionViewMode;
+  labels: { gridViewLabel: string; listViewLabel: string };
+  onChangeViewMode: (mode: CollectionViewMode) => void;
+}
+
+/** Sort and view controls for the PageHeader controls slot. */
+export function ContentHeaderTools({ sortControl, viewMode, labels, onChangeViewMode }: ContentHeaderToolsProps) {
   return <>
     {sortControl}
     <ViewToggle viewMode={viewMode} gridLabel={labels.gridViewLabel} listLabel={labels.listViewLabel} onChange={onChangeViewMode} />
@@ -21,16 +26,7 @@ export interface BreadcrumbItem {
 
 export type CollectionViewMode = ViewToggleMode;
 
-export interface ContentHeaderLabels {
-  title: string;
-  breadcrumbNavLabel: string;
-  collapsedAncestorsLabel: string;
-  collapsedMenuLabel: string;
-  gridViewLabel: string;
-  listViewLabel: string;
-}
-
-export function SelectionCount({ count, text }: { count: number; text: string }) {
+function SelectionCount({ count, text }: { count: number; text: string }) {
   const digits = String(count);
   const start = text.indexOf(digits);
   if (start < 0) return <span>{text}</span>;
@@ -62,212 +58,4 @@ export function SelectionSummary({ count, text, clearLabel, onClear, selectAll }
       </IconButton>
     )}
   </div>;
-}
-
-export interface ContentHeaderProps {
-  breadcrumbs: readonly BreadcrumbItem[];
-  rootSummary?: string;
-  meta?: ReactNode;
-  titleLeading?: ReactNode;
-  sortControl?: ReactNode;
-  viewMode: CollectionViewMode;
-  compactBreadcrumbs?: boolean;
-  labels: ContentHeaderLabels;
-  onNavigateCrumb: (segment: BreadcrumbItem) => void;
-  onChangeViewMode: (mode: CollectionViewMode) => void;
-  className?: string;
-  /** UI-R62 A: pins the title row under the toolbar for the whole scrolled page. */
-  pinned?: boolean;
-}
-
-/** @deprecated Migrate page shells to PageHeader; retained for the next page lane. */
-export function ContentHeader({
-  breadcrumbs,
-  rootSummary,
-  meta,
-  titleLeading,
-  sortControl,
-  viewMode,
-  compactBreadcrumbs = false,
-  labels,
-  onNavigateCrumb,
-  onChangeViewMode,
-  className,
-  pinned,
-}: ContentHeaderProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [breadcrumbOverflow, setBreadcrumbOverflow] = useState(false);
-  const menuId = useId();
-  const breadcrumbRef = useRef<HTMLElement>(null);
-  const measureRef = useRef<HTMLOListElement>(null);
-  const overflowWrapRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuItemsRef = useRef<Array<HTMLButtonElement | null>>([]);
-  const wasOpenRef = useRef(false);
-
-  const shouldCollapse = rootSummary === undefined && breadcrumbs.length > 2
-    && (compactBreadcrumbs || breadcrumbOverflow);
-  const hiddenAncestors = shouldCollapse
-    ? breadcrumbs.slice(0, compactBreadcrumbs ? -1 : -2)
-    : [];
-  const visibleSegments = shouldCollapse
-    ? breadcrumbs.slice(compactBreadcrumbs ? -1 : -2)
-    : breadcrumbs;
-
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [breadcrumbs]);
-
-  useLayoutEffect(() => {
-    const nav = breadcrumbRef.current;
-    const measure = measureRef.current;
-    if (!nav || !measure || rootSummary !== undefined) return;
-    const update = () => setBreadcrumbOverflow(measure.scrollWidth > nav.clientWidth + 1);
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(nav);
-    return () => observer?.disconnect();
-  }, [breadcrumbs, rootSummary]);
-
-  useEffect(() => {
-    if (menuOpen) {
-      wasOpenRef.current = true;
-      const firstItem = menuItemsRef.current[0];
-      firstItem?.focus();
-    } else if (wasOpenRef.current) {
-      wasOpenRef.current = false;
-      triggerRef.current?.focus();
-    }
-  }, [menuOpen]);
-
-  useDismissOnOutsideClick({
-    open: menuOpen,
-    refs: [overflowWrapRef],
-    onDismiss: () => setMenuOpen(false),
-  });
-
-  const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = menuItemsRef.current.filter((item): item is HTMLButtonElement => item !== null);
-    if (items.length === 0) {
-      return;
-    }
-
-    const currentIndex = items.findIndex((item) => item === document.activeElement);
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      const next = items[(currentIndex + 1) % items.length];
-      next?.focus();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      const prev = items[(currentIndex - 1 + items.length) % items.length];
-      prev?.focus();
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      items[0]?.focus();
-    } else if (event.key === "End") {
-      event.preventDefault();
-      items[items.length - 1]?.focus();
-    } else if (event.key === "Tab") {
-      setMenuOpen(false);
-    }
-  };
-
-  return (
-    <PageHeader
-      className={className}
-      pinned={pinned}
-      title={labels.title}
-      leading={titleLeading}
-      meta={meta}
-      controls={<ContentHeaderTools sortControl={sortControl} viewMode={viewMode} labels={labels} onChangeViewMode={onChangeViewMode} />}
-    >
-
-      {meta ? null : rootSummary !== undefined ? (
-        <div className="mp-breadcrumb-row">{rootSummary}</div>
-      ) : (
-        <>
-          <ol ref={measureRef} className="mp-crumb-list mp-crumb-measure" aria-hidden="true">
-            {breadcrumbs.map((segment, index) => (
-              <li key={`${segment.id ?? "__root__"}-measure`} className="mp-crumb-item">
-                {index > 0 ? <span>/</span> : null}<span className="mp-crumb-current mp-text-truncate" title={segment.name}>{segment.name}</span>
-              </li>
-            ))}
-          </ol>
-          <nav ref={breadcrumbRef} className="mp-breadcrumb-row" aria-label={labels.breadcrumbNavLabel}>
-          {hiddenAncestors.length > 0 ? (
-            <div className="mp-crumb-overflow-wrap" ref={overflowWrapRef}>
-              <button
-                ref={triggerRef}
-                type="button"
-                className="mp-crumb-btn"
-                aria-label={labels.collapsedAncestorsLabel}
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                aria-controls={menuOpen ? menuId : undefined}
-                onClick={() => setMenuOpen((prev) => !prev)}
-              >
-                <Icon name="ellipsis" size={16} />
-              </button>
-              <span aria-hidden="true">/</span>
-              {menuOpen ? (
-                <div
-                  id={menuId}
-                  role="menu"
-                  aria-label={labels.collapsedMenuLabel}
-                  className="mp-crumb-popover mp-glass mp-glass-menu"
-                  onKeyDown={handleMenuKeyDown}
-                >
-                  {hiddenAncestors.map((ancestor, idx) => (
-                    <button
-                      key={ancestor.id ?? "__root__"}
-                      ref={(el) => {
-                        menuItemsRef.current[idx] = el;
-                      }}
-                      type="button"
-                      role="menuitem"
-                      className="mp-crumb-menu-item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onNavigateCrumb(ancestor);
-                      }}
-                    >
-                      <Icon name="folder" size={16} />
-                      <span className="mp-text-truncate" title={ancestor.name}>{ancestor.name}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <ol className="mp-crumb-list">
-            {visibleSegments.map((segment, index) => {
-              const isCurrent = index === visibleSegments.length - 1;
-              return (
-                <li key={segment.id ?? "__root__"} className="mp-crumb-item">
-                  {index > 0 ? <span aria-hidden="true">/</span> : null}
-                  {isCurrent ? (
-                    <span className="mp-crumb-current mp-text-truncate" aria-current="location" title={segment.name}>
-                      {segment.name}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="mp-crumb-btn mp-text-truncate"
-                      title={segment.name}
-                      onClick={() => onNavigateCrumb(segment)}
-                    >
-                      {segment.name}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-
-        </nav>
-        </>
-      )}
-    </PageHeader>
-  );
 }

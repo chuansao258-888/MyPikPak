@@ -6,6 +6,8 @@ import {
   COMPOSITE_DEFS,
   CONTROL_DEFS,
   discoverInteractiveComponents,
+  findDuplicateComponents,
+  findUnusedComponents,
   GEOMETRY_DEFS,
   INLINE_CLASS_PREFIXES,
   INLINE_TAGS,
@@ -208,6 +210,44 @@ describe("cons_r16_registry", () => {
     const modules = parseModules(sources);
     const issues = validateRegistry(modules, [], () => true);
     expect(issues.some((issue) => issue.kind === "export-missing" && issue.entry === "Toggle")).toBe(true);
+  });
+
+  it("cons_r16_inventory_one_name_belongs_to_one_component", () => {
+    const names = SHARED_CONTROLS.flatMap((def) => [def.name, ...(def.aliases ?? [])]);
+    expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
+    const twice = parseModules(synthetic([
+      ["components/NoticeCard.tsx", "export function NoticeCard() { return <p />; }"],
+      ["components/OldNotice.tsx", "export const NoticeCard = () => <p />;\nexport type Tone = 'a';"],
+      ["components/index.ts", 'export { NoticeCard } from "./NoticeCard";'],
+    ]));
+    expect(findDuplicateComponents(twice)).toEqual(["NoticeCard: components/NoticeCard.tsx, components/OldNotice.tsx"]);
+    expect(findDuplicateComponents(parseModules(srcSources()))).toEqual([]);
+  }, 60_000);
+
+  it("cons_r16_unused_component_fails_and_imported_or_lazy_ones_pass", () => {
+    const unused = (app: string) => findUnusedComponents(parseModules(synthetic([
+      ["components/Toggle.tsx", "export function Toggle() { return <button />; }"],
+      ["components/FormField.tsx", "export function FormField() { return <p />; }\nexport function Toggle() { return <button />; }"],
+      ["components/Row.tsx", "export const Row = () => <p />;\nexport const ROW_HEIGHT = 3;"],
+      ["components/index.ts", 'export { Toggle } from "./Toggle"; export { FormField } from "./FormField"; export { Row } from "./Row";'],
+      ["features/Page.tsx", "export function Page() { return <p />; }"],
+      ["app/App.tsx", app],
+    ])));
+    const all = 'import { Toggle, FormField, Row } from "../components";';
+    const lazy = 'const Page = lazy(() => import("../features/Page").then((m) => ({ default: m.Page })));';
+    expect(unused(`${all}\n${lazy}`)).toEqual(["components/FormField.tsx#Toggle"]);
+    expect(unused(all)).toEqual(["components/FormField.tsx#Toggle", "features/Page.tsx#Page"]);
+    expect(unused(`import * as ui from "../components"; const x = [ui.Toggle, ui.FormField];\n${lazy}`)).toEqual([
+      "components/FormField.tsx#Toggle", "components/Row.tsx#Row",
+    ]);
+    const single = (component: string, app: string) => findUnusedComponents(parseModules(synthetic([["components/Card.tsx", component], ["app/App.tsx", app]])));
+    expect(single("export default function Card() { return <p />; }", 'import Card from "../components/Card"; export const a = <Card />;')).toEqual([]);
+    expect(single("export default function Card() { return <p />; }", "export const a = 1;")).toEqual(["components/Card.tsx#Card"]);
+    expect(single("export function Card() { return <p />; }", 'import * as ui from "../components/Card"; const { Card } = ui;')).toEqual([]);
+  });
+
+  it("cons_r16_every_exported_component_is_used_by_the_app", { timeout: 60_000 }, () => {
+    expect(findUnusedComponents(parseModules(srcSources())), "delete the component, or stop exporting a local helper").toEqual([]);
   });
 
   it("cons_r16_inventory_classifies_the_current_tree_exactly", { timeout: 60_000 }, () => {

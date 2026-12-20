@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { CollectionTree } from "../../src/features/collections/components/CollectionTree";
-import { CollectionBreadcrumb } from "../../src/features/collections/components/CollectionBreadcrumb";
+import { CollectionPageHeader } from "../../src/features/collections/components/CollectionPageHeader";
 import { CollectionsPage } from "../../src/features/collections/CollectionsPage";
 import { filterCollectionEntries, sortCollectionEntries, toCollectionEntry } from "../../src/features/collections/collectionItems";
 import type { CollectionNode, CollectionsPort } from "../../src/domain/collections";
@@ -16,6 +16,12 @@ const root: CollectionNode = { collectionId: "root", parentId: null, name: "合�
 const child: CollectionNode = { collectionId: "child", parentId: "root", name: "子合集", itemCount: 1, directItemCount: 1, createdAtMs: 2, updatedAtMs: 2 };
 const grandchild: CollectionNode = { collectionId: "grandchild", parentId: "child", name: "孙合集", itemCount: 0, directItemCount: 0, createdAtMs: 3, updatedAtMs: 3 };
 const file = (id: string, name: string, kind: "file" | "folder" = "file", sizeBytes: number | null = 1, modifiedAt: string | null = "2026-01-01T00:00:00Z"): DriveEntry => ({ id, name, kind, category: kind === "folder" ? "folder" : "doc", sizeBytes, modifiedAt, starred: false });
+
+const headerProps: ComponentProps<typeof CollectionPageHeader> = {
+  tree: [root, child, grandchild], activeId: "child", view: "grid", filter: "", sortField: "addedAt", sortDirection: "desc",
+  includeDescendants: false, trail: [], work: null, workCount: 0, onSelect: vi.fn(), onOverview: vi.fn(), onView: vi.fn(), onFilter: vi.fn(),
+  onSort: vi.fn(), onIncludeDescendants: vi.fn(), onBack: vi.fn(), onTrail: vi.fn(),
+};
 
 function treeView(overrides: Partial<ComponentProps<typeof CollectionTree>> = {}) {
   const props: ComponentProps<typeof CollectionTree> = {
@@ -74,8 +80,12 @@ describe("COL-2.2 collection hierarchy", () => {
 
   it("col_2h_collection_icon_used_everywhere", async () => {
     const port = pagePort();
-    render(<><CollectionTree tree={[root, child]} activeId="root" expanded={["root"]} createRootRequest={0} onSelect={() => {}} onExpanded={() => {}} onCreate={async () => root} onRename={async () => undefined} onDelete={async () => undefined} onMove={async () => {}} onMembershipDrop={async () => {}} /><CollectionBreadcrumb tree={[root, child]} activeId="child" onSelect={() => {}} /><CollectionOverview roots={[root]} allNodes={[root, child]} onOpen={() => {}} /><ChildCollectionStrip children={[child]} onOpen={() => {}} /><CollectionPickerDialog port={port} sessionId="icon" entryIds={[]} onClose={() => {}} /></>);
-    expect(document.querySelectorAll('[data-icon="collection"]').length).toBeGreaterThanOrEqual(5);
+    render(<><CollectionTree tree={[root, child]} activeId="root" expanded={["root"]} createRootRequest={0} onSelect={() => {}} onExpanded={() => {}} onCreate={async () => root} onRename={async () => undefined} onDelete={async () => undefined} onMove={async () => {}} onMembershipDrop={async () => {}} /><CollectionPageHeader {...headerProps} treeCollapsed onShowTree={() => {}} /><CollectionOverview roots={[root]} allNodes={[root, child]} onOpen={() => {}} /><ChildCollectionStrip children={[child]} onOpen={() => {}} /><CollectionPickerDialog port={port} sessionId="icon" entryIds={[]} onClose={() => {}} /></>);
+    // Every surface that names a collection carries the icon itself.
+    const carriers = [screen.getByRole("treeitem", { name: "合集根" }), document.querySelector(".mp-collection-show-tree"),
+      document.querySelector(".mp-child-collection-card")];
+    for (const carrier of carriers) expect(carrier?.querySelector('[data-icon="collection"]')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("dialog").querySelector('[data-icon="collection"]')).toBeInTheDocument());
     const icon = document.querySelector<SVGElement>('[data-icon="collection"]')!;
     expect(icon).toHaveAttribute("viewBox", "0 0 24 24");
     expect(icon.querySelectorAll("path")).toHaveLength(2);
@@ -143,9 +153,16 @@ describe("COL-2.2 collection hierarchy", () => {
   });
 
   it("col_2e_breadcrumb", () => {
-    const select = vi.fn(); render(<CollectionBreadcrumb tree={[root, child, grandchild]} activeId="grandchild" onSelect={select} />);
-    fireEvent.click(screen.getByRole("button", { name: "合集根" })); expect(select).toHaveBeenCalledWith("root");
-    expect(screen.getByText("孙合集")).toHaveAttribute("aria-current", "page");
+    const select = vi.fn();
+    const overview = vi.fn();
+    render(<CollectionPageHeader {...headerProps} activeId="grandchild" onSelect={select} onOverview={overview} />);
+    const path = within(document.querySelector<HTMLElement>(".mp-collection-breadcrumb")!);
+    fireEvent.click(path.getByRole("button", { name: "合集根" }));
+    expect(select).toHaveBeenCalledWith("root");
+    expect(path.getByRole("button", { name: "孙合集" })).toHaveAttribute("aria-current", "page");
+    expect(path.getByRole("button", { name: "子合集" })).not.toHaveAttribute("aria-current");
+    fireEvent.click(path.getAllByRole("button")[0]!);
+    expect(overview).toHaveBeenCalledOnce();
   });
 
   it("col_2e_filter_by_name", () => {

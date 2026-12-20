@@ -96,7 +96,8 @@ export function AppearanceSection({
       </div>
       {wallpaperFeedback ? (
         <InlineNotice
-          className={`mp-setting-status mp-setting-status--${wallpaperFeedback.kind === "saved" ? "saved" : "error"}`}
+          size="sm"
+          className={`mp-setting-notice mp-setting-status--${wallpaperFeedback.kind === "saved" ? "saved" : "error"}`}
           tone={wallpaperFeedback.kind === "saved" ? "success" : "error"}
           message={wallpaperFeedback.message}
         />

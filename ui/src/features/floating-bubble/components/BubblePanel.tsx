@@ -122,7 +122,6 @@ export function BubblePanel({
                 </div>
                 {tab !== "completed" && active ? (
                   <ProgressBar
-                    className="mp-bubble-row-progress"
                     value={item.progressPercent !== undefined ? item.progressPercent / 100 : null}
                     label={labels.tabs[tab]}
                   />

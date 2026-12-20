@@ -108,7 +108,6 @@
 
 .mp-detail-link {
   color: var(--color-accent);
-  font: inherit;
   text-align: left;
   cursor: pointer;
   text-decoration: none;

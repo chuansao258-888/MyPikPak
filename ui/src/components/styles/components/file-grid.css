@@ -191,13 +191,6 @@
   color: var(--color-pin-ink);
 }
 
-.mp-pin-mark--inline {
-  flex: 0 0 14px;
-  width: 14px;
-  height: 14px;
-  margin-left: var(--space-6);
-}
-
 .mp-star-mark--inline { flex: 0 0 auto; }
 
 .mp-file-card-thumb .mp-file-card-status-badge {

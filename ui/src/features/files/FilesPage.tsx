@@ -399,11 +399,7 @@ export function FilesPage({
           <ContentHeaderTools
             sortControl={canList ? <DriveSort compact={isCompactViewport} query={state.query} onChange={listing.changeQuery} /> : undefined}
             viewMode={state.viewMode}
-            labels={{
-              title, breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
-              collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel, collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
-              gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel,
-            }}
+            labels={{ gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel }}
             onChangeViewMode={nav.handleChangeViewMode}
           />
           {canList ? (

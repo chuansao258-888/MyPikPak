@@ -7,12 +7,7 @@
   box-sizing: border-box;
 }
 
-.mp-cloud-confirm {
-  border-radius: var(--radius-20);
-  padding: var(--space-24) var(--space-29) var(--space-20);
-}
-
-/* W4 (CONS-R16): the cloud dialog border-radius/padding/max-height and the header/footer
+/* W4 (CONS-R16): the cloud dialog and confirm border-radius/padding/max-height and the header/footer
    insets live in components/styles/components/dialog.css (Dialog own sheet). */
 .mp-cloud-dialog {
   display: flex;

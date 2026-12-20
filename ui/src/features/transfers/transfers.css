@@ -52,7 +52,7 @@
 }
 .mp-transfer-total-speed-icon { color: var(--color-accent-text); }
 .mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
-.mp-task-list { overflow: hidden; border-radius: var(--radius-14); }
+.mp-task-list { overflow: hidden; }
 .mp-download-summary-text {
   display: grid;
   min-width: 0;
@@ -74,12 +74,6 @@
 }
 .mp-task-btn:disabled { opacity: .5; }
 .mp-task-btn--reveal { min-width: 163px; }
-
-/* Single-member copy of the shared rule (.mp-task-btn--danger, .mp-btn--danger-tint): identical declarations; this member must stay after .mp-task-btn. */
-.mp-task-btn--danger {
-  background: var(--color-danger-tint);
-  color: var(--color-danger-text);
-}
 
 /* W4 (CONS-R16): dialog panel geometry lives in components/styles/components/dialog.css. */
 .mp-dialog.mp-download-dialog, .mp-dialog-panel.mp-download-dialog { max-width: calc(100vw - 32px); width: min(520px, calc(100vw - 32px)); }
@@ -181,24 +175,6 @@
   border-radius: var(--radius-14);
 }
 
-/* Upload draft row: tile | name+size | remove (prototype .fl-row) */
-.mp-upload-draft-list .mp-batch-item {
-  grid-template-columns: 28px minmax(0, 1fr) 32px;
-  gap: var(--space-12);
-  min-height: 52px;
-  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-14);
-  border-radius: 0;
-}
-
-.mp-upload-draft-list .mp-batch-item + .mp-batch-item {
-  border-top: 1px solid var(--glass-border-subtle);
-}
-
-.mp-upload-draft-list .mp-task-tile {
-  width: 28px;
-  height: 28px;
-}
-
 .mp-upload-source-name {
   justify-self: start;
   text-align: left;
@@ -208,11 +184,3 @@
   color: var(--color-accent-text);
 }
 
-.mp-task-row .mp-task-btn--danger {
-  color: var(--color-danger);
-  background: transparent;
-}
-
-.mp-task-row .mp-task-btn--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
-}

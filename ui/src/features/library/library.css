@@ -17,7 +17,7 @@
 .mp-library-title-row h1 { margin: 0; font: 700 var(--font-size-28)/1.25 var(--cinema-title-font, serif); letter-spacing: .02em; color: var(--color-ink-strong); }
 .mp-library-content, .mp-library-collections { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: visible; }
 .mp-library-landing { display: flex; flex: 1 1 auto; min-height: 0; align-items: center; justify-content: center; }
-.mp-library-landing .mp-empty-region { display: flex; flex: 1 1 auto; min-height: 100%; align-items: center; justify-content: center; }
+.mp-library-landing .mp-empty-region { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; }
 .mp-library-landing .mp-empty-state { max-width: 480px; text-align: center; }
 .mp-library-shelves { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-8) 0 var(--space-14); }
 .mp-library-shelf { min-width: 0; overflow: hidden; padding: var(--space-8) var(--space-4) var(--space-10); }
@@ -28,12 +28,12 @@
 .mp-library-state-chips { overflow-x: auto; scrollbar-width: none; }
 .mp-library-state-chips.mp-filter-chips { margin: 0; }
 .mp-library-facet-end { display: flex; align-items: center; gap: var(--space-10); min-width: 0; }
-.mp-library-root-menu { min-width: 220px; padding: var(--space-6); }
+.mp-library-root-menu { min-width: 220px; }
 .mp-library-root-menu button { width: 100%; color: var(--color-ink-primary); text-align: start; cursor: pointer; }
 .mp-library-root-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-20); padding: var(--space-12) var(--space-18); border-top: 1px solid var(--surface-border-color); }
 .mp-library-root-row span { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; color: var(--color-ink-primary); }
 .mp-library-root-row small { color: var(--color-ink-secondary); }
-.mp-library-loading { align-self: center; padding: var(--space-8); color: var(--color-ink-secondary); }
+.mp-library-loading { align-self: center; color: var(--color-ink-secondary); }
 @media (max-width: 980px) { .mp-library-facets { align-items: center; } .mp-library-entity-pickers { overflow-x: auto; max-width: 100%; } .mp-library-facet-end { flex: 1; justify-content: flex-end; } .mp-library-state-chips { max-width: 100%; } }
 
 /* LIB2-3/LIB2-4: header scrape progress entry and its popover. */

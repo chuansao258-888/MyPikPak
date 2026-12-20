@@ -85,11 +85,7 @@ export function SearchResultsHeader({
         tools={<ContentHeaderTools sortControl={onChangeSort ? (
           <DriveSort compact={isCompactViewport} query={{ ...resolvedSort, filterCategory: "all" }} onChange={onChangeSort} />
         ) : undefined} viewMode={viewMode}
-          labels={{
-            title: zhCN.search.resultsTitle(state.keyword), breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
-            collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel, collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
-            gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel,
-          }}
+          labels={{ gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel }}
           onChangeViewMode={(mode) => onChannelViewMode?.(mode)} />}
         filters={<FilterChips ariaLabel={zhCN.search.filterAriaLabel}>
           <FilterChip className="mp-press" selected={state.filter === null}

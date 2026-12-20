@@ -25868,33 +25868,17 @@
       "kind": "ts-component",
       "name": "ContentHeaderTools",
       "path": "ui/src/components/ContentHeader.tsx",
-      "line": 10,
-      "signature": "export function ContentHeaderTools({ sortControl, viewMode, labels, onChangeViewMode }: Pick<ContentHeaderProps, \"sortControl\" | \"viewMode\" | \"labels\" | \"onChangeViewMode\">)",
-      "doc": "Sort and view controls retained as a PageHeader tools slot during page migration."
-    },
-    {
-      "kind": "ts-component",
-      "name": "SelectionCount",
-      "path": "ui/src/components/ContentHeader.tsx",
-      "line": 33,
-      "signature": "export function SelectionCount({ count, text }: { count: number",
-      "doc": ""
+      "line": 15,
+      "signature": "export function ContentHeaderTools({ sortControl, viewMode, labels, onChangeViewMode }: ContentHeaderToolsProps)",
+      "doc": "Sort and view controls for the PageHeader controls slot."
     },
     {
       "kind": "ts-component",
       "name": "SelectionSummary",
       "path": "ui/src/components/ContentHeader.tsx",
-      "line": 46,
+      "line": 42,
       "signature": "export function SelectionSummary({ count, text, clearLabel, onClear, selectAll }: { count: number",
       "doc": ""
-    },
-    {
-      "kind": "ts-component",
-      "name": "ContentHeader",
-      "path": "ui/src/components/ContentHeader.tsx",
-      "line": 84,
-      "signature": "export function ContentHeader({ breadcrumbs, rootSummary, meta, titleLeading, sortControl, viewMode, compactBreadcrumbs = false, labels, onNavigateCrumb, onChangeViewMode, className, pinned, }: ContentHeaderProps)",
-      "doc": "@deprecated Migrate page shells to PageHeader; retained for the next page lane."
     },
     {
       "kind": "ts-component",
@@ -26004,8 +25988,8 @@
       "kind": "ts-component",
       "name": "InlineNotice",
       "path": "ui/src/components/InlineNotice.tsx",
-      "line": 17,
-      "signature": "export function InlineNotice({ tone = \"info\", message, action, onDismiss, dismissLabel, fullWidth = false, className = \"\" }: InlineNoticeProps)",
+      "line": 19,
+      "signature": "export function InlineNotice({ tone = \"info\", message, action, onDismiss, dismissLabel, fullWidth = false, size = \"md\", className = \"\" }: InlineNoticeProps)",
       "doc": ""
     },
     {

@@ -13,6 +13,8 @@ import {
   type ModuleInfo,
   type SharedControlDef,
 } from "./cons-r16-registry";
+import { isGeometryProperty, nestedSelectors, selectorClassTokens } from "./cons-r16-selectors";
+import { UTILITY_CLASSES } from "./cons-r16-surfaces";
 
 // CONS-R16: shared control geometry belongs to the components. Page/feature
 // stylesheets may only change layout (margin, gap, flex, alignment, container
@@ -23,12 +25,9 @@ import {
 
 const ALLOWLIST_DIR = path.join(import.meta.dirname, "allowlists", "cons-r16");
 
-const GUARDED_PROPERTY = /^(height|min-height|max-height|font-size|font-weight|box-shadow)$|^(padding|border|background)/;
-
 const SHARED_CONTROLS: readonly SharedControlDef[] = GEOMETRY_DEFS;
 const SHARED_COMPONENTS: readonly string[] = SHARED_CONTROLS.map((def) => def.name);
 
-const UTILITY_CLASSES = new Set(["mp-lit", "mp-press", "mp-glass"]);
 const RAW_FORM_ELEMENTS = new Set(["input", "select", "textarea"]);
 
 export interface GeometryAllowlistEntry {
@@ -99,30 +98,7 @@ export function collectSharedComponentClassOwners(tsxSources: SourceMap): Map<st
   return owners;
 }
 
-/** Class tokens a selector can match, including `[class~="x"]`. A partial matcher
- *  (`*=`, `^=`, `$=`, `|=`) yields every known class its value can hit. */
-function selectorClassTokens(selector: string, known: Iterable<string> = []): string[] {
-  const plain = selector.replace(/\\([^0-9a-fA-F])/g, "$1");
-  const tokens = [...plain.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((match) => match[1] as string);
-  // `:not([class*="mp-btn"])` leaves the control out, it does not reach it.
-  for (const match of plain.replace(/:not\([^)]*\)/g, "").matchAll(/\[\s*class\s*([~|^$*]?)=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))/g)) {
-    const value = match[2] ?? match[3] ?? match[4] ?? "";
-    if (match[1] === "" || match[1] === "~") tokens.push(...value.split(/\s+/).filter(Boolean));
-    else if (value) tokens.push(...[...known].filter((name) => name.includes(value) || value.includes(name)));
-  }
-  return tokens;
-}
-
 const CONTROL_CLASSES: readonly string[] = SHARED_CONTROLS.flatMap((control) => control.classes);
-
-/** Own selectors prefixed by the enclosing rules, so `.mp-btn { &.x {} }` keeps its owner. */
-function nestedSelectors(rule: Rule): string[] {
-  let prefix = "";
-  for (let parent = rule.parent; parent && parent.type === "rule"; parent = parent.parent) {
-    prefix = `${(parent as Rule).selector} ${prefix}`;
-  }
-  return rule.selectors.map((selector) => `${prefix}${selector}`);
-}
 
 function tokenMatchesClass(token: string, base: string): boolean {
   return token === base || token.startsWith(`${base}--`);
@@ -168,7 +144,7 @@ function isOwnSheetFor(file: string, controls: ReadonlySet<string>): boolean {
 }
 
 function declaresGeometry(declaration: Declaration): boolean {
-  return GUARDED_PROPERTY.test(declaration.prop.toLowerCase());
+  return isGeometryProperty(declaration.prop);
 }
 
 /** Pure scan shared by the guard and its self-test. */

@@ -261,6 +261,7 @@ html:has(.mp-player-root[data-video-transparent="true"]) #root {
 .mp-player-subtitle-actions { display: flex; align-items: center; }
 .mp-player-server-subtitles { display: flex; flex-direction: column; gap: var(--space-8); }
 .mp-player-server-subtitle-note { margin: 0; font-size: var(--font-size-12); color: var(--color-ink-secondary); }
+.mp-player-server-subtitle-error { color: var(--color-ink-secondary); }
 .mp-player-server-subtitle-list { margin: 0; padding: 0; list-style: none; max-height: 148px; overflow-y: auto; }
 .mp-player-server-subtitle-name { flex: 1; min-width: 0; overflow: hidden; text-align: left; white-space: nowrap; }
 .mp-player-server-subtitle-ext { font-size: var(--font-size-12); color: var(--color-ink-secondary); }
@@ -296,7 +297,6 @@ html:has(.mp-player-root[data-video-transparent="true"]) #root {
   text-align: center;
 }
 .mp-player-failure-card--compact {
-  min-height: 110px;
   min-width: 240px;
 }
 .mp-player-failure-title {

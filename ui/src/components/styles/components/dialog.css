@@ -394,11 +394,6 @@
   background: var(--color-white-46);
 }
 
-.mp-upload-draft-list .mp-batch-item {
-  min-height: 54px;
-  gap: var(--space-12);
-}
-
 .mp-upload-source-name {
   flex: 1;
   min-width: 0;
@@ -659,6 +654,15 @@
 .mp-dialog-panel.mp-settings-dialog { height: min(484px, calc(100vh - 32px)); padding: 0; }
 .mp-clipboard-dialog { border-radius: var(--radius-22); padding: var(--space-18); }
 
+/* CONS-R16 (2026-12-20): header, footer and confirm surfaces these dialogs pass to the shell. */
+.mp-account-header { padding: var(--space-14) var(--space-24) var(--space-12); border-bottom: 1px solid var(--color-slate-10); }
+.mp-account-footer { padding: var(--space-12) var(--space-24) var(--space-16); border-top: 1px solid var(--color-slate-10); }
+.mp-settings-content-header { padding: var(--space-16) var(--space-24) var(--space-12); border-bottom: 1px solid var(--color-slate-10); }
+.mp-dialog-header.mp-settings-dialog-header { height: 53px; min-height: 53px; }
+.mp-cloud-confirm { border-radius: var(--radius-20); padding: var(--space-24) var(--space-29) var(--space-20); }
+.mp-history-clear-dialog { min-height: 202px; }
+.mp-share-revoke { height: min(266.6px, calc(100vh - 32px)); }
+
 /* W4 (UIF-R31): glass filter relocated from features/cloud-downloads/cloud.css. */
 .mp-cloud-task-list {
   -webkit-backdrop-filter: var(--surface-backdrop-filter);
@@ -680,6 +684,27 @@
   line-height: 20px;
   color: var(--color-ink-secondary);
 }
+.mp-batch-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-21) var(--space-4);
+}
+.mp-batch-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 38px;
+  padding: 0 0 0 var(--space-12);
+  border-radius: var(--radius-10);
+}
+.mp-batch-item:hover {
+  background: color-mix(in srgb, var(--glass-border-subtle) 56.25%, transparent);
+}
 .mp-batch-item-name {
   min-width: 0;
   font-size: var(--font-size-14);
@@ -692,6 +717,16 @@
   line-height: 18px;
   color: var(--color-ink-muted);
 }
+
+/* Upload draft row: tile | name+size | remove (prototype .fl-row) */
+.mp-upload-draft-list .mp-batch-item {
+  grid-template-columns: 28px minmax(0, 1fr) 32px;
+  gap: var(--space-12);
+  min-height: 52px;
+  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-14);
+  border-radius: 0;
+}
+.mp-upload-draft-list .mp-batch-item + .mp-batch-item { border-top: 1px solid var(--glass-border-subtle); }
 
 /* collection-import (components/import) panel surface, relocated per CONS-R16. */
 .mp-dialog-panel.mp-collection-import { height: min(600px, calc(100vh - 32px)); background: var(--surface-elevated-bg); }

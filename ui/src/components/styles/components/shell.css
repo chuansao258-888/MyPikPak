@@ -354,7 +354,7 @@ a:focus-visible,
   background: var(--color-danger-press);
 }
 
-/* Single-member copy of the shared rule (.mp-task-btn--danger, .mp-btn--danger-tint): identical declarations. The .mp-btn--danger-tint member lives here because it must precede the .mp-btn--secondary restyle below; the .mp-task-btn--danger member lives in features/transfers.css after .mp-task-btn. */
+/* Must precede the .mp-btn--secondary restyle below. */
 .mp-btn--danger-tint {
   background: var(--color-danger-tint-bg);
   color: var(--color-danger-tint-ink);

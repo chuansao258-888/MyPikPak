@@ -156,6 +156,7 @@
 }
 
 .mp-file-row-name-line { display: flex; align-items: center; min-width: 0; }
+.mp-pin-mark--inline { flex: 0 0 14px; width: 14px; height: 14px; margin-left: var(--space-6); }
 
 .mp-file-row-secondary {
   font-size: var(--font-size-12);

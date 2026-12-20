@@ -23,6 +23,8 @@
   height: 30px;
   border-radius: var(--radius-10);
 }
+/* The upload draft list shows the same tile in its denser row. */
+.mp-upload-draft-list .mp-task-tile { width: 28px; height: 28px; }
 .mp-task-info {
   display: grid;
   min-width: 0;

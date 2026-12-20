@@ -2,14 +2,6 @@
    thin-glass ink of the library. Rules that must win over the feature sheets
    (loaded later by the page modules) are scoped one level deeper on purpose. */
 
-/* L02: a facet/menu list can never run past the viewport. The trigger column
-   gives the popover its own scroll area; FacetBar clamps and flips the anchor
-   position (see clampFacetMenuPosition in FacetBar.tsx). */
-.mp-drive-menu.mp-library-facet-menu {
-  max-height: min(60vh, 420px);
-  overflow: auto;
-}
-
 /* N2: 导入影库文件夹… is longer than Files' 新建文件夹, so the toolbar action
    grows to its content instead of the fixed 136 px that clipped the plus. */
 .mp-toolbar .mp-toolbar-action.mp-library-import-action {

@@ -1,18 +1,13 @@
 /* Shares page-only rules: content-layer solids for the share table / external items, quiet danger actions (REF-1c). */
 
-/* AD-05: content-layer containers are solid near-white, never glass */
-.mp-glass-panel,
+/* AD-05: content-layer containers are solid near-white, never glass. The shared
+   .mp-glass-panel half of this rule lives in components/styles/components/glass-surfaces.css. */
 .mp-share-table-wrap,
 .mp-external-items {
   background: var(--surface-content-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: 0;
-}
-
-.mp-glass-panel {
-  border-radius: var(--radius-18);
-  box-shadow: var(--surface-content-ring);
 }
 
 /* Shares list panel mirrors the files list panel (.mp-list-panel) surface. */
@@ -25,7 +20,6 @@
 
 /* Content surfaces stay opaque under high contrast, retaining its 2 px boundary. */
 @media (prefers-contrast: more) {
-  .mp-glass-panel,
   .mp-share-table-wrap,
   .mp-external-items {
     background: var(--surface-content-bg);
@@ -35,7 +29,6 @@
   }
 }
 
-:root[data-high-contrast="true"] .mp-glass-panel,
 :root[data-high-contrast="true"] .mp-share-table-wrap,
 :root[data-high-contrast="true"] .mp-external-items {
   background: var(--surface-content-bg);

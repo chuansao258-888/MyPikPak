@@ -54,7 +54,6 @@
   place-items: center;
   width: 46px;
   color: inherit;
-  font: inherit;
   cursor: pointer;
 }
 .mp-viewer-window-btn--close:hover,
@@ -394,7 +393,7 @@
     --v-glass-bg: Canvas; --v-glass-filter: none; --v-glass-fg: CanvasText; --v-glass-fg-muted: CanvasText;
     --v-elevated-bg: Canvas; --v-elevated-filter: none;
   }
-  .mp-viewer-topbar, .mp-viewer-bottom-bar, .mp-viewer-bottom-band, .mp-viewer-filmstrip, .mp-viewer-side-nav, .mp-viewer-more-menu {
+  .mp-viewer-topbar, .mp-viewer-bottom-bar, .mp-viewer-bottom-band, .mp-viewer-filmstrip, .mp-viewer-more-menu {
     border-color: CanvasText;
   }
 }

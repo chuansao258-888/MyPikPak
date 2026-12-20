@@ -5,13 +5,11 @@ export { BatchResultNotice, type BatchNoticeItem, type BatchResultNoticeProps } 
 export { Button, type ButtonAppearance, type ButtonProps, type ButtonSize, type ButtonTone, type ButtonVariant } from "./Button";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
 export {
-  ContentHeader,
   ContentHeaderTools,
-  SelectionCount,
+  SelectionSummary,
   type BreadcrumbItem,
   type CollectionViewMode,
-  type ContentHeaderLabels,
-  type ContentHeaderProps,
+  type ContentHeaderToolsProps,
 } from "./ContentHeader";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
 export { SegmentedControl, type SegmentedControlOption, type SegmentedControlProps } from "./SegmentedControl";
@@ -83,7 +81,6 @@ export {
   type ActionTrayAction,
   type SelectionAction,
 } from "./SelectionActionBar";
-export { SelectionSummary } from "./ContentHeader";
 export { HeaderActionButton } from "./HeaderActionButton";
 export { selectInList, type ListSelection } from "./selection/listSelection";
 export { SelectAllButton, type SelectAllButtonProps } from "./SelectAllButton";

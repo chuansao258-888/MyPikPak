@@ -11,9 +11,9 @@ import { type SourceMap } from "./guard-helpers";
 //   in feature CSS and inline styles. Declares the component sheet that owns it.
 // - "class-owner": geometry-guarded classes without a standalone JSX tag (they ride
 //   a control through className, e.g. ToolbarAction on Button).
-// - "composite": barrel-level widget that renders native interactive children it
-//   owns. Inventory classification only (its geometry is not guarded yet — UIF
-//   Phase 2 migrates it); the entry must keep matching the AST reality.
+// - "composite": widget that renders native interactive children it owns. It names the
+//   sheets that hold its geometry; which classes are its own is read from its code
+//   (`cons-r16-surfaces.ts`), so the entry lists none.
 
 export type RegistryKind = "control" | "class-owner" | "composite";
 
@@ -32,6 +32,10 @@ export interface SharedControlDef {
   aliases?: readonly string[];
   /** Composite evidence: native interactive tags it renders (sorted). */
   nativeTags?: readonly string[];
+}
+
+function composite(name: string, file: string, nativeTags: readonly string[], ownSheets: readonly string[]): SharedControlDef {
+  return { name, kind: "composite", file, classes: [], nativeTags, ownSheets };
 }
 
 export const SHARED_CONTROLS: readonly SharedControlDef[] = [
@@ -89,7 +93,7 @@ export const SHARED_CONTROLS: readonly SharedControlDef[] = [
     kind: "control",
     file: "components/SortMenu.tsx",
     classes: ["mp-sort-trigger"],
-    ownSheets: ["components/styles/components/chips.css"],
+    ownSheets: ["components/styles/components/menu.css"],
   },
   {
     name: "FilterChips",
@@ -146,35 +150,63 @@ export const SHARED_CONTROLS: readonly SharedControlDef[] = [
     classes: ["mp-notice-card", "mp-notice-card-text", "mp-notice-card-action", "mp-notice-icon", "mp-notice-close"],
     ownSheets: ["components/styles/components/notice-card.css"],
   },
-  // --- composite inventory (classification only; not geometry-guarded yet) ---
-  { name: "AccountCard", kind: "composite", file: "components/AccountCard.tsx", classes: ["mp-sidebar-account-card", "mp-sidebar-account-settings"], nativeTags: ["button"], ownSheets: [] },
-  { name: "BackButton", kind: "composite", file: "components/BackButton.tsx", classes: ["mp-cinema-back"], nativeTags: ["button"], ownSheets: [] },
-  { name: "CollectionRecentSubmenu", kind: "composite", file: "components/CollectionRecentSubmenu.tsx", classes: [], nativeTags: ["button"], ownSheets: [] },
-  { name: "ContentHeader", kind: "composite", file: "components/ContentHeader.tsx", classes: ["mp-crumb-btn", "mp-crumb-menu-item"], nativeTags: ["button"], ownSheets: [] },
-  { name: "DatePickerPopover", kind: "composite", file: "components/DatePickerPopover.tsx", classes: [], nativeTags: ["button"], ownSheets: [] },
-  { name: "FileCard", kind: "composite", file: "components/FileCard.tsx", classes: ["mp-change-highlight", "mp-file-card"], nativeTags: ["div[role=option]"], ownSheets: [] },
-  { name: "FileRow", kind: "composite", file: "components/FileRow.tsx", classes: ["mp-change-highlight", "mp-file-row", "mp-file-row--with-actions"], nativeTags: ["div[role=option]"], ownSheets: [] },
-  { name: "FolderPickerDialog", kind: "composite", file: "components/FolderPickerDialog.tsx", classes: ["mp-dialog-back", "mp-list-item-chevron"], nativeTags: ["button"], ownSheets: [] },
-  // Dead duplicate of the shared Toggle (nothing imports it); kept classified until removed.
-  { name: "Toggle", kind: "composite", file: "components/FormField.tsx", classes: [], nativeTags: ["button"], ownSheets: [] },
-  { name: "SelectionActionMenuItems", kind: "composite", file: "components/SelectionActionBar.tsx", classes: ["mp-menu-danger"], nativeTags: ["button"], ownSheets: [] },
-  { name: "SelectionCircle", kind: "composite", file: "components/SelectionCircle.tsx", classes: ["mp-select-circle", "mp-select-circle--badge"], nativeTags: ["button"], ownSheets: [] },
-  { name: "Sidebar", kind: "composite", file: "components/Sidebar.tsx", classes: ["mp-nav-item", "mp-sidebar-tool-item"], nativeTags: ["button"], ownSheets: [] },
-  { name: "TaskRow", kind: "composite", file: "components/TaskRow.tsx", classes: ["mp-task-row"], nativeTags: ["div[role=option]"], ownSheets: [] },
-  { name: "FeedbackToastHost", kind: "composite", file: "components/Toast.tsx", classes: ["mp-toast-action"], nativeTags: ["button"], ownSheets: [] },
-  { name: "Toast", kind: "composite", file: "components/Toast.tsx", classes: ["mp-toast-action"], nativeTags: ["button"], ownSheets: [] },
-  { name: "ViewToggle", kind: "composite", file: "components/ViewToggle.tsx", classes: ["mp-view-toggle-btn"], nativeTags: ["button"], ownSheets: [] },
-  { name: "WallpaperTile", kind: "composite", file: "components/WallpaperTile.tsx", classes: [], nativeTags: ["button"], ownSheets: [] },
-  { name: "CollectionImportDialog", kind: "composite", file: "components/import/CollectionImportDialog.tsx", classes: ["mp-dialog-back", "mp-dialog-location", "mp-import-check", "mp-import-search-clear"], nativeTags: ["button", "div[role=option]", "input"], ownSheets: [] },
-  { name: "ListItem", kind: "composite", file: "components/ListItem.tsx", classes: ["mp-list-item", "mp-list-item--disabled", "mp-list-item--selected"], nativeTags: ["div[role=option]"], ownSheets: [] },
-  { name: "MediaStepButton", kind: "composite", file: "components/MediaStepButton.tsx", classes: ["mp-viewer-side-nav", "mp-viewer-side-nav--"], nativeTags: ["button"], ownSheets: [] },
-  { name: "NavigationItem", kind: "composite", file: "components/NavigationItem.tsx", classes: ["mp-nav-item"], nativeTags: ["button"], ownSheets: [] },
-  { name: "Radio", kind: "composite", file: "components/Radio.tsx", classes: ["mp-radio-input"], nativeTags: ["input"], ownSheets: [] },
-  { name: "PosterCard", kind: "composite", file: "components/works/PosterCard.tsx", classes: ["mp-work-play", "mp-work-poster", "mp-work-poster-card", "mp-work-poster-title"], nativeTags: ["article[role=option]", "button"], ownSheets: [] },
-  { name: "WorkPage", kind: "composite", file: "components/works/WorkPage.tsx", classes: ["mp-work-cover", "mp-work-cover--button", "mp-work-others-toggle"], nativeTags: ["button"], ownSheets: [] },
-  { name: "WorkReels", kind: "composite", file: "components/works/WorkReels.tsx", classes: ["mp-work-reel-play"], nativeTags: ["button"], ownSheets: [] },
-  { name: "WorkStills", kind: "composite", file: "components/works/WorkStills.tsx", classes: [], nativeTags: ["button"], ownSheets: [] },
+  // --- composites: geometry guarded by cons-r16-component-surface through the classes they render ---
+  composite("AccountCard", "components/AccountCard.tsx", ["button"], ["components/styles/components/sidebar.css"]),
+  composite("BackButton", "components/BackButton.tsx", ["button"], ["components/styles/components/works.css"]),
+  composite("CollectionRecentSubmenu", "components/CollectionRecentSubmenu.tsx", ["button"], ["components/styles/components/menu.css"]),
+  composite("DatePickerPopover", "components/DatePickerPopover.tsx", ["button"], ["components/styles/components/date-picker.css"]),
+  composite("FileCard", "components/FileCard.tsx", ["div[role=option]"], ["components/styles/components/file-grid.css", "components/styles/components/file-list.css"]),
+  composite("FileRow", "components/FileRow.tsx", ["div[role=option]"], ["components/styles/components/file-list.css", "components/styles/components/file-grid.css"]),
+  composite("FolderPickerDialog", "components/FolderPickerDialog.tsx", ["button"], ["components/styles/components/dialog.css"]),
+  composite("SelectionActionMenuItems", "components/SelectionActionBar.tsx", ["button"], ["components/styles/components/selection-bar.css", "components/styles/components/shared-controls.css"]),
+  composite("SelectionCircle", "components/SelectionCircle.tsx", ["button"], ["components/styles/components/selection-circle.css"]),
+  composite("Sidebar", "components/Sidebar.tsx", ["button"], ["components/styles/components/sidebar.css"]),
+  composite("TaskRow", "components/TaskRow.tsx", ["div[role=option]"], ["components/styles/components/task-row.css"]),
+  composite("FeedbackToastHost", "components/Toast.tsx", ["button"], ["components/styles/components/toast.css", "components/styles/components/notice-card.css"]),
+  composite("Toast", "components/Toast.tsx", ["button"], ["components/styles/components/toast.css", "components/styles/components/notice-card.css"]),
+  composite("ViewToggle", "components/ViewToggle.tsx", ["button"], ["components/styles/components/content.css"]),
+  composite("WallpaperTile", "components/WallpaperTile.tsx", ["button"], ["components/styles/components/wallpaper-tile.css"]),
+  composite("CollectionImportDialog", "components/import/CollectionImportDialog.tsx", ["button", "div[role=option]", "input"], ["components/import/collection-import.css", "components/styles/components/dialog.css", "components/styles/components/shared-controls.css"]),
+  composite("ListItem", "components/ListItem.tsx", ["div[role=option]"], ["components/styles/components/dialog.css"]),
+  composite("MediaStepButton", "components/MediaStepButton.tsx", ["button"], ["components/styles/components/media-step-button.css"]),
+  composite("NavigationItem", "components/NavigationItem.tsx", ["button"], ["components/styles/components/sidebar.css"]),
+  composite("Radio", "components/Radio.tsx", ["input"], ["components/styles/components/radio.css"]),
+  composite("PosterCard", "components/works/PosterCard.tsx", ["article[role=option]", "button"], ["components/styles/components/works.css"]),
+  composite("WorkPage", "components/works/WorkPage.tsx", ["button"], ["components/styles/components/work-page.css"]),
+  composite("WorkReels", "components/works/WorkReels.tsx", ["button"], ["components/styles/components/works.css"]),
+  composite("WorkStills", "components/works/WorkStills.tsx", ["button"], ["components/styles/components/works.css"]),
 ];
+
+/** Sheets that hold the geometry of the other shared components (no native control of their
+ *  own). A component whose geometry turns up in an unlisted sheet fails, and so does a sheet
+ *  listed here that no longer holds any. */
+export const COMPONENT_SHEETS: Readonly<Record<string, readonly string[]>> = {
+  "components/AppShell.tsx": ["components/styles/components/content.css", "components/styles/components/shell.css"],
+  "components/Avatar.tsx": ["components/styles/components/sidebar.css"],
+  "components/BatchConfirmDialog.tsx": ["components/styles/components/dialog.css"],
+  "components/BatchResultNotice.tsx": ["components/styles/components/notice-card.css"],
+  "components/ConfirmDialog.tsx": ["components/styles/components/dialog.css"],
+  "components/ContentHeader.tsx": ["components/styles/components/content.css", "components/styles/components/shared-controls.css"],
+  // Only the native text fields inside the panel; the Dialog entry above owns the panel.
+  "components/Dialog.tsx": ["components/styles/components/shared-controls.css"],
+  "components/DriveMenu.tsx": ["components/styles/components/menu.css"],
+  "components/EmptyState.tsx": ["components/styles/components/content.css"],
+  "components/FileList.tsx": ["components/styles/components/file-list.css"],
+  "components/FormField.tsx": ["components/styles/components/dialog.css", "components/styles/components/notice-card.css", "components/styles/components/shared-controls.css"],
+  "components/InlineNotice.tsx": ["components/styles/components/notice-card.css"],
+  "components/NavIndicator.tsx": ["components/styles/components/sidebar.css"],
+  "components/OverlayScrim.tsx": ["components/styles/components/overlay-scrim.css"],
+  "components/PageHeader.tsx": ["components/styles/components/content.css"],
+  "components/PinnedHeaderSlot.tsx": ["components/styles/components/content.css"],
+  "components/ProgressBar.tsx": ["components/styles/components/progress.css"],
+  "components/Spinner.tsx": ["components/styles/components/progress.css"],
+  "components/StickyPageHeader.tsx": ["components/styles/components/sticky-page-header.css"],
+  "components/Toolbar.tsx": ["components/styles/components/toolbar.css"],
+  "components/TrashHeaderTools.tsx": ["components/styles/components/trash-header-tools.css"],
+  "components/states/LoadingState.tsx": ["components/styles/components/states.css"],
+  "components/works/CoverImage.tsx": ["components/styles/components/works.css"],
+  "components/works/PosterWall.tsx": ["components/styles/components/works.css"],
+};
 
 export const GEOMETRY_DEFS: readonly SharedControlDef[] = SHARED_CONTROLS.filter((def) => def.kind !== "composite");
 export const CONTROL_DEFS: readonly SharedControlDef[] = SHARED_CONTROLS.filter((def) => def.kind === "control");
@@ -360,13 +392,15 @@ export function parseModules(sources: SourceMap): ParsedModules {
     for (const statement of sourceFile.statements) {
       const isExported = ts.canHaveModifiers(statement)
         && (ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false);
+      const isDefault = ts.canHaveModifiers(statement)
+        && (ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) ?? false);
       if (ts.isFunctionDeclaration(statement) && statement.name) {
         info.functions.set(statement.name.text, statement);
-        if (isExported) info.exportedLocals.set(statement.name.text, statement.name.text);
+        if (isExported) info.exportedLocals.set(isDefault ? "default" : statement.name.text, statement.name.text);
       }
       if (ts.isClassDeclaration(statement) && statement.name) {
         info.functions.set(statement.name.text, statement);
-        if (isExported) info.exportedLocals.set(statement.name.text, statement.name.text);
+        if (isExported) info.exportedLocals.set(isDefault ? "default" : statement.name.text, statement.name.text);
       }
       if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
         const targetFile = resolveModuleFile(file, statement.moduleSpecifier.text, modules);
@@ -837,6 +871,70 @@ export function discoverInteractiveComponents(sources: SourceMap, modules: Parse
     .sort((a, b) => `${a.file}#${a.name}`.localeCompare(`${b.file}#${b.name}`));
 }
 
+/** Exported components no app module imports, so nobody notices when they fall behind.
+ *  `lazy(() => import("./m").then((m) => m.Page))` counts as a use. */
+export function findUnusedComponents(modules: ParsedModules): string[] {
+  const used = new Set<string>();
+  const use = (file: string, name: string): void => {
+    const origin = resolveExportOrigin(modules, file, name);
+    if (origin) used.add(`${origin.info.file}#${origin.local}`);
+  };
+  for (const info of modules.values()) {
+    for (const { target, imported } of info.imports.values()) if (imported !== "*") use(target, imported);
+    const lazyTargets: string[] = [];
+    const members = new Set<string>(["default"]);
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        const [specifier] = node.arguments;
+        const target = specifier && ts.isStringLiteralLike(specifier) ? resolveModuleFile(info.file, specifier.text, modules) : undefined;
+        if (target) lazyTargets.push(target);
+      }
+      if (ts.isPropertyAccessExpression(node)) {
+        members.add(node.name.text);
+        const namespace = ts.isIdentifier(node.expression) ? info.imports.get(node.expression.text) : undefined;
+        if (namespace?.imported === "*") use(namespace.target, node.name.text);
+      }
+      if (ts.isBindingElement(node)) {
+        const member = (node.propertyName ?? node.name).getText(info.sourceFile);
+        members.add(member);
+        // `const { Toggle } = ui;` on a namespace import.
+        const source = ts.isVariableDeclaration(node.parent.parent) ? node.parent.parent.initializer : undefined;
+        const namespace = source && ts.isIdentifier(source) ? info.imports.get(source.text) : undefined;
+        if (namespace?.imported === "*") use(namespace.target, member);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(info.sourceFile);
+    for (const target of lazyTargets) for (const member of members) use(target, member);
+  }
+  const unused: string[] = [];
+  for (const info of modules.values()) {
+    if (!info.file.endsWith(".tsx")) continue;
+    for (const [name, local] of info.exportedLocals) {
+      const key = `${info.file}#${local}`;
+      if (/^(?:default|[A-Z][A-Za-z0-9]*)$/.test(name) && !used.has(key)) unused.push(key);
+    }
+    for (const name of info.exportedVariables.keys()) {
+      const key = `${info.file}#${name}`;
+      if (/^[A-Z][a-zA-Z0-9]*[a-z][A-Za-z0-9]*$/.test(name) && !used.has(key)) unused.push(key);
+    }
+  }
+  return [...new Set(unused)].sort();
+}
+
+/** Component names defined by more than one module under components/. */
+export function findDuplicateComponents(modules: ParsedModules): string[] {
+  const homes = new Map<string, Set<string>>();
+  for (const info of modules.values()) {
+    if (!info.file.startsWith("components/") || !info.file.endsWith(".tsx")) continue;
+    for (const local of [...info.exportedLocals.values(), ...info.exportedVariables.keys()]) {
+      if (!/^[A-Z][a-zA-Z0-9]*[a-z][A-Za-z0-9]*$/.test(local) || info.imports.has(local)) continue;
+      homes.set(local, (homes.get(local) ?? new Set<string>()).add(info.file));
+    }
+  }
+  return [...homes].filter(([, files]) => files.size > 1).map(([name, files]) => `${name}: ${[...files].sort().join(", ")}`).sort();
+}
+
 // ---------------------------------------------------------------------------
 // Registry validation (inventory guard).
 // ---------------------------------------------------------------------------
@@ -854,11 +952,9 @@ export function validateRegistry(
 ): RegistryIssue[] {
   const issues: RegistryIssue[] = [];
   const seenKeys = new Set<string>();
-  // Guarded tag/class names must be unique; composites may share a name with a
-  // control only until the dead duplicate is removed (e.g. FormField's Toggle).
+  // One name, one component: a second Toggle would be matched as the first one.
   const guardedOwners = new Map<string, string>();
   for (const def of SHARED_CONTROLS) {
-    if (def.kind === "composite") continue;
     for (const name of [def.name, ...(def.aliases ?? [])]) {
       const previous = guardedOwners.get(name);
       if (previous && previous !== def.file) {

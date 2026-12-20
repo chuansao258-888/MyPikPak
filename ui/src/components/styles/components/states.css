@@ -13,6 +13,11 @@
   color: var(--color-ink-secondary);
 }
 
+/* The page-level state fills its flex column; the Library notice is a small inline block. */
+.mp-page-canvas > .mp-loading-state,
+.mp-files-loading-placeholder > .mp-loading-state { min-height: 0; }
+.mp-loading-state.mp-library-loading { padding: var(--space-8); }
+
 .mp-loading-state--skeleton {
   align-items: stretch;
   width: 100%;

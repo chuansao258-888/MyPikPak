@@ -162,6 +162,11 @@
   flex-direction: column;
   gap: var(--space-8);
 }
+/* CONS-R16: header geometry of the pages that pass their own class to PageHeader. */
+.mp-history-header { min-height: 48px; }
+.mp-share-page-header { min-height: 0; }
+.mp-share-page-header p { font-size: var(--font-size-meta); }
+.mp-external-share .mp-share-page-header { padding-top: var(--space-6); }
 
 .mp-content-title-row {
   display: flex;
@@ -458,6 +463,7 @@
   display: flex;
   pointer-events: none;
 }
+.mp-library-landing .mp-empty-region { min-height: 100%; }
 
 .mp-empty-region > .mp-empty-state {
   transform: translateY(var(--empty-optical-offset));

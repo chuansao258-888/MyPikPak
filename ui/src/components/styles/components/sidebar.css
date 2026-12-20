@@ -227,6 +227,15 @@
 }
 .mp-nav-list .mp-nav-item { position: relative; }
 .mp-nav-list .mp-nav-item[aria-current="page"] { background: transparent; box-shadow: none; }
+/* A collection dragged over 影库 (useCollectionSidebarDrop sets the attribute). */
+.mp-nav-item[data-collections-drop="true"] { box-shadow: inset 0 0 0 2px var(--color-primary-bg); }
+.mp-nav-list .mp-nav-item[data-collections-drop="true"] {
+  background-color: var(--color-accent-tint-row);
+  outline: 2px dashed var(--color-primary-bg);
+  outline-offset: -3px;
+}
+/* The settings category rail uses the rounder plate. */
+.mp-settings-nav .mp-nav-indicator { border-radius: var(--radius-10); }
 
 .mp-sidebar-footer {
   margin-top: auto;

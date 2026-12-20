@@ -8,7 +8,6 @@
 .mp-collection-resize-hit::after { content: ""; position: absolute; inset: 0 3px; background: transparent; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-collection-resize-hit:hover::after, .mp-collection-resize-hit:focus-visible::after { background: var(--surface-border-color); }
 .mp-collection-show-tree { display: inline-flex; align-items: center; gap: var(--space-6); color: var(--color-ink-primary); cursor: pointer; }
-.mp-nav-item[data-collections-drop="true"] { box-shadow: inset 0 0 0 2px var(--color-primary-bg); background: var(--color-accent-tint-row); }
 .mp-collections-sidebar-head .mp-btn { display: inline-flex; align-items: center; gap: var(--space-6); }
 /* L13: 新建片单 is a labelled action, not a bare plus glyph. */
 .mp-cinema-header .mp-collection-new { white-space: nowrap; }
@@ -37,7 +36,7 @@
 .mp-collection-tree-row:hover .mp-collection-count-slot > span, .mp-collection-tree-row:focus-within .mp-collection-count-slot > span { visibility: hidden; }
 .mp-collection-inline-form { display: flex; flex-wrap: wrap; flex: 1; min-width: 0; gap: var(--space-6); padding: var(--space-3) 0; }
 .mp-collection-inline-form .mp-input { flex: 1; min-width: 0; }
-.mp-collection-edit-error { flex-basis: 100%; color: var(--color-danger); font-size: var(--font-size-12); }
+.mp-collection-edit-error { flex-basis: 100%; color: var(--color-danger); }
 .mp-collection-overview { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); align-content: start; gap: var(--space-14); padding: var(--space-8) 0; }
 .mp-collection-overview-card { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-10); width: 100%; min-width: 0; text-align: left; color: var(--color-ink-primary); cursor: pointer; }
 .mp-collection-card-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; text-align: left; }
@@ -76,7 +75,7 @@
   /* W4 (UIF-R33): the drawer positioning moved to components/styles/components/sidebar.css
      (feature CSS may not pair position: fixed with a bottom anchor). */
   .mp-collections-sidebar { width: min(340px, calc(100vw - var(--sidebar-width) - 24px)) !important; max-height: none; }
-  .mp-collections .mp-collection-drawer-scrim { position: fixed; top: 0; left: var(--sidebar-width); right: 0; height: 100dvh; z-index: calc(var(--z-popover) - 1); }
+  .mp-collections .mp-collection-drawer-scrim { position: fixed; top: 0; left: var(--sidebar-width); right: 0; z-index: calc(var(--z-popover) - 1); }
 }
 
 
