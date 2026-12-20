@@ -55,6 +55,12 @@
   cursor: default;
 }
 
+/* Narrowest windows (800 px): a title row gives its tools the width they need. */
+@media (max-width: 860px) {
+  .mp-page-header-trailing .mp-segmented { grid-auto-columns: minmax(0, 1fr); }
+  .mp-page-header-trailing .mp-segmented-item { min-width: 0; }
+}
+
 /* CONS-R16: compact 30 px / 12 px variant for floating surfaces. */
 .mp-segmented--sm {
   height: 30px;

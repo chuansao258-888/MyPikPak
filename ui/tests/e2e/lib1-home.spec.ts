@@ -134,3 +134,23 @@ for (const width of [1440, 980]) {
     await expect(page.locator(".mp-work-poster-card").last()).toBeVisible();
   });
 }
+
+test("library title row and the sidebar count fit the narrowest windows", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 720 });
+  await page.goto("/?scenario=library&chrome=hidden&delayMs=0", { timeout: 15_000 });
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+  const panel = page.getByTestId("library-content-panel");
+  await expect(panel.getByRole("button", { name: /从云盘导入/ })).toBeVisible();
+  // The last title-row tool stays inside the panel's content box.
+  expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+
+  await page.goto("/?scenario=transfer-mixed&chrome=hidden&delayMs=0", { timeout: 15_000 });
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  const transfers = page.locator(".mp-nav-item", { has: page.locator(".mp-nav-badge") });
+  await expect(transfers).toHaveCount(1);
+  const icon = await transfers.locator("svg").first().boundingBox();
+  const item = await transfers.boundingBox();
+  expect(icon!.width).toBeCloseTo(20, 0);
+  expect(Math.abs(icon!.x + icon!.width / 2 - (item!.x + item!.width / 2))).toBeLessThanOrEqual(1);
+});
