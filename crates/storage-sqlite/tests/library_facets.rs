@@ -9,6 +9,12 @@ use mypikpak_core::library::LibraryStore;
 use mypikpak_domain::library::{FacetFilter, WorkSort};
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use rusqlite::{Connection, params};
+use std::time::Duration;
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 
 fn fixture() -> (tempfile::TempDir, SqliteTransferStore) {
     let dir = tempfile::tempdir().unwrap();
@@ -225,7 +231,7 @@ fn lib_b15_query_plans_match() {
 }
 
 #[test]
-#[ignore = "scale perf test; run explicitly on the perf lane"]
+#[ignore = "perf: 20k works"]
 fn lib_b02_sync_20k_works_on_1m_index_under_2s() {
     let (dir, store) = fixture();
     let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
@@ -315,10 +321,10 @@ fn lib_b02_sync_20k_works_on_1m_index_under_2s() {
         best = best.min(elapsed);
     }
     println!("sync_20k best-of-three: {best:?}");
-    assert!(best.as_secs_f64() <= 2.0, "best {best:?}");
+    assert!(best <= budget(Duration::from_secs(2)), "best {best:?}");
 }
 #[test]
-#[ignore = "scale perf test; run explicitly on the perf lane"]
+#[ignore = "perf: 20k works"]
 fn lib_b15_home_first_page_under_300ms_20k() {
     let (_dir, store) = perf_work_fixture(20_000);
     let best = timed_best_of_five(|| {
@@ -336,12 +342,12 @@ fn lib_b15_home_first_page_under_300ms_20k() {
     });
     println!("home_first_page best-of-five: {best:?}");
     assert!(
-        best.as_millis() < 240,
+        best < budget(Duration::from_millis(240)),
         "best-of-five {best:?}; budget 300ms with 20% headroom"
     );
 }
 #[test]
-#[ignore = "scale perf test; run explicitly on the perf lane"]
+#[ignore = "perf: 20k works"]
 fn lib_b15_filter_under_150ms() {
     let (_dir, store) = perf_work_fixture(20_000);
     let filter = FacetFilter {
@@ -356,7 +362,7 @@ fn lib_b15_filter_under_150ms() {
     });
     println!("filter_under_150ms best-of-five: {best:?}");
     assert!(
-        best.as_millis() < 120,
+        best < budget(Duration::from_millis(120)),
         "best-of-five {best:?}; budget 150ms with 20% headroom"
     );
 }

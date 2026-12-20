@@ -28,6 +28,15 @@ The workflow is read-only (`permissions: contents: read`), checks out with full
 history (`fetch-depth: 0`, `persist-credentials: false`), and uses no secrets.
 Branch protection should require the final `ci-required` check.
 
+## Performance budgets
+
+`.github/workflows/perf.yml` runs every `#[ignore = "perf: ..."]` test in release profile at
+19:47 UTC and on manual dispatch. It is separate from `ci.yml` because the release flow
+verifies that workflow's exact job set. Budgets come from `crates/core/tests/support/budget.rs`
+(three times the local limit on GitHub). `every_ignored_test_says_who_runs_it` in
+`backend_foundation` fails when an ignored test has no `perf: `, `tool: ` or `manual: ` reason,
+when a perf test asserts no `budget()`, or when this workflow does not run it.
+
 ## CI tiers (CD1 and CD2, CIR-01..CIR-04)
 
 Fast gates run on every trigger. A nightly run at 18:17 UTC checks the full

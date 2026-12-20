@@ -328,7 +328,7 @@ fn search_sorted_read_under_held_writer_is_bounded() {
 /// (`NewestFirst`/bounded `build_query_sql`) and the UI default sort
 /// (`folders_first = true`, bounded `load_bounded_candidates`).
 #[test]
-#[ignore]
+#[ignore = "perf: STU-B02, 200k-row index (MYPK_PERF_ROWS for 1M)"]
 fn measure_cold_start_search_latency() {
     let total: usize = std::env::var("MYPK_PERF_ROWS")
         .ok()
@@ -402,6 +402,10 @@ fn measure_cold_start_search_latency() {
                 "idle folders_first={} keyword={keyword} p50={p50:?} p95={p95:?}",
                 sort.folders_first
             );
+            assert!(
+                p95 <= budget(Duration::from_millis(300)),
+                "idle {keyword} p95 {p95:?}"
+            );
         }
     }
 
@@ -464,6 +468,10 @@ fn measure_cold_start_search_latency() {
             eprintln!(
                 "writer-active folders_first={} keyword={keyword} p50={p50:?} p95={p95:?}",
                 sort.folders_first
+            );
+            assert!(
+                p95 <= budget(Duration::from_millis(300)),
+                "writer-active {keyword} p95 {p95:?}"
             );
         }
     }

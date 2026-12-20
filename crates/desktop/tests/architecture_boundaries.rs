@@ -24,7 +24,7 @@ fn binding() -> PathBuf {
 }
 
 #[test]
-#[ignore = "explicit write to the repository binding"]
+#[ignore = "tool: writes the repository bindings"]
 fn regenerate_specta_bindings() {
     mypikpak_desktop::ipc::export::export(&binding()).unwrap();
 }

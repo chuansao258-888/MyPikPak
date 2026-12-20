@@ -2,6 +2,7 @@ use super::{
     A, Connection, EntryCategory, EntryKind, SearchIndexStore, SqliteTransferStore, WorkCoverage,
     WorkStore, coverage, params, row,
 };
+use crate::budget_support::budget;
 use mypikpak_core::{
     search::{LIST_ALL_PAGE_SIZE, ports::IndexedEntry},
     transfers::ports::StorageError,
@@ -22,13 +23,13 @@ mod fixture;
 use fixture::{Fixture, build_fixture};
 
 #[test]
-#[ignore = "explicit synthetic 1M-row collections latency measurement"]
+#[ignore = "perf: 1M-row index, work summaries"]
 fn col_3b_summaries_200_folders_budget_on_1m() {
     measure(200);
 }
 
 #[test]
-#[ignore = "explicit synthetic 1M-row collections latency measurement"]
+#[ignore = "perf: 1M-row index, work summaries"]
 fn col_3b_summaries_500_folders_budget_on_1m() {
     measure(500);
 }
@@ -68,7 +69,7 @@ fn measure(folders: usize) {
         "COL-3 BE-R2 production C {folders} warm best-of-5: {warm} ms"
     ));
     assert!(
-        warm <= if folders == 200 { 40 } else { 100 },
+        within(warm, if folders == 200 { 40 } else { 100 }),
         "C warm {folders}: {warm} ms"
     );
     let cold = best_of_5(|| {
@@ -83,12 +84,19 @@ fn measure(folders: usize) {
         "COL-3 BE-R2 production C {folders} rebuilding best-of-5: {rebuilding} ms"
     ));
     if folders == 200 {
-        assert!(cold <= 120, "C cold {folders}: {cold} ms");
-        assert!(rebuilding <= 60, "C rebuilding {folders}: {rebuilding} ms");
+        assert!(within(cold, 120), "C cold {folders}: {cold} ms");
+        assert!(
+            within(rebuilding, 60),
+            "C rebuilding {folders}: {rebuilding} ms"
+        );
         if std::env::var_os("COL3_PERF_SHARE_FIXTURES").is_some() {
             *FIXTURE.lock().unwrap() = Some(fixture);
         }
     }
+}
+
+fn within(measured_ms: u128, limit_ms: u64) -> bool {
+    measured_ms <= budget(Duration::from_millis(limit_ms)).as_millis()
 }
 
 fn report(args: Arguments<'_>) {

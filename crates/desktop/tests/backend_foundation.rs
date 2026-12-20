@@ -16,6 +16,8 @@
 
 #[path = "support/coverage.rs"]
 mod coverage;
+#[path = "support/ignored_tests.rs"]
+mod ignored_tests;
 #[path = "support/lint_scope.rs"]
 mod lint_scope;
 #[path = "support/read_routes.rs"]
@@ -3191,7 +3193,7 @@ fn regeneration_plan(
 }
 
 #[test]
-#[ignore = "regenerates backend_foundation_allowlist.json; requires MYPIKPAK_REGEN_BEF_ALLOWLIST=1"]
+#[ignore = "tool: regenerates backend_foundation_allowlist.json; requires MYPIKPAK_REGEN_BEF_ALLOWLIST=1"]
 fn regenerate_allowlist() {
     assert_eq!(
         std::env::var("MYPIKPAK_REGEN_BEF_ALLOWLIST").as_deref(),

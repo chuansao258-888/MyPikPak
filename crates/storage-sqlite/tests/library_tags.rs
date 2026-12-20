@@ -15,7 +15,12 @@ use mypikpak_core::library::LibraryStore;
 use mypikpak_domain::library::*;
 use std::collections::BTreeSet;
 use std::sync::{Arc, mpsc};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 
 #[tokio::test]
 async fn lib_b25_import_returns_before_sync() {
@@ -313,7 +318,7 @@ async fn lib_b20_removed_tag_tombstone() {
 }
 
 #[tokio::test]
-#[ignore = "perf: 5k actors / 200k associations"]
+#[ignore = "perf: 5k actors, 200k associations"]
 async fn lib_b15_actor_grid_under_200ms_5k() {
     let h = Harness::new().await;
     {
@@ -355,7 +360,11 @@ async fn lib_b15_actor_grid_under_200ms_5k() {
     let elapsed = started.elapsed();
     assert_eq!(page.total, Some(5000));
     assert_eq!(page.items.len(), 5000);
-    assert!(elapsed.as_millis() <= 200, "actor grid took {elapsed:?}");
+    println!("actor_grid 5k: {elapsed:?}");
+    assert!(
+        elapsed <= budget(Duration::from_millis(200)),
+        "actor grid took {elapsed:?}"
+    );
 }
 
 #[tokio::test]

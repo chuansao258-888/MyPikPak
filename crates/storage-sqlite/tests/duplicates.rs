@@ -16,6 +16,12 @@ use mypikpak_domain::{
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use rusqlite::{Connection, params};
+use std::time::Duration;
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 
 const ACCOUNT: &str = "duplicates-account";
 
@@ -528,7 +534,7 @@ fn dup_05_generation_choice_during_rebuild() {
 }
 
 #[test]
-#[ignore = "synthetic 1M row duplicate-query performance budget"]
+#[ignore = "perf: 1M-row index, 20k duplicate groups"]
 fn dup_03_1m_rows_under_budget() {
     let (dir, store, generation) = setup();
     drop(store);
@@ -556,7 +562,7 @@ fn dup_03_1m_rows_under_budget() {
     let result = store
         .duplicates(ACCOUNT, &query(DuplicateScope::All))
         .unwrap();
-    let elapsed = started.elapsed().as_millis();
+    let elapsed = started.elapsed();
     assert_eq!(result.groups.len(), 20_000);
     let conn = Connection::open(path).unwrap();
     let mut plan = conn.prepare("EXPLAIN QUERY PLAN SELECT content_hash,size_bytes,COUNT(*) FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='file' AND content_hash IS NOT NULL AND size_bytes>0 GROUP BY content_hash,size_bytes").unwrap();
@@ -605,8 +611,11 @@ fn dup_03_1m_rows_under_budget() {
         .unwrap()
         .join(" | ");
     eprintln!("dup_03_1m_rows_under_budget actual plan: {actual_details}");
-    assert!(elapsed <= 2_000, "query took {elapsed} ms");
-    eprintln!("dup_03_1m_rows_under_budget: {elapsed} ms");
+    assert!(
+        elapsed <= budget(Duration::from_secs(2)),
+        "query took {elapsed:?}"
+    );
+    eprintln!("dup_03_1m_rows_under_budget: {elapsed:?}");
 }
 
 /// Folder-scoped recursion must walk children by `parent_id` (scope outer, index inner).

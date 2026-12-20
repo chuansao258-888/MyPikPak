@@ -20,6 +20,8 @@ use std::{
     time::Duration,
 };
 
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
 #[path = "collection_work_summaries/perf.rs"]
 mod perf;
 

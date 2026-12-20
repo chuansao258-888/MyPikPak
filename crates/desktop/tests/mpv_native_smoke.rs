@@ -36,7 +36,7 @@ use tokio::sync::mpsc;
 use win::{CountingApi, OffscreenGuard, OffscreenWindow, process_handle_and_thread_counts};
 
 #[test]
-#[ignore]
+#[ignore = "manual: needs the real libmpv DLL and sample media"]
 fn real_dll_end_to_end_smoke() {
     let dll = std::env::var("MYPIKPAK_SMOKE_DLL").expect("set MYPIKPAK_SMOKE_DLL to libmpv-2.dll");
     let samples = PathBuf::from(

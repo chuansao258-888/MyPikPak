@@ -25,12 +25,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+fn budget_ns(local: u64) -> f64 {
+    budget_support::budget(Duration::from_nanos(local)).as_nanos() as f64
+}
+
 fn nanos_per_iter(best: Duration, iterations: u32) -> f64 {
     best.as_nanos() as f64 / f64::from(iterations)
 }
 
 #[test]
-#[ignore = "release-profile micro benchmark; run with --release -- --ignored --nocapture"]
+#[ignore = "perf: release-profile micro benchmark"]
 fn bef_overhead() {
     println!(
         "bef_overhead profile={} (release required; debug numbers are informational)",
@@ -41,8 +48,7 @@ fn bef_overhead() {
         }
     );
 
-    // TODO(BE-R1): domain::http::classify_http(&ErrorSignal, write) does not
-    // exist yet (Phase 1a bef-domain). Baseline uses today's provider adapter.
+    // BE-R1: the provider adapter over domain::http::classify_http, < 1 us.
     let wire_error = WireError {
         status: 429,
         code: Some("too_many_requests".into()),
@@ -57,10 +63,9 @@ fn bef_overhead() {
         }
         best_map_error = best_map_error.min(started.elapsed());
     }
-    println!(
-        "baseline BE-R1 provider wire::map_error: {:.1} ns/call (TODO BE-R1: replace with domain::http::classify_http budget < 1 us)",
-        nanos_per_iter(best_map_error, 100_000)
-    );
+    let map_error_ns = nanos_per_iter(best_map_error, 100_000);
+    println!("baseline BE-R1 provider wire::map_error: {map_error_ns:.1} ns/call");
+    assert!(map_error_ns < budget_ns(1_000), "{map_error_ns:.1} ns/call");
 
     // TODO(BE-R2): core::shared::retry::run_retry does not exist yet
     // (Phase 1b bef-core); no baseline retry-executor overhead measured.
@@ -75,10 +80,7 @@ fn bef_overhead() {
     // scrape::http::client_from_policy do not exist yet (Phase 1b bef-transport).
     // TODO(BE-R10): domain::limits does not exist yet (Phase 1a bef-domain).
 
-    // TODO(BE-R5): SqliteTransferStore::dispatch(StoreLane::Read, job) does not
-    // exist yet (Phase 1b bef-storage). Today's read pool entry is health()
-    // through call_read; budget dispatch read lane < 50 us vs direct call is
-    // checked once dispatch lands. This measures the current read path only.
+    // BE-R5: a whole health() round trip on the read lane, < 50 us.
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("bef-overhead.sqlite3");
     let store = SqliteTransferStore::open(&path).unwrap();
@@ -92,10 +94,9 @@ fn bef_overhead() {
         }
         best_health = best_health.min(started.elapsed());
     }
-    println!(
-        "baseline BE-R5 SqliteTransferStore::health read lane: {:.1} us/call (TODO BE-R5: dispatch read lane adds < 50 us over a direct call)",
-        best_health.as_nanos() as f64 / 2_000.0 / 1_000.0
-    );
+    let health_ns = nanos_per_iter(best_health, 2_000);
+    println!("baseline BE-R5 SqliteTransferStore::health read lane: {health_ns:.0} ns/call");
+    assert!(health_ns < budget_ns(50_000), "{health_ns:.0} ns/call");
     drop(store);
     drop(directory);
 
@@ -104,10 +105,10 @@ fn bef_overhead() {
     // to max(3x best, 10 us floor).
     const SPAWN_ITERS: u32 = 200;
     const SPAWN_BATCHES: u32 = 5;
-    const SPAWN_BUDGET_NS: f64 = 10_000.0;
+    let spawn_budget_ns = budget_ns(10_000);
     const SHUTDOWN_TASKS: usize = 50;
     const SHUTDOWN_BATCHES: u32 = 5;
-    const SHUTDOWN_BUDGET_NS: f64 = 10_000.0;
+    let shutdown_budget_ns = budget_ns(10_000);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -131,11 +132,11 @@ fn bef_overhead() {
     let spawn_ns = best_spawn.as_nanos() as f64 / f64::from(SPAWN_ITERS);
     println!(
         "baseline BE-R4 TaskRegistry::spawn Global trivial future awaited: {:.1} ns/call (best-of-{SPAWN_BATCHES}, budget < {:.0} ns)",
-        spawn_ns, SPAWN_BUDGET_NS
+        spawn_ns, spawn_budget_ns
     );
     assert!(
-        spawn_ns < SPAWN_BUDGET_NS,
-        "TaskRegistry::spawn exceeds {SPAWN_BUDGET_NS} ns budget: {spawn_ns:.1} ns"
+        spawn_ns < spawn_budget_ns,
+        "TaskRegistry::spawn exceeds {spawn_budget_ns} ns budget: {spawn_ns:.1} ns"
     );
 
     let shutdown_registry = TaskRegistry::with_runtime(runtime.handle());
@@ -167,10 +168,10 @@ fn bef_overhead() {
     let shutdown_ns = best_shutdown.as_nanos() as f64 / SHUTDOWN_TASKS as f64;
     println!(
         "baseline BE-R4 TaskRegistry::shutdown {SHUTDOWN_TASKS} registered tasks: {:.1} ns/task (best-of-{SHUTDOWN_BATCHES}, budget < {:.0} ns/task)",
-        shutdown_ns, SHUTDOWN_BUDGET_NS
+        shutdown_ns, shutdown_budget_ns
     );
     assert!(
-        shutdown_ns < SHUTDOWN_BUDGET_NS,
-        "TaskRegistry::shutdown exceeds {SHUTDOWN_BUDGET_NS} ns/task budget: {shutdown_ns:.1} ns"
+        shutdown_ns < shutdown_budget_ns,
+        "TaskRegistry::shutdown exceeds {shutdown_budget_ns} ns/task budget: {shutdown_ns:.1} ns"
     );
 }

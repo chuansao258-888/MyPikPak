@@ -743,7 +743,7 @@ mod subtitle_tests {
     }
 
     #[test]
-    #[ignore = "scale perf test; run explicitly on the perf lane"]
+    #[ignore = "perf: 1M-row index, 20k works"]
     fn lib2_5_subtitle_aggregation_1m_rows() {
         let (_dir, store, conn) = setup();
         let tx = conn.unchecked_transaction().unwrap();
@@ -811,6 +811,9 @@ mod subtitle_tests {
             best = best.min(elapsed);
         }
         println!("subtitle first page best-of-three: {best:?}; plan: {plan}");
-        assert!(best.as_millis() <= 300, "best-of-three {best:?}");
+        assert!(
+            best <= crate::store::budget_support::budget(std::time::Duration::from_millis(300)),
+            "best-of-three {best:?}"
+        );
     }
 }

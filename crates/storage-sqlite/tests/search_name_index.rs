@@ -7,7 +7,17 @@
 )]
 mod common;
 
-use std::{collections::HashSet, fs, sync::Arc, time::Instant};
+use std::{
+    collections::HashSet,
+    fs,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 
 use common::search::{A, build, coverage, open, row};
 use mypikpak_core::search::{
@@ -330,13 +340,13 @@ const BASE_MODIFIED_AT: i64 = 1_761_600_000_000;
 /// & <repo>\.local\tools\heavy.ps1 cmd /c "set CARGO_TARGET_DIR=<worktree>\target&& cd /d <worktree>&& cargo test -p mypikpak-storage-sqlite --test search_name_index -- --ignored --exact warm_short_keyword_queries_answer_the_first_page_within_300ms_on_1m_rows --nocapture"
 /// ```
 #[test]
-#[ignore = "SRC-B02 benchmark: builds a ~1 GB 1 000 000-row temporary index (minutes)"]
+#[ignore = "perf: SRC-B02, builds a ~1 GB 1M-row temporary index"]
 fn warm_short_keyword_queries_answer_the_first_page_within_300ms_on_1m_rows() {
     const ROWS: usize = 1_000_000;
     const BATCH: usize = 20_000;
     const PAGE: u64 = 50;
     const RUNS: usize = 3;
-    const BUDGET_MS: u128 = 300;
+    let limit = budget(Duration::from_millis(300)).as_millis();
 
     let dir = tempfile::tempdir().unwrap();
     let store = open(&dir);
@@ -399,8 +409,8 @@ fn warm_short_keyword_queries_answer_the_first_page_within_300ms_on_1m_rows() {
             timings.iter().map(|ms| ms.to_string()).collect::<Vec<_>>()
         );
         assert!(
-            median <= BUDGET_MS,
-            "keyword {keyword:?} warm median {median} ms exceeds the 300 ms SRC-B02 budget"
+            median <= limit,
+            "keyword {keyword:?} warm median {median} ms exceeds the SRC-B02 budget of {limit} ms"
         );
     }
 }

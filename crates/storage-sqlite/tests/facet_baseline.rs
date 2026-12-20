@@ -26,6 +26,11 @@ use std::{
 mod common;
 use common::search::{coverage, row};
 
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
+
 struct Clock;
 impl SearchClock for Clock {
     fn now_ms(&self) -> i64 {
@@ -34,7 +39,7 @@ impl SearchClock for Clock {
 }
 
 #[tokio::test]
-#[ignore = "manual release benchmark builds a 500k-row index"]
+#[ignore = "perf: 500k-row index, Recent and Starred first page"]
 async fn brw_b17_real_facet_baseline() {
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(SqliteTransferStore::open(&dir.path().join("index.sqlite")).unwrap());
@@ -125,6 +130,12 @@ async fn brw_b17_real_facet_baseline() {
             let sql = store.facet_page(account, &request).unwrap();
             let query_time = started.elapsed();
             let rust_post = total_time.saturating_sub(query_time);
+            // STU-B02: first rows idle, while building and while the writer is held.
+            assert_eq!(page.items.len(), 100, "{label} {facet:?}");
+            assert!(
+                total_time <= budget(Duration::from_millis(300)),
+                "{label} {facet:?} first page took {total_time:?}"
+            );
             eprintln!(
                 "{label} {facet:?}: status={status_time:?} completeness={complete_time:?} sql_page={query_time:?} core_first_page={total_time:?} rust_post={rust_post:?} rows={} has_more={} active={}",
                 page.items.len(),

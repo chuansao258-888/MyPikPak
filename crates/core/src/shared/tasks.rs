@@ -931,6 +931,10 @@ pub(crate) mod test_support {
 }
 
 #[cfg(test)]
+#[path = "../../tests/support/budget.rs"]
+mod budget_support;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::{
@@ -1305,12 +1309,13 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "release-profile micro benchmark; run with --release -- --ignored --nocapture"]
+    #[ignore = "perf: release-profile micro benchmark"]
     fn bef_overhead_tasks() {
         const SPAWN_ITERS: u32 = 200;
         const SHUTDOWN_ITERS: u32 = 50;
-        const SPAWN_BUDGET_NS: f64 = 50_000.0;
-        const SHUTDOWN_BUDGET_NS: f64 = 500_000.0;
+        let per_call =
+            |ns| super::budget_support::budget(Duration::from_nanos(ns)).as_nanos() as f64;
+        let (spawn_budget_ns, shutdown_budget_ns) = (per_call(50_000), per_call(500_000));
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -1333,8 +1338,8 @@ mod tests {
         let spawn_ns = best_spawn.as_nanos() as f64 / f64::from(SPAWN_ITERS);
         println!("bef_overhead_tasks spawn: {spawn_ns:.1} ns/call best-of-5 ({SPAWN_ITERS}/batch)");
         assert!(
-            spawn_ns < SPAWN_BUDGET_NS,
-            "TaskRegistry::spawn exceeds {SPAWN_BUDGET_NS} ns budget: {spawn_ns:.1} ns"
+            spawn_ns < spawn_budget_ns,
+            "TaskRegistry::spawn exceeds {spawn_budget_ns} ns budget: {spawn_ns:.1} ns"
         );
 
         let mut best_shutdown = Duration::MAX;
@@ -1362,8 +1367,8 @@ mod tests {
             "bef_overhead_tasks shutdown: {shutdown_ns:.1} ns/task best-of-5 ({SHUTDOWN_ITERS}/batch)"
         );
         assert!(
-            shutdown_ns < SHUTDOWN_BUDGET_NS,
-            "TaskRegistry::shutdown exceeds {SHUTDOWN_BUDGET_NS} ns/task budget: {shutdown_ns:.1} ns"
+            shutdown_ns < shutdown_budget_ns,
+            "TaskRegistry::shutdown exceeds {shutdown_budget_ns} ns/task budget: {shutdown_ns:.1} ns"
         );
     }
 

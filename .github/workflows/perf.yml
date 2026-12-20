@@ -1,0 +1,54 @@
+name: Performance
+
+# Every `#[ignore = "perf: ..."]` test, in release profile. Not part of ci.yml: the
+# release flow verifies that workflow's exact job set. The Rust guard
+# `every_ignored_test_says_who_runs_it` fails when a perf test is missing here.
+on:
+  schedule:
+    - cron: '47 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  budgets:
+    name: Performance budgets
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Shared Windows setup
+        uses: ./.github/actions/setup
+
+      - name: Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: perf-release
+          cache-on-failure: false
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Build UI app bundle
+        run: npm --prefix ui run build
+
+      - name: Storage budgets (up to 1M rows)
+        id: storage
+        run: cargo test --release -p mypikpak-storage-sqlite --no-fail-fast -- --ignored --nocapture --test-threads=1
+
+      - name: Task registry budgets
+        if: ${{ !cancelled() && steps.storage.outcome != 'skipped' }}
+        run: cargo test --release -p mypikpak-core --lib -- --ignored --nocapture --test-threads=1
+
+      - name: Backend entry point budgets
+        if: ${{ !cancelled() && steps.storage.outcome != 'skipped' }}
+        run: cargo test --release -p mypikpak-desktop --test bef_overhead -- --ignored --nocapture --test-threads=1

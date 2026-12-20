@@ -11,7 +11,12 @@ use mypikpak_core::collections::{
 use mypikpak_domain::error::DomainError;
 use mypikpak_storage_sqlite::{SqliteTransferStore, migrations};
 use rusqlite::{Connection, params};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use budget_support::budget;
 
 fn ids(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
@@ -351,7 +356,7 @@ fn col_2c_descendant_items_distinct() {
 }
 
 #[test]
-#[ignore = "explicit 20k-row performance measurement"]
+#[ignore = "perf: 20k collection rows"]
 fn col_2c_descendant_query_under_300ms_on_20k() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("perf.sqlite");
@@ -382,7 +387,7 @@ fn col_2c_descendant_query_under_300ms_on_20k() {
         elapsed
     );
     assert_eq!(result.len(), 20_000);
-    assert!(elapsed.as_millis() < 300);
+    assert!(elapsed < budget(Duration::from_millis(300)), "{elapsed:?}");
 }
 
 #[test]

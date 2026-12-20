@@ -5,6 +5,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::store::budget_support::budget;
 use rusqlite::{Connection, params};
 use tempfile::TempDir;
 
@@ -227,7 +228,7 @@ fn failed_filter() -> FacetFilter {
 
 /// L09: only the first page counts, and the state count is index-backed.
 #[test]
-#[ignore = "scale perf test; run explicitly on the perf lane"]
+#[ignore = "perf: 1M-row index, 20k works"]
 fn h0_l09_works_page_perf_1m() {
     let f = build();
     let filter = failed_filter();
@@ -307,13 +308,19 @@ fn h0_l09_works_page_perf_1m() {
     });
     println!("L09 works first page best-of-three: {first:?}");
     println!("L09 works cursor page best-of-three: {cursor_page:?}");
-    assert!(first.as_millis() <= 300, "STU-B01 first page {first:?}");
-    assert!(cursor_page.as_millis() <= 300, "{cursor_page:?}");
+    assert!(
+        first <= budget(Duration::from_millis(300)),
+        "STU-B01 first page {first:?}"
+    );
+    assert!(
+        cursor_page <= budget(Duration::from_millis(300)),
+        "{cursor_page:?}"
+    );
 }
 
 /// L10: a patch sync loads only the works in the patched subtree.
 #[test]
-#[ignore = "scale perf test; run explicitly on the perf lane"]
+#[ignore = "perf: 1M-row index, 20k works"]
 fn h0_l10_patch_sync_perf_1m() {
     let f = build();
     LibraryStore::sync_now(&f.store, "a").unwrap();
@@ -376,12 +383,15 @@ fn h0_l10_patch_sync_perf_1m() {
         scoped_plan.contains("PRIMARY KEY") && scoped_plan.contains("folder_id=?"),
         "the scoped load is a key lookup per affected work: {scoped_plan}"
     );
-    assert!(patch.as_millis() <= 300, "patch sync {patch:?}");
+    assert!(
+        patch <= budget(Duration::from_millis(300)),
+        "patch sync {patch:?}"
+    );
 }
 
 /// L27: with a filter the facet query drives from the filtered works and drops DISTINCT.
 #[test]
-#[ignore = "scale perf test; run explicitly on the perf lane"]
+#[ignore = "perf: 1M-row index, 20k works"]
 fn h0_l27_facets_perf_1m() {
     let f = build();
     let series_id = entity_id("series", 42);
@@ -436,12 +446,12 @@ fn h0_l27_facets_perf_1m() {
     assert!(!sql.contains("DISTINCT"), "{sql}");
     let first_step = after_plan.split(" | ").next().unwrap_or("");
     assert!(first_step.contains("library_works"), "{after_plan}");
-    assert!(after.as_millis() <= 300, "{after:?}");
+    assert!(after <= budget(Duration::from_millis(300)), "{after:?}");
 }
 
 /// L28: entity pages read `work_count`; only the first page counts.
 #[test]
-#[ignore = "scale perf test; run explicitly on the perf lane"]
+#[ignore = "perf: 1M-row index, 20k works"]
 fn h0_l28_entities_page_perf_1m() {
     let f = build();
     let old_page = "SELECT e.entity_id,e.name,e.avatar_entry_id,count(we.folder_id) AS cnt FROM library_entities AS e CROSS JOIN library_work_entities AS we INDEXED BY idx_library_we_kind WHERE e.account_scope='a' AND e.kind='actor' AND we.account_scope=e.account_scope AND we.entity_id=e.entity_id AND we.kind=e.kind GROUP BY e.entity_id HAVING count(we.folder_id)>0 ORDER BY cnt DESC,e.name COLLATE NOCASE,e.entity_id LIMIT 200";
@@ -509,5 +519,8 @@ fn h0_l28_entities_page_perf_1m() {
         !after_plan.contains("library_work_entities"),
         "{after_plan}"
     );
-    assert!(first.as_millis() <= 300, "STU-B01 first page {first:?}");
+    assert!(
+        first <= budget(Duration::from_millis(300)),
+        "STU-B01 first page {first:?}"
+    );
 }
