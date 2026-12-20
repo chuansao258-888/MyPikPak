@@ -132,6 +132,8 @@ export function insertChangelogSection(markdown, version, date, { chinese = fals
   const parsed = parseReleaseVersion(version);
   const unreleased = chinese ? '## [未发布]' : '## [Unreleased]';
   const text = String(markdown);
+  // Notes written before the bump are kept; a second section would hide them.
+  if (text.split(/\r?\n/).some((line) => line.startsWith(`## [${version}]`))) return text;
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const lines = text.split(/\r?\n/);
   const index = lines.findIndex((line) => line.trim() === unreleased);
@@ -207,6 +209,7 @@ export function bumpVersion({ root, version, date = new Date().toISOString().sli
     channel,
     enMarkdown: next['CHANGELOG.md'],
     zhMarkdown: next['CHANGELOG.zh-CN.md'],
+    allowTemplate: true,
   });
 
   for (const relative of [...VERSION_FILES, 'CHANGELOG.md', 'CHANGELOG.zh-CN.md']) {

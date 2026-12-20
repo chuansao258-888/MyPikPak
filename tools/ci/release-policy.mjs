@@ -287,6 +287,8 @@ export function parseChangelogSection(markdown, version) {
   );
   const match = pattern.exec(text);
   if (!match) fail(`changelog has no section for ${version}`);
+  const headings = text.match(new RegExp(`^## \\[${escaped}\\]`, 'gm')) ?? [];
+  if (headings.length > 1) fail(`changelog has ${headings.length} sections for ${version}`);
   const body = match[1].trim();
   if (!body) fail(`changelog section for ${version} is empty`);
   return body;
@@ -310,6 +312,9 @@ function requireLiveChecks(section, { fileName, version, heading }) {
   }
 }
 
+/** List items written by bump-version that somebody still has to replace. */
+const TEMPLATE_ITEM = /^\s*(?:\d+[.)]|[-*])\s+(?:TODO\b|待补充|待实测：).*$/m;
+
 export function buildReleaseNotes({ channel, en, zh }) {
   if (channel !== 'beta' && channel !== 'stable') fail(`unknown release channel "${channel}"`);
   const status = channel === 'beta' ? '**Pre-release.**' : '';
@@ -317,10 +322,14 @@ export function buildReleaseNotes({ channel, en, zh }) {
   return [status, en, '---', statusZh, zh].filter(Boolean).join('\n\n');
 }
 
-export function validateChangelog({ version, channel, enMarkdown, zhMarkdown }) {
+export function validateChangelog({ version, channel, enMarkdown, zhMarkdown, allowTemplate = false }) {
   if (channel !== 'beta' && channel !== 'stable') fail(`unknown release channel "${channel}"`);
   const en = parseChangelogSection(enMarkdown, version);
   const zh = parseChangelogSection(zhMarkdown, version);
+  for (const [fileName, section] of allowTemplate ? [] : [['CHANGELOG.md', en], ['CHANGELOG.zh-CN.md', zh]]) {
+    const item = TEMPLATE_ITEM.exec(section);
+    if (item) fail(`${fileName} section for ${version} still has a template line: "${item[0].trim()}"`);
+  }
   if (channel === 'beta') {
     requireLiveChecks(en, { fileName: 'CHANGELOG.md', version, heading: 'Live checks' });
     requireLiveChecks(zh, { fileName: 'CHANGELOG.zh-CN.md', version, heading: '待实测清单' });

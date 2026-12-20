@@ -17,7 +17,7 @@ import {
   validateChangelog,
   validateVersionState,
 } from './release-policy.mjs';
-import { bumpVersion } from '../../scripts/bump-version.mjs';
+import { bumpVersion, insertChangelogSection } from '../../scripts/bump-version.mjs';
 
 for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
 
@@ -93,16 +93,19 @@ test('CIR-08 bump round-trip updates five sources and changelogs', () => {
         assert.match(section, /^\s*(?:\d+[.)]|[-*])\s+\S/m, `${file} placeholder has a list item`);
       }
     }
-    const notes = validateChangelog({
-      version: next,
-      channel,
-      enMarkdown: read('CHANGELOG.md'),
-      zhMarkdown: read('CHANGELOG.zh-CN.md'),
-    });
+    const written = { version: next, channel, enMarkdown: read('CHANGELOG.md'), zhMarkdown: read('CHANGELOG.zh-CN.md') };
+    const notes = validateChangelog({ ...written, allowTemplate: true });
     assert.ok(notes.en.length > 0);
+    assert.throws(() => validateChangelog(written), /still has a template line/, 'an unedited template cannot be released');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('CIR-08 keeps notes that were written before the bump', () => {
+  const text = '# Changelog\n\n## [Unreleased]\n\n## [0.12.0-beta.9] - 2026-12-20\n\n### Changed\n\n- Written by hand.\n';
+  assert.equal(insertChangelogSection(text, '0.12.0-beta.9', '2026-12-21'), text);
+  assert.match(insertChangelogSection(text, '0.12.0-beta.10', '2026-12-21'), /## \[0\.12\.0-beta\.10\][\s\S]*TODO[\s\S]*## \[0\.12\.0-beta\.9\]/);
 });
 
 test('CIR-08 refuses downgrade or reused version', () => {

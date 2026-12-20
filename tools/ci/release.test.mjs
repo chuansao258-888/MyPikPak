@@ -310,6 +310,19 @@ test('release-policy positive: beta version files and bilingual live checks pass
   });
 });
 
+test('release-policy negative: a template line or a second section cannot be released', () => {
+  const version = '0.12.0-beta.1';
+  const en = changelog(version);
+  const zh = changelog(version, { chinese: true });
+  const check = (enMarkdown, zhMarkdown) => () => validateChangelog({ version, channel: 'beta', enMarkdown, zhMarkdown });
+  assert.doesNotThrow(check(en, zh));
+  assert.throws(check(en.replace('- One change.', '- TODO: describe the changes in this release.'), zh), /CHANGELOG\.md .*template line/);
+  assert.throws(check(en.replace('1. Open', '1. TODO: open'), zh), /template line/);
+  assert.throws(check(en, zh.replace('- 一项变更。', '- 待补充：记录本次发布的变更。')), /CHANGELOG\.zh-CN\.md .*template line/);
+  assert.throws(check(en, zh.replace('1. 打开', '1. 待实测：打开')), /template line/);
+  assert.throws(check(`${en}\n## [${version}] - 2026-12-18\n\n- Again.\n`, zh), /2 sections/);
+});
+
 test('release-policy negative: beta requires live checks in both changelogs', () => {
   const version = '0.12.0-beta.1';
   assert.throws(
