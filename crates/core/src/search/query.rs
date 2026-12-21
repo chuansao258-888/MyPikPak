@@ -18,7 +18,7 @@ use mypikpak_domain::{
 
 use super::{
     QUERY_OPERATION, SEARCH_PAGE_SIZE, SearchService,
-    fold::{fold_name, matched_ranges},
+    fold::{fold_name, keyword_variants, matched_ranges},
     ports::{GenerationState, IndexStatusRecord, IndexedEntry, IndexedRow},
 };
 
@@ -87,6 +87,7 @@ impl SearchService {
         let sort_spec = self.resolve_search_sort(account).await;
         let cursor_gen = building_gen.or(active_gen).unwrap_or(0);
         let folded = fold_name(keyword.as_str());
+        let variants = keyword_variants(&folded);
         let digest = query_digest(&folded, filter, sort_spec);
         let (after, cursor_sort_applied) = match cursor {
             None => (None, None),
@@ -150,7 +151,11 @@ impl SearchService {
                 if seen_ids.contains(&entry.entry_id) {
                     continue;
                 }
-                if !entry.folded_name.contains(&folded) || !matches_l2_filter(entry, filter) {
+                if !variants
+                    .iter()
+                    .any(|variant| entry.folded_name.contains(variant))
+                    || !matches_l2_filter(entry, filter)
+                {
                     continue;
                 }
                 let candidate = IndexedRow {
@@ -244,7 +249,7 @@ impl SearchService {
                     starred: row.starred,
                 },
                 location_label: row.location_label,
-                matched_ranges: matched_ranges(&row.display_name, &row.folded_name, &folded),
+                matched_ranges: matched_ranges(&row.display_name, &row.folded_name, &variants),
                 parent_id: row.parent_id,
             })
             .collect();

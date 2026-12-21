@@ -383,7 +383,9 @@ pub(super) fn set_manual_code(
     let code = code
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_owned);
+        .map(|value| {
+            mypikpak_core::library::normalize_bare_code(value).unwrap_or_else(|| value.to_owned())
+        });
     store.call_search(move |conn| {
         let Some((_, stored_code, stored_kind)) = metadata::stored_pair(conn, &account, &folder)?
         else {

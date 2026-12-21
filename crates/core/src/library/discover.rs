@@ -90,6 +90,12 @@ pub fn discovery_diff(
         value.has_scraped_metadata = previous.has_scraped_metadata;
         value.state = if matches!(previous.state, WorkState::Missing | WorkState::Outside) {
             returned_state(previous, value.code.as_deref())
+        } else if previous.state == WorkState::NoCode
+            && previous.code.is_none()
+            && previous.manual_code.as_deref().is_none_or(str::is_empty)
+            && value.code.is_some()
+        {
+            WorkState::Unscraped
         } else {
             previous.state
         };
