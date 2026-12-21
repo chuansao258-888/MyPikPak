@@ -8372,15 +8372,23 @@
       "kind": "rust-fn",
       "name": "fold_name",
       "path": "crates/core/src/search/fold.rs",
-      "line": 4,
+      "line": 6,
       "signature": "pub fn fold_name(value: &str) -> String",
       "doc": "Unicode case fold used for both indexed names and keywords (M7-D01)."
     },
     {
       "kind": "rust-fn",
+      "name": "keyword_variants",
+      "path": "crates/core/src/search/fold.rs",
+      "line": 14,
+      "signature": "pub fn keyword_variants(folded: &str) -> Vec<String>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "escape_like_pattern",
       "path": "crates/core/src/search/fold.rs",
-      "line": 9,
+      "line": 56,
       "signature": "pub fn escape_like_pattern(folded: &str) -> String",
       "doc": "Strict `LIKE ... ESCAPE '\\'` escaping of an already-folded pattern."
     },
@@ -8388,9 +8396,9 @@
       "kind": "rust-fn",
       "name": "matched_ranges",
       "path": "crates/core/src/search/fold.rs",
-      "line": 25,
-      "signature": "pub(super) fn matched_ranges( display: &str, folded_display: &str, folded_keyword: &str, ) -> Vec<TextRange>",
-      "doc": "Character offsets of `folded_keyword` inside the display name, in UTF-16"
+      "line": 73,
+      "signature": "pub(super) fn matched_ranges( display: &str, folded_display: &str, folded_keywords: &[String], ) -> Vec<TextRange>",
+      "doc": "Character offsets of every `folded_keywords` variant inside the display name,"
     },
     {
       "kind": "rust-fn",
@@ -9388,7 +9396,7 @@
       "kind": "rust-fn",
       "name": "resolve_search_sort",
       "path": "crates/core/src/search/query.rs",
-      "line": 267,
+      "line": 272,
       "signature": "async fn resolve_search_sort(&self, account: &str) -> SearchSortSpec",
       "doc": ""
     },
@@ -9396,7 +9404,7 @@
       "kind": "rust-fn",
       "name": "assemble_state",
       "path": "crates/core/src/search/query.rs",
-      "line": 328,
+      "line": 333,
       "signature": "pub(super) fn assemble_state( record: &IndexStatusRecord, building: bool, supported_filters: Vec<SearchFilter>, ) -> SearchIndexState",
       "doc": ""
     },
@@ -9404,7 +9412,7 @@
       "kind": "rust-fn",
       "name": "error_code",
       "path": "crates/core/src/search/query.rs",
-      "line": 387,
+      "line": 392,
       "signature": "pub(super) fn error_code(error: &DomainError) -> &'static str",
       "doc": ""
     },
@@ -9412,7 +9420,7 @@
       "kind": "rust-fn",
       "name": "sort_key_to_drive_entry",
       "path": "crates/core/src/search/query.rs",
-      "line": 398,
+      "line": 403,
       "signature": "pub fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry",
       "doc": ""
     },

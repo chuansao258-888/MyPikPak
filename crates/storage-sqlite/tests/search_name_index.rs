@@ -414,3 +414,77 @@ fn warm_short_keyword_queries_answer_the_first_page_within_300ms_on_1m_rows() {
         );
     }
 }
+
+/// SC-C budget: on a 1 000 000-entry index, a code keyword (`stars299` finding
+/// `STARS-299`) answers its first page within 300 ms warm. Opt-in like the
+/// short-keyword benchmark above; the corpus is built in batches to keep memory
+/// bounded.
+#[test]
+#[ignore = "perf: SC-C, builds a ~1 GB 1M-row temporary index"]
+fn sc_c_warm_code_keyword_answers_the_first_page_within_300ms_on_1m_rows() {
+    const ROWS: usize = 1_000_000;
+    const BATCH: usize = 20_000;
+    const PAGE: u64 = 50;
+    const RUNS: usize = 3;
+    let limit = budget(Duration::from_millis(300)).as_millis();
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let generation = store.begin_generation(A, 1).unwrap();
+    for start in (0..ROWS).step_by(BATCH) {
+        let end = (start + BATCH).min(ROWS);
+        let entries: Vec<IndexedEntry> = (start..end)
+            .map(|index| {
+                let name = if index % 5_000 == 0 {
+                    format!("STARS-299 clip {index:07}")
+                } else {
+                    format!("plain 海边视频 {index:07}")
+                };
+                row(
+                    &format!("c{index:07}"),
+                    &name,
+                    Some(BASE_MODIFIED_AT - index as i64),
+                )
+            })
+            .collect();
+        store.insert_batch(A, generation, &entries).unwrap();
+    }
+    store
+        .activate_generation(A, generation, coverage(true), 1, ROWS as u64, 2)
+        .unwrap();
+
+    let warm = store
+        .query_page(A, generation, "stars299", None, None, PAGE)
+        .unwrap();
+    assert_eq!(
+        warm.len() as u64,
+        PAGE,
+        "the code keyword must fill the first page of the warm index"
+    );
+    let want: Vec<String> = warm.iter().map(|entry| entry.entry_id.clone()).collect();
+    let mut timings = Vec::with_capacity(RUNS);
+    for _ in 0..RUNS {
+        let started = Instant::now();
+        let page = store
+            .query_page(A, generation, "stars299", None, None, PAGE)
+            .unwrap();
+        timings.push(started.elapsed().as_millis());
+        assert_eq!(
+            page.iter()
+                .map(|entry| entry.entry_id.clone())
+                .collect::<Vec<_>>(),
+            want,
+            "the code keyword first page is not stable across warm runs"
+        );
+    }
+    timings.sort_unstable();
+    let median = timings[RUNS / 2];
+    eprintln!(
+        "SC-C stars299: median {median} ms (runs {:?})",
+        timings.iter().map(|ms| ms.to_string()).collect::<Vec<_>>()
+    );
+    assert!(
+        median <= limit,
+        "code keyword warm median {median} ms exceeds the 300 ms budget of {limit} ms"
+    );
+}

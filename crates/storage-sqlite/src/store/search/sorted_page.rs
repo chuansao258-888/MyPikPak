@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use mypikpak_core::search::{escape_like_pattern, ports::IndexedRow, sort_key_to_drive_entry};
+use mypikpak_core::search::{ports::IndexedRow, sort_key_to_drive_entry};
 use mypikpak_domain::{
     drive::{DriveEntry, EntryId},
     drive_sort::compare_entries,
@@ -15,10 +15,11 @@ use crate::store::{SqliteTransferStore, category_from};
 use super::{
     labels::resolve_location_labels,
     query::{
-        RawEntryRow, build_query_sql, candidate_rowids_json, collect_candidate_rowids,
-        exclude_generations_clause, execute_page_query, generation_is_live, raw_to_indexed,
+        KeywordPattern, RawEntryRow, build_query_sql, candidate_rowids_json,
+        collect_candidate_rowids, execute_page_query, generation_is_live, raw_to_indexed,
+        row_filters_sql,
     },
-    rows::{ROW_COLUMNS, filter_clause, kind_from, newest_first_key, storage_error},
+    rows::{ROW_COLUMNS, kind_from, newest_first_key, storage_error},
 };
 
 pub(super) type SortedPageResult = (Vec<IndexedRow>, bool);
@@ -45,17 +46,15 @@ pub(super) fn raw_to_drive_entry(raw: &RawEntryRow) -> Result<DriveEntry, Domain
 pub(super) fn build_bounded_candidates_sql(
     exclude_generations: &[i64],
     filter: Option<SearchFilter>,
+    pattern: &KeywordPattern,
 ) -> String {
-    let exclude_clause = exclude_generations_clause(exclude_generations);
-    let filter_sql = filter.map_or(String::new(), |value| filter_clause(value).to_owned());
+    let row_filters = row_filters_sql(exclude_generations, filter, pattern);
     format!(
         "SELECT {ROW_COLUMNS} FROM json_each(?4) AS candidate_rowids
          CROSS JOIN search_index_entries
          ON search_index_entries.rowid = candidate_rowids.value
          WHERE account_scope = ?1 AND generation = ?2
-           {exclude_clause}
-           AND folded_name LIKE '%' || ?3 || '%' ESCAPE '\\'
-           {filter_sql}"
+           {row_filters}"
     )
 }
 
@@ -65,15 +64,16 @@ fn load_bounded_candidates(
     generation: i64,
     candidate_rowids: &[i64],
     exclude_generations: &[i64],
-    escaped_pattern: &str,
+    pattern: &KeywordPattern,
     filter: Option<SearchFilter>,
 ) -> Result<Vec<RawEntryRow>, DomainError> {
-    let sql = build_bounded_candidates_sql(exclude_generations, filter);
+    let sql = build_bounded_candidates_sql(exclude_generations, filter, pattern);
     let candidate_json = candidate_rowids_json(candidate_rowids);
+    let like_param = pattern.like_param();
     let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
     let rows = statement
         .query_map(
-            params![account, generation, escaped_pattern, candidate_json],
+            params![account, generation, like_param, candidate_json],
             RawEntryRow::from_row,
         )
         .map_err(|_| storage_error())?;
@@ -104,8 +104,7 @@ impl GenerationPlan {
         conn: &rusqlite::Connection,
         account: &str,
         generation: i64,
-        folded_keyword: &str,
-        escaped_pattern: &str,
+        pattern: &KeywordPattern,
     ) -> Result<Self, DomainError> {
         if !generation_is_live(conn, account, generation)? {
             return Ok(Self {
@@ -115,13 +114,7 @@ impl GenerationPlan {
         }
         Ok(Self {
             live: true,
-            candidate_rowids: collect_candidate_rowids(
-                conn,
-                account,
-                generation,
-                folded_keyword,
-                escaped_pattern,
-            )?,
+            candidate_rowids: collect_candidate_rowids(conn, account, generation, pattern)?,
         })
     }
 
@@ -167,7 +160,7 @@ fn page_in_order(
     generation: i64,
     plan: &GenerationPlan,
     exclude_generations: &[i64],
-    escaped_pattern: &str,
+    pattern: &KeywordPattern,
     filter: Option<SearchFilter>,
     sort: SearchSortSpec,
     after: Option<&SearchSortKey>,
@@ -185,13 +178,15 @@ fn page_in_order(
             exclude_generations,
             filter,
             sql_after.is_some(),
+            pattern,
         );
+        let like_param = pattern.like_param();
         let raw_rows = execute_page_query(
             conn,
             &sql,
             account,
             generation,
-            escaped_pattern,
+            &like_param,
             sql_after,
             limit_i64,
             plan.candidate_rowids.as_deref(),
@@ -208,7 +203,7 @@ fn page_in_order(
         generation,
         rowids,
         exclude_generations,
-        escaped_pattern,
+        pattern,
         filter,
     )?;
     let mut pairs: Vec<(RawEntryRow, DriveEntry)> = Vec::with_capacity(raw_rows.len());
@@ -321,8 +316,8 @@ fn search_query_page_sorted(
     after: Option<&SearchSortKey>,
     limit: u64,
 ) -> Result<SortedPageResult, DomainError> {
-    let escaped_pattern = escape_like_pattern(folded_keyword);
-    let plan = GenerationPlan::read(conn, account, generation, folded_keyword, &escaped_pattern)?;
+    let pattern = KeywordPattern::new(folded_keyword);
+    let plan = GenerationPlan::read(conn, account, generation, &pattern)?;
     let order = if plan.degrades(sort) {
         PageOrder::NewestFirst
     } else {
@@ -334,7 +329,7 @@ fn search_query_page_sorted(
         generation,
         &plan,
         exclude_generations,
-        &escaped_pattern,
+        &pattern,
         filter,
         sort,
         after,
@@ -377,16 +372,10 @@ impl SqliteTransferStore {
                     limit,
                 );
             }
-            let escaped_pattern = escape_like_pattern(&folded);
+            let pattern = KeywordPattern::new(&folded);
             let mut plans = Vec::with_capacity(generations.len());
             for &generation in &generations {
-                plans.push(GenerationPlan::read(
-                    conn,
-                    &account,
-                    generation,
-                    &folded,
-                    &escaped_pattern,
-                )?);
+                plans.push(GenerationPlan::read(conn, &account, generation, &pattern)?);
             }
             // SRC-B07a: the effective order is decided for the whole query
             // before any generation is paged, then every generation uses that
@@ -405,7 +394,7 @@ impl SqliteTransferStore {
                     generation,
                     plan,
                     &generations[..idx],
-                    &escaped_pattern,
+                    &pattern,
                     filter,
                     sort,
                     after.as_ref(),
@@ -423,6 +412,7 @@ impl SqliteTransferStore {
 #[cfg(test)]
 mod tests {
     use super::{GenerationPlan, PageOrder, build_bounded_candidates_sql, page_in_order};
+    use crate::store::search::query::KeywordPattern;
     use crate::store::search::{assert_bounded_rowid_lookup_plan, explain_query_plan};
     use mypikpak_domain::error::DomainError;
 
@@ -433,10 +423,11 @@ mod tests {
     fn bounded_candidates_sql_loops_json_list_and_probes_rowid_pk() {
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::migrations::apply(&mut conn, crate::migrations::MIGRATIONS).unwrap();
+        let pattern = KeywordPattern::new("ab");
         let joined = explain_query_plan(
             &conn,
-            &build_bounded_candidates_sql(&[], None),
-            rusqlite::params!["acc", 1i64, "ab", "[1,2,3]"],
+            &build_bounded_candidates_sql(&[], None, &pattern),
+            rusqlite::params!["acc", 1i64, pattern.like_param(), "[1,2,3]"],
         );
         assert_bounded_rowid_lookup_plan(&joined);
     }
@@ -448,13 +439,14 @@ mod tests {
             live: true,
             candidate_rowids: None,
         };
+        let pattern = KeywordPattern::new("kw");
         let error = page_in_order(
             &conn,
             "a",
             1,
             &plan,
             &[],
-            "kw",
+            &pattern,
             None,
             mypikpak_domain::search::SearchSortSpec::default(),
             None,

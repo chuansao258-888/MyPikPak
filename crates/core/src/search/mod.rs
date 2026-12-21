@@ -16,7 +16,7 @@ mod siblings;
 
 pub use drive_changes::DriveChange;
 pub(in crate::search) use drive_changes::merge_drive_changes;
-pub use fold::{escape_like_pattern, fold_name};
+pub use fold::{escape_like_pattern, fold_name, keyword_variants};
 pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
 pub use local::FolderPreviewItem;
 pub use ports::{
