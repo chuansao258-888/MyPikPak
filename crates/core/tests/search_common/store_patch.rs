@@ -44,6 +44,12 @@ pub(super) fn apply_active_patches(
     {
         return Err(StorageFailed);
     }
+    if let Some(gate) = store.apply_gate.lock().unwrap().take() {
+        let _ = gate.entered.send(());
+        let _ = gate
+            .release
+            .recv_timeout(std::time::Duration::from_secs(10));
+    }
     store
         .apply_calls
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);

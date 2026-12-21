@@ -31,6 +31,20 @@ use std::sync::{Arc, atomic::Ordering::Relaxed};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
+async fn wait_for(mut condition: impl FnMut() -> bool) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if condition() {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "bounded condition wait timed out"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
 #[tokio::test]
 async fn covered_folder_paints_local_then_reconciles_and_deletes_unseen_subtree() {
     let source = Arc::new(ProgrammableSource::default());
@@ -236,9 +250,15 @@ async fn starred_page_one_is_local_and_the_remote_reconcile_runs_after_it() {
     );
 
     // The reconcile runs afterwards and repairs the index without a second read.
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait_for(|| {
+        h.store
+            .entry(&account, "plain-1")
+            .is_ok_and(|row| row.is_some_and(|row| row.starred))
+            && h.store
+                .entry(&account, "star-1")
+                .is_ok_and(|row| row.is_some_and(|row| !row.starred))
+    })
+    .await;
     assert_eq!(inner.facet_calls.load(Relaxed), 1);
     assert!(h.clock.sleeps.lock().unwrap().contains(&1_000));
     assert!(h.store.entry(&account, "plain-1").unwrap().unwrap().starred);
@@ -318,9 +338,15 @@ async fn starred_reconcile_is_single_flight_and_never_breaks_navigation() {
         .await
         .expect("navigation while the background reconcile runs must not error");
     let _ = release_tx.send(());
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait_for(|| {
+        h.store
+            .entry(&account, "plain-1")
+            .is_ok_and(|row| row.is_some_and(|row| row.starred))
+            && h.store
+                .entry(&account, "star-1")
+                .is_ok_and(|row| row.is_some_and(|row| !row.starred))
+    })
+    .await;
     assert_eq!(
         inner.facet_calls.load(Relaxed),
         1,

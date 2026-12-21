@@ -104,6 +104,8 @@ pub const STORE_GATE_WRITE_TIMEOUT_SECS: u64 = 60;
 pub const SEARCH_PURGE_CHUNK_ROWS: i64 = 1_000;
 pub const SEARCH_LOCATION_WALK_DEPTH_CAP: usize = 64;
 pub const SEARCH_FTS_CANDIDATE_LIMIT: usize = 5_000;
+/// Strided rowid sample size for the cache-bytes estimate (SC-A2).
+pub const SEARCH_CACHE_BYTES_SAMPLE_ROWS: i64 = 1024;
 /// Upper bound for one sibling-name lookup batch (`500` ids).
 pub const SEARCH_SIBLING_NAMES_MAX_IDS: usize = 500;
 

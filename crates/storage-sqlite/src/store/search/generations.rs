@@ -205,6 +205,57 @@ impl SqliteTransferStore {
     }
 }
 
+/// SC-A2: account generation entry sum times the average row size of a strided
+/// 1024-row rowid sample. `?1` account scope, `?2` sample last index (1023).
+/// Each target takes the next row by primary key whatever its generation: a
+/// filter there would walk row by row through a retiring generation.
+const CACHE_BYTES_SQL: &str = "WITH RECURSIVE
+  bounds(min_rowid, max_rowid) AS (
+    SELECT (SELECT MIN(rowid) FROM search_index_entries),
+           (SELECT MAX(rowid) FROM search_index_entries)
+  ),
+  steps(i) AS (
+    SELECT 0
+    UNION ALL
+    SELECT i + 1 FROM steps WHERE i < ?2
+  ),
+  targets(rid) AS (
+    SELECT bounds.min_rowid
+      + ((bounds.max_rowid - bounds.min_rowid) / (?2 + 1)) * steps.i
+      + ((bounds.max_rowid - bounds.min_rowid) % (?2 + 1)) * steps.i / (?2 + 1)
+    FROM bounds, steps
+    WHERE bounds.min_rowid IS NOT NULL
+      AND bounds.max_rowid IS NOT NULL
+      AND (SELECT COALESCE(SUM(indexed_entries), 0)
+           FROM search_index_generations
+           WHERE account_scope = ?1
+             AND NOT (state = 'failed' AND error_code = 'retiring')) > 0
+  ),
+  sampled(row_bytes) AS (
+    SELECT
+      LENGTH(CAST(e.entry_id AS BLOB))
+      + LENGTH(CAST(COALESCE(e.parent_id, '') AS BLOB))
+      + LENGTH(CAST(e.display_name AS BLOB))
+      + LENGTH(CAST(e.folded_name AS BLOB))
+      + LENGTH(CAST(e.entry_kind AS BLOB))
+      + LENGTH(CAST(e.category AS BLOB))
+      + 32
+    FROM targets t
+    JOIN search_index_entries e ON e.rowid = (
+      SELECT e2.rowid
+      FROM search_index_entries e2 NOT INDEXED
+      WHERE e2.rowid >= t.rid
+      ORDER BY e2.rowid
+      LIMIT 1
+    )
+  )
+SELECT
+  (SELECT COALESCE(SUM(indexed_entries), 0)
+   FROM search_index_generations
+   WHERE account_scope = ?1
+     AND NOT (state = 'failed' AND error_code = 'retiring')),
+  (SELECT COALESCE(AVG(row_bytes), 0) FROM sampled)";
+
 impl SqliteTransferStore {
     pub(super) fn store_clear_account(&self, account: &str) -> Result<(), DomainError> {
         let account = account.to_owned();
@@ -241,30 +292,43 @@ impl SqliteTransferStore {
         Ok(())
     }
 
+    /// Test guard for SC-A2: EXPLAIN QUERY PLAN of the cache-bytes query.
+    #[doc(hidden)]
+    pub fn cache_bytes_query_plan_for_test(&self, account: &str) -> Result<String, DomainError> {
+        let account = account.to_owned();
+        self.call_search_read(move |conn| {
+            let plan: Vec<String> = conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {CACHE_BYTES_SQL}"))
+                .map_err(|_| storage_error())?
+                .query_map(
+                    params![account, limits::SEARCH_CACHE_BYTES_SAMPLE_ROWS - 1],
+                    |row| row.get::<_, String>(3),
+                )
+                .map_err(|_| storage_error())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| storage_error())?;
+            Ok(plan.join(" | "))
+        })
+    }
+
     pub(super) fn store_cache_bytes(&self, account: &str) -> Result<u64, DomainError> {
         let account = account.to_owned();
         self.call_search_read(move |conn| {
-            let bytes: i64 = conn
+            let (entries, average_row_bytes): (i64, f64) = conn
                 .query_row(
-                    "SELECT COALESCE(SUM(
-                        LENGTH(CAST(e.entry_id AS BLOB))
-                        + LENGTH(CAST(COALESCE(e.parent_id, '') AS BLOB))
-                        + LENGTH(CAST(e.display_name AS BLOB))
-                        + LENGTH(CAST(e.folded_name AS BLOB))
-                        + LENGTH(CAST(e.entry_kind AS BLOB))
-                        + LENGTH(CAST(e.category AS BLOB))
-                        + 32
-                     ), 0)
-                     FROM search_index_entries e
-                     JOIN search_index_generations g
-                       ON g.account_scope = e.account_scope AND g.generation = e.generation
-                     WHERE e.account_scope = ?1
-                       AND NOT (g.state = 'failed' AND g.error_code = 'retiring')",
-                    params![account],
-                    |row| row.get(0),
+                    CACHE_BYTES_SQL,
+                    params![account, limits::SEARCH_CACHE_BYTES_SAMPLE_ROWS - 1],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .map_err(|_| storage_error())?;
-            Ok(bytes.max(0) as u64)
+            if entries <= 0 || !average_row_bytes.is_finite() || average_row_bytes <= 0.0 {
+                return Ok(0);
+            }
+            let bytes = (entries as f64 * average_row_bytes).round();
+            if bytes <= 0.0 {
+                return Ok(0);
+            }
+            Ok(bytes.min(u64::MAX as f64) as u64)
         })
     }
 }

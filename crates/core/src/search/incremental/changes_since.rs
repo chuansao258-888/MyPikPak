@@ -129,6 +129,14 @@ impl SearchService {
         self.mutation_gate.try_lock().is_ok()
     }
 
+    #[doc(hidden)]
+    pub fn l3_busy_for_test(&self, account: &str) -> bool {
+        crate::shared::sync::lock(&self.state)
+            .l3
+            .get(account)
+            .is_some_and(|l3| l3.in_flight || l3.trailing_scheduled)
+    }
+
     /// Locked apply. `Deferred` still writes data (patch log, L2, store and
     /// watermark) per call but skips the invalidation/publish side effects and
     /// hands back the computed [`DriveChange`] so an L3 run can coalesce them.
@@ -603,7 +611,7 @@ impl SearchService {
     }
 
     async fn run_l3_with_retries(
-        &self,
+        self: &Arc<Self>,
         source: &Arc<dyn SearchIndexSource>,
         store: &Arc<dyn SearchIndexStore>,
         session_id: &str,
@@ -631,7 +639,7 @@ impl SearchService {
             honor_retry_after: false,
         };
         struct L3RetryState<'a> {
-            service: &'a SearchService,
+            service: &'a Arc<SearchService>,
             source: &'a Arc<dyn SearchIndexSource>,
             store: &'a Arc<dyn SearchIndexStore>,
             session_id: &'a str,
@@ -710,8 +718,31 @@ impl SearchService {
         result.is_ok()
     }
 
+    /// SC-A3: runs one L3 chunk apply off the tokio worker threads. The
+    /// mutation gate is still taken per chunk inside the blocking task.
+    async fn apply_changes_chunk_offloaded(
+        self: &Arc<Self>,
+        account: &AccountScope,
+        patches: Vec<IndexPatch>,
+        new_sync_time: Option<&str>,
+    ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError> {
+        let service = Arc::clone(self);
+        let account = account.clone();
+        let new_sync_time = new_sync_time.map(str::to_owned);
+        crate::tasks::spawn_blocking(move || {
+            service.apply_changes_chunk_gated(
+                &account,
+                patches,
+                new_sync_time.as_deref(),
+                ApplySideEffects::Deferred,
+            )
+        })
+        .await
+        .map_err(|_| DomainError::StorageFailed)?
+    }
+
     async fn l3_sync_once(
-        &self,
+        self: &Arc<Self>,
         source: &Arc<dyn SearchIndexSource>,
         _store: &Arc<dyn SearchIndexStore>,
         session: (&str, u64, &AccountScope),
@@ -797,23 +828,21 @@ impl SearchService {
                     // A contentless page still commits the running watermark
                     // (matching the old single-apply behaviour) without marking
                     // the run dirty.
-                    let (result, _change) = self.apply_changes_chunk_gated(
-                        account,
-                        Vec::new(),
-                        page_watermark,
-                        ApplySideEffects::Deferred,
-                    )?;
+                    let (result, _change) = self
+                        .apply_changes_chunk_offloaded(account, Vec::new(), page_watermark)
+                        .await?;
                     applied_any |= result.applied;
                 } else {
                     let mut chunks = page_patches.chunks(L3_APPLY_CHUNK).peekable();
                     while let Some(chunk) = chunks.next() {
                         let is_last = chunks.peek().is_none();
-                        let (result, change) = self.apply_changes_chunk_gated(
-                            account,
-                            chunk.to_vec(),
-                            if is_last { page_watermark } else { None },
-                            ApplySideEffects::Deferred,
-                        )?;
+                        let (result, change) = self
+                            .apply_changes_chunk_offloaded(
+                                account,
+                                chunk.to_vec(),
+                                if is_last { page_watermark } else { None },
+                            )
+                            .await?;
                         applied_any |= result.applied;
                         pending_applied |= result.applied;
                         pending_dirty = true;

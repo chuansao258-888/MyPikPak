@@ -163,7 +163,13 @@ async fn crawl_remote_starred(
     if !search.is_session_live(&session_id, epoch, account) {
         return Ok(());
     }
-    search.reconcile_starred(account, &items)
+    let reconcile_search = Arc::clone(search);
+    let reconcile_account = account.clone();
+    crate::tasks::spawn_blocking(move || {
+        reconcile_search.reconcile_starred(&reconcile_account, &items)
+    })
+    .await
+    .map_err(|_| DomainError::StorageFailed)?
 }
 
 impl DriveRemote for ObservedDriveRemote {
@@ -239,34 +245,42 @@ impl DriveRemote for ObservedDriveRemote {
                 self.search.trigger_l3_for_account(account);
             }
             let result = self.inner.list_directory(account, query).await;
-            match &result {
-                Ok(page) => {
-                    let completed =
-                        crate::shared::sync::lock(&self.tracker).record_page(account, query, page);
-                    if let Some((parent_id, entries)) = completed {
-                        let indexed = entries
-                            .iter()
-                            .map(|entry| indexed_from_drive_entry(entry, parent_id.as_ref()))
-                            .collect();
-                        let outcome = self.search.apply_changes(
-                            account,
+            if let Ok(page) = &result {
+                let completed =
+                    crate::shared::sync::lock(&self.tracker).record_page(account, query, page);
+                if let Some((parent_id, entries)) = completed {
+                    let indexed = entries
+                        .iter()
+                        .map(|entry| indexed_from_drive_entry(entry, parent_id.as_ref()))
+                        .collect();
+                    let search = Arc::clone(&self.search);
+                    let account = account.clone();
+                    let _ = crate::tasks::spawn_blocking(move || {
+                        let outcome = search.apply_changes(
+                            &account,
                             vec![IndexPatch::ReconcileParent {
                                 parent_id: parent_id.as_ref().map(|id| id.0.clone()),
                                 entries: indexed,
                             }],
                         );
                         if outcome.removed_rows > 0 {
-                            self.search.mark_dirty_and_trigger_l3(account);
+                            search.mark_dirty_and_trigger_l3(&account);
                         }
-                        let _ = self.search.mark_folder_covered(account, parent_id.as_ref());
-                    }
+                        let _ = search.mark_folder_covered(&account, parent_id.as_ref());
+                    })
+                    .await;
                 }
-                Err(DomainError::DriveNotFound) => {
-                    if let Some(parent_id) = &query.parent_id {
-                        self.search.repair_missing_entry(account, &parent_id.0);
-                    }
-                }
-                Err(_) => {}
+            }
+            if matches!(&result, Err(DomainError::DriveNotFound))
+                && let Some(parent_id) = &query.parent_id
+            {
+                let search = Arc::clone(&self.search);
+                let account = account.clone();
+                let entry_id = parent_id.0.clone();
+                let _ = crate::tasks::spawn_blocking(move || {
+                    search.repair_missing_entry(&account, &entry_id);
+                })
+                .await;
             }
             result
         })

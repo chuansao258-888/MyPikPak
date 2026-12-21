@@ -263,44 +263,66 @@ fn reconcile_parent_in_tx(
 }
 
 impl SqliteTransferStore {
-    /// FB-20 / W1219-PR-16: deletes scrape staging rows in one generation.
-    /// DELETE fires the `search_index_entries_ad` trigger so the
-    /// external-content FTS table stays consistent. The LIKE is only a narrow
-    /// index-scoped prefilter; `is_internal_staging_name` is the single
-    /// predicate and decides each deletion.
+    /// Test observability: queued foreground and background writer jobs.
+    #[doc(hidden)]
+    pub fn writer_queue_lengths_for_test(&self) -> (usize, usize) {
+        let state = self
+            .queue
+            .state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        (state.foreground.len(), state.background.len())
+    }
+
+    /// FB-20 / W1219-PR-16, SC-A1: reads candidate staging rows on the read
+    /// pool without touching the writer, then deletes only rows that still
+    /// carry the exact `display_name` that was read. DELETE fires the
+    /// `search_index_entries_ad` trigger so the external-content FTS table
+    /// stays consistent. `is_internal_staging_name` remains the single
+    /// predicate.
     pub(super) fn store_purge_internal_staging(
         &self,
         account: &str,
         generation: i64,
     ) -> Result<usize, DomainError> {
+        let read_account = account.to_owned();
+        let read_candidates: Vec<(String, String)> = self.call_search_read(move |conn| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT entry_id, display_name FROM search_index_entries
+                     INDEXED BY search_index_entries_name
+                     WHERE account_scope = ?1 AND generation = ?2
+                       AND folded_name >= '.' AND folded_name < '/'
+                       AND display_name LIKE '.%.mpk-%.tmp'",
+                )
+                .map_err(|_| storage_error())?;
+            let rows = stmt
+                .query_map(params![read_account, generation], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|_| storage_error())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|_| storage_error())
+        })?;
+        let candidates: Vec<(String, String)> = read_candidates
+            .into_iter()
+            .filter(|(_, display_name)| {
+                mypikpak_domain::drive::is_internal_staging_name(display_name)
+            })
+            .collect();
+        if candidates.is_empty() {
+            return Ok(0);
+        }
         let account = account.to_owned();
         self.call_search_background(move |conn| {
-            let candidates: Vec<(String, String)> = {
-                let mut stmt = conn
-                    .prepare_cached(
-                        "SELECT entry_id, display_name FROM search_index_entries
-                         WHERE account_scope = ?1 AND generation = ?2
-                           AND display_name LIKE '.%.mpk-%.tmp'",
-                    )
-                    .map_err(|_| storage_error())?;
-                let rows = stmt
-                    .query_map(params![account, generation], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                    })
-                    .map_err(|_| storage_error())?;
-                rows.collect::<Result<Vec<_>, _>>()
-                    .map_err(|_| storage_error())?
-            };
             let mut deleted = 0usize;
             for (entry_id, display_name) in candidates {
-                if !mypikpak_domain::drive::is_internal_staging_name(&display_name) {
-                    continue;
-                }
                 deleted += conn
                     .execute(
                         "DELETE FROM search_index_entries
-                         WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
-                        params![account, generation, entry_id],
+                         WHERE account_scope = ?1 AND generation = ?2
+                           AND entry_id = ?3 AND display_name = ?4",
+                        params![account, generation, entry_id, display_name],
                     )
                     .map_err(|_| storage_error())?;
             }

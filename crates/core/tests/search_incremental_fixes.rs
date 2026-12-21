@@ -8,6 +8,21 @@
 mod search_common;
 
 use std::sync::{Arc, atomic::Ordering::Relaxed};
+use std::time::Duration;
+
+async fn wait_l3_idle(h: &Harness, account: &str) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if !h.service.l3_busy_for_test(account) {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "bounded L3 idle wait timed out"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
 
 use mypikpak_core::{
     drive::DriveRemote,
@@ -64,18 +79,14 @@ async fn m7a_ir_13_throttled_and_in_flight_writes_schedule_exactly_one_trailing_
     let baseline = source.changes_calls.load(Relaxed);
     let account = "acc-ir13".to_owned();
     h.service.trigger_l3_for_account(&account);
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, &account).await;
     assert_eq!(source.changes_calls.load(Relaxed), baseline + 1);
 
     // Two writes within the 1s throttle window must schedule ONLY ONE trailing run.
     h.clock.advance(200);
     h.service.mark_dirty_and_trigger_l3(&account);
     h.service.mark_dirty_and_trigger_l3(&account);
-    for _ in 0..30 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, &account).await;
     assert_eq!(
         source.changes_calls.load(Relaxed),
         baseline + 2,
@@ -83,9 +94,7 @@ async fn m7a_ir_13_throttled_and_in_flight_writes_schedule_exactly_one_trailing_
     );
 
     // Idle after trailing run: zero extra requests.
-    for _ in 0..30 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, &account).await;
     assert_eq!(source.changes_calls.load(Relaxed), baseline + 2);
 }
 
@@ -139,9 +148,7 @@ async fn l3_watermark_is_max_page_sync_time() {
 
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-ir14".to_owned());
-    for _ in 0..60 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-ir14").await;
 
     assert_eq!(
         h.store.active("acc-ir14").unwrap().sync_time.as_deref(),

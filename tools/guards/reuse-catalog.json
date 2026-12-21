@@ -8522,9 +8522,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "l3_busy_for_test",
+      "path": "crates/core/src/search/incremental/changes_since.rs",
+      "line": 133,
+      "signature": "pub fn l3_busy_for_test(&self, account: &str) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "apply_changes_gated",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 135,
+      "line": 143,
       "signature": "pub(in crate::search) fn apply_changes_gated( &self, account: &AccountScope, patches: Vec<IndexPatch>, new_sync_time: Option<&str>, side_effects: ApplySideEffects, ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError>",
       "doc": "Locked apply. `Deferred` still writes data (patch log, L2, store and"
     },
@@ -8532,7 +8540,7 @@
       "kind": "rust-fn",
       "name": "flush_l3_side_effects",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 203,
+      "line": 211,
       "signature": "fn flush_l3_side_effects( &self, account: &AccountScope, dirty: bool, applied: bool, change: Option<DriveChange>, )",
       "doc": "Fires the coalesced side effects collected by an L3 run (PR-3): a single"
     },
@@ -8540,7 +8548,7 @@
       "kind": "rust-fn",
       "name": "on_app_focused",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 227,
+      "line": 235,
       "signature": "pub async fn on_app_focused(self: &Arc<Self>)",
       "doc": "Triggered when the desktop workspace window gains focus (M7-R4):"
     },
@@ -8548,7 +8556,7 @@
       "kind": "rust-fn",
       "name": "on_app_focused_for_session",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 236,
+      "line": 244,
       "signature": "pub fn on_app_focused_for_session(self: &Arc<Self>, expected_session_id: &str)",
       "doc": ""
     },
@@ -8556,7 +8564,7 @@
       "kind": "rust-fn",
       "name": "maybe_spawn_staging_purge",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 261,
+      "line": 269,
       "signature": "pub(crate) fn maybe_spawn_staging_purge(self: &Arc<Self>, account: &AccountScope)",
       "doc": ""
     },
@@ -8564,7 +8572,7 @@
       "kind": "rust-fn",
       "name": "force_l3_for_account",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 332,
+      "line": 340,
       "signature": "pub fn force_l3_for_account(self: &Arc<Self>, account: &AccountScope)",
       "doc": "Forced scene sync uses the official ten-minute look-back and never"
     },
@@ -8572,7 +8580,7 @@
       "kind": "rust-fn",
       "name": "force_l3_for_session",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 360,
+      "line": 368,
       "signature": "pub fn force_l3_for_session( self: &Arc<Self>, expected_session_id: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -8580,7 +8588,7 @@
       "kind": "rust-fn",
       "name": "mark_dirty_and_trigger_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 371,
+      "line": 379,
       "signature": "pub fn mark_dirty_and_trigger_l3(self: &Arc<Self>, account: &AccountScope)",
       "doc": "Marks the account pending-dirty after a write operation and triggers L3"
     },
@@ -8588,7 +8596,7 @@
       "kind": "rust-fn",
       "name": "trigger_l3_for_account",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 387,
+      "line": 395,
       "signature": "pub fn trigger_l3_for_account(self: &Arc<Self>, account: &AccountScope)",
       "doc": "Triggers L3 incremental sync for `account` if an active generation with"
     },
@@ -8596,7 +8604,7 @@
       "kind": "rust-fn",
       "name": "spawn_immediate_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 438,
+      "line": 446,
       "signature": "fn spawn_immediate_l3( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, )",
       "doc": ""
     },
@@ -8604,7 +8612,7 @@
       "kind": "rust-fn",
       "name": "spawn_trailing_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 477,
+      "line": 485,
       "signature": "fn spawn_trailing_l3( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, delay_ms: u32, )",
       "doc": ""
     },
@@ -8612,7 +8620,7 @@
       "kind": "rust-fn",
       "name": "finish_l3_run",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 541,
+      "line": 549,
       "signature": "fn finish_l3_run( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, succeeded: bool, )",
       "doc": ""
     },
@@ -8620,7 +8628,7 @@
       "kind": "rust-fn",
       "name": "current_session_for",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 569,
+      "line": 577,
       "signature": "pub(super) async fn current_session_for( &self, account: &AccountScope, ) -> Option<(String, u64)>",
       "doc": ""
     },
@@ -8628,7 +8636,7 @@
       "kind": "rust-fn",
       "name": "is_session_live",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 590,
+      "line": 598,
       "signature": "pub(super) fn is_session_live( &self, session_id: &str, epoch: u64, account: &AccountScope, ) -> bool",
       "doc": ""
     },
@@ -8636,23 +8644,31 @@
       "kind": "rust-fn",
       "name": "run_l3_with_retries",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 605,
-      "signature": "async fn run_l3_with_retries( &self, source: &Arc<dyn SearchIndexSource>, store: &Arc<dyn SearchIndexStore>, session_id: &str, epoch: u64, account: &AccountScope, initial_sync_time: &str, ) -> bool",
+      "line": 613,
+      "signature": "async fn run_l3_with_retries( self: &Arc<Self>, source: &Arc<dyn SearchIndexSource>, store: &Arc<dyn SearchIndexStore>, session_id: &str, epoch: u64, account: &AccountScope, initial_sync_time: &str, ) -> bool",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "apply_changes_chunk_offloaded",
+      "path": "crates/core/src/search/incremental/changes_since.rs",
+      "line": 723,
+      "signature": "async fn apply_changes_chunk_offloaded( self: &Arc<Self>, account: &AccountScope, patches: Vec<IndexPatch>, new_sync_time: Option<&str>, ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError>",
+      "doc": "SC-A3: runs one L3 chunk apply off the tokio worker threads. The"
     },
     {
       "kind": "rust-fn",
       "name": "l3_sync_once",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 713,
-      "signature": "async fn l3_sync_once( &self, source: &Arc<dyn SearchIndexSource>, _store: &Arc<dyn SearchIndexStore>, session: (&str, u64, &AccountScope), sync_time: &str, advance_watermark: bool, ) -> Result<(), DomainError>",
+      "line": 744,
+      "signature": "async fn l3_sync_once( self: &Arc<Self>, source: &Arc<dyn SearchIndexSource>, _store: &Arc<dyn SearchIndexStore>, session: (&str, u64, &AccountScope), sync_time: &str, advance_watermark: bool, ) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "apply_l2_patches",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 918,
+      "line": 947,
       "signature": "pub(in crate::search) fn apply_l2_patches( l2: &mut std::collections::HashMap<String, IndexedEntry>, patches: &[IndexPatch], )",
       "doc": ""
     },
@@ -8804,7 +8820,7 @@
       "kind": "rust-fn",
       "name": "list_directory",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 170,
+      "line": 176,
       "signature": "fn list_directory<'a>( &'a self, account: &'a AccountScope, query: &'a DriveListQuery, ) -> DriveFuture<'a, DrivePage>",
       "doc": ""
     },
@@ -8812,7 +8828,7 @@
       "kind": "rust-fn",
       "name": "list_facet",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 275,
+      "line": 289,
       "signature": "fn list_facet<'a>( &'a self, account: &'a AccountScope, query: &'a DriveFacetQuery, ) -> DriveFuture<'a, DrivePage>",
       "doc": ""
     },
@@ -8820,7 +8836,7 @@
       "kind": "rust-fn",
       "name": "get_entry",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 335,
+      "line": 349,
       "signature": "fn get_entry<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, ) -> DriveFuture<'a, DriveEntryDetail>",
       "doc": ""
     },
@@ -8828,7 +8844,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 400,
+      "line": 414,
       "signature": "fn create_folder<'a>( &'a self, account: &'a AccountScope, parent: Option<&'a EntryId>, name: &'a str, ) -> DriveFuture<'a, FolderCreateOutcome>",
       "doc": ""
     },
@@ -8836,7 +8852,7 @@
       "kind": "rust-fn",
       "name": "rename_entry",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 419,
+      "line": 433,
       "signature": "fn rename_entry<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, new_name: &'a str, ) -> DriveFuture<'a, RenameOutcome>",
       "doc": ""
     },
@@ -8844,7 +8860,7 @@
       "kind": "rust-fn",
       "name": "set_starred",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 436,
+      "line": 450,
       "signature": "fn set_starred<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], starred: bool, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8852,7 +8868,7 @@
       "kind": "rust-fn",
       "name": "move_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 462,
+      "line": 476,
       "signature": "fn move_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8860,7 +8876,7 @@
       "kind": "rust-fn",
       "name": "copy_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 491,
+      "line": 505,
       "signature": "fn copy_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8868,7 +8884,7 @@
       "kind": "rust-struct",
       "name": "ObservedTrashRemote",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 530,
+      "line": 544,
       "signature": "pub struct ObservedTrashRemote",
       "doc": "Port decorator around `TrashRemote` for L1 write-through and L3 triggers"
     },
@@ -8876,7 +8892,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 536,
+      "line": 550,
       "signature": "pub fn new(inner: Arc<dyn TrashRemote>, search: Arc<SearchService>) -> Self",
       "doc": ""
     },
@@ -8884,7 +8900,7 @@
       "kind": "rust-fn",
       "name": "move_to_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 542,
+      "line": 556,
       "signature": "fn move_to_trash<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], ) -> TrashFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8892,7 +8908,7 @@
       "kind": "rust-fn",
       "name": "list_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 564,
+      "line": 578,
       "signature": "fn list_trash<'a>( &'a self, account: &'a AccountScope, query: &'a TrashListQuery, ) -> TrashFuture<'a, TrashPage>",
       "doc": ""
     },
@@ -8900,7 +8916,7 @@
       "kind": "rust-fn",
       "name": "restore_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 572,
+      "line": 586,
       "signature": "fn restore_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> TrashFuture<'a, RestoreOutcome>",
       "doc": ""
     },
@@ -8908,7 +8924,7 @@
       "kind": "rust-fn",
       "name": "delete_permanently",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 591,
+      "line": 605,
       "signature": "fn delete_permanently<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], ) -> TrashFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8916,7 +8932,7 @@
       "kind": "rust-fn",
       "name": "empty_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 613,
+      "line": 627,
       "signature": "fn empty_trash<'a>(&'a self, account: &'a AccountScope) -> TrashFuture<'a, EmptyOutcome>",
       "doc": ""
     },
@@ -24058,9 +24074,17 @@
     },
     {
       "kind": "rust-const",
-      "name": "SEARCH_SIBLING_NAMES_MAX_IDS",
+      "name": "SEARCH_CACHE_BYTES_SAMPLE_ROWS",
       "path": "crates/domain/src/limits.rs",
       "line": 108,
+      "signature": "pub const SEARCH_CACHE_BYTES_SAMPLE_ROWS: i64 = 1024",
+      "doc": "Strided rowid sample size for the cache-bytes estimate (SC-A2)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "SEARCH_SIBLING_NAMES_MAX_IDS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 110,
       "signature": "pub const SEARCH_SIBLING_NAMES_MAX_IDS: usize = 500",
       "doc": "Upper bound for one sibling-name lookup batch (`500` ids)."
     },
@@ -24068,7 +24092,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS",
       "path": "crates/domain/src/limits.rs",
-      "line": 111,
+      "line": 113,
       "signature": "pub const THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS: usize = 200",
       "doc": "Thumbnail-link store chunk sizes and URL length cap."
     },
@@ -24076,7 +24100,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_LINK_PURGE_CHUNK_ROWS",
       "path": "crates/domain/src/limits.rs",
-      "line": 112,
+      "line": 114,
       "signature": "pub const THUMBNAIL_LINK_PURGE_CHUNK_ROWS: usize = 1_000",
       "doc": ""
     },
@@ -24084,7 +24108,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_LINK_PUT_CHUNK_ROWS",
       "path": "crates/domain/src/limits.rs",
-      "line": 113,
+      "line": 115,
       "signature": "pub const THUMBNAIL_LINK_PUT_CHUNK_ROWS: usize = 500",
       "doc": ""
     },
@@ -24092,7 +24116,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_LINK_MAX_URL_LEN",
       "path": "crates/domain/src/limits.rs",
-      "line": 114,
+      "line": 116,
       "signature": "pub const THUMBNAIL_LINK_MAX_URL_LEN: usize = 4_096",
       "doc": ""
     },

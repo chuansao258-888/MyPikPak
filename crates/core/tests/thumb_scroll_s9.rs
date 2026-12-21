@@ -26,7 +26,28 @@ use mypikpak_domain::{
     session::AccountScope,
 };
 use search_common::incremental::{Harness, ProgrammableSource, make_entry};
+use std::time::Duration;
 use tokio::sync::oneshot;
+
+async fn wait_for_sync_time(h: &Harness, account: &str, expected: &str) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if h.store
+            .active(account)
+            .and_then(|active| active.sync_time)
+            .as_deref()
+            == Some(expected)
+            && !h.service.l3_busy_for_test(account)
+        {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "bounded sync_time wait timed out"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
 
 fn change_page(id: &str, next: Option<&str>, sync: Option<&str>) -> AllPage {
     AllPage {
@@ -120,9 +141,7 @@ async fn l3_applies_per_page_and_releases_gate_between_pages() {
     );
 
     let _ = block_tx.send(());
-    for _ in 0..80 {
-        tokio::task::yield_now().await;
-    }
+    wait_for_sync_time(&h, "acc-gate", "2026-07-03T00:00:00Z").await;
     // At least one apply per page (a single-apply implementation would be 1);
     // a trailing empty-watermark run may add one no-op apply.
     assert!(
@@ -171,9 +190,7 @@ async fn l3_interrupted_run_resumes_from_last_applied_page() {
 
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-int".to_owned());
-    for _ in 0..80 {
-        tokio::task::yield_now().await;
-    }
+    wait_for_sync_time(&h, "acc-int", "2026-06-02T00:00:00Z").await;
     assert_eq!(
         h.store.apply_calls.load(Relaxed),
         2,
@@ -194,9 +211,7 @@ async fn l3_interrupted_run_resumes_from_last_applied_page() {
         .push_back(Ok(change_page("i3", None, Some("2026-08-01T00:00:00Z"))));
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-int".to_owned());
-    for _ in 0..80 {
-        tokio::task::yield_now().await;
-    }
+    wait_for_sync_time(&h, "acc-int", "2026-08-01T00:00:00Z").await;
     assert_eq!(
         source
             .changes_sync_times
@@ -251,9 +266,7 @@ async fn l3_per_page_apply_coalesces_invalidation() {
     let rx = h.service.subscribe_drive_changes();
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-coal".to_owned());
-    for _ in 0..120 {
-        tokio::task::yield_now().await;
-    }
+    wait_for_sync_time(&h, "acc-coal", "2026-02-01T00:00:29Z").await;
 
     let changes = drain(rx).await;
     let applied = h.store.apply_calls.load(Relaxed) - base_apply;

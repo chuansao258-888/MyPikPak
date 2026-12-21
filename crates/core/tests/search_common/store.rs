@@ -29,6 +29,13 @@ pub type HistoryRows = Vec<(String, String, i64)>;
 pub type SyncMetaMap = HashMap<String, (Option<String>, Option<i64>)>;
 pub type ActivateHook = Mutex<Option<Box<dyn FnOnce() + Send>>>;
 
+/// Test gate: `apply_active_patches` signals `entered` and then blocks until
+/// `release` fires (bounded by a timeout) before applying.
+pub struct ApplyGate {
+    pub entered: std::sync::mpsc::Sender<()>,
+    pub release: std::sync::mpsc::Receiver<()>,
+}
+
 #[derive(Default)]
 pub struct MemStore {
     pub generations: Mutex<HashMap<String, Vec<GenerationRecord>>>,
@@ -56,6 +63,7 @@ pub struct MemStore {
     pub fail_purge_until: std::sync::atomic::AtomicUsize,
     pub between_take_and_activate: ActivateHook,
     pub after_activate: ActivateHook,
+    pub apply_gate: Mutex<Option<ApplyGate>>,
     pub folder_coverage: Mutex<HashMap<(String, String), FolderCoverage>>,
     pub predates_0008: Mutex<HashMap<String, bool>>,
     /// Persisted facet first pages, keyed by (account, facet). Only page 1
@@ -66,6 +74,16 @@ pub struct MemStore {
 }
 
 impl MemStore {
+    pub fn arm_apply_gate(&self) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        *self.apply_gate.lock().unwrap() = Some(ApplyGate {
+            entered: entered_tx,
+            release: release_rx,
+        });
+        (entered_rx, release_tx)
+    }
+
     pub fn active(&self, account: &str) -> Option<ActiveGeneration> {
         let generations = self.generations.lock().unwrap();
         let meta = self

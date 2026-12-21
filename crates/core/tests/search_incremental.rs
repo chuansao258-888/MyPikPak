@@ -21,6 +21,20 @@ use search_common::incremental::{Harness, ProgrammableSource, StubDriveRemote, m
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 use std::time::Duration;
 
+async fn wait_l3_idle(h: &Harness, account: &str) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if !h.service.l3_busy_for_test(account) {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "bounded L3 idle wait timed out"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
 #[tokio::test]
 async fn forced_incremental_sync_looks_back_ten_minutes_without_advancing_watermark() {
     let source = Arc::new(ProgrammableSource::default());
@@ -175,9 +189,7 @@ async fn l3_throttle_retry_budget_and_stop_on_unauthenticated() {
     let h = Harness::new(source.clone());
     let sid = h.login("acc-l3").await;
     assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-l3").await;
     let baseline = source.changes_calls.load(Relaxed);
 
     // Trigger multiple times within 1s -> 1 immediate + at most 1 coalesced trailing call.
@@ -185,9 +197,7 @@ async fn l3_throttle_retry_budget_and_stop_on_unauthenticated() {
     h.service.trigger_l3_for_account(&"acc-l3".to_owned());
     h.service.trigger_l3_for_account(&"acc-l3".to_owned());
     h.service.trigger_l3_for_account(&"acc-l3".to_owned());
-    for _ in 0..30 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-l3").await;
     assert_eq!(source.changes_calls.load(Relaxed), baseline + 2);
 
     // Retry budget: 11 consecutive errors => 1 initial + 10 retries = 11 calls, then stops.
@@ -200,9 +210,7 @@ async fn l3_throttle_retry_budget_and_stop_on_unauthenticated() {
     }
     let before_retry = source.changes_calls.load(Relaxed);
     h.service.trigger_l3_for_account(&"acc-l3".to_owned());
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-l3").await;
     assert_eq!(
         source.changes_calls.load(Relaxed) - before_retry,
         usize::from(L3_MAX_RETRIES) + 1
@@ -218,9 +226,7 @@ async fn l3_throttle_retry_budget_and_stop_on_unauthenticated() {
     h.clock.advance(2_000);
     let before_unauth = source.changes_calls.load(Relaxed);
     h.service.trigger_l3_for_account(&"acc-l3".to_owned());
-    for _ in 0..30 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-l3").await;
     assert_eq!(source.changes_calls.load(Relaxed) - before_unauth, 1);
 
     // Also stops on logout (session becomes unauthenticated).
@@ -292,9 +298,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
     }));
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-wm".to_owned());
-    for _ in 0..30 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-wm").await;
     assert_eq!(
         h.store.active("acc-wm").unwrap().sync_time.as_deref(),
         Some("2026-01-02T00:00:00Z")
@@ -325,9 +329,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
     }));
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-wm".to_owned());
-    for _ in 0..30 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-wm").await;
     assert_eq!(
         h.store.active("acc-wm").unwrap().sync_time.as_deref(),
         Some("2026-01-02T00:00:00Z")
@@ -445,9 +447,7 @@ async fn retry_policy_l3_sync() {
     h.clock.sleeps.lock().unwrap().clear();
     h.service
         .trigger_l3_for_account(&"acc-l3-policy".to_owned());
-    for _ in 0..150 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-l3-policy").await;
     assert_eq!(
         source.changes_calls.load(Relaxed) - baseline,
         usize::from(L3_MAX_RETRIES) + 1
@@ -470,9 +470,7 @@ async fn retry_policy_l3_sync() {
     h.clock.sleeps.lock().unwrap().clear();
     h.service
         .trigger_l3_for_account(&"acc-l3-policy".to_owned());
-    for _ in 0..50 {
-        tokio::task::yield_now().await;
-    }
+    wait_l3_idle(&h, "acc-l3-policy").await;
     assert_eq!(source.changes_calls.load(Relaxed) - baseline, 1);
     assert!(h.clock.sleeps.lock().unwrap().is_empty());
 }
