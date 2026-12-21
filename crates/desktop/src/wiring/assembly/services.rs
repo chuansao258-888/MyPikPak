@@ -251,10 +251,11 @@ impl AppState {
             // THC-B12: lets clear_account (THC-B07) and logout drop the rows.
             .with_link_store(thumbnail_link_store)
             .with_original_fallback(original_fallback)
-            // DIAG-2: prepare/fetch phase timings go to the rolling log at Debug.
+            // DIAG-2 / QR-D3: thumbnail lines are WARN only for a real failure.
             .with_diag(Arc::new(|line| {
+                let level = crate::wiring::thumb_line_level(&line);
                 crate::platform::diag::log_event(
-                    crate::platform::diag::LogLevel::Debug,
+                    level,
                     "thumb",
                     &crate::platform::diag::DiagEvent {
                         op: "thumb.diag",

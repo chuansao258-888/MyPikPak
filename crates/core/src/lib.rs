@@ -40,6 +40,7 @@ pub mod session;
 pub mod settings;
 pub mod share;
 pub(crate) mod shared;
+pub use shared::bounded_ring;
 pub use shared::page_snapshot;
 pub mod sync;
 pub mod tasks;

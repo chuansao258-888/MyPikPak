@@ -13,7 +13,7 @@
 //!
 //! Remove this module once the thumbnail fetch failure is understood.
 
-use crate::diag::BoundedRing;
+use mypikpak_core::bounded_ring::BoundedRing;
 
 static RING: BoundedRing = BoundedRing::new(crate::transport::tuning::THUMB_DIAG_CAP);
 

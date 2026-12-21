@@ -352,6 +352,7 @@ pub fn setup<R: Runtime>(
     app: &mut tauri::App<R>,
     boot_proxy: ProxyConfig,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    super::mark_startup_origin();
     let data_dir = data_dir(app)?;
     #[cfg(any(debug_assertions, feature = "dev-fake"))]
     let data_dir = std::env::var_os("MYPIKPAK_FAKE_DATA_DIR")
@@ -401,6 +402,10 @@ pub fn setup<R: Runtime>(
     let ports = super::pikpak_real::release_ports(app.handle(), &data_dir, boot_proxy.clone());
     #[cfg(not(any(debug_assertions, feature = "dev-fake")))]
     let state = production_state(instance, &data_dir, app.handle(), ports)?;
+    super::log_startup_stage("state_assembled");
+    state
+        .session
+        .set_startup_stage_sink(Arc::new(|stage| super::log_startup_stage(stage)));
     let mut commits = state.session.observe_commits();
     let power_port = Arc::new(crate::platform::power::WindowsPowerPort::new());
     wire_power(state.transfer.observe_power(), move |active| {
@@ -655,6 +660,7 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
         Ok(store) => {
             let staging = data_dir.join(STAGING_DIR).join("library");
             let store = Arc::new(store);
+            super::log_startup_stage("database_opened");
             if staging.exists()
                 && let Ok(guard) = crate::platform::scrape_staging::CLEANUP_GATE.try_lock()
             {

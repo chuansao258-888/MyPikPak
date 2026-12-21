@@ -35,6 +35,91 @@ mod thumbnail_handles;
 
 pub(crate) use proxy::read_boot_preferences;
 
+use std::sync::{Mutex, OnceLock};
+
+static STARTUP_ORIGIN: OnceLock<std::time::Instant> = OnceLock::new();
+static STARTUP_STAGES_LOGGED: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+/// Starts the QR-D2 startup stage clock at the top of process setup.
+pub(crate) fn mark_startup_origin() {
+    let _ = STARTUP_ORIGIN.set(monotonic_now());
+}
+
+/// QR-D2: one `app.startup_stage` line per stage with ms since process setup.
+pub(crate) fn log_startup_stage(stage: &'static str) {
+    {
+        let mut logged = STARTUP_STAGES_LOGGED
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if logged.contains(&stage) {
+            return;
+        }
+        logged.push(stage);
+    }
+    let elapsed_ms = u64::try_from(
+        STARTUP_ORIGIN
+            .get_or_init(monotonic_now)
+            .elapsed()
+            .as_millis(),
+    )
+    .unwrap_or(u64::MAX);
+    startup_stage_event(stage, elapsed_ms, |level, target, event| {
+        log_event(level, target, event);
+    });
+}
+
+fn startup_stage_event(
+    stage: &'static str,
+    elapsed_ms: u64,
+    emit: impl FnOnce(DiagLogLevel, &'static str, &DiagEvent<'_>),
+) {
+    emit(
+        DiagLogLevel::Info,
+        "app",
+        &DiagEvent {
+            op: "app.startup_stage",
+            code: "ok",
+            elapsed_ms: Some(elapsed_ms),
+            fields: &[("stage", stage)],
+        },
+    );
+}
+
+/// QR-D3: WARN only for a real thumbnail failure; everything else is DEBUG.
+pub(crate) fn thumb_line_level(line: &str) -> DiagLogLevel {
+    for token in line.split_whitespace() {
+        if let Some(outcome) = token.strip_prefix("outcome=")
+            && let Some(error) = outcome.strip_prefix("err:")
+            && error != "SourceUnreadable"
+        {
+            return DiagLogLevel::Warn;
+        }
+    }
+    DiagLogLevel::Debug
+}
+
+/// QR-D1: drains the storage writer-watch ring into the rolling log.
+// reuse-ignore: drains the storage ring like drain_api_diag; timeline::emit parses playback lines in debug builds only
+pub(crate) fn drain_writer_watch() {
+    for line in mypikpak_storage_sqlite::drain_writer_watch() {
+        let level = if line.starts_with("level=warn") {
+            DiagLogLevel::Warn
+        } else {
+            DiagLogLevel::Debug
+        };
+        log_event(
+            level,
+            "store",
+            &DiagEvent {
+                op: "store.writer_hold",
+                code: "slow",
+                elapsed_ms: None,
+                fields: &[("line", line.as_str())],
+            },
+        );
+    }
+}
+
 /// Wall-clock epoch milliseconds from the desktop Clock port (BE-R7).
 pub(crate) fn wall_clock_now_ms() -> i64 {
     use mypikpak_core::transfers::ports::Clock;
@@ -91,12 +176,7 @@ pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
 /// here because `lib`/`commands` may not reach provider crates directly.
 pub(crate) fn drain_thumb_diag() {
     for line in mypikpak_provider_pikpak::thumb_diag::drain() {
-        // THL-A: link-lifetime stats are debug-level and carry seconds only.
-        let level = if line.starts_with("link_ttl_s") {
-            DiagLogLevel::Debug
-        } else {
-            DiagLogLevel::Warn
-        };
+        let level = thumb_line_level(&line);
         crate::platform::diag::log_event(
             level,
             "thumb",
@@ -165,6 +245,7 @@ pub(crate) fn start_diag_pump() {
                 drain_thumb_diag();
                 drain_api_diag();
             }
+            drain_writer_watch();
             drain_provider_diag();
             mypikpak_core::tasks::PollTick::Active
         },
@@ -246,6 +327,72 @@ pub use thumbnail_handles::{
 #[cfg(test)]
 mod diag_tests {
     use super::*;
+
+    #[test]
+    fn qr_d2_stage_line_has_only_stage_and_ms() {
+        let mut rendered = None;
+        startup_stage_event("state_assembled", 42, |level, target, event| {
+            rendered = Some((level, target, event.render()));
+        });
+        let (level, target, line) = rendered.expect("stage event emitted");
+        assert_eq!(level, DiagLogLevel::Info);
+        assert_eq!(target, "app");
+        assert_eq!(
+            line,
+            "op=app.startup_stage code=ok elapsed_ms=42 stage=state_assembled"
+        );
+        let keys: Vec<&str> = line
+            .split_whitespace()
+            .filter_map(|token| token.split_once('=').map(|(key, _)| key))
+            .collect();
+        assert_eq!(keys, vec!["op", "code", "elapsed_ms", "stage"]);
+        assert!(!line.contains("account"), "{line}");
+        assert!(!line.contains("session_id"), "{line}");
+        assert!(!line.contains("path"), "{line}");
+    }
+
+    #[test]
+    fn qr_d3_level_table() {
+        let table = [
+            (
+                "thumb fetch wait_prepare_ms=0 permit_wait_ms=0 remote_ms=5 outcome=ok",
+                DiagLogLevel::Debug,
+            ),
+            (
+                "thumb fetch wait_prepare_ms=0 permit_wait_ms=0 remote_ms=5 outcome=err:SourceUnreadable",
+                DiagLogLevel::Debug,
+            ),
+            (
+                "thumb fetch wait_prepare_ms=0 permit_wait_ms=0 remote_ms=5 outcome=err:NetworkFailed",
+                DiagLogLevel::Warn,
+            ),
+            (
+                "thumb fetch wait_prepare_ms=0 permit_wait_ms=0 remote_ms=5 outcome=err:AuthDenied",
+                DiagLogLevel::Warn,
+            ),
+            ("direct_dead status=404 skipped=2", DiagLogLevel::Debug),
+            (
+                "direct_dead status=timeout skipped=0 kept=1",
+                DiagLogLevel::Debug,
+            ),
+            (
+                "harvest persist=true memory=2 rows=10 media=4 empty_media=0 has_expire=2",
+                DiagLogLevel::Debug,
+            ),
+            (
+                "batchget caller=prepare ids=2 chunk=1/1 store_loaded=1 still_missing=2 memory_absent=1 memory_expired=1",
+                DiagLogLevel::Debug,
+            ),
+            ("link_ttl_s min=10 p50=20 n=2", DiagLogLevel::Debug),
+            (
+                "thumbdiag send host=cdn range=bytes=0-1 kind=connect",
+                DiagLogLevel::Debug,
+            ),
+        ];
+        for (line, expected) in table {
+            assert_eq!(super::thumb_line_level(line), expected, "{line}");
+        }
+    }
 
     #[test]
     fn provider_row_skip_diag_drained_by_wiring() {

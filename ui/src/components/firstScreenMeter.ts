@@ -19,6 +19,8 @@ interface TileRecord {
   direct?: boolean;
 }
 
+type FinishCause = "deadline" | "left" | "loaded";
+
 const round = (value: number) => Math.max(0, Math.round(value));
 
 /** Nearest-rank percentile over pre-rounded integer latencies. */
@@ -36,14 +38,14 @@ export class FirstScreenMeter {
 
   /** Ends the current screen (emitting its line) and opens a fresh one at `now`. */
   startScreen(now: number) {
-    this.finish();
+    this.finish("left");
     this.t0 = now;
     this.active = true;
     this.emitted = false;
     this.tiles.clear();
     this.deadline = setTimeout(() => {
       this.deadline = undefined;
-      this.finish();
+      this.finish("deadline");
     }, FIRST_SCREEN_DEADLINE_MS);
   }
 
@@ -68,12 +70,12 @@ export class FirstScreenMeter {
     tile.loadedAt = now;
     tile.direct = direct;
     if (this.active && this.tiles.size && [...this.tiles.values()].every((t) => t.loadedAt !== undefined)) {
-      this.finish();
+      this.finish("loaded");
     }
   }
 
   /** Emits the screen's single line (once; suppressed while empty), disarming the deadline. */
-  finish() {
+  finish(cause: FinishCause = "left") {
     if (this.deadline !== undefined) {
       clearTimeout(this.deadline);
       this.deadline = undefined;
@@ -96,16 +98,19 @@ export class FirstScreenMeter {
       latencies.push(round(tile.loadedAt - Math.max(this.t0, tile.becameTargetAt)));
     }
     latencies.sort((a, b) => a - b);
+    const unloaded = this.tiles.size - loaded;
+    const timeout = cause === "deadline" ? unloaded : 0;
+    const left = cause === "left" ? unloaded : 0;
     this.onLine(
       `first_screen n=${this.tiles.size} loaded=${loaded} p50_ms=${percentile(latencies, 0.5)}` +
         ` p90_ms=${percentile(latencies, 0.9)} max_ms=${percentile(latencies, 1)}` +
-        ` direct=${direct} cached=${cached} timeout=${this.tiles.size - loaded}`,
+        ` direct=${direct} cached=${cached} timeout=${timeout} left=${left}`,
     );
   }
 
   /** Emits the unfinished screen (if any) and tears down all timers. */
   dispose() {
-    this.finish();
+    this.finish("left");
     this.active = false;
     if (this.deadline !== undefined) {
       clearTimeout(this.deadline);

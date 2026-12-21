@@ -88,7 +88,7 @@ it("thc_s16c_first_screen_line_after_all_loaded", async () => {
     result.current.onThumbnailLoad("b");
   });
   expect(lines.map((line) => line.message)).toEqual([
-    "first_screen n=2 loaded=2 p50_ms=100 p90_ms=100 max_ms=100 direct=0 cached=2 timeout=0",
+    "first_screen n=2 loaded=2 p50_ms=100 p90_ms=100 max_ms=100 direct=0 cached=2 timeout=0 left=0",
   ]);
   expect(lines[0]!.level).toBe("info");
   // The line is emitted once per screen: the deadline and the unmount add none.
@@ -117,7 +117,7 @@ it("thc_s16c_first_screen_line_on_timeout_counts_unloaded", async () => {
     vi.advanceTimersByTime(9_900);
   });
   expect(lines.map((line) => line.message)).toEqual([
-    "first_screen n=2 loaded=1 p50_ms=100 p90_ms=100 max_ms=100 direct=0 cached=1 timeout=1",
+    "first_screen n=2 loaded=1 p50_ms=100 p90_ms=100 max_ms=100 direct=0 cached=1 timeout=1 left=0",
   ]);
   // A late load after the emitted screen adds nothing.
   act(() => result.current.onThumbnailLoad("a2"));
@@ -146,10 +146,10 @@ it("thc_s16c_line_has_no_ids_or_urls", async () => {
   expect(lines).toHaveLength(1);
   const line = lines[0]!.message;
   expect(line).toBe(
-    "first_screen n=2 loaded=2 p50_ms=50 p90_ms=50 max_ms=50 direct=1 cached=1 timeout=0",
+    "first_screen n=2 loaded=2 p50_ms=50 p90_ms=50 max_ms=50 direct=1 cached=1 timeout=0 left=0",
   );
   expect(line).toMatch(
-    /^first_screen n=\d+ loaded=\d+ p50_ms=\d+ p90_ms=\d+ max_ms=\d+ direct=\d+ cached=\d+ timeout=\d+$/,
+    /^first_screen n=\d+ loaded=\d+ p50_ms=\d+ p90_ms=\d+ max_ms=\d+ direct=\d+ cached=\d+ timeout=\d+ left=\d+$/,
   );
   expect(line).not.toMatch(/ent7x|ent8x|mypikpak-thumb|cdn\.invalid|https?:/);
   act(() => unmount());
@@ -169,10 +169,28 @@ it("thc_s16c_new_key_starts_a_new_screen", async () => {
   rerender({ scope: 2 });
   act(() => result.current.onVisibleEntriesChange([image("t2")]));
   expect(lines.map((line) => line.message)).toEqual([
-    "first_screen n=1 loaded=0 p50_ms=0 p90_ms=0 max_ms=0 direct=0 cached=0 timeout=1",
+    "first_screen n=1 loaded=0 p50_ms=0 p90_ms=0 max_ms=0 direct=0 cached=0 timeout=0 left=1",
   ]);
   act(() => result.current.onThumbnailLoad("t2"));
   expect(lines).toHaveLength(2);
   expect(lines[1]!.message).toContain("first_screen n=1 loaded=1");
   expect(lines[1]!.message).toContain("timeout=0");
+});
+
+/** QR-D4: leaving before the 10 s deadline reports the unloaded tiles as left, not timeout. */
+it("qr_d4_leaving_early_is_not_a_timeout", () => {
+  const h = harness();
+  const lines = captureDiag();
+  const { result, unmount } = renderHook(() =>
+    useThumbnails({ sessionId: "qr-d4", drivePort: h.port, upgrade: true }),
+  );
+  act(() => result.current.onVisibleEntriesChange([image("a"), image("b")]));
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
+  act(() => result.current.onThumbnailLoad("a"));
+  act(() => unmount());
+  expect(lines.map((line) => line.message)).toEqual([
+    "first_screen n=2 loaded=1 p50_ms=100 p90_ms=100 max_ms=100 direct=0 cached=0 timeout=0 left=1",
+  ]);
 });

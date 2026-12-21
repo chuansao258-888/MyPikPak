@@ -333,6 +333,7 @@ pub async fn thumb_http_response_async(
 }
 
 pub fn run() {
+    wiring::mark_startup_origin();
     let boot_preferences =
         wiring::read_boot_preferences(wiring::bootstrap_database_path().as_deref());
     let boot_proxy = boot_preferences.proxy.clone();
