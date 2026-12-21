@@ -5,7 +5,9 @@
     clippy::expect_used,
     clippy::panic
 )]
-use mypikpak_core::library::{CodeKind, D2PassVariant, classify, extract_code};
+use mypikpak_core::library::{
+    CodeKind, D2PassVariant, classify, extract_code, normalize_bare_code,
+};
 
 /// LIB-B03 still pins the normalized value; R6 added the factory kind, so the
 /// table unwraps `ExtractedCode.value` and the kind table below covers kind.
@@ -53,7 +55,7 @@ fn lib_b03_code_extract_table() {
         ("part1", None),
         ("-C", None),
         ("-UC", None),
-        ("ABP123", None),
+        ("ABP123", Some("ABP-123")),
         ("123ABP", None),
         ("ABP-12", None),
         ("A-123", None),
@@ -214,6 +216,132 @@ fn scrx_code_kind_table() {
     assert_eq!(classify("N1500"), CodeKind::TokyoHot);
     assert_eq!(classify("ABP-123"), CodeKind::Censored);
     assert_eq!(classify("junk"), CodeKind::Unknown);
+}
+
+#[test]
+fn sc_b1_code_without_separator_table() {
+    use CodeKind::{Censored, TokyoHot};
+    let cases: &[(&str, Option<(&str, CodeKind)>)] = &[
+        // SC-B1: whole token is 2-6 letters + 3-5 digits.
+        ("stars299", Some(("STARS-299", Censored))),
+        ("ssis00123", Some(("SSIS-123", Censored))),
+        ("STARS299.mp4", Some(("STARS-299", Censored))),
+        ("[site]stars299 中文", Some(("STARS-299", Censored))),
+        ("stars299ch", Some(("STARS-299", Censored))),
+        ("stars299C", Some(("STARS-299", Censored))),
+        ("stars299uc", Some(("STARS-299", Censored))),
+        ("stars299-C", Some(("STARS-299", Censored))),
+        ("stars299_4K", Some(("STARS-299", Censored))),
+        ("stars299-1080p.mp4", Some(("STARS-299", Censored))),
+        ("ABP123", Some(("ABP-123", Censored))),
+        ("ab123", Some(("AB-123", Censored))),
+        ("abc12345", Some(("ABC-12345", Censored))),
+        ("ABCDEF999", Some(("ABCDEF-999", Censored))),
+        ("BJ0123", Some(("BJ-0123", Censored))),
+        ("folder/STARS299/extra", Some(("STARS-299", Censored))),
+        // Existing rules keep their result.
+        ("N1500", Some(("N1500", TokyoHot))),
+        ("K0001", Some(("K0001", TokyoHot))),
+        ("stars_299", Some(("STARS-299", Censored))),
+        ("ABP-123", Some(("ABP-123", Censored))),
+        // Counter-examples: technical words, dates, pure digits, resolutions.
+        ("x264", None),
+        ("h265", None),
+        ("hevc", None),
+        ("avc123", None),
+        ("mp4", None),
+        ("mkv123", None),
+        ("fps60", None),
+        ("kbps320", None),
+        ("10bit", None),
+        ("cd1", None),
+        ("dvd123", None),
+        ("bd123", None),
+        ("disc123", None),
+        ("disk123", None),
+        ("part1", None),
+        ("ep01", None),
+        ("vol2", None),
+        ("no1", None),
+        ("sp1", None),
+        ("season1", None),
+        ("uhd1080", None),
+        ("hdr123", None),
+        ("aac320", None),
+        ("dts123", None),
+        ("flac123", None),
+        ("web123", None),
+        ("img123", None),
+        ("dsc123", None),
+        ("vid123", None),
+        ("mov123", None),
+        ("pxl123", None),
+        ("fc123", None),
+        ("ppv123", None),
+        ("heyzo1234", None),
+        ("carib123", None),
+        ("paco123", None),
+        ("1080p", None),
+        ("720P", None),
+        ("4k", None),
+        ("1920x1080", None),
+        ("2024", None),
+        ("20240101", None),
+        ("12-31-2021", None),
+        ("a123", None),
+        ("abcdefg123", None),
+        ("ab123456", None),
+        ("123ABP", None),
+        ("ab1234CD", None),
+        ("stars299chinese", None),
+        ("ABP-stars299", None),
+        ("stars299-1", None),
+        ("hd1080", None),
+        ("fhd1080", None),
+    ];
+    assert!(cases.len() >= 25);
+    assert!(
+        cases
+            .iter()
+            .filter(|(_, expected)| expected.is_none())
+            .count()
+            >= cases.len() / 2
+    );
+    for (input, expected) in cases {
+        let got = extract_code(input, &[]).map(|c| (c.value, c.kind));
+        let want = expected.map(|(value, kind)| (value.to_owned(), kind));
+        assert_eq!(got, want, "{input}");
+    }
+}
+
+#[test]
+fn sc_b2_separated_video_beats_bare_folder() {
+    let got = extract_code("BJ0123", &["ABP-123.mp4".into()]).map(|c| (c.value, c.kind));
+    assert_eq!(got, Some(("ABP-123".to_owned(), CodeKind::Censored)));
+    let got = extract_code("ABP-123", &["stars299.mp4".into()]).map(|c| c.value);
+    assert_eq!(got.as_deref(), Some("ABP-123"));
+    let got = extract_code("stars299", &["ssis00123.mp4".into()]).map(|c| c.value);
+    assert_eq!(got.as_deref(), Some("STARS-299"));
+    let got = extract_code("Movie Collection", &["stars299.mp4".into()]).map(|c| c.value);
+    assert_eq!(got.as_deref(), Some("STARS-299"));
+}
+
+#[test]
+fn sc_b4_manual_code_is_canonical() {
+    let cases = [
+        ("ABP123", Some("ABP-123")),
+        ("  stars299 ", Some("STARS-299")),
+        ("ssis00123", Some("SSIS-123")),
+        ("stars299ch", Some("STARS-299")),
+        ("ABP-123", None),
+        ("custom code", None),
+        ("A123", None),
+        ("x264", None),
+        ("", None),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(normalize_bare_code(input).as_deref(), expected, "{input}");
+    }
 }
 
 #[test]

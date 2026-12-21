@@ -66,7 +66,20 @@ pub struct ExtractedCode {
 /// with its factory family. Folder names take precedence; video names are
 /// supplied largest-first and only the largest is used.
 pub fn extract_code(folder_name: &str, video_names: &[String]) -> Option<ExtractedCode> {
-    extract_from(folder_name).or_else(|| video_names.first().and_then(|name| extract_from(name)))
+    extract_from(folder_name)
+        .or_else(|| video_names.first().and_then(|name| extract_from(name)))
+        .or_else(|| extract_bare(folder_name))
+        .or_else(|| video_names.first().and_then(|name| extract_bare(name)))
+}
+
+/// Canonical `LABEL-NNN` form for a manual code typed without a separator
+/// (SC-B4); `None` means the input must be stored exactly as typed.
+pub fn normalize_bare_code(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() || trimmed.contains('-') || trimmed.contains('_') {
+        return None;
+    }
+    match_bare_token(&trimmed.to_ascii_uppercase())
 }
 
 /// Classify an already-extracted identifier value (R6: pure, no storage read).
@@ -92,6 +105,80 @@ fn extract_from(input: &str) -> Option<ExtractedCode> {
         return Some(found);
     }
     extract_censored(&upper)
+}
+
+/// SC-B1 last-resort matcher: standalone tokens of 2-6 letters + 3-5 digits.
+fn extract_bare(input: &str) -> Option<ExtractedCode> {
+    let upper = input.to_ascii_uppercase();
+    let bytes = upper.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if !bytes[index].is_ascii_alphanumeric() {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        while index < bytes.len() && bytes[index].is_ascii_alphanumeric() {
+            index += 1;
+        }
+        let end = index;
+        if separator_attaches(bytes, start, end) {
+            continue;
+        }
+        if let Some(value) = match_bare_token(&upper[start..end]) {
+            return Some(ExtractedCode {
+                value,
+                kind: CodeKind::Censored,
+            });
+        }
+    }
+    None
+}
+
+/// A token touching `-`/`_` that continues into another alphanumeric run is
+/// part of a separated form already decided by `extract_from`; a release mark
+/// such as `-C` or `_4K` after the token is not (SC-B1).
+fn separator_attaches(bytes: &[u8], start: usize, end: usize) -> bool {
+    let tail = bytes.get(end + 1..).unwrap_or_default();
+    let run = tail
+        .iter()
+        .take_while(|b| b.is_ascii_alphanumeric())
+        .count();
+    let left = start >= 2
+        && matches!(bytes[start - 1], b'-' | b'_')
+        && bytes[start - 2].is_ascii_alphanumeric();
+    let right =
+        run > 0 && matches!(bytes[end], b'-' | b'_') && !RELEASE_MARKS.contains(&&tail[..run]);
+    left || right
+}
+
+fn match_bare_token(token: &str) -> Option<String> {
+    let bytes = token.as_bytes();
+    let letters_len = bytes
+        .iter()
+        .take_while(|byte| byte.is_ascii_uppercase())
+        .count();
+    if !(2..=6).contains(&letters_len) {
+        return None;
+    }
+    let rest = &token[letters_len..];
+    let digit_len = digits(rest);
+    if !(3..=5).contains(&digit_len) {
+        return None;
+    }
+    let tail = &rest[digit_len..];
+    if !matches!(tail, "" | "C" | "UC" | "CH") {
+        return None;
+    }
+    let letters = &token[..letters_len];
+    if TECHNICAL_WORDS.contains(&letters) {
+        return None;
+    }
+    let mut number = &rest[..digit_len];
+    if number.len() == 5 && number.starts_with("00") {
+        number = &number[2..];
+    }
+    Some(format!("{letters}-{number}"))
 }
 
 /// Pick the strongest uncensored match across every word start, preferring
@@ -433,9 +520,20 @@ fn extract_censored(upper: &str) -> Option<ExtractedCode> {
     None
 }
 
+/// Subtitle, disc and resolution marks that may follow a bare code.
+const RELEASE_MARKS: &[&[u8]] = &[
+    b"C", b"U", b"UC", b"CH", b"CD1", b"CD2", b"PART1", b"PART2", b"720P", b"1080P", b"4K", b"8K",
+];
+
+/// Codec, container, resolution and factory-prefix words that look like a
+/// code label but are not one (SC-B3); `is_noise` shares this single list.
+const TECHNICAL_WORDS: &[&str] = &[
+    "X", "H", "HEVC", "AVC", "AV", "MP", "MKV", "FPS", "KBPS", "BIT", "HD", "FHD", "QHD", "CD",
+    "DVD", "BD", "DISC", "DISK", "PART", "EP", "VOL", "NO", "SP", "SEASON", "UHD", "HDR", "AAC",
+    "DTS", "FLAC", "WEB", "IMG", "DSC", "VID", "MOV", "PXL", "FC", "PPV", "HEYZO", "CARIB", "PACO",
+    "4K", "8K", "1080P", "720P", "H264", "H265", "X264", "X265",
+];
+
 fn is_noise(value: &str) -> bool {
-    [
-        "4K", "8K", "1080P", "720P", "H264", "H265", "HEVC", "X264", "X265",
-    ]
-    .contains(&value)
+    TECHNICAL_WORDS.contains(&value)
 }

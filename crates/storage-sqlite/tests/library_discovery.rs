@@ -816,6 +816,32 @@ fn nfo_import_recomputes_code_kind() {
 }
 
 #[test]
+fn sc_b4_manual_code_without_separator_is_stored_canonical() {
+    let (dir, store, _) = fixture(false);
+    import(&store, &["root-a"]);
+    LibraryStore::set_manual_code(&store, search::A, "work-a", Some("  stars299 "), 20).unwrap();
+    let db = dir.path().join("mypikpak.sqlite3");
+    let stored = |db: &std::path::Path| -> (Option<String>, Option<String>, Option<String>) {
+        Connection::open(db)
+            .unwrap()
+            .query_row(
+                "SELECT manual_code,code,code_kind FROM library_works WHERE folder_id='work-a'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+    };
+    let (manual, code, kind) = stored(&db);
+    assert_eq!(manual.as_deref(), Some("STARS-299"));
+    assert_eq!(code.as_deref(), Some("STARS-299"));
+    assert_eq!(kind.as_deref(), Some("censored"));
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work-a").unwrap(),
+        Some("censored".to_owned())
+    );
+}
+
+#[test]
 fn manual_code_updates_code_kind() {
     // CR-7: the manual code is the effective code, so saving it must store its
     // own family; the router reads the same column (CR-1).

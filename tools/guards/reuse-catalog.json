@@ -2626,9 +2626,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "normalize_bare_code",
+      "path": "crates/core/src/library/code.rs",
+      "line": 77,
+      "signature": "pub fn normalize_bare_code(input: &str) -> Option<String>",
+      "doc": "Canonical `LABEL-NNN` form for a manual code typed without a separator"
+    },
+    {
+      "kind": "rust-fn",
       "name": "classify",
       "path": "crates/core/src/library/code.rs",
-      "line": 73,
+      "line": 86,
       "signature": "pub fn classify(code: &str) -> CodeKind",
       "doc": "Classify an already-extracted identifier value (R6: pure, no storage read)."
     },
@@ -2636,7 +2644,7 @@
       "kind": "rust-fn",
       "name": "code_kind_for",
       "path": "crates/core/src/library/code.rs",
-      "line": 83,
+      "line": 96,
       "signature": "pub fn code_kind_for(code: &str) -> CodeKind",
       "doc": "The one factory-family derivation for an effective stored code (CRX-1/2):"
     },
@@ -2708,7 +2716,7 @@
       "kind": "rust-fn",
       "name": "parent_refresh",
       "path": "crates/core/src/library/discover.rs",
-      "line": 133,
+      "line": 139,
       "signature": "pub fn parent_refresh( existing: &[LibraryWork], parents: &HashMap<String, Option<String>>, ) -> Vec<(String, Option<String>)>",
       "doc": "Works that were seen in the index this sync but whose state must only"
     },

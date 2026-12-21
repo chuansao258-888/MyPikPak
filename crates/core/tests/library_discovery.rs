@@ -137,6 +137,73 @@ fn lib_b02_missing_requires_last_parent_in_active_generation() {
     assert!(diff.outside.is_empty());
 }
 
+fn sc_b5_work(
+    id: &str,
+    state: WorkState,
+    code: Option<&str>,
+    manual_code: Option<&str>,
+) -> LibraryWork {
+    let mut work = work(id, "root", state, true, None);
+    work.code = code.map(str::to_owned);
+    work.code_kind = code.map(|_| "censored".to_owned());
+    work.manual_code = manual_code.map(str::to_owned);
+    work
+}
+
+#[test]
+fn sc_b5_no_code_work_gains_code_and_becomes_unscraped() {
+    let old = sc_b5_work("w", WorkState::NoCode, None, None);
+    let mut found = sc_b5_work("w", WorkState::Unscraped, Some("STARS-299"), None);
+    found.code_kind = Some("censored".into());
+    let diff = discovery_diff(&[old], &[found], &HashSet::new(), &HashSet::new());
+    assert_eq!(diff.updated.len(), 1);
+    assert_eq!(diff.updated[0].state, WorkState::Unscraped);
+    assert_eq!(diff.updated[0].code.as_deref(), Some("STARS-299"));
+}
+
+#[test]
+fn sc_b5_no_code_work_with_existing_code_keeps_state() {
+    let old = sc_b5_work("w", WorkState::NoCode, Some("ABP-123"), None);
+    let mut found = sc_b5_work("w", WorkState::Unscraped, Some("STARS-299"), None);
+    found.root_id = "new-root".into();
+    let diff = discovery_diff(&[old], &[found], &HashSet::new(), &HashSet::new());
+    assert_eq!(diff.updated.len(), 1);
+    assert_eq!(diff.updated[0].state, WorkState::NoCode);
+    assert_eq!(diff.updated[0].code.as_deref(), Some("ABP-123"));
+
+    let old = sc_b5_work("w", WorkState::NoCode, None, Some("MANUAL-1"));
+    let found = sc_b5_work("w", WorkState::Unscraped, Some("STARS-299"), None);
+    let diff = discovery_diff(&[old], &[found], &HashSet::new(), &HashSet::new());
+    assert!(
+        diff.updated
+            .iter()
+            .all(|work| work.state == WorkState::NoCode),
+        "a NoCode work with a manual code keeps its state"
+    );
+}
+
+#[test]
+fn sc_b5_scraped_and_nfo_never_change() {
+    let old = vec![
+        sc_b5_work("scraped", WorkState::Scraped, None, None),
+        sc_b5_work("nfo", WorkState::Nfo, None, None),
+    ];
+    let new = vec![
+        sc_b5_work("scraped", WorkState::Unscraped, Some("STARS-299"), None),
+        sc_b5_work("nfo", WorkState::Unscraped, Some("STARS-299"), None),
+    ];
+    let diff = discovery_diff(&old, &new, &HashSet::new(), &HashSet::new());
+    assert_eq!(diff.updated.len(), 2);
+    let state = |id: &str| {
+        diff.updated
+            .iter()
+            .find(|work| work.folder_id == id)
+            .map(|work| work.state)
+    };
+    assert_eq!(state("scraped"), Some(WorkState::Scraped));
+    assert_eq!(state("nfo"), Some(WorkState::Nfo));
+}
+
 #[test]
 fn lib_b02_root_itself_with_videos_is_a_work() {
     let mut root = work("root", "root", WorkState::Unscraped, true, None);
