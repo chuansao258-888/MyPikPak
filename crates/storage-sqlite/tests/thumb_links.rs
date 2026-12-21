@@ -387,13 +387,14 @@ fn thl_cap_proportional_to_index_media() {
         "the freshest 900 expiries survive the proportional cap"
     );
 
-    // Access path fixed at plan time (THC-B12 amended): the account prefix of
-    // idx_search_entries_parent answers the media count; no covering index.
+    // Access path fixed at plan time (THC-B12 amended, SC-A5): the partial
+    // preview index answers the media count as a covering index.
     let conn = Connection::open(&db).unwrap();
     let mut plan = conn
         .prepare(
             "EXPLAIN QUERY PLAN SELECT count(*) FROM search_index_entries \
-             WHERE account_scope=?1 AND category IN ('image','video')",
+             INDEXED BY idx_search_entries_preview \
+             WHERE account_scope=?1 AND entry_kind = 'file' AND category IN ('image','video')",
         )
         .unwrap();
     let details = plan
@@ -404,7 +405,7 @@ fn thl_cap_proportional_to_index_media() {
         .join(" | ");
     assert!(
         details.contains(
-            "SEARCH search_index_entries USING INDEX idx_search_entries_parent (account_scope=?)"
+            "SEARCH search_index_entries USING COVERING INDEX idx_search_entries_preview (account_scope=?)"
         ),
         "media count did not use the planned index: {details}"
     );
@@ -427,6 +428,44 @@ fn thl_cap_proportional_to_index_media() {
     store.purge(account, 100).unwrap();
     assert_eq!(row_count(&db, account), 1_350);
     assert_eq!(store.thumbnail_cap_count_queries_for_test(), 2);
+}
+
+/// SC-A5: the link-purge media count reads the preview index as a covering
+/// index instead of walking the account through idx_search_entries_parent.
+#[test]
+fn sc_a5_media_count_uses_the_covering_index() {
+    let (_dir, db, _store) = open("purge-covering-plan.db");
+    let account = "acct-a";
+    seed_index_rows(&db, account, "a-", 4, 1);
+    let conn = Connection::open(&db).unwrap();
+    let mut plan = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN SELECT count(*) FROM search_index_entries \
+             INDEXED BY idx_search_entries_preview \
+             WHERE account_scope=?1 AND entry_kind = 'file' AND category IN ('image','video')",
+        )
+        .unwrap();
+    let details = plan
+        .query_map(rusqlite::params![account], |row| row.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ");
+    eprintln!("sc_a5 media count plan: {details}");
+    assert!(
+        details.contains("USING COVERING INDEX idx_search_entries_preview"),
+        "media count did not use the covering preview index: {details}"
+    );
+    let counted: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM search_index_entries \
+             INDEXED BY idx_search_entries_preview \
+             WHERE account_scope=?1 AND entry_kind = 'file' AND category IN ('image','video')",
+            rusqlite::params![account],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(counted, 4, "media rows are files in the covering index");
 }
 
 /// STU-B05: while a crawl-sized write-behind is in flight, a foreground write

@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     time::{Duration, Instant},
@@ -151,21 +151,48 @@ fn register_collations(conn: &Connection) -> Result<(), StorageError> {
     .map_err(|_| StorageError::Failed)
 }
 
+struct ReadPoolState {
+    idle: VecDeque<Connection>,
+    closed: bool,
+}
+
+/// STU-B03 / SC-A4: read-only WAL connections handed out as leases. A waiter
+/// takes whichever connection is returned first, never a fixed slot.
 struct ReadPool {
-    slots: Vec<Mutex<Option<Connection>>>,
-    next: AtomicUsize,
+    capacity: usize,
+    state: Mutex<ReadPoolState>,
+    cv: Condvar,
+}
+
+/// SC-A4: a borrowed read connection; dropping it returns the connection to
+/// the idle list (or drops it once the pool is closed), including on unwind.
+struct ReadLease<'a> {
+    pool: &'a ReadPool,
+    conn: Option<Connection>,
+}
+
+impl Drop for ReadLease<'_> {
+    fn drop(&mut self) {
+        if let Some(conn) = self.conn.take() {
+            self.pool.release(conn);
+        }
+    }
 }
 
 impl ReadPool {
     fn open(path: &Path) -> Result<Self, StorageError> {
         if path.to_str() == Some(":memory:") {
             return Ok(Self {
-                slots: Vec::new(),
-                next: AtomicUsize::new(0),
+                capacity: 0,
+                state: Mutex::new(ReadPoolState {
+                    idle: VecDeque::new(),
+                    closed: false,
+                }),
+                cv: Condvar::new(),
             });
         }
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let mut slots = Vec::with_capacity(limits::STORE_READ_POOL_SIZE);
+        let mut idle = VecDeque::with_capacity(limits::STORE_READ_POOL_SIZE);
         for _ in 0..limits::STORE_READ_POOL_SIZE {
             let conn =
                 Connection::open_with_flags(path, flags).map_err(|_| StorageError::Failed)?;
@@ -178,38 +205,56 @@ impl ReadPool {
                 .map_err(|_| StorageError::Failed)?;
             conn.pragma_update(None, "query_only", "ON")
                 .map_err(|_| StorageError::Failed)?;
-            slots.push(Mutex::new(Some(conn)));
+            idle.push_back(conn);
         }
         Ok(Self {
-            slots,
-            next: AtomicUsize::new(0),
+            capacity: limits::STORE_READ_POOL_SIZE,
+            state: Mutex::new(ReadPoolState {
+                idle,
+                closed: false,
+            }),
+            cv: Condvar::new(),
         })
     }
 
-    fn acquire(&self) -> Option<std::sync::MutexGuard<'_, Option<Connection>>> {
-        if self.slots.is_empty() {
+    fn acquire(&self) -> Option<ReadLease<'_>> {
+        if self.capacity == 0 {
             return None;
         }
-        let start = self.next.fetch_add(1, Ordering::Relaxed);
-        for offset in 0..self.slots.len() {
-            let idx = (start + offset) % self.slots.len();
-            if let Ok(guard) = self.slots[idx].try_lock() {
-                return Some(guard);
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        loop {
+            if state.closed {
+                return None;
             }
+            let conn = state.idle.pop_front();
+            if conn.is_some() {
+                return Some(ReadLease { pool: self, conn });
+            }
+            state = self
+                .cv
+                .wait(state)
+                .unwrap_or_else(|error| error.into_inner());
         }
-        Some(
-            self.slots[start % self.slots.len()]
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()),
-        )
+    }
+
+    fn release(&self, conn: Connection) {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        if state.closed {
+            drop(state);
+            drop(conn);
+            return;
+        }
+        state.idle.push_back(conn);
+        self.cv.notify_one();
     }
 
     fn close(&self) {
-        for slot in &self.slots {
-            slot.lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .take();
-        }
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        state.closed = true;
+        let idle = std::mem::take(&mut state.idle);
+        drop(state);
+        drop(idle);
+        self.cv.notify_all();
     }
 }
 
@@ -562,8 +607,8 @@ impl SqliteTransferStore {
     where
         T: Send + 'static,
     {
-        if let Some(mut guard) = self.read_pool.acquire()
-            && let Some(conn) = guard.as_mut()
+        if let Some(mut lease) = self.read_pool.acquire()
+            && let Some(conn) = lease.conn.as_mut()
         {
             return job(conn);
         }
@@ -725,8 +770,8 @@ mod backend_hardening_tests {
         drop(writer);
 
         let pool = ReadPool::open(&path).unwrap();
-        let slot = pool.acquire().unwrap();
-        let reader = slot.as_ref().unwrap();
+        let lease = pool.acquire().unwrap();
+        let reader = lease.conn.as_ref().unwrap();
         assert_eq!(pragma_i64(reader, "temp_store"), 2);
         assert_eq!(pragma_i64(reader, "cache_size"), -16_000);
     }
@@ -762,7 +807,7 @@ mod backend_hardening_tests {
         let path = dir.path().join("foreground.sqlite3");
         let store = SqliteTransferStore::open(&path).unwrap();
         let pool_conn = store.read_pool.acquire().unwrap();
-        let reader = pool_conn.as_ref().unwrap();
+        let reader = pool_conn.conn.as_ref().unwrap();
         let tx = reader.unchecked_transaction().unwrap();
         let _: i64 = tx
             .query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))

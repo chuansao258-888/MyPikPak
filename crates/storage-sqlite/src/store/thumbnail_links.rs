@@ -214,9 +214,10 @@ impl ThumbnailLinkStore for SqliteTransferStore {
             return Ok(());
         }
         // THC-B12 (amended 2026-12-10): cap = search-index media count × 1.2,
-        // recomputed once per purge on the read pool, never per chunk. No
-        // covering index exists; the EXPLAIN QUERY PLAN line is:
-        // SEARCH search_index_entries USING INDEX idx_search_entries_parent (account_scope=?)
+        // recomputed once per purge on the read pool, never per chunk.
+        // SC-A5: media rows are files, so the count reads the partial preview
+        // index as a covering index; the EXPLAIN QUERY PLAN line is:
+        // SEARCH search_index_entries USING COVERING INDEX idx_search_entries_preview (account_scope=?)
         let account_scope = account.to_owned();
         self.thumbnail_cap_count_queries
             .fetch_add(1, Ordering::Relaxed);
@@ -224,7 +225,9 @@ impl ThumbnailLinkStore for SqliteTransferStore {
             .call_read(move |conn| {
                 conn.query_row(
                     "SELECT count(*) FROM search_index_entries \
-                     WHERE account_scope=?1 AND category IN ('image','video')",
+                     INDEXED BY idx_search_entries_preview \
+                     WHERE account_scope=?1 AND entry_kind = 'file' \
+                       AND category IN ('image','video')",
                     params![account_scope],
                     |row| row.get::<_, i64>(0),
                 )
