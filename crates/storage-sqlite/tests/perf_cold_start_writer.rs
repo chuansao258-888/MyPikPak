@@ -50,14 +50,18 @@ fn perf_cold_start_writer_stays_free_1m() {
             store.insert_batch(A, generation, &entries).unwrap();
         }
         store
-            .insert_batch(
-                A,
-                generation,
-                &[row("staging", ".movie.nfo.mpk-0123456789ab.tmp", Some(1))],
-            )
-            .unwrap();
-        store
             .activate_generation(A, generation, coverage(true), 1, ROWS as u64, 2)
+            .unwrap();
+        drop(store);
+        // The index refuses staging names today; only older versions left them.
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute(
+                "INSERT INTO search_index_entries(account_scope, generation, entry_id,
+                   display_name, folded_name, entry_kind, category, modified_at)
+                 VALUES (?1, ?2, 'staging', ?3, ?3, 'file', 'doc', 1)",
+                rusqlite::params![A, generation, ".movie.nfo.mpk-0123456789ab.tmp"],
+            )
             .unwrap();
     }
 
