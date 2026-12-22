@@ -21,6 +21,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 - **Slow first folder after a start.** On an account with about a million files, the first folder could stay empty for about ten seconds, because a background count kept the database connection the list was waiting for. The list now uses whichever connection is free first, and the count itself is much faster.
 - Start-up clean-up and the cache size estimate no longer read the whole search index.
+- Library scraping, subtitle jobs and other background work no longer hold up folder lists while they save to the database.
 - **Work codes without a hyphen**, such as `stars299`, are recognised in the Library and when scraping.
 - Thumbnails that fail for a normal reason are no longer logged as warnings, and leaving a folder early is no longer counted as a timeout.
 
