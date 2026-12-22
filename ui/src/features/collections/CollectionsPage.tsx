@@ -1,19 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActionButton, Button, EmptyState, FileList, Icon, InlineNotice, MenuItem, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActionButton, Button, EmptyState, FileList, InlineNotice, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary } from "../../components";
 import { areAllSelected } from "../../components/SelectAllButton";
 import { handleListShortcut } from "../../components/listShortcuts";
-import { DriveMenu } from "../../components/DriveMenu";
-import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
-import {
-  DURATION,
-  EASE,
-  runInterruptibleAnimation,
-  VIEW_SWITCH_KEYFRAMES,
-  VIEW_SWITCH_OPTIONS,
-  VIEW_SWITCH_REDUCED_KEYFRAMES,
-} from "../../components/motion";
-import type { CollectionDeletePreview, CollectionsPort, DeletedCollectionSnapshot } from "../../domain/collections";
+import type { CollectionsPort } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
 import { newRequestId } from "../../domain/id";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
@@ -21,18 +11,14 @@ import { fileListLabels, zhCN } from "../../locales/zh-CN";
 import { useCollections } from "./hooks/useCollections";
 import { useThumbnails } from "../../components/useThumbnails";
 import { CollectionTree } from "./components/CollectionTree";
-import { CollectionPickerDialog } from "./components/CollectionPickerDialog";
-import { CollectionImportHost, type ImportSearchInput, type ImportSearchOutput } from "../../components/import";
-import { CollectionDeleteDialog } from "./components/CollectionDeleteDialog";
-import { CollectionEntryMenu, type CollectionContextMenu } from "./components/CollectionEntryMenu";
-import { CollectionTrashDialog } from "./components/CollectionTrashDialog";
+import { CollectionDialogs } from "./components/CollectionDialogs";
 import { CollectionOverview } from "./components/CollectionOverview";
 import { CollectionPageHeader } from "./components/CollectionPageHeader";
 import { useTreeDrag } from "./hooks/useTreeDrag";
 import { useCollectionPreferences } from "./hooks/useCollectionPreferences";
 import { useCollectionSidebar } from "./hooks/useCollectionSidebar";
 import { useChildCollectionPreviews } from "./hooks/useChildCollectionPreviews";
-import { addedAtLabel, filterCollectionEntries, sortCollectionEntries, toCollectionEntry } from "./collectionItems";
+import { addedAtLabel, toCollectionEntry } from "./collectionItems";
 import { collectionPreferenceKey } from "./collectionPreferences";
 import "./collections.css";
 import type { CollectionWorksPort } from "../../domain/collectionWorks";
@@ -46,6 +32,12 @@ import { collectionPath } from "./collectionPath";
 import { useCinemaOverview } from "./hooks/useCinemaOverview";
 import { useRecursiveFolderCovers } from "./hooks/useRecursiveFolderCovers";
 import { useCollectionTrail, type TrailDetail } from "./hooks/useCollectionTrail";
+import { useCollectionSelection } from "./hooks/useCollectionSelection";
+import { useCollectionHighlight } from "./hooks/useCollectionHighlight";
+import { useCollectionDeletion } from "./hooks/useCollectionDeletion";
+import { useCollectionMotion } from "./hooks/useCollectionMotion";
+import { useResolvedEntries } from "./hooks/useResolvedEntries";
+import { buildCollectionActions } from "./domain/collectionActions";
 
 const t = zhCN.collections;
 
@@ -79,7 +71,7 @@ interface Props {
   onLibraryRoot?: () => void;
   active?: boolean;
   worksPort?: CollectionWorksPort;
-  searchDrive?: (input: ImportSearchInput) => Promise<ImportSearchOutput>;
+  searchDrive?: (input: import("../../components/import").ImportSearchInput) => Promise<import("../../components/import").ImportSearchOutput>;
   folderListing?: {
     entries: DriveEntry[]; pageRef: React.RefObject<HTMLDivElement | null>; tailRef: React.RefObject<HTMLDivElement | null>;
     onNavigate: (folderId: string | null, breadcrumbs: { id: string | null; name: string }[]) => void;
@@ -96,11 +88,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     [collections.tree, collections.activeId],
   );
   const childPreviews = useChildCollectionPreviews(port, drivePort, sessionId, childNodes);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
-  // CONS-R14/LUB-CR-10: 合集总览 and 子合集 cards share one select-then-open model.
-  const [selectedCollections, setSelectedCollections] = useState<string[]>([]);
-  const [collectionContext, setCollectionContext] = useState<{ id: string; name: string; anchor: HTMLElement; x: number; y: number } | null>(null);
   const [stageScrolled, setStageScrolled] = useState(false);
   const contentRef = useRef<HTMLElement>(null);
   const onOverview = useCallback(() => collections.setActiveId(null), [collections.setActiveId]);
@@ -127,55 +114,10 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   useEffect(() => { if (!active) sidebar.close(); }, [active, sidebar.close]);
   const { preferences, updatePreferences } = useCollectionPreferences(preferenceKey);
   const view = preferences.view;
-  const viewAnimRef = useRef<Animation | null>(null);
-  const navAnimRef = useRef<Animation | null>(null);
-  const prevViewRef = useRef(view);
-  const prevCollectionIdRef = useRef(collections.activeId);
   const navDepth = (collections.activeId ? collectionPath(collections.tree, collections.activeId).length : 0)
     + trail.length
     + (workFolder ? 1 : 0);
-  const prevRouteKeyRef = useRef(routeKey);
-  const prevNavDepthRef = useRef(navDepth);
-  useLayoutEffect(() => {
-    const previousRouteKey = prevRouteKeyRef.current;
-    const previousDepth = prevNavDepthRef.current;
-    prevRouteKeyRef.current = routeKey;
-    prevNavDepthRef.current = navDepth;
-    if (previousRouteKey === routeKey) return;
-    const direction = navDepth < previousDepth ? "back" : "forward";
-    runInterruptibleAnimation(
-      contentRef.current,
-      navAnimRef,
-      [{ opacity: 0, transform: `translateX(${direction === "back" ? -8 : 8}px)` }, { opacity: 1, transform: "translateX(0)" }],
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: DURATION.fast, easing: EASE.standard },
-    );
-  }, [routeKey, navDepth]);
-  useLayoutEffect(() => {
-    const previousView = prevViewRef.current;
-    const previousCollectionId = prevCollectionIdRef.current;
-    prevViewRef.current = view;
-    prevCollectionIdRef.current = collections.activeId;
-    if (previousView === view) return;
-    // UI-R68c: switching collections is horizontal navigation; a remembered
-    // view difference must not stack the vertical view-switch motion on it.
-    if (previousCollectionId !== collections.activeId) return;
-    // UI-R68b: only an active collection's poster/list swap animates; work,
-    // folder routes, overview and the empty state have no grid↔list pair.
-    if (workFolder || routeFolder || !collections.activeId) return;
-    const target = contentRef.current?.querySelector<HTMLElement>(".mp-work-poster-scroll, .mp-list-panel") ?? null;
-    runInterruptibleAnimation(
-      target,
-      viewAnimRef,
-      VIEW_SWITCH_KEYFRAMES,
-      VIEW_SWITCH_REDUCED_KEYFRAMES,
-      VIEW_SWITCH_OPTIONS,
-    );
-  }, [view, workFolder, routeFolder, collections.activeId]);
-  useEffect(() => () => {
-    viewAnimRef.current?.cancel();
-    navAnimRef.current?.cancel();
-  }, []);
+  useCollectionMotion({ contentRef, routeKey, navDepth, view, activeId: collections.activeId, workFolder, routeFolder });
   const [filter, setFilter] = useState("");
   const [includeDescendants, setIncludeDescendants] = useState(false);
   const treeDrag = useTreeDrag();
@@ -185,33 +127,31 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const [cleaningMissing, setCleaningMissing] = useState(false);
-  const [context, setContext] = useState<CollectionContextMenu | null>(null);
-  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
-  useBlankContextMenu(contentRef, !workFolder, (anchor, x, y) => {
-    setContext(null);
-    setBlankContext({ anchor, x, y });
+  const selection = useCollectionSelection({
+    contentRef,
+    blankMenuEnabled: !workFolder,
+    setActiveId: collections.setActiveId,
   });
-  const [batchNames, setBatchNames] = useState<Record<string, string>>({});
+  const {
+    selected, setSelected, selectionAnchorId, setSelectionAnchorId,
+    selectedCollections, setSelectedCollections,
+    collectionContext, setCollectionContext, context, setContext, blankContext, setBlankContext,
+    selectedSet, clearCollectionSelection, openCollectionCard, selectCollectionCard, openCollectionContext,
+  } = selection;
   const [createRootRequest, setCreateRootRequest] = useState(0);
-  const [highlightedEntryIds, setHighlightedEntryIds] = useState<string[]>([]);
-  const highlightTimer = useRef<number | null>(null);
-  useEffect(() => () => { if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current); }, []);
-  const flashEntries = (entryIds: string[]) => {
-    if (entryIds.length === 0) return;
-    setHighlightedEntryIds(entryIds);
-    if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current);
-    highlightTimer.current = window.setTimeout(() => setHighlightedEntryIds([]), 600);
-  };
-  const [countPulseId, setCountPulseId] = useState<string | null>(null);
-  const countPulseTimer = useRef<number | null>(null);
-  const [deletePrompt, setDeletePrompt] = useState<{
-    node: { collectionId: string; name: string };
-    preview: CollectionDeletePreview;
-    resolve: () => void;
-    reject: (error: Error) => void;
-  } | null>(null);
-  const undoSnapshot = useRef<DeletedCollectionSnapshot | null>(null);
-  useEffect(() => { undoSnapshot.current = null; }, [sessionId, accountLabel]);
+  const { highlightedEntryIds, flashEntries, countPulseId, pulseCount } = useCollectionHighlight();
+  const { deletePrompt, setDeletePrompt, deleteCollection, confirmCollectionDelete } = useCollectionDeletion({
+    port,
+    sessionId,
+    accountLabel,
+    tree: collections.tree,
+    activeId: collections.activeId,
+    setActiveId: collections.setActiveId,
+    refreshTree: collections.refreshTree,
+    setSelected,
+    setError,
+    onPublishFeedback,
+  });
   useEffect(() => {
     setFilter("");
     const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId ?? ""}`;
@@ -244,7 +184,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     setConfirm(false);
     setError("");
     setDeletePrompt(null);
-    setBatchNames({});
   }, [collections.activeId, sessionId, accountLabel]);
   useEffect(() => {
     setSelected([]);
@@ -264,38 +203,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     });
     return () => cancelAnimationFrame(frame);
   }, [routeKey]);
-  const publishDeleteUndo = (snapshot: DeletedCollectionSnapshot) => {
-    undoSnapshot.current = snapshot;
-    onPublishFeedback(t.deleteUndone, "check", { label: t.undo, onClick: () => {
-      const current = undoSnapshot.current; undoSnapshot.current = null; if (!current) return;
-      void port.restore({ expectedSessionId: sessionId, snapshot: current }).then(() => collections.refreshTree()).catch((error: unknown) => {
-        const code = (error as { code?: string })?.code;
-        onPublishFeedback(code?.includes("invalid_input") ? t.undoParentDeleted : t.undoFailed, "alert");
-      });
-    } }, () => { if (undoSnapshot.current === snapshot) undoSnapshot.current = null; });
-  };
-  const deleteCollection = (collectionId: string) => new Promise<void>((resolve, reject) => {
-    const node = collections.tree.find((item) => item.collectionId === collectionId);
-    if (!node) { reject(new Error("missing collection")); return; }
-    void port.deletePreview({ expectedSessionId: sessionId, collectionId }).then(async (preview) => {
-      if (preview.descendants === 0 && preview.distinctItems === 0) {
-        const snapshot = await port.delete({ expectedSessionId: sessionId, collectionId });
-        const activeDeleted = collections.activeId && [snapshot.root, ...snapshot.descendants].some((item) => item.id === collections.activeId);
-        if (activeDeleted) { collections.setActiveId(null); setSelected([]); }
-        await collections.refreshTree(); publishDeleteUndo(snapshot); resolve(); return;
-      }
-      setDeletePrompt({ node, preview, resolve, reject });
-    }).catch((error: unknown) => { setError(t.deleteFailed); reject(error instanceof Error ? error : new Error("delete failed")); });
-  });
-  const confirmCollectionDelete = async () => {
-    const pending = deletePrompt; if (!pending) return;
-    try {
-      const snapshot = await port.delete({ expectedSessionId: sessionId, collectionId: pending.node.collectionId });
-      const activeDeleted = collections.activeId && [snapshot.root, ...snapshot.descendants].some((item) => item.id === collections.activeId);
-      if (activeDeleted) { collections.setActiveId(null); setSelected([]); }
-      await collections.refreshTree(); publishDeleteUndo(snapshot); setDeletePrompt(null); pending.resolve();
-    } catch { setError(t.deleteFailed); setDeletePrompt(null); pending.reject(new Error("delete failed")); }
-  };
   // THC-B11: collections share the session thumbnail cache with Files/search.
   // THC-S16 (PR-2): upgrade only where FileList/FileRow wire img onLoad (the
   // collection list view); the PosterWall grid renders through useWorkCover,
@@ -306,58 +213,16 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   useEffect(() => {
     if (!collections.activeId) onVisibleEntriesChange([...shelves.values()].flatMap((shelf) => shelf.posters));
   }, [collections.activeId, shelves, onVisibleEntriesChange]);
-  const [resolved, setResolved] = useState<Record<string, DriveEntry | "missing">>({});
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    setResolved({});
-    const ids = collections.items.filter((item) => !item.entry).map((item) => item.entryId);
-    const lookup = async () => {
-      if (!drivePort.getEntry) return;
-      for (let i = 0; i < ids.length && !cancelled; i += 8) {
-        const batch = await Promise.all(ids.slice(i, i + 8).map(async (id) => {
-          try {
-            const entry = await drivePort.getEntry!({ expectedSessionId: sessionId, entryId: id });
-            return [id, entry] as const;
-          } catch (error) {
-            const code = (error as { code?: string })?.code;
-            return code === "drive_not_found" || code === "not_found"
-              ? [id, "missing"] as const
-              : null;
-          }
-        }));
-        if (cancelled) return;
-        const resolvedBatch = batch.filter((item) => item !== null);
-        if (resolvedBatch.length > 0) {
-          setResolved((old) => {
-            const next = { ...old };
-            for (const [id, entry] of resolvedBatch) next[id] = entry;
-            return next;
-          });
-        }
-      }
-    };
-    void lookup();
-    return () => { cancelled = true; };
-  }, [collections.items, collections.activeId, sessionId, drivePort, retry]);
-  const addedAt = useMemo(
-    () => new Map(collections.items.map((item) => [item.entryId, item.addedAtMs])),
-    [collections.items],
-  );
-  const entries = useMemo(() => collections.items.flatMap((item) => {
-    const entry = item.entry ?? resolved[item.entryId];
-    if (!entry || entry === "missing") return [];
-    return [batchNames[entry.id] ? { ...entry, name: batchNames[entry.id]! } : entry];
-  }), [collections.items, resolved, batchNames]);
-  const visibleEntries = useMemo(
-    () => sortCollectionEntries(
-      filterCollectionEntries(entries, filter),
-      preferences.sortField,
-      preferences.sortDirection,
-      addedAt,
-    ),
-    [entries, filter, preferences.sortField, preferences.sortDirection, addedAt],
-  );
+  const { setRetry, setBatchNames, addedAt, entries, visibleEntries, missing, unknown } = useResolvedEntries({
+    items: collections.items,
+    activeId: collections.activeId,
+    sessionId,
+    accountLabel,
+    drivePort,
+    filter,
+    sortField: preferences.sortField,
+    sortDirection: preferences.sortDirection,
+  });
   const posterEntries = routeFolder ? folderRows : visibleEntries;
   const workSummaries = useWorkSummaries(worksPort, sessionId, posterEntries);
   const recursiveCovers = useRecursiveFolderCovers(
@@ -386,7 +251,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     return merged;
   }, [workSummaries.summaries, recursiveCovers]);
   const collectionLabels = useMemo(() => new Map(collections.tree.map((node) => [node.collectionId, collectionPath(collections.tree, node.collectionId).map((part) => part.name).join(" / ")])), [collections.tree]);
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
   const chosen = useMemo(
     () => (routeFolder ? folderRows : visibleEntries).filter((entry) => selectedSet.has(entry.id)),
     [routeFolder, folderRows, visibleEntries, selectedSet],
@@ -446,14 +310,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       if (first) onOpenMedia?.(first, summary.resume?.entryId === first.id); else void route.open(entry, async () => true);
     } catch { openRoutedEntry(entry); }
   };
-  const missing = useMemo(
-    () => collections.items.filter((item) => !item.entry && resolved[item.entryId] === "missing"),
-    [collections.items, resolved],
-  );
-  const unknown = useMemo(
-    () => collections.items.filter((item) => !item.entry && !resolved[item.entryId]),
-    [collections.items, resolved],
-  );
   const remove = async () => {
     if (!collections.activeId || !selected.length) return;
     try {
@@ -484,13 +340,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       .catch(() => setError(t.cleanupFailed))
       .finally(() => setCleaningMissing(false));
   };
-  const actions: SelectionAction[] = routeFolder ? [] : [
-    { id: "remove", icon: <Icon name="minus-circle" />, label: t.removeAction, onSelect: () => void remove() },
-  ];
-  actions.push({ id: "collections", icon: <Icon name="collection" />, label: t.addAction, onSelect: () => setPicker(selected) });
-  if (onDownload) actions.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(chosen) });
-  if (onShare) actions.push({ id: "share", icon: <Icon name="share" />, label: t.shareAction, onSelect: () => onShare(chosen, document.activeElement as HTMLElement) });
-  if (trashPort?.moveToTrash) actions.push({ id: "trash", icon: <Icon name="trash" />, label: t.moveToTrashAction, tone: "danger", onSelect: () => setConfirm(true) });
   const openBatchRename = onBatchRename && drivePort.getEntry && chosen.length >= 2
     ? () => onBatchRename({
         entries: chosen.map((entry) => ({ id: entry.id, name: entry.name, kind: entry.kind })),
@@ -501,7 +350,17 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
         onFinished: () => { void collections.refreshItems().finally(() => setBatchNames({})); },
       })
     : undefined;
-  if (openBatchRename) actions.push({ id: "batch-rename", icon: <Icon name="pencil" />, label: zhCN.files.batchRename, onSelect: openBatchRename });
+  const actionGroups = buildCollectionActions({
+    routeFolder: Boolean(routeFolder),
+    chosen,
+    onRemove: () => { void remove(); },
+    onAddToCollection: () => setPicker(selected),
+    onDownload,
+    onShare,
+    canTrash: Boolean(trashPort?.moveToTrash),
+    onTrash: () => setConfirm(true),
+    batchRename: openBatchRename,
+  });
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -561,25 +420,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     setSelected(areAllSelected(selectableIds, selected) ? [] : [...selectableIds]);
     setSelectionAnchorId(null);
   }, [selectableIds, selected]);
-  const clearCollectionSelection = useCallback(() => {
-    setSelectedCollections([]);
-    setCollectionContext(null);
-  }, []);
-  const openCollectionCard = useCallback((id: string) => {
-    setSelectedCollections([]);
-    setCollectionContext(null);
-    setSelected([]);
-    collections.setActiveId(id);
-  }, [collections.setActiveId]);
-  const selectCollectionCard = (id: string, modifiers: { additive: boolean; range: boolean }) => {
-    setSelectedCollections((old) => modifiers.additive
-      ? (old.includes(id) ? old.filter((value) => value !== id) : [...old, id])
-      : [id]);
-  };
-  const openCollectionContext = (id: string, name: string, anchor: HTMLElement, x: number, y: number) => {
-    setSelectedCollections((old) => old.includes(id) ? old : [id]);
-    setCollectionContext({ id, name, anchor, x, y });
-  };
   const collectionSummary = selectedCollections.length > 0
     ? <span className="mp-lib-collection-selection">
       <SelectionSummary count={selectedCollections.length} text={t.selectedCollections(selectedCollections.length)}
@@ -625,9 +465,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
           removeCollectionIds: move && collections.activeId ? [collections.activeId] : [],
         });
         dispatchCollectionMembershipChanged();
-        setCountPulseId(targetId);
-        if (countPulseTimer.current !== null) window.clearTimeout(countPulseTimer.current);
-        countPulseTimer.current = window.setTimeout(() => setCountPulseId(null), 600);
+        pulseCount(targetId);
         onPublishFeedback(t.addedToCollection(collections.tree.find((node) => node.collectionId === targetId)?.name ?? t.fallbackCollectionName, entryIds.length));
       }} />
     }
@@ -692,7 +530,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
           onChange={(ids) => { setSelected(ids); setSelectionAnchorId(null); }} /> : undefined}
         onLibraryRoot={onLibraryRoot} />
       {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
-      <SelectionActionBar open={selected.length > 0 && !workFolder} groups={[actions]} />
+      <SelectionActionBar open={selected.length > 0 && !workFolder} groups={actionGroups} />
       {error || collections.error ? <InlineNotice tone="error" message={error || t.loadFailed} /> : null}
       {missing.length > 0 && <InlineNotice tone="warning" message={t.missingItems(missing.length)}
         action={<Button variant="secondary" size="sm" pending={cleaningMissing} onClick={cleanupMissing}>{t.cleanupMissing}</Button>} />}
@@ -764,47 +602,42 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
         onThumbnailLoad={onThumbnailLoad}
         onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ x, y, anchor }); }} />}
     </section>
-    {context && <CollectionEntryMenu menu={context} chosen={chosen} onOpen={openRoutedEntry} onReveal={onRevealEntry} selectionActions={[actions]}
-      onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }} />}
-    {collectionContext && <DriveMenu className="mp-context-menu" label={t.collectionContextLabel(collectionContext.name)} anchor={collectionContext.anchor}
-      point={{ x: collectionContext.x, y: collectionContext.y }}
-      onClose={(restore) => { if (restore) collectionContext.anchor.focus({ preventScroll: true }); setCollectionContext(null); }}>
-      <MenuItem onClick={() => {
-        const id = collectionContext.id;
-        setCollectionContext(null);
-        openCollectionCard(id);
-      }}>{t.open}</MenuItem>
-    </DriveMenu>}
-    {blankContext ? (
-      <DriveMenu className="mp-context-menu" label={t.blankContextLabel} anchor={blankContext.anchor} dismissOnAnchorClick
-        point={{ x: blankContext.x, y: blankContext.y }}
-        onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
-        {!collections.activeId ? (
-          <MenuItem onClick={() => { setBlankContext(null); setCreateRootRequest((value) => value + 1); }}>
-            <Icon name="plus" size={16} />{t.create}
-          </MenuItem>
-        ) : (
-          <>
-            {drivePort.listDirectory ? (
-              <MenuItem onClick={() => { setBlankContext(null); setImportOpen(true); }}>
-                <Icon name="plus" size={16} />{t.importFromDrive}
-              </MenuItem>
-            ) : null}
-            <MenuItem onClick={() => { setBlankContext(null); updatePreferences((old) => ({ ...old, view: old.view === "grid" ? "list" : "grid" })); }}>
-              <Icon name={view === "grid" ? "list" : "grid"} size={16} />{view === "grid" ? t.switchToList : t.switchToPoster}
-            </MenuItem>
-          </>
-        )}
-        <MenuItem onClick={() => { setBlankContext(null); void Promise.all([collections.refreshTree(), collections.activeId ? collections.refreshItems(includeDescendants) : Promise.resolve()]); }}>
-          <Icon name="refresh" size={16} />{t.refresh}
-        </MenuItem>
-      </DriveMenu>
-    ) : null}
-    {picker && <CollectionPickerDialog port={port} sessionId={sessionId} accountKey={accountLabel ?? sessionId} entryIds={picker} onClose={() => setPicker(null)} onSaved={(changedIds) => {
-      flashEntries(changedIds);
-    }} />}
-    {activeCollection && drivePort.listDirectory ? <CollectionImportHost open={importOpen} port={port} listDirectory={drivePort.listDirectory} searchDrive={searchDrive} sessionId={sessionId} accountKey={accountLabel ?? sessionId} collection={{ id: activeCollection.collectionId, name: activeCollection.name }} originElement={document.activeElement as HTMLElement} onClose={() => setImportOpen(false)} onImported={(ids) => flashEntries(ids)} publishFeedback={onPublishFeedback} labels={zhCN.shell.import} /> : null}
-    {deletePrompt && <CollectionDeleteDialog name={deletePrompt.node.name} preview={deletePrompt.preview} onCancel={() => { deletePrompt.reject(new Error("cancelled")); setDeletePrompt(null); }} onConfirm={() => void confirmCollectionDelete()} />}
-    <CollectionTrashDialog open={confirm} count={selected.length} onClose={() => setConfirm(false)} onConfirm={() => void trash()} />
+    <CollectionDialogs
+      port={port}
+      sessionId={sessionId}
+      accountKey={accountLabel ?? sessionId}
+      listDirectory={drivePort.listDirectory}
+      searchDrive={searchDrive}
+      onPublishFeedback={onPublishFeedback}
+      activeCollection={activeCollection}
+      activeId={collections.activeId}
+      view={view}
+      updatePreferences={updatePreferences}
+      onRefresh={() => { void Promise.all([collections.refreshTree(), collections.activeId ? collections.refreshItems(includeDescendants) : Promise.resolve()]); }}
+      flashEntries={flashEntries}
+      context={context}
+      setContext={setContext}
+      chosen={chosen}
+      onOpen={openRoutedEntry}
+      onReveal={onRevealEntry}
+      actionGroups={actionGroups}
+      collectionContext={collectionContext}
+      setCollectionContext={setCollectionContext}
+      openCollectionCard={openCollectionCard}
+      blankContext={blankContext}
+      setBlankContext={setBlankContext}
+      setCreateRootRequest={setCreateRootRequest}
+      picker={picker}
+      setPicker={setPicker}
+      importOpen={importOpen}
+      setImportOpen={setImportOpen}
+      deletePrompt={deletePrompt}
+      setDeletePrompt={setDeletePrompt}
+      confirmDelete={confirmCollectionDelete}
+      confirm={confirm}
+      selectedCount={selected.length}
+      setConfirm={setConfirm}
+      trash={trash}
+    />
   </div>;
 }
