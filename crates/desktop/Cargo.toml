@@ -78,15 +78,9 @@ tempfile = "=3.27.0"
 # M8-R98: paused tokio clock for the viewer reveal fallback test.
 tokio = { workspace = true, features = ["test-util", "macros", "rt", "time"] }
 
-# Probe-only (crates/desktop/examples/mpv_surface*): feature extensions of the
-# existing windows-sys pin, never exported (M8-R45, no new crates).
+# ToolHelp (thread snapshot in tests/mpv_native_smoke) is not enabled by the
+# normal dependency.
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "=0.61.2", features = [
-    "Win32_Foundation",
-    "Win32_Graphics_Gdi",
     "Win32_System_Diagnostics_ToolHelp",
-    "Win32_System_LibraryLoader",
-    "Win32_System_SystemInformation",
-    "Win32_System_Threading",
-    "Win32_UI_WindowsAndMessaging",
 ] }
