@@ -12457,10 +12457,82 @@
       "doc": "Persistent account-scoped signed-link store (implemented in"
     },
     {
+      "kind": "rust-struct",
+      "name": "CacheKey",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 6,
+      "signature": "pub(super) struct CacheKey",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "MemLruCache",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 19,
+      "signature": "pub(super) struct MemLruCache",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 29,
+      "signature": "pub(super) fn new(cap_bytes: usize, cap_items: usize) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "get",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 40,
+      "signature": "pub(super) fn get(&mut self, key: &CacheKey) -> Option<Arc<[u8]>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "insert",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 49,
+      "signature": "pub(super) fn insert(&mut self, key: CacheKey, bytes: Arc<[u8]>)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "clear_account",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 87,
+      "signature": "pub(super) fn clear_account(&mut self, account_id: &str)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "detach",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 101,
+      "signature": "fn detach(&mut self, key: &CacheKey)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "attach_newest",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 125,
+      "signature": "fn attach_newest(&mut self, key: &CacheKey)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "remove",
+      "path": "crates/core/src/thumbnails/mem_cache.rs",
+      "line": 141,
+      "signature": "fn remove(&mut self, key: &CacheKey) -> Option<MemEntry>",
+      "doc": ""
+    },
+    {
       "kind": "rust-enum",
       "name": "ThumbnailSize",
       "path": "crates/core/src/thumbnails/mod.rs",
-      "line": 17,
+      "line": 18,
       "signature": "pub enum ThumbnailSize",
       "doc": "COL-3g-4: the rendition a thumbnail request targets. It is part of every"
     },
@@ -12468,7 +12540,7 @@
       "kind": "rust-fn",
       "name": "key_tag",
       "path": "crates/core/src/thumbnails/mod.rs",
-      "line": 25,
+      "line": 26,
       "signature": "pub fn key_tag(self) -> &'static str",
       "doc": "Stable tag folded into persistent cache keys."
     },
@@ -12482,457 +12554,417 @@
     },
     {
       "kind": "rust-fn",
-      "name": "normalize_modified_at",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 30,
-      "signature": "pub fn normalize_modified_at(value: Option<&str>) -> Option<String>",
-      "doc": "R59-F C1: cache keys store the modified time as UTC epoch milliseconds so"
-    },
-    {
-      "kind": "rust-struct",
-      "name": "DirectThumbnailUrl",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 63,
-      "signature": "pub struct DirectThumbnailUrl(SecretText)",
-      "doc": "THC-S14 (PR-5): a signed grid CDN link travelling core→desktop. `Debug` and"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "new",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 66,
-      "signature": "pub fn new(url: SecretText) -> Self",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "expose",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 71,
-      "signature": "pub fn expose(&self) -> &str",
-      "doc": "The raw signed URL. Call sites: the handles DTO edge only."
-    },
-    {
-      "kind": "rust-fn",
-      "name": "clone",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 77,
-      "signature": "fn clone(&self) -> Self",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "eq",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 83,
-      "signature": "fn eq(&self, other: &Self) -> bool",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fmt",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 91,
-      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fmt",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 97,
-      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
-      "doc": ""
-    },
-    {
-      "kind": "rust-enum",
-      "name": "DirectChoice",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 104,
-      "signature": "pub enum DirectChoice",
-      "doc": "THC-S14: what `classify_direct_sized` decided for one grid entry."
-    },
-    {
-      "kind": "rust-struct",
-      "name": "DirectItem",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 115,
-      "signature": "pub struct DirectItem",
-      "doc": "THC-S14: one entry of a grid handles request."
-    },
-    {
-      "kind": "rust-trait",
-      "name": "ThumbnailCacheStore",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 150,
-      "signature": "pub trait ThumbnailCacheStore: Send + Sync",
-      "doc": "Persistent account-scoped thumbnail cache port (implemented in desktop/platform)."
-    },
-    {
-      "kind": "rust-struct",
-      "name": "ThumbnailCancelToken",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 178,
-      "signature": "pub struct ThumbnailCancelToken",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "cancel",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 183,
-      "signature": "pub fn cancel(&self)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "is_cancelled",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 189,
-      "signature": "pub fn is_cancelled(&self) -> bool",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "cancelled",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 193,
-      "signature": "pub async fn cancelled(&self)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "new",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 228,
-      "signature": "fn new(cap_bytes: usize, cap_items: usize) -> Self",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "get",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 239,
-      "signature": "fn get(&mut self, key: &CacheKey) -> Option<Arc<[u8]>>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "insert",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 248,
-      "signature": "fn insert(&mut self, key: CacheKey, bytes: Arc<[u8]>)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "clear_account",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 286,
-      "signature": "fn clear_account(&mut self, account_id: &str)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "detach",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 300,
-      "signature": "fn detach(&mut self, key: &CacheKey)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "attach_newest",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 324,
-      "signature": "fn attach_newest(&mut self, key: &CacheKey)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "remove",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 340,
-      "signature": "fn remove(&mut self, key: &CacheKey) -> Option<MemEntry>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-struct",
-      "name": "ThumbnailService",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 356,
-      "signature": "pub struct ThumbnailService",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "new",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 386,
-      "signature": "pub fn new( capability: Arc<CapabilityService>, session: Arc<SessionService>, remote: Option<Arc<dyn ThumbnailContentRemote>>, disk_cache: Option<Arc<dyn ThumbnailCacheStore>>, ) -> Self",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "with_mem_cap",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 401,
-      "signature": "pub fn with_mem_cap( capability: Arc<CapabilityService>, session: Arc<SessionService>, remote: Option<Arc<dyn ThumbnailContentRemote>>, disk_cache: Option<Arc<dyn ThumbnailCacheStore>>, mem_cap_bytes: usize, ) -> Self",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "with_diag",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 434,
-      "signature": "pub fn with_diag(mut self, sink: Arc<dyn Fn(String) + Send + Sync>) -> Self",
-      "doc": "DIAG-2: installs the redacted phase-timing sink (one line per background"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "has_remote",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 439,
-      "signature": "pub fn has_remote(&self) -> bool",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "with_link_store",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 443,
-      "signature": "pub fn with_link_store(mut self, store: Option<Arc<dyn ThumbnailLinkStore>>) -> Self",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "with_original_fallback",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 450,
-      "signature": "pub fn with_original_fallback( mut self, fallback: Option<Arc<dyn ThumbnailOriginalFallback>>, ) -> Self",
-      "doc": "THC-B19: installs the original-image fallback port. Without it an"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "with_foreground_gate",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 458,
-      "signature": "pub fn with_foreground_gate(mut self, gate: Arc<crate::drive::ForegroundActivityGate>) -> Self",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "prepare_batch",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 468,
-      "signature": "pub async fn prepare_batch( &self, expected_session_id: &str, items: &[(EntryId, Option<String>)], ) -> Result<AccountScope, DomainError>",
-      "doc": "Registers a background link prepare for the entries that miss the"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "prepare_batch_sized",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 480,
-      "signature": "pub async fn prepare_batch_sized( &self, expected_session_id: &str, items: &[(EntryId, Option<String>)], size: ThumbnailSize, ) -> Result<AccountScope, DomainError>",
-      "doc": "COL-3g-4: `prepare_batch` for one explicit rendition size. Size is part"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "probe_memory_misses",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 631,
-      "signature": "fn probe_memory_misses( mem_cache: &Mutex<MemLruCache>, account: &AccountScope, candidates: &[(String, Option<String>)], size: ThumbnailSize, ) -> Vec<(String, Option<String>)>",
-      "doc": "The memory half of the local-bytes probe (THC-B09a): returns the"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "probe_disk_misses",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 657,
-      "signature": "async fn probe_disk_misses( disk: Arc<dyn ThumbnailCacheStore>, account: AccountScope, candidates: Vec<(String, Option<String>)>, size: ThumbnailSize, ) -> Vec<(String, Option<String>)>",
-      "doc": "The disk half of the local-bytes probe: ONE batched blocking `contains`"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "classify_direct_sized",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 692,
-      "signature": "pub async fn classify_direct_sized( &self, expected_session_id: &str, items: &[DirectItem], size: ThumbnailSize, ) -> Result<(AccountScope, Vec<DirectChoice>), DomainError>",
-      "doc": "THC-S14 (PR-1/PR-3b/PR-9): classify a grid handles request into"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "note_direct_retries",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 807,
-      "signature": "fn note_direct_retries(&self, account: &AccountScope, retries: usize) -> bool",
-      "doc": "THC-S14 (PR-3b): count this send's retry entries for the account and"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "report_dead_link",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 849,
-      "signature": "pub async fn report_dead_link( &self, account: &AccountScope, entry_id: &EntryId, dead_url: SecretText, ) -> Result<(), DomainError>",
-      "doc": "THC-S14 (PR-4): hand the provider a direct link the page reported dead"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "has_prepare_ticket_for_test",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 863,
-      "signature": "pub fn has_prepare_ticket_for_test( &self, account: &AccountScope, entry_id: &str, size: ThumbnailSize, ) -> bool",
-      "doc": "Test hook: whether a background prepare ticket currently owns this id."
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fetch_thumbnail_for_session",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 877,
-      "signature": "pub async fn fetch_thumbnail_for_session( &self, expected_session_id: &str, entry_id: &EntryId, modified_at: Option<&str>, external_cancel: Option<&ThumbnailCancelToken>, size: ThumbnailSize, ) -> Result<Vec<u8>, DomainError>",
-      "doc": "Session-fenced variant of `fetch_thumbnail` for desktop protocol handlers."
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fetch_thumbnail",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 896,
-      "signature": "pub async fn fetch_thumbnail( &self, account: &AccountScope, entry_id: &EntryId, modified_at: Option<&str>, external_cancel: Option<&ThumbnailCancelToken>, ) -> Result<Vec<u8>, DomainError>",
-      "doc": "Fetches thumbnail bytes from memory LRU, disk LRU, or the provider CDN"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fetch_thumbnail_sized",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 914,
-      "signature": "pub async fn fetch_thumbnail_sized( &self, account: &AccountScope, entry_id: &EntryId, modified_at: Option<&str>, external_cancel: Option<&ThumbnailCancelToken>, size: ThumbnailSize, ) -> Result<Vec<u8>, DomainError>",
-      "doc": "COL-3g-4: fetch for one explicit rendition size."
-    },
-    {
-      "kind": "rust-fn",
-      "name": "cancel_entries",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1102,
-      "signature": "pub fn cancel_entries( &self, expected_session_id: &str, entry_ids: &[EntryId], ) -> Result<(), DomainError>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
       "name": "clear_account_memory",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1125,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 11,
       "signature": "fn clear_account_memory(&self, account_id: &str)",
-      "doc": "In-memory half of a cache clear: drop the LRU rows and retire the"
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "clear_links",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1150,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 36,
       "signature": "pub fn clear_links(&self, account_id: &str)",
       "doc": "THC-B12 (TL-PR-10): logout half of the clear — drop the account's"
     },
     {
       "kind": "rust-fn",
       "name": "clear_links_async",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1163,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 49,
       "signature": "pub async fn clear_links_async(&self, account_id: &str)",
       "doc": "THC-B09a: async variant of [`Self::clear_links`] for async callers"
     },
     {
       "kind": "rust-fn",
       "name": "clear_account",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1179,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 65,
       "signature": "pub fn clear_account(&self, account_id: &str) -> Result<u64, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "clear_account_for_session",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1188,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 74,
       "signature": "pub fn clear_account_for_session(&self, expected_session_id: &str) -> Result<u64, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "clear_account_for_session_async",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1197,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 83,
       "signature": "pub async fn clear_account_for_session_async( &self, expected_session_id: &str, ) -> Result<u64, DomainError>",
       "doc": "THC-B09a: same clear, but the disk traversal runs on a blocking worker so"
     },
     {
       "kind": "rust-fn",
       "name": "cache_bytes_for_session",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1217,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 103,
       "signature": "pub fn cache_bytes_for_session(&self, expected_session_id: &str) -> Result<u64, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "cache_bytes_for_session_async",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1225,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 111,
       "signature": "pub async fn cache_bytes_for_session_async( &self, expected_session_id: &str, ) -> Result<u64, DomainError>",
       "doc": "THC-B09a: same size query, measured on a blocking worker."
     },
     {
       "kind": "rust-fn",
       "name": "cache_bytes",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1244,
+      "path": "crates/core/src/thumbnails/service/clear.rs",
+      "line": 130,
       "signature": "pub fn cache_bytes(&self, account_id: &str) -> u64",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "classify_direct_sized",
+      "path": "crates/core/src/thumbnails/service/direct.rs",
+      "line": 40,
+      "signature": "pub async fn classify_direct_sized( &self, expected_session_id: &str, items: &[DirectItem], size: ThumbnailSize, ) -> Result<(AccountScope, Vec<DirectChoice>), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "note_direct_retries",
+      "path": "crates/core/src/thumbnails/service/direct.rs",
+      "line": 155,
+      "signature": "fn note_direct_retries(&self, account: &AccountScope, retries: usize) -> bool",
+      "doc": "THC-S14 (PR-3b): count this send's retry entries for the account and"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "report_dead_link",
+      "path": "crates/core/src/thumbnails/service/direct.rs",
+      "line": 197,
+      "signature": "pub async fn report_dead_link( &self, account: &AccountScope, entry_id: &EntryId, dead_url: SecretText, ) -> Result<(), DomainError>",
+      "doc": "THC-S14 (PR-4): hand the provider a direct link the page reported dead"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fetch_thumbnail_for_session",
+      "path": "crates/core/src/thumbnails/service/fetch.rs",
+      "line": 17,
+      "signature": "pub async fn fetch_thumbnail_for_session( &self, expected_session_id: &str, entry_id: &EntryId, modified_at: Option<&str>, external_cancel: Option<&ThumbnailCancelToken>, size: ThumbnailSize, ) -> Result<Vec<u8>, DomainError>",
+      "doc": "Session-fenced variant of `fetch_thumbnail` for desktop protocol handlers."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fetch_thumbnail",
+      "path": "crates/core/src/thumbnails/service/fetch.rs",
+      "line": 36,
+      "signature": "pub async fn fetch_thumbnail( &self, account: &AccountScope, entry_id: &EntryId, modified_at: Option<&str>, external_cancel: Option<&ThumbnailCancelToken>, ) -> Result<Vec<u8>, DomainError>",
+      "doc": "Fetches thumbnail bytes from memory LRU, disk LRU, or the provider CDN"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fetch_thumbnail_sized",
+      "path": "crates/core/src/thumbnails/service/fetch.rs",
+      "line": 55,
+      "signature": "pub async fn fetch_thumbnail_sized( &self, account: &AccountScope, entry_id: &EntryId, modified_at: Option<&str>, external_cancel: Option<&ThumbnailCancelToken>, size: ThumbnailSize, ) -> Result<Vec<u8>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "normalize_modified_at",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 35,
+      "signature": "pub fn normalize_modified_at(value: Option<&str>) -> Option<String>",
+      "doc": "R59-F C1: cache keys store the modified time as UTC epoch milliseconds so"
+    },
+    {
+      "kind": "rust-struct",
+      "name": "DirectThumbnailUrl",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 52,
+      "signature": "pub struct DirectThumbnailUrl(SecretText)",
+      "doc": "THC-S14 (PR-5): a signed grid CDN link travelling core→desktop. `Debug` and"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 55,
+      "signature": "pub fn new(url: SecretText) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "expose",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 60,
+      "signature": "pub fn expose(&self) -> &str",
+      "doc": "The raw signed URL. Call sites: the handles DTO edge only."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "clone",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 66,
+      "signature": "fn clone(&self) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "eq",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 72,
+      "signature": "fn eq(&self, other: &Self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 80,
+      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fmt",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 86,
+      "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
+      "doc": ""
+    },
+    {
+      "kind": "rust-enum",
+      "name": "DirectChoice",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 93,
+      "signature": "pub enum DirectChoice",
+      "doc": "THC-S14: what `classify_direct_sized` decided for one grid entry."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "DirectItem",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 104,
+      "signature": "pub struct DirectItem",
+      "doc": "THC-S14: one entry of a grid handles request."
+    },
+    {
+      "kind": "rust-trait",
+      "name": "ThumbnailCacheStore",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 139,
+      "signature": "pub trait ThumbnailCacheStore: Send + Sync",
+      "doc": "Persistent account-scoped thumbnail cache port (implemented in desktop/platform)."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ThumbnailCancelToken",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 167,
+      "signature": "pub struct ThumbnailCancelToken",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cancel",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 172,
+      "signature": "pub fn cancel(&self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_cancelled",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 178,
+      "signature": "pub fn is_cancelled(&self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cancelled",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 182,
+      "signature": "pub async fn cancelled(&self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ThumbnailService",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 200,
+      "signature": "pub struct ThumbnailService",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 230,
+      "signature": "pub fn new( capability: Arc<CapabilityService>, session: Arc<SessionService>, remote: Option<Arc<dyn ThumbnailContentRemote>>, disk_cache: Option<Arc<dyn ThumbnailCacheStore>>, ) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "with_mem_cap",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 246,
+      "signature": "pub fn with_mem_cap( capability: Arc<CapabilityService>, session: Arc<SessionService>, remote: Option<Arc<dyn ThumbnailContentRemote>>, disk_cache: Option<Arc<dyn ThumbnailCacheStore>>, mem_cap_bytes: usize, ) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "with_diag",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 279,
+      "signature": "pub fn with_diag(mut self, sink: Arc<dyn Fn(String) + Send + Sync>) -> Self",
+      "doc": "DIAG-2: installs the redacted phase-timing sink (one line per background"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "has_remote",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 284,
+      "signature": "pub fn has_remote(&self) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "with_link_store",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 288,
+      "signature": "pub fn with_link_store(mut self, store: Option<Arc<dyn ThumbnailLinkStore>>) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "with_original_fallback",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 295,
+      "signature": "pub fn with_original_fallback( mut self, fallback: Option<Arc<dyn ThumbnailOriginalFallback>>, ) -> Self",
+      "doc": "THC-B19: installs the original-image fallback port. Without it an"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "with_foreground_gate",
+      "path": "crates/core/src/thumbnails/service/mod.rs",
+      "line": 303,
+      "signature": "pub fn with_foreground_gate(mut self, gate: Arc<crate::drive::ForegroundActivityGate>) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "prepare_batch",
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 31,
+      "signature": "pub async fn prepare_batch( &self, expected_session_id: &str, items: &[(EntryId, Option<String>)], ) -> Result<AccountScope, DomainError>",
+      "doc": "Registers a background link prepare for the entries that miss the"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "prepare_batch_sized",
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 44,
+      "signature": "pub async fn prepare_batch_sized( &self, expected_session_id: &str, items: &[(EntryId, Option<String>)], size: ThumbnailSize, ) -> Result<AccountScope, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "probe_memory_misses",
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 195,
+      "signature": "pub(super) fn probe_memory_misses( mem_cache: &Mutex<MemLruCache>, account: &AccountScope, candidates: &[(String, Option<String>)], size: ThumbnailSize, ) -> Vec<(String, Option<String>)>",
+      "doc": "The memory half of the local-bytes probe (THC-B09a): returns the"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "probe_disk_misses",
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 222,
+      "signature": "pub(super) async fn probe_disk_misses( disk: Arc<dyn ThumbnailCacheStore>, account: AccountScope, candidates: Vec<(String, Option<String>)>, size: ThumbnailSize, ) -> Vec<(String, Option<String>)>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "has_prepare_ticket_for_test",
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 247,
+      "signature": "pub fn has_prepare_ticket_for_test( &self, account: &AccountScope, entry_id: &str, size: ThumbnailSize, ) -> bool",
+      "doc": "Test hook: whether a background prepare ticket currently owns this id."
+    },
+    {
+      "kind": "rust-fn",
       "name": "wait_prepares_idle_for_test",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1254,
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 264,
       "signature": "pub async fn wait_prepares_idle_for_test(&self) -> Result<(), DomainError>",
       "doc": "Test hook (TL-PR-6): wait until every live prepare ticket has settled"
     },
     {
       "kind": "rust-fn",
-      "name": "register_token",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1279,
-      "signature": "fn register_token(&self, account_id: &str, entry_id: &str, token: ThumbnailCancelToken) -> u64",
-      "doc": "THC-B10: registers one in-flight request and returns its unique"
-    },
-    {
-      "kind": "rust-fn",
-      "name": "active_token_registrations",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1290,
-      "signature": "pub fn active_token_registrations(&self, account_id: &str, entry_id: &str) -> usize",
-      "doc": "Number of still-registered (in-flight) requests for one cache key."
-    },
-    {
-      "kind": "rust-fn",
       "name": "tx_send",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1311,
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 302,
       "signature": "fn tx_send(&self, value: Option<PrepareMisses>)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "drop",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1317,
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 308,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "wait_for_prepare",
+      "path": "crates/core/src/thumbnails/service/prepare.rs",
+      "line": 331,
+      "signature": "pub(super) async fn wait_for_prepare( rx: watch::Receiver<Option<PrepareMisses>>, entry: String, cancel: &ThumbnailCancelToken, ) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cancel_entries",
+      "path": "crates/core/src/thumbnails/service/tokens.rs",
+      "line": 8,
+      "signature": "pub fn cancel_entries( &self, expected_session_id: &str, entry_ids: &[EntryId], ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "register_token",
+      "path": "crates/core/src/thumbnails/service/tokens.rs",
+      "line": 31,
+      "signature": "pub(super) fn register_token( &self, account_id: &str, entry_id: &str, token: ThumbnailCancelToken, ) -> u64",
+      "doc": "THC-B10: registers one in-flight request and returns its unique"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "active_token_registrations",
+      "path": "crates/core/src/thumbnails/service/tokens.rs",
+      "line": 47,
+      "signature": "pub fn active_token_registrations(&self, account_id: &str, entry_id: &str) -> usize",
+      "doc": "Number of still-registered (in-flight) requests for one cache key."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "TokenCleanup",
+      "path": "crates/core/src/thumbnails/service/tokens.rs",
+      "line": 54,
+      "signature": "pub(super) struct TokenCleanup<'a>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "drop",
-      "path": "crates/core/src/thumbnails/service.rs",
-      "line": 1410,
+      "path": "crates/core/src/thumbnails/service/tokens.rs",
+      "line": 62,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },

@@ -1,4 +1,5 @@
 mod link_store;
+mod mem_cache;
 mod original_fallback;
 mod service;
 
