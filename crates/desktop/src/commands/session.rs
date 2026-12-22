@@ -166,7 +166,12 @@ pub async fn session_logout<R: Runtime>(
                 .and_then(|sid| state_ref.session.committed_account(sid).ok());
             state_ref.session.logout(logout_input).await?;
             if let Some(account) = logout_account {
-                let _ = state_ref.display_store.clear_account(&account);
+                let display_store = std::sync::Arc::clone(&state_ref.display_store);
+                let clear_account = account.clone();
+                let _ = crate::ipc::command::run_blocking(move || {
+                    display_store.clear_account(&clear_account)
+                })
+                .await;
                 // THC-B12 (TL-R2): logout must leave zero persisted links; this also
                 // retires the account's prepare tickets and the provider's links.
                 state_ref.thumbnails.clear_links_async(&account).await;

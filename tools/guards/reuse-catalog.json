@@ -980,7 +980,7 @@
       "kind": "rust-fn",
       "name": "observe_terminal",
       "path": "crates/core/src/cloud/service.rs",
-      "line": 146,
+      "line": 144,
       "signature": "pub fn observe_terminal( &self, ) -> ( Vec<mypikpak_domain::settings::TerminalEvent>, tokio::sync::mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>, )",
       "doc": ""
     },
@@ -988,7 +988,7 @@
       "kind": "rust-fn",
       "name": "commit_row",
       "path": "crates/core/src/cloud/service.rs",
-      "line": 159,
+      "line": 157,
       "signature": "pub(in crate::cloud) async fn commit_row( &self, ledger: &Arc<dyn SubmissionLedgerStore>, row: Submission, previous: SubmissionStatus, attempt: u64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3410,17 +3410,33 @@
     },
     {
       "kind": "rust-fn",
+      "name": "subtitle_enqueue_target",
+      "path": "crates/core/src/library/subtitle/service.rs",
+      "line": 20,
+      "signature": "fn subtitle_enqueue_target( &self, expected: &str, folders: &[String], ) -> Result<(u64, String, i64), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "subtitle_enqueue",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 21,
+      "line": 33,
       "signature": "pub fn subtitle_enqueue(&self, expected: &str, folders: &[String]) -> Result<(), DomainError>",
       "doc": "SCRX R1/R15: queue folders; the worker picks them up next wake."
     },
     {
       "kind": "rust-fn",
+      "name": "subtitle_enqueue_async",
+      "path": "crates/core/src/library/subtitle/service.rs",
+      "line": 45,
+      "signature": "pub(crate) async fn subtitle_enqueue_async( &self, expected: &str, folders: &[String], ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "subtitle_status",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 38,
+      "line": 67,
       "signature": "pub fn subtitle_status( &self, expected: &str, folders: &[String], ) -> Result<Vec<SubtitleJob>, DomainError>",
       "doc": "SCRX R14: per-folder job state for the work page subtitle row."
     },
@@ -3428,7 +3444,7 @@
       "kind": "rust-fn",
       "name": "subtitle_start",
       "path": "crates/core/src/library/subtitle/service.rs",
-      "line": 53,
+      "line": 82,
       "signature": "pub fn subtitle_start( &self, expected: &str, ports: SubtitlePorts, ) -> Result<SubtitleHandle, DomainError>",
       "doc": "SCRX R2: start the per-account background worker."
     },
@@ -3540,7 +3556,7 @@
       "kind": "rust-fn",
       "name": "process_next",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 66,
+      "line": 69,
       "signature": "pub async fn process_next(&self) -> Result<bool, DomainError>",
       "doc": "Process the oldest pending job. `Ok(false)` when the queue is empty."
     },
@@ -3548,7 +3564,7 @@
       "kind": "rust-fn",
       "name": "save_pick",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 129,
+      "line": 137,
       "signature": "async fn save_pick( &self, job: &SubtitleJob, target: &str, video_name: &str, pick: PickedSubtitle, ) -> Result<bool, DomainError>",
       "doc": ""
     },
@@ -3556,31 +3572,31 @@
       "kind": "rust-fn",
       "name": "finish_existing",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 177,
-      "signature": "fn finish_existing(&self, job: &SubtitleJob) -> Result<(), DomainError>",
+      "line": 185,
+      "signature": "async fn finish_existing(&self, job: &SubtitleJob) -> Result<(), DomainError>",
       "doc": "SCRX-S1 / SCRX-CR-6: an existing subtitle finishes the job; keep the"
     },
     {
       "kind": "rust-fn",
       "name": "done",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 182,
-      "signature": "fn done( &self, job: &SubtitleJob, source: Option<&str>, lang: Option<&str>, ) -> Result<(), DomainError>",
+      "line": 190,
+      "signature": "async fn done( &self, job: &SubtitleJob, source: Option<&str>, lang: Option<&str>, ) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "none",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 198,
-      "signature": "fn none(&self, job: &SubtitleJob) -> Result<(), DomainError>",
+      "line": 207,
+      "signature": "async fn none(&self, job: &SubtitleJob) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "fail",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 209,
+      "line": 219,
       "signature": "async fn fail(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3588,15 +3604,15 @@
       "kind": "rust-fn",
       "name": "set",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 240,
-      "signature": "fn set( &self, folder: &str, state: SubtitleJobState, source: Option<&str>, lang: Option<&str>, attempts: u32, error_code: Option<&str>, ) -> Result<(), DomainError>",
+      "line": 253,
+      "signature": "async fn set( &self, folder: &str, state: SubtitleJobState, source: Option<&str>, lang: Option<&str>, attempts: u32, error_code: Option<&str>, ) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 265,
+      "line": 288,
       "signature": "pub async fn run(self: Arc<Self>, mut cancel: watch::Receiver<()>, wake: Arc<Notify>)",
       "doc": "Desktop entry point: recover, drain, then wait for new work or cancel."
     },
@@ -3604,7 +3620,7 @@
       "kind": "rust-fn",
       "name": "settle",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 275,
+      "line": 298,
       "signature": "async fn settle(&self)",
       "doc": ""
     },
@@ -3749,14 +3765,14 @@
       "name": "save",
       "path": "crates/core/src/library/write/mod.rs",
       "line": 28,
-      "signature": "fn save(&self, op: &mut WriteOp) -> Result<(), DomainError>",
+      "signature": "async fn save(&self, op: &mut WriteOp) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "emit",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 32,
+      "line": 35,
       "signature": "fn emit(&self, op: &WriteOp)",
       "doc": ""
     },
@@ -3764,7 +3780,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 42,
+      "line": 45,
       "signature": "async fn run(&self, mut op: WriteOp) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3772,7 +3788,7 @@
       "kind": "rust-fn",
       "name": "write_ops_list",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 71,
+      "line": 74,
       "signature": "pub fn write_ops_list(&self, expected: &str) -> Result<Vec<WriteOp>, DomainError>",
       "doc": ""
     },
@@ -3780,7 +3796,7 @@
       "kind": "rust-fn",
       "name": "write_discard",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 77,
+      "line": 80,
       "signature": "pub async fn write_discard( &self, expected: &str, id: &str, cloud: &dyn CloudWritePort, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3788,7 +3804,7 @@
       "kind": "rust-fn",
       "name": "write_retry",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 112,
+      "line": 118,
       "signature": "pub async fn write_retry( &self, expected: &str, id: &str, ports: &WritePorts, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3796,7 +3812,7 @@
       "kind": "rust-fn",
       "name": "commit",
       "path": "crates/core/src/library/write/mod.rs",
-      "line": 138,
+      "line": 144,
       "signature": "pub async fn commit( &self, expected: &str, job: &str, folders: &[String], overwrite_cover: bool, with_subtitles: bool, ports: &WritePorts, ) -> Result<Vec<String>, DomainError>",
       "doc": ""
     },
@@ -8412,7 +8428,7 @@
       "kind": "rust-fn",
       "name": "history_list",
       "path": "crates/core/src/search/history.rs",
-      "line": 62,
+      "line": 78,
       "signature": "pub fn history_list( &self, expected_session_id: &str, ) -> Result<Vec<SearchHistoryEntry>, DomainError>",
       "doc": ""
     },
@@ -8420,7 +8436,7 @@
       "kind": "rust-fn",
       "name": "history_remove",
       "path": "crates/core/src/search/history.rs",
-      "line": 78,
+      "line": 94,
       "signature": "pub fn history_remove( &self, expected_session_id: &str, keyword: &str, ) -> Result<Vec<String>, DomainError>",
       "doc": ""
     },
@@ -8428,7 +8444,7 @@
       "kind": "rust-fn",
       "name": "history_clear",
       "path": "crates/core/src/search/history.rs",
-      "line": 94,
+      "line": 110,
       "signature": "pub fn history_clear(&self, expected_session_id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -8812,7 +8828,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 60,
+      "line": 89,
       "signature": "pub fn new(inner: Arc<dyn DriveRemote>, search: Arc<SearchService>) -> Self",
       "doc": ""
     },
@@ -8820,7 +8836,7 @@
       "kind": "rust-fn",
       "name": "filter_recent_server_roots",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 75,
+      "line": 104,
       "signature": "fn filter_recent_server_roots(&self, account: &str, first_page: bool, page: &mut DrivePage)",
       "doc": "BRW-B20b: on the server fallback the listing itself is the only source"
     },
@@ -8828,7 +8844,7 @@
       "kind": "rust-fn",
       "name": "spawn_starred_reconcile",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 111,
+      "line": 140,
       "signature": "fn spawn_starred_reconcile(&self, account: &AccountScope, request: DriveFacetQuery)",
       "doc": "R59-B-F1: the Starred page is served from the local index, so the remote"
     },
@@ -8836,7 +8852,7 @@
       "kind": "rust-fn",
       "name": "list_directory",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 176,
+      "line": 205,
       "signature": "fn list_directory<'a>( &'a self, account: &'a AccountScope, query: &'a DriveListQuery, ) -> DriveFuture<'a, DrivePage>",
       "doc": ""
     },
@@ -8844,7 +8860,7 @@
       "kind": "rust-fn",
       "name": "list_facet",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 289,
+      "line": 318,
       "signature": "fn list_facet<'a>( &'a self, account: &'a AccountScope, query: &'a DriveFacetQuery, ) -> DriveFuture<'a, DrivePage>",
       "doc": ""
     },
@@ -8852,7 +8868,7 @@
       "kind": "rust-fn",
       "name": "get_entry",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 349,
+      "line": 378,
       "signature": "fn get_entry<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, ) -> DriveFuture<'a, DriveEntryDetail>",
       "doc": ""
     },
@@ -8860,7 +8876,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 414,
+      "line": 447,
       "signature": "fn create_folder<'a>( &'a self, account: &'a AccountScope, parent: Option<&'a EntryId>, name: &'a str, ) -> DriveFuture<'a, FolderCreateOutcome>",
       "doc": ""
     },
@@ -8868,7 +8884,7 @@
       "kind": "rust-fn",
       "name": "rename_entry",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 433,
+      "line": 468,
       "signature": "fn rename_entry<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, new_name: &'a str, ) -> DriveFuture<'a, RenameOutcome>",
       "doc": ""
     },
@@ -8876,7 +8892,7 @@
       "kind": "rust-fn",
       "name": "set_starred",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 450,
+      "line": 484,
       "signature": "fn set_starred<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], starred: bool, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8884,7 +8900,7 @@
       "kind": "rust-fn",
       "name": "move_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 476,
+      "line": 510,
       "signature": "fn move_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8892,7 +8908,7 @@
       "kind": "rust-fn",
       "name": "copy_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 505,
+      "line": 539,
       "signature": "fn copy_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8900,7 +8916,7 @@
       "kind": "rust-struct",
       "name": "ObservedTrashRemote",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 544,
+      "line": 578,
       "signature": "pub struct ObservedTrashRemote",
       "doc": "Port decorator around `TrashRemote` for L1 write-through and L3 triggers"
     },
@@ -8908,7 +8924,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 550,
+      "line": 584,
       "signature": "pub fn new(inner: Arc<dyn TrashRemote>, search: Arc<SearchService>) -> Self",
       "doc": ""
     },
@@ -8916,7 +8932,7 @@
       "kind": "rust-fn",
       "name": "move_to_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 556,
+      "line": 590,
       "signature": "fn move_to_trash<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], ) -> TrashFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8924,7 +8940,7 @@
       "kind": "rust-fn",
       "name": "list_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 578,
+      "line": 612,
       "signature": "fn list_trash<'a>( &'a self, account: &'a AccountScope, query: &'a TrashListQuery, ) -> TrashFuture<'a, TrashPage>",
       "doc": ""
     },
@@ -8932,7 +8948,7 @@
       "kind": "rust-fn",
       "name": "restore_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 586,
+      "line": 620,
       "signature": "fn restore_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> TrashFuture<'a, RestoreOutcome>",
       "doc": ""
     },
@@ -8940,7 +8956,7 @@
       "kind": "rust-fn",
       "name": "delete_permanently",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 605,
+      "line": 639,
       "signature": "fn delete_permanently<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], ) -> TrashFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -8948,7 +8964,7 @@
       "kind": "rust-fn",
       "name": "empty_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 627,
+      "line": 661,
       "signature": "fn empty_trash<'a>(&'a self, account: &'a AccountScope) -> TrashFuture<'a, EmptyOutcome>",
       "doc": ""
     },
@@ -10034,9 +10050,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "with_committed_write",
+      "path": "crates/core/src/session/service.rs",
+      "line": 134,
+      "signature": "pub(crate) async fn with_committed_write<T, F>( &self, expected_id: &str, expected_epoch: Option<u64>, write: F, ) -> Result<T, DomainError> where T: Send + 'static, F: FnOnce(&AccountScope) -> Result<T, DomainError> + Send + 'static,",
+      "doc": "QR-W2: runs a synchronous store write on the blocking pool keyed by"
+    },
+    {
+      "kind": "rust-fn",
       "name": "wait_authenticated",
       "path": "crates/core/src/session/service.rs",
-      "line": 133,
+      "line": 163,
       "signature": "pub async fn wait_authenticated(&self, expected_id: &str) -> Result<(), DomainError>",
       "doc": "Waits for any in-flight startup restore to reach `Authenticated` for `expected_id`."
     },
@@ -10044,7 +10068,7 @@
       "kind": "rust-fn",
       "name": "wait_restored",
       "path": "crates/core/src/session/service.rs",
-      "line": 163,
+      "line": 193,
       "signature": "pub async fn wait_restored(&self) -> Result<(), DomainError>",
       "doc": "Waits for any in-flight startup restore to finish regardless of session id"
     },
@@ -10052,7 +10076,7 @@
       "kind": "rust-fn",
       "name": "auth_remote",
       "path": "crates/core/src/session/service.rs",
-      "line": 187,
+      "line": 217,
       "signature": "pub(in crate::session) fn auth_remote(&self) -> Result<&dyn AuthRemote, DomainError>",
       "doc": ""
     },
@@ -10060,7 +10084,7 @@
       "kind": "rust-fn",
       "name": "initialized",
       "path": "crates/core/src/session/service.rs",
-      "line": 194,
+      "line": 224,
       "signature": "pub(in crate::session) async fn initialized(self: &Arc<Self>) -> InitResult",
       "doc": ""
     },
@@ -10068,7 +10092,7 @@
       "kind": "rust-fn",
       "name": "initialize",
       "path": "crates/core/src/session/service.rs",
-      "line": 225,
+      "line": 255,
       "signature": "pub(in crate::session) async fn initialize(self: &Arc<Self>) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -10076,7 +10100,7 @@
       "kind": "rust-fn",
       "name": "run_restore_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 254,
+      "line": 284,
       "signature": "pub(in crate::session) fn run_restore_refresh( self: &Arc<Self>, epoch: u64, credential: StoredCredential, )",
       "doc": ""
     },
@@ -10084,7 +10108,7 @@
       "kind": "rust-fn",
       "name": "restore_refresh_tick",
       "path": "crates/core/src/session/service.rs",
-      "line": 285,
+      "line": 315,
       "signature": "async fn restore_refresh_tick( &self, epoch: u64, credential: StoredCredential, ) -> crate::shared::tasks::PollTick",
       "doc": ""
     },
@@ -10092,7 +10116,7 @@
       "kind": "rust-fn",
       "name": "commit_restore",
       "path": "crates/core/src/session/service.rs",
-      "line": 338,
+      "line": 368,
       "signature": "pub(in crate::session) async fn commit_restore( &self, epoch: u64, verified: StoredCredential, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -10100,7 +10124,7 @@
       "kind": "rust-fn",
       "name": "initialize_cleanup",
       "path": "crates/core/src/session/service.rs",
-      "line": 372,
+      "line": 402,
       "signature": "pub(in crate::session) async fn initialize_cleanup( &self, epoch: u64, scope: AccountScope, marked: bool, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -10108,7 +10132,7 @@
       "kind": "rust-fn",
       "name": "restore_or_get_session",
       "path": "crates/core/src/session/service.rs",
-      "line": 391,
+      "line": 421,
       "signature": "pub async fn restore_or_get_session(self: &Arc<Self>) -> Result<Projection, DomainError>",
       "doc": ""
     },
@@ -10116,7 +10140,7 @@
       "kind": "rust-fn",
       "name": "subscribe",
       "path": "crates/core/src/session/service.rs",
-      "line": 402,
+      "line": 432,
       "signature": "pub async fn subscribe(self: &Arc<Self>) -> SessionSubscription",
       "doc": ""
     },
@@ -10124,7 +10148,7 @@
       "kind": "rust-fn",
       "name": "observe_commits",
       "path": "crates/core/src/session/service.rs",
-      "line": 407,
+      "line": 437,
       "signature": "pub fn observe_commits(&self) -> SessionSubscription",
       "doc": ""
     },
@@ -10132,7 +10156,7 @@
       "kind": "rust-fn",
       "name": "refresh_active_session",
       "path": "crates/core/src/session/service.rs",
-      "line": 424,
+      "line": 454,
       "signature": "pub async fn refresh_active_session(self: &Arc<Self>, session_id: &str) -> RefreshResult",
       "doc": ""
     },
@@ -10140,7 +10164,7 @@
       "kind": "rust-fn",
       "name": "run_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 469,
+      "line": 499,
       "signature": "pub(in crate::session) async fn run_refresh( &self, id: String, epoch: u64, current: StoredCredential, done: RefreshSender, )",
       "doc": ""
     },
@@ -10148,7 +10172,7 @@
       "kind": "rust-fn",
       "name": "commit_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 492,
+      "line": 522,
       "signature": "pub(in crate::session) async fn commit_refresh( &self, id: &str, epoch: u64, result: Result<StoredCredential, DomainError>, ) -> RefreshResult",
       "doc": ""
     },
@@ -10676,7 +10700,7 @@
       "kind": "rust-fn",
       "name": "resolve_effective_password",
       "path": "crates/core/src/settings/proxy.rs",
-      "line": 15,
+      "line": 17,
       "signature": "async fn resolve_effective_password(&self, proxy: &ProxyValue) -> Option<SecretText>",
       "doc": ""
     },
@@ -10684,7 +10708,7 @@
       "kind": "rust-fn",
       "name": "test_proxy",
       "path": "crates/core/src/settings/proxy.rs",
-      "line": 27,
+      "line": 29,
       "signature": "pub async fn test_proxy( &self, expected_session_id: &str, proxy: ProxyValue, ) -> Result<ProxyTestOutcome, DomainError>",
       "doc": ""
     },
@@ -10692,7 +10716,7 @@
       "kind": "rust-fn",
       "name": "apply_proxy",
       "path": "crates/core/src/settings/proxy.rs",
-      "line": 63,
+      "line": 65,
       "signature": "pub(crate) async fn apply_proxy( &self, proxy: ProxyValue, old_config: ProxyConfig, ) -> Result<SettingsApplyStatus, DomainError>",
       "doc": "Proxy save order: validate -> test -> secret -> store -> consumer,"
     },
@@ -10700,7 +10724,7 @@
       "kind": "rust-fn",
       "name": "rollback_proxy_password",
       "path": "crates/core/src/settings/proxy.rs",
-      "line": 167,
+      "line": 178,
       "signature": "async fn rollback_proxy_password(&self, old_password: Option<&SecretText>)",
       "doc": ""
     },
@@ -10708,7 +10732,7 @@
       "kind": "rust-fn",
       "name": "active_proxy_label",
       "path": "crates/core/src/settings/proxy.rs",
-      "line": 181,
+      "line": 192,
       "signature": "pub(crate) fn active_proxy_label(&self) -> String",
       "doc": ""
     },
@@ -11759,6 +11783,14 @@
       "line": 66,
       "signature": "pub async fn run_retry<T, E, S, F, Classify>( policy: &RetryPolicy, write: bool, sleeper: &dyn Sleeper, state: &mut S, mut op: F, classify: Classify, ) -> Result<T, E> where S: Send + ?Sized, F: for<'a> FnMut(&'a mut S) -> RetryFuture<'a, T, E> + Send + Sync, Classify: Fn(&E) -> HttpClass + Send +…",
       "doc": "Runs `op` until it succeeds, a non-retryable class is returned, or the"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "store_call",
+      "path": "crates/core/src/shared/store_call.rs",
+      "line": 10,
+      "signature": "pub async fn store_call<T>( job: impl FnOnce() -> Result<T, DomainError> + Send + 'static, ) -> Result<T, DomainError> where T: Send + 'static,",
+      "doc": ""
     },
     {
       "kind": "rust-fn",
@@ -14148,7 +14180,7 @@
       "kind": "rust-struct",
       "name": "NullStore",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 32,
+      "line": 29,
       "signature": "pub(in crate::transfers) struct NullStore",
       "doc": "Placeholder used only when storage failed to open; every method fails so"
     },
@@ -14156,7 +14188,7 @@
       "kind": "rust-fn",
       "name": "find_request",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 35,
+      "line": 32,
       "signature": "fn find_request( &self, _account: &str, _request_id: &str, ) -> Result<Option<TransferRequestRecord>, StorageError>",
       "doc": ""
     },
@@ -14164,7 +14196,7 @@
       "kind": "rust-fn",
       "name": "insert_request_and_tasks",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 42,
+      "line": 39,
       "signature": "fn insert_request_and_tasks( &self, _request: &TransferRequestRecord, _tasks: &[TransferTask], ) -> Result<InsertOutcome, StorageError>",
       "doc": ""
     },
@@ -14172,7 +14204,7 @@
       "kind": "rust-fn",
       "name": "load_account",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 49,
+      "line": 46,
       "signature": "fn load_account(&self, _account: &str) -> Result<Vec<TransferTask>, StorageError>",
       "doc": ""
     },
@@ -14180,7 +14212,7 @@
       "kind": "rust-fn",
       "name": "save_task_state",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 52,
+      "line": 49,
       "signature": "fn save_task_state( &self, _id: &TransferId, _state: TransferState, _error_code: Option<&str>, _transferred_bytes: Option<u64>, ) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14188,7 +14220,7 @@
       "kind": "rust-fn",
       "name": "save_task_states",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 61,
+      "line": 58,
       "signature": "fn save_task_states( &self, _rows: &[(TransferId, TransferState, Option<&str>, Option<u64>)], ) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14196,7 +14228,7 @@
       "kind": "rust-fn",
       "name": "checkpoint_progress",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 67,
+      "line": 64,
       "signature": "fn checkpoint_progress( &self, _id: &TransferId, _transferred_bytes: u64, ) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14204,7 +14236,7 @@
       "kind": "rust-fn",
       "name": "record_staging",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 74,
+      "line": 71,
       "signature": "fn record_staging(&self, _id: &TransferId, _staging: &StagingFile) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14212,7 +14244,7 @@
       "kind": "rust-fn",
       "name": "record_commit_intent",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 77,
+      "line": 74,
       "signature": "fn record_commit_intent( &self, _id: &TransferId, _intent: &CommitIntent, ) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14220,7 +14252,7 @@
       "kind": "rust-fn",
       "name": "mark_completed",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 84,
+      "line": 81,
       "signature": "fn mark_completed( &self, _id: &TransferId, _final_file: &FinalFile, ) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14228,7 +14260,7 @@
       "kind": "rust-fn",
       "name": "clear_staging",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 91,
+      "line": 88,
       "signature": "fn clear_staging(&self, _id: &TransferId) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14236,7 +14268,7 @@
       "kind": "rust-fn",
       "name": "clear_commit",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 94,
+      "line": 91,
       "signature": "fn clear_commit(&self, _id: &TransferId) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14244,7 +14276,7 @@
       "kind": "rust-fn",
       "name": "reset_progress",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 97,
+      "line": 94,
       "signature": "fn reset_progress(&self, _id: &TransferId) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14252,7 +14284,7 @@
       "kind": "rust-fn",
       "name": "set_source_metadata",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 100,
+      "line": 97,
       "signature": "fn set_source_metadata( &self, _id: &TransferId, _identity: &str, _bytes: u64, ) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14260,7 +14292,7 @@
       "kind": "rust-fn",
       "name": "mark_removed",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 108,
+      "line": 105,
       "signature": "fn mark_removed(&self, _id: &TransferId) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14268,7 +14300,7 @@
       "kind": "rust-fn",
       "name": "set_removal_intent",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 111,
+      "line": 108,
       "signature": "fn set_removal_intent(&self, _id: &TransferId) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -14276,7 +14308,7 @@
       "kind": "rust-fn",
       "name": "clear_intent",
       "path": "crates/core/src/transfers/store_call.rs",
-      "line": 114,
+      "line": 111,
       "signature": "fn clear_intent(&self, _id: &TransferId) -> Result<(), StorageError>",
       "doc": ""
     },
@@ -21708,7 +21740,7 @@
       "kind": "rust-fn",
       "name": "cache_bytes",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 230,
+      "line": 233,
       "signature": "fn cache_bytes<'a>(&'a self, expected_session_id: &'a str) -> SettingsFuture<'a, Option<u64>>",
       "doc": ""
     },
@@ -21716,7 +21748,7 @@
       "kind": "rust-struct",
       "name": "DesktopSettingsClock",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 246,
+      "line": 249,
       "signature": "pub struct DesktopSettingsClock",
       "doc": ""
     },
@@ -21724,7 +21756,7 @@
       "kind": "rust-fn",
       "name": "now_ms",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 249,
+      "line": 252,
       "signature": "fn now_ms(&self) -> i64",
       "doc": ""
     },
@@ -21732,7 +21764,7 @@
       "kind": "rust-fn",
       "name": "is_valid_wallpaper_token",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 254,
+      "line": 257,
       "signature": "pub fn is_valid_wallpaper_token(token: &str) -> bool",
       "doc": ""
     },
@@ -21740,7 +21772,7 @@
       "kind": "rust-fn",
       "name": "wallpaper_preview_url",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 258,
+      "line": 261,
       "signature": "pub fn wallpaper_preview_url(token: &str) -> String",
       "doc": ""
     },
@@ -21748,7 +21780,7 @@
       "kind": "rust-fn",
       "name": "build_info",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 269,
+      "line": 272,
       "signature": "pub fn build_info() -> BuildInfo",
       "doc": ""
     },
@@ -21756,7 +21788,7 @@
       "kind": "rust-fn",
       "name": "build_settings_service",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 281,
+      "line": 284,
       "signature": "pub fn build_settings_service( capability: Arc<CapabilityService>, session: Arc<SessionService>, transfer: Arc<TransferService>, search: Arc<SearchService>, thumbnails: Arc<mypikpak_core::thumbnails::ThumbnailService>, destinations: Arc<DestinationRegistry>, default_directory: Option<(PathBuf, Stri…",
       "doc": ""
     },
@@ -21764,7 +21796,7 @@
       "kind": "rust-struct",
       "name": "UnavailablePreferenceStore",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 332,
+      "line": 335,
       "signature": "pub struct UnavailablePreferenceStore",
       "doc": "Preference store used when the SQLite store cannot be opened: `load_all`"
     },
@@ -21772,7 +21804,7 @@
       "kind": "rust-fn",
       "name": "load_all",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 335,
+      "line": 338,
       "signature": "fn load_all( &self, _scope: &mypikpak_domain::settings::PreferenceScope, ) -> Result<mypikpak_core::settings::LoadedPreferences, DomainError>",
       "doc": ""
     },
@@ -21780,7 +21812,7 @@
       "kind": "rust-fn",
       "name": "put",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 342,
+      "line": 345,
       "signature": "fn put( &self, _scope: &mypikpak_domain::settings::PreferenceScope, _key: mypikpak_domain::settings::PreferenceKey, _value: &mypikpak_core::settings::StoredPreferenceValue, _version: u32, _updated_at_ms: i64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -21788,7 +21820,7 @@
       "kind": "rust-fn",
       "name": "remove",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 353,
+      "line": 356,
       "signature": "fn remove( &self, _scope: &mypikpak_domain::settings::PreferenceScope, _key: mypikpak_domain::settings::PreferenceKey, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -21796,7 +21828,7 @@
       "kind": "rust-struct",
       "name": "InMemoryPreferenceStore",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 363,
+      "line": 366,
       "signature": "pub struct InMemoryPreferenceStore",
       "doc": ""
     },
@@ -21804,7 +21836,7 @@
       "kind": "rust-fn",
       "name": "load_all",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 373,
+      "line": 376,
       "signature": "fn load_all( &self, scope: &mypikpak_domain::settings::PreferenceScope, ) -> Result<mypikpak_core::settings::LoadedPreferences, DomainError>",
       "doc": ""
     },
@@ -21812,7 +21844,7 @@
       "kind": "rust-fn",
       "name": "put",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 388,
+      "line": 391,
       "signature": "fn put( &self, scope: &mypikpak_domain::settings::PreferenceScope, key: mypikpak_domain::settings::PreferenceKey, value: &mypikpak_core::settings::StoredPreferenceValue, version: u32, updated_at_ms: i64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -21820,7 +21852,7 @@
       "kind": "rust-fn",
       "name": "remove",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 407,
+      "line": 410,
       "signature": "fn remove( &self, scope: &mypikpak_domain::settings::PreferenceScope, key: mypikpak_domain::settings::PreferenceKey, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -21828,7 +21860,7 @@
       "kind": "rust-fn",
       "name": "with_settings_services",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 419,
+      "line": 422,
       "signature": "pub fn with_settings_services( instance: String, store: Arc<dyn mypikpak_core::session::CredentialStore>, search: super::assemblies::SearchAssembly, settings: SettingsAssembly, wallpaper_store: Option<Arc<crate::platform::wallpaper::WindowsWallpaperStore>>, account_remote: Option<Arc<dyn mypikpak_c…",
       "doc": ""
     },
@@ -21836,7 +21868,7 @@
       "kind": "rust-fn",
       "name": "with_settings_and_default_directory",
       "path": "crates/desktop/src/wiring/settings.rs",
-      "line": 439,
+      "line": 442,
       "signature": "pub fn with_settings_and_default_directory( instance: String, store: Arc<dyn mypikpak_core::session::CredentialStore>, search: super::assemblies::SearchAssembly, settings: SettingsAssembly, wallpaper_store: Option<Arc<crate::platform::wallpaper::WindowsWallpaperStore>>, account_remote: Option<Arc<d…",
       "doc": ""
     },
@@ -21940,7 +21972,7 @@
       "kind": "rust-fn",
       "name": "shutdown_state",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 631,
+      "line": 637,
       "signature": "pub(crate) async fn shutdown_state(state: &AppState)",
       "doc": "Shuts down every task registered on the shared host registry (desktop and"
     },
@@ -21948,7 +21980,7 @@
       "kind": "rust-fn",
       "name": "shutdown_on_exit",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 637,
+      "line": 643,
       "signature": "pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>)",
       "doc": "Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every"
     },
@@ -21956,7 +21988,7 @@
       "kind": "rust-fn",
       "name": "prune_wallpapers",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 643,
+      "line": 649,
       "signature": "pub async fn prune_wallpapers( settings: &mypikpak_core::settings::SettingsService, wallpaper: &Arc<crate::platform::wallpaper::WindowsWallpaperStore>, )",
       "doc": ""
     },
@@ -21964,7 +21996,7 @@
       "kind": "rust-fn",
       "name": "open_transfer_store",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 654,
+      "line": 660,
       "signature": "pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores>",
       "doc": ""
     },

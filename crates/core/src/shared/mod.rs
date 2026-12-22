@@ -7,6 +7,7 @@ pub mod ids;
 pub mod page_snapshot;
 pub mod qos;
 pub mod retry;
+pub mod store_call;
 pub mod sync;
 pub mod tasks;
 pub(crate) mod write_ledger;

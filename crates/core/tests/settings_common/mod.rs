@@ -9,6 +9,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering},
+        mpsc,
     },
     time::Duration,
 };
@@ -153,12 +154,18 @@ pub async fn login_session(session: &Arc<SessionService>, auth: &MemAuth, scope:
     panic!("login did not settle");
 }
 
+pub struct PutGate {
+    pub entered: mpsc::Sender<()>,
+    pub release: mpsc::Receiver<()>,
+}
+
 #[derive(Default)]
 pub struct MemPrefStore {
     pub entries: Mutex<HashMap<(String, PreferenceKey), StoredPreference>>,
     pub corrupted: Mutex<Vec<PreferenceKey>>,
     pub fail_put: AtomicBool,
     pub fail_load: AtomicBool,
+    pub put_gate: Mutex<Option<PutGate>>,
 }
 
 impl MemPrefStore {
@@ -201,6 +208,10 @@ impl PreferenceStore for MemPrefStore {
     ) -> Result<(), DomainError> {
         if self.fail_put.load(Ordering::Relaxed) {
             return Err(DomainError::StorageFailed);
+        }
+        if let Some(gate) = self.put_gate.lock().unwrap().take() {
+            let _ = gate.entered.send(());
+            let _ = gate.release.recv_timeout(Duration::from_secs(10));
         }
         self.entries.lock().unwrap().insert(
             (scope.scope_key(), key),

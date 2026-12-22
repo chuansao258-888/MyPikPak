@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use mypikpak_domain::{
     error::DomainError,
     settings::{
@@ -126,16 +128,19 @@ impl SettingsService {
         let scope = scope_for(PreferenceKey::NetworkProxy);
         let now = self.clock.now_ms();
         let stored_new = StoredPreferenceValue::Proxy(new_config.clone());
-        if self
-            .store
-            .put(
-                &scope,
+        let store = Arc::clone(&self.store);
+        let scope_for_put = scope.clone();
+        if crate::shared::store_call::store_call(move || {
+            store.put(
+                &scope_for_put,
                 PreferenceKey::NetworkProxy,
                 &stored_new,
                 PREFERENCE_VERSION,
                 now,
             )
-            .is_err()
+        })
+        .await
+        .is_err()
         {
             if password_changed {
                 self.rollback_proxy_password(old_password.as_ref()).await;
@@ -148,13 +153,19 @@ impl SettingsService {
             .await
             .is_err()
         {
-            let _ = self.store.put(
-                &scope,
-                PreferenceKey::NetworkProxy,
-                &StoredPreferenceValue::Proxy(old_config),
-                PREFERENCE_VERSION,
-                now,
-            );
+            let store = Arc::clone(&self.store);
+            let scope_for_put = scope.clone();
+            let old_value = StoredPreferenceValue::Proxy(old_config);
+            let _ = crate::shared::store_call::store_call(move || {
+                store.put(
+                    &scope_for_put,
+                    PreferenceKey::NetworkProxy,
+                    &old_value,
+                    PREFERENCE_VERSION,
+                    now,
+                )
+            })
+            .await;
             if password_changed {
                 self.rollback_proxy_password(old_password.as_ref()).await;
             }

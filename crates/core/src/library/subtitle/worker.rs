@@ -57,20 +57,28 @@ impl SubtitleWorker {
 
     /// SCRX R2: crash recovery + drain the whole queue. Returns when idle.
     pub async fn drain(&self) -> Result<(), DomainError> {
-        self.store.subtitle_reset_running(&self.account)?;
+        let store = Arc::clone(&self.store);
+        let account = self.account.clone();
+        crate::shared::store_call::store_call(move || store.subtitle_reset_running(&account))
+            .await?;
         while self.process_next().await? {}
         Ok(())
     }
 
     /// Process the oldest pending job. `Ok(false)` when the queue is empty.
     pub async fn process_next(&self) -> Result<bool, DomainError> {
-        let Some(job) = self.store.subtitle_claim_next(&self.account)? else {
+        let store = Arc::clone(&self.store);
+        let account = self.account.clone();
+        let Some(job) =
+            crate::shared::store_call::store_call(move || store.subtitle_claim_next(&account))
+                .await?
+        else {
             return Ok(false);
         };
         let metadata = match self.store.work_metadata(&self.account, &job.folder_id) {
             Ok(metadata) => metadata,
             Err(DomainError::DriveNotFound) => {
-                self.none(&job)?;
+                self.none(&job).await?;
                 return Ok(true);
             }
             Err(error) => {
@@ -81,11 +89,11 @@ impl SubtitleWorker {
         let code = metadata.code.trim().to_owned();
         // SCRX R15: a work without a code cannot be searched; nothing to do.
         if code.is_empty() {
-            self.none(&job)?;
+            self.none(&job).await?;
             return Ok(true);
         }
         let Some(main) = self.store.main_video(&self.account, &job.folder_id)? else {
-            self.none(&job)?;
+            self.none(&job).await?;
             return Ok(true);
         };
         // SCRX-CR-8: the subtitle sits next to the main video, which may be one
@@ -100,7 +108,7 @@ impl SubtitleWorker {
         };
         // SCRX-S1: a folder that already holds a subtitle file is done.
         if has_subtitle(&entries).is_some() {
-            self.finish_existing(&job)?;
+            self.finish_existing(&job).await?;
             return Ok(true);
         }
         let duration_ms = metadata
@@ -116,7 +124,7 @@ impl SubtitleWorker {
         match self.sources.find(query).await {
             Ok(Some(pick)) => self.save_pick(&job, target, &main.name, pick).await,
             Ok(None) => {
-                self.none(&job)?;
+                self.none(&job).await?;
                 Ok(true)
             }
             Err(error) => {
@@ -148,7 +156,7 @@ impl SubtitleWorker {
             .iter()
             .any(|entry| !entry.folder && entry.name.eq_ignore_ascii_case(&name))
         {
-            self.done(job, Some(&pick.source), Some(&pick.lang))?;
+            self.done(job, Some(&pick.source), Some(&pick.lang)).await?;
             return Ok(true);
         }
         let upload = upload_one(
@@ -163,7 +171,7 @@ impl SubtitleWorker {
         .await;
         match upload {
             Ok(_) => {
-                self.done(job, Some(&pick.source), Some(&pick.lang))?;
+                self.done(job, Some(&pick.source), Some(&pick.lang)).await?;
             }
             Err(error) => {
                 self.fail(job, error).await?;
@@ -174,12 +182,12 @@ impl SubtitleWorker {
 
     /// SCRX-S1 / SCRX-CR-6: an existing subtitle finishes the job; keep the
     /// recorded source/lang and only fall back to `existing`.
-    fn finish_existing(&self, job: &SubtitleJob) -> Result<(), DomainError> {
+    async fn finish_existing(&self, job: &SubtitleJob) -> Result<(), DomainError> {
         let source = job.source.as_deref().unwrap_or("existing");
-        self.done(job, Some(source), job.lang.as_deref())
+        self.done(job, Some(source), job.lang.as_deref()).await
     }
 
-    fn done(
+    async fn done(
         &self,
         job: &SubtitleJob,
         source: Option<&str>,
@@ -193,9 +201,10 @@ impl SubtitleWorker {
             job.attempts,
             None,
         )
+        .await
     }
 
-    fn none(&self, job: &SubtitleJob) -> Result<(), DomainError> {
+    async fn none(&self, job: &SubtitleJob) -> Result<(), DomainError> {
         self.set(
             &job.folder_id,
             SubtitleJobState::None,
@@ -204,6 +213,7 @@ impl SubtitleWorker {
             job.attempts,
             None,
         )
+        .await
     }
 
     async fn fail(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError> {
@@ -215,14 +225,16 @@ impl SubtitleWorker {
             None,
         );
         let Some(delay_ms) = delay_ms else {
-            return self.set(
-                &job.folder_id,
-                SubtitleJobState::Failed,
-                None,
-                None,
-                attempts,
-                Some(code),
-            );
+            return self
+                .set(
+                    &job.folder_id,
+                    SubtitleJobState::Failed,
+                    None,
+                    None,
+                    attempts,
+                    Some(code),
+                )
+                .await;
         };
         // Re-queue at the tail with backoff before its next turn (R2).
         self.set(
@@ -232,12 +244,13 @@ impl SubtitleWorker {
             None,
             attempts,
             Some(code),
-        )?;
+        )
+        .await?;
         crate::shared::retry::sleep_ms(delay_ms).await;
         Ok(())
     }
 
-    fn set(
+    async fn set(
         &self,
         folder: &str,
         state: SubtitleJobState,
@@ -246,18 +259,28 @@ impl SubtitleWorker {
         attempts: u32,
         error_code: Option<&str>,
     ) -> Result<(), DomainError> {
-        self.store.subtitle_set(
-            &self.account,
-            folder,
-            &SubtitleJobUpdate {
-                state,
-                source,
-                lang,
-                attempts,
-                error_code,
-            },
-            self.store.now_ms(),
-        )
+        let store = Arc::clone(&self.store);
+        let account = self.account.clone();
+        let folder = folder.to_owned();
+        let source = source.map(str::to_owned);
+        let lang = lang.map(str::to_owned);
+        let error_code = error_code.map(str::to_owned);
+        let now = store.now_ms();
+        crate::shared::store_call::store_call(move || {
+            store.subtitle_set(
+                &account,
+                &folder,
+                &SubtitleJobUpdate {
+                    state,
+                    source: source.as_deref(),
+                    lang: lang.as_deref(),
+                    attempts,
+                    error_code: error_code.as_deref(),
+                },
+                now,
+            )
+        })
+        .await
     }
 
     /// Desktop entry point: recover, drain, then wait for new work or cancel.

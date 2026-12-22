@@ -2,7 +2,7 @@ use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
     ipc::{
-        command::{WindowScope, require_scope, timed_command},
+        command::{WindowScope, require_scope, run_blocking, timed_command},
         dto::{
             SearchIndexStatusDto, SearchKeywordsDto, SearchPageDto, SearchQueryInputDto,
             SearchSessionInputDto, SearchSiblingNamesDto, SearchSiblingNamesInputDto,
@@ -79,14 +79,16 @@ pub async fn search_history_remove<R: Runtime>(
     input: crate::ipc::dto::SearchHistoryRemoveInputDto,
 ) -> Result<SearchKeywordsDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
+    let search = std::sync::Arc::clone(&state.search);
+    let expected = input.expected_session_id;
+    let keyword = input.keyword;
     timed_command(
         &state,
         HISTORY_REMOVE_OPERATION,
         |error| IpcError::search(error, SearchContext::History, HISTORY_REMOVE_OPERATION),
-        async {
-            state
-                .search
-                .history_remove(&input.expected_session_id, &input.keyword)
+        async move {
+            run_blocking(move || search.history_remove(&expected, &keyword))
+                .await
                 .map(|keywords| SearchKeywordsDto { keywords })
         },
     )
@@ -101,14 +103,15 @@ pub async fn search_history_clear<R: Runtime>(
     input: SearchSessionInputDto,
 ) -> Result<SearchKeywordsDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
+    let search = std::sync::Arc::clone(&state.search);
+    let expected = input.expected_session_id;
     timed_command(
         &state,
         HISTORY_CLEAR_OPERATION,
         |error| IpcError::search(error, SearchContext::History, HISTORY_CLEAR_OPERATION),
-        async {
-            state
-                .search
-                .history_clear(&input.expected_session_id)
+        async move {
+            run_blocking(move || search.history_clear(&expected))
+                .await
                 .map(|()| SearchKeywordsDto {
                     keywords: Vec::new(),
                 })
@@ -126,9 +129,9 @@ pub async fn search_index_status<R: Runtime>(
 ) -> Result<SearchIndexStatusDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id;
-    state
-        .search
-        .status(&expected)
+    let search = std::sync::Arc::clone(&state.search);
+    run_blocking(move || search.status(&expected))
+        .await
         .map(SearchIndexStatusDto::from)
         .map_err(|error| IpcError::search(error, SearchContext::Index, STATUS_OPERATION))
 }

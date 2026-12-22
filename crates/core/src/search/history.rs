@@ -41,9 +41,20 @@ impl SearchService {
                 if live != epoch {
                     return;
                 }
-                if store
-                    .history_record(&account, &folded, &submitted, used_at_ms)
-                    .is_err()
+                let record_store = Arc::clone(&store);
+                let record_account = account.clone();
+                let record_folded = folded.clone();
+                let record_submitted = submitted.clone();
+                if crate::shared::store_call::store_call(move || {
+                    record_store.history_record(
+                        &record_account,
+                        &record_folded,
+                        &record_submitted,
+                        used_at_ms,
+                    )
+                })
+                .await
+                .is_err()
                 {
                     return;
                 }
@@ -53,7 +64,12 @@ impl SearchService {
                     .copied()
                     .unwrap_or(0);
                 if live != epoch {
-                    let _ = store.history_remove_if_used(&account, &folded, used_at_ms);
+                    let remove_store = Arc::clone(&store);
+                    let remove_account = account.clone();
+                    let _ = crate::shared::store_call::store_call(move || {
+                        remove_store.history_remove_if_used(&remove_account, &folded, used_at_ms)
+                    })
+                    .await;
                 }
             },
         );

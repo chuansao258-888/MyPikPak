@@ -37,10 +37,14 @@ impl LibraryService {
                     Err(e) => return Err(e),
                 }
             };
+            let store = Arc::clone(&self.store);
+            let item = item.clone();
+            let m = m.clone();
             self.session
-                .with_committed_account(expected, Some(epoch), |_, a| {
-                    self.store.update_nfo_import(a, item, m.as_ref())
+                .with_committed_write(expected, Some(epoch), move |a| {
+                    store.update_nfo_import(a, &item, m.as_ref())
                 })
+                .await
         };
         let mut error = None;
         for pair in items.chunks(2) {

@@ -405,7 +405,7 @@ pub fn setup<R: Runtime>(
     super::log_startup_stage("state_assembled");
     state
         .session
-        .set_startup_stage_sink(Arc::new(|stage| super::log_startup_stage(stage)));
+        .set_startup_stage_sink(Arc::new(super::log_startup_stage));
     let mut commits = state.session.observe_commits();
     let power_port = Arc::new(crate::platform::power::WindowsPowerPort::new());
     wire_power(state.transfer.observe_power(), move |active| {
@@ -551,7 +551,13 @@ pub fn setup<R: Runtime>(
                     && search_signed_in.as_deref() != Some(session_id)
                 {
                     search_signed_in = Some(session_id.to_owned());
-                    handle.state::<AppState>().search.on_sign_in(session_id);
+                    let search = Arc::clone(&handle.state::<AppState>().search);
+                    let session_id = session_id.to_owned();
+                    let _ = crate::ipc::command::run_blocking(move || {
+                        search.on_sign_in(&session_id);
+                        Ok(())
+                    })
+                    .await;
                 }
                 upload_sources.select_session(active);
                 // SCRX R2: one subtitle worker per account; a session change stops

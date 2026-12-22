@@ -25,9 +25,12 @@ impl Runner<'_> {
         self.service
             .refence(self.session, self.epoch, &self.account)
     }
-    fn save(&self, op: &mut WriteOp) -> Result<(), DomainError> {
+    async fn save(&self, op: &mut WriteOp) -> Result<(), DomainError> {
         op.updated_at = self.service.store.now_ms();
-        self.service.store.upsert_write_op(&self.account, op)
+        let store = Arc::clone(&self.service.store);
+        let account = self.account.clone();
+        let op = op.clone();
+        crate::shared::store_call::store_call(move || store.upsert_write_op(&account, &op)).await
     }
     fn emit(&self, op: &WriteOp) {
         let _ = self.ports.events.send(WriteProgressEvent {
@@ -52,12 +55,12 @@ impl Runner<'_> {
                 }
                 Ok(step) => {
                     op.step = step;
-                    self.save(&mut op)?;
+                    self.save(&mut op).await?;
                 }
                 Err(e) => {
                     op.error_code
                         .get_or_insert_with(|| crate::transfers::stable_code(e).to_owned());
-                    self.save(&mut op)?;
+                    self.save(&mut op).await?;
                     self.emit(&op);
                     self.cleanup_after_failure(&op).await;
                     return Err(e);
@@ -104,10 +107,13 @@ impl LibraryService {
                 cloud.trash(expected, &entry.id).await?;
             }
         }
+        let store = Arc::clone(&self.store);
+        let id = id.to_owned();
         self.session
-            .with_committed_account(expected, Some(epoch), |_, a| {
-                self.store.delete_write_op(a, id)
+            .with_committed_write(expected, Some(epoch), move |a| {
+                store.delete_write_op(a, &id)
             })
+            .await
     }
     pub async fn write_retry(
         &self,
@@ -204,10 +210,13 @@ impl LibraryService {
                     nfo_only: false,
                 },
             };
+            let store = Arc::clone(&self.store);
+            let op_for_write = op.clone();
             self.session
-                .with_committed_account(expected, Some(epoch), |_, a| {
-                    self.store.upsert_write_op(a, &op)
-                })?;
+                .with_committed_write(expected, Some(epoch), move |a| {
+                    store.upsert_write_op(a, &op_for_write)
+                })
+                .await?;
             ops.push(op);
         }
         let mut ids = vec![];
@@ -232,11 +241,13 @@ impl LibraryService {
                     subtitled.push(op.folder_id);
                 }
             }
-            if !subtitled.is_empty()
-                && let Err(queued) = self.subtitle_enqueue(expected, &subtitled)
-                && error.is_none()
-            {
-                return Err(queued);
+            if !subtitled.is_empty() {
+                let queued = self.subtitle_enqueue_async(expected, &subtitled).await;
+                if let Err(queued) = queued
+                    && error.is_none()
+                {
+                    return Err(queued);
+                }
             }
         }
         error.map_or(Ok(ids), Err)

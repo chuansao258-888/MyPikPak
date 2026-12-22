@@ -214,7 +214,10 @@ impl SearchCachePort for DesktopSearchCachePort {
             // DSP-B06: the settings cache clear is derived data only; display
             // modes survive it and are removed on logout (`session_logout`).
             // THC-B09a: the thumbnail disk work runs on a blocking worker.
-            let search_remaining = self.search.clear_account(expected_session_id)?;
+            let search = Arc::clone(&self.search);
+            let expected = expected_session_id.to_owned();
+            let search_remaining =
+                crate::ipc::command::run_blocking(move || search.clear_account(&expected)).await?;
             let _ = self
                 .thumbnails
                 .clear_account_for_session_async(expected_session_id)

@@ -21,10 +21,7 @@ where
     T: Send + 'static,
 {
     let store = Arc::clone(store);
-    crate::tasks::spawn_blocking(move || job(store.as_ref()))
-        .await
-        .map_err(|_| DomainError::StorageFailed)?
-        .map_err(storage_error)
+    crate::shared::store_call::store_call(move || job(store.as_ref()).map_err(storage_error)).await
 }
 
 /// Placeholder used only when storage failed to open; every method fails so

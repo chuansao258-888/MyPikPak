@@ -389,6 +389,19 @@ impl RouteModel {
         Self { sites }
     }
 
+    /// QR-G1: every store function that can reach a writer lane, directly or
+    /// through same-model helpers. Derived from the lane model, not a list.
+    pub(crate) fn writer_reaching_names(&self) -> BTreeSet<String> {
+        self.sites
+            .keys()
+            .filter(|name| {
+                let (lanes, _) = self.lanes_reachable(name);
+                lanes.iter().any(|(lane, _)| lane.is_writer())
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Lanes reachable from `start` through direct dispatches and transitive
     /// same-model helper calls, plus unresolved dispatch arguments.
     fn lanes_reachable(&self, start: &str) -> (Vec<(Lane, String)>, Vec<String>) {
@@ -506,6 +519,13 @@ fn store_model(below: &[&str]) -> (RouteModel, Vec<String>) {
         "expected the full search store under crates/storage-sqlite/src/store/search, got {paths:?}"
     );
     (RouteModel::from_sources(&sources), paths)
+}
+
+/// QR-G1: writer-reaching store method names over the full store, from the
+/// same lane model the BE-R5 read-route tests use.
+pub(crate) fn writer_reaching_store_names() -> BTreeSet<String> {
+    let (model, _) = store_model(&[]);
+    model.writer_reaching_names()
 }
 
 fn fixture_model(sources: &[&str]) -> RouteModel {
