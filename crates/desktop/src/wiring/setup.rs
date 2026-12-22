@@ -405,7 +405,7 @@ pub fn setup<R: Runtime>(
     super::log_startup_stage("state_assembled");
     state
         .session
-        .set_startup_stage_sink(Arc::new(|stage| super::log_startup_stage(stage)));
+        .set_startup_stage_sink(Arc::new(super::log_startup_stage));
     let mut commits = state.session.observe_commits();
     let power_port = Arc::new(crate::platform::power::WindowsPowerPort::new());
     wire_power(state.transfer.observe_power(), move |active| {
