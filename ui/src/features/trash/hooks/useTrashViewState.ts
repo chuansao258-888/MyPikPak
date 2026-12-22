@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSessionChangedNotice } from "../../../components/useSessionChangedNotice";
 import { beginTrashRefresh, beginTrashRetryInitial, createInitialTrashState, hydrateTrashSnapshot, settleTrashRequest } from "../state/reducer";
 import type {
   BatchPanelState,
@@ -113,12 +114,13 @@ export function useTrashViewState({
     setBatch(null);
   }, [sessionId]);
 
-  useEffect(() => {
-    const notice = viewState.sessionChangedError;
-    if (notice && notice.epoch === state.requestEpoch && state.sessionId === sessionId) {
-      onSessionChangedRef.current(notice.error, state.sessionId);
-    }
-  }, [viewState.sessionChangedError, state.requestEpoch, state.sessionId, sessionId]);
+  useSessionChangedNotice(
+    viewState.sessionChangedError,
+    state.requestEpoch,
+    state.sessionId,
+    sessionId,
+    onSessionChangedRef,
+  );
 
   // STU-B04 / AUD-R06: paint the persisted first page before any server request.
   // Hydration queues exactly one silent rediscover; it is never replaced by a

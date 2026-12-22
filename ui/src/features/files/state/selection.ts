@@ -1,5 +1,6 @@
 import type { FilesState } from "./types";
 import { selectInList } from "../../../components/selection/listSelection";
+import { toggleSelectAll } from "../../../domain/selection";
 
 /** BRW-B14: pointer/keyboard multi-select over the current loaded display order. */
 export function selectFilesEntry(
@@ -20,16 +21,5 @@ export function selectFilesEntry(
 }
 
 export function toggleSelectAllLoaded(state: FilesState): FilesState {
-  if (state.items.length === 0) {
-    return state;
-  }
-  const selected = new Set(state.selectedIds);
-  const allSelected =
-    state.selectedIds.length === state.items.length &&
-    state.items.every((item) => selected.has(item.id));
-  return {
-    ...state,
-    selectedIds: allSelected ? [] : state.items.map((item) => item.id),
-    selectionAnchorId: null,
-  };
+  return toggleSelectAll(state);
 }

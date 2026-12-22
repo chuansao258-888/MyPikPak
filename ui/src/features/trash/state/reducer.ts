@@ -1,5 +1,15 @@
 import type { CollectionViewMode } from "../../../components";
-import { parsePortError } from "../../../domain/portError";
+import type { DrivePortError } from "../../../domain/drive";
+import {
+  appendSeenCursor,
+  beginAppendRequest,
+  duplicateCursorError,
+  failedAppendRequestState,
+  failedInitialRequestState,
+  isDuplicateCursor,
+} from "../../../domain/requestScope";
+import { toggleSelectAll } from "../../../domain/selection";
+import { parseTrashListOutput, parseTrashPortError } from "./parse";
 import type {
   BatchItemResult,
   TrashEntry,
@@ -7,113 +17,8 @@ import type {
   TrashRequestScope,
   TrashState,
 } from "./types";
-import type { DriveCategory, DrivePortError } from "../../../domain/drive";
 
-const VALID_CATEGORIES = new Set<DriveCategory>([
-  "folder",
-  "video",
-  "image",
-  "audio",
-  "doc",
-  "archive",
-  "other",
-]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function parseTrashPortError(raw: unknown): DrivePortError {
-  return parsePortError(raw, { code: "trash_error", messageKey: "trash.load_failed" });
-}
-
-function parseTrashEntry(raw: unknown): TrashEntry | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  if (
-    typeof raw.id !== "string" ||
-    raw.id.trim().length === 0 ||
-    typeof raw.name !== "string" ||
-    (raw.kind !== "folder" && raw.kind !== "file") ||
-    typeof raw.category !== "string" ||
-    !VALID_CATEGORIES.has(raw.category as DriveCategory)
-  ) {
-    return null;
-  }
-
-  let sizeBytes: number | null;
-  if (raw.sizeBytes === null) {
-    sizeBytes = null;
-  } else if (typeof raw.sizeBytes === "number" && Number.isSafeInteger(raw.sizeBytes) && raw.sizeBytes >= 0) {
-    sizeBytes = raw.sizeBytes;
-  } else {
-    return null;
-  }
-
-  let deletedAt: string | null;
-  if (raw.deletedAt === null) {
-    deletedAt = null;
-  } else if (typeof raw.deletedAt === "string") {
-    deletedAt = raw.deletedAt;
-  } else {
-    return null;
-  }
-
-  const optionalStringOrNull = (value: unknown): string | null => {
-    if (value === null) return null;
-    return typeof value === "string" ? value : null;
-  };
-
-  return {
-    id: raw.id,
-    name: raw.name,
-    kind: raw.kind,
-    category: raw.category as DriveCategory,
-    sizeBytes,
-    deletedAt,
-    originalParentId: optionalStringOrNull(raw.originalParentId),
-    originalPathLabel: typeof raw.originalPathLabel === "string" ? raw.originalPathLabel : "",
-    retentionLabel: optionalStringOrNull(raw.retentionLabel),
-  };
-}
-
-export function parseTrashListOutput(raw: unknown): TrashListOutput | null {
-  if (!isRecord(raw) || !Array.isArray(raw.items)) {
-    return null;
-  }
-  if (raw.nextCursor !== null && typeof raw.nextCursor !== "string") {
-    return null;
-  }
-  if (typeof raw.nextCursor === "string" && raw.nextCursor.trim().length === 0) {
-    return null;
-  }
-  if (
-    typeof raw.discoveredTotalCount !== "number" ||
-    !Number.isSafeInteger(raw.discoveredTotalCount) ||
-    raw.discoveredTotalCount < 0 ||
-    typeof raw.scopeEpoch !== "number" ||
-    !Number.isSafeInteger(raw.scopeEpoch)
-  ) {
-    return null;
-  }
-
-  const parsedItems: TrashEntry[] = [];
-  for (const item of raw.items) {
-    const entry = parseTrashEntry(item);
-    if (!entry) {
-      return null;
-    }
-    parsedItems.push(entry);
-  }
-
-  return {
-    items: parsedItems,
-    nextCursor: raw.nextCursor,
-    discoveredTotalCount: raw.discoveredTotalCount,
-    scopeEpoch: raw.scopeEpoch,
-  };
-}
+export { parseTrashListOutput, parseTrashPortError } from "./parse";
 
 export function createInitialTrashState(sessionId: string): TrashState {
   return {
@@ -209,42 +114,12 @@ export function hydrateTrashSnapshot(state: TrashState, snapshot: TrashListOutpu
 }
 
 export function beginTrashLoadMore(state: TrashState, retry = false): TrashState {
-  if (
-    state.inFlight !== null ||
-    state.nextCursor === null ||
-    (retry ? state.paginationStatus !== "append_error" || state.error?.retry !== "manual" : state.paginationStatus !== "has_more")
-  ) {
-    return state;
-  }
-
-  const cursor = state.nextCursor;
-  if (state.seenCursors.includes(cursor)) {
-    return {
-      ...state,
-      nextCursor: null,
-      paginationStatus: "stopped_duplicate_cursor",
-      error: {
-        code: "duplicate_cursor",
-        messageKey: "drive.duplicate_cursor",
-        retry: "none",
-      },
-    };
-  }
-
-  const nextEpoch = state.requestEpoch + 1;
-  const scope: TrashRequestScope = {
-    sessionId: state.sessionId,
-    epoch: nextEpoch,
+  return beginAppendRequest(state, retry, (current, epoch, cursor) => ({
+    sessionId: current.sessionId,
+    epoch,
     cursor,
     kind: "append",
-  };
-  return {
-    ...state,
-    requestEpoch: nextEpoch,
-    inFlight: scope,
-    paginationStatus: "loading_more",
-    error: null,
-  };
+  }));
 }
 
 export type TrashOutcome =
@@ -293,35 +168,23 @@ export function settleTrashRequest(
         };
       }
       return {
-        state: {
-          ...state,
-          inFlight: null,
-          items: [],
-          selectedIds: [],
-          selectionAnchorId: null,
-          nextCursor: null,
-          loadStatus: "error",
-          paginationStatus: "idle",
-          error: parsedError,
-        },
+        state: failedInitialRequestState(state, parsedError),
         notifySessionChanged: parsedError.code === "session_changed",
       };
     }
 
     return {
-      state: {
-        ...state,
-        inFlight: null,
-        paginationStatus: reload ? "reload_required" : "append_error",
-        nextCursor: reload ? null : state.nextCursor,
-        error: {
+      state: failedAppendRequestState(
+        state,
+        {
           ...parsedError,
           messageKey:
             parsedError.messageKey === "trash.load_failed"
               ? "trash.append_failed"
               : parsedError.messageKey,
         },
-      },
+        reload,
+      ),
       notifySessionChanged: parsedError.code === "session_changed",
     };
   }
@@ -352,13 +215,9 @@ export function settleTrashRequest(
     };
   }
 
-  const nextSeen =
-    scope.cursor && !state.seenCursors.includes(scope.cursor)
-      ? [...state.seenCursors, scope.cursor]
-      : state.seenCursors;
+  const nextSeen = appendSeenCursor(state.seenCursors, scope.cursor);
   const merged = dedupeTrashEntries(state.items, parsed.items);
-  const duplicateCursor =
-    parsed.nextCursor !== null && nextSeen.includes(parsed.nextCursor);
+  const duplicateCursor = isDuplicateCursor(parsed.nextCursor, nextSeen);
 
   if (duplicateCursor) {
     return {
@@ -369,11 +228,7 @@ export function settleTrashRequest(
         seenCursors: nextSeen,
         nextCursor: null,
         paginationStatus: "stopped_duplicate_cursor",
-        error: {
-          code: "duplicate_cursor",
-          messageKey: "drive.duplicate_cursor",
-          retry: "none",
-        },
+        error: duplicateCursorError(),
       },
       notifySessionChanged: false,
     };
@@ -431,18 +286,7 @@ export function selectTrashEntry(
 }
 
 export function toggleSelectAllTrash(state: TrashState): TrashState {
-  if (state.items.length === 0) {
-    return state;
-  }
-  const selected = new Set(state.selectedIds);
-  const allSelected =
-    state.selectedIds.length === state.items.length &&
-    state.items.every((item) => selected.has(item.id));
-  return {
-    ...state,
-    selectedIds: allSelected ? [] : state.items.map((item) => item.id),
-    selectionAnchorId: null,
-  };
+  return toggleSelectAll(state);
 }
 
 export function removeTrashEntries(state: TrashState, entryIds: readonly string[]): TrashState {

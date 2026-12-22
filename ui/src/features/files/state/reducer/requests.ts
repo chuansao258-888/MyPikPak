@@ -1,3 +1,10 @@
+import {
+  appendSeenCursor,
+  duplicateCursorError,
+  failedAppendRequestState,
+  failedInitialRequestState,
+  isDuplicateCursor,
+} from "../../../../domain/requestScope";
 import type { DrivePortError, FilesState, RequestScope } from "../types";
 import { parseDriveListOutput, parseDrivePortError } from "../parse";
 import { LOCAL_RECONCILE_CURSOR_PREFIX, dedupeEntries, projectPending, reconcileEntries, sortDriveEntries } from "./helpers";
@@ -42,29 +49,15 @@ export function settleFilesRequest(
         };
       }
       return {
-        state: {
-          ...state,
-          inFlight: null,
-          items: [],
-    localRefreshItems: undefined,
-          selectedIds: [],
-          selectionAnchorId: null,
-          nextCursor: null,
-          loadStatus: "error",
-          paginationStatus: "idle",
-          error: parsedError,
-        },
+        state: { ...failedInitialRequestState(state, parsedError), localRefreshItems: undefined },
         notifySessionChanged: parsedError.code === "session_changed",
       };
     }
 
     return {
-      state: {
-        ...state,
-        inFlight: null,
-        paginationStatus: reload ? "reload_required" : "append_error",
-        nextCursor: reload ? null : state.nextCursor,
-        error: {
+      state: failedAppendRequestState(
+        state,
+        {
           ...parsedError,
           messageKey:
             parsedError.messageKey === "drive.load_failed"
@@ -73,7 +66,8 @@ export function settleFilesRequest(
           // The inline append-error row always offers 重试; only a dead cursor falls back to 重新载入首屏.
           retry: reload ? parsedError.retry : "manual",
         },
-      },
+        reload,
+      ),
       notifySessionChanged: false,
     };
   }
@@ -154,10 +148,7 @@ export function settleFilesRequest(
       loadStatus: floored.items.length ? "ready" : "empty", paginationStatus: "exhausted", error: null }, notifySessionChanged: false };
   }
 
-  const nextSeen =
-    scope.cursor && !state.seenCursors.includes(scope.cursor)
-      ? [...state.seenCursors, scope.cursor]
-      : state.seenCursors;
+  const nextSeen = appendSeenCursor(state.seenCursors, scope.cursor);
   if (scope.cursor?.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX) || scope.cursor?.startsWith("ls1:")) {
     const reconciled = reconcileEntries(state.items, parsed.items);
     const floored = applyRecentCreatedFloor(state, reconciled);
@@ -184,8 +175,7 @@ export function settleFilesRequest(
   const floorApplied = applyRecentCreatedFloor(state, merged);
   const flooredMerged = floorApplied.items;
   const floorState = { ...state, ...floorApplied };
-  const duplicateCursor =
-    parsed.nextCursor !== null && nextSeen.includes(parsed.nextCursor);
+  const duplicateCursor = isDuplicateCursor(parsed.nextCursor, nextSeen);
 
   if (duplicateCursor) {
     return {
@@ -196,11 +186,7 @@ export function settleFilesRequest(
         seenCursors: nextSeen,
         nextCursor: null,
         paginationStatus: "stopped_duplicate_cursor",
-        error: {
-          code: "duplicate_cursor",
-          messageKey: "drive.duplicate_cursor",
-          retry: "none",
-        },
+        error: duplicateCursorError(),
       },
       notifySessionChanged: false,
     };

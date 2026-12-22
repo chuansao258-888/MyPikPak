@@ -1,6 +1,7 @@
 import { FolderPickerDialog } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { DrivePortError } from "../../../domain/drive";
+import { folderPickerLabels } from "../../../domain/folderPickerLabels";
 import { parseTrashPortError } from "../state/reducer";
 
 export interface TrashRepickDialogProps {
@@ -30,18 +31,10 @@ export function TrashRepickDialog({
       sourceIds={[]}
       sessionId={sessionId}
       originElement={null}
-      labels={{
+      labels={folderPickerLabels(zhCN.files, {
         title: zhCN.trash.pickerTitle,
-        rootLabel: zhCN.files.rootAncestor,
-        backLabel: zhCN.files.pickerBackLabel,
-        currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
-        loadingLabel: zhCN.files.pickerLoadingLabel,
-        emptyLabel: zhCN.files.pickerEmptyLabel,
-        retryLabel: zhCN.files.pickerRetryLabel,
-        reloadLabel: zhCN.files.pickerReloadLabel,
         confirmLabel: zhCN.files.pickerConfirmRestoreLabel,
-        cancelLabel: zhCN.files.cancelLabel,
-      }}
+      })}
       listFolders={listFolders}
       resolveError={(error) => {
         const parsed = parseTrashPortError(error);

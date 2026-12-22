@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Dialog, FolderPickerDialog } from "../../../components";
+import { Button, Dialog } from "../../../components";
 import type { PickerFolder } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import { newRequestId } from "../../../domain/id";
@@ -8,11 +8,11 @@ import type { ClipboardMagnetHit } from "../../../domain/clipboard";
 import { clipPopupCreateKind } from "../../../domain/clipboard";
 import { useLinkPreview } from "../hooks/useLinkPreview";
 import type { ClipboardCreatePort } from "../state/types";
+import { ClipboardTargetPicker } from "./ClipboardTargetPicker";
 import { ClipboardTargetRow } from "./ClipboardTargetRow";
 import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
 
 const labels = zhCN.clipboard;
-const cloudLabels = zhCN.cloud;
 
 /** CLIP-3b / R-CLD3: the create surface this dialog needs, a `CloudPort` slice. */
 export type MagnetCreatePort = ClipboardCreatePort;
@@ -147,26 +147,8 @@ export function ClipboardMagnetDialog({
       </div>
     </Dialog>
       {choosingTarget && listFolders ? (
-        <FolderPickerDialog open mode="copy" sourceIds={[]} sessionId={sessionId}
-          labels={{
-            title: labels.chooseFolder,
-            rootLabel: cloudLabels.root,
-            backLabel: zhCN.files.pickerBackLabel,
-            currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
-            loadingLabel: zhCN.files.pickerLoadingLabel,
-            emptyLabel: zhCN.files.pickerEmptyLabel,
-            retryLabel: zhCN.files.pickerRetryLabel,
-            reloadLabel: zhCN.files.pickerReloadLabel,
-            confirmLabel: cloudLabels.useTarget,
-            cancelLabel: cloudLabels.cancel,
-          }}
-          listFolders={listFolders}
-          originElement={null}
-          onClose={() => setChoosingTarget(false)}
-          onConfirm={(picked) => {
-            setChoosingTarget(false);
-            onTargetChange(picked);
-          }} />
+        <ClipboardTargetPicker sessionId={sessionId} listFolders={listFolders}
+          onClose={() => setChoosingTarget(false)} onConfirm={onTargetChange} />
       ) : null}
     </>
   );

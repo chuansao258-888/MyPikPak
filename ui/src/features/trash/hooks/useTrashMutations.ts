@@ -1,5 +1,6 @@
 import { useCallback, useEffect, type RefObject } from "react";
 import { newRequestId } from "../../../domain/id";
+import { watchLoadMoreSentinel } from "../../../components/loadMoreSentinel";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { BatchItemResult, DrivePortError } from "../../../domain/drive";
 import {
@@ -348,27 +349,7 @@ export function useTrashMutations({
 
   useEffect(() => {
     if (!active || state.paginationStatus !== "has_more") return;
-    const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
-    const sentinel = tail.current;
-    if (!scroll || !sentinel) return;
-    const check = () => {
-      if (
-        scroll.clientHeight > 0 &&
-        sentinel.getBoundingClientRect().top - scroll.getBoundingClientRect().bottom <=
-          scroll.clientHeight
-      ) {
-        handleLoadMore();
-      }
-    };
-    check();
-    scroll.addEventListener("scroll", check, { passive: true });
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
-    resize?.observe(scroll);
-    if (page.current) resize?.observe(page.current);
-    return () => {
-      scroll.removeEventListener("scroll", check);
-      resize?.disconnect();
-    };
+    return watchLoadMoreSentinel(page.current, tail.current, handleLoadMore) ?? undefined;
   }, [active, state.paginationStatus, state.items, state.viewMode, handleLoadMore]);
 
   // CONS-R5: the Delete → 永久删除 keyboard contract now lives on the list (TrashPage FileList
