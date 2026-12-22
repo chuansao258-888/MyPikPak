@@ -27633,6 +27633,14 @@
       "doc": "Parse an unknown IPC failure into the shared port-error shape, applying per-port fallbacks."
     },
     {
+      "kind": "ts-function",
+      "name": "isMissingEntryError",
+      "path": "ui/src/domain/portError.ts",
+      "line": 47,
+      "signature": "export function isMissingEntryError(raw: unknown): boolean",
+      "doc": "True when a port failure says the drive entry no longer exists."
+    },
+    {
       "kind": "ts-type",
       "name": "QueueKind",
       "path": "ui/src/domain/queues.ts",
