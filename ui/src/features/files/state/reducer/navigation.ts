@@ -1,4 +1,5 @@
 import type { BreadcrumbItem, CollectionViewMode } from "../../../../components";
+import { beginAppendRequest } from "../../../../domain/requestScope";
 import type { DriveQueryOptions, FilesState, RequestScope } from "../types";
 import { facetTitle } from "./state";
 
@@ -152,45 +153,15 @@ export function restoreDriveRootList(current: FilesState, snapshot: FilesState):
 }
 
 export function beginLoadMore(state: FilesState, retry = false): FilesState {
-  if (
-    state.inFlight !== null ||
-    state.nextCursor === null ||
-    (retry ? state.paginationStatus !== "append_error" || state.error?.retry !== "manual" : state.paginationStatus !== "has_more")
-  ) {
-    return state;
-  }
-
-  const cursor = state.nextCursor;
-  if (state.seenCursors.includes(cursor)) {
-    return {
-      ...state,
-      nextCursor: null,
-      paginationStatus: "stopped_duplicate_cursor",
-      error: {
-        code: "duplicate_cursor",
-        messageKey: "drive.duplicate_cursor",
-        retry: "none",
-      },
-    };
-  }
-
-  const nextEpoch = state.requestEpoch + 1;
-  const scope: RequestScope = {
-    sessionId: state.sessionId,
-    parentId: state.parentId,
-    facet: state.facet,
-    epoch: nextEpoch,
+  return beginAppendRequest(state, retry, (current, epoch, cursor) => ({
+    sessionId: current.sessionId,
+    parentId: current.parentId,
+    facet: current.facet,
+    epoch,
     cursor,
     kind: "append",
     localOnly: cursor.startsWith("lf1:"),
-    query: state.query,
-  };
-  return {
-    ...state,
-    requestEpoch: nextEpoch,
-    inFlight: scope,
-    paginationStatus: "loading_more",
-    error: null,
-  };
+    query: current.query,
+  }));
 }
 

@@ -40,3 +40,10 @@ export function parsePortError<TCode extends string = string>(
     typeof raw.operationId === "string" && raw.operationId.length > 0 ? raw.operationId : undefined;
   return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
 }
+
+const MISSING_ENTRY_CODES = new Set(["drive_not_found", "not_found"]);
+
+/** True when a port failure says the drive entry no longer exists. */
+export function isMissingEntryError(raw: unknown): boolean {
+  return MISSING_ENTRY_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}

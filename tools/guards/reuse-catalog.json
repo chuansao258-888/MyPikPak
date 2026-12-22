@@ -26546,6 +26546,22 @@
     },
     {
       "kind": "ts-type",
+      "name": "BatchNoticeItemShape",
+      "path": "ui/src/domain/batchNotice.ts",
+      "line": 3,
+      "signature": "export interface BatchNoticeItemShape",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "batchNoticeItems",
+      "path": "ui/src/domain/batchNotice.ts",
+      "line": 11,
+      "signature": "export function batchNoticeItems(results: readonly BatchItemResult[]): BatchNoticeItemShape[]",
+      "doc": "Normalizes batch results to the shared BatchResultNotice item shape."
+    },
+    {
+      "kind": "ts-type",
       "name": "BatchRenameEntry",
       "path": "ui/src/domain/batchRename.ts",
       "line": 4,
@@ -27169,6 +27185,62 @@
       "doc": ""
     },
     {
+      "kind": "ts-function",
+      "name": "isRecord",
+      "path": "ui/src/domain/driveWire.ts",
+      "line": 13,
+      "signature": "export function isRecord(value: unknown): value is Record<string, unknown>",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "isDriveCategory",
+      "path": "ui/src/domain/driveWire.ts",
+      "line": 17,
+      "signature": "export function isDriveCategory(value: unknown): value is DriveCategory",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "DriveEntryBase",
+      "path": "ui/src/domain/driveWire.ts",
+      "line": 21,
+      "signature": "export interface DriveEntryBase",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "parseDriveEntryBase",
+      "path": "ui/src/domain/driveWire.ts",
+      "line": 28,
+      "signature": "export function parseDriveEntryBase(raw: unknown): DriveEntryBase | null",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "parseSizeBytes",
+      "path": "ui/src/domain/driveWire.ts",
+      "line": 45,
+      "signature": "export function parseSizeBytes(raw: unknown): number | null | undefined",
+      "doc": "`null` is a valid empty size; `undefined` means the field failed validation."
+    },
+    {
+      "kind": "ts-function",
+      "name": "parseNullableText",
+      "path": "ui/src/domain/driveWire.ts",
+      "line": 56,
+      "signature": "export function parseNullableText(raw: unknown): string | null | undefined",
+      "doc": "`null` is a valid empty timestamp/text; `undefined` means the field failed validation."
+    },
+    {
+      "kind": "ts-function",
+      "name": "parseNextCursor",
+      "path": "ui/src/domain/driveWire.ts",
+      "line": 67,
+      "signature": "export function parseNextCursor(raw: unknown): string | null | undefined",
+      "doc": "`null` is an exhausted page; `undefined` means the cursor failed validation."
+    },
+    {
       "kind": "ts-type",
       "name": "DuplicateScope",
       "path": "ui/src/domain/duplicates.ts",
@@ -27255,6 +27327,30 @@
       "line": 38,
       "signature": "export function shareEntryVisual(name: string, fileCount: number | null, entryKind?: \"file\" | \"folder\" | null): EntryVisual",
       "doc": "SHR-03 `file_kind` decides the icon when the server states it; older rows"
+    },
+    {
+      "kind": "ts-type",
+      "name": "FolderPickerLabelSource",
+      "path": "ui/src/domain/folderPickerLabels.ts",
+      "line": 3,
+      "signature": "export interface FolderPickerLabelSource",
+      "doc": "Common labels every drive FolderPickerDialog shares; each caller supplies its own title/confirm"
+    },
+    {
+      "kind": "ts-type",
+      "name": "FolderPickerLabelSet",
+      "path": "ui/src/domain/folderPickerLabels.ts",
+      "line": 14,
+      "signature": "export interface FolderPickerLabelSet",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "folderPickerLabels",
+      "path": "ui/src/domain/folderPickerLabels.ts",
+      "line": 27,
+      "signature": "export function folderPickerLabels( source: FolderPickerLabelSource, options: { title: string",
+      "doc": ""
     },
     {
       "kind": "ts-type",
@@ -27793,6 +27889,14 @@
       "doc": "Parse an unknown IPC failure into the shared port-error shape, applying per-port fallbacks."
     },
     {
+      "kind": "ts-function",
+      "name": "isMissingEntryError",
+      "path": "ui/src/domain/portError.ts",
+      "line": 47,
+      "signature": "export function isMissingEntryError(raw: unknown): boolean",
+      "doc": "True when a port failure says the drive entry no longer exists."
+    },
+    {
       "kind": "ts-type",
       "name": "QueueKind",
       "path": "ui/src/domain/queues.ts",
@@ -27823,6 +27927,94 @@
       "line": 25,
       "signature": "export interface QueueSummary",
       "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "AppendRequestState",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 3,
+      "signature": "export interface AppendRequestState",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "duplicateCursorError",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 12,
+      "signature": "export function duplicateCursorError(): DrivePortError",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "beginAppendRequest",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 39,
+      "signature": "export function beginAppendRequest<State extends AppendRequestState>( state: State, retry: boolean, buildScope: (state: State, epoch: number, cursor: string) => NonNullable<State[\"inFlight\"]>, ): State",
+      "doc": "reuse-ignore: pure reducer transition with request scopes and epochs; useCursorPagination is a hook that owns its own state"
+    },
+    {
+      "kind": "ts-function",
+      "name": "appendSeenCursor",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 61,
+      "signature": "export function appendSeenCursor(seenCursors: string[], cursor: string | undefined): string[]",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "isDuplicateCursor",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 65,
+      "signature": "export function isDuplicateCursor(nextCursor: string | null, seenCursors: readonly string[]): boolean",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "InitialFailureShape",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 69,
+      "signature": "export interface InitialFailureShape",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "failedInitialRequestState",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 79,
+      "signature": "export function failedInitialRequestState<State extends InitialFailureShape>( state: State, error: DrivePortError, ): State",
+      "doc": "Clears the visible list when the first page cannot be parsed or fails."
+    },
+    {
+      "kind": "ts-type",
+      "name": "AppendFailureShape",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 96,
+      "signature": "export interface AppendFailureShape",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "failedAppendRequestState",
+      "path": "ui/src/domain/requestScope.ts",
+      "line": 104,
+      "signature": "export function failedAppendRequestState<State extends AppendFailureShape>( state: State, error: DrivePortError, reload: boolean, ): State",
+      "doc": "Keeps the loaded rows and reports an append failure unless the cursor is dead."
+    },
+    {
+      "kind": "ts-type",
+      "name": "SelectAllState",
+      "path": "ui/src/domain/selection.ts",
+      "line": 2,
+      "signature": "export interface SelectAllState",
+      "doc": "Shared selection transition shape for list pages (Files and Trash)."
+    },
+    {
+      "kind": "ts-function",
+      "name": "toggleSelectAll",
+      "path": "ui/src/domain/selection.ts",
+      "line": 9,
+      "signature": "export function toggleSelectAll<State extends SelectAllState>(state: State): State",
+      "doc": "Toggles the loaded list between all-selected and empty, then clears the anchor."
     },
     {
       "kind": "ts-const",

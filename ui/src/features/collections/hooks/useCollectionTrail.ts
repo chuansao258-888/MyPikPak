@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { DriveEntry } from "../../../domain/drive";
+import { isMissingEntryError } from "../../../domain/portError";
 import { newRequestId } from "../../../domain/id";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -93,8 +94,7 @@ export function useCollectionTrail(scope: string, collectionId: string | null, r
       try {
         return await read(entry.id);
       } catch (error) {
-        const code = (error as { code?: string })?.code;
-        return code === "drive_not_found" || code === "not_found" ? null : undefined;
+        return isMissingEntryError(error) ? null : undefined;
       }
     }));
     if (before !== current.current || sequence !== pending.current) return;

@@ -66,14 +66,6 @@
       "ui/src/features/cloud-downloads/hooks/useCloudTasks.ts": [
         "if (failure.code === \"session_changed\") onSessionChangedRef.current(failure, sessionId);"
       ],
-      "ui/src/features/collections/CollectionsPage.tsx": [
-        "return code === \"drive_not_found\" || code === \"not_found\"",
-        "return code === \"drive_not_found\" || code === \"not_found\""
-      ],
-      "ui/src/features/collections/hooks/useCollectionTrail.ts": [
-        "return code === \"drive_not_found\" || code === \"not_found\" ? null : undefined;",
-        "return code === \"drive_not_found\" || code === \"not_found\" ? null : undefined;"
-      ],
       "ui/src/features/files/DriveDetails.tsx": [
         "throw new Error(\"clipboard unavailable\");"
       ],

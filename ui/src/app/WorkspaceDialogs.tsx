@@ -6,6 +6,7 @@ import { GLOBAL_DISPLAY_KEY, type DriveDisplayModesController, type DriveEntry, 
 import { ShareCreateDialog, type SharePort } from "../features/shares";
 import type { SettingsPort } from "../features/settings";
 import type { AccountPort, AccountSummaryState } from "../features/account";
+import { folderPickerLabels } from "../domain/folderPickerLabels";
 import { zhCN } from "../locales/zh-CN";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
 import type { useLogoutGuard } from "./hooks/useLogoutGuard";
@@ -23,18 +24,12 @@ const SettingsModal = lazy(() => import("../features/settings").then((m) => ({ d
 const UploadConfirmDialog = lazy(() => import("../features/uploads").then((m) => ({ default: m.UploadConfirmDialog })));
 
 const uploadLabels = zhCN.uploads;
-const uploadPickerLabels = {
+const uploadPickerLabels = folderPickerLabels(zhCN.files, {
   title: uploadLabels.chooseTarget,
-  rootLabel: uploadLabels.root,
-  backLabel: zhCN.files.pickerBackLabel,
-  currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
-  loadingLabel: zhCN.files.pickerLoadingLabel,
-  emptyLabel: zhCN.files.pickerEmptyLabel,
-  retryLabel: zhCN.files.pickerRetryLabel,
-  reloadLabel: zhCN.files.pickerReloadLabel,
   confirmLabel: uploadLabels.useTarget,
+  rootLabel: uploadLabels.root,
   cancelLabel: uploadLabels.cancel,
-};
+});
 
 export interface WorkspaceDialogsProps {
   activePage: AppRoute;

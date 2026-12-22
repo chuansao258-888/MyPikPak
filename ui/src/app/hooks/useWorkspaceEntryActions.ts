@@ -4,9 +4,8 @@ import { openDriveEntry, type OpenDriveEntryDeps } from "../openDriveEntry";
 import { usePublishError } from "./usePublishError";
 import type { DriveEntry, DrivePort, LocalPin } from "../../features/files";
 import type { WorkspacePlaybackPort } from "../../ipc/playbackAdapter";
+import { isMissingEntryError } from "../../domain/portError";
 import type { AppRoute } from "../routes";
-
-const MISSING_ENTRY_CODES = new Set(["drive_not_found", "not_found"]);
 
 export function useWorkspaceEntryActions({
   sessionId,
@@ -47,7 +46,7 @@ export function useWorkspaceEntryActions({
 
   const handleOpenPinnedEntry = useCallback((pin: LocalPin) => {
     openDriveEntry(entryOpenDeps, { id: pin.entryId, kind: pin.entryKind, category: pin.category }, (code) => {
-      if (MISSING_ENTRY_CODES.has(code ?? "")) {
+      if (isMissingEntryError({ code })) {
         void unpinEntries([pin.entryId]);
         publishError(zhCN.shell.app.pinnedRemoved);
       } else publishError(zhCN.shell.app.openPinnedFailed);
@@ -58,7 +57,7 @@ export function useWorkspaceEntryActions({
   }, [entryOpenDeps, publishError]);
   const handleOpenCollectionEntry = useCallback((entry: DriveEntry) => {
     openDriveEntry(entryOpenDeps, { id: entry.id, kind: entry.kind, category: entry.category }, (code) => {
-      publishError(MISSING_ENTRY_CODES.has(code ?? "") ? zhCN.shell.app.entryMissing : zhCN.shell.app.openFailed);
+      publishError(isMissingEntryError({ code }) ? zhCN.shell.app.entryMissing : zhCN.shell.app.openFailed);
     });
   }, [entryOpenDeps, publishError]);
 

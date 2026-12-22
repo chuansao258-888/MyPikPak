@@ -23,6 +23,7 @@ import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { IconButton } from "../../components/IconButton";
 import { batchResultLabels, resolveMessage, trashFileListLabels, zhCN } from "../../locales/zh-CN";
+import { batchNoticeItems } from "../../domain/batchNotice";
 import { toTrashCollectionEntry } from "./state/format";
 import { beginTrashLoadMore } from "./state/reducer";
 import type { DrivePortError } from "../../domain/drive";
@@ -347,7 +348,7 @@ export function TrashPage({
 
       {batch ? (
         <BatchResultNotice
-          results={batch.results}
+          results={batchNoticeItems(batch.results)}
           {...batchResultLabels}
           onRetryFailed={batch.kind === "restore" || (batch.kind === "delete" && canDelete) ? retryFailedBatch : undefined}
           onReconcile={batch.receipt ? reconcileBatch : undefined}

@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { FolderPickerDialog } from "../../../components";
 import type { FolderPickerDialogProps } from "../../../components";
+import { folderPickerLabels } from "../../../domain/folderPickerLabels";
 import { zhCN } from "../../../locales/zh-CN";
 
 const labels = zhCN.archive;
@@ -16,18 +17,12 @@ export function ArchiveTargetPickerDialog({ choosing, listFolders, sessionId,
   setNotice: Dispatch<SetStateAction<{ tone: "info" | "warning" | "error"; message: string } | null>>;
   extractOperation: RefObject<string | null>;
 }) {
-  const pickerLabels = {
+  const pickerLabels = folderPickerLabels(zhCN.files, {
     title: labels.chooseTarget,
-    rootLabel: zhCN.cloud.root,
-    backLabel: zhCN.files.pickerBackLabel,
-    currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
-    loadingLabel: zhCN.files.pickerLoadingLabel,
-    emptyLabel: zhCN.files.pickerEmptyLabel,
-    retryLabel: zhCN.files.pickerRetryLabel,
-    reloadLabel: zhCN.files.pickerReloadLabel,
     confirmLabel: labels.useTarget,
+    rootLabel: zhCN.cloud.root,
     cancelLabel: labels.cancel,
-  };
+  });
 
   if (!choosing || !listFolders) return null;
 

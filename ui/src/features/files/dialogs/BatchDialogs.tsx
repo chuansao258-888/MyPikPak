@@ -4,6 +4,8 @@ import {
   BatchResultNotice,
   FolderPickerDialog,
 } from "../../../components";
+import { batchNoticeItems } from "../../../domain/batchNotice";
+import { folderPickerLabels } from "../../../domain/folderPickerLabels";
 import { batchResultLabels, zhCN } from "../../../locales/zh-CN";
 import { parseDrivePortError } from "../state/reducer";
 import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError } from "../state/types";
@@ -78,32 +80,25 @@ export function BatchDialogs({
     confirm?.mode === "move" ? zhCN.files.moveTo
     : confirm?.mode === "copy" ? zhCN.files.copyTo
     : zhCN.files.moveToTrash;
+  const pickerMode = picker?.mode ?? "move";
 
   return (
     <>
       {drivePort.listFolders ? (
         <FolderPickerDialog
           open={picker !== null}
-          mode={picker?.mode ?? "move"}
+          mode={pickerMode}
           sourceIds={picker?.ids ?? []}
           sourceParentId={picker?.sourceParentId}
           sessionId={sessionId}
           originElement={picker?.origin ?? null}
-          labels={{
-            title: (picker?.mode ?? "move") === "move" ? zhCN.files.moveTo : zhCN.files.copyTo,
-            rootLabel: zhCN.files.rootAncestor,
-            backLabel: zhCN.files.pickerBackLabel,
-            currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
-            loadingLabel: zhCN.files.pickerLoadingLabel,
-            emptyLabel: zhCN.files.pickerEmptyLabel,
-            retryLabel: zhCN.files.pickerRetryLabel,
-            reloadLabel: zhCN.files.pickerReloadLabel,
+          labels={folderPickerLabels(zhCN.files, {
+            title: pickerMode === "move" ? zhCN.files.moveTo : zhCN.files.copyTo,
             confirmLabel:
-              (picker?.mode ?? "move") === "move"
+              pickerMode === "move"
                 ? zhCN.files.pickerConfirmMoveLabel
                 : zhCN.files.pickerConfirmCopyLabel,
-            cancelLabel: zhCN.files.cancelLabel,
-          }}
+          })}
           listFolders={(input) => drivePort.listFolders!(input)}
           resolveError={(error) => {
             const parsed = parseDrivePortError(error);
@@ -135,12 +130,7 @@ export function BatchDialogs({
 
       {batch ? (
         <BatchResultNotice
-          results={batch.results.map((item) => ({
-            entryId: item.entryId,
-            name: item.name,
-            outcome: item.outcome,
-            code: item.code ?? null,
-          }))}
+          results={batchNoticeItems(batch.results)}
           {...batchResultLabels}
           action={batch.kind === "trash" && batch.results.some((item) => item.outcome === "succeeded") && hasUndoTrash && canUndoTrash ? {
             label: zhCN.files.undoTrashedAction,

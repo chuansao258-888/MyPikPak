@@ -1,5 +1,13 @@
 // Wire parsers for drive IPC payloads (split from reducer.ts to keep it under the 600-line cap).
 import type { BreadcrumbItem } from "../../../components";
+import {
+  isDriveCategory,
+  isRecord,
+  parseDriveEntryBase,
+  parseNextCursor,
+  parseNullableText,
+  parseSizeBytes,
+} from "../../../domain/driveWire";
 import { parsePortError } from "../../../domain/portError";
 import type {
   DriveCategory,
@@ -9,20 +17,6 @@ import type {
   DriveListOutput,
   DrivePortError,
 } from "./types";
-
-const VALID_CATEGORIES = new Set<DriveCategory>([
-  "folder",
-  "video",
-  "image",
-  "audio",
-  "doc",
-  "archive",
-  "other",
-]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function parseDrivePortError(raw: unknown): DrivePortError {
   return parsePortError(raw, { code: "drive_error", messageKey: "drive.load_failed" });
@@ -40,8 +34,7 @@ function parsePreviewChildren(raw: unknown): DrivePreviewChild[] | undefined {
     if (
       typeof item.id !== "string" ||
       item.id.trim().length === 0 ||
-      typeof item.category !== "string" ||
-      !VALID_CATEGORIES.has(item.category as DriveCategory)
+      !isDriveCategory(item.category)
     ) {
       continue;
     }
@@ -66,46 +59,25 @@ function parsePreviewChildren(raw: unknown): DrivePreviewChild[] | undefined {
 }
 
 function parseDriveEntry(raw: unknown): DriveEntry | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  if (
-    typeof raw.id !== "string" ||
-    raw.id.trim().length === 0 ||
-    typeof raw.name !== "string" ||
-    (raw.kind !== "folder" && raw.kind !== "file") ||
-    typeof raw.category !== "string" ||
-    !VALID_CATEGORIES.has(raw.category as DriveCategory) ||
-    typeof raw.starred !== "boolean"
-  ) {
+  const base = parseDriveEntryBase(raw);
+  if (!base || !isRecord(raw) || typeof raw.starred !== "boolean") {
     return null;
   }
 
-  let sizeBytes: number | null;
-  if (raw.sizeBytes === null) {
-    sizeBytes = null;
-  } else if (typeof raw.sizeBytes === "number" && Number.isSafeInteger(raw.sizeBytes) && raw.sizeBytes >= 0) {
-    sizeBytes = raw.sizeBytes;
-  } else {
+  const sizeBytes = parseSizeBytes(raw.sizeBytes);
+  if (sizeBytes === undefined) {
     return null;
   }
 
-  let modifiedAt: string | null;
-  if (raw.modifiedAt === null) {
-    modifiedAt = null;
-  } else if (typeof raw.modifiedAt === "string") {
-    modifiedAt = raw.modifiedAt;
-  } else {
+  const modifiedAt = parseNullableText(raw.modifiedAt);
+  if (modifiedAt === undefined) {
     return null;
   }
 
   const previewChildren = parsePreviewChildren(raw.previewChildren);
 
   return {
-    id: raw.id,
-    name: raw.name,
-    kind: raw.kind,
-    category: raw.category as DriveCategory,
+    ...base,
     sizeBytes,
     modifiedAt,
     starred: raw.starred,
@@ -117,10 +89,8 @@ export function parseDriveListOutput(raw: unknown): DriveListOutput | null {
   if (!isRecord(raw) || !Array.isArray(raw.items)) {
     return null;
   }
-  if (raw.nextCursor !== null && typeof raw.nextCursor !== "string") {
-    return null;
-  }
-  if (typeof raw.nextCursor === "string" && raw.nextCursor.trim().length === 0) {
+  const nextCursor = parseNextCursor(raw.nextCursor);
+  if (nextCursor === undefined) {
     return null;
   }
 
@@ -135,14 +105,16 @@ export function parseDriveListOutput(raw: unknown): DriveListOutput | null {
 
   return {
     items: parsedItems,
-    nextCursor: raw.nextCursor,
+    nextCursor,
   };
 }
 
 export function parseDriveDetail(raw: unknown): DriveEntryDetail | null {
   if (!isRecord(raw) || !Array.isArray(raw.locationPath)) return null;
   const entry = parseDriveEntry(raw);
-  if (!entry || (raw.createdAt !== null && typeof raw.createdAt !== "string")) return null;
+  if (!entry) return null;
+  const createdAt = parseNullableText(raw.createdAt);
+  if (createdAt === undefined) return null;
   const locationPath: BreadcrumbItem[] = [];
   for (const [index, crumb] of raw.locationPath.entries()) {
     if (!isRecord(crumb) || typeof crumb.name !== "string") return null;
@@ -167,7 +139,7 @@ export function parseDriveDetail(raw: unknown): DriveEntryDetail | null {
   return {
     ...entry,
     locationPath,
-    createdAt: raw.createdAt,
+    createdAt,
     folderStats,
     addSource: typeof raw.addSource === "string" ? raw.addSource : null,
     sourceLink: typeof raw.sourceLink === "string" ? raw.sourceLink : null,
