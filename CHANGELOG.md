@@ -15,6 +15,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 ### Changed
 
 - **Search ignores the hyphen in work codes.** `stars299`, `stars-299` and `stars_299` find the same files. Other keywords search exactly as before.
+- The code of the Library, lists, Trash and folder pickers was reorganised. They should look and work exactly as before.
 
 ### Fixed
 
@@ -43,7 +44,7 @@ Checks 1–3 are new in this build. The others are still open from earlier betas
 14. **Start-up search.** Right after start-up, search for a file name: results appear within a moment.
 15. **Notices and selection bar.** Select files, choose 下载: the bar slides away and then the notice appears in the same place, without jumping.
 16. **Still open from 0.12.0-beta.2.** Please also repeat beta.2 checks 1–5, 7 and 8 (background work stops cleanly, sign out and back in, retries after a network drop, dialogs and menus, loading and error states, diagnostics, keyboard focus); check 6 is replaced by check 4 above.
-17. **Looks the same.** Open Settings, a share dialog, the upload dialog, Transfers, the Library and the player: sizes, colours and spacing are the same as in beta.3.
+17. **Looks and works the same.** Open Settings, a share dialog, the upload dialog, Transfers, the Library and the player: sizes, colours and spacing are the same as in beta.3. Then, in the Library, in a list (片单) and in the Trash, select items, use the right-click menu, and delete a list and undo it: everything behaves as before.
 
 ## [0.12.0-beta.4] - 2026-12-20
 
