@@ -9956,7 +9956,7 @@
       "kind": "rust-struct",
       "name": "SessionService",
       "path": "crates/core/src/session/service.rs",
-      "line": 22,
+      "line": 25,
       "signature": "pub struct SessionService",
       "doc": ""
     },
@@ -9964,7 +9964,7 @@
       "kind": "rust-fn",
       "name": "task_registry_mut",
       "path": "crates/core/src/session/service.rs",
-      "line": 35,
+      "line": 38,
       "signature": "fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry",
       "doc": ""
     },
@@ -9972,7 +9972,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/session/service.rs",
-      "line": 41,
+      "line": 44,
       "signature": "pub fn new( instance: String, capability: Arc<CapabilityService>, remote: Option<Arc<dyn AuthRemote>>, store: Arc<dyn CredentialStore>, ) -> Self",
       "doc": ""
     },
@@ -9980,15 +9980,15 @@
       "kind": "rust-fn",
       "name": "set_startup_stage_sink",
       "path": "crates/core/src/session/service.rs",
-      "line": 61,
-      "signature": "pub fn set_startup_stage_sink(&self, sink: Arc<dyn Fn(&'static str) + Send + Sync>)",
+      "line": 64,
+      "signature": "pub fn set_startup_stage_sink(&self, sink: StartupStageSink)",
       "doc": "QR-D2: desktop installs the startup-stage logger before restoring."
     },
     {
       "kind": "rust-fn",
       "name": "report_startup_stage",
       "path": "crates/core/src/session/service.rs",
-      "line": 68,
+      "line": 71,
       "signature": "fn report_startup_stage(&self, stage: &'static str)",
       "doc": ""
     },
@@ -9996,7 +9996,7 @@
       "kind": "rust-fn",
       "name": "state",
       "path": "crates/core/src/session/service.rs",
-      "line": 79,
+      "line": 82,
       "signature": "pub(in crate::session) fn state(&self) -> MutexGuard<'_, State>",
       "doc": ""
     },
@@ -10004,7 +10004,7 @@
       "kind": "rust-fn",
       "name": "current_account",
       "path": "crates/core/src/session/service.rs",
-      "line": 84,
+      "line": 87,
       "signature": "pub fn current_account(&self) -> Option<String>",
       "doc": "Account of the currently committed session, if any."
     },
@@ -10012,7 +10012,7 @@
       "kind": "rust-fn",
       "name": "committed_account",
       "path": "crates/core/src/session/service.rs",
-      "line": 93,
+      "line": 96,
       "signature": "pub fn committed_account(&self, expected_id: &str) -> Result<String, DomainError>",
       "doc": "Runs a short, synchronous read against an authenticated commit."
     },
@@ -10020,7 +10020,7 @@
       "kind": "rust-fn",
       "name": "with_committed_account",
       "path": "crates/core/src/session/service.rs",
-      "line": 97,
+      "line": 100,
       "signature": "pub(crate) fn with_committed_account<T>( &self, expected_id: &str, expected_epoch: Option<u64>, read: impl FnOnce(u64, &AccountScope) -> Result<T, DomainError>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -10028,7 +10028,7 @@
       "kind": "rust-fn",
       "name": "with_committed_session",
       "path": "crates/core/src/session/service.rs",
-      "line": 108,
+      "line": 111,
       "signature": "pub(crate) fn with_committed_session<T>( &self, expected_id: &str, expected_epoch: Option<u64>, read: impl FnOnce(u64, &mypikpak_domain::session::SessionSnapshot) -> Result<T, DomainError>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -10036,7 +10036,7 @@
       "kind": "rust-fn",
       "name": "wait_authenticated",
       "path": "crates/core/src/session/service.rs",
-      "line": 130,
+      "line": 133,
       "signature": "pub async fn wait_authenticated(&self, expected_id: &str) -> Result<(), DomainError>",
       "doc": "Waits for any in-flight startup restore to reach `Authenticated` for `expected_id`."
     },
@@ -10044,7 +10044,7 @@
       "kind": "rust-fn",
       "name": "wait_restored",
       "path": "crates/core/src/session/service.rs",
-      "line": 160,
+      "line": 163,
       "signature": "pub async fn wait_restored(&self) -> Result<(), DomainError>",
       "doc": "Waits for any in-flight startup restore to finish regardless of session id"
     },
@@ -10052,7 +10052,7 @@
       "kind": "rust-fn",
       "name": "auth_remote",
       "path": "crates/core/src/session/service.rs",
-      "line": 184,
+      "line": 187,
       "signature": "pub(in crate::session) fn auth_remote(&self) -> Result<&dyn AuthRemote, DomainError>",
       "doc": ""
     },
@@ -10060,7 +10060,7 @@
       "kind": "rust-fn",
       "name": "initialized",
       "path": "crates/core/src/session/service.rs",
-      "line": 191,
+      "line": 194,
       "signature": "pub(in crate::session) async fn initialized(self: &Arc<Self>) -> InitResult",
       "doc": ""
     },
@@ -10068,7 +10068,7 @@
       "kind": "rust-fn",
       "name": "initialize",
       "path": "crates/core/src/session/service.rs",
-      "line": 222,
+      "line": 225,
       "signature": "pub(in crate::session) async fn initialize(self: &Arc<Self>) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -10076,7 +10076,7 @@
       "kind": "rust-fn",
       "name": "run_restore_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 251,
+      "line": 254,
       "signature": "pub(in crate::session) fn run_restore_refresh( self: &Arc<Self>, epoch: u64, credential: StoredCredential, )",
       "doc": ""
     },
@@ -10084,7 +10084,7 @@
       "kind": "rust-fn",
       "name": "restore_refresh_tick",
       "path": "crates/core/src/session/service.rs",
-      "line": 282,
+      "line": 285,
       "signature": "async fn restore_refresh_tick( &self, epoch: u64, credential: StoredCredential, ) -> crate::shared::tasks::PollTick",
       "doc": ""
     },
@@ -10092,7 +10092,7 @@
       "kind": "rust-fn",
       "name": "commit_restore",
       "path": "crates/core/src/session/service.rs",
-      "line": 335,
+      "line": 338,
       "signature": "pub(in crate::session) async fn commit_restore( &self, epoch: u64, verified: StoredCredential, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -10100,7 +10100,7 @@
       "kind": "rust-fn",
       "name": "initialize_cleanup",
       "path": "crates/core/src/session/service.rs",
-      "line": 369,
+      "line": 372,
       "signature": "pub(in crate::session) async fn initialize_cleanup( &self, epoch: u64, scope: AccountScope, marked: bool, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -10108,7 +10108,7 @@
       "kind": "rust-fn",
       "name": "restore_or_get_session",
       "path": "crates/core/src/session/service.rs",
-      "line": 388,
+      "line": 391,
       "signature": "pub async fn restore_or_get_session(self: &Arc<Self>) -> Result<Projection, DomainError>",
       "doc": ""
     },
@@ -10116,7 +10116,7 @@
       "kind": "rust-fn",
       "name": "subscribe",
       "path": "crates/core/src/session/service.rs",
-      "line": 399,
+      "line": 402,
       "signature": "pub async fn subscribe(self: &Arc<Self>) -> SessionSubscription",
       "doc": ""
     },
@@ -10124,7 +10124,7 @@
       "kind": "rust-fn",
       "name": "observe_commits",
       "path": "crates/core/src/session/service.rs",
-      "line": 404,
+      "line": 407,
       "signature": "pub fn observe_commits(&self) -> SessionSubscription",
       "doc": ""
     },
@@ -10132,7 +10132,7 @@
       "kind": "rust-fn",
       "name": "refresh_active_session",
       "path": "crates/core/src/session/service.rs",
-      "line": 421,
+      "line": 424,
       "signature": "pub async fn refresh_active_session(self: &Arc<Self>, session_id: &str) -> RefreshResult",
       "doc": ""
     },
@@ -10140,7 +10140,7 @@
       "kind": "rust-fn",
       "name": "run_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 466,
+      "line": 469,
       "signature": "pub(in crate::session) async fn run_refresh( &self, id: String, epoch: u64, current: StoredCredential, done: RefreshSender, )",
       "doc": ""
     },
@@ -10148,7 +10148,7 @@
       "kind": "rust-fn",
       "name": "commit_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 489,
+      "line": 492,
       "signature": "pub(in crate::session) async fn commit_refresh( &self, id: &str, epoch: u64, result: Result<StoredCredential, DomainError>, ) -> RefreshResult",
       "doc": ""
     },

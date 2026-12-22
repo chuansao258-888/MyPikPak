@@ -19,6 +19,9 @@ use crate::session::{
     views::{CleanupMode, SessionSubscription},
 };
 
+/// QR-D2: receives the name of each start-up stage as it completes.
+pub type StartupStageSink = Arc<dyn Fn(&'static str) + Send + Sync>;
+
 pub struct SessionService {
     pub(in crate::session) instance: String,
     pub(in crate::session) capability: Arc<CapabilityService>,
@@ -28,7 +31,7 @@ pub struct SessionService {
     pub(in crate::session) initialization: OnceLock<watch::Receiver<Option<InitResult>>>,
     pub(in crate::session) store_mutations: AsyncMutex<()>,
     pub(in crate::session) tasks: crate::shared::tasks::TaskRegistry,
-    startup_stage_sink: Mutex<Option<Arc<dyn Fn(&'static str) + Send + Sync>>>,
+    startup_stage_sink: Mutex<Option<StartupStageSink>>,
 }
 
 impl crate::shared::tasks::WithTasks for SessionService {
@@ -58,7 +61,7 @@ impl SessionService {
     }
 
     /// QR-D2: desktop installs the startup-stage logger before restoring.
-    pub fn set_startup_stage_sink(&self, sink: Arc<dyn Fn(&'static str) + Send + Sync>) {
+    pub fn set_startup_stage_sink(&self, sink: StartupStageSink) {
         *self
             .startup_stage_sink
             .lock()
