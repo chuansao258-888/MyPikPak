@@ -1,0 +1,89 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
+//! QR-G2: cold-start writer budget on the 1 M-row fixture.
+//!
+//! Open, staging purge and cache-size estimate are the startup jobs. On the
+//! 1 M-row index they must leave the single writer free within 50 ms in total;
+//! the fixture reuses `common::search` like the other 1 M-row tests.
+
+mod common;
+
+#[path = "../../core/tests/support/budget.rs"]
+mod budget_support;
+
+use std::time::{Duration, Instant};
+
+use budget_support::budget;
+use common::search::{A, coverage, row};
+use mypikpak_core::search::ports::SearchIndexStore;
+use mypikpak_core::transfers::ports::StorageError;
+use mypikpak_storage_sqlite::{SqliteTransferStore, StoreLane};
+
+const ROWS: usize = 1_000_000;
+const BATCH: usize = 20_000;
+const WRITER_FREE_BOUND: Duration = Duration::from_millis(50);
+
+#[test]
+#[ignore = "perf: QR-G2, builds a ~1 GB 1M-row temporary index"]
+fn perf_cold_start_writer_stays_free_1m() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mypikpak.sqlite3");
+    {
+        let store = SqliteTransferStore::open(&path).unwrap();
+        let generation = store.begin_generation(A, 1).unwrap();
+        for start in (0..ROWS).step_by(BATCH) {
+            let end = (start + BATCH).min(ROWS);
+            let entries: Vec<_> = (start..end)
+                .map(|index| {
+                    row(
+                        &format!("m{index:07}"),
+                        &format!("file 海边 {index:07}"),
+                        Some(1_000_000 - index as i64),
+                    )
+                })
+                .collect();
+            store.insert_batch(A, generation, &entries).unwrap();
+        }
+        store
+            .insert_batch(
+                A,
+                generation,
+                &[row("staging", ".movie.nfo.mpk-0123456789ab.tmp", Some(1))],
+            )
+            .unwrap();
+        store
+            .activate_generation(A, generation, coverage(true), 1, ROWS as u64, 2)
+            .unwrap();
+    }
+
+    let started = Instant::now();
+    let store = SqliteTransferStore::open(&path).unwrap();
+    let purged = store.purge_internal_staging(A, 1).unwrap();
+    let estimated = store.cache_bytes(A).unwrap();
+    let foreground_started = Instant::now();
+    store
+        .dispatch(StoreLane::WriteForeground, |_| Ok::<(), StorageError>(()))
+        .unwrap();
+    let foreground = foreground_started.elapsed();
+    let total = started.elapsed();
+    let bound = budget(WRITER_FREE_BOUND);
+    eprintln!(
+        "perf_cold_start_writer_stays_free_1m open+purge+cache_bytes={total:?} \
+         foreground={foreground:?} purged={purged} estimated={estimated} budget={bound:?}"
+    );
+    assert_eq!(purged, 1, "the staging row must be purged");
+    assert!(estimated > 0, "cache-size estimate must be non-zero");
+    assert!(
+        total <= bound,
+        "open, purge and cache-size estimate occupied the writer for {total:?} (budget {bound:?})"
+    );
+    assert!(
+        foreground <= bound,
+        "a foreground write waited {foreground:?} after cold-start jobs (budget {bound:?})"
+    );
+}

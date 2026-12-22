@@ -127,6 +127,36 @@ impl SessionService {
         read(state.epoch, &active.snapshot)
     }
 
+    /// QR-W2: runs a synchronous store write on the blocking pool keyed by
+    /// the account captured under the session lock, then checks the fence
+    /// again. The state lock is never held across the store call; a session
+    /// change while the write ran returns `SessionChanged`.
+    pub(crate) async fn with_committed_write<T, F>(
+        &self,
+        expected_id: &str,
+        expected_epoch: Option<u64>,
+        write: F,
+    ) -> Result<T, DomainError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&AccountScope) -> Result<T, DomainError> + Send + 'static,
+    {
+        let (epoch, account) =
+            self.with_committed_account(expected_id, expected_epoch, |epoch, account| {
+                Ok((epoch, account.clone()))
+            })?;
+        let check = account.clone();
+        let result = crate::shared::store_call::store_call(move || write(&account)).await;
+        self.with_committed_account(expected_id, Some(epoch), |_, current| {
+            if current == &check {
+                Ok(())
+            } else {
+                Err(DomainError::SessionChanged)
+            }
+        })?;
+        result
+    }
+
     /// Waits for any in-flight startup restore to reach `Authenticated` for `expected_id`.
     /// Returns `Err(DomainError::SessionChanged)` if signed out or switched, or the
     /// restore error if definite auth failure occurred.

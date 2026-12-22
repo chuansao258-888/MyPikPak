@@ -7,7 +7,10 @@
 )]
 mod settings_common;
 
-use std::sync::atomic::Ordering;
+use std::{
+    sync::{Arc, atomic::Ordering, mpsc},
+    time::Duration,
+};
 
 use mypikpak_core::settings::{PROXY_PASSWORD_SLOT, StoredPreferenceValue};
 use mypikpak_domain::{
@@ -31,6 +34,62 @@ fn custom_proxy(host: &str, port: u16, password: Option<&str>) -> ProxyValue {
         password: password.map(SecretText::new),
         clear_password: false,
     }
+}
+
+#[tokio::test]
+async fn qr_w1_slow_store_does_not_block_the_runtime() {
+    let f = Arc::new(SettingsFixture::new(false));
+    let sid = f.login("synthetic-a").await;
+    let (entered_tx, entered_rx) = mpsc::channel::<()>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    *f.store.put_gate.lock().unwrap() = Some(settings_common::PutGate {
+        entered: entered_tx,
+        release: release_rx,
+    });
+    let (go_tx, go_rx) = tokio::sync::oneshot::channel::<()>();
+    let (progress_tx, progress_rx) = mpsc::channel::<()>();
+    let progress = tokio::spawn(async move {
+        if go_rx.await.is_ok() {
+            let _ = progress_tx.send(());
+        }
+    });
+    let updater = {
+        let f = Arc::clone(&f);
+        let sid = sid.clone();
+        tokio::spawn(async move {
+            f.service
+                .update(
+                    &sid,
+                    PreferenceKey::NetworkProxy,
+                    PreferenceValue::Proxy(custom_proxy("127.0.0.1", 1080, None)),
+                )
+                .await
+        })
+    };
+    let helper = std::thread::spawn(move || -> bool {
+        if entered_rx.recv_timeout(Duration::from_secs(5)).is_err() {
+            let _ = release_tx.send(());
+            return false;
+        }
+        let _ = go_tx.send(());
+        let progressed = progress_rx.recv_timeout(Duration::from_secs(1)).is_ok();
+        let _ = release_tx.send(());
+        progressed
+    });
+    let progressed = tokio::task::spawn_blocking(move || helper.join().expect("helper thread"))
+        .await
+        .expect("join helper");
+    let outcome = tokio::time::timeout(Duration::from_secs(5), updater)
+        .await
+        .expect("update finishes after release")
+        .expect("update task")
+        .unwrap();
+    let _ = progress.await;
+    assert!(
+        progressed,
+        "another tokio task must make progress while the store is gated"
+    );
+    assert_eq!(outcome, SettingsApplyStatus::Applied);
 }
 
 #[tokio::test]

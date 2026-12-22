@@ -16,6 +16,8 @@
 
 #[path = "support/coverage.rs"]
 mod coverage;
+#[path = "support/db_wait_guard.rs"]
+mod db_wait_guard;
 #[path = "support/ignored_tests.rs"]
 mod ignored_tests;
 #[path = "support/lint_scope.rs"]
@@ -5692,6 +5694,71 @@ fn allowlist_site_identity_detects_removed_duplicate_and_policy_change() {
         changed.stale.len(),
         1,
         "policy change leaves the old identity stale"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// QR-G1: no writer-lane store call on an async worker or under the session lock
+// ---------------------------------------------------------------------------
+
+/// Out of scope, user 2026-12-22 「全量重建不用动」: the full index rebuild and
+/// its two desktop commands stay untouched.
+const QR_G1_EXCLUDED_BUILDER_PREFIX: &str = "crates/core/src/search/builder/";
+const QR_G1_EXCLUDED_REBUILD_COMMANDS: &[(&str, &str)] = &[
+    ("crates/desktop/src/commands/search.rs", "search_rebuild"),
+    (
+        "crates/desktop/src/commands/search.rs",
+        "search_cancel_rebuild",
+    ),
+];
+
+#[test]
+fn qr_g1_no_writer_wait_on_an_async_worker_or_under_the_session_lock() {
+    let writer_names = read_routes::writer_reaching_store_names();
+    assert!(
+        writer_names.contains("upsert_write_op") && writer_names.contains("update_nfo_import"),
+        "lane model must expose writer-reaching store methods: {} names",
+        writer_names.len()
+    );
+    let all = sources();
+    let store_traits = db_wait_guard::sqlite_store_traits(all);
+    assert!(
+        store_traits.contains("LibraryStore") && store_traits.contains("SearchIndexStore"),
+        "store trait objects must be recognised: {store_traits:?}"
+    );
+    let read: Vec<(String, String)> = all
+        .iter()
+        .filter(|(path, _)| {
+            path.starts_with("crates/core/src/") || path.starts_with("crates/desktop/src/")
+        })
+        .cloned()
+        .collect();
+    let scoped: Vec<(String, String)> = read
+        .iter()
+        .filter(|(path, _)| !path.starts_with(QR_G1_EXCLUDED_BUILDER_PREFIX))
+        .cloned()
+        .collect();
+    let excluded: Vec<(String, String)> = QR_G1_EXCLUDED_REBUILD_COMMANDS
+        .iter()
+        .map(|(path, name)| ((*path).to_owned(), (*name).to_owned()))
+        .collect();
+    let mut violations = db_wait_guard::qr_w1_violations(
+        &read,
+        &writer_names,
+        &store_traits,
+        &excluded,
+        &[QR_G1_EXCLUDED_BUILDER_PREFIX],
+    );
+    violations.extend(db_wait_guard::qr_w2_violations(
+        &scoped,
+        &store_traits,
+        &excluded,
+    ));
+    assert!(
+        violations.is_empty(),
+        "QR-G1: no writer-lane store call on an async worker (QR-W1) and no store call \
+         inside with_committed_account/with_committed_session (QR-W2):\n{}",
+        violations.join("\n")
     );
 }
 

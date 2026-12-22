@@ -89,7 +89,7 @@ impl Runner<'_> {
             op.folder_id = self
                 .folder(&op.payload.root_id, &op.payload.candidate.metadata.code)
                 .await?;
-            self.save(op)?;
+            self.save(op).await?;
         }
         if !self
             .list(&op.folder_id)
@@ -206,7 +206,7 @@ impl Runner<'_> {
         );
         p.files = files;
         p.prepared = true;
-        self.save(op)
+        self.save(op).await
     }
     async fn upload(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError> {
         let file = &op.payload.files[i];
@@ -220,7 +220,7 @@ impl Runner<'_> {
                 return Err(DomainError::RequestConflict);
             }
             op.payload.files[i].entry_id = Some(found.id.clone());
-            return self.save(op);
+            return self.save(op).await;
         }
         op.attempt = op.attempt.checked_add(1).ok_or(DomainError::InvalidInput)?;
         let request = format!("lib:{}:upload:{}", op.op_id, op.attempt);
@@ -228,7 +228,7 @@ impl Runner<'_> {
             return Err(DomainError::InvalidInput);
         }
         op.payload.files[i].request_id = Some(request.clone());
-        self.save(op)?;
+        self.save(op).await?;
         let file = &op.payload.files[i];
         let outcome = super::upload_one::enqueue_and_wait(
             self.ports.staging.as_ref(),
@@ -257,7 +257,7 @@ impl Runner<'_> {
             _ => return Err(DomainError::RequestConflict),
         };
         op.payload.files[i].entry_id = Some(entry);
-        self.save(op)
+        self.save(op).await
     }
     async fn finalize(
         &self,
@@ -323,11 +323,14 @@ impl Runner<'_> {
             }
             Commit => {
                 op.updated_at = self.service.store.now_ms();
-                self.service.session.with_committed_account(
-                    self.session,
-                    Some(self.epoch),
-                    |_, a| self.service.store.commit_work_metadata(a, op),
-                )?;
+                let store = std::sync::Arc::clone(&self.service.store);
+                let op_for_write = op.clone();
+                self.service
+                    .session
+                    .with_committed_write(self.session, Some(self.epoch), move |a| {
+                        store.commit_work_metadata(a, &op_for_write)
+                    })
+                    .await?;
                 Ok(Done)
             }
             Done => Ok(Done),

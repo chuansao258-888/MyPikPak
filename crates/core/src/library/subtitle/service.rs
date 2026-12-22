@@ -17,19 +17,48 @@ pub struct SubtitleHandle {
 }
 
 impl LibraryService {
-    /// SCRX R1/R15: queue folders; the worker picks them up next wake.
-    pub fn subtitle_enqueue(&self, expected: &str, folders: &[String]) -> Result<(), DomainError> {
+    fn subtitle_enqueue_target(
+        &self,
+        expected: &str,
+        folders: &[String],
+    ) -> Result<(u64, String, i64), DomainError> {
         if folders.is_empty() || folders.len() > 500 {
             return Err(DomainError::InvalidInput);
         }
         let (epoch, account) = self.account_epoch(expected)?;
-        let now = self.store.now_ms();
+        Ok((epoch, account, self.store.now_ms()))
+    }
+
+    /// SCRX R1/R15: queue folders; the worker picks them up next wake.
+    pub fn subtitle_enqueue(&self, expected: &str, folders: &[String]) -> Result<(), DomainError> {
+        let (epoch, account, now) = self.subtitle_enqueue_target(expected, folders)?;
         for folder in folders {
             self.store.subtitle_enqueue(&account, folder, now)?;
         }
         self.refence(expected, epoch, &account)?;
         // `notify_one` keeps a permit if the worker is between drains, so the
         // enqueue can never be missed.
+        self.subtitle_wake.notify_one();
+        Ok(())
+    }
+
+    pub(crate) async fn subtitle_enqueue_async(
+        &self,
+        expected: &str,
+        folders: &[String],
+    ) -> Result<(), DomainError> {
+        let (epoch, account, now) = self.subtitle_enqueue_target(expected, folders)?;
+        let store = Arc::clone(&self.store);
+        let account_for_write = account.clone();
+        let folders = folders.to_vec();
+        crate::shared::store_call::store_call(move || {
+            for folder in &folders {
+                store.subtitle_enqueue(&account_for_write, folder, now)?;
+            }
+            Ok(())
+        })
+        .await?;
+        self.refence(expected, epoch, &account)?;
         self.subtitle_wake.notify_one();
         Ok(())
     }

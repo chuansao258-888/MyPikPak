@@ -56,6 +56,35 @@ pub struct ObservedDriveRemote {
 /// Upper bound per Recent chain; beyond it the root filter stops recording.
 use crate::limits::RECENT_SERVER_CHAIN_MAX;
 
+async fn apply_index_changes(
+    search: &Arc<SearchService>,
+    account: &AccountScope,
+    patches: Vec<IndexPatch>,
+) {
+    let search = Arc::clone(search);
+    let account = account.clone();
+    let _ = crate::shared::store_call::store_call(move || {
+        search.apply_changes(&account, patches);
+        Ok(())
+    })
+    .await;
+}
+
+async fn repair_missing_index_entry(
+    search: &Arc<SearchService>,
+    account: &AccountScope,
+    entry_id: &str,
+) {
+    let search = Arc::clone(search);
+    let account = account.clone();
+    let entry_id = entry_id.to_owned();
+    let _ = crate::shared::store_call::store_call(move || {
+        search.repair_missing_entry(&account, &entry_id);
+        Ok(())
+    })
+    .await;
+}
+
 impl ObservedDriveRemote {
     pub fn new(inner: Arc<dyn DriveRemote>, search: Arc<SearchService>) -> Self {
         Self {
@@ -367,13 +396,15 @@ impl DriveRemote for ObservedDriveRemote {
                     let mut remote = self.inner.get_entry(account, id).await?;
                     if let Some(created_at_ms) = parse_rfc3339_utc_ms(remote.created_at.as_deref())
                     {
-                        self.search.apply_changes(
+                        apply_index_changes(
+                            &self.search,
                             account,
                             vec![IndexPatch::SetCreatedAt {
                                 entry_id: id.0.clone(),
                                 created_at_ms,
                             }],
-                        );
+                        )
+                        .await;
                     }
                     if remote.folder_stats.is_none() {
                         remote.folder_stats = stats;
@@ -385,7 +416,7 @@ impl DriveRemote for ObservedDriveRemote {
                 let remote = match self.inner.get_entry(account, id).await {
                     Ok(remote) => remote,
                     Err(DomainError::DriveNotFound) => {
-                        self.search.repair_missing_entry(account, &id.0);
+                        repair_missing_index_entry(&self.search, account, &id.0).await;
                         return Err(DomainError::DriveNotFound);
                     }
                     Err(error) => return Err(error),
@@ -393,19 +424,21 @@ impl DriveRemote for ObservedDriveRemote {
                 if detail.created_at.is_none()
                     && let Some(created_at_ms) = parse_rfc3339_utc_ms(remote.created_at.as_deref())
                 {
-                    self.search.apply_changes(
+                    apply_index_changes(
+                        &self.search,
                         account,
                         vec![IndexPatch::SetCreatedAt {
                             entry_id: id.0.clone(),
                             created_at_ms,
                         }],
-                    );
+                    )
+                    .await;
                 }
                 return Ok(remote);
             }
             let result = self.inner.get_entry(account, id).await;
             if matches!(result, Err(DomainError::DriveNotFound)) {
-                self.search.repair_missing_entry(account, &id.0);
+                repair_missing_index_entry(&self.search, account, &id.0).await;
             }
             result
         })
@@ -420,10 +453,12 @@ impl DriveRemote for ObservedDriveRemote {
         Box::pin(async move {
             let result = self.inner.create_folder(account, parent, name).await;
             if let Ok(FolderCreateOutcome::Created(entry)) = &result {
-                self.search.apply_changes(
+                apply_index_changes(
+                    &self.search,
                     account,
                     vec![IndexPatch::Upsert(indexed_from_drive_entry(entry, parent))],
-                );
+                )
+                .await;
                 self.search.mark_dirty_and_trigger_l3(account);
             }
             result
@@ -439,8 +474,7 @@ impl DriveRemote for ObservedDriveRemote {
         Box::pin(async move {
             let result = self.inner.rename_entry(account, id, new_name).await;
             if let Ok(RenameOutcome::Renamed(entry)) = &result {
-                self.search
-                    .apply_changes(account, vec![rename_entry_patch(entry)]);
+                apply_index_changes(&self.search, account, vec![rename_entry_patch(entry)]).await;
                 self.search.mark_dirty_and_trigger_l3(account);
             }
             result
@@ -465,7 +499,7 @@ impl DriveRemote for ObservedDriveRemote {
                     })
                     .collect();
                 if !patches.is_empty() {
-                    self.search.apply_changes(account, patches);
+                    apply_index_changes(&self.search, account, patches).await;
                     self.search.mark_dirty_and_trigger_l3(account);
                 }
             }
@@ -494,7 +528,7 @@ impl DriveRemote for ObservedDriveRemote {
                     })
                     .collect();
                 if !patches.is_empty() {
-                    self.search.apply_changes(account, patches);
+                    apply_index_changes(&self.search, account, patches).await;
                     self.search.mark_dirty_and_trigger_l3(account);
                 }
             }
@@ -567,7 +601,7 @@ impl TrashRemote for ObservedTrashRemote {
                     .map(|item| IndexPatch::Delete(item.entry_id.0.clone()))
                     .collect();
                 if !patches.is_empty() {
-                    self.search.apply_changes(account, patches);
+                    apply_index_changes(&self.search, account, patches).await;
                     self.search.mark_dirty_and_trigger_l3(account);
                 }
             }
@@ -616,7 +650,7 @@ impl TrashRemote for ObservedTrashRemote {
                     .map(|item| IndexPatch::Delete(item.entry_id.0.clone()))
                     .collect();
                 if !patches.is_empty() {
-                    self.search.apply_changes(account, patches);
+                    apply_index_changes(&self.search, account, patches).await;
                     self.search.mark_dirty_and_trigger_l3(account);
                 }
             }

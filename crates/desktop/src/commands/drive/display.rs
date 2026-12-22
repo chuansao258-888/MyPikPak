@@ -52,21 +52,19 @@ pub async fn drive_display_set<R: Runtime>(
             .committed_account(&input.expected_session_id)
             .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
         let updated_at_ms = i64::try_from(state.clock.unix_ms()).unwrap_or(0);
-        let saved = state
-            .display_store
-            .set(
-                &account,
-                &mypikpak_domain::drive::FolderDisplayModeUpdate {
-                    folder_key: input.folder_key,
-                    sort_field: input.sort_field,
-                    sort_direction: input.sort_direction,
-                    pin_folders_top: input.pin_folders_top,
-                    view_type: input.view_type,
-                    order_setting_global: input.order_setting_global,
-                    view_setting_global: input.view_setting_global,
-                    updated_at_ms,
-                },
-            )
+        let display_store = std::sync::Arc::clone(&state.display_store);
+        let update = mypikpak_domain::drive::FolderDisplayModeUpdate {
+            folder_key: input.folder_key,
+            sort_field: input.sort_field,
+            sort_direction: input.sort_direction,
+            pin_folders_top: input.pin_folders_top,
+            view_type: input.view_type,
+            order_setting_global: input.order_setting_global,
+            view_setting_global: input.view_setting_global,
+            updated_at_ms,
+        };
+        let saved = crate::ipc::command::run_blocking(move || display_store.set(&account, &update))
+            .await
             .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
         FolderDisplayModeDto::try_from(saved)
             .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))
