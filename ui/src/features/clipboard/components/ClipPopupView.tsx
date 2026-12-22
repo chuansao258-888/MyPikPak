@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, FolderPickerDialog, Icon, IconButton, InlineNotice } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { useShortcut } from "../../../components/shortcuts";
 import { newRequestId } from "../../../domain/id";
@@ -10,6 +10,7 @@ import { zhCN } from "../../../locales/zh-CN";
 import type { PickerFolder } from "../../../components";
 import type { ClipboardCreatePort } from "../state/types";
 import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
+import { ClipboardTargetPicker } from "./ClipboardTargetPicker";
 import { ClipboardTargetRow } from "./ClipboardTargetRow";
 import { useLinkPreview } from "../hooks/useLinkPreview";
 
@@ -267,23 +268,8 @@ export function ClipPopupView({
       </div>
 
       {choosingTarget && listFolders ? (
-        <FolderPickerDialog open mode="copy" sourceIds={[]} sessionId={sessionId}
-          labels={{
-            title: labels.chooseFolder,
-            rootLabel: cloudLabels.root,
-            backLabel: zhCN.files.pickerBackLabel,
-            currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
-            loadingLabel: zhCN.files.pickerLoadingLabel,
-            emptyLabel: zhCN.files.pickerEmptyLabel,
-            retryLabel: zhCN.files.pickerRetryLabel,
-            reloadLabel: zhCN.files.pickerReloadLabel,
-            confirmLabel: cloudLabels.useTarget,
-            cancelLabel: cloudLabels.cancel,
-          }}
-          listFolders={listFolders}
-          originElement={null}
-          onClose={() => setChoosingTarget(false)}
-          onConfirm={(picked) => { setChoosingTarget(false); setTarget(picked); }} />
+        <ClipboardTargetPicker sessionId={sessionId} listFolders={listFolders}
+          onClose={() => setChoosingTarget(false)} onConfirm={setTarget} />
       ) : null}
     </section>
   );

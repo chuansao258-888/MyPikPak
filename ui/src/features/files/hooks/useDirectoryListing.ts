@@ -15,6 +15,8 @@ import {
   settleFilesRequest,
 } from "../state/reducer";
 import { pendingRestoreEntries, sameRestoreScope } from "../state/restoreRecords";
+import { watchLoadMoreSentinel } from "../../../components/loadMoreSentinel";
+import { useSessionChangedNotice } from "../../../components/useSessionChangedNotice";
 import { measureRestoreSnapshot, playRestoreMotion, RESTORE_FLAG_MS } from "../motion/restoreMotion";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import type { DriveDisplayModesController } from "../state/displayModeMemory";
@@ -135,12 +137,13 @@ export function useDirectoryListing({
     };
   }, []);
 
-  useEffect(() => {
-    const notice = viewState.sessionChangedError;
-    if (notice && notice.epoch === state.requestEpoch && state.sessionId === sessionId) {
-      onSessionChangedRef.current(notice.error, state.sessionId);
-    }
-  }, [viewState.sessionChangedError, state.requestEpoch, state.sessionId, sessionId]);
+  useSessionChangedNotice(
+    viewState.sessionChangedError,
+    state.requestEpoch,
+    state.sessionId,
+    sessionId,
+    onSessionChangedRef,
+  );
 
   const restoreFacetScroll = useCallback((top: number, rows: number) => {
     pendingScrollRestoreRef.current = { top, rows };
@@ -586,24 +589,7 @@ export function useDirectoryListing({
 
   useEffect(() => {
     if (state.paginationStatus !== "has_more") return;
-    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
-    const sentinel = tailRef.current;
-    if (!scroll || !sentinel) return;
-    const check = () => {
-      if (scroll.clientHeight > 0
-        && sentinel.getBoundingClientRect().top - scroll.getBoundingClientRect().bottom <= scroll.clientHeight) {
-        handleLoadMore();
-      }
-    };
-    check();
-    scroll.addEventListener("scroll", check, { passive: true });
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
-    resize?.observe(scroll);
-    if (pageRef.current) resize?.observe(pageRef.current);
-    return () => {
-      scroll.removeEventListener("scroll", check);
-      resize?.disconnect();
-    };
+    return watchLoadMoreSentinel(pageRef.current, tailRef.current, handleLoadMore) ?? undefined;
   }, [state.paginationStatus, state.items, state.viewMode, handleLoadMore, pageRef, tailRef]);
 
   return {

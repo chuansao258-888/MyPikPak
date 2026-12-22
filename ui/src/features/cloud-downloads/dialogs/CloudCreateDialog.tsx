@@ -4,6 +4,7 @@ import { useAutoGrowTextarea } from "../../../components/useAutoGrowTextarea";
 import { Truncate } from "../../../components/Truncate";
 import type { PickerFolder } from "../../../components";
 import { newRequestId } from "../../../domain/id";
+import { folderPickerLabels } from "../../../domain/folderPickerLabels";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type {
   ClipboardMagnet,
@@ -330,18 +331,12 @@ export function CloudCreateDialog({
   const unknownCount = admission?.filter((item) => item.outcome === "outcome_unknown").length ?? 0;
   const confirmedCount = admission?.filter((item) => item.outcome === "confirmed").length ?? 0;
 
-  const pickerLabels = {
+  const pickerLabels = folderPickerLabels(zhCN.files, {
     title: labels.chooseTarget,
-    rootLabel: labels.root,
-    backLabel: zhCN.files.pickerBackLabel,
-    currentLocationLabel: zhCN.files.pickerCurrentLocationLabel,
-    loadingLabel: zhCN.files.pickerLoadingLabel,
-    emptyLabel: zhCN.files.pickerEmptyLabel,
-    retryLabel: zhCN.files.pickerRetryLabel,
-    reloadLabel: zhCN.files.pickerReloadLabel,
     confirmLabel: labels.useTarget,
+    rootLabel: labels.root,
     cancelLabel: labels.cancel,
-  };
+  });
 
   return (
     <>
