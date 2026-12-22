@@ -12,7 +12,7 @@
 //!
 //! Remove this module once the API leg is understood.
 
-use crate::diag::BoundedRing;
+use mypikpak_core::bounded_ring::BoundedRing;
 
 static RING: BoundedRing = BoundedRing::new(crate::transport::tuning::API_DIAG_CAP);
 

@@ -30,6 +30,11 @@ pub use store::{
     read_boot_render_flags,
 };
 
+/// Takes and returns all buffered writer-watch diagnostic lines.
+pub fn drain_writer_watch() -> Vec<String> {
+    store::writer_watch::drain()
+}
+
 pub(crate) fn transfers_storage_failed() -> mypikpak_core::transfers::ports::StorageError {
     mypikpak_core::transfers::ports::StorageError::Failed
 }

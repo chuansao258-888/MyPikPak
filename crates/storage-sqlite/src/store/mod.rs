@@ -34,6 +34,7 @@ mod thumbnail_links;
 mod transfers;
 mod uploads;
 mod vacuum;
+pub(crate) mod writer_watch;
 
 pub use preferences::{
     BootPreferences, read_boot_preferences, read_boot_proxy, read_boot_render_flags,
@@ -44,6 +45,13 @@ pub use preferences::{
 mod budget_support;
 
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
+
+struct QueuedJob {
+    lane: StoreLane,
+    site: writer_watch::CallSite,
+    enqueued_at: Instant,
+    run: Job,
+}
 
 /// STU-B05: user-initiated writes are queued ahead of background index batches.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -66,8 +74,8 @@ pub enum StoreLane {
 
 #[derive(Default)]
 struct WriterQueueState {
-    foreground: VecDeque<Job>,
-    background: VecDeque<Job>,
+    foreground: VecDeque<QueuedJob>,
+    background: VecDeque<QueuedJob>,
     closed: bool,
 }
 
@@ -79,7 +87,7 @@ struct WriterQueue {
 }
 
 enum WriterWake {
-    Job(Job),
+    Job(QueuedJob),
     Idle,
     Closed,
 }
@@ -92,7 +100,7 @@ impl WriterQueue {
         }
     }
 
-    fn push(&self, priority: WriterPriority, job: Job) -> bool {
+    fn push(&self, priority: WriterPriority, job: QueuedJob) -> bool {
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         if state.closed {
             return false;
@@ -293,6 +301,7 @@ pub struct SqliteTransferStore {
     writer_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     idle_checkpoint_ms: Arc<AtomicU64>,
     idle_checkpoint_attempts: Arc<AtomicU64>,
+    writer_watch: Arc<writer_watch::WriterWatch>,
     compact_after_clear_count: Arc<AtomicU64>,
     /// THC-B12 / TL-PR-1: per-account write epoch. `clear_account` bumps it
     /// before enqueuing its delete so a write-behind batch captured earlier is
@@ -356,6 +365,12 @@ impl SqliteTransferStore {
         let idle_checkpoint_ms_bg = Arc::clone(&idle_checkpoint_ms);
         let idle_checkpoint_attempts = Arc::new(AtomicU64::new(0));
         let idle_checkpoint_attempts_bg = Arc::clone(&idle_checkpoint_attempts);
+        let writer_watch = Arc::new(writer_watch::WriterWatch::new(
+            Duration::from_millis(limits::STORE_WRITER_HOLD_LOG_MS),
+            Duration::from_millis(limits::STORE_WRITER_HOLD_WARN_MS),
+            Duration::from_millis(limits::STORE_WRITER_LOG_RATE_MS),
+        ));
+        let writer_watch_bg = Arc::clone(&writer_watch);
         let writer_handle = std::thread::Builder::new()
             .name("transfer-store".into())
             .spawn(move || {
@@ -387,12 +402,28 @@ impl SqliteTransferStore {
                         idle_delay
                     };
                     match writer_queue.next(timeout) {
-                        WriterWake::Job(job) => {
+                        WriterWake::Job(queued) => {
+                            let QueuedJob {
+                                lane,
+                                site,
+                                enqueued_at,
+                                run,
+                            } = queued;
+                            let started = monotonic_now();
                             let before = conn.total_changes();
-                            job(&mut conn);
+                            run(&mut conn);
+                            let finished = monotonic_now();
+                            writer_watch::record_job(
+                                &writer_watch_bg,
+                                lane,
+                                site,
+                                enqueued_at,
+                                started,
+                                finished,
+                            );
                             if conn.total_changes() != before {
                                 dirty = true;
-                                last_write = monotonic_now();
+                                last_write = finished;
                             }
                         }
                         WriterWake::Idle => {
@@ -466,6 +497,7 @@ impl SqliteTransferStore {
             writer_thread: Mutex::new(Some(writer_handle)),
             idle_checkpoint_ms,
             idle_checkpoint_attempts,
+            writer_watch,
             compact_after_clear_count: Arc::new(AtomicU64::new(0)),
             thumbnail_link_epochs: Arc::new(Mutex::new(HashMap::new())),
             thumbnail_cap_count_queries: AtomicU64::new(0),
@@ -498,10 +530,16 @@ impl SqliteTransferStore {
                     return;
                 }
                 let (reply_tx, reply_rx) = mpsc::channel();
-                let job: Job = Box::new(move |conn| {
+                let run: Job = Box::new(move |conn| {
                     let _ = reply_tx.send(Self::purge_one_retired_chunk(conn));
                 });
-                if !queue.push(WriterPriority::Background, job) {
+                let queued = QueuedJob {
+                    lane: StoreLane::WriteBackground,
+                    site: writer_watch::CallSite::caller(),
+                    enqueued_at: monotonic_now(),
+                    run,
+                };
+                if !queue.push(WriterPriority::Background, queued) {
                     return;
                 }
                 match reply_rx.recv() {
@@ -585,6 +623,7 @@ impl SqliteTransferStore {
     }
 
     /// BE-R5 single lane entry point for every database job.
+    #[track_caller]
     pub fn dispatch<T>(
         &self,
         lane: StoreLane,
@@ -595,11 +634,16 @@ impl SqliteTransferStore {
     {
         match lane {
             StoreLane::Read => self.dispatch_read(job),
-            StoreLane::WriteForeground => self.dispatch_write(WriterPriority::Foreground, job),
-            StoreLane::WriteBackground => self.dispatch_write(WriterPriority::Background, job),
+            StoreLane::WriteForeground => {
+                self.dispatch_write(WriterPriority::Foreground, lane, job)
+            }
+            StoreLane::WriteBackground => {
+                self.dispatch_write(WriterPriority::Background, lane, job)
+            }
         }
     }
 
+    #[track_caller]
     fn dispatch_read<T>(
         &self,
         job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
@@ -607,33 +651,56 @@ impl SqliteTransferStore {
     where
         T: Send + 'static,
     {
+        let site = writer_watch::CallSite::caller();
+        let asked = monotonic_now();
         if let Some(mut lease) = self.read_pool.acquire()
             && let Some(conn) = lease.conn.as_mut()
         {
-            return job(conn);
+            // QR-D5: a long read holds one of three connections, so it is watched too.
+            let started = monotonic_now();
+            let result = job(conn);
+            let watch = &self.writer_watch;
+            writer_watch::record_job(
+                watch,
+                StoreLane::Read,
+                site,
+                asked,
+                started,
+                monotonic_now(),
+            );
+            return result;
         }
         // `:memory:` databases have no separate read connection.
-        self.dispatch_write(WriterPriority::Foreground, job)
+        self.dispatch_write(WriterPriority::Foreground, StoreLane::Read, job)
     }
 
+    #[track_caller]
     fn dispatch_write<T>(
         &self,
         priority: WriterPriority,
+        lane: StoreLane,
         job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
     ) -> Result<T, StorageError>
     where
         T: Send + 'static,
     {
         let (reply_tx, reply_rx) = mpsc::channel();
-        let queued: Job = Box::new(move |conn| {
+        let run: Job = Box::new(move |conn| {
             let _ = reply_tx.send(job(conn));
         });
+        let queued = QueuedJob {
+            lane,
+            site: writer_watch::CallSite::caller(),
+            enqueued_at: monotonic_now(),
+            run,
+        };
         if !self.queue.push(priority, queued) {
             return Err(StorageError::Failed);
         }
         reply_rx.recv().map_err(|_| StorageError::Failed)?
     }
 
+    #[track_caller]
     fn call<T>(
         &self,
         job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
@@ -646,6 +713,7 @@ impl SqliteTransferStore {
 
     /// STU-B05: background index batches yield the writer to every queued
     /// foreground (user-initiated) job.
+    #[track_caller]
     pub(in crate::store) fn call_background<T>(
         &self,
         job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
@@ -656,6 +724,7 @@ impl SqliteTransferStore {
         self.dispatch(StoreLane::WriteBackground, job)
     }
 
+    #[track_caller]
     pub(in crate::store) fn call_read<T>(
         &self,
         job: impl FnOnce(&Connection) -> Result<T, StorageError> + Send + 'static,
@@ -664,6 +733,11 @@ impl SqliteTransferStore {
         T: Send + 'static,
     {
         self.dispatch(StoreLane::Read, move |conn| job(conn))
+    }
+
+    #[doc(hidden)]
+    pub fn set_writer_hold_log_for_test(&self, hold_log: Duration) {
+        self.writer_watch.set_hold_log(hold_log);
     }
 
     #[doc(hidden)]

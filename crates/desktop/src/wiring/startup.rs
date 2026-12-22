@@ -130,6 +130,9 @@ pub fn present_main_window<R: Runtime>(app: &AppHandle<R>, label: &str) {
     }
     let _ = window.show();
     let _ = window.set_focus();
+    if label == "workspace" {
+        super::log_startup_stage("workspace_window_shown");
+    }
     if let Some(old) = app.get_webview_window(other) {
         let _ = old.hide();
     }

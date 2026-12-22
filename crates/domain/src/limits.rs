@@ -92,6 +92,14 @@ pub const LIBRARY_DISCOVERY_MAX_CHAIN_ROUNDS: usize = 10;
 /// SQLite writer/read-pool configuration.
 pub const STORE_BUSY_TIMEOUT_MS: u64 = 5_000;
 pub const STORE_READ_POOL_SIZE: usize = 3;
+/// QR-D1: a store job held at least this long records one diagnostic line.
+pub const STORE_WRITER_HOLD_LOG_MS: u64 = 50;
+/// QR-D1: a store job held at least this long is logged at WARN instead of DEBUG.
+pub const STORE_WRITER_HOLD_WARN_MS: u64 = 250;
+/// QR-D1: at most one line per call site in this interval.
+pub const STORE_WRITER_LOG_RATE_MS: u64 = 10_000;
+/// QR-D1: buffered lines kept for the desktop drain.
+pub const STORE_WRITER_WATCH_CAP: usize = 64;
 pub const STORE_WAL_SIZE_LIMIT_BYTES: i64 = 64 * 1024 * 1024;
 pub const STORE_IDLE_CHECKPOINT_DELAY_MS: u64 = 30_000;
 pub const STORE_IDLE_CHECKPOINT_MIN_MS: u64 = 1;

@@ -28,6 +28,7 @@ pub struct SessionService {
     pub(in crate::session) initialization: OnceLock<watch::Receiver<Option<InitResult>>>,
     pub(in crate::session) store_mutations: AsyncMutex<()>,
     pub(in crate::session) tasks: crate::shared::tasks::TaskRegistry,
+    startup_stage_sink: Mutex<Option<Arc<dyn Fn(&'static str) + Send + Sync>>>,
 }
 
 impl crate::shared::tasks::WithTasks for SessionService {
@@ -52,6 +53,26 @@ impl SessionService {
             initialization: OnceLock::new(),
             store_mutations: AsyncMutex::new(()),
             tasks: crate::shared::tasks::TaskRegistry::default(),
+            startup_stage_sink: Mutex::new(None),
+        }
+    }
+
+    /// QR-D2: desktop installs the startup-stage logger before restoring.
+    pub fn set_startup_stage_sink(&self, sink: Arc<dyn Fn(&'static str) + Send + Sync>) {
+        *self
+            .startup_stage_sink
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(sink);
+    }
+
+    fn report_startup_stage(&self, stage: &'static str) {
+        let sink = self
+            .startup_stage_sink
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        if let Some(sink) = sink {
+            sink(stage);
         }
     }
 
@@ -201,9 +222,12 @@ impl SessionService {
     pub(in crate::session) async fn initialize(self: &Arc<Self>) -> Result<(), DomainError> {
         let epoch = self.state().epoch;
         if let Some(scope) = self.store.read_revocation().await? {
+            self.report_startup_stage("credential_read");
             return self.initialize_cleanup(epoch, scope, true).await;
         }
-        let Some(credential) = self.store.load().await? else {
+        let credential = self.store.load().await;
+        self.report_startup_stage("credential_read");
+        let Some(credential) = credential? else {
             return Ok(());
         };
         if self.auth_remote().is_err() {
@@ -275,7 +299,11 @@ impl SessionService {
         {
             Ok(verified) if verified.account_scope == credential.account_scope => {
                 match self.commit_restore(epoch, verified).await {
-                    Ok(()) => {}
+                    Ok(()) => {
+                        if self.state().active.is_some() {
+                            self.report_startup_stage("session_restored");
+                        }
+                    }
                     Err(_) => {
                         let _ = self
                             .initialize_cleanup(epoch, credential.account_scope, false)
