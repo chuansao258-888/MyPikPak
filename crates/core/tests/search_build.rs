@@ -232,7 +232,18 @@ async fn failure_cancel_duplicate_cursor_and_account_switch_keep_the_previous_ge
     observed.await.unwrap();
     switched.logout(&session_a).await;
     release.send(()).unwrap();
-    switched.drain().await;
+    // The builder records the failure on the blocking pool, so a fixed yield
+    // count can expire first under load; wait for the record itself (BA-10).
+    let failed = || {
+        let generations = switched.store.generations.lock().unwrap();
+        generations["synthetic-a"]
+            .iter()
+            .any(|g| g.state == mypikpak_core::search::GenerationState::Failed)
+    };
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !failed() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    }
     let generations = switched.store.generations.lock().unwrap();
     let list = generations.get("synthetic-a").unwrap();
     assert_eq!(
