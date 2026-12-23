@@ -103,27 +103,25 @@ pub(super) fn upsert_entry_in_tx(
     .map_err(|_| storage_error())
 }
 
+const DELETE_SUBTREE_SQL: &str = "WITH RECURSIVE subtree(id) AS (
+           SELECT ?3
+           UNION
+           SELECT e.entry_id
+           FROM subtree s CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_parent
+           WHERE e.account_scope = ?1 AND e.generation = ?2 AND e.parent_id = s.id
+         )
+         DELETE FROM search_index_entries
+         WHERE account_scope = ?1 AND generation = ?2
+           AND entry_id IN (SELECT id FROM subtree)";
+
 fn delete_subtree_in_tx(
     tx: &Transaction<'_>,
     account: &str,
     generation: i64,
     root_id: &str,
 ) -> Result<usize, DomainError> {
-    tx.execute(
-        "WITH RECURSIVE subtree(id) AS (
-           SELECT ?3
-           UNION
-           SELECT e.entry_id
-           FROM search_index_entries e
-           JOIN subtree s ON e.parent_id = s.id
-           WHERE e.account_scope = ?1 AND e.generation = ?2
-         )
-         DELETE FROM search_index_entries
-         WHERE account_scope = ?1 AND generation = ?2
-           AND entry_id IN (SELECT id FROM subtree)",
-        params![account, generation, root_id],
-    )
-    .map_err(|_| storage_error())
+    tx.execute(DELETE_SUBTREE_SQL, params![account, generation, root_id])
+        .map_err(|_| storage_error())
 }
 
 pub(super) fn apply_patches_in_tx(
@@ -374,5 +372,28 @@ impl SqliteTransferStore {
                 })
                 .map_err(|_| storage_error())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DELETE_SUBTREE_SQL;
+    use crate::store::search::{
+        assert_parent_index_plan, explain_query_plan, sc_a6_parent_index_fixture,
+    };
+
+    /// SC-A6: the recursive step seeds from the tree and probes
+    /// `idx_search_entries_parent` with account, generation and parent_id
+    /// bound. Production databases have no sqlite_stat1, so the fixture runs
+    /// without ANALYZE.
+    #[test]
+    fn sc_a6_delete_subtree_walks_parent_index() {
+        let conn = sc_a6_parent_index_fixture();
+        let joined = explain_query_plan(
+            &conn,
+            DELETE_SUBTREE_SQL,
+            rusqlite::params!["a", 1_i64, "root"],
+        );
+        assert_parent_index_plan(&joined);
     }
 }

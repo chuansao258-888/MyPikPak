@@ -4,6 +4,18 @@ use mypikpak_core::search::ports::IndexedRow;
 use mypikpak_domain::error::DomainError;
 use rusqlite::params;
 
+const FOLDER_STATS_SQL: &str = "WITH RECURSIVE tree(entry_id, entry_kind, size_bytes, depth) AS (
+                       SELECT entry_id, entry_kind, size_bytes, 1
+                       FROM search_index_entries INDEXED BY idx_search_entries_parent
+                       WHERE account_scope = ?1 AND generation = ?2 AND parent_id = ?3
+                       UNION ALL
+                       SELECT c.entry_id, c.entry_kind, c.size_bytes, t.depth + 1
+                       FROM tree t CROSS JOIN search_index_entries c INDEXED BY idx_search_entries_parent
+                       WHERE c.account_scope = ?1 AND c.generation = ?2 AND c.parent_id = t.entry_id AND t.depth < 128
+                       LIMIT ?4
+                     )
+                     SELECT entry_kind, size_bytes FROM tree";
+
 impl SqliteTransferStore {
     pub(in crate::store::search) fn store_folder_stats(
         &self,
@@ -38,20 +50,7 @@ impl SqliteTransferStore {
 
             let limit = max_rows.min((i64::MAX - 1) as u64).saturating_add(1) as i64;
             let mut statement = conn
-                .prepare(
-                    "WITH RECURSIVE tree(entry_id, entry_kind, size_bytes, depth) AS (
-                       SELECT entry_id, entry_kind, size_bytes, 1
-                       FROM search_index_entries INDEXED BY idx_search_entries_parent
-                       WHERE account_scope = ?1 AND generation = ?2 AND parent_id = ?3
-                       UNION ALL
-                       SELECT c.entry_id, c.entry_kind, c.size_bytes, t.depth + 1
-                       FROM search_index_entries c INDEXED BY idx_search_entries_parent
-                       JOIN tree t ON c.parent_id = t.entry_id
-                       WHERE c.account_scope = ?1 AND c.generation = ?2 AND t.depth < 128
-                       LIMIT ?4
-                     )
-                     SELECT entry_kind, size_bytes FROM tree",
-                )
+                .prepare(FOLDER_STATS_SQL)
                 .map_err(|_| storage_error())?;
 
             let mut rows = statement
@@ -233,5 +232,28 @@ impl SqliteTransferStore {
             }
             Ok(out)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FOLDER_STATS_SQL;
+    use crate::store::search::{
+        assert_parent_index_plan, explain_query_plan, sc_a6_parent_index_fixture,
+    };
+
+    /// SC-A6: folder statistics walk the tree first and probe
+    /// `idx_search_entries_parent` with account, generation and parent_id
+    /// bound. Production databases have no sqlite_stat1, so the fixture runs
+    /// without ANALYZE.
+    #[test]
+    fn sc_a6_folder_stats_walk_parent_index() {
+        let conn = sc_a6_parent_index_fixture();
+        let joined = explain_query_plan(
+            &conn,
+            FOLDER_STATS_SQL,
+            rusqlite::params!["a", 1_i64, "root", 1000_i64],
+        );
+        assert_parent_index_plan(&joined);
     }
 }

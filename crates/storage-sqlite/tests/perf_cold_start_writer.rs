@@ -20,13 +20,38 @@ use std::time::{Duration, Instant};
 
 use budget_support::budget;
 use common::search::{A, coverage, row};
-use mypikpak_core::search::ports::SearchIndexStore;
+use mypikpak_core::search::ports::{IndexPatch, SearchIndexStore};
 use mypikpak_core::transfers::ports::StorageError;
 use mypikpak_storage_sqlite::{SqliteTransferStore, StoreLane};
 
 const ROWS: usize = 1_000_000;
 const BATCH: usize = 20_000;
 const WRITER_FREE_BOUND: Duration = Duration::from_millis(50);
+const SYNC_DELETES: usize = 664;
+const SYNC_DELETE_BOUND: Duration = Duration::from_secs(1);
+
+fn build_1m_index(dir: &tempfile::TempDir) -> (SqliteTransferStore, i64) {
+    let path = dir.path().join("mypikpak.sqlite3");
+    let store = SqliteTransferStore::open(&path).unwrap();
+    let generation = store.begin_generation(A, 1).unwrap();
+    for start in (0..ROWS).step_by(BATCH) {
+        let end = (start + BATCH).min(ROWS);
+        let entries: Vec<_> = (start..end)
+            .map(|index| {
+                row(
+                    &format!("m{index:07}"),
+                    &format!("file 海边 {index:07}"),
+                    Some(1_000_000 - index as i64),
+                )
+            })
+            .collect();
+        store.insert_batch(A, generation, &entries).unwrap();
+    }
+    store
+        .activate_generation(A, generation, coverage(true), 1, ROWS as u64, 2)
+        .unwrap();
+    (store, generation)
+}
 
 #[test]
 #[ignore = "perf: QR-G2, builds a ~1 GB 1M-row temporary index"]
@@ -34,24 +59,7 @@ fn perf_cold_start_writer_stays_free_1m() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mypikpak.sqlite3");
     {
-        let store = SqliteTransferStore::open(&path).unwrap();
-        let generation = store.begin_generation(A, 1).unwrap();
-        for start in (0..ROWS).step_by(BATCH) {
-            let end = (start + BATCH).min(ROWS);
-            let entries: Vec<_> = (start..end)
-                .map(|index| {
-                    row(
-                        &format!("m{index:07}"),
-                        &format!("file 海边 {index:07}"),
-                        Some(1_000_000 - index as i64),
-                    )
-                })
-                .collect();
-            store.insert_batch(A, generation, &entries).unwrap();
-        }
-        store
-            .activate_generation(A, generation, coverage(true), 1, ROWS as u64, 2)
-            .unwrap();
+        let (store, generation) = build_1m_index(&dir);
         drop(store);
         // The index refuses staging names today; only older versions left them.
         rusqlite::Connection::open(&path)
@@ -89,5 +97,38 @@ fn perf_cold_start_writer_stays_free_1m() {
     assert!(
         foreground <= bound,
         "a foreground write waited {foreground:?} after cold-start jobs (budget {bound:?})"
+    );
+}
+
+/// SC-A6: 664 synced deletes of files on the 1 M-row index must not read the
+/// whole generation per delete (STU-B05 for everything waiting behind them).
+#[test]
+#[ignore = "perf: SC-A6, builds a ~1 GB 1M-row temporary index"]
+fn perf_sync_deletes_stay_cheap_1m() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _generation) = build_1m_index(&dir);
+    let patches: Vec<IndexPatch> = (1..=SYNC_DELETES)
+        .map(|index| IndexPatch::Delete(format!("m{index:07}")))
+        .collect();
+    let started = Instant::now();
+    let outcome = store.apply_active_patches(A, &patches, None).unwrap();
+    let elapsed = started.elapsed();
+    let bound = budget(SYNC_DELETE_BOUND);
+    eprintln!(
+        "perf_sync_deletes_stay_cheap_1m deletes={SYNC_DELETES} elapsed={elapsed:?} \
+         removed={} budget={bound:?}",
+        outcome.removed_rows
+    );
+    assert!(
+        outcome.applied,
+        "the active generation must accept the patches"
+    );
+    assert_eq!(
+        outcome.removed_rows, SYNC_DELETES,
+        "each deleted file removes exactly one row"
+    );
+    assert!(
+        elapsed <= bound,
+        "{SYNC_DELETES} synced deletes took {elapsed:?} (budget {bound:?})"
     );
 }
