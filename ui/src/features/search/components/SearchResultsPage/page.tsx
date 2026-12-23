@@ -238,6 +238,7 @@ export function SearchResultsPage({
     selectedEntries, allSelectedStarred,
     moveToTrash, reconcileTrashMutation, onTrashSucceeded, onUndoTrash,
     onPublishFeedback, onOpenFolderById, onContentRevision,
+    namesTaken: port.namesTaken,
   });
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, moveToTrash,

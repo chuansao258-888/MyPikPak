@@ -58,6 +58,65 @@ impl From<mypikpak_core::search::SiblingNames> for SearchSiblingNamesDto {
     }
 }
 
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SearchNamesTakenInputDto {
+    pub expected_session_id: String,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    #[serde(default)]
+    pub rename_entry_id: Option<String>,
+    pub items: Vec<SearchNamesTakenItemDto>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SearchNamesTakenItemDto {
+    pub name: String,
+    pub kind: EntryKind,
+}
+
+impl From<SearchNamesTakenItemDto> for mypikpak_core::search::NameCheckItem {
+    fn from(value: SearchNamesTakenItemDto) -> Self {
+        Self {
+            name: value.name,
+            kind: value.kind,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchNamesTakenEntryDto {
+    pub taken: bool,
+    pub taken_by: Option<String>,
+    pub suggested_name: Option<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchNamesTakenResultDto {
+    pub parent_id: Option<String>,
+    pub items: Vec<SearchNamesTakenEntryDto>,
+}
+
+impl From<mypikpak_core::search::NamesTakenResult> for SearchNamesTakenResultDto {
+    fn from(value: mypikpak_core::search::NamesTakenResult) -> Self {
+        Self {
+            parent_id: value.parent_id,
+            items: value
+                .items
+                .into_iter()
+                .map(|item| SearchNamesTakenEntryDto {
+                    taken: item.taken,
+                    taken_by: item.taken_by,
+                    suggested_name: item.suggested_name,
+                })
+                .collect(),
+        }
+    }
+}
+
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchCoverageDto {

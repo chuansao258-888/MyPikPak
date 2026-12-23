@@ -38,6 +38,7 @@ import {
 import type { DriveDisplayModesController } from "./state/displayModeMemory";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
+import type { NamesTakenLookup } from "../../domain/namesTaken";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
 import { DURATION, EASE, runInterruptibleAnimation } from "../../components/motion";
 
@@ -55,6 +56,8 @@ export interface FilesPageProps {
   localPins?: ReturnType<typeof import("./hooks/useLocalPins").useLocalPins>;
   sessionId: string;
   drivePort: DrivePort;
+  /** NAM-2/NAM-3: exact-name lookup for the name dialog inline hint. */
+  namesTaken?: NamesTakenLookup;
   canList?: boolean;
   compactToolbar?: HTMLElement | null;
   toolbarActionsHost?: HTMLElement | null;
@@ -115,7 +118,7 @@ export function FilesPage({
   onQuickAddToCollection,
   collectionMemberships,
   onVisibleCollectionEntriesChange,
-  active = true, localPins, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
+  active = true, localPins, sessionId, drivePort, namesTaken, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onCloudCreate, contentRevision = 0, trashRestore, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
@@ -235,7 +238,7 @@ export function FilesPage({
   });
   const nameDlg = useNameDialog({
     sessionId, drivePort, stateRef, mountedRef, updateFiles, announce,
-    finishBatch: batchOps.finishBatch, handleWriteError: batchOps.handleWriteError,
+    finishBatch: batchOps.finishBatch, handleWriteError: batchOps.handleWriteError, namesTaken,
   });
   const tar = useTarPack({
     sessionId, stateRef, mountedRef, tarTasks, createTarPack, getTarStatus,
@@ -628,11 +631,12 @@ export function FilesPage({
       <NameDialog
         open={nameDlg.nameDialog !== null} mode={nameDlg.nameDialog?.mode ?? "create"}
         initialValue={nameDlg.nameDialog?.initialValue ?? ""} errorText={nameDlg.nameError}
-        suggestion={nameDlg.nameSuggestion} busy={nameDlg.nameBusy} originElement={nameDlg.nameDialog?.origin ?? null}
+        suggestion={nameDlg.nameSuggestion} blocked={nameDlg.nameBlocked} onDraftChange={nameDlg.reportNameDraft}
+        busy={nameDlg.nameBusy} originElement={nameDlg.nameDialog?.origin ?? null}
         onClose={() => nameDlg.setNameDialog(null)} onSubmit={nameDlg.submitName}
       />
       <TarPackDialog open={tar.tarDialog !== null} busy={tar.tarBusy} originElement={tar.tarDialog?.origin ?? null}
-        nameEditable={!tarNameManagedByServer}
+        nameEditable={!tarNameManagedByServer} errorText={tar.tarError} onEdit={tar.clearTarError}
         onClose={() => tar.setTarDialog(null)} onSubmit={tar.submitTar} />
       <BatchDialogs
         sessionId={sessionId} drivePort={drivePort} picker={batchOps.picker} confirm={batchOps.confirm} batch={batchOps.batch}

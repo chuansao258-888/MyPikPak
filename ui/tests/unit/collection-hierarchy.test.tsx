@@ -152,6 +152,29 @@ describe("COL-2.2 collection hierarchy", () => {
     await waitFor(() => expect(screen.getByRole("treeitem", { name: "合集根" })).toHaveFocus());
   });
 
+  it("col_2d_failed_move_stays_in_the_dialog_with_error_and_retry", async () => {
+    const onMove = vi.fn()
+      .mockRejectedValueOnce(new Error("move failed"))
+      .mockResolvedValueOnce(undefined);
+    treeView({ tree: [root, { ...child, collectionId: "sibling", parentId: null, name: "旁边合集" }], expanded: [], onMove });
+    const rootItem = screen.getByRole("treeitem", { name: "合集根" });
+    fireEvent.mouseOver(rootItem); fireEvent.click(screen.getByRole("button", { name: "合集根 操作" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "移动到…" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "目标合集" }));
+    fireEvent.click(screen.getByRole("option", { name: "旁边合集" }));
+    fireEvent.click(screen.getByRole("button", { name: "移动" }));
+
+    expect(await screen.findByText("移动失败，请重试")).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "移动到…" })).toBeVisible();
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledWith("root", "sibling", null);
+    expect(screen.getByRole("combobox", { name: "目标合集" })).toHaveTextContent("旁边合集");
+
+    fireEvent.click(screen.getByRole("button", { name: "移动" }));
+    await waitFor(() => expect(onMove).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "移动到…" })).toBeNull());
+  });
+
   it("col_2e_breadcrumb", () => {
     const select = vi.fn();
     const overview = vi.fn();

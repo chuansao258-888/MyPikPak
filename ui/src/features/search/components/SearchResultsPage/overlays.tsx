@@ -93,7 +93,8 @@ export function SearchResultsOverlays({
       <NameDialog
         open={selection.nameDlg.nameDialog !== null} mode={selection.nameDlg.nameDialog?.mode ?? "create"}
         initialValue={selection.nameDlg.nameDialog?.initialValue ?? ""} errorText={selection.nameDlg.nameError}
-        suggestion={selection.nameDlg.nameSuggestion} busy={selection.nameDlg.nameBusy}
+        suggestion={selection.nameDlg.nameSuggestion} blocked={selection.nameDlg.nameBlocked}
+        onDraftChange={selection.nameDlg.reportNameDraft} busy={selection.nameDlg.nameBusy}
         originElement={selection.nameDlg.nameDialog?.origin ?? null}
         onClose={() => selection.nameDlg.setNameDialog(null)} onSubmit={selection.nameDlg.submitName}
       />

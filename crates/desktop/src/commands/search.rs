@@ -4,8 +4,9 @@ use crate::{
     ipc::{
         command::{WindowScope, require_scope, run_blocking, timed_command},
         dto::{
-            SearchIndexStatusDto, SearchKeywordsDto, SearchPageDto, SearchQueryInputDto,
-            SearchSessionInputDto, SearchSiblingNamesDto, SearchSiblingNamesInputDto,
+            SearchIndexStatusDto, SearchKeywordsDto, SearchNamesTakenInputDto,
+            SearchNamesTakenResultDto, SearchPageDto, SearchQueryInputDto, SearchSessionInputDto,
+            SearchSiblingNamesDto, SearchSiblingNamesInputDto,
         },
         error::{IpcError, SearchContext},
     },
@@ -20,6 +21,7 @@ const STATUS_OPERATION: &str = "search_index_status";
 const REBUILD_OPERATION: &str = "search_rebuild";
 const CANCEL_OPERATION: &str = "search_cancel_rebuild";
 const SIBLING_NAMES_OPERATION: &str = "search_sibling_names";
+const NAMES_TAKEN_OPERATION: &str = "search_names_taken";
 
 #[tauri::command]
 #[specta::specta]
@@ -197,4 +199,31 @@ pub async fn search_sibling_names<R: Runtime>(
         .sibling_names(&input.expected_session_id, &input.entry_ids)
         .map(|rows| rows.into_iter().map(SearchSiblingNamesDto::from).collect())
         .map_err(|error| IpcError::search(error, SearchContext::Index, SIBLING_NAMES_OPERATION))
+}
+
+/// NAM-2: exact-name lookup in one folder of the local index for inline card
+/// hints and upload checks. Fenced on `expectedSessionId`; never calls the provider.
+#[tauri::command]
+#[specta::specta]
+// reuse-ignore: IPC command that calls SearchService::names_taken
+pub async fn search_names_taken<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: SearchNamesTakenInputDto,
+) -> Result<SearchNamesTakenResultDto, IpcError> {
+    require_scope(&window, WindowScope::Workspace)?;
+    let items: Vec<mypikpak_core::search::NameCheckItem> =
+        input.items.into_iter().map(Into::into).collect();
+    let search = std::sync::Arc::clone(&state.search);
+    run_blocking(move || {
+        search.names_taken(
+            &input.expected_session_id,
+            input.parent_id.as_deref(),
+            input.rename_entry_id.as_deref(),
+            &items,
+        )
+    })
+    .await
+    .map(SearchNamesTakenResultDto::from)
+    .map_err(|error| IpcError::search(error, SearchContext::Index, NAMES_TAKEN_OPERATION))
 }

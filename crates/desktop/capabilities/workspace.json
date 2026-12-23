@@ -133,6 +133,7 @@
     "allow-search-rebuild",
     "allow-search-cancel-rebuild",
     "allow-search-sibling-names",
+    "allow-search-names-taken",
     "allow-settings-get",
     "allow-settings-update",
     "allow-settings-pick-wallpaper",

@@ -11,6 +11,7 @@ const commands = vi.hoisted(() => ({
   searchIndexStatus: vi.fn(),
   searchRebuild: vi.fn(),
   searchCancelRebuild: vi.fn(),
+  searchNamesTaken: vi.fn(),
   driveList: vi.fn(),
   driveListFacet: vi.fn(),
 }));
@@ -45,6 +46,17 @@ describe("search IPC adapter", () => {
     await expect(searchPort.rebuild!({ expectedSessionId: "S" })).resolves.toMatchObject({ phase: "building" });
     commands.searchCancelRebuild.mockResolvedValueOnce({ phase: "failed" });
     await expect(searchPort.cancelRebuild({ expectedSessionId: "S" })).resolves.toMatchObject({ phase: "failed" });
+    commands.searchNamesTaken.mockResolvedValueOnce({
+      parentId: "p1", items: [{ taken: true, takenBy: "e1", suggestedName: "旅行(1)" }],
+    });
+    const namesInput = {
+      expectedSessionId: "S", parentId: "p1", renameEntryId: null,
+      items: [{ name: "旅行", kind: "folder" as const }],
+    };
+    await expect(searchPort.namesTaken!(namesInput)).resolves.toEqual({
+      parentId: "p1", items: [{ taken: true, takenBy: "e1", suggestedName: "旅行(1)" }],
+    });
+    expect(commands.searchNamesTaken).toHaveBeenCalledWith(namesInput);
   });
 
   it("drops rebuild when the index source capability (drive.list.children) is off", () => {

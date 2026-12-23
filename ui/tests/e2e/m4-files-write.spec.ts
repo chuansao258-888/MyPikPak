@@ -11,9 +11,13 @@ test("create conflict retains draft, suggestion fills, and success stays in the 
   await expect(submit).toBeDisabled();
   await input.fill("旅行照片");
   await submit.click();
+  await expect(dialog.getByText("此文件夹中已有同名文件夹。")).toBeVisible();
+  await expect(submit).toBeDisabled();
   await expect(input).toHaveValue("旅行照片");
-  await dialog.getByRole("button", { name: "改用建议名称" }).click();
+  await dialog.getByRole("button", { name: "改用建议名称：旅行照片(1)" }).click();
   await expect(input).toHaveValue("旅行照片(1)");
+  await expect(dialog.getByText("此文件夹中已有同名文件夹。")).toHaveCount(0);
+  await expect(submit).toBeEnabled();
   await expect(dialog).toBeVisible();
   await submit.click();
   await expect(dialog).toHaveCount(0);

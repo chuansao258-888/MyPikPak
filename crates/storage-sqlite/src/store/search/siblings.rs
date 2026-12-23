@@ -1,20 +1,161 @@
 //! BRN-05: read-only sibling-name lookup over the local index.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
-use rusqlite::{params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 
-use mypikpak_core::search::ports::SiblingNames;
-use mypikpak_domain::{error::DomainError, limits};
+use mypikpak_core::search::{
+    fold_name,
+    ports::{NameCheckItem, NameCheckResult, NamesTakenResult, SiblingNames},
+};
+use mypikpak_domain::{
+    drive::{EntryKind, suggested_name},
+    error::DomainError,
+    limits,
+};
 
 use crate::store::SqliteTransferStore;
 
 use super::{
     query::selected_generation,
-    rows::{account_generation_values, in_placeholders, storage_error},
+    rows::{account_generation_values, in_placeholders, kind_str, storage_error},
 };
 
+/// NAM-2: one exact-name probe in the checked folder. `folded_name` is bound so
+/// the `search_index_entries_name` index covers the lookup; `?7 IS NULL` keeps
+/// create lookups (no renamed entry) from filtering every row.
+const NAMES_TAKEN_SQL: &str =
+    "SELECT entry_id FROM search_index_entries INDEXED BY search_index_entries_name
+     WHERE account_scope = ?1 AND generation = ?2 AND folded_name = ?3
+       AND display_name = ?4 AND parent_id IS ?5 AND entry_kind = ?6
+       AND (?7 IS NULL OR entry_id <> ?7)
+     LIMIT 1";
+
+fn find_same_name(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    name: &str,
+    kind: EntryKind,
+    parent_id: Option<&str>,
+    excluded: Option<&str>,
+) -> Result<Option<String>, DomainError> {
+    let folded = fold_name(name);
+    conn.prepare_cached(NAMES_TAKEN_SQL)
+        .map_err(|_| storage_error())?
+        .query_row(
+            params![
+                account,
+                generation,
+                folded.as_str(),
+                name,
+                parent_id,
+                kind_str(kind),
+                excluded,
+            ],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|_| storage_error())
+}
+
 impl SqliteTransferStore {
+    /// NAM-2: exact-name lookups in one folder of the selected generation.
+    // reuse-ignore: SQL side of the SearchIndexStore::names_taken port
+    pub(super) fn store_names_taken(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        rename_entry_id: Option<&str>,
+        items: &[NameCheckItem],
+    ) -> Result<NamesTakenResult, DomainError> {
+        if items.is_empty() || items.len() > limits::SEARCH_NAMES_TAKEN_MAX_ITEMS {
+            return Err(DomainError::InvalidInput);
+        }
+        let account = account.to_owned();
+        let parent_id = parent_id.map(str::to_owned);
+        let rename_entry_id = rename_entry_id.map(str::to_owned);
+        let items = items.to_vec();
+        self.call_search_read(move |conn| {
+            let Some(generation) = selected_generation(conn, &account)? else {
+                return Err(storage_error());
+            };
+            let (checked_parent, excluded) = match rename_entry_id.as_deref() {
+                Some(entry_id) => {
+                    let parent: Option<Option<String>> = conn
+                        .query_row(
+                            "SELECT parent_id FROM search_index_entries
+                             WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
+                            params![account.as_str(), generation, entry_id],
+                            |row| row.get(0),
+                        )
+                        .optional()
+                        .map_err(|_| storage_error())?;
+                    let Some(parent) = parent else {
+                        return Err(DomainError::DriveNotFound);
+                    };
+                    (parent, Some(entry_id.to_owned()))
+                }
+                None => (parent_id, None),
+            };
+            let mut results = Vec::with_capacity(items.len());
+            for item in &items {
+                let taken_by = find_same_name(
+                    conn,
+                    &account,
+                    generation,
+                    &item.name,
+                    item.kind,
+                    checked_parent.as_deref(),
+                    excluded.as_deref(),
+                )?;
+                let is_file = item.kind == EntryKind::File;
+                let suggested = if taken_by.is_some() {
+                    // A taken name searches up to 100 numbered candidates; a free
+                    // name only needs its first candidate, so upload batches stay
+                    // at one statement per requested name.
+                    let lookup_error = Cell::new(None);
+                    let free = suggested_name(&item.name, is_file, |candidate| {
+                        if lookup_error.get().is_some() {
+                            return true;
+                        }
+                        match find_same_name(
+                            conn,
+                            &account,
+                            generation,
+                            candidate,
+                            item.kind,
+                            checked_parent.as_deref(),
+                            excluded.as_deref(),
+                        ) {
+                            Ok(found) => found.is_some(),
+                            Err(error) => {
+                                lookup_error.set(Some(error));
+                                true
+                            }
+                        }
+                    });
+                    if let Some(error) = lookup_error.get() {
+                        return Err(error);
+                    }
+                    free
+                } else {
+                    suggested_name(&item.name, is_file, |_| false)
+                };
+                results.push(NameCheckResult {
+                    taken: taken_by.is_some(),
+                    taken_by,
+                    suggested_name: suggested,
+                });
+            }
+            Ok(NamesTakenResult {
+                parent_id: checked_parent,
+                items: results,
+            })
+        })
+    }
+
     /// BRN-05: parent + other child names for each requested entry, read from
     /// the selected generation through `idx_search_entries_parent`. Entries
     /// absent from the index are omitted from the result.

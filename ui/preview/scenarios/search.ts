@@ -21,6 +21,20 @@ function locationLabel(account: string, parentId: string | null, rows = driveFix
   return ["全部文件", ...chain].join(" / ");
 }
 
+function nextSuggestedName(name: string, kind: "file" | "folder", occupied: ReadonlySet<string>): string | null {
+  const extIndex = kind === "file" ? name.lastIndexOf(".") : -1;
+  const stem = extIndex > 0 ? name.slice(0, extIndex) : name;
+  const ext = extIndex > 0 ? name.slice(extIndex) : "";
+  const match = /^(.*)\((\d+)\)$/.exec(stem);
+  const base = match ? match[1]! : stem;
+  let n = match ? Number(match[2]) + 1 : 1;
+  for (let attempt = 0; attempt < 100; attempt += 1, n += 1) {
+    const candidate = `${base}(${n})${ext}`;
+    if (!occupied.has(candidate)) return candidate;
+  }
+  return null;
+}
+
 export function createSyntheticSearch(
   accountFor: (expectedSessionId: string) => string,
   initialPhase: PreviewSearchPhase,
@@ -159,6 +173,26 @@ export function createSyntheticSearch(
             .map((candidate) => candidate.entry.name),
         }];
       });
+    },
+    async namesTaken(input) {
+      const account = accountFor(input.expectedSessionId);
+      await wait(10);
+      const rows = records.filter((row) => row.account === account);
+      const excluded = input.renameEntryId ? rows.find((row) => row.entry.id === input.renameEntryId) : undefined;
+      const parentId = excluded ? excluded.parent : input.parentId;
+      const siblings = rows.filter((row) => row.parent === parentId && row.entry.id !== input.renameEntryId);
+      return {
+        parentId,
+        items: input.items.map((item) => {
+          const takenRow = siblings.find((row) => row.entry.kind === item.kind && row.entry.name === item.name);
+          const occupied = new Set(siblings.filter((row) => row.entry.kind === item.kind).map((row) => row.entry.name));
+          return {
+            taken: Boolean(takenRow),
+            takenBy: takenRow ? takenRow.entry.id : null,
+            suggestedName: nextSuggestedName(item.name, item.kind, occupied),
+          };
+        }),
+      };
     },
   };
   return { searchPort, calls, historyOf: () => [...history] };

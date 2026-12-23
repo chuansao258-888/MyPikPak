@@ -2332,7 +2332,7 @@
       "kind": "rust-fn",
       "name": "list_query",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 167,
+      "line": 156,
       "signature": "pub(super) fn list_query(parent: Option<&EntryId>) -> DriveListQuery",
       "doc": ""
     },
@@ -2340,7 +2340,7 @@
       "kind": "rust-fn",
       "name": "settle_batch",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 179,
+      "line": 168,
       "signature": "pub(super) fn settle_batch( service: &DriveService, expected_session_id: &str, epoch: u64, request_id: &str, digest: String, kind: BatchKind, captures: HashMap<EntryId, Capture>, mut results: Vec<BatchItemResult>, timed_out: bool, ) -> Result<Vec<BatchItemResult>, DomainError>",
       "doc": ""
     },
@@ -2348,7 +2348,7 @@
       "kind": "rust-fn",
       "name": "replay_entry",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 233,
+      "line": 222,
       "signature": "pub(super) fn replay_entry( service: &DriveService, expected_session_id: &str, request_id: &str, digest: &str, ) -> Result<(u64, AccountScope, Option<LedgerOutcome>), DomainError>",
       "doc": ""
     },
@@ -2356,7 +2356,7 @@
       "kind": "rust-fn",
       "name": "batch_replay",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 248,
+      "line": 237,
       "signature": "pub(super) fn batch_replay( service: &DriveService, expected_session_id: &str, request_id: &str, digest: &str, ) -> Result<BatchReplay, DomainError>",
       "doc": ""
     },
@@ -2364,7 +2364,7 @@
       "kind": "rust-fn",
       "name": "begin_batch",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 265,
+      "line": 254,
       "signature": "pub(super) fn begin_batch( service: &DriveService, expected_session_id: &str, request_id: &str, digest: &str, ) -> Result<(u64, AccountScope, Option<Vec<BatchItemResult>>), DomainError>",
       "doc": ""
     },
@@ -2372,7 +2372,7 @@
       "kind": "rust-fn",
       "name": "fence_epoch",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 280,
+      "line": 269,
       "signature": "pub(super) fn fence_epoch( service: &DriveService, expected_session_id: &str, epoch: u64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -2380,7 +2380,7 @@
       "kind": "rust-fn",
       "name": "fenced_response",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 290,
+      "line": 279,
       "signature": "pub(super) fn fenced_response<T>( service: &DriveService, expected_session_id: &str, epoch: u64, result: Result<T, DomainError>, ) -> Result<Option<T>, DomainError>",
       "doc": ""
     },
@@ -2388,7 +2388,7 @@
       "kind": "rust-fn",
       "name": "settle_entry",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 308,
+      "line": 297,
       "signature": "pub(super) fn settle_entry<T>( service: &DriveService, expected_session_id: &str, epoch: u64, request_id: &str, digest: String, outcome: LedgerOutcome, response: Option<T>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -9370,9 +9370,33 @@
     },
     {
       "kind": "rust-struct",
+      "name": "NameCheckItem",
+      "path": "crates/core/src/search/ports/types.rs",
+      "line": 152,
+      "signature": "pub struct NameCheckItem",
+      "doc": "NAM-2: one name to check in a folder."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "NameCheckResult",
+      "path": "crates/core/src/search/ports/types.rs",
+      "line": 159,
+      "signature": "pub struct NameCheckResult",
+      "doc": "NAM-2: lookup answer for one item."
+    },
+    {
+      "kind": "rust-struct",
+      "name": "NamesTakenResult",
+      "path": "crates/core/src/search/ports/types.rs",
+      "line": 167,
+      "signature": "pub struct NamesTakenResult",
+      "doc": "NAM-2: the checked folder plus one answer per requested item, same order."
+    },
+    {
+      "kind": "rust-struct",
       "name": "FacetPageRequest",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 153,
+      "line": 175,
       "signature": "pub struct FacetPageRequest",
       "doc": "BRW-B17: one local facet page computed entirely in storage. `expected_generation`"
     },
@@ -9380,7 +9404,7 @@
       "kind": "rust-struct",
       "name": "FacetPageRows",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 166,
+      "line": 188,
       "signature": "pub struct FacetPageRows",
       "doc": "Rows for one requested page plus whether another page exists."
     },
@@ -9388,7 +9412,7 @@
       "kind": "rust-fn",
       "name": "is_known_epoch_ms",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 176,
+      "line": 198,
       "signature": "pub fn is_known_epoch_ms(ts_ms: i64) -> bool",
       "doc": "Returns `true` when `ts_ms` is a wall-clock UTC epoch millisecond timestamp"
     },
@@ -9396,7 +9420,7 @@
       "kind": "rust-struct",
       "name": "FolderCoverage",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 181,
+      "line": 203,
       "signature": "pub struct FolderCoverage",
       "doc": ""
     },
@@ -9404,7 +9428,7 @@
       "kind": "rust-fn",
       "name": "is_stale",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 189,
+      "line": 211,
       "signature": "pub fn is_stale(&self) -> bool",
       "doc": "Returns `true` when `last_reconciled_at_ms` is missing or a legacy"
     },
@@ -9412,7 +9436,7 @@
       "kind": "rust-struct",
       "name": "ActiveGeneration",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 195,
+      "line": 217,
       "signature": "pub struct ActiveGeneration",
       "doc": ""
     },
@@ -9420,7 +9444,7 @@
       "kind": "rust-enum",
       "name": "GenerationState",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 205,
+      "line": 227,
       "signature": "pub enum GenerationState",
       "doc": ""
     },
@@ -9428,7 +9452,7 @@
       "kind": "rust-struct",
       "name": "GenerationRecord",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 212,
+      "line": 234,
       "signature": "pub struct GenerationRecord",
       "doc": ""
     },
@@ -9436,7 +9460,7 @@
       "kind": "rust-struct",
       "name": "IndexStatusRecord",
       "path": "crates/core/src/search/ports/types.rs",
-      "line": 224,
+      "line": 246,
       "signature": "pub struct IndexStatusRecord",
       "doc": ""
     },
@@ -9764,7 +9788,7 @@
       "kind": "rust-const",
       "name": "SIBLING_NAMES_MAX_IDS",
       "path": "crates/core/src/search/siblings.rs",
-      "line": 7,
+      "line": 10,
       "signature": "pub const SIBLING_NAMES_MAX_IDS: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize",
       "doc": "BRN-05: one batch may cover at most this many entries (the UI batch cap is"
     },
@@ -9772,9 +9796,17 @@
       "kind": "rust-fn",
       "name": "sibling_names",
       "path": "crates/core/src/search/siblings.rs",
-      "line": 12,
+      "line": 15,
       "signature": "pub fn sibling_names( &self, expected_session_id: &str, entry_ids: &[String], ) -> Result<Vec<SiblingNames>, DomainError>",
       "doc": "Read-only sibling lookup over the local index for batch rename conflict"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "names_taken",
+      "path": "crates/core/src/search/siblings.rs",
+      "line": 32,
+      "signature": "pub fn names_taken( &self, expected_session_id: &str, parent_id: Option<&str>, rename_entry_id: Option<&str>, items: &[NameCheckItem], ) -> Result<NamesTakenResult, DomainError>",
+      "doc": "NAM-2: exact-name lookups in one folder of the local index for the"
     },
     {
       "kind": "rust-fn",
@@ -23537,10 +23569,26 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "numbered_name",
+      "path": "crates/domain/src/drive.rs",
+      "line": 213,
+      "signature": "pub fn numbered_name(name: &str, is_file: bool, number: u64) -> String",
+      "doc": "`name(number)`, with the number before the extension for files."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "suggested_name",
+      "path": "crates/domain/src/drive.rs",
+      "line": 221,
+      "signature": "pub fn suggested_name(name: &str, is_file: bool, taken: impl Fn(&str) -> bool) -> Option<String>",
+      "doc": "First free numbered candidate for `name` (`name(1)`, `name(2)` …), inserted"
+    },
+    {
       "kind": "rust-struct",
       "name": "DriveListQuery",
       "path": "crates/domain/src/drive.rs",
-      "line": 206,
+      "line": 258,
       "signature": "pub struct DriveListQuery",
       "doc": ""
     },
@@ -23548,7 +23596,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/domain/src/drive.rs",
-      "line": 216,
+      "line": 268,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -23556,7 +23604,7 @@
       "kind": "rust-struct",
       "name": "DrivePage",
       "path": "crates/domain/src/drive.rs",
-      "line": 229,
+      "line": 281,
       "signature": "pub struct DrivePage",
       "doc": ""
     },
@@ -23564,7 +23612,7 @@
       "kind": "rust-enum",
       "name": "DriveFacet",
       "path": "crates/domain/src/drive.rs",
-      "line": 237,
+      "line": 289,
       "signature": "pub enum DriveFacet",
       "doc": "Read-only continuous-browse facets (M7-D02); share all file views and gates."
     },
@@ -23572,7 +23620,7 @@
       "kind": "rust-struct",
       "name": "DriveFacetQuery",
       "path": "crates/domain/src/drive.rs",
-      "line": 243,
+      "line": 295,
       "signature": "pub struct DriveFacetQuery",
       "doc": ""
     },
@@ -23580,7 +23628,7 @@
       "kind": "rust-struct",
       "name": "DriveAncestor",
       "path": "crates/domain/src/drive.rs",
-      "line": 252,
+      "line": 304,
       "signature": "pub struct DriveAncestor",
       "doc": ""
     },
@@ -23588,7 +23636,7 @@
       "kind": "rust-struct",
       "name": "FolderStats",
       "path": "crates/domain/src/drive.rs",
-      "line": 258,
+      "line": 310,
       "signature": "pub struct FolderStats",
       "doc": ""
     },
@@ -23596,7 +23644,7 @@
       "kind": "rust-struct",
       "name": "DriveEntryDetail",
       "path": "crates/domain/src/drive.rs",
-      "line": 266,
+      "line": 318,
       "signature": "pub struct DriveEntryDetail",
       "doc": ""
     },
@@ -23604,7 +23652,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/drive.rs",
-      "line": 276,
+      "line": 328,
       "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
@@ -24322,9 +24370,25 @@
     },
     {
       "kind": "rust-const",
+      "name": "SEARCH_NAMES_TAKEN_MAX_ITEMS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 120,
+      "signature": "pub const SEARCH_NAMES_TAKEN_MAX_ITEMS: usize = 500",
+      "doc": "Upper bound for one `search_names_taken` lookup batch (`500` items)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "SUGGESTED_NAME_MAX_CANDIDATES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 122,
+      "signature": "pub const SUGGESTED_NAME_MAX_CANDIDATES: usize = 100",
+      "doc": "At most this many numbered candidates are tried before giving no suggestion."
+    },
+    {
+      "kind": "rust-const",
       "name": "THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS",
       "path": "crates/domain/src/limits.rs",
-      "line": 121,
+      "line": 125,
       "signature": "pub const THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS: usize = 200",
       "doc": "Thumbnail-link store chunk sizes and URL length cap."
     },
@@ -24332,7 +24396,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_LINK_PURGE_CHUNK_ROWS",
       "path": "crates/domain/src/limits.rs",
-      "line": 122,
+      "line": 126,
       "signature": "pub const THUMBNAIL_LINK_PURGE_CHUNK_ROWS: usize = 1_000",
       "doc": ""
     },
@@ -24340,7 +24404,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_LINK_PUT_CHUNK_ROWS",
       "path": "crates/domain/src/limits.rs",
-      "line": 123,
+      "line": 127,
       "signature": "pub const THUMBNAIL_LINK_PUT_CHUNK_ROWS: usize = 500",
       "doc": ""
     },
@@ -24348,7 +24412,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_LINK_MAX_URL_LEN",
       "path": "crates/domain/src/limits.rs",
-      "line": 124,
+      "line": 128,
       "signature": "pub const THUMBNAIL_LINK_MAX_URL_LEN: usize = 4_096",
       "doc": ""
     },
@@ -26212,8 +26276,8 @@
       "kind": "ts-component",
       "name": "FormField",
       "path": "ui/src/components/FormField.tsx",
-      "line": 16,
-      "signature": "export function FormField({ label, value, onChange, error, suggestion, autoFocus, type }: FormFieldProps)",
+      "line": 18,
+      "signature": "export function FormField({ label, value, onChange, onKeyDown, error, suggestion, autoFocus, type }: FormFieldProps)",
       "doc": ""
     },
     {
@@ -27866,6 +27930,46 @@
     },
     {
       "kind": "ts-type",
+      "name": "NamesTakenLookup",
+      "path": "ui/src/domain/namesTaken.ts",
+      "line": 2,
+      "signature": "export type NamesTakenLookup = ( input: NamesTakenInput, ) => Promise<NamesTakenResult>",
+      "doc": "NAM-2: exact-name lookup in one folder, shared by the name card, uploads and search."
+    },
+    {
+      "kind": "ts-type",
+      "name": "NamesTakenInput",
+      "path": "ui/src/domain/namesTaken.ts",
+      "line": 6,
+      "signature": "export interface NamesTakenInput",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "NamesTakenItem",
+      "path": "ui/src/domain/namesTaken.ts",
+      "line": 13,
+      "signature": "export interface NamesTakenItem",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "NamesTakenResult",
+      "path": "ui/src/domain/namesTaken.ts",
+      "line": 18,
+      "signature": "export interface NamesTakenResult",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "NamesTakenEntry",
+      "path": "ui/src/domain/namesTaken.ts",
+      "line": 23,
+      "signature": "export interface NamesTakenEntry",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
       "name": "PendingOverlayEntry",
       "path": "ui/src/domain/pendingOverlay.ts",
       "line": 2,
@@ -27988,9 +28092,17 @@
       "kind": "ts-function",
       "name": "isMissingEntryError",
       "path": "ui/src/domain/portError.ts",
-      "line": 47,
+      "line": 48,
       "signature": "export function isMissingEntryError(raw: unknown): boolean",
       "doc": "True when a port failure says the drive entry no longer exists."
+    },
+    {
+      "kind": "ts-function",
+      "name": "isSessionChangedError",
+      "path": "ui/src/domain/portError.ts",
+      "line": 53,
+      "signature": "export function isSessionChangedError(raw: unknown): boolean",
+      "doc": "True when a port failure says the signed-in session is no longer the current one."
     },
     {
       "kind": "ts-type",

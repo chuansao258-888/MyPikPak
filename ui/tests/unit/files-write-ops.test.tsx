@@ -25,7 +25,9 @@ it("validates names, then fills a suggested name without submitting", async () =
     expect(create).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: "旅行" } });
     fireEvent.click(submit);
-    fireEvent.click(await dialog.findByRole("button", { name: "改用建议名称" }));
+    expect(await dialog.findByText("此文件夹中已有同名文件夹。")).toBeVisible();
+    expect(submit).toBeDisabled();
+    fireEvent.click(await dialog.findByRole("button", { name: "改用建议名称：旅行(1)" }));
     expect(input).toHaveValue("旅行(1)");
     expect(create).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("option")).toHaveLength(1);

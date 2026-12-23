@@ -188,6 +188,11 @@ export const commands = {
 	 *  conflict checks. Fenced on `expectedSessionId`; never calls the provider.
 	 */
 	searchSiblingNames: (input: SearchSiblingNamesInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SearchSiblingNamesDto_Serialize[]>("search_sibling_names", { input }, options),
+	/**
+	 *  NAM-2: exact-name lookup in one folder of the local index for inline card
+	 *  hints and upload checks. Fenced on `expectedSessionId`; never calls the provider.
+	 */
+	searchNamesTaken: (input: SearchNamesTakenInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SearchNamesTakenResultDto_Serialize>("search_names_taken", { input }, options),
 	settingsGet: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SettingsSnapshotDto_Serialize>("settings_get", { input }, options),
 	settingsUpdate: (input: SettingsUpdateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SettingsApplyStatus>("settings_update", { input }, options),
 	settingsPickWallpaper: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickWallpaperResultDto_Serialize>("settings_pick_wallpaper", { input }, options),
@@ -3099,6 +3104,53 @@ export type SearchIndexStatusDto_Serialize = {
 
 export type SearchKeywordsDto = {
 	keywords: string[],
+};
+
+export type SearchNamesTakenEntryDto = SearchNamesTakenEntryDto_Serialize | SearchNamesTakenEntryDto_Deserialize;
+
+export type SearchNamesTakenEntryDto_Deserialize = {
+	taken: boolean,
+	takenBy?: string | null,
+	suggestedName?: string | null,
+};
+
+export type SearchNamesTakenEntryDto_Serialize = {
+	taken: boolean,
+	takenBy: string | null,
+	suggestedName: string | null,
+};
+
+export type SearchNamesTakenInputDto = SearchNamesTakenInputDto_Serialize | SearchNamesTakenInputDto_Deserialize;
+
+export type SearchNamesTakenInputDto_Deserialize = {
+	expectedSessionId: string,
+	parentId?: string | null,
+	renameEntryId?: string | null,
+	items: SearchNamesTakenItemDto[],
+};
+
+export type SearchNamesTakenInputDto_Serialize = {
+	expectedSessionId: string,
+	parentId: string | null,
+	renameEntryId: string | null,
+	items: SearchNamesTakenItemDto[],
+};
+
+export type SearchNamesTakenItemDto = {
+	name: string,
+	kind: EntryKind,
+};
+
+export type SearchNamesTakenResultDto = SearchNamesTakenResultDto_Serialize | SearchNamesTakenResultDto_Deserialize;
+
+export type SearchNamesTakenResultDto_Deserialize = {
+	parentId?: string | null,
+	items: SearchNamesTakenEntryDto_Deserialize[],
+};
+
+export type SearchNamesTakenResultDto_Serialize = {
+	parentId: string | null,
+	items: SearchNamesTakenEntryDto_Serialize[],
 };
 
 export type SearchPageDto = SearchPageDto_Serialize | SearchPageDto_Deserialize;

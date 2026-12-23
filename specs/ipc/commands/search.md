@@ -16,6 +16,7 @@ fake assembly is dev-only, M7-D01/D07).
 | `search_rebuild` | workspace | `expectedSessionId` | requires `drive.list.children` |
 | `search_cancel_rebuild` | workspace | `expectedSessionId` | none |
 | `search_sibling_names` | workspace (local index) | `entryIds` (1–500 non-empty ids), `expectedSessionId` | none |
+| `search_names_taken` | workspace (local index) | `items` (1–500 `{name, kind: "file" \| "folder"}`), `parentId`, `renameEntryId`, `expectedSessionId` | none |
 
 `drive_list_facet` returns `{items, nextCursor}` in the drive page shape.
 Facet cursor chains bind `sessionId + facet + filter + sort` independently of
@@ -55,6 +56,24 @@ from the index are omitted. It reads through the WAL read pool using
 `storage_failed` when no generation exists (the UI then shows the "cannot
 check conflicts" warning instead of blocking the batch). An empty list, more
 than 500 ids or a blank id is `invalid_input`.
+
+`search_names_taken` is the NAM-2 exact-name lookup for the name cards and the
+upload check. It answers `{parentId, items: [{taken, takenBy, suggestedName}]}`
+in the requested order. Each item matches an entry with the exact display name, the
+same kind and the same folder in the selected generation (`folded_name` is
+bound so the lookup rides `search_index_entries_name`); `takenBy` is the
+matching entry id. `suggestedName` is filled for every item (`name(1)`, or
+`n + 1` when the typed name already ends in `(n)`, before the extension for
+files). A taken name skips candidates already present in the same folder and
+kind, up to 100 candidates, then reports `null`; a free name carries its first
+candidate. With `renameEntryId` the
+folder comes from that entry's index row, the entry itself is excluded and
+`parentId` is ignored; the output `parentId` is the folder that was checked. No
+selected generation or an unknown rename entry is an error (the UI treats it
+as "unknown"). An empty list, more than 500 items or a stale session is
+`invalid_input` / `session_changed`. It reads through the WAL read pool, never
+calls the provider, and probes each requested name with one indexed statement
+(candidate suggestions add one probe per skipped numbered name).
 
 `search_index_status`, `search_rebuild` and `search_cancel_rebuild` return
 `SearchIndexStatusDto`: `{phase: "not_built" | "building" | "active" |

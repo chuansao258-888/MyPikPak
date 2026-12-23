@@ -201,6 +201,21 @@ pub trait SearchIndexStore: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// NAM-2: exact-name lookups in one folder of the selected generation.
+    /// With `rename_entry_id` the folder comes from that entry's index row and
+    /// the entry itself is excluded; `parent_id` is then ignored. An absent
+    /// entry or generation is an error.
+    // reuse-ignore: port method behind SearchService::names_taken, same layering as sibling_names
+    fn names_taken(
+        &self,
+        _account: &str,
+        _parent_id: Option<&str>,
+        _rename_entry_id: Option<&str>,
+        _items: &[NameCheckItem],
+    ) -> Result<NamesTakenResult, DomainError> {
+        Err(DomainError::StorageFailed)
+    }
+
     /// Batched read of the given ids in the selected generation (BRW-B08a). Ids
     /// absent from the index are not returned; the caller keeps the order it
     /// asked for. Stores override this with one chunked statement.

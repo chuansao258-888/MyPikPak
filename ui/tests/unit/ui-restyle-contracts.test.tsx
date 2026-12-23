@@ -590,7 +590,7 @@ it("U-1 keeps rename unchanged disabled and fills a suggestion without submittin
 
   fireEvent.change(input, { target: { value: "" } });
   expect(screen.getByRole("alert")).toHaveTextContent("名称不能为空。");
-  fireEvent.click(screen.getByRole("button", { name: "改用建议名称" }));
+  fireEvent.click(screen.getByRole("button", { name: "改用建议名称：旧名称(1)" }));
   expect(input).toHaveValue("旧名称(1)");
   expect(onSubmit).not.toHaveBeenCalled();
 

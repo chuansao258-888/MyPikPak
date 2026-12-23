@@ -11,6 +11,7 @@ import {
   type TrashUndoResult,
 } from "../../files";
 import { beginRetryInitial } from "../state/reducer";
+import type { NamesTakenLookup } from "../../../domain/namesTaken";
 import type { SearchPageState } from "../state/types";
 
 // Sentinel parent so the Files reducers treat the results list as its own scope:
@@ -37,6 +38,7 @@ export interface UseSearchSelectionOptions {
   ) => void;
   onOpenFolderById?: (folderId: string | null) => void;
   onContentRevision?: () => void;
+  namesTaken?: NamesTakenLookup;
 }
 
 /** Runs the Files write dialogs over search hits: same hooks, same ports (SRC-B03).
@@ -124,6 +126,7 @@ export function useSearchSelectionActions(o: UseSearchSelectionOptions) {
     announce,
     finishBatch: batchOps.finishBatch,
     handleWriteError: batchOps.handleWriteError,
+    namesTaken: o.namesTaken,
   });
 
   return { announcement, batchOps, nameDlg };

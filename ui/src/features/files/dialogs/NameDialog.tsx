@@ -8,10 +8,14 @@ export interface NameDialogProps {
   busy?: boolean;
   mode: "create" | "rename";
   initialValue?: string;
-  /** Inline error text from the last submit (e.g. name_conflict). */
+  /** Inline error text from the live check or the last submit (e.g. name_conflict). */
   errorText?: string | null;
   /** Suggested name to fill on demand; filling never auto-submits (UI-NAME-CONFLICT). */
   suggestion?: string | null;
+  /** NAM-3/NAM-4: the check blocks submit only while the refusal is certain. */
+  blocked?: boolean;
+  /** Reports each user-edited draft for the debounced name check. */
+  onDraftChange?: (draft: string) => void;
   /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
   originElement?: HTMLElement | null;
   onClose: () => void;
@@ -30,6 +34,8 @@ export function NameDialog({
   initialValue = "",
   errorText = null,
   suggestion = null,
+  blocked = false,
+  onDraftChange,
   originElement,
   onClose,
   onSubmit,
@@ -48,7 +54,12 @@ export function NameDialog({
   const isCreate = mode === "create";
   const validationError = validateEntryName(draft);
   const unchanged = !isCreate && draft === initialValue;
-  const submitDisabled = busy || validationError !== null || unchanged;
+  const submitDisabled = busy || validationError !== null || unchanged || blocked;
+  const applyDraft = (value: string) => {
+    setDraft(value);
+    setTouched(true);
+    onDraftChange?.(value);
+  };
 
   return (
     <Dialog open={open} labelledBy="name-dialog-title" className={isCreate ? "mp-name-dialog-create" : "mp-name-dialog-rename"} onClose={onClose} pending={busy} dirty={draft !== initialValue} closeDisabled={busy} originElement={originElement}>
@@ -59,12 +70,17 @@ export function NameDialog({
         <FormField
           label={isCreate ? zhCN.files.folderNameLabel : zhCN.files.newNameLabel}
           value={draft}
-          onChange={(value) => { setDraft(value); setTouched(true); }}
+          onChange={applyDraft}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!submitDisabled) onSubmit(draft.trim());
+          }}
           autoFocus
           error={errorText ?? (touched ? validationError : null)}
           suggestion={
             suggestion
-              ? { label: zhCN.files.useSuggestedName, onClick: () => { setDraft(suggestion); setTouched(true); } }
+              ? { label: zhCN.files.useSuggestedName(suggestion), onClick: () => applyDraft(suggestion) }
               : null
           }
         />

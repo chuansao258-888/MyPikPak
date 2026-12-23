@@ -257,6 +257,7 @@ function WorkspaceApp({
 
   const upload = useUploadFlow({
     sessionId, activeSessionIdRef, uploadPort, dropPort, drivePort, activePage, currentFilesFolderId,
+    namesTaken: searchPort?.namesTaken,
     announceApp: feedback.announceApp, publishFeedback: publishNotice, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
     setTransferNotice: transfers.setTransferNotice, setQueueKind: transfers.setQueueKind,
@@ -479,6 +480,7 @@ function WorkspaceApp({
           openCollectionPicker={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined}
           localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
+          namesTaken={searchPort?.namesTaken}
           searchDrive={searchPort ? (input) => searchPort.query(input) : undefined}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
           uploadPort={uploadPort} dropPort={dropPort} trashPort={quotaAwareTrashPort} canListTrash={canListTrash} sharePort={sharePort}

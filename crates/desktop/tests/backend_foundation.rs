@@ -3409,6 +3409,7 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     // search
     "search_history_list",
     "search_index_status",
+    "search_names_taken",
     "search_query",
     "search_sibling_names",
     // session

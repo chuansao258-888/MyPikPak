@@ -15,6 +15,7 @@ export function createSearchAdapter(capabilities: CapabilitySnapshotDto) {
       ? (input) => callIpc("search_rebuild", () => commands.searchRebuild(input)) : undefined,
     cancelRebuild: (input) => callIpc("search_cancel_rebuild", () => commands.searchCancelRebuild(input)),
     siblingNames: (input) => callIpc("search_sibling_names", () => commands.searchSiblingNames(input)),
+    namesTaken: (input) => callIpc("search_names_taken", () => commands.searchNamesTaken(input)),
   };
   return { searchPort };
 }

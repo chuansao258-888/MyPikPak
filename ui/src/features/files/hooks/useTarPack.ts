@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from "react";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../../domain/cloud";
 import { newRequestId } from "../../../domain/id";
+import { isSessionChangedError } from "../../../domain/portError";
+import { resolveMessage } from "../../../locales/zh-CN";
+import { parseDrivePortError } from "../state/parse";
 import type { FilesState } from "../state/types";
 
 interface UseTarPackOptions {
@@ -26,12 +29,14 @@ export function useTarPack({
 }: UseTarPackOptions) {
   const [tarDialog, setTarDialog] = useState<{ entryIds: string[]; originFolderId: string | null; origin: HTMLElement | null } | null>(null);
   const [tarBusy, setTarBusy] = useState(false);
+  const [tarError, setTarError] = useState<string | null>(null);
   const [reconcilingTarIds, setReconcilingTarIds] = useState<Set<string>>(() => new Set());
   const [localTarOverrides, setLocalTarOverrides] = useState<Record<string, TarTaskSnapshot>>({});
 
   useEffect(() => {
     setReconcilingTarIds(new Set());
     setLocalTarOverrides({});
+    setTarError(null);
   }, [sessionId]);
 
   const visibleTarTasks = useMemo(
@@ -75,12 +80,18 @@ export function useTarPack({
     if (!createTarPack) return;
     const current = stateRef.current;
     const entryIds = [...current.selectedIds];
-    if (entryIds.length) setTarDialog({ entryIds, originFolderId: current.parentId, origin });
+    if (entryIds.length) {
+      setTarError(null);
+      setTarDialog({ entryIds, originFolderId: current.parentId, origin });
+    }
   }, [createTarPack, stateRef]);
+
+  const clearTarError = useCallback(() => setTarError(null), []);
 
   const submitTar = useCallback(async (fileName: string) => {
     const request = tarDialog;
     if (!request || !createTarPack || tarBusy) return;
+    setTarError(null);
     setTarBusy(true);
     try {
       await createTarPack({
@@ -92,8 +103,11 @@ export function useTarPack({
       });
       if (mountedRef.current) setTarDialog(null);
     } catch (error) {
-      handleWriteError(error);
-      if (mountedRef.current) setTarDialog(null);
+      if (isSessionChangedError(error)) {
+        handleWriteError(error);
+        return;
+      }
+      if (mountedRef.current) setTarError(resolveMessage(parseDrivePortError(error).messageKey));
     } finally {
       if (mountedRef.current) setTarBusy(false);
     }
@@ -103,6 +117,8 @@ export function useTarPack({
     tarDialog,
     setTarDialog,
     tarBusy,
+    tarError,
+    clearTarError,
     reconcilingTarIds,
     visibleTarTasks,
     reconcileTarTask,

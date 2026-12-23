@@ -3,7 +3,7 @@
 
 use mypikpak_core::search::ports::{
     FacetPageRequest, FacetPageRows, FolderCoverage, IndexPatch, IndexStatusRecord, IndexedEntry,
-    IndexedRow, PatchOutcome, SearchIndexStore, SiblingNames,
+    IndexedRow, NameCheckItem, NamesTakenResult, PatchOutcome, SearchIndexStore, SiblingNames,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -186,6 +186,16 @@ impl SearchIndexStore for SqliteTransferStore {
         entry_ids: &[String],
     ) -> Result<Vec<SiblingNames>, DomainError> {
         self.store_sibling_names(account, entry_ids)
+    }
+
+    fn names_taken(
+        &self,
+        account: &str,
+        parent_id: Option<&str>,
+        rename_entry_id: Option<&str>,
+        items: &[NameCheckItem],
+    ) -> Result<NamesTakenResult, DomainError> {
+        self.store_names_taken(account, parent_id, rename_entry_id, items)
     }
 
     fn entries_by_ids(

@@ -139,6 +139,7 @@ fn main() {
             "search_rebuild",
             "search_cancel_rebuild",
             "search_sibling_names",
+            "search_names_taken",
             "settings_get",
             "settings_update",
             "settings_pick_wallpaper",

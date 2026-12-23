@@ -6,11 +6,18 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+### Added
+
+- **Same-name hint while you type.** 新建文件夹 and 重命名 now say in the card when the folder already has an item with that name, and offer a free name you can apply with one click. The check uses the local search index.
+
 ### Fixed
 
 - **New folder and other actions could take many seconds.** When many files had been deleted elsewhere, saving that to the search index read the whole index once per deleted item and held up everything that was waiting to save. It now reads only the deleted folders. Folder statistics had the same problem.
 - **Playback that lost its connection kept using the broken link.** Reconnecting, automatic or with 重试, now asks for a new link first and continues at the same position. Opening the video again no longer reuses the broken link either.
 - The log now records why a download or playback connection broke. It contains no links or file names.
+- Creating or renaming to a name that is already taken showed a general error on the page. The card now stays open with your text and the reason.
+- Packing to tar and moving a collection now show a failure in the card and keep what you entered.
+- The same-name check before an upload now covers the whole target folder, not only the first page of its list.
 
 ## [0.12.0-beta.5] - 2026-12-22
 

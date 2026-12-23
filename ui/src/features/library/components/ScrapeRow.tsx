@@ -16,6 +16,10 @@ export function reason(code: string | null, step?: LibraryWriteOp["step"]) {
     case "drive_quota_exceeded": return text.quota_exceeded;
     case "network_failed": return text.network_failed;
     case "cancelled": return text.cancelled;
+    case "request_conflict":
+      return step === "organize" ? zhCN.files.nameTakenFolder
+        : step === "rename" ? zhCN.files.nameTakenFile
+          : code;
     default: return code;
   }
 }

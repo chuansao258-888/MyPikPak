@@ -45,6 +45,30 @@ it("hides tar affordance without the complete adapter capability and projects ta
   expect(screen.getAllByRole("progressbar").length).toBeGreaterThan(0);
 });
 
+it("keeps the tar dialog open on a submit failure with the typed name and lets the user retry", async () => {
+  const createTarPack = vi.fn().mockRejectedValue({
+    code: "cloud.provider_failed", messageKey: "cloud.provider_failed", retry: "manual",
+  });
+  const onPublishFeedback = vi.fn();
+  render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()}
+    onPublishFeedback={onPublishFeedback} createTarPack={createTarPack} />);
+  const row = await screen.findByRole("option");
+  fireEvent.click(row);
+  fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
+  const dialog = screen.getByRole("dialog", { name: "打包为 tar" });
+  const input = within(dialog).getByRole("textbox");
+  fireEvent.change(input, { target: { value: "资料" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
+
+  expect(await within(dialog).findByText("云端下载服务暂时不可用，请稍后重试。")).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "打包为 tar" })).toBeVisible();
+  expect(input).toHaveValue("资料");
+  expect(within(dialog).getByRole("button", { name: "打包" })).not.toBeDisabled();
+  expect(onPublishFeedback).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
+  await waitFor(() => expect(createTarPack).toHaveBeenCalledTimes(2));
+});
+
 it("reconciles an outcome_unknown tar row, disables while in flight, rejects mismatched ids, publishes errors, and fires completion toast once", async () => {
   let resolveFirst!: (value: { operationId: string; state: "confirmed" | "outcome_unknown"; fileName: string | null; originLabel: string | null; errorCode: string | null }) => void;
   let rejectSecond!: (reason?: unknown) => void;

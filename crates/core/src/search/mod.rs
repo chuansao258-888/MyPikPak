@@ -22,9 +22,9 @@ pub use local::FolderPreviewItem;
 pub use ports::{
     ActiveGeneration, AllPage, ChildPage, FacetPageRequest, FacetPageRows, FolderCoverage,
     GenerationRecord, GenerationState, IndexChangeObserver, IndexPatch, IndexStatusRecord,
-    IndexedChild, IndexedEntry, IndexedRow, LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, PatchOutcome,
-    SearchClock, SearchFuture, SearchIndexSource, SearchIndexStore, SearchRemote, SiblingNames,
-    is_known_epoch_ms,
+    IndexedChild, IndexedEntry, IndexedRow, LEGACY_EPOCH_THRESHOLD_MS, ListedEntry, NameCheckItem,
+    NameCheckResult, NamesTakenResult, PatchOutcome, SearchClock, SearchFuture, SearchIndexSource,
+    SearchIndexStore, SearchRemote, SiblingNames, is_known_epoch_ms,
 };
 pub use query::sort_key_to_drive_entry;
 pub use service::SearchService;

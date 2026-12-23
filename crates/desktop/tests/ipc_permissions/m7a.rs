@@ -40,7 +40,7 @@ fn app() -> (tauri::App<MockRuntime>, Arc<FakeShare>, tempfile::TempDir) {
     )
 }
 
-const M7_COMMANDS: [&str; 9] = [
+const M7_COMMANDS: [&str; 10] = [
     "drive_list_facet",
     "search_query",
     "search_history_list",
@@ -50,6 +50,7 @@ const M7_COMMANDS: [&str; 9] = [
     "search_rebuild",
     "search_cancel_rebuild",
     "search_sibling_names",
+    "search_names_taken",
 ];
 
 fn fenced(cmd: &str, stale: bool) -> Value {
@@ -58,6 +59,7 @@ fn fenced(cmd: &str, stale: bool) -> Value {
         "drive_list_facet" => json!({"facet":"recent","expectedSessionId":sid}),
         "search_query" => json!({"keyword":"海边","expectedSessionId":sid}),
         "search_sibling_names" => json!({"entryIds":["fixture-doc-1"],"expectedSessionId":sid}),
+        "search_names_taken" => json!({"parentId":null,"renameEntryId":null,"items":[{"name":"新建","kind":"folder"}],"expectedSessionId":sid}),
         "search_history_remove" => json!({"keyword":"海边","expectedSessionId":sid}),
         _ => json!({"expectedSessionId":sid}),
     }})

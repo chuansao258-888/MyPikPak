@@ -116,6 +116,10 @@ pub const SEARCH_FTS_CANDIDATE_LIMIT: usize = 5_000;
 pub const SEARCH_CACHE_BYTES_SAMPLE_ROWS: i64 = 1024;
 /// Upper bound for one sibling-name lookup batch (`500` ids).
 pub const SEARCH_SIBLING_NAMES_MAX_IDS: usize = 500;
+/// Upper bound for one `search_names_taken` lookup batch (`500` items).
+pub const SEARCH_NAMES_TAKEN_MAX_ITEMS: usize = 500;
+/// At most this many numbered candidates are tried before giving no suggestion.
+pub const SUGGESTED_NAME_MAX_CANDIDATES: usize = 100;
 
 /// Thumbnail-link store chunk sizes and URL length cap.
 pub const THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS: usize = 200;

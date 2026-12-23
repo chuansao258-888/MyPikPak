@@ -88,6 +88,41 @@ async fn create_folder_4xx_is_definite() {
 }
 
 #[tokio::test]
+async fn create_folder_duplicate_name_is_a_name_conflict() {
+    let fake = Fake::ok(vec![resp(
+        400,
+        json!({"error":"file_duplicated_name","error_code":3,"error_description":""}),
+    )]);
+    let (d, delays) = drive(fake.clone());
+    assert_eq!(
+        d.create_folder(&scope(), None, "新建").await,
+        Ok(FolderCreateOutcome::NameConflict {
+            suggested_name: "新建(1)".into(),
+        })
+    );
+    assert_eq!(fake.count(), 1);
+    assert!(delays.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn rename_duplicate_name_is_a_name_conflict() {
+    let fake = Fake::ok(vec![resp(
+        400,
+        json!({"error":"file_duplicated_name","error_code":3,"error_description":""}),
+    )]);
+    let (d, delays) = drive(fake.clone());
+    assert_eq!(
+        d.rename_entry(&scope(), &EntryId("f1".into()), "新名.mp4")
+            .await,
+        Ok(RenameOutcome::NameConflict {
+            suggested_name: "新名(1).mp4".into(),
+        })
+    );
+    assert_eq!(fake.count(), 1);
+    assert!(delays.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn create_folder_5xx_is_ambiguous_and_not_retried() {
     let fake = Fake::ok(vec![resp(500, json!({"error":"internal"}))]);
     let (d, delays) = drive(fake.clone());

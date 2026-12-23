@@ -327,7 +327,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     : undefined;
   const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
   const search = options.scenario === "m7a" || m7bPreview || brnPreview || showcase
-    ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs, showcase?.records)
+    ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs, records)
     : undefined;
   const settingsPort = m7bPreview || options.scenario === "col3-cinema" || Boolean(showcase)
     ? createSyntheticSettingsPort(options.settingsMode)

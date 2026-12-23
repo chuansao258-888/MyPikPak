@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use mypikpak_domain::{
     drive::{
         BatchItemResult, DriveEntry, DriveListQuery, EntryId, EntryKind, FilterCategory,
-        MutationOutcome, SortDirection, SortField,
+        MutationOutcome, SortDirection, SortField, numbered_name,
     },
     error::DomainError,
     session::AccountScope,
@@ -149,19 +149,8 @@ pub(super) async fn walk_list(
 }
 
 pub(super) fn numbered_candidates(name: &str, kind: EntryKind, max: usize) -> Vec<String> {
-    let mut candidates = vec![name.to_owned()];
-    for n in 1..=max {
-        let candidate = if kind == EntryKind::File {
-            match name.rfind('.').filter(|&dot| dot > 0) {
-                Some(dot) => format!("{}({}){}", &name[..dot], n, &name[dot..]),
-                None => format!("{}({})", name, n),
-            }
-        } else {
-            format!("{}({})", name, n)
-        };
-        candidates.push(candidate);
-    }
-    candidates
+    let numbered = (1..=max as u64).map(|n| numbered_name(name, kind == EntryKind::File, n));
+    std::iter::once(name.to_owned()).chain(numbered).collect()
 }
 
 pub(super) fn list_query(parent: Option<&EntryId>) -> DriveListQuery {

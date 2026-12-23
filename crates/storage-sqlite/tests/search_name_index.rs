@@ -21,7 +21,7 @@ use budget_support::budget;
 
 use common::search::{A, build, coverage, open, row};
 use mypikpak_core::search::{
-    escape_like_pattern, fold_name,
+    NameCheckItem, escape_like_pattern, fold_name,
     ports::{IndexedEntry, SearchIndexStore},
 };
 use mypikpak_domain::{
@@ -486,5 +486,101 @@ fn sc_c_warm_code_keyword_answers_the_first_page_within_300ms_on_1m_rows() {
     assert!(
         median <= limit,
         "code keyword warm median {median} ms exceeds the 300 ms budget of {limit} ms"
+    );
+}
+
+/// NAM-2 budget: on a 1 000 000-entry index, one card lookup answers within
+/// 50 ms and 500 upload names within 200 ms. Opt-in like the SRC-B02 benchmark
+/// above; the corpus is built once in batches and each measurement is the
+/// median of three warm runs after one untimed warm-up.
+#[test]
+#[ignore = "perf: NAM-2, builds a ~1 GB 1M-row temporary index"]
+fn names_taken_one_lookup_and_500_names_fit_budget_on_1m_rows() {
+    const ROWS: usize = 1_000_000;
+    const BATCH: usize = 20_000;
+    const RUNS: usize = 3;
+    let single_limit = budget(Duration::from_millis(50)).as_millis();
+    let batch_limit = budget(Duration::from_millis(200)).as_millis();
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    let names = fixture_names(ROWS);
+    let generation = store.begin_generation(A, 1).unwrap();
+    for (chunk, group) in names.chunks(BATCH).enumerate() {
+        let entries: Vec<IndexedEntry> = group
+            .iter()
+            .enumerate()
+            .map(|(inner, name)| {
+                let index = (chunk * BATCH + inner) as i64;
+                row(
+                    &format!("m{index:07}"),
+                    name,
+                    Some(BASE_MODIFIED_AT - index),
+                )
+            })
+            .collect();
+        store.insert_batch(A, generation, &entries).unwrap();
+    }
+    store
+        .activate_generation(A, generation, coverage(true), 1, ROWS as u64, 2)
+        .unwrap();
+
+    let single = [NameCheckItem {
+        name: names[ROWS / 2].clone(),
+        kind: EntryKind::File,
+    }];
+    let warm = store.names_taken(A, None, None, &single).unwrap();
+    assert_eq!(warm.items.len(), 1);
+    let mut single_timings = Vec::with_capacity(RUNS);
+    for _ in 0..RUNS {
+        let started = Instant::now();
+        let result = store.names_taken(A, None, None, &single).unwrap();
+        single_timings.push(started.elapsed().as_millis());
+        assert_eq!(result.parent_id, None);
+        assert_eq!(result.items.len(), 1);
+        assert_eq!(result.items[0].taken, warm.items[0].taken);
+    }
+    single_timings.sort_unstable();
+    let single_median = single_timings[RUNS / 2];
+    eprintln!(
+        "NAM-2 one lookup: median {single_median} ms (runs {:?})",
+        single_timings
+            .iter()
+            .map(|ms| ms.to_string())
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        single_median <= single_limit,
+        "one NAM-2 lookup median {single_median} ms exceeds the {single_limit} ms budget"
+    );
+
+    let batch: Vec<NameCheckItem> = (0..500)
+        .map(|index| NameCheckItem {
+            name: format!("未命中-{index:03}.pdf"),
+            kind: EntryKind::File,
+        })
+        .collect();
+    let warm = store.names_taken(A, None, None, &batch).unwrap();
+    assert_eq!(warm.items.len(), 500);
+    assert!(warm.items.iter().all(|item| !item.taken));
+    let mut batch_timings = Vec::with_capacity(RUNS);
+    for _ in 0..RUNS {
+        let started = Instant::now();
+        let result = store.names_taken(A, None, None, &batch).unwrap();
+        batch_timings.push(started.elapsed().as_millis());
+        assert_eq!(result.items.len(), 500);
+    }
+    batch_timings.sort_unstable();
+    let batch_median = batch_timings[RUNS / 2];
+    eprintln!(
+        "NAM-2 500 names: median {batch_median} ms (runs {:?})",
+        batch_timings
+            .iter()
+            .map(|ms| ms.to_string())
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        batch_median <= batch_limit,
+        "500 NAM-2 names median {batch_median} ms exceeds the {batch_limit} ms budget"
     );
 }

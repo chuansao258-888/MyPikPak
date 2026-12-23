@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, vi } from "vitest";
 import { App, type AppProps } from "../../src/app";
 import type { DriveEntry, DrivePort } from "../../src/features/files";
+import type { SearchPort } from "../../src/features/search";
 import type { TrashPort } from "../../src/features/trash";
 import type { TransferPort, TransferStateName, TransferTask } from "../../src/features/transfers";
 import type { UploadPort } from "../../src/features/uploads";
@@ -77,6 +78,7 @@ export function renderApp(options: {
   trashPort?: TrashPort;
   uploadPort?: UploadPort;
   drive?: DrivePort;
+  searchPort?: SearchPort;
   canListTrash?: boolean;
 } = {}) {
   const control = sessionControl();
@@ -87,6 +89,7 @@ export function renderApp(options: {
       canDownload={Boolean(options.transferPort)}
       trashPort={options.trashPort}
       uploadPort={options.uploadPort}
+      searchPort={options.searchPort}
       canListTrash={options.canListTrash}
       drivePort={options.drive ?? drivePort()} />,
   );

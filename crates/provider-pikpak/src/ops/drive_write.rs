@@ -1,16 +1,25 @@
 use std::collections::BTreeSet;
 
 use mypikpak_domain::{
-    drive::{BatchItemResult, EntryId, FolderCreateOutcome, RenameOutcome},
+    drive::{BatchItemResult, EntryId, FolderCreateOutcome, RenameOutcome, suggested_name},
     error::DomainError,
 };
 use serde_json::{Value, json};
 
-use crate::ops::client::{failed_item, request, string_ids, succeeded_item};
+use crate::ops::client::{WriteFailure, failed_item, request, string_ids, succeeded_item};
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::{decode_entry, decode_file};
 
 use super::drive_read::PikPakDrive;
+
+/// NAM-1: a PikPak duplicate-name write answer (DRV-06/DRV-07).
+fn is_duplicate_name(failure: &WriteFailure) -> bool {
+    failure.status == Some(400) && failure.server_code.as_deref() == Some("file_duplicated_name")
+}
+
+fn first_suggested_name(name: &str, is_file: bool) -> String {
+    suggested_name(name, is_file, |_| false).unwrap_or_else(|| name.to_owned())
+}
 
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     /// DRV-06: synchronous create; the response nests the full file object.
@@ -31,7 +40,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 "parent_id": parent.map(|id| id.0.clone()).unwrap_or_default(),
             })),
         );
-        let response = self.client.send_write(request).await?;
+        let response = match self.client.send_write_detailed(request).await {
+            Ok(response) => response,
+            Err(failure) if is_duplicate_name(&failure) => {
+                return Ok(FolderCreateOutcome::NameConflict {
+                    suggested_name: first_suggested_name(name, false),
+                });
+            }
+            Err(failure) => return Err(failure.error),
+        };
         let Some(raw) = response.body.get("file") else {
             return Err(DomainError::MutationUnknown);
         };
@@ -53,7 +70,17 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             Some(json!({ "name": new_name })),
         );
         request.push_segment(&id.0);
-        let response = self.client.send_write(request).await?;
+        let response = match self.client.send_write_detailed(request).await {
+            Ok(response) => response,
+            Err(failure) if is_duplicate_name(&failure) => {
+                // The answer carries no kind: number before the extension, so a
+                // renamed file never loses it.
+                return Ok(RenameOutcome::NameConflict {
+                    suggested_name: first_suggested_name(new_name, true),
+                });
+            }
+            Err(failure) => return Err(failure.error),
+        };
         let outcome = decode_file(&response.body)
             .and_then(|file| decode_entry(&file).map(RenameOutcome::Renamed))
             .map_err(|_| DomainError::MutationUnknown)?;

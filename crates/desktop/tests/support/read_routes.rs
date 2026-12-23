@@ -69,7 +69,7 @@ const READ_SEGMENTS: &[&str] = &[
     "list", "get", "load", "read", "fetch", "query", "lookup", "page", "status", "count", "search",
     "find", "facet", "facets", "last", "pending", "roots", "works", "entities", "entity",
     "children", "child", "entry", "entries", "sibling", "siblings", "history", "stats", "coverage",
-    "recent", "resolve",
+    "recent", "resolve", "taken",
 ];
 
 const WRITE_SEGMENTS: &[&str] = &[
@@ -638,6 +638,7 @@ fn r5_search_read_route_coverage_and_purity() {
         "store_facet_entries",
         "store_facet_page",
         "store_sibling_names",
+        "store_names_taken",
         "store_history_list",
         "store_status",
         "list_directory_entries",
@@ -648,6 +649,7 @@ fn r5_search_read_route_coverage_and_purity() {
         "entry",
         "entries_by_ids",
         "sibling_names",
+        "names_taken",
         "folder_stats",
         "folder_coverage",
         "facet_page",
@@ -916,6 +918,8 @@ fn r5_read_name_semantics_cover_search_vocabulary() {
         "fetch_fts_candidates",
         "list_directory_entries",
         "sibling_names",
+        "names_taken",
+        "store_names_taken",
     ] {
         assert!(is_read_named(name), "{name} must be read-named");
     }

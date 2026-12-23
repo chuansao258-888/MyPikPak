@@ -88,7 +88,8 @@ pub use player::{
 };
 pub use search::{
     SearchCoverageDto, SearchHistoryRemoveInputDto, SearchHitDto, SearchIndexStatusDto,
-    SearchKeywordsDto, SearchPageDto, SearchQueryInputDto, SearchSessionInputDto,
+    SearchKeywordsDto, SearchNamesTakenEntryDto, SearchNamesTakenInputDto, SearchNamesTakenItemDto,
+    SearchNamesTakenResultDto, SearchPageDto, SearchQueryInputDto, SearchSessionInputDto,
     SearchSiblingNamesDto, SearchSiblingNamesInputDto,
 };
 pub use server_subtitle::{

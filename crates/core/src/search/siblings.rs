@@ -1,6 +1,9 @@
 use mypikpak_domain::error::DomainError;
 
-use super::{SearchService, ports::SiblingNames};
+use super::{
+    SearchService,
+    ports::{NameCheckItem, NamesTakenResult, SiblingNames},
+};
 
 /// BRN-05: one batch may cover at most this many entries (the UI batch cap is
 /// also 500), which bounds the read-only sibling lookup.
@@ -22,5 +25,22 @@ impl SearchService {
         }
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         self.store_ref()?.sibling_names(&account, entry_ids)
+    }
+
+    /// NAM-2: exact-name lookups in one folder of the local index for the
+    /// name cards and upload check. Read pool only; no provider call.
+    pub fn names_taken(
+        &self,
+        expected_session_id: &str,
+        parent_id: Option<&str>,
+        rename_entry_id: Option<&str>,
+        items: &[NameCheckItem],
+    ) -> Result<NamesTakenResult, DomainError> {
+        if items.is_empty() || items.len() > mypikpak_domain::limits::SEARCH_NAMES_TAKEN_MAX_ITEMS {
+            return Err(DomainError::InvalidInput);
+        }
+        let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        self.store_ref()?
+            .names_taken(&account, parent_id, rename_entry_id, items)
     }
 }

@@ -142,6 +142,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::search::search_rebuild::<tauri::Wry>,
             crate::commands::search::search_cancel_rebuild::<tauri::Wry>,
             crate::commands::search::search_sibling_names::<tauri::Wry>,
+            crate::commands::search::search_names_taken::<tauri::Wry>,
             crate::commands::settings::settings_get::<tauri::Wry>,
             crate::commands::settings::settings_update::<tauri::Wry>,
             crate::commands::settings::settings_pick_wallpaper::<tauri::Wry>,

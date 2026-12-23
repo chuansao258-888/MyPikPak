@@ -1,9 +1,12 @@
 import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import { newRequestId } from "../../../domain/id";
-import { zhCN } from "../../../locales/zh-CN";
+import { isSessionChangedError } from "../../../domain/portError";
+import { resolveMessage, zhCN } from "../../../locales/zh-CN";
+import type { NamesTakenLookup } from "../../../domain/namesTaken";
 import type { BatchKind } from "../dialogs/BatchDialogs";
 import { beginOptimisticFilesOperation, parseDrivePortError, rollbackOptimisticFilesOperation, settleCreatedFilesEntry, settleOptimisticFilesOperation } from "../state/reducer";
 import type { BatchItemResult, DriveEntry, DrivePort, FilesState } from "../state/types";
+import { useNameCheck } from "./useNameCheck";
 
 interface UseNameDialogOptions {
   sessionId: string;
@@ -21,6 +24,7 @@ interface UseNameDialogOptions {
     receipt: string | null,
   ) => void;
   handleWriteError: (error: unknown) => void;
+  namesTaken?: NamesTakenLookup;
 }
 
 export function useNameDialog({
@@ -32,39 +36,62 @@ export function useNameDialog({
   announce,
   finishBatch,
   handleWriteError,
+  namesTaken,
 }: UseNameDialogOptions) {
   const [nameDialog, setNameDialog] = useState<{
-    mode: "create" | "rename"; entryId?: string; initialValue?: string; origin: HTMLElement | null;
+    mode: "create" | "rename";
+    entryId?: string;
+    entryKind: "file" | "folder";
+    initialValue?: string;
+    origin: HTMLElement | null;
   } | null>(null);
-  const [nameError, setNameError] = useState<string | null>(null);
+  const [writeError, setWriteError] = useState<string | null>(null);
   const nameInFlight = useRef(false);
   const [nameBusy, setNameBusy] = useState(false);
-  const [nameSuggestion, setNameSuggestion] = useState<string | null>(null);
+
+  const nameCheck = useNameCheck({
+    open: nameDialog !== null,
+    sessionId,
+    mode: nameDialog?.mode ?? "create",
+    entryId: nameDialog?.entryId,
+    entryKind: nameDialog?.entryKind ?? "folder",
+    initialValue: nameDialog?.initialValue ?? "",
+    parentId: stateRef.current.parentId,
+    drivePort,
+    namesTaken,
+  });
+  const { reportDraft, setServerConflict } = nameCheck;
 
   const openNameDialog = useCallback((mode: "create" | "rename", entry?: DriveEntry, origin: HTMLElement | null = null) => {
-    setNameError(null);
-    setNameSuggestion(null);
+    setWriteError(null);
     setNameDialog(
       mode === "rename" && entry
-        ? { mode, entryId: entry.id, initialValue: entry.name, origin }
-        : { mode, origin },
+        ? { mode, entryId: entry.id, entryKind: entry.kind, initialValue: entry.name, origin }
+        : { mode, entryKind: "folder", origin },
     );
   }, []);
+
+  const reportNameDraft = useCallback((draft: string) => {
+    setWriteError(null);
+    reportDraft(draft);
+  }, [reportDraft]);
 
   const submitName = useCallback(async (name: string) => {
     if (!nameDialog || nameInFlight.current) return;
     const { mode, entryId } = nameDialog;
+    const typedName = name.trim();
     const parentId = stateRef.current.parentId;
     const input = { expectedSessionId: sessionId, requestId: newRequestId() };
     const original = entryId ? stateRef.current.items.find((item) => item.id === entryId) : undefined;
     const pendingId = `${input.requestId}:${entryId ?? "new"}`;
+    setWriteError(null);
     if (mode === "rename" && original) {
-      updateFiles((prev) => beginOptimisticFilesOperation(prev, pendingId, { id: pendingId, kind: "patch", entry: original, patch: { name } }));
+      updateFiles((prev) => beginOptimisticFilesOperation(prev, pendingId, { id: pendingId, kind: "patch", entry: original, patch: { name: typedName } }));
       announce(zhCN.files.renamedToast);
     }
     if (mode === "create") {
       const pendingEntry: DriveEntry = {
-        id: `pending:${input.requestId}`, name, kind: "folder", category: "folder",
+        id: `pending:${input.requestId}`, name: typedName, kind: "folder", category: "folder",
         sizeBytes: null, modifiedAt: null, starred: false,
       };
       updateFiles((prev) => beginOptimisticFilesOperation(prev, pendingId, { id: pendingId, kind: "add", entry: pendingEntry }));
@@ -73,13 +100,12 @@ export function useNameDialog({
     setNameBusy(true);
     try {
       const outcome = mode === "create"
-        ? await drivePort.createFolder?.({ ...input, parentId, name })
-        : entryId ? await drivePort.renameEntry?.({ ...input, entryId, newName: name }) : undefined;
+        ? await drivePort.createFolder?.({ ...input, parentId, name: typedName })
+        : entryId ? await drivePort.renameEntry?.({ ...input, entryId, newName: typedName }) : undefined;
       if (!outcome || !mountedRef.current) return;
       if (outcome.status === "name_conflict") {
         updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [pendingId]));
-        setNameError(zhCN.files.nameConflict);
-        setNameSuggestion(outcome.suggestedName);
+        setServerConflict(typedName, outcome.suggestedName);
         return;
       }
       setNameDialog(null);
@@ -98,24 +124,30 @@ export function useNameDialog({
       const parsed = parseDrivePortError(error);
       if (parsed.retry === "reconcile" && parsed.operationId && mountedRef.current) {
         setNameDialog(null);
-        finishBatch("name", [{ entryId: entryId ?? name, name, outcome: "unknown", operationId: parsed.operationId }],
+        finishBatch("name", [{ entryId: entryId ?? typedName, name: typedName, outcome: "unknown", operationId: parsed.operationId }],
           null, parentId, false, parsed.operationId);
-      } else {
-        updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [pendingId]));
-        handleWriteError(error);
+        return;
       }
+      updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [pendingId]));
+      if (isSessionChangedError(error)) {
+        handleWriteError(error);
+        return;
+      }
+      if (mountedRef.current) setWriteError(resolveMessage(parsed.messageKey));
     } finally {
       nameInFlight.current = false;
       if (mountedRef.current) setNameBusy(false);
     }
-  }, [announce, drivePort, finishBatch, handleWriteError, mountedRef, nameDialog, sessionId, stateRef, updateFiles]);
+  }, [announce, drivePort, finishBatch, handleWriteError, mountedRef, nameDialog, sessionId, setServerConflict, stateRef, updateFiles]);
 
   return {
     nameDialog,
     setNameDialog,
-    nameError,
+    nameError: writeError ?? nameCheck.error,
     nameBusy,
-    nameSuggestion,
+    nameSuggestion: nameCheck.suggestion,
+    nameBlocked: nameCheck.blocked,
+    reportNameDraft,
     openNameDialog,
     submitName,
   };

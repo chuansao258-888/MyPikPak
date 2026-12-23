@@ -1,4 +1,5 @@
 import type { DrivePortError } from "../../files";
+import type { NamesTakenInput, NamesTakenResult } from "../../../domain/namesTaken";
 import type { PendingOverlay } from "../../../domain/pendingOverlay";
 
 /** Locally mirrored resolve outcome (feature isolation rule 3). */
@@ -81,6 +82,8 @@ export interface SearchPort {
   cancelRebuild(input: SearchSessionInput): Promise<SearchIndexStatus>;
   /** BRN-05: read-only sibling names for batch rename conflict checks. */
   siblingNames?(input: SearchSiblingNamesInput): Promise<SearchSiblingNamesEntry[]>;
+  /** NAM-2: exact-name lookup in the local index for card inline hints and uploads. */
+  namesTaken?(input: NamesTakenInput): Promise<NamesTakenResult>;
 }
 
 export interface SearchSiblingNamesInput {

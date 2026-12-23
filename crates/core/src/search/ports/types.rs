@@ -147,6 +147,28 @@ pub struct SiblingNames {
     pub sibling_names: Vec<String>,
 }
 
+/// NAM-2: one name to check in a folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NameCheckItem {
+    pub name: String,
+    pub kind: EntryKind,
+}
+
+/// NAM-2: lookup answer for one item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NameCheckResult {
+    pub taken: bool,
+    pub taken_by: Option<String>,
+    pub suggested_name: Option<String>,
+}
+
+/// NAM-2: the checked folder plus one answer per requested item, same order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamesTakenResult {
+    pub parent_id: Option<String>,
+    pub items: Vec<NameCheckResult>,
+}
+
 /// BRW-B17: one local facet page computed entirely in storage. `expected_generation`
 /// fences a continuation to the generation page 1 observed.
 #[derive(Clone, Debug, PartialEq, Eq)]

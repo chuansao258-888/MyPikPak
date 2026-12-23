@@ -62,6 +62,7 @@ export const collections = {
   endOption: "末尾",
   beforeNode: (name: string) => `放在「${name}」之前`,
   moveConfirm: "移动",
+  moveFailedRetry: "移动失败，请重试",
   overviewLabel: "合集总览",
   overviewCardLabel: (name: string, counts: string) => `${name} 合集${counts ? ` ${counts}` : ""}`,
   loadFailedRetry: "无法加载合集，请重试",

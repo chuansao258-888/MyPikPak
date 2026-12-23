@@ -22,6 +22,7 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     || prev.onOpenCollectionEntry !== next.onOpenCollectionEntry
     || prev.openCollectionPicker !== next.openCollectionPicker
     || prev.drivePort !== next.drivePort
+    || prev.namesTaken !== next.namesTaken
     || prev.canListDrive !== next.canListDrive
     || prev.transferPort !== next.transferPort
     || prev.canDownload !== next.canDownload

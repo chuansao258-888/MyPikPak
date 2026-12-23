@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { DrivePort, DrivePortError } from "../../features/files";
+import type { NamesTakenLookup } from "../../domain/namesTaken";
 import { parseTransferPortError, type TransferFilter, type TransferTask } from "../../features/transfers";
 import {
   mergeUploadCandidates,
@@ -32,6 +33,7 @@ interface UseUploadFlowOptions {
   uploadPort?: UploadPort;
   dropPort?: DropPort;
   drivePort: DrivePort;
+  namesTaken?: NamesTakenLookup;
   activePage: AppRoute;
   currentFilesFolderId: string | null;
   announceApp: (text: string) => void;
@@ -50,6 +52,7 @@ export function useUploadFlow({
   uploadPort,
   dropPort,
   drivePort,
+  namesTaken,
   activePage,
   currentFilesFolderId,
   announceApp,
@@ -207,17 +210,40 @@ export function useUploadFlow({
     const token = startUploadAction();
     if (!token) return;
     // FB-23: compare top-level names with the target's local-index children before enqueueing.
+    // NAM-5: the NAM-2 lookup groups 500 names at a time; a failed lookup means no collisions.
     let collisions: UploadCandidate[] = [];
-    try {
-      const page = await drivePort.listDirectory({
-        parentId: draft.target.id,
-        expectedSessionId: draft.sessionId,
-        localOnly: true,
-      });
-      const existingNames = new Set(page.items.map((item) => item.name));
-      collisions = draft.candidates.filter((candidate) => existingNames.has(candidate.displayName));
-    } catch {
-      collisions = [];
+    if (namesTaken) {
+      try {
+        for (let start = 0; start < draft.candidates.length; start += 500) {
+          const chunk = draft.candidates.slice(start, start + 500);
+          const result = await namesTaken({
+            expectedSessionId: draft.sessionId,
+            parentId: draft.target.id,
+            renameEntryId: null,
+            items: chunk.map((candidate) => ({
+              name: candidate.displayName,
+              kind: candidate.kind === "directory" ? "folder" as const : "file" as const,
+            })),
+          });
+          chunk.forEach((candidate, index) => {
+            if (result.items[index]?.taken) collisions.push(candidate);
+          });
+        }
+      } catch {
+        collisions = [];
+      }
+    } else {
+      try {
+        const page = await drivePort.listDirectory({
+          parentId: draft.target.id,
+          expectedSessionId: draft.sessionId,
+          localOnly: true,
+        });
+        const existingNames = new Set(page.items.map((item) => item.name));
+        collisions = draft.candidates.filter((candidate) => existingNames.has(candidate.displayName));
+      } catch {
+        collisions = [];
+      }
     }
     if (activeSessionIdRef.current !== draft.sessionId) {
       finishUploadAction(token);
@@ -235,6 +261,7 @@ export function useUploadFlow({
     drivePort,
     enqueueDraft,
     finishUploadAction,
+    namesTaken,
     startUploadAction,
     uploadPort,
   ]);

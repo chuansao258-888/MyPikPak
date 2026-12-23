@@ -4,7 +4,7 @@ use std::{collections::HashMap, sync::atomic::Ordering::Relaxed};
 use mypikpak_domain::{
     drive::{
         BatchItemResult, DriveEntry, EntryCategory, EntryId, EntryKind, FolderCreateOutcome,
-        MutationOutcome, RenameOutcome,
+        MutationOutcome, RenameOutcome, numbered_name, suggested_name,
     },
     error::DomainError,
 };
@@ -30,16 +30,9 @@ impl FakeDrive {
     }
 
     pub(crate) fn numbered_name(name: &str, is_file: bool, taken: impl Fn(&str) -> bool) -> String {
-        let mut n = 1_u32;
+        let mut n = 1_u64;
         loop {
-            let candidate = if is_file {
-                match name.rfind('.').filter(|&dot| dot > 0) {
-                    Some(dot) => format!("{}({}){}", &name[..dot], n, &name[dot..]),
-                    None => format!("{}({})", name, n),
-                }
-            } else {
-                format!("{}({})", name, n)
-            };
+            let candidate = numbered_name(name, is_file, n);
             if !taken(&candidate) {
                 return candidate;
             }
@@ -71,11 +64,12 @@ impl FakeDrive {
                 .iter()
                 .any(|(sibling, kind)| *kind == EntryKind::Folder && sibling == name);
         if conflict {
-            let suggested = Self::numbered_name(name, false, |candidate| {
+            let suggested = suggested_name(name, false, |candidate| {
                 siblings
                     .iter()
                     .any(|(sibling, kind)| *kind == EntryKind::Folder && sibling == candidate)
-            });
+            })
+            .unwrap_or_else(|| name.to_owned());
             return Ok(FolderCreateOutcome::NameConflict {
                 suggested_name: suggested,
             });
@@ -131,11 +125,12 @@ impl FakeDrive {
                 .any(|(sibling, kind)| *kind == node.entry.kind && sibling == new_name);
         if conflict {
             let kind = node.entry.kind;
-            let suggested = Self::numbered_name(new_name, kind == EntryKind::File, |candidate| {
+            let suggested = suggested_name(new_name, kind == EntryKind::File, |candidate| {
                 siblings
                     .iter()
                     .any(|(sibling, sibling_kind)| *sibling_kind == kind && sibling == candidate)
-            });
+            })
+            .unwrap_or_else(|| new_name.to_owned());
             return Ok(RenameOutcome::NameConflict {
                 suggested_name: suggested,
             });

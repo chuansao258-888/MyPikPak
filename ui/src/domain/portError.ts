@@ -42,8 +42,14 @@ export function parsePortError<TCode extends string = string>(
 }
 
 const MISSING_ENTRY_CODES = new Set(["drive_not_found", "not_found"]);
+const SESSION_CHANGED_CODES = new Set(["session_changed"]);
 
 /** True when a port failure says the drive entry no longer exists. */
 export function isMissingEntryError(raw: unknown): boolean {
   return MISSING_ENTRY_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}
+
+/** True when a port failure says the signed-in session is no longer the current one. */
+export function isSessionChangedError(raw: unknown): boolean {
+  return SESSION_CHANGED_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
 }

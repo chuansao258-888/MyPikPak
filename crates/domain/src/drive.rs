@@ -202,6 +202,58 @@ pub enum RenameOutcome {
     NameConflict { suggested_name: String },
 }
 
+fn split_extension(name: &str, is_file: bool) -> (&str, &str) {
+    match name.rfind('.').filter(|&dot| is_file && dot > 0) {
+        Some(dot) => name.split_at(dot),
+        None => (name, ""),
+    }
+}
+
+/// `name(number)`, with the number before the extension for files.
+pub fn numbered_name(name: &str, is_file: bool, number: u64) -> String {
+    let (stem, extension) = split_extension(name, is_file);
+    format!("{stem}({number}){extension}")
+}
+
+/// First free numbered candidate for `name` (`name(1)`, `name(2)` …), inserted
+/// before the extension for files. A name that already ends in `(n)` counts on
+/// from `n + 1`. At most `SUGGESTED_NAME_MAX_CANDIDATES` names are tried.
+pub fn suggested_name(name: &str, is_file: bool, taken: impl Fn(&str) -> bool) -> Option<String> {
+    let (stem, extension) = split_extension(name, is_file);
+    let (base, last) = numbered_suffix_base(stem);
+    let start = match last {
+        Some(number) => number.checked_add(1)?,
+        None => 1,
+    };
+    for offset in 0..crate::limits::SUGGESTED_NAME_MAX_CANDIDATES as u64 {
+        let Some(number) = start.checked_add(offset) else {
+            break;
+        };
+        let candidate = format!("{base}({number}){extension}");
+        if !taken(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Splits a trailing `(n)` from a name stem; a non-number or `(0)` is not a suffix.
+fn numbered_suffix_base(stem: &str) -> (&str, Option<u64>) {
+    let Some(open) = stem.rfind('(') else {
+        return (stem, None);
+    };
+    let Some(digits) = stem[open + 1..].strip_suffix(')') else {
+        return (stem, None);
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return (stem, None);
+    }
+    match digits.parse::<u64>() {
+        Ok(number) if number > 0 => (&stem[..open], Some(number)),
+        _ => (&stem[..open], None),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriveListQuery {
     pub parent_id: Option<EntryId>,
@@ -304,6 +356,66 @@ mod tests {
         );
         assert!(serde_json::from_str::<DriveFacet>("\"playback\"").is_err());
         assert!(serde_json::from_str::<DriveFacet>("\"Recent\"").is_err());
+    }
+
+    #[test]
+    fn suggested_name_appends_before_file_extension_and_for_folders() {
+        let none = |_: &str| false;
+        assert_eq!(
+            suggested_name("海边日记.mp4", true, none),
+            Some("海边日记(1).mp4".into())
+        );
+        assert_eq!(
+            suggested_name("旧项目", false, none),
+            Some("旧项目(1)".into())
+        );
+        // ".env" has no extension: the number lands at the end.
+        assert_eq!(suggested_name(".env", true, none), Some(".env(1)".into()));
+        assert_eq!(
+            suggested_name("archive.tar.gz", true, none),
+            Some("archive.tar(1).gz".into())
+        );
+    }
+
+    #[test]
+    fn suggested_name_counts_on_from_an_existing_number() {
+        let none = |_: &str| false;
+        assert_eq!(
+            suggested_name("旧项目(2)", false, none),
+            Some("旧项目(3)".into())
+        );
+        assert_eq!(
+            suggested_name("海边日记(4).mp4", true, none),
+            Some("海边日记(5).mp4".into())
+        );
+        assert_eq!(
+            suggested_name("旧项目(0)", false, none),
+            Some("旧项目(1)".into())
+        );
+        assert_eq!(
+            suggested_name("旧项目(abc)", false, none),
+            Some("旧项目(abc)(1)".into())
+        );
+    }
+
+    #[test]
+    fn suggested_name_stops_after_one_hundred_taken_candidates() {
+        let taken = |candidate: &str| candidate.starts_with("照片(");
+        assert_eq!(
+            suggested_name("照片", false, taken),
+            None,
+            "all 100 numbered candidates were taken"
+        );
+        let free_at_last = |candidate: &str| candidate != "照片(100)";
+        assert_eq!(
+            suggested_name("照片", false, free_at_last),
+            Some("照片(100)".into())
+        );
+        let taken_after_first = |candidate: &str| candidate != "照片(1)";
+        assert_eq!(
+            suggested_name("照片", false, taken_after_first),
+            Some("照片(1)".into())
+        );
     }
 
     #[test]
