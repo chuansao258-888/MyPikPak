@@ -15,9 +15,13 @@ export const clipboard = {
     ftp: "FTP 链接",
   })[kind],
   fingerprint: "指纹",
-  targetFolder: "保存位置",
-  chooseFolder: "选择文件夹",
-  addNow: "立即添加云下载",
+  // LNK-3: official landing layout for the popup and the in-page card.
+  saveTitle: "保存到 PikPak",
+  downloadAction: "云下载",
+  blockedTitle: "无法保存",
+  failedTitle: "添加失败",
+  targetFolder: "云下载位置",
+  chooseFolder: "修改",
   advancedAdd: "高级添加",
   submitting: "正在添加…",
   addedTitle: "已添加到云下载",
@@ -29,8 +33,8 @@ export const clipboard = {
   // CLD-PV-3: CLD-09 verdicts that block the add buttons.
   resourceLimited: "该资源涉及违规内容，无法保存",
   resourceInvalid: "链接无效",
-  // CLD-PV-7 (R9): the success card names where the task landed.
-  addedToFolder: (name: string) => `已添加到「${name}」`,
+  // CLD-PV-7 (R9) amended by LNK-3: the success card names where the task landed.
+  addedToFolder: (name: string) => `保存在「${name}」`,
   addedToDefault: "已添加到默认下载目录",
   viewCloudTasks: "查看云下载",
   done: "完成",
@@ -51,11 +55,13 @@ export const clipboard = {
   popupOpenMain: "在主窗口查看",
   popupRetry: "重试",
   popupFailed: "添加失败，请重试",
+  failedGeneric: "请重试",
   popupLoading: "正在读取剪贴板…",
   popupDone: "已添加，窗口即将关闭",
   popupLoadError: "无法读取剪贴板链接。",
   popupCancel: "取消",
   popupCountdown: (seconds: number) => `${seconds} 秒后自动关闭`,
+  popupCloseCountdown: (seconds: number) => `关闭（${seconds}）`,
   popupRemove: (name: string) => `移除 ${name}`,
   popupFailedWithReason: (reason: string) => `添加失败：${reason}`,
   /** L26: backend admission codes surfaced in the failure banner. */

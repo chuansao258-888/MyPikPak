@@ -7,23 +7,38 @@
 )]
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 use mypikpak_core::clipboard::{MainPresence, parse_clipboard_download_links};
 use mypikpak_core::settings::PreferenceStore;
 use mypikpak_desktop::{
-    platform::credentials::FakeCredentialStore,
+    platform::{
+        clock::MonotonicClock,
+        credentials::FakeCredentialStore,
+        pickers::{FakeDirectoryPicker, FakePick},
+        transfer_fs::DisabledFs,
+    },
     wiring::{
-        AppState, ClipboardMagnetHit, SearchAssembly, SettingsAssembly,
+        AppState, ClipboardMagnetHit, SearchAssembly, SettingsAssembly, TransferAssembly,
         clip_popup::ClipboardPopupHost, settings::InMemoryPreferenceStore,
     },
 };
 use mypikpak_domain::settings::{PreferenceKey, PreferenceScope, PreferenceValue};
-use mypikpak_provider_fake::auth::Account;
+use mypikpak_provider_fake::{
+    auth::Account,
+    cloud::{CloudScenario, FakeCloud},
+    drive::{DriveScenario, FakeDrive},
+};
 
 const T0_MS: i64 = 1_760_000_000_000;
 const TWELVE_HOURS_MS: i64 = 43_200_000;
+const HASH_A: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+const HASH_B: &str = "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1";
+
+fn magnet_arg(hash: &str) -> String {
+    format!("magnet:?xt=urn:btih:{hash}")
+}
 
 fn magnet_links(count: usize) -> String {
     (0..count)
@@ -41,18 +56,29 @@ struct RecordingHost {
     open_labels: Mutex<Vec<String>>,
     updated: Mutex<Vec<String>>,
     closed: Mutex<Vec<String>>,
+    workspace_exists: AtomicBool,
+    fail_open: AtomicBool,
 }
 
 impl RecordingHost {
     fn new(presence: MainPresence) -> Self {
         Self {
             presence: Mutex::new(Some(presence)),
+            workspace_exists: AtomicBool::new(true),
             ..Self::default()
         }
     }
 
     fn set_presence(&self, presence: MainPresence) {
         *self.presence.lock().unwrap() = Some(presence);
+    }
+
+    fn set_workspace_exists(&self, exists: bool) {
+        self.workspace_exists.store(exists, Ordering::SeqCst);
+    }
+
+    fn set_fail_open(&self, fail: bool) {
+        self.fail_open.store(fail, Ordering::SeqCst);
     }
 
     fn hits(&self) -> Vec<ClipboardMagnetHit> {
@@ -94,6 +120,10 @@ impl ClipboardPopupHost for RecordingHost {
         *self.presence.lock().unwrap()
     }
 
+    fn workspace_window_exists(&self) -> bool {
+        self.workspace_exists.load(Ordering::SeqCst)
+    }
+
     fn emit_link_hit(&self, hit: ClipboardMagnetHit) {
         self.hits.lock().unwrap().push(hit);
     }
@@ -103,6 +133,9 @@ impl ClipboardPopupHost for RecordingHost {
     }
 
     fn open_popup(&self, label: String, summary: bool) -> bool {
+        if self.fail_open.load(Ordering::SeqCst) {
+            return false;
+        }
         self.popups.lock().unwrap().push((label.clone(), summary));
         self.open_labels.lock().unwrap().push(label);
         true
@@ -194,6 +227,32 @@ fn state_with_credentials(
     let host = Arc::new(RecordingHost::new(MINIMIZED));
     state.set_clip_popup_host(host.clone());
     (reads, state, host)
+}
+
+fn cloud_state(instance: &str, attach_host: bool) -> (AppState, Arc<RecordingHost>) {
+    let state = AppState::with_cloud_services(
+        instance.into(),
+        Arc::new(mypikpak_provider_fake::auth::FakeAuth::default()),
+        Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+        Arc::new(FakeDrive::new(DriveScenario::Normal)),
+        TransferAssembly {
+            remote: None,
+            store: None,
+            ledger: None,
+            fs: Arc::new(DisabledFs),
+            clock: Arc::new(MonotonicClock::new()),
+            picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
+            default_directory: None,
+        },
+        Some(Arc::new(FakeCloud::new(CloudScenario::Normal))),
+        None,
+    )
+    .unwrap();
+    let host = Arc::new(RecordingHost::new(HIDDEN));
+    if attach_host {
+        state.set_clip_popup_host(host.clone());
+    }
+    (state, host)
 }
 
 async fn session_id(state: &AppState) -> String {
@@ -636,4 +695,191 @@ fn cld_pop_at_most_five_popups_open() {
             ]
         );
     });
+}
+
+/// LNK-1: a browser magnet click with a session opens one popup and never
+/// brings the main window forward; a second click is a second request.
+#[test]
+fn lnk1_click_with_session_opens_popup_and_does_not_activate() {
+    let rt = runtime();
+    rt.block_on(async {
+        let (state, host) = cloud_state("lnk1-session", true);
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert!(
+            !state.open_external_magnets().await,
+            "the popup opened, so the main window stays put"
+        );
+        let popups = host.popups();
+        assert_eq!(popups.len(), 1);
+        let (label, summary) = &popups[0];
+        assert!(!summary);
+        let payload = state.clip_popup_payload(label).expect("payload stored");
+        assert_eq!(payload.items.len(), 1);
+        assert_eq!(payload.items[0].fingerprint, HASH_A);
+        assert!(host.hits().is_empty(), "no in-page hit for a popup click");
+
+        // No 12 h de-dupe: the same link again opens a second popup.
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert!(!state.open_external_magnets().await);
+        assert_eq!(host.popups().len(), 2);
+        assert_ne!(host.popups()[0].0, host.popups()[1].0);
+    });
+}
+
+/// LNK-1: without a session the link stays queued and the main window is activated.
+#[test]
+fn lnk1_no_session_keeps_link_and_activates() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (_, state, host) =
+            state_with_credentials("lnk1-no-session", store, String::new(), false);
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert!(state.open_external_magnets().await);
+        assert!(host.popups().is_empty());
+        assert!(host.hits().is_empty());
+        let kept = state
+            .take_pending_magnet("workspace", "any")
+            .expect("link waits for login");
+        assert_eq!(kept.fingerprint, HASH_A);
+    });
+}
+
+/// LNK-1: without the cloud create capability the link stays queued and the
+/// main window is activated.
+#[test]
+fn lnk1_no_capability_keeps_link_and_activates() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (_, state, host) =
+            state_with_credentials("lnk1-no-capability", store, String::new(), true);
+        let sid = session_id(&state).await;
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert!(state.open_external_magnets().await);
+        assert!(host.popups().is_empty());
+        let kept = state
+            .take_pending_magnet("workspace", &sid)
+            .expect("link stays queued");
+        assert_eq!(kept.fingerprint, HASH_A);
+    });
+}
+
+/// LNK-1: without a popup host the link stays queued and the main window is activated.
+#[test]
+fn lnk1_no_host_keeps_link_and_activates() {
+    let rt = runtime();
+    rt.block_on(async {
+        let (state, host) = cloud_state("lnk1-no-host", false);
+        let sid = session_id(&state).await;
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert!(state.open_external_magnets().await);
+        assert!(host.popups().is_empty());
+        let kept = state
+            .take_pending_magnet("workspace", &sid)
+            .expect("link stays queued");
+        assert_eq!(kept.fingerprint, HASH_A);
+    });
+}
+
+/// LNK-1/F4: without a workspace window the link stays queued and activates main.
+#[test]
+fn lnk1_no_workspace_window_keeps_link_and_activates() {
+    let rt = runtime();
+    rt.block_on(async {
+        let (state, host) = cloud_state("lnk1-no-workspace", true);
+        host.set_workspace_exists(false);
+        let sid = session_id(&state).await;
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert!(state.open_external_magnets().await);
+        assert!(host.popups().is_empty());
+        let kept = state
+            .take_pending_magnet("workspace", &sid)
+            .expect("link stays queued");
+        assert_eq!(kept.fingerprint, HASH_A);
+    });
+}
+
+/// LNK-1: a window that cannot be built puts its link back at the front, ends
+/// the section and leaves the main window activation path.
+#[test]
+fn lnk1_failed_window_puts_link_back_and_activates() {
+    let rt = runtime();
+    rt.block_on(async {
+        let (state, host) = cloud_state("lnk1-fail-window", true);
+        let sid = session_id(&state).await;
+        host.set_fail_open(true);
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_B)]), 1);
+        assert!(state.open_external_magnets().await);
+        assert!(host.popups().is_empty());
+        let first = state.take_pending_magnet("workspace", &sid).unwrap();
+        let second = state.take_pending_magnet("workspace", &sid).unwrap();
+        assert_eq!(
+            first.fingerprint, HASH_A,
+            "the failed link returns to the front"
+        );
+        assert_eq!(second.fingerprint, HASH_B);
+
+        // Once the host can build again the next section opens both.
+        host.set_fail_open(false);
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_B)]), 1);
+        assert!(!state.open_external_magnets().await);
+        assert_eq!(host.popups().len(), 2);
+    });
+}
+
+/// LNK-1/F3: the sixth popup closes the oldest, the same cap as a copied link.
+#[test]
+fn lnk1_sixth_popup_closes_the_oldest() {
+    let rt = runtime();
+    rt.block_on(async {
+        let (state, host) = cloud_state("lnk1-six", true);
+        for index in 0..6 {
+            let hash = format!("{:040x}", index + 101);
+            assert_eq!(state.queue_external_magnets([magnet_arg(&hash)]), 1);
+            let _ = state.open_external_magnets().await;
+        }
+        assert_eq!(host.popups().len(), 6);
+        assert_eq!(host.closed(), vec!["clip-popup-0".to_owned()]);
+        assert_eq!(host.open_labels().len(), 5);
+        assert!(state.clip_popup_payload("clip-popup-0").is_none());
+        assert!(state.clip_popup_payload("clip-popup-5").is_some());
+    });
+}
+
+/// LNK-1: two sections racing each other never lose or double a queued link.
+#[test]
+fn lnk1_concurrent_sections_open_each_link_once() {
+    let rt = runtime();
+    rt.block_on(async {
+        let (state, host) = cloud_state("lnk1-concurrent", true);
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_A)]), 1);
+        assert_eq!(state.queue_external_magnets([magnet_arg(HASH_B)]), 1);
+        let (first, second) =
+            tokio::join!(state.open_external_magnets(), state.open_external_magnets());
+        assert!(!first && !second, "no link is left for the main window");
+        assert_eq!(host.popups().len(), 2);
+        let mut fingerprints: Vec<String> = host
+            .open_labels()
+            .iter()
+            .map(|label| {
+                state.clip_popup_payload(label).unwrap().items[0]
+                    .fingerprint
+                    .clone()
+            })
+            .collect();
+        fingerprints.sort();
+        let mut expected = vec![HASH_A.to_owned(), HASH_B.to_owned()];
+        expected.sort();
+        assert_eq!(fingerprints, expected);
+    });
+}
+
+/// F4: the single-instance callback must not panic before AppState is managed.
+#[test]
+fn lnk1_second_instance_without_managed_state_does_not_panic() {
+    let app = tauri::test::mock_app();
+    mypikpak_desktop::on_second_instance(app.handle(), [magnet_arg(HASH_A)]);
 }

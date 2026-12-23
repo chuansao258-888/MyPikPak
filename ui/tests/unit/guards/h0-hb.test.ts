@@ -68,11 +68,18 @@ describe("h0 review lane H-B guards", () => {
     expect(zhCN.clipboard.ignore).toBe("忽略");
     expect(zhCN.library.scrape.cancel).toBe("取消");
     expect(zhCN.library.scrape.discard).toBe("放弃");
-    // The clipboard prompt keeps 忽略; dialogs use 取消 from the shared labels.
-    expect(read("features/clipboard/components/ClipboardMagnetDialog.tsx")).toContain("labels.ignore");
+    // LNK-3/H0 L23: the close button over the cover replaces 忽略 before the save;
+    // 取消 stays while a save is running.
+    const magnetDialog = read("features/clipboard/components/ClipboardMagnetDialog.tsx");
+    expect(magnetDialog).not.toContain("labels.ignore");
+    expect(magnetDialog).toContain("closeLabel={zhCN.common.close}");
     const popup = read("features/clipboard/components/ClipPopupView.tsx");
     expect(popup).toContain("labels.popupCancel");
+    expect(popup).toContain("closeLabel={zhCN.common.close}");
     expect(popup).not.toMatch(/\{text\.discard\}|\{} 放弃/);
+    const card = read("features/clipboard/components/ClipboardLinkCard.tsx");
+    expect(card).toContain("IconButton");
+    expect(card).toContain("zhCN.common.close");
   });
 
   it("h0_l16_drawer_has_close_and_scrim", () => {

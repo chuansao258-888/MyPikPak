@@ -3,6 +3,7 @@ import { Button, Dialog } from "../../../components";
 import type { PickerFolder } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import { newRequestId } from "../../../domain/id";
+import { portErrorCode } from "../../../domain/portError";
 import type { CloudAdmissionItem, CloudTarget } from "../../../domain/cloud";
 import type { ClipboardMagnetHit } from "../../../domain/clipboard";
 import { clipPopupCreateKind } from "../../../domain/clipboard";
@@ -38,11 +39,9 @@ export interface ClipboardMagnetDialogProps {
 }
 
 /**
- * CLIP-3c: the clipboard magnet modal. It opens on the 16:10 ambient preview
- * card, and after「立即添加」it transitions in place to the official SpeedSave
- * result card (blurred ambient behind the returned thumbnail) rather than
- * closing and throwing the user back at the page. R-CLD3: every link kind has
- * 立即添加; magnet→"magnet", the rest→"url".
+ * LNK-3/LNK-5: the in-page magnet preview card. It uses the same upper card
+ * as the popup (cover, title, subtitle) and transitions in place to the result
+ * state after 云下载; blocked and failed stay in the card with the reason.
  */
 export function ClipboardMagnetDialog({
   hit, sessionId, port, target, onTargetChange, listFolders, onOpenAdvanced, onOpenTasks, onClose, originElement,
@@ -50,6 +49,7 @@ export function ClipboardMagnetDialog({
   const [phase, setPhase] = useState<ClipboardCardPhase>("confirm");
   const [admission, setAdmission] = useState<CloudAdmissionItem | null>(null);
   const [failed, setFailed] = useState(false);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [choosingTarget, setChoosingTarget] = useState(false);
   const { preview, resourceStatus } = useLinkPreview({
     grantId: hit.grantId,
@@ -59,6 +59,7 @@ export function ClipboardMagnetDialog({
   });
   const blocked = resourceStatus === "limited" || resourceStatus === "error";
   const submitting = phase === "submitting";
+  const added = phase === "result" && !failed;
   const requestId = useRef<string | null>(null);
   const operationId = useRef<string | null>(null);
   const mounted = useRef(true);
@@ -70,17 +71,21 @@ export function ClipboardMagnetDialog({
     setPhase("confirm");
     setAdmission(null);
     setFailed(false);
+    setErrorCode(null);
   }, [hit.grantId]);
 
   useEffect(() => () => { mounted.current = false; }, []);
 
   const addNow = useCallback(async () => {
-    if (phase !== "confirm") return;
+    if (submitting) return;
     // The operation id is minted once so a double click replays the same
-    // submission rather than creating a second task.
+    // submission rather than creating a second task; a failed attempt clears
+    // it so 重试 is a new request.
     requestId.current ??= newRequestId();
     operationId.current ??= newRequestId();
     setPhase("submitting");
+    setFailed(false);
+    setErrorCode(null);
     try {
       const items = await port.createTasks({
         expectedSessionId: sessionId,
@@ -92,60 +97,85 @@ export function ClipboardMagnetDialog({
       });
       if (!mounted.current) return;
       const item = items[0] ?? null;
+      const didFail = item === null || item.outcome === "failed";
       setAdmission(item);
-      setFailed(item === null || item.outcome === "failed");
+      setFailed(didFail);
+      setErrorCode(item?.errorCode ?? null);
       setPhase("result");
-    } catch {
+      if (didFail) {
+        requestId.current = null;
+        operationId.current = null;
+      }
+    } catch (error) {
       if (!mounted.current) return;
       setFailed(true);
+      setErrorCode(portErrorCode(error));
       setPhase("result");
+      requestId.current = null;
+      operationId.current = null;
     }
-  }, [phase, port, sessionId, target.id, hit.grantId, hit.kind]);
+  }, [submitting, port, sessionId, target.id, hit.grantId, hit.kind]);
+
+  const reason = errorCode ? labels.popupFailureReasons[errorCode] ?? null : null;
+  const canChoose = Boolean(listFolders) && phase !== "submitting" && !added;
 
   return (
     <>
-    <Dialog
-      open
-      labelledBy="mp-clipboard-magnet-title"
-      className="mp-clipboard-dialog mp-clipboard-magnet-dialog"
-      originElement={originElement ?? null}
-      onClose={onClose}
-    >
-      <ClipboardLinkCard hit={hit} phase={phase} admission={admission} failed={failed}
-        preview={preview} resourceStatus={resourceStatus} target={target} />
+      <Dialog
+        open
+        labelledBy="mp-clipboard-magnet-title"
+        className="mp-clipboard-dialog mp-clipboard-magnet-dialog"
+        originElement={originElement ?? null}
+        onClose={onClose}
+      >
+        <ClipboardLinkCard hit={hit} phase={phase} admission={admission} failed={failed}
+          preview={preview} resourceStatus={resourceStatus} target={target}
+          onClose={submitting ? undefined : onClose} closeLabel={zhCN.common.close}
+          failureReason={reason} titleId="mp-clipboard-magnet-title" />
 
-      {phase === "confirm" ? (
-        <ClipboardTargetRow target={target} canChoose={Boolean(listFolders)} onChoose={() => setChoosingTarget(true)} />
-      ) : null}
-
-      <div className="mp-clipboard-dialog-actions">
-        {phase === "confirm" ? (
-          <>
-            <Button variant="primary" className="mp-clipboard-magnet-add" pending={submitting} disabled={blocked}
+        <div className="mp-clipboard-dialog-actions mp-clipboard-card-actions">
+          {added ? (
+            <>
+              <Button variant="primary" className="mp-clipboard-view-tasks" onClick={onOpenTasks}>
+                {labels.viewCloudTasks}
+              </Button>
+              <Button variant="secondary" className="mp-clipboard-magnet-done" onClick={onClose}>
+                {labels.done}
+              </Button>
+            </>
+          ) : phase === "result" ? (
+            <Button variant="primary" className="mp-clipboard-magnet-retry" pending={submitting}
               onClick={() => { void addNow(); }}>
-              {labels.addNow}
+              {labels.popupRetry}
             </Button>
-            {hit.kind === "magnet" ? (
-              <Button variant="secondary" disabled={blocked} onClick={onOpenAdvanced}>
+          ) : submitting ? (
+            <>
+              <Button variant="primary" className="mp-clipboard-magnet-add" pending disabled>
+                {labels.downloadAction}
+              </Button>
+              <Button variant="ghost" className="mp-clipboard-magnet-cancel" onClick={onClose}>
+                {labels.popupCancel}
+              </Button>
+            </>
+          ) : (
+            <Button variant="primary" className="mp-clipboard-magnet-add" pending={submitting}
+              disabled={blocked} onClick={() => { void addNow(); }}>
+              {labels.downloadAction}
+            </Button>
+          )}
+        </div>
+
+        {!added ? (
+          <ClipboardTargetRow target={target} variant="plain" canChoose={canChoose}
+            onChoose={() => setChoosingTarget(true)}
+            extra={hit.kind === "magnet" && phase === "confirm" ? (
+              <Button variant="secondary" size="sm" className="mp-clipboard-magnet-advanced"
+                disabled={blocked} onClick={onOpenAdvanced}>
                 {labels.advancedAdd}
               </Button>
-            ) : null}
-            <Button variant="ghost" className="mp-clipboard-magnet-ignore" onClick={onClose}>
-              {labels.ignore}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button variant="primary" className="mp-clipboard-view-tasks" onClick={onOpenTasks}>
-              {labels.viewCloudTasks}
-            </Button>
-            <Button variant="secondary" className="mp-clipboard-magnet-done" onClick={onClose}>
-              {labels.done}
-            </Button>
-          </>
-        )}
-      </div>
-    </Dialog>
+            ) : undefined} />
+        ) : null}
+      </Dialog>
       {choosingTarget && listFolders ? (
         <ClipboardTargetPicker sessionId={sessionId} listFolders={listFolders}
           onClose={() => setChoosingTarget(false)} onConfirm={onTargetChange} />

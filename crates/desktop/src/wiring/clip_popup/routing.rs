@@ -2,6 +2,7 @@ use mypikpak_core::clipboard::{
     ClipboardDownloadLink, ClipboardLinkKind, MAX_POPUP_LINKS, clipboard_group_digest,
     parse_clipboard_download_links,
 };
+use mypikpak_core::cloud::CLOUD_CREATE_OPERATION;
 use mypikpak_domain::cloud::CloudTaskKind;
 
 use super::runtime::{ClipPopupItem, ClipPopupPayload, ClipboardPopupHost};
@@ -100,9 +101,48 @@ impl AppState {
             }
         } else {
             for link in links {
-                self.open_link_popup(&*host, &session.session_id, link);
+                let _ = self.open_link_popup(&*host, &session.session_id, link);
             }
         }
+    }
+
+    // reuse-ignore: locked popup section (check/take/open/requeue) over the single queue pop helper
+    /// LNK-1 (MAG-1b amendment): a browser `magnet:` click opens the small
+    /// popup instead of bringing the main window forward. Returns `true` when
+    /// links remain queued and the caller must activate the main window and
+    /// send `external_magnet_received` as before.
+    pub async fn open_external_magnets(&self) -> bool {
+        if !self.has_pending_external_magnet() {
+            return false;
+        }
+        let projection = match self.session.restore_or_get_session().await {
+            Ok(projection) => projection,
+            Err(_) => return true,
+        };
+        let Some(session) = projection.session else {
+            return true;
+        };
+        let Some(host) = self.clip_popup.host() else {
+            return true;
+        };
+        let session_id = session.session_id;
+        let _section = self.clip_popup.external_section();
+        if host.workspace_window_exists() && self.require_capability(CLOUD_CREATE_OPERATION).is_ok()
+        {
+            while let Some(link) = self.pop_pending_external_magnet() {
+                let download = ClipboardDownloadLink {
+                    kind: ClipboardLinkKind::Magnet,
+                    uri: link.uri.clone(),
+                    fingerprint: link.fingerprint.clone(),
+                    display_name: link.display_name.clone(),
+                };
+                if !self.open_link_popup(&*host, &session_id, download) {
+                    self.requeue_pending_external_magnet(link);
+                    break;
+                }
+            }
+        }
+        self.has_pending_external_magnet()
     }
 
     /// CLD-POP-2: at most `MAX_POPUP_LINKS` per-link windows stay open. A
@@ -113,7 +153,7 @@ impl AppState {
         host: &dyn ClipboardPopupHost,
         session: &str,
         link: ClipboardDownloadLink,
-    ) {
+    ) -> bool {
         while self.clip_popup.link_open_count() >= MAX_POPUP_LINKS {
             let Some(oldest) = self.clip_popup.evict_oldest_link() else {
                 break;
@@ -126,8 +166,10 @@ impl AppState {
         self.clip_popup.store_payload(&label, payload);
         if host.open_popup(label.clone(), false) {
             self.clip_popup.mark_link_open(&label);
+            true
         } else {
             self.clip_popup.remove_payload(&label);
+            false
         }
     }
 

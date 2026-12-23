@@ -23,6 +23,7 @@ import { createSyntheticSettingsPort } from "../settings";
 import {
   CLIP1_PREVIEW_SHARE_HIT,
   CLIP2_PREVIEW_MAGNET_HIT,
+  CLIP2_PREVIEW_LONG_HIT,
   CLD_LINK_PREVIEW_ED2K_HIT,
   MAG1_PREVIEW_PENDING_HIT,
   createSyntheticClipboardPort,
@@ -315,13 +316,15 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         netSnapshots: options.netSnapshots,
         netSnapshotFail: options.netSnapshotFail,
         netSnapshotDelayMs: options.netSnapshotDelayMs,
-      }, options.linkPreview ?? "") : undefined;
+      }, options.linkPreview ?? "", options.clipCreateFail === true) : undefined;
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
-    || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k" || options.clipboardMagnet === "pending"
+    || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k"
+    || options.clipboardMagnet === "pending" || options.clipboardMagnet === "long"
     ? createSyntheticClipboardPort({
       share: options.clipboardShare === "share" ? CLIP1_PREVIEW_SHARE_HIT : null,
       magnet: options.clipboardMagnet === "magnet" ? CLIP2_PREVIEW_MAGNET_HIT
-        : options.clipboardMagnet === "ed2k" ? CLD_LINK_PREVIEW_ED2K_HIT : null,
+        : options.clipboardMagnet === "ed2k" ? CLD_LINK_PREVIEW_ED2K_HIT
+          : options.clipboardMagnet === "long" ? CLIP2_PREVIEW_LONG_HIT : null,
       pending: options.clipboardMagnet === "pending" ? [MAG1_PREVIEW_PENDING_HIT] : [],
     })
     : undefined;

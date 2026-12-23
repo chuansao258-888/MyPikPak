@@ -50,9 +50,6 @@
       "ui/src/features/archive/hooks/useExtractJob.ts": [
         "if (failure.code === \"outcome_unknown\" || failure.retry === \"reconcile\") {"
       ],
-      "ui/src/features/clipboard/components/ClipPopupView.tsx": [
-        "return typeof code === \"string\" ? code : null;"
-      ],
       "ui/src/features/cloud-downloads/CloudTasksPage.tsx": [
         "tone: snapshotError.code === \"session_changed\" ? \"error\" : \"warning\","
       ],

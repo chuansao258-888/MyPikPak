@@ -210,6 +210,106 @@
   margin-top: var(--space-14);
 }
 
+/* LNK-3/LNK-5: the link card upper part (popup and in-page dialog). The cover
+   is edge to edge; the close button rides over it; the text block sits below. */
+.mp-clipboard-link-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mp-clipboard-link-card .mp-clipboard-preview {
+  flex: none;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.mp-clipboard-close {
+  position: absolute;
+  top: var(--space-12);
+  right: var(--space-12);
+  z-index: calc(var(--z-base) + 4);
+  display: grid;
+  border-radius: var(--radius-control);
+  /* The backing keeps the white glyph readable on a light cover. */
+  background: var(--color-clipboard-overlay);
+}
+
+.mp-clipboard-link-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+  padding: var(--space-20) var(--space-24) 0;
+}
+
+.mp-clipboard-link-title {
+  min-width: 0;
+  font-size: var(--font-size-15);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-ink-primary);
+}
+
+.mp-clipboard-link-subtitle {
+  min-width: 0;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-13);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mp-clipboard-link-subtitle[data-tone="error"] {
+  color: var(--color-danger);
+}
+
+.mp-clipboard-card-actions {
+  justify-content: stretch;
+  gap: var(--space-8);
+  margin: var(--space-18) var(--space-24) 0;
+}
+
+.mp-clipboard-card-actions > .mp-btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.mp-clipboard-target--plain {
+  gap: var(--space-8);
+  margin: var(--space-12) var(--space-24) 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.mp-clipboard-target--plain .mp-clipboard-target-name {
+  flex: 0 1 auto;
+}
+
+.mp-clipboard-target--plain .mp-clipboard-target-pick {
+  flex: none;
+}
+
+.mp-clipboard-target--plain .mp-btn {
+  flex: none;
+}
+
+.mp-clipboard-target--plain .mp-clipboard-magnet-advanced {
+  margin-left: auto;
+}
+
+.mp-clipboard-magnet-dialog .mp-clipboard-target--plain {
+  margin-bottom: var(--space-20);
+}
+
+.mp-clipboard-magnet-dialog .mp-clipboard-card-actions:last-child {
+  margin-bottom: var(--space-20);
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .mp-clipboard-preview-glyph {
     -webkit-backdrop-filter: none;
@@ -243,8 +343,27 @@ body.mp-clip-popup-body {
   border-radius: var(--radius-18);
   border: 1px solid var(--surface-hair-color);
   background: var(--color-wall-solid);
+  box-shadow: var(--surface-elevated-shadow);
   color: var(--color-ink-primary);
   font-size: var(--font-size-body);
+}
+
+/* LNK-3: a single-link popup fills the 440×520 window; the cover takes the
+   height the rest leaves, so the transparent window has no dead area. */
+.mp-clip-popup--link {
+  gap: 0;
+  height: 100vh;
+  overflow: hidden;
+  padding: 0 0 var(--space-20);
+}
+
+.mp-clip-popup--link .mp-clipboard-link-card {
+  flex: 1 1 auto;
+}
+
+.mp-clip-popup--link .mp-clipboard-link-card .mp-clipboard-preview {
+  flex: 1 1 auto;
+  aspect-ratio: auto;
 }
 
 .mp-clip-popup-titlebar {

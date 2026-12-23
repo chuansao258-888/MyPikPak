@@ -98,8 +98,10 @@ export interface PreviewPortsOptions {
   clipboardShare?: string;
   /** CLIP-2/MAG-1 preview harness: "magnet" seeds a clipboard magnet hit, "pending" an external one. */
   clipboardMagnet?: string;
-  /** CLD-PV e2e: "", "cover", "off", "limited", "error" or "nocover" preview fixture. */
+  /** CLD-PV e2e: "", "cover", "off", "limited", "error", "nocover" or "long" preview fixture. */
   linkPreview?: string;
+  /** LNK screenshots: the next `cloud_create_tasks` grant line fails. */
+  clipCreateFail?: boolean;
   driveTest?: {
     beforeList: (input: DriveListInput) => Promise<void>;
     gets: { entryId: string; localOnly: boolean }[];

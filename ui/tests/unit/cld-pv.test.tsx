@@ -91,7 +91,7 @@ describe("ClipboardLinkCard CLD-PV", () => {
       <ClipboardLinkCard hit={HIT} phase="result" admission={CONFIRMED} failed={false}
         target={{ id: "folder-1", name: "电影" }} />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("已添加到「电影」");
+    expect(screen.getByRole("status")).toHaveTextContent("保存在「电影」");
   });
 
   it("cld_pv_7_default_target_wording", () => {
@@ -116,7 +116,7 @@ describe("ClipboardMagnetDialog CLD-PV", () => {
         onOpenAdvanced={() => {}} onOpenTasks={() => {}} onClose={() => {}} />,
     );
     expect(await screen.findByText("该资源涉及违规内容，无法保存")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "立即添加云下载" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "云下载" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "高级添加" })).toBeDisabled();
     // The card still shows the third-party identity and the cover.
     expect(screen.getByText("示例合集")).toBeInTheDocument();
@@ -134,7 +134,7 @@ describe("ClipboardMagnetDialog CLD-PV", () => {
         onOpenAdvanced={() => {}} onOpenTasks={() => {}} onClose={() => {}} />,
     );
     expect(await screen.findByText("链接无效")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "立即添加云下载" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "云下载" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "高级添加" })).toBeDisabled();
   });
 });

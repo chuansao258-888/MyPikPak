@@ -34,6 +34,14 @@ export const MAG1_PREVIEW_PENDING_HIT: ClipboardMagnetHit = {
   displayName: "演示外部磁力链接",
 };
 
+/** LNK-3 fixture: an 80-character name so the card checks overflow. */
+export const CLIP2_PREVIEW_LONG_HIT: ClipboardMagnetHit = {
+  kind: "magnet",
+  grantId: "preview-clip2-long-grant",
+  fingerprint: "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2",
+  displayName: "ABW-118 演示合集 超长标题用于检查卡片内的换行与截断是否保持在边缘内不会溢出到窗口之外 这是一个八十字符左右的名称",
+};
+
 export interface PreviewClipboardFixture {
   share?: ClipboardShareHit | null;
   magnet?: ClipboardMagnetHit | null;

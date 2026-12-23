@@ -56,6 +56,8 @@ export interface FolderPickerDialogProps {
   allowRoot?: boolean;
   sessionId: string;
   labels: FolderPickerLabels;
+  /** LNK-3: the popup picker fills its window edge to edge without the search box. */
+  variant?: "dialog" | "sheet";
   listFolders(input: {
     parentId: string | null;
     cursor?: string | null;
@@ -81,6 +83,7 @@ export function FolderPickerDialog({
   allowRoot = true,
   sessionId,
   labels,
+  variant = "dialog",
   listFolders,
   resolveError,
   originElement,
@@ -277,7 +280,7 @@ export function FolderPickerDialog({
     <Dialog
       open={open}
       labelledBy="folder-picker-title"
-      className="mp-folder-picker"
+      className={`mp-folder-picker${variant === "sheet" ? " mp-folder-picker--sheet" : ""}`}
       originElement={originElement}
       onClose={onClose}
     >
@@ -294,21 +297,23 @@ export function FolderPickerDialog({
         <h2 id="folder-picker-title">{labels.title}</h2>
         <span className="mp-dialog-location mp-text-truncate" title={labels.currentLocationLabel(current.name)}>{labels.currentLocationLabel(current.name)}</span>
       </header>
-      <div className="mp-picker-search">
-        <FieldShell variant="boxed">
-          <Icon name="search" size={16} className="mp-picker-search-icon" />
-          <Input
-            variant="embedded"
-            className="mp-picker-search-input"
-            aria-label={searchLabel}
-            placeholder={searchPlaceholder}
-            value={searchText}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setSearchText(event.currentTarget.value)}
-          />
-        </FieldShell>
-      </div>
+      {searchApi ? (
+        <div className="mp-picker-search">
+          <FieldShell variant="boxed">
+            <Icon name="search" size={16} className="mp-picker-search-icon" />
+            <Input
+              variant="embedded"
+              className="mp-picker-search-input"
+              aria-label={searchLabel}
+              placeholder={searchPlaceholder}
+              value={searchText}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setSearchText(event.currentTarget.value)}
+            />
+          </FieldShell>
+        </div>
+      ) : null}
       <div ref={listRef} className="mp-picker-list" role="listbox" aria-label={labels.title}>
         {searching ? (
           searchState === "loading" || searchState === "idle" ? (

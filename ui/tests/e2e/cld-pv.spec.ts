@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// CLD-PV e2e: the synthetic cloud port answers `linkPreview` so these tests
-// exercise the card, the CLD-09 blockers and the switch-off path without any
-// third-party request. Both supported window widths must render the same.
+// CLD-PV e2e (LNK-3/LNK-5 layout): the synthetic cloud port answers
+// `linkPreview` so these tests exercise the card, the CLD-09 blockers and the
+// switch-off path without any third-party request. Both supported window
+// widths must render the same.
 
 const VIEWPORTS = [
   { label: "1440", width: 1440, height: 900 },
@@ -14,7 +15,7 @@ async function openMagnetDialog(page: Page, linkPreview: string) {
   await page.goto(`/?scenario=m7b&delayMs=0&clipboardMagnet=magnet&linkPreview=${linkPreview}`);
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
-  const dialog = page.getByRole("dialog", { name: "发现磁力链接" });
+  const dialog = page.locator(".mp-clipboard-magnet-dialog");
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -34,13 +35,17 @@ for (const viewport of VIEWPORTS) {
       await expect(card).toContainText("演示合集");
       await expect(card).toContainText("3 个文件");
       await expect(dialog).not.toContainText("magnet:?");
-      await expect(dialog.getByRole("button", { name: "立即添加云下载", exact: true })).toBeEnabled();
+      // LNK-3: the title block and the full-width 云下载 button replace the old heading/立即添加.
+      await expect(dialog.locator(".mp-clipboard-link-title")).toHaveText("保存到 PikPak");
+      await expect(dialog.getByRole("button", { name: "云下载", exact: true })).toBeEnabled();
     });
 
     test("limited resource disables both add actions with the reason", async ({ page }) => {
       const dialog = await openMagnetDialog(page, "limited");
-      await expect(dialog.getByRole("alert")).toContainText("该资源涉及违规内容，无法保存");
-      await expect(dialog.getByRole("button", { name: "立即添加云下载", exact: true })).toBeDisabled();
+      // LNK-5: the reason replaces the subtitle; the title becomes 无法保存.
+      await expect(dialog.locator(".mp-clipboard-link-title")).toHaveText("无法保存");
+      await expect(dialog.locator(".mp-clipboard-link-subtitle")).toHaveText("该资源涉及违规内容，无法保存");
+      await expect(dialog.getByRole("button", { name: "云下载", exact: true })).toBeDisabled();
       await expect(dialog.getByRole("button", { name: "高级添加", exact: true })).toBeDisabled();
     });
 

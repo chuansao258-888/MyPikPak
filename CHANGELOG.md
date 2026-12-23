@@ -9,6 +9,8 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 ### Added
 
 - **Same-name hint while you type.** 新建文件夹 and 重命名 now say in the card when the folder already has an item with that name, and offer a free name you can apply with one click. The check uses the local search index.
+- **A popup for magnet links clicked in the browser.** With the app running and signed in, the click opens a small window with the preview picture, name and size, one 云下载 button and the target folder; the main window stays where it is. The card inside the app has the same layout and keeps 高级添加.
+- **The cloud download folder is remembered** for each account and shared by the popup, the card and the create form. A folder that no longer exists falls back to the root folder.
 
 ### Fixed
 
@@ -17,6 +19,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - The log now records why a download or playback connection broke. It contains no links or file names.
 - Creating or renaming to a name that is already taken showed a general error on the page. The card now stays open with your text and the reason.
 - Packing to tar and moving a collection now show a failure in the card and keep what you entered.
+- The folder picker in the popup fills the window and no longer shows a search box that could not search.
 - The same-name check before an upload now covers the whole target folder, not only the first page of its list.
 
 ## [0.12.0-beta.5] - 2026-12-22

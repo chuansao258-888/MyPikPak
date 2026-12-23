@@ -9,6 +9,7 @@ const MAGNET: ClipboardMagnetHit = {
   fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
   displayName: "演示磁力链接",
 };
+const TARGET = { id: null, name: "根目录" };
 
 function payload(items: ClipboardMagnetHit[], summary = false) {
   return { sessionId: "s1", summary, items };
@@ -25,16 +26,17 @@ const CONFIRMED = [{
   thumbnailPreviewUrl: "http://mypikpak-thumb.localhost/abc",
 }];
 
-/** CLD-POP-3: a successful add shows the cover card, then closes itself. */
+/** CLD-POP-3/LNK-3: a successful add shows the cover card, then closes itself. */
 describe("CLD-POP popup window", () => {
   it("cld_pop_popup_add_closes_after_success", async () => {
     const createTasks = vi.fn().mockResolvedValue(CONFIRMED);
     const onClose = vi.fn();
     render(
       <ClipPopupView payload={payload([MAGNET])} sessionId="s1"
+        target={TARGET} onTargetChange={vi.fn()}
         port={{ createTasks }} onClose={onClose} closeDelayMs={150} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "立即添加" }));
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
 
     // The cover card comes from CloudAdmissionDto.thumbnailPreviewUrl.
     await waitFor(() => {
@@ -53,14 +55,16 @@ describe("CLD-POP popup window", () => {
     const onClose = vi.fn();
     render(
       <ClipPopupView payload={payload([MAGNET])} sessionId="s1"
+        target={TARGET} onTargetChange={vi.fn()}
         port={{ createTasks }} onClose={onClose} closeDelayMs={10} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "立即添加" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("添加失败");
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
+    expect(await screen.findByText("添加失败", { selector: ".mp-clipboard-link-title" })).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent("请重试");
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(2));
-    // A retry keeps the window open until it succeeds or the user ignores it.
+    // A retry keeps the window open until it succeeds or the user closes it.
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -76,9 +80,10 @@ describe("CLD-POP popup window", () => {
       const { unmount } = render(
         <ClipPopupView
           payload={payload([{ ...MAGNET, kind, grantId: `grant-${kind}` }])}
-          sessionId="s1" port={{ createTasks }} onClose={vi.fn()} closeDelayMs={10} />,
+          sessionId="s1" target={TARGET} onTargetChange={vi.fn()}
+          port={{ createTasks }} onClose={vi.fn()} closeDelayMs={10} />,
       );
-      fireEvent.click(screen.getByRole("button", { name: "立即添加" }));
+      fireEvent.click(screen.getByRole("button", { name: "云下载" }));
       await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(1));
       expect(createTasks.mock.calls[0]?.[0].lines).toEqual([
         expect.objectContaining({ kind: expected, grantId: `grant-${kind}` }),

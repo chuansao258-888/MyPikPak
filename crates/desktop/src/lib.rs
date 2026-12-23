@@ -332,6 +332,43 @@ pub async fn thumb_http_response_async(
     }
 }
 
+// reuse-ignore: single-instance window callback; AppState::open_external_magnets is the popup section
+/// MAG-1b/LNK-1: a second launch — typically a browser `magnet:` click — hands
+/// its arguments to the running instance. A queued link opens the popup in a
+/// spawned task; links left over (no session, no capability, no host, a window
+/// that failed to build) fall back to activating the main window and notifying
+/// the workspace, as before. F4: `try_state` keeps a pre-manage callback safe.
+pub fn on_second_instance<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    args: impl IntoIterator<Item = String>,
+) {
+    let queued = app
+        .try_state::<wiring::AppState>()
+        .map(|state| state.queue_external_magnets(args))
+        .unwrap_or(0);
+    if queued == 0 {
+        windows::workspace::activate(app);
+        return;
+    }
+    let handle = app.clone();
+    wiring::registry().spawn(
+        "clip_popup.external_magnet",
+        wiring::TaskScope::Global,
+        async move {
+            let Some(state) = handle.try_state::<wiring::AppState>() else {
+                windows::workspace::activate(&handle);
+                return;
+            };
+            if state.open_external_magnets().await {
+                windows::workspace::activate(&handle);
+                if let Some(window) = handle.get_webview_window("workspace") {
+                    let _ = window.emit("external_magnet_received", ());
+                }
+            }
+        },
+    );
+}
+
 pub fn run() {
     wiring::mark_startup_origin();
     let boot_preferences =
@@ -341,18 +378,7 @@ pub fn run() {
     let commands = ipc::export::builder();
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            // MAG-1b: a second launch — typically a browser `magnet:` click —
-            // hands its arguments to the running instance before focusing.
-            let queued = {
-                let state = app.state::<wiring::AppState>();
-                state.queue_external_magnets(argv.iter().skip(1))
-            };
-            windows::workspace::activate(app);
-            if queued > 0
-                && let Some(window) = app.get_webview_window("workspace")
-            {
-                let _ = window.emit("external_magnet_received", ());
-            }
+            on_second_instance(app, argv.into_iter().skip(1));
         }))
         .plugin(tauri_plugin_notification::init())
         .register_asynchronous_uri_scheme_protocol(

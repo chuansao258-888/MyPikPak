@@ -35,6 +35,8 @@ pub struct ClipPopupPayload {
 pub trait ClipboardPopupHost: Send + Sync {
     /// `None` when there is no workspace window at all (login-only start).
     fn main_presence(&self) -> Option<MainPresence>;
+    /// LNK-1/F4: the workspace window still exists, so a popup click can open one.
+    fn workspace_window_exists(&self) -> bool;
     /// Focused, visible main with exactly one link: deliver the in-page dialog
     /// hit to the workspace.
     fn emit_link_hit(&self, hit: ClipboardMagnetHit);
@@ -66,6 +68,8 @@ pub struct ClipPopupRuntime {
     /// `MAX_POPUP_LINKS`; `remove_payload` frees a closed window's slot.
     open_links: Mutex<VecDeque<String>>,
     host: Mutex<Option<Arc<dyn ClipboardPopupHost>>>,
+    /// LNK-1/F1: serialises one external-link section (check, take, open, put back).
+    external_section: Mutex<()>,
 }
 
 impl ClipPopupRuntime {
@@ -83,6 +87,10 @@ impl ClipPopupRuntime {
 
     pub fn host(&self) -> Option<Arc<dyn ClipboardPopupHost>> {
         lock(&self.host).clone()
+    }
+
+    pub fn external_section(&self) -> std::sync::MutexGuard<'_, ()> {
+        lock(&self.external_section)
     }
 
     pub fn store_payload(&self, label: &str, payload: ClipPopupPayload) {

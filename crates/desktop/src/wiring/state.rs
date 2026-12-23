@@ -585,6 +585,25 @@ impl AppState {
         self.magnet_hit(window, session, link)
     }
 
+    /// LNK-1: a pending external magnet belongs to the popup section; it never
+    /// leaves the queue unless a popup was built for it.
+    pub(super) fn pop_pending_external_magnet(
+        &self,
+    ) -> Option<mypikpak_core::clipboard::MagnetLink> {
+        lock(&self.pending_external_magnets).pop_front()
+    }
+
+    pub(super) fn requeue_pending_external_magnet(
+        &self,
+        link: mypikpak_core::clipboard::MagnetLink,
+    ) {
+        lock(&self.pending_external_magnets).push_front(link);
+    }
+
+    pub(super) fn has_pending_external_magnet(&self) -> bool {
+        !lock(&self.pending_external_magnets).is_empty()
+    }
+
     /// CLIP-1b/1d: preference-off performs zero clipboard reads; each read is
     /// spaced by the focus throttle; non-matching text is dropped here.
     pub fn clipboard_share_hit(&self, now_ms: i64) -> Option<mypikpak_core::clipboard::ShareLink> {

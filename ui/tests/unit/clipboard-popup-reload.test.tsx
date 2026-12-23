@@ -31,7 +31,7 @@ vi.mock("../../src/ipc/clipboardAdapter", () => ({
     // The queue always resolves the newest payload, like the swapped store.
     load: async () => {
       const payload = harness.queue.length > 1 ? harness.queue.shift() : harness.queue[0];
-      return payload ? { payload, sessionId: "s1" } : null;
+      return payload ? { payload, sessionId: "s1", accountKey: "acct-s1" } : null;
     },
     createTasks: async () => [],
     listFolders: async () => ({ items: [], nextCursor: null }),

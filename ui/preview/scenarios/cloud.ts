@@ -53,6 +53,7 @@ export function createSyntheticCloud(
   extraActiveRows = 0,
   snapshotOptions: { netSnapshots?: boolean; netSnapshotFail?: boolean; netSnapshotDelayMs?: number } = {},
   linkPreviewMode = "",
+  failCreate = false,
 ): CloudPort {
   let session: string | null = null;
   let revision = 0;
@@ -184,6 +185,11 @@ export function createSyntheticCloud(
       activate(expectedSessionId);
       const items: CloudAdmissionItem[] = [];
       for (const line of lines) {
+        if (failCreate && line.grantId) {
+          items.push({ index: line.index, operationId: line.operationId, taskId: null,
+            errorCode: "quota_exceeded", outcome: "failed" });
+          continue;
+        }
         const text = line.text ?? "";
         if (text.includes("lost")) {
           pending = [...pending, { operationId: line.operationId, lineIndex: line.index }];
@@ -293,6 +299,12 @@ export function createSyntheticCloud(
       if (linkPreviewMode === "nocover") {
         return {
           preview: { ...base, name: "演示文件.mkv", fileCount: 1, isFolder: false, coverDataUrl: null },
+          resourceStatus: "ok" as const,
+        };
+      }
+      if (linkPreviewMode === "long") {
+        return {
+          preview: { ...base, name: "ABW-118 演示合集 超长标题用于检查卡片内的换行与截断是否保持在边缘内不会溢出到窗口之外 这是一个八十字符左右的名称" },
           resourceStatus: "ok" as const,
         };
       }

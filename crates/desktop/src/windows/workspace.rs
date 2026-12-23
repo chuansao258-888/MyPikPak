@@ -73,11 +73,22 @@ pub fn on_drag_drop<R: Runtime>(window: &tauri::Window<R>, event: &DragDropEvent
     }
 }
 
-pub fn activation_target<'a>(labels: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
-    let labels: Vec<_> = labels.into_iter().collect();
-    ["workspace", "login"]
-        .into_iter()
-        .find(|wanted| labels.contains(wanted))
+/// F4: prefer the visible main window (a second start during login used to
+/// raise the hidden workspace instead of the visible login window).
+pub fn activation_target<'a>(
+    windows: impl IntoIterator<Item = (&'a str, bool)>,
+) -> Option<&'a str> {
+    let windows: Vec<_> = windows.into_iter().collect();
+    let find = |wanted: &str| windows.iter().find(|(label, _)| *label == wanted);
+    let visible = |wanted: &str| {
+        find(wanted)
+            .filter(|(_, is_visible)| *is_visible)
+            .map(|(label, _)| *label)
+    };
+    visible("workspace")
+        .or_else(|| visible("login"))
+        .or_else(|| find("workspace").map(|(label, _)| *label))
+        .or_else(|| find("login").map(|(label, _)| *label))
 }
 
 /// DESK-R2a: closing a main window (once the close guard allowed it) quits the
@@ -122,8 +133,12 @@ pub fn activate<R: Runtime>(app: &tauri::AppHandle<R>) {
     if !activation_allowed(app) {
         return;
     }
-    let labels = app.webview_windows();
-    if let Some(label) = activation_target(labels.keys().map(String::as_str))
+    let windows = app.webview_windows();
+    let labels: Vec<(&str, bool)> = windows
+        .iter()
+        .map(|(label, window)| (label.as_str(), window.is_visible().unwrap_or(false)))
+        .collect();
+    if let Some(label) = activation_target(labels)
         && let Some(window) = app.get_webview_window(label)
     {
         let _ = window.unminimize();
@@ -200,9 +215,26 @@ mod tests {
 
     #[test]
     fn workspace_wins_and_login_is_fallback() {
-        assert_eq!(activation_target(["login", "workspace"]), Some("workspace"));
-        assert_eq!(activation_target(["login"]), Some("login"));
-        assert_eq!(activation_target(["viewer"]), None);
+        assert_eq!(
+            activation_target([("login", true), ("workspace", true)]),
+            Some("workspace")
+        );
+        assert_eq!(
+            activation_target([("login", true), ("workspace", false)]),
+            Some("login"),
+            "a second start during login shows the visible login window"
+        );
+        assert_eq!(
+            activation_target([("login", false), ("workspace", true)]),
+            Some("workspace")
+        );
+        assert_eq!(
+            activation_target([("login", false), ("workspace", false)]),
+            Some("workspace"),
+            "without a visible window keep the old workspace preference"
+        );
+        assert_eq!(activation_target([("login", true)]), Some("login"));
+        assert_eq!(activation_target([("viewer", true)]), None);
         assert_eq!(activation_target([]), None);
     }
 }

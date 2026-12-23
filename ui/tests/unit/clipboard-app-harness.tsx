@@ -4,6 +4,7 @@ import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
 import type { ClipboardMagnetHit, ClipboardShareHit } from "../../src/domain/clipboard";
 import type { CloudPort } from "../../src/features/cloud-downloads";
+import type { DrivePort } from "../../src/features/files";
 import type { ClipboardPort } from "../../src/features/clipboard";
 
 export function focusWindow() {
@@ -30,6 +31,7 @@ interface HarnessOptions {
   pending?: ClipboardMagnetHit[];
   subscribeExternalMagnet?: (onReceived: () => void) => () => void;
   subscribeOpenCreate?: (onHits: (hits: ClipboardMagnetHit[]) => void) => () => void;
+  listFolders?: DrivePort["listFolders"];
 }
 
 /** Signed-in workspace with a synthetic clipboard + cloud port (CLIP-2/MAG-1). */
@@ -69,10 +71,14 @@ export function mountClipboardApp(options: HarnessOptions = {}) {
     resync: vi.fn().mockResolvedValue(undefined),
     retryLogout: vi.fn(),
   };
+  const drivePort = {
+    listDirectory: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    listFolders: options.listFolders ?? vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+  };
   render(
     <App
       sessionPort={{ startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() }}
-      drivePort={{ listDirectory: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) }}
+      drivePort={drivePort}
       windowLabel="workspace"
       sessionControl={sessionControl}
       cloudPort={cloudPort}
@@ -81,5 +87,5 @@ export function mountClipboardApp(options: HarnessOptions = {}) {
       clipboardPort={clipboardPort}
     />,
   );
-  return { clipboardPort, cloudPort };
+  return { clipboardPort, cloudPort, drivePort };
 }

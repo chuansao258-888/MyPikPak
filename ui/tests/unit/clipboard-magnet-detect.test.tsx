@@ -1,4 +1,4 @@
-import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   CLIPBOARD_MAGNET_INTERVAL_MS,
@@ -119,7 +119,7 @@ describe("CLIP-2c clipboard magnet detection", () => {
         target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
         onOpenAdvanced={onOpenAdvanced} onOpenTasks={vi.fn()} onClose={onClose} />,
     );
-    const dialog = screen.getByRole("dialog", { name: "发现磁力链接" });
+    const dialog = screen.getByRole("dialog", { name: "保存到 PikPak" });
     // CLIP-3a: a modal dialog, not the old bottom capsule.
     expect(dialog).toHaveClass("mp-clipboard-magnet-dialog");
     const card = dialog.querySelector(".mp-clipboard-preview");
@@ -128,10 +128,10 @@ describe("CLIP-2c clipboard magnet detection", () => {
     // Only the short fingerprint badge travels, never the raw magnet (CLIP-2b).
     expect(card).toHaveTextContent("a1b2c3d4");
     expect(dialog.textContent).not.toContain("magnet:");
-    expect(screen.getByRole("button", { name: "立即添加云下载" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "云下载" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "高级添加" }));
     expect(onOpenAdvanced).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "忽略" }));
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -151,7 +151,7 @@ describe("CLIP-2c clipboard magnet detection", () => {
         target={{ id: "folder-7", name: "影视" }} onTargetChange={vi.fn()}
         onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "立即添加云下载" }));
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
     const card = await waitFor(() => {
       const node = document.querySelector(".mp-clipboard-preview");
       expect(node).toHaveAttribute("data-phase", "result");
@@ -184,7 +184,7 @@ describe("CLIP-2c clipboard magnet detection", () => {
         target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
         onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
     );
-    const add = screen.getByRole("button", { name: "立即添加云下载" });
+    const add = screen.getByRole("button", { name: "云下载" });
     fireEvent.click(add);
     fireEvent.click(add);
     await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(1));
@@ -200,7 +200,7 @@ describe("CLIP-2c clipboard magnet detection", () => {
         target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
         onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "立即添加云下载" }));
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
     await waitFor(() => {
       expect(document.querySelector(".mp-clipboard-preview")).toHaveAttribute("data-phase", "result");
     });
@@ -234,9 +234,10 @@ describe("CLIP-2c clipboard magnet detection", () => {
     };
     const app = mountClipboardApp({ magnet: ftpHit });
     await flushPromises();
-    expect(screen.getByRole("dialog", { name: "发现FTP 链接" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "保存到 PikPak" });
+    expect(dialog).toBeInTheDocument();
     expect(screen.getByText("files.example.org")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "立即添加云下载" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "云下载" }));
     await flushPromises();
     expect(vi.mocked(app.cloudPort.createTasks).mock.calls[0]?.[0].lines).toEqual([
       expect.objectContaining({ index: 0, kind: "url", grantId: "grant-ftp-1" }),
@@ -248,14 +249,14 @@ describe("CLIP-2c clipboard magnet detection", () => {
     focusWindow();
     await flushPromises();
     // CLIP-3a: the surfaces are modal dialogs, and only one is up at a time.
-    expect(screen.queryByRole("dialog", { name: "发现磁力链接" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "保存到 PikPak" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "发现分享链接" })).not.toBeInTheDocument();
     expect(clipboardBars()).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "忽略" }));
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "发现分享链接" })).toBeInTheDocument());
-    expect(screen.queryByRole("dialog", { name: "发现磁力链接" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "保存到 PikPak" })).not.toBeInTheDocument();
     // R-CLD1: the magnet hit arrives over the detector event, not a focus read;
     // share detection (CLIP-1) still polls on focus.
     expect(app.clipboardPort.subscribeLinkHit).toHaveBeenCalledTimes(1);

@@ -19,6 +19,7 @@ const POPUP_PAYLOAD_UPDATED_EVENT = "clip-popup://payload-updated";
 function subscribeEvent<TPayload>(
   event: string,
   onPayload: (payload: TPayload) => void,
+  onRegistered?: () => void,
 ): () => void {
   let cancelled = false;
   let unlisten: (() => void) | undefined;
@@ -28,8 +29,14 @@ function subscribeEvent<TPayload>(
         if (!cancelled) onPayload(incoming.payload);
       })
       .then((stop) => {
-        if (cancelled) stop();
-        else unlisten = stop;
+        if (cancelled) {
+          stop();
+          return;
+        }
+        unlisten = stop;
+        // LNK-2: tell the hook the listener is live so a link queued between
+        // the cold take and this registration is not missed.
+        onRegistered?.();
       })
       .catch(() => undefined);
   } catch {
@@ -53,7 +60,7 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
       takePendingMagnet: (input) =>
         callIpc("cloud_take_pending_magnet", () => commands.cloudTakePendingMagnet(input)).then(toMagnetHit),
       subscribeExternalMagnet: (onReceived) =>
-        subscribeEvent(EXTERNAL_MAGNET_EVENT, () => onReceived()),
+        subscribeEvent(EXTERNAL_MAGNET_EVENT, () => onReceived(), onReceived),
       subscribeLinkHit: (onHit) =>
         subscribeEvent<ClipboardMagnetHitDto>(LINK_HIT_EVENT, (dto) => {
           const hit = toMagnetHit(dto);
@@ -73,7 +80,7 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
  * bindings directly (FE-AC-09).
  */
 export interface ClipPopupAppPort {
-  load(): Promise<{ payload: ClipPopupPayload; sessionId: string } | null>;
+  load(): Promise<{ payload: ClipPopupPayload; sessionId: string; accountKey: string } | null>;
   createTasks(input: {
     expectedSessionId: string;
     requestId: string;
@@ -101,7 +108,10 @@ export function createClipPopupAdapter(): ClipPopupAppPort {
         callIpc("session_get", () => commands.sessionGet()),
       ]);
       if (!projection.session) return null;
-      return { payload, sessionId: projection.session.sessionId };
+      const { sessionId, accountLabel } = projection.session;
+      // LNK-4: the remembered folder is keyed per account; an empty label falls
+      // back to the session id.
+      return { payload, sessionId, accountKey: accountLabel || sessionId };
     },
     createTasks: (input) =>
       callIpc("cloud_create_tasks", () => commands.cloudCreateTasks(input)).then((items) =>

@@ -93,6 +93,10 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
         })
     }
 
+    fn workspace_window_exists(&self) -> bool {
+        self.app.get_webview_window("workspace").is_some()
+    }
+
     fn emit_link_hit(&self, hit: ClipboardMagnetHit) {
         let payload = ClipboardMagnetHitDto::from(hit);
         let _ = self
@@ -120,6 +124,7 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
                 .title(title)
                 .inner_size(CLIP_POPUP_WIDTH_PX, CLIP_POPUP_HEIGHT_PX)
                 .resizable(false)
+                .maximizable(false)
                 .decorations(false)
                 .transparent(true)
                 .background_color(Color(0, 0, 0, 0))

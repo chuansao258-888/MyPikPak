@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, FeedbackProvider, FeedbackRegion, InlineNotice } from "../components";
 import { useShortcut } from "../components/shortcuts";
 import { ClipPopupView } from "../features/clipboard";
+import { useCloudTarget } from "../features/cloud-downloads";
 import type { ClipPopupPayload } from "../domain/clipboard";
 import { zhCN } from "../locales/zh-CN";
 import { createClipPopupAdapter } from "../ipc/clipboardAdapter";
@@ -9,6 +10,7 @@ import { createClipPopupAdapter } from "../ipc/clipboardAdapter";
 interface Loaded {
   payload: ClipPopupPayload;
   sessionId: string;
+  accountKey: string;
 }
 
 /**
@@ -32,6 +34,10 @@ function ClipPopupContent() {
   const adapter = useMemo(() => createClipPopupAdapter(), []);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);
+  // LNK-4: the remembered folder per account, kept in step with the main
+  // window through localStorage and the `storage` event.
+  const cloudTarget = useCloudTarget(loaded?.accountKey ?? null);
+  const { verifyTarget } = cloudTarget;
 
   useEffect(() => {
     document.documentElement.classList.add("mp-clip-popup-body");
@@ -70,6 +76,12 @@ function ClipPopupContent() {
     };
   }, [adapter]);
 
+  // LNK-4/F8: one background listing when the card opens with a remembered folder.
+  useEffect(() => {
+    if (!loaded) return;
+    verifyTarget(adapter.listFolders, loaded.sessionId);
+  }, [loaded, adapter, verifyTarget]);
+
   if (error) {
     return (
       <section className="mp-clip-popup mp-clip-popup--error">
@@ -95,6 +107,8 @@ function ClipPopupContent() {
       payload={loaded.payload}
       sessionId={loaded.sessionId}
       port={{ createTasks: adapter.createTasks, linkPreview: adapter.linkPreview }}
+      target={cloudTarget.target}
+      onTargetChange={cloudTarget.setTarget}
       listFolders={adapter.listFolders}
       onClose={adapter.close}
       onOpenMain={() => { void adapter.openMain().catch(() => undefined); }}

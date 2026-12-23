@@ -181,15 +181,18 @@ describe("L13 collection header labels", () => {
 });
 
 describe("L06/L07/L25/L26 clipboard popup", () => {
+  const TARGET = { id: null, name: "根目录" };
+  const targetProps = { target: TARGET, onTargetChange: vi.fn() };
+
   it("h0_l06_submitting_can_cancel_and_stale_result_is_ignored", async () => {
     let settle: (value: CloudAdmissionItem[]) => void = () => {};
     const createTasks = vi.fn(() => new Promise<CloudAdmissionItem[]>((resolve) => { settle = resolve; }));
     const onClose = vi.fn();
     render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1"
-      port={{ createTasks }} onClose={onClose} closeDelayMs={60_000} />);
+      {...targetProps} port={{ createTasks }} onClose={onClose} closeDelayMs={60_000} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "立即添加" }));
-    expect(await screen.findAllByText("正在添加…")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
+    expect(await screen.findAllByText("正在添加…")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
@@ -203,7 +206,7 @@ describe("L06/L07/L25/L26 clipboard popup", () => {
   it("h0_l06_escape_closes_the_popup", async () => {
     const onClose = vi.fn();
     render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1"
-      port={{ createTasks: vi.fn(async () => [admission()]) }} onClose={onClose} />);
+      {...targetProps} port={{ createTasks: vi.fn(async () => [admission()]) }} onClose={onClose} />);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -212,15 +215,15 @@ describe("L06/L07/L25/L26 clipboard popup", () => {
     const onClose = vi.fn();
     const onOpenMain = vi.fn();
     render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1" onOpenMain={onOpenMain}
-      port={{ createTasks: vi.fn(async () => [admission()]) }} onClose={onClose} closeDelayMs={1_200} />);
-    fireEvent.click(screen.getByRole("button", { name: "立即添加" }));
+      {...targetProps} port={{ createTasks: vi.fn(async () => [admission()]) }} onClose={onClose} closeDelayMs={1_200} />);
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
 
-    // The title bar and card headline report the add, not the detection.
+    // The card headline reports the add, not the detection.
     expect(await screen.findByText("已添加到云下载")).toBeTruthy();
     expect(screen.queryByText("发现磁力链接")).toBeNull();
-    expect(screen.getByText(/秒后自动关闭/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^关闭（\d+）$/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "在主窗口查看" })).toBeTruthy();
-    const close = screen.getByRole("button", { name: "关闭" });
+    const close = screen.getByRole("button", { name: /^关闭（\d+）$/ });
     fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
     // The visible countdown still auto-closes.
@@ -231,7 +234,7 @@ describe("L06/L07/L25/L26 clipboard popup", () => {
     const items = Array.from({ length: 3 }, (_, index) => ({ ...HIT, grantId: `grant-${index}`, displayName: `链接 ${index + 1}` }));
     const onClose = vi.fn();
     render(<ClipPopupView payload={popupPayload(items, true)} sessionId="s1"
-      port={{ createTasks: vi.fn(async () => [admission()]) }} onClose={onClose} />);
+      {...targetProps} port={{ createTasks: vi.fn(async () => [admission()]) }} onClose={onClose} />);
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     expect(rows.map((row) => row.querySelector(".mp-clip-popup-summary-index")?.textContent)).toEqual(["1", "2", "3"]);
@@ -244,9 +247,9 @@ describe("L06/L07/L25/L26 clipboard popup", () => {
 
   it("h0_l26_one_size_format_and_backend_reason", async () => {
     render(<ClipPopupView payload={popupPayload([{ ...HIT, kind: "ed2k", displayName: "ABW-118.mp4 · 13.8 GB" }])} sessionId="s1"
-      port={{ createTasks: vi.fn(async () => [admission({ fileSize: 14_799_165_823 })]) }}
+      {...targetProps} port={{ createTasks: vi.fn(async () => [admission({ fileSize: 14_799_165_823 })]) }}
       onClose={vi.fn()} closeDelayMs={60_000} />);
-    fireEvent.click(screen.getByRole("button", { name: "立即添加" }));
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
     // The same file prints with the same precision in both states (13.8 GB).
     expect(await screen.findByText("13.8 GB")).toBeTruthy();
     expect(screen.queryByText("13.78 GB")).toBeNull();
@@ -254,10 +257,10 @@ describe("L06/L07/L25/L26 clipboard popup", () => {
 
   it("h0_l26_failure_banner_carries_the_backend_reason", async () => {
     render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1"
-      port={{ createTasks: vi.fn(async () => [admission({ outcome: "failed", errorCode: "quota_exceeded" })]) }}
+      {...targetProps} port={{ createTasks: vi.fn(async () => [admission({ outcome: "failed", errorCode: "quota_exceeded" })]) }}
       onClose={vi.fn()} closeDelayMs={60_000} />);
-    fireEvent.click(screen.getByRole("button", { name: "立即添加" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("添加失败：云盘空间不足");
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
+    expect(await screen.findByText("云盘空间不足")).toBeTruthy();
+    expect(screen.getByText("添加失败", { selector: ".mp-clipboard-link-title" })).toBeTruthy();
   });
 });

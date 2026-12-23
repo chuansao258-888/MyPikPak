@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { IconName } from "../../components";
 import type { TarTaskSnapshot } from "../../domain/cloud";
-import { useCloudSnapshot, type CloudPort, type CloudPrefillGrant, type CloudTarget } from "../../features/cloud-downloads";
+import { useCloudSnapshot, useCloudTarget, type CloudPort, type CloudPrefillGrant } from "../../features/cloud-downloads";
 import { zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
 
-const cloudLabels = zhCN.cloud;
-
 interface UseCloudFeedOptions {
   sessionId: string | undefined;
+  accountKey: string | null;
   cloudPort?: CloudPort;
   canListCloud: boolean;
   publishFeedback: (message: string, icon?: IconName, action?: { label: string; onClick: () => void }, onDone?: () => void) => void;
@@ -20,6 +19,7 @@ interface UseCloudFeedOptions {
 
 export function useCloudFeed({
   sessionId,
+  accountKey,
   cloudPort,
   canListCloud,
   publishFeedback,
@@ -32,7 +32,8 @@ export function useCloudFeed({
   // CLIP-2c / MAG-1c: magnet grants handed to the create dialog from outside
   // it (clipboard bar, `magnet:` protocol). Consumed when the dialog closes.
   const [cloudExternalGrants, setCloudExternalGrants] = useState<CloudPrefillGrant[]>([]);
-  const [cloudTarget, setCloudTarget] = useState<CloudTarget>({ id: null, name: cloudLabels.root });
+  const { target: cloudTarget, setTarget: setCloudTarget, verifyTarget: verifyCloudTarget } =
+    useCloudTarget(accountKey);
   const [cloudRefreshToken, setCloudRefreshToken] = useState(0);
   const [cloudInitialFilter, setCloudInitialFilter] = useState<"active" | "completed" | "failed">("active");
   const [cloudPageEpoch, setCloudPageEpoch] = useState(0);
@@ -58,7 +59,6 @@ export function useCloudFeed({
 
   useEffect(() => {
     setCloudCreateOpen(false);
-    setCloudTarget({ id: null, name: cloudLabels.root });
     setCloudInitialFilter("active");
     setCloudPageEpoch(0);
   }, [sessionId]);
@@ -135,6 +135,7 @@ export function useCloudFeed({
     appendCloudGrant,
     cloudTarget,
     setCloudTarget,
+    verifyCloudTarget,
     cloudRefreshToken,
     setCloudRefreshToken,
     cloudInitialFilter,

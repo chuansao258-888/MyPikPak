@@ -41,6 +41,12 @@ export function parsePortError<TCode extends string = string>(
   return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
 }
 
+/** The normalized error code carried by a port failure, or null when absent. */
+export function portErrorCode(raw: unknown): string | null {
+  const parsed = parsePortError(raw, { code: "", messageKey: "" });
+  return parsed.code.length > 0 ? parsed.code : null;
+}
+
 const MISSING_ENTRY_CODES = new Set(["drive_not_found", "not_found"]);
 const SESSION_CHANGED_CODES = new Set(["session_changed"]);
 

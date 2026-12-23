@@ -14,6 +14,7 @@ export function useClipboardWorkflow({
   clipboardShare,
   clipboardMagnet,
   canCreateCloud,
+  cloudCreateOpen,
   appendCloudGrant,
 }: {
   enabled: boolean;
@@ -22,6 +23,8 @@ export function useClipboardWorkflow({
   clipboardShare: boolean;
   clipboardMagnet: boolean;
   canCreateCloud: boolean;
+  /** LNK-2: the next link waits behind the create form, never on top of it. */
+  cloudCreateOpen: boolean;
   appendCloudGrant: (grant: { grantId: string; displayName: string; kind?: "magnet" | "url" }) => void;
 }) {
   const [clipboardHit, setClipboardHit] = useState<ClipboardShareHit | null>(null);
@@ -60,9 +63,10 @@ export function useClipboardWorkflow({
   useExternalMagnetHandoff({
     enabled: enabled && canCreateCloud,
     sessionId,
+    busy: magnetHit !== null || cloudCreateOpen,
     takePendingMagnet: clipboardPort?.takePendingMagnet,
     subscribeExternalMagnet: clipboardPort?.subscribeExternalMagnet,
-    onHit: (hit) => appendCloudGrant({ grantId: hit.grantId, displayName: hit.displayName, kind: "magnet" }),
+    onHit: setMagnetHit,
   });
 
   const transferClipboardShare = useCallback(() => {

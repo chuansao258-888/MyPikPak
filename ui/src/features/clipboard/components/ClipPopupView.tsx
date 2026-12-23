@@ -3,6 +3,7 @@ import { Button, Icon, IconButton, InlineNotice } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { useShortcut } from "../../../components/shortcuts";
 import { newRequestId } from "../../../domain/id";
+import { portErrorCode } from "../../../domain/portError";
 import { clipPopupCreateKind } from "../../../domain/clipboard";
 import type { ClipPopupPayload } from "../../../domain/clipboard";
 import type { CloudAdmissionItem, CloudTarget } from "../../../domain/cloud";
@@ -15,7 +16,6 @@ import { ClipboardTargetRow } from "./ClipboardTargetRow";
 import { useLinkPreview } from "../hooks/useLinkPreview";
 
 const labels = zhCN.clipboard;
-const cloudLabels = zhCN.cloud;
 
 /**
  * CLD-POP-3 (user ruling via plan D): the popup does NOT submit on open yet.
@@ -30,6 +30,9 @@ export interface ClipPopupViewProps {
   payload: ClipPopupPayload;
   sessionId: string;
   port: ClipPopupCreatePort;
+  /** LNK-4: the remembered cloud folder shared with the in-page card and create form. */
+  target: CloudTarget;
+  onTargetChange: (target: CloudTarget) => void;
   onClose: () => void;
   /** R-CLD2「在主窗口查看」: raise the workspace and prefill its create dialog. */
   onOpenMain?: () => void;
@@ -45,25 +48,19 @@ export interface ClipPopupViewProps {
 
 type Phase = "confirm" | "submitting" | "result";
 
-/** The normalized IPC error shape carries the stable code; no ipc import here (FE-AC-09). */
-function thrownCode(error: unknown): string | null {
-  if (typeof error !== "object" || error === null || !("code" in error)) return null;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === "string" ? code : null;
-}
-
 /**
- * CLD-POP-3: the independent clipboard window. All link kinds have 立即添加;
- * a successful add shows the cover card from `CloudAdmissionDto` for ~3 s and
- * closes itself; a failure keeps the window open with an error and 重试.
- * L06: every branch (load error, submitting, failure) has a way out, Escape
- * always closes, and a stale submission can never repaint the window.
- * L07: the success state names what happened and offers 在主窗口查看 / 关闭.
+ * LNK-1/LNK-3: the independent clipboard window. A single link uses the
+ * official landing card (cover with close button, title, 云下载, folder row);
+ * the summary window for more than five links keeps its list layout.
+ * L06: every branch has a way out, Escape always closes, and a stale
+ * submission can never repaint the window.
  */
 export function ClipPopupView({
   payload,
   sessionId,
   port,
+  target,
+  onTargetChange,
   onClose,
   onOpenMain,
   listFolders,
@@ -76,7 +73,6 @@ export function ClipPopupView({
   const [failed, setFailed] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [choosingTarget, setChoosingTarget] = useState(false);
-  const [target, setTarget] = useState<CloudTarget>({ id: null, name: cloudLabels.root });
   const [countdown, setCountdown] = useState(0);
   const mounted = useRef(true);
   const requestSeq = useRef(0);
@@ -139,7 +135,7 @@ export function ClipPopupView({
     } catch (error) {
       if (!mounted.current || seq !== requestSeq.current) return;
       setFailed(true);
-      setErrorCode(thrownCode(error));
+      setErrorCode(portErrorCode(error));
       setPhase("result");
     }
   }, [items, port, sessionId, target.id]);
@@ -179,97 +175,142 @@ export function ClipPopupView({
     : succeeded
       ? labels.popupAddedTitle
       : labels.popupTitle;
+  const shownCountdown = countdown > 0
+    ? countdown
+    : Math.max(1, Math.ceil(closeDelayMs / 1000));
 
   return (
-    <section className="mp-clip-popup" aria-label={labels.popupTitle}>
-      <header className="mp-clip-popup-titlebar" data-tauri-drag-region>
-        <Icon name="download" size={16} />
-        <strong>{title}</strong>
-      </header>
-
+    <section
+      className={`mp-clip-popup${single ? " mp-clip-popup--link" : ""}`}
+      aria-label={single ? labels.saveTitle : labels.popupTitle}
+    >
       {single ? (
-        <ClipboardLinkCard hit={single} phase={cardPhase} admission={admission} failed={failed}
-          preview={preview} resourceStatus={resourceStatus} target={target}
-          title={succeeded ? "" : undefined} />
-      ) : (
-        <div className="mp-clip-popup-summary">
-          <span className="mp-clip-popup-summary-hint">{labels.popupSummaryHint}</span>
-          <ul>
-            {items.map((item, index) => (
-              <li key={item.grantId} title={item.displayName}>
-                <span className="mp-clip-popup-summary-index" aria-hidden="true">{index + 1}</span>
-                <span className="mp-clipboard-dialog-badge" data-tone={item.kind}>
-                  {labels.linkType(item.kind)}
-                </span>
-                <Truncate text={item.displayName} className="mp-clip-popup-summary-name" />
-                {phase === "confirm" ? (
-                  <IconButton size="sm" tone="danger"
-                    label={labels.popupRemove(item.displayName)} onClick={() => removeItem(item.grantId)}>
-                    <Icon name="x" size={14} />
-                  </IconButton>
+        <>
+          <ClipboardLinkCard hit={single} phase={cardPhase} admission={admission} failed={failed}
+            preview={preview} resourceStatus={resourceStatus} target={target}
+            onClose={submitting ? undefined : dismiss} closeLabel={zhCN.common.close}
+            failureReason={reason} draggable />
+
+          <div className="mp-clipboard-dialog-actions mp-clipboard-card-actions">
+            {phase === "confirm" ? (
+              <Button variant="primary" className="mp-clip-popup-add" pending={submitting} disabled={blocked}
+                onClick={() => { void submit(); }}>
+                {labels.downloadAction}
+              </Button>
+            ) : phase === "submitting" ? (
+              <>
+                <Button variant="primary" className="mp-clip-popup-add" pending disabled>
+                  {labels.downloadAction}
+                </Button>
+                <Button variant="ghost" className="mp-clip-popup-cancel" onClick={dismiss}>
+                  {labels.popupCancel}
+                </Button>
+              </>
+            ) : failed ? (
+              <Button variant="primary" className="mp-clip-popup-retry" pending={submitting}
+                onClick={() => { void submit(); }}>
+                {labels.popupRetry}
+              </Button>
+            ) : (
+              <>
+                {onOpenMain ? (
+                  <Button variant="secondary" className="mp-clip-popup-open-main"
+                    onClick={() => { onOpenMain(); dismiss(); }}>
+                    {labels.popupOpenMain}
+                  </Button>
                 ) : null}
-              </li>
-            ))}
-          </ul>
-          {succeeded ? <span className="mp-clip-popup-done">{labels.popupDone}</span> : null}
-        </div>
+                <Button variant="ghost" className="mp-clip-popup-close" onClick={dismiss}>
+                  {labels.popupCloseCountdown(shownCountdown)}
+                </Button>
+              </>
+            )}
+          </div>
+
+          {phase !== "result" || failed ? (
+            <ClipboardTargetRow target={target} variant="plain"
+              canChoose={Boolean(listFolders) && phase !== "submitting"}
+              onChoose={() => setChoosingTarget(true)} />
+          ) : null}
+        </>
+      ) : (
+        <>
+          <header className="mp-clip-popup-titlebar" data-tauri-drag-region>
+            <Icon name="download" size={16} />
+            <strong>{title}</strong>
+          </header>
+
+          <div className="mp-clip-popup-summary">
+            <span className="mp-clip-popup-summary-hint">{labels.popupSummaryHint}</span>
+            <ul>
+              {items.map((item, index) => (
+                <li key={item.grantId} title={item.displayName}>
+                  <span className="mp-clip-popup-summary-index" aria-hidden="true">{index + 1}</span>
+                  <span className="mp-clipboard-dialog-badge" data-tone={item.kind}>
+                    {labels.linkType(item.kind)}
+                  </span>
+                  <Truncate text={item.displayName} className="mp-clip-popup-summary-name" />
+                  {phase === "confirm" ? (
+                    <IconButton size="sm" tone="danger"
+                      label={labels.popupRemove(item.displayName)} onClick={() => removeItem(item.grantId)}>
+                      <Icon name="x" size={14} />
+                    </IconButton>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {succeeded ? <span className="mp-clip-popup-done">{labels.popupDone}</span> : null}
+          </div>
+
+          {phase === "confirm" ? (
+            <ClipboardTargetRow target={target} canChoose={Boolean(listFolders)}
+              onChoose={() => setChoosingTarget(true)} />
+          ) : null}
+
+          {failed ? <InlineNotice tone="error" message={reason ? labels.popupFailedWithReason(reason) : labels.popupFailed} /> : null}
+
+          <div className="mp-clipboard-dialog-actions">
+            {succeeded ? <span className="mp-clip-popup-countdown" role="status">{labels.popupCountdown(countdown)}</span> : null}
+            {phase === "confirm" ? (
+              <>
+                <Button variant="primary" className="mp-clip-popup-add-all" pending={submitting} onClick={() => { void submit(); }}>
+                  {labels.popupAddAll}
+                </Button>
+                {onOpenMain ? (
+                  <Button variant="secondary" onClick={() => { onOpenMain(); dismiss(); }}>
+                    {labels.popupOpenMain}
+                  </Button>
+                ) : null}
+                <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>
+              </>
+            ) : phase === "submitting" ? (
+              <>
+                <span className="mp-clipboard-preview-busy">{labels.submitting}</span>
+                <Button variant="ghost" className="mp-clip-popup-cancel" onClick={dismiss}>{labels.popupCancel}</Button>
+              </>
+            ) : failed ? (
+              <>
+                <Button variant="primary" className="mp-clip-popup-retry" pending={submitting} onClick={() => { void submit(); }}>
+                  {labels.popupRetry}
+                </Button>
+                <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>
+              </>
+            ) : (
+              <>
+                {onOpenMain ? (
+                  <Button variant="secondary" className="mp-clip-popup-open-main" onClick={() => { onOpenMain(); dismiss(); }}>
+                    {labels.popupOpenMain}
+                  </Button>
+                ) : null}
+                <Button variant="ghost" className="mp-clip-popup-close" onClick={dismiss}>{zhCN.common.close}</Button>
+              </>
+            )}
+          </div>
+        </>
       )}
 
-      {phase === "confirm" ? (
-        <ClipboardTargetRow target={target} canChoose={Boolean(listFolders)} onChoose={() => setChoosingTarget(true)} />
-      ) : null}
-
-      {failed ? <InlineNotice tone="error" message={reason ? labels.popupFailedWithReason(reason) : labels.popupFailed} /> : null}
-
-      <div className="mp-clipboard-dialog-actions">
-        {succeeded ? <span className="mp-clip-popup-countdown" role="status">{labels.popupCountdown(countdown)}</span> : null}
-        {phase === "confirm" && payload.summary ? (
-          <>
-            <Button variant="primary" className="mp-clip-popup-add-all" pending={submitting} onClick={() => { void submit(); }}>
-              {labels.popupAddAll}
-            </Button>
-            {onOpenMain ? (
-              <Button variant="secondary" onClick={() => { onOpenMain(); dismiss(); }}>
-                {labels.popupOpenMain}
-              </Button>
-            ) : null}
-            <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>
-          </>
-        ) : phase === "confirm" ? (
-          <>
-            <Button variant="primary" className="mp-clip-popup-add" pending={submitting} disabled={blocked}
-              onClick={() => { void submit(); }}>
-              {labels.popupAddNow}
-            </Button>
-            <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>
-          </>
-        ) : phase === "submitting" ? (
-          <>
-            <span className="mp-clipboard-preview-busy">{labels.submitting}</span>
-            <Button variant="ghost" className="mp-clip-popup-cancel" onClick={dismiss}>{labels.popupCancel}</Button>
-          </>
-        ) : failed ? (
-          <>
-            <Button variant="primary" className="mp-clip-popup-retry" pending={submitting} onClick={() => { void submit(); }}>
-              {labels.popupRetry}
-            </Button>
-            <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>
-          </>
-        ) : (
-          <>
-            {onOpenMain ? (
-              <Button variant="secondary" className="mp-clip-popup-open-main" onClick={() => { onOpenMain(); dismiss(); }}>
-                {labels.popupOpenMain}
-              </Button>
-            ) : null}
-            <Button variant="ghost" className="mp-clip-popup-close" onClick={dismiss}>{zhCN.common.close}</Button>
-          </>
-        )}
-      </div>
-
       {choosingTarget && listFolders ? (
-        <ClipboardTargetPicker sessionId={sessionId} listFolders={listFolders}
-          onClose={() => setChoosingTarget(false)} onConfirm={setTarget} />
+        <ClipboardTargetPicker sessionId={sessionId} listFolders={listFolders} variant="sheet"
+          onClose={() => setChoosingTarget(false)} onConfirm={onTargetChange} />
       ) : null}
     </section>
   );

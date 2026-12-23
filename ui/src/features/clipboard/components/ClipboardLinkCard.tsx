@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Icon, InlineNotice } from "../../../components";
+import { Icon, IconButton } from "../../../components";
 import { isReducedMotionActive } from "../../../components/motion";
 import { Thumb } from "../../../components/Thumb";
 import { Truncate } from "../../../components/Truncate";
@@ -12,25 +12,33 @@ import type {
 } from "../../../domain/cloud";
 import type { ClipboardMagnetHit } from "../../../domain/clipboard";
 import { zhCN } from "../../../locales/zh-CN";
+import { ClipboardLinkText } from "./ClipboardLinkText";
 
 const labels = zhCN.clipboard;
 
 export type ClipboardCardPhase = "confirm" | "submitting" | "result";
+export type ClipboardLinkState = "confirm" | "submitting" | "blocked" | "failed" | "added";
 
 export interface ClipboardLinkCardProps {
   hit: ClipboardMagnetHit;
   phase: ClipboardCardPhase;
   admission: CloudAdmissionItem | null;
   failed: boolean;
-  /** L07: the popup title bar already carries the state, so its success card drops
-   *  the duplicate headline; an empty string hides the heading. */
-  title?: string;
   /** CLD-PV-2: the sanitized third-party preview (null until it lands, or off). */
   preview?: CloudLinkPreviewItem | null;
-  /** CLD-PV-3: CLD-09 verdict; `limited`/`error` disable the add buttons. */
+  /** CLD-PV-3: CLD-09 verdict; `limited`/`error` block the save (UIF-R34). */
   resourceStatus?: CloudResourceStatus;
-  /** CLD-PV-7 (R9): where the task landed; `id:null` means the default folder. */
+  /** CLD-PV-7 (R9) amended by LNK-3: where the task landed. */
   target?: CloudTarget | null;
+  /** LNK-3: the close button over the cover (close before the save; omitted while saving). */
+  onClose?: () => void;
+  closeLabel?: string;
+  /** LNK-3/LNK-5: why a blocked/failed card cannot be saved. */
+  failureReason?: string | null;
+  /** Accessible name of the in-page dialog title. */
+  titleId?: string;
+  /** LNK-1: only the popup cover drags the frameless window. */
+  draggable?: boolean;
 }
 
 /** Stable short form of the 40-char fingerprint, for the badge only. */
@@ -52,20 +60,34 @@ function previewMeta(preview: CloudLinkPreviewItem | null | undefined): string {
     .join(" · ");
 }
 
+function cardState(
+  phase: ClipboardCardPhase,
+  failed: boolean,
+  blocked: boolean,
+): ClipboardLinkState {
+  if (phase === "submitting") return "submitting";
+  if (phase === "result") return failed ? "failed" : "added";
+  return blocked ? "blocked" : "confirm";
+}
+
 /**
- * CLD-POP-3 (R-CLD1): the content shared by the in-page clipboard dialog and
- * the independent popup window — the detected-link header plus the preview
- * card that flips to the SpeedSave result card after a submit.
+ * LNK-3/LNK-5: the upper part shared by the in-page clipboard dialog and the
+ * popup window: edge-to-edge cover with the close button, name and size over
+ * it, then the title and subtitle block (blocked/failed reason or saved path).
  */
 export function ClipboardLinkCard({
   hit,
   phase,
   admission,
   failed,
-  title,
-  preview,
+  preview = null,
   resourceStatus = "ok",
   target = null,
+  onClose,
+  closeLabel,
+  failureReason = null,
+  titleId,
+  draggable = false,
 }: ClipboardLinkCardProps) {
   const thumbnail = admission?.thumbnailPreviewUrl ?? null;
   const resultName = admission?.fileName ?? hit.displayName;
@@ -83,10 +105,6 @@ export function ClipboardLinkCard({
     : admission?.outcome === "confirmed"
       ? labels.addedBadge
       : labels.unknownBadge;
-  const linkType = labels.linkType(hit.kind);
-  const heading = title !== undefined
-    ? title
-    : hit.kind === "magnet" ? labels.magnetTitle : labels.detectedLinkTitle(linkType);
   const confirmName = preview?.name ?? hit.displayName;
   const meta = phase === "confirm" ? previewMeta(preview) : "";
   const blocked = phase === "confirm" && (resourceStatus === "limited" || resourceStatus === "error");
@@ -95,19 +113,33 @@ export function ClipboardLinkCard({
     : resourceStatus === "error"
       ? labels.resourceInvalid
       : null;
-  const arrival = phase === "result" && !failed && target
+  const state = cardState(phase, failed, blocked);
+  const title = state === "blocked"
+    ? labels.blockedTitle
+    : state === "failed"
+      ? labels.failedTitle
+      : state === "added"
+        ? labels.addedTitle
+        : labels.saveTitle;
+  const arrival = state === "added" && target
     ? target.id === null ? labels.addedToDefault : labels.addedToFolder(target.name)
     : null;
+  const subtitle = state === "blocked"
+    ? blockedReason
+    : state === "failed"
+      ? (failureReason || labels.failedGeneric)
+      : arrival;
+  const subtitleTone = state === "blocked" || state === "failed" ? "error" : "default";
 
   return (
-    <>
-      <header className="mp-clipboard-dialog-head" data-headless={heading ? undefined : "true"}>
-        {heading ? <strong id="mp-clipboard-magnet-title">{heading}</strong> : null}
-        <span className="mp-clipboard-dialog-badge" data-tone={hit.kind}>{linkType}</span>
-      </header>
-
-      <div className="mp-clipboard-preview" data-phase={phase}
-        data-thumbnail={thumbnail ? "true" : "false"} data-cover={coverUrl ? "true" : "false"}>
+    <div className="mp-clipboard-link-card" data-state={state}>
+      <div
+        className="mp-clipboard-preview"
+        data-phase={phase}
+        data-thumbnail={thumbnail ? "true" : "false"}
+        data-cover={coverUrl ? "true" : "false"}
+        data-tauri-drag-region={draggable ? "deep" : undefined}
+      >
         {phase === "confirm" && coverUrl ? (
           <Thumb className="mp-clipboard-preview-image" src={coverUrl} fade={false} loading="eager"
             onError={() => setBrokenCover(coverUrl)} />
@@ -148,9 +180,9 @@ export function ClipboardLinkCard({
                 <Icon name="doc" size={16} />
               </span>
               <Truncate text={resultName} className="mp-clipboard-preview-name" />
-              {/* Without an admission (add failed) the link's own display name already
+              {/* A failed add has no size of its own; the link's display name already
                   carries its size hint, so no second, contradicting size is shown. */}
-              {admission ? (
+              {admission && (resultSize || !failed) ? (
                 <span className="mp-clipboard-preview-meta">
                   {/* L26: the confirm hint prints the ed2k size with one decimal, so the
                       result card uses the same shared compact precision. */}
@@ -168,13 +200,21 @@ export function ClipboardLinkCard({
         {phase === "submitting" ? (
           <span className="mp-clipboard-preview-busy">{labels.submitting}</span>
         ) : null}
+        {onClose ? (
+          <span className="mp-clipboard-close">
+            <IconButton size="sm" appearance="overlay" label={closeLabel ?? zhCN.common.close} onClick={onClose}>
+              <Icon name="x" size={14} />
+            </IconButton>
+          </span>
+        ) : null}
       </div>
-      {arrival ? (
-        <p className="mp-clipboard-preview-arrival" role="status">{arrival}</p>
-      ) : null}
-      {blocked && blockedReason ? (
-        <InlineNotice tone="error" message={blockedReason} />
-      ) : null}
-    </>
+      <ClipboardLinkText
+        title={title}
+        subtitle={subtitle}
+        tone={subtitleTone}
+        titleId={titleId}
+        announce={state !== "confirm" && state !== "submitting"}
+      />
+    </div>
   );
 }

@@ -219,7 +219,8 @@ function WorkspaceApp({
   const trashToastReady = useSelectionBarExitGate(trash.trashUndo?.toast ? trash.trashUndo.key : null);
 
   const cloud = useCloudFeed({
-    sessionId, cloudPort, canListCloud: canListCloud && !isRestoring,
+    sessionId, accountKey: session?.accountLabel || sessionId || null,
+    cloudPort, canListCloud: canListCloud && !isRestoring,
     publishFeedback: feedback.publishFeedback, setActivePage, setContentRevision,
     // FB-24: a completed cloud task may land as server-renamed `name(1)`; refresh the listing.
     onCloudCompleted: () => { notifyStorageChanged(); setContentRevision((n) => n + 1); },
@@ -232,6 +233,7 @@ function WorkspaceApp({
     clipboardShare: prefs.clipboardShare,
     clipboardMagnet: prefs.clipboardMagnet,
     canCreateCloud,
+    cloudCreateOpen: cloud.cloudCreateOpen,
     appendCloudGrant: cloud.appendCloudGrant,
   });
   const transfers = useTransferHub({
@@ -244,6 +246,11 @@ function WorkspaceApp({
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
   useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); clipboard.setShareCodePrefill(null); feedback.clearAppToast(); }, [sessionId]);
+  // LNK-4/F8: a card opening with a remembered folder checks it once in the background.
+  useEffect(() => {
+    if (!clipboard.magnetHit) return;
+    cloud.verifyCloudTarget(drivePort.listFolders, sessionId);
+  }, [clipboard.magnetHit, cloud.verifyCloudTarget, drivePort.listFolders, sessionId]);
 
   const { readLocalTransferCount } = useLocalTransferCount({ activeSessionIdRef, queue: transfers.queue, sessionId });
   const logoutGuard = useLogoutGuard({

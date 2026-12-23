@@ -7,4 +7,5 @@ export {
 } from "./dialogs/CloudCreateDialog";
 export { CloudTasksPage, type CloudTasksPageProps } from "./CloudTasksPage";
 export { useCloudSnapshot } from "./hooks/useCloudSnapshot";
+export { useCloudTarget, type CloudTargetController, type CloudTargetListFolders } from "./hooks/useCloudTarget";
 export * from "./state/types";

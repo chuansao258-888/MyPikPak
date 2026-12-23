@@ -175,6 +175,35 @@
   height: min(600px, calc(100vh - 48px));
 }
 
+/* LNK-3: the popup (440×520) picker fills the window edge to edge with the
+   card radius and still shows at least seven folder rows. */
+.mp-dialog-panel.mp-folder-picker.mp-folder-picker--sheet {
+  width: 100vw;
+  height: 100vh;
+  min-height: 100vh;
+  max-height: 100vh;
+  border-radius: var(--radius-18);
+  background: var(--color-wall-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.mp-dialog-mask:has(.mp-folder-picker--sheet) {
+  padding: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.mp-folder-picker--sheet .mp-picker-list {
+  gap: 0;
+  padding: 0 var(--space-12) var(--space-4);
+}
+
+.mp-folder-picker--sheet .mp-picker-row .mp-list-item {
+  min-height: 44px;
+}
+
 .mp-folder-picker .mp-dialog-header {
   flex-direction: row;
   align-items: center;
@@ -654,6 +683,12 @@
 .mp-dialog-panel.mp-account-dialog { height: min(490px, calc(100vh - 32px)); padding: 0; }
 .mp-dialog-panel.mp-settings-dialog { height: min(484px, calc(100vh - 32px)); padding: 0; }
 .mp-clipboard-dialog { border-radius: var(--radius-22); padding: var(--space-18); }
+
+/* LNK-3: the in-page magnet card has an edge-to-edge cover, so the dialog owns no padding. */
+.mp-dialog-panel.mp-clipboard-magnet-dialog {
+  padding: 0;
+  border-radius: var(--radius-22);
+}
 
 /* CONS-R16 (2026-12-20): header, footer and confirm surfaces these dialogs pass to the shell. */
 .mp-account-header { padding: var(--space-14) var(--space-24) var(--space-12); border-bottom: 1px solid var(--color-slate-10); }
