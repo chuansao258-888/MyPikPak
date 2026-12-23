@@ -46,8 +46,9 @@ pub(super) struct SessionCore {
     pub(super) state: PlaybackState,
     pub(super) variants: Vec<MediaVariant>,
     pub(super) cached_grant: Option<StreamGrant>,
-    /// FB-12: the stream grant last handed to the media controller, reused by
-    /// the one automatic same-grant reconnect on `Failed(NetworkFailed)`.
+    /// PLN-1: the stream grant last handed to the media controller, used once
+    /// as the fallback when a `Failed(NetworkFailed)` reconnect cannot fetch a
+    /// fresh link.
     pub(super) active_grant: Option<StreamGrant>,
     /// FB-12: one automatic network reconnect is allowed per failure episode;
     /// reset when playback reaches `Playing`.

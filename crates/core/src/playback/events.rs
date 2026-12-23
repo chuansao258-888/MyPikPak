@@ -65,7 +65,7 @@ impl PlaybackService {
 
     /// Synchronously applies the event state change, subscriber delivery, and
     /// history flush in FIFO order. Returns `Some(key)` when `Failed(LinkExpired)`
-    /// (M8-R89) or the first `Failed(NetworkFailed)` (FB-12) requires an
+    /// (M8-R89) or the first `Failed(NetworkFailed)` (PLN-1) requires an
     /// asynchronous reconnect task.
     pub fn apply_media_event_sync(&self, event: PlaybackEvent) -> Option<SessionKey> {
         let Some(record) = self.slot(&event.session.window_label.0) else {
@@ -84,11 +84,17 @@ impl PlaybackService {
                 None
             }
             EventOutcome::Reconnect => Some(key),
+            EventOutcome::NetworkFailed(reconnect) => {
+                // PLN-2: every applied NetworkFailed event evicts the cached
+                // descriptor, also when the automatic reconnect is spent.
+                self.evict_entry_descriptor(&record);
+                reconnect.then_some(key)
+            }
         }
     }
 
     /// Runs the asynchronous reconnect for `key`: the M8-R89 `LinkExpired`
-    /// refresh path, or the FB-12 same-grant `NetworkFailed` reconnect.
+    /// refresh path, or the PLN-1 `NetworkFailed` fresh-link reconnect.
     pub async fn run_reconnect(&self, key: SessionKey) {
         let Some(record) = self.slot(&key.window_label.0) else {
             return;
@@ -102,7 +108,7 @@ impl PlaybackService {
                 let _ = self.reconnect_locked(&record, &key).await;
             }
             PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
-                let _ = self.reconnect_same_grant_locked(&record, &key).await;
+                let _ = self.reconnect_network_failed_locked(&record, &key).await;
             }
             _ => {}
         }
@@ -137,6 +143,12 @@ impl PlaybackService {
                 EventOutcome::Flush(reason) => {
                     self.flush_progress_now(record, &ev_key, reason).await
                 }
+                EventOutcome::NetworkFailed(reconnect) => {
+                    self.evict_entry_descriptor(record);
+                    if reconnect && allow_reconnect {
+                        do_reconnect = true;
+                    }
+                }
                 EventOutcome::Reconnect if allow_reconnect => do_reconnect = true,
                 EventOutcome::Stale | EventOutcome::None | EventOutcome::Reconnect => {}
             }
@@ -147,7 +159,7 @@ impl PlaybackService {
                     let _ = Box::pin(self.reconnect_locked(record, new_key)).await;
                 }
                 PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
-                    let _ = Box::pin(self.reconnect_same_grant_locked(record, new_key)).await;
+                    let _ = Box::pin(self.reconnect_network_failed_locked(record, new_key)).await;
                 }
                 _ => {}
             }
@@ -220,7 +232,7 @@ impl PlaybackService {
                     let _ = sender.send(merged);
                 }
                 if core.state.phase == PlaybackPhase::Playing {
-                    // FB-12: a fresh playback failure episode gets a fresh
+                    // PLN-1: a fresh playback failure episode gets a fresh
                     // one-shot automatic network reconnect budget.
                     core.network_reconnect_spent = false;
                 }
@@ -332,12 +344,11 @@ impl PlaybackService {
                 outcome = match core.state.phase {
                     PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => EventOutcome::Reconnect,
                     PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
-                        if core.network_reconnect_spent {
-                            EventOutcome::None
-                        } else {
+                        let reconnect = !core.network_reconnect_spent;
+                        if reconnect {
                             core.network_reconnect_spent = true;
-                            EventOutcome::Reconnect
                         }
+                        EventOutcome::NetworkFailed(reconnect)
                     }
                     _ => EventOutcome::None,
                 };
@@ -368,6 +379,9 @@ pub(super) enum EventOutcome {
     None,
     Flush(ProgressReason),
     Reconnect,
+    /// The applied event is `Failed(NetworkFailed)`; the flag says whether
+    /// the one-shot automatic reconnect still runs.
+    NetworkFailed(bool),
 }
 
 fn is_critical_pending(event: &PlaybackEvent) -> bool {

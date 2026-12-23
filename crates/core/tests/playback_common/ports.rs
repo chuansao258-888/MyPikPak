@@ -89,6 +89,7 @@ pub struct TestPorts {
     pub entry_gate: Mutex<Option<Arc<Latch>>>,
     pub resolve: AtomicUsize,
     pub refresh: AtomicUsize,
+    pub refreshed_variants: Mutex<Vec<String>>,
     pub entry_calls: AtomicUsize,
     pub sibling_calls: AtomicUsize,
     pub text_sibling_calls: AtomicUsize,
@@ -261,9 +262,13 @@ impl PlaybackRemote for TestPorts {
         &'a self,
         _account: &'a str,
         _entry: &'a EntryId,
-        _variant_id: &'a str,
+        variant_id: &'a str,
     ) -> mypikpak_core::playback::PinFuture<'a, Result<StreamGrant, DomainError>> {
-        self.refresh.fetch_add(1, Ordering::Relaxed);
+        let call = self.refresh.fetch_add(1, Ordering::Relaxed);
+        self.refreshed_variants
+            .lock()
+            .unwrap()
+            .push(variant_id.to_owned());
         let gate = self.take_refresh_gate();
         Box::pin(async move {
             if let Some(gate) = gate {
@@ -272,7 +277,7 @@ impl PlaybackRemote for TestPorts {
             if self.fail_refresh.load(Ordering::Relaxed) {
                 return Err(DomainError::NetworkFailed);
             }
-            Ok(StreamGrant::new("synthetic-refresh".into()))
+            Ok(StreamGrant::new(format!("synthetic-refresh-{}", call + 1)))
         })
     }
 }

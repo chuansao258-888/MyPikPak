@@ -1,4 +1,5 @@
 pub mod classify;
+mod content_failure;
 pub mod content_http;
 pub mod http;
 pub mod oss;

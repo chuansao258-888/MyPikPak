@@ -3,14 +3,15 @@ use std::sync::atomic::Ordering;
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        ExternalPlayer, PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase,
-        PlaybackState, SessionKey, StreamGrant,
+        ExternalPlayer, MediaEntryRef, PlaybackEvent, PlaybackEventKind, PlaybackFailure,
+        PlaybackPhase, PlaybackState, SessionKey, StreamGrant,
     },
 };
 
 use super::{
     MediaStart, OpenedPlayback, PlaybackService, STREAM_REFRESH_OPERATION,
     events::PendingKeyGuard,
+    reopen_resolve::before_deadline,
     service::uses_controller,
     session::{DomainErrorKind, SessionRecord},
 };
@@ -30,7 +31,7 @@ fn reconnect_variant_id(record: &SessionRecord, state: &PlaybackState) -> String
 
 impl PlaybackService {
     /// M8-R60: manual stream refresh, allowed in `Failed(LinkExpired)` (fresh
-    /// grant) or `Failed(NetworkFailed)` (FB-12 same-grant reconnect).
+    /// grant) or `Failed(NetworkFailed)` (PLN-1 fresh-link reconnect).
     /// Runs the same M8-R25 path as automatic reconnect and returns a new key.
     pub async fn refresh_stream(
         &self,
@@ -42,21 +43,20 @@ impl PlaybackService {
         let _command = self.lock_command(&record, key, &account).await?;
         match record.current_phase() {
             PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => {
-                crate::shared::sync::lock(&self.descriptor_cache)
-                    .evict(&account, &record.current_entry().entry_id);
+                self.evict_entry_descriptor(&record);
                 self.reconnect_locked(&record, key).await?;
                 Ok(Self::snapshot(&record))
             }
             PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
-                self.reconnect_same_grant_locked(&record, key).await?;
+                self.reconnect_network_failed_locked(&record, key).await?;
                 Ok(Self::snapshot(&record))
             }
             _ => Err(DomainError::InvalidInput),
         }
     }
 
-    /// FB-12: manual retry from the network failure card. Same grant, current
-    /// position; only allowed in `Failed(NetworkFailed)`.
+    /// PLN-1: manual retry from the network failure card (fresh link, current
+    /// position); only allowed in `Failed(NetworkFailed)`.
     // reuse-ignore: public card-retry entry (lock + phase precondition); run_reconnect is the event-pump reconnect driver
     pub async fn reconnect_stream(
         &self,
@@ -68,7 +68,7 @@ impl PlaybackService {
         if record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) {
             return Err(DomainError::InvalidInput);
         }
-        self.reconnect_same_grant_locked(&record, key).await?;
+        self.reconnect_network_failed_locked(&record, key).await?;
         Ok(Self::snapshot(&record))
     }
 
@@ -81,8 +81,7 @@ impl PlaybackService {
         let entry = record.current_entry();
         let state = record.current_state();
         let variant_id = reconnect_variant_id(record, &state);
-        record.set_phase(PlaybackPhase::Reconnecting);
-        self.send_state(record, key);
+        self.enter_reconnecting(record, key);
         let grant = match self
             .remote
             .refresh(&record.account, &entry.entry_id, &variant_id)
@@ -100,22 +99,70 @@ impl PlaybackService {
             .await
     }
 
-    /// FB-12: one automatic same-grant reconnect (same grant, current
-    /// position) reusing `start_reconnect_locked`.
-    // reuse-ignore: same-grant NetworkFailed policy shared by the event pump and manual retry; not the phase-dispatching driver
-    pub(super) async fn reconnect_same_grant_locked(
+    /// PLN-1: one NetworkFailed reconnect (automatic or card retry). Evicts
+    /// the cached descriptor, asks for a fresh link of the same variant, falls
+    /// back to the old grant once, then continues with
+    /// `start_reconnect_locked`.
+    pub(super) async fn reconnect_network_failed_locked(
         &self,
         record: &SessionRecord,
         key: &SessionKey,
     ) -> Result<SessionKey, DomainError> {
-        let Some(grant) = record.active_grant() else {
+        let entry = record.current_entry();
+        let old_grant = record.active_grant();
+        let variant_id = reconnect_variant_id(record, &record.current_state());
+        self.evict_entry_descriptor(record);
+        self.enter_reconnecting(record, key);
+        let fresh = self
+            .request_reconnect_link(record, &entry, &variant_id)
+            .await;
+        self.still_owned(record)
+            .map_err(DomainErrorKind::into_error)?;
+        let Some(grant) = fresh.or(old_grant) else {
             self.reconnect_failed_as(record, key, PlaybackFailure::NetworkFailed);
             return Err(DomainError::InvalidInput);
         };
-        record.set_phase(PlaybackPhase::Reconnecting);
-        self.send_state(record, key);
         self.start_reconnect_locked(record, key, grant, PlaybackFailure::NetworkFailed)
             .await
+    }
+
+    async fn request_reconnect_link(
+        &self,
+        record: &SessionRecord,
+        entry: &MediaEntryRef,
+        variant_id: &str,
+    ) -> Option<StreamGrant> {
+        if self
+            .capability
+            .require_enabled(STREAM_REFRESH_OPERATION)
+            .is_err()
+        {
+            return None;
+        }
+        let deadline = crate::shared::retry::sleep_for(std::time::Duration::from_millis(
+            crate::limits::PLAYBACK_RECONNECT_LINK_TIMEOUT_MS,
+        ));
+        tokio::pin!(deadline);
+        before_deadline(
+            deadline.as_mut(),
+            self.remote
+                .refresh(&record.account, &entry.entry_id, variant_id),
+        )
+        .await
+        .ok()?
+        .ok()
+    }
+
+    fn enter_reconnecting(&self, record: &SessionRecord, key: &SessionKey) {
+        record.set_phase(PlaybackPhase::Reconnecting);
+        self.send_state(record, key);
+    }
+
+    /// The descriptor cache is a leaf lock: no caller holds it while taking a
+    /// session core lock.
+    pub(super) fn evict_entry_descriptor(&self, record: &SessionRecord) {
+        let entry_id = record.current_entry().entry_id;
+        crate::shared::sync::lock(&self.descriptor_cache).evict(&record.account, &entry_id);
     }
 
     // reuse-ignore: reconnect generation handoff (key identity kept, old generation released, history session restart) differs from reopen_inner

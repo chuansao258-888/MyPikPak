@@ -6,6 +6,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- **New folder and other actions could take many seconds.** When many files had been deleted elsewhere, saving that to the search index read the whole index once per deleted item and held up everything that was waiting to save. It now reads only the deleted folders. Folder statistics had the same problem.
+- **Playback that lost its connection kept using the broken link.** Reconnecting, automatic or with 重试, now asks for a new link first and continues at the same position. Opening the video again no longer reuses the broken link either.
+- The log now records why a download or playback connection broke. It contains no links or file names.
+
 ## [0.12.0-beta.5] - 2026-12-22
 
 ### Added

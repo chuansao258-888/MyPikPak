@@ -5,6 +5,7 @@ use futures_util::{Stream, StreamExt};
 
 use crate::transport::{
     ContentBody, ContentBodyFuture, ContentResponse, ContentTransport, SecretText, TransportError,
+    content_failure::cause,
 };
 
 /// PERF-F18b: accumulate at least this much before handing a chunk up, so a
@@ -49,43 +50,35 @@ impl ContentTransport for HttpContentTransport {
     ) -> crate::transport::ContentFuture<'a> {
         Box::pin(async move {
             let end = offset.saturating_add(max_len.saturating_sub(1));
-            // diag/thumb-fetch: the fixed 2 MiB window is the thumbnail budget
-            // (drive_thumbs THUMBNAIL_MAX_BYTES); any other max_len is media
-            // streaming/download traffic, which must not be logged here.
-            let is_thumb = max_len == mypikpak_domain::limits::THUMBNAIL_MAX_BYTES;
             let parsed = match url.expose().parse::<reqwest::Url>() {
                 Ok(parsed) => parsed,
                 Err(_) => {
-                    if is_thumb {
-                        crate::thumb_diag::record("thumbdiag url_parse_failed".to_owned());
-                    }
+                    crate::thumb_diag::record("content url_parse_failed".to_owned());
                     return Err(TransportError);
                 }
             };
             let host = parsed.host_str().unwrap_or("?").to_owned();
-            let range = format!("bytes={offset}-{end}");
+            let range = format!("{offset}-{end}");
             let client = self.planes.client(super::planes::Plane::Content);
             let response = match client
                 .get(parsed)
-                .header("range", range.clone())
+                .header("range", format!("bytes={range}"))
                 .send()
                 .await
             {
                 Ok(response) => response,
                 Err(error) => {
-                    if is_thumb {
-                        crate::thumb_diag::record(format!(
-                            "thumbdiag send host={host} range={range} kind={}",
-                            crate::thumb_diag::kind(&error)
-                        ));
-                    }
+                    let cause = cause(&error);
+                    crate::diag::record(format!(
+                        "content stage=send host={host} range={range} bytes=0 cause={cause}"
+                    ));
                     return Err(TransportError);
                 }
             };
             let status = response.status().as_u16();
-            if is_thumb && super::classify::is_rejection_status(status) {
+            if super::classify::is_rejection_status(status) {
                 crate::thumb_diag::record(format!(
-                    "thumbdiag http host={host} range={range} status={status}"
+                    "content http host={host} range={range} status={status}"
                 ));
             }
             let content_range = response
@@ -98,20 +91,23 @@ impl ContentTransport for HttpContentTransport {
                 .get("content-length")
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.parse().ok());
-            let diag_host = host.clone();
-            let diag_range = range.clone();
+            let diag_host = host;
+            let diag_range = range;
+            let mut received: u64 = 0;
             let stream = response
                 .bytes_stream()
-                .map(move |chunk| {
-                    chunk.map_err(|error| {
-                        if is_thumb {
-                            crate::thumb_diag::record(format!(
-                                "thumbdiag body host={diag_host} range={diag_range} kind={}",
-                                crate::thumb_diag::kind(&error)
-                            ));
-                        }
-                        TransportError
-                    })
+                .map(move |chunk| match chunk {
+                    Ok(bytes) => {
+                        received = received.saturating_add(bytes.len() as u64);
+                        Ok(bytes)
+                    }
+                    Err(error) => {
+                        let cause = cause(&error);
+                        crate::diag::record(format!(
+                            "content stage=body host={diag_host} range={diag_range} bytes={received} cause={cause}"
+                        ));
+                        Err(TransportError)
+                    }
                 })
                 .boxed();
             Ok(ContentResponse {
@@ -347,5 +343,75 @@ mod tests {
         assert_eq!(chunk.len(), 4096);
         assert!(body.next(64).await.is_err());
         assert!(body.next(64).await.is_err(), "the failure is sticky");
+    }
+
+    #[tokio::test]
+    async fn pln_3_short_body_logs_one_redacted_content_line() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(std::time::Duration::from_millis(5_000)))
+                .unwrap();
+            let mut buf = [0u8; 512];
+            let mut request = String::new();
+            while !request.contains("\r\n\r\n") {
+                let n = socket.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                request.push_str(&String::from_utf8_lossy(&buf[..n]));
+            }
+            let head = b"HTTP/1.1 200 OK\r\nContent-Length: 4096\r\nConnection: close\r\n\r\n";
+            socket.write_all(head).unwrap();
+            socket.write_all(&[0x5A; 128]).unwrap();
+            socket.flush().unwrap();
+        });
+
+        let planes =
+            crate::transport::planes::Planes::new(&crate::transport::proxy::ProxyRule::Direct)
+                .unwrap();
+        let transport = HttpContentTransport::with_planes(planes);
+        let offset = 9_876_543u64;
+        let max_len = 4_242u64;
+        let url = SecretText::new(format!(
+            "http://127.0.0.1:{port}/secret-path-pln3?token=query-secret-pln3"
+        ));
+        let response = transport.get_range(&url, offset, max_len).await.unwrap();
+        assert_eq!(response.status, 200);
+        let mut body = response.body;
+        let mut received = 0usize;
+        loop {
+            match body.next(64 * 1024).await {
+                Ok(Some(chunk)) => received += chunk.len(),
+                Ok(None) => panic!("the short body must fail"),
+                Err(_) => break,
+            }
+        }
+        assert_eq!(received, 128);
+        server.join().unwrap();
+
+        let mut lines = Vec::new();
+        lines.extend(crate::diag::drain());
+        lines.extend(crate::thumb_diag::drain());
+        lines.extend(crate::api_diag::drain());
+        let range = format!("range={offset}-{}", offset + max_len - 1);
+        let own: Vec<&String> = lines.iter().filter(|line| line.contains(&range)).collect();
+        assert_eq!(own.len(), 1, "one content line per failure: {lines:?}");
+        let line = own[0];
+        assert!(
+            line.starts_with("content stage=body host=127.0.0.1 "),
+            "{line}"
+        );
+        assert!(line.contains(&range), "{line}");
+        assert!(line.contains("bytes=128"), "{line}");
+        assert!(line.contains("cause=closed_early"), "{line}");
+        for line in &lines {
+            assert!(!line.contains("secret-path-pln3"), "{line}");
+            assert!(!line.contains("query-secret-pln3"), "{line}");
+        }
     }
 }

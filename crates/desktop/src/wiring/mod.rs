@@ -385,7 +385,7 @@ mod diag_tests {
             ),
             ("link_ttl_s min=10 p50=20 n=2", DiagLogLevel::Debug),
             (
-                "thumbdiag send host=cdn range=bytes=0-1 kind=connect",
+                "content http host=cdn range=0-1 status=403",
                 DiagLogLevel::Debug,
             ),
         ];
