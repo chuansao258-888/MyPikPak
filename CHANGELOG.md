@@ -6,6 +6,8 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.12.0-beta.6] - 2026-12-24
+
 ### Added
 
 - **Same-name hint while you type.** 新建文件夹 and 重命名 now say in the card when the folder already has an item with that name, and offer a free name you can apply with one click. The check uses the local search index.
@@ -21,6 +23,39 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - Packing to tar and moving a collection now show a failure in the card and keep what you entered.
 - The folder picker in the popup fills the window and no longer shows a search box that could not search.
 - The same-name check before an upload now covers the whole target folder, not only the first page of its list.
+
+### Live checks
+
+Checks 1–8 cover what changed in this build. The others are still open from earlier betas; the last six come from 0.11.0-beta.4 and were missing in later lists. Please try them on your real account and report each one:
+
+1. **New folder speed.** After deleting many files elsewhere (web page or phone), start the app, create a folder and move a file to the trash. Both show at once and finish within a few seconds.
+2. **Same-name hint.** In 新建文件夹 and in 重命名, type a name that already exists in the folder: the card says so while you type. Click the suggested name and confirm: it works.
+3. **Upload same name.** Upload a file that already exists in the target folder, once also in a folder with several hundred files: the dialog offers 取消上传 / 保留两者 / 跳过这些文件 and each choice does what it says.
+4. **Magnet link in the browser.** First turn on 设置 › 基本 › 接管浏览器磁力链接 (turn it off and on again if another PikPak client took it over). With MyPikPak running, click a magnet link in the browser: the small popup opens with name, size and picture, the main window stays where it is, and 云下载 adds the task.
+5. **Magnet link with the app closed.** Quit MyPikPak completely and click a magnet link: the app starts and shows the same card inside the main window.
+6. **Copied link.** With MyPikPak minimized, copy a magnet or ed2k link: the popup has the same new layout. Turn off 设置 › 基本 › 保存前预览链接内容 and copy another one: the popup shows no picture and no size from the web.
+7. **Cloud download folder.** In the popup choose another folder with 修改 and save. The next popup, the card in the app and the create form start with that folder.
+8. **Player.** Open a video from a Library work page: while loading and after an error the player is dark (nothing shows through) and the buttons look normal. If the network breaks, you see 网络传输中断 with 重试; 重试 continues at the same position.
+9. **Start-up speed.** Close the app completely, start it and open 文件 at once: the first folder appears without a wait of several seconds. Please try it twice, once right after starting Windows.
+10. **Codes without a hyphen.** Scrape a work whose name has no hyphen, such as `stars299`: it is recognised and matched.
+11. **Search without a hyphen.** Search for `stars299` and for `stars-299`: both show the same files.
+12. **Move / copy rule.** Select a file and choose 复制到. The current folder shows 不能移动或复制到当前或当前子目录下 and cannot be confirmed; open another folder and 复制到此处 works. Try the same with 移动到 and with a selected folder's own subfolder.
+13. **Folder picker search.** In 移动到 or the cloud-download location picker, type part of a folder name: matching folders appear instantly and can be chosen.
+14. **Shares.** In 我的分享, statuses read like the official client (e.g. 文件已被删除); 取消分享 works on an active and on an invalid share; 复制链接 is missing for invalid shares; opening details or copying a link is instant for listed shares.
+15. **Temp files.** After a Library scrape that writes to the cloud, no `.mpk-….tmp` file shows up in Files, search or downloads.
+16. **Scrape speed.** Scrape a few works, including one that was slow before (e.g. ABF-017): each item finishes or says 未找到匹配 / 超时 within about 15 s.
+17. **Tar.** Select files and choose 打包为 tar: the task starts and finishes.
+18. **Downloads.** Download a file that already exists in the download folder: it is skipped with 本地已存在的文件将不会被重新下载. Download the same file twice quickly: the second says 文件下载中，请勿重复创建。
+19. **Start-up search.** Right after start-up, search for a file name: results appear within a moment.
+20. **Notices and selection bar.** Select files, choose 下载: the bar slides away and then the notice appears in the same place, without jumping.
+21. **Still open from 0.12.0-beta.2.** Please also repeat beta.2 checks 1–5, 7 and 8 (background work stops cleanly, sign out and back in, retries after a network drop, dialogs and menus, loading and error states, diagnostics, keyboard focus).
+22. **Looks and works the same.** Open Settings, a share dialog, the upload dialog, Transfers, the Library and the player: sizes, colours and spacing are the same as in beta.3. Then, in the Library, in a list (片单) and in the Trash, select items, use the right-click menu, and delete a list and undo it: everything behaves as before.
+23. **No random open failures.** Open about 20 videos, images and documents in a row, also once after leaving MyPikPak idle for half an hour. None should fail to open.
+24. **Subtitles.** In Library, scrape a work with 同时下载字幕 ticked. A subtitle named after the video appears next to it and the work shows 字幕.
+25. **Uncensored works.** Scrape folders named like `1pondo 010121_001`, `carib 010121-001`, `Tokyo-Hot n1500`, `HEYZO-1234` and `FC2-PPV-1234567`. Each finds the right title; the first three show the official cover.
+26. **Library navigation.** Open a work from the wall, then go back with the breadcrumb, Alt+← and the mouse back button. You return to the same scroll position. On an actor page, add a tag filter, then press Alt+←: you leave the actor page.
+27. **Click model.** In Files, Library and 片单: one click selects, double click or Enter opens, right click selects and opens the menu, and clicking empty space clears the selection.
+28. **Duplicate cleanup.** Run a cleanup. Any file the server cannot confirm is listed as skipped, and nothing unconfirmed goes to the trash.
 
 ## [0.12.0-beta.5] - 2026-12-22
 
