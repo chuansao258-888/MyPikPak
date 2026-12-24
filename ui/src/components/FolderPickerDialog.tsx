@@ -7,12 +7,17 @@ import { InlineNotice } from "./InlineNotice";
 import { Input } from "./Input";
 import { ListItem } from "./ListItem";
 import { useCursorPagination } from "./useCursorPagination";
+import type { ImportBrowserOptions } from "./import/useImportBrowser";
+
+export const FOLDER_PICKER_SEARCH_DELAY_MS = 120;
 
 export interface PickerFolder {
   id: string;
   name: string;
   /** Full display path for the row tooltip (search results carry one). */
   path?: string;
+  /** LC-6: ids of the folders above this one, as far as the local index knows them (search results). */
+  ancestorIds?: readonly string[];
 }
 
 export interface FolderPickerLabels {
@@ -42,6 +47,7 @@ export interface FolderPickerContextLabels {
 
 export interface FolderPickerContextValue {
   labels: FolderPickerContextLabels;
+  searchFolderPage?: ImportBrowserOptions["searchDrive"];
   searchFolders?(input: { keyword: string; expectedSessionId: string }): Promise<PickerFolder[]>;
 }
 
@@ -182,7 +188,7 @@ export function FolderPickerDialog({
             setSearchState("error");
           },
         );
-    }, 120);
+    }, FOLDER_PICKER_SEARCH_DELAY_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -257,6 +263,10 @@ export function FolderPickerDialog({
   };
 
   const sourceSet = useMemo(() => new Set(sourceIds), [sourceIds]);
+  // LC-6: a source, or a folder below one, decided by ids because names repeat. Browsed rows need
+  // no ancestors: a source row cannot be entered.
+  const isInSource = (folder: PickerFolder) =>
+    sourceSet.has(folder.id) || Boolean(folder.ancestorIds?.some((id) => sourceSet.has(id)));
   const effectiveTarget = selected ?? current;
   const targetId = effectiveTarget.id;
   const isSourceParent =
@@ -322,7 +332,7 @@ export function FolderPickerDialog({
             <p className="mp-picker-status">{searchEmptyLabel}</p>
           ) : searchResults && searchResults.length > 0 ? (
             searchResults.map((folder) => {
-              const blockedRow = sourceSet.has(folder.id);
+              const blockedRow = isInSource(folder);
               return (
                 <div key={folder.id} className="mp-picker-row" title={fullPathOf(folder)}>
                   <ListItem
@@ -365,7 +375,7 @@ export function FolderPickerDialog({
               </p>
             ) : (
               folders.map((folder, index) => {
-                const rowBlocked = sourceSet.has(folder.id);
+                const rowBlocked = isInSource(folder);
                 return (
                   <div key={folder.id} className="mp-picker-row" title={fullPathOf(folder)}>
                     <ListItem

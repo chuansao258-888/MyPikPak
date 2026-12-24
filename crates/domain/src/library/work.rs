@@ -34,6 +34,9 @@ pub struct LibraryWork {
     pub code_kind: Option<String>,
     pub manual_code: Option<String>,
     pub title: Option<String>,
+    /// Name of the work folder in the active search-index generation (LC-14),
+    /// never stored; `None` outside page reads and while the index lacks it.
+    pub folder_name: Option<String>,
     pub release_date: Option<String>,
     pub discovered_at_ms: i64,
     /// Parent folder recorded at the last discovery/sync (LIB-B02 missing rule).

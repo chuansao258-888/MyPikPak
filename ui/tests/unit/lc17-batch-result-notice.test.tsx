@@ -1,0 +1,152 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BatchResultNotice, FeedbackProvider } from "../../src/components";
+import { TOAST_VISIBLE_MS } from "../../src/components/Toast";
+import { UploadAdmissionNotice } from "../../src/features/uploads";
+import { zhCN } from "../../src/locales/zh-CN";
+
+const baseLabels = {
+  groupSucceededLabel: zhCN.batchRename.renamedSucceededLabel,
+  groupFailedLabel: zhCN.batchRename.failedLabel,
+  groupSkippedLabel: zhCN.shell.components.batchSkipped,
+  groupUnknownLabel: zhCN.files.batchUnknownLabel,
+  retryFailedLabel: zhCN.files.retryFailedLabel,
+  reconcileLabel: zhCN.files.reconcileLabel,
+  closeLabel: zhCN.files.closeLabel,
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("LC-17 BatchResultNotice", () => {
+  it("renders the shared Toast with succeeded label and optional undo action when every item succeeded, and auto-closes", () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    const onUndo = vi.fn();
+    const { container } = render(
+      <FeedbackProvider dismissLabel={zhCN.common.close}>
+        <BatchResultNotice
+          results={[
+            { entryId: "1", name: "a.txt", outcome: "succeeded" },
+            { entryId: "2", name: "b.txt", outcome: "succeeded" },
+          ]}
+          {...baseLabels}
+          action={{ label: zhCN.files.undoAction, onClick: onUndo }}
+          onClose={onClose}
+        />
+      </FeedbackProvider>,
+    );
+
+    expect(container.querySelector(".mp-batch-result")).toBeNull();
+    const toast = container.querySelector(".mp-toast");
+    expect(toast).not.toBeNull();
+    expect(screen.getByText("已重命名 2 项")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: zhCN.files.undoAction })).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(TOAST_VISIBLE_MS + 50);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onUndo).not.toHaveBeenCalled();
+  });
+
+  it("triggers undo action and closes when the toast action is clicked", () => {
+    const onClose = vi.fn();
+    const onUndo = vi.fn();
+    render(
+      <FeedbackProvider dismissLabel={zhCN.common.close}>
+        <BatchResultNotice
+          results={[{ entryId: "1", name: "a.txt", outcome: "succeeded" }]}
+          {...baseLabels}
+          action={{ label: zhCN.files.undoAction, onClick: onUndo }}
+          onClose={onClose}
+        />
+      </FeedbackProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: zhCN.files.undoAction }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the card with one status icon per group and no second outer icon when any item failed, skipped, or is unknown", () => {
+    const { container } = render(
+      <FeedbackProvider dismissLabel={zhCN.common.close}>
+        <BatchResultNotice
+          results={[
+            { entryId: "1", name: "ok.txt", outcome: "succeeded" },
+            { entryId: "2", name: "bad.txt", outcome: "failed" },
+            { entryId: "3", name: "skip.txt", outcome: "skipped" },
+            { entryId: "4", name: "unk.txt", outcome: "unknown" },
+          ]}
+          {...baseLabels}
+          onClose={vi.fn()}
+        />
+      </FeedbackProvider>,
+    );
+
+    expect(container.querySelector(".mp-toast")).toBeNull();
+    const card = container.querySelector(".mp-batch-result");
+    expect(card).not.toBeNull();
+    expect(card!.querySelector(".mp-notice-icon")).toBeNull();
+    const groups = card!.querySelectorAll(".mp-batch-group");
+    expect(groups).toHaveLength(4);
+    for (const group of groups) {
+      expect(group.querySelectorAll("h3 svg")).toHaveLength(1);
+    }
+  });
+
+  it("keeps UploadAdmissionNotice as an inline card with one icon per group when an item is rejected", () => {
+    const { container } = render(
+      <FeedbackProvider dismissLabel={zhCN.common.close}>
+        <UploadAdmissionNotice
+          result={{
+            requestId: "req-1",
+            expandedFileCount: 2,
+            emptyDirectoryCount: 0,
+            acceptedCount: 1,
+            rejectedCount: 1,
+            items: [
+              {
+                uploadId: "u1",
+                errorCode: null,
+                emptyDirectory: false,
+                candidate: {
+                  sourceGrantId: "g1",
+                  kind: "file",
+                  displayName: "a.txt",
+                  relativeDir: "",
+                  fileCount: 1,
+                  emptyDirectoryCount: 0,
+                  totalBytes: 10,
+                },
+              },
+              {
+                uploadId: null,
+                errorCode: "invalid_name",
+                emptyDirectory: false,
+                candidate: {
+                  sourceGrantId: "g2",
+                  kind: "file",
+                  displayName: "b.txt",
+                  relativeDir: "",
+                  fileCount: 1,
+                  emptyDirectoryCount: 0,
+                  totalBytes: 10,
+                },
+              },
+            ],
+          }}
+          onClose={vi.fn()}
+        />
+      </FeedbackProvider>,
+    );
+
+    expect(container.querySelector(".mp-toast")).toBeNull();
+    const card = container.querySelector(".mp-batch-result");
+    expect(card).not.toBeNull();
+    expect(card!.querySelector(".mp-notice-icon")).toBeNull();
+    expect(card!.querySelectorAll(".mp-batch-group h3 svg")).toHaveLength(2);
+  });
+});

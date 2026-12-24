@@ -78,7 +78,7 @@ it("BRW-B24 create folder stays in current directory", async () => {
   }
 });
 
-it("content revision reloads the current directory and clears selection", async () => {
+it("LC-15 content revision reloads the current directory and keeps selection", async () => {
   const documentEntry: DriveEntry = { ...folder, id: "doc", name: "说明", kind: "file", category: "doc" };
   const listDirectory = vi.fn<DrivePort["listDirectory"]>(async ({ parentId }) =>
     ({ items: parentId === null ? [folder] : [documentEntry], nextCursor: null }));
@@ -89,7 +89,8 @@ it("content revision reloads the current directory and clears selection", async 
   const child = await screen.findByRole("option", { name: /说明/ });
   fireEvent.click(child);
   expect(child).toHaveAttribute("aria-selected", "true");
-  view.rerender(<FilesPage {...props} contentRevision={1} />);
-  expect(await screen.findByRole("option", { name: /说明/ })).toHaveAttribute("aria-selected", "false");
+  await act(async () => view.rerender(<FilesPage {...props} contentRevision={1} />));
+  expect(listDirectory.mock.lastCall?.[0]).toMatchObject({ localOnly: false });
+  expect(screen.getByRole("option", { name: /说明/ })).toHaveAttribute("aria-selected", "true");
   expect(listDirectory.mock.lastCall?.[0]).toMatchObject({ parentId: "travel", cursor: undefined });
 });

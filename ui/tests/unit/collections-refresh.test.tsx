@@ -23,6 +23,16 @@ async function renderActiveCollection(onPublishFeedback: (message: string, icon?
   return { ...fake, listTree, listItems };
 }
 
+it("LC-20 a collection search starts at the top of the stage", async () => {
+  await renderActiveCollection();
+  await screen.findByRole("option", { name: new RegExp(doc.name) });
+  const stage = document.querySelector<HTMLElement>(".mp-collections-content")!;
+  const field = within(stage).getByRole("textbox");
+  stage.scrollTop = 300;
+  fireEvent.change(field, { target: { value: "新查询" } });
+  expect(stage.scrollTop).toBe(0);
+});
+
 it("COL-4-R1 remove and undo each refresh the tree once", async () => {
   const feedback = vi.fn();
   const { listTree } = await renderActiveCollection(feedback);

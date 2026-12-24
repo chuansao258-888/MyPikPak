@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCursorPagination } from "../useCursorPagination";
+import { FOLDER_PICKER_SEARCH_DELAY_MS } from "../FolderPickerDialog";
 import type { SharedDriveEntry as DriveEntry } from "../SharedDriveEntry";
 
 interface MembershipPort { entryMemberships(input: { expectedSessionId: string; entryIds: string[] }): Promise<{ entryId: string; collectionIds: string[] }[]> }
@@ -21,6 +22,7 @@ export interface ImportSearchHit {
   starred: boolean;
   parentId: string | null;
   locationLabel?: string;
+  ancestorIds?: readonly string[];
 }
 export interface ImportSearchInput {
   keyword: string;
@@ -142,9 +144,9 @@ export function useImportBrowser({ open, port, listDirectory, searchDrive, sessi
       setCommittedQuery("");
       return;
     }
-    const timer = window.setTimeout(() => setCommittedQuery(trimmed), 180);
+    const timer = window.setTimeout(() => setCommittedQuery(trimmed), foldersOnly ? FOLDER_PICKER_SEARCH_DELAY_MS : 180);
     return () => window.clearTimeout(timer);
-  }, [searchQuery]);
+  }, [foldersOnly, searchQuery]);
 
   const setSearchQuery = useCallback((value: string) => {
     setSearchQueryState(value);
@@ -160,7 +162,7 @@ export function useImportBrowser({ open, port, listDirectory, searchDrive, sessi
     if (!searchDrive) return { items: [] as ImportRow[], nextCursor: null };
     const page = await searchDrive({ keyword, cursor, expectedSessionId: sessionId });
     return {
-      items: page.items.map((hit) => ({
+      items: page.items.filter((hit) => !foldersOnly || hit.kind === "folder").map((hit) => ({
         id: hit.id,
         name: hit.name,
         kind: hit.kind,
@@ -174,7 +176,7 @@ export function useImportBrowser({ open, port, listDirectory, searchDrive, sessi
       })),
       nextCursor: page.nextCursor,
     };
-  }, [searchDrive, sessionId]);
+  }, [foldersOnly, searchDrive, sessionId]);
 
   const mergeRows = useCallback(async (page: { items: Array<DriveEntry & { locationLabel?: string; parentId?: string | null }>; nextCursor: string | null }, scope: string, append: boolean, revalidated: boolean) => {
     const ids = page.items.map((entry) => entry.id);

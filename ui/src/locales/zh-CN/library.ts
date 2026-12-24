@@ -2,6 +2,7 @@ import { formatCount } from "../../domain/format";
 
 export const library = {
   title: "影库",
+  unnamedWork: "未命名作品",
   ui: {
     worksCount: (count: number) => `${formatCount(count)} 部作品`,
     segmentCounts: {

@@ -73,6 +73,7 @@ pub struct Spy {
     renames: Mutex<VecDeque<Result<RenameOutcome, DomainError>>>,
     batches: Mutex<VecDeque<Result<Vec<BatchItemResult>, DomainError>>>,
     details: Mutex<HashMap<String, DriveEntryDetail>>,
+    local_ancestors: Mutex<HashMap<String, Vec<EntryId>>>,
     pages: Mutex<VecDeque<Result<DrivePage, DomainError>>>,
     gate: Mutex<Option<Gate>>,
 }
@@ -100,6 +101,19 @@ impl Spy {
 
     pub fn remove_detail(&self, id: &str) {
         self.details.lock().unwrap().remove(id);
+    }
+
+    /// LC-6: what the local index knows about the folders above `id`.
+    pub fn set_local_ancestors(&self, id: &str, ancestors: &[&str]) {
+        self.local_ancestors
+            .lock()
+            .unwrap()
+            .insert(id.into(), ancestors.iter().map(|id| eid(id)).collect());
+    }
+
+    /// Every provider call in order, reads included.
+    pub fn provider_calls(&self) -> Vec<&'static str> {
+        self.calls.lock().unwrap().clone()
     }
 
     pub fn arm_gate(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
@@ -163,6 +177,13 @@ impl DriveRemote for Spy {
                 .cloned()
                 .ok_or(DriveNotFound)
         })
+    }
+    fn local_ancestors<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> DriveFuture<'a, Option<Vec<EntryId>>> {
+        Box::pin(async move { Ok(self.local_ancestors.lock().unwrap().get(&id.0).cloned()) })
     }
     fn create_folder<'a>(
         &'a self,

@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { splitDirLabel } from "../../src/features/settings/splitDirLabel";
 
@@ -73,6 +74,23 @@ for (const width of [1440, 980]) {
       .boundingBox();
     expect(textBox).not.toBeNull();
     expect(textBox!.width).toBeGreaterThanOrEqual(279);
+  });
+
+  test(`LC-12 a two-character folder name is not cut at ${width}`, async ({ page }) => {
+    await signInM7b(page, width);
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 720 });
+    await openSettings(page);
+    await page.getByRole("dialog", { name: "设置" }).getByRole("button", { name: "下载到 PC" }).click();
+    const label = page.locator(".mp-dir-label");
+    await expect(label).toHaveText("下载");
+    await expect(label).toHaveAttribute("title", "下载");
+    await page.screenshot({
+      path: path.resolve(import.meta.dirname, `../../dist/playwright/lc15/settings-dir-${width}.png`), animations: "disabled",
+    });
+    const tail = await page.locator(".mp-dir-tail").evaluate((element) => ({
+      scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+    }));
+    expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth);
   });
 
   test(`hdr_5_viewer_title_fills_bar_at_${width}`, async ({ page }) => {

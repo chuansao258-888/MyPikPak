@@ -3,14 +3,40 @@ use std::collections::HashSet;
 use mypikpak_domain::{
     drive::{BatchItemResult, EntryId},
     error::DomainError,
+    session::AccountScope,
 };
 
-use crate::drive::{COPY_OPERATION, DriveService, MOVE_OPERATION, ledger::BatchKind};
+use crate::drive::{COPY_OPERATION, DriveRemote, DriveService, MOVE_OPERATION, ledger::BatchKind};
 
 use super::common::{
     batch_digest, begin_batch, capture_entries, list_query, normalize_ids, settle_batch,
     unknown_items, validate_request_id, validate_target, walk_list,
 };
+
+/// LC-6: a folder never moves or copies into itself or its own subtree. Local
+/// data decides, before any provider call; with unknown ancestors the request
+/// goes on and the server decides.
+async fn refuse_known_subtree(
+    remote: &dyn DriveRemote,
+    account: &AccountScope,
+    ids: &[EntryId],
+    target: Option<&EntryId>,
+) -> Result<(), DomainError> {
+    let Some(target) = target else {
+        return Ok(());
+    };
+    if ids.contains(target) {
+        return Err(DomainError::MoveIntoSubtree);
+    }
+    let ancestors = remote
+        .local_ancestors(account, target)
+        .await?
+        .unwrap_or_default();
+    if ancestors.iter().any(|ancestor| ids.contains(ancestor)) {
+        return Err(DomainError::MoveIntoSubtree);
+    }
+    Ok(())
+}
 
 pub(in crate::drive) async fn move_entries(
     service: &DriveService,
@@ -29,10 +55,8 @@ pub(in crate::drive) async fn move_entries(
     if let Some(results) = replay {
         return Ok(results);
     }
+    refuse_known_subtree(remote, &account, &ids, target.as_ref()).await?;
     if let Some(target_id) = &target {
-        if ids.iter().any(|id| id == target_id) {
-            return Err(DomainError::MoveIntoSubtree);
-        }
         let detail = remote.get_entry(&account, target_id).await?;
         let ancestors: HashSet<&str> = detail
             .location_path
@@ -91,6 +115,7 @@ pub(in crate::drive) async fn copy_entries(
     if let Some(results) = replay {
         return Ok(results);
     }
+    refuse_known_subtree(remote, &account, &ids, target.as_ref()).await?;
     let captures = capture_entries(remote, &account, &ids).await;
     let before = walk_list(remote, &account, list_query(target.as_ref()))
         .await

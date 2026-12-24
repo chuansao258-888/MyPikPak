@@ -397,12 +397,16 @@ export function CloudCreateDialog({
         ) : null}
         {rows.length > 0 ? (
           <ul className="mp-cloud-rows" aria-label={labels.linesLabel}>
-            {rows.map((row) => (
+            {rows.map((row) => {
+              // LC-11: status, hint and the title of a clipboard row can all name the same kind; say it once.
+              const details = [...new Set([labels.status[row.status], row.hint])]
+                .filter((part) => part && !(row.grantId && row.title.includes(part))).join(" · ");
+              return (
               <li key={row.key} className="mp-cloud-row" data-status={row.status}>
                 <Icon name={row.kind === "torrent" ? "archive" : row.kind === "magnet" ? "download" : "other"} size={16} />
                 <Truncate as="span" className="mp-cloud-row-text" title={row.title}>
                   <Truncate.Part as="span">{row.title}</Truncate.Part>
-                  <Truncate.Part as="small">{[labels.status[row.status], row.hint].filter(Boolean).join(" · ")}</Truncate.Part>
+                  {details ? <Truncate.Part as="small">{details}</Truncate.Part> : null}
                 </Truncate>
                 {row.onRemove ? (
                   <IconButton size="sm" tone="danger" className="mp-press"
@@ -411,7 +415,8 @@ export function CloudCreateDialog({
                   </IconButton>
                 ) : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
         ) : null}
         <p className="mp-cloud-summary" aria-live="polite">
@@ -432,7 +437,6 @@ export function CloudCreateDialog({
                     <span className="mp-cloud-result-outcome">
                       {item.outcome === "confirmed" ? labels.outcomeConfirmed
                         : item.outcome === "failed" ? labels.outcomeFailed : labels.outcomeUnknown}
-                      {item.taskId ? ` · ${labels.taskId(item.taskId)}` : ""}
                       {item.errorCode ? ` · ${resolveMessage(labels.errorKey(item.errorCode))}` : ""}
                     </span>
                     {item.outcome === "outcome_unknown" && canReconcile ? (

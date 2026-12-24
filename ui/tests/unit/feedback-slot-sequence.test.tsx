@@ -83,11 +83,15 @@ describe("FB-06 sequential selection-bar -> toast slot (user 2026-12-19)", () =>
     expect(toastCss).toMatch(/\.mp-shell:has\(\.mp-selection-bar\[data-open="true"\]\) \.mp-toast\s*\{[^}]*bottom: 108px/);
   });
 
-  it("reduced motion mounts the toast at 0 ms", () => {
+  it("LC-24b reduced motion waits for the 120 ms exit window", () => {
     vi.useFakeTimers();
     document.documentElement.dataset.reducedMotion = "true";
     render(<SlotHarness />);
     fireEvent.click(screen.getByRole("button", { name: "confirm" }));
+    expect(document.querySelector(".mp-toast")).toBeNull();
+    act(() => { vi.advanceTimersByTime(119); });
+    expect(document.querySelector(".mp-toast")).toBeNull();
+    act(() => { vi.advanceTimersByTime(1); });
     expect(document.querySelector(".mp-toast")).not.toBeNull();
   });
 });
@@ -278,6 +282,27 @@ describe("UX-01 rollback withdraws the optimistic enqueue toast", () => {
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("one.bin");
     expect(alert).toHaveClass("mp-inline-notice", "mp-inline-notice--error");
+  });
+
+  it("LC-24a keeps the selection cleared and shows only the existing-files result when all files are skipped", async () => {
+    vi.useFakeTimers();
+    const pending = deferred<Awaited<ReturnType<TransferPort["enqueueDownload"]>>>();
+    const transferPort = createTransferMock(vi.fn(() => pending.promise));
+    render(<FeedbackProvider dismissLabel="关闭"><DownloadToastHarness transferPort={transferPort} /></FeedbackProvider>);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "dl" })); });
+    expect(screen.getByTestId("selection")).toBeEmptyDOMElement();
+
+    await act(async () => pending.resolve({
+      acceptedTransferIds: [], partialFailures: [], snapshot: snapshot(1), skippedExistingCount: 2,
+    }));
+
+    expect(screen.getByTestId("selection")).toBeEmptyDOMElement();
+    expect(document.querySelector(".mp-selection-bar")).toHaveAttribute("data-open", "false");
+    act(() => { vi.advanceTimersByTime(154); });
+    expect(screen.getByText("本地已存在的文件将不会被重新下载")).toBeInTheDocument();
+    expect(document.querySelectorAll(".mp-toast")).toHaveLength(1);
+    expect(screen.queryByText("已将 2 项加入下载队列")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("enqueue failure removes the success toast and shows the T3 error", async () => {

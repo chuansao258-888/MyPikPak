@@ -333,7 +333,7 @@ impl CloudRemote for FakeCloud {
                 .or_insert(TarTaskSnapshot {
                     operation_id: operation.clone(),
                     state: TarTaskState::Pending,
-                    file_name: Some(request.file_name.clone()),
+                    file_name: (!request.file_name.is_empty()).then(|| request.file_name.clone()),
                     origin_label: request.origin_folder_id.clone(),
                     error_code: None,
                 });

@@ -104,6 +104,9 @@ export function ShareCreateDialog({ entries, sessionId, port, now, originElement
     ? "mp-share-success mp-share-success-compact" : "mp-share-success";
   const title = created ? copy.create.successTitle : copy.create.title;
   const category = entries[0]?.category ?? "other";
+  // LC-8: the create answer often has no size; the card then keeps what it already showed.
+  const draftSummary = entries.length > 1 ? copy.itemsCount(entries.length) : formatByteSize(entries[0]?.sizeBytes ?? null, "file", "—");
+  const createdSize = created?.record.sizeBytes ?? null;
   return <Dialog open labelledBy="mp-share-create-title" originElement={originElement} onClose={() => {
     if (created || (reconciled && receipt.current)) onChanged();
     onClose();
@@ -114,8 +117,7 @@ export function ShareCreateDialog({ entries, sessionId, port, now, originElement
       <div className="mp-share-summary">
         <div className={`mp-share-summary-thumb mp-cat-${category}`}><Icon name={category} size={28} /></div>
         <div><strong>{created?.record.name ?? entries.map((item) => item.name).join("、")}</strong>
-          <p>{created ? formatByteSize(created.record.sizeBytes, "file", "—")
-            : entries.length > 1 ? copy.itemsCount(entries.length) : formatByteSize(entries[0]?.sizeBytes ?? null, "file", "—")}</p></div>
+          <p>{createdSize === null ? draftSummary : formatByteSize(createdSize, "file", "—")}</p></div>
       </div>
       {created ? <>
         <div className="mp-share-field"><span>{copy.expiration.label}</span><span>{draft.day !== null ? dateLabel(draft.day) : created.record.expirationDisplayLabel ?? "—"}</span></div>

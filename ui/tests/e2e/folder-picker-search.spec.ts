@@ -7,13 +7,14 @@ import { expect, test, type Page } from "@playwright/test";
 // with its parent path, selects it, and renders the empty state for a miss.
 
 const SHOT_DIR = path.resolve(import.meta.dirname, "../../../.shots/wave-a");
+const LC_SHOTS = path.resolve(import.meta.dirname, "../../dist/playwright/lc15");
 
-async function openMovePicker(page: Page) {
+async function openMovePicker(page: Page, source = /海边日记\.mp4/) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=m7b&chrome=hidden&delayMs=0");
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
-  await page.getByRole("option", { name: /海边日记\.mp4/ }).click({ button: "right" });
+  await page.getByRole("option", { name: source }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "移动到", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "移动到" });
   await expect(picker).toBeVisible();
@@ -61,5 +62,22 @@ for (const viewport of [
     await expect(confirm).toBeEnabled();
     await confirm.click();
     await expect(page.getByRole("textbox", { name: "搜索文件夹" })).toHaveCount(0);
+  });
+
+  test(`LC-6 a search hit below the moved folder is blocked, its namesake elsewhere is not, at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const picker = await openMovePicker(page, /旅行照片/);
+    await picker.getByRole("textbox", { name: "搜索文件夹" }).fill("海岸与灯塔");
+    // Two folders share the name: one lies inside the moved folder, one does not.
+    const below = picker.getByTitle("全部文件 / 旅行照片 / 海岸与灯塔").getByRole("option");
+    const elsewhere = picker.getByTitle("全部文件 / 2026 夏季归档 / 海岸与灯塔").getByRole("option");
+    await expect(below).toHaveAttribute("aria-disabled", "true");
+    await expect(elsewhere).toHaveAttribute("aria-disabled", "false");
+    await below.click({ force: true });
+    await expect(below).toHaveAttribute("aria-selected", "false");
+    await page.screenshot({ path: path.join(LC_SHOTS, `picker-blocked-${viewport.width}.png`), animations: "disabled" });
+    await elsewhere.click();
+    await expect(elsewhere).toHaveAttribute("aria-selected", "true");
+    await expect(picker.getByRole("button", { name: "移动到此处" })).toBeEnabled();
   });
 }

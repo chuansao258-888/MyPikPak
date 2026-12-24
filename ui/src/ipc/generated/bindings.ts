@@ -2209,6 +2209,8 @@ export type LibraryWorkDto_Deserialize = {
 	code?: string | null,
 	manualCode?: string | null,
 	title?: string | null,
+	/**  LC-14: `null` while the local index has no row for the folder. */
+	folderName?: string | null,
 	releaseDate?: string | null,
 	discoveredAtMs: number,
 	hasSubtitle: boolean,
@@ -2223,6 +2225,8 @@ export type LibraryWorkDto_Serialize = {
 	code: string | null,
 	manualCode: string | null,
 	title: string | null,
+	/**  LC-14: `null` while the local index has no row for the folder. */
+	folderName: string | null,
 	releaseDate: string | null,
 	discoveredAtMs: number,
 	hasSubtitle: boolean,

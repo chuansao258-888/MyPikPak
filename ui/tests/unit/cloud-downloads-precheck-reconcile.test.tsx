@@ -156,7 +156,7 @@ it("keeps lost receipts as outcome_unknown and reconciles only by the original o
     operationId: original,
   }));
   expect(await within(results).findByText("已核对，任务已创建。")).toBeVisible();
-  expect(within(results).getByText(/已创建 · 任务 task-9/)).toBeVisible();
+  expect(within(results).getByText("已创建", { exact: true })).toBeVisible();
   expect(within(results).queryByText(/提交结果待核对。/)).toBeNull();
   expect(createTasks).toHaveBeenCalledTimes(1);
   expect(onCreated).toHaveBeenCalledTimes(2);
@@ -199,4 +199,45 @@ it("reads the clipboard only on demand and adds torrent grants through the nativ
     { kind: "magnet", grantId: "clip-1" },
     { kind: "torrent", grantId: "torrent-1" },
   ]);
+});
+
+it("LC-11 a recognised row says its kind once", async () => {
+  const port = fakeCloud({
+    readClipboardMagnet: vi.fn().mockResolvedValue({ grantId: "clip-1", displayHint: "示例影片" }),
+    pickTorrent: vi.fn().mockResolvedValue({ cancelled: false, grantId: "torrent-1", displayName: "示例.torrent" }),
+    precheck: vi.fn().mockImplementation((input: Parameters<CloudPort["precheck"]>[0]) => Promise.resolve([
+      ...input.lines.map((line) => ({ ...check(line.index, "valid_magnet", "magnet"), displayHint: "磁力链接" })),
+      ...input.torrents.map((torrent) => check(torrent.index, "torrent_path", "torrent")),
+    ])),
+  });
+  renderDialog(port);
+  const user = userEvent.setup();
+  typeLines("magnet:?xt=urn:btih:abc");
+  await user.click(screen.getByRole("button", { name: "读取剪贴板磁力" }));
+  await user.click(await screen.findByRole("button", { name: "添加磁力链接" }));
+  await user.click(screen.getByRole("button", { name: "打开种子文件" }));
+  expect(await screen.findByText("已识别 3 个链接")).toBeVisible();
+  const rows = within(screen.getByRole("list", { name: "下载链接" })).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "magnet:?xt=urn:btih:abc磁力链接",
+    "剪贴板磁力链接",
+    "示例.torrent种子文件",
+  ]);
+});
+
+it("LC-11 the result of adding a link shows no task id", async () => {
+  const port = fakeCloud({
+    precheck: vi.fn().mockResolvedValue(checks(check(0, "valid_url", "url"))),
+    createTasks: vi.fn().mockImplementation((input: Parameters<CloudPort["createTasks"]>[0]) => Promise.resolve([{
+      index: 0, operationId: input.lines[0]!.operationId, taskId: "VOtask-9", errorCode: null, outcome: "confirmed",
+    }] satisfies CloudAdmissionItem[])),
+  });
+  renderDialog(port);
+  const user = userEvent.setup();
+  typeLines("https://example.com/a.bin");
+  expect(await screen.findByText("已识别 1 个链接")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "添加 1 个任务" }));
+  const results = await screen.findByRole("region", { name: "提交结果" });
+  expect(within(results).getByText("已创建", { exact: true })).toBeVisible();
+  expect(results).not.toHaveTextContent("VOtask-9");
 });

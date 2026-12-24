@@ -12,7 +12,7 @@ pub use mypikpak_desktop::{
         pickers::{FakeDirectoryPicker, FakePick},
         transfer_fs::DisabledFs,
     },
-    wiring::TransferAssembly,
+    wiring::{SearchAssembly, TransferAssembly},
 };
 pub use mypikpak_domain::{
     cloud::{TarTaskSnapshot, TarTaskState},
@@ -58,6 +58,7 @@ pub fn app_in(
         },
         cloud.map(|_| fake_cloud.clone() as Arc<dyn CloudRemote>),
         archive.map(|_| fake_archive.clone() as Arc<dyn ArchiveRemote>),
+        SearchAssembly::new(None, None, None),
     )
     .unwrap();
     let app = mock_builder()
@@ -99,6 +100,7 @@ pub fn restarted_desktop_app(data_dir: &Path, cloud: Arc<FakeCloud>) -> tauri::A
         },
         Some(cloud),
         None,
+        SearchAssembly::new(None, None, None),
     )
     .unwrap();
     mock_builder()

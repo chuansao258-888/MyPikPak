@@ -13,6 +13,8 @@ interface Options {
   works: LibraryWork[];
   setWorks: Dispatch<SetStateAction<LibraryWork[]>>;
   reloadWorks: () => Promise<void>;
+  removeWorkCounts: (works: LibraryWork[]) => () => void;
+  refreshCounts: () => void;
   reloadEntities: () => Promise<unknown>[];
   reloadFacets: () => void;
   setPageError: (message: string) => void;
@@ -30,6 +32,8 @@ export function useLibraryRootActions({
   works,
   setWorks,
   reloadWorks,
+  removeWorkCounts,
+  refreshCounts,
   reloadEntities,
   reloadFacets,
   setPageError,
@@ -67,17 +71,21 @@ export function useLibraryRootActions({
     const oldRoots = roots;
     const oldWorks = works;
     setRoots(roots.filter((item) => item.rootId !== root.rootId));
+    const removed = oldWorks.filter((work) => work.rootId === root.rootId);
     setWorks(oldWorks.filter((work) => work.rootId !== root.rootId));
+    const restoreCounts = removeWorkCounts(removed);
     setManageOpen(false);
     try {
       await libraryPort.rootRemove({ expectedSessionId: sessionId, rootId: root.rootId });
       await reloadRoots();
       await reloadWorks();
+      refreshCounts();
       await Promise.all(reloadEntities());
       reloadFacets();
     } catch {
       setRoots(oldRoots);
       setWorks(oldWorks);
+      restoreCounts();
       setPageError(zhCN.library.removeFailed);
     }
   };

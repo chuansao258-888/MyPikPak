@@ -25,6 +25,8 @@ pub struct PeerState {
     pub tar: HashMap<String, TarTaskSnapshot>,
     pub tar_create_error: Option<DomainError>,
     pub tar_status_error: Option<DomainError>,
+    /// LC-5: pack requests in call order.
+    pub tar_requests: Vec<TarPackRequest>,
     /// BUB-2c: (task_id, delete_files) in call order.
     pub remove_records: Vec<(String, bool)>,
     /// BUB-2d: (phases, delete_files) in call order.
@@ -115,6 +117,7 @@ impl CloudPeer {
             release.notified().await;
         }
         let mut state = self.state.lock().unwrap();
+        state.tar_requests.push(request.clone());
         if let Some(error) = state.tar_create_error {
             return Err(error);
         }

@@ -17,10 +17,13 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use mypikpak_core::drive::DriveRemote;
-use mypikpak_core::search::{DriveChange, ListedEntry, ObservedDriveRemote};
+use mypikpak_core::search::{DriveChange, ListedEntry, ObservedDriveRemote, SearchIndexStore};
 use mypikpak_core::transfers::UploadCompletionObserver;
-use mypikpak_domain::drive::{DriveEntry, DriveListQuery, DrivePage, EntryId, EntryKind};
+use mypikpak_domain::drive::{
+    DriveEntry, DriveFacet, DriveListQuery, DrivePage, EntryId, EntryKind,
+};
 use mypikpak_domain::search::SearchIndexPhase;
+use search_common::audit_a_remote::Recorded;
 use search_common::incremental::{Harness, ProgrammableSource, StubDriveRemote, make_entry};
 use tokio::sync::oneshot;
 
@@ -345,4 +348,196 @@ async fn upl_pr5_observer_does_not_supersede_user_reconcile() {
         ids.contains(&"user-only") && !ids.contains(&"obs"),
         "the user's reconcile wins over the observer's"
     );
+}
+
+/// LC-5: the open folder was reconciled a moment ago, so a plain re-read inside
+/// the 30 s cooldown answers with the old local row. The pack refresh re-lists
+/// it once, and the converted entry (same id, now a `.tar` file) replaces it.
+#[tokio::test]
+async fn lc5_pack_refresh_replaces_the_row_of_a_folder_inside_the_cooldown() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        listed("f1", "F1", EntryKind::Folder, None),
+        listed("pack", "Pack", EntryKind::Folder, Some("f1")),
+    ]);
+    let h = Harness::new(source);
+    let account = "lc5-open".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(StubDriveRemote::default());
+    let folder_page = DrivePage {
+        items: vec![make_entry("pack", "Pack", EntryKind::Folder, None)],
+        next_cursor: None,
+    };
+    inner.list_pages.lock().unwrap().push_back(Ok(folder_page));
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let query = open_and_reconcile(&observed, &account, "f1", &inner).await;
+    assert!(
+        h.service
+            .reconcile_cooldown_for_test(&account, Some("f1"))
+            .is_some()
+    );
+
+    inner
+        .list_pages
+        .lock()
+        .unwrap()
+        .push_back(Ok(page(&[("pack", "Pack.tar")])));
+    let mut changes = h.service.subscribe_drive_changes();
+    while changes.try_recv().is_ok() {}
+    observed
+        .entries_converted(
+            &account,
+            Some(&EntryId("f1".into())),
+            &[EntryId("pack".into())],
+        )
+        .await;
+    wait_parent_change(&mut changes, "f1").await;
+    assert_eq!(inner.list_calls.load(Relaxed), 2, "one re-list");
+
+    let shown = observed.list_directory(&account, &query).await.unwrap();
+    let rows: Vec<(&str, &str, EntryKind)> = shown
+        .items
+        .iter()
+        .map(|entry| (entry.id.0.as_str(), entry.name.as_str(), entry.kind))
+        .collect();
+    assert_eq!(rows, [("pack", "Pack.tar", EntryKind::File)]);
+}
+
+/// LC-5: without an origin (drive root, Starred, Recent) the parents come from
+/// the index. Each is re-listed once, also when no page ever opened it, and the
+/// change names the facet the entry is shown in. The root is no default.
+#[tokio::test]
+async fn lc5_pack_refresh_without_an_origin_uses_the_indexed_parents_once_each() {
+    let starred = |id: &str, name: &str, parent: Option<&str>| {
+        let mut item = listed(id, name, EntryKind::Folder, parent);
+        item.entry.starred = true;
+        item
+    };
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        listed("deep", "Deep", EntryKind::Folder, None),
+        starred("a", "A", Some("deep")),
+        starred("b", "B", Some("deep")),
+        starred("top", "Top", None),
+    ]);
+    let h = Harness::new(source);
+    let account = "lc5-facet".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(Recorded::default());
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let listed_parents = || -> Vec<Option<String>> {
+        let mut parents: Vec<_> = inner
+            .reconcile_queries
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|query| query.parent_id.as_ref().map(|id| id.0.clone()))
+            .collect();
+        parents.sort();
+        parents
+    };
+    let wait_parents = |count: usize| {
+        let inner = inner.clone();
+        async move {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            while inner.reconcile_calls.load(Relaxed) < count {
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "the parents were never re-listed"
+                );
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            // Room for a wrong extra call to show up.
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    };
+
+    let mut converted = page(&[("a", "A.tar"), ("b", "B.tar")]);
+    for entry in &mut converted.items {
+        entry.starred = true;
+    }
+    let mut root = page(&[("top", "Top.tar")]);
+    root.items[0].starred = true;
+    root.items
+        .push(make_entry("deep", "Deep", EntryKind::Folder, None));
+    inner
+        .reconcile_folders
+        .lock()
+        .unwrap()
+        .extend([(Some("deep".to_owned()), converted), (None, root)]);
+    let mut changes = h.service.subscribe_drive_changes();
+    while changes.try_recv().is_ok() {}
+    observed
+        .entries_converted(&account, None, &[EntryId("a".into()), EntryId("b".into())])
+        .await;
+    wait_parents(1).await;
+    assert_eq!(listed_parents(), [Some("deep".to_owned())]);
+    let change = changes.try_recv().expect("a drive change is published");
+    assert_eq!(change.parents, [Some(EntryId("deep".into()))]);
+    assert_eq!(change.facets, [DriveFacet::Starred]);
+    let row = h.store.entry(&account, "a").unwrap().unwrap();
+    assert_eq!(
+        (row.display_name.as_str(), row.entry_kind),
+        ("A.tar", EntryKind::File)
+    );
+
+    // Entries of the root and of a folder: both parents, once each.
+    observed
+        .entries_converted(
+            &account,
+            None,
+            &[EntryId("top".into()), EntryId("a".into())],
+        )
+        .await;
+    wait_parents(3).await;
+    assert_eq!(
+        listed_parents(),
+        [None, Some("deep".to_owned()), Some("deep".to_owned())]
+    );
+    let row = h.store.entry(&account, "top").unwrap().unwrap();
+    assert_eq!(
+        (row.display_name.as_str(), row.entry_kind),
+        ("Top.tar", EntryKind::File)
+    );
+}
+
+/// LC-5: an entry the index does not know has no known parent. Nothing is
+/// re-listed on a guess; the incremental sync brings the entry.
+#[tokio::test]
+async fn lc5_pack_refresh_of_an_unindexed_entry_asks_the_incremental_sync() {
+    let source = Arc::new(ProgrammableSource::default());
+    source
+        .entries
+        .lock()
+        .unwrap()
+        .push(listed("f1", "F1", EntryKind::Folder, None));
+    let h = Harness::new(source.clone());
+    let account = "lc5-unknown".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    // The status reads above start a sync of their own: let it finish, and let
+    // the throttle window pass, so the only later run is the one asked for here.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while h.service.l3_busy_for_test(&account) {
+        assert!(tokio::time::Instant::now() < deadline, "L3 never settled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    h.clock.advance(5_000);
+    let inner = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let before = source.changes_calls.load(Relaxed);
+    observed
+        .entries_converted(&account, None, &[EntryId("elsewhere".into())])
+        .await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while source.changes_calls.load(Relaxed) == before {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the incremental sync never ran"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(inner.list_calls.load(Relaxed), 0);
 }

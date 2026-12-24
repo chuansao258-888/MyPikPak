@@ -125,9 +125,9 @@ describe("LIB2-3 scrape progress entry", () => {
     const button = await screen.findByRole("button", { name: "刮削中 1/2" });
     fireEvent.click(button);
     const panel = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(panel).toHaveTextContent("影库示例作品 1");
+    expect(panel).toHaveTextContent("ABP-101");
     expect(panel).toHaveTextContent("写回中");
-    expect(panel).toHaveTextContent("影库示例作品 2");
+    expect(panel).toHaveTextContent("ABP-102");
     expect(panel).toHaveTextContent("失败");
     const row = panel.querySelector('li[data-state="failed"]')!;
     fireEvent.click(row.querySelector("button")!);
@@ -136,7 +136,7 @@ describe("LIB2-3 scrape progress entry", () => {
   });
 
   it("lib2_3_post_commit_progress_event_moves_op", async () => {
-    const works = [work(1), work(2)];
+    const works = [work(1), { ...work(2), title: null, code: null, folderName: "文件夹作品二" }];
     const harness = makePort();
     render(<Harness port={harness.port} works={works} />);
     await previewAndSelect(works);
@@ -149,8 +149,9 @@ describe("LIB2-3 scrape progress entry", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "刮削中 1/2" }));
     let panel = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(panel.querySelector('li[data-state="writing"]')).toHaveTextContent("影库示例作品 1");
-    expect(panel.querySelector('li[data-state="done"]')).toHaveTextContent("影库示例作品 2");
+    expect(panel.querySelector('li[data-state="writing"]')).toHaveTextContent("ABP-101");
+    expect(panel.querySelector('li[data-state="done"]')).toHaveTextContent("文件夹作品二");
+    expect(panel).not.toHaveTextContent("lib-work-2");
 
     act(() => {
       harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "done", error: null });

@@ -19,6 +19,7 @@ import {
 import { libraryTrail, type LibraryTrailCrumb, type LibraryTrailTarget } from "./trail";
 import { zhCN } from "../../../../locales/zh-CN";
 import { useShortcut } from "../../../../components/shortcuts";
+import { usePageEscapeFallback } from "../../../../components/useBlankClickClear";
 
 const PANEL_SELECTOR = ".mp-library-panel";
 const OPEN_LAYER_SELECTOR = '[role="menu"], [role="dialog"], .mp-scrape-panel';
@@ -240,14 +241,17 @@ export function useWorkRoute(options: Options) {
     else changeSegment("works");
   }, [changeSegment, openEntity, truncateTo]);
 
-  useShortcut("library.workRoute.back", ["Escape", "alt+arrowleft"], ({ event }) => {
+  const handleBackShortcut = (event: KeyboardEvent) => {
     if (stackRef.current.length <= 1) return;
     const target = event.target;
     if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return;
     if (document.querySelector(OPEN_LAYER_SELECTOR)) return;
     event.preventDefault();
     goBack();
-  }, { enabled: options.active, preventDefault: false });
+  };
+  usePageEscapeFallback(handleBackShortcut, options.active);
+  useShortcut("library.workRoute.back", "alt+arrowleft", ({ event }) => handleBackShortcut(event),
+    { enabled: options.active, preventDefault: false });
 
   // NAV-CR-7: an entity opened from metadata arrives as a bare ref; once the
   // segment listing knows it, the entry takes the loaded name/count/avatar.

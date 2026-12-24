@@ -10,7 +10,9 @@ use mypikpak_core::cloud::{
 };
 use mypikpak_core::share::SHARE_RESOLVE_OPERATION;
 use mypikpak_core::thumbnails::ThumbnailCancelToken;
-use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::OperationId};
+use mypikpak_domain::{
+    cloud::CloudTaskKind, drive::EntryId, error::DomainError, transfers::OperationId,
+};
 use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{

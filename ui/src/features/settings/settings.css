@@ -293,9 +293,14 @@
 
 .mp-dir-tail {
   flex: none;
-  max-width: 70%;
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
+}
+
+/* LC-12: the tail only shares the label when there is a head part. */
+.mp-dir-head:not(:empty) + .mp-dir-tail {
+  max-width: 70%;
 }
 
 .mp-radio-group {

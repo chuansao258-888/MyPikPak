@@ -18,7 +18,7 @@ use mypikpak_domain::error::DomainError;
 use mypikpak_domain::search::SearchIndexPhase;
 use mypikpak_domain::time::format_rfc3339_utc_ms;
 use search_common::incremental::{Harness, ProgrammableSource, StubDriveRemote, make_entry};
-use std::sync::{Arc, atomic::Ordering::Relaxed};
+use std::sync::{Arc, Mutex, atomic::Ordering::Relaxed};
 use std::time::Duration;
 
 async fn wait_l3_idle(h: &Harness, account: &str) {
@@ -68,6 +68,60 @@ async fn forced_incremental_sync_looks_back_ten_minutes_without_advancing_waterm
         h.store.status(&account).unwrap().active.unwrap().sync_time,
         watermark
     );
+}
+
+/// LC-7: a forced sync that fails is reported with its operation and code. The
+/// line carries no account, name or id.
+#[tokio::test]
+async fn failed_forced_incremental_sync_is_reported_with_op_and_code() {
+    let source = Arc::new(ProgrammableSource::default());
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = lines.clone();
+    let h = Harness::with_source_and_diag(
+        source.clone(),
+        Arc::new(move |line| sink.lock().unwrap().push(line)),
+    );
+    let account = "acc-force-failure".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    wait_l3_idle(&h, &account).await;
+    let failures = || -> Vec<String> {
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.starts_with("op="))
+            .cloned()
+            .collect()
+    };
+
+    // A run that works reports no failure.
+    let calls = source.changes_calls.load(Relaxed);
+    h.service.force_l3_for_account(&account);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while source.changes_calls.load(Relaxed) == calls {
+        assert!(tokio::time::Instant::now() < deadline, "sync never ran");
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(failures(), Vec::<String>::new());
+
+    // 404 `file_invalid_file_filters` arrives here as `DriveNotFound`.
+    source
+        .changes_queue
+        .lock()
+        .unwrap()
+        .extend((0..16).map(|_| Err(DomainError::DriveNotFound)));
+    h.service.force_l3_for_account(&account);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while failures().is_empty() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the failure was dropped silently"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert_eq!(failures(), ["op=search.l3.force code=drive_not_found"]);
 }
 
 #[tokio::test]

@@ -247,6 +247,14 @@ impl Harness {
     }
 
     pub fn with_source(source: Arc<dyn mypikpak_core::search::SearchIndexSource>) -> Self {
+        Self::with_source_and_diag(source, Arc::new(|_| {}))
+    }
+
+    /// LC-7: the same harness with the host's diagnostics sink observed.
+    pub fn with_source_and_diag(
+        source: Arc<dyn mypikpak_core::search::SearchIndexSource>,
+        diag: Arc<dyn Fn(String) + Send + Sync>,
+    ) -> Self {
         let wired = vec![
             (LOGIN_OPERATION, AdapterKind::Fake),
             ("drive.list.children", AdapterKind::Fake),
@@ -261,14 +269,17 @@ impl Harness {
         ));
         let store = Arc::new(MemStore::default());
         let clock = Arc::new(FakeClock::new(10_000));
-        let service = Arc::new(SearchService::new(
-            capability.clone(),
-            session.clone(),
-            Some(source),
-            Some(store.clone()),
-            None,
-            clock.clone(),
-        ));
+        let service = Arc::new(
+            SearchService::new(
+                capability.clone(),
+                session.clone(),
+                Some(source),
+                Some(store.clone()),
+                None,
+                clock.clone(),
+            )
+            .with_diag(diag),
+        );
         Self {
             capability,
             identity,

@@ -17,7 +17,7 @@ import type {
   LibraryImportState,
   LibraryPort,
 } from "../../domain/library";
-import { libraryWorkEntry } from "../../domain/library";
+import { libraryWorkEntry, libraryWorkLabel } from "./domain/workLabel";
 import type { CollectionWorksPort, WorkSummary } from "../../domain/collectionWorks";
 import { zhCN } from "../../locales/zh-CN";
 import { useLibraryPrefs, type LibrarySegment } from "./hooks/useLibraryPrefs";
@@ -158,7 +158,7 @@ function LibrarySession({
     segmentLabel: (value) => SEGMENT_LABEL[value],
     workLabel: (folderId) => {
       const work = model.works.find((item) => item.folderId === folderId);
-      return work ? libraryWorkEntry(work).name : folderId;
+      return libraryWorkLabel(work);
     },
   });
   const { selectedWork, entity, entityCount, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
@@ -244,7 +244,7 @@ function LibrarySession({
   }, [actors.reload, job.refreshOps, libraryPort, model.reload, onPublishFeedback, prefs.sort, reloadFacets, reloadRoots, series.reload, sessionId, studios.reload, tags.reload]);
   const importStatus = useLibraryChanged(importSnapshot, onLibraryChanged);
 
-  const stateCounts = useLibraryCounts({
+  const { counts: stateCounts, setCounts, refreshCounts } = useLibraryCounts({
     libraryPort,
     sessionId,
     activeFilter,
@@ -290,6 +290,20 @@ function LibrarySession({
     works: model.works,
     setWorks: model.setWorks,
     reloadWorks: model.reload,
+    removeWorkCounts: (removed) => {
+      const { total } = model;
+      model.setTotal(Math.max(0, total - removed.length));
+      setCounts({
+        unscraped: Math.max(0, stateCounts.unscraped - removed.filter((work) => work.state === "unscraped").length),
+        failed: Math.max(0, stateCounts.failed - removed.filter((work) => work.state === "failed").length),
+        subtitled: Math.max(0, stateCounts.subtitled - removed.filter((work) => work.hasSubtitle).length),
+      });
+      return () => {
+        model.setTotal(total);
+        setCounts(stateCounts);
+      };
+    },
+    refreshCounts,
     reloadEntities: () => [actors.reload(), series.reload(), studios.reload(), tags.reload()],
     reloadFacets,
     setPageError,
@@ -329,14 +343,14 @@ function LibrarySession({
   // H0-L29: one memoised pass per data change instead of an O(n²) rebuild on
   // every render (thumbnail publishes re-render the page through the store).
   const cardDetails = useMemo(() => {
-    const details = buildCardDetails(model.works, entries, summaries);
+    const details = buildCardDetails(model.works, summaries);
     for (const work of model.works) {
       if (work.hasSubtitle) {
         details[work.folderId] = { ...details[work.folderId], subtitleBadge: <SubtitleBadge /> };
       }
     }
     return details;
-  }, [model.works, entries, summaries]);
+  }, [model.works, summaries]);
   // LUR2-12: the shelves are only 继续观看 now; the old 最近加入 row repeated
   // the wall's own newest-first order and is gone.
   const shelves = shelfSections(model.works, summaries);
@@ -369,9 +383,9 @@ function LibrarySession({
   const facetBar = <FacetBar
     filter={filter}
     facets={facets}
-    onChange={setFacetFilter}
+    onChange={(value) => { tabScroll.resetQueryScroll(); setFacetFilter(value); }}
     sort={prefs.sort}
-    onSort={changeSort}
+    onSort={(value) => { if (value !== prefs.sort) tabScroll.resetQueryScroll(); changeSort(value); }}
     total={model.total}
     {...stateCounts}
     onPickerSearch={onPickerSearch}
@@ -404,8 +418,8 @@ function LibrarySession({
     total={segmentModel.total}
     query={entityQuery}
     sort={entitySort}
-    onQuery={(value) => { changeEntityQuery(value); segmentModel.setQuery(value); }}
-    onSort={setEntitySort}
+    onQuery={(value) => { tabScroll.resetQueryScroll(); changeEntityQuery(value); segmentModel.setQuery(value); }}
+    onSort={(value) => { if (value !== entitySort) tabScroll.resetQueryScroll(); setEntitySort(value); }}
     loading={segmentModel.loading}
     error={segmentModel.error}
     thumbnailUrls={thumbs.thumbnailUrls}
@@ -457,7 +471,7 @@ function LibrarySession({
             clearLabel={zhCN.bubble.clearSelection} onClear={() => selection.setSelectedIds([])} />}
           selectionCount={selection.selected.length}
           selectionLabel={zhCN.library.scrape.selected(selection.selected.length)}
-          progress={<ScrapeProgress job={job} disabled={job.busy} open={progressOpen} onOpenChange={setProgressOpen} />}
+          progress={(headerCompact) => <ScrapeProgress compact={headerCompact} job={job} disabled={job.busy} open={progressOpen} onOpenChange={setProgressOpen} />}
           onScrapeAll={!job.busy && prefs.segment === "works" && !selectedWork && !entity && stateCounts.unscraped > 0 && !job.open
             ? () => void job.startPreview() : undefined}
           meta={headerMeta}

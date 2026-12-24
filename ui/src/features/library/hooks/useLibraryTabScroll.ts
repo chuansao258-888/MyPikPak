@@ -42,6 +42,13 @@ export function useLibraryTabScroll({
     if (!panel || selectedWork || entityKey) return;
     panel.scrollTop = scrollByTab.current.get(tabKey) ?? 0;
   }, [entityKey, selectedWork, tabKey]);
+  const resetQueryScroll = () => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    panel.scrollTop = 0;
+    panel.dataset.scrolled = "false";
+    if (!selectedWork && !entityKey) scrollByTab.current.set(tabKey, 0);
+  };
   const changeTab = useCallback((next: LibrarySegment) => {
     saveTabScroll();
     changeSegment(next);
@@ -72,6 +79,7 @@ export function useLibraryTabScroll({
   };
   return {
     panelRef,
+    resetQueryScroll,
     changeTab,
     openWorkWithSave,
     openEntityWithSave,

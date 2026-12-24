@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActionButton, Button, EmptyState, FileList, InlineNotice, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary } from "../../components";
 import { areAllSelected } from "../../components/SelectAllButton";
 import { handleListShortcut } from "../../components/listShortcuts";
@@ -203,6 +203,12 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     });
     return () => cancelAnimationFrame(frame);
   }, [routeKey]);
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    content.scrollTop = 0;
+    setStageScrolled(false);
+  }, [filter, includeDescendants, preferences.sortField, preferences.sortDirection]);
   // THC-B11: collections share the session thumbnail cache with Files/search.
   // THC-S16 (PR-2): upgrade only where FileList/FileRow wire img onLoad (the
   // collection list view); the PosterWall grid renders through useWorkCover,

@@ -19,7 +19,7 @@ export function beginDirectoryNavigation(
     breadcrumbs,
     viewMode: viewMode ?? state.viewMode,
     query: { ...state.query, ...query, filterCategory: "all" },
-  });
+  }, true);
 }
 
 export function changeDriveQuery(state: FilesState, patch: Partial<DriveQueryOptions>): FilesState {
@@ -47,7 +47,10 @@ export function changeDriveQuery(state: FilesState, patch: Partial<DriveQueryOpt
   return beginLocalRefresh(next, { localOnly: true, silent: true });
 }
 
-export function beginRetryInitial(state: FilesState): FilesState {
+export function beginRetryInitial(state: FilesState, resetCollection = false): FilesState {
+  if (!resetCollection && (state.loadStatus === "ready" || state.loadStatus === "empty")) {
+    return beginLocalRefresh({ ...state, inFlight: null }, { localOnly: false, reconcileInPlace: true });
+  }
   const nextEpoch = state.requestEpoch + 1;
   const scope: RequestScope = {
     sessionId: state.sessionId,
@@ -79,7 +82,7 @@ export function beginRetryInitial(state: FilesState): FilesState {
 /** BRW-B12/B15: refresh an open scope without clearing UI state. */
 export function beginLocalRefresh(
   state: FilesState,
-  options?: { localOnly?: boolean; silent?: boolean; keepTailPages?: boolean },
+  options?: { localOnly?: boolean; silent?: boolean; keepTailPages?: boolean; reconcileInPlace?: boolean },
 ): FilesState {
   if (state.inFlight !== null) return state;
   const nextEpoch = state.requestEpoch + 1;
@@ -95,6 +98,7 @@ export function beginLocalRefresh(
       silent: options?.silent ?? false,
       // BRW-B18-R2: a restore revalidation must not collapse already-loaded tail pages.
       keepTailPages: options?.keepTailPages,
+      reconcileInPlace: options?.reconcileInPlace,
     },
     error: null,
   };
@@ -160,7 +164,7 @@ export function beginLoadMore(state: FilesState, retry = false): FilesState {
     epoch,
     cursor,
     kind: "append",
-    localOnly: cursor.startsWith("lf1:"),
+    localOnly: current.localRefreshItems !== undefined || cursor.startsWith("lf1:"),
     query: current.query,
   }));
 }

@@ -1,9 +1,7 @@
-import type { DriveEntry } from "./drive";
-
 export type LibraryWorkState = "unscraped" | "noCode" | "scraped" | "nfo" | "nfoInvalid" | "failed" | "missing" | "outside";
 export type LibraryEntityKind = "actor" | "series" | "studio" | "label" | "director" | "tag";
 export interface LibraryRoot { rootId: string; contentKind: "jav"; addedAtMs: number }
-export interface LibraryWork { folderId: string; rootId: string; state: LibraryWorkState; visible: boolean; code: string | null; manualCode: string | null; title: string | null; releaseDate: string | null; discoveredAtMs: number; hasSubtitle: boolean; subtitleCount: number }
+export interface LibraryWork { folderId: string; rootId: string; state: LibraryWorkState; visible: boolean; code: string | null; manualCode: string | null; title: string | null; folderName?: string | null; releaseDate: string | null; discoveredAtMs: number; hasSubtitle: boolean; subtitleCount: number }
 export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; directorIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null; subtitle: boolean | null }
 export type LibrarySort = "added" | "releaseDate" | "code" | "title";
 export type LibraryEntitySort = "count" | "name";
@@ -171,9 +169,4 @@ export function entityInFilter(filter: LibraryFacetFilter, entity: Pick<LibraryE
     case "label": return filter.labelId === entity.entityId;
     default: return false;
   }
-}
-
-export function libraryWorkEntry(work: LibraryWork): DriveEntry {
-  const name = work.title ?? work.manualCode ?? work.code ?? work.folderId;
-  return { id: work.folderId, name, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
 }

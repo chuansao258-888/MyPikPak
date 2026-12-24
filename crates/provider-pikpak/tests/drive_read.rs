@@ -329,7 +329,7 @@ async fn full_sync_and_incremental_use_expected_queries() {
     let drive = PikPakDrive::new(fake.clone());
     let _ = drive.list_all(&"acct".into(), None).await.unwrap();
     let _ = drive
-        .list_changes_since(&"acct".into(), "watermark", None)
+        .list_changes_since(&"acct".into(), "2026-12-24T09:30:00.250+08:00", None)
         .await
         .unwrap();
     let requests = fake.0.requests.lock().unwrap();

@@ -277,17 +277,12 @@ describe("H0 lane H-A fixes", () => {
     expect(feedback).toHaveBeenLastCalledWith("发现 40 部作品，5 部未刮削", "check");
   });
 
-  it("h0_l29_card_details_is_single_pass_and_card_is_memoised", () => {
-    const entries = [driveEntry("w1", "文件夹名")];
-    Object.defineProperty(entries, "find", {
-      configurable: true,
-      value: () => { throw new Error("buildCardDetails must not run a linear find per work"); },
-    });
+  it("h0_l29_card_details_keep_the_title_and_card_is_memoised", () => {
     const summary: WorkSummary = {
       folderId: "w1", coverage: "complete", isWork: true, videoCount: 2, imageCount: 0,
       subtitleCount: 1, countsTruncated: false, cover: null, firstVideoId: null, resume: null,
     };
-    const details = buildCardDetails([work("w1", { code: null })], entries, { w1: summary });
+    const details = buildCardDetails([work("w1", { code: null })], { w1: summary });
     expect(details.w1?.displayTitle).toBe("作品 w1");
     expect(details.w1?.displayMeta).toBe("无番号 · 2 个视频");
     expect((PosterCard as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for("react.memo"));
@@ -425,7 +420,7 @@ describe("H0 lane H-A fixes", () => {
       folderId: "w1", coverage: "complete", isWork: true, videoCount: 1, imageCount: 0,
       subtitleCount: 1, countsTruncated: false, cover: null, firstVideoId: null, resume: null,
     };
-    const meta = buildCardDetails([work("w1", { code: null })], [driveEntry("w1", "文件夹")], { w1: summary }).w1?.displayMeta ?? "";
+    const meta = buildCardDetails([work("w1", { code: null })], { w1: summary }).w1?.displayMeta ?? "";
     expect(meta).not.toContain("，");
     expect(meta).toBe("无番号 · 1 个视频");
   });
@@ -435,7 +430,7 @@ describe("H0 lane H-A fixes", () => {
       folderId: "w1", coverage: "complete", isWork: true, videoCount: 1, imageCount: 0,
       subtitleCount: 2, countsTruncated: false, cover: null, firstVideoId: null, resume: null,
     };
-    const meta = buildCardDetails([work("w1")], [driveEntry("w1", "文件夹")], { w1: summary }).w1?.displayMeta ?? "";
+    const meta = buildCardDetails([work("w1")], { w1: summary }).w1?.displayMeta ?? "";
     expect(meta).toBe("1 个视频");
     expect(meta).not.toContain("字幕");
   });

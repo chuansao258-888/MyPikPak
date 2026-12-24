@@ -6,7 +6,7 @@
     clippy::panic
 )]
 use mypikpak_core::search::SearchIndexSource;
-use mypikpak_domain::session::AccountScope;
+use mypikpak_domain::{error::DomainError, session::AccountScope};
 use mypikpak_provider_pikpak::{ApiRequest, ApiResponse, ApiTransport, PikPakDrive};
 use serde_json::json;
 use std::{
@@ -35,6 +35,9 @@ impl ApiTransport for Fake {
         Box::pin(async move { Ok(response) })
     }
 }
+/// A server watermark in the only form the server takes back (LC-7).
+const WATERMARK: &str = "2026-12-24T09:30:00.250+08:00";
+
 fn response(files: serde_json::Value) -> ApiResponse {
     ApiResponse {
         status: 200,
@@ -53,11 +56,11 @@ async fn search_source_uses_full_scan_and_incremental_queries_and_preserves_tras
     let scope: AccountScope = "acct".into();
     drive.list_all(&scope, None).await.unwrap();
     drive
-        .list_changes_since(&scope, "sync", None)
+        .list_changes_since(&scope, WATERMARK, None)
         .await
         .unwrap();
     let changes = drive
-        .list_changes_since(&scope, "sync", None)
+        .list_changes_since(&scope, WATERMARK, None)
         .await
         .unwrap();
     assert!(changes.items[0].trashed);
@@ -77,7 +80,7 @@ async fn search_source_uses_full_scan_and_incremental_queries_and_preserves_tras
         .clone();
     assert_eq!(
         filters,
-        r#"{"phase":{"eq":"PHASE_TYPE_COMPLETE"},"modified_time":{"gt":"sync"}}"#
+        r#"{"phase":{"eq":"PHASE_TYPE_COMPLETE"},"modified_time":{"gt":"2026-12-24T09:30:00.250+08:00"}}"#
     );
     assert_eq!(
         requests[0]
@@ -101,24 +104,52 @@ impl mypikpak_provider_pikpak::Sleeper for TestSleeper {
     }
 }
 
+/// LC-7: the server answers any other time shape with 404
+/// `file_invalid_file_filters`, so the filter always carries its form and a
+/// watermark that already has it stays byte-identical.
 #[tokio::test]
-async fn incremental_filter_escapes_sync_time_with_exact_key_order() {
-    let fake = Fake::new(vec![response(json!([]))]);
-    let drive = PikPakDrive::with_sleeper(fake.clone(), TestSleeper);
-    drive
-        .list_changes_since(&"acct".into(), "a\"b", None)
-        .await
-        .unwrap();
-    let requests = fake.0.1.lock().unwrap();
-    assert_eq!(
-        requests[0]
-            .query
-            .iter()
-            .find(|(key, _)| key == "filters")
-            .unwrap()
-            .1,
-        r#"{"phase":{"eq":"PHASE_TYPE_COMPLETE"},"modified_time":{"gt":"a\"b"}}"#
-    );
+async fn incremental_filter_sends_every_time_in_the_server_form() {
+    for (given, sent) in [
+        (WATERMARK, WATERMARK),
+        ("2026-12-24T01:30:00.250Z", WATERMARK),
+        ("2026-12-23T20:30:00.250-05:00", WATERMARK),
+        ("2026-12-24T09:30:00+08:00", "2026-12-24T09:30:00.000+08:00"),
+    ] {
+        let fake = Fake::new(vec![response(json!([]))]);
+        let drive = PikPakDrive::with_sleeper(fake.clone(), TestSleeper);
+        drive
+            .list_changes_since(&"acct".into(), given, None)
+            .await
+            .unwrap();
+        let requests = fake.0.1.lock().unwrap();
+        assert_eq!(
+            requests[0]
+                .query
+                .iter()
+                .find(|(key, _)| key == "filters")
+                .unwrap()
+                .1,
+            format!(
+                r#"{{"phase":{{"eq":"PHASE_TYPE_COMPLETE"}},"modified_time":{{"gt":"{sent}"}}}}"#
+            ),
+            "{given}"
+        );
+    }
+}
+
+/// LC-7: a time nobody can read is an error, never a request.
+#[tokio::test]
+async fn incremental_filter_refuses_a_time_it_cannot_parse() {
+    for given in ["", "sync", "a\"b", "2026-12-24"] {
+        let fake = Fake::new(vec![response(json!([]))]);
+        let drive = PikPakDrive::with_sleeper(fake.clone(), TestSleeper);
+        let error = drive
+            .list_changes_since(&"acct".into(), given, None)
+            .await
+            .err();
+        assert_eq!(error, Some(DomainError::InvalidInput), "{given:?}");
+        assert!(fake.0.1.lock().unwrap().is_empty(), "{given:?}");
+    }
 }
 
 #[tokio::test]

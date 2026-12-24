@@ -3,11 +3,104 @@ import { expect, it, vi } from "vitest";
 import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
 import type { CloudPort, CloudSnapshot } from "../../src/features/cloud-downloads/state/types";
-import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/files";
+import { FilesPage, type DriveChangeEvent, type DriveEntry, type DrivePort } from "../../src/features/files";
 import { TarPackDialog } from "../../src/features/files/dialogs/TarPackDialog";
 
-const entry: DriveEntry = { id: "one", name: "报告.pdf", kind: "file", category: "doc", sizeBytes: 1, modifiedAt: null, starred: false };
+const folder = (id: string, name: string): DriveEntry => ({ id, name, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false });
+const file: DriveEntry = { id: "file", name: "报告.pdf", kind: "file", category: "doc", sizeBytes: 1, modifiedAt: null, starred: false };
+// LC-5: only folders can be packed, so the shared fixture is a folder.
+const entry = folder("one", "旅行照片");
 const port: DrivePort = { listDirectory: async () => ({ items: [entry], nextCursor: null }) };
+const SERVER_NAME_HINT = "文件夹会在原位置变成一个 .tar 文件，文件名由服务器决定。";
+
+const barAction = (name: string) => document.querySelector<HTMLElement>(".mp-selection-bar")!.querySelector(`button[aria-label="${name}"]`);
+
+/** Selects the named rows and returns whether the bar and the context menu offer the action. */
+async function offeredFor(names: string[]) {
+  for (const [index, name] of names.entries()) {
+    fireEvent.click(await screen.findByRole("option", { name: new RegExp(name) }), { ctrlKey: index > 0 });
+  }
+  const bar = barAction("打包为 tar") !== null;
+  fireEvent.contextMenu(screen.getByRole("option", { name: new RegExp(names[0]!) }), { clientX: 20, clientY: 20 });
+  const menu = await screen.findByRole("menu", { name: "条目操作" });
+  const inMenu = within(menu).queryByRole("menuitem", { name: "打包为 tar" }) !== null;
+  fireEvent.keyDown(menu, { key: "Escape" });
+  return { bar, menu: inMenu };
+}
+
+it("LC-5 offers tar only when every selected item is a folder, in the bar and in the context menu", async () => {
+  const drivePort: DrivePort = {
+    listDirectory: async () => ({ items: [entry, folder("two", "工作资料"), folder("sys", "My Pack"), file], nextCursor: null }),
+    setStarred: vi.fn(),
+  };
+  render(<FilesPage sessionId="s" drivePort={drivePort} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={vi.fn()} />);
+  expect(await offeredFor(["旅行照片"])).toEqual({ bar: true, menu: true });
+  expect(await offeredFor(["旅行照片", "工作资料"])).toEqual({ bar: true, menu: true });
+  expect(await offeredFor(["报告"])).toEqual({ bar: false, menu: false });
+  expect(await offeredFor(["旅行照片", "报告"])).toEqual({ bar: false, menu: false });
+  // The system folder of the drive root is not convertible, alone or in a run.
+  expect(await offeredFor(["My Pack"])).toEqual({ bar: false, menu: false });
+  expect(await offeredFor(["旅行照片", "My Pack"])).toEqual({ bar: false, menu: false });
+});
+
+it("LC-5 treats a folder named My Pack below the root as an ordinary folder", async () => {
+  const drivePort: DrivePort = {
+    listDirectory: async ({ parentId }) => ({ items: parentId === null ? [entry] : [folder("sys", "My Pack")], nextCursor: null }),
+    setStarred: vi.fn(),
+  };
+  render(<FilesPage sessionId="s" drivePort={drivePort} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={vi.fn()} />);
+  fireEvent.doubleClick(await screen.findByRole("option", { name: /旅行照片/ }));
+  expect(await offeredFor(["My Pack"])).toEqual({ bar: true, menu: true });
+});
+
+it("LC-5 release path: says what happens, is busy in the same frame, then shows the converted entry", async () => {
+  let answer!: (value: { operationId: string; state: "pending"; replayed: boolean; errorCode: null }) => void;
+  const createTarPack = vi.fn(() => new Promise<{ operationId: string; state: "pending"; replayed: boolean; errorCode: null }>((resolve) => { answer = resolve; }));
+  let receive!: (event: DriveChangeEvent) => void;
+  let converted = false;
+  const listDirectory = vi.fn<DrivePort["listDirectory"]>(async () => ({
+    items: [converted ? { ...entry, name: "旅行照片.tar", kind: "file", category: "archive", sizeBytes: 64 } : entry], nextCursor: null,
+  }));
+  render(<FilesPage sessionId="s" rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={createTarPack} tarNameManagedByServer
+    drivePort={{ listDirectory, subscribeChanges: (_input, onEvent) => { receive = onEvent; return () => {}; } }} />);
+  fireEvent.click(await screen.findByRole("option", { name: /旅行照片/ }));
+  fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
+  const dialog = screen.getByRole("dialog", { name: "打包为 tar" });
+  expect(within(dialog).queryByRole("textbox")).toBeNull();
+  expect(within(dialog).getByText(SERVER_NAME_HINT)).toBeVisible();
+  const submit = within(dialog).getByRole("button", { name: "打包" });
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  // UX-01: the pressed button is busy before the backend answers, and a second click sends nothing.
+  expect(submit).toHaveAttribute("aria-busy", "true");
+  expect(createTarPack).toHaveBeenCalledOnce();
+  expect(createTarPack).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["one"], originFolderId: null, fileName: "", expectedSessionId: "s" }));
+
+  await act(async () => { answer({ operationId: "tar-1", state: "pending", replayed: false, errorCode: null }); });
+  expect(screen.queryByRole("dialog", { name: "打包为 tar" })).toBeNull();
+  // The host reconciles the parent after the answer and publishes the change (BRW-B12): one local
+  // read, no request of the page's own, and the row is the server's .tar file.
+  const reads = listDirectory.mock.calls.length;
+  converted = true;
+  act(() => receive({ accountScope: "a", parents: [null], facets: [] }));
+  expect(await screen.findByRole("option", { name: /旅行照片\.tar/ })).toBeInTheDocument();
+  expect(listDirectory).toHaveBeenCalledTimes(reads + 1);
+  expect(listDirectory).toHaveBeenLastCalledWith(expect.objectContaining({ localOnly: true }));
+  // Still selected, but no longer a folder: the action is gone.
+  expect(screen.getByRole("option", { name: /旅行照片\.tar/ })).toHaveAttribute("aria-selected", "true");
+  expect(barAction("打包为 tar")).toBeNull();
+});
+
+it("LC-5 release path: a refused request keeps the card open with the reason", async () => {
+  const createTarPack = vi.fn().mockRejectedValue({ code: "cloud.provider_failed", messageKey: "cloud.provider_failed", retry: "manual" });
+  render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={createTarPack} tarNameManagedByServer />);
+  fireEvent.click(await screen.findByRole("option"));
+  fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
+  const dialog = screen.getByRole("dialog", { name: "打包为 tar" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
+  expect(await within(dialog).findByText("云端下载服务暂时不可用，请稍后重试。")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "打包" })).toBeEnabled();
+});
 
 it("validates the tar dialog and submits a frozen selection", async () => {
   const createTarPack = vi.fn().mockResolvedValue({ operationId: "tar-1", state: "pending", replayed: false, errorCode: null });
@@ -28,7 +121,7 @@ it("uses the server-owned name hint on the real adapter path while preserving fa
   const submit = vi.fn();
   render(<TarPackDialog open busy={false} originElement={null} nameEditable={false} onClose={vi.fn()} onSubmit={submit} />);
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.getByText("产物名称由服务端决定")).toBeInTheDocument();
+  expect(screen.getByText(SERVER_NAME_HINT)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "打包" }));
   expect(submit).toHaveBeenCalledWith("");
 });

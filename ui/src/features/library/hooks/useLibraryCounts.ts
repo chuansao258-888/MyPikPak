@@ -10,6 +10,7 @@ interface Options {
 
 // reuse-ignore: hook that takes a LibraryFacetFilter; the match is its own parameter type
 export function useLibraryCounts({ libraryPort, sessionId, activeFilter, revision }: Options) {
+  const [refresh, setRefresh] = useState(0);
   const [stateCounts, setStateCounts] = useState({ unscraped: 0, failed: 0, subtitled: 0 });
   useEffect(() => {
     let live = true;
@@ -46,6 +47,7 @@ export function useLibraryCounts({ libraryPort, sessionId, activeFilter, revisio
     libraryPort,
     sessionId,
     revision,
+    refresh,
   ]);
-  return stateCounts;
+  return { counts: stateCounts, setCounts: setStateCounts, refreshCounts: () => setRefresh((value) => value + 1) };
 }

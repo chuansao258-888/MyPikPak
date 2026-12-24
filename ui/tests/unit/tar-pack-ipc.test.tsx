@@ -18,10 +18,10 @@ import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/f
 
 const entry: DriveEntry = {
   id: "one",
-  name: "报告.pdf",
-  kind: "file",
-  category: "doc",
-  sizeBytes: 1,
+  name: "旅行照片",
+  kind: "folder",
+  category: "folder",
+  sizeBytes: null,
   modifiedAt: null,
   starred: false,
 };
@@ -84,5 +84,21 @@ describe("FB-19 tar pack IPC payload", () => {
     expect(typeof payload.requestId).toBe("string");
     expect(() => JSON.stringify(payload)).not.toThrow();
     expect(JSON.parse(JSON.stringify(payload))).toEqual(payload);
+  });
+
+  it("LC-5 the release adapter hides the name field and its empty name ends in an accepted request", async () => {
+    const { cloudPort, tarNameManagedByServer } = createCloudAdapter({
+      operations: [enabled("cloud.task.create"), enabled("cloud.tar.create"), enabled("cloud.tar.status")],
+    });
+    render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()}
+      createTarPack={cloudPort?.createTarPack} tarNameManagedByServer={tarNameManagedByServer} />);
+    fireEvent.click(await screen.findByRole("option"));
+    fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
+    const dialog = screen.getByRole("dialog", { name: "打包为 tar" });
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "打包为 tar" })).toBeNull());
+    expect(commands.cloudCreateTarPack).toHaveBeenCalledOnce();
+    expect(commands.cloudCreateTarPack).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["one"], fileName: "" }));
   });
 });

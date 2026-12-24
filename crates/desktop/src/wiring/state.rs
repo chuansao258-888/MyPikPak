@@ -142,7 +142,8 @@ pub struct AppState {
     /// TRF-U06 (UPL-PR-2): the assembly's completion slot, re-pointed at the
     /// selected session's observed drive; empty after logout.
     pub(super) upload_completion: Arc<UploadCompletionSlot>,
-    pub(super) upload_observer: Option<Arc<ObservedDriveRemote>>,
+    /// LC-5: a tar pack asks it for the same folder refresh.
+    pub(crate) upload_observer: Option<Arc<ObservedDriveRemote>>,
     pub(super) upload_picker: Option<UploadPicker>,
     pub(super) close_guard: Mutex<mypikpak_core::desktop_policy::CloseGuard>,
     pub playback: Arc<PlaybackService>,

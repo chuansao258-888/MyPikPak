@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Checkbox, Icon, IconButton, InlineNotice, OverlayScrim } from "../../../components";
+import { libraryWorkLabel } from "../domain/workLabel";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { reason, ScrapeRow } from "./ScrapeRow";
@@ -15,13 +16,13 @@ export function IncompleteWrites({ job, folderId }: { job: ScrapeJob; folderId?:
   const ops = job.ops.filter((op) => !folderId || op.folderId === folderId);
   if (!ops.length) return null;
   const titles = new Map([...job.works, ...job.rows.map((r) => r.work)].map((w) =>
-    [w.folderId, w.title ?? w.manualCode ?? w.code ?? w.folderId],
+    [w.folderId, libraryWorkLabel(w)],
   ));
   return <section className="mp-scrape-incomplete" data-testid="incomplete-writes">
     <strong>{text.incomplete}</strong>
     {ops.map((op) => <div key={op.opId}>
       <span>
-        {!folderId && <b>{titles.get(op.folderId) ?? op.folderId}</b>}
+        {!folderId && <b>{titles.get(op.folderId) ?? zhCN.library.unnamedWork}</b>}
         {reason(op.error, op.step)}
       </span>
       <Button size="sm" pending={job.busy} onClick={() => void job.retryOp(op.opId)}>{text.retry}</Button>

@@ -154,6 +154,7 @@ fn query_existing_works(
                     code_kind,
                     manual_code,
                     title,
+                    folder_name: None,
                     release_date,
                     discovered_at_ms,
                     last_parent_id,
@@ -314,11 +315,15 @@ pub(super) fn works_page(
         } else {
             None
         };
+        // LC-14: after the limit, so only the rows of this page are looked up.
+        let ids: Vec<String> = keyed.iter().map(|row| row.0.clone()).collect();
+        let mut names = discover::folder_names(conn, &account, generation, &ids)?;
         let works = keyed
             .into_iter()
             .map(
                 |(folder_id, root_id, state, visible, code, manual_code, title, release_date, discovered_at, _, subtitles)| {
                     let subtitle_count = subtitles.max(0) as u32;
+                    let folder_name = names.remove(&folder_id);
                     Ok(LibraryWork {
                         folder_id,
                         root_id,
@@ -328,6 +333,7 @@ pub(super) fn works_page(
                         code_kind: None,
                         manual_code,
                         title,
+                        folder_name,
                         release_date,
                         discovered_at_ms: discovered_at,
                         last_parent_id: None,
@@ -642,6 +648,43 @@ mod subtitle_tests {
         assert_eq!(by_id("with-sub").subtitle_count, 1);
         // Subtitle files in a nested folder are not at the videos' level.
         assert!(!by_id("nested-only").has_subtitle);
+    }
+
+    /// LC-14: the page names the folder of each work, so a work without a code
+    /// and a title never has to be shown by its id.
+    #[test]
+    fn lc14_page_carries_the_folder_name_of_the_active_generation() {
+        let (_dir, store, conn) = setup();
+        work(&conn, "named", 2);
+        entry(&conn, "named", "r", "Holiday 2026", "folder", "folder");
+        work(&conn, "unindexed", 1);
+        // A generation still being built must not name anything yet.
+        conn.execute_batch(
+            "INSERT INTO search_index_generations(account_scope,generation,state,coverage,started_at) VALUES('a',2,'building','partial',1);
+             INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category)
+             VALUES('a',2,'named','r','Not yet','not yet','folder','folder'),('a',2,'unindexed','r','Not yet','not yet','folder','folder');",
+        )
+        .unwrap();
+        let names = || -> Vec<(String, Option<String>)> {
+            page(&store, &FacetFilter::default(), None, 10)
+                .0
+                .into_iter()
+                .map(|work| (work.folder_id, work.folder_name))
+                .collect()
+        };
+        assert_eq!(
+            names(),
+            [
+                ("named".to_owned(), Some("Holiday 2026".to_owned())),
+                ("unindexed".to_owned(), None),
+            ]
+        );
+        conn.execute(
+            "UPDATE search_index_entries SET display_name='Renamed' WHERE generation=1 AND entry_id='named'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(names()[0], ("named".to_owned(), Some("Renamed".to_owned())));
     }
 
     #[test]

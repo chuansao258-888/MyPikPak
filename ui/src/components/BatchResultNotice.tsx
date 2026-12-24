@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Button } from "./Button";
+import { useOptionalFeedback } from "./feedback";
 import { Icon } from "./Icon";
 import { NoticeCard, type NoticeCardTone } from "./NoticeCard";
 import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
@@ -46,18 +47,51 @@ export function BatchResultNotice({
   onReconcile,
   onClose,
 }: BatchResultNoticeProps) {
+  const feedback = useOptionalFeedback();
   const notice = useRef<HTMLDivElement>(null);
   const motion = useRef<Animation | null>(null);
   const closing = useRef(false);
+  const actionRef = useRef(action);
+  actionRef.current = action;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const publishedKeyRef = useRef<string | null>(null);
   const succeeded = results.filter((item) => item.outcome === "succeeded");
   const failed = results.filter((item) => item.outcome === "failed");
   const skipped = results.filter((item) => item.outcome === "skipped");
   const unknown = results.filter((item) => item.outcome === "unknown");
+  const allSucceeded = succeeded.length > 0 && failed.length === 0 && skipped.length === 0 && unknown.length === 0;
+  const useToast = allSucceeded && feedback !== null;
+  const succeededMessage = groupSucceededLabel(succeeded.length);
+  const publishKey = useToast
+    ? `${succeededMessage}\0${results.map((item) => item.entryId).join("\0")}`
+    : null;
 
   useEffect(() => {
+    if (!useToast || !feedback || !publishKey) {
+      publishedKeyRef.current = null;
+      return;
+    }
+    if (publishedKeyRef.current === publishKey) return;
+    publishedKeyRef.current = publishKey;
+    const currentAction = actionRef.current;
+    feedback.publish({
+      kind: "success",
+      message: succeededMessage,
+      action: currentAction
+        ? { label: currentAction.label, onClick: () => actionRef.current?.onClick() }
+        : undefined,
+      onDone: () => onCloseRef.current(),
+    });
+  }, [useToast, feedback, publishKey, succeededMessage]);
+
+  useEffect(() => {
+    if (useToast) return undefined;
     runSurfaceEnterAnimation(notice.current, motion, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }], "normal");
     return () => motion.current?.cancel();
-  }, []);
+  }, [useToast]);
+
+  if (useToast) return null;
 
   const requestClose = () => {
     if (closing.current) return;
@@ -103,6 +137,7 @@ export function BatchResultNotice({
       className="mp-batch-result mp-notice-slot"
       role="status"
       tone={tone}
+      icon={null}
       message={(
         <div className="mp-batch-groups">
           {group("ok", succeeded, groupSucceededLabel(succeeded.length), "ok")}

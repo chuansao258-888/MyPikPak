@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { libraryWorkLabel } from "../domain/workLabel";
 import { newRequestId } from "../../../domain/id";
 import type {
   LibraryPort, LibrarySubtitleStatus, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeOutcome, ScrapeProgress, WriteProgress,
@@ -333,7 +334,7 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
   const titleFor = (folderId: string) => {
     const work = works.find((item) => item.folderId === folderId)
       ?? rows.find((row) => row.work.folderId === folderId)?.work;
-    return work ? (work.title ?? work.manualCode ?? work.code ?? folderId) : folderId;
+    return libraryWorkLabel(work);
   };
   const checking = rows.filter((row) => row.outcome).length;
   const previewActive = open && rows.length > 0;

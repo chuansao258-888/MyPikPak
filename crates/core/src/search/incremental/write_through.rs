@@ -444,6 +444,30 @@ impl DriveRemote for ObservedDriveRemote {
         })
     }
 
+    /// LC-6: the index answers or nobody does; a store error is "unknown" too,
+    /// because search failures never alter a drive result.
+    fn local_ancestors<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> DriveFuture<'a, Option<Vec<EntryId>>> {
+        let search = Arc::clone(&self.search);
+        let account = account.clone();
+        let id = id.clone();
+        Box::pin(async move {
+            let detail =
+                crate::shared::store_call::store_call(move || search.local_detail(&account, &id))
+                    .await;
+            Ok(detail.ok().flatten().map(|detail| {
+                detail
+                    .location_path
+                    .into_iter()
+                    .filter_map(|ancestor| ancestor.id)
+                    .collect()
+            }))
+        })
+    }
+
     fn create_folder<'a>(
         &'a self,
         account: &'a AccountScope,

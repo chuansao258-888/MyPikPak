@@ -19,6 +19,7 @@ fn work(id: &str, root: &str, state: WorkState, visible: bool, title: Option<&st
         code_kind: Some("censored".into()),
         manual_code: Some("MANUAL-1".into()),
         title: title.map(str::to_owned),
+        folder_name: None,
         release_date: None,
         discovered_at_ms: 42,
         last_parent_id: Some(format!("{root}-parent")),

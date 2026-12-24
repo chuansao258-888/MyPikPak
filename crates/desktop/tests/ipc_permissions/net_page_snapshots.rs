@@ -6,6 +6,7 @@ use crate::ipc_common::*;
 use mypikpak_core::page_snapshot::PageSnapshotStore;
 use mypikpak_core::share::ShareRemote;
 use mypikpak_core::trash::TrashRemote;
+use mypikpak_desktop::wiring::SearchAssembly;
 use mypikpak_provider_fake::share::{FakeShare, ShareScenario};
 use mypikpak_provider_fake::trash::TrashScenario;
 
@@ -181,6 +182,7 @@ fn stubb04_cloud_snapshot_excludes_media_urls_and_reconciles_from_listing() {
             },
             Some(fake_cloud as Arc<dyn CloudRemote>),
             None,
+            SearchAssembly::new(None, None, None),
         )
         .unwrap();
         state = state_with_snapshots(state, &db);

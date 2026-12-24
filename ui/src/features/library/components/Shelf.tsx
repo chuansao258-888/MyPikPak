@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { DriveEntry } from "../../../domain/drive";
+import { libraryWorkEntry } from "../domain/workLabel";
 import type { WorkSummary } from "../../../domain/collectionWorks";
 import { PosterCard } from "../../../components/works/PosterCard";
 import type { LibraryWork } from "../../../domain/library";
+import type { DriveEntry } from "../../../domain/drive";
 import { zhCN } from "../../../locales/zh-CN";
 
 /** Shelf rows use the poster wall's min column width and gap (LIB-B04):
@@ -85,15 +86,7 @@ export function Shelf({ title, works, summaries, cardDetails, thumbnailUrls, sel
     <header><h2>{title}</h2></header>
     <div className="mp-library-shelf-row" ref={rowRef} data-fit={fit}>
       {visible.map((work) => {
-        const entry: DriveEntry = {
-          id: work.folderId,
-          name: work.manualCode ?? work.code ?? work.title ?? work.folderId,
-          kind: "folder",
-          category: "folder",
-          sizeBytes: null,
-          modifiedAt: null,
-          starred: false,
-        };
+        const entry = libraryWorkEntry(work);
         const summary = summaries[entry.id];
         const details = cardDetails?.[entry.id];
         return <PosterCard

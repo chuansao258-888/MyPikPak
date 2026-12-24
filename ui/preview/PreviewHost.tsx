@@ -162,6 +162,7 @@ function parseInitialParams() {
     clipboardMagnet: params.get("clipboardMagnet") ?? "",
     linkPreview: params.get("linkPreview") ?? "",
     clipCreateFail: params.get("createFail") === "1",
+    tarName: params.get("tarName") ?? "",
     netSnapshots: params.get("netSnapshots") === "1",
     netSnapshotFail: params.get("netSnapshotFail") === "1",
     netSnapshotDelayMs,
@@ -290,11 +291,12 @@ export function PreviewHost() {
       clipboardMagnet: initial.clipboardMagnet,
       linkPreview: initial.linkPreview,
       clipCreateFail: initial.clipCreateFail,
+      tarName: initial.tarName,
       netSnapshots: initial.netSnapshots,
       netSnapshotFail: initial.netSnapshotFail,
       netSnapshotDelayMs: initial.netSnapshotDelayMs,
     }),
-    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.restoreRows, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.linkPreview, initial.clipCreateFail, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
+    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.restoreRows, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.linkPreview, initial.clipCreateFail, initial.tarName, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
   );
   // UPL-PR-9: install the native-drop test seam for the committed ports instance.
   useEffect(() => {

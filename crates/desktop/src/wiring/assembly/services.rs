@@ -122,16 +122,7 @@ impl AppState {
                 .with_foreground_gate(foreground_gate.clone())
                 // BRW-B19b: reconcile / L3 debug lines go to the rolling log.
                 .with_diag(Arc::new(|line| {
-                    crate::platform::diag::log_event(
-                        crate::platform::diag::LogLevel::Debug,
-                        "search",
-                        &crate::platform::diag::DiagEvent {
-                            op: "search.diag",
-                            code: "ok",
-                            elapsed_ms: None,
-                            fields: &[("line", line.as_str())],
-                        },
-                    )
+                    crate::wiring::log_search_line(&line);
                 })),
         );
         let (drive, trash, observed_drive) =

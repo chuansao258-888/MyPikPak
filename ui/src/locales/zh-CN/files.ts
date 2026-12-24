@@ -98,7 +98,7 @@ export const files = {
   tarDefaultName: "已选项目.tar",
   tarConfirm: "打包",
   tarNameInvalid: "请输入有效的 tar 文件名。",
-  tarServerNameHint: "产物名称由服务端决定",
+  tarServerNameHint: "文件夹会在原位置变成一个 .tar 文件，文件名由服务器决定。",
   tarTaskTitle: "打包任务",
   tarTaskFallback: "打包任务",
   tarRunning: "打包中 · 云端处理",

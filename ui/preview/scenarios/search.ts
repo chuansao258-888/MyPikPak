@@ -9,16 +9,18 @@ function wait(ms: number): Promise<void> {
 
 const ALL_FILTERS = ["starred", "audio", "image", "video", "folder", "shared", "uploaded"] as const;
 
-function locationLabel(account: string, parentId: string | null, rows = driveFixtures): string {
+function ancestorsOf(account: string, parentId: string | null, rows = driveFixtures): { locationLabel: string; ancestorIds: string[] } {
   const chain: string[] = [];
+  const ancestorIds: string[] = [];
   let cursor = parentId;
   while (cursor) {
     const row = rows.find((item) => item.account === account && item.entry.id === cursor);
     if (!row) break;
     chain.unshift(row.entry.name);
+    ancestorIds.unshift(row.entry.id);
     cursor = row.parent;
   }
-  return ["全部文件", ...chain].join(" / ");
+  return { locationLabel: ["全部文件", ...chain].join(" / "), ancestorIds };
 }
 
 function nextSuggestedName(name: string, kind: "file" | "folder", occupied: ReadonlySet<string>): string | null {
@@ -113,7 +115,7 @@ export function createSyntheticSearch(
           modifiedAt: record.entry.modifiedAt,
           starred: record.entry.starred,
           parentId: record.parent,
-          locationLabel: locationLabel(account, record.parent, rows),
+          ...ancestorsOf(account, record.parent, rows),
           matchedRanges: index >= 0 ? [{ start: index, end: index + needle.length }] : [],
         };
       });

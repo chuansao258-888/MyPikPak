@@ -246,6 +246,7 @@ fn cloud_state(instance: &str, attach_host: bool) -> (AppState, Arc<RecordingHos
         },
         Some(Arc::new(FakeCloud::new(CloudScenario::Normal))),
         None,
+        SearchAssembly::new(None, None, None),
     )
     .unwrap();
     let host = Arc::new(RecordingHost::new(HIDDEN));
@@ -882,4 +883,34 @@ fn lnk1_concurrent_sections_open_each_link_once() {
 fn lnk1_second_instance_without_managed_state_does_not_panic() {
     let app = tauri::test::mock_app();
     mypikpak_desktop::on_second_instance(app.handle(), [magnet_arg(HASH_A)]);
+}
+
+/// LC-9: the leftover link is the workspace's business; no viewer hears of it.
+#[test]
+fn external_magnet_notice_reaches_the_workspace_only() {
+    use tauri::{Listener, Manager, WebviewWindowBuilder};
+    let app = tauri::test::mock_app();
+    // No popup host: the link is left over and falls back to the workspace.
+    let (state, _host) = cloud_state("lc9-magnet", false);
+    app.manage(state);
+    let (heard, received) = std::sync::mpsc::channel();
+    for label in ["workspace", "viewer-1"] {
+        let heard = heard.clone();
+        WebviewWindowBuilder::new(&app, label, Default::default())
+            .build()
+            .unwrap()
+            .listen("external_magnet_received", move |_| {
+                heard.send(label).unwrap();
+            });
+    }
+    mypikpak_desktop::on_second_instance(app.handle(), [magnet_arg(HASH_A)]);
+    let mut windows = vec![
+        received
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the workspace is told about the leftover link"),
+    ];
+    while let Ok(label) = received.recv_timeout(std::time::Duration::from_millis(200)) {
+        windows.push(label);
+    }
+    assert_eq!(windows, ["workspace"]);
 }

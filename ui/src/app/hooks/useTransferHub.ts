@@ -427,17 +427,19 @@ export function useTransferHub({
       return;
     }
 
-    // FB-06 / UX-01: a full rejection rolls back the optimistic selection clear and withdraws
-    // the optimistic enqueue toast; a partial failure keeps it because some items were added.
+    const skippedExisting = result.skippedExistingCount ?? 0;
+    const allSkippedExisting = skippedExisting > 0 && result.partialFailures.length === 0;
+    // With no enqueued files, replace the provisional toast. Only a failed
+    // or empty operation needs its selection back.
     if (result.acceptedTransferIds.length === 0) {
-      rollbackSelection(pending.requestId);
+      if (allSkippedExisting) clearAcknowledgement(pending.requestId);
+      else rollbackSelection(pending.requestId);
       withdrawEnqueueNotice(pending.requestId);
     } else {
       clearAcknowledgement(pending.requestId);
       forgetEnqueueNotice(pending.requestId);
     }
     const rejectedIds = new Set(result.partialFailures.map((failure) => failure.entryId));
-    const skippedExisting = result.skippedExistingCount ?? 0;
     if (rejectedIds.size > 0) {
       const rejectedEntries = pending.entries.filter((entry) => rejectedIds.has(entry.id));
       const rejectedPending: PendingDownload = {

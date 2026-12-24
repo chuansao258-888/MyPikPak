@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import type { LibraryPort } from "../../../domain/library";
 import { useImportBrowser, type ImportBrowserOptions } from "../../../components/import/useImportBrowser";
+import { FolderPickerContext } from "../../../components/FolderPickerDialog";
 import { CollectionImportDialog } from "../../../components/import/CollectionImportDialog";
 import { Button, Icon, InlineNotice } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
@@ -19,6 +20,7 @@ interface Props {
  *  disabled; footer shows selection, content kind and the merge notice. */
 export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory, libraryPort, onClose, onConfirm }: Props) {
   const [error, setError] = useState("");
+  const searchDrive = useContext(FolderPickerContext)?.searchFolderPage;
   const browser = useImportBrowser({
     open,
     sessionId,
@@ -27,6 +29,7 @@ export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory,
     foldersOnly: true,
     getMembers: (input) => libraryPort.rootsContains(input),
     listDirectory,
+    searchDrive,
     labels: zhCN.shell.import,
   });
   const selectedIds = useMemo(() => [...browser.selected.keys()], [browser.selected]);

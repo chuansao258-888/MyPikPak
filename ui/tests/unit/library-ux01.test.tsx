@@ -125,16 +125,23 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     );
   });
 
-  it("lib_ux01_remove_optimistic_then_rollback", async () => {
+  it("LC-18 root removal and rollback update the library chips in the same frame", async () => {
     const root: LibraryRoot = { rootId: "root-a", contentKind: "jav", addedAtMs: 1 };
     const works: LibraryWork[] = [
-      { folderId: "w1", rootId: "root-a", state: "scraped", visible: true, code: "ABP-1", manualCode: null, title: "作品一", releaseDate: null, discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0 },
+      { folderId: "w1", rootId: "root-a", state: "failed", visible: true, code: "ABP-1", manualCode: null, title: "作品一", releaseDate: null, discoveredAtMs: 1, hasSubtitle: true, subtitleCount: 1 },
       { folderId: "w2", rootId: "root-a", state: "unscraped", visible: true, code: null, manualCode: null, title: null, releaseDate: null, discoveredAtMs: 2, hasSubtitle: false, subtitleCount: 0 },
     ];
+    const kept: LibraryWork = { ...works[0]!, folderId: "kept", rootId: "root-b", title: "保留作品",
+      state: "scraped", hasSubtitle: false, subtitleCount: 0 };
+    const all = [...works, kept];
     const removeCall = deferred<void>();
     const port = makePort({
-      rootsList: vi.fn(async () => [root]),
-      worksPage: vi.fn(async () => ({ works, nextCursor: null, total: works.length })),
+      rootsList: vi.fn(async () => [root, { ...root, rootId: "root-b" }]),
+      worksPage: vi.fn(async ({ filter }) => {
+        const matched = all.filter((work) => (!filter.state || work.state === filter.state)
+          && (filter.subtitle !== true || work.hasSubtitle));
+        return { works: matched, nextCursor: null, total: matched.length };
+      }),
       rootRemove: vi.fn(() => removeCall.promise),
     });
     mount(port);
@@ -143,10 +150,14 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
 
     fireEvent.click(screen.getByRole("button", { name: zhCN.library.manageRoots }));
     fireEvent.click(await screen.findByRole("menuitem", { name: zhCN.library.manageRoots }));
-    fireEvent.click(await screen.findByRole("button", { name: "移除" }));
+    expect(await screen.findByRole("button", { name: `${zhCN.library.facets.unscraped} 1` })).toBeVisible();
+    fireEvent.click((await screen.findAllByRole("button", { name: "移除" }))[0]!);
 
-    // Same frame: the root's works disappear while the removal is pending.
-    expect(document.querySelectorAll(".mp-work-poster-card").length).toBe(0);
+    expect(screen.queryByText("作品一")).toBeNull();
+    expect(screen.getByRole("button", { name: `${zhCN.library.facets.all} 1` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `${zhCN.library.facets.unscraped} 0` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `${zhCN.library.facets.failed} 0` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `${zhCN.library.facets.subtitle} 0` })).toBeVisible();
     expect(port.rootRemove).toHaveBeenCalledWith({ expectedSessionId: SESSION, rootId: "root-a" });
 
     await act(async () => {
@@ -157,6 +168,10 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     expect(document.querySelector(".mp-inline-notice[role='alert']")?.textContent).toBe(
       zhCN.library.removeFailed,
     );
+    expect(screen.getByRole("button", { name: `${zhCN.library.facets.all} 3` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `${zhCN.library.facets.unscraped} 1` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `${zhCN.library.facets.failed} 1` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `${zhCN.library.facets.subtitle} 1` })).toBeVisible();
   });
 
   it("lib_ux01_files_menu_import_optimistic_then_rollback", async () => {
@@ -195,6 +210,24 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
       zhCN.library.importFailed,
     );
     expect(feedback).toHaveBeenCalledWith(zhCN.library.importFailed, "alert");
+  });
+
+  it("LC-14 the wall uses a folder name or unnamed text without leaking the id", async () => {
+    const root: LibraryRoot = { rootId: "root-a", contentKind: "jav", addedAtMs: 1 };
+    const base: LibraryWork = { folderId: "internal-folder-123", rootId: root.rootId, state: "noCode",
+      visible: true, code: null, manualCode: null, title: null, releaseDate: null,
+      discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0 };
+    const works = [{ ...base, folderName: "相册目录" }, { ...base, folderId: "internal-folder-456", folderName: null }];
+    const { container } = mount(makePort({ rootsList: vi.fn(async () => [root]),
+      worksPage: vi.fn(async () => ({ works, nextCursor: null, total: works.length })) }));
+    await waitFor(() => expect(container.querySelectorAll(".mp-work-poster-card")).toHaveLength(2));
+    expect(container.textContent).not.toMatch(/internal-folder-/);
+    expect(screen.getByText("相册目录")).toBeVisible();
+    expect(screen.getByText("未命名作品")).toBeVisible();
+    for (const node of container.querySelectorAll("[aria-label], [title]")) {
+      expect(node.getAttribute("aria-label") ?? "").not.toMatch(/internal-folder-/);
+      expect(node.getAttribute("title") ?? "").not.toMatch(/internal-folder-/);
+    }
   });
 
   it("lib_b2_page_uses_injected_import", async () => {

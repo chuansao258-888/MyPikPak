@@ -38,6 +38,8 @@ mod playback;
 mod session;
 #[path = "ipc_permissions/shares.rs"]
 mod shares;
+#[path = "ipc_permissions/tar_pack_refresh.rs"]
+mod tar_pack_refresh;
 #[path = "ipc_permissions/transfers.rs"]
 mod transfers;
 #[path = "ipc_permissions/transfers_lifecycle.rs"]

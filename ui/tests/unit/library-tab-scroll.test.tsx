@@ -119,6 +119,12 @@ describe("FB-08 library per-tab scroll restore", () => {
     await waitFor(() => expect(view.container.querySelector(".mp-work-poster-wall")).toBeTruthy());
     expect(panel.scrollTop).toBe(420);
 
+    // LC-20: sorting the current wall starts the new query at the top.
+    scroller.scrollTo(3000);
+    fireEvent.click(view.container.querySelector<HTMLButtonElement>(".mp-library-facets .mp-sort-trigger, .mp-library-facets .mp-sort-icon")!);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "番号" }));
+    expect(panel.scrollTop).toBe(0);
+
     // Drill into a work page: the tab scroll is saved; returning restores it.
     const card = view.container.querySelector<HTMLElement>(".mp-work-poster-card")!;
     scroller.scrollTo(333);

@@ -27,5 +27,5 @@ export function useLibraryWorks(port: LibraryPort, sessionId: string, accountKey
     if (pagination.nextCursor && works.length - 1 - end <= visibleCount * 2) void loadNext();
   }, [loadNext, pagination.nextCursor, works.length]);
   useEffect(() => { void reload(); }, [reload]);
-  return { works, total, loading: loadingFirst || pagination.inFlight, nextCursor: pagination.nextCursor, reload, loadNext, onVisible, setWorks };
+  return { works, total, loading: loadingFirst || pagination.inFlight, nextCursor: pagination.nextCursor, reload, loadNext, onVisible, setWorks, setTotal };
 }

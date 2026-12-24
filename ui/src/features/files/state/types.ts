@@ -213,6 +213,8 @@ export interface RequestScope {
   silent?: boolean;
   /** BRW-B18-R2: on settle, keep loaded rows beyond the response's coverage instead of collapsing to it. */
   keepTailPages?: boolean;
+  /** LC-15: follow an index reconcile cursor, but keep the old tail for a partial server head. */
+  reconcileInPlace?: boolean;
 }
 
 /** FB-03: keeps a just-created entry through a stale in-flight localOnly response. */

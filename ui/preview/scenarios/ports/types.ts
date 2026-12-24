@@ -102,6 +102,8 @@ export interface PreviewPortsOptions {
   linkPreview?: string;
   /** LNK screenshots: the next `cloud_create_tasks` grant line fails. */
   clipCreateFail?: boolean;
+  /** LC-5: "server" is the release behaviour (no name field, the server names the archive). */
+  tarName?: string;
   driveTest?: {
     beforeList: (input: DriveListInput) => Promise<void>;
     gets: { entryId: string; localOnly: boolean }[];

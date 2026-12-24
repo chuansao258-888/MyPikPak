@@ -454,7 +454,10 @@ async fn thl_a_crawl_harvest_persists() {
 
     drive.list_children(&acct, None, None).await.unwrap();
     drive.list_all(&acct, None).await.unwrap();
-    drive.list_changes_since(&acct, "1", None).await.unwrap();
+    drive
+        .list_changes_since(&acct, "2026-12-24T09:30:00.250+08:00", None)
+        .await
+        .unwrap();
     // THC-S8 (D8b, PR-4 amend): the three background crawl sites persist
     // only — their rows must NOT land in the memory cache.
     assert!(
@@ -697,7 +700,10 @@ async fn thl_s8_background_harvest_skips_memory() {
 
     drive.list_children(&acct, None, None).await.unwrap();
     drive.list_all(&acct, None).await.unwrap();
-    drive.list_changes_since(&acct, "1", None).await.unwrap();
+    drive
+        .list_changes_since(&acct, "2026-12-24T09:30:00.250+08:00", None)
+        .await
+        .unwrap();
     assert!(
         drive.harvested_thumbnail_for_test("bh-img").is_none(),
         "background sites leave the memory cache untouched"

@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { Dialog } from "../../src/components";
 import type { NamesTakenLookup } from "../../src/domain/namesTaken";
 import type { SearchPort } from "../../src/features/search";
 import type { UploadCandidate, UploadPort } from "../../src/features/uploads";
@@ -131,6 +132,18 @@ describe("LC-4 ending an upload from the name conflict", () => {
       expect.objectContaining({ sourceGrantIds: ["grant-2"] })));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByText("已跳过同名文件，未上传任何内容")).toBeNull();
+  });
+
+  it("LC-R4: the focus stays in another modal that is open when the upload ends", async () => {
+    const confirm = await openUploadConfirm(uploadPortFor([candidate(1)]), taken([]));
+    render(<Dialog open labelledBy="other-title" originElement={null} onClose={vi.fn()}>
+      <h2 id="other-title">另一个弹窗</h2><button type="button">留在这里</button>
+    </Dialog>);
+    const other = screen.getByRole("button", { name: "留在这里" });
+    expect(other).toHaveFocus();
+    fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "确认上传" })).toBeNull());
+    expect(other).toHaveFocus();
   });
 
   it("取消 in the confirm dialog gives the focus back too", async () => {

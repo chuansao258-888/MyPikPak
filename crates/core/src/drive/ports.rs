@@ -141,6 +141,15 @@ pub trait DriveRemote: Send + Sync {
         account: &'a AccountScope,
         id: &'a EntryId,
     ) -> DriveFuture<'a, DriveEntryDetail>;
+    /// LC-6: ids of the folders above `id`, from local data only. `None` means
+    /// they are not known locally; an implementation never asks the provider.
+    fn local_ancestors<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _id: &'a EntryId,
+    ) -> DriveFuture<'a, Option<Vec<EntryId>>> {
+        Box::pin(async { Ok(None) })
+    }
     fn create_folder<'a>(
         &'a self,
         _account: &'a AccountScope,

@@ -3,9 +3,12 @@
 //! carries the caller's `filter_category` visibly shrinks the listing (BRW-B03a,
 //! BRW-B09a) instead of silently reconciling a partial folder.
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicUsize, Ordering::Relaxed},
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
 };
 
 use mypikpak_core::drive::{DriveFuture, DriveRemote};
@@ -22,6 +25,9 @@ use super::incremental::StubDriveRemote;
 pub struct Recorded {
     pub inner: StubDriveRemote,
     pub reconcile_queries: Mutex<Vec<DriveListQuery>>,
+    /// Answer per folder (`None` = root), ahead of the queued pages, for tests
+    /// in which several folders reconcile at the same time.
+    pub reconcile_folders: Mutex<HashMap<Option<String>, DrivePage>>,
     pub facet_queries: Mutex<Vec<DriveFacetQuery>>,
     pub reconcile_calls: AtomicUsize,
 }
@@ -65,7 +71,12 @@ impl DriveRemote for Recorded {
     ) -> DriveFuture<'a, DrivePage> {
         self.reconcile_calls.fetch_add(1, Relaxed);
         self.reconcile_queries.lock().unwrap().push(query.clone());
-        let page = self.inner.list_directory(account, query);
+        let parent = query.parent_id.as_ref().map(|id| id.0.clone());
+        let folder = self.reconcile_folders.lock().unwrap().get(&parent).cloned();
+        let page: DriveFuture<'a, DrivePage> = match folder {
+            Some(page) => Box::pin(async move { Ok(page) }),
+            None => self.inner.list_directory(account, query),
+        };
         let filter = query.filter_category;
         Box::pin(async move {
             let page = page.await?;

@@ -1,4 +1,7 @@
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+
+const SHOTS = path.resolve(import.meta.dirname, "../../dist/playwright/lc15");
 
 async function signIn(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -58,8 +61,7 @@ test("precheck, target selection, zero-write cancel and per-line admission", asy
   await dialog.getByRole("button", { name: "添加 2 个任务", exact: true }).click();
   const results = dialog.getByRole("region", { name: "提交结果" });
   await expect(results.getByRole("listitem")).toHaveCount(2);
-  await expect(results.getByText(/已创建 · 任务 preview-cloud-1/)).toBeVisible();
-  await expect(results.getByText(/已创建 · 任务 preview-cloud-2/)).toBeVisible();
+  await expect(results.getByText("已创建", { exact: true })).toHaveCount(2);
   await expect(dialog.getByText("部分行结果未知，只能按原提交核对；不会自动重新提交。")).toHaveCount(0);
   await dialog.getByRole("button", { name: "查看云任务", exact: true }).click();
   await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
@@ -81,7 +83,7 @@ test("lost receipts reconcile by original submission and stay pending in the tas
   await expect(results.getByRole("button", { name: "核对状态", exact: true })).toHaveCount(1);
   await results.getByRole("button", { name: "核对状态", exact: true }).click();
   await expect(dialog.getByText("已核对，任务已创建。", { exact: true })).toBeVisible();
-  await expect(results.getByText(/已创建 · 任务 preview-cloud-1/)).toBeVisible();
+  await expect(results.getByText("已创建", { exact: true })).toBeVisible();
   await expect(results.getByText("部分行结果未知，只能按原提交核对；不会自动重新提交。")).toHaveCount(0);
   await dialog.getByRole("button", { name: "查看云任务", exact: true }).click();
   await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
@@ -133,3 +135,25 @@ test("paging, failed resubmit and local-only record removal", async ({ page }) =
   await expect(page.getByRole("listitem").filter({ hasText: "失效链接.bin" })).toHaveCount(0);
   await expect(page.getByText("暂无失败的云任务", { exact: true })).toBeVisible();
 });
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 980, height: 720 }]) {
+  test(`LC-11 the form says each fact once and shows no task id at ${viewport.width}`, async ({ page }) => {
+    await signIn(page);
+    await page.getByRole("button", { name: "云下载", exact: true }).click();
+    await page.setViewportSize(viewport);
+    const dialog = createDialog(page);
+    await dialog.getByRole("textbox").fill("magnet:?xt=urn:btih:abc");
+    await dialog.getByRole("button", { name: "打开种子文件", exact: true }).click();
+    await expect(dialog.getByText("已识别 2 个链接", { exact: true })).toBeVisible();
+    const rows = dialog.getByRole("list", { name: "下载链接" }).getByRole("listitem");
+    await expect(rows.nth(0)).toHaveText("magnet:?xt=urn:btih:abc磁力链接");
+    await expect(rows.nth(1)).toHaveText("示例种子.torrent种子文件");
+    await page.screenshot({ path: path.join(SHOTS, `cloud-rows-${viewport.width}.png`), animations: "disabled" });
+    await dialog.getByRole("button", { name: "添加 2 个任务", exact: true }).click();
+    const results = dialog.getByRole("region", { name: "提交结果" });
+    await expect(results.getByText("已创建", { exact: true })).toHaveCount(2);
+    await expect(results).not.toContainText("preview-cloud-");
+    await results.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(SHOTS, `cloud-result-${viewport.width}.png`), animations: "disabled" });
+  });
+}

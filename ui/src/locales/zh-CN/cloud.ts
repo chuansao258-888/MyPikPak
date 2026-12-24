@@ -61,7 +61,6 @@ export const cloud = {
   outcomeConfirmed: "已创建",
   outcomeFailed: "失败",
   outcomeUnknown: "待核对",
-  taskId: (id: string) => `任务 ${id}`,
   errorKey: (code: string) => CLOUD_ERROR_KEYS[code] ?? "cloud.task_failed",
   errorText: (code: string) => resolveMessage(CLOUD_ERROR_KEYS[code] ?? "cloud.task_failed"),
   reconcile: "核对状态",

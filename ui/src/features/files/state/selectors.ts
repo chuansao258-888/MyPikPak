@@ -5,6 +5,7 @@ import {
   removeFilesEntries,
 } from "./reducer";
 import type { BatchItemResult, DriveFacet, DriveFilter, DrivePort, DriveEntry, FilesState, PaginationStatus } from "./types";
+import type { DuplicateScope } from "../../../domain/duplicates";
 import { isTextLikeFileName } from "../../../domain/textFiles";
 
 export function applyBatchStateChange(
@@ -90,6 +91,32 @@ export function getSelectedEntries(items: DriveEntry[], selectedIds: string[]): 
     if (selected.has(item.id)) entries.push(item);
   }
   return entries;
+}
+
+/** LC-5: the drive's own folder, directly in the root; the official client never converts it. */
+const SYSTEM_PACK_FOLDER = "My Pack";
+
+/**
+ * LC-5: 打包为 tar converts folders only, and one file in a run would stop the whole batch.
+ * `selectedIds` is compared too: a selected id without a loaded row has no known kind.
+ * Recent and Starred also list with a null `parentId`, so the system folder is hidden there as well.
+ */
+export function canPackSelectionAsTar(entries: DriveEntry[], selectedIds: readonly string[], parentId: string | null): boolean {
+  return entries.length > 0
+    && entries.length === selectedIds.length
+    && entries.every((entry) => entry.kind === "folder" && !(parentId === null && entry.name === SYSTEM_PACK_FOLDER));
+}
+
+/**
+ * LC-10: the selected-files scope compares files only, so a folder in it would be ignored silently.
+ * One selected folder searches that folder; a run with a folder in it has no matching scope.
+ */
+export function duplicateScopeOfSelection(entries: DriveEntry[]): DuplicateScope | null {
+  const [first] = entries;
+  if (!first) return null;
+  if (entries.length === 1 && first.kind === "folder") return { kind: "folder", id: first.id, recursive: true };
+  if (entries.some((entry) => entry.kind === "folder")) return null;
+  return { kind: "entries", ids: entries.map((entry) => entry.id) };
 }
 
 export function areAllSelected(items: DriveEntry[], selectedIds: string[]): boolean {

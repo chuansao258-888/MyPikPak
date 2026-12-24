@@ -352,7 +352,7 @@ impl SearchService {
                 };
                 let look_back =
                     format_rfc3339_utc_ms(service.clock.now_ms().saturating_sub(10 * 60 * 1_000));
-                let _ = service
+                if let Err(error) = service
                     .l3_sync_once(
                         &source,
                         &store,
@@ -360,7 +360,15 @@ impl SearchService {
                         &look_back,
                         false,
                     )
-                    .await;
+                    .await
+                {
+                    // LC-7: nobody waits for this run, so the log is the only
+                    // place a failure can show. Op and code, no names or ids.
+                    service.diag_line(format!(
+                        "op=search.l3.force code={}",
+                        crate::transfers::stable_code(error)
+                    ));
+                }
             },
         );
     }

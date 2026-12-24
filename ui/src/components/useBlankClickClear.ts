@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { shortcutRegistry } from "./shortcuts";
 
 const NON_BLANK_SELECTOR = [
   '[role="option"]',
@@ -42,6 +43,9 @@ const NON_BLANK_SELECTOR = [
   ".mp-crumb-popover",
 ].join(", ");
 
+const OPEN_OVERLAY_SELECTOR = '[role="menu"], dialog[open], [role="dialog"], [role="alertdialog"]';
+const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
+
 function isScrollbarClick(target: Element, event: MouseEvent | PointerEvent): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const rect = target.getBoundingClientRect();
@@ -54,9 +58,56 @@ function isScrollbarClick(target: Element, event: MouseEvent | PointerEvent): bo
   return false;
 }
 
-export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null>, onClear?: () => void) {
+type PageEscapeHandler = (event: globalThis.KeyboardEvent) => void;
+const selectionHandlers = new Set<PageEscapeHandler>();
+const fallbackHandlers = new Set<PageEscapeHandler>();
+let unregisterEscape: (() => void) | undefined;
+
+function registerPageEscape(handlers: Set<PageEscapeHandler>, handler: PageEscapeHandler) {
+  handlers.add(handler);
+  unregisterEscape ??= shortcutRegistry.register({
+    id: "page.escape",
+    keys: "Escape",
+    preventDefault: false,
+    handler: ({ event }) => {
+      for (const handle of [...selectionHandlers, ...fallbackHandlers]) {
+        handle(event);
+        if (event.defaultPrevented) break;
+      }
+    },
+  }).unregister;
+
+  return () => {
+    handlers.delete(handler);
+    if (selectionHandlers.size === 0 && fallbackHandlers.size === 0) {
+      unregisterEscape?.();
+      unregisterEscape = undefined;
+    }
+  };
+}
+
+export function usePageEscapeFallback(handler: PageEscapeHandler, enabled: boolean) {
+  const handlerRef = useRef(handler);
+  handlerRef.current = handler;
+  useEffect(() => {
+    if (enabled) return registerPageEscape(fallbackHandlers, (event) => handlerRef.current(event));
+  }, [enabled]);
+}
+
+export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null>, onClear?: () => void, hasSelection = true) {
   const clearRef = useRef(onClear);
   clearRef.current = onClear;
+  const hasSelectionRef = useRef(hasSelection);
+  hasSelectionRef.current = hasSelection;
+  const handleEscape = (event: KeyboardEvent<HTMLDivElement> | globalThis.KeyboardEvent) => {
+    const list = containerRef.current;
+    if (event.key !== "Escape" || event.defaultPrevented || !clearRef.current || !list
+      || list.closest('[hidden], [inert], [aria-hidden="true"]')
+      || document.querySelector(OPEN_OVERLAY_SELECTOR)
+      || (event.target instanceof Element && event.target.closest(EDITABLE_SELECTOR))) return;
+    event.preventDefault();
+    clearRef.current();
+  };
   useEffect(() => {
     const list = containerRef.current;
     if (!list) return;
@@ -66,7 +117,7 @@ export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null
     const blank = (event: MouseEvent | PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return false;
-      if (document.querySelector('[role="menu"], dialog[open], [role="dialog"]')) return false;
+      if (document.querySelector(OPEN_OVERLAY_SELECTOR)) return false;
       if (isScrollbarClick(target, event)) return false;
       return !target.closest(NON_BLANK_SELECTOR);
     };
@@ -94,21 +145,20 @@ export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null
       startedBlank = false;
       endedBlank = false;
     };
+    const unregister = registerPageEscape(selectionHandlers, (event) => {
+      if (hasSelectionRef.current && list.getClientRects().length > 0) handleEscape(event);
+    });
     region.addEventListener("pointerdown", down);
     region.addEventListener("pointerup", up);
     region.addEventListener("click", click);
     return () => {
+      unregister();
       region.removeEventListener("pointerdown", down);
       region.removeEventListener("pointerup", up);
       region.removeEventListener("click", click);
     };
   });
-  return (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="menu"], dialog[open], [role="dialog"]')) {
-      event.preventDefault();
-      clearRef.current?.();
-    }
-  };
+  return handleEscape;
 }
 
 const NON_BLANK_CONTEXT_SELECTOR = `${NON_BLANK_SELECTOR}, .mp-page-header, .mp-filter-chips, .mp-sidebar, .mp-toolbar, .mp-collection-tree`;

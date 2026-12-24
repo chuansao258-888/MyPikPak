@@ -135,6 +135,8 @@ pub struct LibraryWorkDto {
     pub code: Option<String>,
     pub manual_code: Option<String>,
     pub title: Option<String>,
+    /// LC-14: `null` while the local index has no row for the folder.
+    pub folder_name: Option<String>,
     pub release_date: Option<String>,
     #[specta(type=Number)]
     pub discovered_at_ms: i64,
@@ -151,6 +153,7 @@ impl From<LibraryWork> for LibraryWorkDto {
             code: v.code,
             manual_code: v.manual_code,
             title: v.title,
+            folder_name: v.folder_name,
             release_date: v.release_date,
             discovered_at_ms: v.discovered_at_ms,
             has_subtitle: v.has_subtitle,

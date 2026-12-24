@@ -150,6 +150,8 @@ impl AppState {
         )
     }
 
+    /// `search` carries the local index a tar pack refreshes (LC-5).
+    #[allow(clippy::too_many_arguments)]
     pub fn with_cloud_services(
         instance: String,
         remote: Arc<dyn AuthRemote>,
@@ -158,6 +160,7 @@ impl AppState {
         transfers: TransferAssembly,
         cloud: Option<Arc<dyn CloudRemote>>,
         archive: Option<Arc<dyn ArchiveRemote>>,
+        search: SearchAssembly,
     ) -> Result<Self, CatalogError> {
         Self::with_full_services(
             instance,
@@ -172,7 +175,7 @@ impl AppState {
             None,
             cloud,
             archive,
-            SearchAssembly::disabled(),
+            search,
         )
     }
 

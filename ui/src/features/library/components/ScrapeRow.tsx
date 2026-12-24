@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Checkbox, Icon, Select } from "../../../components";
 import type { LibraryWriteOp, ScrapeCandidate } from "../../../domain/library";
+import { libraryWorkLabel } from "../domain/workLabel";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PreviewRow, ScrapeJob } from "../hooks/useScrapeJob";
 
@@ -52,7 +53,7 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   return <li className="mp-scrape-row">
     <div className="mp-scrape-summary">
       <Checkbox checked={selectable && row.checked} disabled={!selectable || job.busy}
-        label={[code, work.title].filter(Boolean).join(" · ") || work.folderId}
+        label={code && work.title ? `${code} · ${work.title}` : libraryWorkLabel(work)}
         onChange={(checked) => job.check(checked, work.folderId)} />
       <span className="mp-scrape-badge" data-status={statusKey}>
         {noCover ? <Icon name="alert" size={12} /> : null}

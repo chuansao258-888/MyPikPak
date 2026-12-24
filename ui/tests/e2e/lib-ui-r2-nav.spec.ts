@@ -1,4 +1,6 @@
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { expectCleanSweep } from "./helpers/header";
 import { openLibraryImport } from "./helpers/library";
 
 async function setupLibrary(page: Page, width: number) {
@@ -165,6 +167,35 @@ for (const width of [1440, 1024, 980]) {
     await expect(page.getByRole("button", { name: "刮削全部未刮削" })).toBeVisible();
     xs.push((await readRail()).x);
     for (const x of xs) expect(Math.abs(x - xs[0]!)).toBeLessThanOrEqual(0.5);
+  });
+}
+
+// LC-13: at 1426 px (the default window minus its frame) the empty selection slot covered the menu button.
+test("lur2_r11_header_rail_stable sweep: every header control reacts from 980 to 1500", async ({ page }) => {
+  test.setTimeout(120_000);
+  await setupLibrary(page, 1440);
+  const segments = page.locator(".mp-library-sticky .mp-segmented");
+  for (const name of ["演员", "系列", "厂商", "标签", "片单", "作品"]) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await segments.getByRole("button", { name, exact: true }).click();
+    await expect(segments.locator("button[aria-pressed='true']")).toHaveText(name);
+    await expectCleanSweep(page, `segment ${name}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator(".mp-work-poster-wall button.mp-work-poster").first().click();
+  await expect(page.locator(".mp-work-poster-card[aria-selected='true']")).toHaveCount(1);
+  await expectCleanSweep(page, "one work selected");
+});
+
+for (const width of [1440, 1426, 1180, 980]) {
+  test(`LC-13 a click on the centre of the manage button opens its menu at ${width}`, async ({ page }) => {
+    await setupLibrary(page, width);
+    await page.screenshot({
+      path: path.resolve(import.meta.dirname, `../../dist/playwright/lc15/library-header-${width}.png`), animations: "disabled",
+    });
+    const box = await page.getByRole("button", { name: "管理影库文件夹", exact: true }).boundingBox();
+    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await expect(page.getByRole("menu")).toBeVisible();
   });
 }
 

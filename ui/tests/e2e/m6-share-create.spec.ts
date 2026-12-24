@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { beginShare, chooseExpiration, openM6, sharesNav } from "./m6-helpers";
 import { openM4 } from "./m4-helpers";
@@ -45,3 +46,18 @@ test("unknown creation is observed once and never resubmitted", async ({ page })
   expect(await page.evaluate(() => ({ create: window.previewShareCalls?.create.length, reconcile: window.previewShareCalls?.reconcile })))
     .toEqual({ create: 1, reconcile: 1 });
 });
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 980, height: 720 }]) {
+  test(`LC-8 the card keeps the file size after creation at ${viewport.width}`, async ({ page }) => {
+    await openM6(page, "create-no-size");
+    await page.setViewportSize(viewport);
+    const create = await beginShare(page);
+    await expect(create.locator(".mp-share-summary p")).toHaveText("603.0 MB");
+    await create.getByRole("button", { name: "创建分享" }).click();
+    const success = page.getByRole("dialog", { name: "分享链接创建成功" });
+    await expect(success.locator(".mp-share-summary p")).toHaveText("603.0 MB");
+    await page.screenshot({
+      path: path.resolve(import.meta.dirname, `../../dist/playwright/lc15/share-created-${viewport.width}.png`), animations: "disabled",
+    });
+  });
+}

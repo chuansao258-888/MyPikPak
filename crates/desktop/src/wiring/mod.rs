@@ -85,6 +85,44 @@ fn startup_stage_event(
     );
 }
 
+/// BRW-B19b: search lines go to the rolling log. LC-7: `op=<op> code=<code>`
+/// reports a failure nobody waits for; it keeps its own op and code and is a
+/// warning, so it shows in a release log. Every other line is debug detail.
+pub(crate) fn log_search_line(line: &str) {
+    search_line_event(line, |level, target, event| {
+        log_event(level, target, event);
+    });
+}
+
+// reuse-ignore: testable half of log_search_line; timeline::emit parses playback lines in debug builds only
+fn search_line_event(line: &str, emit: impl FnOnce(DiagLogLevel, &'static str, &DiagEvent<'_>)) {
+    if let Some((op, code)) = line
+        .strip_prefix("op=")
+        .and_then(|rest| rest.split_once(" code="))
+    {
+        return emit(
+            DiagLogLevel::Warn,
+            "search",
+            &DiagEvent {
+                op,
+                code,
+                elapsed_ms: None,
+                fields: &[],
+            },
+        );
+    }
+    emit(
+        DiagLogLevel::Debug,
+        "search",
+        &DiagEvent {
+            op: "search.diag",
+            code: "ok",
+            elapsed_ms: None,
+            fields: &[("line", line)],
+        },
+    );
+}
+
 /// QR-D3: WARN only for a real thumbnail failure; everything else is DEBUG.
 pub(crate) fn thumb_line_level(line: &str) -> DiagLogLevel {
     for token in line.split_whitespace() {
@@ -349,6 +387,36 @@ mod diag_tests {
         assert!(!line.contains("account"), "{line}");
         assert!(!line.contains("session_id"), "{line}");
         assert!(!line.contains("path"), "{line}");
+    }
+
+    /// LC-7: a release logs warnings only, so a failure under `search.diag` at
+    /// debug level would be as good as dropped.
+    #[test]
+    fn a_failed_search_operation_is_logged_as_a_warning_with_op_and_code() {
+        for (line, expected) in [
+            (
+                "op=search.l3.force code=network_failed",
+                (
+                    DiagLogLevel::Warn,
+                    "search",
+                    "op=search.l3.force code=network_failed".to_owned(),
+                ),
+            ),
+            (
+                "upload_refresh outcome=no_scope",
+                (
+                    DiagLogLevel::Debug,
+                    "search",
+                    "op=search.diag code=ok line=upload_refresh outcome=no_scope".to_owned(),
+                ),
+            ),
+        ] {
+            let mut rendered = None;
+            search_line_event(line, |level, target, event| {
+                rendered = Some((level, target, event.render()));
+            });
+            assert_eq!(rendered, Some(expected), "{line}");
+        }
     }
 
     #[test]

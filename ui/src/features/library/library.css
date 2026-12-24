@@ -126,20 +126,27 @@
 
 /* R11: the tools rail and the selection summary reserve their slots so the
    segment bar keeps the same x across segments, sub-pages and selection. */
+.mp-lib-header,
+.mp-lib-header--compact {
+  --mp-lib-wide-progress: 160px;
+  --mp-lib-wide-scrape: 124px;
+  --mp-lib-menu: var(--space-32);
+  --mp-lib-wide-selection: 140px;
+}
 .mp-lib-header-tools { display: flex; align-items: center; gap: var(--space-8); }
 .mp-lib-header-slot { display: inline-flex; flex: none; align-items: center; justify-content: center; height: 32px; }
-.mp-lib-header-slot--progress { width: 160px; justify-content: flex-end; }
-.mp-lib-header-slot--scrape { width: 124px; }
-.mp-lib-header-slot--menu { width: 32px; }
+.mp-lib-header-slot--progress { width: var(--mp-lib-wide-progress); justify-content: flex-end; }
+.mp-lib-header-slot--scrape { width: var(--mp-lib-wide-scrape); }
+.mp-lib-header-slot--menu { width: var(--mp-lib-menu); }
 .mp-lib-header-slot--progress .mp-scrape-progress-button { max-width: 100%; }
 .mp-lib-header-slot--progress .mp-scrape-progress-button > span { overflow: hidden; white-space: nowrap; }
-.mp-lib-header-selection-slot { display: inline-flex; flex: none; align-items: center; justify-content: flex-end; width: 140px; min-height: 36px; }
+.mp-lib-header-selection-slot { display: inline-flex; flex: none; align-items: center; justify-content: flex-end; width: var(--mp-lib-wide-selection); min-height: var(--pinned-title-row-height); }
+.mp-lib-header-selection-slot:empty { pointer-events: none; }
 .mp-lib-header-selection-slot .mp-selection-header { max-width: 100%; }
 .mp-lib-selection-badge { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 var(--space-8); border-radius: var(--radius-pill); color: var(--color-ink-strong); background: var(--surface-notice-base-bg); font-size: var(--font-size-12); font-weight: 600; font-variant-numeric: tabular-nums; }
-@media (max-width: 1120px) {
-  .mp-lib-header-slot--progress, .mp-lib-header-slot--scrape, .mp-lib-header-slot--menu { width: 32px; justify-content: center; }
-  .mp-lib-header-selection-slot { width: 32px; min-height: 32px; }
-}
+.mp-lib-header--compact .mp-lib-header-slot--progress,
+.mp-lib-header--compact .mp-lib-header-slot--scrape { width: var(--mp-lib-menu); justify-content: center; }
+.mp-lib-header--compact .mp-lib-header-selection-slot { width: var(--mp-lib-menu); min-height: var(--space-32); }
 
 
 /* LUR2-3: 番号 plain text with a copy control that appears on hover/focus. */

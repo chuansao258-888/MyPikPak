@@ -74,6 +74,14 @@ export function FilesBody({
 }: FilesBodyProps) {
   const isPendingFolder = (entry: CollectionEntry) => entry.id.startsWith("pending:");
   const loading = state.loadStatus === "loading";
+  // LC-R1: zero visible rows with a further page pending shows the listing's loading state,
+  // never a blank or an empty claim, while a failed further page keeps its tail notice.
+  const loadingPendingPage =
+    (state.loadStatus === "ready" || state.loadStatus === "empty")
+    && collectionItems.length === 0
+    && state.nextCursor !== null
+    && !state.error
+    && !["append_error", "reload_required", "stopped_duplicate_cursor"].includes(state.paginationStatus);
   // R59-F C6: the notice is mounted only after FAST_PAINT_MS without data;
   // before that the region stays blank (the local answer usually wins).
   const [showLoadingNotice, setShowLoadingNotice] = useState(false);
@@ -88,10 +96,10 @@ export function FilesBody({
   if (!canList) {
     return <EmptyState icon="alert" title={zhCN.files.loadErrorTitle} description={resolveMessage("ipc.unsupported_capability")} />;
   }
-  if (loading) {
+  if (loading || loadingPendingPage) {
     return (
       <div className="mp-files-loading-placeholder">
-        {showLoadingNotice && active ? <LoadingState delayMs={0} /> : null}
+        {(loadingPendingPage || showLoadingNotice) && active ? <LoadingState delayMs={0} /> : null}
       </div>
     );
   }

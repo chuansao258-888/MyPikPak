@@ -59,6 +59,8 @@ const R6: &str = "BE-R6";
 const R7: &str = "BE-R7";
 const R9: &str = "BE-R9";
 const R10: &str = "BE-R10";
+/// Ruling LC-9 (docs/plans/live-check-round-015.md): an event names its window.
+const LC9: &str = "LC-9";
 
 const ALLOWLIST_REL: &str = "crates/desktop/tests/backend_foundation_allowlist.json";
 const INVENTORY_REL: &str = "crates/desktop/tests/fixtures/bef_retry_inventory.json";
@@ -155,6 +157,9 @@ fn entry_help(rule: &str) -> &'static str {
         }
         R10 => {
             "BE-R10: name limits and durations in domain::limits (or a per-crate policy module) instead of literal durations / limit arguments"
+        }
+        LC9 => {
+            "LC-9: send events with tauri::Emitter::emit_to(<window label>, event, payload); in Tauri 2 emit / emit_filter / EventTarget::Any reach the page of every window"
         }
         _ => "unknown BE rule",
     }
@@ -1435,6 +1440,39 @@ fn compact_contains_token(compact: &str, needle: &str) -> bool {
     false
 }
 
+/// Emitter methods that do not name one window (LC-9).
+const BROADCAST_EMITS: &[&str] = &["emit", "emit_str", "emit_filter", "emit_str_filter"];
+
+/// LC-9 looks at the only crate that owns windows.
+fn owns_windows(path: &str) -> bool {
+    path.starts_with("crates/desktop/src/")
+}
+
+/// The broadcast a path names: `Emitter::emit`, `WebviewWindow::emit`,
+/// `EventTarget::Any`. A free function `module::emit` is something else.
+fn broadcast_path(resolved: &[String]) -> Option<String> {
+    let [.., owner, last] = resolved else {
+        return None;
+    };
+    let on_type = owner.starts_with(|first: char| first.is_ascii_uppercase());
+    let broadcast = (on_type && BROADCAST_EMITS.contains(&last.as_str()))
+        || (owner == "EventTarget" && matches!(last.as_str(), "Any" | "any"));
+    broadcast.then(|| format!("{owner}::{last}"))
+}
+
+/// The same inside macro tokens, where nothing is parsed.
+fn broadcast_in_tokens(tokens_text: &str) -> Option<String> {
+    let compact: String = strip_string_literals(tokens_text)
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    BROADCAST_EMITS
+        .iter()
+        .flat_map(|method| [format!(".{method}("), format!("Emitter::{method}(")])
+        .chain(["EventTarget::Any".into(), "EventTarget::any(".into()])
+        .find(|needle| compact.contains(needle.as_str()))
+}
+
 struct Mega<'a> {
     path: &'a str,
     imports: ImportMap,
@@ -1522,6 +1560,11 @@ impl<'a> Mega<'a> {
                 R5,
                 format!("SQL macro: {}", compact_preview(&sql_literals, 96)),
             );
+        }
+        if owns_windows(self.path)
+            && let Some(hit) = broadcast_in_tokens(&tokens_text)
+        {
+            self.push_scope(LC9, format!("macro broadcast event: {hit} in {last}!"));
         }
         let stripped = strip_string_literals(&tokens_text);
         let lower = stripped.to_ascii_lowercase();
@@ -1631,6 +1674,11 @@ impl<'a> Mega<'a> {
         let sql_literals = extract_string_literals(tokens_text);
         if !self.path.starts_with("crates/storage-sqlite/src") && looks_like_sql(&sql_literals) {
             add(R5, "SQL".to_string());
+        }
+        if owns_windows(self.path)
+            && let Some(hit) = broadcast_in_tokens(tokens_text)
+        {
+            add(LC9, hit);
         }
         if !r10_policy_path(self.path)
             && let Some(hit) = macro_r10_hit(tokens_text)
@@ -2044,6 +2092,12 @@ impl<'ast> Visit<'ast> for Mega<'_> {
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         let method = call.method.to_string();
+        if owns_windows(self.path) && BROADCAST_EMITS.contains(&method.as_str()) {
+            self.push_scope(
+                LC9,
+                format!("broadcast event: {}.{method}(..)", expr_key(&call.receiver)),
+            );
+        }
         if method == "contains"
             && let Some(Expr::Reference(reference)) = call.args.first()
             && range_http(&call.receiver)
@@ -2327,6 +2381,11 @@ impl<'ast> Visit<'ast> for Mega<'_> {
                 resolved.join("::")
             };
             self.push_scope(R1, format!("status path: {text}"));
+        }
+        if owns_windows(self.path)
+            && let Some(key) = broadcast_path(&resolved)
+        {
+            self.push_scope(LC9, format!("broadcast event: {key}"));
         }
         visit::visit_path(self, path);
     }
@@ -3606,10 +3665,15 @@ fn be_r10_no_literal_timeouts() {
 }
 
 #[test]
+fn lc9_events_name_their_window() {
+    assert_rule(LC9);
+}
+
+#[test]
 fn allowlist_entries_are_live() {
     let findings = all_findings();
     let entries = load_allowlist();
-    for rule in [R1, R2, R3, R4, R5, R6, R7, R9, R10] {
+    for rule in [R1, R2, R3, R4, R5, R6, R7, R9, R10, LC9] {
         let diff = diff_rule(rule, findings, &entries);
         assert!(diff.is_clean(), "{}", render_diff(rule, &diff));
     }
@@ -3618,7 +3682,7 @@ fn allowlist_entries_are_live() {
 #[test]
 fn allowlist_has_consent_dates() {
     let entries = load_allowlist();
-    let known = [R1, R2, R3, R4, R5, R6, R7, R9, R10];
+    let known = [R1, R2, R3, R4, R5, R6, R7, R9, R10, LC9];
     for entry in &entries {
         assert!(
             known.contains(&entry.rule.as_str()),
@@ -4667,6 +4731,7 @@ fn assert_seeded_fails(rule: &str, path: &str, source: &str) -> Vec<Finding> {
         R7 => "core::shared::ids",
         R9 => "ClientPolicy",
         R10 => "domain::limits",
+        LC9 => "emit_to",
         _ => "",
     };
     assert!(
@@ -5408,6 +5473,39 @@ fn seeded_violation_fails_be_r9() {
             .snippet
             .contains("client: proxied(Default::default(), ..)")
     }));
+}
+
+#[test]
+fn seeded_violation_fails_lc9() {
+    let path = "crates/desktop/src/windows/custom.rs";
+    for source in [
+        "fn f(w: WebviewWindow) { let _ = w.emit(\"viewer:reset\", ()); }\n",
+        "fn f(app: AppHandle) { app.emit_str(\"e\", s).ok(); }\n",
+        "fn f(app: AppHandle) { let _ = app.emit_filter(\"e\", (), |_| true); }\n",
+        "fn f(app: AppHandle) { let _ = tauri::Emitter::emit(&app, \"e\", ()); }\n",
+        "use tauri::Emitter as E;\nfn f(app: AppHandle) { let _ = E::emit(&app, \"e\", ()); }\n",
+        "fn f(app: AppHandle) { let _ = app.emit_to(EventTarget::Any, \"e\", ()); }\n",
+        "use tauri::EventTarget as T;\nfn f(app: AppHandle) { let _ = app.emit_to(T::any(), \"e\", ()); }\n",
+        "fn f(app: AppHandle) { tokio::select! { _ = x() => { let _ = app.emit(\"e\", ()); } } }\n",
+        "macro_rules! tell { ($w:expr) => { $w.emit(\"e\", ()) }; }\n",
+    ] {
+        assert_seeded_fails(LC9, path, source);
+    }
+    for (path, source) in [
+        (
+            path,
+            "fn f(w: WebviewWindow) { let _ = w.emit_to(\"viewer-1\", \"viewer:reset\", ()); }\n",
+        ),
+        (path, "fn f() { timeline::emit(line); }\n"),
+        (path, "fn f() { log!(\"call .emit( here\"); }\n"),
+        (
+            "crates/core/src/transfers/custom.rs",
+            "fn f(sink: Sink) { sink.emit(event); }\n",
+        ),
+    ] {
+        let findings = rule_findings(LC9, path, source);
+        assert!(findings.is_empty(), "{path}: {source}: {findings:?}");
+    }
 }
 
 #[test]

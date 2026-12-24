@@ -55,7 +55,7 @@ const ACTIVE_GENERATION_SQL: &str =
 
 const ROOT_TREE_SQL: &str = "WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT ?2,NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<?4) SELECT id,parent_id,depth FROM tree";
 
-const ROOT_FOLDER_NAMES_SQL: &str = "SELECT entry_id,display_name FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND entry_id IN (__IDS__)";
+const FOLDER_NAMES_SQL: &str = "SELECT entry_id,display_name FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND entry_id IN (__IDS__)";
 const ROOT_VIDEO_CHILDREN_SQL: &str = "SELECT parent_id,display_name,COALESCE(size_bytes,0),entry_id FROM search_index_entries INDEXED BY idx_search_entries_preview WHERE account_scope=?1 AND generation=?2 AND entry_kind='file' AND category IN ('image','video') AND category='video' AND parent_id IN (__IDS__) ORDER BY parent_id";
 const ROOT_COVERED_PARENTS_SQL: &str = "SELECT parent_id FROM search_folder_coverage WHERE account_scope=?1 AND generation=?2 AND complete=1 AND parent_id IN (__IDS__)";
 
@@ -86,6 +86,24 @@ pub(super) fn active_generation(
     conn.query_row(ACTIVE_GENERATION_SQL, [account], |row| row.get(0))
         .optional()
         .map_err(|_| DomainError::StorageFailed)
+}
+
+/// Names of these folders in one index generation, read by primary key.
+pub(super) fn folder_names(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    ids: &[String],
+) -> Result<HashMap<String, String>, DomainError> {
+    let mut names = HashMap::with_capacity(ids.len());
+    for chunk in ids.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
+        let sql = FOLDER_NAMES_SQL.replace("__IDS__", &placeholders(chunk.len()));
+        let values = batch_params(account, generation, chunk);
+        names.extend(super::query_rows(conn, &sql, &values, |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?);
+    }
+    Ok(names)
 }
 
 fn folder_row(row: &Row<'_>) -> rusqlite::Result<ObservedFolder> {
@@ -160,7 +178,7 @@ fn scan_root_subtree(
         .map_err(|_| DomainError::StorageFailed)?;
     drop(stmt);
     let ids = tree.iter().map(|row| row.0.clone()).collect::<Vec<_>>();
-    let mut names = HashMap::new();
+    let mut names = folder_names(conn, account, generation, &ids)?;
     let mut video_by_parent: HashMap<String, (i64, String, String)> = HashMap::new();
     let mut covered = HashSet::new();
     for chunk in ids.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
@@ -169,19 +187,6 @@ fn scan_root_subtree(
         }
         let marks = placeholders(chunk.len());
         let params = batch_params(account, generation, chunk);
-        let name_sql = ROOT_FOLDER_NAMES_SQL.replace("__IDS__", &marks);
-        let mut stmt = conn
-            .prepare(&name_sql)
-            .map_err(|_| DomainError::StorageFailed)?;
-        let rows = stmt
-            .query_map(params_from_iter(params.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })
-            .map_err(|_| DomainError::StorageFailed)?;
-        for row in rows {
-            let (id, name) = row.map_err(|_| DomainError::StorageFailed)?;
-            names.insert(id, name);
-        }
         let video_sql = ROOT_VIDEO_CHILDREN_SQL.replace("__IDS__", &marks);
         let mut stmt = conn
             .prepare(&video_sql)
@@ -394,6 +399,7 @@ fn discovered_work(folder_id: &str, folder: &ObservedFolder, now: i64) -> Librar
         code_kind,
         manual_code: None,
         title: None,
+        folder_name: None,
         release_date: None,
         discovered_at_ms: now,
         last_parent_id: folder.parent_id.clone(),
@@ -847,7 +853,7 @@ mod h0_patch_tests {
 #[cfg(test)]
 mod plan_tests {
     use super::{
-        ROOT_COVERED_PARENTS_SQL, ROOT_FOLDER_NAMES_SQL, ROOT_TREE_SQL, ROOT_VIDEO_CHILDREN_SQL,
+        FOLDER_NAMES_SQL, ROOT_COVERED_PARENTS_SQL, ROOT_TREE_SQL, ROOT_VIDEO_CHILDREN_SQL,
     };
     use crate::{migrations, store::library::roots::MERGE_CHILDREN_SQL};
     use rusqlite::{Connection, params};
@@ -900,7 +906,7 @@ mod plan_tests {
         assert!(!tree.contains("SCAN e"), "{tree}");
         for (sql, args, required) in [
             (
-                ROOT_FOLDER_NAMES_SQL.replace("__IDS__", "?"),
+                FOLDER_NAMES_SQL.replace("__IDS__", "?"),
                 vec![&"a" as &dyn rusqlite::ToSql, &1_i64, &"root"],
                 "sqlite_autoindex_search_index_entries_1",
             ),
@@ -919,6 +925,20 @@ mod plan_tests {
             assert!(access.contains(required), "{access}");
             assert!(!access.contains("SCAN search_index_entries"), "{access}");
         }
+        // LC-14: a full works page of names stays on the primary key, before
+        // and after `ANALYZE` has told the planner how many folders there are.
+        let ids = vec!["w1".to_owned(); 96];
+        let names = FOLDER_NAMES_SQL.replace("__IDS__", &super::placeholders(ids.len()));
+        let values = super::batch_params("a", 1, &ids);
+        let args: Vec<&dyn rusqlite::ToSql> = values.iter().map(|value| value as _).collect();
+        let by_key = "SEARCH search_index_entries USING INDEX sqlite_autoindex_search_index_entries_1 (account_scope=? AND generation=? AND entry_id=?)";
+        for analyzed in [false, true] {
+            if analyzed {
+                conn.execute_batch("ANALYZE").unwrap();
+            }
+            assert_eq!(plan(&conn, &names, &args), by_key, "analyzed={analyzed}");
+        }
+        conn.execute_batch("DROP TABLE sqlite_stat1").unwrap();
         let merge = plan(&conn, MERGE_CHILDREN_SQL, &[&"a", &"root", &1_i64]);
         assert!(merge.contains(walk), "{merge}");
         assert!(!merge.contains("SCAN e"), "{merge}");

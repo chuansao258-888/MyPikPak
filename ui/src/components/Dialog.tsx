@@ -71,7 +71,9 @@ function isValidOrigin(element: HTMLElement | null): element is HTMLElement {
   return rect.right > 0 && rect.bottom > 0 && rect.left < width && rect.top < height;
 }
 
-function focusFallback(): void {
+function focusFallback(closing: HTMLElement | null): void {
+  if ([...document.querySelectorAll('[aria-modal="true"], dialog[open]')]
+    .some((modal) => modal !== closing)) return;
   const candidates = Array.from(document.querySelectorAll<HTMLElement>("[data-dialog-focus-fallback], main, [role='main']"));
   const target = candidates.find((candidate) => !candidate.hasAttribute("disabled")
     && candidate.getAttribute("aria-disabled") !== "true" && !isHiddenSubtree(candidate));
@@ -219,7 +221,7 @@ export function Dialog({
       inAnim.current?.cancel();
       outAnim.current?.cancel();
       if (isValidOrigin(restoreTarget)) restoreTarget.focus({ preventScroll: true });
-      else focusFallback();
+      else focusFallback(panelEl);
     };
   }, [open, requestClose]);
 

@@ -316,7 +316,13 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         netSnapshots: options.netSnapshots,
         netSnapshotFail: options.netSnapshotFail,
         netSnapshotDelayMs: options.netSnapshotDelayMs,
-      }, options.linkPreview ?? "", options.clipCreateFail === true) : undefined;
+      }, options.linkPreview ?? "", options.clipCreateFail === true, (expectedSessionId, entryIds) => {
+        const account = accountFor(expectedSessionId);
+        const converted = records.filter((row) => row.account === account && entryIds.includes(row.entry.id));
+        for (const row of converted) Object.assign(row.entry, { name: `${row.entry.name}.tar`, kind: "file", category: "archive", sizeBytes: 64 * 1024 * 1024 });
+        for (const send of changeSubscribers) send({ accountScope: account, parents: [...new Set(converted.map((row) => row.parent))], facets: [] });
+        return converted[0]?.entry.name ?? null;
+      }) : undefined;
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
     || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k"
     || options.clipboardMagnet === "pending" || options.clipboardMagnet === "long"
@@ -343,7 +349,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     ...(history ? { historyPort: createSyntheticHistoryPort("history-list", history) } : {}),
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),
-    tarNameManagedByServer: false,
+    tarNameManagedByServer: options.tarName === "server",
     ...(options.scenario === "drive-events" || options.scenario === "col3-cinema" ? { driveChangeTest: { emitForRoot: () => {
       const account = accountFor(driveSession.current);
       records.push({ account, parent: null, entry: {

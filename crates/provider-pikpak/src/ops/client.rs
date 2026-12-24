@@ -7,6 +7,7 @@ use mypikpak_core::sync::lock;
 use mypikpak_domain::{
     drive::{BatchItemResult, DriveFacet, EntryId, MutationOutcome},
     error::DomainError,
+    time::{format_rfc3339_ms_with_offset, parse_rfc3339_utc_ms},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -26,7 +27,7 @@ const MAX_READ_ATTEMPTS: u8 = crate::transport::tuning::MAX_READ_ATTEMPTS;
 const RETRY_INITIAL_DELAY_MS: u64 = crate::transport::tuning::RETRY_INITIAL_DELAY_MS;
 const RETRY_MAX_DELAY_MS: u64 = crate::transport::tuning::RETRY_MAX_DELAY_MS;
 const TOKEN_SCOPE_CAP: usize = crate::transport::tuning::TOKEN_SCOPE_CAP;
-use crate::transport::tuning::RETRY_JITTER_SEQUENCE;
+use crate::transport::tuning::{PIKPAK_SERVER_OFFSET_SECS, RETRY_JITTER_SEQUENCE};
 pub(crate) const ROOT_LABEL: &str = "全部文件";
 
 /// One `/drive/v1/files` page: rows that survived decoding plus the
@@ -60,8 +61,23 @@ struct In<'a> {
     r#in: &'a str,
 }
 #[derive(Serialize)]
-struct Gt<'a> {
-    gt: &'a str,
+struct Gt {
+    gt: String,
+}
+
+impl TryFrom<&str> for Gt {
+    type Error = DomainError;
+
+    /// LC-7: the server takes only `YYYY-MM-DDTHH:MM:SS.mmm+08:00` here and
+    /// answers every other shape with 404, so this is the only way to build a
+    /// time bound. A watermark in that form comes out byte-identical.
+    // reuse-ignore: calls the shared parse and offset formatter; the UTC `Z` form is what the server refuses
+    fn try_from(value: &str) -> Result<Self, DomainError> {
+        let epoch_ms = parse_rfc3339_utc_ms(Some(value)).ok_or(DomainError::InvalidInput)?;
+        Ok(Self {
+            gt: format_rfc3339_ms_with_offset(epoch_ms, PIKPAK_SERVER_OFFSET_SECS),
+        })
+    }
 }
 #[derive(Serialize)]
 struct FileFilters<'a> {
@@ -71,9 +87,9 @@ struct FileFilters<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     system_tag: Option<In<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    modified_time: Option<Gt<'a>>,
+    modified_time: Option<Gt>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    created_time: Option<Gt<'a>>,
+    created_time: Option<Gt>,
 }
 
 pub(crate) fn filters(
@@ -96,8 +112,8 @@ pub(crate) fn filters_with_created(
             eq: "PHASE_TYPE_COMPLETE",
         },
         system_tag: (facet == Some(DriveFacet::Starred)).then_some(In { r#in: "STAR" }),
-        modified_time: sync_time.map(|value| Gt { gt: value }),
-        created_time: created_after.map(|value| Gt { gt: value }),
+        modified_time: sync_time.map(Gt::try_from).transpose()?,
+        created_time: created_after.map(Gt::try_from).transpose()?,
     })
 }
 

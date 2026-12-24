@@ -123,9 +123,14 @@ describe("HistoryPage interactions, M8-R27, FB-1c, MU-15..MU-18", () => {
       }],
     }));
     const port = createTestHistoryPort({ list });
-    render(<HistoryPage sessionId="s" historyPort={port.port} now={() => new Date("2026-11-22T12:00:00Z")} />);
+    const view = render(<div className="mp-content-scroll">
+      <HistoryPage sessionId="s" historyPort={port.port} now={() => new Date("2026-11-22T12:00:00Z")} />
+    </div>);
     expect(await screen.findByText(/· 已播完/)).toBeInTheDocument();
+    const scroll = view.container.firstElementChild!;
+    scroll.scrollTop = 300;
     fireEvent.click(screen.getByRole("button", { name: "已失效" }));
+    expect(scroll.scrollTop).toBe(0);
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ filter: "unavailable" })));
   });
 

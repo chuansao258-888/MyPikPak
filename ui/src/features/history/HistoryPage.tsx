@@ -338,7 +338,13 @@ export function HistoryPage({
                 <FilterChip
                   key={option.value}
                   selected={filter === option.value}
-                  onClick={() => changeFilter(option.value)}
+                  onClick={() => {
+                    if (option.value === filter) return;
+                    savedScrollTop.current = 0;
+                    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+                    if (scroll) scroll.scrollTop = 0;
+                    changeFilter(option.value);
+                  }}
                 >
                   {option.label}
                 </FilterChip>

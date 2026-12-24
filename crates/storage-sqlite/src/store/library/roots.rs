@@ -3,20 +3,15 @@ use mypikpak_domain::{
     error::DomainError,
     library::{ContentKind, LibraryRoot},
 };
-use rusqlite::{OptionalExtension, Row};
+use rusqlite::Row;
 
 const ROOTS_SQL: &str = "SELECT root_id,content_kind,added_at FROM library_roots WHERE account_scope=?1 ORDER BY added_at,root_id";
 
 const ROOT_IS_ACTIVE_FOLDER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_index_generations g JOIN search_index_entries e ON e.account_scope=g.account_scope AND e.generation=g.generation WHERE g.account_scope=?1 AND g.state='active' AND e.entry_id=?2 AND e.entry_kind='folder')";
 
-const ACTIVE_GENERATION_SQL: &str =
-    "SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active'";
-
 /// Descendant already-imported roots of candidate `?2` (merge direction:
 /// the candidate becomes the root, children are absorbed).
 pub(super) const MERGE_CHILDREN_SQL: &str = "WITH RECURSIVE tree(id,depth) AS (SELECT ?2,0 UNION ALL SELECT e.entry_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<64) SELECT r.root_id FROM library_roots r JOIN tree t ON t.id=r.root_id WHERE r.account_scope=?1";
-
-const MERGE_ACTIVE_GENERATION_SQL: &str = ACTIVE_GENERATION_SQL;
 
 const ADD_ROOT_SQL: &str =
     "INSERT INTO library_roots(account_scope,root_id,content_kind,added_at) VALUES(?1,?2,'jav',?3)";
@@ -89,7 +84,7 @@ pub(super) fn import_roots(
                 already += 1;
                 continue;
             }
-            let Some(generation) = active_generation(&tx, &account)? else {
+            let Some(generation) = super::discover::active_generation(&tx, &account)? else {
                 return Err(DomainError::InvalidInput);
             };
             let children = descendant_roots(&tx, &account, generation, id)?;
@@ -134,15 +129,6 @@ fn is_existing_root(
         row.get(0)
     })
     .map_err(|_| DomainError::StorageFailed)
-}
-
-fn active_generation(
-    conn: &rusqlite::Connection,
-    account: &str,
-) -> Result<Option<i64>, DomainError> {
-    conn.query_row(ACTIVE_GENERATION_SQL, [account], |row| row.get(0))
-        .optional()
-        .map_err(|_| DomainError::StorageFailed)
 }
 
 fn descendant_roots(
@@ -216,13 +202,7 @@ pub(super) fn merge_count(
     let account = account.to_owned();
     let ids = ids.to_vec();
     store.call_search_read(move |conn| {
-        let Some(generation) = conn
-            .query_row(MERGE_ACTIVE_GENERATION_SQL, [&account], |row| {
-                row.get::<_, i64>(0)
-            })
-            .optional()
-            .map_err(|_| DomainError::StorageFailed)?
-        else {
+        let Some(generation) = super::discover::active_generation(conn, &account)? else {
             return Ok(0);
         };
         let mut merged = std::collections::HashSet::new();

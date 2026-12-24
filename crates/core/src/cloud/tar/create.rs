@@ -48,8 +48,13 @@ impl CloudService {
         {
             return Err(DomainError::InvalidInput);
         }
-        let file_name =
-            tar_file_name(&input.request.file_name).ok_or(DomainError::TarNameInvalid)?;
+        // LC-5: DRV-11 takes no name, the server names the archive. An empty name
+        // says exactly that; every other name keeps its rules.
+        let file_name = if input.request.file_name.is_empty() {
+            String::new()
+        } else {
+            tar_file_name(&input.request.file_name).ok_or(DomainError::TarNameInvalid)?
+        };
         let epoch = self.require_cloud(expected, TAR_CREATE_OPERATION)?;
         self.capability.require_enabled(TAR_STATUS_OPERATION)?;
         self.capability.require_enabled(CLOUD_LIST_OPERATION)?;
@@ -109,7 +114,7 @@ impl CloudService {
             runtime.tar_tasks.push(TarTaskSnapshot {
                 operation_id: operation_id.clone(),
                 state: TarTaskState::Pending,
-                file_name: Some(file_name.clone()),
+                file_name: (!file_name.is_empty()).then(|| file_name.clone()),
                 origin_label: None,
                 error_code: None,
             });

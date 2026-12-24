@@ -5,6 +5,7 @@ import {
   FolderPickerContext,
   FolderPickerDialog,
   type FolderPickerDialogProps,
+  type PickerFolder,
 } from "../../src/components/FolderPickerDialog";
 
 const labels = {
@@ -22,7 +23,7 @@ const contextLabels = {
 
 function Providers({ children, searchFolders }: {
   children: ReactNode;
-  searchFolders?: (input: { keyword: string; expectedSessionId: string }) => Promise<{ id: string; name: string; path?: string }[]>;
+  searchFolders?: (input: { keyword: string; expectedSessionId: string }) => Promise<PickerFolder[]>;
 }) {
   return (
     <FolderPickerContext.Provider value={{ labels: contextLabels, searchFolders }}>
@@ -115,4 +116,41 @@ it("picker_search_queries_local_index_only", async () => {
   fireEvent.click(hit);
   fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
   expect(onConfirm).toHaveBeenCalledWith({ id: "deep", name: "Deep Folder" });
+});
+
+it("LC-6 blocks a search hit below a source by its ancestor ids, never by names", async () => {
+  // Same path text for every hit: only the ids can tell them apart.
+  const hits: PickerFolder[] = [
+    { id: "source", name: "Hit source", path: "全部文件 / Same", ancestorIds: ["top"] },
+    { id: "child", name: "Hit child", path: "全部文件 / Same", ancestorIds: ["top", "source"] },
+    { id: "grandchild", name: "Hit grandchild", path: "全部文件 / Same", ancestorIds: ["top", "source", "child"] },
+    { id: "namesake", name: "Hit namesake", path: "全部文件 / Same", ancestorIds: ["top", "other"] },
+    { id: "unknown", name: "Hit unknown", path: "全部文件 / Same" },
+  ];
+  const listFolders = vi.fn<FolderPickerDialogProps["listFolders"]>(async () => ({ items: [], nextCursor: null }));
+  for (const mode of ["move", "copy"] as const) {
+    const onConfirm = vi.fn();
+    const view = render(
+      <Providers searchFolders={async () => hits}>
+        <FolderPickerDialog open mode={mode} sessionId="s" labels={labels} listFolders={listFolders}
+          sourceIds={["source", "second"]} sourceParentId="top" onConfirm={onConfirm} onClose={vi.fn()} />
+      </Providers>,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "搜索文件夹" }), { target: { value: "Hit" } });
+    await screen.findByRole("option", { name: "Hit source" });
+    for (const name of ["Hit source", "Hit child", "Hit grandchild"]) {
+      const row = screen.getByRole("option", { name });
+      expect(row, name).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(row);
+      fireEvent.doubleClick(row);
+      expect(row).toHaveAttribute("aria-selected", "false");
+    }
+    for (const [id, name] of [["namesake", "Hit namesake"], ["unknown", "Hit unknown"]] as const) {
+      fireEvent.click(screen.getByRole("option", { name }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      expect(onConfirm).toHaveBeenLastCalledWith({ id, name });
+    }
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+    view.unmount();
+  }
 });

@@ -14,6 +14,15 @@ export function callSites(sources: SourceMap, name: string): string[] {
   return [...sources].flatMap(([file, source]) => Array.from(source.matchAll(call), () => file));
 }
 
+export function filesNaming(sources: SourceMap, name: string): string[] {
+  return [...sources].filter(([, source]) => source.includes(name)).map(([file]) => file);
+}
+
+function assertDriveSubscriptionOwner(sources: SourceMap) {
+  const sites = filesNaming(sources, "driveSubscribeChanges");
+  expect(sites, `driveSubscribeChanges references in ${sites.join(", ")}`).toEqual(["ipc/driveChangeHub.ts"]);
+}
+
 describe("LC-2 one drive-change subscription per window", () => {
   const sources = readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".ts", ".tsx"])
     .filter((file) => !file.startsWith("ipc/generated/")));
@@ -22,9 +31,22 @@ describe("LC-2 one drive-change subscription per window", () => {
     expect(callSites(sources, name)).toEqual([file]);
   });
 
-  it("no source names the raw command outside the hub", () => {
-    const files = [...sources].filter(([, source]) => source.includes("drive_subscribe_changes")).map(([file]) => file);
-    expect(files).toEqual(["ipc/driveChangeHub.ts"]);
+  // LC-R5: a call pattern misses an alias, an optional call and bracket access, so any mention counts.
+  it("driveSubscribeChanges is named in the hub only", () => {
+    assertDriveSubscriptionOwner(sources);
+  });
+
+  it("drive_subscribe_changes is named in the hub only", () => {
+    expect(filesNaming(sources, "drive_subscribe_changes")).toEqual(["ipc/driveChangeHub.ts"]);
+  });
+
+  it.each([
+    ["alias", "const open = commands.driveSubscribeChanges; void open(input, other);"],
+    ["optional call", "void commands.driveSubscribeChanges?.(input, other);"],
+    ["bracket access", "void commands[\"driveSubscribeChanges\"](input, other);"],
+  ])("reports the bypass by %s", (_label, source) => {
+    const sample: SourceMap = new Map([...sources, ["features/x.ts", source]]);
+    expect(() => assertDriveSubscriptionOwner(sample)).toThrow("features/x.ts");
   });
 
   it("reports a second call and ignores the declaration", () => {

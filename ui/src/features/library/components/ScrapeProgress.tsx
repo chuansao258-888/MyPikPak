@@ -11,9 +11,10 @@ const text = zhCN.library.scrape;
  *  work of the batch / incomplete writes with its state; failed and interrupted
  *  writes can be retried or discarded here instead of reopening the panel (LIB2-4),
  *  individually or as a whole batch (H0-L01). */
-export function ScrapeProgress({ job, disabled = false, open: openProp, onOpenChange }: {
+export function ScrapeProgress({ job, disabled = false, compact: headerCompact, open: openProp, onOpenChange }: {
   job: ScrapeJob;
   disabled?: boolean;
+  compact?: boolean;
   /** H0-L14: the ⋯ menu's 「查看未完成的写入」 opens the popover from outside. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -30,9 +31,8 @@ export function ScrapeProgress({ job, disabled = false, open: openProp, onOpenCh
     buttonRef.current = node;
     setAnchorEl(node);
   }, []);
-  // <= 1120 px the header slot is 32 px wide: the labelled button cannot fit,
-  // so the shared icon button carries the label (beta.4 screenshot review).
-  const compact = useCompactViewport();
+  const viewportCompact = useCompactViewport();
+  const compact = headerCompact ?? viewportCompact;
   const panelRef = useRef<HTMLDivElement>(null);
   const floating = useFloatingPlacement({
     anchor: anchorEl,

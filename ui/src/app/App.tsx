@@ -97,26 +97,34 @@ function WorkspaceApp({
   const canUpload = Boolean(uploadPort && transferPort);
   // FB-22: one local-index folder search and picker copy provider for every FolderPickerDialog caller.
   const folderPicker = useMemo<FolderPickerContextValue>(
-    () => ({
-      labels: {
-        searchPlaceholder: zhCN.files.pickerSearchPlaceholder,
-        searchLabel: zhCN.files.pickerSearchLabel,
-        searchEmptyLabel: zhCN.files.pickerSearchEmptyLabel,
-        blockedTargetLabel: zhCN.files.pickerBlockedTargetLabel,
-      },
-      searchFolders: searchPort
-        ? async ({ keyword, expectedSessionId }: { keyword: string; expectedSessionId: string }) => {
-            const page = await searchPort.query({ keyword, filter: "folder", expectedSessionId });
-            return page.items
-              .filter((item) => item.kind === "folder")
-              .map((item) => ({
+    () => {
+      const searchFolderPage: FolderPickerContextValue["searchFolderPage"] = searchPort
+        ? async (input) => {
+            const page = await searchPort.query({ ...input, filter: "folder" });
+            return { ...page, items: page.items.filter((item) => item.kind === "folder") };
+          }
+        : undefined;
+      return {
+        searchFolderPage,
+        labels: {
+          searchPlaceholder: zhCN.files.pickerSearchPlaceholder,
+          searchLabel: zhCN.files.pickerSearchLabel,
+          searchEmptyLabel: zhCN.files.pickerSearchEmptyLabel,
+          blockedTargetLabel: zhCN.files.pickerBlockedTargetLabel,
+        },
+        searchFolders: searchFolderPage
+          ? async (input) => {
+              const page = await searchFolderPage(input);
+              return page.items.map((item) => ({
                 id: item.id,
                 name: item.name,
                 path: item.locationLabel ? `${item.locationLabel} / ${item.name}` : undefined,
+                ancestorIds: item.ancestorIds,
               }));
-          }
-        : undefined,
-    }),
+            }
+          : undefined,
+      };
+    },
     [searchPort],
   );
 

@@ -36,6 +36,8 @@ export interface SearchHit {
   starred: boolean;
   parentId: string | null;
   locationLabel: string;
+  /** LC-6: ids of the folders above the entry, as far as the local index knows them. */
+  ancestorIds?: string[];
   matchedRanges: SearchTextRange[];
 }
 

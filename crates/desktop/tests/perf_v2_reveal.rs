@@ -19,7 +19,8 @@
 mod ipc_common;
 
 use mypikpak_desktop::windows::viewer::{TauriViewerWindows, ViewerWindows};
-use tauri::{Manager, test::mock_builder};
+use std::sync::{Arc, Mutex};
+use tauri::{Listener, Manager, WebviewWindowBuilder, test::mock_builder};
 
 fn app() -> tauri::App<tauri::test::MockRuntime> {
     mock_builder().build(tauri::generate_context!()).unwrap()
@@ -75,4 +76,48 @@ fn warm_player_reopen_reuses_the_window_without_hiding() {
     windows.show_when_ready_attempt("viewer-1", attempt_2);
     windows.reveal_on_first_frame("viewer-1");
     assert!(app.get_webview_window("viewer-1").is_some());
+}
+
+/// LC-9: in Tauri 2 `emit` reaches every window. The listeners below use the
+/// target kind of the page's `getCurrentWebviewWindow().listen`, so what they
+/// record is what each page would have acted on.
+#[test]
+fn viewer_events_reach_only_the_window_they_are_about() {
+    let app = app();
+    let windows = TauriViewerWindows::new(app.handle().clone());
+    let attempt = windows.arm_reveal_for_open("viewer-1", true);
+    windows
+        .create("viewer-1", "movie.mp4", true, attempt, None)
+        .unwrap();
+    let other = windows.arm_reveal_for_open("viewer-2", true);
+    windows
+        .create("viewer-2", "other.mp4", true, other, None)
+        .unwrap();
+    WebviewWindowBuilder::new(&app, "workspace", Default::default())
+        .build()
+        .unwrap();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    for label in ["viewer-1", "viewer-2", "workspace"] {
+        for event in ["viewer:reset", "viewer:reopen"] {
+            let heard = heard.clone();
+            app.get_webview_window(label)
+                .unwrap()
+                .listen(event, move |_| heard.lock().unwrap().push((label, event)));
+        }
+    }
+
+    windows.hide_or_close("viewer-1");
+    assert_eq!(
+        std::mem::take(&mut *heard.lock().unwrap()),
+        [("viewer-1", "viewer:reset")]
+    );
+
+    let reopened = windows.arm_reveal_for_open("viewer-1", true);
+    windows
+        .create("viewer-1", "movie-2.mp4", true, reopened, None)
+        .unwrap();
+    assert_eq!(
+        std::mem::take(&mut *heard.lock().unwrap()),
+        [("viewer-1", "viewer:reopen")]
+    );
 }

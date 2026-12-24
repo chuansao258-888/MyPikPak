@@ -14,6 +14,8 @@ pub async fn cloud_create_tar_pack<R: Runtime>(
         |error| IpcError::cloud(error, TAR_CREATE_OPERATION),
         async {
             require_session(&state, &input.expected_session_id).await?;
+            let origin = input.origin_folder_id.clone().map(EntryId);
+            let entry_ids: Vec<_> = input.entry_ids.iter().cloned().map(EntryId).collect();
             let result = state
                 .cloud
                 .create_tar_pack(
@@ -28,6 +30,16 @@ pub async fn cloud_create_tar_pack<R: Runtime>(
                     },
                 )
                 .await?;
+            // LC-5: the folders are converted one by one, so a run that failed or
+            // got no answer may have converted some. A replay sent nothing.
+            if !result.replayed
+                && let Some(observed) = &state.upload_observer
+                && let Ok(account) = session_account(&state, &input.expected_session_id).await
+            {
+                observed
+                    .entries_converted(&account, origin.as_ref(), &entry_ids)
+                    .await;
+            }
             TarCreateResultDto::try_from(result)
         },
     )

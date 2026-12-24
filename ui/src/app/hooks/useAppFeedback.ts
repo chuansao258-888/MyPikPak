@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IconName } from "../../components";
-import { DURATION, isReducedMotionActive } from "../../components/motion";
+import { isReducedMotionActive, resolveDuration } from "../../components/motion";
 import { clearSelectionBarClosedAt, getSnapshot as getSelectionBarPresence } from "../../components/selectionBarPresence";
 
 export interface AppToastState {
@@ -18,8 +18,7 @@ interface UseAppFeedbackOptions {
 }
 
 function selectionBarExitDelay(): number {
-  const exitMs = isReducedMotionActive() ? 0 : DURATION.exit;
-  if (exitMs <= 0) return 0;
+  const exitMs = resolveDuration("exit", isReducedMotionActive());
   const presence = getSelectionBarPresence();
   if (presence.open) return -1;
   if (presence.closedAt > 0) {
@@ -62,18 +61,13 @@ export function useAppFeedback({ onBeforePublish }: UseAppFeedbackOptions = {}) 
   }, []);
 
   const schedulePending = useCallback((pending: PendingToast) => {
-    if (isReducedMotionActive()) {
-      mountPending(pending);
-      return;
-    }
-    const exitMs = DURATION.exit;
     if (!getSelectionBarPresence().open) {
       const delay = selectionBarExitDelay();
       if (delay <= 0) {
         mountPending(pending);
         return;
       }
-      pending.timer = window.setTimeout(() => mountPending(pending), Math.min(delay, exitMs));
+      pending.timer = window.setTimeout(() => mountPending(pending), delay);
       return;
     }
     // Probe on the next tick: a selection-clearing action closes the bar in the same frame,
@@ -90,7 +84,7 @@ export function useAppFeedback({ onBeforePublish }: UseAppFeedbackOptions = {}) 
         mountPending(pending);
         return;
       }
-      pending.timer = window.setTimeout(() => mountPending(pending), Math.min(delay, exitMs));
+      pending.timer = window.setTimeout(() => mountPending(pending), delay);
     }, 0);
   }, [mountPending]);
 
@@ -178,11 +172,6 @@ export function useSelectionBarExitGate(key: number | string | null): boolean {
       setReadyKey(null);
       return undefined;
     }
-    if (isReducedMotionActive()) {
-      setReadyKey(key);
-      return undefined;
-    }
-    const exitMs = DURATION.exit;
     let timer: number | undefined;
     if (!getSelectionBarPresence().open) {
       const delay = selectionBarExitDelay();
@@ -190,7 +179,7 @@ export function useSelectionBarExitGate(key: number | string | null): boolean {
         setReadyKey(key);
         return undefined;
       }
-      timer = window.setTimeout(() => setReadyKey(key), Math.min(delay, exitMs));
+      timer = window.setTimeout(() => setReadyKey(key), delay);
       return () => { if (timer !== undefined) window.clearTimeout(timer); };
     }
     let pendingTimer: number | undefined;
@@ -201,7 +190,7 @@ export function useSelectionBarExitGate(key: number | string | null): boolean {
       }
       const delay = selectionBarExitDelay();
       if (delay <= 0) setReadyKey(key);
-      else pendingTimer = window.setTimeout(() => setReadyKey(key), Math.min(delay, exitMs));
+      else pendingTimer = window.setTimeout(() => setReadyKey(key), delay);
     }, 0);
     return () => {
       window.clearTimeout(probe);

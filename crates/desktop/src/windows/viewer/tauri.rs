@@ -183,7 +183,9 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             let _ = existing.unminimize();
             // VWR-B17a-3: hand the early poster token to the warm page too; the
             // opaque handle rebuilds a window-scoped URL on the UI side.
-            let _ = existing.emit(
+            // LC-9: `emit` would reset every other open viewer as well.
+            let _ = existing.emit_to(
+                label,
                 "viewer:reopen",
                 ViewerReopenEvent {
                     attempt,
@@ -281,7 +283,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             }
         };
         if should_hide {
-            let _ = window.emit("viewer:reset", ());
+            let _ = window.emit_to(label, "viewer:reset", ());
             let _ = window.hide();
         } else {
             let _ = window.destroy();

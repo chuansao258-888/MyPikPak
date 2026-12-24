@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import type { DriveEntry } from "../../src/features/files";
 import { ShareCreateDialog } from "../../src/features/shares";
 import { asExpiration, todayDay } from "../../src/features/shares/components/ExpirationField";
 import { detail, file, now, sharePort } from "./share-fixture";
@@ -27,6 +28,36 @@ it("exposes four presets and forwards an inclusive custom date with explicit pas
     expiration: { kind: "custom", date: { year: 2026, month: 11, day: 24 } },
     requirePassword: true,
   });
+});
+
+it("LC-8 keeps the size the card showed when the create answer has none", async () => {
+  const create = vi.fn().mockResolvedValue({ ...detail, record: { ...detail.record, sizeBytes: null }, clipboardCopied: true });
+  const openCard = (entries: DriveEntry[]) => render(<ShareCreateDialog entries={entries} sessionId="session" port={sharePort({ create })} now={now}
+    onClose={vi.fn()} onChanged={vi.fn()} onSessionChanged={vi.fn()} />);
+  const summary = () => document.querySelector(".mp-share-summary p")!.textContent;
+
+  const single = openCard([file]);
+  expect(summary()).toBe("1.0 KB");
+  fireEvent.click(screen.getByRole("button", { name: "创建分享" }));
+  await screen.findByRole("dialog", { name: "分享链接创建成功" });
+  expect(summary()).toBe("1.0 KB");
+  single.unmount();
+
+  // Several items showed their count, not a size: that stays too.
+  openCard([file, { ...file, id: "file-b" }]);
+  const before = summary();
+  fireEvent.click(screen.getByRole("button", { name: "创建分享" }));
+  await screen.findByRole("dialog", { name: "分享链接创建成功" });
+  expect(summary()).toBe(before);
+});
+
+it("LC-8 prefers the size the server reports", async () => {
+  const create = vi.fn().mockResolvedValue({ ...detail, record: { ...detail.record, sizeBytes: 2048 }, clipboardCopied: true });
+  render(<ShareCreateDialog entries={[file]} sessionId="session" port={sharePort({ create })} now={now}
+    onClose={vi.fn()} onChanged={vi.fn()} onSessionChanged={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "创建分享" }));
+  await screen.findByRole("dialog", { name: "分享链接创建成功" });
+  expect(document.querySelector(".mp-share-summary p")).toHaveTextContent("2.0 KB");
 });
 
 it("maps forever, presets, and custom dates and rejects past dates", () => {

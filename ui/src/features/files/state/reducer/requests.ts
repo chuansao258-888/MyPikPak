@@ -75,7 +75,7 @@ export function settleFilesRequest(
   if (scope.kind === "initial") {
     const deduped = dedupeEntries([], parsed.items);
     if (scope.preserveVisible) {
-      if (scope.localOnly && parsed.nextCursor?.startsWith("lf1:")) {
+      if (scope.localOnly && parsed.nextCursor !== null) {
         return { state: { ...state, inFlight: null, localRefreshItems: deduped,
           seenCursors: [], nextCursor: parsed.nextCursor, paginationStatus: "has_more", error: null }, notifySessionChanged: false };
       }
@@ -85,7 +85,13 @@ export function settleFilesRequest(
       // loaded pages never collapse. Only in-range rows the server dropped are removed.
       let merged = reconciled;
       let mergedCursor = parsed.nextCursor;
-      if (scope.keepTailPages && parsed.nextCursor !== null) {
+      const partialServerHead = scope.reconcileInPlace && parsed.nextCursor !== null
+        && !parsed.nextCursor.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX);
+      if (partialServerHead) {
+        const headIds = new Set(reconciled.map((row) => row.id));
+        merged = [...reconciled, ...state.items.slice(reconciled.length).filter((row) => !headIds.has(row.id))];
+        mergedCursor = state.nextCursor;
+      } else if (scope.keepTailPages && parsed.nextCursor !== null) {
         const responseIds = new Set(deduped.map((item) => item.id));
         let coveredTo = -1;
         state.items.forEach((item, index) => {
@@ -106,7 +112,8 @@ export function settleFilesRequest(
         state: {
           ...flooredState, ...projected, inFlight: null, items: visible, localRefreshItems: undefined,
           selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
-          seenCursors: [], nextCursor: mergedCursor,
+          selectionAnchorId: state.selectionAnchorId && liveIds.has(state.selectionAnchorId) ? state.selectionAnchorId : null,
+          seenCursors: partialServerHead ? state.seenCursors : [], nextCursor: mergedCursor,
           loadStatus: merged.length === 0 && mergedCursor === null ? "empty" : "ready",
           paginationStatus: mergedCursor === null ? "exhausted" : "has_more", error: null,
         }, notifySessionChanged: false,
@@ -131,11 +138,17 @@ export function settleFilesRequest(
     };
   }
 
-  if (scope.cursor?.startsWith("lf1:") && state.localRefreshItems) {
+  const nextSeen = appendSeenCursor(state.seenCursors, scope.cursor);
+  const replacesPage = scope.cursor?.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX) || scope.cursor?.startsWith("ls1:");
+  if (scope.localOnly && state.localRefreshItems) {
+    if (isDuplicateCursor(parsed.nextCursor, nextSeen)) {
+      return { state: { ...state, inFlight: null, localRefreshItems: undefined, seenCursors: nextSeen,
+        nextCursor: null, paginationStatus: "stopped_duplicate_cursor", error: duplicateCursorError() },
+        notifySessionChanged: false };
+    }
     const accumulated = dedupeEntries(state.localRefreshItems, parsed.items);
-    const seenCursors = [...state.seenCursors, scope.cursor];
     if (parsed.nextCursor) {
-      return { state: { ...state, inFlight: null, localRefreshItems: accumulated, seenCursors,
+      return { state: { ...state, inFlight: null, localRefreshItems: accumulated, seenCursors: nextSeen,
         nextCursor: parsed.nextCursor, paginationStatus: "has_more", error: null }, notifySessionChanged: false };
     }
     const reconciled = reconcileEntries(state.items, accumulated);
@@ -144,12 +157,13 @@ export function settleFilesRequest(
     const projected = projectPending(flooredState, floored.items);
     const liveIds = new Set(projected.items.map(item => item.id));
     return { state: { ...flooredState, ...projected, inFlight: null, localRefreshItems: undefined,
-      selectedIds: state.selectedIds.filter(id => liveIds.has(id)), seenCursors, nextCursor: null,
+      selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
+      selectionAnchorId: state.selectionAnchorId && liveIds.has(state.selectionAnchorId) ? state.selectionAnchorId : null,
+      seenCursors: nextSeen, nextCursor: null,
       loadStatus: floored.items.length ? "ready" : "empty", paginationStatus: "exhausted", error: null }, notifySessionChanged: false };
   }
 
-  const nextSeen = appendSeenCursor(state.seenCursors, scope.cursor);
-  if (scope.cursor?.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX) || scope.cursor?.startsWith("ls1:")) {
+  if (replacesPage) {
     const reconciled = reconcileEntries(state.items, parsed.items);
     const floored = applyRecentCreatedFloor(state, reconciled);
     const flooredState = { ...state, ...floored };
@@ -162,6 +176,7 @@ export function settleFilesRequest(
         inFlight: null,
         items: visible,
         selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
+        selectionAnchorId: state.selectionAnchorId && liveIds.has(state.selectionAnchorId) ? state.selectionAnchorId : null,
         seenCursors: nextSeen,
         nextCursor: parsed.nextCursor,
         loadStatus: floored.items.length === 0 ? "empty" : "ready",

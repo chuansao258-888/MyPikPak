@@ -1,5 +1,7 @@
 //! TRF-U06 / UPL-FIX I-07: after an upload settles `Completed`, reconcile the
 //! target folder so the open listing gains the new row without a full reload.
+//! LC-5: a tar pack changes entries in place on the server and gives their
+//! parent folders the same refresh.
 //!
 //! One responsibility: the completion-side folder refresh. Coalesced per
 //! `(account, parent)` with a 300 ms window, at most one run per key (later
@@ -7,7 +9,10 @@
 //! cleared and the CURRENT scope epoch read (never bumped, UPL-PR-5), so the
 //! observer never supersedes the user's own reconcile.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use mypikpak_domain::{
     drive::{DriveListQuery, EntryId},
@@ -29,6 +34,9 @@ struct RefreshEntry {
     seq: u64,
     running: bool,
     dirty: bool,
+    /// LC-5: also re-list a folder no page ever opened, because a facet page
+    /// shows its entries from the index.
+    unopened_too: bool,
 }
 
 #[derive(Default)]
@@ -41,9 +49,55 @@ impl UploadCompletionObserver for ObservedDriveRemote {
     /// Never blocks: records the coalescing state and hands the work to a
     /// spawned task (session checks and the crawl are awaited there).
     fn upload_completed(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
-        let key: RefreshKey = (account.clone(), target_folder.map(|id| id.0.clone()));
+        self.schedule_refresh(account, target_folder, false);
+    }
+}
+
+impl ObservedDriveRemote {
+    /// LC-5: the server converted `entry_ids` in place (same id, now a `.tar`
+    /// file) or may have. Each parent folder is refreshed once. `origin` is the
+    /// folder they were picked in; `None` is the root or a facet page, so the
+    /// index names the parents. An entry it does not know has no parent to
+    /// re-list and is left to the incremental sync.
+    pub async fn entries_converted(
+        &self,
+        account: &AccountScope,
+        origin: Option<&EntryId>,
+        entry_ids: &[EntryId],
+    ) {
+        if origin.is_some() {
+            self.schedule_refresh(account, origin, true);
+            return;
+        }
+        let ids: BTreeSet<String> = entry_ids.iter().map(|id| id.0.clone()).collect();
+        let wanted = ids.len();
+        let search = Arc::clone(&self.search);
+        let scope = account.clone();
+        let rows = crate::shared::store_call::store_call(move || {
+            let ids: Vec<String> = ids.into_iter().collect();
+            search.store_ref()?.entries_by_ids(&scope, &ids)
+        })
+        .await
+        .unwrap_or_default();
+        if rows.len() < wanted {
+            self.search.mark_dirty_and_trigger_l3(account);
+        }
+        let parents: BTreeSet<Option<String>> = rows.into_iter().map(|row| row.parent_id).collect();
+        for parent in parents {
+            self.schedule_refresh(account, parent.map(EntryId).as_ref(), true);
+        }
+    }
+
+    fn schedule_refresh(
+        &self,
+        account: &AccountScope,
+        folder: Option<&EntryId>,
+        unopened_too: bool,
+    ) {
+        let key: RefreshKey = (account.clone(), folder.map(|id| id.0.clone()));
         let mut registry = crate::shared::sync::lock(&self.upload_refresh);
         if let Some(entry) = registry.entries.get_mut(&key) {
+            entry.unopened_too |= unopened_too;
             // A window is already armed (or a run owns the key): a completion
             // during a run marks it dirty for exactly one more run.
             if entry.running {
@@ -70,6 +124,7 @@ impl UploadCompletionObserver for ObservedDriveRemote {
                 seq,
                 running: false,
                 dirty: false,
+                unopened_too,
             },
         );
         drop(registry);
@@ -84,17 +139,26 @@ impl UploadCompletionObserver for ObservedDriveRemote {
             async move {
                 search.sleep_ms(UPLOAD_REFRESH_COALESCE_MS).await;
                 loop {
-                    {
+                    let unopened_too = {
                         let mut registry = crate::shared::sync::lock(&registry);
                         match registry.entries.get_mut(&key) {
-                            Some(entry) if entry.seq == seq => entry.running = true,
+                            Some(entry) if entry.seq == seq => {
+                                entry.running = true;
+                                entry.unopened_too
+                            }
                             // Evicted while the window was open: superseded.
                             _ => return,
                         }
-                    }
-                    let dead_session =
-                        refresh_folder(&inner, &search, &scope_epochs, &key.0, key.1.as_deref())
-                            .await;
+                    };
+                    let dead_session = refresh_folder(
+                        &inner,
+                        &search,
+                        &scope_epochs,
+                        &key.0,
+                        key.1.as_deref(),
+                        unopened_too,
+                    )
+                    .await;
                     let mut registry = crate::shared::sync::lock(&registry);
                     match registry.entries.get_mut(&key) {
                         Some(entry) if entry.seq == seq => {
@@ -121,6 +185,7 @@ async fn refresh_folder(
     scope_epochs: &Arc<ScopeEpochs>,
     account: &AccountScope,
     parent: Option<&str>,
+    unopened_too: bool,
 ) -> bool {
     if search.current_session_for(account).await.is_none() {
         search.diag_line("upload_refresh outcome=dead_session");
@@ -129,11 +194,16 @@ async fn refresh_folder(
     crate::shared::sync::lock(&search.state)
         .reconcile_cooldowns
         .remove(&(account.clone(), parent.map(str::to_owned)));
-    let Some(epoch) = scope_epochs.current(account, parent) else {
-        // The folder was never opened through the observed remote in this
-        // process: there is no live listing to gain the new row.
-        search.diag_line("upload_refresh outcome=no_scope");
-        return false;
+    let epoch = match scope_epochs.current(account, parent) {
+        Some(epoch) => epoch,
+        // Nobody opened the folder, so a first epoch supersedes nobody.
+        None if unopened_too => scope_epochs.bump(account, parent).await,
+        None => {
+            // The folder was never opened through the observed remote in this
+            // process: there is no live listing to gain the new row.
+            search.diag_line("upload_refresh outcome=no_scope");
+            return false;
+        }
     };
     let query = DriveListQuery {
         parent_id: parent.map(|id| EntryId(id.to_owned())),

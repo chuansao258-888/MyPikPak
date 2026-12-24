@@ -70,3 +70,27 @@ for (const width of [1440, 980]) {
     await expect(page.getByText(EMPTY, { exact: true })).toHaveCount(0);
   });
 }
+
+// LC-R1: the loaded rows are gone while the next page is still on its way.
+for (const width of [1440, 980]) {
+  test(`LC-R1 zero rows with a further page pending shows the loading state at ${width}px`, async ({ page }) => {
+    await openM4(page, "m4-writes", "&driveTest=1");
+    await page.setViewportSize({ width, height: width === 980 ? 720 : 900 });
+    await expect(page.getByRole("option", { name: "旅行照片" })).toBeVisible();
+    await page.evaluate(() => window.previewDriveTest!.hold());
+    await page.getByRole("option", { name: "旅行照片" }).dblclick();
+    await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
+    const rows = page.getByRole("option");
+    await expect(rows).toHaveCount(4);
+    await rows.first().click();
+    await page.getByRole("button", { name: "全选", exact: true }).click();
+    await rows.first().press("Delete");
+    await expect(rows).toHaveCount(0);
+    await expect(page.locator(".mp-files-root").getByRole("status", { name: "正在加载…" })).toBeVisible({ timeout: 300 });
+    await expect(page.getByText(EMPTY, { exact: true })).toHaveCount(0);
+    await page.screenshot({ path: path.resolve(import.meta.dirname, `../../dist/playwright/lc15/files-pending-page-${width}.png`) });
+    await page.evaluate(() => window.previewDriveTest!.release());
+    await expect(rows.first()).toBeVisible();
+    await expect(page.locator(".mp-files-root").getByRole("status", { name: "正在加载…" })).toHaveCount(0);
+  });
+}

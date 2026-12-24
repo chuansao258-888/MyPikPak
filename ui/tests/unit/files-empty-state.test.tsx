@@ -7,6 +7,7 @@ import { isListingEmpty } from "../../src/features/files/state/selectors";
 import type { FilesState } from "../../src/features/files/state/types";
 
 const EMPTY = "此文件夹为空";
+const LOADING = "正在加载…";
 
 const entry = (id: string, name: string, kind: DriveEntry["kind"] = "file"): DriveEntry => ({
   id, name, kind, category: kind === "folder" ? "folder" : "doc", sizeBytes: null, modifiedAt: null, starred: false,
@@ -109,6 +110,50 @@ describe("LC-1 the empty state follows the rows", () => {
     expect(screen.getByText(EMPTY)).toBeInTheDocument();
     view.undo(["a", "b"]);
     expect(screen.getAllByRole("option").map((row) => row.getAttribute("data-entry-id"))).toEqual(["a", "b"]);
+    expect(screen.queryByText(EMPTY)).toBeNull();
+  });
+
+  // LC-R1: the local index can be behind, so zero rows prove nothing while a further page is pending.
+  it.each(["2", "lr1:7"])("shows the loading state, not a blank or an empty claim, while page %s is pending", async (cursor) => {
+    const further = deferred<{ items: DriveEntry[]; nextCursor: null }>();
+    renderFolder([], { listDirectory: (input) => input.cursor ? further.promise : Promise.resolve({ items: [], nextCursor: cursor }) });
+    expect(await screen.findByRole("status", { name: LOADING })).toBeInTheDocument();
+    expect(screen.queryByText(EMPTY)).toBeNull();
+
+    await act(async () => { further.resolve({ items: [], nextCursor: null }); });
+    expect(screen.getByText(EMPTY)).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: LOADING })).toBeNull();
+  });
+
+  it("shows the loading state in the frame that removes the last loaded row, then the rows of the further page", async () => {
+    const further = deferred<{ items: DriveEntry[]; nextCursor: null }>();
+    const listDirectory = vi.fn<DrivePort["listDirectory"]>((input) =>
+      input.cursor ? further.promise : Promise.resolve({ items: [entry("a", "甲")], nextCursor: "2" }));
+    renderFolder([], {
+      listDirectory,
+      moveToTrash: () => new Promise(() => undefined),
+    });
+    const row = await screen.findByRole("option");
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: "Delete" });
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(screen.getByRole("status", { name: LOADING })).toBeInTheDocument();
+    expect(screen.queryByText(EMPTY)).toBeNull();
+
+    expect(listDirectory.mock.calls.filter(([input]) => input.cursor === "2")).toHaveLength(1);
+    await act(async () => { further.resolve({ items: [entry("b", "乙")], nextCursor: null }); });
+    expect(screen.getByRole("option", { name: /乙/ })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: LOADING })).toBeNull();
+  });
+
+  it("keeps the notice of a failed further page", async () => {
+    renderFolder([], {
+      listDirectory: (input) => input.cursor
+        ? Promise.reject({ code: "network", messageKey: "drive.network_error", retry: "manual" })
+        : Promise.resolve({ items: [], nextCursor: "2" }),
+    });
+    expect(await screen.findByRole("button", { name: "重试下一页" })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: LOADING })).toBeNull();
     expect(screen.queryByText(EMPTY)).toBeNull();
   });
 

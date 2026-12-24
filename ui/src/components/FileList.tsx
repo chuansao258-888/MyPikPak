@@ -110,7 +110,7 @@ export function FileList({
   onRenameKey,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
+  const handleClearKey = useBlankClickClear(containerRef, onClearSelection, active && selectedIds.length > 0);
   const listBodyRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<Animation | null>(null);
   const prevViewModeRef = useRef<CollectionViewMode>(viewMode);

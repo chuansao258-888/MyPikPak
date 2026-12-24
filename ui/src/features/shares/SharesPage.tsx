@@ -243,10 +243,21 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     } finally { busy.current = false; setPending(false); }
   };
 
-  const visible = useMemo(
-    () => load.page?.items.filter((record) => !removed.has(record.id)) ?? [],
-    [load.page, removed],
-  );
+  const { visible, visibleCounts } = useMemo(() => {
+    const visible: ShareRecord[] = [];
+    const visibleCounts = load.page?.counts ? { ...load.page.counts } : null;
+    for (const record of load.page?.items ?? []) {
+      if (!removed.has(record.id)) {
+        visible.push(record);
+      } else if (visibleCounts) {
+        visibleCounts.all = Math.max(0, visibleCounts.all - 1);
+        if (record.status === "active" || record.status === "expired") {
+          visibleCounts[record.status] = Math.max(0, visibleCounts[record.status] - 1);
+        }
+      }
+    }
+    return { visible, visibleCounts };
+  }, [load.page, removed]);
   const visibleIdsRef = useRef<string[]>([]);
   visibleIdsRef.current = visible.map((record) => record.id);
   const visibleIds = useMemo(() => visible.map((record) => record.id), [visible]);
@@ -478,8 +489,14 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     <div className="mp-page-canvas">
     <FilterChips ariaLabel={shares.filterAria}>
       {(Object.keys(filters) as ShareFilter[]).map((key) => <FilterChip className="mp-press"
-        selected={filter === key} key={key} onClick={() => setFilter(key)}>
-        {filters[key]}{load.page?.counts ? ` ${load.page.counts[key]}` : ""}
+        selected={filter === key} key={key} onClick={() => {
+          if (key === filter) return;
+          savedScrollTop.current = 0;
+          const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+          if (scroll) scroll.scrollTop = 0;
+          setFilter(key);
+        }}>
+        {filters[key]}{visibleCounts ? ` ${visibleCounts[key]}` : ""}
       </FilterChip>)}
     </FilterChips>
     <FeedbackRegion id="shares" />

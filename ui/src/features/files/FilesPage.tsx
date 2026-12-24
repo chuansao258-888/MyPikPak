@@ -32,7 +32,7 @@ import { useTarPack } from "./hooks/useTarPack";
 import { beginDirectoryNavigation, facetTitle, patchFilesEntry } from "./state/reducer";
 import { selectFilesEntry } from "./state/selection";
 import {
-  canOpenMediaEntry, getAvailableFilters, getFilesPageTitle,
+  canOpenMediaEntry, canPackSelectionAsTar, duplicateScopeOfSelection, getAvailableFilters, getFilesPageTitle,
   getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen,
 } from "./state/selectors";
 import type { DriveDisplayModesController } from "./state/displayModeMemory";
@@ -40,6 +40,7 @@ import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
 import type { NamesTakenLookup } from "../../domain/namesTaken";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
+import type { DuplicateScope } from "../../domain/duplicates";
 import { DURATION, EASE, runInterruptibleAnimation } from "../../components/motion";
 
 const systemNow = () => new Date();
@@ -105,7 +106,7 @@ export interface FilesPageProps {
   displayModes?: DriveDisplayModesController;
   /** BRN-01/BRN-08: App-owned batch rename entry; the page keeps its own list in sync. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
-  onFindDuplicates?: (scope: { kind: "folder"; id: string; recursive: true } | { kind: "entries"; ids: string[] }) => void;
+  onFindDuplicates?: (scope: DuplicateScope) => void;
   /** TRF-DD01: native drop events; the overlay only arms on the drive root or a folder inside it. */
   dropPort?: DropPort;
   onUploadDrop?: (event: UploadDroppedEvent, target: UploadTarget) => void;
@@ -325,8 +326,10 @@ export function FilesPage({
     onDropped: handleNativeDrop,
   });
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
+  const duplicateScope = duplicateScopeOfSelection(selectedEntries);
+  const canPackTar = Boolean(createTarPack) && canPackSelectionAsTar(selectedEntries, state.selectedIds, state.parentId);
   const selectionBarOpen = isSelectionBarOpen({
-    selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
+    selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack: canPackTar, moveToTrash,
   });
   const { openContext, openBlankContext, detail } = nav;
   const contextSelectedIds = openContext && state.selectedIds.includes(openContext.entry.id)
@@ -345,15 +348,15 @@ export function FilesPage({
     + Number(Boolean(openBatchRename && contextSelectedIds.length >= 2))
     + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
     + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload)) + Number(Boolean(onShare))
-    + Number(Boolean(createTarPack)) + Number(Boolean(onFindDuplicates))
+    + Number(canPackTar) + Number(Boolean(onFindDuplicates && duplicateScope))
     + Number(Boolean(openContext?.entry.kind === "folder" && onFindDuplicates));
   const selectionBarProps = {
-    open: selectionBarOpen || Boolean((localPins || onAddToCollections || onFindDuplicates) && selectedEntries.length),
+    open: selectionBarOpen || Boolean((localPins || onAddToCollections || (onFindDuplicates && duplicateScope)) && selectedEntries.length),
     onAddToCollections: onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined,
-    onFindDuplicates: onFindDuplicates ? (ids: string[]) => onFindDuplicates({ kind: "entries" as const, ids }) : undefined,
+    onFindDuplicates: onFindDuplicates && duplicateScope ? () => onFindDuplicates(duplicateScope) : undefined,
     allSelectedPinned, onTogglePin: localPins ? togglePin : undefined, drivePort, selectedIds: state.selectedIds,
     selectedEntries, items: state.items, allSelectedStarred, hasMoveToTrash: Boolean(moveToTrash),
-    hasCreateTarPack: Boolean(createTarPack), onShare, onRunStar: batchOps.runStar,
+    hasCreateTarPack: canPackTar, onShare, onRunStar: batchOps.runStar,
     onRequestDetails: nav.requestDetails, onDownload: onDownload ? onDownloadSelection : undefined, onOpenTarDialog: tar.openTarDialog,
     onOpenPicker: batchOps.openPicker,
     onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => nameDlg.openNameDialog("rename", entry, origin),

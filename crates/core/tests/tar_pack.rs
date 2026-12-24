@@ -73,6 +73,74 @@ async fn tar_create_validates_name_ids_and_canonical_v4_request_id() {
     }
 }
 
+/// LC-5: the server names the archive (DRV-11 takes no name), so an empty name
+/// is a valid request. It never becomes an empty label.
+#[tokio::test]
+async fn tar_create_accepts_an_empty_name_as_named_by_the_server() {
+    let fixture = CloudFixture::new().await;
+    let mut events = fixture.subscribe().await;
+    let _ = next_snapshot(&mut events).await;
+    let mut input = request("123e4567-e89b-42d3-a456-426614174120");
+    input.request.file_name = String::new();
+    let created = fixture
+        .service
+        .create_tar_pack(&fixture.sid, input.clone())
+        .await
+        .expect("an empty name is named by the server");
+    assert_eq!(created.state, TarTaskState::Pending);
+    assert!(!created.replayed);
+    assert_eq!(
+        fixture.row(&created.operation_id.0).unwrap().status,
+        SubmissionStatus::Pending
+    );
+    assert_eq!(
+        fixture.peer.state.lock().unwrap().tar_requests,
+        vec![TarPackRequest {
+            entry_ids: vec!["entry-a".into()],
+            origin_folder_id: Some("folder-a".into()),
+            file_name: String::new(),
+        }]
+    );
+    // Every frame that shows the task says "no name yet", never an empty name.
+    let shown = loop {
+        let frame = next_snapshot(&mut events).await;
+        if !frame.tar_tasks.is_empty() {
+            break frame;
+        }
+    };
+    assert_eq!(shown.tar_tasks.len(), 1);
+    assert_eq!(shown.tar_tasks[0].file_name, None);
+    let status = fixture
+        .service
+        .get_tar_status(&fixture.sid, &created.operation_id)
+        .await
+        .unwrap();
+    assert_eq!(status.file_name, None);
+
+    // The same request replays; the same request id with a name is another intent.
+    let replay = fixture
+        .service
+        .create_tar_pack(&fixture.sid, input.clone())
+        .await
+        .unwrap();
+    assert_eq!(replay.operation_id, created.operation_id);
+    assert!(replay.replayed);
+    input.request.file_name = "chosen".into();
+    assert_eq!(
+        fixture.service.create_tar_pack(&fixture.sid, input).await,
+        Err(DomainError::RequestConflict)
+    );
+    assert_eq!(fixture.peer.tar_creates.load(Relaxed), 1);
+
+    // A non-empty name keeps its rules: blanks are not "no name".
+    let mut blank = request("123e4567-e89b-42d3-a456-426614174121");
+    blank.request.file_name = "   ".into();
+    assert_eq!(
+        fixture.service.create_tar_pack(&fixture.sid, blank).await,
+        Err(DomainError::TarNameInvalid)
+    );
+}
+
 #[tokio::test]
 async fn tar_create_replays_conflicts_and_preserves_unknown_receipts() {
     let fixture = CloudFixture::new().await;

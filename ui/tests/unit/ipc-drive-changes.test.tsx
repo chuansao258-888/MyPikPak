@@ -8,7 +8,9 @@ type FakeChannel = { onmessage: (event: DriveChangeDto) => void };
 
 /** The host's rule (WindowStreams::replace): one forwarder per window, the newest subscription wins. */
 const host = vi.hoisted(() => ({ forwarder: null as { sessionId: string; channel: FakeChannel } | null }));
-const commands = vi.hoisted(() => ({ driveList: vi.fn(), driveSubscribeChanges: vi.fn(), driveDisplayList: vi.fn() }));
+const commands = vi.hoisted(() => ({
+  driveList: vi.fn(), driveSubscribeChanges: vi.fn(), driveDisplayList: vi.fn(), driveListFacet: vi.fn(), driveFacetSnapshot: vi.fn(),
+}));
 vi.mock("../../src/ipc/generated/bindings", () => ({ commands }));
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => ({ label: "workspace" }) }));
 vi.mock("@tauri-apps/api/core", () => ({
@@ -20,6 +22,18 @@ vi.mock("@tauri-apps/api/core", () => ({
 const capabilities: CapabilitySnapshotDto = { operations: [] };
 const change = (parents: (string | null)[] = [null]): DriveChangeDto => ({ accountScope: "account", parents, facets: [] });
 const emit = (event: DriveChangeDto) => host.forwarder?.channel.onmessage(event);
+const row = (id: string, name: string) => ({
+  id, name, kind: "file", category: "doc", sizeBytes: 1, modifiedAt: null, starred: false,
+});
+
+function renderSignedInApp(sessionId: string, snapshot: CapabilitySnapshotDto) {
+  let publish!: Parameters<NonNullable<AppProps["sessionControl"]>["attach"]>[0];
+  render(<App
+    sessionPort={{ startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() }}
+    sessionControl={{ attach: (receive) => { publish = receive; return () => undefined; }, retryLogout: vi.fn() }}
+    windowLabel="workspace" drivePort={createDriveAdapter(snapshot).drivePort} />);
+  act(() => publish({ phase: "authenticated", session: { sessionId, accountLabel: "账号 A" } }));
+}
 
 function subscriber(port: ReturnType<typeof createDriveAdapter>["drivePort"], expectedSessionId = "s1") {
   const seen = vi.fn();
@@ -109,24 +123,31 @@ describe("LC-2 drive changes over a host that keeps only the newest channel", ()
   });
 
   it("refreshes the open folder in the app although the hidden collections listing subscribes last", async () => {
-    const row = (id: string, name: string) => ({
-      id, name, kind: "file", category: "doc", sizeBytes: 1, modifiedAt: null, starred: false,
-    });
     let uploaded = false;
     commands.driveList.mockReset().mockImplementation(async () => ({
       items: uploaded ? [row("old", "原文件"), row("up", "刚上传.pdf")] : [row("old", "原文件")], nextCursor: null,
     }));
-    let publish!: Parameters<NonNullable<AppProps["sessionControl"]>["attach"]>[0];
-    render(<App
-      sessionPort={{ startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() }}
-      sessionControl={{ attach: (receive) => { publish = receive; return () => undefined; }, retryLogout: vi.fn() }}
-      windowLabel="workspace" drivePort={createDriveAdapter(capabilities).drivePort} />);
-    act(() => publish({ phase: "authenticated", session: { sessionId: "s1", accountLabel: "账号 A" } }));
+    renderSignedInApp("s1", capabilities);
     expect(await screen.findByRole("option", { name: /原文件/ })).toBeInTheDocument();
     await waitFor(() => expect(host.forwarder).not.toBeNull());
 
     uploaded = true;
     act(() => { emit(change([null])); });
     expect(await screen.findByRole("option", { name: /刚上传\.pdf/ })).toBeInTheDocument();
+  });
+
+  it("LC-R2: one change with recent and starred reads each facet once in the app", async () => {
+    commands.driveList.mockReset().mockResolvedValue({ items: [row("old", "原文件")], nextCursor: null });
+    commands.driveListFacet.mockReset().mockResolvedValue({ items: [row("old", "原文件")], nextCursor: null });
+    commands.driveFacetSnapshot.mockReset().mockResolvedValue({ items: [row("old", "原文件")], nextCursor: null });
+    renderSignedInApp("s-facets", { operations: [{ operationId: "drive.list.facet", enabled: true }] } as never);
+    expect(await screen.findByRole("option", { name: /原文件/ })).toBeInTheDocument();
+    await waitFor(() => expect(host.forwarder).not.toBeNull());
+    await waitFor(() => expect(new Set(commands.driveFacetSnapshot.mock.calls.map(([input]) => input.facet)).size).toBe(2));
+    await act(async () => undefined);
+    expect(commands.driveListFacet).not.toHaveBeenCalled();
+
+    await act(async () => { emit({ accountScope: "account", parents: [], facets: ["recent", "starred"] }); });
+    expect(commands.driveListFacet.mock.calls.map(([input]) => input.facet)).toEqual(["recent", "starred"]);
   });
 });

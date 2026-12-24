@@ -28,7 +28,7 @@ export function TarPackDialog({ open, busy, originElement, nameEditable = true, 
       </>}</div>
     <footer className="mp-dialog-footer">
       <Button variant="secondary" data-dialog-cancel disabled={busy}>{zhCN.files.cancelLabel}</Button>
-      <Button variant="primary" disabled={busy || (nameEditable && error !== null)} onClick={() => onSubmit(nameEditable ? draft.trim() : "")}>{zhCN.files.tarConfirm}</Button>
+      <Button variant="primary" pending={busy} disabled={busy || (nameEditable && error !== null)} onClick={() => onSubmit(nameEditable ? draft.trim() : "")}>{zhCN.files.tarConfirm}</Button>
     </footer>
   </Dialog>;
 }

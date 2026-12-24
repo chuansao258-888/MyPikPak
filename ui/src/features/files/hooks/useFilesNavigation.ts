@@ -5,6 +5,7 @@ import { zhCN } from "../../../locales/zh-CN";
 import type { DetailResult } from "../DriveDetails";
 import {
   beginDirectoryNavigation,
+  beginRetryInitial,
   parseDriveDetail,
   parseDrivePortError,
   restoreFacetList,
@@ -67,7 +68,7 @@ export function useFilesNavigation({
   const pendingScrollEntryId = useRef<string | null>(null);
   const restoreScrollFrame = useRef<number | null>(null);
   const detailRequest = useRef(0);
-  const restoredEpoch = useRef(0);
+  const pendingFolderRestore = useRef<BreadcrumbItem[] | null>(null);
   const scrollMemory = useRef(new FolderScrollMemory(sessionId));
   scrollMemory.current.switchSession(sessionId);
 
@@ -111,16 +112,24 @@ export function useFilesNavigation({
       : {};
   }, [displayModes]);
 
+  const enterFolder = useCallback((direction: "forward" | "back", breadcrumbs: BreadcrumbItem[]) => {
+    const parentId = breadcrumbs.at(-1)!.id;
+    if (parentId === stateRef.current.parentId) {
+      updateFiles((prev) => beginRetryInitial({ ...prev, breadcrumbs }));
+      return;
+    }
+    pendingFolderRestore.current = breadcrumbs;
+    transitionFolder(direction, () => updateFiles((prev) => beginDirectoryNavigation(prev, {
+      parentId, breadcrumbs, ...navTargetDisplay(parentId, prev.facet),
+    })));
+  }, [navTargetDisplay, stateRef, transitionFolder, updateFiles]);
+
   const navigateToFolder = useCallback((targetId: string | null) => {
     setPendingSelect(null);
     pendingScrollEntryId.current = null;
     if (targetId === null) {
       focusAfterNavigation.current = true;
-      transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
-          parentId: null,
-          breadcrumbs: [{ id: null, name: zhCN.files.rootAncestor }],
-          ...navTargetDisplay(null, prev.facet),
-        })));
+      enterFolder("back", [{ id: null, name: zhCN.files.rootAncestor }]);
       return;
     }
     const port = drivePortRef.current;
@@ -129,13 +138,9 @@ export function useFilesNavigation({
     void port.getEntry({ entryId: targetId, expectedSessionId: expected }).then((detail) => {
       if (stateRef.current.sessionId !== expected) return;
       focusAfterNavigation.current = true;
-      transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
-        parentId: targetId,
-        breadcrumbs: [...detail.locationPath, { id: targetId, name: detail.name }],
-        ...navTargetDisplay(targetId, prev.facet),
-      })));
+      enterFolder("back", [...detail.locationPath, { id: targetId, name: detail.name }]);
     }, () => undefined);
-  }, [drivePortRef, navTargetDisplay, sessionId, stateRef, transitionFolder, updateFiles]);
+  }, [drivePortRef, enterFolder, sessionId, stateRef]);
 
   /** BRW-B16.3: leaving a facet folder back to the facet list paints its B15 snapshot. */
   const returnToFacetList = useCallback(() => {
@@ -161,12 +166,8 @@ export function useFilesNavigation({
       const originIdx = stateRef.current.breadcrumbs.findIndex((b) => b.id === searchOrigin.folderId);
       if (originIdx === -1 || idx < originIdx) searchOrigin.onClear();
     }
-    transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
-      parentId: segment.id,
-      breadcrumbs: prev.breadcrumbs.slice(0, idx + 1),
-      ...navTargetDisplay(segment.id, prev.facet),
-    })));
-  }, [navTargetDisplay, returnToFacetList, searchOrigin, stateRef, transitionFolder, updateFiles]);
+    enterFolder("back", stateRef.current.breadcrumbs.slice(0, idx + 1));
+  }, [enterFolder, returnToFacetList, searchOrigin, stateRef]);
 
   useEffect(() => {
     if (!navigateRequest || navigateRequest.token === lastNavigateToken.current) return;
@@ -187,14 +188,10 @@ export function useFilesNavigation({
       }
       const direction = navigateRequest.path.length > stateRef.current.breadcrumbs.length ? "forward" : "back";
       focusAfterNavigation.current = true;
-      transitionFolder(direction, () => updateFiles((prev) => beginDirectoryNavigation(prev, {
-        parentId: target.id,
-        breadcrumbs: navigateRequest.path,
-        ...navTargetDisplay(target.id, prev.facet),
-      })));
+      enterFolder(direction, [...navigateRequest.path]);
     }
     onNavigateConsumed?.();
-  }, [navTargetDisplay, navigateRequest, onNavigateConsumed, stateRef, transitionFolder, updateFiles]);
+  }, [enterFolder, navigateRequest, onNavigateConsumed, stateRef, updateFiles]);
 
   useEffect(() => {
     if (!pendingSelect) return;
@@ -218,12 +215,7 @@ export function useFilesNavigation({
     if (entry.kind === "folder") {
       setPendingSelect(null);
       pendingScrollEntryId.current = null;
-      transitionFolder("forward", () => updateFiles((prev) =>
-        beginDirectoryNavigation(prev, {
-          parentId: entry.id,
-          breadcrumbs: [...prev.breadcrumbs, { id: entry.id, name: entry.name }],
-          ...navTargetDisplay(entry.id, prev.facet),
-        })));
+      enterFolder("forward", [...stateRef.current.breadcrumbs, { id: entry.id, name: entry.name }]);
       return;
     }
     if (canOpenMediaEntry(entry, onOpenMedia) && onOpenMedia) {
@@ -231,7 +223,7 @@ export function useFilesNavigation({
       return;
     }
     onOpenArchive?.({ id: entry.id, name: entry.name });
-  }, [navTargetDisplay, onOpenArchive, onOpenMedia, transitionFolder, updateFiles]);
+  }, [enterFolder, onOpenArchive, onOpenMedia, stateRef]);
 
   const handleSelectEntry = useCallback((entryId: string, modifiers: { additive: boolean; range: boolean }) => {
     updateFiles((prev) => selectFilesEntry(prev, entryId, modifiers));
@@ -254,19 +246,18 @@ export function useFilesNavigation({
     }
     // BRW-B15: the facet LIST scroll belongs to the facet snapshot; BRW-B16: a folder
     // inside a facet uses the normal folder scroll memory.
-    if (!scroll || (state.facet && state.parentId === null)
-      || restoredEpoch.current === state.collectionEpoch) return;
-    if (state.loadStatus !== "ready" && state.loadStatus !== "empty") {
+    if (!scroll || pendingFolderRestore.current !== state.breadcrumbs) return;
+    if (state.facet && state.parentId === null) {
+      pendingFolderRestore.current = null;
+      return;
+    }
+    if (state.loadStatus === "loading") {
       scroll.scrollTop = 0;
       return;
     }
-
-    if (pendingScrollEntryId.current) {
-      // A restored scroll must not clobber the deep-link scroll-into-view.
-      restoredEpoch.current = state.collectionEpoch;
-      return;
-    }
-    restoredEpoch.current = state.collectionEpoch;
+    pendingFolderRestore.current = null;
+    // A restored scroll must not clobber the deep-link scroll-into-view.
+    if (state.loadStatus === "error" || pendingScrollEntryId.current) return;
     const memory = scrollMemory.current.read(state.parentId);
     const restoredTop = memory?.scrollTop ?? 0;
     scroll.scrollTop = restoredTop;
@@ -283,7 +274,7 @@ export function useFilesNavigation({
         ? selectFilesEntry(prev, memory.selectionAnchorId!, { additive: false, range: false })
         : prev);
     }
-  }, [pageRef, state.collectionEpoch, state.items, state.loadStatus, state.parentId, stateRef, updateFiles]);
+  }, [pageRef, state.breadcrumbs, state.collectionEpoch, state.facet, state.items, state.loadStatus, state.parentId, stateRef, updateFiles]);
 
   useLayoutEffect(() => {
     const entryId = pendingScrollEntryId.current;

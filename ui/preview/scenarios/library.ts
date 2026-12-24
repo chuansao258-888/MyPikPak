@@ -13,7 +13,7 @@ const seededWorks: LibraryWork[] = Array.from({ length: 40 }, (_, index) => {
   // LIB-R1-1: a long title on some non-asserted works exercises the 2-line clamp
   // so the poster wall really mixes 1-line and 2-line cards while scrolling.
   const title = index % 8 === 1 ? `影库示例作品 ${n}：一段很长很长的标题用来检查换行与两行截断的表现` : `影库示例作品 ${n}`;
-  return { folderId: `lib-work-${n}`, rootId: index < 20 ? "lib-root-a" : "lib-root-b", state: index % 7 === 0 ? "noCode" : index % 6 === 0 ? "unscraped" : "scraped", visible: true, code: index % 7 === 0 ? null : `ABP-${String(100 + index)}`, manualCode: null, title, releaseDate: `202${index % 6}-0${index % 9 + 1}-15`, discoveredAtMs: 1_700_000_000_000 + index * 1000, hasSubtitle, subtitleCount: hasSubtitle ? 1 + (index % 2) : 0 };
+  return { folderId: `lib-work-${n}`, rootId: index < 20 ? "lib-root-a" : "lib-root-b", state: index % 7 === 0 ? "noCode" : index % 6 === 0 ? "unscraped" : "scraped", visible: true, code: index % 7 === 0 ? null : `ABP-${String(100 + index)}`, manualCode: null, title: index === 0 ? null : title, folderName: index % 7 === 0 ? `示例片段 ${n}` : `ABP-${100 + index} 示例作品 ${n}`, releaseDate: `202${index % 6}-0${index % 9 + 1}-15`, discoveredAtMs: 1_700_000_000_000 + index * 1000, hasSubtitle, subtitleCount: hasSubtitle ? 1 + (index % 2) : 0 };
 });
 
 function indexFor(id: string): number { return Number(id.slice(-2)) - 1; }

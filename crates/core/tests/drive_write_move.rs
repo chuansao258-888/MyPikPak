@@ -10,7 +10,7 @@ mod drive_common;
 
 use drive_common::*;
 #[tokio::test]
-async fn move_rejects_self_and_subtree_while_copy_allows_subtree() {
+async fn move_rejects_self_and_subtree_and_copy_passes_an_unknown_target_on() {
     let f = Fixture::new();
     let id = f.login("A").await;
     let ids = vec![eid("a")];
@@ -42,7 +42,8 @@ async fn move_rejects_self_and_subtree_while_copy_allows_subtree() {
     );
     assert_eq!(f.spy.write_count(), 0);
 
-    // Copying into a subtree is allowed.
+    // LC-6: the ancestors of `child` are not known locally, so the copy goes
+    // through and the server decides.
     f.spy
         .queue_batch(Ok(vec![ok("a", "a.pdf", MutationOutcome::Succeeded)]));
     assert_eq!(
@@ -72,6 +73,61 @@ async fn move_rejects_self_and_subtree_while_copy_allows_subtree() {
     );
     assert_eq!(f.spy.write_count(), 2);
 }
+/// LC-6: a folder never moves or copies into itself or its own subtree. The
+/// local index decides, and the provider sees no call at all, not even a read.
+#[tokio::test]
+async fn move_and_copy_into_a_known_subtree_are_refused_before_any_provider_call() {
+    let f = Fixture::new();
+    let id = f.login("A").await;
+    f.spy.set_local_ancestors("a", &["root"]);
+    f.spy.set_local_ancestors("child", &["root", "a"]);
+    f.spy
+        .set_local_ancestors("grandchild", &["root", "a", "child"]);
+    let ids = vec![eid("other"), eid("a")];
+    for target in ["a", "child", "grandchild"] {
+        assert_eq!(
+            f.drive
+                .copy_entries(&id, &format!("cp-{target}"), ids.clone(), Some(eid(target)))
+                .await,
+            Err(MoveIntoSubtree),
+            "copy into {target}"
+        );
+        assert_eq!(
+            f.drive
+                .move_entries(&id, &format!("mv-{target}"), ids.clone(), Some(eid(target)))
+                .await,
+            Err(MoveIntoSubtree),
+            "move into {target}"
+        );
+    }
+    assert_eq!(f.spy.provider_calls(), Vec::<&str>::new());
+}
+
+/// LC-6: only the subtree is refused. A known folder elsewhere and the root are
+/// ordinary targets, and an unknown target adds no provider read to a copy.
+#[tokio::test]
+async fn copy_outside_the_subtree_makes_the_same_provider_calls_as_before() {
+    let f = Fixture::new();
+    let id = f.login("A").await;
+    f.spy.set_local_ancestors("sibling", &["root"]);
+    let expected = ["get", "list", "copy"];
+    for (request, target) in [
+        ("cp-sibling", Some("sibling")),
+        ("cp-unknown", Some("unknown")),
+        ("cp-root", None),
+    ] {
+        let before = f.spy.provider_calls().len();
+        assert_eq!(
+            f.drive
+                .copy_entries(&id, request, vec![eid("a")], target.map(eid))
+                .await,
+            Ok(vec![]),
+            "{request}"
+        );
+        assert_eq!(f.spy.provider_calls()[before..], expected, "{request}");
+    }
+}
+
 #[tokio::test]
 async fn move_timeout_reconciles_parents_and_final_names() {
     let f = Fixture::new();

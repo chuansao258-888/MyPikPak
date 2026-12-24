@@ -76,7 +76,9 @@ export function createSyntheticShare(
         reconciliation = { status: "resolved", results: [{ entryId: record.id, name: record.name, outcome: "succeeded" }] };
         throw failUnknown();
       }
-      return { ...detail(record), clipboardCopied: mode !== "clipboard-failure" };
+      // LC-8: the real create answer carries no size.
+      const answer = mode === "create-no-size" ? { ...record, sizeBytes: null } : record;
+      return { ...detail(answer), clipboardCopied: mode !== "clipboard-failure" };
     },
     async copyLink() { calls.copy += 1; return { copied: true }; },
     async list({ statusFilter, cursor }) {

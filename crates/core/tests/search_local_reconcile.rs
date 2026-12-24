@@ -630,6 +630,42 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
     );
 }
 
+/// LC-6: the folders above an entry come from the index alone. A missing row
+/// anywhere on the way up means "unknown", and the provider is never asked.
+#[tokio::test]
+async fn local_ancestors_come_from_the_index_without_a_provider_read() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        listed(folder("top", "Top"), None),
+        listed(folder("mid", "Mid"), Some("top")),
+        listed(folder("low", "Low"), Some("mid")),
+        listed(folder("stray", "Stray"), Some("not-indexed")),
+    ]);
+    let h = Harness::new(source);
+    let account: AccountScope = "acc-lc6".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    for (id, expected) in [
+        ("low", Some(vec!["top", "mid"])),
+        ("top", Some(vec![])),
+        ("stray", None),
+        ("not-indexed", None),
+    ] {
+        let known = observed
+            .local_ancestors(&account, &EntryId(id.into()))
+            .await
+            .unwrap()
+            .map(|ids| ids.into_iter().map(|id| id.0).collect::<Vec<_>>());
+        let expected =
+            expected.map(|ids: Vec<&str>| ids.into_iter().map(str::to_owned).collect::<Vec<_>>());
+        assert_eq!(known, expected, "{id}");
+    }
+    assert_eq!(inner.get_calls.load(Relaxed), 0);
+    assert_eq!(inner.list_calls.load(Relaxed), 0);
+}
+
 // ---------------------------------------------------------------------------
 // BRW-B19a: a commit discarded by an unrelated `mutation_epoch` bump re-crawls
 // the folder with a fresh snapshot (up to 2 retries); a scope-epoch supersession

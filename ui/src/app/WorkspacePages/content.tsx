@@ -43,7 +43,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
       .catch(() => undefined);
     return () => { live = false; unsubscribe?.(); };
   }, [libraryPort, sessionId]);
-  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "library" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
+  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "library" && Boolean(collectionFolderTarget), facet: null, refreshFacetSnapshots: false, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
   const libraryImportSnapshot = useLibraryImportStatus(sessionId);
   const importFoldersToLibrary = useCallback((folderIds: string[]) => {
     if (!libraryPort) return Promise.resolve();

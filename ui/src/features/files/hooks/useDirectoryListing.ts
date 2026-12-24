@@ -46,6 +46,7 @@ interface UseDirectoryListingOptions {
   drivePort: DrivePort;
   canList: boolean;
   facet: DriveFacet | null;
+  refreshFacetSnapshots?: boolean;
   rootResetSignal: number;
   contentRevision: number;
   /** BRW-B18a: a completed trash restore; re-insert same-scope rows and silently revalidate. */
@@ -61,6 +62,7 @@ export function useDirectoryListing({
   drivePort,
   canList,
   facet,
+  refreshFacetSnapshots = true,
   rootResetSignal,
   contentRevision,
   trashRestore,
@@ -113,7 +115,7 @@ export function useDirectoryListing({
   // BRW-B18-R1: a restore signal that landed while a request was in flight; its deferred
   // revalidation must run with the restore's own options once the slot frees.
   const pendingRestoreRevalidationRef = useRef<{ localOnly: boolean; silent: boolean; keepTailPages: boolean } | null>(null);
-  const queryRevalidateScopeRef = useRef<string | null>(null);
+  const listingRevalidationRef = useRef<string | null>(null);
   // FE-PERF-04: raw scroll only captures the position; the snapshot clone runs
   // at most once per frame (or on unmount).
   const pendingFacetScrollRef = useRef<{ state: FilesState; top: number } | null>(null);
@@ -155,6 +157,11 @@ export function useDirectoryListing({
     }
     lastRootResetRef.current = rootResetSignal;
     const scope = stateRef.current;
+    if (scope.parentId === null && (scope.loadStatus === "ready" || scope.loadStatus === "empty")) {
+      listingRevalidationRef.current = null;
+      updateFiles((prev) => beginRetryInitial(prev));
+      return;
+    }
     if (scope.facet && scope.parentId !== null) {
       // BRW-B16.4: re-clicking the active facet while inside one of its folders
       // returns to the facet list (BRW-B15 paint when cached) and re-issues page 1.
@@ -218,6 +225,7 @@ export function useDirectoryListing({
       return;
     }
     lastContentRevisionRef.current = contentRevision;
+    listingRevalidationRef.current = null;
     updateFiles((prev) => beginRetryInitial(prev));
   }, [contentRevision, updateFiles]);
 
@@ -380,7 +388,7 @@ export function useDirectoryListing({
     // BRW-B15: keep cached facet snapshots fresh when a change event targets them.
     // BRW-B16: while drilling a folder inside a facet, the live view is not the facet
     // list, so the list's own snapshot must still be refreshed here.
-    for (const targetFacet of event.facets) {
+    for (const targetFacet of refreshFacetSnapshots ? event.facets : []) {
       if (targetFacet === current.facet && current.parentId === null) continue;
       const snap = peekFacetSnapshot(sessionId, targetFacet);
       if (!snap || !drivePortRef.current.listFacet) continue;
@@ -418,7 +426,7 @@ export function useDirectoryListing({
       return;
     }
     updateFiles((prev) => beginLocalRefresh(prev));
-  }, [sessionId, updateFiles]);
+  }, [refreshFacetSnapshots, sessionId, updateFiles]);
 
   useEffect(() => {
     const subscribe = drivePortRef.current.subscribeChanges;
@@ -544,7 +552,7 @@ export function useDirectoryListing({
       updateFiles((prev) => {
         const next = changeDriveQuery(prev, query);
         if (next !== prev && prev.loadStatus !== "loading") {
-          queryRevalidateScopeRef.current = `${next.sessionId}|${next.facet ?? ""}|${next.parentId ?? ""}`;
+          listingRevalidationRef.current = `${next.sessionId}|${next.facet ?? ""}|${next.parentId ?? ""}`;
         }
         return next;
       });
@@ -552,18 +560,28 @@ export function useDirectoryListing({
     [displayModes, updateFiles],
   );
 
-  // The silent network half of a query change: runs once the local paint (including any lf1: pages) settles.
+  const previousQueryScope = useRef(state);
+  useLayoutEffect(() => {
+    const previous = previousQueryScope.current;
+    previousQueryScope.current = state;
+    if (previous.query === state.query || previous.collectionEpoch !== state.collectionEpoch
+      || previous.parentId !== state.parentId || previous.facet !== state.facet || previous.sessionId !== state.sessionId) return;
+    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (scroll) scroll.scrollTop = 0;
+  }, [pageRef, state]);
+
+  // A new query revalidates after its local paint and continuations settle.
   useEffect(() => {
-    const pendingScope = queryRevalidateScopeRef.current;
+    const pendingScope = listingRevalidationRef.current;
     if (!pendingScope) return;
-    if (pendingScope !== currentScopeKey()) {
-      queryRevalidateScopeRef.current = null;
+    if (pendingScope !== currentScopeKey() || state.inFlight?.reconcileInPlace) {
+      listingRevalidationRef.current = null;
       return;
     }
     if (state.inFlight !== null || state.localRefreshItems !== undefined) return;
     updateFiles((prev) => {
       if (prev.inFlight !== null || prev.localRefreshItems !== undefined) return prev;
-      queryRevalidateScopeRef.current = null;
+      listingRevalidationRef.current = null;
       return beginLocalRefresh(prev, { localOnly: false, silent: true, keepTailPages: true });
     });
   }, [state.inFlight, state.localRefreshItems, state.sessionId, state.parentId, state.facet, updateFiles]);

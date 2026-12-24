@@ -97,7 +97,9 @@ export function useUploadFlow({
     if (confirming) return;
     const opener = uploadOpener.current;
     uploadOpener.current = null;
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    if (opener?.isConnected && !document.querySelector('[aria-modal="true"], dialog[open]')) {
+      opener.focus({ preventScroll: true });
+    }
   }, [confirming]);
 
   /** Ends the upload before anything is sent: the confirm and the conflict dialog close. */

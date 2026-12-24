@@ -361,9 +361,7 @@ pub fn on_second_instance<R: tauri::Runtime>(
             };
             if state.open_external_magnets().await {
                 windows::workspace::activate(&handle);
-                if let Some(window) = handle.get_webview_window("workspace") {
-                    let _ = window.emit("external_magnet_received", ());
-                }
+                let _ = handle.emit_to("workspace", "external_magnet_received", ());
             }
         },
     );
