@@ -80,6 +80,33 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 980, hei
       expect(inBar).toBe(true);
     });
 
+    for (const source of ["media query", "root attribute"]) {
+      test(`RMF-1 reduced motion by ${source}: the bar takes the focus in the frame it opens`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await signIn(page, "ui-active-transfers");
+        if (source === "root attribute") {
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+          await page.evaluate(() => { document.documentElement.dataset.reducedMotion = "true"; });
+        }
+        // The observer runs right after the commit that opens the bar, before the next frame.
+        const opened = await page.getByRole("button", { name: "全选" }).evaluate((selectAll: HTMLElement) =>
+          new Promise<{ focused: boolean; transition: string }>((resolve) => {
+            const bar = document.querySelector(".mp-selection-bar")!;
+            new MutationObserver((_, observer) => {
+              if (bar.getAttribute("data-open") !== "true") return;
+              observer.disconnect();
+              bar.querySelector("button")!.focus();
+              resolve({ focused: bar.contains(document.activeElement), transition: getComputedStyle(bar).transitionProperty });
+            }).observe(bar, { attributes: true });
+            selectAll.click();
+          }));
+        expect(opened).toEqual({ focused: true, transition: "opacity" });
+        // Closing keeps `visibility` in the transition, so the bar fades out before it is hidden.
+        await page.getByRole("button", { name: "取消选择" }).click();
+        await expect(page.locator(".mp-selection-bar").first()).toHaveCSS("transition-property", "opacity, visibility");
+      });
+    }
+
     test(`CONS-R2 Shift degrades to the plain-click semantics of each surface`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       // ui-active-transfers keeps its rows static — no auto-completion race.

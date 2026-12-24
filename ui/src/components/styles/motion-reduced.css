@@ -109,12 +109,13 @@
 }
 :root:root[data-reduced-motion="true"] .mp-segmented-item { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  :root:root .mp-selection-bar,
-  :root:root .mp-selection-bar[data-open="true"] {
+  /* RMF-1: only the closing bar transitions visibility; an opening bar must take the focus at once. */
+  :root:root .mp-selection-bar {
     clip-path: none;
     translate: none;
     transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
   }
+  :root:root .mp-selection-bar[data-open="true"] { transition-property: opacity; }
 }
 @media (prefers-reduced-motion: reduce) {
   :root:root .mp-selection-count { animation: none; }
@@ -124,6 +125,7 @@
   translate: none;
   transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
 }
+:root:root[data-reduced-motion="true"] .mp-selection-bar[data-open="true"] { transition-property: opacity; }
 :root:root[data-reduced-motion="true"] .mp-selection-count { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   :root:root .mp-icon-button { transition: none; }
