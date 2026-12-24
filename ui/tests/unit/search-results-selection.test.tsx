@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { SearchResultsPage, type SearchPort } from "../../src/features/search";
 import { openDriveEntry, type OpenDriveEntryDeps } from "../../src/app/openDriveEntry";
-import { hitsPort, readyStatus } from "./search-helpers";
+import { hit, hitsPort, port, readyStatus } from "./search-helpers";
 
 const richDrivePort = (getEntry = vi.fn(async (input: { entryId: string }) => ({
   id: input.entryId, name: "海边日记.mp4", kind: "file" as const, category: "video" as const,
@@ -94,6 +94,27 @@ describe("search results selection bar (R59-E SRC-B03/B05)", () => {
     await waitFor(() => expect(screen.queryByRole("option", { name: /海边日记\.mp4/ })).toBeNull());
     expect(screen.getByRole("option", { name: /海岸日出\.jpg/ })).toBeInTheDocument();
     await waitFor(() => expect(onContentRevision).toHaveBeenCalled());
+  });
+
+  it("LC-1: trashing the last hit shows the empty state before the backend answers, and a failure brings the hit back", async () => {
+    const user = userEvent.setup();
+    let reject!: (error: unknown) => void;
+    const moveToTrash = vi.fn(() => new Promise<never>((_resolve, fail) => { reject = fail; }));
+    renderResults(port({
+      query: vi.fn(async () => ({
+        items: [hit("v1", "海边日记.mp4")], nextCursor: null,
+        coverage: { source: "local" as const, completeness: "complete" as const, reason: null },
+      })),
+    }), richDrivePort(), { moveToTrash });
+    await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
+    const bar = document.querySelector<HTMLElement>(".mp-selection-bar[data-open=\"true\"]")!;
+    await user.click(within(bar).getByRole("button", { name: "移到回收站" }));
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(screen.getByText("没有匹配结果")).toBeInTheDocument();
+
+    await act(async () => { reject({ code: "network", messageKey: "drive.network_error", retry: "manual" }); });
+    expect(screen.getByRole("option", { name: /海边日记\.mp4/ })).toBeInTheDocument();
+    expect(screen.queryByText("没有匹配结果")).toBeNull();
   });
 
   it("N2 (SRC-B05): hiding the results page for a folder visit and coming back keeps results and scroll with zero re-queries", async () => {

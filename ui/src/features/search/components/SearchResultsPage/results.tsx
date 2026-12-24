@@ -10,6 +10,7 @@ import {
 } from "../../../../components";
 import type { DragEvent, Dispatch, RefObject, SetStateAction } from "react";
 import { zhCN } from "../../../../locales/zh-CN";
+import { isListingEmpty } from "../../../files";
 import { beginLoadMore, beginRetryInitial, isMatchingSearchRequest, selectSearchHit } from "../../state/reducer";
 import type { SearchIndexStatus, SearchPageState } from "../../state/types";
 
@@ -103,7 +104,7 @@ export function SearchResultsCanvas({
             </Button>
           ) : undefined}
         />
-      ) : state.loadStatus === "empty" ? (
+      ) : isListingEmpty(state) ? (
         // CONS-R10 (CON-P-7): index failed and nothing loaded → failure state, not 「没有匹配结果」.
         indexFailed ? (
           <EmptyState

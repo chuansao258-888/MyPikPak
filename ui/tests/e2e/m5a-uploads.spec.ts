@@ -110,3 +110,53 @@ test("upload accepted: stay on page and 查看 opens transfers, no remaining suc
   await expect(page.locator(".mp-batch-result")).toHaveCount(0);
 });
 
+// LC-4: the picked folder 旅行资料 is made to collide by creating a folder with its name first.
+async function openFolderConflict(page: Page, width: number) {
+  await signIn(page, "m5a-uploads", width);
+  if (width < 1000) {
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "新建文件夹", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
+  }
+  const create = page.getByRole("dialog", { name: "新建文件夹" });
+  await create.getByRole("textbox").fill("旅行资料");
+  await create.getByRole("button", { name: "创建" }).click();
+  await expect(create).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /旅行资料/ })).toBeVisible();
+  // The upload can start from a scrolled list, so the notice may not depend on the top of the page.
+  await page.getByTestId("content-scroll").evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await page.getByRole("button", { name: "上传", exact: true }).click();
+  await page.getByRole("menuitem", { name: "上传文件夹", exact: true }).click();
+  await page.getByRole("dialog", { name: "确认上传" }).getByRole("button", { name: /^开始上传/ }).click();
+  const conflict = page.getByRole("dialog", { name: "存在同名文件" });
+  await expect(conflict).toBeVisible();
+  return conflict;
+}
+
+for (const width of [1440, 980]) {
+  test(`LC-4 取消上传 and Esc on the name conflict end the upload at ${width}px`, async ({ page }) => {
+    const conflict = await openFolderConflict(page, width);
+    const upload = page.getByRole("button", { name: "上传", exact: true });
+    await conflict.getByRole("button", { name: "取消上传" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(upload).toBeFocused();
+
+    await upload.press("Enter");
+    await page.getByRole("menuitem", { name: "上传文件夹", exact: true }).press("Enter");
+    await page.getByRole("dialog", { name: "确认上传" }).getByRole("button", { name: /^开始上传/ }).click();
+    await expect(conflict).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(upload).toBeFocused();
+  });
+
+  test(`LC-4 跳过这些文件 with nothing left ends the upload and says so in view at ${width}px`, async ({ page }) => {
+    const conflict = await openFolderConflict(page, width);
+    await conflict.getByRole("button", { name: "跳过这些文件" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("已跳过同名文件，未上传任何内容")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "上传", exact: true })).toBeFocused();
+    await page.screenshot({ path: `dist/playwright/m5a-uploads/conflict-skipped-${width}.png` });
+  });
+}

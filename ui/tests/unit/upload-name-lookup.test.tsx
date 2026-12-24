@@ -86,3 +86,57 @@ describe("NAM-5 upload name lookup", () => {
     await waitFor(() => expect(uploadPort.enqueueUpload).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("LC-4 ending an upload from the name conflict", () => {
+  const taken = (names: string[]): NamesTakenLookup => async (input) => ({
+    parentId: input.parentId,
+    items: input.items.map((item) => ({ taken: names.includes(item.name), takenBy: null, suggestedName: item.name })),
+  });
+
+  async function openConflict(uploadPort: UploadPort, names: string[], count: number) {
+    const confirm = await openUploadConfirm(uploadPort, taken(names));
+    fireEvent.click(within(confirm).getByRole("button", { name: `开始上传 ${count} 个文件` }));
+    return screen.findByRole("dialog", { name: "存在同名文件" });
+  }
+
+  const uploadButton = () => screen.getByRole("button", { name: /^上传$/ });
+
+  it("取消上传 closes both dialogs, uploads nothing and gives the focus back", async () => {
+    const uploadPort = uploadPortFor([candidate(1, "a.pdf"), candidate(2, "b.pdf")]);
+    const conflict = await openConflict(uploadPort, ["a.pdf"], 2);
+    fireEvent.click(within(conflict).getByRole("button", { name: "取消上传" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(uploadPort.enqueueUpload).not.toHaveBeenCalled();
+    expect(uploadButton()).toHaveFocus();
+  });
+
+  it("跳过这些文件 with nothing left closes both dialogs, says so in the toast and gives the focus back", async () => {
+    const uploadPort = uploadPortFor([candidate(1, "a.pdf")]);
+    const conflict = await openConflict(uploadPort, ["a.pdf"], 1);
+    fireEvent.click(within(conflict).getByRole("button", { name: "跳过这些文件" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((await screen.findByText("已跳过同名文件，未上传任何内容")).closest(".mp-toast")).toBeVisible();
+    expect(uploadPort.enqueueUpload).not.toHaveBeenCalled();
+    expect(uploadButton()).toHaveFocus();
+  });
+
+  it("跳过这些文件 still uploads the files that are left", async () => {
+    const uploadPort = uploadPortFor([candidate(1, "a.pdf"), candidate(2, "b.pdf")]);
+    const conflict = await openConflict(uploadPort, ["a.pdf"], 2);
+    fireEvent.click(within(conflict).getByRole("button", { name: "跳过这些文件" }));
+
+    await waitFor(() => expect(uploadPort.enqueueUpload).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceGrantIds: ["grant-2"] })));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText("已跳过同名文件，未上传任何内容")).toBeNull();
+  });
+
+  it("取消 in the confirm dialog gives the focus back too", async () => {
+    const confirm = await openUploadConfirm(uploadPortFor([candidate(1)]), taken([]));
+    fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(uploadButton()).toHaveFocus();
+  });
+});

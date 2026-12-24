@@ -1,9 +1,9 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Channel } from "@tauri-apps/api/core";
 import type { DrivePort } from "../features/files";
 import { callIpc, hasCapability } from "./client";
 import { commands } from "./commands";
-import { type CapabilitySnapshotDto, type DriveChangeDto } from "./generated/bindings";
+import { createDriveChangeHub } from "./driveChangeHub";
+import { type CapabilitySnapshotDto } from "./generated/bindings";
 
 export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
   const drivePort: DrivePort = {
@@ -32,17 +32,7 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
       ? (input) => callIpc("drive_list_facet", () => commands.driveListFacet(input)) : undefined,
     readFacetSnapshot: hasCapability(capabilities, "drive.list.facet")
       ? (input) => callIpc("drive_facet_snapshot", () => commands.driveFacetSnapshot(input)) : undefined,
-    subscribeChanges: (input, onEvent) => {
-      let active = true;
-      const channel = new Channel<DriveChangeDto>((event) => {
-        if (active) onEvent(event);
-      });
-      // The rejection is already bridged to the rolling log by callIpc (with the
-      // command name, ACL-1); consume it so it does not double-log as a rejection.
-      void callIpc("drive_subscribe_changes", () => commands.driveSubscribeChanges(input, channel))
-        .catch(() => {});
-      return () => { active = false; channel.onmessage = () => {}; };
-    },
+    subscribeChanges: createDriveChangeHub(),
     folderPreviews: (input) => callIpc("drive_folder_previews", () => commands.driveFolderPreviews(input)),
     requestThumbnailHandles: (input) => callIpc("drive_thumbnail_handles", () => commands.driveThumbnailHandles(input)),
     cancelThumbnails: (input) => callIpc("drive_cancel_thumbnails", () => commands.driveCancelThumbnails(input)).then(() => undefined),

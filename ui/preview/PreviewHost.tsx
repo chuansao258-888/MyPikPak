@@ -127,7 +127,7 @@ function parseInitialParams() {
   const searchDelayRaw = Number(params.get("searchDelayMs") ?? "0");
   const searchDelayMs = Number.isFinite(searchDelayRaw) && searchDelayRaw > 0 ? searchDelayRaw : undefined;
   const writeFailureRaw = params.get("writeFailure");
-  const writeFailure: "trash" | "rename" | "star" | undefined = writeFailureRaw === "trash" || writeFailureRaw === "rename" || writeFailureRaw === "star"
+  const writeFailure: "trash" | "rename" | "star" | "create" | undefined = writeFailureRaw === "trash" || writeFailureRaw === "rename" || writeFailureRaw === "star" || writeFailureRaw === "create"
     ? writeFailureRaw
     : undefined;
   const mediaFailParam = params.get("mediaFail");

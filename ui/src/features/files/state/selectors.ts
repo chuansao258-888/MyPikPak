@@ -4,7 +4,7 @@ import {
   patchFilesEntry,
   removeFilesEntries,
 } from "./reducer";
-import type { BatchItemResult, DriveFacet, DriveFilter, DrivePort, DriveEntry, FilesState } from "./types";
+import type { BatchItemResult, DriveFacet, DriveFilter, DrivePort, DriveEntry, FilesState, PaginationStatus } from "./types";
 import { isTextLikeFileName } from "../../../domain/textFiles";
 
 export function applyBatchStateChange(
@@ -62,6 +62,25 @@ export function getContextItemCount(options: {
     + (onShare ? 1 : 0)
     + (moveToTrash ? 1 : 0)
   );
+}
+
+/**
+ * LC-1: a listing is empty when its settled page has no visible row and no further page.
+ * Optimistic adds and removes change the rows but not `loadStatus`, so the rows decide.
+ * A dead or repeated cursor also leaves `nextCursor` null without proving the end of the
+ * listing: that state keeps its notice with the reload action.
+ */
+export function isListingEmpty(state: {
+  loadStatus: string;
+  items: readonly unknown[];
+  nextCursor: string | null;
+  paginationStatus: PaginationStatus;
+}): boolean {
+  return (state.loadStatus === "ready" || state.loadStatus === "empty")
+    && state.items.length === 0
+    && state.nextCursor === null
+    && state.paginationStatus !== "reload_required"
+    && state.paginationStatus !== "stopped_duplicate_cursor";
 }
 
 export function getSelectedEntries(items: DriveEntry[], selectedIds: string[]): DriveEntry[] {

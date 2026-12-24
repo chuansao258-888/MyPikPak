@@ -118,7 +118,7 @@ export function WorkspaceDialogs({
             upload.setUploadAdmission(null);
           }}
           originElement={null}
-          onClose={() => { upload.setUploadDraft(null); upload.setUploadError(null); upload.setUploadAdmission(null); }}
+          onClose={upload.closeUpload}
           onConfirm={() => void upload.confirmUpload()}
         /></Suspense>
       ) : null}

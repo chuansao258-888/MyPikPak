@@ -11,6 +11,7 @@ import {
 } from "../../../components";
 import { fileListLabels, resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { FAST_PAINT_MS } from "../hooks/useDirectoryListing";
+import { isListingEmpty } from "../state/selectors";
 import type { FilesState } from "../state/types";
 
 interface FilesBodyProps {
@@ -121,7 +122,7 @@ export function FilesBody({
       />
     );
   }
-  if (state.loadStatus === "empty") {
+  if (isListingEmpty(state)) {
     return (
       <EmptyState
         icon="folder"

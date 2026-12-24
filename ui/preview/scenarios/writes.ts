@@ -33,7 +33,7 @@ export function attachSyntheticWrites(
   rows: DriveRow[],
   accountFor: (session: string) => string,
   changeScopeOnce: boolean,
-  options: { delayMs?: number; fail?: "trash" | "rename" | "star"; shiftQuota?: (deltaBytes: number) => void } = {},
+  options: { delayMs?: number; fail?: "trash" | "rename" | "star" | "create"; shiftQuota?: (deltaBytes: number) => void } = {},
 ): TrashPort {
   let sequence = 0;
   const trash = trashFixtures.map((row) => ({ ...row }));

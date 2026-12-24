@@ -93,7 +93,7 @@ export interface PreviewPortsOptions {
   facetDrill?: boolean;
   /** BRW-B18 preview harness: seed a root folder with this many file children so it paginates and scrolls. */
   restoreRows?: number;
-  writeFailure?: "trash" | "rename" | "star";
+  writeFailure?: "trash" | "rename" | "star" | "create";
   /** CLIP-1 preview harness: "share" seeds a synthetic clipboard share hit. */
   clipboardShare?: string;
   /** CLIP-2/MAG-1 preview harness: "magnet" seeds a clipboard magnet hit, "pending" an external one. */

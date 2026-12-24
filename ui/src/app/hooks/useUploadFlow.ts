@@ -13,7 +13,6 @@ import {
   type UploadPort,
   type UploadTarget,
 } from "../../features/uploads";
-import { useOptionalFeedback } from "../../components/feedback";
 import { newRequestId } from "../../domain/id";
 import { zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
@@ -37,7 +36,7 @@ interface UseUploadFlowOptions {
   activePage: AppRoute;
   currentFilesFolderId: string | null;
   announceApp: (text: string) => void;
-  publishFeedback?: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
+  publishFeedback?: (message: string, icon?: "check" | "info" | "alert", action?: { label: string; onClick: () => void }) => void;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
   handleSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   setTransferNotice: Dispatch<SetStateAction<string | null>>;
@@ -64,7 +63,6 @@ export function useUploadFlow({
   setTransferFilter,
   setTransferEpoch,
 }: UseUploadFlowOptions) {
-  const feedback = useOptionalFeedback();
   const [uploadDraft, setUploadDraft] = useState<UploadDraft | null>(null);
   const [uploadAdmission, setUploadAdmission] = useState<UploadAdmission | null>(null);
   const [uploadError, setUploadError] = useState<UploadError | null>(null);
@@ -76,11 +74,14 @@ export function useUploadFlow({
     collisions: UploadCandidate[];
   } | null>(null);
   const uploadPending = useRef<symbol | null>(null);
+  const uploadOpener = useRef<HTMLElement | null>(null);
 
   const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
+  const confirming = draft !== null;
 
   useEffect(() => {
     uploadPending.current = null;
+    uploadOpener.current = null;
     setUploadBusy(false);
     setUploadError(null);
     setUploadDraft(null);
@@ -89,6 +90,23 @@ export function useUploadFlow({
     setChoosingUploadTarget(false);
     setUploadTargetOrigin(null);
   }, [sessionId]);
+
+  // LC-4: the confirm dialog opens centred (`originElement={null}`), so it cannot return the focus
+  // itself. This effect runs after the dialog's own cleanup and gives it to the upload's opener.
+  useEffect(() => {
+    if (confirming) return;
+    const opener = uploadOpener.current;
+    uploadOpener.current = null;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  }, [confirming]);
+
+  /** Ends the upload before anything is sent: the confirm and the conflict dialog close. */
+  const closeUpload = useCallback(() => {
+    setUploadConflict(null);
+    setUploadDraft(null);
+    setUploadError(null);
+    setUploadAdmission(null);
+  }, []);
 
   const reportUploadError = useCallback((raw: unknown, expected: string) => {
     if (activeSessionIdRef.current !== expected) return;
@@ -116,6 +134,7 @@ export function useUploadFlow({
     if (!sessionId || !uploadPort) return;
     const token = startUploadAction();
     if (!token) return;
+    if (!draft) uploadOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     try {
       const picked = await uploadPort.pickUploadSources({ mode, expectedSessionId: sessionId });
       if (activeSessionIdRef.current !== sessionId || picked.cancelled || picked.candidates.length === 0) return;
@@ -269,8 +288,11 @@ export function useUploadFlow({
   const resolveUploadConflict = useCallback((choice: "cancel" | "keepBoth" | "skip") => {
     const conflict = uploadConflict;
     if (!conflict) return;
+    if (choice === "cancel") {
+      closeUpload();
+      return;
+    }
     setUploadConflict(null);
-    if (choice === "cancel") return;
     if (choice === "keepBoth") {
       void performEnqueue(conflict.draft, conflict.draft.candidates);
       return;
@@ -278,12 +300,14 @@ export function useUploadFlow({
     const colliding = new Set(conflict.collisions.map((item) => item.sourceGrantId));
     const remaining = conflict.draft.candidates.filter((item) => !colliding.has(item.sourceGrantId));
     if (remaining.length === 0 || remaining.every((item) => item.fileCount === 0)) {
-      feedback?.publish({ kind: "state", tone: "info", message: zhCN.uploads.conflict.allSkipped, region: "app" });
+      closeUpload();
+      // A toast, not the page region: the region scrolls away with the list the upload started from.
+      publishFeedback?.(zhCN.uploads.conflict.allSkipped, "info");
       return;
     }
     setUploadDraft({ ...conflict.draft, candidates: remaining, requestId: undefined });
     void performEnqueue(conflict.draft, remaining);
-  }, [feedback, performEnqueue, uploadConflict]);
+  }, [closeUpload, performEnqueue, publishFeedback, uploadConflict]);
 
   // TRF-DD03: a native drop claims its candidates and enqueues straight into
   // the current folder (no confirm dialog, official); failures fall back to
@@ -346,7 +370,6 @@ export function useUploadFlow({
     uploadAdmission,
     setUploadAdmission,
     uploadError,
-    setUploadError,
     choosingUploadTarget,
     setChoosingUploadTarget,
     uploadTargetOrigin,
@@ -354,6 +377,7 @@ export function useUploadFlow({
     uploadBusy,
     uploadConflict,
     pickUpload,
+    closeUpload,
     confirmUpload,
     resolveUploadConflict,
     dropUpload,
