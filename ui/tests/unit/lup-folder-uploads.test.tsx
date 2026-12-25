@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { StrictMode } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
+import { useTransferHub } from "../../src/app/hooks/useTransferHub";
 import { rowOffsetInWindowedList, windowedSliceForBounds } from "../../src/components/useWindowedList";
 import {
   EMPTY_UPLOAD_PACE,
@@ -1500,8 +1501,47 @@ describe("LUP-U3 large folder uploads", () => {
       emitEvent({ kind: "folders", sessionId: session.sessionId, revision: 2, changed: [jobWaiting], removed: [], total: computeFolderTotal([jobWaiting]) });
       emitEvent({ kind: "folders", sessionId: session.sessionId, revision: 3, changed: [jobDone2], removed: [], total: computeFolderTotal([jobDone2]) });
     });
+    // LUP-B17: the quota is read at most once a minute, so the second read waits.
     await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
-    expect(getSecuritySummary.mock.calls.length).toBeGreaterThan(afterFirst);
+    expect(getSecuritySummary.mock.calls.length).toBe(afterFirst);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(getSecuritySummary.mock.calls.length).toBe(afterFirst + 1);
+  });
+
+  it("lup_b17_three_hundred_finished_folders_read_the_quota_once_a_minute", async () => {
+    vi.useFakeTimers();
+    const transfer = port();
+    let emitEvent!: (event: TransferEvent) => void;
+    vi.mocked(transfer.subscribe).mockImplementation(({ onEvent }) => {
+      emitEvent = onEvent;
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const onUploadCompleted = vi.fn();
+    const options = {
+      sessionId: "session-1", activeSessionIdRef: { current: "session-1" }, transferPort: transfer,
+      canDownload: false, canUpload: true, canListCloud: false, cloudSnapshot: null,
+      setActivePage: vi.fn(), setContentRevision: vi.fn(), onUploadCompleted,
+    };
+    const { unmount } = renderHook(() => useTransferHub(options));
+    act(() => emitEvent({ kind: "folders", sessionId: "session-1", revision: 0, changed: [], removed: [], total: computeFolderTotal([]) }));
+    // One folder every two seconds for ten minutes.
+    for (let index = 1; index <= 300; index += 1) {
+      const job = makeJob({ jobId: `j${index}`, position: index, name: `套图 ${index}`, state: "done" });
+      act(() => {
+        emitEvent({ kind: "folders", sessionId: "session-1", revision: index, changed: [job], removed: [], total: computeFolderTotal([job]) });
+        vi.advanceTimersByTime(2_000);
+      });
+    }
+    const during = onUploadCompleted.mock.calls.length;
+    expect(during).toBeGreaterThanOrEqual(10);
+    expect(during).toBeLessThanOrEqual(11);
+    // The folders after the last read are not forgotten.
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(onUploadCompleted.mock.calls.length).toBe(during + 1);
+    act(() => { vi.advanceTimersByTime(600_000); });
+    expect(onUploadCompleted.mock.calls.length).toBe(during + 1);
+    unmount();
   });
 
   it("lup_f14_expanded_failure_panel_is_not_nested_inside_listbox", async () => {

@@ -35,6 +35,7 @@ import { createQueueHub } from "../../ipc/queueHub";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
 import { applyOptimisticTransfers, clearOptimisticTransfers, setOptimisticTransfersBatch, type OptimisticTransferMap } from "./optimisticTransfers";
+import { FOLDER_QUOTA_REFRESH_MIN_MS } from "./useStorageRefresh";
 import { clearPendingDownload, findPendingDownload, markPendingDownload, revokeRequestId, upsertPendingDownload, type PendingDownload } from "./pendingDownloads";
 
 type EnqueueAck = () => (() => void) | void;
@@ -111,6 +112,8 @@ export function useTransferHub({
   const onUploadCompletedRef = useRef(onUploadCompleted);
   onUploadCompletedRef.current = onUploadCompleted;
   const uploadCompletedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const folderCompletedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const folderCompletedAtRef = useRef(Number.NEGATIVE_INFINITY);
   const [pendingDownloads, setPendingDownloads] = useState<PendingDownload[]>([]);
   const pendingDownloadsRef = useRef<PendingDownload[]>([]);
   const revokedRequestIdsRef = useRef<Set<string>>(new Set());
@@ -139,6 +142,25 @@ export function useTransferHub({
     }, 1000);
   }, []);
 
+  // LUP-B17: hundreds of folders finish one after the other; the first is told at once,
+  // the ones after it together, once a minute.
+  const scheduleFolderCompleted = useCallback(() => {
+    if (folderCompletedTimerRef.current !== undefined) return;
+    const wait = folderCompletedAtRef.current + FOLDER_QUOTA_REFRESH_MIN_MS - Date.now();
+    folderCompletedTimerRef.current = setTimeout(() => {
+      folderCompletedTimerRef.current = undefined;
+      folderCompletedAtRef.current = Date.now();
+      onUploadCompletedRef.current?.();
+    }, Math.max(1000, wait));
+  }, []);
+
+  const cancelUploadCompleted = useCallback(() => {
+    for (const ref of [uploadCompletedTimerRef, folderCompletedTimerRef]) {
+      if (ref.current !== undefined) clearTimeout(ref.current);
+      ref.current = undefined;
+    }
+  }, []);
+
   const commitFolderSync = useCallback((next: FolderSyncState) => {
     folderSyncRef.current = next;
     setFolderJobs(next.jobs);
@@ -155,7 +177,7 @@ export function useTransferHub({
         doneIds.add(job.jobId);
         if (!completedFoldersRef.current.has(job.jobId)) {
           completedFoldersRef.current.add(job.jobId);
-          if (notify) scheduleUploadCompleted();
+          if (notify) scheduleFolderCompleted();
         }
       } else {
         completedFoldersRef.current.delete(job.jobId);
@@ -164,7 +186,7 @@ export function useTransferHub({
     for (const id of [...completedFoldersRef.current]) {
       if (!doneIds.has(id)) completedFoldersRef.current.delete(id);
     }
-  }, [scheduleUploadCompleted]);
+  }, [scheduleFolderCompleted]);
 
   const resyncFoldersRef = useRef<() => void>(() => undefined);
   const resyncFolders = useCallback(() => {
@@ -229,15 +251,13 @@ export function useTransferHub({
     folderResyncAttemptsRef.current = 0;
     completedFoldersRef.current = new Set();
     folderJobsInitializedRef.current = false;
-    if (uploadCompletedTimerRef.current !== undefined) {
-      clearTimeout(uploadCompletedTimerRef.current);
-      uploadCompletedTimerRef.current = undefined;
-    }
+    cancelUploadCompleted();
+    folderCompletedAtRef.current = Number.NEGATIVE_INFINITY;
     setFolderJobs([]);
     setUploadPace(EMPTY_UPLOAD_PACE);
     setUploadFolderTotal(EMPTY_UPLOAD_FOLDER_TOTAL);
     setFolderRevision(-1);
-  }, [sessionId]);
+  }, [cancelUploadCompleted, sessionId]);
 
   useEffect(() => {
     if (!folderJobsPort || !sessionId) return;
@@ -283,7 +303,7 @@ export function useTransferHub({
                 if (job.state === "done") {
                   if (!completedFoldersRef.current.has(job.jobId)) {
                     completedFoldersRef.current.add(job.jobId);
-                    scheduleUploadCompleted();
+                    scheduleFolderCompleted();
                   }
                 } else {
                   completedFoldersRef.current.delete(job.jobId);
@@ -326,13 +346,10 @@ export function useTransferHub({
     });
     return () => {
       if (timer !== undefined) clearTimeout(timer);
-      if (uploadCompletedTimerRef.current !== undefined) {
-        clearTimeout(uploadCompletedTimerRef.current);
-        uploadCompletedTimerRef.current = undefined;
-      }
+      cancelUploadCompleted();
       unsubscribe();
     };
-  }, [activeSessionIdRef, commitFolderSync, queue, scheduleUploadCompleted, sessionId]);
+  }, [activeSessionIdRef, cancelUploadCompleted, commitFolderSync, queue, scheduleFolderCompleted, scheduleUploadCompleted, sessionId]);
 
   const pendingRows = useMemo<TransferTask[]>(() => pendingDownloads
     .filter((pending) => pending.sessionId === sessionId && !pending.revoked)
