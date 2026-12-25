@@ -6,6 +6,78 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.12.0-beta.8] - 2026-12-25
+
+This build comes from a check of the whole app on a real account.
+
+### Added
+
+- **Actor pictures.** 影库 › 演员 has a button 获取头像. It looks for the missing pictures at JavDB, then at DMM, shows its progress and can be stopped. An actor without a picture shows the first character of the name.
+- **Covers from JavDB** are the second choice when there is no official cover. A picture that carries the JavDB mark is not used. The preview names the source: JavDB 封面.
+- **Torrent files.** 打开种子文件 now adds the task. Before, it always failed.
+- **Keyboard.** Ctrl+A, Delete and F2 work anywhere on a page with a list, outside text fields. Enter confirms a dialog and Esc cancels it. F5 refreshes, Backspace goes back, Ctrl+Shift+N makes a folder and Ctrl+, opens the settings.
+- **Right click anywhere.** Every page has a menu for the page itself, also in the title area, in the library and in 传输. With a menu open, a right click elsewhere opens the menu there.
+- **Files without a preview**, such as `.pdf`, open a card with 下载 and 用默认应用打开. Before, nothing happened.
+
+### Changed
+
+- The trash shows how much time is left before a file is deleted. Before, it showed a date in the future as the time of deletion.
+- 打包为 tar is offered for folders only, which is what the server supports.
+- 手动填番号 accepts codes only and says so when the text is not one.
+- The player uses a newer libmpv (mpv 0.42.0, build of 2026-12-24). The licence texts of libmpv and FFmpeg are now installed next to the app.
+- In a narrow window the settings button sits in the side bar. Before, there was no way to the settings below 1120 px.
+
+### Fixed
+
+- **Library: writing back never finished.** Name, cover and subtitle were uploaded, but the last step always failed, and 重试 did too. 放弃 never leaves a folder without the old or the new version of a file.
+- After a scrape, an open work shows its new people, tags and cover at once. Before, it had to be opened again.
+- **片单: a right click on a nested list acted on its parent.** 删除, 移动到… and 重命名 were offered for the wrong list.
+- **Archives that contain a folder** could not be opened. After an extraction the new folder now appears by itself and 打开文件夹 leads to it.
+- 打包为 tar failed every time.
+- A folder could be copied or moved into its own subfolder through the search of the folder picker.
+- 刷新 did not look back ten minutes as intended, so some changes made elsewhere were missed.
+- Opening an image could stop a video in another window.
+- A removed, unfinished upload left a hidden file behind, and the next upload of the same file became `name(1)`.
+- 查找重复 said there were none for a selected folder that it had not read.
+- 查看分享码 accepts a full link. Saving your own share now says that the files are already yours.
+- Works with a code no longer count as 无番号. A cover that could not be loaded because of the network is tried again by 重试.
+- A failed read of the library says so and offers 重试. Before, the library looked empty.
+- A removed cloud task leaves the panel at once, and a play record leaves the list at once and stays away.
+- A double click on an entry at the bottom of the window could press a button of the selection bar that had just opened there. It now opens the entry.
+- Menus stay inside the window. The selection bar, the notices and the transfer ball no longer cover each other.
+- The loading, empty and failed states stand in the middle of every page, and a failed read always offers 重试.
+- Many smaller corrections of spacing, cut texts, scroll bars, focus frames and wording.
+
+### Live checks
+
+This list replaces the one of beta.7. Checks 1–7 need your own hands. The others cover everything that changed since beta.5 and what earlier betas left open. Please try them on your real account and report each one:
+
+1. **Network cut while a video plays.** Turn the network off for half a minute: the player shows 网络传输中断 and 重试. With the network back, 重试 continues at the same position.
+2. **Start right after Windows.** Restart the computer and open MyPikPak at once: the first folder appears without a wait of several seconds.
+3. **Share status.** Compare a few entries of 我的分享 with the official client: each has the same status.
+4. **Sign out and in again** with Google: the files, the settings and the library are still there.
+5. **Drag and drop.** Drag a file and a folder from Explorer into the window: the upload dialog opens with both.
+6. **Default application.** Double-click a file without a preview (`.bin`, `.pdf`) and choose 用默认应用打开: Windows opens it or asks for a program.
+7. **External player.** Choose 外部播放器 in the player: the video opens there.
+8. **Library writing.** Scrape a work and write the result. It finishes, and no `.mpk-….tmp` file appears in Files, search or downloads. Choose 重试 on a work that was stuck in an earlier beta: it finishes too.
+9. **Actor pictures.** 影库 › 演员 › 获取头像: pictures appear while it runs, 停止 stops it, and an actor without a picture shows a letter.
+10. **Covers.** Scrape a work without an official cover: the preview shows a cover and names its source.
+11. **Codes.** Scrape `stars299`, `1pondo 010121_001`, `carib 010121-001`, `Tokyo-Hot n1500` and `HEYZO-1234`: each finds the right title.
+12. **Subtitles.** Scrape with 同时下载字幕 ticked: a subtitle named after the video appears next to it.
+13. **片单.** Right-click a nested list: 重命名, 移动到… and 删除 act on that list.
+14. **Archives.** Open a zip that contains a folder, extract it, and choose 打开文件夹.
+15. **Tar.** Select a folder and choose 打包为 tar: the task finishes. For a file the entry is not offered.
+16. **Copy and move.** A folder cannot be copied or moved into itself or its own subfolder, also not through the search of the picker.
+17. **Upload.** Upload a file that already exists: 取消上传, 保留两者 and 跳过这些文件 each do what they say. Remove an unfinished upload and upload the file again: it keeps its name.
+18. **Download.** Download the same file twice quickly: the second one is refused with a clear message.
+19. **Cloud download.** Click a magnet link in the browser, with the app open and closed; copy a link; open a torrent file. Each adds one task in the chosen folder.
+20. **Share links.** Paste a full link into 查看分享码. Create a share: the card keeps the file size.
+21. **Right click.** Right-click the title area, an empty place and a row on several pages: the matching menu opens inside the window.
+22. **Keyboard.** Ctrl+A, Delete, F2, F5 and Backspace on several pages; Enter and Esc in a few dialogs.
+23. **Player.** Play an MP4 and an MKV with subtitles: seek, change the speed, and open an image while the video plays.
+24. **Speed.** Change pages, open folders, search and scroll the library: no visible wait.
+25. **Looks.** Go through the pages in a wide and a narrow window, with another wallpaper and brightness: nothing is cut or covered.
+
 ## [0.12.0-beta.7] - 2026-12-25
 
 ### Fixed
