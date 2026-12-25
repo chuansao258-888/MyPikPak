@@ -17,7 +17,7 @@ pub(in crate::transfers) mod settle;
 pub(in crate::transfers) mod target;
 pub(in crate::transfers) mod view;
 
-use mypikpak_domain::transfers::UploadFolderJobRecord;
+use mypikpak_domain::transfers::{UploadFolderJobRecord, UploadFolderJobState};
 
 /// Who a background count belongs to: a grant while the confirm dialog is
 /// open (platform scan), or a job after a restart (core scan).

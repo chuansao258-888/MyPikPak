@@ -28466,9 +28466,41 @@
     },
     {
       "kind": "rust-const",
+      "name": "UPLOAD_JOB_CLASSIFY_FILES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 154,
+      "signature": "pub const UPLOAD_JOB_CLASSIFY_FILES: usize = 500",
+      "doc": "LUP-B10: a drop whose folders hold more than this many files together"
+    },
+    {
+      "kind": "rust-const",
+      "name": "UPLOAD_JOB_MAX_FOLDERS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 155,
+      "signature": "pub const UPLOAD_JOB_MAX_FOLDERS: usize = 2_000",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "UPLOAD_JOB_MAX_FILES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 156,
+      "signature": "pub const UPLOAD_JOB_MAX_FILES: usize = 500_000",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "UPLOAD_JOB_MAX_DIR_ENTRIES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 158,
+      "signature": "pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000",
+      "doc": "Plan §6: more than 50 000 entries in ONE directory is refused."
+    },
+    {
+      "kind": "rust-const",
       "name": "DIAG_MAX_MESSAGE_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 153,
+      "line": 161,
       "signature": "pub const DIAG_MAX_MESSAGE_BYTES: usize = 512",
       "doc": "Per-message byte cap before a diagnostic log line is truncated."
     },
