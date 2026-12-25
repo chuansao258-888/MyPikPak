@@ -132,6 +132,7 @@ pub(crate) async fn ensure_relative_dir<T: ApiTransport, S: Sleeper>(
         relative_dir,
         is_job,
         Some(file),
+        true,
     )
     .await?
     .ok_or(DomainError::OutcomeUnknown)
@@ -139,15 +140,27 @@ pub(crate) async fn ensure_relative_dir<T: ApiTransport, S: Sleeper>(
 
 pub(crate) async fn find_upload_target<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: &PacedFile<'_>,
     paths: &FolderPaths,
     account: &AccountScope,
     base: Option<&EntryId>,
     relative_dir: &str,
     is_job: bool,
 ) -> Result<Option<String>, DomainError> {
-    resolve_path(client, paths, account, base, relative_dir, is_job, None).await
+    resolve_path(
+        client,
+        paths,
+        account,
+        base,
+        relative_dir,
+        is_job,
+        Some(file),
+        false,
+    )
+    .await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn resolve_path<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
     paths: &FolderPaths,
@@ -155,7 +168,8 @@ async fn resolve_path<T: ApiTransport, S: Sleeper>(
     base: Option<&EntryId>,
     relative_dir: &str,
     is_job: bool,
-    creates: Option<&PacedFile<'_>>,
+    file: Option<&PacedFile<'_>>,
+    create: bool,
 ) -> Result<Option<String>, DomainError> {
     let page_size = if is_job {
         JOB_PAGE_SIZE
@@ -189,15 +203,18 @@ async fn resolve_path<T: ApiTransport, S: Sleeper>(
             continue;
         }
         let result = async {
-            let found = find_folder(client, &parent, segment, page_size).await;
-            let Some(file) = creates else {
-                return found;
-            };
-            match found.inspect_err(|error| file.note(*error))? {
+            let found = find_folder(client, file, &parent, segment, page_size).await?;
+            match found {
                 Some(id) => Ok(Some(id)),
-                None => create_folder(client, file, &parent, segment, page_size)
-                    .await
-                    .map(Some),
+                None if create => {
+                    let Some(file) = file else {
+                        return Ok(None);
+                    };
+                    create_folder(client, file, &parent, segment, page_size)
+                        .await
+                        .map(Some)
+                }
+                None => Ok(None),
             }
         }
         .await;
@@ -229,7 +246,17 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
     relative_dir: &str,
 ) -> Result<Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>, DomainError> {
     use mypikpak_core::transfers::ports::UploadTargetChild;
-    let Some(parent) = resolve_path(client, paths, account, base, relative_dir, true, None).await?
+    let Some(parent) = resolve_path(
+        client,
+        paths,
+        account,
+        base,
+        relative_dir,
+        true,
+        None,
+        false,
+    )
+    .await?
     else {
         return Ok(None);
     };
@@ -276,12 +303,14 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
 
 async fn find_folder<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: Option<&PacedFile<'_>>,
     parent: &str,
     name: &str,
     page_size: u32,
 ) -> Result<Option<String>, DomainError> {
     let found = find_child(
         client,
+        file,
         parent,
         name,
         MAX_FOLDER_PAGES,
@@ -298,6 +327,7 @@ async fn find_folder<T: ApiTransport, S: Sleeper>(
 #[allow(clippy::type_complexity)]
 pub(crate) async fn find_child<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: Option<&PacedFile<'_>>,
     parent: &str,
     name: &str,
     max_pages: usize,
@@ -309,7 +339,13 @@ pub(crate) async fn find_child<T: ApiTransport, S: Sleeper>(
     let mut seen = BTreeSet::new();
     for _ in 0..max_pages {
         let (files, next, _) = client
-            .list_files(parent, page_size, filter_json.clone(), token.as_deref())
+            .list_files_for(
+                parent,
+                page_size,
+                filter_json.clone(),
+                token.as_deref(),
+                file,
+            )
             .await?;
         for file in &files {
             let entry = decode_entry(file).map_err(|_| DomainError::DriveInvalidResponse)?;
@@ -360,13 +396,16 @@ async fn create_folder<T: ApiTransport, S: Sleeper>(
     if let Some(id) = created {
         return Ok(id);
     }
+    // LUP-B23/B24/B29: do not send a check by name once the gate has closed.
+    if file.is_cut() {
+        return Err(DomainError::OutcomeUnknown);
+    }
     // PV-30: an ambiguous create that the re-list cannot confirm must
     // reach core as the ambiguous outcome it recognizes (the transfer
     // engine does not know `MutationUnknown`), never as a fake failure
     // and never as a second create.
-    find_folder(client, parent, name, page_size)
-        .await
-        .inspect_err(|error| file.note(*error))?
+    find_folder(client, Some(file), parent, name, page_size)
+        .await?
         .ok_or(DomainError::OutcomeUnknown)
 }
 
@@ -407,7 +446,7 @@ mod ba18_tests {
         let transport = RepeatingCursor(calls.clone());
         let client = Client::new(transport);
         assert_eq!(
-            find_folder(&client, "parent", "missing", FOLDER_PAGE_SIZE).await,
+            find_folder(&client, None, "parent", "missing", FOLDER_PAGE_SIZE).await,
             Err(DomainError::DriveInvalidResponse)
         );
         assert_eq!(calls.load(Ordering::SeqCst), 2);

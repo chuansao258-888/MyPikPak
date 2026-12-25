@@ -30,9 +30,10 @@ async fn by_ref(responses: Vec<ApiResponse>, file_id: Option<&str>) -> UploadRes
         task_id: Some("task-1".to_owned()),
         receipt: None,
     };
-    let outcome = timed(up.get_upload_result_by_ref(&account(), &reference))
-        .await
-        .expect("port read");
+    let outcome =
+        timed(up.get_upload_result_by_ref(&account(), &OperationId("op-1".to_owned()), &reference))
+            .await
+            .expect("port read");
     assert_eq!(api.count(), usize::from(file_id.is_some()));
     outcome
 }
@@ -127,7 +128,7 @@ async fn ref_read_with_a_receipt_confirms_without_a_request() {
         }),
     };
     assert!(matches!(
-        timed(up.get_upload_result_by_ref(&account(), &reference))
+        timed(up.get_upload_result_by_ref(&account(), &OperationId("op-1".to_owned()), &reference))
             .await
             .unwrap(),
         UploadResult::Confirmed(_)

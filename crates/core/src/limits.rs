@@ -291,6 +291,8 @@ pub const UPLOAD_PACE_BROKEN_FILES: usize = 3;
 pub const UPLOAD_JOB_LIST_FAILURES_MAX: u32 = 3;
 /// LUP-B25: one file as a test of the daily number every 60 min.
 pub const UPLOAD_PACE_DAILY_TEST_MS: u64 = 3_600_000;
+/// LUP-B28: longest single sleep of a pace wait before re-checking the wall clock.
+pub const UPLOAD_PACE_SLEEP_STEP_MS: u64 = 30_000;
 pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
 
 // trash

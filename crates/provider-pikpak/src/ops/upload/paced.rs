@@ -42,6 +42,7 @@ impl<'a> PacedFile<'a> {
         request: ApiRequest,
         _pass: UploadPass,
     ) -> Result<ApiResponse, WriteFailure> {
+        let _ = quota::take();
         let result = client.send_write_detailed(request).await;
         let answer = match &result {
             Ok(_) => UploadAnswer::Answered,
@@ -56,38 +57,31 @@ impl<'a> PacedFile<'a> {
         result
     }
 
-    /// A read that belongs to an upload step (poll, receipt, task query).
+    /// A read that belongs to an upload step (lists, entry, poll, receipt, task query).
     // reuse-ignore: Client::read_watched plus the reports to the gate; the client knows no upload
     pub(crate) async fn read<T: ApiTransport, S: Sleeper>(
         &self,
         client: &Client<T, S>,
         request: ApiRequest,
     ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
-        let watch = |response: &ApiResponse| {
-            let answer = if classify::is_rejection_status(response.status) {
-                let wire = wire::error::parse(response.status, &response.body);
-                let signal = classify::signal_from_body(response.status, &response.body);
-                classify::upload_answer(
-                    classify::map_signal(&signal, false, classify::ErrorPolicy::Api),
-                    Some(response.status),
-                    wire.retry_after_ms,
-                )
-            } else {
-                UploadAnswer::Answered
+        let watch = |response: Option<&ApiResponse>| {
+            let answer = match response {
+                None => UploadAnswer::NoResponse,
+                Some(response) if classify::is_rejection_status(response.status) => {
+                    let wire = wire::error::parse(response.status, &response.body);
+                    let signal = classify::signal_from_body(response.status, &response.body);
+                    classify::upload_answer(
+                        classify::map_signal(&signal, false, classify::ErrorPolicy::Api),
+                        Some(response.status),
+                        wire.retry_after_ms,
+                    )
+                }
+                Some(_) => UploadAnswer::Answered,
             };
             self.pace.report(self.file, answer);
             !self.is_cut()
         };
-        let result = client.read_watched(request, &watch).await;
-        if matches!(result, Err((_, None))) {
-            self.pace.report(self.file, UploadAnswer::NoResponse);
-        }
-        result
-    }
-
-    /// A directory page failed that only brings a `DomainError`.
-    pub(crate) fn note(&self, error: DomainError) {
-        self.pace.report(self.file, UploadAnswer::of(error));
+        client.read_watched(request, &watch).await
     }
 
     /// One answer of the object storage; `accepted` is what a success means.
@@ -96,5 +90,65 @@ impl<'a> PacedFile<'a> {
             .as_ref()
             .map_or_else(classify::object_answer, |_| accepted);
         self.pace.report(self.file, answer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ops::client::request;
+    use crate::transport::TransportFuture;
+    use mypikpak_core::transfers::ports::{Clock, TransferFuture};
+
+    struct OkTransport;
+    impl ApiTransport for OkTransport {
+        fn send<'a>(&'a self, _request: ApiRequest) -> TransportFuture<'a> {
+            Box::pin(async {
+                Ok(ApiResponse {
+                    status: 200,
+                    body: serde_json::json!({}),
+                })
+            })
+        }
+    }
+
+    struct StillClock;
+    impl Clock for StillClock {
+        fn now_ms(&self) -> u64 {
+            1_000
+        }
+        fn sleep_until<'a>(&'a self, _deadline_ms: u64) -> TransferFuture<'a, ()> {
+            Box::pin(std::future::ready(Ok(())))
+        }
+    }
+
+    #[tokio::test]
+    async fn lup_b28_create_discards_stale_quota_headers_before_sending() {
+        let pace = Arc::new(UploadPace::new(Arc::new(StillClock)));
+        let op0 = OperationId("op-0".to_owned());
+        assert!(pace.admit(&op0));
+        pace.report(&op0, UploadAnswer::Stored);
+        assert!(!pace.end(&op0, true));
+
+        let op1 = OperationId("op-1".to_owned());
+        assert!(pace.admit(&op1));
+        quota::remember(&[
+            ("ratelimit-limit", "100;w=60"),
+            ("ratelimit-remaining", "10"),
+        ]);
+        let client = Client::new(OkTransport);
+        let file = PacedFile::new(pace.clone(), &op1);
+        let pass = file.pass().await.expect("pass");
+        assert!(
+            file.create(
+                &client,
+                request("POST", "/drive/v1/files", vec![], None),
+                pass
+            )
+            .await
+            .is_ok()
+        );
+        // Stale headers from another request must not slow down the next admit.
+        assert!(pace.admit(&OperationId("op-2".to_owned())));
     }
 }

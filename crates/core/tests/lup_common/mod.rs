@@ -399,6 +399,9 @@ pub struct JobPeer {
     pub gate_on_put: Mutex<Option<PutGate>>,
     /// Holds the answer of the n-th list, which was read before the hold.
     pub gate_on_list: Mutex<Option<PutGate>>,
+    /// Holds the n-th reconcile query until released (late-answer tests).
+    pub gate_on_reconcile: Mutex<Option<PutGate>>,
+    pub reconcile_answer: Mutex<Option<UploadAnswer>>,
     pub fail_whole: Mutex<Option<DomainError>>,
     /// LUP-B1A: while set, every create answers DriveNotFound (target gone).
     pub target_gone: std::sync::atomic::AtomicBool,
@@ -432,6 +435,8 @@ impl Default for JobPeer {
             refused: Mutex::new(HashSet::new()),
             gate_on_put: Mutex::new(None),
             gate_on_list: Mutex::new(None),
+            gate_on_reconcile: Mutex::new(None),
+            reconcile_answer: Mutex::new(None),
             fail_whole: Mutex::new(None),
             target_gone: std::sync::atomic::AtomicBool::new(false),
             paced: false,
@@ -524,6 +529,17 @@ impl JobPeer {
         arm_gate(&self.gate_on_list, at)
     }
 
+    /// Holds the `at`-th reconcile (1-based) until the returned sender fires.
+    pub fn gate_reconcile(
+        &self,
+        at: usize,
+    ) -> (
+        tokio::sync::oneshot::Receiver<()>,
+        tokio::sync::oneshot::Sender<()>,
+    ) {
+        arm_gate(&self.gate_on_reconcile, at)
+    }
+
     pub fn requests(&self) -> usize {
         self.probes.load(Relaxed) + self.puts.load(Relaxed) + self.lists.load(Relaxed)
     }
@@ -532,7 +548,11 @@ impl JobPeer {
 impl UploadRemote for JobPeer {
     fn bind_pace(&self, pace: Arc<UploadPace>) {
         if !self.paced {
-            pace.report(&OperationId("earlier".into()), UploadAnswer::Stored);
+            let earlier = OperationId("earlier".into());
+            if pace.admit(&earlier) {
+                pace.report(&earlier, UploadAnswer::Stored);
+                pace.end(&earlier, true);
+            }
         }
         *self.pace.lock().unwrap() = Some(pace);
     }
@@ -690,7 +710,11 @@ impl UploadRemote for JobPeer {
         operation: &'a OperationId,
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async move {
-            self.polls.fetch_add(1, Relaxed);
+            let call = self.polls.fetch_add(1, Relaxed) + 1;
+            hold_at_gate(&self.gate_on_reconcile, call).await;
+            if let Some(answer) = self.reconcile_answer.lock().unwrap().take() {
+                self.tell(operation, answer);
+            }
             Ok(if self.submitted.lock().unwrap().contains(&operation.0) {
                 UploadResult::Confirmed(UploadReceipt {
                     remote_entry_id: EntryId(operation.0.clone()),
@@ -726,6 +750,7 @@ impl UploadRemote for JobPeer {
     fn get_upload_result_by_ref<'a>(
         &'a self,
         _: &'a AccountScope,
+        _: &'a OperationId,
         reference: &'a UploadRemoteRef,
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async move {

@@ -29,7 +29,7 @@ use crate::{
         UPLOAD_PACE_DAILY_TEST_MS, UPLOAD_PACE_DISTANCE_MAX_MS, UPLOAD_PACE_DISTANCE_MIN_MS,
         UPLOAD_PACE_DISTANCE_MS, UPLOAD_PACE_NETWORK_FAILURES, UPLOAD_PACE_NETWORK_TEST_MS,
         UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS, UPLOAD_PACE_QUOTA_FREE_PART,
-        UPLOAD_PACE_RETRY_AFTER_MAX_MS, UPLOAD_PACE_SHRINK_FILES,
+        UPLOAD_PACE_RETRY_AFTER_MAX_MS, UPLOAD_PACE_SHRINK_FILES, UPLOAD_PACE_SLEEP_STEP_MS,
     },
     shared::sync::lock,
     transfers::{
@@ -181,17 +181,21 @@ impl State {
     }
 
     /// A closing whose time is over lets one file go.
-    fn expire(&mut self, now: u64) {
+    fn expire(&mut self, now: u64, unix: u64) -> bool {
         let Gate::Closed(stop) = self.gate else {
-            return;
+            return false;
         };
-        if stop.until_ms.is_some_and(|until| until <= now) {
-            self.wake_ms = None;
-            self.gate = Gate::First {
-                file: None,
-                after: Some(stop),
-            };
+        let due = stop.until_ms.is_some_and(|until| until <= now)
+            || stop.resumes_at_ms.is_some_and(|resumes| resumes <= unix);
+        if !due {
+            return false;
         }
+        self.wake_ms = None;
+        self.gate = Gate::First {
+            file: None,
+            after: Some(stop),
+        };
+        true
     }
 
     fn is_cut(&self, file: &OperationId) -> bool {
@@ -337,6 +341,8 @@ pub struct UploadPace {
     state: Mutex<State>,
     /// Counts the changes that a wait or the engine has to know about.
     changes: watch::Sender<u64>,
+    /// Only a provider without an engine (`unbound()`) accepts unknown files.
+    unbound: bool,
 }
 
 impl UploadPace {
@@ -345,14 +351,18 @@ impl UploadPace {
             clock,
             state: Mutex::new(State::default()),
             changes: watch::Sender::new(0),
+            unbound: false,
         }
     }
 
     /// The gate of a provider that no engine has bound yet.
     pub fn unbound() -> Self {
-        Self::new(Arc::new(
-            RuntimeClock(crate::shared::clock::monotonic_now()),
-        ))
+        Self {
+            unbound: true,
+            ..Self::new(Arc::new(
+                RuntimeClock(crate::shared::clock::monotonic_now()),
+            ))
+        }
     }
 
     fn notify(&self) {
@@ -365,9 +375,10 @@ impl UploadPace {
     /// May this file leave the queue? Only asked when a slot is free.
     pub fn admit(&self, file: &OperationId) -> bool {
         let now = self.clock.now_ms();
+        let unix = self.clock.unix_ms();
         let mut guard = lock(&self.state);
         let state = &mut *guard;
-        state.expire(now);
+        let expired = state.expire(now, unix);
         let distance = state.distance_ms();
         let ready_ms = state.next_start_ms.max(state.next_create_ms);
         let admitted = match &mut state.gate {
@@ -390,6 +401,10 @@ impl UploadPace {
         };
         if admitted {
             state.runs.insert(file.clone(), Run::default());
+        }
+        drop(guard);
+        if expired {
+            self.notify();
         }
         admitted
     }
@@ -532,20 +547,46 @@ impl UploadPace {
     /// Ends when the gate has changed or its time has come. The engine drops
     /// and renews this wait at every command.
     pub(in crate::transfers) async fn moved(&self, changes: &mut watch::Receiver<u64>) {
-        let wake = lock(&self.state).wake_ms;
-        let Some(wake) = wake else {
-            let _ = changes.changed().await;
-            return;
-        };
-        tokio::select! {
-            _ = changes.changed() => {}
-            _ = self.clock.sleep_until(wake) => {
-                let now = self.clock.now_ms().max(wake);
+        loop {
+            let wake = {
+                let now = self.clock.now_ms();
+                let unix = self.clock.unix_ms();
                 let mut state = lock(&self.state);
-                if state.wake_ms == Some(wake) {
-                    state.wake_ms = None;
+                if state.expire(now, unix) {
+                    return;
                 }
-                state.expire(now);
+                if let Some(wake) = state.wake_ms
+                    && now >= wake
+                {
+                    state.wake_ms = None;
+                    return;
+                }
+                state.wake_ms
+            };
+            let Some(wake) = wake else {
+                let _ = changes.changed().await;
+                return;
+            };
+            // Sleep in bounded parts so waking from PC sleep notices `unix_ms`.
+            let until = wake.min(
+                self.clock
+                    .now_ms()
+                    .saturating_add(UPLOAD_PACE_SLEEP_STEP_MS),
+            );
+            tokio::select! {
+                _ = changes.changed() => return,
+                _ = self.clock.sleep_until(until) => {
+                    let now = self.clock.now_ms().max(until);
+                    let unix = self.clock.unix_ms();
+                    let mut state = lock(&self.state);
+                    if state.expire(now, unix) {
+                        return;
+                    }
+                    if state.wake_ms == Some(wake) && now >= wake {
+                        state.wake_ms = None;
+                        return;
+                    }
+                }
             }
         }
     }
@@ -556,29 +597,44 @@ impl UploadPace {
     /// one. A closed gate gives none and nobody waits here for it to open.
     pub async fn pass(&self, file: &OperationId) -> Result<UploadPass, DomainError> {
         let mut changes = self.changes.subscribe();
-        let running = lock(&self.state).runs.contains_key(file);
         loop {
             changes.mark_unchanged();
-            let next = {
+            let (next, expired) = {
                 let now = self.clock.now_ms();
+                let unix = self.clock.unix_ms();
                 let mut state = lock(&self.state);
-                // Also when the account has changed while it waited.
-                if state.runs.get(file).map_or(running, |run| run.stopped) {
+                let run = state.runs.get(file);
+                // Reject unknown, stopped, or cut files before mutating the gate.
+                if run.map_or(!self.unbound, |run| run.stopped) {
                     return Err(DomainError::Cancelled);
                 }
-                state.expire(now);
-                if matches!(state.gate, Gate::Closed(_)) || state.is_cut(file) {
+                if run.is_some_and(|run| run.cut) {
                     return Err(DomainError::RateLimited);
                 }
-                if now >= state.next_create_ms {
+                let expired = state.expire(now, unix);
+                if matches!(state.gate, Gate::Closed(_)) {
+                    (Err(DomainError::RateLimited), expired)
+                } else if now >= state.next_create_ms {
                     state.next_create_ms = now.saturating_add(state.distance_ms());
-                    return Ok(UploadPass(()));
+                    (Ok(None), expired)
+                } else {
+                    (Ok(Some(state.next_create_ms)), expired)
                 }
-                state.next_create_ms
             };
+            if expired {
+                self.notify();
+            }
+            let Some(next) = next? else {
+                return Ok(UploadPass(()));
+            };
+            let until = next.min(
+                self.clock
+                    .now_ms()
+                    .saturating_add(UPLOAD_PACE_SLEEP_STEP_MS),
+            );
             tokio::select! {
                 _ = changes.changed() => {}
-                _ = self.clock.sleep_until(next) => {}
+                _ = self.clock.sleep_until(until) => {}
             }
         }
     }
@@ -588,6 +644,9 @@ impl UploadPace {
         let clock = self.clock.as_ref();
         let mut guard = lock(&self.state);
         let run = guard.runs.get(file).map(|run| run.cut);
+        if run.is_none() && !self.unbound {
+            return;
+        }
         let cut = run == Some(true);
         let moved = match answer {
             UploadAnswer::Answered | UploadAnswer::Stored | UploadAnswer::Broken if cut => false,

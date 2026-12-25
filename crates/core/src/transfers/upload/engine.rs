@@ -359,6 +359,7 @@ impl Engine {
         if user_requeue {
             // LUP-B25: 「继续」 of a single upload opens the gate as well.
             self.pace.reopen();
+            self.emit_pace();
         }
         if action == Retry && user_requeue {
             super::diag::record_upload_retry();

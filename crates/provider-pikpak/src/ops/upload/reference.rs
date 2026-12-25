@@ -3,7 +3,10 @@ use mypikpak_core::{
     transfers::ports::{UploadRemoteRef, UploadResult},
 };
 use mypikpak_domain::{
-    drive::EntryId, error::DomainError, session::AccountScope, transfers::UploadReceipt,
+    drive::EntryId,
+    error::DomainError,
+    session::AccountScope,
+    transfers::{OperationId, UploadReceipt},
 };
 
 use crate::ops::upload::PikPakUpload;
@@ -50,6 +53,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
     pub(super) async fn upload_result_by_ref(
         &self,
         _account: &AccountScope,
+        operation: &OperationId,
         remote: &UploadRemoteRef,
     ) -> Result<UploadResult, DomainError> {
         if let Some(receipt) = &remote.receipt {
@@ -58,7 +62,8 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         let Some(file_id) = remote.remote_file_id.as_deref().filter(|id| !id.is_empty()) else {
             return Ok(UploadResult::Unknown);
         };
-        let wire = match self.client.fetch_file(file_id).await {
+        let file = self.paced(operation);
+        let wire = match self.client.fetch_file_for(file_id, Some(&file)).await {
             Ok(wire) => wire,
             // Only a 404 proves the entry is gone (or never landed).
             Err(DomainError::DriveNotFound) => return Ok(UploadResult::Absent),

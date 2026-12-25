@@ -16,7 +16,7 @@ use std::sync::Arc;
 use common::{Fake, resp};
 use mypikpak_core::transfers::{
     UploadAnswer, UploadPace, UploadPaceReason, UploadPaceState, UploadQuota,
-    ports::{UploadPlan, UploadRemote},
+    ports::{UploadPlan, UploadRemote, UploadRemoteRef},
 };
 use mypikpak_domain::{error::DomainError, transfers::OperationId};
 use mypikpak_provider_pikpak::{
@@ -25,7 +25,7 @@ use mypikpak_provider_pikpak::{
 use serde_json::json;
 use tcommon::{
     FixedClock, NOW, ObjectFake, UploadHarness, account, folder_body, harness_with_api, page_body,
-    plan_err, probe, probe_resumable_body, target, whole, write,
+    plan_err, probe, probe_resumable_body, target, upload_task_body, whole, write,
 };
 
 const WAIT_MS: u64 = 95_000;
@@ -107,7 +107,7 @@ async fn lup_b20_a_closed_gate_sends_no_create() {
         let h = harness_with_api(Fake::make(script), ObjectFake::new());
         let pace = gated(&h);
         pace.report(
-            &OperationId("other".to_owned()),
+            &operation(),
             UploadAnswer::Slowed {
                 retry_after_ms: None,
             },
@@ -192,16 +192,127 @@ async fn lup_b29_only_a_5xx_on_three_files_closes_the_gate() {
 
 #[tokio::test]
 async fn lup_b24_requests_without_an_answer_close_the_gate() {
-    // The create, the three tries of the check by name, the create again.
+    // The create and the first two tries of the check by name close the gate.
     let h = harness_with_api(
         Fake::make((0..5).map(|_| Err(TransportError)).collect()),
         ObjectFake::new(),
     );
     let pace = gated(&h);
     assert!(probe(&h, "op-1", &target(""), 3).await.is_err());
-    assert_eq!(h.api.count(), 5, "nothing is sent through a closed gate");
+    assert_eq!(h.api.count(), 3, "nothing is sent through a closed gate");
     assert_eq!(pace.view().reason, Some(UploadPaceReason::Network));
     assert!(pace.end(&operation(), false), "it goes back to the queue");
+}
+
+/// PACE1-3: upload directory/entry/receipt reads go through `PacedFile::read`,
+/// report raw status and `Retry-After`, and stop repeating once `is_cut()`.
+#[tokio::test]
+async fn lup_b22_lup_b23_upload_reads_report_retry_after_and_stop_when_cut() {
+    let wait_120s: u64 = 120_000;
+    let limited_120s = || {
+        resp(
+            429,
+            json!({"error": "rate_limit_exceeded", RETRY_AFTER_MS_FIELD: wait_120s}),
+        )
+    };
+
+    // 1. ensure_relative_dir's GET /drive/v1/files reports Retry-After and does not retry.
+    let h = harness_with_api(Fake::make(vec![Ok(limited_120s())]), ObjectFake::new());
+    let pace = gated(&h);
+    let error = plan_err(probe(&h, "op-1", &target("pics"), 3).await);
+    assert_eq!(error, DomainError::RateLimitedFor(wait_120s));
+    assert_eq!(h.api.count(), 1);
+    assert!(h.delays.lock().unwrap().is_empty());
+    assert_eq!(pace.view().reason, Some(UploadPaceReason::Slowed));
+    assert_eq!(pace.view().resumes_at_ms, Some(NOW + wait_120s));
+
+    // 2. read_receipt's GET /drive/v1/files/{id} reports Retry-After and does not repeat.
+    let h = harness_with_api(
+        Fake::make(vec![
+            Ok(resumable()),
+            Ok(resp(200, upload_task_body("PHASE_TYPE_COMPLETE", "f-9"))),
+            Ok(limited_120s()),
+        ]),
+        ObjectFake::new(),
+    );
+    let pace = gated(&h);
+    probe(&h, "op-1", &target(""), 3).await.unwrap();
+    let sent = whole(&h, "op-1", &target(""), 3, vec![1, 2, 3]).await;
+    assert_eq!(sent.err(), Some(DomainError::OutcomeUnknown));
+    assert_eq!(h.api.count(), 3);
+    assert!(h.delays.lock().unwrap().is_empty());
+    assert_eq!(pace.view().reason, Some(UploadPaceReason::Slowed));
+    assert_eq!(pace.view().resumes_at_ms, Some(NOW + wait_120s));
+
+    // 3. upload_result_by_ref's GET /drive/v1/files/{id} reports Retry-After and does not retry.
+    let h = harness_with_api(Fake::make(vec![Ok(limited_120s())]), ObjectFake::new());
+    let pace = gated(&h);
+    let reference = UploadRemoteRef {
+        remote_file_id: Some("f-9".to_owned()),
+        task_id: None,
+        receipt: None,
+    };
+    let err =
+        h.up.get_upload_result_by_ref(&account(), &operation(), &reference)
+            .await
+            .unwrap_err();
+    assert_eq!(err, DomainError::RateLimitedFor(wait_120s));
+    assert_eq!(h.api.count(), 1);
+    assert!(h.delays.lock().unwrap().is_empty());
+    assert_eq!(pace.view().resumes_at_ms, Some(NOW + wait_120s));
+
+    // 4. create_folder cut by a 5xx does not send its by-name check.
+    let h = harness_with_api(
+        Fake::make(vec![
+            Ok(empty_page()),
+            Ok(resp(500, json!({"error": "internal"}))),
+        ]),
+        ObjectFake::new(),
+    );
+    let pace = gated(&h);
+    pace.report(&operation(), UploadAnswer::Stored);
+    for name in ["op-a", "op-b"] {
+        let other = OperationId(name.to_owned());
+        assert!(pace.admit(&other));
+        pace.report(&other, UploadAnswer::Broken);
+    }
+    let error = plan_err(probe(&h, "op-1", &target("pics"), 3).await);
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    assert_eq!(h.api.count(), 2);
+    assert_eq!(pace.view().reason, Some(UploadPaceReason::Slowed));
+
+    // 5. A create cut on 5xx skips its by-name check but keeps the ambiguous mark.
+    let landed = json!({
+        "id": "f-landed",
+        "kind": "drive#file",
+        "name": "a.bin",
+        "size": "3",
+        "hash": "hash-1",
+        "phase": "PHASE_TYPE_COMPLETE"
+    });
+    let h = harness_with_api(
+        Fake::make(vec![
+            Ok(resp(500, json!({"error": "internal"}))),
+            Ok(resp(200, page_body(vec![landed], ""))),
+        ]),
+        ObjectFake::new(),
+    );
+    let pace = gated(&h);
+    pace.report(&operation(), UploadAnswer::Stored);
+    for name in ["op-a", "op-b"] {
+        let other = OperationId(name.to_owned());
+        assert!(pace.admit(&other));
+        pace.report(&other, UploadAnswer::Broken);
+    }
+    let error = plan_err(probe(&h, "op-1", &target(""), 3).await);
+    assert_eq!(error, DomainError::RateLimited);
+    assert_eq!(h.api.count(), 1);
+    let fresh = gated(&h);
+    let plan = probe(&h, "op-1", &target(""), 3).await.unwrap();
+    assert!(matches!(plan, UploadPlan::InstantHit));
+    assert_eq!(h.api.count(), 2);
+    assert_eq!(posts(&h), 1);
+    assert_eq!(fresh.view().state, UploadPaceState::Open);
 }
 
 #[tokio::test]

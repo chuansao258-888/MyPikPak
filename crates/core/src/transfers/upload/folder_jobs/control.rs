@@ -45,10 +45,11 @@ impl Engine {
         action: FolderControlAction,
         job_ids: Vec<String>,
     ) -> Result<(), DomainError> {
-        if matches!(
+        let reopened = matches!(
             action,
             FolderControlAction::Resume | FolderControlAction::RetryFailed
-        ) {
+        );
+        if reopened {
             // LUP-B25: 「继续」 lets one file go as a test at once.
             self.pace.reopen();
         }
@@ -173,6 +174,9 @@ impl Engine {
         }
         // The user action flushes in the same frame, not on the 500 ms timer.
         self.flush_folders();
+        if reopened {
+            self.emit_pace();
+        }
         self.update_counts();
         if action == FolderControlAction::RetryFailed {
             let _ = self

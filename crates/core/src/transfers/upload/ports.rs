@@ -295,6 +295,7 @@ pub trait UploadRemote: Send + Sync {
     fn get_upload_result_by_ref<'a>(
         &'a self,
         _account: &'a AccountScope,
+        _operation: &'a OperationId,
         _remote: &'a UploadRemoteRef,
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async { Ok(UploadResult::Unknown) })

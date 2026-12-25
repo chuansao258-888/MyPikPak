@@ -257,12 +257,33 @@ async fn lup_b28_a_wait_for_a_pass_ends_at_once() {
 fn lup_b28_another_account_starts_with_a_new_gate() {
     let clock = TestClock::manual();
     let pace = open_gate(&clock);
+    assert!(pace.admit(&file(9)));
     pace.report(&file(9), UploadAnswer::Quota(DomainError::DriveSpaceFull));
     assert_eq!(pace.view().reason, Some(UploadPaceReason::Space));
     pace.reset();
     assert_eq!(pace.view().state, UploadPaceState::Open);
     assert!(pace.admit(&file(1)));
     assert!(!pace.admit(&file(2)), "its first file goes alone");
+}
+
+/// PACE1-2: after `reset()`, stale answers and passes of an old file are ignored.
+#[tokio::test]
+async fn lup_b28_stale_answers_and_passes_after_reset_are_ignored() {
+    let clock = TestClock::manual();
+    let pace = UploadPace::new(clock.clone());
+    assert!(pace.admit(&file(1)));
+    pace.reset();
+    pace.report(&file(1), SLOWED);
+    assert_eq!(pace.view().state, UploadPaceState::Open);
+    pace.report(&file(1), UploadAnswer::Quota(DomainError::DriveSpaceFull));
+    assert_eq!(pace.view().state, UploadPaceState::Open);
+    pace.report(&file(1), UploadAnswer::Stored);
+    assert!(pace.admit(&file(2)));
+    assert!(!pace.admit(&file(3)), "stale Stored must not open the gate");
+    assert_eq!(
+        pace.pass(&file(1)).await.err(),
+        Some(DomainError::Cancelled)
+    );
 }
 
 // --- folder jobs over a peer that asks the gate -----------------------------
@@ -695,4 +716,179 @@ async fn lup_b32_pace_events_share_the_revision_of_the_folders() {
     }
     assert_eq!(states, [UploadPaceState::Closed, UploadPaceState::Open]);
     assert_eq!(revisions, (1..=revisions.len() as u64).collect::<Vec<_>>());
+}
+
+/// PACE1-1: a closing that expires inside `admit` still wakes the engine, and
+/// a cut file's `pass()` never consumes the expiry before `moved()`.
+#[tokio::test(start_paused = true)]
+async fn lup_b25_daily_jobs_resume_when_admit_or_cut_pass_meets_expiry() {
+    let fx = job(3).await;
+    fx.peer.refusals.lock().unwrap().push_back((
+        UploadAnswer::Quota(DomainError::DailyTaskLimit),
+        DomainError::DailyTaskLimit,
+    ));
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    settle().await;
+    assert_eq!(fx.folders().await.jobs[0].reason.as_deref(), Some("daily"));
+    fx.peer.refused.lock().unwrap().insert("loose.bin".into());
+    fx.fixture
+        .clock
+        .advance_without_waking(UPLOAD_PACE_DAILY_TEST_MS);
+    fx.admit("req-2", &["loose"]).await.unwrap();
+    settle().await;
+    let view = finish(&fx).await;
+    assert_eq!(view.jobs[0].state, UploadFolderJobViewState::Done);
+    assert_eq!(view.jobs[0].files_done, 3);
+
+    let fx = job(3).await;
+    let (entered, release) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    let op_1 = fx
+        .store
+        .load_upload_folder_job_tasks("synthetic-a")
+        .unwrap()
+        .into_iter()
+        .find(|(_, task)| task.state == TransferState::Running)
+        .unwrap()
+        .1
+        .operation;
+    fx.peer
+        .gate()
+        .report(&op_1, UploadAnswer::Quota(DomainError::DailyTaskLimit));
+    settle().await;
+    assert_eq!(fx.folders().await.jobs[0].reason.as_deref(), Some("daily"));
+    fx.fixture
+        .clock
+        .advance_without_waking(UPLOAD_PACE_DAILY_TEST_MS);
+    assert_eq!(
+        fx.peer.gate().pass(&op_1).await.err(),
+        Some(DomainError::RateLimited)
+    );
+    let _ = fx.folders().await;
+    settle().await;
+    assert_eq!(fx.folders().await.jobs[0].reason, None);
+    drop(release);
+    let view = finish(&fx).await;
+    assert_eq!(view.jobs[0].state, UploadFolderJobViewState::Done);
+    assert_eq!(view.jobs[0].files_done, 3);
+}
+
+/// PACE1-2: an in-flight reconcile from Account A resolving with 429 or
+/// DriveSpaceFull after switching to Account B leaves Account B's gate open.
+#[tokio::test(start_paused = true)]
+async fn lup_b28_late_reconcile_from_previous_account_does_not_close_new_account_gate() {
+    for answer in [SLOWED, UploadAnswer::Quota(DomainError::DriveSpaceFull)] {
+        let fx = LupFixture::paced().await;
+        fx.peer
+            .refusals
+            .lock()
+            .unwrap()
+            .push_back((UploadAnswer::Answered, DomainError::OutcomeUnknown));
+        fx.admit("req-1", &["loose"]).await.unwrap();
+        // Settle the upload before the 10 s auto-reconcile timer fires.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let tasks = fx.service.snapshot(&fx.sid).await.unwrap().tasks;
+        assert_eq!(tasks[0].error_code.as_deref(), Some("outcome_unknown"));
+        let task_id = tasks[0].transfer_id.clone();
+
+        let (entered, release) = fx.peer.gate_reconcile(1);
+        *fx.peer.reconcile_answer.lock().unwrap() = Some(answer);
+        let reconcile = tokio::spawn({
+            let service = fx.service.clone();
+            let sid = fx.sid.clone();
+            async move { service.reconcile_upload(&sid, task_id).await }
+        });
+        entered.await.unwrap();
+
+        fx.fixture.logout(&fx.sid).await;
+        let sid_b = fx.fixture.login("synthetic-b").await;
+        assert_eq!(
+            fx.service.upload_folders(&sid_b).await.unwrap().pace.state,
+            UploadPaceState::Open
+        );
+
+        drop(release);
+        let _ = reconcile.await.unwrap();
+        settle().await;
+        assert_eq!(fx.peer.polls.load(Relaxed), 1);
+        let after = fx.service.upload_folders(&sid_b).await.unwrap();
+        assert_eq!(after.pace.state, UploadPaceState::Open);
+        assert_eq!(after.pace.reason, None);
+    }
+}
+
+/// PACE1-4: re-closing immediately after 「继续」 still emits a Pace event
+/// at a revision strictly greater than the Resume reply's revision.
+#[tokio::test(start_paused = true)]
+async fn lup_b25_lup_b32_reclosing_after_resume_emits_pace_event() {
+    let fx = job(3).await;
+    let full = (
+        UploadAnswer::Quota(DomainError::DriveSpaceFull),
+        DomainError::DriveSpaceFull,
+    );
+    fx.peer.refusals.lock().unwrap().extend([full, full]);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    settle().await;
+    assert_eq!(
+        fx.folders().await.pace.reason,
+        Some(UploadPaceReason::Space)
+    );
+
+    let mut events = fx.service.subscribe(&fx.sid).await.unwrap();
+    while events.try_recv().is_ok() {}
+    let reply = fx.control(FolderControlAction::Resume, &[]).await;
+    settle().await;
+
+    let mut closed_after = None;
+    while let Ok(event) = events.try_recv() {
+        if let TransferEvent::Pace { revision, pace, .. } = event
+            && pace.state == UploadPaceState::Closed
+            && pace.reason == Some(UploadPaceReason::Space)
+            && revision > reply.revision
+        {
+            closed_after = Some(revision);
+        }
+    }
+    assert!(
+        closed_after.is_some(),
+        "re-closing after Resume must emit Pace Closed after revision {}",
+        reply.revision
+    );
+}
+
+/// PACE1-5: wall clock (`unix_ms`) past `resumes_at_ms` opens the daily test
+/// promptly after sleep, while an unfinished 30 s sleep part keeps it closed.
+#[tokio::test(start_paused = true)]
+async fn lup_b28_daily_closing_expires_on_wall_clock_after_sleep() {
+    let clock = TestClock::manual();
+    let pace = open_gate(&clock);
+    assert!(pace.admit(&file(1)));
+    pace.report(&file(1), UploadAnswer::Quota(DomainError::DailyTaskLimit));
+    assert!(pace.end(&file(1), false));
+    assert!(!pace.admit(&file(2)));
+    clock.advance_unix(2 * UPLOAD_PACE_DAILY_TEST_MS);
+    clock.advance(10_000);
+    assert!(
+        pace.admit(&file(2)),
+        "wall clock past resumes_at_ms opens the hourly test immediately"
+    );
+
+    let fx = job(3).await;
+    fx.peer.refusals.lock().unwrap().push_back((
+        UploadAnswer::Quota(DomainError::DailyTaskLimit),
+        DomainError::DailyTaskLimit,
+    ));
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    settle().await;
+    assert_eq!(fx.folders().await.jobs[0].reason.as_deref(), Some("daily"));
+    fx.fixture.clock.advance(UPLOAD_PACE_CLOSED_MS);
+    settle().await;
+    assert_eq!(creates(&fx), 1);
+    assert_eq!(fx.folders().await.jobs[0].reason.as_deref(), Some("daily"));
+    fx.fixture.clock.advance_unix(2 * UPLOAD_PACE_DAILY_TEST_MS);
+    fx.fixture.clock.advance(UPLOAD_PACE_CLOSED_MS);
+    let view = finish(&fx).await;
+    assert_eq!(view.jobs[0].state, UploadFolderJobViewState::Done);
+    assert_eq!(view.jobs[0].files_done, 3);
 }

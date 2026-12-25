@@ -133,7 +133,7 @@ impl UploadWorker {
             .fence
             .call(
                 UPLOAD_RESULT_OPERATION,
-                remote.get_upload_result_by_ref(account, &reference),
+                remote.get_upload_result_by_ref(account, &self.record.operation, &reference),
             )
             .await
             .inspect_err(|error| self.note_read(*error))?;

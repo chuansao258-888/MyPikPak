@@ -452,6 +452,7 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
                         Ok(receipt)
                     }
                     Err(wire) => {
+                        let cut = file.is_cut();
                         let refusal = wire.as_ref().and_then(|w| {
                             crate::ops::upload::RefusalMeta::from_response(
                                 w.status,
@@ -459,19 +460,25 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
                                 w.retry_after_ms,
                             )
                         });
-                        let outcome = if read <= RECEIPT_RETRY_MS.len() as u32 {
+                        let outcome = if !cut && read <= RECEIPT_RETRY_MS.len() as u32 {
                             "retry"
                         } else {
                             "fail"
                         };
                         stage.done_with_refusal("missing", outcome, refusal);
-                        Err(())
+                        Err(cut)
                     }
                 }
             })
         },
-        |_| HttpClass::Retryable {
-            retry_after_ms: None,
+        |cut| {
+            if *cut {
+                HttpClass::InvalidInput
+            } else {
+                HttpClass::Retryable {
+                    retry_after_ms: None,
+                }
+            }
         },
     )
     .await;

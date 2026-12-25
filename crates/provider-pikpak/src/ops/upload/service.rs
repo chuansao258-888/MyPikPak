@@ -279,7 +279,6 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
     ) -> Option<UploadReceipt> {
         self.find_complete_child(parent_id, request, Some(request.hash))
             .await
-            .inspect_err(|error| self.paced(request.operation).note(*error))
             .ok()
             .flatten()
     }
@@ -295,8 +294,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         } else {
             mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS
         };
+        let file = self.paced(request.operation);
         let found = crate::ops::folder_path::find_child(
             &self.client,
+            Some(&file),
             parent_id,
             &request.target.name,
             crate::transport::tuning::MAX_FOLDER_PAGES,
@@ -343,7 +344,9 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             if index > 0 && !file.is_cut() {
                 self.client.sleeper().sleep(wait_ms).await;
                 slept.add(wait_ms);
-                if let Some(receipt) = self.confirm_existing_child(parent_id, request).await {
+                if !file.is_cut()
+                    && let Some(receipt) = self.confirm_existing_child(parent_id, request).await
+                {
                     self.clear_ambiguous_create(key);
                     return Ok(serde_json::json!({
                         "file": {
@@ -371,6 +374,8 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                     return Ok(response.body);
                 }
                 Err(failure) if failure.error == DomainError::MutationUnknown => {
+                    // Keep the mark even if a cut stops the by-name check.
+                    self.note_ambiguous_create(key);
                     if index + 1 < 1 + upload_session::CREATE_RESEND_MS.len() {
                         stage.retryable_with(
                             &DomainError::MutationUnknown,
@@ -742,8 +747,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     ) -> TransferFuture<'a, Option<UploadReceipt>> {
         Box::pin(async move {
             let is_job = mypikpak_domain::transfers::is_upload_job_operation(request.operation);
+            let file = self.paced(request.operation);
             let Some(parent) = crate::ops::folder_path::find_upload_target(
                 &self.client,
+                &file,
                 &self.paths,
                 account,
                 request.target.folder.as_ref(),
@@ -934,8 +941,9 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     fn get_upload_result_by_ref<'a>(
         &'a self,
         account: &'a AccountScope,
+        operation: &'a OperationId,
         remote: &'a UploadRemoteRef,
     ) -> TransferFuture<'a, UploadResult> {
-        Box::pin(self.upload_result_by_ref(account, remote))
+        Box::pin(self.upload_result_by_ref(account, operation, remote))
     }
 }
