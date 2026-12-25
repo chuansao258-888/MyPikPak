@@ -1,3 +1,5 @@
+use super::tokens::{inside_web_address, link_tokens};
+
 /// CLIP-2a / MAG-1a: pure `magnet:` recognition over clipboard text and argv.
 ///
 /// Shape follows BEP 9 (`magnet:?xt=urn:btih:<hash>&dn=<encoded name>`); the
@@ -12,7 +14,6 @@ pub struct MagnetLink {
 }
 
 const SCHEME: &str = "magnet:?";
-const TOKEN_BREAK_CHARS: [char; 6] = ['"', '\'', '<', '>', '`', '\u{3000}'];
 use crate::limits::DISPLAY_NAME_MAX_CHARS;
 const DISPLAY_NAME_PREFIX_CHARS: usize = 8;
 
@@ -46,20 +47,10 @@ fn magnet_in_text(text: &str) -> Option<MagnetLink> {
     if text.chars().count() > crate::limits::CLOUD_LINK_MAX_CHARS {
         return None;
     }
-    let lowered = text.to_ascii_lowercase();
-    let mut search_from = 0usize;
-    while let Some(position) = lowered[search_from..].find(SCHEME) {
-        let absolute = search_from + position;
-        search_from = absolute + SCHEME.len();
-        let token: String = text[absolute..]
-            .chars()
-            .take_while(|c| !c.is_whitespace() && !TOKEN_BREAK_CHARS.contains(c))
-            .collect();
-        if let Some(link) = normalize_magnet(&token) {
-            return Some(link);
-        }
-    }
-    None
+    link_tokens(text, SCHEME)
+        .into_iter()
+        .filter(|(start, _)| !inside_web_address(text, *start))
+        .find_map(|(_, token)| normalize_magnet(&token))
 }
 
 fn normalize_magnet(token: &str) -> Option<MagnetLink> {

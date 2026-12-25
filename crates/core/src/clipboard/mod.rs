@@ -3,6 +3,7 @@ mod magnet_link;
 mod popup;
 mod share_link;
 mod throttle;
+mod tokens;
 
 pub use download_link::{
     ClipboardDownloadLink, ClipboardLinkKind, clipboard_group_digest,

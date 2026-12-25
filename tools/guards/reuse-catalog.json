@@ -124,7 +124,7 @@
       "kind": "rust-enum",
       "name": "ClipboardLinkKind",
       "path": "crates/core/src/clipboard/download_link.rs",
-      "line": 7,
+      "line": 8,
       "signature": "pub enum ClipboardLinkKind",
       "doc": ""
     },
@@ -132,7 +132,7 @@
       "kind": "rust-struct",
       "name": "ClipboardDownloadLink",
       "path": "crates/core/src/clipboard/download_link.rs",
-      "line": 17,
+      "line": 18,
       "signature": "pub struct ClipboardDownloadLink",
       "doc": "Safe clipboard detection result. The URL remains inside the core and is"
     },
@@ -140,7 +140,7 @@
       "kind": "rust-fn",
       "name": "parse_clipboard_download_link",
       "path": "crates/core/src/clipboard/download_link.rs",
-      "line": 24,
+      "line": 25,
       "signature": "pub fn parse_clipboard_download_link(text: &str) -> Option<ClipboardDownloadLink>",
       "doc": ""
     },
@@ -148,7 +148,7 @@
       "kind": "rust-fn",
       "name": "parse_clipboard_download_links",
       "path": "crates/core/src/clipboard/download_link.rs",
-      "line": 85,
+      "line": 88,
       "signature": "pub fn parse_clipboard_download_links(text: &str) -> Vec<ClipboardDownloadLink>",
       "doc": "R-CLD2: every supported download link in the text, in order of appearance,"
     },
@@ -156,7 +156,7 @@
       "kind": "rust-fn",
       "name": "clipboard_group_digest",
       "path": "crates/core/src/clipboard/download_link.rs",
-      "line": 124,
+      "line": 128,
       "signature": "pub fn clipboard_group_digest(links: &[ClipboardDownloadLink]) -> String",
       "doc": "R-CLD2: order-independent group identity for the 12 h de-dupe. Two"
     },
@@ -164,7 +164,7 @@
       "kind": "rust-struct",
       "name": "MagnetLink",
       "path": "crates/core/src/clipboard/magnet_link.rs",
-      "line": 8,
+      "line": 10,
       "signature": "pub struct MagnetLink",
       "doc": "CLIP-2a / MAG-1a: pure `magnet:` recognition over clipboard text and argv."
     },
@@ -172,7 +172,7 @@
       "kind": "rust-fn",
       "name": "parse_magnet_link",
       "path": "crates/core/src/clipboard/magnet_link.rs",
-      "line": 22,
+      "line": 23,
       "signature": "pub fn parse_magnet_link(text: &str) -> Option<MagnetLink>",
       "doc": ""
     },
@@ -180,7 +180,7 @@
       "kind": "rust-fn",
       "name": "extract_magnet_from_args",
       "path": "crates/core/src/clipboard/magnet_link.rs",
-      "line": 29,
+      "line": 30,
       "signature": "pub fn extract_magnet_from_args<I, S>(args: I) -> Option<MagnetLink> where I: IntoIterator<Item = S>, S: AsRef<str>,",
       "doc": "MAG-1a: first command-line argument that carries a `magnet:` URI (argv[0]"
     },
@@ -228,7 +228,7 @@
       "kind": "rust-fn",
       "name": "parse_share_link",
       "path": "crates/core/src/clipboard/share_link.rs",
-      "line": 24,
+      "line": 23,
       "signature": "pub fn parse_share_link(text: &str) -> Option<ShareLink>",
       "doc": ""
     },
@@ -236,7 +236,7 @@
       "kind": "rust-fn",
       "name": "normalize_share_code",
       "path": "crates/core/src/clipboard/share_link.rs",
-      "line": 38,
+      "line": 37,
       "signature": "pub fn normalize_share_code(input: &str) -> Option<String>",
       "doc": "LC-25: extracts the bare share code from a bare code, a whitelisted PikPak"
     },
@@ -263,6 +263,22 @@
       "line": 17,
       "signature": "pub fn allow(&mut self, now_ms: i64) -> bool",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "link_tokens",
+      "path": "crates/core/src/clipboard/tokens.rs",
+      "line": 7,
+      "signature": "pub(super) fn link_tokens(text: &str, scheme: &str) -> Vec<(usize, String)>",
+      "doc": "Every place where `scheme` (lower case) occurs, with the text from there up"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "inside_web_address",
+      "path": "crates/core/src/clipboard/tokens.rs",
+      "line": 21,
+      "signature": "pub(super) fn inside_web_address(text: &str, start: usize) -> bool",
+      "doc": "LC-52 (user 2026-12-25): an http or https address is never detected, so a"
     },
     {
       "kind": "rust-fn",

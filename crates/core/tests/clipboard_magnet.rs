@@ -7,7 +7,7 @@
 )]
 use mypikpak_core::clipboard::{
     ClipboardLinkKind, MagnetLink, extract_magnet_from_args, parse_clipboard_download_link,
-    parse_magnet_link, parse_share_link,
+    parse_clipboard_download_links, parse_magnet_link, parse_share_link,
 };
 // CLD-LINK-R3 (2026-12-19): clipboard download links share the unified cap.
 use mypikpak_core::cloud::precheck::CLOUD_LINK_MAX_CHARS;
@@ -60,6 +60,42 @@ fn cld_link_1d_clipboard_ignores_http() {
     assert_eq!(
         parse_clipboard_download_link("https://example.org/file.bin"),
         None
+    );
+}
+
+/// LC-52: a web address is never detected, also when it carries another link.
+#[test]
+fn lc52_a_link_inside_a_web_address_is_not_detected() {
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&dn=Inner");
+    for inner in [
+        magnet.as_str(),
+        "ftp://files.example.org/sample.bin",
+        "thunder://QUFodHRwOi8vZXhhbXBsZS5jb20vc2FtcGxlLmJpblpa",
+    ] {
+        for text in [
+            format!("https://example.org/open?url={inner}"),
+            format!("看这里 HTTP://example.org/{inner} 谢谢"),
+        ] {
+            assert_eq!(parse_clipboard_download_link(&text), None, "{text}");
+            assert!(parse_clipboard_download_links(&text).is_empty(), "{text}");
+            assert_eq!(parse_magnet_link(&text), None, "{text}");
+            assert_eq!(extract_magnet_from_args([&text]), None, "{text}");
+        }
+        // The same link next to a web address still counts, once.
+        for text in [
+            format!("https://example.org/page {inner}"),
+            format!("网址 https://example.org/page，{inner}"),
+            format!("https://example.org/open?url={inner}\n{inner}"),
+        ] {
+            assert!(parse_clipboard_download_link(&text).is_some(), "{text}");
+            assert_eq!(parse_clipboard_download_links(&text).len(), 1, "{text}");
+        }
+    }
+    // The tracker of a magnet link is a part of the magnet link.
+    let tracked = format!("{magnet}&tr=http://tracker.example.org/announce");
+    assert_eq!(
+        parse_clipboard_download_link(&tracked).unwrap().uri,
+        tracked
     );
 }
 

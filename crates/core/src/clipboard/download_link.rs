@@ -1,3 +1,4 @@
+use super::tokens::inside_web_address;
 use crate::cloud::links;
 
 // CLD-LINK-R3: cloud download links share the unified 16_384-char cap.
@@ -46,9 +47,11 @@ pub fn parse_clipboard_download_link(text: &str) -> Option<ClipboardDownloadLink
             })
             .min_by_key(|(position, _)| *position);
         let (start, scheme) = candidate?;
-        if text[..start].chars().next_back().is_some_and(|previous| {
-            previous.is_ascii_alphanumeric() || matches!(previous, '+' | '-' | '.')
-        }) {
+        if inside_web_address(text, start)
+            || text[..start].chars().next_back().is_some_and(|previous| {
+                previous.is_ascii_alphanumeric() || matches!(previous, '+' | '-' | '.')
+            })
+        {
             offset = start + scheme.len();
             continue;
         }
@@ -94,10 +97,11 @@ pub fn parse_clipboard_download_links(text: &str) -> Vec<ClipboardDownloadLink> 
         let Some((start, scheme_len, kind)) = next_scheme(&lowered, search_from) else {
             break;
         };
-        if kind != ClipboardLinkKind::Magnet
-            && text[..start].chars().next_back().is_some_and(|previous| {
-                previous.is_ascii_alphanumeric() || matches!(previous, '+' | '-' | '.')
-            })
+        if inside_web_address(text, start)
+            || (kind != ClipboardLinkKind::Magnet
+                && text[..start].chars().next_back().is_some_and(|previous| {
+                    previous.is_ascii_alphanumeric() || matches!(previous, '+' | '-' | '.')
+                }))
         {
             search_from = start + scheme_len;
             continue;

@@ -18,7 +18,6 @@ const SCHEME: &str = "https://";
 use crate::limits::PASSCODE_MAX;
 use crate::limits::PASSCODE_MIN;
 const PASSCODE_SEPARATORS: [char; 6] = [' ', '\t', ':', '：', '=', '\u{3000}'];
-const URL_BREAK_CHARS: [char; 6] = ['"', '\'', '<', '>', '`', '\u{3000}'];
 const TRAILING_PUNCT: [char; 7] = ['.', ',', ';', ':', '!', '?', '：'];
 
 pub fn parse_share_link(text: &str) -> Option<ShareLink> {
@@ -82,20 +81,9 @@ fn is_passcode(value: &str) -> bool {
 /// Returns the first normalized `https://<whitelisted host>/s/<code>` in the
 /// text (query and fragment stripped), or `None`.
 fn extract_share_url(text: &str) -> Option<String> {
-    let lowered = text.to_ascii_lowercase();
-    let mut search_from = 0usize;
-    while let Some(position) = lowered[search_from..].find(SCHEME) {
-        let absolute = search_from + position;
-        search_from = absolute + SCHEME.len();
-        let token: String = text[absolute..]
-            .chars()
-            .take_while(|c| !c.is_whitespace() && !URL_BREAK_CHARS.contains(c))
-            .collect();
-        if let Some(url) = normalize_share_url(&token) {
-            return Some(url);
-        }
-    }
-    None
+    super::tokens::link_tokens(text, SCHEME)
+        .into_iter()
+        .find_map(|(_, token)| normalize_share_url(&token))
 }
 
 fn normalize_share_url(token: &str) -> Option<String> {
