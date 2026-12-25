@@ -101,6 +101,14 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 json!({"expectedSessionId": "stale", "jobId": "j", "folderIds": ["f"]}),
             ),
             (
+                "library_scrape_status",
+                json!({"expectedSessionId": "stale"}),
+            ),
+            (
+                "library_scrape_results",
+                json!({"expectedSessionId": "stale", "jobId": "j", "limit": 25}),
+            ),
+            (
                 "library_scrape_cancel",
                 json!({"expectedSessionId": "stale", "jobId": "j"}),
             ),

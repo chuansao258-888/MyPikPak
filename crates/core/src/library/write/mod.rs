@@ -117,7 +117,7 @@ impl LibraryService {
         let _lock = self.writes.lock().await;
         let (epoch, account) = self.account_epoch(expected)?;
         if folders.is_empty()
-            || folders.len() > 500
+            || folders.len() > crate::limits::LIBRARY_SCRAPE_JOB_MAX_FOLDERS
             || folders
                 .iter()
                 .collect::<std::collections::HashSet<_>>()
@@ -133,7 +133,7 @@ impl LibraryService {
         }) {
             return Err(DomainError::RequestConflict);
         }
-        let candidates = self.jobs.take(expected, job, folders)?;
+        let candidates = self.jobs.matched(expected, epoch, job, folders)?;
         let runner = Runner {
             service: self,
             session: expected,
@@ -142,7 +142,7 @@ impl LibraryService {
             ports,
             job,
         };
-        let mut ops = vec![];
+        let mut prepared = vec![];
         for (folder, mut candidate) in folders.iter().zip(candidates) {
             let (root_id, video_id) = self.store.write_target(&runner.account, folder)?;
             let mut current = self.store.work_metadata(&runner.account, folder)?;
@@ -150,6 +150,7 @@ impl LibraryService {
                 return Err(DomainError::SourceChanged);
             }
             let removed = self.store.list_removed_values(&runner.account, folder)?;
+            runner.fence()?;
             super::merge::additive(&mut current, &candidate.metadata, &removed);
             current.fanart = candidate.metadata.fanart;
             current.actor_thumbs.retain(|_, url| {
@@ -157,7 +158,7 @@ impl LibraryService {
             });
             candidate.metadata = current;
             let id_seed = format!("{job}:{epoch}:{folder}:{}", self.store.now_ms());
-            let op = WriteOp {
+            prepared.push(WriteOp {
                 op_id: crate::shared::ids::new_id(id_seed.as_bytes()),
                 folder_id: folder.clone(),
                 attempt: 0,
@@ -175,7 +176,10 @@ impl LibraryService {
                     failed_pictures: vec![],
                     records_replaced: false,
                 },
-            };
+            });
+        }
+        let mut ops = vec![];
+        for op in prepared {
             let store = Arc::clone(&self.store);
             let op_for_write = op.clone();
             self.session
@@ -183,6 +187,8 @@ impl LibraryService {
                     store.upsert_write_op(a, &op_for_write)
                 })
                 .await?;
+            // The journal can recover this row if the cloud write fails later.
+            self.jobs.take(expected, epoch, job, &op.folder_id);
             ops.push(op);
         }
         let mut ids = vec![];

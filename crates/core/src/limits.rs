@@ -159,12 +159,17 @@ pub const SCOPE_GATE_PERMITS: usize = 1;
 pub const SCRAPE_THROTTLE_BACKOFF_BASE_SECS: u64 = 3;
 pub const SCRAPE_THROTTLE_MAX_RETRIES: u32 = 4;
 pub const LIBRARY_SCRAPE_MAX_FOLDERS: usize = 500;
+pub const LIBRARY_SCRAPE_JOB_MAX_FOLDERS: usize = 10_000;
+pub const LIBRARY_SCRAPE_OPEN_WORKS: usize = 4;
+pub const LIBRARY_SCRAPE_MEMORY_WORKS: usize = 1_000;
 /// LC-40: manual code length cap (characters).
 pub const LIBRARY_MANUAL_CODE_MAX_CHARS: usize = 40;
 pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500;
 /// FB-05: hard wall-clock cap for scraping one library item.
 #[allow(dead_code)]
 pub const SCRAPE_ITEM_BUDGET_MS: u64 = 15_000;
+/// Number of the look-up a row of a scrape job starts with (LIB-B31).
+pub const SCRAPE_FIRST_ATTEMPT: u32 = 1;
 /// FB-05: per-item wall-clock cap for cover probe fallbacks.
 #[allow(dead_code)]
 pub const SCRAPE_COVER_PROBE_BUDGET_MS: u64 = 6_000;
