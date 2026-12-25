@@ -214,11 +214,9 @@ impl Runner {
         let Some(candidate) = folders.pop() else {
             return Ok(None);
         };
-        let created_after = candidate
-            .created_at
-            .as_deref()
-            .and_then(mypikpak_domain::time::parse_rfc3339_utc_ms)
-            .is_some_and(|at| at >= self.run.started_at);
+        let created_after =
+            mypikpak_domain::time::parse_rfc3339_utc_ms(candidate.created_at.as_deref())
+                .is_some_and(|at| at >= self.run.started_at);
         if !created_after {
             return Ok(None);
         }

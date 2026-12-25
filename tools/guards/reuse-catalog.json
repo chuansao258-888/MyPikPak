@@ -3644,7 +3644,7 @@
       "kind": "rust-fn",
       "name": "ensure_folder",
       "path": "crates/core/src/library/organize/run.rs",
-      "line": 237,
+      "line": 235,
       "signature": "async fn ensure_folder(&self, entry: &mut OrganizeJournalEntry) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -3652,7 +3652,7 @@
       "kind": "rust-fn",
       "name": "group_has_unfinished_write",
       "path": "crates/core/src/library/organize/run.rs",
-      "line": 334,
+      "line": 332,
       "signature": "fn group_has_unfinished_write( &self, entries: &[&OrganizeJournalEntry], ) -> Result<bool, DomainError>",
       "doc": ""
     },
@@ -3660,7 +3660,7 @@
       "kind": "rust-fn",
       "name": "run_group",
       "path": "crates/core/src/library/organize/run.rs",
-      "line": 352,
+      "line": 350,
       "signature": "async fn run_group( &self, all: &mut [OrganizeJournalEntry], indices: &[usize], stop: &Arc<std::sync::atomic::AtomicBool>, progress: &mut Progress, consecutive: &mut u32, ) -> Result<GroupEnd, DomainError>",
       "doc": ""
     },
@@ -3668,7 +3668,7 @@
       "kind": "rust-fn",
       "name": "organize_start",
       "path": "crates/core/src/library/organize/run.rs",
-      "line": 1010,
+      "line": 1008,
       "signature": "pub async fn organize_start( self: &Arc<Self>, expected: &str, plan_id: &str, selected_rows: Option<Vec<String>>, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -3676,7 +3676,7 @@
       "kind": "rust-fn",
       "name": "organize_resume",
       "path": "crates/core/src/library/organize/run.rs",
-      "line": 1082,
+      "line": 1080,
       "signature": "pub async fn organize_resume( self: &Arc<Self>, expected: &str, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -3684,7 +3684,7 @@
       "kind": "rust-fn",
       "name": "organize_stop",
       "path": "crates/core/src/library/organize/run.rs",
-      "line": 1156,
+      "line": 1154,
       "signature": "pub fn organize_stop(&self, expected: &str, run_id: Option<&str>) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3692,7 +3692,7 @@
       "kind": "rust-fn",
       "name": "organize_write_lock_for_test",
       "path": "crates/core/src/library/organize/run.rs",
-      "line": 1197,
+      "line": 1195,
       "signature": "pub async fn organize_write_lock_for_test(&self) -> tokio::sync::OwnedMutexGuard<()>",
       "doc": "Test hook: lets a test queue behind the same per-group library write"
     },
@@ -3700,7 +3700,7 @@
       "kind": "rust-fn",
       "name": "organize_status",
       "path": "crates/core/src/library/organize/run.rs",
-      "line": 1202,
+      "line": 1200,
       "signature": "pub fn organize_status( &self, expected: &str, ) -> Result<Option<OrganizeStatusView>, DomainError>",
       "doc": ""
     },
