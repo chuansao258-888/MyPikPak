@@ -39,11 +39,14 @@ impl CloudService {
         if row.kind != OperationKind::Cloud || !is_tar {
             return Err(DomainError::TarOperationNamespaceMismatch);
         }
-        // An explicit read must never overtake a create while its receipt is
-        // being classified and durably recorded. The ledger row's own recorded
-        // state is the authoritative answer and, importantly, performs no
-        // provider read.
-        let Ok(_gate) = self.tar_commit_lock.try_lock() else {
+        // A terminal receipt is final. During a create, use the recorded
+        // state so a provider read cannot overtake receipt classification.
+        let gate = self.tar_commit_lock.try_lock();
+        if matches!(
+            row.status,
+            SubmissionStatus::Confirmed | SubmissionStatus::Failed
+        ) || gate.is_err()
+        {
             return Ok(TarTaskSnapshot {
                 operation_id: operation_id.clone(),
                 state: tar_state(row.status),
@@ -51,18 +54,13 @@ impl CloudService {
                 origin_label: None,
                 error_code: None,
             });
-        };
+        }
         let raw = remote.get_tar_status(&account, operation_id).await?;
         if raw.operation_id != *operation_id {
             return Err(DomainError::TarOperationNamespaceMismatch);
         }
         let previous = row.status;
-        if matches!(raw.state, TarTaskState::Confirmed | TarTaskState::Failed)
-            && matches!(
-                previous,
-                SubmissionStatus::Pending | SubmissionStatus::OutcomeUnknown
-            )
-        {
+        if matches!(raw.state, TarTaskState::Confirmed | TarTaskState::Failed) {
             row.status = if raw.state == TarTaskState::Confirmed {
                 SubmissionStatus::Confirmed
             } else {

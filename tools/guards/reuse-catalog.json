@@ -1148,7 +1148,7 @@
       "kind": "rust-fn",
       "name": "tar_state",
       "path": "crates/core/src/cloud/tar/status.rs",
-      "line": 89,
+      "line": 87,
       "signature": "pub(in crate::cloud) fn tar_state(status: SubmissionStatus) -> TarTaskState",
       "doc": ""
     },
@@ -21557,14 +21557,14 @@
       "name": "server_pick",
       "path": "crates/desktop/src/wiring/library.rs",
       "line": 214,
-      "signature": "async fn server_pick(&self, query: &SubtitleQuery<'_>) -> Option<PickedSubtitle>",
+      "signature": "async fn server_pick( &self, query: &SubtitleQuery<'_>, ) -> Result<Option<PickedSubtitle>, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "find",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 248,
+      "line": 252,
       "signature": "fn find<'a>(&'a self, query: SubtitleQuery<'a>) -> LibraryFuture<'a, Option<PickedSubtitle>>",
       "doc": ""
     },
@@ -21572,7 +21572,7 @@
       "kind": "rust-fn",
       "name": "install_scrape",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 268,
+      "line": 273,
       "signature": "pub(super) fn install_scrape( &mut self, dir: &Path, queue: Arc<PreviewQueue>, photos: Arc<dyn PhotoSources>, )",
       "doc": ""
     },
@@ -21580,7 +21580,7 @@
       "kind": "rust-fn",
       "name": "cancel_stale_preview",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 291,
+      "line": 296,
       "signature": "pub(crate) fn cancel_stale_preview(&self, active: Option<&str>)",
       "doc": ""
     },
@@ -21588,7 +21588,7 @@
       "kind": "rust-fn",
       "name": "cancel_actor_photos",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 303,
+      "line": 308,
       "signature": "pub(crate) fn cancel_actor_photos(&self)",
       "doc": ""
     },
@@ -21596,7 +21596,7 @@
       "kind": "rust-fn",
       "name": "import_nfos",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 308,
+      "line": 313,
       "signature": "pub(crate) fn import_nfos(&self, session: String)",
       "doc": ""
     },
@@ -21604,7 +21604,7 @@
       "kind": "rust-fn",
       "name": "set_subtitle_server",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 335,
+      "line": 340,
       "signature": "pub(crate) fn set_subtitle_server( &mut self, remote: Arc<dyn PlaybackRemote>, links: Arc<dyn crate::platform::server_subtitle::SubtitleLinkReader>, )",
       "doc": "SCRX R5: install the playback remote + content link reader the server"
     },
@@ -21612,7 +21612,7 @@
       "kind": "rust-fn",
       "name": "reconcile_subtitle_worker",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 345,
+      "line": 350,
       "signature": "pub(crate) fn reconcile_subtitle_worker(&self, session: Option<&str>, account: Option<&str>)",
       "doc": "SCRX R2: start the per-account subtitle worker on a session change and"
     },
@@ -21620,7 +21620,7 @@
       "kind": "rust-fn",
       "name": "list",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 400,
+      "line": 405,
       "signature": "fn list<'a>(&'a self, session: &'a str, folder: &'a str) -> LibraryFuture<'a, Vec<CloudEntry>>",
       "doc": ""
     },
@@ -21628,7 +21628,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 445,
+      "line": 450,
       "signature": "fn create_folder<'a>( &'a self, session: &'a str, parent: &'a str, name: &'a str, ) -> LibraryFuture<'a, String>",
       "doc": ""
     },
@@ -21636,7 +21636,7 @@
       "kind": "rust-fn",
       "name": "move_video",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 467,
+      "line": 472,
       "signature": "fn move_video<'a>( &'a self, session: &'a str, entry: &'a str, folder: &'a str, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -21644,7 +21644,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 486,
+      "line": 491,
       "signature": "fn enqueue<'a>( &'a self, session: &'a str, folder: &'a str, request: &'a str, grant: SourceGrantId, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -21652,7 +21652,7 @@
       "kind": "rust-fn",
       "name": "upload_outcome",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 517,
+      "line": 522,
       "signature": "fn upload_outcome<'a>( &'a self, account: &'a str, request: &'a str, ) -> LibraryFuture<'a, UploadOutcome>",
       "doc": ""
     },
@@ -21660,7 +21660,7 @@
       "kind": "rust-fn",
       "name": "trash",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 528,
+      "line": 533,
       "signature": "fn trash<'a>(&'a self, session: &'a str, entry: &'a str) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -21668,7 +21668,7 @@
       "kind": "rust-fn",
       "name": "rename",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 537,
+      "line": 542,
       "signature": "fn rename<'a>( &'a self, session: &'a str, entry: &'a str, name: &'a str, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },

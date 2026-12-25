@@ -268,6 +268,66 @@ async fn lc56_an_unpack_is_confirmed_at_once() {
 }
 
 #[tokio::test]
+async fn r9_terminal_tar_status_comes_from_the_ledger_without_provider_reads() {
+    for (error, expected) in [
+        (None, TarTaskState::Confirmed),
+        (Some(DomainError::InvalidInput), TarTaskState::Failed),
+    ] {
+        let fixture = CloudFixture::new().await;
+        fixture.peer.state.lock().unwrap().tar_create_error = error;
+        fixture.peer.state.lock().unwrap().tar_status_error = Some(DomainError::NetworkFailed);
+        let mut input = request("123e4567-e89b-42d3-a456-426614174132");
+        input.request.action = TarAction::Unpack;
+        let created = fixture
+            .service
+            .create_tar_pack(&fixture.sid, input)
+            .await
+            .unwrap();
+        assert_eq!(created.state, expected);
+        let status = fixture
+            .service
+            .get_tar_status(&fixture.sid, &created.operation_id)
+            .await;
+        assert_eq!(fixture.peer.tar_statuses.load(Relaxed), 0);
+        let status = status.unwrap();
+        assert_eq!(status.operation_id, created.operation_id);
+        assert_eq!(status.state, expected);
+    }
+}
+
+#[tokio::test]
+async fn r10_interrupted_pending_unpack_replays_as_unknown_without_resubmission() {
+    let fixture = CloudFixture::new().await;
+    let _release = fixture.peer.pause_tar_create();
+    let mut input = request("123e4567-e89b-42d3-a456-426614174133");
+    input.request.action = TarAction::Unpack;
+
+    // Dropping the create at the provider call leaves only the pending receipt.
+    tokio::select! {
+        biased;
+        _ = fixture.peer.tar_create_entered.notified() => {}
+        result = fixture.service.create_tar_pack(&fixture.sid, input.clone()) => {
+            panic!("create returned before it could be interrupted: {result:?}");
+        }
+    }
+    let rows = fixture.ledger().rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status, SubmissionStatus::Pending);
+
+    let replay = fixture
+        .service
+        .create_tar_pack(&fixture.sid, input)
+        .await
+        .unwrap();
+    assert!(replay.replayed);
+    assert_eq!(replay.operation_id, rows[0].operation_id);
+    assert_eq!(replay.state, TarTaskState::OutcomeUnknown);
+    assert!(replay.converted_ids.is_empty());
+    assert_eq!(replay.stopped_id, None);
+    assert_eq!(fixture.peer.tar_creates.load(Relaxed), 1);
+}
+
+#[tokio::test]
 async fn tar_create_requires_capability_and_ledger_and_sanitizes_status_fields() {
     let no_capability =
         CloudFixture::build(false, true, true, cloud_common::TestClock::manual()).await;

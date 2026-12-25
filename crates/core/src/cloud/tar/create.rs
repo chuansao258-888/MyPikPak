@@ -98,9 +98,17 @@ impl CloudService {
         let row = match issued {
             IssueOutcome::Conflict => return Err(DomainError::RequestConflict),
             IssueOutcome::Replayed(existing) => {
+                // The lock proves that a pending unpack has no run left to finish it.
+                let state = if action == TarAction::Unpack
+                    && existing.status == SubmissionStatus::Pending
+                {
+                    TarTaskState::OutcomeUnknown
+                } else {
+                    tar_state(existing.status)
+                };
                 return Ok(TarCreateResult {
                     operation_id: existing.operation_id,
-                    state: tar_state(existing.status),
+                    state,
                     replayed: true,
                     error_code: None,
                     converted_ids: Vec::new(),
