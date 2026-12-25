@@ -196,13 +196,13 @@ impl AppState {
             token_source.clone(),
             Arc::new(crate::platform::clock::MonotonicClock::new()),
         ));
-        let trash_service = TrashService::new(
+        let trash_service = Arc::new(TrashService::new(
             capability.clone(),
             session.clone(),
             drive_service.clone(),
             trash,
             token_source.clone(),
-        );
+        ));
         let default_directory = transfers.default_directory;
         let clipboard_magnet_enabled = Arc::new(AtomicBool::new(true));
         let clipboard_share_enabled = Arc::new(AtomicBool::new(true));
@@ -297,6 +297,11 @@ impl AppState {
             settings_assembly,
             settings_clock,
         );
+        let organize_cloud: Arc<dyn mypikpak_core::library::organize::OrganizeCloud> =
+            Arc::new(crate::wiring::library::organize::CloudOrganize::new(
+                drive_service.clone(),
+                trash_service.clone(),
+            ));
         Ok(Self {
             library: library_store.map(|store| {
                 let service = Arc::new(mypikpak_core::library::LibraryService::new(
@@ -306,6 +311,7 @@ impl AppState {
                 if let Some(queue) = library_sync_queue {
                     service.attach_sync_queue(queue);
                 }
+                service.attach_organize_cloud(organize_cloud.clone());
                 service
             }),
             library_sync_notifier,
@@ -327,7 +333,7 @@ impl AppState {
             search: search_service,
             duplicates: duplicate_service,
             page_snapshots,
-            trash: Arc::new(trash_service),
+            trash: trash_service,
             scrape: None,
             preview_job: Default::default(),
             subtitle_worker: Default::default(),

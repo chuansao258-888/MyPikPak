@@ -123,7 +123,7 @@ async fn lup_b22_lup_b23_a_refused_create_closes_the_gate_and_is_not_repeated() 
     let h = harness_with_api(Fake::make(vec![Ok(too_often())]), ObjectFake::new());
     let pace = gated(&h);
     let error = plan_err(probe(&h, "op-1", &target(""), 3).await);
-    assert_eq!(error, DomainError::RateLimited);
+    assert_eq!(error, DomainError::RateLimitedFor(WAIT_MS));
     assert_eq!(h.api.count(), 1);
     assert!(h.delays.lock().unwrap().is_empty());
     let view = pace.view();

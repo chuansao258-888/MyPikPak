@@ -63,7 +63,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             // Only a 404 proves the entry is gone (or never landed).
             Err(DomainError::DriveNotFound) => return Ok(UploadResult::Absent),
             // LUP-B24: no answer is a matter of the gate, not of this file.
-            Err(error @ (DomainError::NetworkFailed | DomainError::RateLimited)) => {
+            Err(
+                error @ (DomainError::NetworkFailed
+                | DomainError::RateLimited
+                | DomainError::RateLimitedFor(_)),
+            ) => {
                 return Err(error);
             }
             Err(_) => return Ok(UploadResult::Unknown),

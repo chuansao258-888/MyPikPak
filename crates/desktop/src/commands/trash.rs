@@ -88,8 +88,12 @@ pub async fn trash_move<R: Runtime>(
         let expected = input.expected_session_id.clone();
         let request_id = input.request_id.clone();
         match state
-            .trash
-            .move_to_trash(&expected, &request_id, ids(input.entry_ids))
+            .drive
+            .observe_user_write(state.trash.move_to_trash(
+                &expected,
+                &request_id,
+                ids(input.entry_ids),
+            ))
             .await
         {
             Ok(results) => {

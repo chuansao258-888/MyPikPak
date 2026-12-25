@@ -69,6 +69,9 @@ impl UploadAnswer {
             DomainError::RateLimited => Self::Slowed {
                 retry_after_ms: None,
             },
+            DomainError::RateLimitedFor(ms) => Self::Slowed {
+                retry_after_ms: Some(ms),
+            },
             DomainError::DriveSpaceFull
             | DomainError::TrafficQuotaReached
             | DomainError::DailyTaskLimit => Self::Quota(error),

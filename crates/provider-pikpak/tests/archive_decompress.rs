@@ -566,7 +566,6 @@ async fn lc28_submit_of_nested_selection_sends_raw_folder_and_file_rows() {
 
 #[tokio::test]
 async fn lc28_mismatched_row_is_skipped_and_logged_by_shape_only() {
-    let _ = mypikpak_provider_pikpak::diag::drain();
     let (fake, archive) = build(vec![
         detail(),
         listed(
@@ -589,6 +588,9 @@ async fn lc28_mismatched_row_is_skipped_and_logged_by_shape_only() {
         ),
     ]);
 
+    let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    let archive = archive.with_diag(move |line| sink.lock().unwrap().push(line));
     let page = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
         .await
         .unwrap();
@@ -599,7 +601,7 @@ async fn lc28_mismatched_row_is_skipped_and_logged_by_shape_only() {
             .collect::<Vec<_>>(),
         vec!["a.txt"]
     );
-    let lines = mypikpak_provider_pikpak::diag::drain();
+    let lines = lines.lock().unwrap().clone();
     let shape_lines: Vec<&String> = lines
         .iter()
         .filter(|line| {

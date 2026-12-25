@@ -42,13 +42,9 @@ const GOLDEN_CHECKSUMS: &[(&str, &str)] = &[
     ("0028_library_subtitle_jobs.sql", "8389ddd7ed87a22b"),
     ("0029_upload_remote_cleanups.sql", "1721cde477b58da0"),
     ("0030_library_actor_photos.sql", "d7aa2cb7ab9f4be3"),
+    ("0031_library_organize.sql", "af22e97d32f85bc6"),
     ("0032_upload_folder_jobs.sql", "f7df42508a9d56b0"),
 ];
-
-/// LUP lane decision (dispatch 2026-12-26): 0031 belongs to the organizing
-/// lane and is inserted before 0032 at the merge. Only this number may be
-/// missing; the row is removed when 0031 lands. Any other gap still fails.
-const PENDING_MERGE_GAPS: &[u32] = &[31];
 
 fn migrations_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations")
@@ -73,30 +69,16 @@ fn validate(
             goldens.len()
         ));
     }
-    let mut previous_number = 0_u32;
     for (index, ((name, sql), (version, registry_sql))) in
         files.iter().zip(registry.iter()).enumerate()
     {
-        let Some(number) = name
-            .get(..4)
-            .and_then(|prefix| prefix.parse::<u32>().ok())
-            .filter(|_| name.as_bytes().get(4) == Some(&b'_') && name.ends_with(".sql"))
-        else {
-            return Err(format!("migration file {name:?} is not NNNN_name.sql"));
-        };
-        if number <= previous_number {
+        let number = index + 1;
+        let expected_prefix = format!("{number:04}_");
+        if !name.starts_with(&expected_prefix) || !name.ends_with(".sql") {
             return Err(format!(
-                "migration file {name:?} is out of order after {previous_number:04}"
+                "migration file {name:?} is not contiguous NNNN_name.sql (expected {expected_prefix}*.sql)"
             ));
         }
-        for missing in previous_number + 1..number {
-            if !PENDING_MERGE_GAPS.contains(&missing) {
-                return Err(format!(
-                    "migration numbering gaps at {missing:04} (only the documented merge-pending numbers {PENDING_MERGE_GAPS:?} may be missing)"
-                ));
-            }
-        }
-        previous_number = number;
         if name.as_str()[5..name.len() - 4].trim().is_empty() {
             return Err(format!("migration file {name:?} has an empty name"));
         }

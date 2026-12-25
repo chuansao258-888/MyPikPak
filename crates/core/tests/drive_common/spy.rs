@@ -73,6 +73,7 @@ pub struct Spy {
     renames: Mutex<VecDeque<Result<RenameOutcome, DomainError>>>,
     batches: Mutex<VecDeque<Result<Vec<BatchItemResult>, DomainError>>>,
     details: Mutex<HashMap<String, DriveEntryDetail>>,
+    get_errors: Mutex<VecDeque<DomainError>>,
     local_ancestors: Mutex<HashMap<String, Vec<EntryId>>>,
     pages: Mutex<VecDeque<Result<DrivePage, DomainError>>>,
     gate: Mutex<Option<Gate>>,
@@ -97,6 +98,10 @@ impl Spy {
 
     pub fn set_detail(&self, id: &str, detail: DriveEntryDetail) {
         self.details.lock().unwrap().insert(id.into(), detail);
+    }
+
+    pub fn queue_get_error(&self, error: DomainError) {
+        self.get_errors.lock().unwrap().push_back(error);
     }
 
     pub fn remove_detail(&self, id: &str) {
@@ -170,12 +175,40 @@ impl DriveRemote for Spy {
     ) -> DriveFuture<'a, DriveEntryDetail> {
         Box::pin(async move {
             self.calls.lock().unwrap().push("get");
+            if let Some(error) = self.get_errors.lock().unwrap().pop_front() {
+                return Err(error);
+            }
             self.details
                 .lock()
                 .unwrap()
                 .get(&id.0)
                 .cloned()
                 .ok_or(DriveNotFound)
+        })
+    }
+    fn entry_head<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> DriveFuture<'a, DriveEntryHead> {
+        Box::pin(async move {
+            self.calls.lock().unwrap().push("head");
+            let detail = self
+                .details
+                .lock()
+                .unwrap()
+                .get(&id.0)
+                .cloned()
+                .ok_or(DriveNotFound)?;
+            Ok(DriveEntryHead {
+                id: detail.entry.id,
+                parent_id: detail
+                    .location_path
+                    .last()
+                    .and_then(|ancestor| ancestor.id.clone()),
+                name: detail.entry.name,
+                kind: detail.entry.kind,
+            })
         })
     }
     fn local_ancestors<'a>(

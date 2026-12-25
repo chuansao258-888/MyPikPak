@@ -24,6 +24,31 @@ pub enum ReconcileOutcome {
     Unresolved { results: Vec<BatchItemResult> },
 }
 
+fn rate_limit_code(error: &DomainError) -> Option<String> {
+    match error {
+        DomainError::RateLimited => Some("rate_limited".to_owned()),
+        DomainError::RateLimitedFor(ms) => Some(format!("rate_limited:{ms}")),
+        _ => None,
+    }
+}
+
+fn is_rate_limit_code(code: &str) -> bool {
+    code == "rate_limited" || code.starts_with("rate_limited:")
+}
+
+/// Parses a rate-limit marker attached to a batch item by poll or move reconcile.
+pub fn batch_rate_limit(results: &[BatchItemResult]) -> Option<DomainError> {
+    results
+        .iter()
+        .filter_map(|item| item.code.as_deref())
+        .find(|code| is_rate_limit_code(code))
+        .map(|code| {
+            code.strip_prefix("rate_limited:")
+                .and_then(|ms| ms.parse().ok())
+                .map_or(DomainError::RateLimited, DomainError::RateLimitedFor)
+        })
+}
+
 pub(in crate::drive) async fn reconcile(
     service: &DriveService,
     expected_session_id: &str,
@@ -178,8 +203,13 @@ async fn reobserve(
                     }
                 }
             }
+            let mut rate_limit: Option<String> = None;
             for item in &mut updated {
                 if item.outcome != MutationOutcome::Unknown {
+                    continue;
+                }
+                if let Some(code) = &rate_limit {
+                    item.code = Some(code.clone());
                     continue;
                 }
                 let capture = captures.get(&item.entry_id);
@@ -194,18 +224,32 @@ async fn reobserve(
                         }
                     }
                     BatchKind::Move { target } => {
-                        if let Ok(detail) = remote_get.get_entry(account, &item.entry_id).await {
-                            let current_parent = parent_of(&detail);
-                            if current_parent.as_ref() == target.as_ref() {
-                                item.outcome = MutationOutcome::Succeeded;
-                                if capture.is_some_and(|capture| detail.entry.name != capture.name)
-                                {
-                                    item.final_name = Some(detail.entry.name);
+                        if item.code.as_deref().is_some_and(is_rate_limit_code) {
+                            item.code = None;
+                        }
+                        match remote_get.get_entry(account, &item.entry_id).await {
+                            Ok(detail) => {
+                                let current_parent = parent_of(&detail);
+                                if current_parent.as_ref() == target.as_ref() {
+                                    item.outcome = MutationOutcome::Succeeded;
+                                    item.code = None;
+                                    if capture
+                                        .is_some_and(|capture| detail.entry.name != capture.name)
+                                    {
+                                        item.final_name = Some(detail.entry.name);
+                                    }
+                                } else if capture.is_some_and(|capture| {
+                                    current_parent.as_ref() == capture.parent.as_ref()
+                                }) {
+                                    item.outcome = MutationOutcome::Failed;
+                                    item.code = None;
                                 }
-                            } else if capture.is_some_and(|capture| {
-                                current_parent.as_ref() == capture.parent.as_ref()
-                            }) {
-                                item.outcome = MutationOutcome::Failed;
+                            }
+                            Err(error) => {
+                                if let Some(code) = rate_limit_code(&error) {
+                                    item.code = Some(code.clone());
+                                    rate_limit = Some(code);
+                                }
                             }
                         }
                     }

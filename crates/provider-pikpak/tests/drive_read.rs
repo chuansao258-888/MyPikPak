@@ -605,3 +605,34 @@ fn image_dimensions_decode_leniently() {
         assert_eq!((entry.width, entry.height), expected);
     }
 }
+
+#[tokio::test]
+async fn lib_b51_a_trashed_entry_is_missing_even_when_detail_is_readable() {
+    let mut body = file("trashed", "n0101.mp4", json!(10));
+    body["trashed"] = json!(true);
+    let fake = Fake::make(vec![ApiResponse { status: 200, body }]);
+    let drive = PikPakDrive::new(fake.clone());
+    assert_eq!(
+        drive
+            .entry_head(
+                &"acct".into(),
+                &mypikpak_domain::drive::EntryId("trashed".into())
+            )
+            .await,
+        Err(DomainError::DriveNotFound)
+    );
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn lib_b49_live_listing_cannot_certify_emptiness_after_rejecting_a_row() {
+    let fake = Fake::make(vec![page(vec![file("", "staged.jpg", json!(10))], None)]);
+    let drive = PikPakDrive::new(fake);
+    assert_eq!(
+        drive
+            .list_directory_live(&"acct".into(), &Default::default())
+            .await
+            .unwrap_err(),
+        DomainError::DriveInvalidResponse
+    );
+}

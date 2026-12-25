@@ -136,6 +136,34 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 "library_write_discard",
                 json!({"expectedSessionId": "stale", "opId": "o"}),
             ),
+            (
+                "library_organize_plan",
+                json!({"expectedSessionId": "stale", "folderIds": ["f"], "destinationId": "d", "allTogether": true}),
+            ),
+            (
+                "library_organize_plan_page",
+                json!({"expectedSessionId": "stale", "planId": "p", "cursor": null, "limit": 20}),
+            ),
+            (
+                "library_organize_start",
+                json!({"expectedSessionId": "stale", "planId": "p", "selectedRowIds": null}),
+            ),
+            (
+                "library_organize_status",
+                json!({"expectedSessionId": "stale"}),
+            ),
+            (
+                "library_organize_stop",
+                json!({"expectedSessionId": "stale", "runId": null}),
+            ),
+            (
+                "library_organize_resume",
+                json!({"expectedSessionId": "stale"}),
+            ),
+            (
+                "library_organize_undo",
+                json!({"expectedSessionId": "stale"}),
+            ),
         ];
         for (name, input) in commands {
             let denied = invoke(&login, name, json!({"input":input.clone()}))

@@ -31,6 +31,13 @@ fn only_library_writer_calls_raw_directory_listing() {
         live: usize,
     }
     impl<'ast> Visit<'ast> for Calls {
+        // Every mention counts but the definition itself: a provider may have
+        // its own body of the port method, nobody else may call it.
+        fn visit_signature(&mut self, node: &'ast syn::Signature) {
+            for input in &node.inputs {
+                self.visit_fn_arg(input);
+            }
+        }
         fn visit_ident(&mut self, node: &'ast syn::Ident) {
             if node == "list_directory_raw" {
                 self.raw += 1;
@@ -58,16 +65,11 @@ fn only_library_writer_calls_raw_directory_listing() {
     }
     raw.sort();
     live.sort();
-    assert_eq!(
-        raw,
-        ["core/src/drive/browse.rs", "desktop/src/wiring/library.rs",]
-    );
+    assert_eq!(raw, ["desktop/src/wiring/library.rs"]);
     assert_eq!(
         live,
         [
             "core/src/drive/browse.rs",
-            "core/src/drive/ports.rs",
-            "core/src/search/incremental/write_through.rs",
             "core/src/search/incremental/write_through.rs",
         ]
     );

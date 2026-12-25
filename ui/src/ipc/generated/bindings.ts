@@ -77,6 +77,13 @@ export const commands = {
 	libraryActorPhotoUrls: (input: LibraryActorPhotoUrlsInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryActorPhotoUrlDto[]>("library_actor_photo_urls", { input }, options),
 	librarySubtitleEnqueue: (input: LibrarySubtitleEnqueueInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_subtitle_enqueue", { input }, options),
 	librarySubtitleStatus: (input: LibrarySubtitleStatusInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySubtitleStatusDto_Serialize[]>("library_subtitle_status", { input }, options),
+	libraryOrganizePlan: (input: LibraryOrganizePlanInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizePlanDto_Serialize>("library_organize_plan", { input }, options),
+	libraryOrganizePlanPage: (input: LibraryOrganizePlanPageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizePlanPageDto_Serialize>("library_organize_plan_page", { input }, options),
+	libraryOrganizeStart: (input: LibraryOrganizeStartInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizeStartDto>("library_organize_start", { input }, options),
+	libraryOrganizeStatus: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizeStatusDto_Serialize>("library_organize_status", { input }, options),
+	libraryOrganizeStop: (input: LibraryOrganizeStopInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_organize_stop", { input }, options),
+	libraryOrganizeResume: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizeStartDto>("library_organize_resume", { input }, options),
+	libraryOrganizeUndo: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizeStartDto>("library_organize_undo", { input }, options),
 	librarySetManualCode: (input: LibrarySetManualCodeInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_set_manual_code", { input }, options),
 	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
 	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
@@ -2038,6 +2045,283 @@ export type LibraryFacetsInput_Serialize = {
 	kind: string,
 	query: string | null,
 	limit: number,
+};
+
+export type LibraryOrganizeCountsDto = {
+	total: number,
+	done: number,
+	moved: number,
+	skipped: number,
+	failed: number,
+};
+
+export type LibraryOrganizeEntryDto = LibraryOrganizeEntryDto_Serialize | LibraryOrganizeEntryDto_Deserialize;
+
+export type LibraryOrganizeEntryDto_Deserialize = {
+	entryId: string,
+	parentId: string,
+	name: string,
+	kind: string,
+	sizeBytes?: number | null,
+};
+
+export type LibraryOrganizeEntryDto_Serialize = {
+	entryId: string,
+	parentId: string,
+	name: string,
+	kind: string,
+	sizeBytes: number | null,
+};
+
+export type LibraryOrganizeIssueDto = {
+	groupKey: string,
+	name: string,
+	outcome: string,
+	reason: string,
+};
+
+export type LibraryOrganizeKeyDto = {
+	family: string,
+	number: string,
+};
+
+export type LibraryOrganizeMetadataNoteDto = {
+	folderId: string,
+	name: string,
+};
+
+export type LibraryOrganizeMismatchDto = LibraryOrganizeMismatchDto_Serialize | LibraryOrganizeMismatchDto_Deserialize;
+
+export type LibraryOrganizeMismatchDto_Deserialize = {
+	unitName: string,
+	looseName: string,
+	better?: LibraryOrganizeKeyDto | null,
+};
+
+export type LibraryOrganizeMismatchDto_Serialize = {
+	unitName: string,
+	looseName: string,
+	better: LibraryOrganizeKeyDto | null,
+};
+
+export type LibraryOrganizeNoticeDto = {
+	folderId: string,
+	name: string,
+	reason: string,
+};
+
+export type LibraryOrganizePlanDto = LibraryOrganizePlanDto_Serialize | LibraryOrganizePlanDto_Deserialize;
+
+export type LibraryOrganizePlanDto_Deserialize = {
+	planId: string,
+	destinationId: string,
+	allTogether: boolean,
+	total: number,
+	ready: number,
+	leftOut: number,
+	rows: LibraryOrganizeRowDto_Deserialize[],
+	nextCursor?: string | null,
+	notices: LibraryOrganizeNoticeDto[],
+	metadataKept: LibraryOrganizeMetadataNoteDto[],
+};
+
+export type LibraryOrganizePlanDto_Serialize = {
+	planId: string,
+	destinationId: string,
+	allTogether: boolean,
+	total: number,
+	ready: number,
+	leftOut: number,
+	rows: LibraryOrganizeRowDto_Serialize[],
+	nextCursor: string | null,
+	notices: LibraryOrganizeNoticeDto[],
+	metadataKept: LibraryOrganizeMetadataNoteDto[],
+};
+
+export type LibraryOrganizePlanInput = {
+	expectedSessionId: string,
+	folderIds: string[],
+	destinationId: string,
+	allTogether: boolean,
+};
+
+export type LibraryOrganizePlanPageDto = LibraryOrganizePlanPageDto_Serialize | LibraryOrganizePlanPageDto_Deserialize;
+
+export type LibraryOrganizePlanPageDto_Deserialize = {
+	rows: LibraryOrganizeRowDto_Deserialize[],
+	nextCursor?: string | null,
+};
+
+export type LibraryOrganizePlanPageDto_Serialize = {
+	rows: LibraryOrganizeRowDto_Serialize[],
+	nextCursor: string | null,
+};
+
+export type LibraryOrganizePlanPageInput = LibraryOrganizePlanPageInput_Serialize | LibraryOrganizePlanPageInput_Deserialize;
+
+export type LibraryOrganizePlanPageInput_Deserialize = {
+	expectedSessionId: string,
+	planId: string,
+	cursor?: string | null,
+	limit: number,
+};
+
+export type LibraryOrganizePlanPageInput_Serialize = {
+	expectedSessionId: string,
+	planId: string,
+	cursor: string | null,
+	limit: number,
+};
+
+export type LibraryOrganizeProgressDto = LibraryOrganizeProgressDto_Serialize | LibraryOrganizeProgressDto_Deserialize;
+
+export type LibraryOrganizeProgressDto_Deserialize = {
+	sessionId: string,
+	runId: string,
+	seq: number,
+	status: string,
+	total: number,
+	done: number,
+	moved: number,
+	skipped: number,
+	failed: number,
+	errorCode?: string | null,
+};
+
+export type LibraryOrganizeProgressDto_Serialize = {
+	sessionId: string,
+	runId: string,
+	seq: number,
+	status: string,
+	total: number,
+	done: number,
+	moved: number,
+	skipped: number,
+	failed: number,
+	errorCode: string | null,
+};
+
+export type LibraryOrganizeRowDto = LibraryOrganizeRowDto_Serialize | LibraryOrganizeRowDto_Deserialize;
+
+export type LibraryOrganizeRowDto_Deserialize = {
+	rowId: string,
+	key: LibraryOrganizeKeyDto,
+	decision: string,
+	reason?: string | null,
+	ticked: boolean,
+	shape?: string | null,
+	unitId?: string | null,
+	targetFolderName?: string | null,
+	entries: LibraryOrganizeEntryDto_Deserialize[],
+	mismatch?: LibraryOrganizeMismatchDto_Deserialize | null,
+};
+
+export type LibraryOrganizeRowDto_Serialize = {
+	rowId: string,
+	key: LibraryOrganizeKeyDto,
+	decision: string,
+	reason: string | null,
+	ticked: boolean,
+	shape: string | null,
+	unitId: string | null,
+	targetFolderName: string | null,
+	entries: LibraryOrganizeEntryDto_Serialize[],
+	mismatch: LibraryOrganizeMismatchDto_Serialize | null,
+};
+
+export type LibraryOrganizeRunDto = LibraryOrganizeRunDto_Serialize | LibraryOrganizeRunDto_Deserialize;
+
+export type LibraryOrganizeRunDto_Deserialize = {
+	runId: string,
+	planId: string,
+	status: string,
+	destinationId: string,
+	allTogether: boolean,
+	createdAt: number,
+	startedAt: number,
+	updatedAt: number,
+	finishedAt?: number | null,
+	errorCode?: string | null,
+	resumeAt?: number | null,
+};
+
+export type LibraryOrganizeRunDto_Serialize = {
+	runId: string,
+	planId: string,
+	status: string,
+	destinationId: string,
+	allTogether: boolean,
+	createdAt: number,
+	startedAt: number,
+	updatedAt: number,
+	finishedAt: number | null,
+	errorCode: string | null,
+	resumeAt: number | null,
+};
+
+export type LibraryOrganizeStartDto = {
+	runId: string,
+};
+
+export type LibraryOrganizeStartInput = LibraryOrganizeStartInput_Serialize | LibraryOrganizeStartInput_Deserialize;
+
+export type LibraryOrganizeStartInput_Deserialize = {
+	expectedSessionId: string,
+	planId: string,
+	selectedRowIds?: string[] | null,
+};
+
+export type LibraryOrganizeStartInput_Serialize = {
+	expectedSessionId: string,
+	planId: string,
+	selectedRowIds: string[] | null,
+};
+
+export type LibraryOrganizeStatusDto = LibraryOrganizeStatusDto_Serialize | LibraryOrganizeStatusDto_Deserialize;
+
+export type LibraryOrganizeStatusDto_Deserialize = {
+	run?: LibraryOrganizeRunDto_Deserialize | null,
+	counts: LibraryOrganizeCountsDto,
+	currentName?: string | null,
+	canUndo: boolean,
+	issues: LibraryOrganizeIssueDto[],
+	issuesTotal: number,
+	undo: LibraryOrganizeUndoDto,
+};
+
+export type LibraryOrganizeStatusDto_Serialize = {
+	run: LibraryOrganizeRunDto_Serialize | null,
+	counts: LibraryOrganizeCountsDto,
+	currentName: string | null,
+	canUndo: boolean,
+	issues: LibraryOrganizeIssueDto[],
+	issuesTotal: number,
+	undo: LibraryOrganizeUndoDto,
+};
+
+export type LibraryOrganizeStopInput = LibraryOrganizeStopInput_Serialize | LibraryOrganizeStopInput_Deserialize;
+
+export type LibraryOrganizeStopInput_Deserialize = {
+	expectedSessionId: string,
+	runId?: string | null,
+};
+
+export type LibraryOrganizeStopInput_Serialize = {
+	expectedSessionId: string,
+	runId: string | null,
+};
+
+export type LibraryOrganizeUndoDto = {
+	restored: number,
+	trashedFolders: number,
+	left: LibraryOrganizeUndoLeftDto[],
+	leftTotal: number,
+};
+
+export type LibraryOrganizeUndoLeftDto = {
+	entryId: string,
+	name: string,
+	reason: string,
 };
 
 export type LibraryOutcomeDto = { kind: "matched"; value: LibraryCandidateDto } | { kind: "ambiguous"; value: LibraryCandidateDto[] } | { kind: "not_found" } | { kind: "failed"; value: string };

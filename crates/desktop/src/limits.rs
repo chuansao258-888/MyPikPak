@@ -224,3 +224,6 @@ pub(crate) const STREAM_CHUNK_RETRY_POLICY: RetryPolicy = RetryPolicy {
     jitter: false,
     honor_retry_after: false,
 };
+
+/// A live list of one cloud folder for a library write or an undo ends here.
+pub const LIBRARY_LIVE_LIST_MAX_PAGES: usize = 100;

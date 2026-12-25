@@ -128,9 +128,10 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 30,
         sql: include_str!("../migrations/0030_library_actor_photos.sql"),
     },
-    // 0031 belongs to the organizing lane; it is inserted between 30 and 32 at
-    // the merge. `apply` matches applied versions by number, so a database that
-    // already applied 32 accepts the later 31 without a rebuild.
+    Migration {
+        version: 31,
+        sql: include_str!("../migrations/0031_library_organize.sql"),
+    },
     Migration {
         version: 32,
         sql: include_str!("../migrations/0032_upload_folder_jobs.sql"),
