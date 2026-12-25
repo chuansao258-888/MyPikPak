@@ -147,7 +147,12 @@ it("Q13 a scrape of the open work shows its people, tags, facts and files at onc
   mountLibrary(works, {
     workDetail,
     worksPage: async () => ({ works: works.map((work) => ({ ...work })), nextCursor: null, total: works.length }),
-    scrapeCommit: async () => { scraped = true; return { opIds: [] }; },
+    // As in the core: a look-up whose works are all written has ended.
+    async scrapeCommit(this: LibraryPort, { expectedSessionId, jobId }) {
+      scraped = true;
+      await this.scrapeCancel({ expectedSessionId, jobId });
+      return { opIds: [] };
+    },
   }, {}, { workDetail: files });
   await flush();
   await openWork("a");

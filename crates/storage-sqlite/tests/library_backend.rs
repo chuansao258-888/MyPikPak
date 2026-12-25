@@ -327,7 +327,7 @@ async fn lib_b09_quota_error_surfaces_and_retries() {
     let h = Harness::new().await;
     h.cloud().quota = true;
     let op = h.fail().await;
-    assert_eq!(op.error_code.as_deref(), Some("quota_exceeded"));
+    assert_eq!(op.error_code.as_deref(), Some("drive_space_full"));
     h.retry(&op).await;
     assert!(h.ops().is_empty());
 }

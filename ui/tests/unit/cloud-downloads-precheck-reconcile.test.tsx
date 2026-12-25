@@ -66,7 +66,7 @@ it("cld_link_1c_dialog_lists_supported_types", () => {
 
 const checks = (...items: LineCheck[]): LineCheck[] => items;
 const check = (index: number, status: LineCheck["status"], kind: LineCheck["kind"] = null): LineCheck => ({
-  index, status, kind, displayHint: "",
+  index, status, kind, displayHint: "", sizeBytes: null,
 });
 
 it("prechecks each line, keeps rejected rows and submits only submittable lines", async () => {

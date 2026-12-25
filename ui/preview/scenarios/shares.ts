@@ -131,11 +131,28 @@ export function createSyntheticShare(
         if (!passcode) return { status: "passcode_required" };
         if (passcode !== "2468") throw { code: "passcode_invalid", messageKey: "share.passcode_invalid", retry: "manual" };
       }
+      if (mode === "space-full") {
+        const [file, folder] = externalItems;
+        return {
+          status: "ok",
+          snapshot: { titleLabel: "分享文件", items: [{ ...file!, sizeBytes: 70 * 1024 ** 3 }, folder!] },
+        };
+      }
       return { status: "ok", snapshot: { titleLabel: "分享文件", items: mode === "single-own" ? externalItems.slice(0, 1) : externalItems } };
     },
     async save({ itemIds, targetFolderId, requestId }) {
       calls.save.push({ requestId, itemIds });
       if (mode === "single-own") throw { code: "share_restore_own", messageKey: "share.restore_own", retry: "none" };
+      if (mode === "space-full") {
+        return {
+          results: itemIds.map((id) => ({
+            entryId: id, name: externalItems.find((item) => item.id === id)!.name,
+            outcome: "failed" as const, code: "drive_space_full",
+          })),
+          savedCount: 0,
+          targetPathLabel: "我的云盘",
+        };
+      }
       saveAttempts++;
       const results: BatchItemResult[] = itemIds.map((id, index) => ({
         entryId: id, name: externalItems.find((item) => item.id === id)!.name,

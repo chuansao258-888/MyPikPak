@@ -57,6 +57,7 @@ struct CloudState {
     enqueued: Vec<String>,
     requests: Vec<String>,
     outcomes: VecDeque<UploadOutcome>,
+    list_errors: VecDeque<DomainError>,
     uploaded_name: Option<String>,
 }
 
@@ -118,8 +119,17 @@ impl CloudWritePort for FakeCloud {
         _session: &'a str,
         _folder: &'a str,
     ) -> LibraryFuture<'a, Vec<CloudEntry>> {
-        let entries = self.state.lock().unwrap().entries.clone();
-        Box::pin(async move { Ok(entries) })
+        let (entries, error) = {
+            let mut state = self.state.lock().unwrap();
+            (state.entries.clone(), state.list_errors.pop_front())
+        };
+        Box::pin(async move {
+            if let Some(error) = error {
+                Err(error)
+            } else {
+                Ok(entries)
+            }
+        })
     }
     fn create_folder<'a>(
         &'a self,
@@ -730,4 +740,115 @@ async fn subtitle_look_up_does_not_hold_the_library_write_lock() {
         .unwrap();
     let (state, _, _, _) = job_state(&harness.store, "w1");
     assert_eq!(state, SubtitleJobState::Done);
+}
+
+/// SPC-B01/B02/B03: a subtitle upload refused by the quota keeps the shared
+/// code, is not retried by itself, and leaves the later work pending.
+#[tokio::test(start_paused = true)]
+async fn spc_b01_b02_subtitle_quota_refusal_keeps_code_and_stops() {
+    let harness = harness("w1");
+    harness
+        .conn
+        .execute(
+            "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,runtime_min,discovered_at,updated_at) VALUES('a','w2','r','scraped',1,'SSIS-002',120,1,1)",
+            [],
+        )
+        .unwrap();
+    harness
+        .conn
+        .execute(
+            "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,content_hash) VALUES('a',1,'w2-v','w2','SSIS-002.mp4','ssis-002.mp4','file','video',1000,'gcid-video-2')",
+            [],
+        )
+        .unwrap();
+    harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
+    harness.store.subtitle_enqueue("a", "w2", 2).unwrap();
+    let source = FakeSource::new(Behavior::Found);
+    let (cloud, staging, state) = empty_cloud();
+    state
+        .lock()
+        .unwrap()
+        .outcomes
+        .push_back(UploadOutcome::Failed {
+            code: "drive_space_full".into(),
+        });
+    worker(&harness.store, &source, cloud, staging)
+        .drain()
+        .await
+        .unwrap();
+    let jobs = harness
+        .store
+        .subtitle_jobs("a", &["w1".to_owned(), "w2".to_owned()])
+        .unwrap();
+    let first = jobs.iter().find(|job| job.folder_id == "w1").unwrap();
+    assert_eq!(first.state, SubtitleJobState::Failed);
+    assert_eq!(first.error_code.as_deref(), Some("drive_space_full"));
+    assert_eq!(first.attempts, 1);
+    let second = jobs.iter().find(|job| job.folder_id == "w2").unwrap();
+    assert_eq!(second.state, SubtitleJobState::Failed);
+    assert_eq!(second.error_code.as_deref(), Some("drive_space_full"));
+    assert_eq!(second.attempts, 0);
+    assert_eq!(state.lock().unwrap().requests.len(), 1);
+    assert_eq!(source.calls.load(SeqCst), 1);
+
+    // SPC-B01: a restart never starts another job by itself.
+    worker(
+        &harness.store,
+        &source,
+        FakeCloud {
+            state: state.clone(),
+        },
+        FakeStaging {
+            state: state.clone(),
+        },
+    )
+    .drain()
+    .await
+    .unwrap();
+    assert_eq!(state.lock().unwrap().requests.len(), 1);
+    assert_eq!(source.calls.load(SeqCst), 1);
+}
+
+/// SPC-F4/B01/B03: a quota refusal from a list call marks this job and every
+/// waiting one failed with the same code and stops.
+#[tokio::test(start_paused = true)]
+async fn spc_b01_subtitle_list_quota_refusal_marks_all_waiting_failed() {
+    let harness = harness("w1");
+    harness
+        .conn
+        .execute(
+            "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,runtime_min,discovered_at,updated_at) VALUES('a','w2','r','scraped',1,'SSIS-002',120,1,1)",
+            [],
+        )
+        .unwrap();
+    harness
+        .conn
+        .execute(
+            "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,content_hash) VALUES('a',1,'w2-v','w2','SSIS-002.mp4','ssis-002.mp4','file','video',1000,'gcid-video-2')",
+            [],
+        )
+        .unwrap();
+    harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
+    harness.store.subtitle_enqueue("a", "w2", 2).unwrap();
+    let source = FakeSource::new(Behavior::Found);
+    let (cloud, staging, state) = empty_cloud();
+    state
+        .lock()
+        .unwrap()
+        .list_errors
+        .push_back(DomainError::DriveSpaceFull);
+    worker(&harness.store, &source, cloud, staging)
+        .drain()
+        .await
+        .unwrap();
+    let jobs = harness
+        .store
+        .subtitle_jobs("a", &["w1".to_owned(), "w2".to_owned()])
+        .unwrap();
+    assert!(jobs.iter().all(|job| {
+        job.state == SubtitleJobState::Failed
+            && job.error_code.as_deref() == Some("drive_space_full")
+    }));
+    assert_eq!(source.calls.load(SeqCst), 0);
+    assert!(state.lock().unwrap().requests.is_empty());
 }

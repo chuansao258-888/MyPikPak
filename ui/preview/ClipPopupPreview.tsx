@@ -72,7 +72,7 @@ export function ClipPopupPreview({ kind }: { kind: string }) {
           if (kind === "fail") {
             return input.lines.map((line) => ({
               index: line.index, operationId: line.operationId, taskId: null,
-              errorCode: "quota_exceeded", outcome: "failed" as const,
+              errorCode: "drive_space_full", outcome: "failed" as const,
               fileName: null, fileSize: null, thumbnailPreviewUrl: null,
             }));
           }

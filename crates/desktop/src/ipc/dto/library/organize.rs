@@ -116,6 +116,7 @@ fn organize_reason_str(value: mypikpak_domain::library::OrganizeReason) -> &'sta
         mypikpak_domain::library::OrganizeReason::UnfinishedWrite => "unfinished_write",
         mypikpak_domain::library::OrganizeReason::NotIndexed => "not_indexed",
         mypikpak_domain::library::OrganizeReason::Failed => "failed",
+        mypikpak_domain::library::OrganizeReason::Left => "left",
     }
 }
 
@@ -304,40 +305,44 @@ impl From<mypikpak_domain::library::OrganizeRun> for LibraryOrganizeRunDto {
     }
 }
 
-#[derive(Serialize, Type)]
+#[derive(Default, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct LibraryOrganizeJournalEntryDto {
-    pub seq: u32,
-    pub group_key: String,
-    pub entry_id: String,
-    pub name: String,
-    pub parent_before: String,
-    pub intended_parent: String,
-    pub request_id: Option<String>,
-    pub outcome: String,
-    pub made_folder: Option<String>,
-    pub is_folder_create: bool,
-    #[specta(type = Number)]
-    pub updated_at: i64,
-    pub undo_left_reason: Option<String>,
+pub struct LibraryOrganizeCountsDto {
+    pub total: u32,
+    pub done: u32,
+    pub moved: u32,
+    pub skipped: u32,
+    pub failed: u32,
 }
 
-impl From<mypikpak_domain::library::OrganizeJournalEntry> for LibraryOrganizeJournalEntryDto {
-    // reuse-ignore: IPC DTO projection of OrganizeJournalEntry
-    fn from(entry: mypikpak_domain::library::OrganizeJournalEntry) -> Self {
+impl From<mypikpak_domain::library::OrganizeRunCounts> for LibraryOrganizeCountsDto {
+    fn from(counts: mypikpak_domain::library::OrganizeRunCounts) -> Self {
         Self {
-            seq: entry.seq,
-            group_key: entry.group_key,
-            entry_id: entry.entry_id,
-            name: entry.name,
-            parent_before: entry.parent_before,
-            intended_parent: entry.intended_parent,
-            request_id: entry.request_id,
-            outcome: entry.outcome.as_str().into(),
-            made_folder: entry.made_folder,
-            is_folder_create: entry.is_folder_create,
-            updated_at: entry.updated_at,
-            undo_left_reason: entry.undo_left_reason.map(|reason| reason.as_str().into()),
+            total: counts.total,
+            done: counts.done,
+            moved: counts.moved,
+            skipped: counts.skipped,
+            failed: counts.failed,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryOrganizeIssueDto {
+    pub group_key: String,
+    pub name: String,
+    pub outcome: String,
+    pub reason: String,
+}
+
+impl From<mypikpak_domain::library::OrganizeIssue> for LibraryOrganizeIssueDto {
+    fn from(issue: mypikpak_domain::library::OrganizeIssue) -> Self {
+        Self {
+            group_key: issue.group_key,
+            name: issue.name,
+            outcome: issue.outcome.as_str().into(),
+            reason: issue.reason,
         }
     }
 }
@@ -346,7 +351,11 @@ impl From<mypikpak_domain::library::OrganizeJournalEntry> for LibraryOrganizeJou
 #[serde(rename_all = "camelCase")]
 pub struct LibraryOrganizeStatusDto {
     pub run: Option<LibraryOrganizeRunDto>,
-    pub entries: Vec<LibraryOrganizeJournalEntryDto>,
+    pub counts: LibraryOrganizeCountsDto,
+    pub current_name: Option<String>,
+    pub can_undo: bool,
+    pub issues: Vec<LibraryOrganizeIssueDto>,
+    pub issues_total: u32,
     pub undo: LibraryOrganizeUndoDto,
 }
 
@@ -355,7 +364,11 @@ impl From<mypikpak_domain::library::OrganizeStatusView> for LibraryOrganizeStatu
     fn from(view: mypikpak_domain::library::OrganizeStatusView) -> Self {
         Self {
             run: Some(view.run.into()),
-            entries: view.entries.into_iter().map(Into::into).collect(),
+            counts: view.counts.into(),
+            current_name: view.current_name,
+            can_undo: view.can_undo,
+            issues: view.issues.into_iter().map(Into::into).collect(),
+            issues_total: view.issues_total,
             undo: view.undo.into(),
         }
     }
@@ -369,12 +382,13 @@ pub struct LibraryOrganizeUndoLeftDto {
     pub reason: String,
 }
 
-#[derive(Serialize, Type)]
+#[derive(Default, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryOrganizeUndoDto {
     pub restored: u32,
     pub trashed_folders: u32,
     pub left: Vec<LibraryOrganizeUndoLeftDto>,
+    pub left_total: u32,
 }
 
 impl From<mypikpak_domain::library::OrganizeUndoResult> for LibraryOrganizeUndoDto {
@@ -389,17 +403,10 @@ impl From<mypikpak_domain::library::OrganizeUndoResult> for LibraryOrganizeUndoD
                 .map(|item| LibraryOrganizeUndoLeftDto {
                     entry_id: item.entry_id,
                     name: item.name,
-                    reason: match item.reason {
-                        mypikpak_domain::library::OrganizeUndoLeftReason::MovedAgain => {
-                            "moved_again"
-                        }
-                        mypikpak_domain::library::OrganizeUndoLeftReason::Gone => "gone",
-                        mypikpak_domain::library::OrganizeUndoLeftReason::Failed => "failed",
-                        mypikpak_domain::library::OrganizeUndoLeftReason::NotEmpty => "not_empty",
-                    }
-                    .into(),
+                    reason: item.reason.as_str().into(),
                 })
                 .collect(),
+            left_total: result.left_total,
         }
     }
 }
@@ -435,5 +442,84 @@ impl From<mypikpak_domain::library::OrganizeProgressEvent> for LibraryOrganizePr
             failed: event.failed,
             error_code: event.error_code,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mypikpak_domain::library::{
+        OrganizeIssue, OrganizeIssueOutcome, OrganizeRun, OrganizeRunCounts, OrganizeRunStatus,
+        OrganizeStatusView, OrganizeUndoLeft, OrganizeUndoLeftReason, OrganizeUndoResult,
+    };
+
+    #[test]
+    fn lib_b53_status_dto_760_groups_300_issues_is_under_100kb_without_entries() {
+        let cap = mypikpak_core::library::organize::LIBRARY_ORGANIZE_STATUS_ITEMS_MAX;
+        let view = OrganizeStatusView {
+            run: OrganizeRun {
+                run_id: "r1".to_owned(),
+                plan_id: "p1".to_owned(),
+                status: OrganizeRunStatus::Done,
+                destination_id: "dest".to_owned(),
+                all_together: true,
+                created_at: 1,
+                started_at: 1,
+                updated_at: 1,
+                finished_at: Some(2),
+                error_code: None,
+                resume_at: None,
+            },
+            counts: OrganizeRunCounts {
+                total: 760,
+                done: 760,
+                moved: 460,
+                skipped: 150,
+                failed: 150,
+            },
+            current_name: None,
+            can_undo: true,
+            issues: (0..cap)
+                .map(|i| OrganizeIssue {
+                    group_key: format!("tokyo_hot|n{i:04}"),
+                    name: format!("n{i:04}.星降る夜の手紙.朝霧みなと"),
+                    outcome: if i < 150 {
+                        OrganizeIssueOutcome::Failed
+                    } else {
+                        OrganizeIssueOutcome::Skipped
+                    },
+                    reason: if i < 150 {
+                        "failed".to_owned()
+                    } else {
+                        "name_taken".to_owned()
+                    },
+                })
+                .collect(),
+            issues_total: 300,
+            undo: OrganizeUndoResult {
+                restored: 460,
+                trashed_folders: 100,
+                left: (0..cap)
+                    .map(|i| OrganizeUndoLeft {
+                        entry_id: format!("e{i}"),
+                        name: format!("n{i:04}.星降る夜の手紙.wmv"),
+                        reason: OrganizeUndoLeftReason::MovedAgain,
+                    })
+                    .collect(),
+                left_total: 250,
+            },
+        };
+        let dto = LibraryOrganizeStatusDto::from(view);
+        let value = serde_json::to_value(&dto).unwrap();
+        assert!(value.get("entries").is_none());
+        assert_eq!(value["issuesTotal"], 300);
+        assert_eq!(value["undo"]["leftTotal"], 250);
+        assert_eq!(value["canUndo"], true);
+        let bytes = serde_json::to_vec(&dto).unwrap();
+        assert!(
+            bytes.len() < 100_000,
+            "serialized status DTO was {} bytes",
+            bytes.len()
+        );
     }
 }

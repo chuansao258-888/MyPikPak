@@ -10,7 +10,7 @@ use mypikpak_domain::{
     session::AccountScope,
 };
 
-use super::scenarios::TimeoutOnce;
+use super::scenarios::{DriveScenario, TimeoutOnce};
 use super::state::FakeDrive;
 
 impl DriveRemote for FakeDrive {

@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
 use mypikpak_core::{
-    drive::{DriveService, ReconcileOutcome},
+    drive::{DriveService, MoveHints, ReconcileOutcome, batch_rate_limit},
     library::organize::{
-        OrganizeCloud, OrganizeCloudEntry, OrganizeFuture, OrganizeMutationOutcome,
+        OrganizeCloud, OrganizeCloudEntry, OrganizeEntryResult, OrganizeFuture,
+        OrganizeMutationOutcome,
     },
     trash::TrashService,
 };
 use mypikpak_domain::{
     drive::{
-        BatchItemResult, DriveListQuery, EntryId, EntryKind, FolderCreateOutcome, MutationOutcome,
+        BatchItemResult, DriveEntryHead, EntryId, EntryKind, FolderCreateOutcome, MutationOutcome,
         MutationReceiptId,
     },
     error::DomainError,
@@ -48,7 +49,41 @@ fn reconcile_outcome(outcome: ReconcileOutcome) -> OrganizeMutationOutcome {
     }
 }
 
+// reuse-ignore: adapter projection of one drive batch item to the organizer result
+fn entry_result(item: BatchItemResult) -> OrganizeEntryResult {
+    let outcome = match item.outcome {
+        MutationOutcome::Succeeded => OrganizeMutationOutcome::Succeeded {
+            entry_id: Some(item.entry_id.0.clone()),
+            final_name: item.final_name.clone(),
+        },
+        MutationOutcome::Failed => OrganizeMutationOutcome::Failed,
+        MutationOutcome::Unknown => OrganizeMutationOutcome::Unknown,
+    };
+    OrganizeEntryResult {
+        entry_id: item.entry_id.0,
+        outcome,
+    }
+}
+
+// reuse-ignore: adapter projection of an organizer head to the drive head DTO
+fn entry_head(entry: &OrganizeCloudEntry) -> DriveEntryHead {
+    DriveEntryHead {
+        id: EntryId(entry.entry_id.clone()),
+        parent_id: entry.parent_id.clone().map(EntryId),
+        name: entry.name.clone(),
+        kind: if entry.folder {
+            EntryKind::Folder
+        } else {
+            EntryKind::File
+        },
+    }
+}
+
 impl OrganizeCloud for CloudOrganize {
+    fn user_write_version(&self) -> Option<u64> {
+        Some(self.drive.user_write_version())
+    }
+
     // reuse-ignore: OrganizeCloud adapter over DriveService; CloudWritePort::create_folder is the scrape write port
     fn create_folder<'a>(
         &'a self,
@@ -79,26 +114,83 @@ impl OrganizeCloud for CloudOrganize {
         })
     }
 
-    fn move_entry<'a>(
+    // reuse-ignore: OrganizeCloud adapter batch move over DriveService::move_entries_with_hints
+    fn rename_folder<'a>(
         &'a self,
         session: &'a str,
         request_id: &'a str,
-        entry_id: &'a str,
-        target: &'a str,
+        id: &'a str,
+        name: &'a str,
     ) -> OrganizeFuture<'a, OrganizeMutationOutcome> {
         Box::pin(async move {
             match self
                 .drive
-                .move_entries(
+                .rename_organize_folder(
                     session,
                     request_id,
-                    vec![EntryId(entry_id.to_owned())],
-                    Some(EntryId(target.to_owned())),
+                    EntryId(id.to_owned()),
+                    name.to_owned(),
                 )
                 .await
             {
-                Ok(results) => Ok(batch_outcome(results)),
-                Err(DomainError::MutationUnknown) => Ok(OrganizeMutationOutcome::Unknown),
+                Ok(mypikpak_domain::drive::RenameOutcome::Renamed(entry)) => {
+                    Ok(OrganizeMutationOutcome::Succeeded {
+                        entry_id: Some(entry.id.0),
+                        final_name: Some(entry.name),
+                    })
+                }
+                Ok(mypikpak_domain::drive::RenameOutcome::NameConflict { .. }) => {
+                    Ok(OrganizeMutationOutcome::Failed)
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
+    // reuse-ignore: the organize port over DriveService::move_entries_with_hints; it maps ids and results only
+    fn move_entries<'a>(
+        &'a self,
+        session: &'a str,
+        request_id: &'a str,
+        entries: &'a [OrganizeCloudEntry],
+        target: &'a str,
+        target_head: Option<&'a OrganizeCloudEntry>,
+        user_write_version: Option<u64>,
+    ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>> {
+        Box::pin(async move {
+            let ids: Vec<EntryId> = entries
+                .iter()
+                .map(|entry| EntryId(entry.entry_id.clone()))
+                .collect();
+            let hints = MoveHints {
+                user_write_version,
+                captures: entries.iter().map(entry_head).collect(),
+                target_head: target_head.map(entry_head),
+            };
+            match self
+                .drive
+                .move_entries_with_hints(
+                    session,
+                    request_id,
+                    ids,
+                    Some(EntryId(target.to_owned())),
+                    hints,
+                )
+                .await
+            {
+                Ok(results) => {
+                    if let Some(error) = batch_rate_limit(&results) {
+                        return Err(error);
+                    }
+                    Ok(results.into_iter().map(entry_result).collect())
+                }
+                Err(DomainError::MutationUnknown) => Ok(entries
+                    .iter()
+                    .map(|entry| OrganizeEntryResult {
+                        entry_id: entry.entry_id.clone(),
+                        outcome: OrganizeMutationOutcome::Unknown,
+                    })
+                    .collect()),
                 Err(error) => Err(error),
             }
         })
@@ -147,12 +239,20 @@ impl OrganizeCloud for CloudOrganize {
         &'a self,
         session: &'a str,
         receipt: &'a str,
-    ) -> OrganizeFuture<'a, OrganizeMutationOutcome> {
+    ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>> {
         Box::pin(async move {
-            self.drive
+            let outcome = self
+                .drive
                 .reconcile_mutation(session, &MutationReceiptId(receipt.to_owned()))
-                .await
-                .map(reconcile_outcome)
+                .await?;
+            let results = match outcome {
+                ReconcileOutcome::Resolved { results }
+                | ReconcileOutcome::Unresolved { results } => results,
+            };
+            if let Some(error) = batch_rate_limit(&results) {
+                return Err(error);
+            }
+            Ok(results.into_iter().map(entry_result).collect())
         })
     }
 
@@ -187,33 +287,17 @@ impl OrganizeCloud for CloudOrganize {
         parent_id: &'a str,
     ) -> OrganizeFuture<'a, Vec<OrganizeCloudEntry>> {
         Box::pin(async move {
-            let mut entries = Vec::new();
-            let mut cursor = None;
-            for _ in 0..crate::limits::ORGANIZE_LIVE_LIST_MAX_PAGES {
-                let page = self
-                    .drive
-                    .list_directory_raw(
-                        session,
-                        DriveListQuery {
-                            parent_id: Some(EntryId(parent_id.to_owned())),
-                            cursor,
-                            ..Default::default()
-                        },
-                    )
-                    .await?;
-                entries.extend(page.items.into_iter().map(|item| OrganizeCloudEntry {
+            let rows = super::whole_folder(&self.drive, session, parent_id).await?;
+            Ok(rows
+                .into_iter()
+                .map(|item| OrganizeCloudEntry {
                     entry_id: item.id.0,
                     parent_id: Some(parent_id.to_owned()),
                     name: item.name,
                     folder: item.kind == EntryKind::Folder,
                     created_at: item.created_at,
-                }));
-                cursor = page.next_cursor;
-                if cursor.is_none() {
-                    return Ok(entries);
-                }
-            }
-            Err(DomainError::DrivePaginationLimit)
+                })
+                .collect())
         })
     }
 }

@@ -6,6 +6,74 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.12.0-beta.9] - 2026-12-26
+
+This build repairs what the check of beta.8 on a real account found. It also adds large uploads, the organizing of cloud folders in 影库 and faster scraping.
+
+### Added
+
+- **Large uploads.** Hundreds of folders with hundreds of files each can be dropped at once. 本地上传 shows one row per folder with its progress, a summary with the time left, and the files that failed. The upload goes on after a restart, compares every folder with the drive at its end and sends a missing file again. It keeps to a pace the server accepts and waits by itself when the server or the network asks for it.
+- **整理文件夹… in 影库.** Videos and photo sets with the same number go into one folder. You see the whole list first and choose what to move; no file is deleted. 撤销上次整理 moves them back; a file that was moved again since then stays where it is and is listed.
+- **云盘空间不足 is recognized everywhere**: in uploads, cloud downloads, saving a share, extracting, copying, restoring from the trash and writing in 影库. The message says what was done and what was not, and 查看空间 shows how much is left.
+- **解包为文件夹.** A `.tar` made with 打包为 tar becomes a folder again, from the menu of the file and from its card.
+
+### Changed
+
+- **Scraping shows results at once.** Each work appears in the preview as soon as it is found, and it can be written while the others are still being looked up. The panel can be closed; the search goes on, and further works join it.
+- **Copying a web address no longer asks for a cloud download.** Only magnet, ed2k, thunder and ftp links are noticed. An http or https address can still be pasted into 云下载 by hand.
+- Extracting an archive a second time starts at the folder of the archive. 更改 chooses another one.
+- The panel of the transfer ball lists finished cloud tasks too, and the newest one stands first. 完整传输 closes the panel.
+- Enter confirms a dialog also when a check box has the focus, except in the batch rename dialog.
+- The card for 永久删除 names the file when it is only one.
+- The scrape preview says when a cover will be added, and names the site that refused.
+
+### Fixed
+
+- **Files without a preview** (`.pdf`, `.bin`, `.tar`) showed an error instead of the card with 下载 and 用默认应用打开.
+- **Subtitles were never found at the first web source**, and its failure ended the search before the second one was asked.
+- A folder without files says why it cannot be packed. When a pack of several folders stops in the middle, the notice names what is done, what failed and what was not started. The row shows 打包中… or 解包中… at once.
+- A cloud task that fails is counted, shown and notified as failed. A removed task does not come back.
+- 加入片单 no longer offers lists that were deleted, and shows the new name of a renamed one.
+- The folder picker says why a result cannot be chosen, and confirms only a chosen result. A folder that holds only files no longer counts as empty.
+- The path above the file list folds only when it does not fit.
+- 进行中 in 云下载 looks for tasks on the next pages by itself when the first one has none.
+- 上一项 and 下一项 in the player are off when there is nothing to go to.
+- The panels of 片单 use the whole height of the page. A short notice and a result card no longer cover each other. Several gaps and alignments are corrected.
+
+### Live checks
+
+This list replaces the one of beta.8. Checks 1–7 need your own hands. Please try them on your real account and report each one:
+
+1. **Network cut while a video plays.** Turn the network off for half a minute: the player shows 网络传输中断 and 重试. With the network back, 重试 continues at the same position.
+2. **Start right after Windows.** Restart the computer and open MyPikPak at once: the first folder appears without a wait of several seconds.
+3. **Share status.** Compare a few entries of 我的分享 with the official client: each has the same status.
+4. **Sign out and in again** with Google: the files, the settings and the library are still there.
+5. **Drag and drop.** Drag a file and a folder from Explorer into the window: the upload dialog opens with both.
+6. **Default application.** Double-click a file without a preview (`.bin`, `.pdf`) and choose 用默认应用打开: Windows opens it or asks for a program.
+7. **External player.** Choose 外部播放器 in the player: the video opens there.
+8. **Library writing.** Scrape a work and write the result. It finishes, and no `.mpk-….tmp` file appears in Files, search or downloads. Choose 重试 on a work that was stuck in an earlier beta: it finishes too.
+9. **Actor pictures.** 影库 › 演员 › 获取头像: pictures appear while it runs, 停止 stops it, and an actor without a picture shows a letter.
+10. **Covers.** Scrape a work without an official cover: the preview shows a cover and names its source.
+11. **Codes.** Scrape `stars299`, `1pondo 010121_001`, `carib 010121-001`, `Tokyo-Hot n1500` and `HEYZO-1234`: each finds the right title.
+12. **Subtitles.** Scrape `SSIS-001` or another known work with 同时下载字幕 ticked: a subtitle named after the video appears next to it.
+13. **片单.** Right-click a nested list: 重命名, 移动到… and 删除 act on that list.
+14. **Archives.** Open a zip that contains a folder, extract it, and choose 打开文件夹. Extract the same archive again: it starts at the folder of the archive, and 更改 chooses another one.
+15. **Tar.** Select a folder and choose 打包为 tar: the row shows 打包中… until it is done. Then choose 解包为文件夹 on the `.tar`: the folder is back. A folder without files says why it cannot be packed.
+16. **Copy and move.** A folder cannot be copied or moved into itself or its own subfolder, also not through the search of the picker.
+17. **Upload.** Upload a file that already exists: 取消上传, 保留两者 and 跳过这些文件 each do what they say. Remove an unfinished upload and upload the file again: it keeps its name.
+18. **Download.** Download the same file twice quickly: the second one is refused with a clear message.
+19. **Cloud download.** Click a magnet link in the browser, with the app open and closed; copy a magnet link; open a torrent file. Each adds one task in the chosen folder. A copied web address (http or https) does not ask anything.
+20. **Share links.** Paste a full link into 查看分享码. Create a share: the card keeps the file size.
+21. **Right click.** Right-click the title area, an empty place and a row on several pages: the matching menu opens inside the window.
+22. **Keyboard.** Ctrl+A, Delete, F2, F5 and Backspace on several pages; Enter and Esc in a few dialogs, also right after ticking a box, for example in 加入片单.
+23. **Player.** Play an MP4 and an MKV with subtitles: seek, change the speed, and open an image while the video plays.
+24. **Speed.** Change pages, open folders, search and scroll the library: no visible wait.
+25. **Looks.** Go through the pages in a wide and a narrow window, with another wallpaper and brightness: nothing is cut or covered.
+26. **Scraping without waiting.** Scrape several works: the first results appear while the rest is still being looked up. Write one of them, close the panel, open it again: the search went on.
+27. **Organizing.** 影库 › ⋯ › 整理文件夹…: check the list for a few numbers you know, then organize one or two of them. The video and its photo set lie in one folder. 撤销上次整理 puts them back.
+28. **Large upload.** Drop several folders with many pictures: each has a row with its progress. Pause and continue one, close the app and open it again: the upload goes on, and in the end each folder holds every file once.
+29. **Full drive.** When the drive is full, an upload or a cloud download says 云盘空间不足 and offers 查看空间. After making room, 继续 or 重试 works.
+
 ## [0.12.0-beta.8] - 2026-12-25
 
 This build comes from a check of the whole app on a real account.

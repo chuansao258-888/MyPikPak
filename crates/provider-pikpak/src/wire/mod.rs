@@ -1,3 +1,5 @@
+use serde_json::Value;
+
 pub mod account;
 pub mod error;
 pub mod file;
@@ -38,3 +40,24 @@ pub use media::{MediaLink, decode_media};
 pub use page::{PageWire, decode_files, decode_page, decode_row_entries, next_token};
 pub use resumable::ProbeWire;
 pub use task::{TaskPageWire, TaskPhase, TaskWire, decode_task, decode_task_page};
+
+/// SPC-B01/F12: `reason`/`code`/`error` strings inside `details[]` and `error_details[]`.
+pub(crate) fn detail_code_fields<'a>(lists: &[Option<&'a Value>]) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    for list in lists.iter().flatten() {
+        let Some(items) = list.as_array() else {
+            continue;
+        };
+        for item in items {
+            let Some(entry) = item.as_object() else {
+                continue;
+            };
+            for key in ["reason", "code", "error"] {
+                if let Some(text) = entry.get(key).and_then(Value::as_str) {
+                    out.push(text);
+                }
+            }
+        }
+    }
+    out
+}

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon, IconButton, InlineNotice, ProgressBar, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice, ProgressBar, SpaceNotice, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { useFloatingPlacement } from "../../../components/floating";
+import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 
@@ -68,6 +69,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
   const buttonLabel = organizeOnly ? organize!.label : job.progressLabel;
   const buttonFailed = organizeOnly ? organize!.failed : job.progressFailed;
   const panelLabel = organizeOnly ? organize!.panelLabel : text.progressPanel;
+  const spaceCode = job.ops.map((op) => driveSpaceCode(op.error)).find((code) => code !== null) ?? null;
   const retryPreview = (folderId: string) => {
     void job.retryPreview([folderId]);
   };
@@ -123,7 +125,9 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
         </section>}
         {organize?.visible && organize.section}
         {!lookup.visible && job.progressVisible && <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>}
-        {job.progressError && <InlineNotice tone="error" message={job.progressError} />}
+        {job.progressError && !spaceCode && <InlineNotice tone="error" message={job.progressError} />}
+        {spaceCode && <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth
+          undone={zhCN.driveSpace.undone.works(job.ops.length)} />}
         {job.progressRows.length > 0 && <ul className="mp-scrape-progress-list">
           {job.progressRows.map((row) => <li key={row.folderId} data-state={row.state}>
             <span className="mp-scrape-progress-name mp-text-truncate" title={row.title}>{row.title}</span>

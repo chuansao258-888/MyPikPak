@@ -8,6 +8,8 @@ import { SubtitleBadge } from "./SubtitleBadge";
 import { TagEditor } from "./TagEditor";
 import { Thumb } from "../../../components/Thumb";
 import { InlineNotice } from "../../../components/InlineNotice";
+import { SpaceNotice } from "../../../components/SpaceNotice";
+import { driveSpaceCode } from "../../../domain/driveSpace";
 import { actorPhotoSource, type ActorPhotoUrls } from "../domain/actorPhoto";
 
 const NO_PHOTO_URLS: ActorPhotoUrls = new Map();
@@ -18,6 +20,8 @@ interface Props {
   subtitleNames: readonly string[];
   /** SCRX R14: the background subtitle job state, for the failed+retry row. */
   subtitleStatus?: LibrarySubtitleStatus["state"];
+  /** SPC-B02/B04: the quota refusal that ended the subtitle job. */
+  subtitleErrorCode?: string | null;
   onRetrySubtitle?: () => void;
   thumbnailUrls: ReadonlyMap<string, string>;
   /** APH: local actor photo addresses for the cast. */
@@ -39,8 +43,9 @@ interface Props {
 const text = zhCN.library.metadata;
 const COPY_RESET_MS = 1500;
 
-export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitleStatus, onRetrySubtitle, thumbnailUrls, photoUrls = NO_PHOTO_URLS, onPhotoError, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onChanged, displayTitle, manualCodeEditor }: Props) {
+export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitleStatus, subtitleErrorCode, onRetrySubtitle, thumbnailUrls, photoUrls = NO_PHOTO_URLS, onPhotoError, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onChanged, displayTitle, manualCodeEditor }: Props) {
   const [tags, setTags] = useState<LibraryEntityRef[]>(detail.tags);
+  const subtitleSpace = driveSpaceCode(subtitleErrorCode);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
@@ -171,7 +176,10 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
       {subtitleStatus === "failed" && <>
         <dt>{text.facts.subtitle}</dt>
         <dd className="mp-lib-subtitle mp-lib-subtitle--failed">
-          <span className="mp-lib-meta-error" role="status">{text.subtitleFailed}</span>
+          {subtitleSpace
+            ? <SpaceNotice code={subtitleSpace} labels={zhCN.driveSpace} size="sm"
+              undone={zhCN.driveSpace.undone.subtitle} />
+            : <span className="mp-lib-meta-error" role="status">{text.subtitleFailed}</span>}
           {onRetrySubtitle && <ActionButton intent="link" className="mp-lib-meta-link" onClick={onRetrySubtitle}>{zhCN.library.scrape.retry}</ActionButton>}
         </dd>
       </>}

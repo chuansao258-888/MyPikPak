@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { AccountDialog, useAccountSummary, type AccountPort, type AccountSummaryState } from "../../src/features/account";
+import { AccountDialog, QuotaDialog, useAccountSummary, type AccountPort, type AccountSummaryState } from "../../src/features/account";
+import { useQuotaDialog } from "../../src/app/hooks/useQuotaDialog";
 
 export interface AccountPanelHostProps {
   port: AccountPort;
@@ -26,18 +27,30 @@ export function AccountPanelHost({
 }: AccountPanelHostProps) {
   const { summary, loading, error, loadSummary } = useAccountSummary(port, sessionId, enabled);
   const summaryState: AccountSummaryState = { summary, loading, error, reload: loadSummary };
+  const quota = useQuotaDialog(sessionId);
   useEffect(() => { onStateChange?.(summaryState); });
 
   if (!open) return null;
   return (
-    <AccountDialog
-      open
-      sessionId={sessionId}
-      accountLabel="测试账号"
-      port={port}
-      summaryState={summaryState}
-      onClose={onClose ?? (() => {})}
-      onRequestLogout={onRequestLogout ?? (() => {})}
-    />
+    <>
+      <AccountDialog
+        open
+        sessionId={sessionId}
+        accountLabel="测试账号"
+        port={port}
+        summaryState={summaryState}
+        onClose={onClose ?? (() => {})}
+        onViewQuota={quota.openQuota}
+        onRequestLogout={onRequestLogout ?? (() => {})}
+      />
+      {quota.quotaRequest ? (
+        <QuotaDialog
+          open
+          quota={summary?.quota ?? null}
+          originElement={quota.quotaRequest.origin}
+          onClose={quota.closeQuota}
+        />
+      ) : null}
+    </>
   );
 }

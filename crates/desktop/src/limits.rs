@@ -223,5 +223,5 @@ pub(crate) const STREAM_CHUNK_RETRY_POLICY: RetryPolicy = RetryPolicy {
     honor_retry_after: false,
 };
 
-/// LIB-B40 undo: live listing of one made folder is bounded.
-pub const ORGANIZE_LIVE_LIST_MAX_PAGES: usize = 100;
+/// A live list of one cloud folder for a library write or an undo ends here.
+pub const LIBRARY_LIVE_LIST_MAX_PAGES: usize = 100;

@@ -6,9 +6,7 @@ use tauri::Emitter;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 const ORGANIZE_PLAN_OPERATION: &str = "library_organize_plan";
-const ORGANIZE_PLAN_PAGE_OPERATION: &str = "library_organize_plan_page";
 const ORGANIZE_START_OPERATION: &str = "library_organize_start";
-const ORGANIZE_STATUS_OPERATION: &str = "library_organize_status";
 const ORGANIZE_STOP_OPERATION: &str = "library_organize_stop";
 const ORGANIZE_RESUME_OPERATION: &str = "library_organize_resume";
 const ORGANIZE_UNDO_OPERATION: &str = "library_organize_undo";
@@ -117,6 +115,7 @@ pub async fn library_organize_start<R: Runtime>(
     .await
 }
 
+// reuse-ignore: the command over LibraryService::organize_status
 #[tauri::command]
 #[specta::specta]
 pub async fn library_organize_status<R: Runtime>(
@@ -130,12 +129,12 @@ pub async fn library_organize_status<R: Runtime>(
             view.map(LibraryOrganizeStatusDto::from)
                 .unwrap_or_else(|| LibraryOrganizeStatusDto {
                     run: None,
-                    entries: Vec::new(),
-                    undo: LibraryOrganizeUndoDto {
-                        restored: 0,
-                        trashed_folders: 0,
-                        left: Vec::new(),
-                    },
+                    counts: LibraryOrganizeCountsDto::default(),
+                    current_name: None,
+                    can_undo: false,
+                    issues: Vec::new(),
+                    issues_total: 0,
+                    undo: LibraryOrganizeUndoDto::default(),
                 })
         })
     })

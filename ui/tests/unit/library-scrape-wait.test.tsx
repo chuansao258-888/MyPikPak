@@ -385,6 +385,38 @@ describe("LIB-B33 background job and results", () => {
 });
 
 describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
+  it("lib_b33b_a_written_work_that_is_looked_up_again_shows_its_new_result", async () => {
+    const works = [work(1), work(2)];
+    const h = makePort();
+    await startSelected(h, works);
+    act(() => { h.emit(progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE })); });
+    await screen.findByText("匹配");
+    fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
+    await waitFor(() => expect(h.port.scrapeCommit).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByText("start-last"));
+    await waitFor(() => expect(h.previewInputs).toHaveLength(2));
+    await flush();
+    act(() => { h.emit(progress("lib-work-2", 2, { kind: "matched", value: CANDIDATE })); });
+    expect(await screen.findByText("匹配")).toBeVisible();
+  });
+
+  it("lib_b33b_a_new_job_counts_the_attempts_of_a_kept_row_from_one", async () => {
+    const works = [work(1)];
+    const h = makePort({ preview: async (_input, index) => ({ jobId: `job-${index + 1}` }) });
+    await startSelected(h, works);
+    act(() => { h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE })); });
+    await screen.findByText("匹配");
+
+    // The first job ended at the service, so the same click begins another one.
+    fireEvent.click(screen.getByText("start"));
+    await waitFor(() => expect(h.previewInputs).toHaveLength(2));
+    await flush();
+    expect(screen.queryByText("匹配")).toBeNull();
+    act(() => { h.emit({ ...progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }), jobId: "job-2" }); });
+    expect(await screen.findByText("匹配")).toBeVisible();
+  });
+
   it("lib_b33b_single_work_during_a_running_job_joins_front_and_keeps_results", async () => {
     const works = [work(1), work(2)];
     const h = makePort();

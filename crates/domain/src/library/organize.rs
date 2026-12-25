@@ -39,6 +39,7 @@ pub enum OrganizeReason {
     UnfinishedWrite,
     NotIndexed,
     Failed,
+    Left,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,6 +252,8 @@ pub struct OrganizeJournalEntry {
     pub is_folder_create: bool,
     pub updated_at: i64,
     /// LIB-B40/B46: what an undo pass left for this entry.
+    pub left_reason: Option<String>,
+    pub undo_request: bool,
     pub undo_left_reason: Option<OrganizeUndoLeftReason>,
 }
 
@@ -269,11 +272,50 @@ pub struct OrganizeProgressEvent {
     pub error_code: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrganizeRunCounts {
+    pub total: u32,
+    pub done: u32,
+    pub moved: u32,
+    pub skipped: u32,
+    pub failed: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrganizeIssueOutcome {
+    Skipped,
+    Failed,
+}
+
+impl OrganizeIssueOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Skipped => "skipped",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrganizeIssue {
+    pub group_key: String,
+    pub name: String,
+    pub outcome: OrganizeIssueOutcome,
+    pub reason: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrganizeStatusView {
     pub run: OrganizeRun,
-    pub entries: Vec<OrganizeJournalEntry>,
+    pub counts: OrganizeRunCounts,
+    pub current_name: Option<String>,
+    pub can_undo: bool,
+    pub issues: Vec<OrganizeIssue>,
+    pub issues_total: u32,
     /// LIB-B46: counts and entries an undo pass restored, trashed or left.
     pub undo: OrganizeUndoResult,
 }
@@ -322,6 +364,7 @@ pub struct OrganizeUndoResult {
     pub restored: u32,
     pub trashed_folders: u32,
     pub left: Vec<OrganizeUndoLeft>,
+    pub left_total: u32,
 }
 
 /// One row of the active search index read for the preview (LIB-B37).

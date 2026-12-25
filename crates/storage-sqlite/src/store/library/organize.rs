@@ -21,13 +21,13 @@ const METADATA_FOLDERS_SQL: &str = "SELECT folder_id FROM library_works WHERE ac
 const CURRENT_ENTRIES_SQL: &str = "SELECT entry_id,parent_id,display_name,entry_kind,category,size_bytes FROM search_index_entries WHERE account_scope=?1 AND generation=(SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active') AND entry_id IN (__IDS__)";
 
 const INSERT_RUN_SQL: &str = "INSERT INTO library_organize_runs(account_scope,run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)";
-const SAVE_RUN_SQL: &str = "UPDATE library_organize_runs SET status=?3,error_code=?4,finished_at=?5,updated_at=?6,resume_at=NULL WHERE account_scope=?1 AND run_id=?2";
-const SET_WAIT_SQL: &str = "UPDATE library_organize_runs SET error_code=?3,resume_at=?4,updated_at=?5 WHERE account_scope=?1 AND run_id=?2";
+const SAVE_RUN_SQL: &str = "UPDATE library_organize_runs INDEXED BY sqlite_autoindex_library_organize_runs_1 SET status=?3,error_code=?4,finished_at=?5,updated_at=?6,resume_at=NULL WHERE account_scope=?1 AND run_id=?2";
+const SET_WAIT_SQL: &str = "UPDATE library_organize_runs INDEXED BY sqlite_autoindex_library_organize_runs_1 SET error_code=?3,resume_at=?4,updated_at=?5 WHERE account_scope=?1 AND run_id=?2";
 const GET_RUN_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at FROM library_organize_runs WHERE account_scope=?1 AND run_id=?2";
 const RUN_FOR_PLAN_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at FROM library_organize_runs WHERE account_scope=?1 AND plan_id=?2 ORDER BY created_at DESC,run_id DESC LIMIT 1";
 const LIST_RUNS_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at FROM library_organize_runs WHERE account_scope=?1 ORDER BY updated_at DESC,run_id DESC";
-const SAVE_ENTRY_SQL: &str = "INSERT INTO library_organize_entries(account_scope,run_id,seq,group_key,entry_id,name,parent_before,intended_parent,request_id,outcome,made_folder,is_folder_create,updated_at,undo_left_reason) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) ON CONFLICT(account_scope,run_id,entry_id) DO UPDATE SET intended_parent=excluded.intended_parent,request_id=excluded.request_id,outcome=excluded.outcome,made_folder=excluded.made_folder,updated_at=excluded.updated_at,undo_left_reason=excluded.undo_left_reason";
-const LIST_ENTRIES_SQL: &str = "SELECT run_id,seq,group_key,entry_id,name,parent_before,intended_parent,request_id,outcome,made_folder,is_folder_create,updated_at,undo_left_reason FROM library_organize_entries WHERE account_scope=?1 AND run_id=?2 ORDER BY seq,entry_id";
+const SAVE_ENTRY_SQL: &str = "INSERT INTO library_organize_entries(account_scope,run_id,seq,group_key,entry_id,name,parent_before,intended_parent,request_id,outcome,made_folder,is_folder_create,updated_at,undo_left_reason,left_reason,undo_request) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) ON CONFLICT(account_scope,run_id,entry_id) DO UPDATE SET intended_parent=excluded.intended_parent,request_id=excluded.request_id,outcome=excluded.outcome,made_folder=excluded.made_folder,updated_at=excluded.updated_at,undo_left_reason=excluded.undo_left_reason,left_reason=excluded.left_reason,undo_request=excluded.undo_request";
+const LIST_ENTRIES_SQL: &str = "SELECT run_id,seq,group_key,entry_id,name,parent_before,intended_parent,request_id,outcome,made_folder,is_folder_create,updated_at,undo_left_reason,left_reason,undo_request FROM library_organize_entries WHERE account_scope=?1 AND run_id=?2 ORDER BY seq,entry_id";
 const DELETE_FINISHED_ENTRIES_SQL: &str = "DELETE FROM library_organize_entries WHERE account_scope=?1 AND run_id IN (SELECT run_id FROM library_organize_runs WHERE account_scope=?1 AND status IN ('done','undone') AND run_id!=?2)";
 const DELETE_FINISHED_RUNS_SQL: &str = "DELETE FROM library_organize_runs WHERE account_scope=?1 AND status IN ('done','undone') AND run_id!=?2";
 
@@ -84,6 +84,8 @@ fn parse_journal(row: &Row<'_>) -> rusqlite::Result<OrganizeJournalEntry> {
         made_folder: row.get(9)?,
         is_folder_create: row.get::<_, i64>(10)? != 0,
         updated_at: row.get(11)?,
+        left_reason: row.get(13)?,
+        undo_request: row.get(14)?,
         undo_left_reason: match row.get::<_, Option<String>>(12)? {
             Some(value) => {
                 Some(OrganizeUndoLeftReason::parse(&value).ok_or(rusqlite::Error::InvalidQuery)?)
@@ -240,7 +242,9 @@ fn save_entry_in(
             entry.made_folder,
             if entry.is_folder_create { 1 } else { 0 },
             entry.updated_at,
-            entry.undo_left_reason.map(OrganizeUndoLeftReason::as_str)
+            entry.undo_left_reason.map(OrganizeUndoLeftReason::as_str),
+            entry.left_reason,
+            entry.undo_request
         ],
     )
     .map_err(db)?;
@@ -421,6 +425,24 @@ pub(super) fn save_entry(
     store.call_search(move |conn| save_entry_in(conn, &account, &entry))
 }
 
+// reuse-ignore: SQL transaction for one batch's Pending journal rows; insert_run saves a whole plan
+pub(super) fn save_entries(
+    store: &SqliteTransferStore,
+    account: &str,
+    entries: &[OrganizeJournalEntry],
+) -> Result<(), DomainError> {
+    let account = account.to_owned();
+    let entries = entries.to_vec();
+    store.call_search(move |conn| {
+        let tx = conn.transaction().map_err(db)?;
+        for entry in &entries {
+            save_entry_in(&tx, &account, entry)?;
+        }
+        tx.commit().map_err(db)?;
+        Ok(())
+    })
+}
+
 /// LIB-B37/B39: every new SQL statement has an EXPLAIN QUERY PLAN guard.
 #[cfg(test)]
 mod query_plan_tests {
@@ -595,25 +617,7 @@ mod query_plan_tests {
             generation.contains("search_index_generations"),
             "active generation read: {generation}"
         );
-        let run = plan(
-            &conn,
-            INSERT_RUN_SQL,
-            &[
-                &"a",
-                &"r1",
-                &"p1",
-                &"running",
-                &"dest",
-                &1_i64,
-                &1_i64,
-                &1_i64,
-                &1_i64,
-                &Option::<i64>::None,
-                &Option::<String>::None,
-                &Option::<i64>::None,
-            ],
-        );
-        assert!(run.contains("library_organize_runs"), "{run}");
+        assert_insert_uses_primary_key(&conn, "library_organize_runs", INSERT_RUN_SQL);
         let save = plan(
             &conn,
             SAVE_RUN_SQL,
@@ -663,30 +667,39 @@ mod query_plan_tests {
             pruned_plan_is_keyed(&prune_runs),
             "prune runs is keyed: {prune_runs}"
         );
-        let entry = plan(
-            &conn,
-            SAVE_ENTRY_SQL,
-            &[
-                &"a",
-                &"r1",
-                &1_i64,
-                &"g",
-                &"e",
-                &"n",
-                &"p",
-                &"i",
-                &Option::<String>::None,
-                &"pending",
-                &Option::<String>::None,
-                &0_i64,
-                &1_i64,
-                &Option::<String>::None,
-            ],
-        );
+        assert_insert_uses_primary_key(&conn, "library_organize_entries", SAVE_ENTRY_SQL);
+    }
+
+    fn assert_insert_uses_primary_key(conn: &Connection, table: &str, sql: &str) {
+        let root: i64 = conn
+            .query_row(
+                "SELECT rootpage FROM sqlite_schema WHERE type='table' AND name=?1",
+                [table],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let mut statement = conn.prepare(&format!("EXPLAIN {sql}")).unwrap();
+        let parameters = vec![rusqlite::types::Null; statement.parameter_count()];
+        let read_opcode = |row: &Row<'_>| {
+            Ok((
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        };
+        let rows = statement
+            .query_map(rusqlite::params_from_iter(parameters), read_opcode)
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        let (_, cursor, _) = rows
+            .iter()
+            .find(|(op, _, page)| op == "OpenWrite" && *page == root)
+            .expect("opens the journal table's primary key");
         assert!(
-            entry.contains("library_organize_entries")
-                && (entry.contains("PRIMARY KEY") || entry.contains("USING INDEX")),
-            "save entry uses the journal key: {entry}"
+            rows.iter()
+                .any(|(op, key, _)| op == "NoConflict" && key == cursor),
+            "insert checks the journal primary key: {rows:?}"
         );
     }
 }

@@ -65,7 +65,11 @@ pub(crate) async fn upload_one(
             entry_id,
             final_name,
         } if final_name == name => Ok(entry_id),
-        UploadOutcome::Failed { .. } => Err(DomainError::FileFailed),
+        // SPC-B01/B02: a quota refusal keeps its typed reason, so a subtitle
+        // row can say why instead of the generic failure.
+        UploadOutcome::Failed { code } => {
+            Err(crate::transfers::quota_error(Some(&code)).unwrap_or(DomainError::FileFailed))
+        }
         UploadOutcome::Cancelled => Err(DomainError::Cancelled),
         UploadOutcome::Pending => Err(DomainError::OutcomeUnknown),
         _ => Err(DomainError::RequestConflict),

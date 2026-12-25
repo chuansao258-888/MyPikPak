@@ -1,6 +1,6 @@
 import { PinnedEntriesPage, parseDrivePortError, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, Toast, useOptionalFeedback, type IconName } from "../components";
+import { AppShell, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, SpaceNoticeContext, Toast, useOptionalFeedback, type IconName, type SpaceNoticeContextValue } from "../components";
 import { FolderPickerContext, type FolderPickerContextValue } from "../components/FolderPickerDialog";
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
@@ -29,6 +29,8 @@ import { useTransferHub } from "./hooks/useTransferHub";
 import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import { useStorageRefresh, withStorageQuotaRefresh } from "./hooks/useStorageRefresh";
+import { useQuotaDialog } from "./hooks/useQuotaDialog";
+import { spaceShortfall } from "../domain/driveSpace";
 import { useBatchRename } from "./hooks/useBatchRename";
 import { WorkspacePages } from "./WorkspacePages";
 import { useCollectionMemberships } from "./hooks/useCollectionMemberships";
@@ -217,6 +219,17 @@ function WorkspaceApp({
     () => (accountPort && trashPort ? withStorageQuotaRefresh(trashPort, notifyStorageChanged) : trashPort),
     [accountPort, trashPort, notifyStorageChanged],
   );
+  // SPC-B04/B06: one 空间明细 entry and one ACC-Q01 re-read for every SpaceNotice.
+  const quotaDialog = useQuotaDialog(sessionId ?? "");
+  const storageQuota = sidebarAccount.summary?.quota?.storage ?? null;
+  const spaceNotice = useMemo<SpaceNoticeContextValue>(
+    () => ({
+      openQuota: quotaDialog.openQuota,
+      refreshSpace: notifyStorageChanged,
+      shortfall: (needBytes) => spaceShortfall(needBytes, storageQuota),
+    }),
+    [quotaDialog.openQuota, notifyStorageChanged, storageQuota],
+  );
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
   useReloadGuard();
   // LC-46: Ctrl+, opens the settings at every width; with no explicit origin (body focused)
@@ -387,6 +400,7 @@ function WorkspaceApp({
   return (
     <KeyHintFormatContext.Provider value={zhCN.shell.components.keyHint}>
     <FolderPickerContext.Provider value={folderPicker}>
+    <SpaceNoticeContext.Provider value={spaceNotice}>
     <AppShell
       wallpaperSrc={prefs.wallpaperSrc}
       wallpaperStyle={prefs.wallpaperStyle}
@@ -565,6 +579,7 @@ function WorkspaceApp({
           displayModes={displayModes}
           upload={upload} cloud={cloud} logoutGuard={logoutGuard}
           closeGuard={closeGuard}
+          quota={quotaDialog}
           onFindDuplicates={duplicatesPort && !isRestoring ? () => duplicatesFlow.open({ kind: "all" }) : undefined}
         />
         {collectionsPort && !isRestoring && collectionPickerRequest && collectionPickerRequest.sessionId === session.sessionId ? (
@@ -611,6 +626,7 @@ function WorkspaceApp({
           onOpenFull={appActions.handleBubbleOpenFull} onOpenFailed={appActions.handleBubbleOpenFailed} />
       ) : null}
     </AppShell>
+    </SpaceNoticeContext.Provider>
     </FolderPickerContext.Provider>
     </KeyHintFormatContext.Provider>
   );

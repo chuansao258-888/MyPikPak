@@ -158,7 +158,7 @@ export function useScrapeJob(
   const withSubtitles = subtitles ? subtitles.checked : localSubtitles;
   const setWithSubtitles = subtitles ? subtitles.set : setLocalSubtitles;
   /** SCRX R14: the background subtitle job state per folder. */
-  const [subtitleStates, setSubtitleStates] = useState<Record<string, LibrarySubtitleStatus["state"]>>({});
+  const [subtitleStates, setSubtitleStates] = useState<Record<string, LibrarySubtitleStatus>>({});
   /** LIB2-3/LIB2-4: the committed batch outlives the collapsed panel. `ready`
    *  turns on once the write-op table was read after the commit, so the first
    *  frames do not mistake "no op rows yet" for "every work finished". */
@@ -408,6 +408,7 @@ export function useScrapeJob(
     let addedIds: string[] = [];
     const restores = new Map<string, PreviewRow>();
     const restoredCounted: string[] = [];
+    const writtenBefore: string[] = [];
     let reopened = 0;
     let matchedDown = 0;
     let statusAdjusted = false;
@@ -499,6 +500,8 @@ export function useScrapeJob(
         return;
       }
       early.current = [];
+      // A written work that is looked up again shows its new result.
+      for (const work of batchWorks) if (committedRef.current.delete(work.folderId)) writtenBefore.push(work.folderId);
       const result = await port.scrapePreview({
         ...session,
         requestId: newRequestId(),
@@ -513,10 +516,13 @@ export function useScrapeJob(
       const events = early.current ?? [];
       early.current = null;
       const previous = job.current;
-      if (previous && previous !== result.jobId) {
+      if (previous !== result.jobId) {
         const keep = new Set<string>(addedIds);
         if (namedIds) for (const id of namedIds) keep.add(id);
-        const nextRows = rowsRef.current.filter((row) => keep.has(row.work.folderId));
+        // A new job counts the attempts of its rows from 1, whatever an ended job had reached.
+        const nextRows = rowsRef.current
+          .filter((row) => !previous || keep.has(row.work.folderId))
+          .map((row) => row.attempt === 1 ? row : { ...row, attempt: 1 });
         rowsRef.current = nextRows;
         setRows(indexRows(nextRows));
       }
@@ -539,6 +545,7 @@ export function useScrapeJob(
         return indexRows(next);
       });
       for (const id of restoredCounted) countedOutcomesRef.current.add(id);
+      for (const id of writtenBefore) committedRef.current.add(id);
       if (statusAdjusted && previousStatus) {
         setServerStatus((prev) => prev && prev.jobId === previousStatus.jobId ? {
           ...prev,
@@ -636,7 +643,7 @@ export function useScrapeJob(
     return port.subtitleStatus({ ...session, folderIds })
       .then((list) => setSubtitleStates((prev) => {
         const next = { ...prev };
-        for (const item of list) next[item.folderId] = item.state;
+        for (const item of list) next[item.folderId] = item;
         return next;
       }))
       .catch(() => undefined);

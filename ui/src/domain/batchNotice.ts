@@ -16,3 +16,14 @@ export function batchNoticeItems(results: readonly BatchItemResult[]): BatchNoti
     code: item.code ?? null,
   }));
 }
+
+/** LC-54: batch result notice items with the shared failure reason by code. */
+export function batchNoticeItemsWithReasons(
+  results: readonly BatchItemResult[],
+  reasons: Partial<Record<string, string>>,
+): (BatchNoticeItemShape & { reason?: string })[] {
+  return batchNoticeItems(results).map((item) => ({
+    ...item,
+    reason: reasons[item.code ?? ""],
+  }));
+}

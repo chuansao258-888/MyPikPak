@@ -6,6 +6,7 @@ import { clipboard } from "./clipboard";
 import { cloud } from "./cloud";
 import { collections } from "./collections";
 import { duplicates } from "./duplicates";
+import { driveSpace } from "./driveSpace";
 import {
   brandName,
   common,
@@ -38,6 +39,7 @@ export const zhCN = {
   clipboard,
   collections,
   duplicates,
+  driveSpace,
   brandName,
   unknownMeta,
   folderKindLabel,

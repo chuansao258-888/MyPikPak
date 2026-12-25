@@ -163,6 +163,8 @@ pub struct ExtractStatusView {
     pub total_count: u32,
     pub extract_id: Option<String>,
     pub result_folder_id: Option<String>,
+    /// SPC-B02: the stable code of the quota refusal that ended the task.
+    pub error_code: Option<String>,
     /// LC-30 (a): non-`None` once when the extraction first settles
     /// `Completed`, so the desktop command refreshes the archive's folder.
     pub refresh_archive_id: Option<EntryId>,

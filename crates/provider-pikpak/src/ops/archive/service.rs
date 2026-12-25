@@ -41,7 +41,7 @@ use crate::ops::archive::scan::{
     ChainScanner, SelectionContext, is_safe_member_name, list_children, resolve_folder_path,
     selection_ids,
 };
-use crate::ops::client::{Client, WRITE_BATCH_IDS_MAX, request};
+use crate::ops::client::{Client, WRITE_BATCH_IDS_MAX, definite_error_code, request};
 use crate::transport::{ApiTransport, SecretText, TokioSleeper, sleeper::CoreRetrySleeper};
 use crate::wire::{TaskPhase, decode_task};
 
@@ -52,6 +52,7 @@ pub struct PikPakArchive<T: ApiTransport> {
     client: Client<T, TokioSleeper>,
     chains: Mutex<ChainCache>,
     operations: Mutex<ArchiveTaskMap>,
+    diag: Box<dyn Fn(String) + Send + Sync>,
 }
 
 impl<T: ApiTransport> PikPakArchive<T> {
@@ -60,7 +61,15 @@ impl<T: ApiTransport> PikPakArchive<T> {
             client: Client::new(transport),
             chains: Mutex::new(ChainCache::default()),
             operations: Mutex::new(ArchiveTaskMap::default()),
+            diag: Box::new(crate::diag::record),
         }
+    }
+}
+
+impl<T: ApiTransport> PikPakArchive<T> {
+    pub fn with_diag(mut self, sink: impl Fn(String) + Send + Sync + 'static) -> Self {
+        self.diag = Box::new(sink);
+        self
     }
 }
 
@@ -251,6 +260,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
             return Err(DomainError::InvalidInput);
         }
         let target = DecompressTarget {
+            diag: self.diag.as_ref(),
             archive_id: &req.archive_file_id,
             meta,
             password,
@@ -360,6 +370,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
             }
             (ArchiveMeta::Decompress(meta), None) => {
                 let target = DecompressTarget {
+                    diag: self.diag.as_ref(),
                     archive_id: &req.archive_file_id,
                     meta: &meta,
                     password,
@@ -459,12 +470,27 @@ impl<T: ApiTransport> PikPakArchive<T> {
         // The server gives no per-file counts beyond `status_size`; when it
         // reports none the counts stay 0/0 (reported gap).
         let total = wire.status_count().unwrap_or(0);
+        // SPC-B02: a quota code in the task's own code field is proven, so it
+        // settles the task definitely even on this route.
+        let refusal = (wire.phase == Some(TaskPhase::Error))
+            .then(|| crate::ops::task_wait::task_failure(&wire))
+            .flatten();
+        if let Some(error) = refusal {
+            return Ok(ExtractStatus {
+                state: ArchiveExtractState::Failed,
+                completed_count: 0,
+                total_count: total,
+                result_folder_id: None,
+                error_code: Some(definite_error_code(error).to_owned()),
+            });
+        }
         Ok(match wire.phase {
             Some(TaskPhase::Complete) => ExtractStatus {
                 state: ArchiveExtractState::Completed,
                 completed_count: total,
                 total_count: total,
                 result_folder_id: None,
+                error_code: None,
             },
             Some(TaskPhase::Pending) | Some(TaskPhase::Running) | Some(TaskPhase::Paused) => {
                 ExtractStatus {
@@ -472,11 +498,12 @@ impl<T: ApiTransport> PikPakArchive<T> {
                     completed_count: 0,
                     total_count: total,
                     result_folder_id: None,
+                    error_code: None,
                 }
             }
             // PV4-06: no proven code distinguishes a password or a
             // corruption failure of a batchCopy task, and PV-03 forbids
-            // classifying on the server message — every ERROR stays
+            // classifying on the server message — every other ERROR stays
             // unknown (CLD-05 retry remains the user path).
             Some(TaskPhase::Error) | Some(TaskPhase::Unknow) | Some(TaskPhase::Unknown) | None => {
                 ExtractStatus {
@@ -484,6 +511,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
                     completed_count: 0,
                     total_count: total,
                     result_folder_id: None,
+                    error_code: None,
                 }
             }
         })

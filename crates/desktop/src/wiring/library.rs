@@ -402,50 +402,60 @@ fn batch(items: Vec<BatchItemResult>) -> Result<(), DomainError> {
         _ => Err(DomainError::OutcomeUnknown),
     }
 }
+/// Every row of a cloud folder, read from the server and not from the index.
+async fn whole_folder(
+    drive: &DriveService,
+    session: &str,
+    folder: &str,
+) -> Result<Vec<DriveEntry>, DomainError> {
+    let mut rows = Vec::new();
+    let mut cursor = None;
+    for _ in 0..crate::limits::LIBRARY_LIVE_LIST_MAX_PAGES {
+        let page = drive
+            .list_directory_raw(
+                session,
+                DriveListQuery {
+                    parent_id: Some(EntryId(folder.into())),
+                    cursor,
+                    ..Default::default()
+                },
+            )
+            .await?;
+        rows.extend(page.items);
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            return Ok(rows);
+        }
+    }
+    Err(DomainError::DrivePaginationLimit)
+}
 impl CloudWritePort for Cloud {
     fn list<'a>(&'a self, session: &'a str, folder: &'a str) -> LibraryFuture<'a, Vec<CloudEntry>> {
         Box::pin(async move {
             let mut entries = Vec::new();
-            let mut cursor = None;
-            loop {
-                let page = self
-                    .drive
-                    .list_directory_raw(
-                        session,
-                        DriveListQuery {
-                            parent_id: Some(EntryId(folder.into())),
-                            cursor,
-                            ..Default::default()
-                        },
-                    )
-                    .await?;
-                for item in page.items {
-                    let mut sha1 = String::new();
-                    if item.name.ends_with(".tmp")
-                        && item.name.contains(".mpk-")
-                        && let Some(gcid) = item.content_hash
-                    {
-                        let staging = self.staging.clone();
-                        let name = item.name.clone();
-                        sha1 = mypikpak_core::tasks::spawn_blocking(move || {
-                            staging.cloud_sha1(&name, &gcid)
-                        })
-                        .await
-                        .map_err(|_| DomainError::FileFailed)?
-                        .unwrap_or_default();
-                    }
-                    entries.push(CloudEntry {
-                        id: item.id.0,
-                        name: item.name,
-                        sha1,
-                        folder: item.kind == EntryKind::Folder,
-                    });
+            for item in whole_folder(&self.drive, session, folder).await? {
+                let mut sha1 = String::new();
+                if item.name.ends_with(".tmp")
+                    && item.name.contains(".mpk-")
+                    && let Some(gcid) = item.content_hash
+                {
+                    let staging = self.staging.clone();
+                    let name = item.name.clone();
+                    sha1 = mypikpak_core::tasks::spawn_blocking(move || {
+                        staging.cloud_sha1(&name, &gcid)
+                    })
+                    .await
+                    .map_err(|_| DomainError::FileFailed)?
+                    .unwrap_or_default();
                 }
-                cursor = page.next_cursor;
-                if cursor.is_none() {
-                    return Ok(entries);
-                }
+                entries.push(CloudEntry {
+                    id: item.id.0,
+                    name: item.name,
+                    sha1,
+                    folder: item.kind == EntryKind::Folder,
+                });
             }
+            Ok(entries)
         })
     }
     fn create_folder<'a>(

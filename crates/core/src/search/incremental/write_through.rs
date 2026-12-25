@@ -392,6 +392,14 @@ impl DriveRemote for ObservedDriveRemote {
         })
     }
 
+    fn entry_head<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> DriveFuture<'a, mypikpak_domain::drive::DriveEntryHead> {
+        self.inner.entry_head(account, id)
+    }
+
     fn get_entry<'a>(
         &'a self,
         account: &'a AccountScope,

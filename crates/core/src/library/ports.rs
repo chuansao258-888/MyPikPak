@@ -303,6 +303,15 @@ pub trait LibraryStore: Send + Sync {
         update: &SubtitleJobUpdate<'_>,
         now_ms: i64,
     ) -> Result<(), DomainError>;
+    // reuse-ignore: SPC-B01/B03 one statement across this job and every waiting one
+    /// SPC-B01/B03: mark this job and every pending one failed with this code in one statement.
+    fn subtitle_fail_quota(
+        &self,
+        account: &str,
+        folder: &str,
+        error_code: &str,
+        now_ms: i64,
+    ) -> Result<(), DomainError>;
     fn subtitle_jobs(
         &self,
         account: &str,
@@ -475,6 +484,15 @@ pub trait LibraryStore: Send + Sync {
         &self,
         _account: &str,
         _entry: &OrganizeJournalEntry,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    /// LIB-B44: one transaction for the Pending rows of a batch request.
+    // reuse-ignore: batched store port; organize_save_entry is the single-row port
+    fn organize_save_entries(
+        &self,
+        _account: &str,
+        _entries: &[OrganizeJournalEntry],
     ) -> Result<(), DomainError> {
         Ok(())
     }

@@ -88,18 +88,24 @@ for (const width of [1440, 980] as const) {
 
   test(`B1 UI-64 the tab 完成 shows the finished cloud tasks, newest first, at ${width}`, async ({ page }) => {
     await signInAt(page, width, "m5b");
+    // React shows a part that loads late by a timer, so the dialog is loaded before the clock stops.
+    await page.getByRole("button", { name: "云下载", exact: true }).click();
+    const loaded = page.getByRole("dialog", { name: "粘贴链接或打开种子" });
+    await loaded.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(loaded).toHaveCount(0);
     const firstFinish = new Date("2026-11-22T20:05:00+08:00");
     await page.clock.setFixedTime(firstFinish);
     await page.clock.pauseAt(firstFinish);
     const ball = page.getByRole("button", { name: /^云下载，\d+ 个活动任务$/ });
+    const others = Number(/\d+/.exec((await ball.getAttribute("aria-label")) ?? "")?.[0]);
     await addCloudTask(page, (dialog) => dialog.getByRole("button", { name: "打开种子文件", exact: true }).click());
-    await expect(ball).toHaveAccessibleName("云下载，2 个活动任务");
+    await expect(ball).toHaveAccessibleName(`云下载，${others + 1} 个活动任务`);
     // Finish the seed first, then move the clock back so insertion order disagrees with finish time.
     await page.clock.runFor(1_200);
-    await expect(ball).toHaveAccessibleName("云下载，1 个活动任务");
+    await expect(ball).toHaveAccessibleName(`云下载，${others} 个活动任务`);
     await page.clock.setFixedTime(new Date("2026-11-22T20:00:00+08:00"));
     await addCloudTask(page, (dialog) => dialog.getByRole("textbox").fill("https://example.com/a.bin"));
-    await expect(ball).toHaveAccessibleName("云下载，2 个活动任务");
+    await expect(ball).toHaveAccessibleName(`云下载，${others + 1} 个活动任务`);
 
     await page.clock.runFor(1_200);
     await page.clock.resume();
