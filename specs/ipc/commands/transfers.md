@@ -43,6 +43,9 @@ An empty folder contributes neither an accepted task nor a partial failure. A ta
 | transfer_folder_limit | transfer.folder_limit | none |
 | transfer_not_found | transfer.not_found | none |
 | cancelled | transfer.cancelled | none |
+| drive_space_full | drive.space_full | manual |
+| traffic_quota_reached | drive.traffic_quota | manual |
+| daily_task_limit | drive.daily_limit | manual |
 | ipc_failed | ipc.failed | manual |
 
 Example enqueue: `{"entryIds":["synthetic-e1"],"destinationGrant":"<random>","expectedSessionId":"synthetic-session","requestId":"req-1"}`. Missing fields, unknown fields, empty IDs or an invalid shape are rejected before store or provider invocation.

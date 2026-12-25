@@ -14,7 +14,8 @@ mod runner;
 
 pub use diag::{
     UploadAdmissionMetrics, UploadCountersSnapshot, drain_upload_admission_diag,
-    set_upload_open_counts_for_test, upload_counters_snapshot,
+    join_bounded_tokens, select_bounded_items, set_upload_open_counts_for_test,
+    upload_counters_snapshot,
 };
 pub use multipart::part_parallelism;
 pub use ports::{

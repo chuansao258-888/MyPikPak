@@ -294,17 +294,14 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                     // budget; definitive rejections end the wait as unknown.
                     // TRF-U05 (e): `drive_timeout` joins the transient set.
                     Err((error, wire)) => {
-                        let http_status = wire.as_ref().map(|w| w.status);
-                        let server_code = wire.as_ref().and_then(|w| w.code.as_deref());
-                        let retry_after = http_status
-                            .and_then(crate::ops::upload::stats::take_json_refusal_retry_after);
-                        stage.done_with_refusal(
-                            &diag::error_tag(&error),
-                            "retry",
-                            http_status,
-                            server_code,
-                            retry_after,
-                        );
+                        let refusal = wire.as_ref().and_then(|w| {
+                            crate::ops::upload::RefusalMeta::from_response(
+                                w.status,
+                                w.code.as_deref(),
+                                w.retry_after_ms,
+                            )
+                        });
+                        stage.done_with_refusal(&diag::error_tag(&error), "retry", refusal);
                         if !matches!(
                             error,
                             DomainError::NetworkFailed
@@ -440,22 +437,19 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
                         Ok(receipt)
                     }
                     Err(wire) => {
-                        let http_status = wire.as_ref().map(|w| w.status);
-                        let server_code = wire.as_ref().and_then(|w| w.code.as_deref());
-                        let retry_after = http_status
-                            .and_then(crate::ops::upload::stats::take_json_refusal_retry_after);
+                        let refusal = wire.as_ref().and_then(|w| {
+                            crate::ops::upload::RefusalMeta::from_response(
+                                w.status,
+                                w.code.as_deref(),
+                                w.retry_after_ms,
+                            )
+                        });
                         let outcome = if read <= RECEIPT_RETRY_MS.len() as u32 {
                             "retry"
                         } else {
                             "fail"
                         };
-                        stage.done_with_refusal(
-                            "missing",
-                            outcome,
-                            http_status,
-                            server_code,
-                            retry_after,
-                        );
+                        stage.done_with_refusal("missing", outcome, refusal);
                         Err(())
                     }
                 }

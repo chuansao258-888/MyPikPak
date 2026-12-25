@@ -70,15 +70,17 @@ Line outcomes are reported in input order and never share a transaction; one fai
 
 `CloudAdmission` is `{index, operationId, taskId:string|null, errorCode:string|null, outcome}` with outcome `confirmed`, `failed`, or `outcome_unknown`.
 
+SPC-B01/B03: a line refused by the server's quota carries `errorCode` `drive_space_full`, `traffic_quota_reached` or `daily_task_limit` and ends the submission — the lines after it are not sent and get no admission row, so the caller keeps them for another try. Lines before it keep their own outcome.
+
 ## Tar packing
 
 `cloud_create_tar_pack` creates a single ledger-backed tar operation. `requestId` is a UUID v4; the same request and intent replays its original `operationId` without a second provider submission. `fileName` is normalized by the host (including a missing `.tar` suffix) before it is persisted. An empty `fileName` means that the server names the archive; the status then carries a null `fileName`. After every answer that is not a replay the parent folders of the entries are listed again. The operation is initially `pending`; a successful submission does not mean the archive is complete.
 
 `cloud_unpack_tar` turns `.tar` files made by a pack back into folders. It shares the ledger, the request rules and the folder refresh with `cloud_create_tar_pack`. The answer is final: `confirmed`, `failed` or `outcome_unknown`; no task follows.
 
-Both commands send one request per entry, in the order of the IDs, and stop at the first entry that is not converted. `convertedIds` are done, `stoppedId` is the entry that ended the run, and every other entry was not sent. `errorCode` of a failure is `tar_folder_empty` (a folder without any file), `tar_unpack_refused` (the server refuses the file), `tar_pack_failed` or `tar_unpack_failed`. A replay carries empty lists.
+Both commands send one request per entry, in the order of the IDs, and stop at the first entry that is not converted. `convertedIds` are done, `stoppedId` is the entry that ended the run, and every other entry was not sent. `errorCode` of a failure is `tar_folder_empty` (a folder without any file), `tar_unpack_refused` (the server refuses the file), `tar_pack_failed`, `tar_unpack_failed`, or one of the SPC quota codes `drive_space_full`, `traffic_quota_reached`, `daily_task_limit`. A replay carries empty lists.
 
-`cloud_get_tar_status` accepts only the original operation ID for the active account. It reads status without resubmitting and returns one of `pending`, `running`, `confirmed`, `failed`, or `outcome_unknown`. Provider names and labels are sanitized before crossing IPC; error codes are limited to `tar_rejected` and `tar_pack_failed`.
+`cloud_get_tar_status` accepts only the original operation ID for the active account. It reads status without resubmitting and returns one of `pending`, `running`, `confirmed`, `failed`, or `outcome_unknown`. Provider names and labels are sanitized before crossing IPC; error codes are limited to `tar_rejected`, `tar_pack_failed` and the three SPC quota codes.
 
 ## Reconciliation
 
@@ -112,6 +114,11 @@ The server keeps a failed task in its running list; a watched task that stands t
 | rate_limited | transfer.rate_limited | manual |
 | cloud_polling_unavailable | cloud.polling_unavailable | manual |
 | pagination_limit | cloud.pagination_limit | none |
+| drive_space_full | drive.space_full | manual |
+| traffic_quota_reached | drive.traffic_quota | manual |
+| daily_task_limit | drive.daily_limit | manual |
 | ipc_failed | ipc.failed | manual |
+
+SPC-B02: a task that ends in `PHASE_TYPE_ERROR` keeps `errorCode` `drive_space_full`, `traffic_quota_reached` or `daily_task_limit` when one of the server's quota codes stands in its `error`, `error_code` or `code` field. Every other reason keeps `task_error`; a prose `message` is never read.
 
 Example create: `{"expectedSessionId":"synthetic-session","requestId":"req-1","targetFolderId":null,"lines":[{"index":0,"kind":"url","text":"https://example.com/a.bin","operationId":"op-1"}]}`. Archive preview and extraction commands are documented in [Archive](archive.md).

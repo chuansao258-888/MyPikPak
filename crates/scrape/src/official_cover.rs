@@ -286,6 +286,15 @@ mod tests {
         ) -> Result<(), DomainError> {
             unimplemented!()
         }
+        fn subtitle_fail_quota(
+            &self,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: i64,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
         fn subtitle_jobs(&self, _: &str, _: &[String]) -> Result<Vec<SubtitleJob>, DomainError> {
             unimplemented!()
         }

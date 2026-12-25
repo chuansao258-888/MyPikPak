@@ -1,12 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { App } from "../src/app";
-import { AppShell, Toast } from "../src/components";
-import { ExternalSharePage } from "../src/features/shares/ExternalSharePage";
 import { PlayerPage } from "../src/features/player";
 import { TextReaderPage, ViewerPage } from "../src/features/viewer";
-import brandMarkImg from "../src/assets/mypikpak-mark.png";
-import wallpaperImg from "../src/assets/wallpaper";
-import { zhCN } from "../src/locales/zh-CN";
 import type { DriveListInput } from "../src/features/files";
 import {
   createPreviewPlayback,
@@ -26,6 +21,7 @@ import {
 } from "./scenarios";
 import { showcaseClock } from "./scenarios/showcase";
 import { parsePreviewSwitches } from "./scenarios/switches";
+import { PreviewExternalShare } from "./PreviewExternalShare";
 import "./PreviewHost.css";
 
 const VIEWER_SCENARIOS: PreviewViewerScenario[] = [
@@ -227,8 +223,6 @@ export function PreviewHost() {
   const [highContrast, setHighContrast] = useState(initial.hc);
   const [reducedMotion, setReducedMotion] = useState(initial.rm);
   const [externalClosed, setExternalClosed] = useState(false);
-  const [externalRevision, setExternalRevision] = useState(0);
-  const [externalFeedback, setExternalFeedback] = useState<{ key: number; message: string; action: { label: string; onClick: () => void } } | null>(null);
   const share = useMemo(() => createSyntheticShare(initial.shareMode, {
     netSnapshots: initial.netSnapshots,
     netSnapshotFail: initial.netSnapshotFail,
@@ -356,20 +350,7 @@ export function PreviewHost() {
   }, [windowClose]);
 
   if (external && !externalClosed) {
-    const back = () => setExternalClosed(true);
-    return <AppShell wallpaperSrc={wallpaperImg} brandName={zhCN.brandName} brandLogoSrc={brandMarkImg}
-      navAriaLabel={zhCN.shell.navAriaLabel} toolbarAriaLabel={zhCN.shell.toolbarAriaLabel}
-      navItems={[{ id: "files", label: zhCN.shell.navAllFiles, icon: "grid", active: false, onSelect: back }]}
-      transitionKey="share-preview">
-      <div data-content-revision={externalRevision}>
-        <ExternalSharePage sessionId="share-preview" shareCode="DEMO-external" port={share.port}
-          listFolders={async ({ parentId }) => ({ items: parentId === null ? [{ id: "travel", name: "旅行照片" }] : [], nextCursor: null })}
-          onBack={back} onContentRevision={() => setExternalRevision((n) => n + 1)}
-          onPublishFeedback={(message, action) => setExternalFeedback((previous) => ({ key: (previous?.key ?? 0) + 1, message, action }))} />
-      </div>
-      {externalFeedback ? <Toast key={externalFeedback.key} message={externalFeedback.message}
-        action={externalFeedback.action} onDone={() => setExternalFeedback(null)} /> : null}
-    </AppShell>;
+    return <PreviewExternalShare port={share.port} onBack={() => setExternalClosed(true)} />;
   }
 
   const isViewer = VIEWER_SCENARIOS.includes(scenario as PreviewViewerScenario);

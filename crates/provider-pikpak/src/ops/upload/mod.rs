@@ -6,3 +6,4 @@ pub mod session;
 pub mod stats;
 
 pub use service::PikPakUpload;
+pub use stats::RefusalMeta;

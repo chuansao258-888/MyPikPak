@@ -7,10 +7,10 @@
 )]
 mod upload_common;
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering::Relaxed};
 
 use mypikpak_core::transfers::{
-    drain_upload_admission_diag,
+    ControlAction, drain_upload_admission_diag,
     ports::{ResolvedUpload, SourceGrants, TransferFuture, UploadPlan},
     upload_counters_snapshot,
 };
@@ -204,5 +204,54 @@ async fn lup_b05_admission_records_folders_files_bytes_and_stage_ms() {
     assert!(
         drain_upload_admission_diag().is_empty(),
         "replayed admission must not emit a second line"
+    );
+}
+
+#[tokio::test]
+async fn lup_b01_user_retry_counts_as_upload_retry() {
+    let _serial = global_lock().await;
+
+    // 1. User retry on an ambiguous failure goes through requeue.rs::requeue_failed_row.
+    let fixture = UploadFixture::new(UploadPlan::Whole).await;
+    let mut events = fixture.subscribe().await;
+    fixture.provider.lost.store(true, Relaxed);
+    fixture.provider.report_unknown.store(true, Relaxed);
+    let admitted = fixture
+        .admit("lup-user-retry-ambig", &["one"])
+        .await
+        .unwrap();
+    let up_id = id(&admitted);
+    let failed = wait_state(&mut events, &up_id, TransferState::Failed).await;
+    assert_eq!(failed.error_code.as_deref(), Some("outcome_unknown"));
+
+    let before_ambig = upload_counters_snapshot().retries;
+    fixture.provider.lost.store(false, Relaxed);
+    assert_eq!(fixture.control(&up_id, ControlAction::Retry).await, 0);
+    wait_state(&mut events, &up_id, TransferState::Completed).await;
+    assert_eq!(
+        upload_counters_snapshot().retries,
+        before_ambig + 1,
+        "user retry through requeue_failed_row must count as a retry"
+    );
+
+    // 2. User retry on a directly retryable failure goes through engine.rs::control_upload.
+    let fixture = UploadFixture::new(UploadPlan::Parts { part_bytes: 3 }).await;
+    let mut events = fixture.subscribe().await;
+    *fixture.provider.reject_part.lock().unwrap() = Some(DomainError::CheckpointRejected);
+    let admitted = fixture
+        .admit("lup-user-retry-direct", &["one"])
+        .await
+        .unwrap();
+    let up_id = id(&admitted);
+    let failed = wait_state(&mut events, &up_id, TransferState::Failed).await;
+    assert_eq!(failed.error_code.as_deref(), Some("checkpoint_rejected"));
+
+    let before_direct = upload_counters_snapshot().retries;
+    assert_eq!(fixture.control(&up_id, ControlAction::Retry).await, 0);
+    wait_state(&mut events, &up_id, TransferState::Completed).await;
+    assert_eq!(
+        upload_counters_snapshot().retries,
+        before_direct + 1,
+        "user retry through control_upload must count as a retry"
     );
 }

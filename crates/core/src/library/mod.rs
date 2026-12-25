@@ -4,7 +4,10 @@ pub use crate::limits::{
     SCRAPE_API_THROTTLE_SPACING_MS, SCRAPE_CDN_THROTTLE_SPACING_MS, SCRAPE_COVER_PROBE_BUDGET_MS,
     SCRAPE_DMM_FALLBACK_PROBES, SCRAPE_ITEM_BUDGET_MS,
 };
-pub use jobs::{PreviewQueue, ScrapeStage, ScrapeStageEvent};
+pub use jobs::{
+    PreviewQueue, ScrapeDetail, ScrapeJobEvent, ScrapeJobStart, ScrapePlacement, ScrapeResultsPage,
+    ScrapeStage, ScrapeStageEvent, ScrapeStatus,
+};
 mod code;
 pub mod cover;
 mod discover;

@@ -26,7 +26,7 @@ pub const UPLOAD_LOG_MAX_BACKUP_FILES: usize = 2;
 /// Cadence of periodic upload summaries while uploads run (LUP-B01: 60 s).
 pub(crate) const UPLOAD_SUMMARY_INTERVAL: Duration = Duration::from_secs(60);
 /// Per-message byte cap before a log line is truncated.
-pub const DIAG_MAX_MESSAGE_BYTES: usize = 512;
+pub use mypikpak_domain::limits::DIAG_MAX_MESSAGE_BYTES;
 /// A UI mark within this window of the click belongs to the current open.
 #[cfg(debug_assertions)]
 pub const TIMELINE_CLICK_FRESH_WINDOW: Duration = Duration::from_secs(2);

@@ -3,8 +3,10 @@ import {
   type BatchConfirmItem,
   BatchResultNotice,
   FolderPickerDialog,
+  SpaceNotice,
 } from "../../../components";
-import { batchNoticeItems } from "../../../domain/batchNotice";
+import { batchNoticeItemsWithReasons } from "../../../domain/batchNotice";
+import { driveSpaceCode, type DriveSpaceCode } from "../../../domain/driveSpace";
 import { folderPickerLabels } from "../../../domain/folderPickerLabels";
 import { batchResultLabels, zhCN } from "../../../locales/zh-CN";
 import { parseDrivePortError } from "../state/reducer";
@@ -30,6 +32,12 @@ export interface ConfirmState {
   targetId: string | null;
   items: BatchConfirmItem[];
   origin: HTMLElement | null;
+}
+
+export interface SpaceRefusal {
+  code: DriveSpaceCode;
+  kind?: BatchKind;
+  count: number;
 }
 
 export interface PickerState {
@@ -61,6 +69,16 @@ interface BatchDialogsProps {
   onRetryFailedBatch: () => void;
   onReconcileBatch: () => void;
   onCloseBatch: () => void;
+  /** SPC-B04: the whole request was refused by the quota. */
+  spaceRefusal?: SpaceRefusal | null;
+  onCloseSpaceRefusal?: () => void;
+}
+
+function spaceRefusalUndone(refusal: SpaceRefusal): string | undefined {
+  if (refusal.kind === "copy") return zhCN.driveSpace.undone.copied(refusal.count);
+  if (refusal.kind === "pack") return zhCN.driveSpace.undone.packed;
+  if (refusal.kind === "unpack") return zhCN.driveSpace.undone.unpacked;
+  return undefined;
 }
 
 export function BatchDialogs({
@@ -83,12 +101,17 @@ export function BatchDialogs({
   onRetryFailedBatch,
   onReconcileBatch,
   onCloseBatch,
+  spaceRefusal,
+  onCloseSpaceRefusal,
 }: BatchDialogsProps) {
   const confirmTitle =
     confirm?.mode === "move" ? zhCN.files.moveTo
     : confirm?.mode === "copy" ? zhCN.files.copyTo
     : zhCN.files.moveToTrash;
   const pickerMode = picker?.mode ?? "move";
+  const batchSpaceCode = batch
+    ? batch.results.map((item) => driveSpaceCode(item.code)).find((code) => code !== null) ?? null
+    : null;
 
   return (
     <>
@@ -132,14 +155,33 @@ export function BatchDialogs({
         items={confirm?.items ?? []}
         danger={confirm?.mode === "trash"}
         originElement={confirm?.origin ?? null}
+        spaceLabels={confirm?.mode === "copy" ? zhCN.driveSpace : undefined}
         onClose={onCloseConfirm}
         onConfirm={onSubmitConfirm}
       />
 
+      {spaceRefusal ? (
+        <SpaceNotice code={spaceRefusal.code} labels={zhCN.driveSpace} fullWidth
+          undone={spaceRefusalUndone(spaceRefusal)}
+          onDismiss={onCloseSpaceRefusal} dismissLabel={zhCN.common.close} />
+      ) : null}
+      {batch && batchSpaceCode ? (
+        <SpaceNotice
+          key={`space-${batch.key}`}
+          code={batchSpaceCode}
+          labels={zhCN.driveSpace}
+          fullWidth
+          undone={batch.kind === "copy"
+            ? zhCN.driveSpace.undone.copied(batch.results.filter((item) => item.outcome !== "succeeded").length)
+            : batch.kind === "pack" ? zhCN.driveSpace.undone.packed
+            : batch.kind === "unpack" ? zhCN.driveSpace.undone.unpacked
+            : undefined}
+        />
+      ) : null}
       {batch ? (
         <BatchResultNotice
           key={batch.key}
-          results={batchNoticeItems(batch.results).map((item) => ({ ...item, reason: zhCN.files.batchFailureReasons[item.code ?? ""] }))}
+          results={batchNoticeItemsWithReasons(batch.results, zhCN.files.batchFailureReasons)}
           {...batchResultLabels}
           action={batch.kind === "trash" && batch.results.some((item) => item.outcome === "succeeded") && hasUndoTrash && canUndoTrash ? {
             label: zhCN.files.undoTrashedAction,

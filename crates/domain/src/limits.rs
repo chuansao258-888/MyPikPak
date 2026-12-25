@@ -148,11 +148,6 @@ pub const ACTOR_PHOTO_WORKS_PER_ACTOR: usize = 3;
 pub const ACTOR_PHOTO_MAX_FAILURES: u8 = 3;
 /// At most 4 progress events per second.
 pub const ACTOR_PHOTO_EVENT_INTERVAL_MS: u64 = 250;
-// LUP L1: large uploads, one bound for the disk scan and the admission
-/// LUP-B10: a drop whose folders hold more than this many files together
-/// becomes one job per top folder; the classification count stops at +1.
-pub const UPLOAD_JOB_CLASSIFY_FILES: usize = 500;
-pub const UPLOAD_JOB_MAX_FOLDERS: usize = 2_000;
-pub const UPLOAD_JOB_MAX_FILES: usize = 500_000;
-/// Plan §6: more than 50 000 entries in ONE directory is refused.
-pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000;
+
+/// Per-message byte cap before a diagnostic log line is truncated.
+pub const DIAG_MAX_MESSAGE_BYTES: usize = 512;

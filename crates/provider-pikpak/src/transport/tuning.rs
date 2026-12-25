@@ -186,6 +186,13 @@ pub(crate) const UPLOAD_SLOW_STAGE_MS: u64 = 2_000;
 pub(crate) const UPLOAD_QUOTA_FIELD_MAX_CHARS: usize = 64;
 /// LUP-B02: fixed cap on tracked distinct `ratelimit-*` header names.
 pub(crate) const UPLOAD_QUOTA_HEADER_CAP: usize = 32;
+/// LUP-B02: byte length of the desktop quota event prefix
+/// (`"op=upload.quota code=ok headers="`).
+pub(crate) const UPLOAD_QUOTA_EVENT_PREFIX_BYTES: usize = 32;
+/// LUP-B02: max byte length of a rendered quota payload so the full desktop
+/// quota line never exceeds `DIAG_MAX_MESSAGE_BYTES`.
+pub(crate) const UPLOAD_QUOTA_LINE_MAX_BYTES: usize =
+    mypikpak_domain::limits::DIAG_MAX_MESSAGE_BYTES - UPLOAD_QUOTA_EVENT_PREFIX_BYTES;
 /// LUP-B02: minimum spacing between unchanged quota lines.
 pub(crate) const UPLOAD_QUOTA_INTERVAL: Duration = Duration::from_secs(60);
 /// LUP-B03: maximum individual refusal lines emitted per minute.

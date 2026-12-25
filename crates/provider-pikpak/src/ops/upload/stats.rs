@@ -17,8 +17,8 @@ use crate::platform::clock::monotonic_now;
 use crate::transport::classify::is_upload_refusal_status;
 use crate::transport::tuning::{
     UPLOAD_DIAG_RING_CAP, UPLOAD_LATENCY_BUCKET_BOUNDS_MS, UPLOAD_QUOTA_FIELD_MAX_CHARS,
-    UPLOAD_QUOTA_HEADER_CAP, UPLOAD_QUOTA_INTERVAL, UPLOAD_REFUSAL_MAX_PER_MIN,
-    UPLOAD_REFUSAL_WINDOW, UPLOAD_STAGE_COUNT,
+    UPLOAD_QUOTA_HEADER_CAP, UPLOAD_QUOTA_INTERVAL, UPLOAD_QUOTA_LINE_MAX_BYTES,
+    UPLOAD_REFUSAL_MAX_PER_MIN, UPLOAD_REFUSAL_WINDOW, UPLOAD_STAGE_COUNT,
 };
 
 /// Outcome classification fed into the per-stage accumulator.
@@ -258,23 +258,24 @@ impl QuotaTracker {
         }
     }
 
+    // reuse-ignore: collects the headers and calls join_bounded_tokens for the text
     fn emit_line(&mut self, now: Instant) -> String {
-        let mut parts = Vec::with_capacity(self.headers.len() + 1);
+        let mut entries = Vec::with_capacity(self.headers.len());
         let mut min_remaining: Option<u64> = None;
-        let mut min_any_non_reset: Option<u64> = None;
         for (name, entry) in &self.headers {
-            parts.push(format!("{name}={}", entry.last));
-            if let Some(n) = entry.min_numeric {
-                if is_remaining_quota_header(name) {
-                    min_remaining = Some(min_remaining.map_or(n, |cur| cur.min(n)));
-                } else if !name.contains("reset") {
-                    min_any_non_reset = Some(min_any_non_reset.map_or(n, |cur| cur.min(n)));
-                }
+            if is_remaining_quota_header(name)
+                && let Some(n) = entry.min_numeric
+            {
+                min_remaining = Some(min_remaining.map_or(n, |cur| cur.min(n)));
             }
+            entries.push(format!("{name}={}", entry.last));
         }
-        if let Some(min_rest) = min_remaining.or(min_any_non_reset) {
-            parts.push(format!("min_rest={min_rest}"));
-        }
+        let leading = min_remaining.map(|min_rest| format!("min_rest={min_rest}"));
+        let line = mypikpak_core::transfers::join_bounded_tokens(
+            leading.as_deref(),
+            entries,
+            UPLOAD_QUOTA_LINE_MAX_BYTES,
+        );
         self.emitted_values.clear();
         for (name, entry) in &mut self.headers {
             self.emitted_values.insert(name.clone(), entry.last.clone());
@@ -282,7 +283,7 @@ impl QuotaTracker {
         }
         self.last_emitted = Some(now);
         self.dirty = false;
-        parts.join(" ")
+        line
     }
 }
 
@@ -346,10 +347,36 @@ impl UploadRefusalEvent {
     }
 }
 
-struct OssRefusalMeta {
-    status: u16,
-    server_code: Option<String>,
-    retry_after_ms: Option<u64>,
+/// LUP-B03 / LUP-B22: sanitized refusal metadata carried on the error of a
+/// single failed upload call (never in a shared global slot).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefusalMeta {
+    pub status: u16,
+    pub code: Option<String>,
+    pub retry_after_ms: Option<u64>,
+}
+
+impl RefusalMeta {
+    /// Single constructor: normalizes the server code through
+    /// [`safe_server_code`] and drops empty codes.
+    pub fn new(status: u16, code: Option<&str>, retry_after_ms: Option<u64>) -> Self {
+        let code = code.map(safe_server_code).filter(|value| !value.is_empty());
+        Self {
+            status,
+            code,
+            retry_after_ms,
+        }
+    }
+
+    /// Constructs [`RefusalMeta`] only for upload refusal statuses
+    /// (429, 403, or 5xx).
+    pub fn from_response(
+        status: u16,
+        code: Option<&str>,
+        retry_after_ms: Option<u64>,
+    ) -> Option<Self> {
+        is_upload_refusal_status(status).then(|| Self::new(status, code, retry_after_ms))
+    }
 }
 
 #[derive(Default)]
@@ -357,8 +384,6 @@ struct UploadStatsState {
     window: UploadWindowSnapshot,
     quota: QuotaTracker,
     refusals: RefusalLimiter,
-    oss_refusal_meta: Option<OssRefusalMeta>,
-    json_refusal_retry_after: Option<(u16, u64)>,
 }
 
 /// Drop guard that bills accumulated retry sleep (ms) to the upload stats
@@ -470,102 +495,36 @@ pub(crate) fn observe_quota_headers<'a>(headers: impl IntoIterator<Item = (&'a s
     }
 }
 
-/// Stashes the OSS XML `<Code>` and `Retry-After` from a refused OSS response
-/// so the owning `UploadStage` enriches its LUP-B03 refusal line without
-/// widening `ObjectError`.
-pub(crate) fn stash_oss_refusal_meta(
-    status: u16,
-    server_code: Option<String>,
-    retry_after_ms: Option<u64>,
-) {
-    if !is_upload_refusal_status(status) {
-        return;
-    }
-    let mut guard = lock(state());
-    guard.oss_refusal_meta = Some(OssRefusalMeta {
-        status,
-        server_code,
-        retry_after_ms,
-    });
-}
-
-pub(crate) fn take_oss_refusal_meta(status: u16) -> (Option<String>, Option<u64>) {
-    let mut guard = lock(state());
-    if guard
-        .oss_refusal_meta
-        .as_ref()
-        .is_some_and(|meta| meta.status == status)
-        && let Some(meta) = guard.oss_refusal_meta.take()
-    {
-        return (meta.server_code, meta.retry_after_ms);
-    }
-    (None, None)
-}
-
-/// Stashes the JSON-plane `Retry-After` hint on a refused upload response so
-/// `poll`/`receipt` refusals report it without changing `read_detailed`.
-pub(crate) fn stash_json_refusal_retry_after(status: u16, retry_after_ms: Option<u64>) {
-    if !is_upload_refusal_status(status) {
-        return;
-    }
-    if let Some(ms) = retry_after_ms {
-        lock(state()).json_refusal_retry_after = Some((status, ms));
-    }
-}
-
-pub(crate) fn take_json_refusal_retry_after(status: u16) -> Option<u64> {
-    let mut guard = lock(state());
-    if guard
-        .json_refusal_retry_after
-        .is_some_and(|(st, _)| st == status)
-    {
-        return guard.json_refusal_retry_after.take().map(|(_, ms)| ms);
-    }
-    None
-}
-
 /// Records an upload refusal (429, 403, or 5xx) in the summary counter and,
 /// while under the 10/min cap, emits one redacted refusal line (LUP-B03).
-pub(crate) fn record_refusal(
-    stage: &'static str,
-    status: u16,
-    server_code: Option<&str>,
-    retry_after_ms: Option<u64>,
-) {
-    if !is_upload_refusal_status(status) {
+pub(crate) fn record_refusal(stage: &'static str, meta: &RefusalMeta) {
+    if !is_upload_refusal_status(meta.status) {
         return;
     }
     let now = monotonic_now();
     let counters = upload_counters_snapshot();
-    record_refusal_at(
-        now,
-        stage,
-        status,
-        server_code,
-        retry_after_ms,
-        counters.active,
-        counters.queued,
-    );
+    record_refusal_at(now, stage, meta, counters.active, counters.queued);
 }
 
 fn format_refusal_event(
     stage: &'static str,
-    status: u16,
-    server_code: Option<&str>,
-    retry_after_ms: Option<u64>,
+    meta: &RefusalMeta,
     active: usize,
     queued: usize,
 ) -> UploadRefusalEvent {
-    let clean_code = server_code
+    let clean_code = meta
+        .code
+        .as_deref()
         .map(safe_server_code)
         .filter(|code| !code.is_empty())
         .unwrap_or_else(|| "-".to_owned());
-    let retry_after = retry_after_ms
+    let retry_after = meta
+        .retry_after_ms
         .map(|ms| (ms / 1_000).to_string())
         .unwrap_or_else(|| "-".to_owned());
     UploadRefusalEvent {
         stage,
-        status,
+        status: meta.status,
         server_code: clean_code,
         retry_after,
         active,
@@ -576,9 +535,7 @@ fn format_refusal_event(
 fn record_refusal_at(
     now: Instant,
     stage: &'static str,
-    status: u16,
-    server_code: Option<&str>,
-    retry_after_ms: Option<u64>,
+    meta: &RefusalMeta,
     active: usize,
     queued: usize,
 ) {
@@ -588,8 +545,7 @@ fn record_refusal_at(
         guard.refusals.allow(now)
     };
     if allowed {
-        let event =
-            format_refusal_event(stage, status, server_code, retry_after_ms, active, queued);
+        let event = format_refusal_event(stage, meta, active, queued);
         REFUSAL_RING.record(event.render_line());
     }
 }
@@ -704,6 +660,7 @@ mod tests {
                 ],
             )
             .expect("first quota line");
+        assert!(first.starts_with("min_rest=995 "), "{first}");
         assert!(
             first.contains("ratelimit-quota-day-upload=1000;w=86400"),
             "{first}"
@@ -712,7 +669,6 @@ mod tests {
             first.contains("ratelimit-remaining-day-upload=995"),
             "{first}"
         );
-        assert!(first.contains("min_rest=995"), "{first}");
 
         // Remaining-only drops within 60 s do not emit; smallest rest is kept.
         assert_eq!(
@@ -742,10 +698,13 @@ mod tests {
             .flush_due(t0 + Duration::from_secs(60))
             .expect("60 s quota line");
         assert!(
+            periodic.starts_with("min_rest=810 "),
+            "min_rest must lead the quota line: {periodic}"
+        );
+        assert!(
             periodic.contains("ratelimit-remaining-day-upload=850"),
             "{periodic}"
         );
-        assert!(periodic.contains("min_rest=810"), "{periodic}");
 
         // Idle period emits nothing even after another 60 s.
         assert_eq!(tracker.flush_due(t0 + Duration::from_secs(120)), None);
@@ -760,11 +719,106 @@ mod tests {
                 ],
             )
             .expect("limit change emits immediately");
+        assert!(changed.starts_with("min_rest=499 "), "{changed}");
         assert!(
             changed.contains("ratelimit-quota-day-upload=500;w=86400"),
             "{changed}"
         );
-        assert!(changed.contains("min_rest=499"), "{changed}");
+    }
+
+    #[test]
+    fn lup_b02_quota_min_rest_only_comes_from_rest_headers() {
+        let t0 = monotonic_now();
+        let mut tracker = QuotaTracker::new(Duration::from_secs(60));
+
+        // Limit and reset headers alone must not produce `min_rest`.
+        let limit_only = tracker
+            .observe(
+                t0,
+                [
+                    ("ratelimit-quota-day-upload", "1000;w=86400"),
+                    ("ratelimit-limit-upload", "500"),
+                    ("ratelimit-reset-day-upload", "3600"),
+                ],
+            )
+            .expect("limit headers emit");
+        assert!(
+            !limit_only.contains("min_rest="),
+            "limit/reset headers must never populate min_rest: {limit_only}"
+        );
+        assert!(
+            limit_only.contains("ratelimit-quota-day-upload=1000;w=86400"),
+            "{limit_only}"
+        );
+
+        // Once a rest/remaining/left header arrives, `min_rest` leads the line.
+        let with_rest = tracker
+            .observe(
+                t0 + Duration::from_secs(5),
+                [
+                    ("ratelimit-quota-day-upload", "1000;w=86400"),
+                    ("ratelimit-remaining-day-upload", "42"),
+                ],
+            )
+            .expect("new remaining header emits");
+        assert!(with_rest.starts_with("min_rest=42 "), "{with_rest}");
+    }
+
+    #[test]
+    fn lup_b02_quota_32_max_length_headers_puts_min_rest_first_and_bounds_line() {
+        let t0 = monotonic_now();
+        let mut tracker = QuotaTracker::new(Duration::from_secs(60));
+        let mut owned = Vec::with_capacity(UPLOAD_QUOTA_HEADER_CAP);
+        for index in 0..UPLOAD_QUOTA_HEADER_CAP {
+            let prefix = if index == 0 {
+                format!("ratelimit-remaining-{index:02}-")
+            } else {
+                format!("ratelimit-quota-{index:02}-")
+            };
+            let name = format!(
+                "{prefix}{}",
+                "a".repeat(UPLOAD_QUOTA_FIELD_MAX_CHARS - prefix.len())
+            );
+            assert_eq!(name.len(), UPLOAD_QUOTA_FIELD_MAX_CHARS);
+            let value_prefix = if index == 0 { "7;w=" } else { "999;w=" };
+            let value = format!(
+                "{value_prefix}{}",
+                "9".repeat(UPLOAD_QUOTA_FIELD_MAX_CHARS - value_prefix.len())
+            );
+            assert_eq!(value.len(), UPLOAD_QUOTA_FIELD_MAX_CHARS);
+            owned.push((name, value));
+        }
+
+        let line = tracker
+            .observe(t0, owned.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .expect("32 max-length headers emit");
+        assert!(
+            line.len() <= UPLOAD_QUOTA_LINE_MAX_BYTES,
+            "quota payload {} exceeded {}: {line}",
+            line.len(),
+            UPLOAD_QUOTA_LINE_MAX_BYTES
+        );
+        assert!(
+            line.starts_with("min_rest=7 "),
+            "min_rest must be first: {line}"
+        );
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let more_token = tokens.last().copied().expect("more token");
+        let omitted: usize = more_token
+            .strip_prefix("more=")
+            .expect("line ends with more=<N>")
+            .parse()
+            .expect("numeric more count");
+        let included_headers = tokens
+            .iter()
+            .filter(|token| token.starts_with("ratelimit-"))
+            .count();
+        assert_eq!(
+            included_headers + omitted,
+            UPLOAD_QUOTA_HEADER_CAP,
+            "included ({included_headers}) + omitted ({omitted}) must equal 32: {line}"
+        );
+        assert!(omitted > 0, "32 max-length headers must omit overflow");
     }
 
     #[test]
@@ -788,15 +842,8 @@ mod tests {
         );
 
         // Refusal line sanitizes server code and carries Retry-After, active, queued.
-        let line = format_refusal_event(
-            "probe",
-            429,
-            Some("rate_limited\ninjected secret"),
-            Some(15_000),
-            3,
-            120,
-        )
-        .render_line();
+        let meta = RefusalMeta::new(429, Some("rate_limited\ninjected secret"), Some(15_000));
+        let line = format_refusal_event("probe", &meta, 3, 120).render_line();
         assert!(line.contains("stage=probe"), "{line}");
         assert!(line.contains("status=429"), "{line}");
         assert!(

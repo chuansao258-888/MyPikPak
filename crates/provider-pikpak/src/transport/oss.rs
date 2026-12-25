@@ -398,24 +398,26 @@ impl OssObjectStorage {
                     Ok(response)
                 } else {
                     let xml_code = xml_tag_value(&response.body, "Code");
-                    if super::classify::is_upload_refusal_status(response.status) {
-                        let retry_after_ms = header_value(&response.headers, "retry-after")
-                            .and_then(|value| {
-                                crate::http_port::retry_after_ms(
-                                    value,
-                                    crate::platform::clock::now(),
-                                )
-                            });
-                        crate::ops::upload::stats::stash_oss_refusal_meta(
-                            response.status,
-                            xml_code.clone(),
-                            retry_after_ms,
-                        );
-                    }
                     Err(match xml_code.as_deref() {
                         Some("InvalidPartOrder") => ObjectError::InvalidPartOrder,
                         Some("NoSuchUpload") => ObjectError::NoSuchUpload,
-                        _ => ObjectError::Status(response.status),
+                        _ => {
+                            let retry_after_ms = header_value(&response.headers, "retry-after")
+                                .and_then(|value| {
+                                    crate::http_port::retry_after_ms(
+                                        value,
+                                        crate::platform::clock::now(),
+                                    )
+                                });
+                            match crate::ops::upload::RefusalMeta::from_response(
+                                response.status,
+                                xml_code.as_deref(),
+                                retry_after_ms,
+                            ) {
+                                Some(meta) => ObjectError::Refused(meta),
+                                None => ObjectError::Status(response.status),
+                            }
+                        }
                     })
                 }
             })

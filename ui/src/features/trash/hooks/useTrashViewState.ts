@@ -10,6 +10,7 @@ import type {
   TrashState,
 } from "../state/types";
 import type { DrivePortError } from "../../../domain/drive";
+import type { DriveSpaceCode } from "../../../domain/driveSpace";
 
 export interface TrashViewStateArgs {
   sessionId: string;
@@ -55,6 +56,7 @@ export function useTrashViewState({
   const [repick, setRepick] = useState<MissingParentNotice | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [batch, setBatch] = useState<BatchPanelState | null>(null);
+  const [spaceRefusal, setSpaceRefusal] = useState<DriveSpaceCode | null>(null);
   const mountedRef = useRef(true);
   const trashPortRef = useRef(trashPort);
   trashPortRef.current = trashPort;
@@ -112,6 +114,7 @@ export function useTrashViewState({
     setRepick(null);
     setConfirm(null);
     setBatch(null);
+    setSpaceRefusal(null);
   }, [sessionId]);
 
   useSessionChangedNotice(
@@ -252,6 +255,8 @@ export function useTrashViewState({
     setConfirm,
     batch,
     setBatch,
+    spaceRefusal,
+    setSpaceRefusal,
     mountedRef,
     trashPortRef,
     onSessionChangedRef,

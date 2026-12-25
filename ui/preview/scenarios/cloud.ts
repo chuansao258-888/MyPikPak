@@ -43,10 +43,10 @@ const PAGE_SIZE = 3;
 const CLIP3_PREVIEW_THUMB =
   "data:image/gif;base64,R0lGODlhAQABAIAAAP+hns3Oyv///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==";
 
-function lineCheck(index: number, status: LineStatus, hint = ""): LineCheck {
+function lineCheck(index: number, status: LineStatus, hint = "", sizeBytes: number | null = null): LineCheck {
   const kind = status === "valid_url" ? "url" : status === "valid_magnet" ? "magnet"
     : status === "torrent_path" ? "torrent" : null;
-  return { index, status, kind, displayHint: hint };
+  return { index, status, kind, displayHint: hint, sizeBytes };
 }
 
 export function createSyntheticCloud(
@@ -183,6 +183,12 @@ export function createSyntheticCloud(
           seen.add(normalized);
           return lineCheck(index, "valid_url", new URL(trimmed).hostname);
         }
+        // SPC-B05: an ed2k link states its own size, exactly as the real precheck does.
+        const ed2k = /^ed2k:\/\/\|file\|([^|]*)\|(\d+)\|([0-9a-f]{32})\|\/$/i.exec(trimmed);
+        if (ed2k) {
+          seen.add(normalized);
+          return lineCheck(index, "valid_url", ed2k[1]!, Number(ed2k[2]));
+        }
         return lineCheck(index, "invalid_format");
       });
       for (const torrent of torrents) {
@@ -197,10 +203,16 @@ export function createSyntheticCloud(
       for (const line of lines) {
         if (failCreate && line.grantId) {
           items.push({ index: line.index, operationId: line.operationId, taskId: null,
-            errorCode: "quota_exceeded", outcome: "failed" });
-          continue;
+            errorCode: "drive_space_full", outcome: "failed" });
+          break;
         }
         const text = line.text ?? "";
+        // SPC-B01/B03: the quota refusal ends the submission; the rest is unsent.
+        if (text.includes("spacefull")) {
+          items.push({ index: line.index, operationId: line.operationId, taskId: null,
+            errorCode: "drive_space_full", outcome: "failed" });
+          break;
+        }
         if (text.includes("lost")) {
           pending = [...pending, { operationId: line.operationId, lineIndex: line.index }];
           items.push({ index: line.index, operationId: line.operationId, taskId: null,

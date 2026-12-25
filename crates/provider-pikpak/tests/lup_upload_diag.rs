@@ -123,7 +123,14 @@ async fn lup_b02_oss_responses_collect_validated_ratelimit_headers() {
         .put(&creds, bytes::Bytes::from_static(b"abc"))
         .await
         .unwrap_err();
-    assert_eq!(err, tcommon::ObjectError::Status(429));
+    assert_eq!(
+        err,
+        tcommon::ObjectError::Refused(upload_diag::RefusalMeta::new(
+            429,
+            Some("SlowDown"),
+            Some(7_000),
+        ))
+    );
 
     let quota_lines = upload_diag::drain_quota_lines();
     assert_eq!(
@@ -281,6 +288,277 @@ async fn lup_b04_open_over_200_suppresses_fast_ok_lines_but_keeps_failures_and_c
         "failed step must still emit per-file line when open > 200: {fail_lines:?}"
     );
     assert!(fail_lines[0].contains("outcome=fail"), "{}", fail_lines[0]);
+
+    set_upload_open_counts_for_test(0, 0);
+}
+
+struct BarrierOssHttp {
+    barrier: Arc<tokio::sync::Barrier>,
+    replies: Mutex<VecDeque<OssHttpResponse>>,
+}
+
+impl OssHttpPort for BarrierOssHttp {
+    fn request<'a>(&'a self, _request: OssHttpRequest) -> OssHttpFuture<'a> {
+        let barrier = Arc::clone(&self.barrier);
+        let response = self
+            .replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("scripted OSS reply");
+        Box::pin(async move {
+            barrier.wait().await;
+            Ok(response)
+        })
+    }
+}
+
+struct BarrierApiTransport {
+    barrier: Arc<tokio::sync::Barrier>,
+    replies: Mutex<VecDeque<mypikpak_provider_pikpak::ApiResponse>>,
+}
+
+impl mypikpak_provider_pikpak::ApiTransport for BarrierApiTransport {
+    fn send<'a>(
+        &'a self,
+        _request: mypikpak_provider_pikpak::ApiRequest,
+    ) -> mypikpak_provider_pikpak::transport::TransportFuture<'a> {
+        let barrier = Arc::clone(&self.barrier);
+        let response = self
+            .replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("scripted API reply");
+        Box::pin(async move {
+            barrier.wait().await;
+            Ok(response)
+        })
+    }
+}
+
+#[tokio::test]
+async fn lup_b03_parallel_refusals_keep_own_metadata_and_browse_never_leaks() {
+    use mypikpak_core::drive::DriveRemote;
+    use mypikpak_core::transfers::ports::UploadRemote;
+    use mypikpak_domain::drive::DriveListQuery;
+    use mypikpak_domain::transfers::OperationId;
+    use mypikpak_provider_pikpak::{PikPakDrive, PikPakUpload};
+
+    let _serial = global_lock().await;
+    upload_diag::reset_for_test();
+    set_upload_open_counts_for_test(8, 2);
+
+    // 1. Two parallel OSS refusals with different codes and Retry-After waits
+    //    must each record a refusal line with their own values.
+    let oss_http = Arc::new(BarrierOssHttp {
+        barrier: Arc::new(tokio::sync::Barrier::new(2)),
+        replies: Mutex::new(VecDeque::from([
+            OssHttpResponse {
+                status: 429,
+                headers: vec![("Retry-After".to_owned(), "3".to_owned())],
+                body: b"<Error><Code>SlowDownA</Code></Error>".to_vec(),
+            },
+            OssHttpResponse {
+                status: 503,
+                headers: vec![("Retry-After".to_owned(), "11".to_owned())],
+                body: b"<Error><Code>ServiceBusyB</Code></Error>".to_vec(),
+            },
+        ])),
+    });
+    let storage = Arc::new(OssObjectStorage::new(oss_http));
+    let api_probes = common::Fake::make(vec![
+        Ok(common::resp(200, probe_resumable_body("task-par-a"))),
+        Ok(common::resp(200, probe_resumable_body("task-par-b"))),
+    ]);
+    let (_delays, sleeper) = common::clocked();
+    let (handles, _) = tcommon::counter_handles();
+    let up = PikPakUpload::with_sleeper(api_probes, storage, handles, sleeper);
+    let tgt = target("");
+    let op_a = OperationId("op-par-oss-a".to_owned());
+    let op_b = OperationId("op-par-oss-b".to_owned());
+    let account = tcommon::account();
+    let write_a = tcommon::write(&op_a, &tgt, 3);
+    let write_b = tcommon::write(&op_b, &tgt, 3);
+    up.probe_instant(&account, &write_a).await.unwrap();
+    up.probe_instant(&account, &write_b).await.unwrap();
+    let (res_a, res_b) = tokio::join!(
+        up.upload_whole(&account, &write_a, vec![1, 2, 3]),
+        up.upload_whole(&account, &write_b, vec![4, 5, 6]),
+    );
+    assert!(matches!(
+        res_a,
+        Err(DomainError::FileFailed | DomainError::NetworkFailed)
+    ));
+    assert!(matches!(
+        res_b,
+        Err(DomainError::FileFailed | DomainError::NetworkFailed)
+    ));
+
+    let oss_lines = upload_diag::drain_refusal_lines();
+    assert_eq!(oss_lines.len(), 2, "expected two OSS lines: {oss_lines:?}");
+    assert!(
+        oss_lines.iter().any(|line| {
+            line.contains("stage=put")
+                && line.contains("status=429")
+                && line.contains("server_code=SlowDownA")
+                && line.contains("retry_after=3")
+        }),
+        "missing SlowDownA refusal: {oss_lines:?}"
+    );
+    assert!(
+        oss_lines.iter().any(|line| {
+            line.contains("stage=put")
+                && line.contains("status=503")
+                && line.contains("server_code=ServiceBusyB")
+                && line.contains("retry_after=11")
+        }),
+        "missing ServiceBusyB refusal: {oss_lines:?}"
+    );
+
+    // 2. Two parallel JSON upload refusals keep their own codes and waits.
+    let api_parallel = BarrierApiTransport {
+        barrier: Arc::new(tokio::sync::Barrier::new(2)),
+        replies: Mutex::new(VecDeque::from([
+            common::resp(
+                429,
+                serde_json::json!({
+                    "error": "rate_alpha",
+                    RETRY_AFTER_MS_FIELD: 4_000_u64,
+                }),
+            ),
+            common::resp(
+                403,
+                serde_json::json!({
+                    "error": "quota_beta",
+                    RETRY_AFTER_MS_FIELD: 12_000_u64,
+                }),
+            ),
+        ])),
+    };
+    let (_delays, sleeper) = common::clocked();
+    let (handles, _) = tcommon::counter_handles();
+    let up_json = PikPakUpload::with_sleeper(
+        api_parallel,
+        Arc::new(tcommon::ObjectFake::new()),
+        handles,
+        sleeper,
+    );
+    let op_ja = OperationId("op-par-json-a".to_owned());
+    let op_jb = OperationId("op-par-json-b".to_owned());
+    let write_ja = tcommon::write(&op_ja, &tgt, 3);
+    let write_jb = tcommon::write(&op_jb, &tgt, 3);
+    let (jres_a, jres_b) = tokio::join!(
+        up_json.probe_instant(&account, &write_ja),
+        up_json.probe_instant(&account, &write_jb),
+    );
+    assert!(jres_a.is_err() && jres_b.is_err());
+
+    let json_lines = upload_diag::drain_refusal_lines();
+    assert_eq!(
+        json_lines.len(),
+        2,
+        "expected two JSON lines: {json_lines:?}"
+    );
+    assert!(
+        json_lines.iter().any(|line| {
+            line.contains("stage=probe")
+                && line.contains("status=429")
+                && line.contains("server_code=rate_alpha")
+                && line.contains("retry_after=4")
+        }),
+        "missing rate_alpha refusal: {json_lines:?}"
+    );
+    assert!(
+        json_lines.iter().any(|line| {
+            line.contains("stage=probe")
+                && line.contains("status=403")
+                && line.contains("server_code=quota_beta")
+                && line.contains("retry_after=12")
+        }),
+        "missing quota_beta refusal: {json_lines:?}"
+    );
+
+    // 3. A refused browse request never appears in an upload refusal line and
+    //    never leaks its Retry-After into a later upload refusal.
+    let browse_reply = common::resp(
+        429,
+        serde_json::json!({
+            "error": "browse_throttled",
+            RETRY_AFTER_MS_FIELD: 42_000_u64,
+        }),
+    );
+    let browse_api = common::Fake::make(vec![
+        Ok(browse_reply.clone()),
+        Ok(browse_reply.clone()),
+        Ok(browse_reply),
+    ]);
+    let (_delays, browse_sleeper) = common::clocked();
+    let drive = PikPakDrive::with_sleeper(browse_api, browse_sleeper);
+    let browse_err = drive
+        .list_directory(&account, &DriveListQuery::default())
+        .await
+        .unwrap_err();
+    assert_eq!(browse_err, DomainError::RateLimited);
+    assert!(
+        upload_diag::drain_refusal_lines().is_empty(),
+        "a refused browse request must never emit an upload refusal line"
+    );
+
+    // A follow-up upload poll refusal without Retry-After reports `retry_after=-`,
+    // and one with its own Retry-After carries it via `WireError.retry_after_ms`.
+    let poll_no_wait = common::resp(429, serde_json::json!({ "error": "poll_no_wait" }));
+    let poll_with_wait = common::resp(
+        429,
+        serde_json::json!({
+            "error": "poll_with_wait",
+            RETRY_AFTER_MS_FIELD: 6_000_u64,
+        }),
+    );
+    let poll_api = common::Fake::make(vec![
+        Ok(common::resp(200, probe_resumable_body("task-poll-meta"))),
+        Ok(poll_no_wait.clone()),
+        Ok(poll_no_wait.clone()),
+        Ok(poll_no_wait),
+        Ok(poll_with_wait.clone()),
+        Ok(poll_with_wait.clone()),
+        Ok(poll_with_wait),
+        Ok(common::resp(
+            200,
+            upload_task_body("PHASE_TYPE_COMPLETE", "f-poll"),
+        )),
+        Ok(common::resp(200, entry_body("f-poll", "photo.jpg"))),
+    ]);
+    let h = tcommon::harness_with_api(poll_api, tcommon::ObjectFake::new());
+    probe(&h, "op-poll-meta", &tgt, 3).await.unwrap();
+    tcommon::harness::whole(&h, "op-poll-meta", &tgt, 3, tcommon::harness::bytes(3))
+        .await
+        .unwrap();
+
+    let poll_lines = upload_diag::drain_refusal_lines();
+    assert_eq!(
+        poll_lines.len(),
+        2,
+        "two poll refusal lines: {poll_lines:?}"
+    );
+    assert!(
+        poll_lines[0].contains("stage=poll")
+            && poll_lines[0].contains("status=429")
+            && poll_lines[0].contains("server_code=poll_no_wait")
+            && poll_lines[0].contains("retry_after=-"),
+        "browse Retry-After must never leak into upload line: {}",
+        poll_lines[0]
+    );
+    assert!(!poll_lines[0].contains("browse_throttled"));
+    assert!(!poll_lines[0].contains("retry_after=42"));
+    assert!(
+        poll_lines[1].contains("stage=poll")
+            && poll_lines[1].contains("status=429")
+            && poll_lines[1].contains("server_code=poll_with_wait")
+            && poll_lines[1].contains("retry_after=6"),
+        "WireError.retry_after_ms must flow into poll refusal line: {}",
+        poll_lines[1]
+    );
 
     set_upload_open_counts_for_test(0, 0);
 }

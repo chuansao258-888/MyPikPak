@@ -302,6 +302,15 @@ pub trait LibraryStore: Send + Sync {
         update: &SubtitleJobUpdate<'_>,
         now_ms: i64,
     ) -> Result<(), DomainError>;
+    // reuse-ignore: SPC-B01/B03 one statement across this job and every waiting one
+    /// SPC-B01/B03: mark this job and every pending one failed with this code in one statement.
+    fn subtitle_fail_quota(
+        &self,
+        account: &str,
+        folder: &str,
+        error_code: &str,
+        now_ms: i64,
+    ) -> Result<(), DomainError>;
     fn subtitle_jobs(
         &self,
         account: &str,
@@ -420,6 +429,14 @@ pub struct HttpResponse {
 }
 pub trait ScrapeHttp: Send + Sync {
     fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse>;
+
+    fn cover_budget<'a>(&'a self, work: LibraryFuture<'a, ()>) -> LibraryFuture<'a, ()> {
+        Box::pin(async move {
+            tokio::time::timeout(super::scrape::budget::cover_duration(), work)
+                .await
+                .unwrap_or(Ok(()))
+        })
+    }
 }
 /// APH-R6 / LIB-B13 / F-13: monotonic source for scrape access policies (the
 /// JavDB door and its 1 h reopen). Desktop wires one adapter over the monotonic
@@ -427,6 +444,11 @@ pub trait ScrapeHttp: Send + Sync {
 pub trait ScrapeClock: Send + Sync {
     fn now_ms(&self) -> u64;
 }
+pub trait ScrapeObserver: Send + Sync {
+    fn first_detail(&self, _hit: &ScrapeCandidate) {}
+    fn primary_done(&self) {}
+}
+
 pub trait ScrapeSource: Send + Sync {
     fn lookup<'a>(
         &'a self,
@@ -442,6 +464,29 @@ pub trait ScrapeSource: Send + Sync {
         _kind: Option<CodeKind>,
     ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
         self.lookup(http, code)
+    }
+    // reuse-ignore: the default for a source without an early detail; the site cache calls it.
+    fn lookup_observed<'a>(
+        &'a self,
+        lookup: super::scrape::ScrapeLookup<'a>,
+    ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
+        Box::pin(async move {
+            let hits = self
+                .lookup_kind(lookup.http, lookup.code, lookup.kind)
+                .await?;
+            if let [hit] = hits.as_slice()
+                && !hit.metadata.title.is_empty()
+            {
+                lookup.observer.first_detail(hit);
+            }
+            Ok(hits)
+        })
+    }
+    fn answer_site(&self, _kind: CodeKind) -> Option<Site> {
+        None
+    }
+    fn admission_route(&self, kind: CodeKind) -> Option<Site> {
+        self.answer_site(kind)
     }
     /// LC-60: the source behind a `ScrapeSourceUnavailable` of this lookup. The
     /// other sources fail like a network and never refuse, so they give none.

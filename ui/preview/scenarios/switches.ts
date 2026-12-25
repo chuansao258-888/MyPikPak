@@ -39,6 +39,8 @@ export interface PreviewSwitches {
   /** APH preview: per-actor step delay and an optional closed-door / failed run. */
   actorPhotoDelayMs?: number;
   actorPhotos?: "closed" | "failed";
+  /** LIB-B29/B33 preview: per-work lookup outcome delay so early detail & background popover are observable. */
+  scrapeStepDelayMs?: number;
 }
 
 function positiveMs(params: URLSearchParams, name: string): number | undefined {
@@ -65,6 +67,7 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   const actorPhotoDelayMs = positiveMs(params, "actorPhotoDelayMs");
   const actorPhotosRaw = params.get("actorPhotos");
   const actorPhotos = actorPhotosRaw === "closed" || actorPhotosRaw === "failed" ? actorPhotosRaw : undefined;
+  const scrapeStepDelayMs = positiveMs(params, "scrapeStepDelayMs");
   const switches: PreviewSwitches = {};
   if (libraryDelayMs !== undefined) switches.libraryDelayMs = libraryDelayMs;
   if (libraryWorks > 0) switches.libraryWorks = libraryWorks;
@@ -90,6 +93,7 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   if (params.get("searchFail") === "1") switches.searchFail = true;
   if (actorPhotoDelayMs !== undefined) switches.actorPhotoDelayMs = actorPhotoDelayMs;
   if (actorPhotos !== undefined) switches.actorPhotos = actorPhotos;
+  if (scrapeStepDelayMs !== undefined) switches.scrapeStepDelayMs = scrapeStepDelayMs;
   return switches;
 }
 

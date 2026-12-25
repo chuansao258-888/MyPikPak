@@ -638,9 +638,11 @@ pub fn setup<R: Runtime>(
 }
 
 /// Shuts down every task registered on the shared host registry (desktop and
-/// core services) before the app state and its SQLite store are dropped.
+/// core services) before the app state and its SQLite store are dropped, then
+/// flushes the final upload diagnostic window (`code=final`).
 pub(crate) async fn shutdown_state(state: &AppState) {
     state.tasks.shutdown().await;
+    super::flush_upload_diag_on_exit();
 }
 
 /// Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every
@@ -648,6 +650,8 @@ pub(crate) async fn shutdown_state(state: &AppState) {
 pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(state) = app.try_state::<AppState>() {
         tauri::async_runtime::block_on(shutdown_state(&state));
+    } else {
+        super::flush_upload_diag_on_exit();
     }
 }
 
@@ -799,6 +803,35 @@ mod tests {
             recorded.last().copied(),
             Some("store-closed"),
             "the store closes only after every registered task has stopped: {recorded:?}"
+        );
+    }
+
+    #[test]
+    fn lup_b01_shutdown_state_pumps_final_upload_summary() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let store: Arc<dyn CredentialStore> = Arc::new(StubCredentialStore::default());
+        let state = runtime.block_on(async {
+            AppState::with_session("exit-upload-log-test".into(), None, store, false)
+                .expect("app state")
+        });
+        mypikpak_core::transfers::set_upload_open_counts_for_test(2, 1);
+        super::super::pump_upload_diag();
+
+        let ((), captured) = crate::platform::diag::capture_events(|| {
+            runtime.block_on(shutdown_state(&state));
+        });
+        mypikpak_core::transfers::set_upload_open_counts_for_test(0, 0);
+
+        assert!(
+            captured.iter().any(|(level, target, line)| {
+                *level == crate::platform::diag::LogLevel::Info
+                    && target == "upload"
+                    && line.starts_with("op=upload.summary code=final ")
+            }),
+            "shutdown_state must flush upload summary with code=final: {captured:?}"
         );
     }
 }

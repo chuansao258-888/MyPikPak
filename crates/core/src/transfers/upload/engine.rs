@@ -328,6 +328,10 @@ impl Engine {
                             | "rate_limited"
                             // TRF-U06 (I-06): transient codes are retryable.
                             | "drive_timeout"
+                            // SPC-B01: user-retryable quota refusals, never auto-retried.
+                            | "drive_space_full"
+                            | "traffic_quota_reached"
+                            | "daily_task_limit"
                     )
                 ) =>
             {
@@ -350,6 +354,9 @@ impl Engine {
         }
         let state = next.state;
         self.save_upload(next).await?;
+        if action == Retry && user_requeue {
+            super::diag::record_upload_retry();
+        }
         let Some(runtime) = self.tasks.get_mut(id) else {
             return Ok(false);
         };

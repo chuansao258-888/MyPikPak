@@ -27,8 +27,13 @@ export function applyBatchStateChange(
       return targetFolderId === prev.parentId
         ? applyFilesFinalNames(prev, results)
         : removeFilesEntries(prev, succeededIds);
-    case "copy":
-      return targetFolderId === prev.parentId && succeededIds.length > 0 ? beginRetryInitial(prev) : prev;
+    case "copy": {
+      // SPC-B03: succeeded entries leave the selection; failed and unsent stay.
+      const next = succeededIds.length > 0
+        ? { ...prev, selectedIds: prev.selectedIds.filter((id) => !succeededIds.includes(id)) }
+        : prev;
+      return targetFolderId === prev.parentId && succeededIds.length > 0 ? beginRetryInitial(next) : next;
+    }
     case "trash":
       return removeFilesEntries(prev, succeededIds);
     case "pack":

@@ -137,7 +137,6 @@ impl Engine {
         if !self.auto_retry_still_applies(id, attempt, epoch) {
             return;
         }
-        super::diag::record_upload_retry();
         // The same transition a manual Retry performs (breakpoints kept,
         // TRF-U04) but without resetting the chain counter, so the total
         // automatic budget stays at 3.
@@ -261,6 +260,7 @@ impl Engine {
             self.pump().await;
             return;
         }
+        super::diag::record_upload_retry();
         let Some(runtime) = self.tasks.get_mut(id) else {
             return;
         };

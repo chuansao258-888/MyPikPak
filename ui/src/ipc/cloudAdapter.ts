@@ -55,6 +55,7 @@ function toLineCheck(dto: LineCheckDto): LineCheck | null {
     status: dto.status,
     kind: dto.kind ?? null,
     displayHint: dto.displayHint,
+    sizeBytes: dto.sizeBytes ?? null,
   };
 }
 

@@ -9,15 +9,21 @@ use std::time::{Duration, Instant};
 
 use mypikpak_core::{
     sync::lock,
-    transfers::{UploadCountersSnapshot, drain_upload_admission_diag, upload_counters_snapshot},
+    transfers::{
+        UploadCountersSnapshot, drain_upload_admission_diag, join_bounded_tokens,
+        select_bounded_items, upload_counters_snapshot,
+    },
 };
 use mypikpak_provider_pikpak::upload_diag::{
     StageStats, UploadWindowSnapshot, drain_quota_lines, drain_refusal_lines, has_window_activity,
     take_window,
 };
 
-use crate::limits::UPLOAD_SUMMARY_INTERVAL;
+use crate::limits::{DIAG_MAX_MESSAGE_BYTES, UPLOAD_SUMMARY_INTERVAL};
 use crate::platform::diag::{DiagEvent, LogLevel, log_upload_event};
+
+const QUOTA_EVENT_PREFIX_BYTES: usize = "op=upload.quota code=ok headers=".len();
+const SUMMARY_EVENT_PREFIX_BASE: usize = "op=upload.summary code=".len();
 
 /// Rendered upload summary payload for one 60 s window or end-of-run flush.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +79,29 @@ impl UploadDiagTracker {
         provider_active: bool,
         take_provider: impl FnOnce() -> UploadWindowSnapshot,
     ) -> Option<UploadSummary> {
+        self.tick_inner(now, counters, provider_active, false, take_provider)
+    }
+
+    /// LUP-B01: flushes any active or un-emitted upload window as `code=final`
+    /// on application exit; stays silent when no upload ran.
+    pub(crate) fn flush_on_exit(
+        &mut self,
+        now: Instant,
+        counters: UploadCountersSnapshot,
+        provider_active: bool,
+        take_provider: impl FnOnce() -> UploadWindowSnapshot,
+    ) -> Option<UploadSummary> {
+        self.tick_inner(now, counters, provider_active, true, take_provider)
+    }
+
+    fn tick_inner(
+        &mut self,
+        now: Instant,
+        counters: UploadCountersSnapshot,
+        provider_active: bool,
+        force_final: bool,
+        take_provider: impl FnOnce() -> UploadWindowSnapshot,
+    ) -> Option<UploadSummary> {
         let open = counters.open();
         let has_delta = counters.done != self.baseline_done
             || counters.failed != self.baseline_failed
@@ -81,7 +110,7 @@ impl UploadDiagTracker {
             || counters.wait_ms != self.baseline_wait_ms
             || provider_active;
 
-        if open > 0 {
+        if open > 0 && !force_final {
             if !self.running {
                 self.running = true;
                 self.window_started = Some(now);
@@ -100,7 +129,7 @@ impl UploadDiagTracker {
             return Some(summary);
         }
 
-        if !self.running && !has_delta {
+        if !self.running && !has_delta && !(force_final && open > 0) {
             return None;
         }
         let elapsed_ms = self.window_started.map_or(0, |started| {
@@ -159,10 +188,28 @@ fn tracker() -> &'static Mutex<UploadDiagTracker> {
 /// Called every 2 s by `wiring::start_diag_pump`. Always runs regardless of
 /// `debug_enabled` (LUP-B07), and writes nothing while no upload is active.
 pub(crate) fn pump() {
-    pump_at(crate::platform::clock::monotonic_now(), log_upload_event);
+    pump_with_mode(
+        crate::platform::clock::monotonic_now(),
+        false,
+        log_upload_event,
+    );
 }
 
-pub(crate) fn pump_at(now: Instant, mut emit: impl FnMut(LogLevel, &str, &DiagEvent<'_>)) {
+/// Called once on application exit so the last upload window and `code=final`
+/// are written before shutdown completes (LUP-B01 / LUP-B06).
+pub(crate) fn pump_on_exit() {
+    pump_with_mode(
+        crate::platform::clock::monotonic_now(),
+        true,
+        log_upload_event,
+    );
+}
+
+fn pump_with_mode(
+    now: Instant,
+    force_final: bool,
+    mut emit: impl FnMut(LogLevel, &str, &DiagEvent<'_>),
+) {
     for raw in drain_upload_admission_diag() {
         emit_kv_event(
             LogLevel::Info,
@@ -188,7 +235,14 @@ pub(crate) fn pump_at(now: Instant, mut emit: impl FnMut(LogLevel, &str, &DiagEv
     }
     let counters = upload_counters_snapshot();
     let provider_active = has_window_activity();
-    let summary = lock(tracker()).tick(now, counters, provider_active, take_window);
+    let summary = {
+        let mut guard = lock(tracker());
+        if force_final {
+            guard.flush_on_exit(now, counters, provider_active, take_window)
+        } else {
+            guard.tick(now, counters, provider_active, take_window)
+        }
+    };
     if let Some(summary) = summary {
         emit_summary(&summary, &mut emit);
     }
@@ -227,7 +281,25 @@ fn emit_kv_event(
     );
 }
 
+// reuse-ignore: one quota line cut to the log limit; timeline emit parses playback marks
 fn emit_quota_line(raw: &str, emit: &mut impl FnMut(LogLevel, &str, &DiagEvent<'_>)) {
+    let max_payload = DIAG_MAX_MESSAGE_BYTES.saturating_sub(QUOTA_EVENT_PREFIX_BYTES);
+    let bounded_owned;
+    let payload = if raw.len() <= max_payload {
+        raw
+    } else {
+        let mut min_rest: Option<&str> = None;
+        let mut entries = Vec::new();
+        for token in raw.split_whitespace() {
+            if token.starts_with("min_rest=") && min_rest.is_none() {
+                min_rest = Some(token);
+            } else {
+                entries.push(token);
+            }
+        }
+        bounded_owned = join_bounded_tokens(min_rest, entries, max_payload);
+        bounded_owned.as_str()
+    };
     emit(
         LogLevel::Info,
         "upload",
@@ -235,7 +307,7 @@ fn emit_quota_line(raw: &str, emit: &mut impl FnMut(LogLevel, &str, &DiagEvent<'
             op: "upload.quota",
             code: "ok",
             elapsed_ms: None,
-            fields: &[("headers", raw)],
+            fields: &[("headers", payload)],
         },
     );
 }
@@ -280,7 +352,17 @@ pub(crate) fn emit_summary(
             ));
         }
     }
-    let refs: Vec<(&str, &str)> = owned
+    let code = if summary.is_final { "final" } else { "ok" };
+    let (mut bounded, omitted) = select_bounded_items(
+        SUMMARY_EVENT_PREFIX_BASE + code.len(),
+        DIAG_MAX_MESSAGE_BYTES,
+        owned,
+        |(key, value)| key.len() + 1 + value.len(),
+    );
+    if omitted > 0 {
+        bounded.push(("more".to_owned(), omitted.to_string()));
+    }
+    let refs: Vec<(&str, &str)> = bounded
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
@@ -289,7 +371,7 @@ pub(crate) fn emit_summary(
         "upload",
         &DiagEvent {
             op: "upload.summary",
-            code: if summary.is_final { "final" } else { "ok" },
+            code,
             elapsed_ms: None,
             fields: &refs,
         },
@@ -471,7 +553,7 @@ mod tests {
             "folders=2 files=10 bytes=4096 scan_ms=5 db_ms=3 engine_ms=1",
             &mut collect,
         );
-        emit_quota_line("ratelimit-quota-day-upload=1000 min_rest=999", &mut collect);
+        emit_quota_line("min_rest=999 ratelimit-quota-day-upload=1000", &mut collect);
         emit_kv_event(
             LogLevel::Warn,
             "upload.refusal",
@@ -505,5 +587,141 @@ mod tests {
         assert!(events[2].2.starts_with("op=upload.refusal code=429 "));
         assert_eq!(events[3].0, LogLevel::Info);
         assert!(events[3].2.starts_with("op=upload.summary code=final "));
+    }
+
+    #[test]
+    fn lup_b01_flush_on_exit_writes_final_window_and_stays_silent_when_idle() {
+        let t0 = monotonic_now();
+        let mut tracker = UploadDiagTracker::new(Duration::from_secs(60));
+        let idle = UploadCountersSnapshot::default();
+        assert!(
+            tracker
+                .flush_on_exit(t0, idle, false, UploadWindowSnapshot::default)
+                .is_none(),
+            "idle exit must not emit a summary"
+        );
+
+        let active = UploadCountersSnapshot {
+            queued: 4,
+            active: 2,
+            done: 1,
+            failed: 0,
+            bytes: 1_024,
+            retries: 0,
+            wait_ms: 0,
+        };
+        assert!(
+            tracker
+                .tick(t0, active, false, UploadWindowSnapshot::default)
+                .is_none()
+        );
+        let final_window = tracker
+            .flush_on_exit(
+                t0 + Duration::from_secs(12),
+                UploadCountersSnapshot {
+                    queued: 3,
+                    active: 2,
+                    done: 2,
+                    failed: 0,
+                    bytes: 4_096,
+                    retries: 1,
+                    wait_ms: 500,
+                },
+                true,
+                UploadWindowSnapshot::default,
+            )
+            .expect("exit during active run must flush final summary");
+        assert!(final_window.is_final);
+        assert_eq!(final_window.elapsed_ms, 12_000);
+        assert_eq!(final_window.done, 2);
+        assert_eq!(final_window.bytes, 4_096);
+    }
+
+    #[test]
+    fn lup_b02_quota_32_max_length_headers_and_summary_respect_diag_max_message_bytes() {
+        // 32 headers of max length (64-char name + 64-char value) with min_rest.
+        let mut raw_parts = Vec::with_capacity(33);
+        for index in 0..32_usize {
+            let prefix = format!("ratelimit-quota-{index:02}-");
+            let name = format!("{prefix}{}", "x".repeat(64 - prefix.len()));
+            let value = "9".repeat(64);
+            raw_parts.push(format!("{name}={value}"));
+        }
+        raw_parts.push("min_rest=17".to_owned());
+        let huge_raw = raw_parts.join(" ");
+
+        let mut quota_lines = Vec::new();
+        emit_quota_line(&huge_raw, &mut |_, _, event| {
+            quota_lines.push(event.render());
+        });
+        assert_eq!(quota_lines.len(), 1);
+        let qline = &quota_lines[0];
+        assert!(
+            qline.len() <= DIAG_MAX_MESSAGE_BYTES,
+            "quota line {} exceeded {}: {qline}",
+            qline.len(),
+            DIAG_MAX_MESSAGE_BYTES
+        );
+        assert!(
+            qline.starts_with("op=upload.quota code=ok headers=min_rest=17 "),
+            "min_rest must come first: {qline}"
+        );
+        assert!(
+            qline.contains(" more="),
+            "omitted headers must be counted with more=<N>: {qline}"
+        );
+        assert_eq!(
+            crate::platform::diag::sanitize_log_text(qline),
+            *qline,
+            "bounded quota line must not be truncated by sanitize_log_text"
+        );
+
+        // Oversized summary (all 6 stages with maximum u64 metrics) stays <= DIAG_MAX_MESSAGE_BYTES.
+        let mut stages = StageStats::default();
+        for hist in [
+            &mut stages.probe,
+            &mut stages.put,
+            &mut stages.part,
+            &mut stages.complete,
+            &mut stages.poll,
+            &mut stages.receipt,
+        ] {
+            hist.count = u64::MAX;
+            hist.max_ms = u64::MAX;
+        }
+        let oversized = UploadSummary {
+            is_final: true,
+            elapsed_ms: u64::MAX,
+            queued: usize::MAX,
+            active: usize::MAX,
+            done: u64::MAX,
+            failed: u64::MAX,
+            bytes: u64::MAX,
+            refusals: u64::MAX,
+            retries: u64::MAX,
+            wait_ms: u64::MAX,
+            stages,
+        };
+        let mut summary_lines = Vec::new();
+        emit_summary(&oversized, &mut |_, _, event| {
+            summary_lines.push(event.render());
+        });
+        assert_eq!(summary_lines.len(), 1);
+        let sline = &summary_lines[0];
+        assert!(
+            sline.len() <= DIAG_MAX_MESSAGE_BYTES,
+            "summary line {} exceeded {}: {sline}",
+            sline.len(),
+            DIAG_MAX_MESSAGE_BYTES
+        );
+        assert!(
+            sline.contains(" more="),
+            "omitted summary fields must be counted with more=<N>: {sline}"
+        );
+        assert_eq!(
+            crate::platform::diag::sanitize_log_text(sline),
+            *sline,
+            "bounded summary line must not be truncated by sanitize_log_text"
+        );
     }
 }

@@ -11,10 +11,12 @@ import {
   LoadingState,
   PagedListFooter,
   PageHeader,
+  SpaceNotice,
   type FolderPickerDialogProps,
   type IconName,
 } from "../../components";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import { knownTotalBytes } from "../../domain/driveSpace";
 import { ArchiveConfirmPanel } from "./components/ArchiveConfirmPanel";
 import { ArchiveEntriesList } from "./components/ArchiveEntriesList";
 import { ArchiveExtractPanel } from "./components/ArchiveExtractPanel";
@@ -80,6 +82,7 @@ export function ArchivePreviewPage({
   const {
     choosing, setChoosing, target, setTarget, confirmOpen, setConfirmOpen, busy, job, setJob, watching, setWatching,
     pollingFailed, startConfirm, confirmExtract, checkStatus, stopWatching, extractSummary, jobTerminal, jobReconcilable,
+    spaceRefusal, setSpaceRefusal,
   } = useExtractJob({
     port, sessionId, archiveFileId, archiveName, handleFailure, setNotice, showToast, selected, password, meta, folder, listFolders,
     openWithPassword, extractOperation,
@@ -88,6 +91,7 @@ export function ArchivePreviewPage({
   const navigate = (path: string | null) => {
     setInnerPath(path);
     setConfirmOpen(false);
+    setSpaceRefusal(null);
     extractOperation.current = null;
     setNotice(null);
   };
@@ -98,6 +102,7 @@ export function ArchivePreviewPage({
   };
 
   const appending = append === "loading";
+  const dismissNotice = () => setNotice(null);
 
   const backToFiles = () => {
     setJob(null);
@@ -156,9 +161,14 @@ export function ArchivePreviewPage({
         status={status}
       />
 
+      {spaceRefusal && !confirmOpen ? (
+        <SpaceNotice code={spaceRefusal} labels={zhCN.driveSpace} fullWidth
+          undone={zhCN.driveSpace.undone.extract} />
+      ) : null}
+
       {notice ? (
         <InlineNotice tone={notice.tone} message={notice.message}
-          action={<Button variant="secondary" size="sm" onClick={() => setNotice(null)}>{labels.dismiss}</Button>} />
+          action={<Button size="sm" variant="secondary" onClick={dismissNotice}>{labels.dismiss}</Button>} />
       ) : null}
 
       {job ? (
@@ -183,8 +193,10 @@ export function ArchivePreviewPage({
           selected={selected}
           target={target}
           busy={busy}
+          needBytes={knownTotalBytes(entries.filter((entry) => selected.has(entry.path)).map((entry) => entry.isDirectory ? null : entry.sizeBytes))}
+          spaceRefusal={spaceRefusal}
           onChangeTarget={target.id !== null && listFolders ? () => setChoosing(true) : undefined}
-          setConfirmOpen={setConfirmOpen}
+          setConfirmOpen={(open) => { setConfirmOpen(open); if (!open) setSpaceRefusal(null); }}
           confirmExtract={confirmExtract}
         />
       ) : null}

@@ -48,6 +48,8 @@
 .mp-scrape-progress-button { display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
 .mp-scrape-progress-popover { position: fixed; z-index: var(--z-popover); display: flex; flex-direction: column; gap: var(--space-6); width: 320px; max-height: 320px; overflow: auto; padding: var(--space-10); border-radius: var(--radius-card); }
 .mp-scrape-progress-title { color: var(--color-ink-strong); font-size: var(--font-size-13); }
+.mp-scrape-progress-lookup { display: flex; flex-direction: column; gap: var(--space-6); }
+.mp-scrape-progress-meta { color: var(--color-ink-secondary); font-size: var(--font-size-12); }
 .mp-scrape-progress-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .mp-scrape-progress-list li { display: flex; align-items: center; gap: var(--space-6); min-height: 32px; padding: var(--space-2) var(--space-4); border-radius: var(--radius-inner); }
 .mp-scrape-progress-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--color-ink-primary); font-size: var(--font-size-13); }
@@ -85,7 +87,10 @@
 .mp-scrape-summary .mp-checkbox, .mp-scrape-summary .mp-checkbox-text { min-width: 0; }
 .mp-scrape-scroll { overflow: auto; overscroll-behavior: contain; min-height: 0; margin: var(--space-12) 0; }
 .mp-scrape-scroll ul { list-style: none; margin: 0; padding: 0; }
-.mp-scrape-row { border-top: 1px solid var(--surface-border-color); padding: var(--space-12) 0; }
+.mp-scrape-row { display: flex; align-items: flex-start; gap: var(--space-10); border-top: 1px solid var(--surface-border-color); padding: var(--space-12) 0; }
+.mp-scrape-poster { display: grid; place-items: center; flex: none; width: 68px; height: 94px; overflow: hidden; border-radius: var(--radius-6); color: var(--hue-folder); background: var(--tint-folder); }
+.mp-scrape-body { display: flex; flex-direction: column; gap: var(--space-2); flex: 1 1 auto; min-width: 0; }
+.mp-scrape-detail { margin: var(--space-2) 0 0 var(--space-24); color: var(--color-ink-secondary); font-size: var(--font-size-12); }
 .mp-scrape-row .mp-checkbox-label { white-space: nowrap; overflow: hidden; }
 .mp-scrape-row small { display: block; margin: var(--space-5) 0 0 var(--space-24); font-size: var(--font-size-12); color: var(--color-ink-secondary); }
 /* FB-04: compact 24 px status pill, centred on the row (checkbox + text). */

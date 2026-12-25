@@ -133,6 +133,70 @@ pub(in crate::transfers) fn record_upload_admission(metrics: UploadAdmissionMetr
     ADMISSION_RING.record(format_admission_metrics(metrics));
 }
 
+/// LUP-B01 / LUP-B02: keeps the longest subset of items whose serialized bytes
+/// fit within `max_bytes` starting from `base_len` (counting a 1-byte space
+/// separator whenever `used > 0`), reserving space for a trailing `more=<N>`
+/// marker whenever any item is omitted. Returns `(kept, omitted)`.
+pub fn select_bounded_items<T>(
+    base_len: usize,
+    max_bytes: usize,
+    items: Vec<T>,
+    item_len: impl Fn(&T) -> usize,
+) -> (Vec<T>, usize) {
+    let total = items.len();
+    let mut kept = Vec::with_capacity(total);
+    let mut used = base_len;
+    let mut omitted = 0_usize;
+    for (index, item) in items.into_iter().enumerate() {
+        let sep = usize::from(used > 0);
+        let len = item_len(&item);
+        let remaining_after = total.saturating_sub(index + 1);
+        let worst_more = omitted.saturating_add(remaining_after);
+        let reserve = if worst_more > 0 {
+            6 + (worst_more.checked_ilog10().unwrap_or(0) as usize) + 1
+        } else {
+            0
+        };
+        if used + sep + len + reserve <= max_bytes {
+            used += sep + len;
+            kept.push(item);
+        } else {
+            omitted += 1;
+        }
+    }
+    (kept, omitted)
+}
+
+/// LUP-B02: renders an optional leading token (such as `min_rest=<n>`) followed
+/// by space-separated items within `max_bytes`, appending `more=<N>` for any
+/// items that did not fit.
+pub fn join_bounded_tokens<S: AsRef<str>>(
+    leading: Option<&str>,
+    items: Vec<S>,
+    max_bytes: usize,
+) -> String {
+    let mut out = leading.map(str::to_owned).unwrap_or_default();
+    let (kept, omitted) =
+        select_bounded_items(out.len(), max_bytes, items, |item| item.as_ref().len());
+    for item in kept {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(item.as_ref());
+    }
+    if omitted > 0 {
+        let suffix = format!("more={omitted}");
+        let sep = usize::from(!out.is_empty());
+        if out.len() + sep + suffix.len() <= max_bytes {
+            if sep > 0 {
+                out.push(' ');
+            }
+            out.push_str(&suffix);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

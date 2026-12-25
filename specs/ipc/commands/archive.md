@@ -7,7 +7,7 @@ All four commands accept a single `input` object and require the real `workspace
 | `archive_list_entries` | `archiveFileId`, optional `innerPath`, `password`, `cursor` | `{archiveName, encrypted, passwordRequired, entries, nextCursor}` | `archive.list` |
 | `archive_issue_operation_id` | `archiveFileId`, `targetFolderId`, `selectedPaths` | `{operationId}` | `archive.extract` |
 | `archive_start_extract` | `operationId`, `archiveFileId`, `targetFolderId`, `selectedPaths`, optional `password` | `{operationId, extractId:string|null, state}` | `archive.extract` |
-| `archive_get_status` | `operationId` | `{state, completedCount, totalCount, extractId, resultFolderId}` | `archive.status` |
+| `archive_get_status` | `operationId` | `{state, completedCount, totalCount, extractId, resultFolderId, errorCode}` | `archive.status` |
 
 ## Listing entries
 
@@ -58,5 +58,10 @@ Real PikPak archive endpoints, inner-path cursor semantics and provider state na
 | network_failed | cloud.network_failed | manual |
 | storage_failed | cloud.storage_failed | manual |
 | ipc_failed | ipc.failed | manual |
+| drive_space_full | drive.space_full | manual |
+| traffic_quota_reached | drive.traffic_quota | manual |
+| daily_task_limit | drive.daily_limit | manual |
+
+SPC-B02: `archive_get_status` also returns `errorCode`, null unless the task ended on one of the server's quota codes read from its `error`, `error_code` or `code` field. Such a task reports state `failed` with that code on both routes (ARC-03 and `files:batchCopy`); every other `PHASE_TYPE_ERROR` on the batchCopy route stays `outcome_unknown` (PV4-06). A start refused by the quota returns the mapped error above and leaves the row `pending`.
 
 Example start: `{"expectedSessionId":"synthetic-session","operationId":"extract-1a2b","archiveFileId":"fixture-archive-1","targetFolderId":"target-1","selectedPaths":["a.txt","docs/b.txt"],"password":"<optional>"}`.

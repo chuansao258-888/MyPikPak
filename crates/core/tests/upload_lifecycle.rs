@@ -9,7 +9,9 @@ mod upload_common;
 
 use std::sync::atomic::Ordering::Relaxed;
 
-use mypikpak_core::transfers::{ControlAction, ports::UploadPlan};
+use mypikpak_core::transfers::{
+    ControlAction, ports::UploadPlan, state::UPLOAD_AUTO_RETRY_DELAY_MS,
+};
 use mypikpak_domain::{error::DomainError, transfers::TransferState};
 use upload_common::{UploadFixture, id, wait_state};
 
@@ -135,6 +137,45 @@ async fn source_change_between_parts_stops_before_the_next_part() {
     let failed = wait_state(&mut stream, &task, TransferState::Failed).await;
     assert_eq!(failed.error_code.as_deref(), Some("source_changed"));
     assert_eq!(*fixture.provider.offsets.lock().unwrap(), [0]);
+}
+
+/// SPC-F6/B01: the three quota refusals may be retried by the user and are
+/// never retried automatically.
+#[tokio::test(start_paused = true)]
+async fn spc_b01_quota_refusals_are_retried_by_the_user_only() {
+    for (error, code) in [
+        (DomainError::DriveSpaceFull, "drive_space_full"),
+        (DomainError::TrafficQuotaReached, "traffic_quota_reached"),
+        (DomainError::DailyTaskLimit, "daily_task_limit"),
+    ] {
+        let fixture = UploadFixture::new(UploadPlan::Whole).await;
+        *fixture.provider.probe_error.lock().unwrap() = Some(error);
+        let mut stream = fixture.subscribe().await;
+        let task = id(&fixture.admit("quota", &["one"]).await.unwrap());
+        let failed = wait_state(&mut stream, &task, TransferState::Failed).await;
+        assert_eq!(failed.error_code.as_deref(), Some(code));
+        tokio::time::advance(std::time::Duration::from_millis(
+            UPLOAD_AUTO_RETRY_DELAY_MS[0] + 1,
+        ))
+        .await;
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(
+            fixture.provider.probes.load(Relaxed),
+            1,
+            "{code} no auto retry"
+        );
+        let snapshot = fixture.service.snapshot(&fixture.sid).await.unwrap();
+        let row = snapshot
+            .tasks
+            .iter()
+            .find(|view| view.transfer_id == task)
+            .expect("the failed row stays");
+        assert_eq!(row.state, TransferState::Failed, "{code} stays failed");
+        assert_eq!(fixture.control(&task, ControlAction::Retry).await, 0);
+        wait_state(&mut stream, &task, TransferState::Completed).await;
+    }
 }
 
 #[tokio::test]

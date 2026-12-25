@@ -6,6 +6,8 @@ pub struct PeerState {
     pub created: HashMap<String, CloudTaskRecord>,
     pub create_requests: Vec<CloudCreateRequest>,
     pub create_error: Option<DomainError>,
+    /// SPC-B03: `create_error` starts at this 1-based call number; 0 refuses all.
+    pub create_error_from: usize,
     pub lost_create_after_effect: bool,
     pub reconcile: Option<CloudTaskResult>,
     pub duplicate_cursor: bool,
@@ -164,7 +166,9 @@ impl CloudPeer {
         self.creates.fetch_add(1, Relaxed);
         let mut state = self.state.lock().unwrap();
         state.create_requests.push(request.clone());
-        if let Some(error) = state.create_error {
+        if let Some(error) = state.create_error
+            && self.creates.load(Relaxed) > state.create_error_from
+        {
             return Err(error);
         }
         let suspicious = request
@@ -409,6 +413,7 @@ impl CloudPeer {
             completed_count: completed,
             total_count: *total,
             result_folder_id,
+            error_code: None,
         })
     }
 }

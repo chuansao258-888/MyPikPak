@@ -30,6 +30,10 @@ pub fn set_retry_hint(body: &mut Value, retry_after: Option<u64>) {
         if let Some(retry_after) = retry_after {
             object.insert(RETRY_AFTER_MS_FIELD.into(), Value::from(retry_after));
         }
+    } else if let Some(retry_after) = retry_after
+        && body.is_null()
+    {
+        *body = serde_json::json!({ RETRY_AFTER_MS_FIELD: retry_after });
     }
 }
 
@@ -158,11 +162,6 @@ impl HttpPort for ReqwestHttpPort {
                 .get(reqwest::header::RETRY_AFTER)
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| retry_after_ms(value, crate::platform::clock::now()));
-            if is_upload_create_request(&request.method, &request.url)
-                || is_upload_related_path(&request.url)
-            {
-                crate::ops::upload::stats::stash_json_refusal_retry_after(status, retry_after);
-            }
             let bytes = response.bytes().await.map_err(|error| {
                 record_neterr(&request.url, &error);
                 TransportError
