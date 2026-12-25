@@ -23,7 +23,7 @@ runs:
       run: |
         $ErrorActionPreference = 'Stop'
         $font = Join-Path $env:RUNNER_TEMP 'NotoSansSC-VF.ttf'
-        Invoke-WebRequest 'https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf' -OutFile $font
+        Invoke-WebRequest 'https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf' -OutFile $font -MaximumRetryCount 5 -RetryIntervalSec 10
         if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         if ((Get-FileHash $font -Algorithm SHA256).Hash -ne 'D68BAFCB48A2707749396AA12BBBD833CB70401F3A9A689FD2902C7E0D295964') { throw 'Noto Sans SC checksum mismatch' }
         Add-Type -Name Fonts -Namespace CI -MemberDefinition '[System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet=CharSet.Unicode)] public static extern int AddFontResourceW(string path);'
