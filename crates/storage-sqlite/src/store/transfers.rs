@@ -124,9 +124,10 @@ impl TransferStore for SqliteTransferStore {
 
     fn load_upload_folder_failed_tasks(
         &self,
+        account: &str,
         job_id: &str,
     ) -> Result<Vec<mypikpak_domain::transfers::UploadTaskRecord>, StorageError> {
-        self.read_upload_folder_failed_tasks(job_id)
+        self.read_upload_folder_failed_tasks(account, job_id)
     }
 
     fn insert_upload_folder_jobs(
@@ -149,22 +150,33 @@ impl TransferStore for SqliteTransferStore {
 
     fn write_upload_folder_portion(
         &self,
+        account: &str,
         job_id: &str,
         cursor: Option<&str>,
         skipped_files: u64,
         skipped_bytes: u64,
         tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
+        mark_resent: bool,
     ) -> Result<(), StorageError> {
-        self.write_upload_folder_portion(job_id, cursor, skipped_files, skipped_bytes, tasks)
+        self.write_upload_folder_portion(
+            account,
+            job_id,
+            cursor,
+            skipped_files,
+            skipped_bytes,
+            tasks,
+            mark_resent,
+        )
     }
 
     fn complete_upload_folder_file(
         &self,
+        account: &str,
         job_id: &str,
         id: &TransferId,
         bytes: u64,
     ) -> Result<(), StorageError> {
-        self.complete_upload_folder_file(job_id, id, bytes)
+        self.complete_upload_folder_file(account, job_id, id, bytes)
     }
 
     fn remove_upload_folder_file(
@@ -177,45 +189,74 @@ impl TransferStore for SqliteTransferStore {
         self.remove_upload_folder_file(record, previous, attempt, cleanup)
     }
 
-    fn update_upload_folder_job(
+    fn set_upload_folder_job_state(
         &self,
-        record: &mypikpak_domain::transfers::UploadFolderJobRecord,
+        account: &str,
+        job_id: &str,
+        state: mypikpak_domain::transfers::UploadFolderJobState,
+        reason: Option<&str>,
+        completed_at: Option<u64>,
     ) -> Result<(), StorageError> {
-        self.update_upload_folder_job(record)
+        self.set_upload_folder_job_state(account, job_id, state, reason, completed_at)
+    }
+
+    fn retarget_upload_folder_job(
+        &self,
+        account: &str,
+        job_id: &str,
+        target: Option<&mypikpak_domain::drive::EntryId>,
+    ) -> Result<(), StorageError> {
+        self.retarget_upload_folder_job(account, job_id, target)
+    }
+
+    fn retry_upload_folder_failures(
+        &self,
+        account: &str,
+        job_id: &str,
+        tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        self.retry_upload_folder_failures(account, job_id, tasks)
     }
 
     fn record_upload_folder_scan(
         &self,
+        account: &str,
         job_id: &str,
         files_total: u64,
         bytes_total: u64,
     ) -> Result<(), StorageError> {
-        self.record_upload_folder_scan(job_id, files_total, bytes_total)
+        self.record_upload_folder_scan(account, job_id, files_total, bytes_total)
     }
 
-    fn count_upload_folder_failures(&self, job_id: &str) -> Result<u64, StorageError> {
-        self.count_upload_folder_failures(job_id)
+    fn count_upload_folder_failures(
+        &self,
+        account: &str,
+        job_id: &str,
+    ) -> Result<u64, StorageError> {
+        self.count_upload_folder_failures(account, job_id)
     }
 
     fn read_upload_folder_failures(
         &self,
+        account: &str,
         job_id: &str,
         cursor: Option<&str>,
         limit: u32,
     ) -> Result<Vec<mypikpak_core::transfers::ports::UploadFolderFailure>, StorageError> {
-        self.read_upload_folder_failure_page(job_id, cursor, limit)
+        self.read_upload_folder_failure_page(account, job_id, cursor, limit)
     }
 
     fn insert_upload_folder_failures(
         &self,
+        account: &str,
         job_id: &str,
         tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
     ) -> Result<(), StorageError> {
-        self.insert_upload_folder_failures(job_id, tasks)
+        self.insert_upload_folder_failures(account, job_id, tasks)
     }
 
-    fn remove_upload_folder_job(&self, job_id: &str) -> Result<(), StorageError> {
-        self.remove_upload_folder_job(job_id)
+    fn remove_upload_folder_job(&self, account: &str, job_id: &str) -> Result<(), StorageError> {
+        self.remove_upload_folder_job(account, job_id)
     }
 
     fn find_request(

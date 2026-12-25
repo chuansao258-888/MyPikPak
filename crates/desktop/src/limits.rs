@@ -91,6 +91,8 @@ pub const UPLOAD_DROP_TTL_MS: u64 = 30_000;
 pub const UPLOAD_DROP_INBOX_CAPACITY: usize = 16;
 /// Minimum interval between upload drag-over UI signals.
 pub(crate) const UPLOAD_DRAG_THROTTLE: Duration = Duration::from_millis(100);
+/// LUP F19: at most this many folder counts run at the same time.
+pub(crate) const UPLOAD_FOLDER_COUNTS_MAX: usize = 4;
 
 // Wallpaper
 

@@ -8,6 +8,7 @@ use mypikpak_core::ledger::{IssueOutcome, SubmissionStatus};
 use mypikpak_core::transfers::ports::{
     FolderAdmission, InsertOutcome, StorageError, UploadFolderFailure, UploadRemoteCleanup,
 };
+use mypikpak_domain::drive::EntryId;
 use mypikpak_domain::transfers::{
     PrivatePath, TransferId, TransferRequestRecord, TransferState, UploadAdmission,
     UploadFolderJobRecord, UploadFolderJobState, UploadTaskRecord,
@@ -23,7 +24,8 @@ use super::{SqliteTransferStore, now_ms};
 
 const JOB_COLUMNS: &str = "job_id, account_scope, request_id, position, source_root, display_name,
     target_folder_id, target_parent_id, target_label, state, reason, cursor, files_total,
-    bytes_total, files_done, bytes_done, files_skipped, created_at, updated_at, completed_at";
+    bytes_total, files_done, bytes_done, files_skipped, created_at, updated_at, completed_at,
+    resent";
 
 fn job_state_from(value: &str) -> rusqlite::Result<UploadFolderJobState> {
     match value {
@@ -88,6 +90,7 @@ fn read_job(row: &Row<'_>) -> rusqlite::Result<UploadFolderJobRecord> {
         created_at: unsigned(row, 17)?,
         updated_at: unsigned(row, 18)?,
         completed_at: optional_unsigned(row, 19)?,
+        resent: row.get::<_, i64>(20)? != 0,
     })
 }
 
@@ -110,7 +113,7 @@ fn insert_job(
     tx.execute(
         &format!(
             "INSERT INTO upload_folder_jobs ({JOB_COLUMNS})
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)"
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)"
         ),
         params![
             job.job_id,
@@ -133,6 +136,7 @@ fn insert_job(
             signed(job.created_at)?,
             signed(job.updated_at)?,
             job.completed_at.map(signed).transpose()?,
+            i64::from(job.resent),
         ],
     )
     .map_err(|_| StorageError::Failed)?;
@@ -188,17 +192,19 @@ impl SqliteTransferStore {
 
     pub(super) fn read_upload_folder_failed_tasks(
         &self,
+        account: &str,
         job_id: &str,
     ) -> Result<Vec<UploadTaskRecord>, StorageError> {
-        let job_id = job_id.to_string();
+        let (account, job_id) = (account.to_string(), job_id.to_string());
         self.call_read(move |conn| {
             let mut stmt = conn
                 .prepare(&format!(
                     "SELECT {UPLOAD_TASK_COLUMNS} FROM upload_tasks
-                     WHERE folder_job_id=?1 AND state='failed' ORDER BY item_key"
+                     WHERE account_scope=?1 AND folder_job_id=?2 AND state='failed'
+                     ORDER BY item_key"
                 ))
                 .map_err(|_| StorageError::Failed)?;
-            stmt.query_map([job_id], read_task)
+            stmt.query_map([account, job_id], read_task)
                 .and_then(|rows| rows.collect())
                 .map_err(|_| StorageError::Failed)
         })
@@ -293,22 +299,25 @@ impl SqliteTransferStore {
     // reuse-ignore: the SQLite portion transaction; handle_portion_ready is the engine actor above it (different layers)
     pub(super) fn write_upload_folder_portion(
         &self,
+        account: &str,
         job_id: &str,
         cursor: Option<&str>,
         skipped_files: u64,
         skipped_bytes: u64,
         tasks: &[UploadTaskRecord],
+        mark_resent: bool,
     ) -> Result<(), StorageError> {
-        let job_id = job_id.to_string();
+        let (account, job_id) = (account.to_string(), job_id.to_string());
         let cursor = cursor.map(str::to_string);
         let tasks = tasks.to_vec();
         self.call(move |conn| {
             let tx = immediate_tx(conn)?;
-            let (account, request_id): (String, String) = tx
+            let request_id: String = tx
                 .query_row(
-                    "SELECT account_scope, request_id FROM upload_folder_jobs WHERE job_id=?1",
-                    [&job_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    "SELECT request_id FROM upload_folder_jobs
+                     WHERE account_scope=?1 AND job_id=?2",
+                    params![account, job_id],
+                    |row| row.get(0),
                 )
                 .map_err(|_| StorageError::Failed)?;
             let digest: String = tx
@@ -320,6 +329,8 @@ impl SqliteTransferStore {
                 )
                 .map_err(|_| StorageError::Failed)?;
             for task in &tasks {
+                // F4a/F7: one row per file (item identity = path hash).
+                delete_task_rows_by_item_key(&tx, &account, &job_id, &task.item_key)?;
                 if issue_upload_ledger(&tx, &account, &request_id, &digest, task)?
                     != IssueOutcome::Inserted
                 {
@@ -329,9 +340,18 @@ impl SqliteTransferStore {
             }
             affected(tx.execute(
                 "UPDATE upload_folder_jobs
-                 SET cursor=?2, files_skipped=files_skipped+?3, bytes_done=bytes_done+?4, updated_at=?5
-                 WHERE job_id=?1",
-                params![job_id, cursor, signed(skipped_files)?, signed(skipped_bytes)?, signed(now_ms())?],
+                 SET cursor=?3, files_skipped=files_skipped+?4, bytes_done=bytes_done+?5,
+                     resent=CASE WHEN ?6 THEN 1 ELSE resent END, updated_at=?7
+                 WHERE account_scope=?1 AND job_id=?2",
+                params![
+                    account,
+                    job_id,
+                    cursor,
+                    signed(skipped_files)?,
+                    signed(skipped_bytes)?,
+                    mark_resent,
+                    signed(now_ms())?
+                ],
             )?)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
@@ -340,25 +360,26 @@ impl SqliteTransferStore {
     // reuse-ignore: store impl of the TransferStore port method; name overlap with the trait only
     pub(super) fn complete_upload_folder_file(
         &self,
+        account: &str,
         job_id: &str,
         id: &TransferId,
         bytes: u64,
     ) -> Result<(), StorageError> {
-        let job_id = job_id.to_string();
+        let (account, job_id) = (account.to_string(), job_id.to_string());
         let id = id.0.clone();
         self.call(move |conn| {
             let tx = immediate_tx(conn)?;
-            let (account, operation_id): (String, String) = tx
+            let operation_id: String = tx
                 .query_row(
-                    "SELECT account_scope, operation_id FROM upload_tasks
-                     WHERE upload_id=?1 AND folder_job_id=?2",
-                    params![id, job_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    "SELECT operation_id FROM upload_tasks
+                     WHERE account_scope=?1 AND upload_id=?2 AND folder_job_id=?3",
+                    params![account, id, job_id],
+                    |row| row.get(0),
                 )
                 .map_err(|_| StorageError::Failed)?;
             affected(tx.execute(
-                "DELETE FROM upload_tasks WHERE upload_id=?1 AND folder_job_id=?2",
-                params![id, job_id],
+                "DELETE FROM upload_tasks WHERE account_scope=?1 AND upload_id=?2 AND folder_job_id=?3",
+                params![account, id, job_id],
             )?)?;
             affected(tx.execute(
                 "DELETE FROM cloud_operation_ledger WHERE account_scope=?1 AND operation_id=?2",
@@ -367,9 +388,9 @@ impl SqliteTransferStore {
             delete_upload_multipart_tx(&tx, &id)?;
             affected(tx.execute(
                 "UPDATE upload_folder_jobs
-                 SET files_done=files_done+1, bytes_done=bytes_done+?2, updated_at=?3
-                 WHERE job_id=?1",
-                params![job_id, signed(bytes)?, signed(now_ms())?],
+                 SET files_done=files_done+1, bytes_done=bytes_done+?3, updated_at=?4
+                 WHERE account_scope=?1 AND job_id=?2",
+                params![account, job_id, signed(bytes)?, signed(now_ms())?],
             )?)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
@@ -392,53 +413,115 @@ impl SqliteTransferStore {
         })
     }
 
-    pub(super) fn update_upload_folder_job(
+    pub(super) fn set_upload_folder_job_state(
         &self,
-        record: &UploadFolderJobRecord,
+        account: &str,
+        job_id: &str,
+        state: UploadFolderJobState,
+        reason: Option<&str>,
+        completed_at: Option<u64>,
     ) -> Result<(), StorageError> {
-        let record = record.clone();
+        let (account, job_id) = (account.to_string(), job_id.to_string());
+        let reason = reason.map(str::to_string);
         self.call(move |conn| {
             affected(conn.execute(
                 "UPDATE upload_folder_jobs
-                 SET state=?2, reason=?3, cursor=?4, files_total=?5, bytes_total=?6,
-                     files_done=?7, bytes_done=?8, files_skipped=?9, target_folder_id=?10,
-                     target_parent_id=?11, target_label=?12, updated_at=?13, completed_at=?14
-                 WHERE job_id=?1",
+                 SET state=?3, reason=?4, completed_at=?5, updated_at=?6
+                 WHERE account_scope=?1 AND job_id=?2",
                 params![
-                    record.job_id,
-                    job_state_str(record.state),
-                    record.reason,
-                    record.cursor,
-                    record.files_total.map(signed).transpose()?,
-                    record.bytes_total.map(signed).transpose()?,
-                    signed(record.files_done)?,
-                    signed(record.bytes_done)?,
-                    signed(record.files_skipped)?,
-                    record.target.as_ref().map(|id| &id.0),
-                    record.target_parent.as_ref().map(|id| &id.0),
-                    record.target_label,
-                    signed(now_ms())?,
-                    record.completed_at.map(signed).transpose()?,
+                    account,
+                    job_id,
+                    job_state_str(state),
+                    reason,
+                    completed_at.map(signed).transpose()?,
+                    signed(now_ms())?
                 ],
             )?)
         })
     }
 
+    pub(super) fn retarget_upload_folder_job(
+        &self,
+        account: &str,
+        job_id: &str,
+        target: Option<&EntryId>,
+    ) -> Result<(), StorageError> {
+        let (account, job_id) = (account.to_string(), job_id.to_string());
+        let target = target.map(|id| id.0.clone());
+        self.call(move |conn| {
+            let tx = immediate_tx(conn)?;
+            affected(tx.execute(
+                "UPDATE upload_folder_jobs SET target_folder_id=?3, updated_at=?4
+                 WHERE account_scope=?1 AND job_id=?2",
+                params![account, job_id, target, signed(now_ms())?],
+            )?)?;
+            tx.execute(
+                "UPDATE upload_tasks SET target_folder_id=?3
+                 WHERE account_scope=?1 AND folder_job_id=?2",
+                params![account, job_id, target],
+            )
+            .map_err(|_| StorageError::Failed)?;
+            tx.commit().map_err(|_| StorageError::Failed)
+        })
+    }
+
+    // reuse-ignore: store impl of the TransferStore port method; name overlap with the trait only
+    pub(super) fn retry_upload_folder_failures(
+        &self,
+        account: &str,
+        job_id: &str,
+        tasks: &[UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        let (account, job_id) = (account.to_string(), job_id.to_string());
+        let tasks = tasks.to_vec();
+        self.call(move |conn| {
+            let tx = immediate_tx(conn)?;
+            let request_id: String = tx
+                .query_row(
+                    "SELECT request_id FROM upload_folder_jobs
+                     WHERE account_scope=?1 AND job_id=?2",
+                    params![account, job_id],
+                    |row| row.get(0),
+                )
+                .map_err(|_| StorageError::Failed)?;
+            let digest: String = tx
+                .query_row(
+                    "SELECT request_digest FROM transfer_requests
+                     WHERE account_scope=?1 AND request_id=?2",
+                    params![account, request_id],
+                    |row| row.get(0),
+                )
+                .map_err(|_| StorageError::Failed)?;
+            for task in &tasks {
+                delete_task_rows_by_item_key(&tx, &account, &job_id, &task.item_key)?;
+                if issue_upload_ledger(&tx, &account, &request_id, &digest, task)?
+                    != IssueOutcome::Inserted
+                {
+                    return Err(StorageError::Failed);
+                }
+                insert_upload_task_row(&tx, &request_id, task, Some(&job_id))?;
+            }
+            tx.commit().map_err(|_| StorageError::Failed)
+        })
+    }
+
     pub(super) fn record_upload_folder_scan(
         &self,
+        account: &str,
         job_id: &str,
         files_total: u64,
         bytes_total: u64,
     ) -> Result<(), StorageError> {
-        let job_id = job_id.to_string();
+        let (account, job_id) = (account.to_string(), job_id.to_string());
         self.call(move |conn| {
             affected(conn.execute(
                 "UPDATE upload_folder_jobs
-                 SET files_total=?2, bytes_total=?3,
+                 SET files_total=?3, bytes_total=?4,
                      state = CASE WHEN state='counting' THEN 'running' ELSE state END,
-                     updated_at=?4
-                 WHERE job_id=?1",
+                     updated_at=?5
+                 WHERE account_scope=?1 AND job_id=?2",
                 params![
+                    account,
                     job_id,
                     signed(files_total)?,
                     signed(bytes_total)?,
@@ -448,14 +531,18 @@ impl SqliteTransferStore {
         })
     }
 
-    pub(super) fn count_upload_folder_failures(&self, job_id: &str) -> Result<u64, StorageError> {
-        let job_id = job_id.to_string();
+    pub(super) fn count_upload_folder_failures(
+        &self,
+        account: &str,
+        job_id: &str,
+    ) -> Result<u64, StorageError> {
+        let (account, job_id) = (account.to_string(), job_id.to_string());
         self.call_read(move |conn| {
             let count: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM upload_tasks
-                     WHERE folder_job_id=?1 AND state='failed'",
-                    [job_id],
+                     WHERE account_scope=?1 AND folder_job_id=?2 AND state='failed'",
+                    params![account, job_id],
                     |row| row.get(0),
                 )
                 .map_err(|_| StorageError::Failed)?;
@@ -465,11 +552,12 @@ impl SqliteTransferStore {
 
     pub(super) fn read_upload_folder_failure_page(
         &self,
+        account: &str,
         job_id: &str,
         cursor: Option<&str>,
         limit: u32,
     ) -> Result<Vec<UploadFolderFailure>, StorageError> {
-        let job_id = job_id.to_string();
+        let (account, job_id) = (account.to_string(), job_id.to_string());
         let cursor = cursor.map(str::to_string);
         self.call_read(move |conn| {
             let map = |row: &Row<'_>| -> rusqlite::Result<UploadFolderFailure> {
@@ -490,22 +578,22 @@ impl SqliteTransferStore {
                 let mut stmt = conn
                     .prepare(
                         "SELECT upload_id, relative_dir, display_name, error_code, item_key FROM upload_tasks
-                         WHERE folder_job_id=?1 AND state='failed' AND item_key>?2
-                         ORDER BY item_key LIMIT ?3",
+                         WHERE account_scope=?1 AND folder_job_id=?2 AND state='failed' AND item_key>?3
+                         ORDER BY item_key LIMIT ?4",
                     )
                     .map_err(|_| StorageError::Failed)?;
-                stmt.query_map(params![job_id, cursor, limit], map)
+                stmt.query_map(params![account, job_id, cursor, limit], map)
                     .and_then(|rows| rows.collect())
                     .map_err(|_| StorageError::Failed)
             } else {
                 let mut stmt = conn
                     .prepare(
                         "SELECT upload_id, relative_dir, display_name, error_code, item_key FROM upload_tasks
-                         WHERE folder_job_id=?1 AND state='failed'
-                         ORDER BY item_key LIMIT ?2",
+                         WHERE account_scope=?1 AND folder_job_id=?2 AND state='failed'
+                         ORDER BY item_key LIMIT ?3",
                     )
                     .map_err(|_| StorageError::Failed)?;
-                stmt.query_map(params![job_id, limit], map)
+                stmt.query_map(params![account, job_id, limit], map)
                     .and_then(|rows| rows.collect())
                     .map_err(|_| StorageError::Failed)
             }
@@ -515,18 +603,20 @@ impl SqliteTransferStore {
     // reuse-ignore: inserts failed upload rows for B18; create_tasks is cloud task creation (different domains)
     pub(super) fn insert_upload_folder_failures(
         &self,
+        account: &str,
         job_id: &str,
         tasks: &[UploadTaskRecord],
     ) -> Result<(), StorageError> {
-        let job_id = job_id.to_string();
+        let (account, job_id) = (account.to_string(), job_id.to_string());
         let tasks = tasks.to_vec();
         self.call(move |conn| {
             let tx = immediate_tx(conn)?;
-            let (account, request_id): (String, String) = tx
+            let request_id: String = tx
                 .query_row(
-                    "SELECT account_scope, request_id FROM upload_folder_jobs WHERE job_id=?1",
-                    [&job_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    "SELECT request_id FROM upload_folder_jobs
+                     WHERE account_scope=?1 AND job_id=?2",
+                    params![account, job_id],
+                    |row| row.get(0),
                 )
                 .map_err(|_| StorageError::Failed)?;
             let digest: String = tx
@@ -537,7 +627,10 @@ impl SqliteTransferStore {
                     |row| row.get(0),
                 )
                 .map_err(|_| StorageError::Failed)?;
+            let mut failed_bytes = 0_u64;
             for task in &tasks {
+                failed_bytes = failed_bytes.saturating_add(task.fingerprint.size_bytes);
+                delete_task_rows_by_item_key(&tx, &account, &job_id, &task.item_key)?;
                 if issue_upload_ledger(&tx, &account, &request_id, &digest, task)?
                     != IssueOutcome::Inserted
                 {
@@ -553,37 +646,101 @@ impl SqliteTransferStore {
                 }
                 insert_upload_task_row(&tx, &request_id, task, Some(&job_id))?;
             }
+            // F4a: the failed rows and the corrected counts move in this one
+            // transaction; the caller excludes files that were never counted.
+            affected(tx.execute(
+                "UPDATE upload_folder_jobs
+                 SET files_done=MAX(files_done-?3, 0), bytes_done=MAX(bytes_done-?4, 0),
+                     updated_at=?5
+                 WHERE account_scope=?1 AND job_id=?2",
+                params![
+                    account,
+                    job_id,
+                    signed(tasks.len() as u64)?,
+                    signed(failed_bytes)?,
+                    signed(now_ms())?
+                ],
+            )?)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }
 
-    pub(super) fn remove_upload_folder_job(&self, job_id: &str) -> Result<(), StorageError> {
-        let job_id = job_id.to_string();
+    pub(super) fn remove_upload_folder_job(
+        &self,
+        account: &str,
+        job_id: &str,
+    ) -> Result<(), StorageError> {
+        let (account, job_id) = (account.to_string(), job_id.to_string());
         self.call(move |conn| {
             let tx = immediate_tx(conn)?;
             let mut stmt = tx
                 .prepare(
-                    "SELECT upload_id, account_scope, operation_id FROM upload_tasks
-                     WHERE folder_job_id=?1",
+                    "SELECT upload_id, operation_id FROM upload_tasks
+                     WHERE account_scope=?1 AND folder_job_id=?2",
                 )
                 .map_err(|_| StorageError::Failed)?;
-            let rows: Vec<(String, String, String)> = stmt
-                .query_map([&job_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            let rows: Vec<(String, String)> = stmt
+                .query_map(params![account, job_id], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
                 .and_then(|rows| rows.collect())
                 .map_err(|_| StorageError::Failed)?;
             drop(stmt);
-            for (upload_id, account, operation_id) in rows {
+            for (upload_id, operation_id) in rows {
                 delete_upload_multipart_tx(&tx, &upload_id)?;
-                tx.execute("DELETE FROM upload_tasks WHERE upload_id=?1", [&upload_id])
-                    .map_err(|_| StorageError::Failed)?;
+                tx.execute(
+                    "DELETE FROM upload_tasks WHERE account_scope=?1 AND upload_id=?2",
+                    params![account, upload_id],
+                )
+                .map_err(|_| StorageError::Failed)?;
                 tx.execute(
                     "DELETE FROM cloud_operation_ledger WHERE account_scope=?1 AND operation_id=?2",
                     params![account, operation_id],
                 )
                 .map_err(|_| StorageError::Failed)?;
             }
-            affected(tx.execute("DELETE FROM upload_folder_jobs WHERE job_id=?1", [&job_id])?)?;
+            affected(tx.execute(
+                "DELETE FROM upload_folder_jobs WHERE account_scope=?1 AND job_id=?2",
+                params![account, job_id],
+            )?)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }
+}
+
+/// F4a/F7/F20: one row per file in a job (identity = item key = path hash);
+/// a re-send, failure or retry replaces the row and its ledger entry.
+fn delete_task_rows_by_item_key(
+    tx: &rusqlite::Transaction<'_>,
+    account: &str,
+    job_id: &str,
+    item_key: &str,
+) -> Result<(), StorageError> {
+    let mut stmt = tx
+        .prepare(
+            "SELECT upload_id, operation_id FROM upload_tasks
+             WHERE account_scope=?1 AND folder_job_id=?2 AND item_key=?3",
+        )
+        .map_err(|_| StorageError::Failed)?;
+    let rows: Vec<(String, String)> = stmt
+        .query_map(params![account, job_id, item_key], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .and_then(|rows| rows.collect())
+        .map_err(|_| StorageError::Failed)?;
+    drop(stmt);
+    for (upload_id, operation_id) in rows {
+        delete_upload_multipart_tx(tx, &upload_id)?;
+        tx.execute(
+            "DELETE FROM upload_tasks WHERE account_scope=?1 AND upload_id=?2",
+            params![account, upload_id],
+        )
+        .map_err(|_| StorageError::Failed)?;
+        tx.execute(
+            "DELETE FROM cloud_operation_ledger WHERE account_scope=?1 AND operation_id=?2",
+            params![account, operation_id],
+        )
+        .map_err(|_| StorageError::Failed)?;
+    }
+    Ok(())
 }

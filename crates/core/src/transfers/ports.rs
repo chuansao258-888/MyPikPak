@@ -282,6 +282,7 @@ pub trait TransferStore: Send + Sync {
     }
     fn load_upload_folder_failed_tasks(
         &self,
+        _account: &str,
         _job_id: &str,
     ) -> Result<Vec<UploadTaskRecord>, StorageError> {
         Ok(Vec::new())
@@ -308,13 +309,16 @@ pub trait TransferStore: Send + Sync {
     }
     /// LUP-B11: the tasks of one portion, their ledger rows and the job cursor
     /// in ONE transaction; skipped files (LUP-B14) advance the same cursor.
+    /// `mark_resent` sets the durable one-re-send marker (LUP-B18/F6).
     fn write_upload_folder_portion(
         &self,
+        _account: &str,
         _job_id: &str,
         _cursor: Option<&str>,
         _skipped_files: u64,
         _skipped_bytes: u64,
         _tasks: &[UploadTaskRecord],
+        _mark_resent: bool,
     ) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
@@ -322,6 +326,7 @@ pub trait TransferStore: Send + Sync {
     /// multipart checkpoint of the finished file deleted.
     fn complete_upload_folder_file(
         &self,
+        _account: &str,
         _job_id: &str,
         _id: &TransferId,
         _bytes: u64,
@@ -339,9 +344,33 @@ pub trait TransferStore: Send + Sync {
     ) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
-    fn update_upload_folder_job(
+    /// LUP-B16/F8: only the state columns of one job.
+    fn set_upload_folder_job_state(
         &self,
-        _record: &mypikpak_domain::transfers::UploadFolderJobRecord,
+        _account: &str,
+        _job_id: &str,
+        _state: mypikpak_domain::transfers::UploadFolderJobState,
+        _reason: Option<&str>,
+        _completed_at: Option<u64>,
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// LUP-B1A/F11b: the job and every task row of it point at the new target.
+    fn retarget_upload_folder_job(
+        &self,
+        _account: &str,
+        _job_id: &str,
+        _target: Option<&EntryId>,
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// LUP-B30/F4b: failed rows of a job become fresh queued tasks, one row
+    /// per file, in ONE transaction.
+    fn retry_upload_folder_failures(
+        &self,
+        _account: &str,
+        _job_id: &str,
+        _tasks: &[UploadTaskRecord],
     ) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
@@ -349,6 +378,7 @@ pub trait TransferStore: Send + Sync {
     /// `running` unless the job was paused or stopped meanwhile.
     fn record_upload_folder_scan(
         &self,
+        _account: &str,
         _job_id: &str,
         _files_total: u64,
         _bytes_total: u64,
@@ -356,21 +386,28 @@ pub trait TransferStore: Send + Sync {
         Err(StorageError::Failed)
     }
     /// LUP-B15: the failed-file number comes from the rows, never a counter.
-    fn count_upload_folder_failures(&self, _job_id: &str) -> Result<u64, StorageError> {
+    fn count_upload_folder_failures(
+        &self,
+        _account: &str,
+        _job_id: &str,
+    ) -> Result<u64, StorageError> {
         Ok(0)
     }
     fn read_upload_folder_failures(
         &self,
+        _account: &str,
         _job_id: &str,
         _cursor: Option<&str>,
         _limit: u32,
     ) -> Result<Vec<UploadFolderFailure>, StorageError> {
         Ok(Vec::new())
     }
-    /// LUP-B18: files still missing after the one re-send become failed rows
-    /// without ever running as tasks.
+    /// LUP-B18/F4a: files still missing after the one re-send become failed
+    /// rows without ever running as tasks; rows and counts move in ONE
+    /// transaction and only for files that were counted as done.
     fn insert_upload_folder_failures(
         &self,
+        _account: &str,
         _job_id: &str,
         _tasks: &[UploadTaskRecord],
     ) -> Result<(), StorageError> {
@@ -378,7 +415,7 @@ pub trait TransferStore: Send + Sync {
     }
     /// Delete the job and every row that belongs to it (tasks, ledger rows,
     /// multipart checkpoints). Running files are settled by the engine first.
-    fn remove_upload_folder_job(&self, _job_id: &str) -> Result<(), StorageError> {
+    fn remove_upload_folder_job(&self, _account: &str, _job_id: &str) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
 }

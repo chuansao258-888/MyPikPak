@@ -367,6 +367,9 @@ impl AppState {
             notifications,
             wallpaper_store,
             upload_sources,
+            folder_count_slots: Arc::new(tokio::sync::Semaphore::new(
+                crate::limits::UPLOAD_FOLDER_COUNTS_MAX,
+            )),
             drop_inbox: Arc::new(crate::platform::upload_drop::DropInbox::system()),
             upload_drag_throttle: Mutex::new(None),
             upload_completion,

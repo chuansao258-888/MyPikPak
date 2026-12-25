@@ -7,6 +7,7 @@ use std::{
 };
 
 use mypikpak_domain::{
+    drive::EntryId,
     error::DomainError,
     session::AccountScope,
     settings::TerminalEvent,
@@ -301,6 +302,13 @@ pub(in crate::transfers) enum EngineCommand {
     },
     /// LUP-B33: the 500 ms coalescing timer of the folders events.
     FlushUploadFolders,
+    /// A job file failed at its start: feed and check outside of `pump`.
+    JobFileFailed,
+    /// LUP F23: the portion/check task ended (also on panic); clear its flag.
+    FolderTaskEnded {
+        job_id: String,
+        checking: bool,
+    },
 }
 
 pub(in crate::transfers) struct Engine {
@@ -353,6 +361,14 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) checking_job: Option<String>,
     /// Grant id -> job id while the platform count of a drop is still running.
     pub(in crate::transfers) scan_pending: HashMap<String, String>,
+    /// LUP-B36: one revision counter for the folders stream per session.
+    pub(in crate::transfers) folders_revision: u64,
+    /// LUP-B17/F9: one list throttle per (account, target folder), all jobs.
+    pub(in crate::transfers) last_list_notify_ms: HashMap<(AccountScope, Option<EntryId>), u64>,
+    /// LUP F13: the last count progress per grant until its job registers.
+    pub(in crate::transfers) scan_last: HashMap<String, (u64, u64, bool)>,
+    /// LUP F15: admission requests whose one drop end event went out.
+    pub(in crate::transfers) drop_notified: HashSet<String>,
 }
 
 impl Engine {
@@ -411,6 +427,10 @@ impl Engine {
         self.feeding_job = None;
         self.checking_job = None;
         self.scan_pending.clear();
+        self.folders_revision = 0;
+        self.last_list_notify_ms.clear();
+        self.scan_last.clear();
+        self.drop_notified.clear();
         self.scheduler = Scheduler::new(self.max_concurrent);
         self.current = None;
         self.revision = 0;
@@ -490,10 +510,17 @@ impl Engine {
             epoch,
         });
         self.revision = 0;
+        self.folders_revision = 0;
         // LUP-B13: a running job goes on by itself from the cursor and the
         // open tasks; a paused one stays paused.
-        self.restore_folder_jobs(expected, epoch, folder_jobs, job_tasks)
-            .await?;
+        if let Err(error) = self
+            .restore_folder_jobs(expected, epoch, folder_jobs, job_tasks)
+            .await
+        {
+            // F24: `current` is only committed when the jobs are restored.
+            self.teardown().await;
+            return Err(error);
+        }
         // LC-35: the same retry for removed unfinished uploads. Only a complete
         // session starts it: a failed start is repeated, and a second run would
         // work on the markers of the first one.

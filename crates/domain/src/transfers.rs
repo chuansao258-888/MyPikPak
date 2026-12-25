@@ -119,9 +119,16 @@ pub struct UploadReceipt {
 /// skips the per-file target-label read and the provider skips the receipt read
 /// (LUP-B18). Normal uploads keep the `upload-` prefix without `job-`.
 pub const UPLOAD_JOB_OPERATION_PREFIX: &str = "upload-job-";
+/// LUP-B18: a re-send row of a folder job. It stays a job operation (same
+/// provider skips) but its end does not count again.
+pub const UPLOAD_JOB_RESEND_OPERATION_PREFIX: &str = "upload-job-resend-";
 
 pub fn is_upload_job_operation(operation: &OperationId) -> bool {
     operation.0.starts_with(UPLOAD_JOB_OPERATION_PREFIX)
+}
+
+pub fn is_upload_job_resend_operation(operation: &OperationId) -> bool {
+    operation.0.starts_with(UPLOAD_JOB_RESEND_OPERATION_PREFIX)
 }
 
 /// LUP L1: one top folder of a large drop. `files_failed` is deliberately not a
@@ -167,6 +174,8 @@ pub struct UploadFolderJobRecord {
     pub files_done: u64,
     pub bytes_done: u64,
     pub files_skipped: u64,
+    /// LUP-B18: the job already got its one re-send; a restart only compares.
+    pub resent: bool,
     pub created_at: u64,
     pub updated_at: u64,
     pub completed_at: Option<u64>,

@@ -323,9 +323,14 @@ impl SqliteTransferStore {
                     error_code: row.get(7)?, empty_directory: row.get::<_, String>(8)? == "empty_directory",
                 }, row.get::<_, u32>(9)?, row.get::<_, u32>(10)?))
             }).and_then(|rows| rows.collect::<Result<Vec<_>, _>>()).map_err(|_| StorageError::Failed)?;
-            let (_, expanded_file_count, empty_directory_count) = rows.first().ok_or(StorageError::Failed)?;
-            Ok(UploadAdmission { request_id: request, expanded_file_count: *expanded_file_count,
-                empty_directory_count: *empty_directory_count, items: rows.into_iter().map(|(item, _, _)| item).collect() })
+            // F2: a folder-only admission writes no item rows; the header
+            // exists, so the admission is empty, not missing.
+            let (expanded_file_count, empty_directory_count) = rows
+                .first()
+                .map(|(_, expanded, empty)| (*expanded, *empty))
+                .unwrap_or((0, 0));
+            Ok(UploadAdmission { request_id: request, expanded_file_count,
+                empty_directory_count, items: rows.into_iter().map(|(item, _, _)| item).collect() })
         })
     }
 

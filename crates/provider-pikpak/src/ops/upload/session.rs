@@ -71,6 +71,9 @@ pub(crate) struct UploadSession {
     /// query the task instead of answering `Absent`.
     pub put_attempted: bool,
     pub receipt: Option<UploadReceipt>,
+    /// LUP-B18: the requested file name, so a folder job's receipt is
+    /// synthesized without an entry read.
+    pub name: String,
 }
 
 impl UploadSession {
@@ -79,6 +82,7 @@ impl UploadSession {
         credentials: ObjectCredentials,
         task_id: String,
         remote_file_id: Option<String>,
+        name: String,
     ) -> Self {
         Self {
             plan,
@@ -93,10 +97,11 @@ impl UploadSession {
             complete_sent: false,
             put_attempted: false,
             receipt: None,
+            name,
         }
     }
 
-    pub fn instant(receipt: UploadReceipt) -> Self {
+    pub fn instant(receipt: UploadReceipt, name: String) -> Self {
         Self {
             plan: UploadPlan::InstantHit,
             instant_receipt: Some(receipt),
@@ -110,6 +115,7 @@ impl UploadSession {
             complete_sent: false,
             put_attempted: false,
             receipt: None,
+            name,
         }
     }
 

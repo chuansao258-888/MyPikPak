@@ -167,6 +167,9 @@ pub struct UploadFolderTotalView {
 
 #[derive(Clone, Debug)]
 pub struct UploadFoldersView {
+    /// LUP-B36: one counter per engine session, +1 with each folders/pace
+    /// change sent; the matching `folders`/`pace` events carry the same value.
+    pub revision: u64,
     pub jobs: Vec<UploadFolderJobView>,
     pub pace: UploadPaceView,
     pub total: UploadFolderTotalView,

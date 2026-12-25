@@ -27,6 +27,7 @@ impl Engine {
             .map(|job| job_view(job, head.as_deref()))
             .collect();
         UploadFoldersView {
+            revision: self.folders_revision,
             jobs: views,
             pace: UploadPaceView::default(),
             total: self.folders_total_view(),
@@ -157,11 +158,23 @@ impl Engine {
         cursor: Option<String>,
     ) -> Result<(Vec<UploadFolderFailure>, Option<String>), DomainError> {
         self.ensure_session(expected).await?;
+        let (_, account) = self.fence(expected, None)?;
+        // F12: a foreign or unknown job answers an empty page.
+        if self
+            .folder_jobs
+            .get(job_id)
+            .is_none_or(|job| job.record.account != account)
+        {
+            return Ok((Vec::new(), None));
+        }
         let limit = crate::limits::UPLOAD_FOLDER_FAILURES_PAGE;
         let page = store_call(&self.store, {
+            let account = account.clone();
             let job_id = job_id.to_string();
             let cursor = cursor.clone();
-            move |store| store.read_upload_folder_failures(&job_id, cursor.as_deref(), limit)
+            move |store| {
+                store.read_upload_folder_failures(&account, &job_id, cursor.as_deref(), limit)
+            }
         })
         .await?;
         let next_cursor = (page.len() as u32 == limit)

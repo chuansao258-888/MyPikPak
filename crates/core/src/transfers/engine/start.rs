@@ -8,7 +8,7 @@ use mypikpak_domain::{
 
 use crate::transfers::{
     download::worker::{WorkerContext, run_worker},
-    engine::core::WorkerReport,
+    engine::core::{EngineCommand, WorkerReport},
     ports::DeleteOutcome,
     state::{candidate_name, stable_code},
     store_call::store_call,
@@ -277,6 +277,7 @@ impl super::core::Engine {
                 crate::transfers::upload::WorkerOutcome::Failed(error),
             )
             .await;
+            let _ = self.commands.send(EngineCommand::JobFileFailed);
             return;
         }
         let code = stable_code(error);

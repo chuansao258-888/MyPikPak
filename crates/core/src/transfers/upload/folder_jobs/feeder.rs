@@ -59,26 +59,45 @@ pub(in crate::transfers) fn job_relative_dir(display_name: &str, dir: &str) -> S
 }
 
 fn cursor_path(file: &FolderPortionFile) -> String {
-    if file.relative_dir.is_empty() {
-        file.name.clone()
+    path_of(&file.relative_dir, &file.name)
+}
+
+/// The path of a file relative to the job folder, '/'-separated.
+pub(in crate::transfers) fn path_of(relative_dir: &str, name: &str) -> String {
+    if relative_dir.is_empty() {
+        name.to_string()
     } else {
-        format!("{}/{}", file.relative_dir, file.name)
+        format!("{relative_dir}/{name}")
     }
 }
 
-/// One task row of a job file. The operation prefix is the marker the worker
-/// and the provider read (LUP-B18); the ordinal is zero-padded so `item_key`
-/// order is walk order.
+/// One task row of a job file. F4a/F7/F20: the file identity is its path
+/// relative to the job folder (`job:<stable hash of the path>`), not its
+/// ordinal; sending order comes from admission order. `resend` marks the B18
+/// re-send, whose end does not count again.
 // reuse-ignore: builds a job task record in memory; name overlap with UploadTaskRecord only
 pub(in crate::transfers) fn job_task_record(
     job: &UploadFolderJobRecord,
     file: &FolderPortionFile,
     session: &str,
     now: u64,
+    resend: bool,
 ) -> UploadTaskRecord {
-    let key = format!("{}:{:010}", job.job_id, file.ordinal);
-    let token =
-        crate::shared::ids::random_tag(&now.to_le_bytes(), &[session, &job.request_id, &key]);
+    let path = path_of(&file.relative_dir, &file.name);
+    let key = format!(
+        "{}:{}",
+        job.job_id,
+        crate::shared::ids::stable_tag(&[], &[&path])
+    );
+    let token = crate::shared::ids::random_tag(
+        &now.to_le_bytes(),
+        &[session, &job.request_id, &key, &path],
+    );
+    let prefix = if resend {
+        mypikpak_domain::transfers::UPLOAD_JOB_RESEND_OPERATION_PREFIX
+    } else {
+        UPLOAD_JOB_OPERATION_PREFIX
+    };
     queued_upload_record(
         TransferId(format!("u-{token}")),
         job.account.clone(),
@@ -91,7 +110,7 @@ pub(in crate::transfers) fn job_task_record(
         job.target_label.clone(),
         job_relative_dir(&job.display_name, &file.relative_dir),
         file.name.clone(),
-        OperationId(format!("{UPLOAD_JOB_OPERATION_PREFIX}{token}")),
+        OperationId(format!("{prefix}{token}")),
         now,
     )
 }
@@ -142,6 +161,35 @@ pub(in crate::transfers) fn queued_upload_record(
     }
 }
 
+/// The one store entry point of a portion write (feeding and the B18 re-send).
+#[allow(clippy::too_many_arguments)]
+pub(in crate::transfers) async fn write_folder_portion(
+    store: &Arc<dyn crate::transfers::ports::TransferStore>,
+    account: AccountScope,
+    job_id: &str,
+    cursor: Option<&str>,
+    skipped_files: u64,
+    skipped_bytes: u64,
+    tasks: &[UploadTaskRecord],
+    mark_resent: bool,
+) -> Result<(), DomainError> {
+    let job_id = job_id.to_string();
+    let cursor = cursor.map(str::to_string);
+    let tasks = tasks.to_vec();
+    store_call(store, move |store| {
+        store.write_upload_folder_portion(
+            &account,
+            &job_id,
+            cursor.as_deref(),
+            skipped_files,
+            skipped_bytes,
+            &tasks,
+            mark_resent,
+        )
+    })
+    .await
+}
+
 impl Engine {
     /// Put job task rows into the scheduler and the job index without any
     /// per-file event (LUP-B17). Shared by feeding and the B18 re-send.
@@ -178,8 +226,9 @@ impl Engine {
         for record in jobs {
             self.fence(expected, Some(epoch))?;
             let failed = store_call(&self.store, {
+                let account = record.account.clone();
                 let job_id = record.job_id.clone();
-                move |store| store.count_upload_folder_failures(&job_id)
+                move |store| store.count_upload_folder_failures(&account, &job_id)
             })
             .await?;
             self.folder_jobs.insert(
@@ -228,7 +277,7 @@ impl Engine {
         self.update_counts();
         self.pump().await;
         self.maybe_feed().await;
-        self.maybe_check();
+        self.maybe_check().await;
         Ok(())
     }
 
@@ -243,14 +292,41 @@ impl Engine {
         self.ensure_session(expected).await?;
         self.fence(expected, Some(epoch))?;
         let now = self.clock.now_ms();
+        let mut counted: Vec<(String, u64, u64)> = Vec::new();
         for (record, grant) in jobs {
             let job_id = record.job_id.clone();
-            if let Some(grant) = grant {
-                self.scan_pending.insert(grant, job_id.clone());
+            // F13: a count that finished before registration is not lost.
+            let finished = grant
+                .as_ref()
+                .and_then(|grant| self.scan_last.get(grant).copied())
+                .filter(|(_, _, done)| *done);
+            match (grant, finished) {
+                (Some(grant), Some((files, bytes, _))) => {
+                    self.scan_last.remove(&grant);
+                    let mut record = record;
+                    record.files_total = Some(files);
+                    record.bytes_total = Some(bytes);
+                    if record.state == UploadFolderJobState::Counting {
+                        record.state = UploadFolderJobState::Running;
+                    }
+                    self.folder_jobs
+                        .insert(job_id.clone(), FolderJobRuntime::new(record, 0, now));
+                    counted.push((job_id.clone(), files, bytes));
+                }
+                (Some(grant), None) => {
+                    self.scan_pending.insert(grant, job_id.clone());
+                    self.folder_jobs
+                        .insert(job_id.clone(), FolderJobRuntime::new(record, 0, now));
+                }
+                (None, _) => {
+                    self.folder_jobs
+                        .insert(job_id.clone(), FolderJobRuntime::new(record, 0, now));
+                }
             }
-            self.folder_jobs
-                .insert(job_id.clone(), FolderJobRuntime::new(record, 0, now));
             self.mark_job_dirty(&job_id);
+        }
+        for (job_id, files, bytes) in counted {
+            self.apply_scan_done(&job_id, files, bytes, false).await;
         }
         self.maybe_feed().await;
         Ok(())
@@ -314,6 +390,12 @@ impl Engine {
             "transfer.upload-folder-portion",
             crate::shared::tasks::TaskScope::Global,
             async move {
+                // F23: the flag clears on drop, a panic in the portion included.
+                let _guard = FolderTaskGuard {
+                    tx: tx.clone(),
+                    job_id: job_id.clone(),
+                    checking: false,
+                };
                 let portion = prepare_portion(
                     assembly.source.clone(),
                     assembly.remote.clone(),
@@ -330,6 +412,24 @@ impl Engine {
                 });
             },
         );
+    }
+
+    /// F23: the portion/check task ended (also on panic); clear its flag and
+    /// let the next one be armed.
+    pub(in crate::transfers) async fn handle_folder_task_ended(
+        &mut self,
+        job_id: String,
+        checking: bool,
+    ) {
+        if checking {
+            if self.checking_job.as_deref() == Some(job_id.as_str()) {
+                self.checking_job = None;
+                self.maybe_check().await;
+            }
+        } else if self.feeding_job.as_deref() == Some(job_id.as_str()) {
+            self.feeding_job = None;
+            self.maybe_feed().await;
+        }
     }
 
     /// The portion arrives: ONE store transaction, then the tasks enter the
@@ -366,7 +466,7 @@ impl Engine {
         let tasks: Vec<UploadTaskRecord> = portion
             .files
             .iter()
-            .map(|file| job_task_record(&record, file, &current.session_id, now))
+            .map(|file| job_task_record(&record, file, &current.session_id, now, false))
             .collect();
         let skipped_bytes: u64 = portion
             .skipped
@@ -374,21 +474,16 @@ impl Engine {
             .map(|file| file.fingerprint.size_bytes)
             .sum();
         let cursor = portion.cursor.clone();
-        let written = store_call(&self.store, {
-            let job_id = job_id.clone();
-            let cursor = cursor.clone();
-            let tasks = tasks.clone();
-            let skipped = portion.skipped.len() as u64;
-            move |store| {
-                store.write_upload_folder_portion(
-                    &job_id,
-                    cursor.as_deref(),
-                    skipped,
-                    skipped_bytes,
-                    &tasks,
-                )
-            }
-        })
+        let written = write_folder_portion(
+            &self.store,
+            record.account.clone(),
+            &job_id,
+            cursor.as_deref(),
+            portion.skipped.len() as u64,
+            skipped_bytes,
+            &tasks,
+            false,
+        )
         .await;
         if let Err(error) = written {
             self.stop_job(&job_id, stable_code(error));
@@ -412,7 +507,7 @@ impl Engine {
         self.update_counts();
         self.pump().await;
         self.maybe_feed().await;
-        self.maybe_check();
+        self.maybe_check().await;
     }
 
     /// LUP-B10: count progress of a grant (dialog open) or a job (restart).
@@ -432,7 +527,11 @@ impl Engine {
         };
         if let Some(grant) = grant_id {
             // The dialog listens even before the job exists.
-            self.emit_folder_scan(grant, files, bytes, done);
+            self.emit_folder_scan(grant.clone(), files, bytes, done);
+            // F13: keep the last count per grant until the job registers.
+            if job_id.is_none() {
+                self.scan_last.insert(grant, (files, bytes, done));
+            }
         }
         let Some(job_id) = job_id else {
             return;
@@ -440,6 +539,7 @@ impl Engine {
         if let Some(error) = error {
             if let Grant(grant) = &key {
                 self.scan_pending.remove(grant);
+                self.scan_last.remove(grant);
             }
             self.stop_job(&job_id, &error);
             return;
@@ -449,25 +549,35 @@ impl Engine {
         }
         if let Grant(grant) = &key {
             self.scan_pending.remove(grant);
+            self.scan_last.remove(grant);
         }
+        self.apply_scan_done(&job_id, files, bytes, true).await;
+    }
+
+    /// F13: persist the finished count of a job; `transition` lets the store
+    /// move counting -> running while the in-memory row was already updated.
+    async fn apply_scan_done(&mut self, job_id: &str, files: u64, bytes: u64, transition: bool) {
+        let Some(record) = self.folder_jobs.get(job_id).map(|job| job.record.clone()) else {
+            return;
+        };
         let persisted = store_call(&self.store, {
-            let job_id = job_id.clone();
-            move |store| store.record_upload_folder_scan(&job_id, files, bytes)
+            let account = record.account.clone();
+            let job_id = job_id.to_string();
+            move |store| store.record_upload_folder_scan(&account, &job_id, files, bytes)
         })
         .await;
         if persisted.is_err() {
-            self.stop_job(&job_id, "storage_failed");
+            self.stop_job(job_id, "storage_failed");
             return;
         }
-        let Some(job) = self.folder_jobs.get_mut(&job_id) else {
-            return;
-        };
-        job.record.files_total = Some(files);
-        job.record.bytes_total = Some(bytes);
-        if job.record.state == UploadFolderJobState::Counting {
-            job.record.state = UploadFolderJobState::Running;
+        if let Some(job) = self.folder_jobs.get_mut(job_id) {
+            job.record.files_total = Some(files);
+            job.record.bytes_total = Some(bytes);
+            if transition && job.record.state == UploadFolderJobState::Counting {
+                job.record.state = UploadFolderJobState::Running;
+            }
         }
-        self.mark_job_dirty(&job_id);
+        self.mark_job_dirty(job_id);
         self.maybe_feed().await;
     }
 
@@ -507,27 +617,93 @@ impl Engine {
     /// queued files stay queued and are not fed.
     // reuse-ignore: stops a job with a reason; distinct from the check handler (shared vocabulary only)
     pub(in crate::transfers) fn stop_job(&mut self, job_id: &str, reason: &str) {
-        let reason = if reason == "drive_not_found" {
-            "target_deleted"
-        } else {
-            reason
+        let job_id = job_id.to_string();
+        let reason = match reason {
+            "drive_not_found" | "destination_unavailable" => "target_deleted",
+            other => other,
         };
-        let Some(job) = self.folder_jobs.get_mut(job_id) else {
-            return;
+        let reason = normalize_job_reason(reason);
+        let account = {
+            let Some(job) = self.folder_jobs.get_mut(&job_id) else {
+                return;
+            };
+            job.record.state = UploadFolderJobState::Stopped;
+            job.record.reason = Some(reason.clone());
+            job.record.account.clone()
         };
-        job.record.state = UploadFolderJobState::Stopped;
-        job.record.reason = Some(reason.to_string());
-        let record = job.record.clone();
         let store = self.store.clone();
+        let store_job = job_id.clone();
+        let store_reason = reason.clone();
         self.spawns.spawn(
             "transfer.upload-folder-stop",
             crate::shared::tasks::TaskScope::Global,
             async move {
-                let _ =
-                    store_call(&store, move |store| store.update_upload_folder_job(&record)).await;
+                // F8: only the state columns; concurrent counts are not overwritten.
+                let _ = store_call(&store, move |store| {
+                    store.set_upload_folder_job_state(
+                        &account,
+                        &store_job,
+                        UploadFolderJobState::Stopped,
+                        Some(&store_reason),
+                        None,
+                    )
+                })
+                .await;
             },
         );
-        self.mark_job_dirty(job_id);
+        self.mark_job_dirty(&job_id);
+        self.maybe_notify_drop(&job_id);
+    }
+
+    /// F15: one end event per drop, sent when the last job of a request has
+    /// ended, through the same terminal path as a normal upload.
+    // reuse-ignore: drop-level terminal event; the name overlaps observe_terminal, the job-level observer (distinct responsibility)
+    pub(in crate::transfers) fn maybe_notify_drop(&mut self, job_id: &str) {
+        let Some(request_id) = self
+            .folder_jobs
+            .get(job_id)
+            .map(|job| job.record.request_id.clone())
+        else {
+            return;
+        };
+        if self.drop_notified.contains(&request_id) {
+            return;
+        }
+        let (all_ended, failed) = {
+            let jobs: Vec<&FolderJobRuntime> = self
+                .folder_jobs
+                .values()
+                .filter(|job| job.record.request_id == request_id)
+                .collect();
+            let all_ended = !jobs.is_empty()
+                && jobs.iter().all(|job| {
+                    matches!(
+                        job.record.state,
+                        UploadFolderJobState::Done | UploadFolderJobState::Stopped
+                    )
+                });
+            let failed = jobs.iter().any(|job| {
+                job.files_failed > 0 || job.record.state == UploadFolderJobState::Stopped
+            });
+            (all_ended, failed)
+        };
+        if !all_ended {
+            return;
+        }
+        self.drop_notified.insert(request_id.clone());
+        self.terminal_revision += 1;
+        let event = mypikpak_domain::settings::TerminalEvent {
+            task_id: request_id,
+            kind: if failed {
+                mypikpak_domain::settings::NotificationKind::TaskFailed
+            } else {
+                mypikpak_domain::settings::NotificationKind::TaskCompleted
+            },
+            revision: self.terminal_revision,
+            source: mypikpak_domain::settings::TerminalSource::Upload,
+        };
+        self.terminal_subscribers
+            .retain(|sender| sender.send(event.clone()).is_ok());
     }
 
     /// LUP-B33: mark a job changed and arm the one 500 ms flush timer.
@@ -547,6 +723,41 @@ impl Engine {
                 let _ = tx.send(EngineCommand::FlushUploadFolders);
             },
         );
+    }
+}
+
+/// F17: a job reason is one of the wire §9 codes; anything else becomes a
+/// failure-limit code with its stable code.
+pub(in crate::transfers) fn normalize_job_reason(reason: &str) -> String {
+    match reason {
+        "space"
+        | "traffic"
+        | "daily"
+        | "target_deleted"
+        | "target_parent_deleted"
+        | "source_missing"
+        | "source_unreadable"
+        | "storage_failed"
+        | "cancelled" => reason.to_string(),
+        _ if reason.starts_with("failure_limit:") => reason.to_string(),
+        _ => format!("failure_limit:{reason}"),
+    }
+}
+
+/// F23: clears the feeding/checking flag on drop, a panic included.
+pub(in crate::transfers) struct FolderTaskGuard {
+    pub(in crate::transfers) tx: tokio::sync::mpsc::UnboundedSender<EngineCommand>,
+    pub(in crate::transfers) job_id: String,
+    pub(in crate::transfers) checking: bool,
+}
+
+impl Drop for FolderTaskGuard {
+    // reuse-ignore: clears the folder-task flag on task drop (panic safety)
+    fn drop(&mut self) {
+        let _ = self.tx.send(EngineCommand::FolderTaskEnded {
+            job_id: self.job_id.clone(),
+            checking: self.checking,
+        });
     }
 }
 

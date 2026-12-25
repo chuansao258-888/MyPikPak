@@ -173,6 +173,8 @@ impl From<UploadFolderTotalView> for UploadFolderTotalDto {
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadFoldersDto {
+    #[specta(type = Number)]
+    pub revision: u64,
     pub jobs: Vec<UploadFolderJobDto>,
     pub pace: UploadPaceDto,
     pub total: UploadFolderTotalDto,
@@ -181,6 +183,7 @@ pub struct UploadFoldersDto {
 impl From<UploadFoldersView> for UploadFoldersDto {
     fn from(view: UploadFoldersView) -> Self {
         Self {
+            revision: view.revision,
             jobs: view.jobs.into_iter().map(Into::into).collect(),
             pace: view.pace.into(),
             total: view.total.into(),

@@ -139,6 +139,10 @@ pub(in crate::transfers) fn spawn_command_loop(
                         EngineCommand::FlushUploadFolders => {
                             engine.flush_folders();
                         }
+                        EngineCommand::JobFileFailed => engine.after_job_file().await,
+                        EngineCommand::FolderTaskEnded { job_id, checking } => {
+                            engine.handle_folder_task_ended(job_id, checking).await;
+                        }
                     }
                 }
                 report = report_rx.recv() => {

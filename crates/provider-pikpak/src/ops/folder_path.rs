@@ -15,6 +15,8 @@ use crate::wire::{decode_entry, decode_file};
 
 /// PV-06: directory pages are 100 per page.
 const FOLDER_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS;
+/// LUP-B18/F16: job directory listings ask for up to 500 per page.
+const JOB_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS;
 const MAX_FOLDER_PAGES: usize = crate::transport::tuning::MAX_FOLDER_PAGES;
 
 /// PV-27: `relative_dir` segment resolution with a bounded
@@ -70,14 +72,17 @@ pub(crate) async fn ensure_relative_dir<T: ApiTransport, S: Sleeper>(
     {
         walked.push('/');
         walked.push_str(segment);
-        let key = format!("{folder_group}\u{1f}{parent}\u{1f}{walked}");
-        let path_guard = paths.path_lock(&key);
+        let lock_key = format!("{folder_group}\u{1f}{parent}\u{1f}{walked}");
+        let path_guard = paths.path_lock(&lock_key);
         let _guard = path_guard.lock().await;
+        // F16: the id cache is keyed by (parent, path) only so the read-only
+        // job resolution shares each resolved directory id with the creates.
+        let key = format!("{parent}\u{1f}{walked}");
         if let Some(id) = paths.cached(&key) {
             parent = id;
             continue;
         }
-        parent = match find_folder(client, &parent, segment).await? {
+        parent = match find_folder(client, &parent, segment, FOLDER_PAGE_SIZE).await? {
             Some(id) => {
                 paths.store(key, id.clone());
                 id
@@ -88,21 +93,34 @@ pub(crate) async fn ensure_relative_dir<T: ApiTransport, S: Sleeper>(
     Ok(parent)
 }
 
-/// LUP-B14/B18: read-only resolution of `relative_dir` under `base`;
-/// `Ok(None)` when a segment does not exist. Creates nothing.
+/// LUP-B14/B18/F16: read-only resolution of `relative_dir` under `base`;
+/// `Ok(None)` when a segment does not exist. Creates nothing; each directory
+/// is resolved once and its id kept in the shared cache.
 pub(crate) async fn resolve_relative_dir<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    paths: &FolderPaths,
     base: Option<&EntryId>,
     relative_dir: &str,
 ) -> Result<Option<String>, DomainError> {
     let mut parent = base.map(|id| id.0.clone()).unwrap_or_default();
+    let mut walked = String::new();
     for segment in relative_dir
         .split('/')
         .map(str::trim)
         .filter(|part| !part.is_empty() && *part != ".")
     {
-        match find_folder(client, &parent, segment).await? {
-            Some(id) => parent = id,
+        walked.push('/');
+        walked.push_str(segment);
+        let key = format!("{parent}\u{1f}{walked}");
+        if let Some(id) = paths.cached(&key) {
+            parent = id;
+            continue;
+        }
+        match find_folder(client, &parent, segment, JOB_PAGE_SIZE).await? {
+            Some(id) => {
+                paths.store(key, id.clone());
+                parent = id;
+            }
             None => return Ok(None),
         }
     }
@@ -115,11 +133,12 @@ pub(crate) async fn resolve_relative_dir<T: ApiTransport, S: Sleeper>(
 // reuse-ignore: read-only target-directory listing for LUP-B18; expand_entry is download enqueue expansion (different domains)
 pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    paths: &FolderPaths,
     base: Option<&EntryId>,
     relative_dir: &str,
 ) -> Result<Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>, DomainError> {
     use mypikpak_core::transfers::ports::UploadTargetChild;
-    let Some(parent) = resolve_relative_dir(client, base, relative_dir).await? else {
+    let Some(parent) = resolve_relative_dir(client, paths, base, relative_dir).await? else {
         return Ok(None);
     };
     let filter_json = filters(Some(false), None, None)?;
@@ -130,7 +149,7 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
         let (files, next, _) = client
             .list_files(
                 &parent,
-                FOLDER_PAGE_SIZE,
+                JOB_PAGE_SIZE,
                 filter_json.clone(),
                 token.as_deref(),
             )
@@ -160,10 +179,16 @@ async fn find_folder<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
     parent: &str,
     name: &str,
+    page_size: u32,
 ) -> Result<Option<String>, DomainError> {
-    let found = find_child(client, parent, name, MAX_FOLDER_PAGES, &|entry, _| {
-        entry.kind == EntryKind::Folder
-    })
+    let found = find_child(
+        client,
+        parent,
+        name,
+        MAX_FOLDER_PAGES,
+        page_size,
+        &|entry, _| entry.kind == EntryKind::Folder,
+    )
     .await?;
     Ok(found.map(|(entry, _)| entry.id.0))
 }
@@ -177,6 +202,7 @@ pub(crate) async fn find_child<T: ApiTransport, S: Sleeper>(
     parent: &str,
     name: &str,
     max_pages: usize,
+    page_size: u32,
     accept: &(dyn Fn(&DriveEntry, &crate::wire::FileWire) -> bool + Sync),
 ) -> Result<Option<(DriveEntry, Option<u64>)>, DomainError> {
     let filter_json = filters(Some(false), None, None)?;
@@ -184,12 +210,7 @@ pub(crate) async fn find_child<T: ApiTransport, S: Sleeper>(
     let mut seen = BTreeSet::new();
     for _ in 0..max_pages {
         let (files, next, _) = client
-            .list_files(
-                parent,
-                FOLDER_PAGE_SIZE,
-                filter_json.clone(),
-                token.as_deref(),
-            )
+            .list_files(parent, page_size, filter_json.clone(), token.as_deref())
             .await?;
         for file in &files {
             let entry = decode_entry(file).map_err(|_| DomainError::DriveInvalidResponse)?;
@@ -244,7 +265,7 @@ async fn create_folder<T: ApiTransport, S: Sleeper>(
     // reach core as the ambiguous outcome it recognizes (the transfer
     // engine does not know `MutationUnknown`), never as a fake failure
     // and never as a second create.
-    match find_folder(client, parent, name).await? {
+    match find_folder(client, parent, name, FOLDER_PAGE_SIZE).await? {
         Some(id) => {
             paths.store(key.to_owned(), id.clone());
             Ok(id)
@@ -296,7 +317,7 @@ mod ba18_tests {
         let transport = RepeatingCursor(calls.clone());
         let client = Client::with_sleeper(transport, NoWait);
         assert_eq!(
-            find_folder(&client, "parent", "missing").await,
+            find_folder(&client, "parent", "missing", FOLDER_PAGE_SIZE).await,
             Err(DomainError::DriveInvalidResponse)
         );
         assert_eq!(calls.load(Ordering::SeqCst), 2);

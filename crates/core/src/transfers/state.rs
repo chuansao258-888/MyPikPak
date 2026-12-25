@@ -134,6 +134,7 @@ pub fn stable_code(error: DomainError) -> &'static str {
         // TRF-U06 (I-06): an ambiguous write is the ambiguous upload outcome.
         DomainError::MutationUnknown => "outcome_unknown",
         DomainError::DriveInvalidResponse => "drive_invalid_response",
+        DomainError::DrivePaginationLimit => "drive_pagination_limit",
         DomainError::DestinationUnavailable => "destination_unavailable",
         DomainError::FileFailed => "file_failed",
         DomainError::RateLimited => "rate_limited",

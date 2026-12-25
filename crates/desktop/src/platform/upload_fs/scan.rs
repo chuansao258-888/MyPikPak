@@ -104,13 +104,14 @@ pub(crate) async fn scan_dropped_paths(paths: Vec<PathBuf>) -> Result<Vec<Select
 }
 
 /// The classification count stops at 501 so the decision takes a few ms.
-fn classify_large(paths: &[PathBuf]) -> Result<bool, DomainError> {
+/// F18: the same depth/entry caps and reparse check as `walk`.
+pub(super) fn classify_large(paths: &[PathBuf]) -> Result<bool, DomainError> {
     let mut total = 0_usize;
     for path in paths {
         if !checked_metadata(path)?.is_dir() {
             continue;
         }
-        capped_count(path, &mut total)?;
+        capped_count(path, 1, &mut total)?;
         if total > mypikpak_core::limits::UPLOAD_JOB_CLASSIFY_FILES {
             return Ok(true);
         }
@@ -118,16 +119,15 @@ fn classify_large(paths: &[PathBuf]) -> Result<bool, DomainError> {
     Ok(false)
 }
 
-fn capped_count(dir: &Path, total: &mut usize) -> Result<(), DomainError> {
-    for child in fs::read_dir(dir).map_err(|_| DomainError::SourceUnreadable)? {
-        let child = child.map_err(|_| DomainError::SourceUnreadable)?;
-        let kind = child
-            .file_type()
-            .map_err(|_| DomainError::SourceUnreadable)?;
-        if kind.is_dir() {
-            capped_count(&child.path(), total)?;
-        } else if kind.is_file() {
+fn capped_count(dir: &Path, depth: usize, total: &mut usize) -> Result<(), DomainError> {
+    for child in super::read_capped_children(dir, depth)? {
+        let metadata = checked_metadata(&child)?;
+        if metadata.is_dir() {
+            capped_count(&child, depth + 1, total)?;
+        } else if metadata.is_file() {
             *total += 1;
+        } else {
+            return Err(DomainError::SourceUnreadable);
         }
         if *total > mypikpak_core::limits::UPLOAD_JOB_CLASSIFY_FILES {
             return Ok(());
@@ -318,11 +318,16 @@ fn count_walk(
 
 /// The background count of one deferred grant while the dialog is open.
 /// Errors end the count (the feeder surfaces the reason at its own walk).
+/// F19: at most `UPLOAD_FOLDER_COUNTS_MAX` counts run at the same time.
 pub(crate) async fn count_deferred(
+    slots: Arc<tokio::sync::Semaphore>,
     root: PathBuf,
     state: Arc<Mutex<FolderCountState>>,
     on_progress: Arc<dyn Fn(u64, u64, bool) + Send + Sync>,
 ) {
+    let Ok(_permit) = slots.acquire_owned().await else {
+        return;
+    };
     let _ = blocking(move || {
         let mut count = FolderCount::default();
         let outcome = {

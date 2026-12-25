@@ -12,7 +12,7 @@ pub(in crate::transfers) mod feeder;
 pub(in crate::transfers) mod settle;
 pub(in crate::transfers) mod view;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use mypikpak_domain::transfers::UploadFolderJobRecord;
 
@@ -48,8 +48,6 @@ pub(in crate::transfers) struct FolderJobRuntime {
     pub dirs_walked: bool,
     /// Directories that got their one re-send and await the second compare.
     pub resent_dirs: HashSet<String>,
-    /// LUP-B17: last completion-observer notify per target directory.
-    pub last_list_notify_ms: HashMap<String, u64>,
     pub open_tasks: usize,
     pub speed_window: (u64, u64),
     pub speed_bps: u64,
@@ -72,7 +70,6 @@ impl FolderJobRuntime {
             checked_dirs: HashSet::new(),
             dirs_walked: false,
             resent_dirs: HashSet::new(),
-            last_list_notify_ms: HashMap::new(),
             open_tasks: 0,
             speed_window: (now, bytes_done),
             speed_bps: 0,

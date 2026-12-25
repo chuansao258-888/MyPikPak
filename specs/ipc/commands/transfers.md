@@ -101,7 +101,7 @@ confirm dialog is open. One drop takes up to 2 000 folders and 500 000 files.
 
 | Command | Input | Result | Capability |
 |---|---|---|---|
-| `transfer_upload_folders` | `expectedSessionId` | `UploadFolders` = `{jobs, pace, total}` | `transfer.upload.enqueue` (session/local read) |
+| `transfer_upload_folders` | `expectedSessionId` | `UploadFolders` = `{revision, jobs, pace, total}` | `transfer.upload.enqueue` (session/local read) |
 | `transfer_upload_folder_control` | `expectedSessionId`, `jobIds` (empty = all), `action: "pause"\|"resume"\|"cancel"\|"retry_failed"\|"remove"` | `UploadFolders` after the same-frame change | `transfer.upload.enqueue` |
 | `transfer_upload_folder_failures` | `expectedSessionId`, `jobId`, required nullable `cursor` | `{items:[{taskId, relativePath, reason}], nextCursor}` — 100 per page, `nextCursor:null` on the last page | local read |
 
@@ -111,8 +111,10 @@ reason:string|null, filesTotal:number|null, bytesTotal:number|null, filesDone,
 bytesDone, filesFailed, filesSkipped, speedBps, createdAtMs,
 completedAtMs:number|null}`. `filesDone` includes skipped files; `filesFailed`
 is counted from the failed rows, never from a second counter. `reason` codes:
-`target_deleted`, `target_parent_deleted`, `failure_limit:<code>`, `cancelled`,
-`storage_failed`, `source_unreadable`, `upload_limit_exceeded`.
+`space`, `traffic`, `daily`, `target_deleted`, `target_parent_deleted`,
+`source_missing`, `source_unreadable`, `storage_failed`,
+`failure_limit:<code>`, `cancelled`; null otherwise. Anything else maps to
+`failure_limit:<code>` with the stable code of `transfers/state.rs`.
 
 `UploadPace` = `{state:"open"|"closed", reason:"slowed"|"network"|"space"|
 "traffic"|"daily"|null, resumesAtMs:number|null}`. Until lane U2 lands the
@@ -123,14 +125,19 @@ filesDone, filesFailed, bytesTotal:number|null, bytesDone, speedBps,
 secondsLeft:number|null}`; speed comes from the last 5 minutes and
 `secondsLeft` is null before one minute has passed.
 
-The existing `transfer_subscribe` channel gains three events (revisions keep
-increasing by one across all kinds):
+The existing `transfer_subscribe` channel gains three events (task event
+revisions keep increasing by one; the folders stream has its own counter per
+engine session: `UploadFolders.revision` and the `revision` of every `folders`
+and `pace` event increase by one with each change that is sent, so a snapshot
+older than the last applied event is dropped and a gap makes the page read
+`transfer_upload_folders` once):
 `{kind:"folders", sessionId, revision, changed:UploadFolderJob[], removed:string[], total}`
 (at most one per 500 ms, plus an immediate flush for user control),
 `{kind:"pace", sessionId, revision, pace}` and
 `{kind:"folder_scan", sessionId, revision, grantId, files, bytes, done}`
 while the dialog of a large drop or pick is open. Job files send no `task`,
-`removed` or terminal event and never appear in the snapshot.
+`removed` or terminal event and never appear in the snapshot; one end
+notification is sent for the whole drop when its last job has ended.
 
 A repeated `requestId` answers from `upload_folder_jobs`; the same source
 root and target while a job is not done returns the live job with item error

@@ -20,6 +20,7 @@ CREATE TABLE upload_folder_jobs (
   files_done INTEGER NOT NULL DEFAULT 0 CHECK (files_done >= 0),
   bytes_done INTEGER NOT NULL DEFAULT 0 CHECK (bytes_done >= 0),
   files_skipped INTEGER NOT NULL DEFAULT 0 CHECK (files_skipped >= 0),
+  resent INTEGER NOT NULL DEFAULT 0 CHECK (resent IN (0, 1)),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   completed_at INTEGER,

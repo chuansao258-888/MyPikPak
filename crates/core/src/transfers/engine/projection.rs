@@ -114,10 +114,10 @@ impl super::core::Engine {
         let Some(current) = self.current.as_ref() else {
             return;
         };
-        self.revision += 1;
+        self.folders_revision += 1;
         self.broadcast(TransferEvent::Folders {
             session_id: current.session_id.clone(),
-            revision: self.revision,
+            revision: self.folders_revision,
             changed,
             removed,
             total,

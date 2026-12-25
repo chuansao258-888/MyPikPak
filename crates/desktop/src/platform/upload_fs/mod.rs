@@ -693,6 +693,7 @@ mod tests {
         // The background count fills the totals without opening files.
         let deferred = selections[0].deferred.clone().unwrap();
         count_deferred(
+            Arc::new(tokio::sync::Semaphore::new(1)),
             deferred.root.clone(),
             deferred.count.clone(),
             Arc::new(|_, _, _| {}),
@@ -831,5 +832,110 @@ mod tests {
             .await;
         assert_eq!(cancelled, Err(DomainError::Cancelled));
         assert!(partial.lock().unwrap().len() <= 2);
+    }
+
+    /// F18: classify_large has the same depth cap as `walk` instead of
+    /// recursing without bound.
+    #[test]
+    fn lup_f18_classify_large_caps_depth() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        fs::create_dir(&root).unwrap();
+        let mut path = root.clone();
+        for _ in 0..=MAX_FOLDER_DEPTH {
+            path = path.join("d");
+            fs::create_dir(&path).unwrap();
+        }
+        assert_eq!(
+            scan::classify_large(std::slice::from_ref(&root)).unwrap_err(),
+            DomainError::UploadLimitExceeded
+        );
+    }
+
+    /// F18: a reparse point inside the tree is refused, as `walk` does.
+    #[cfg(windows)]
+    #[test]
+    fn lup_f18_classify_large_rejects_reparse_point() {
+        use std::os::windows::process::CommandExt;
+        use std::process::Command;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let outside = dir.path().join("outside");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("a.bin"), b"x").unwrap();
+        let link = root.join("link");
+        let status = Command::new("cmd")
+            .arg("/C")
+            .raw_arg(format!(
+                "mklink /J \"{}\" \"{}\"",
+                link.display(),
+                outside.display()
+            ))
+            .status()
+            .unwrap();
+        assert!(status.success(), "junction created without admin");
+        assert_eq!(
+            scan::classify_large(std::slice::from_ref(&root)).unwrap_err(),
+            DomainError::SourceUnreadable
+        );
+    }
+
+    /// F19: at most `UPLOAD_FOLDER_COUNTS_MAX` folder counts run at one time.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn lup_f19_at_most_four_folder_counts_run_together() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut roots = Vec::new();
+        for folder in 0..12 {
+            let root = dir.path().join(format!("f{folder}"));
+            fs::create_dir(&root).unwrap();
+            for sub in 0..8 {
+                let sub = root.join(format!("s{sub}"));
+                fs::create_dir(&sub).unwrap();
+                fs::write(sub.join("a.bin"), b"x").unwrap();
+            }
+            roots.push(root);
+        }
+        let slots = Arc::new(tokio::sync::Semaphore::new(
+            crate::limits::UPLOAD_FOLDER_COUNTS_MAX,
+        ));
+        let active = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let peak = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut handles = Vec::new();
+        for root in roots {
+            let slots = Arc::clone(&slots);
+            let active = Arc::clone(&active);
+            let peak = Arc::clone(&peak);
+            let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            handles.push(tokio::spawn(async move {
+                count_deferred(
+                    slots,
+                    root,
+                    Arc::new(Mutex::new(FolderCountState::default())),
+                    Arc::new(move |_, _, done| {
+                        use std::sync::atomic::Ordering;
+                        if done {
+                            active.fetch_sub(1, Ordering::SeqCst);
+                            return;
+                        }
+                        if !started.swap(true, Ordering::SeqCst) {
+                            let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                            peak.fetch_max(now, Ordering::SeqCst);
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }),
+                )
+                .await;
+            }));
+        }
+        for handle in handles {
+            handle.await.unwrap();
+        }
+        assert!(
+            peak.load(std::sync::atomic::Ordering::SeqCst)
+                <= crate::limits::UPLOAD_FOLDER_COUNTS_MAX,
+            "peak {}",
+            peak.load(std::sync::atomic::Ordering::SeqCst)
+        );
     }
 }

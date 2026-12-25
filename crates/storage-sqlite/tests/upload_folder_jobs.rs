@@ -52,6 +52,7 @@ fn job(job_id: &str, request: &str, root: &str, position: u32) -> UploadFolderJo
         files_done: 0,
         bytes_done: 0,
         files_skipped: 0,
+        resent: false,
         created_at: 1,
         updated_at: 1,
         completed_at: None,
@@ -118,7 +119,7 @@ fn lup_b11_portion_writes_tasks_ledger_and_cursor_in_one_transaction() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let tasks: Vec<_> = (0..3).map(|ordinal| task("j1", "req-1", ordinal)).collect();
     store
-        .write_upload_folder_portion("j1", Some("2.bin"), 1, 6, &tasks)
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("2.bin"), 1, 6, &tasks, false)
         .unwrap();
     let loaded = store.load_upload_folder_job_tasks(ACCOUNT).unwrap();
     assert_eq!(loaded.len(), 3);
@@ -140,7 +141,7 @@ fn lup_b11_portion_writes_tasks_ledger_and_cursor_in_one_transaction() {
     // A portion for an unknown job fails and leaves nothing behind.
     assert!(
         store
-            .write_upload_folder_portion("missing", None, 0, 0, &tasks)
+            .write_upload_folder_portion(ACCOUNT, "missing", None, 0, 0, &tasks, false)
             .is_err()
     );
     let after: i64 = conn
@@ -156,13 +157,13 @@ fn lup_b12_complete_is_one_call_one_transaction_and_never_double_counts() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion("j1", Some("0.bin"), 0, 0, &[record.clone()])
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()], false)
         .unwrap();
     store
         .save_upload_multipart_session(&record.transfer_id, "upload-1", "remote-1", 1024)
         .unwrap();
     store
-        .complete_upload_folder_file("j1", &record.transfer_id, 6)
+        .complete_upload_folder_file(ACCOUNT, "j1", &record.transfer_id, 6)
         .unwrap();
     let jobs = store.load_upload_folder_jobs(ACCOUNT).unwrap();
     assert_eq!(jobs[0].files_done, 1);
@@ -191,7 +192,7 @@ fn lup_b12_complete_is_one_call_one_transaction_and_never_double_counts() {
     // A second settle of the same file fails and does not count again.
     assert!(
         store
-            .complete_upload_folder_file("j1", &record.transfer_id, 6)
+            .complete_upload_folder_file(ACCOUNT, "j1", &record.transfer_id, 6)
             .is_err()
     );
     let jobs = store.load_upload_folder_jobs(ACCOUNT).unwrap();
@@ -206,13 +207,13 @@ fn lup_b12_failed_settle_rolls_back_counts_and_rows_together() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion("j1", Some("0.bin"), 0, 0, &[record.clone()])
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()], false)
         .unwrap();
     // Wrong job id: the delete finds no row, so the whole call must fail
     // without touching the counts.
     assert!(
         store
-            .complete_upload_folder_file("other", &record.transfer_id, 6)
+            .complete_upload_folder_file(ACCOUNT, "other", &record.transfer_id, 6)
             .is_err()
     );
     let jobs = store.load_upload_folder_jobs(ACCOUNT).unwrap();
@@ -231,7 +232,7 @@ fn lup_b15_failed_files_are_counted_from_rows_and_paged_by_cursor() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let tasks: Vec<_> = (0..5).map(|ordinal| task("j1", "req-1", ordinal)).collect();
     store
-        .write_upload_folder_portion("j1", Some("4.bin"), 0, 0, &tasks)
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("4.bin"), 0, 0, &tasks, false)
         .unwrap();
     for record in &tasks[..3] {
         let mut failed = record.clone();
@@ -241,21 +242,28 @@ fn lup_b15_failed_files_are_counted_from_rows_and_paged_by_cursor() {
             .save_upload(&failed, TransferState::Queued, 0)
             .unwrap();
     }
-    assert_eq!(store.count_upload_folder_failures("j1").unwrap(), 3);
-    let page = store.read_upload_folder_failures("j1", None, 2).unwrap();
+    assert_eq!(
+        store.count_upload_folder_failures(ACCOUNT, "j1").unwrap(),
+        3
+    );
+    let page = store
+        .read_upload_folder_failures(ACCOUNT, "j1", None, 2)
+        .unwrap();
     assert_eq!(page.len(), 2);
     assert_eq!(page[0].relative_path, "0.bin");
     assert_eq!(page[0].reason.as_deref(), Some("network_failed"));
     let cursor = format!("j1:{:010}", 1);
     let next = store
-        .read_upload_folder_failures("j1", Some(&cursor), 2)
+        .read_upload_folder_failures(ACCOUNT, "j1", Some(&cursor), 2)
         .unwrap();
     assert_eq!(next.len(), 1);
     assert_eq!(next[0].relative_path, "2.bin");
     // Failed rows never load as open job tasks (engine start leaves them out).
     let open_tasks = store.load_upload_folder_job_tasks(ACCOUNT).unwrap();
     assert_eq!(open_tasks.len(), 2);
-    let failed_tasks = store.load_upload_folder_failed_tasks("j1").unwrap();
+    let failed_tasks = store
+        .load_upload_folder_failed_tasks(ACCOUNT, "j1")
+        .unwrap();
     assert_eq!(failed_tasks.len(), 3);
 }
 
@@ -305,7 +313,7 @@ fn lup_b13_restart_loads_jobs_and_open_tasks_but_not_failed_rows() {
         admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
         let tasks: Vec<_> = (0..3).map(|ordinal| task("j1", "req-1", ordinal)).collect();
         store
-            .write_upload_folder_portion("j1", Some("2.bin"), 0, 0, &tasks)
+            .write_upload_folder_portion(ACCOUNT, "j1", Some("2.bin"), 0, 0, &tasks, false)
             .unwrap();
         let mut failed = tasks[0].clone();
         failed.state = TransferState::Failed;
@@ -314,7 +322,7 @@ fn lup_b13_restart_loads_jobs_and_open_tasks_but_not_failed_rows() {
             .save_upload(&failed, TransferState::Queued, 0)
             .unwrap();
         store
-            .complete_upload_folder_file("j1", &tasks[1].transfer_id, 6)
+            .complete_upload_folder_file(ACCOUNT, "j1", &tasks[1].transfer_id, 6)
             .unwrap();
     }
     let reopened = open(&dir);
@@ -340,12 +348,12 @@ fn lup_b16_remove_job_deletes_rows_ledger_and_checkpoints() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let tasks: Vec<_> = (0..2).map(|ordinal| task("j1", "req-1", ordinal)).collect();
     store
-        .write_upload_folder_portion("j1", Some("1.bin"), 0, 0, &tasks)
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("1.bin"), 0, 0, &tasks, false)
         .unwrap();
     store
         .save_upload_multipart_session(&tasks[0].transfer_id, "upload-1", "remote-1", 1024)
         .unwrap();
-    store.remove_upload_folder_job("j1").unwrap();
+    store.remove_upload_folder_job(ACCOUNT, "j1").unwrap();
     assert!(store.load_upload_folder_jobs(ACCOUNT).unwrap().is_empty());
     assert!(
         store
@@ -379,8 +387,12 @@ fn lup_b10_scan_result_finishes_counting_without_touching_paused_jobs() {
     let mut paused = job("j2", "req-1", "private/other", 1);
     paused.state = UploadFolderJobState::Paused;
     admit(&store, "req-1", &[counting, paused]);
-    store.record_upload_folder_scan("j1", 800, 4800).unwrap();
-    store.record_upload_folder_scan("j2", 10, 60).unwrap();
+    store
+        .record_upload_folder_scan(ACCOUNT, "j1", 800, 4800)
+        .unwrap();
+    store
+        .record_upload_folder_scan(ACCOUNT, "j2", 10, 60)
+        .unwrap();
     let jobs = store.load_upload_folder_jobs(ACCOUNT).unwrap();
     assert_eq!(jobs[0].state, UploadFolderJobState::Running);
     assert_eq!(jobs[0].files_total, Some(800));
@@ -397,17 +409,267 @@ fn lup_b18_missing_after_resend_becomes_failed_rows_without_running() {
     missing.state = TransferState::Failed;
     missing.error = Some("missing_after_retry".into());
     store
-        .insert_upload_folder_failures("j1", &[missing])
+        .insert_upload_folder_failures(ACCOUNT, "j1", &[missing])
         .unwrap();
-    assert_eq!(store.count_upload_folder_failures("j1").unwrap(), 1);
+    assert_eq!(
+        store.count_upload_folder_failures(ACCOUNT, "j1").unwrap(),
+        1
+    );
     assert!(
         store
             .load_upload_folder_job_tasks(ACCOUNT)
             .unwrap()
             .is_empty()
     );
-    let page = store.read_upload_folder_failures("j1", None, 100).unwrap();
+    let page = store
+        .read_upload_folder_failures(ACCOUNT, "j1", None, 100)
+        .unwrap();
     assert_eq!(page[0].reason.as_deref(), Some("missing_after_retry"));
+}
+
+/// F2: a folder-only admission has a request header and no item rows; the
+/// replay must answer with an empty admission, not `storage_failed`.
+#[test]
+fn lup_f2_folder_only_admission_replays_as_empty_and_reads_its_jobs() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
+    let admission = store.replay_upload(ACCOUNT, "req-1").unwrap();
+    assert_eq!(admission.request_id, "req-1");
+    assert!(admission.items.is_empty());
+    assert_eq!(admission.expanded_file_count, 0);
+    let jobs = store.replay_upload_folder_jobs(ACCOUNT, "req-1").unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].job_id, "j1");
+    // A second admission with the same request id is a replay.
+    let replay = store
+        .insert_upload_folder_jobs(
+            &header("req-1"),
+            &[job("j2", "req-1", "private/other", 0)],
+            &empty_admission("req-1"),
+            &[],
+        )
+        .unwrap();
+    assert!(matches!(replay.outcome, InsertOutcome::Replayed(_)));
+    assert!(replay.inserted.is_empty());
+}
+
+/// F4a/F7: one transaction replaces the row of a file, counts it failed once
+/// and corrects the done count for that same file; a second failed entry for
+/// the same path replaces the earlier row instead of colliding in the ledger.
+#[test]
+fn lup_f4a_failed_insert_is_one_transaction_and_replaces_the_file_row_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
+    let record = task("j1", "req-1", 0);
+    store
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()], false)
+        .unwrap();
+    store
+        .complete_upload_folder_file(ACCOUNT, "j1", &record.transfer_id, 6)
+        .unwrap();
+    let jobs = store.load_upload_folder_jobs(ACCOUNT).unwrap();
+    assert_eq!((jobs[0].files_done, jobs[0].bytes_done), (1, 6));
+    // A re-send row of the same file shares the item key.
+    let mut resend = record.clone();
+    resend.transfer_id = TransferId("u-j1-resend".into());
+    resend.operation = OperationId("upload-job-resend-j1-0".into());
+    resend.state = TransferState::Queued;
+    store
+        .write_upload_folder_portion(ACCOUNT, "j1", None, 0, 0, &[resend.clone()], true)
+        .unwrap();
+    assert!(store.load_upload_folder_jobs(ACCOUNT).unwrap()[0].resent);
+    // First failed row for the path: replaces the re-send row and subtracts.
+    let mut failed = resend.clone();
+    failed.transfer_id = TransferId("u-j1-fail-1".into());
+    failed.operation = OperationId("upload-job-resend-j1-0-f".into());
+    failed.state = TransferState::Failed;
+    failed.error = Some("missing_after_retry".into());
+    store
+        .insert_upload_folder_failures(ACCOUNT, "j1", &[failed.clone()])
+        .unwrap();
+    let jobs = store.load_upload_folder_jobs(ACCOUNT).unwrap();
+    assert_eq!((jobs[0].files_done, jobs[0].bytes_done), (0, 0));
+    assert_eq!(
+        store.count_upload_folder_failures(ACCOUNT, "j1").unwrap(),
+        1
+    );
+    // A second failure for the same file replaces the row; no ledger conflict.
+    let mut second = failed.clone();
+    second.transfer_id = TransferId("u-j1-fail-2".into());
+    second.operation = OperationId("upload-job-resend-j1-0-f2".into());
+    store
+        .insert_upload_folder_failures(ACCOUNT, "j1", &[second])
+        .unwrap();
+    assert_eq!(
+        store.count_upload_folder_failures(ACCOUNT, "j1").unwrap(),
+        1
+    );
+    assert_eq!(
+        store
+            .load_upload_folder_failed_tasks(ACCOUNT, "j1")
+            .unwrap()
+            .len(),
+        1
+    );
+    let conn = Connection::open(dir.path().join("jobs.sqlite3")).unwrap();
+    let ledger: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM cloud_operation_ledger WHERE request_id='req-1'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(ledger, 1, "one ledger row per file");
+}
+
+/// F8: a state change writes only its own columns; concurrent done counts
+/// and the durable totals survive a stop.
+#[test]
+fn lup_f8_state_update_keeps_counts_and_totals() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
+    let record = task("j1", "req-1", 0);
+    store
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 1, 6, &[record.clone()], false)
+        .unwrap();
+    store
+        .complete_upload_folder_file(ACCOUNT, "j1", &record.transfer_id, 6)
+        .unwrap();
+    store
+        .set_upload_folder_job_state(
+            ACCOUNT,
+            "j1",
+            UploadFolderJobState::Stopped,
+            Some("cancelled"),
+            None,
+        )
+        .unwrap();
+    let jobs = store.load_upload_folder_jobs(ACCOUNT).unwrap();
+    assert_eq!(jobs[0].state, UploadFolderJobState::Stopped);
+    assert_eq!(jobs[0].reason.as_deref(), Some("cancelled"));
+    assert_eq!(jobs[0].files_done, 1);
+    assert_eq!(jobs[0].files_skipped, 1);
+    assert_eq!(jobs[0].bytes_done, 12);
+    assert_eq!(jobs[0].cursor.as_deref(), Some("0.bin"));
+}
+
+/// F11b: a recreated target updates the job row and every task row of it.
+#[test]
+fn lup_f11b_retarget_writes_every_task_row_of_the_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
+    let tasks: Vec<_> = (0..2).map(|ordinal| task("j1", "req-1", ordinal)).collect();
+    store
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("1.bin"), 0, 0, &tasks, false)
+        .unwrap();
+    store
+        .retarget_upload_folder_job(ACCOUNT, "j1", Some(&EntryId("target-2".into())))
+        .unwrap();
+    let jobs = store.load_upload_folder_jobs(ACCOUNT).unwrap();
+    assert_eq!(jobs[0].target, Some(EntryId("target-2".into())));
+    let open = store.load_upload_folder_job_tasks(ACCOUNT).unwrap();
+    assert_eq!(open.len(), 2);
+    assert!(
+        open.iter()
+            .all(|(_, task)| task.target == Some(EntryId("target-2".into())))
+    );
+}
+
+/// F12: a foreign account can neither read nor mutate a job by its id.
+#[test]
+fn lup_f12_foreign_account_statements_touch_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
+    let record = task("j1", "req-1", 0);
+    store
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()], false)
+        .unwrap();
+    let mut failed = record.clone();
+    failed.state = TransferState::Failed;
+    failed.error = Some("file_failed".into());
+    store
+        .save_upload(&failed, TransferState::Queued, 0)
+        .unwrap();
+    let foreign = "synthetic-b";
+    assert_eq!(
+        store.count_upload_folder_failures(foreign, "j1").unwrap(),
+        0
+    );
+    assert!(
+        store
+            .read_upload_folder_failures(foreign, "j1", None, 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        store
+            .load_upload_folder_failed_tasks(foreign, "j1")
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        store
+            .set_upload_folder_job_state(foreign, "j1", UploadFolderJobState::Stopped, None, None)
+            .is_err()
+    );
+    assert!(store.remove_upload_folder_job(foreign, "j1").is_err());
+    assert!(
+        store
+            .write_upload_folder_portion(foreign, "j1", None, 0, 0, &[], false)
+            .is_err()
+    );
+    assert!(
+        store
+            .record_upload_folder_scan(foreign, "j1", 1, 1)
+            .is_err()
+    );
+    assert!(
+        store
+            .insert_upload_folder_failures(foreign, "j1", &[])
+            .is_err()
+    );
+    assert_eq!(store.load_upload_folder_jobs(ACCOUNT).unwrap().len(), 1);
+    assert_eq!(
+        store.count_upload_folder_failures(ACCOUNT, "j1").unwrap(),
+        1
+    );
+}
+
+/// F4b/F7: retrying failed rows replaces them with fresh queued rows under
+/// the same item key, so ledger keys never collide.
+#[test]
+fn lup_f4b_retry_replaces_failed_rows_with_fresh_queued_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
+    let record = task("j1", "req-1", 0);
+    store
+        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()], false)
+        .unwrap();
+    let mut failed = record.clone();
+    failed.state = TransferState::Failed;
+    failed.error = Some("file_failed".into());
+    store
+        .save_upload(&failed, TransferState::Queued, 0)
+        .unwrap();
+    let mut retried = record.clone();
+    retried.transfer_id = TransferId("u-j1-retry".into());
+    retried.operation = OperationId("upload-job-j1-retry".into());
+    store
+        .retry_upload_folder_failures(ACCOUNT, "j1", &[retried.clone()])
+        .unwrap();
+    assert_eq!(
+        store.count_upload_folder_failures(ACCOUNT, "j1").unwrap(),
+        0
+    );
+    let open = store.load_upload_folder_job_tasks(ACCOUNT).unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].1.transfer_id, retried.transfer_id);
 }
 
 /// Every LUP query is a SEARCH on one of the migration-0032 indexes (plan §4),
@@ -425,9 +687,9 @@ fn lup_eqp_folder_job_queries_search_the_new_indexes() {
             &[ACCOUNT],
         ),
         (
-            "SELECT COUNT(*) FROM upload_tasks WHERE folder_job_id=?1 AND state='failed'",
+            "SELECT COUNT(*) FROM upload_tasks WHERE account_scope=?1 AND folder_job_id=?2 AND state='failed'",
             "idx_upload_tasks_folder_job",
-            &["j0"],
+            &[ACCOUNT, "j0"],
         ),
         (
             "SELECT upload_id FROM upload_tasks WHERE folder_job_id=?1 AND state='failed' AND item_key>?2 ORDER BY item_key LIMIT 100",
@@ -539,15 +801,15 @@ fn perf_lup_folder_job_plans_at_scale() {
     eprintln!("perf_lup seed elapsed={:?}", started.elapsed());
     let count = explain(
         &mut conn,
-        "SELECT COUNT(*) FROM upload_tasks WHERE folder_job_id=?1 AND state='failed'",
-        &["j0"],
+        "SELECT COUNT(*) FROM upload_tasks WHERE account_scope=?1 AND folder_job_id=?2 AND state='failed'",
+        &[ACCOUNT, "j0"],
     );
     assert!(count.contains("SEARCH") && count.contains("idx_upload_tasks_folder_job"));
     let started = std::time::Instant::now();
     let failures: i64 = conn
         .query_row(
-            "SELECT COUNT(*) FROM upload_tasks WHERE folder_job_id='j0' AND state='failed'",
-            [],
+            "SELECT COUNT(*) FROM upload_tasks WHERE account_scope=?1 AND folder_job_id='j0' AND state='failed'",
+            [ACCOUNT],
             |row| row.get(0),
         )
         .unwrap();

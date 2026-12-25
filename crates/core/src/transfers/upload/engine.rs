@@ -502,6 +502,7 @@ impl Engine {
         // LUP L1: a job file settles through the folder-job path (B12/B15).
         if let Some(job_id) = self.job_of_task.get(id).cloned() {
             self.settle_job_file(id, job_id, outcome).await;
+            self.after_job_file().await;
             return;
         }
         let Some((mut next, cancel_pending, auto_retries, reconciled)) = self.settle_context(id)

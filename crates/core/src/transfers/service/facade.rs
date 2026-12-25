@@ -231,6 +231,10 @@ impl TransferService {
             feeding_job: None,
             checking_job: None,
             scan_pending: HashMap::new(),
+            folders_revision: 0,
+            last_list_notify_ms: HashMap::new(),
+            scan_last: HashMap::new(),
+            drop_notified: std::collections::HashSet::new(),
         };
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();

@@ -47,10 +47,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             } => {
                 self.store_session(
                     key,
-                    UploadSession::instant(UploadReceipt {
-                        remote_entry_id: EntryId(entry_id),
-                        final_name,
-                    }),
+                    UploadSession::instant(
+                        UploadReceipt {
+                            remote_entry_id: EntryId(entry_id),
+                            final_name,
+                        },
+                        request.target.name.clone(),
+                    ),
                 )?;
                 Ok(UploadPlan::InstantHit)
             }
@@ -67,6 +70,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                     credentials,
                     task_id,
                     remote_file_id.or_else(|| Some(checkpoint.remote_file_id.clone())),
+                    request.target.name.clone(),
                 );
                 session.upload_id = Some(checkpoint.upload_id.clone());
                 for done in &checkpoint.done_parts {

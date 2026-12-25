@@ -202,6 +202,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             parent_id,
             name,
             1,
+            mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS,
             &|child, wire| {
                 child.kind != mypikpak_domain::drive::EntryKind::Folder
                     && wire.phase.as_deref() == Some("PHASE_TYPE_COMPLETE")
@@ -350,7 +351,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                     .await
             {
                 self.clear_ambiguous_create(&key);
-                self.store_session(key, UploadSession::instant(receipt))?;
+                self.store_session(
+                    key,
+                    UploadSession::instant(receipt, request.target.name.clone()),
+                )?;
                 drop(probe_guard);
                 return Ok(UploadPlan::InstantHit);
             }
@@ -370,10 +374,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                     // `commit_instant` never sends a request.
                     self.store_session(
                         key,
-                        UploadSession::instant(UploadReceipt {
-                            remote_entry_id: EntryId(entry_id),
-                            final_name,
-                        }),
+                        UploadSession::instant(
+                            UploadReceipt {
+                                remote_entry_id: EntryId(entry_id),
+                                final_name,
+                            },
+                            request.target.name.clone(),
+                        ),
                     )?;
                     drop(probe_guard);
                     Ok(UploadPlan::InstantHit)
@@ -385,7 +392,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 } => {
                     self.store_session(
                         key,
-                        UploadSession::resumable(plan, credentials, task_id, remote_file_id),
+                        UploadSession::resumable(
+                            plan,
+                            credentials,
+                            task_id,
+                            remote_file_id,
+                            request.target.name.clone(),
+                        ),
                     )?;
                     drop(probe_guard);
                     Ok(plan)
@@ -667,9 +680,14 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
         relative_dir: &'a str,
     ) -> TransferFuture<'a, Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>> {
         Box::pin(async move {
-            crate::ops::folder_path::list_target_children(&self.client, target, relative_dir)
-                .await
-                .map_err(ambiguous)
+            crate::ops::folder_path::list_target_children(
+                &self.client,
+                &self.paths,
+                target,
+                relative_dir,
+            )
+            .await
+            .map_err(ambiguous)
         })
     }
 
@@ -765,6 +783,21 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             };
             match task.phase {
                 Some(TaskPhase::Complete) => {
+                    // LUP-B18: a folder job sends no receipt read; the receipt
+                    // is synthesized from the polled file id and the requested
+                    // name like `job_receipt`.
+                    if mypikpak_domain::transfers::is_upload_job_operation(operation) {
+                        let Some(file_id) = task.file_id.filter(|id| !id.is_empty()) else {
+                            return Ok(UploadResult::Unknown);
+                        };
+                        let receipt = UploadReceipt {
+                            remote_entry_id: EntryId(file_id),
+                            final_name: state.name.clone(),
+                        };
+                        state.receipt = Some(receipt.clone());
+                        state.forget_credentials();
+                        return Ok(UploadResult::Confirmed(receipt));
+                    }
                     match upload_session::read_receipt(&self.client, task.file_id.as_deref()).await
                     {
                         Some(receipt) => {

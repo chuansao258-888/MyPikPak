@@ -245,8 +245,6 @@ pub const UPLOAD_FOLDERS_FLUSH_MS: u64 = 500;
 pub const UPLOAD_FOLDERS_SPEED_WINDOW_MS: u64 = 300_000;
 pub const UPLOAD_FOLDERS_ETA_MIN_MS: u64 = 60_000;
 pub const UPLOAD_FOLDER_FAILURES_PAGE: u32 = 100;
-/// LUP-B18: re-sent files get ordinals beyond every real walk position.
-pub const UPLOAD_JOB_RESEND_ORDINAL_BASE: u64 = 1_000_000_000;
 pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
 
 // trash

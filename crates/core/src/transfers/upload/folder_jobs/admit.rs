@@ -91,13 +91,16 @@ impl crate::transfers::service::facade::TransferService {
             super::super::admission::target_label(&upload.drive, expected, input.target.as_ref())
                 .await?;
         // LUP-B10: which grants are path-only folders of a large drop?
+        // F3: a bad grant rejects its own item only.
         let mut job_sources: Vec<(mypikpak_domain::transfers::SourceGrantId, FolderJobSource)> =
             Vec::new();
         let mut normal_grants = Vec::new();
+        let mut rejected_grants = Vec::new();
         for grant in &grants {
-            match upload.source.folder_job_source(expected, grant)? {
-                Some(source) => job_sources.push((grant.clone(), source)),
-                None => normal_grants.push(grant.clone()),
+            match upload.source.folder_job_source(expected, grant) {
+                Ok(Some(source)) => job_sources.push((grant.clone(), source)),
+                Ok(None) => normal_grants.push(grant.clone()),
+                Err(error) => rejected_grants.push((grant.clone(), error)),
             }
         }
         let target_parent = match (input.target.as_ref(), job_sources.is_empty()) {
@@ -117,6 +120,19 @@ impl crate::transfers::service::facade::TransferService {
             expanded_file_count: 0,
             empty_directory_count: 0,
         };
+        for (grant, error) in rejected_grants {
+            admission.items.push(super::super::admission::rejected(
+                UploadCandidate {
+                    source_grant_id: grant,
+                    kind: UploadCandidateKind::File,
+                    display_name: "未授权的来源".into(),
+                    relative_dir: String::new(),
+                    file_count: 0,
+                    total_bytes: 0,
+                },
+                error,
+            ));
+        }
         let mut tasks = Vec::new();
         let mut expanded = 0_usize;
         for grant in &normal_grants {
@@ -270,6 +286,7 @@ impl crate::transfers::service::facade::TransferService {
                 files_done: 0,
                 bytes_done: 0,
                 files_skipped: 0,
+                resent: false,
                 created_at: now,
                 updated_at: now,
                 completed_at: None,

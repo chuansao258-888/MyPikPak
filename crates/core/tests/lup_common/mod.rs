@@ -69,6 +69,10 @@ pub struct JobFolder {
 #[derive(Default)]
 pub struct JobSource {
     pub folders: Mutex<HashMap<String, JobFolder>>,
+    /// F23: the next portion walk panics once inside the spawned task.
+    pub panic_portion_once: std::sync::atomic::AtomicBool,
+    /// F17: the next portion walk fails with this error.
+    pub portion_error: Mutex<Option<DomainError>>,
 }
 
 impl JobSource {
@@ -82,6 +86,13 @@ impl JobSource {
                 count_done: true,
             },
         );
+    }
+
+    /// F13: the platform count of this grant is still running.
+    pub fn set_count_done(&self, grant: &str, done: bool) {
+        if let Some(folder) = self.folders.lock().unwrap().get_mut(grant) {
+            folder.count_done = done;
+        }
     }
 
     fn folder_by_root(&self, root: &str) -> Option<JobFolder> {
@@ -144,6 +155,10 @@ impl SourceGrants for JobSource {
         _: &str,
         grant: &SourceGrantId,
     ) -> Result<Option<FolderJobSource>, DomainError> {
+        // F3: an unknown/expired grant is an error for that grant only.
+        if grant.0.starts_with("denied") {
+            return Err(DomainError::SourceUnreadable);
+        }
         Ok(self
             .folders
             .lock()
@@ -185,7 +200,17 @@ impl SourceGrants for JobSource {
     ) -> TransferFuture<'a, FolderPortion> {
         let folder = self.folder_by_root(&root.0);
         let cursor = cursor.map(str::to_string);
+        let panic_once = self
+            .panic_portion_once
+            .swap(false, std::sync::atomic::Ordering::Relaxed);
+        let error = self.portion_error.lock().unwrap().take();
         Box::pin(async move {
+            if panic_once {
+                panic!("synthetic portion panic");
+            }
+            if let Some(error) = error {
+                return Err(error);
+            }
             let folder = folder.ok_or(DomainError::SourceUnreadable)?;
             let mut files: Vec<&JobFile> = folder.files.iter().collect();
             files.sort_by(|a, b| a.cursor_path().cmp(&b.cursor_path()));
@@ -278,6 +303,12 @@ impl SourceGrants for JobSource {
     }
 }
 
+type PutGate = (
+    usize,
+    tokio::sync::oneshot::Sender<()>,
+    tokio::sync::oneshot::Receiver<()>,
+);
+
 /// A counting upload peer with an in-memory remote tree. `whole` plan: one
 /// create + one PUT per file, no poll, no receipt read.
 pub struct JobPeer {
@@ -290,6 +321,10 @@ pub struct JobPeer {
     pub probed: Mutex<HashSet<String>>,
     /// Names the server "loses" (never lands in the tree) for the B18 test.
     pub missing: Mutex<HashSet<String>>,
+    /// F5: the server stores a renamed copy for these source names.
+    pub renames: Mutex<HashMap<String, String>>,
+    /// Holds the n-th PUT until released (deterministic interruption tests).
+    pub gate_on_put: Mutex<Option<PutGate>>,
     pub fail_whole: Mutex<Option<DomainError>>,
     /// LUP-B1A: while set, every create answers DriveNotFound (target gone).
     pub target_gone: std::sync::atomic::AtomicBool,
@@ -306,6 +341,8 @@ impl Default for JobPeer {
             submitted: Mutex::new(HashSet::new()),
             probed: Mutex::new(HashSet::new()),
             missing: Mutex::new(HashSet::new()),
+            renames: Mutex::new(HashMap::new()),
+            gate_on_put: Mutex::new(None),
             fail_whole: Mutex::new(None),
             target_gone: std::sync::atomic::AtomicBool::new(false),
         }
@@ -315,6 +352,20 @@ impl Default for JobPeer {
 impl JobPeer {
     pub fn seed_dir(&self, dir: &str, children: Vec<(String, u64)>) {
         self.tree.lock().unwrap().insert(dir.to_string(), children);
+    }
+
+    /// Holds the `at`-th PUT (1-based) until the returned sender fires.
+    pub fn gate_put(
+        &self,
+        at: usize,
+    ) -> (
+        tokio::sync::oneshot::Receiver<()>,
+        tokio::sync::oneshot::Sender<()>,
+    ) {
+        let (enter_tx, enter_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        *self.gate_on_put.lock().unwrap() = Some((at, enter_tx, release_rx));
+        (enter_rx, release_tx)
     }
 
     pub fn requests(&self) -> usize {
@@ -356,19 +407,41 @@ impl UploadRemote for JobPeer {
         _: Vec<u8>,
     ) -> TransferFuture<'a, UploadReceipt> {
         Box::pin(async move {
+            let gate = {
+                let mut state = self.gate_on_put.lock().unwrap();
+                if state
+                    .as_ref()
+                    .is_some_and(|(at, _, _)| *at == self.puts.load(Relaxed) + 1)
+                {
+                    state.take().map(|(_, enter, release)| (enter, release))
+                } else {
+                    None
+                }
+            };
+            if let Some((enter, release)) = gate {
+                let _ = enter.send(());
+                let _ = release.await;
+            }
             self.puts.fetch_add(1, Relaxed);
             if let Some(error) = self.fail_whole.lock().unwrap().take() {
                 return Err(error);
             }
             let dir = write.target.relative_dir.clone();
             let name = write.target.name.clone();
+            let stored = self
+                .renames
+                .lock()
+                .unwrap()
+                .get(&name)
+                .cloned()
+                .unwrap_or_else(|| name.clone());
             if !self.missing.lock().unwrap().contains(&name) {
                 self.tree
                     .lock()
                     .unwrap()
                     .entry(dir)
                     .or_default()
-                    .push((name.clone(), write.size));
+                    .push((stored, write.size));
             }
             self.submitted
                 .lock()
@@ -433,6 +506,7 @@ impl UploadRemote for JobPeer {
         reference: &'a UploadRemoteRef,
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async move {
+            self.polls.fetch_add(1, Relaxed);
             let named = reference.remote_file_id.clone().unwrap_or_default();
             Ok(if self.submitted.lock().unwrap().contains(&named) {
                 UploadResult::Confirmed(UploadReceipt {
@@ -586,6 +660,16 @@ impl DriveRemote for JobDrive {
     }
 }
 
+/// F9: counts the completion-observer notifies (`upload_completed`).
+struct CountingObserver(Arc<AtomicUsize>);
+
+impl mypikpak_core::transfers::UploadCompletionObserver for CountingObserver {
+    // reuse-ignore: test observer counts completion notifies (F9)
+    fn upload_completed(&self, _: &AccountScope, _: Option<&EntryId>) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 pub(crate) struct LupFixture {
     pub fixture: upload_common::Fixture,
     pub sid: String,
@@ -594,17 +678,28 @@ pub(crate) struct LupFixture {
     pub source: Arc<JobSource>,
     pub drive: Arc<JobDrive>,
     pub service: Arc<TransferService>,
+    pub completion: Arc<UploadCompletionSlot>,
+    /// F9: number of completion-observer notifies of all jobs.
+    pub notifies: Arc<AtomicUsize>,
 }
 
 impl LupFixture {
     pub async fn new() -> Self {
-        let fixture = upload_common::Fixture::build(true, true, TestClock::auto(), 0);
+        Self::with_clock(TestClock::auto()).await
+    }
+
+    /// F9: a manual clock keeps the list-throttle window deterministic.
+    pub async fn with_clock(clock: Arc<TestClock>) -> Self {
+        let fixture = upload_common::Fixture::build(true, true, clock, 0);
         let sid = fixture.login("synthetic-a").await;
         let store = Arc::new(UploadStore::default());
         let peer = Arc::new(JobPeer::default());
         let source = Arc::new(JobSource::default());
         let drive = Arc::new(JobDrive::default());
-        let service = Self::service(&fixture, &store, &peer, &source, &drive);
+        let notifies = Arc::new(AtomicUsize::new(0));
+        let completion = Arc::new(UploadCompletionSlot::new());
+        completion.set(Some(Arc::new(CountingObserver(notifies.clone()))));
+        let service = Self::service(&fixture, &store, &peer, &source, &drive, &completion);
         Self {
             fixture,
             sid,
@@ -613,6 +708,8 @@ impl LupFixture {
             source,
             drive,
             service,
+            completion,
+            notifies,
         }
     }
 
@@ -622,6 +719,7 @@ impl LupFixture {
         peer: &Arc<JobPeer>,
         source: &Arc<JobSource>,
         drive: &Arc<JobDrive>,
+        completion: &Arc<UploadCompletionSlot>,
     ) -> Arc<TransferService> {
         let capability = Arc::new(
             CapabilityService::new(
@@ -658,7 +756,7 @@ impl LupFixture {
                 source: source.clone(),
                 remote: peer.clone(),
                 drive: drive_service,
-                completion: Arc::new(UploadCompletionSlot::new()),
+                completion: completion.clone(),
                 cloud: None,
                 trash: None,
             }),
@@ -674,6 +772,7 @@ impl LupFixture {
             &self.peer,
             &self.source,
             &self.drive,
+            &self.completion,
         );
     }
 
