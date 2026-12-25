@@ -295,6 +295,15 @@ impl LibraryStore for super::SqliteTransferStore {
     ) -> Result<(), DomainError> {
         subtitle_jobs::set(self, account, folder, update, now)
     }
+    fn subtitle_fail_quota(
+        &self,
+        account: &str,
+        folder: &str,
+        error_code: &str,
+        now: i64,
+    ) -> Result<(), DomainError> {
+        subtitle_jobs::fail_quota(self, account, folder, error_code, now)
+    }
     fn subtitle_jobs(
         &self,
         account: &str,

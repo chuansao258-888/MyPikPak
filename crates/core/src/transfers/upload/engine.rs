@@ -306,6 +306,10 @@ impl Engine {
                             | "rate_limited"
                             // TRF-U06 (I-06): transient codes are retryable.
                             | "drive_timeout"
+                            // SPC-B01: user-retryable quota refusals, never auto-retried.
+                            | "drive_space_full"
+                            | "traffic_quota_reached"
+                            | "daily_task_limit"
                     )
                 ) =>
             {

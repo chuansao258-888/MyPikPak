@@ -158,7 +158,7 @@ export function useScrapeJob(
   const withSubtitles = subtitles ? subtitles.checked : localSubtitles;
   const setWithSubtitles = subtitles ? subtitles.set : setLocalSubtitles;
   /** SCRX R14: the background subtitle job state per folder. */
-  const [subtitleStates, setSubtitleStates] = useState<Record<string, LibrarySubtitleStatus["state"]>>({});
+  const [subtitleStates, setSubtitleStates] = useState<Record<string, LibrarySubtitleStatus>>({});
   /** LIB2-3/LIB2-4: the committed batch outlives the collapsed panel. `ready`
    *  turns on once the write-op table was read after the commit, so the first
    *  frames do not mistake "no op rows yet" for "every work finished". */
@@ -643,7 +643,7 @@ export function useScrapeJob(
     return port.subtitleStatus({ ...session, folderIds })
       .then((list) => setSubtitleStates((prev) => {
         const next = { ...prev };
-        for (const item of list) next[item.folderId] = item.state;
+        for (const item of list) next[item.folderId] = item;
         return next;
       }))
       .catch(() => undefined);

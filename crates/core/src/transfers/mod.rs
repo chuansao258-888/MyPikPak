@@ -14,7 +14,7 @@ mod views;
 mod upload;
 
 pub(crate) use state::sanitize_segment;
-pub use state::stable_code;
+pub use state::{is_quota_code, quota_error, stable_code};
 pub use upload::{
     UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAdmissionMetrics, UploadAssembly,
     UploadCompletionObserver, UploadCompletionSlot, UploadCountersSnapshot, UploadInput,

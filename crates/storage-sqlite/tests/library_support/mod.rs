@@ -211,6 +211,8 @@ pub struct Cloud {
     pub staged: Vec<(String, Vec<u8>)>,
     pub lost: bool,
     pub quota: bool,
+    /// Enqueue calls before the one-shot quota refusal (default 0 = first).
+    pub quota_after: usize,
     pub logout: Option<Arc<SessionService>>,
     outcome: Option<UploadOutcome>,
 }
@@ -317,9 +319,10 @@ impl CloudWritePort for Host {
             assert_eq!(grant.0, c.grants.len().to_string());
             assert!(!c.requests.contains(&request.into()));
             c.requests.push(request.into());
-            if std::mem::take(&mut c.quota) {
+            if c.quota && c.requests.len() > c.quota_after {
+                c.quota = false;
                 c.outcome = Some(UploadOutcome::Failed {
-                    code: "quota_exceeded".into(),
+                    code: "drive_space_full".into(),
                 });
                 return Ok(());
             }

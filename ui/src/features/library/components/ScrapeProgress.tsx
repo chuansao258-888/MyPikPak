@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon, IconButton, InlineNotice, ProgressBar, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice, ProgressBar, SpaceNotice, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { useFloatingPlacement } from "../../../components/floating";
+import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 
@@ -62,6 +63,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
   }
 
   if (!job.progressVisible) return null;
+  const spaceCode = job.ops.map((op) => driveSpaceCode(op.error)).find((code) => code !== null) ?? null;
   const retryPreview = (folderId: string) => {
     void job.retryPreview([folderId]);
   };
@@ -116,7 +118,9 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
           </div>
         </section>}
         {!lookup.visible && <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>}
-        {job.progressError && <InlineNotice tone="error" message={job.progressError} />}
+        {job.progressError && !spaceCode && <InlineNotice tone="error" message={job.progressError} />}
+        {spaceCode && <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth
+          undone={zhCN.driveSpace.undone.works(job.ops.length)} />}
         {job.progressRows.length > 0 && <ul className="mp-scrape-progress-list">
           {job.progressRows.map((row) => <li key={row.folderId} data-state={row.state}>
             <span className="mp-scrape-progress-name mp-text-truncate" title={row.title}>{row.title}</span>

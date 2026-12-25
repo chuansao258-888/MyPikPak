@@ -1,3 +1,5 @@
+import { DRIVE_SPACE_MESSAGE_KEYS } from "../../domain/driveSpace";
+
 export const uploads = {
   toolbar: "上传",
   title: "本地上传",
@@ -63,6 +65,7 @@ export const uploads = {
     view: "查看",
   },
   errorKey: (code: string) => ({
+    ...DRIVE_SPACE_MESSAGE_KEYS,
     upload_limit_exceeded: "upload.limit_exceeded",
     source_unreadable: "upload.source_unreadable",
     source_changed: "upload.source_changed",

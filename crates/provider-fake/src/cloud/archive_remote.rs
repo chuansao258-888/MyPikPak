@@ -178,6 +178,7 @@ impl ArchiveRemote for FakeArchive {
                 completed_count,
                 total_count: progress.total,
                 result_folder_id,
+                error_code: None,
             })
         })
     }

@@ -359,6 +359,8 @@ export type ArchiveExtractStatusDto_Deserialize = {
 	totalCount: number,
 	extractId?: string | null,
 	resultFolderId?: string | null,
+	/**  SPC-B02: the stable code of the quota refusal that ended the task. */
+	errorCode?: string | null,
 };
 
 export type ArchiveExtractStatusDto_Serialize = {
@@ -367,6 +369,8 @@ export type ArchiveExtractStatusDto_Serialize = {
 	totalCount: number,
 	extractId: string | null,
 	resultFolderId: string | null,
+	/**  SPC-B02: the stable code of the quota refusal that ended the task. */
+	errorCode: string | null,
 };
 
 export type ArchiveIssueDto = {
@@ -2488,6 +2492,8 @@ export type LineCheckDto_Deserialize = {
 	status: LineStatusDto,
 	kind?: CloudTaskKindDto | null,
 	displayHint: string,
+	/**  SPC-B05: the size the link itself states, when it states one. */
+	sizeBytes?: number | null,
 };
 
 export type LineCheckDto_Serialize = {
@@ -2495,6 +2501,8 @@ export type LineCheckDto_Serialize = {
 	status: LineStatusDto,
 	kind: CloudTaskKindDto | null,
 	displayHint: string,
+	/**  SPC-B05: the size the link itself states, when it states one. */
+	sizeBytes: number | null,
 };
 
 export type LineStatusDto = "valid_url" | "valid_magnet" | "torrent_path" | "empty" | "duplicate" | "invalid_format" | "unsupported";

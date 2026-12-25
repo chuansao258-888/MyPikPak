@@ -163,6 +163,9 @@ pub(crate) fn definite_error_code(error: DomainError) -> &'static str {
         DomainError::DriveNotFound => "drive_not_found",
         DomainError::InvalidInput => "invalid_input",
         DomainError::NetworkFailed => "network_failed",
+        DomainError::DriveSpaceFull => "drive_space_full",
+        DomainError::TrafficQuotaReached => "traffic_quota_reached",
+        DomainError::DailyTaskLimit => "daily_task_limit",
         DomainError::UploadLimitExceeded => "upload_limit_exceeded",
         DomainError::MutationUnknown => "ambiguous",
         _ => "definite_failure",
@@ -264,7 +267,14 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 }
                 Err(_) => return Err((DomainError::NetworkFailed, None)),
             };
-            let retryable = classify::read_repeats(response.status);
+            // SPC-B01: a quota refusal is never repeated by itself, even when
+            // the status alone would retry (429, 5xx).
+            let retryable = classify::read_repeats(response.status)
+                && classify::signal_quota_refusal(&classify::signal_from_body(
+                    response.status,
+                    &response.body,
+                ))
+                .is_none();
             if !retryable || attempt + 1 == MAX_READ_ATTEMPTS {
                 let signal = classify::signal_from_body(response.status, &response.body);
                 let success = classify::is_success_status(response.status, 200..300);
@@ -321,7 +331,12 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 retry_after_ms: None,
             })?;
         let signal = classify::signal_from_body(response.status, &response.body);
-        if classify::is_success(&signal) {
+        let success = classify::is_success(&signal);
+        // SPC-F2: a 2xx write quota refusal is read here; a `phase` task is not one.
+        let quota = (success && response.body.get("phase").is_none())
+            .then(|| classify::signal_quota_refusal(&signal))
+            .flatten();
+        if success && quota.is_none() {
             return Ok(response);
         }
         let wire = wire::error::parse(response.status, &response.body);
@@ -337,7 +352,8 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             "api method={} path={} status={}{}",
             request.method, request.path, response.status, detail,
         ));
-        let error = classify::map_signal(&signal, true, classify::ErrorPolicy::Api);
+        let error = quota
+            .unwrap_or_else(|| classify::map_signal(&signal, true, classify::ErrorPolicy::Api));
         Err(WriteFailure {
             error,
             status: Some(response.status),
@@ -468,9 +484,10 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         while let Some(chunk) = chunks.next() {
             let (chunk_results, stop) = match send_chunk(chunk).await {
                 Ok(chunk_results) => {
-                    let ambiguous = chunk_results
-                        .iter()
-                        .any(|item| item.outcome == MutationOutcome::Unknown);
+                    let ambiguous = chunk_results.iter().any(|item| {
+                        item.outcome == MutationOutcome::Unknown
+                            || mypikpak_core::transfers::is_quota_code(item.code.as_deref())
+                    });
                     (chunk_results, ambiguous)
                 }
                 Err(DomainError::MutationUnknown) => {
@@ -521,12 +538,19 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             };
             Ok(match wait_for_task(self, id).await {
                 TaskOutcome::Completed => chunk.iter().map(succeeded_item).collect(),
+                // SPC-B01/B03: a quota refusal proves nothing of the chunk was
+                // written, so every item is a definite failure and `run_batch`
+                // leaves the remaining chunks unsent.
+                TaskOutcome::Failed { error: Some(error) } => chunk
+                    .iter()
+                    .map(|id| failed_item(id, definite_error_code(error)))
+                    .collect(),
                 // PV-15: the server gives no per-item results for a failed
                 // task; only a single-id batch may be reported Failed.
-                TaskOutcome::Failed if chunk.len() == 1 => {
-                    vec![failed_item(&chunk[0], "task_error")]
+                TaskOutcome::Failed { error: None } if chunk.len() == 1 => {
+                    vec![failed_item(&chunk[0], crate::ops::cloud::TASK_ERROR_CODE)]
                 }
-                TaskOutcome::Failed | TaskOutcome::TimedOut => {
+                TaskOutcome::Failed { .. } | TaskOutcome::TimedOut => {
                     chunk.iter().map(unknown_item).collect()
                 }
             })

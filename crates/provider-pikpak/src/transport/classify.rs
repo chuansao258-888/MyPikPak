@@ -44,6 +44,8 @@ pub fn signal_from_status(status: u16) -> ErrorSignal {
 /// Marker carrying the numeric provider `error_code` through `ErrorSignal.details`
 /// without extending the shared domain signal type (FB-24).
 const ERROR_CODE_MARKER: &str = "error_code:";
+/// SPC-B01: marker distinguishing structured quota code fields from prose.
+const CODE_FIELD_MARKER: &str = "\u{1}code:";
 
 fn error_code_marker(code: i64) -> String {
     format!("{ERROR_CODE_MARKER}{code}")
@@ -78,6 +80,7 @@ pub fn signal_from_body(status: u16, body: &Value) -> ErrorSignal {
     }) {
         details.push(error_code_marker(code));
     }
+    collect_code_fields(body, &mut details);
     ErrorSignal {
         status,
         code: body
@@ -88,6 +91,22 @@ pub fn signal_from_body(status: u16, body: &Value) -> ErrorSignal {
         error: body.get("error").and_then(Value::as_str).map(str::to_owned),
         description: description_of(body),
         details,
+    }
+}
+
+/// SPC-B01/F12: structured code fields only (top-level error/code and details reason/code/error).
+fn collect_code_fields(value: &Value, out: &mut Vec<String>) {
+    let Some(map) = value.as_object() else {
+        return;
+    };
+    let mut push = |text: &str| out.push(format!("{CODE_FIELD_MARKER}{text}"));
+    for key in ["error", "error_code", "code"] {
+        if let Some(text) = map.get(key).and_then(Value::as_str) {
+            push(text);
+        }
+    }
+    for text in crate::wire::detail_code_fields(&[map.get("details"), map.get("error_details")]) {
+        push(text);
     }
 }
 
@@ -139,6 +158,53 @@ fn collect_reasons(value: &Value, out: &mut Vec<String>) {
         }
         _ => {}
     }
+}
+
+/// SPC-B01: the one table of quota refusals, and the only place these server
+/// code names appear. Each of them proves the server wrote nothing, so the
+/// answer is definite even when the status is 403, 429 or 5xx.
+/// `UploadLimitExceeded` is this app's own limit and never comes from here.
+// reuse-ignore: SPC-B01 server-code table entry point; distinct from the page code map
+pub fn quota_refusal(code: &str) -> Option<DomainError> {
+    match code {
+        "file_space_not_enough" => Some(DomainError::DriveSpaceFull),
+        "monthly_upload_size_exceeded"
+        | "monthly_cloud_download_size_exceeded"
+        | "monthly_download_size_exceeded"
+        | "daily_download_size_exceeded" => Some(DomainError::TrafficQuotaReached),
+        _ if is_daily_task_limit(code) => Some(DomainError::DailyTaskLimit),
+        _ => None,
+    }
+}
+
+fn is_daily_task_limit(code: &str) -> bool {
+    if code == "task_daily_create_limit" {
+        return true;
+    }
+    let Some(rest) = code.strip_prefix("task_daily_create_limit_") else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// The quota refusal of one signal: its `code`, its `error`, then the
+/// structured code fields of the body. A sentence is never searched.
+pub fn signal_quota_refusal(signal: &ErrorSignal) -> Option<DomainError> {
+    signal
+        .code
+        .as_deref()
+        .and_then(quota_refusal)
+        .or_else(|| signal.error.as_deref().and_then(quota_refusal))
+        .or_else(|| {
+            signal
+                .details
+                .iter()
+                .filter_map(|detail| detail.strip_prefix(CODE_FIELD_MARKER))
+                .find_map(quota_refusal)
+        })
 }
 
 /// Whether the signal classifies as a 2xx success.
@@ -223,6 +289,13 @@ pub fn is_upload_refusal_status(status: u16) -> bool {
 /// Maps the shared HTTP class to a [`DomainError`] (the one provider mapper).
 // reuse-ignore: BE-R1 provider HttpClass -> DomainError mapper (plan F8); reuses the domain class
 pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> DomainError {
+    // SPC-B01: a quota code proves nothing was written, so it is read before the
+    // status and before the ambiguous-write rule below.
+    if policy == ErrorPolicy::Api
+        && let Some(error) = signal_quota_refusal(signal)
+    {
+        return error;
+    }
     // PV-17: a write answered 408/5xx may have applied; the ambiguity wins over
     // any body code (HEAD checked this before map_error).
     if policy == ErrorPolicy::Api
@@ -259,7 +332,6 @@ pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> Dom
             HttpClass::PermissionDenied => DomainError::PermissionDenied,
             HttpClass::ProxyAuthRequired | HttpClass::Captcha | HttpClass::InvalidInput => {
                 match signal.code.as_deref() {
-                    Some("file_space_not_enough") => DomainError::UploadLimitExceeded,
                     Some("file_restore_own") => DomainError::ShareRestoreOwn,
                     Some("cannot_pack_empty_folder") => DomainError::TarFolderEmpty,
                     _ => DomainError::InvalidInput,

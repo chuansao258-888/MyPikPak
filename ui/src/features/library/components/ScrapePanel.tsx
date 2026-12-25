@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Button, Checkbox, Icon, IconButton, InlineNotice, OverlayScrim } from "../../../components";
+import { Button, Checkbox, Icon, IconButton, InlineNotice, OverlayScrim, SpaceNotice } from "../../../components";
 import { useRowPitch } from "../../../components/useRowPitch";
 import { useVirtualRows } from "../../../components/useVirtualRows";
 import { libraryWorkLabel } from "../domain/workLabel";
+import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { reason, ScrapeRow } from "./ScrapeRow";
@@ -23,14 +24,20 @@ export function IncompleteWrites({ job, folderId }: { job: ScrapeJob; folderId?:
   ));
   return <section className="mp-scrape-incomplete" data-testid="incomplete-writes">
     <strong>{text.incomplete}</strong>
-    {ops.map((op) => <div key={op.opId}>
-      <span>
-        {!folderId && <b>{titles.get(op.folderId) ?? zhCN.library.unnamedWork}</b>}
-        {reason(op.error, op.step)}
-      </span>
-      <Button size="sm" pending={job.busy} onClick={() => void job.retryOp(op.opId)}>{text.retry}</Button>
-      <Button size="sm" variant="ghost" pending={job.busy} onClick={() => void job.discardOp(op.opId)}>{text.discard}</Button>
-    </div>)}
+    {ops.map((op) => {
+      const space = driveSpaceCode(op.error);
+      return <div key={op.opId}>
+        <span>
+          {!folderId && <b>{titles.get(op.folderId) ?? zhCN.library.unnamedWork}</b>}
+          {space
+            ? <SpaceNotice code={space} labels={zhCN.driveSpace} size="sm"
+              undone={zhCN.driveSpace.undone.works(1)} />
+            : reason(op.error, op.step)}
+        </span>
+        <Button size="sm" pending={job.busy} onClick={() => void job.retryOp(op.opId)}>{text.retry}</Button>
+        <Button size="sm" variant="ghost" pending={job.busy} onClick={() => void job.discardOp(op.opId)}>{text.discard}</Button>
+      </div>;
+    })}
   </section>;
 }
 

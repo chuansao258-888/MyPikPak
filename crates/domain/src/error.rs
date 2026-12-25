@@ -55,6 +55,12 @@ pub enum DomainError {
     FileDialogUnavailable,
     CheckpointRejected,
     OutcomeUnknown,
+    /// SPC-B01: the drive has no room left; nothing was written.
+    DriveSpaceFull,
+    /// SPC-B01: the month's or day's transfer allowance is spent.
+    TrafficQuotaReached,
+    /// SPC-B01: the server's per-day task count is spent.
+    DailyTaskLimit,
     UploadLimitExceeded,
     TorrentInvalid,
     TorrentTooLarge,
@@ -75,4 +81,16 @@ pub enum DomainError {
     SubtitleUnavailable,
     PreviewUnsupported,
     PlaybackOpenTimeout,
+}
+
+impl DomainError {
+    /// SPC-B01/B03: a quota refusal proves the server wrote nothing and would
+    /// refuse the same request again, so a multi-request action stops here.
+    // reuse-ignore: SPC-B01 predicate on the typed refusal; distinct from the code maps
+    pub fn is_quota_refusal(self) -> bool {
+        matches!(
+            self,
+            Self::DriveSpaceFull | Self::TrafficQuotaReached | Self::DailyTaskLimit
+        )
+    }
 }

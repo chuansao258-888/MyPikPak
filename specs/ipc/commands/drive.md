@@ -66,3 +66,8 @@ Each batch item is `{entryId, name, outcome, finalName?, code?, operationId?}` w
 | network_failed, drive_timeout | drive.mutation_failed | manual |
 | outcome_unknown | drive.mutation_unknown | reconcile |
 | operation_not_found | drive.operation_not_found | none |
+| drive_space_full | drive.space_full | manual |
+| traffic_quota_reached | drive.traffic_quota | manual |
+| daily_task_limit | drive.daily_limit | manual |
+
+SPC-B01/B03: `drive_space_full`, `traffic_quota_reached` and `daily_task_limit` are the server's quota refusals (`file_space_not_enough`, the four `monthly_*` / `daily_*` size codes, and `task_daily_create_limit*`). They are read before the HTTP status, so 403, 429 and 5xx answers carrying them are definite, and no request repeats by itself. A batch stops at the first one: the refused portion carries the code, every later portion is `failed` with `not_sent`, and earlier successes stay. `upload_limit_exceeded` remains this app's own 5 000-file limit.

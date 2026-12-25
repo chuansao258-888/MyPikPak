@@ -1,6 +1,8 @@
 import { resolveMessage } from "./common";
+import { DRIVE_SPACE_MESSAGE_KEYS } from "../../domain/driveSpace";
 
 const CLOUD_ERROR_KEYS: Record<string, string> = {
+  ...DRIVE_SPACE_MESSAGE_KEYS,
   task_not_found: "cloud.task_not_found",
   cloud_input_invalid: "cloud.input_invalid",
   archive_password_required: "archive.password_required",

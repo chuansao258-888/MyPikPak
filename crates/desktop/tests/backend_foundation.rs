@@ -6277,3 +6277,61 @@ fn be_r6_migrated_diag_log_sites_keep_level_target_and_message() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// SPC-B01: the server quota code names stand in one Rust file
+// ---------------------------------------------------------------------------
+
+const SPC_QUOTA_TABLE: &str = "crates/provider-pikpak/src/transport/classify.rs";
+const SPC_QUOTA_CODES: &[&str] = &[
+    "file_space_not_enough",
+    "monthly_upload_size_exceeded",
+    "monthly_cloud_download_size_exceeded",
+    "monthly_download_size_exceeded",
+    "daily_download_size_exceeded",
+    "task_daily_create_limit",
+];
+
+fn spc_second_table_sites(files: &[(String, String)]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|(path, _)| path != SPC_QUOTA_TABLE)
+        .filter(|(_, source)| SPC_QUOTA_CODES.iter().any(|code| source.contains(code)))
+        .map(|(path, _)| path.clone())
+        .collect()
+}
+
+#[test]
+fn spc_b01_quota_code_names_stand_in_one_file() {
+    let files = sources();
+    assert_eq!(
+        spc_second_table_sites(files),
+        Vec::<String>::new(),
+        "a second quota table appeared outside {SPC_QUOTA_TABLE}"
+    );
+    let (_, table) = files
+        .iter()
+        .find(|(path, _)| path == SPC_QUOTA_TABLE)
+        .expect("the quota table file exists");
+    for code in SPC_QUOTA_CODES {
+        assert!(table.contains(code), "{code} is missing from the table");
+    }
+}
+
+#[test]
+fn seeded_second_quota_table_fails_spc_b01() {
+    let seeded = vec![
+        (
+            SPC_QUOTA_TABLE.to_owned(),
+            "fn f() { let _ = \"file_space_not_enough\"; }".to_owned(),
+        ),
+        (
+            "crates/core/src/cloud/state.rs".to_owned(),
+            "fn g() { let _ = \"task_daily_create_limit\"; }".to_owned(),
+        ),
+    ];
+    assert_eq!(
+        spc_second_table_sites(&seeded),
+        vec!["crates/core/src/cloud/state.rs".to_owned()]
+    );
+}

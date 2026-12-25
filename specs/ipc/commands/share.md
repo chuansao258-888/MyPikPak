@@ -22,3 +22,5 @@ Create, update and save reserve a session-scoped request ID before submission. S
 Revoke consumes an unpredictable token bound to the session and sorted selection before provider access. Changed selection, an old session, and replay return `confirmation_invalidated`. Automatic copy runs once for the confirmed creation and preserves its `clipboardCopied` result on replay. Manual copy only accesses the local clipboard. Links, passcodes, and external snapshots are transient, excluded from logs and persistence. The external preview has a preview-host entry in M6 (M6-R1). Real share protocol values remain pending P01.
 
 Saving one's own share returns `share_restore_own` with message key `share.restore_own` (`retry: none`).
+
+SPC-B01..B03: a save refused by the server's quota returns `drive_space_full` (`drive.space_full`), `traffic_quota_reached` (`drive.traffic_quota`) or `daily_task_limit` (`drive.daily_limit`), all `retry: manual`. When the restore task ends in `PHASE_TYPE_ERROR` with one of those codes in a code field, every item of the portion is `failed` with that code instead of `unknown`; portions after it are not sent.

@@ -40,7 +40,7 @@ export function syntheticScrape(
   let activeSession = "";
   let sequence = 0;
   let outcomeSequence = 0;
-  const incomplete: LibraryWriteOp = { opId: "unfinished", folderId: "lib-work-40", step: "upload", error: "quota_exceeded" };
+  const incomplete: LibraryWriteOp = { opId: "unfinished", folderId: "lib-work-40", step: "upload", error: "drive_space_full" };
 
   function clearTimers() {
     for (const set of timers.values()) for (const timer of set) clearTimeout(timer);

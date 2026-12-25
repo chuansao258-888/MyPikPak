@@ -319,7 +319,7 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
             description: None,
             retry_after_ms: None,
         }),
-        DomainError::UploadLimitExceeded
+        DomainError::DriveSpaceFull
     );
     let secret = format!(
         "{:?}",

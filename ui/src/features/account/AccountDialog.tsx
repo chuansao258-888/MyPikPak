@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Dialog, Icon, InlineNotice, type IconName } from "../../components";
 import { Avatar } from "../../components/Avatar";
 import { zhCN } from "../../locales/zh-CN";
-import { QuotaDialog } from "./dialogs/QuotaDialog";
 import type { AccountPort, AccountSummaryState } from "./state/types";
 
 export interface AccountDialogProps {
@@ -15,6 +14,8 @@ export interface AccountDialogProps {
   logoutPending?: boolean;
   onClose: () => void;
   onFindDuplicates?: () => void;
+  /** SPC-B04: the app-level 空间明细 entry, shared with every SpaceNotice. */
+  onViewQuota: (origin: HTMLElement | null) => void;
   onRequestLogout: (origin: HTMLElement | null) => void;
 }
 
@@ -40,17 +41,12 @@ export function AccountDialog({
   logoutPending = false,
   onClose,
   onFindDuplicates,
+  onViewQuota,
   onRequestLogout,
 }: AccountDialogProps) {
-  const [quotaOpen, setQuotaOpen] = useState(false);
   const [webPending, setWebPending] = useState(false);
-  const quotaBtnRef = useRef<HTMLButtonElement | null>(null);
   // ACC-Q02: the dialog reads the app-level summary; opening it never re-reads by itself.
   const { summary, loading, error, reload } = summaryState;
-
-  useEffect(() => {
-    setQuotaOpen(false);
-  }, [sessionId]);
 
   useEffect(() => {
     if (open && !summary && !loading && !error) void reload();
@@ -68,7 +64,6 @@ export function AccountDialog({
         : fallback;
 
   return (
-    <>
       <Dialog
         open={open}
         labelledBy="mp-account-title"
@@ -76,10 +71,7 @@ export function AccountDialog({
         title={<h2 id="mp-account-title">{t.title}</h2>}
         headerClassName="mp-account-header"
         footer={<>
-          <Button variant="secondary" onClick={(event) => {
-            quotaBtnRef.current = event.currentTarget;
-            setQuotaOpen(true);
-          }}>{t.viewQuotaDetail}</Button>
+          <Button variant="secondary" onClick={(event) => onViewQuota(event.currentTarget)}>{t.viewQuotaDetail}</Button>
           {onFindDuplicates ? (
             <Button variant="secondary" onClick={onFindDuplicates}>
               {zhCN.duplicates.findAction}
@@ -147,20 +139,5 @@ export function AccountDialog({
         </div>
 
       </Dialog>
-
-      {quotaOpen ? (
-        <QuotaDialog
-          open
-          quota={summary?.quota ?? null}
-          originElement={quotaBtnRef.current}
-          onClose={() => setQuotaOpen(false)}
-          onFindDuplicates={onFindDuplicates ? () => {
-            setQuotaOpen(false);
-            onFindDuplicates();
-          } : undefined}
-        />
-      ) : null}
-
-    </>
   );
 }

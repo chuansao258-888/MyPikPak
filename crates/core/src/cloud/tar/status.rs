@@ -74,12 +74,7 @@ impl CloudService {
             state: raw.state,
             file_name: raw.file_name.as_deref().and_then(display_label),
             origin_label: raw.origin_label.as_deref().and_then(display_label),
-            error_code: raw
-                .error_code
-                .as_deref()
-                .filter(|code| matches!(*code, "tar_rejected" | "tar_pack_failed"))
-                .map(str::to_owned)
-                .or_else(|| raw.error_code.as_ref().map(|_| "tar_pack_failed".into())),
+            error_code: super::status_error_code(raw.error_code.as_deref()),
         })
     }
 }

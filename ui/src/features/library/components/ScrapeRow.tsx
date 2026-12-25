@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Button, Checkbox, Icon, Select, Spinner } from "../../../components";
 import type { LibraryWriteOp, ScrapeCandidate } from "../../../domain/library";
+import { DRIVE_SPACE_MESSAGE_KEYS } from "../../../domain/driveSpace";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { PreviewRow, ScrapeJob } from "../hooks/useScrapeJob";
@@ -9,6 +10,7 @@ const text = zhCN.library.scrape;
 /** UI-22: write-op codes resolve through the shared error table; an unknown
  *  code gets the general write sentence, never the code. */
 const WRITE_ERROR_KEYS: Record<string, string> = {
+  ...DRIVE_SPACE_MESSAGE_KEYS,
   drive_not_found: "drive.not_found",
   drive_load_failed: "drive.load_failed",
   rate_limited: "ipc.rate_limited",
@@ -22,8 +24,6 @@ export function reason(code: string | null, step?: LibraryWriteOp["step"]) {
   if (!code) return text.interrupted;
   switch (code) {
     case "invalid_input": return step === "upload" ? text.upload_rejected : text.invalid_input;
-    case "quota_exceeded":
-    case "drive_quota_exceeded": return text.quota_exceeded;
     case "network_failed": return text.network_failed;
     case "scrape_source_unavailable":
     case "library.scrape.source_unavailable": return text.source_unavailable;
