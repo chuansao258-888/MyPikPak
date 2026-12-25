@@ -122,6 +122,64 @@ impl TransferStore for SqliteTransferStore {
         self.read_upload_folder_job_tasks(account)
     }
 
+    fn count_loose_uploads_in_drop(
+        &self,
+        account: &str,
+        request: &str,
+    ) -> Result<u64, StorageError> {
+        let (account, request) = (account.to_owned(), request.to_owned());
+        self.call_read(move |conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM upload_request_items
+                 WHERE account_scope=?1 AND request_id=?2 AND upload_id IS NOT NULL",
+                params![account, request],
+                |row| row.get::<_, i64>(0),
+            )
+            .map(i64::unsigned_abs)
+            .map_err(|_| StorageError::Failed)
+        })
+    }
+
+    fn load_upload_folder_failure_counts(
+        &self,
+        account: &str,
+    ) -> Result<std::collections::HashMap<String, u64>, StorageError> {
+        let account = account.to_owned();
+        self.call_read(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT folder_job_id, SUM(n) FROM (
+                   SELECT folder_job_id, COUNT(*) AS n FROM upload_tasks
+                   WHERE account_scope=?1 AND folder_job_id IS NOT NULL AND state='failed' GROUP BY folder_job_id
+                   UNION ALL
+                   SELECT job_id, COUNT(*) AS n FROM upload_folder_paths JOIN upload_folder_jobs USING(job_id)
+                   WHERE account_scope=?1 AND upload_folder_paths.reason IS NOT NULL GROUP BY job_id
+                 ) GROUP BY folder_job_id",
+            ).map_err(|_| StorageError::Failed)?;
+            stmt.query_map([account], |row| Ok((row.get(0)?, row.get::<_, i64>(1)?.unsigned_abs())))
+                .and_then(|rows| rows.collect()).map_err(|_| StorageError::Failed)
+        })
+    }
+
+    fn recover_upload_folder_tasks(
+        &self,
+        account: &str,
+    ) -> Result<Vec<(String, mypikpak_domain::transfers::UploadTaskRecord)>, StorageError> {
+        let scope = account.to_owned();
+        self.call(move |conn| {
+            let tx = super::uploads::immediate_tx(conn)?;
+            tx.execute(
+                "UPDATE upload_tasks AS t
+                 SET state=CASE WHEN j.state IN ('counting','running') THEN 'queued' ELSE 'paused' END,
+                     needs_reprobe=1, error_code=CASE WHEN j.state IN ('counting','running') THEN NULL ELSE 'restarted' END
+                 FROM upload_folder_jobs j
+                 WHERE t.account_scope=?1 AND j.job_id=t.folder_job_id AND t.state IN ('running','pausing','paused')",
+                [scope],
+            ).map_err(|_| StorageError::Failed)?;
+            tx.commit().map_err(|_| StorageError::Failed)
+        })?;
+        self.read_upload_folder_job_tasks(account)
+    }
+
     fn load_upload_folder_failed_tasks(
         &self,
         account: &str,
@@ -156,7 +214,6 @@ impl TransferStore for SqliteTransferStore {
         skipped_files: u64,
         skipped_bytes: u64,
         tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
-        mark_resent: bool,
     ) -> Result<(), StorageError> {
         self.write_upload_folder_portion(
             account,
@@ -165,7 +222,6 @@ impl TransferStore for SqliteTransferStore {
             skipped_files,
             skipped_bytes,
             tasks,
-            mark_resent,
         )
     }
 
@@ -189,6 +245,26 @@ impl TransferStore for SqliteTransferStore {
         self.remove_upload_folder_file(record, previous, attempt, cleanup)
     }
 
+    fn remove_upload_folder_waiting(
+        &self,
+        files: &[mypikpak_core::transfers::ports::FolderFileRemoval],
+    ) -> Result<(), StorageError> {
+        let files = files.to_vec();
+        self.call(move |conn| {
+            let tx = super::uploads::immediate_tx(conn)?;
+            for file in files {
+                super::uploads::fail_and_remove_upload_row(
+                    &tx,
+                    &file.record,
+                    file.previous,
+                    file.record.attempt,
+                    file.cleanup.as_ref(),
+                )?;
+            }
+            tx.commit().map_err(|_| StorageError::Failed)
+        })
+    }
+
     fn set_upload_folder_job_state(
         &self,
         account: &str,
@@ -200,22 +276,13 @@ impl TransferStore for SqliteTransferStore {
         self.set_upload_folder_job_state(account, job_id, state, reason, completed_at)
     }
 
-    fn retarget_upload_folder_job(
+    fn set_upload_folder_job_target(
         &self,
         account: &str,
         job_id: &str,
         target: Option<&mypikpak_domain::drive::EntryId>,
     ) -> Result<(), StorageError> {
-        self.retarget_upload_folder_job(account, job_id, target)
-    }
-
-    fn retry_upload_folder_failures(
-        &self,
-        account: &str,
-        job_id: &str,
-        tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
-    ) -> Result<(), StorageError> {
-        self.retry_upload_folder_failures(account, job_id, tasks)
+        self.set_upload_folder_job_target(account, job_id, target)
     }
 
     fn record_upload_folder_scan(
@@ -246,13 +313,44 @@ impl TransferStore for SqliteTransferStore {
         self.read_upload_folder_failure_page(account, job_id, cursor, limit)
     }
 
-    fn insert_upload_folder_failures(
+    fn load_upload_folder_pending(
         &self,
         account: &str,
-        job_id: &str,
+        job: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, StorageError> {
+        self.load_upload_folder_pending(account, job, limit)
+    }
+
+    fn admit_upload_folder_pending(
+        &self,
+        account: &str,
+        job: &str,
+        paths: &[String],
         tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
     ) -> Result<(), StorageError> {
-        self.insert_upload_folder_failures(account, job_id, tasks)
+        self.admit_upload_folder_pending(account, job, paths, tasks)
+    }
+
+    fn mark_upload_folder_resend(
+        &self,
+        account: &str,
+        job: &str,
+        paths: &[String],
+    ) -> Result<(), StorageError> {
+        self.mark_upload_folder_resend(account, job, paths)
+    }
+
+    fn mark_upload_folder_retry(&self, account: &str, job: &str) -> Result<bool, StorageError> {
+        self.mark_upload_folder_retry(account, job)
+    }
+
+    fn finish_upload_folder_comparison(
+        &self,
+        job: &mypikpak_domain::transfers::UploadFolderJobRecord,
+        missing: &[(String, String)],
+    ) -> Result<(), StorageError> {
+        self.finish_upload_folder_comparison(job, missing)
     }
 
     fn remove_upload_folder_job(&self, account: &str, job_id: &str) -> Result<(), StorageError> {

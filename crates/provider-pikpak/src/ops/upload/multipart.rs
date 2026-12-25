@@ -7,9 +7,8 @@ use mypikpak_domain::{
     transfers::UploadReceipt,
 };
 
-use crate::ops::folder_path::ensure_relative_dir;
 use crate::ops::upload::diag;
-use crate::ops::upload::service::{PikPakUpload, ambiguous, credentials_expired};
+use crate::ops::upload::service::{PikPakUpload, credentials_expired};
 use crate::ops::upload::session as upload_session;
 use crate::ops::upload::session::{PollAnswer, UploadSession};
 use crate::transport::{ApiTransport, ObjectError, ObjectPart, ObjectStorage, Sleeper, classify};
@@ -25,15 +24,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         let key = Self::session_key(account, request.operation);
         let probe_lock = self.probe_locks.get(&key);
         let _probe_guard = probe_lock.lock().await;
-        let parent_id = ensure_relative_dir(
-            &self.client,
-            &self.paths,
-            request.target.folder.as_ref(),
-            &request.target.folder_group,
-            &request.target.relative_dir,
-        )
-        .await
-        .map_err(ambiguous)?;
+        let parent_id = self.ensure_upload_parent(account, request).await?;
         // TRF-U05 (c): the create half of a resume goes through the same
         // ambiguous re-send + name-confirm flow as the probe.
         let body = self

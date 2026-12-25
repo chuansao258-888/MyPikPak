@@ -20,8 +20,8 @@ use crate::wire::{TaskPhase, decode_entry, decode_task};
 pub(crate) const DOWNLOAD_HANDLE_CAP: usize = crate::transport::tuning::DOWNLOAD_HANDLE_CAP;
 /// PV-24: in-memory upload sessions are bounded the same way.
 pub(crate) const UPLOAD_SESSION_CAP: usize = crate::transport::tuning::UPLOAD_SESSION_CAP;
-/// PV-27: resolved folder paths are cached per `folder_group + path`
-/// with a bounded map.
+/// PV-27: resolved folder paths are cached per account, target folder and path
+/// (`ops/folder_path.rs`) with a bounded map.
 pub(crate) const FOLDER_CACHE_CAP: usize = crate::transport::tuning::FOLDER_CACHE_CAP;
 
 /// Insert into a map keeping the cap on a FIFO order of keys.

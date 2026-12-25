@@ -326,14 +326,33 @@ impl SqliteTransferStore {
                     error_code: row.get(7)?, empty_directory: row.get::<_, String>(8)? == "empty_directory",
                 }, row.get::<_, u32>(9)?, row.get::<_, u32>(10)?))
             }).and_then(|rows| rows.collect::<Result<Vec<_>, _>>()).map_err(|_| StorageError::Failed)?;
-            // F2: a folder-only admission writes no item rows; the header
-            // exists, so the admission is empty, not missing.
-            let (expanded_file_count, empty_directory_count) = rows
-                .first()
-                .map(|(_, expanded, empty)| (*expanded, *empty))
-                .unwrap_or((0, 0));
-            Ok(UploadAdmission { request_id: request, expanded_file_count,
-                empty_directory_count, items: rows.into_iter().map(|(item, _, _)| item).collect() })
+            let mut folder_stmt = conn.prepare(
+                "SELECT source_grant_id, display_name, duplicate, file_count, total_bytes, expanded_file_count
+                 FROM upload_folder_request_jobs WHERE account_scope=?1 AND request_id=?2
+                 AND source_grant_id IS NOT NULL ORDER BY ordinal",
+            ).map_err(|_| StorageError::Failed)?;
+            let folders = folder_stmt.query_map(params![account, request], |row| {
+                let duplicate: bool = row.get(2)?;
+                Ok((UploadAdmissionItem {
+                    candidate: UploadCandidate {
+                        source_grant_id: SourceGrantId(row.get(0)?),
+                        display_name: row.get(1)?,
+                        relative_dir: String::new(),
+                        kind: UploadCandidateKind::Directory,
+                        file_count: row.get(3)?,
+                        total_bytes: unsigned(row, 4)?,
+                    },
+                    upload_id: None,
+                    error_code: duplicate.then(|| "folder_job_exists".into()),
+                    empty_directory: false,
+                }, row.get::<_, u32>(5)?))
+            }).and_then(|rows| rows.collect::<Result<Vec<_>, _>>()).map_err(|_| StorageError::Failed)?;
+            let empty_directory_count = rows.first().map_or(0, |(_, _, empty)| *empty);
+            let expanded_file_count = folders.first().map(|(_, expanded)| *expanded)
+                .or_else(|| rows.first().map(|(_, expanded, _)| *expanded)).unwrap_or(0);
+            let items = rows.into_iter().map(|(item, _, _)| item)
+                .chain(folders.into_iter().map(|(item, _)| item)).collect();
+            Ok(UploadAdmission { request_id: request, expanded_file_count, empty_directory_count, items })
         })
     }
 

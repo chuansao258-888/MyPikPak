@@ -235,6 +235,8 @@ impl TransferService {
             last_list_notify_ms: HashMap::new(),
             scan_last: HashMap::new(),
             drop_notified: std::collections::HashSet::new(),
+            drop_wait_notified: std::collections::HashSet::new(),
+            removed_drop_failures: std::collections::HashSet::new(),
         };
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();

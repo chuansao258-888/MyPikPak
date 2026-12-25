@@ -110,17 +110,16 @@ pub(in crate::transfers) fn spawn_command_loop(
                         EngineCommand::RegisterUploadFolders { expected, epoch, jobs, reply } => {
                             let _ = reply.send(engine.register_folder_jobs(&expected, epoch, jobs).await);
                         }
-                        EngineCommand::UploadFolderPortionReady { job_id, epoch, portion } => {
-                            engine.handle_portion_ready(job_id, epoch, *portion).await;
-                        }
                         EngineCommand::UploadFolderScanProgress { key, files, bytes, done, error } => {
                             engine.handle_scan_progress(key, files, bytes, done, error).await;
                         }
-                        EngineCommand::UploadFolderCheckDone { job_id, epoch, result } => {
-                            engine.handle_check_done(job_id, epoch, *result).await;
-                        }
                         EngineCommand::UploadFolderRetry { id, epoch } => {
                             engine.handle_job_file_retry(&id, epoch).await;
+                        }
+                        EngineCommand::UploadFolderListDue { account, target, epoch } => {
+                            if engine.current.as_ref().is_some_and(|current| current.epoch == epoch) {
+                                engine.notify_target_throttled(&account, target.as_ref());
+                            }
                         }
                         EngineCommand::ControlUploadFolders { expected, action, job_ids, reply } => {
                             let result = match engine.ensure_session(&expected).await {
@@ -136,12 +135,19 @@ pub(in crate::transfers) fn spawn_command_loop(
                         EngineCommand::UploadFolderFailures { expected, job_id, cursor, reply } => {
                             let _ = reply.send(engine.folder_failures(&expected, &job_id, cursor).await);
                         }
-                        EngineCommand::FlushUploadFolders => {
-                            engine.flush_folders();
+                        EngineCommand::FlushUploadFolders { epoch, revision } => {
+                            if engine.current.as_ref().is_some_and(|current| current.epoch == epoch)
+                                && engine.folders_revision == revision
+                            {
+                                engine.flush_folders();
+                            }
                         }
                         EngineCommand::JobFileFailed => engine.after_job_file().await,
-                        EngineCommand::FolderTaskEnded { job_id, checking } => {
-                            engine.handle_folder_task_ended(job_id, checking).await;
+                        EngineCommand::UploadFolderTargetReady { job_id, epoch, result } => {
+                            engine.finish_job_recreation(job_id, epoch, result).await;
+                        }
+                        EngineCommand::FolderRunEnded { run, result } => {
+                            engine.finish_folder_run(run, result).await;
                         }
                     }
                 }

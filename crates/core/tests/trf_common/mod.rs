@@ -298,6 +298,23 @@ impl RecoveryRemote {
 }
 
 impl UploadRemote for RecoveryRemote {
+    fn find_landed_upload<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async move {
+            let visible = matches!(self.plan, UploadPlan::InstantHit)
+                && self
+                    .server
+                    .entries
+                    .lock()
+                    .unwrap()
+                    .contains(&write.operation.0);
+            Ok(visible.then(|| Server::receipt(&write.operation.0)))
+        })
+    }
+
     fn probe_instant<'a>(
         &'a self,
         _account: &'a AccountScope,

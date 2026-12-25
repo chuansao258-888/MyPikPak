@@ -107,6 +107,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         self.paths.len()
     }
 
+    /// LUPB2-13: the folder ids of an account end with its session.
+    pub fn clear_folder_account(&self, account: &str) {
+        self.paths.clear_account(account);
+    }
+
     pub(super) fn session_key(account: &AccountScope, operation: &OperationId) -> SessionKey {
         (account.clone(), operation.0.clone())
     }
@@ -183,6 +188,23 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         lock(&self.ambiguous_creates).contains(key)
     }
 
+    pub(super) async fn ensure_upload_parent(
+        &self,
+        account: &AccountScope,
+        request: &UploadWrite<'_>,
+    ) -> Result<String, DomainError> {
+        ensure_relative_dir(
+            &self.client,
+            &self.paths,
+            account,
+            request.target.folder.as_ref(),
+            &request.target.relative_dir,
+            mypikpak_domain::transfers::is_upload_job_operation(request.operation),
+        )
+        .await
+        .map_err(ambiguous)
+    }
+
     /// TRF-U02 step 5 / TRF-U05 (c): one list page of the target folder
     /// (same request family as `find_folder`, filtered by name) settles an
     /// ambiguous create: a non-folder COMPLETE child with this name and
@@ -190,35 +212,47 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
     pub(super) async fn confirm_existing_child(
         &self,
         parent_id: &str,
-        name: &str,
-        size: u64,
-        hash: &str,
+        request: &UploadWrite<'_>,
     ) -> Option<UploadReceipt> {
-        // UPL-PR-6: only a landed COMPLETE file with the same content hash
-        // proves the ambiguous create; a same-name file with other content
-        // must never be taken for this upload.
-        let (entry, row_size) = crate::ops::folder_path::find_child(
+        self.find_complete_child(parent_id, request, Some(request.hash))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn find_complete_child(
+        &self,
+        parent_id: &str,
+        request: &UploadWrite<'_>,
+        hash: Option<&str>,
+    ) -> Result<Option<UploadReceipt>, DomainError> {
+        let page_size = if mypikpak_domain::transfers::is_upload_job_operation(request.operation) {
+            mypikpak_domain::limits::API_PAGE_SCAN_ITEMS
+        } else {
+            mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS
+        };
+        let found = crate::ops::folder_path::find_child(
             &self.client,
             parent_id,
-            name,
-            1,
-            mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS,
+            &request.target.name,
+            crate::transport::tuning::MAX_FOLDER_PAGES,
+            page_size,
             &|child, wire| {
                 child.kind != mypikpak_domain::drive::EntryKind::Folder
                     && wire.phase.as_deref() == Some("PHASE_TYPE_COMPLETE")
-                    && wire
-                        .hash
-                        .as_deref()
-                        .is_some_and(|value| value.eq_ignore_ascii_case(hash))
+                    && wire.size == Some(request.size)
+                    && hash.is_none_or(|hash| {
+                        wire.hash
+                            .as_deref()
+                            .is_some_and(|value| value.eq_ignore_ascii_case(hash))
+                    })
             },
         )
-        .await
-        .ok()??;
-        let receipt = UploadReceipt {
+        .await?;
+        Ok(found.map(|(entry, _)| UploadReceipt {
             remote_entry_id: entry.id,
             final_name: entry.name,
-        };
-        (row_size == Some(size)).then_some(receipt)
+        }))
     }
 
     /// TRF-U05 (c): send the TRN-10 create; on `MutationUnknown` re-send the
@@ -242,15 +276,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             if index > 0 {
                 self.client.sleeper().sleep(wait_ms).await;
                 slept.add(wait_ms);
-                if let Some(receipt) = self
-                    .confirm_existing_child(
-                        parent_id,
-                        &request.target.name,
-                        request.size,
-                        request.hash,
-                    )
-                    .await
-                {
+                if let Some(receipt) = self.confirm_existing_child(parent_id, request).await {
                     self.clear_ambiguous_create(key);
                     return Ok(serde_json::json!({
                         "file": {
@@ -292,6 +318,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                         failure.server_code.as_deref(),
                         failure.retry_after_ms,
                     );
+                    // LUPB2-14: a parent the server no longer knows is resolved anew.
+                    if failure.error == DomainError::DriveNotFound {
+                        self.paths.forget_id(&key.0, parent_id);
+                    }
                     return Err(ambiguous(failure.error));
                 }
             }
@@ -329,26 +359,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             }
             // PV-22: reject an over-limit file before creating anything.
             let plan = upload_session::upload_plan(request.size)?;
-            let parent_id = ensure_relative_dir(
-                &self.client,
-                &self.paths,
-                request.target.folder.as_ref(),
-                &request.target.folder_group,
-                &request.target.relative_dir,
-            )
-            .await
-            .map_err(ambiguous)?;
+            let parent_id = self.ensure_upload_parent(account, request).await?;
             // TRF-U02 step 5 / UPL-PR-6: a previous ambiguous create for this
             // operation settles by name before a fresh create goes out.
             if self.has_ambiguous_create(&key)
-                && let Some(receipt) = self
-                    .confirm_existing_child(
-                        &parent_id,
-                        &request.target.name,
-                        request.size,
-                        request.hash,
-                    )
-                    .await
+                && let Some(receipt) = self.confirm_existing_child(&parent_id, request).await
             {
                 self.clear_ambiguous_create(&key);
                 self.store_session(
@@ -667,6 +682,30 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
         })
     }
 
+    // reuse-ignore: implements the UploadRemote reconciliation port using the PikPak directory resolver
+    fn find_landed_upload<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async move {
+            let is_job = mypikpak_domain::transfers::is_upload_job_operation(request.operation);
+            let Some(parent) = crate::ops::folder_path::find_upload_target(
+                &self.client,
+                &self.paths,
+                account,
+                request.target.folder.as_ref(),
+                &request.target.relative_dir,
+                is_job,
+            )
+            .await?
+            else {
+                return Ok(None);
+            };
+            self.find_complete_child(&parent, request, None).await
+        })
+    }
+
     fn supports_parallel_parts(&self) -> bool {
         true
     }
@@ -675,7 +714,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     // reuse-ignore: UploadRemote port impl returning UploadTargetChild; name overlap with the DTO only
     fn list_upload_target<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         target: Option<&'a EntryId>,
         relative_dir: &'a str,
     ) -> TransferFuture<'a, Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>> {
@@ -683,6 +722,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             crate::ops::folder_path::list_target_children(
                 &self.client,
                 &self.paths,
+                account,
                 target,
                 relative_dir,
             )

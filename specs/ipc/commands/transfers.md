@@ -112,9 +112,11 @@ bytesDone, filesFailed, filesSkipped, speedBps, createdAtMs,
 completedAtMs:number|null}`. `filesDone` includes skipped files; `filesFailed`
 is counted from the failed rows, never from a second counter. `reason` codes:
 `space`, `traffic`, `daily`, `target_deleted`, `target_parent_deleted`,
-`source_missing`, `source_unreadable`, `storage_failed`,
+`source_missing`, `source_unreadable`, `storage_failed`, `folder_too_large`,
 `failure_limit:<code>`, `cancelled`; null otherwise. Anything else maps to
-`failure_limit:<code>` with the stable code of `transfers/state.rs`.
+`failure_limit:<code>` with the stable code of `transfers/state.rs`. The
+`reason` of a failed file is such a stable code too, or `missing_after_retry`:
+the file was sent again and is still not in the cloud.
 
 `UploadPace` = `{state:"open"|"closed", reason:"slowed"|"network"|"space"|
 "traffic"|"daily"|null, resumesAtMs:number|null}`. Until lane U2 lands the
@@ -135,11 +137,14 @@ older than the last applied event is dropped and a gap makes the page read
 (at most one per 500 ms, plus an immediate flush for user control),
 `{kind:"pace", sessionId, revision, pace}` and
 `{kind:"folder_scan", sessionId, revision, grantId, files, bytes, done}`
-while the dialog of a large drop or pick is open. Job files send no `task`,
-`removed` or terminal event and never appear in the snapshot; one end
-notification is sent for the whole drop when its last job has ended.
+while the dialog of a large drop or pick is open; a count that failed sends no
+`done:true`. Job files send no `task`, `removed` or terminal event and never
+appear in the snapshot. The whole drop sends one end notification when its last
+job has ended: completed, or failed when files failed. When everything left has
+stopped and waits for the user it sends one failed notification, and no second
+one until the user continues.
 
-A repeated `requestId` answers from `upload_folder_jobs`; the same source
+A repeated `requestId` returns its original grants and associated jobs with their current counts; the same source
 root and target while a job is not done returns the live job with item error
 `folder_job_exists` (UI: 「已在上传列表中」). `resume` of a `target_deleted`
 job recreates the folder under its recorded parent; when the parent is gone

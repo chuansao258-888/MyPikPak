@@ -4,7 +4,7 @@ use mypikpak_core::sync;
 use mypikpak_core::transfers::{
     ports::{
         TransferFuture, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult,
-        UploadWrite,
+        UploadTargetChild, UploadWrite,
     },
     state::{MAX_CANDIDATE_ATTEMPTS, candidate_name},
 };
@@ -72,9 +72,11 @@ impl FakeUpload {
             let existing = entries.values().find(|node| {
                 node.parent == parent && node.entry.name.eq_ignore_ascii_case(segment)
             });
-            if let Some(node) =
-                existing.filter(|node| depth > 0 && node.entry.kind == EntryKind::Folder)
-            {
+            if let Some(node) = existing.filter(|node| {
+                node.entry.kind == EntryKind::Folder
+                    && (depth > 0
+                        || mypikpak_domain::transfers::is_upload_job_operation(request.operation))
+            }) {
                 parent = Some(node.entry.id.0.clone());
                 continue;
             }
@@ -185,6 +187,65 @@ fn available_name(
 }
 
 impl UploadRemote for FakeUpload {
+    fn list_upload_target<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        target: Option<&'a EntryId>,
+        relative_dir: &'a str,
+    ) -> TransferFuture<'a, Option<Vec<UploadTargetChild>>> {
+        Box::pin(async move {
+            let tree = sync::lock(&self.tree);
+            let nodes = tree.get(account).ok_or(DomainError::DriveNotFound)?;
+            let Some(parent) = destination(nodes, target, relative_dir)? else {
+                return Ok(None);
+            };
+            Ok(Some(
+                nodes
+                    .values()
+                    .filter(|node| !node.pending && node.parent == parent)
+                    .map(|node| UploadTargetChild {
+                        name: node.entry.name.clone(),
+                        size: node.entry.size_bytes.unwrap_or(0),
+                        folder: node.entry.kind == EntryKind::Folder,
+                    })
+                    .collect(),
+            ))
+        })
+    }
+
+    // reuse-ignore: implements the UploadRemote reconciliation port against the fake cloud tree
+    fn find_landed_upload<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async move {
+            let tree = sync::lock(&self.tree);
+            let nodes = tree.get(account).ok_or(DomainError::DriveNotFound)?;
+            let Some(parent) = destination(
+                nodes,
+                request.target.folder.as_ref(),
+                &request.target.relative_dir,
+            )?
+            else {
+                return Ok(None);
+            };
+            Ok(nodes
+                .values()
+                .find(|node| {
+                    !node.pending
+                        && node.parent == parent
+                        && node.entry.kind != EntryKind::Folder
+                        && node.entry.name == request.target.name
+                        && node.entry.size_bytes == Some(request.size)
+                })
+                .map(|node| UploadReceipt {
+                    remote_entry_id: node.entry.id.clone(),
+                    final_name: node.entry.name.clone(),
+                }))
+        })
+    }
+
     fn probe_instant<'a>(
         &'a self,
         account: &'a AccountScope,
@@ -358,4 +419,30 @@ impl UploadRemote for FakeUpload {
             })
         })
     }
+}
+
+fn destination(
+    nodes: &std::collections::HashMap<String, Node>,
+    target: Option<&EntryId>,
+    dir: &str,
+) -> Result<Option<Option<String>>, DomainError> {
+    let mut parent = target.map(|id| id.0.clone());
+    if parent.as_ref().is_some_and(|id| {
+        nodes
+            .get(id)
+            .is_none_or(|node| node.entry.kind != EntryKind::Folder)
+    }) {
+        return Err(DomainError::DriveNotFound);
+    }
+    for segment in dir.split('/').filter(|part| !part.is_empty()) {
+        let Some(node) = nodes.values().find(|node| {
+            node.parent == parent
+                && node.entry.name == segment
+                && node.entry.kind == EntryKind::Folder
+        }) else {
+            return Ok(None);
+        };
+        parent = Some(node.entry.id.0.clone());
+    }
+    Ok(Some(parent))
 }

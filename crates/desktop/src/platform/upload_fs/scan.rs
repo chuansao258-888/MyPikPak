@@ -26,6 +26,9 @@ use super::{
     native_name, no_redirect, open_checked, private_path,
 };
 
+static COUNT_SLOTS: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(crate::limits::UPLOAD_FOLDER_COUNTS_MAX);
+
 static SCAN_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) async fn scan_paths(
@@ -277,7 +280,7 @@ fn scan_file(
 
 /// LUP-B10: the full metadata-only count of one job folder. Sizes come from
 /// the directory listing; the ancestors are checked once per directory.
-pub(crate) fn count_folder_tree(root: &Path) -> Result<FolderCount, DomainError> {
+pub(super) fn count_folder_tree(root: &Path) -> Result<FolderCount, DomainError> {
     let mut count = FolderCount::default();
     count_walk(root, 1, &mut count, &mut |_, _| {})?;
     Ok(count)
@@ -316,19 +319,31 @@ fn count_walk(
     Ok(())
 }
 
+pub(super) async fn count_with_slot<T: Send + 'static>(
+    count: impl FnOnce() -> Result<T, DomainError> + Send + 'static,
+) -> Result<T, DomainError> {
+    let permit = COUNT_SLOTS
+        .acquire()
+        .await
+        .map_err(|_| DomainError::SourceUnreadable)?;
+    blocking(move || {
+        let _permit = permit;
+        count()
+    })
+    .await
+}
+
 /// The background count of one deferred grant while the dialog is open.
-/// Errors end the count (the feeder surfaces the reason at its own walk).
+/// LUPB3-3: a count that failed is no result, so it never reports `done` (the
+/// feeder surfaces the reason at its own walk). Only one past the bound of a
+/// drop is, although its walk ends with an error: the engine stops the job.
 /// F19: at most `UPLOAD_FOLDER_COUNTS_MAX` counts run at the same time.
 pub(crate) async fn count_deferred(
-    slots: Arc<tokio::sync::Semaphore>,
     root: PathBuf,
     state: Arc<Mutex<FolderCountState>>,
     on_progress: Arc<dyn Fn(u64, u64, bool) + Send + Sync>,
 ) {
-    let Ok(_permit) = slots.acquire_owned().await else {
-        return;
-    };
-    let _ = blocking(move || {
+    let _ = count_with_slot(move || {
         let mut count = FolderCount::default();
         let outcome = {
             let mut report = |files: u64, bytes: u64| {
@@ -341,6 +356,9 @@ pub(crate) async fn count_deferred(
             };
             count_walk(&root, 1, &mut count, &mut report)
         };
+        if outcome.is_err() && count.files <= mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES as u64 {
+            return outcome;
+        }
         {
             let mut current = mypikpak_core::sync::lock(&state);
             current.files = count.files;

@@ -253,7 +253,10 @@ impl crate::transfers::service::facade::TransferService {
             }
             let progress = upload.source.folder_scan_progress(expected, &grant);
             if let Some((files, _, true)) = progress
-                && files > mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES as u64
+                && u64::from(job_expanded)
+                    .saturating_add(tasks.len() as u64)
+                    .saturating_add(files)
+                    > mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES as u64
             {
                 admission.items.push(super::super::admission::rejected(
                     candidate,
@@ -329,27 +332,37 @@ impl crate::transfers::service::facade::TransferService {
             &tasks,
             admission.empty_directory_count,
         );
+        admission.items.extend(job_items);
+        admission.expanded_file_count = admission.expanded_file_count.saturating_add(job_expanded);
         let db_started_ms = self.clock.now_ms();
-        let inserted = store_call(&store, {
-            let (header, jobs, result, tasks) = (
-                header.clone(),
-                jobs.clone(),
-                admission.clone(),
-                tasks.clone(),
-            );
-            move |store| {
-                if jobs.is_empty() {
-                    let outcome = store.admit_upload(&header, &result, &tasks)?;
-                    return Ok(FolderAdmission {
-                        outcome,
-                        inserted: Vec::new(),
-                        existing: Vec::new(),
-                    });
+        let inserted = self
+            .session
+            .with_committed_write(expected, Some(epoch), {
+                let (header, jobs, result, tasks) = (
+                    header.clone(),
+                    jobs.clone(),
+                    admission.clone(),
+                    tasks.clone(),
+                );
+                let store = store.clone();
+                move |_| {
+                    use crate::transfers::state::storage_error;
+                    if jobs.is_empty() {
+                        let outcome = store
+                            .admit_upload(&header, &result, &tasks)
+                            .map_err(storage_error)?;
+                        return Ok(FolderAdmission {
+                            outcome,
+                            inserted: Vec::new(),
+                            existing: Vec::new(),
+                        });
+                    }
+                    store
+                        .insert_upload_folder_jobs(&header, &jobs, &result, &tasks)
+                        .map_err(storage_error)
                 }
-                store.insert_upload_folder_jobs(&header, &jobs, &result, &tasks)
-            }
-        })
-        .await?;
+            })
+            .await?;
         let db_ms = self.clock.now_ms().saturating_sub(db_started_ms);
         self.session
             .with_committed_account(expected, Some(epoch), |_, _| Ok(()))?;
@@ -362,8 +375,6 @@ impl crate::transfers::service::facade::TransferService {
             }
             InsertOutcome::Inserted => inserted,
         };
-        admission.items.extend(job_items);
-        admission.expanded_file_count = admission.expanded_file_count.saturating_add(job_expanded);
         upload.source.consume(expected, &grants);
         let engine_started_ms = self.clock.now_ms();
         if !tasks.is_empty() {
@@ -393,16 +404,6 @@ impl crate::transfers::service::facade::TransferService {
             .await?;
         }
         let engine_ms = self.clock.now_ms().saturating_sub(engine_started_ms);
-        // LUP-B19: the live row answers a duplicate with 「已在上传列表中」.
-        for existing in &folder_admission.existing {
-            if let Some(item) = admission
-                .items
-                .iter_mut()
-                .find(|item| item.candidate.display_name == existing.display_name)
-            {
-                item.error_code = Some("folder_job_exists".into());
-            }
-        }
         super::super::diag::record_upload_admission(super::super::diag::UploadAdmissionMetrics {
             folders: admitted_folders + folder_admission.inserted.len(),
             files: admitted_files,
@@ -411,13 +412,14 @@ impl crate::transfers::service::facade::TransferService {
             db_ms,
             engine_ms,
         });
-        let folders = folder_admission
-            .inserted
-            .iter()
-            .chain(folder_admission.existing.iter())
-            .map(job_view_fresh)
-            .collect();
-        Ok(UploadEnqueueOutcome { admission, folders })
+        if jobs.is_empty() {
+            return Ok(UploadEnqueueOutcome {
+                admission,
+                folders: Vec::new(),
+            });
+        }
+        self.replay_upload_outcome(&store, &account, &request, expected, epoch)
+            .await
     }
 
     // reuse-ignore: replays a upload request from jobs+items; distinct from download enqueue (shared vocabulary only)
@@ -430,36 +432,26 @@ impl crate::transfers::service::facade::TransferService {
         epoch: u64,
     ) -> Result<UploadEnqueueOutcome, DomainError> {
         let (account, request) = (account.to_string(), request.to_string());
-        let mut admission = store_call(store, {
-            let (account, request) = (account.clone(), request.clone());
-            move |store| store.replay_upload(&account, &request)
-        })
-        .await?;
-        let jobs = store_call(store, move |store| {
-            store.replay_upload_folder_jobs(&account, &request)
+        let outcome = store_call(store, move |store| {
+            let admission = store.replay_upload(&account, &request)?;
+            let jobs = store.replay_upload_folder_jobs(&account, &request)?;
+            let failures = if jobs.is_empty() {
+                Default::default()
+            } else {
+                store.load_upload_folder_failure_counts(&account)?
+            };
+            let folders = jobs
+                .iter()
+                .map(|job| {
+                    job_view_fresh(job, failures.get(&job.job_id).copied().unwrap_or_default())
+                })
+                .collect();
+            Ok(UploadEnqueueOutcome { admission, folders })
         })
         .await?;
         self.session
             .with_committed_account(expected, Some(epoch), |_, _| Ok(()))?;
-        for job in &jobs {
-            admission.items.push(UploadAdmissionItem {
-                candidate: UploadCandidate {
-                    source_grant_id: mypikpak_domain::transfers::SourceGrantId(job.job_id.clone()),
-                    kind: UploadCandidateKind::Directory,
-                    display_name: job.display_name.clone(),
-                    relative_dir: String::new(),
-                    file_count: job.files_total.unwrap_or(0) as u32,
-                    total_bytes: job.bytes_total.unwrap_or(0),
-                },
-                upload_id: None,
-                error_code: None,
-                empty_directory: false,
-            });
-        }
-        Ok(UploadEnqueueOutcome {
-            admission,
-            folders: jobs.iter().map(job_view_fresh).collect(),
-        })
+        Ok(outcome)
     }
 
     /// Wire §9 `transfer_upload_folders`.
@@ -527,9 +519,9 @@ impl crate::transfers::service::facade::TransferService {
     }
 }
 
-/// The view of a job as admission answers it: no failures, no speed yet.
+/// Admission projects persisted totals before the actor streams live activity.
 // reuse-ignore: builds a fresh job view for the admission answer; name overlap with the view struct only
-fn job_view_fresh(job: &UploadFolderJobRecord) -> UploadFolderJobView {
+fn job_view_fresh(job: &UploadFolderJobRecord, files_failed: u64) -> UploadFolderJobView {
     UploadFolderJobView {
         job_id: job.job_id.clone(),
         position: job.position,
@@ -538,7 +530,7 @@ fn job_view_fresh(job: &UploadFolderJobRecord) -> UploadFolderJobView {
         target_label: job.target_label.clone(),
         state: match job.state {
             UploadFolderJobState::Counting => UploadFolderJobViewState::Counting,
-            UploadFolderJobState::Running => UploadFolderJobViewState::Running,
+            UploadFolderJobState::Running => UploadFolderJobViewState::Waiting,
             UploadFolderJobState::Paused => UploadFolderJobViewState::Paused,
             UploadFolderJobState::Stopped => UploadFolderJobViewState::Stopped,
             UploadFolderJobState::Done => UploadFolderJobViewState::Done,
@@ -548,7 +540,7 @@ fn job_view_fresh(job: &UploadFolderJobRecord) -> UploadFolderJobView {
         bytes_total: job.bytes_total,
         files_done: job.files_done + job.files_skipped,
         bytes_done: job.bytes_done,
-        files_failed: 0,
+        files_failed,
         files_skipped: job.files_skipped,
         speed_bps: 0,
         created_at_ms: job.created_at,

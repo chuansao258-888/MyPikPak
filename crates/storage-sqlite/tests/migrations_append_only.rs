@@ -42,7 +42,7 @@ const GOLDEN_CHECKSUMS: &[(&str, &str)] = &[
     ("0028_library_subtitle_jobs.sql", "8389ddd7ed87a22b"),
     ("0029_upload_remote_cleanups.sql", "1721cde477b58da0"),
     ("0030_library_actor_photos.sql", "d7aa2cb7ab9f4be3"),
-    ("0032_upload_folder_jobs.sql", "059065f7558a026b"),
+    ("0032_upload_folder_jobs.sql", "f7df42508a9d56b0"),
 ];
 
 /// LUP lane decision (dispatch 2026-12-26): 0031 belongs to the organizing

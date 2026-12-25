@@ -158,6 +158,15 @@ impl UploadWorker {
             hash: &hash,
         };
         let account = &record.account;
+        let unreferenced_create = record.create_issued
+            && record.remote_file_id.is_none()
+            && record.remote_task_id.is_none();
+        if unreferenced_create
+            && !remote.has_live_session(account, &record.operation)
+            && let Some(receipt) = self.resolve_previous_attempt(account, &write).await?
+        {
+            return Ok(receipt);
+        }
         let plan = if let Some(checkpoint) = &self.checkpoint {
             UploadPlan::Parts {
                 part_bytes: checkpoint.part_bytes,
@@ -184,7 +193,7 @@ impl UploadWorker {
                 Err(error) => return Err(error),
             }
         } else {
-            if record.needs_reprobe {
+            if record.needs_reprobe || unreferenced_create {
                 if remote.has_live_session(account, &record.operation) {
                     // PV-26: a live in-memory session still answers for the
                     // previous attempt, and its probe is not a write.
@@ -200,7 +209,9 @@ impl UploadWorker {
                         UploadResult::Unknown => return Err(DomainError::OutcomeUnknown),
                         UploadResult::Failed { .. } | UploadResult::Absent => {}
                     }
-                } else if let Some(receipt) = self.resolve_previous_attempt(account).await? {
+                } else if !unreferenced_create
+                    && let Some(receipt) = self.resolve_previous_attempt(account, &write).await?
+                {
                     return Ok(receipt);
                 }
             }

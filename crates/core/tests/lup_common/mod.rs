@@ -3,7 +3,7 @@
 //! and a small drive remote, over the shared in-memory upload store.
 
 #[path = "../upload_common/mod.rs"]
-mod upload_common;
+pub(crate) mod upload_common;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -73,6 +73,20 @@ pub struct JobSource {
     pub panic_portion_once: std::sync::atomic::AtomicBool,
     /// F17: the next portion walk fails with this error.
     pub portion_error: Mutex<Option<DomainError>>,
+    pub fingerprint_unreadable: std::sync::atomic::AtomicBool,
+    /// LUPB3-3: the next core count waits for the release, then fails.
+    pub count_gate: Mutex<
+        Option<(
+            tokio::sync::oneshot::Sender<()>,
+            tokio::sync::oneshot::Receiver<()>,
+        )>,
+    >,
+    pub portion_gate: Mutex<
+        Option<(
+            tokio::sync::oneshot::Sender<()>,
+            tokio::sync::oneshot::Receiver<()>,
+        )>,
+    >,
 }
 
 impl JobSource {
@@ -86,6 +100,12 @@ impl JobSource {
                 count_done: true,
             },
         );
+    }
+
+    pub fn alias_folder(&self, original: &str, alias: &str) {
+        let mut folders = self.folders.lock().unwrap();
+        let folder = folders[original].clone();
+        folders.insert(alias.to_owned(), folder);
     }
 
     /// F13: the platform count of this grant is still running.
@@ -182,7 +202,13 @@ impl SourceGrants for JobSource {
 
     fn count_folder<'a>(&'a self, root: &'a PrivatePath) -> TransferFuture<'a, FolderCount> {
         let folder = self.folder_by_root(&root.0);
+        let gate = self.count_gate.lock().unwrap().take();
         Box::pin(async move {
+            if let Some((entered, release)) = gate {
+                let _ = entered.send(());
+                let _ = release.await;
+                return Err(DomainError::SourceUnreadable);
+            }
             let folder = folder.ok_or(DomainError::SourceUnreadable)?;
             Ok(FolderCount {
                 files: folder.files.len() as u64,
@@ -204,7 +230,12 @@ impl SourceGrants for JobSource {
             .panic_portion_once
             .swap(false, std::sync::atomic::Ordering::Relaxed);
         let error = self.portion_error.lock().unwrap().take();
+        let gate = self.portion_gate.lock().unwrap().take();
         Box::pin(async move {
+            if let Some((entered, release)) = gate {
+                let _ = entered.send(());
+                let _ = release.await;
+            }
             if panic_once {
                 panic!("synthetic portion panic");
             }
@@ -239,6 +270,34 @@ impl SourceGrants for JobSource {
                 files: out,
                 exhausted,
             })
+        })
+    }
+
+    fn folder_portion_for_paths<'a>(
+        &'a self,
+        root: &'a PrivatePath,
+        paths: &'a [String],
+    ) -> TransferFuture<'a, Vec<FolderPortionFile>> {
+        Box::pin(async move {
+            let folder = self
+                .folder_by_root(&root.0)
+                .ok_or(DomainError::SourceUnreadable)?;
+            Ok(paths
+                .iter()
+                .filter_map(|path| {
+                    let file = folder
+                        .files
+                        .iter()
+                        .find(|file| &file.cursor_path() == path)?;
+                    Some(FolderPortionFile {
+                        path: PrivatePath(format!("{}/{path}", folder.root)),
+                        name: file.name.clone(),
+                        relative_dir: file.rel_dir.clone(),
+                        ordinal: 0,
+                        fingerprint: synthetic_fingerprint(file.size),
+                    })
+                })
+                .collect())
         })
     }
 
@@ -282,7 +341,13 @@ impl SourceGrants for JobSource {
     fn consume(&self, _: &str, _: &[SourceGrantId]) {}
 
     fn fingerprint<'a>(&'a self, _: &'a PrivatePath) -> TransferFuture<'a, SourceFingerprint> {
-        Box::pin(async { Ok(synthetic_fingerprint(6)) })
+        Box::pin(async {
+            if self.fingerprint_unreadable.load(Relaxed) {
+                Err(DomainError::SourceUnreadable)
+            } else {
+                Ok(synthetic_fingerprint(6))
+            }
+        })
     }
 
     fn hash<'a>(&'a self, _: &'a PrivatePath) -> TransferFuture<'a, String> {
@@ -316,15 +381,21 @@ pub struct JobPeer {
     pub puts: AtomicUsize,
     pub lists: AtomicUsize,
     pub polls: AtomicUsize,
-    pub tree: Mutex<HashMap<String, Vec<(String, u64)>>>,
-    pub submitted: Mutex<HashSet<String>>,
+    pub tree: Arc<Mutex<HashMap<String, Vec<(String, u64)>>>>,
+    pub submitted: Arc<Mutex<HashSet<String>>>,
+    pub crash_cuts: Option<Arc<upload_common::CrashCuts>>,
+    pub instant_name: Option<String>,
     pub probed: Mutex<HashSet<String>>,
     /// Names the server "loses" (never lands in the tree) for the B18 test.
     pub missing: Mutex<HashSet<String>>,
     /// F5: the server stores a renamed copy for these source names.
     pub renames: Mutex<HashMap<String, String>>,
+    /// Names whose PUT fails for good, every time.
+    pub refused: Mutex<HashSet<String>>,
     /// Holds the n-th PUT until released (deterministic interruption tests).
     pub gate_on_put: Mutex<Option<PutGate>>,
+    /// Holds the answer of the n-th list, which was read before the hold.
+    pub gate_on_list: Mutex<Option<PutGate>>,
     pub fail_whole: Mutex<Option<DomainError>>,
     /// LUP-B1A: while set, every create answers DriveNotFound (target gone).
     pub target_gone: std::sync::atomic::AtomicBool,
@@ -337,19 +408,57 @@ impl Default for JobPeer {
             puts: AtomicUsize::new(0),
             lists: AtomicUsize::new(0),
             polls: AtomicUsize::new(0),
-            tree: Mutex::new(HashMap::new()),
-            submitted: Mutex::new(HashSet::new()),
+            tree: Arc::default(),
+            submitted: Arc::default(),
+            crash_cuts: None,
+            instant_name: None,
             probed: Mutex::new(HashSet::new()),
             missing: Mutex::new(HashSet::new()),
             renames: Mutex::new(HashMap::new()),
+            refused: Mutex::new(HashSet::new()),
             gate_on_put: Mutex::new(None),
+            gate_on_list: Mutex::new(None),
             fail_whole: Mutex::new(None),
             target_gone: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
 
+fn arm_gate(
+    gate: &Mutex<Option<PutGate>>,
+    at: usize,
+) -> (
+    tokio::sync::oneshot::Receiver<()>,
+    tokio::sync::oneshot::Sender<()>,
+) {
+    let (enter_tx, enter_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    *gate.lock().unwrap() = Some((at, enter_tx, release_rx));
+    (enter_rx, release_tx)
+}
+
+async fn hold_at_gate(gate: &Mutex<Option<PutGate>>, call: usize) {
+    let armed = {
+        let mut gate = gate.lock().unwrap();
+        if gate.as_ref().is_some_and(|(at, _, _)| *at == call) {
+            gate.take()
+        } else {
+            None
+        }
+    };
+    if let Some((_, enter, release)) = armed {
+        let _ = enter.send(());
+        let _ = release.await;
+    }
+}
+
 impl JobPeer {
+    async fn crash_cut(&self, label: &'static str) {
+        if let Some(release) = self.crash_cuts.as_ref().and_then(|cuts| cuts.after(label)) {
+            let _ = release.await;
+        }
+    }
+
     pub fn seed_dir(&self, dir: &str, children: Vec<(String, u64)>) {
         self.tree.lock().unwrap().insert(dir.to_string(), children);
     }
@@ -362,10 +471,18 @@ impl JobPeer {
         tokio::sync::oneshot::Receiver<()>,
         tokio::sync::oneshot::Sender<()>,
     ) {
-        let (enter_tx, enter_rx) = tokio::sync::oneshot::channel();
-        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
-        *self.gate_on_put.lock().unwrap() = Some((at, enter_tx, release_rx));
-        (enter_rx, release_tx)
+        arm_gate(&self.gate_on_put, at)
+    }
+
+    /// Holds the answer of the `at`-th list (1-based) until the returned sender fires.
+    pub fn gate_list(
+        &self,
+        at: usize,
+    ) -> (
+        tokio::sync::oneshot::Receiver<()>,
+        tokio::sync::oneshot::Sender<()>,
+    ) {
+        arm_gate(&self.gate_on_list, at)
     }
 
     pub fn requests(&self) -> usize {
@@ -374,6 +491,27 @@ impl JobPeer {
 }
 
 impl UploadRemote for JobPeer {
+    fn find_landed_upload<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async move {
+            let receipt = self
+                .tree
+                .lock()
+                .unwrap()
+                .get(&write.target.relative_dir)
+                .is_some_and(|children| children.contains(&(write.target.name.clone(), write.size)))
+                .then(|| UploadReceipt {
+                    remote_entry_id: EntryId(format!("remote-{}", write.operation.0)),
+                    final_name: write.target.name.clone(),
+                });
+            self.crash_cut("reconcile intent").await;
+            Ok(receipt)
+        })
+    }
+
     fn probe_instant<'a>(
         &'a self,
         _: &'a AccountScope,
@@ -388,16 +526,40 @@ impl UploadRemote for JobPeer {
                 .lock()
                 .unwrap()
                 .insert(write.operation.0.clone());
-            Ok(UploadPlan::Whole)
+            let instant = self.instant_name.as_deref() == Some(write.target.name.as_str());
+            if instant {
+                self.tree
+                    .lock()
+                    .unwrap()
+                    .entry(write.target.relative_dir.clone())
+                    .or_default()
+                    .push((write.target.name.clone(), write.size));
+                self.submitted
+                    .lock()
+                    .unwrap()
+                    .insert(write.operation.0.clone());
+            }
+            self.crash_cut("create").await;
+            Ok(if instant {
+                UploadPlan::InstantHit
+            } else {
+                UploadPlan::Whole
+            })
         })
     }
 
     fn commit_instant<'a>(
         &'a self,
         _: &'a AccountScope,
-        _: &'a UploadWrite<'a>,
+        write: &'a UploadWrite<'a>,
     ) -> TransferFuture<'a, UploadReceipt> {
-        Box::pin(async { Err(DomainError::InvalidInput) })
+        Box::pin(async move {
+            self.crash_cut("commit instant").await;
+            Ok(UploadReceipt {
+                remote_entry_id: EntryId(write.operation.0.clone()),
+                final_name: write.target.name.clone(),
+            })
+        })
     }
 
     fn upload_whole<'a>(
@@ -407,24 +569,13 @@ impl UploadRemote for JobPeer {
         _: Vec<u8>,
     ) -> TransferFuture<'a, UploadReceipt> {
         Box::pin(async move {
-            let gate = {
-                let mut state = self.gate_on_put.lock().unwrap();
-                if state
-                    .as_ref()
-                    .is_some_and(|(at, _, _)| *at == self.puts.load(Relaxed) + 1)
-                {
-                    state.take().map(|(_, enter, release)| (enter, release))
-                } else {
-                    None
-                }
-            };
-            if let Some((enter, release)) = gate {
-                let _ = enter.send(());
-                let _ = release.await;
-            }
+            hold_at_gate(&self.gate_on_put, self.puts.load(Relaxed) + 1).await;
             self.puts.fetch_add(1, Relaxed);
             if let Some(error) = self.fail_whole.lock().unwrap().take() {
                 return Err(error);
+            }
+            if self.refused.lock().unwrap().contains(&write.target.name) {
+                return Err(DomainError::FileFailed);
             }
             let dir = write.target.relative_dir.clone();
             let name = write.target.name.clone();
@@ -447,6 +598,7 @@ impl UploadRemote for JobPeer {
                 .lock()
                 .unwrap()
                 .insert(write.operation.0.clone());
+            self.crash_cut("put").await;
             Ok(UploadReceipt {
                 remote_entry_id: EntryId(write.operation.0.clone()),
                 final_name: name,
@@ -487,16 +639,18 @@ impl UploadRemote for JobPeer {
         operation: &'a OperationId,
     ) -> TransferFuture<'a, Option<UploadRemoteRef>> {
         Box::pin(async move {
-            Ok(self
-                .probed
-                .lock()
-                .unwrap()
-                .contains(&operation.0)
-                .then(|| UploadRemoteRef {
-                    remote_file_id: Some(operation.0.clone()),
-                    task_id: Some(format!("task-{}", operation.0)),
-                    receipt: None,
-                }))
+            let reference =
+                self.probed
+                    .lock()
+                    .unwrap()
+                    .contains(&operation.0)
+                    .then(|| UploadRemoteRef {
+                        remote_file_id: Some(operation.0.clone()),
+                        task_id: Some(format!("task-{}", operation.0)),
+                        receipt: None,
+                    });
+            self.crash_cut("read create references").await;
+            Ok(reference)
         })
     }
 
@@ -526,8 +680,8 @@ impl UploadRemote for JobPeer {
         relative_dir: &'a str,
     ) -> TransferFuture<'a, Option<Vec<UploadTargetChild>>> {
         Box::pin(async move {
-            self.lists.fetch_add(1, Relaxed);
-            Ok(self.tree.lock().unwrap().get(relative_dir).map(|children| {
+            let call = self.lists.fetch_add(1, Relaxed) + 1;
+            let listing = self.tree.lock().unwrap().get(relative_dir).map(|children| {
                 children
                     .iter()
                     .map(|(name, size)| UploadTargetChild {
@@ -536,7 +690,10 @@ impl UploadRemote for JobPeer {
                         folder: false,
                     })
                     .collect()
-            }))
+            });
+            hold_at_gate(&self.gate_on_list, call).await;
+            self.crash_cut("list destination").await;
+            Ok(listing)
         })
     }
 }
@@ -547,6 +704,14 @@ pub struct JobDrive {
     pub folders: Mutex<HashMap<String, (String, Option<String>)>>, // id -> (name, parent)
     pub deleted: Mutex<HashSet<String>>,
     pub seq: AtomicUsize,
+    /// Every request to the drive (LUP-B17).
+    pub requests: AtomicUsize,
+    pub create_gate: Mutex<
+        Option<(
+            tokio::sync::oneshot::Sender<()>,
+            tokio::sync::oneshot::Receiver<()>,
+        )>,
+    >,
 }
 
 impl JobDrive {
@@ -608,14 +773,18 @@ impl DriveRemote for JobDrive {
         query: &'a DriveListQuery,
     ) -> mypikpak_core::drive::DriveFuture<'a, DrivePage> {
         Box::pin(async move {
+            self.requests.fetch_add(1, Relaxed);
             let parent = query.parent_id.as_ref().map(|id| id.0.clone());
             let folders = self.folders.lock().unwrap();
             let deleted = self.deleted.lock().unwrap();
-            let items: Vec<_> = folders
+            let ids: Vec<_> = folders
                 .iter()
                 .filter(|(id, (_, parent_id))| *parent_id == parent && !deleted.contains(*id))
-                .map(|(id, _)| self.entry(id))
+                .map(|(id, _)| id.clone())
                 .collect();
+            drop(deleted);
+            drop(folders);
+            let items = ids.iter().map(|id| self.entry(id)).collect();
             Ok(DrivePage {
                 items,
                 next_cursor: None,
@@ -629,6 +798,7 @@ impl DriveRemote for JobDrive {
         id: &'a EntryId,
     ) -> mypikpak_core::drive::DriveFuture<'a, DriveEntryDetail> {
         Box::pin(async move {
+            self.requests.fetch_add(1, Relaxed);
             if self.deleted.lock().unwrap().contains(&id.0)
                 || !self.folders.lock().unwrap().contains_key(&id.0)
             {
@@ -645,6 +815,12 @@ impl DriveRemote for JobDrive {
         name: &'a str,
     ) -> mypikpak_core::drive::DriveFuture<'a, FolderCreateOutcome> {
         Box::pin(async move {
+            self.requests.fetch_add(1, Relaxed);
+            let gate = self.create_gate.lock().unwrap().take();
+            if let Some((entered, release)) = gate {
+                let _ = entered.send(());
+                let _ = release.await;
+            }
             if let Some(parent) = parent
                 && self.deleted.lock().unwrap().contains(&parent.0)
             {
@@ -764,6 +940,31 @@ impl LupFixture {
         )
     }
 
+    pub fn instrument_crash_cuts(
+        &mut self,
+        cuts: Arc<upload_common::CrashCuts>,
+        instant_name: String,
+    ) {
+        *self.store.crash_cuts.lock().unwrap() = Some(cuts.clone());
+        self.peer = Arc::new(JobPeer {
+            crash_cuts: Some(cuts),
+            instant_name: Some(instant_name),
+            ..JobPeer::default()
+        });
+        self.reopen();
+    }
+
+    // Only the fake cloud tree and its receipt index survive the process.
+    pub fn reopen_after_crash(&mut self) {
+        self.peer = Arc::new(JobPeer {
+            tree: self.peer.tree.clone(),
+            submitted: self.peer.submitted.clone(),
+            instant_name: self.peer.instant_name.clone(),
+            ..JobPeer::default()
+        });
+        self.reopen();
+    }
+
     /// Drop the engine and rebuild it from the same store (LUP-B13).
     pub fn reopen(&mut self) {
         self.service = Self::service(
@@ -825,7 +1026,7 @@ impl LupFixture {
             if predicate(&view) {
                 return view;
             }
-            tokio::task::yield_now().await;
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         }
         panic!("folders condition not reached");
     }

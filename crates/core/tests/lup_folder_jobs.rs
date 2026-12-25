@@ -15,6 +15,7 @@ mod lup_common;
 use lup_common::{JobFile, LupFixture, TestClock, flat_files};
 use mypikpak_core::transfers::{
     FolderControlAction, TransferEvent, UploadFolderJobViewState, ports::TransferStore,
+    state::MISSING_AFTER_RETRY,
 };
 use mypikpak_domain::{error::DomainError, settings::NotificationKind};
 
@@ -26,31 +27,20 @@ fn job_of(
 }
 
 #[tokio::test(start_paused = true)]
-async fn lup_b11_at_most_300_job_tasks_and_item_key_is_job_ordinal() {
+async fn lup_b11_at_most_300_job_tasks() {
     let mut fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(320));
     fx.admit("req-1", &["g1"]).await.unwrap();
-    // Job files never appear as snapshot task rows (B17); the open task rows
-    // in the store reflect the feeder's cap. Sample it while the job runs.
-    let mut peak = 0_usize;
-    for _ in 0..4000 {
-        let open = fx
-            .store
-            .load_upload_folder_job_tasks("synthetic-a")
-            .unwrap()
-            .len();
-        peak = peak.max(open);
-        let view = fx.folders().await;
-        if job_of(&view, 0).state == UploadFolderJobViewState::Done {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert!(peak <= 300, "peak open tasks {peak}");
     let view = fx
         .wait_folders(|v| job_of(v, 0).state == UploadFolderJobViewState::Done)
         .await;
     assert_eq!(job_of(&view, 0).files_done, 320);
+    // The store takes the peak at every write, so no sample can miss it.
+    let peak = fx
+        .store
+        .peak_job_tasks
+        .load(std::sync::atomic::Ordering::Relaxed);
+    assert!((1..=300).contains(&peak), "peak open tasks {peak}");
     fx.reopen();
 }
 
@@ -132,6 +122,137 @@ async fn lup_b13_paused_job_stays_paused_across_restart() {
     assert_eq!(job_of(&view, 0).files_done, 400);
 }
 
+#[tokio::test]
+async fn lupb2_12_lupb2_28_crash_at_each_write_and_provider_call() {
+    use lup_common::upload_common::CrashCuts;
+    use std::{sync::Arc, time::Duration};
+
+    async fn fixture(cuts: Arc<CrashCuts>) -> LupFixture {
+        let mut fx = LupFixture::new().await;
+        let mut files = flat_files(3);
+        files[2].rel_dir = "nested".into();
+        fx.instrument_crash_cuts(cuts, files[0].name.clone());
+        fx.service.set_max_concurrent(1).await.unwrap();
+        fx.source.add_folder("g1", "pics", files);
+        fx
+    }
+
+    let baseline = Arc::new(CrashCuts::default());
+    let fx = fixture(baseline.clone()).await;
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    let trace = baseline.trace.lock().unwrap().clone();
+    for required in [
+        "admit folders",
+        "write portion",
+        "save upload",
+        "create",
+        "read create references",
+        "put",
+        "commit instant",
+        "complete file",
+        "list destination",
+        "finish comparison",
+    ] {
+        assert!(trace.contains(&required), "missing barrier: {required}");
+    }
+    for (offset, label) in trace.iter().enumerate() {
+        let cuts = Arc::new(CrashCuts::default());
+        let mut fx = fixture(cuts.clone()).await;
+        let (ready, release) = cuts.arm(offset + 1);
+        {
+            let drive = async {
+                fx.admit("req-1", &["g1"]).await.unwrap();
+                std::future::pending::<()>().await;
+            };
+            tokio::select! {
+                reached = ready => reached.unwrap(),
+                () = drive => unreachable!(),
+                () = tokio::time::sleep(Duration::from_secs(60)) => panic!("barrier {offset}: {label}"),
+            }
+        }
+        fx.reopen_after_crash();
+        let _ = release.send(());
+        let view = fx
+            .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+            .await;
+        let job = job_of(&view, 0);
+        assert_eq!(job.files_total, Some(3), "barrier {offset}: {label}");
+        assert_eq!(job.files_done + job.files_failed, 3);
+        assert_eq!(job.files_failed, 0);
+        assert!(
+            fx.store
+                .load_upload_folder_job_tasks("synthetic-a")
+                .unwrap()
+                .is_empty()
+        );
+        let tree = fx.peer.tree.lock().unwrap();
+        assert_eq!(tree.get("pics").map(Vec::len), Some(2));
+        assert_eq!(tree.get("pics/nested").map(Vec::len), Some(1));
+        let expected = flat_files(3);
+        for (dir, index) in [("pics", 0), ("pics", 1), ("pics/nested", 2)] {
+            assert_eq!(
+                tree[dir]
+                    .iter()
+                    .filter(|(name, _)| name == &expected[index].name)
+                    .count(),
+                1,
+                "barrier {offset}: {label}, file {index}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn lupb2_12_single_upload_checks_the_landed_create_without_references() {
+    use lup_common::upload_common::CrashCuts;
+    use mypikpak_core::transfers::ControlAction;
+    use mypikpak_domain::transfers::TransferState;
+    use std::{sync::Arc, time::Duration};
+
+    let cuts = Arc::new(CrashCuts::default());
+    let mut fx = LupFixture::new().await;
+    fx.instrument_crash_cuts(cuts.clone(), "loose.bin".into());
+    let (ready, release) = cuts.arm(3);
+    {
+        let drive = async {
+            fx.admit("req-loose", &["loose"]).await.unwrap();
+            std::future::pending::<()>().await;
+        };
+        tokio::select! {
+            reached = ready => reached.unwrap(),
+            () = drive => unreachable!(),
+            () = tokio::time::sleep(Duration::from_secs(60)) => panic!("single create barrier"),
+        }
+    }
+    assert_eq!(
+        cuts.trace.lock().unwrap().as_slice(),
+        ["save upload", "save upload", "create"]
+    );
+    let row = fx.store.load_uploads("synthetic-a").unwrap().remove(0);
+    assert!(row.create_issued);
+    assert!(row.remote_file_id.is_none());
+    fx.reopen_after_crash();
+    let _ = release.send(());
+    fx.service
+        .control(&fx.sid, ControlAction::Resume, vec![row.transfer_id])
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            if fx.store.load_uploads("synthetic-a").unwrap()[0].state == TransferState::Completed {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(fx.peer.probes.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert_eq!(fx.peer.tree.lock().unwrap().get("").map(Vec::len), Some(1));
+}
+
 #[tokio::test(start_paused = true)]
 async fn lup_b14_preexisting_same_name_and_size_is_skipped_and_counted() {
     let fx = LupFixture::new().await;
@@ -162,6 +283,8 @@ async fn lup_b15_failed_files_counted_from_rows_and_queued_while_retrying() {
     fx.source.add_folder("g1", "pics", flat_files(4));
     // A definite (non-transient) failure is final immediately.
     *fx.peer.fail_whole.lock().unwrap() = Some(mypikpak_domain::error::DomainError::FileFailed);
+    // The end check turns the failed row into a path row: look before it ends.
+    let (_checking, finish_check) = fx.peer.gate_list(2);
     fx.admit("req-1", &["g1"]).await.unwrap();
     // fail_whole is take-once, so only the first file fails; the rest succeed.
     let view = fx
@@ -182,25 +305,21 @@ async fn lup_b15_failed_files_counted_from_rows_and_queued_while_retrying() {
         .unwrap();
     assert_eq!(failed.len(), 1);
     assert!(failed[0].item_key.starts_with(&format!("{}:", job.job_id)));
+    let page = fx
+        .store
+        .read_upload_folder_failures("synthetic-a", &job.job_id, None, 10)
+        .unwrap();
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].relative_path, failed[0].name);
+    let _ = finish_check.send(());
 }
 
 #[tokio::test(start_paused = true)]
 async fn lup_b15_failure_streak_stops_the_job() {
     let fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(120));
-    // Every PUT fails definitively: the streak reaches 100 and stops the job.
-    // Use a persistent failure by re-arming on each take is not possible with
-    // take-once; instead mark all names missing so the end-check fails them,
-    // which also exercises the failure total. Here we assert the streak path
-    // via a peer that always fails.
-    // JobPeer.fail_whole is take-once; to fail every file we seed `missing`
-    // for all names and rely on the end check, then assert the job stopped.
-    // For the streak rule specifically, drive 100 final failures through the
-    // store directly is out of scope; the end-check failure total (1000) and
-    // streak (100) share note_job_failure. We assert the stop reason format.
-    for file in flat_files(120) {
-        fx.peer.missing.lock().unwrap().insert(file.name);
-    }
+    // Every PUT fails for good: the streak reaches 100 and stops the job.
+    refuse(&fx, flat_files(120));
     fx.admit("req-1", &["g1"]).await.unwrap();
     let view = fx
         .wait_folders(|v| {
@@ -219,6 +338,66 @@ async fn lup_b15_failure_streak_stops_the_job() {
             .unwrap_or("")
             .starts_with("failure_limit")
     );
+    assert_eq!(job.reason.as_deref(), Some("failure_limit:file_failed"));
+}
+
+fn refuse(fx: &LupFixture, files: impl IntoIterator<Item = JobFile>) {
+    fx.peer
+        .refused
+        .lock()
+        .unwrap()
+        .extend(files.into_iter().map(|file| file.name));
+}
+
+/// LUP-B15: 1 000 final failures in all stop the job, however many files
+/// between them succeed.
+#[tokio::test(start_paused = true)]
+async fn lupb3_2_a_thousand_failures_with_successes_between_stop_the_job() {
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    let files = flat_files(1_200);
+    let failing = files.iter().enumerate();
+    let failing = failing.filter(|(index, _)| index % 10 != 9);
+    refuse(&fx, failing.map(|(_, file)| file.clone()));
+    fx.source.add_folder("g1", "pics", files);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    let view = fx
+        .wait_folders(|view| {
+            matches!(
+                job_of(view, 0).state,
+                UploadFolderJobViewState::Stopped | UploadFolderJobViewState::Done
+            )
+        })
+        .await;
+    let job = job_of(&view, 0);
+    assert_eq!(job.state, UploadFolderJobViewState::Stopped);
+    assert_eq!(job.reason.as_deref(), Some("failure_limit:file_failed"));
+    assert_eq!(job.files_failed, 1_000);
+    assert_eq!(job.files_done, 111, "every tenth file before the stop");
+}
+
+/// LUP-B15: 99 in a row do not stop the job, and a success starts the row again.
+#[tokio::test(start_paused = true)]
+async fn lupb3_2_ninety_nine_failures_in_a_row_do_not_stop_the_job() {
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    let files = flat_files(199);
+    let failing = files.iter().enumerate();
+    let failing = failing.filter(|(index, _)| *index != 99);
+    refuse(&fx, failing.map(|(_, file)| file.clone()));
+    fx.source.add_folder("g1", "pics", files);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    let view = fx
+        .wait_folders(|view| {
+            matches!(
+                job_of(view, 0).state,
+                UploadFolderJobViewState::Stopped | UploadFolderJobViewState::Done
+            )
+        })
+        .await;
+    let job = job_of(&view, 0);
+    assert_eq!(job.state, UploadFolderJobViewState::Done);
+    assert_eq!((job.files_done, job.files_failed), (1, 198));
 }
 
 #[tokio::test(start_paused = true)]
@@ -228,7 +407,8 @@ async fn lup_b16_pause_lets_running_files_end_and_cancel_removes_waiting() {
     fx.admit("req-1", &["g1"]).await.unwrap();
     let view = fx.control(FolderControlAction::Pause, &[]).await;
     assert_eq!(job_of(&view, 0).state, UploadFolderJobViewState::Paused);
-    let view = fx.control(FolderControlAction::Cancel, &[]).await;
+    fx.control(FolderControlAction::Cancel, &[]).await;
+    let view = fx.wait_folders(|view| view.jobs.is_empty()).await;
     assert!(view.jobs.is_empty(), "cancelled job removed");
     assert!(
         fx.store
@@ -246,6 +426,7 @@ async fn lup_b17_job_files_send_no_task_events_only_folders() {
     fx.admit("req-1", &["g1"]).await.unwrap();
     fx.wait_folders(|v| job_of(v, 0).state == UploadFolderJobViewState::Done)
         .await;
+    wait_folder_flush().await;
     let mut saw_folders = false;
     let mut task_deltas = 0;
     while let Ok(event) = events.try_recv() {
@@ -305,6 +486,15 @@ async fn lup_b18_missing_file_is_resent_once_then_counts_as_failed() {
             .unwrap(),
         2
     );
+    let failures = fx
+        .store
+        .read_upload_folder_failures("synthetic-a", &job.job_id, None, 10)
+        .unwrap();
+    assert!(
+        failures
+            .iter()
+            .all(|failure| failure.reason.as_deref() == Some(MISSING_AFTER_RETRY))
+    );
     // Each missing file was sent twice (original + one re-send).
     assert_eq!(
         fx.peer.puts.load(std::sync::atomic::Ordering::Relaxed),
@@ -313,18 +503,36 @@ async fn lup_b18_missing_file_is_resent_once_then_counts_as_failed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn lup_b19_same_root_and_target_reuses_the_job_and_replay_answers_from_jobs() {
+async fn lupb2_29_lup_b19_same_root_and_target_reuses_the_job_and_replay_answers_from_jobs() {
     let fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(3));
+    fx.source.set_count_done("g1", false);
+    // LUPB3-3: a job can end without its count; hold it open.
+    let (_entered, _release) = fx.peer.gate_put(1);
     let first = fx.admit("req-1", &["g1"]).await.unwrap();
     assert_eq!(first.items.len(), 1);
-    // A second grant for the same root while the job is live is refused.
-    fx.source.add_folder("g2", "pics", flat_files(3));
-    // Same root path requires the same grant root; reuse g1's root via a new
-    // grant id pointing at the same folder name is a different root, so instead
-    // replay the same request id.
-    let replay = fx.admit("req-1", &["g1"]).await.unwrap();
-    assert_eq!(replay.request_id, "req-1");
+    fx.source.alias_folder("g1", "g2");
+    let duplicate = fx.admit("req-2", &["g2"]).await.unwrap();
+    assert_eq!(
+        duplicate.items[0].error_code.as_deref(),
+        Some("folder_job_exists")
+    );
+    let replay = fx.admit("req-2", &["g2"]).await.unwrap();
+    assert_eq!(replay.request_id, "req-2");
+    assert_eq!(replay.items[0].candidate.source_grant_id.0, "g2");
+    assert_eq!(
+        replay.items[0].error_code.as_deref(),
+        Some("folder_job_exists")
+    );
+    let original = fx
+        .store
+        .replay_upload_folder_jobs("synthetic-a", "req-1")
+        .unwrap();
+    let alias = fx
+        .store
+        .replay_upload_folder_jobs("synthetic-a", "req-2")
+        .unwrap();
+    assert_eq!(original[0].job_id, alias[0].job_id);
     let jobs = fx
         .store
         .replay_upload_folder_jobs("synthetic-a", "req-1")
@@ -363,7 +571,10 @@ async fn lup_b1a_deleted_target_stops_the_job_and_resume_recreates_it() {
     fx.peer
         .target_gone
         .store(false, std::sync::atomic::Ordering::Relaxed);
-    let view = fx.control(FolderControlAction::Resume, &[&job_id]).await;
+    fx.control(FolderControlAction::Resume, &[&job_id]).await;
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).reason.as_deref() != Some("target_deleted"))
+        .await;
     let resumed = view.jobs.iter().find(|j| j.job_id == job_id).unwrap();
     assert_ne!(resumed.reason.as_deref(), Some("target_deleted"));
     let view = fx
@@ -439,7 +650,7 @@ async fn lup_f3_bad_grant_rejects_only_its_item() {
 
 /// F4b: a user retry counts as done when it lands and moves the job to waiting.
 #[tokio::test(start_paused = true)]
-async fn lup_f4b_user_retry_counts_done_and_moves_to_waiting() {
+async fn lupb2_5_lupb2_32_lup_f4b_user_retry_counts_done_and_moves_to_waiting() {
     let mut fx = LupFixture::new().await;
     let files = flat_files(3);
     fx.peer
@@ -463,10 +674,7 @@ async fn lup_f4b_user_retry_counts_done_and_moves_to_waiting() {
         .await;
     let job = view.jobs.iter().find(|j| j.job_id == job_id).unwrap();
     assert_eq!(job.files_failed, 0);
-    assert!(matches!(
-        job.state,
-        UploadFolderJobViewState::Running | UploadFolderJobViewState::Waiting
-    ));
+    assert_eq!(job.state, UploadFolderJobViewState::Waiting);
     let view = fx
         .wait_folders(|v| {
             v.jobs.iter().any(|j| {
@@ -539,6 +747,9 @@ async fn lup_f10_empty_ids_filter_by_action() {
     let fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(2));
     fx.source.add_folder("g2", "docs", flat_files(400));
+    // One upload at a time, and the first file of docs is held: pics ends, docs cannot.
+    fx.service.set_max_concurrent(1).await.unwrap();
+    let (_entered, _release) = fx.peer.gate_put(3);
     fx.admit("req-1", &["g1", "g2"]).await.unwrap();
     fx.wait_folders(|v| {
         v.jobs
@@ -561,7 +772,8 @@ async fn lup_f10_empty_ids_filter_by_action() {
     // Remove with empty ids acts on ended jobs without failed files only.
     let fx2 = LupFixture::new().await;
     fx2.source.add_folder("g1", "pics", flat_files(2));
-    let files = flat_files(2);
+    let mut files = flat_files(2);
+    files[0].name = "missing-only-from-docs.jpg".into();
     fx2.peer
         .missing
         .lock()
@@ -617,7 +829,10 @@ async fn lup_f11a_parent_deleted_resume_only_cancel() {
     fx.peer
         .target_gone
         .store(false, std::sync::atomic::Ordering::Relaxed);
-    let view = fx.control(FolderControlAction::Resume, &[&job_id]).await;
+    fx.control(FolderControlAction::Resume, &[&job_id]).await;
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).reason.as_deref() == Some("target_parent_deleted"))
+        .await;
     let job = view.jobs.iter().find(|j| j.job_id == job_id).unwrap();
     assert_eq!(job.reason.as_deref(), Some("target_parent_deleted"));
     assert_eq!(job.state, UploadFolderJobViewState::Stopped);
@@ -713,6 +928,20 @@ async fn lup_f23_portion_panic_does_not_stall_the_feeder() {
         .panic_portion_once
         .store(true, std::sync::atomic::Ordering::Relaxed);
     fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    let stopped = fx
+        .wait_folders(|view| {
+            view.jobs
+                .iter()
+                .any(|job| job.name == "pics" && job.state == UploadFolderJobViewState::Stopped)
+                && view
+                    .jobs
+                    .iter()
+                    .any(|job| job.name == "docs" && job.state == UploadFolderJobViewState::Done)
+        })
+        .await;
+    let pics = stopped.jobs.iter().find(|job| job.name == "pics").unwrap();
+    fx.control(FolderControlAction::Resume, &[&pics.job_id])
+        .await;
     let view = fx
         .wait_folders(|v| {
             v.jobs
@@ -773,14 +1002,15 @@ async fn lup_f6_restart_after_resend_only_compares() {
 /// LUP-B36: one revision counter per engine session on the folders stream and
 /// in every `UploadFolders` answer (snapshot and control).
 #[tokio::test(start_paused = true)]
-async fn lup_b36_folders_revision_is_one_consecutive_counter() {
+async fn lupb2_30_lup_b36_folders_revision_is_one_consecutive_counter() {
     let fx = LupFixture::new().await;
     let mut events = fx.service.subscribe(&fx.sid).await.unwrap();
     fx.source.add_folder("g1", "pics", flat_files(3));
     fx.admit("req-1", &["g1"]).await.unwrap();
-    let view = fx
-        .wait_folders(|v| job_of(v, 0).state == UploadFolderJobViewState::Done)
+    fx.wait_folders(|v| job_of(v, 0).state == UploadFolderJobViewState::Done)
         .await;
+    wait_folder_flush().await;
+    let view = fx.folders().await;
     let mut revisions = Vec::new();
     while let Ok(event) = events.try_recv() {
         if let TransferEvent::Folders { revision, .. } = event {
@@ -808,11 +1038,19 @@ async fn lup_b36_folders_revision_is_one_consecutive_counter() {
     .await;
     let paused = fx.control(FolderControlAction::Pause, &[]).await;
     let mut after = Vec::new();
+    let mut saw_pause = false;
     while let Ok(event) = events.try_recv() {
-        if let TransferEvent::Folders { revision, .. } = event {
+        if let TransferEvent::Folders {
+            revision, changed, ..
+        } = event
+        {
+            saw_pause |= changed
+                .iter()
+                .any(|job| job.name == "docs" && job.state == UploadFolderJobViewState::Paused);
             after.push(revision);
         }
     }
+    assert!(saw_pause, "the control emitted the paused job");
     let snapshot = fx.folders().await;
     assert_eq!(paused.revision, snapshot.revision);
     assert!(
@@ -820,7 +1058,664 @@ async fn lup_b36_folders_revision_is_one_consecutive_counter() {
         "no event is newer than the control answer"
     );
     assert!(
-        after.first().is_none_or(|first| *first > last),
+        after.first().is_some_and(|first| *first == last + 1),
         "the pause is sent as the next revision"
     );
+}
+
+async fn wait_folder_flush() {
+    let delay = 500;
+    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_1_prelist_is_reused_for_all_portions() {
+    let fx = LupFixture::new().await;
+    let files = flat_files(800);
+    fx.peer.seed_dir(
+        "pics",
+        files
+            .iter()
+            .map(|file| (file.name.clone(), file.size))
+            .collect(),
+    );
+    fx.source.add_folder("g1", "pics", files);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&view, 0).files_skipped, 800);
+    assert_eq!(fx.peer.probes.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert_eq!(fx.peer.lists.load(std::sync::atomic::Ordering::Relaxed), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_11_lupb2_31_resend_and_retry_share_the_task_window() {
+    let fx = LupFixture::new().await;
+    let files = flat_files(320);
+    fx.peer
+        .missing
+        .lock()
+        .unwrap()
+        .extend(files.iter().map(|file| file.name.clone()));
+    fx.source.add_folder("g1", "pics", files);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    let done = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&done, 0).files_failed, 320);
+    assert_eq!(fx.peer.puts.load(std::sync::atomic::Ordering::Relaxed), 640);
+    fx.peer.missing.lock().unwrap().clear();
+    let job_id = &job_of(&done, 0).job_id;
+    fx.control(FolderControlAction::RetryFailed, &[job_id])
+        .await;
+    let done = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&done, 0).files_done, 320);
+    let peak = fx
+        .store
+        .peak_job_tasks
+        .load(std::sync::atomic::Ordering::Relaxed);
+    assert!((1..=300).contains(&peak), "store task peak: {peak}");
+    let keys = fx.store.observed_job_keys.lock().unwrap();
+    assert_eq!(keys.len(), 320);
+    assert!(keys.values().all(|per_path| per_path.len() == 1));
+    let distinct: std::collections::HashSet<_> = keys.values().flatten().collect();
+    assert_eq!(distinct.len(), 320);
+    assert!(distinct.iter().all(|key| key.starts_with(job_id.as_str())));
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_3_lupb2_4_lupb2_17_final_walk_reconciles_source_changes() {
+    let fx = LupFixture::new().await;
+    let mut files = flat_files(3);
+    files[2].rel_dir = "removed".into();
+    fx.source.add_folder("g1", "pics", files.clone());
+    let (entered, release) = fx.peer.gate_put(3);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    let mut changed = files[..2].to_vec();
+    changed.push(JobFile {
+        rel_dir: String::new(),
+        name: "added-behind-cursor.jpg".into(),
+        size: 6,
+    });
+    fx.peer
+        .missing
+        .lock()
+        .unwrap()
+        .insert(changed[2].name.clone());
+    fx.source.add_folder("g1", "pics", changed);
+    release.send(()).unwrap();
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    let job = job_of(&view, 0);
+    assert_eq!(job.files_total, Some(3));
+    assert_eq!(job.bytes_total, Some(18));
+    assert_eq!(
+        (job.files_done, job.files_failed, job.bytes_done),
+        (2, 1, 12)
+    );
+    let failed = fx
+        .store
+        .read_upload_folder_failures("synthetic-a", &job.job_id, None, 10)
+        .unwrap();
+    assert_eq!(failed[0].relative_path, "added-behind-cursor.jpg");
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_3_a_definitive_resend_failure_replaces_the_earlier_success() {
+    let fx = LupFixture::new().await;
+    let files = flat_files(3);
+    let missing = files[0].name.clone();
+    fx.peer.missing.lock().unwrap().insert(missing.clone());
+    fx.source.add_folder("g1", "pics", files);
+    let (entered, release) = fx.peer.gate_put(4);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    *fx.peer.fail_whole.lock().unwrap() = Some(DomainError::FileFailed);
+    release.send(()).unwrap();
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    let job = job_of(&view, 0);
+    assert_eq!(
+        (job.files_done, job.files_failed, job.bytes_done),
+        (2, 1, 12)
+    );
+    let failed = fx
+        .store
+        .read_upload_folder_failures("synthetic-a", &job.job_id, None, 10)
+        .unwrap();
+    assert_eq!(failed[0].relative_path, missing);
+    assert_eq!(failed[0].reason.as_deref(), Some("file_failed"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_10_lupb2_23_paused_reader_releases_the_next_job() {
+    let fx = LupFixture::new().await;
+    let (signal, entered) = tokio::sync::oneshot::channel();
+    let (release, wait) = tokio::sync::oneshot::channel();
+    *fx.source.portion_gate.lock().unwrap() = Some((signal, wait));
+    fx.source.add_folder("g1", "pics", flat_files(1));
+    fx.source.add_folder("g2", "docs", flat_files(1));
+    let (put_started, finish_put) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    entered.await.unwrap();
+    let view = fx.folders().await;
+    let first = job_of(&view, 0);
+    assert_eq!(first.state, UploadFolderJobViewState::Running);
+    assert_eq!(job_of(&view, 1).state, UploadFolderJobViewState::Waiting);
+    fx.control(FolderControlAction::Pause, &[&first.job_id])
+        .await;
+    put_started.await.unwrap();
+    let view = fx.folders().await;
+    assert_eq!(job_of(&view, 0).state, UploadFolderJobViewState::Paused);
+    assert_eq!(job_of(&view, 1).state, UploadFolderJobViewState::Running);
+    let _ = release.send(());
+    finish_put.send(()).unwrap();
+    let view = fx
+        .wait_folders(|view| job_of(view, 1).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&view, 0).files_done, 0);
+    assert_eq!(job_of(&view, 1).files_done, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_7_lupb2_16_restarted_source_unavailable_stops_and_resumes_durably() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut fx = LupFixture::new().await;
+    fx.source.add_folder("g1", "pics", flat_files(1));
+    let (entered, release) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    fx.source.fingerprint_unreadable.store(true, Relaxed);
+    fx.reopen_after_crash();
+    let _ = release.send(());
+    let stopped = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Stopped)
+        .await;
+    assert_eq!(
+        job_of(&stopped, 0).reason.as_deref(),
+        Some("source_unreadable")
+    );
+    assert_eq!(job_of(&stopped, 0).files_failed, 0);
+    fx.source.fingerprint_unreadable.store(false, Relaxed);
+    fx.control(FolderControlAction::Resume, &[]).await;
+    let saved = fx.store.load_upload_folder_jobs("synthetic-a").unwrap();
+    assert_ne!(
+        saved[0].state,
+        mypikpak_domain::transfers::UploadFolderJobState::Stopped
+    );
+    let done = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&done, 0).files_done, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_18_lupb2_19_cancel_all_removes_stopped_and_recovers_a_running_cancel() {
+    let mut fx = LupFixture::new().await;
+    fx.source.add_folder("g1", "pics", flat_files(1));
+    fx.source.add_folder("g2", "docs", flat_files(3));
+    *fx.source.portion_error.lock().unwrap() = Some(DomainError::SourceUnreadable);
+    let (entered, release) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    entered.await.unwrap();
+    let waiting = fx.folders().await;
+    assert_eq!(job_of(&waiting, 0).state, UploadFolderJobViewState::Stopped);
+    fx.control(FolderControlAction::Cancel, &[]).await;
+    let jobs = fx.store.load_upload_folder_jobs("synthetic-a").unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].reason.as_deref(), Some("cancelled"));
+    fx.reopen_after_crash();
+    let _ = release.send(());
+    fx.wait_folders(|view| view.jobs.is_empty()).await;
+    assert!(
+        fx.store
+            .load_upload_folder_job_tasks("synthetic-a")
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_26_deferred_file_limit_is_shared_by_the_drop() {
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    let limit = mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES as u64;
+    for (grant, name) in [("g1", "pics"), ("g2", "docs")] {
+        fx.source.add_folder(grant, name, flat_files(1));
+        fx.source.set_count_done(grant, false);
+    }
+    let (entered, release) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    entered.await.unwrap();
+    fx.service.folder_scan_progress("g2".into(), 2, 12, true);
+    fx.wait_folders(|view| job_of(view, 1).files_total == Some(2))
+        .await;
+    fx.service
+        .folder_scan_progress("g1".into(), limit - 1, 6, true);
+    let view = fx
+        .wait_folders(|view| job_of(view, 1).state == UploadFolderJobViewState::Stopped)
+        .await;
+    assert_eq!(job_of(&view, 1).reason.as_deref(), Some("folder_too_large"));
+    assert_eq!(job_of(&view, 0).files_total, Some(limit - 1));
+    let _ = release.send(());
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_8_failed_settle_survives_a_second_storage_failure() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(1));
+    let (entered, release) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    fx.store.fail_next_folder_complete();
+    fx.store.fail_upload_saves(true);
+    release.send(()).unwrap();
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).reason.as_deref() == Some("storage_failed"))
+        .await;
+    assert_eq!(job_of(&view, 0).files_done, 0);
+    assert_eq!(
+        fx.store
+            .load_upload_folder_job_tasks("synthetic-a")
+            .unwrap()
+            .len(),
+        1
+    );
+    fx.store.fail_upload_saves(false);
+    fx.control(FolderControlAction::Resume, &[]).await;
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&view, 0).files_done, 1);
+    assert_eq!(fx.peer.puts.load(Relaxed), 1);
+    assert!(
+        fx.store
+            .load_upload_folder_job_tasks("synthetic-a")
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_9_lupb2_20_lupb2_22_target_stop_parks_queue_and_recreation_leaves_actor_free() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    let (_baseline, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    fx.drive.add("old", "cloud", None);
+    fx.source.add_folder("g1", "pics", flat_files(8));
+    fx.peer.target_gone.store(true, Relaxed);
+    fx.service
+        .enqueue_upload(
+            &fx.sid,
+            mypikpak_core::transfers::UploadInput {
+                request_id: "req-1".into(),
+                grants: vec![mypikpak_domain::transfers::SourceGrantId("g1".into())],
+                target: Some(mypikpak_domain::drive::EntryId("old".into())),
+            },
+        )
+        .await
+        .unwrap();
+    let stopped = fx
+        .wait_folders(|view| job_of(view, 0).reason.as_deref() == Some("target_deleted"))
+        .await;
+    assert_eq!(fx.peer.probes.load(Relaxed), 1);
+    let waiting = terminal.try_recv().unwrap();
+    assert_eq!(waiting.task_id, "req-1");
+    assert_eq!(waiting.kind, NotificationKind::TaskFailed);
+    assert!(
+        terminal.try_recv().is_err(),
+        "one report until the user continues"
+    );
+    let (signal, entered) = tokio::sync::oneshot::channel();
+    let (release, wait) = tokio::sync::oneshot::channel();
+    *fx.drive.create_gate.lock().unwrap() = Some((signal, wait));
+    fx.peer.target_gone.store(false, Relaxed);
+    fx.control(FolderControlAction::Resume, &[&job_of(&stopped, 0).job_id])
+        .await;
+    entered.await.unwrap();
+    assert_eq!(
+        job_of(&fx.folders().await, 0).state,
+        UploadFolderJobViewState::Stopped
+    );
+    assert_eq!(fx.peer.probes.load(Relaxed), 1);
+    release.send(()).unwrap();
+    let done = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&done, 0).files_done, 8);
+    assert_eq!(
+        terminal.try_recv().unwrap().kind,
+        NotificationKind::TaskCompleted
+    );
+    assert!(terminal.try_recv().is_err());
+    assert_eq!(job_of(&done, 0).files_failed, 0);
+}
+
+/// LUPB2-20: everything left has stopped is reported once per waiting, again
+/// after the user continued, and the end of the drop once.
+#[tokio::test(start_paused = true)]
+async fn lupb2_20_a_waiting_drop_is_reported_again_after_the_user_continued() {
+    let fx = LupFixture::new().await;
+    let (_baseline, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    *fx.source.portion_error.lock().unwrap() = Some(DomainError::SourceUnreadable);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    let mut last_revision = 0;
+    for again in [true, false] {
+        fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Stopped)
+            .await;
+        let event = terminal.try_recv().unwrap();
+        assert_eq!(event.task_id, "req-1");
+        assert_eq!(event.kind, NotificationKind::TaskFailed);
+        assert!(event.revision > last_revision);
+        last_revision = event.revision;
+        assert!(terminal.try_recv().is_err(), "once per waiting");
+        if again {
+            *fx.source.portion_error.lock().unwrap() = Some(DomainError::SourceUnreadable);
+        }
+        fx.control(FolderControlAction::Resume, &[]).await;
+    }
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    let event = terminal.try_recv().unwrap();
+    assert_eq!(event.task_id, "req-1");
+    assert_eq!(event.kind, NotificationKind::TaskCompleted);
+    assert!(event.revision > last_revision);
+    assert!(terminal.try_recv().is_err(), "once per drop");
+}
+
+#[tokio::test(start_paused = true)]
+async fn lupb2_15_lupb2_24_replay_reports_real_failures_and_parent_deleted_rejects_retry() {
+    use mypikpak_domain::transfers::{SourceGrantId, UploadFolderJobState};
+    let mut fx = LupFixture::new().await;
+    let files = flat_files(2);
+    fx.peer
+        .missing
+        .lock()
+        .unwrap()
+        .insert(files[0].name.clone());
+    fx.source.add_folder("g1", "pics", files);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    let job_id = job_of(&view, 0).job_id.clone();
+    let replay = fx
+        .service
+        .enqueue_upload_with_folders(
+            &fx.sid,
+            mypikpak_core::transfers::UploadInput {
+                request_id: "req-1".into(),
+                grants: vec![SourceGrantId("g1".into())],
+                target: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(replay.folders[0].files_failed, 1);
+    assert_eq!(replay.admission.items[0].candidate.source_grant_id.0, "g1");
+    fx.store
+        .set_upload_folder_job_state(
+            "synthetic-a",
+            &job_id,
+            UploadFolderJobState::Stopped,
+            Some("target_parent_deleted"),
+            None,
+        )
+        .unwrap();
+    fx.reopen();
+    let after = fx
+        .control(FolderControlAction::RetryFailed, &[&job_id])
+        .await;
+    assert_eq!(
+        job_of(&after, 0).reason.as_deref(),
+        Some("target_parent_deleted")
+    );
+    assert_eq!(job_of(&after, 0).files_failed, 1);
+    assert!(
+        fx.store
+            .load_upload_folder_pending("synthetic-a", &job_id, 150)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// LUPB3-1: the end check that was running when the user pressed 「重试」 knows
+/// nothing of the marked file.
+#[tokio::test(start_paused = true)]
+async fn lupb3_1_retry_during_the_end_check_sends_every_marked_file() {
+    use std::sync::atomic::Ordering::Relaxed;
+    // With and without a file which that check wants to send again.
+    for (lost, puts) in [(false, 4), (true, 5)] {
+        let fx = LupFixture::new().await;
+        let files = flat_files(3);
+        refuse(&fx, [files[0].clone()]);
+        if lost {
+            fx.peer
+                .missing
+                .lock()
+                .unwrap()
+                .insert(files[1].name.clone());
+        }
+        fx.source.add_folder("g1", "pics", files);
+        let (checking, finish_check) = fx.peer.gate_list(2);
+        fx.admit("req-1", &["g1"]).await.unwrap();
+        checking.await.unwrap();
+        let view = fx.folders().await;
+        let job = job_of(&view, 0);
+        assert_eq!((job.files_done, job.files_failed), (2, 1));
+        fx.peer.refused.lock().unwrap().clear();
+        fx.peer.missing.lock().unwrap().clear();
+        fx.control(FolderControlAction::RetryFailed, &[&job.job_id])
+            .await;
+        let _ = finish_check.send(());
+        let view = fx
+            .wait_folders(|view| {
+                matches!(
+                    job_of(view, 0).state,
+                    UploadFolderJobViewState::Stopped | UploadFolderJobViewState::Done
+                )
+            })
+            .await;
+        let job = job_of(&view, 0);
+        assert_eq!(job.state, UploadFolderJobViewState::Done, "lost {lost}");
+        assert_eq!(
+            (job.files_done, job.files_failed, job.bytes_done),
+            (3, 0, 18)
+        );
+        assert_eq!(fx.peer.puts.load(Relaxed), puts);
+        assert_eq!(fx.peer.tree.lock().unwrap()["pics"].len(), 3);
+    }
+}
+
+/// LUPB3-1: the last portion found no marked file, then the user pressed
+/// 「重试」. In real time: the gate holds a store thread, which stops a paused clock.
+#[tokio::test]
+async fn lupb3_1_retry_during_the_last_portion_sends_every_marked_file() {
+    let fx = LupFixture::new().await;
+    let files = flat_files(2);
+    refuse(&fx, [files[0].clone()]);
+    fx.source.add_folder("g1", "pics", files);
+    let (reading, finish_read) = fx.store.gate_pending_read();
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    reading.await.unwrap();
+    let view = fx
+        .wait_folders(|view| {
+            let job = job_of(view, 0);
+            (job.files_done, job.files_failed) == (1, 1)
+        })
+        .await;
+    fx.peer.refused.lock().unwrap().clear();
+    fx.control(
+        FolderControlAction::RetryFailed,
+        &[&job_of(&view, 0).job_id],
+    )
+    .await;
+    finish_read.send(()).unwrap();
+    let view = fx
+        .wait_folders(|view| {
+            matches!(
+                job_of(view, 0).state,
+                UploadFolderJobViewState::Stopped | UploadFolderJobViewState::Done
+            )
+        })
+        .await;
+    let job = job_of(&view, 0);
+    assert_eq!(job.state, UploadFolderJobViewState::Done);
+    assert_eq!((job.files_done, job.files_failed), (2, 0));
+    assert_eq!(fx.peer.puts.load(std::sync::atomic::Ordering::Relaxed), 3);
+    assert_eq!(fx.peer.tree.lock().unwrap()["pics"].len(), 2);
+}
+
+/// LUPB3-3: a count that failed leaves the job counting without a total. The
+/// feeder names the reason, or the comparison at the end brings the totals.
+#[tokio::test(start_paused = true)]
+async fn lupb3_3_a_failed_count_is_no_total() {
+    for readable in [false, true] {
+        let fx = LupFixture::new().await;
+        fx.source.add_folder("g1", "pics", flat_files(3));
+        fx.source.set_count_done("g1", false);
+        if !readable {
+            *fx.source.portion_error.lock().unwrap() = Some(DomainError::SourceUnreadable);
+        }
+        let (_entered, release) = fx.peer.gate_put(1);
+        fx.admit("req-1", &["g1"]).await.unwrap();
+        // The count saw one file, then failed: no `done` follows.
+        fx.service.folder_scan_progress("g1".into(), 1, 6, false);
+        assert_eq!(job_of(&fx.folders().await, 0).files_total, None);
+        let _ = release.send(());
+        let view = fx
+            .wait_folders(|view| {
+                matches!(
+                    job_of(view, 0).state,
+                    UploadFolderJobViewState::Stopped | UploadFolderJobViewState::Done
+                )
+            })
+            .await;
+        let job = job_of(&view, 0);
+        if readable {
+            assert_eq!(job.state, UploadFolderJobViewState::Done);
+            assert_eq!((job.files_total, job.bytes_total), (Some(3), Some(18)));
+            assert_eq!(job.files_done, 3);
+        } else {
+            assert_eq!(job.reason.as_deref(), Some("source_unreadable"));
+            assert_eq!((job.files_total, job.bytes_total), (None, None));
+        }
+    }
+}
+
+/// LUPB3-3: the comparison ended the job before its count failed; it stays done.
+#[tokio::test(start_paused = true)]
+async fn lupb3_3_a_count_that_fails_after_the_end_changes_nothing() {
+    let fx = LupFixture::new().await;
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    fx.source.set_count_done("g1", false);
+    let (_entered, finish_put) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    // 「继续」 of a job without a total counts again in core.
+    fx.control(FolderControlAction::Pause, &[]).await;
+    let (signal, counting) = tokio::sync::oneshot::channel();
+    let (fail_count, wait) = tokio::sync::oneshot::channel();
+    *fx.source.count_gate.lock().unwrap() = Some((signal, wait));
+    fx.control(FolderControlAction::Resume, &[]).await;
+    counting.await.unwrap();
+    let _ = finish_put.send(());
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    fail_count.send(()).unwrap();
+    wait_folder_flush().await;
+    let view = fx.folders().await;
+    let job = job_of(&view, 0);
+    assert_eq!(job.state, UploadFolderJobViewState::Done);
+    assert_eq!((job.files_done, job.files_total), (2, Some(2)));
+}
+
+/// LUP-B17: the filling folder is listed at most every 10 s while files land
+/// and once more after the last of them; no file asks the drive anything.
+#[tokio::test(start_paused = true)]
+async fn lupb2_33_a_filling_folder_costs_one_list_per_ten_seconds_and_no_drive_request() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.drive.add("parent-1", "cloud", None);
+    fx.drive.add("target-1", "holiday", Some("parent-1"));
+    fx.source.add_folder("g1", "pics", flat_files(4));
+    let (second, release_second) = fx.peer.gate_put(2);
+    fx.service
+        .enqueue_upload(
+            &fx.sid,
+            mypikpak_core::transfers::UploadInput {
+                request_id: "req-1".into(),
+                grants: vec![mypikpak_domain::transfers::SourceGrantId("g1".into())],
+                target: Some(mypikpak_domain::drive::EntryId("target-1".into())),
+            },
+        )
+        .await
+        .unwrap();
+    let admission = fx.drive.requests.load(Relaxed);
+    assert_eq!(admission, 2, "the label and the parent of the target");
+    second.await.unwrap();
+    assert_eq!(fx.notifies.load(Relaxed), 1, "the first file");
+    let (third, release_third) = fx.peer.gate_put(3);
+    release_second.send(()).unwrap();
+    third.await.unwrap();
+    assert_eq!(fx.notifies.load(Relaxed), 1, "within the 10 s");
+    clock.advance(10_000);
+    let (fourth, release_fourth) = fx.peer.gate_put(4);
+    release_third.send(()).unwrap();
+    fourth.await.unwrap();
+    assert_eq!(fx.notifies.load(Relaxed), 2, "10 s later");
+    release_fourth.send(()).unwrap();
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(fx.notifies.load(Relaxed), 2, "the end waits for its 10 s");
+    clock.advance(10_000);
+    let wait = std::time::Duration::from_secs(11);
+    tokio::time::sleep(wait).await;
+    assert_eq!(fx.notifies.load(Relaxed), 3, "the last file is listed");
+    tokio::time::sleep(wait).await;
+    assert_eq!(fx.notifies.load(Relaxed), 3);
+    assert_eq!(fx.drive.requests.load(Relaxed), admission);
+}
+
+/// 「重试」 on a job that stopped because a result could not be stored saves that
+/// result first; the landed file is not sent again.
+#[tokio::test(start_paused = true)]
+async fn lupb3_retry_saves_a_result_that_could_not_be_stored() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    *fx.peer.fail_whole.lock().unwrap() = Some(mypikpak_domain::error::DomainError::FileFailed);
+    let (entered, release) = fx.peer.gate_put(2);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    fx.store.fail_next_folder_complete();
+    fx.store.fail_upload_saves(true);
+    release.send(()).unwrap();
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).reason.as_deref() == Some("storage_failed"))
+        .await;
+    assert_eq!(job_of(&view, 0).files_failed, 1);
+    fx.store.fail_upload_saves(false);
+    let job_id = job_of(&view, 0).job_id.clone();
+    fx.control(FolderControlAction::RetryFailed, &[&job_id])
+        .await;
+    let view = fx
+        .wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(job_of(&view, 0).files_done, 2);
+    assert_eq!(job_of(&view, 0).files_failed, 0);
+    // One failed, one landed, and only the failed one again.
+    assert_eq!(fx.peer.puts.load(Relaxed), 3);
 }

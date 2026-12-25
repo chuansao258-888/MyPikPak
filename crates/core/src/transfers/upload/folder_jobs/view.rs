@@ -5,7 +5,7 @@ use mypikpak_domain::{error::DomainError, transfers::UploadFolderJobState};
 
 use super::FolderJobRuntime;
 use crate::transfers::{
-    engine::core::Engine,
+    engine::core::{Engine, EngineCommand},
     ports::UploadFolderFailure,
     store_call::store_call,
     views::{
@@ -15,17 +15,37 @@ use crate::transfers::{
 };
 
 impl Engine {
+    /// LUP-B33: mark a job changed and arm the one 500 ms flush timer.
+    // reuse-ignore: marks a job dirty and arms the flush timer; distinct from the retry timer (shared timer vocabulary only)
+    pub(in crate::transfers) fn mark_job_dirty(&mut self, job_id: &str) {
+        self.folders_dirty.insert(job_id.to_string());
+        let Some(epoch) = self.current.as_ref().map(|current| current.epoch) else {
+            return;
+        };
+        if self.folders_flush_pending {
+            return;
+        }
+        self.folders_flush_pending = true;
+        let revision = self.folders_revision;
+        let tx = self.commands.clone();
+        self.spawns.spawn(
+            "transfer.upload-folders-flush",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                crate::shared::retry::sleep_ms(crate::limits::UPLOAD_FOLDERS_FLUSH_MS).await;
+                let _ = tx.send(EngineCommand::FlushUploadFolders { epoch, revision });
+            },
+        );
+    }
+
     pub(in crate::transfers) fn folders_view(&self) -> UploadFoldersView {
-        let mut jobs: Vec<&FolderJobRuntime> = self.folder_jobs.values().collect();
-        jobs.sort_by_key(|job| job.record.position);
-        let head = jobs
-            .iter()
-            .find(|job| job.record.state.feedable())
-            .map(|job| job.record.job_id.clone());
-        let views: Vec<UploadFolderJobView> = jobs
-            .iter()
-            .map(|job| job_view(job, head.as_deref()))
+        let active = self.active_folder_jobs();
+        let mut views: Vec<_> = self
+            .folder_jobs
+            .values()
+            .map(|job| job_view(job, active.contains(job.record.job_id.as_str())))
             .collect();
+        views.sort_by_key(|job| job.position);
         UploadFoldersView {
             revision: self.folders_revision,
             jobs: views,
@@ -45,12 +65,7 @@ impl Engine {
         let mut changed: Vec<UploadFolderJobView> = Vec::new();
         let mut dirty: Vec<String> = self.folders_dirty.drain().collect();
         dirty.sort();
-        let head = self
-            .folder_jobs
-            .values()
-            .filter(|job| job.record.state.feedable())
-            .min_by_key(|job| job.record.position)
-            .map(|job| job.record.job_id.clone());
+        let active = self.active_folder_jobs();
         for job_id in dirty {
             let Some(job) = self.folder_jobs.get_mut(&job_id) else {
                 continue;
@@ -65,7 +80,7 @@ impl Engine {
                     / now.saturating_sub(from_ms).max(1);
                 job.speed_window = (now, job.record.bytes_done);
             }
-            changed.push(job_view(job, head.as_deref()));
+            changed.push(job_view(job, active.contains(job_id.as_str())));
         }
         changed.sort_by_key(|job| job.position);
         let removed = std::mem::take(&mut self.folders_removed);
@@ -73,6 +88,30 @@ impl Engine {
         self.record_speed_sample(now, total.bytes_done);
         let total = self.with_time_left(total, now);
         self.emit_folders(changed, removed, total);
+    }
+
+    pub(super) fn active_folder_jobs(&self) -> std::collections::HashSet<String> {
+        let mut active: std::collections::HashSet<_> = self
+            .job_of_task
+            .iter()
+            .filter(|(id, _)| {
+                self.tasks.get(*id).is_some_and(|task| {
+                    matches!(
+                        task.task.state,
+                        mypikpak_domain::transfers::TransferState::Running
+                            | mypikpak_domain::transfers::TransferState::Pausing
+                    )
+                })
+            })
+            .map(|(_, job)| job.clone())
+            .collect();
+        active.extend(
+            [&self.feeding_job, &self.checking_job]
+                .into_iter()
+                .flatten()
+                .map(|run| run.job_id.clone()),
+        );
+        active
     }
 
     fn folders_total_view(&self) -> UploadFolderTotalView {
@@ -185,12 +224,12 @@ impl Engine {
 }
 
 // reuse-ignore: builds a job view from a runtime; name overlap with the view struct only
-fn job_view(job: &FolderJobRuntime, head: Option<&str>) -> UploadFolderJobView {
+fn job_view(job: &FolderJobRuntime, active: bool) -> UploadFolderJobView {
     let record = &job.record;
     let state = match record.state {
         UploadFolderJobState::Counting => UploadFolderJobViewState::Counting,
         UploadFolderJobState::Running => {
-            if head == Some(record.job_id.as_str()) {
+            if active {
                 UploadFolderJobViewState::Running
             } else {
                 UploadFolderJobViewState::Waiting

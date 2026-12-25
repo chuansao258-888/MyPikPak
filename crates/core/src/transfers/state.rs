@@ -118,6 +118,10 @@ pub fn item_key(source_entry_id: &str, relative_dir: &str) -> String {
     format!("{source_entry_id}\u{1f}{relative_dir}")
 }
 
+/// LUP-B18: a file that was sent again and is still not in the cloud. No `DomainError` stands
+/// behind it, the comparison at the end finds it.
+pub const MISSING_AFTER_RETRY: &str = "missing_after_retry";
+
 pub fn stable_code(error: DomainError) -> &'static str {
     match error {
         DomainError::UnsupportedCapability => "unsupported_capability",

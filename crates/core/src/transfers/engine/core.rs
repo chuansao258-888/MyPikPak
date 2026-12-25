@@ -36,9 +36,7 @@ use crate::{
         store_call::store_call,
         upload::{
             UploadAssembly, UploadCheckpoint, UploadRemoteRef, UploadResult, WorkerOutcome,
-            folder_jobs::{
-                FolderJobRuntime, FolderScanKey, check::FolderCheckResult, feeder::PreparedPortion,
-            },
+            folder_jobs::{FolderJobRuntime, FolderScanKey, runs::FolderRun},
             pace::UploadGate,
         },
         views::{
@@ -256,13 +254,6 @@ pub(in crate::transfers) enum EngineCommand {
         jobs: Vec<(UploadFolderJobRecord, Option<String>)>,
         reply: oneshot::Sender<Result<(), DomainError>>,
     },
-    /// LUP-B11: the prepared portion (walk + fingerprints + pre-list) of one
-    /// job arrives; the actor writes it in one transaction.
-    UploadFolderPortionReady {
-        job_id: String,
-        epoch: u64,
-        portion: Box<PreparedPortion>,
-    },
     /// LUP-B10: count progress/result of a grant (dialog) or a job (restart).
     UploadFolderScanProgress {
         key: FolderScanKey,
@@ -271,16 +262,16 @@ pub(in crate::transfers) enum EngineCommand {
         done: bool,
         error: Option<String>,
     },
-    /// LUP-B18: the end-of-directory comparison of one job finished.
-    UploadFolderCheckDone {
-        job_id: String,
-        epoch: u64,
-        result: Box<FolderCheckResult>,
-    },
     /// LUP-B15: a job file waiting for its retry stays `queued`; this timer
     /// puts it back into the scheduler.
     UploadFolderRetry {
         id: TransferId,
+        epoch: u64,
+    },
+    /// LUP-B17: the list at the end of a job that fell into the 10 s of another.
+    UploadFolderListDue {
+        account: AccountScope,
+        target: Option<EntryId>,
         epoch: u64,
     },
     /// LUP-B16: pause/resume/cancel/retry_failed/remove act on jobs.
@@ -301,13 +292,20 @@ pub(in crate::transfers) enum EngineCommand {
         reply: oneshot::Sender<Result<(Vec<UploadFolderFailure>, Option<String>), DomainError>>,
     },
     /// LUP-B33: the 500 ms coalescing timer of the folders events.
-    FlushUploadFolders,
+    FlushUploadFolders {
+        epoch: u64,
+        revision: u64,
+    },
     /// A job file failed at its start: feed and check outside of `pump`.
     JobFileFailed,
-    /// LUP F23: the portion/check task ended (also on panic); clear its flag.
-    FolderTaskEnded {
+    UploadFolderTargetReady {
         job_id: String,
-        checking: bool,
+        epoch: u64,
+        result: Result<mypikpak_domain::drive::EntryId, DomainError>,
+    },
+    FolderRunEnded {
+        run: FolderRun,
+        result: Option<crate::transfers::upload::folder_jobs::runs::FolderRunResult>,
     },
 }
 
@@ -357,8 +355,8 @@ pub(in crate::transfers) struct Engine {
     /// Wire §9: (now_ms, total bytes_done) samples of the last 5 minutes.
     pub(in crate::transfers) folders_speed_samples: VecDeque<(u64, u64)>,
     /// One portion preparation and one end check in flight at a time.
-    pub(in crate::transfers) feeding_job: Option<String>,
-    pub(in crate::transfers) checking_job: Option<String>,
+    pub(in crate::transfers) feeding_job: Option<FolderRun>,
+    pub(in crate::transfers) checking_job: Option<FolderRun>,
     /// Grant id -> job id while the platform count of a drop is still running.
     pub(in crate::transfers) scan_pending: HashMap<String, String>,
     /// LUP-B36: one revision counter for the folders stream; never set back, so the page cannot drop a newer event.
@@ -369,6 +367,9 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) scan_last: HashMap<String, (u64, u64, bool)>,
     /// LUP F15: admission requests whose one drop end event went out.
     pub(in crate::transfers) drop_notified: HashSet<String>,
+    pub(in crate::transfers) drop_wait_notified: HashSet<String>,
+    /// Drops of which a job with failed files was removed before the drop ended.
+    pub(in crate::transfers) removed_drop_failures: HashSet<String>,
 }
 
 impl Engine {
@@ -423,6 +424,7 @@ impl Engine {
         self.folders_dirty.clear();
         self.folders_removed.clear();
         self.folders_flush_pending = false;
+        self.folders_revision = 0;
         self.folders_speed_samples.clear();
         self.feeding_job = None;
         self.checking_job = None;
@@ -430,6 +432,8 @@ impl Engine {
         self.last_list_notify_ms.clear();
         self.scan_last.clear();
         self.drop_notified.clear();
+        self.drop_wait_notified.clear();
+        self.removed_drop_failures.clear();
         self.scheduler = Scheduler::new(self.max_concurrent);
         self.current = None;
         self.revision = 0;
@@ -453,18 +457,33 @@ impl Engine {
             }
             self.teardown().await;
         }
-        let (loaded, uploads, folder_jobs, job_tasks) = store_call(&self.store, {
+        let (loaded, uploads, folder_jobs, job_counts) = store_call(&self.store, {
             let account = account.clone();
             move |store| {
-                Ok((
-                    store.load_account(&account)?,
-                    store.load_uploads(&account)?,
-                    store.load_upload_folder_jobs(&account)?,
-                    store.load_upload_folder_job_tasks(&account)?,
-                ))
+                let loaded = store.load_account(&account)?;
+                let uploads = store.load_uploads(&account)?;
+                let jobs = store.load_upload_folder_jobs(&account)?;
+                let counts = if jobs.is_empty() {
+                    Default::default()
+                } else {
+                    store.load_upload_folder_failure_counts(&account)?
+                };
+                Ok((loaded, uploads, jobs, counts))
             }
         })
         .await?;
+        let job_tasks = if folder_jobs.is_empty() {
+            Vec::new()
+        } else {
+            let store = self.store.clone();
+            self.session
+                .with_committed_write(expected, Some(epoch), move |account| {
+                    store
+                        .recover_upload_folder_tasks(account)
+                        .map_err(crate::transfers::state::storage_error)
+                })
+                .await?
+        };
         // TRF-D02: staging files an earlier session could not delete are retried
         // by their recorded identity before the task table is rebuilt.
         self.retry_staging_cleanups().await;
@@ -512,7 +531,7 @@ impl Engine {
         // LUP-B13: a running job goes on by itself from the cursor and the
         // open tasks; a paused one stays paused.
         if let Err(error) = self
-            .restore_folder_jobs(expected, epoch, folder_jobs, job_tasks)
+            .restore_folder_jobs(expected, epoch, folder_jobs, job_counts, job_tasks)
             .await
         {
             // F24: `current` is only committed when the jobs are restored.

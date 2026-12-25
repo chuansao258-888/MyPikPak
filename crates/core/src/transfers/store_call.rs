@@ -24,6 +24,22 @@ where
     crate::shared::store_call::store_call(move || job(store.as_ref()).map_err(storage_error)).await
 }
 
+impl crate::transfers::engine::core::Engine {
+    // reuse-ignore: binds folder writes to the actor session epoch through SessionService
+    pub(in crate::transfers) async fn write_folder_store<T: Send + 'static>(
+        &self,
+        write: impl FnOnce(&dyn TransferStore) -> Result<T, StorageError> + Send + 'static,
+    ) -> Result<T, DomainError> {
+        let current = self.current.as_ref().ok_or(DomainError::SessionChanged)?;
+        let store = Arc::clone(&self.store);
+        self.session
+            .with_committed_write(&current.session_id, Some(current.epoch), move |_| {
+                write(store.as_ref()).map_err(storage_error)
+            })
+            .await
+    }
+}
+
 /// Placeholder used only when storage failed to open; every method fails so
 /// transfer commands report `storage_failed` while login/browse stay usable.
 pub(in crate::transfers) struct NullStore;

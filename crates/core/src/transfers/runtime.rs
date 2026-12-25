@@ -10,6 +10,7 @@ use crate::transfers::{
 pub(in crate::transfers) struct Runtime {
     pub(in crate::transfers) task: TransferTask,
     pub(in crate::transfers) upload: Option<UploadTaskRecord>,
+    pub(in crate::transfers) unsettled_upload: Option<UploadTaskRecord>,
     pub(in crate::transfers) upload_checkpoint: Option<UploadCheckpoint>,
     /// TRF-U03: hashing bytes, view-only; never upload progress.
     pub(in crate::transfers) hash_bytes: Option<u64>,
@@ -44,6 +45,7 @@ impl Runtime {
         Self {
             task,
             upload: None,
+            unsettled_upload: None,
             upload_checkpoint: None,
             hash_bytes: None,
             attempt: 0,

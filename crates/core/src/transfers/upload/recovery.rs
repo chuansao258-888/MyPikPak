@@ -18,10 +18,12 @@ impl UploadWorker {
     ) -> Result<(), DomainError> {
         let reports = self.reports.clone();
         reports.send(report).map_err(|_| DomainError::Cancelled)?;
-        if ack.await != Ok(true) {
-            return Err(DomainError::Cancelled);
+        let accepted = ack.await.map_err(|_| DomainError::Cancelled)?;
+        self.check_stop()?;
+        if !accepted {
+            return Err(DomainError::StorageFailed);
         }
-        self.check_stop()
+        Ok(())
     }
 
     fn intent_report(&self, reply: oneshot::Sender<bool>) -> WorkerReport {
@@ -94,13 +96,11 @@ impl UploadWorker {
 
     /// TRF-U02 steps 2 to 5: resolve the previous attempt before any new
     /// create. `Ok(Some(receipt))` completes the task, `Ok(None)` allows a
-    /// fresh probe. An issued create that named no reference is answered by
-    /// the fresh probe itself: the provider confirms a same-name COMPLETE
-    /// child by list before it would create again (TRF-U05 (c), UPL-PR-6),
-    /// and an unfinished pending object stays invisible server-side.
+    /// fresh probe. A create without references needs a read of its target.
     pub(super) async fn resolve_previous_attempt(
         &mut self,
         account: &AccountScope,
+        write: &UploadWrite<'_>,
     ) -> Result<Option<UploadReceipt>, DomainError> {
         if !self.record.create_issued {
             return Ok(None);
@@ -108,10 +108,18 @@ impl UploadWorker {
         if let Some(receipt) = self.record.receipt.clone() {
             return validate_receipt(receipt).map(Some);
         }
-        if self.record.remote_file_id.is_none() && self.record.remote_task_id.is_none() {
-            return Ok(None);
-        }
         let remote = self.assembly.remote.clone();
+        if self.record.remote_file_id.is_none() && self.record.remote_task_id.is_none() {
+            return self
+                .fence
+                .call(
+                    UPLOAD_RESULT_OPERATION,
+                    remote.find_landed_upload(account, write),
+                )
+                .await?
+                .map(validate_receipt)
+                .transpose();
+        }
         let reference = UploadRemoteRef {
             remote_file_id: self.record.remote_file_id.clone(),
             task_id: self.record.remote_task_id.clone(),

@@ -85,12 +85,32 @@ impl JobServer {
                 };
                 page_body(rows, &next)
             } else {
-                let rows = if state.folder_created {
-                    vec![folder_body("folder-pics", "pics")]
+                let offset = query("page_token")
+                    .and_then(|token| {
+                        token
+                            .strip_prefix("root-")
+                            .and_then(|s| s.parse::<usize>().ok())
+                    })
+                    .unwrap_or(0);
+                let limit = query("limit")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap();
+                let mut rows: Vec<_> = (0..301)
+                    .map(|i| {
+                        let sibling = format!("sibling-{i}");
+                        folder_body(&sibling, &sibling)
+                    })
+                    .collect();
+                if state.folder_created {
+                    rows.push(folder_body("folder-pics", "pics"));
+                }
+                let end = (offset + limit).min(rows.len());
+                let next = if end < rows.len() {
+                    format!("root-{end}")
                 } else {
-                    Vec::new()
+                    String::new()
                 };
-                page_body(rows, "")
+                page_body(rows.drain(offset..end).collect(), &next)
             }
         } else if request.method == "GET" && request.path == "/drive/v1/tasks" {
             let task = request.segments.first().cloned().unwrap_or_default();
@@ -144,7 +164,7 @@ impl ApiTransport for JobServer {
 }
 
 #[tokio::test]
-async fn lup_f16_800_files_stay_within_the_api_request_budget() {
+async fn lup_b2_25_f16_800_files_stay_within_the_api_request_budget() {
     let server = Arc::new(JobServer::new());
     let object = ObjectFake::new();
     let (_delays, sleeper) = clocked();
@@ -186,10 +206,20 @@ async fn lup_f16_800_files_stay_within_the_api_request_budget() {
     assert_eq!(children.len(), 800);
 
     let requests = server.requests();
-    let lists = requests
+    let mut lists = 0;
+    let expected_limit = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS.to_string();
+    for request in requests
         .iter()
-        .filter(|request| request.method == "GET" && request.path == "/drive/v1/files")
-        .count();
+        .filter(|r| r.method == "GET" && r.path == "/drive/v1/files" && r.segments.is_empty())
+    {
+        assert!(
+            request
+                .query
+                .iter()
+                .any(|(key, value)| key == "limit" && value == &expected_limit)
+        );
+        lists += 1;
+    }
     assert!(requests.len() <= 1700, "api requests {}", requests.len());
     assert!(lists <= 6, "list requests {lists}");
     // No receipt or target-label read: every files GET is a parent list, never

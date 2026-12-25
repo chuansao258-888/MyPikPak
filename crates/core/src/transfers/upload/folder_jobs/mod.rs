@@ -8,11 +8,14 @@
 
 pub(in crate::transfers) mod admit;
 pub(in crate::transfers) mod check;
+mod control;
+mod counts;
 pub(in crate::transfers) mod feeder;
+mod notices;
+pub(in crate::transfers) mod runs;
 pub(in crate::transfers) mod settle;
+pub(in crate::transfers) mod target;
 pub(in crate::transfers) mod view;
-
-use std::collections::HashSet;
 
 use mypikpak_domain::transfers::UploadFolderJobRecord;
 
@@ -21,7 +24,7 @@ use mypikpak_domain::transfers::UploadFolderJobRecord;
 #[derive(Clone, Debug)]
 pub(in crate::transfers) enum FolderScanKey {
     Grant(String),
-    Job(String),
+    Job { id: String, epoch: u64, retry: bool },
 }
 
 /// Engine-side state of one job. The durable truth is the job row plus the
@@ -36,18 +39,11 @@ pub(in crate::transfers) struct FolderJobRuntime {
     /// The portion walk reached the end of the folder. A restart re-walks
     /// once from the cursor to learn this again.
     pub walk_done: bool,
+    pub source_finished: bool,
+    pub recreating_target: bool,
     /// Target directories already pre-listed before their first file
     /// (LUP-B14).
-    pub listed_dirs: HashSet<String>,
-    /// Directories seen in portions; the end check covers these plus the
-    /// source walk's own directory list.
-    pub known_dirs: HashSet<String>,
-    /// Directories whose end comparison passed (LUP-B18).
-    pub checked_dirs: HashSet<String>,
-    /// The end check walked the source directory list at least once.
-    pub dirs_walked: bool,
-    /// Directories that got their one re-send and await the second compare.
-    pub resent_dirs: HashSet<String>,
+    pub listings: Vec<std::sync::Arc<feeder::DirectoryListing>>,
     pub open_tasks: usize,
     pub speed_window: (u64, u64),
     pub speed_bps: u64,
@@ -65,11 +61,9 @@ impl FolderJobRuntime {
             files_failed,
             failure_streak: 0,
             walk_done: false,
-            listed_dirs: HashSet::new(),
-            known_dirs: HashSet::new(),
-            checked_dirs: HashSet::new(),
-            dirs_walked: false,
-            resent_dirs: HashSet::new(),
+            source_finished: false,
+            recreating_target: false,
+            listings: Vec::new(),
             open_tasks: 0,
             speed_window: (now, bytes_done),
             speed_bps: 0,

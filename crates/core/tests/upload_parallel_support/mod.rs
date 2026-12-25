@@ -383,6 +383,17 @@ impl ParallelFakeRemote {
 }
 
 impl UploadRemote for ParallelFakeRemote {
+    fn find_landed_upload<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async move {
+            let _ = write;
+            Ok(None)
+        })
+    }
+
     fn probe_instant<'a>(
         &'a self,
         _: &'a AccountScope,

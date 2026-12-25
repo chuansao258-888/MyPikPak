@@ -25,8 +25,8 @@ use std::{
 
 use mypikpak_core::transfers::{
     ports::{
-        FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, ResolvedUpload, SourceGrants,
-        TransferFuture,
+        FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile,
+        ResolvedUpload, SourceGrants, TransferFuture,
     },
     state::{MAX_FOLDER_DEPTH, MAX_FOLDER_FILES, sanitize_segment},
 };
@@ -138,6 +138,7 @@ pub(crate) struct Selection {
 struct Grants {
     session: Option<String>,
     by_id: HashMap<SourceGrantId, Selection>,
+    portion: Arc<Mutex<Option<portion::PortionWalk>>>,
 }
 
 #[derive(Default)]
@@ -159,6 +160,7 @@ impl NativeSources {
         let mut owner = mypikpak_core::sync::lock(&self.grants);
         if owner.session.as_deref() != session {
             owner.by_id.clear();
+            owner.portion = Arc::default();
             owner.session = session.map(str::to_string);
         }
     }
@@ -189,6 +191,7 @@ impl NativeSources {
         let mut grants = mypikpak_core::sync::lock(&self.grants);
         if grants.session.as_deref() != Some(session) {
             grants.by_id.clear();
+            grants.portion = Arc::default();
             grants.session = Some(session.to_string());
         }
         let mut issued = Vec::new();
@@ -443,7 +446,9 @@ impl SourceGrants for NativeSources {
 
     fn count_folder<'a>(&'a self, root: &'a PrivatePath) -> TransferFuture<'a, FolderCount> {
         let root = root.clone();
-        blocking(move || scan::count_folder_tree(Path::new(&root.0)))
+        Box::pin(scan::count_with_slot(move || {
+            scan::count_folder_tree(Path::new(&root.0))
+        }))
     }
 
     // reuse-ignore: SourceGrants port impl; the name is the port contract, not a second implementation
@@ -455,7 +460,25 @@ impl SourceGrants for NativeSources {
     ) -> TransferFuture<'a, FolderPortion> {
         let root = root.clone();
         let cursor = cursor.map(str::to_string);
-        blocking(move || portion::folder_portion_walk(Path::new(&root.0), cursor.as_deref(), limit))
+        let kept = mypikpak_core::sync::lock(&self.grants).portion.clone();
+        blocking(move || {
+            portion::folder_portion_walk(
+                &mut mypikpak_core::sync::lock(&kept),
+                Path::new(&root.0),
+                cursor.as_deref(),
+                limit,
+            )
+        })
+    }
+
+    fn folder_portion_for_paths<'a>(
+        &'a self,
+        root: &'a PrivatePath,
+        paths: &'a [String],
+    ) -> TransferFuture<'a, Vec<FolderPortionFile>> {
+        let root = root.clone();
+        let paths = paths.to_vec();
+        blocking(move || portion::read_marked_paths(Path::new(&root.0), &paths))
     }
 
     fn folder_dirs<'a>(&'a self, root: &'a PrivatePath) -> TransferFuture<'a, Vec<String>> {
@@ -693,7 +716,6 @@ mod tests {
         // The background count fills the totals without opening files.
         let deferred = selections[0].deferred.clone().unwrap();
         count_deferred(
-            Arc::new(tokio::sync::Semaphore::new(1)),
             deferred.root.clone(),
             deferred.count.clone(),
             Arc::new(|_, _, _| {}),
@@ -702,6 +724,36 @@ mod tests {
         let count = mypikpak_core::sync::lock(&deferred.count);
         assert!(count.done);
         assert_eq!(count.files, per as u64);
+    }
+
+    /// LUPB3-3: a count that failed is no result, whether it saw nothing or a part.
+    #[tokio::test]
+    async fn lupb3_3_a_failed_folder_count_never_reports_done() {
+        let dir = tempfile::tempdir().unwrap();
+        let partly = dir.path().join("partly");
+        fs::create_dir_all(partly.join("a")).unwrap();
+        fs::write(partly.join("a/1.bin"), b"123").unwrap();
+        let too_deep = (0..MAX_FOLDER_DEPTH).fold(partly.clone(), |path, _| path.join("z"));
+        fs::create_dir_all(too_deep).unwrap();
+        for (root, seen) in [(dir.path().join("gone"), vec![]), (partly, vec![(1, 3)])] {
+            let state = Arc::new(Mutex::new(FolderCountState::default()));
+            let reports = Arc::new(Mutex::new(Vec::new()));
+            let sink = reports.clone();
+            count_deferred(
+                root,
+                state.clone(),
+                Arc::new(move |files, bytes, done| {
+                    mypikpak_core::sync::lock(&sink).push((files, bytes, done));
+                }),
+            )
+            .await;
+            let expected: Vec<(u64, u64, bool)> = seen
+                .into_iter()
+                .map(|(files, bytes)| (files, bytes, false))
+                .collect();
+            assert_eq!(*mypikpak_core::sync::lock(&reports), expected);
+            assert!(!mypikpak_core::sync::lock(&state).done);
+        }
     }
 
     #[tokio::test]
@@ -883,7 +935,7 @@ mod tests {
 
     /// F19: at most `UPLOAD_FOLDER_COUNTS_MAX` folder counts run at one time.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn lup_f19_at_most_four_folder_counts_run_together() {
+    async fn lup_b2_21_at_most_four_folder_counts_run_together() {
         let dir = tempfile::tempdir().unwrap();
         let mut roots = Vec::new();
         for folder in 0..12 {
@@ -896,26 +948,36 @@ mod tests {
             }
             roots.push(root);
         }
-        let slots = Arc::new(tokio::sync::Semaphore::new(
-            crate::limits::UPLOAD_FOLDER_COUNTS_MAX,
-        ));
         let active = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let peak = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let mut handles = Vec::new();
-        for root in roots {
-            let slots = Arc::clone(&slots);
+        for (index, root) in roots.into_iter().enumerate() {
             let active = Arc::clone(&active);
             let peak = Arc::clone(&peak);
             let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
             handles.push(tokio::spawn(async move {
+                if index % 2 == 0 {
+                    scan::count_with_slot(move || {
+                        let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                        peak.fetch_max(now, Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(20));
+                        let result = scan::count_folder_tree(&root);
+                        active.fetch_sub(1, Ordering::SeqCst);
+                        result
+                    })
+                    .await
+                    .unwrap();
+                    return;
+                }
                 count_deferred(
-                    slots,
                     root,
                     Arc::new(Mutex::new(FolderCountState::default())),
                     Arc::new(move |_, _, done| {
                         use std::sync::atomic::Ordering;
                         if done {
-                            active.fetch_sub(1, Ordering::SeqCst);
+                            if started.load(Ordering::SeqCst) {
+                                active.fetch_sub(1, Ordering::SeqCst);
+                            }
                             return;
                         }
                         if !started.swap(true, Ordering::SeqCst) {

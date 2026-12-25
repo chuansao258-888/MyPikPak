@@ -122,6 +122,15 @@ pub trait SourceGrants: Send + Sync {
     ) -> TransferFuture<'a, FolderPortion> {
         Box::pin(async { Err(DomainError::UnsupportedCapability) })
     }
+    /// Open the requested job-relative paths in order, omitting paths that disappeared.
+    fn folder_portion_for_paths<'a>(
+        &'a self,
+        _root: &'a PrivatePath,
+        _paths: &'a [String],
+    ) -> TransferFuture<'a, Vec<FolderPortionFile>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+
     /// Every relative directory of the job folder, `""` for the root itself.
     fn folder_dirs<'a>(&'a self, _root: &'a PrivatePath) -> TransferFuture<'a, Vec<String>> {
         Box::pin(async { Err(DomainError::UnsupportedCapability) })
@@ -287,6 +296,14 @@ pub trait UploadRemote: Send + Sync {
         _remote: &'a UploadRemoteRef,
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async { Ok(UploadResult::Unknown) })
+    }
+    /// Reconcile a durable create intent before allowing another create.
+    fn find_landed_upload<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
     }
     fn supports_parallel_parts(&self) -> bool {
         false

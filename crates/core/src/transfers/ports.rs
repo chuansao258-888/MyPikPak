@@ -280,6 +280,62 @@ pub trait TransferStore: Send + Sync {
     ) -> Result<Vec<(String, UploadTaskRecord)>, StorageError> {
         Ok(Vec::new())
     }
+    fn count_loose_uploads_in_drop(
+        &self,
+        account: &str,
+        request: &str,
+    ) -> Result<u64, StorageError> {
+        let admission = self.replay_upload(account, request)?;
+        Ok(admission
+            .items
+            .iter()
+            .filter(|item| item.upload_id.is_some())
+            .count() as u64)
+    }
+
+    fn load_upload_folder_failure_counts(
+        &self,
+        account: &str,
+    ) -> Result<std::collections::HashMap<String, u64>, StorageError> {
+        self.load_upload_folder_jobs(account)?
+            .into_iter()
+            .map(|job| {
+                let count = self.count_upload_folder_failures(account, &job.job_id)?;
+                Ok((job.job_id, count))
+            })
+            .collect()
+    }
+
+    // reuse-ignore: default batch port for non-SQL stores; SQL uses one transaction across all folder tasks
+    fn recover_upload_folder_tasks(
+        &self,
+        account: &str,
+    ) -> Result<Vec<(String, UploadTaskRecord)>, StorageError> {
+        let jobs: std::collections::HashMap<_, _> = self
+            .load_upload_folder_jobs(account)?
+            .into_iter()
+            .map(|job| (job.job_id, job.state.feedable()))
+            .collect();
+        let mut tasks = self.load_upload_folder_job_tasks(account)?;
+        for (job, record) in &mut tasks {
+            let previous = record.state;
+            if matches!(
+                previous,
+                TransferState::Running | TransferState::Pausing | TransferState::Paused
+            ) {
+                record.needs_reprobe = true;
+                record.state = if jobs.get(job) == Some(&true) {
+                    TransferState::Queued
+                } else {
+                    TransferState::Paused
+                };
+                record.error = (record.state == TransferState::Paused).then(|| "restarted".into());
+                self.save_upload(record, previous, record.attempt)?;
+            }
+        }
+        Ok(tasks)
+    }
+
     fn load_upload_folder_failed_tasks(
         &self,
         _account: &str,
@@ -309,7 +365,6 @@ pub trait TransferStore: Send + Sync {
     }
     /// LUP-B11: the tasks of one portion, their ledger rows and the job cursor
     /// in ONE transaction; skipped files (LUP-B14) advance the same cursor.
-    /// `mark_resent` sets the durable one-re-send marker (LUP-B18/F6).
     fn write_upload_folder_portion(
         &self,
         _account: &str,
@@ -318,7 +373,6 @@ pub trait TransferStore: Send + Sync {
         _skipped_files: u64,
         _skipped_bytes: u64,
         _tasks: &[UploadTaskRecord],
-        _mark_resent: bool,
     ) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
@@ -344,6 +398,20 @@ pub trait TransferStore: Send + Sync {
     ) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
+    fn remove_upload_folder_waiting(
+        &self,
+        files: &[FolderFileRemoval],
+    ) -> Result<(), StorageError> {
+        for file in files {
+            self.remove_upload_folder_file(
+                &file.record,
+                file.previous,
+                file.record.attempt,
+                file.cleanup.as_ref(),
+            )?;
+        }
+        Ok(())
+    }
     /// LUP-B16/F8: only the state columns of one job.
     fn set_upload_folder_job_state(
         &self,
@@ -356,21 +424,11 @@ pub trait TransferStore: Send + Sync {
         Err(StorageError::Failed)
     }
     /// LUP-B1A/F11b: the job and every task row of it point at the new target.
-    fn retarget_upload_folder_job(
+    fn set_upload_folder_job_target(
         &self,
         _account: &str,
         _job_id: &str,
         _target: Option<&EntryId>,
-    ) -> Result<(), StorageError> {
-        Err(StorageError::Failed)
-    }
-    /// LUP-B30/F4b: failed rows of a job become fresh queued tasks, one row
-    /// per file, in ONE transaction.
-    fn retry_upload_folder_failures(
-        &self,
-        _account: &str,
-        _job_id: &str,
-        _tasks: &[UploadTaskRecord],
     ) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
@@ -402,14 +460,38 @@ pub trait TransferStore: Send + Sync {
     ) -> Result<Vec<UploadFolderFailure>, StorageError> {
         Ok(Vec::new())
     }
-    /// LUP-B18/F4a: files still missing after the one re-send become failed
-    /// rows without ever running as tasks; rows and counts move in ONE
-    /// transaction and only for files that were counted as done.
-    fn insert_upload_folder_failures(
+    fn load_upload_folder_pending(
         &self,
         _account: &str,
-        _job_id: &str,
+        _job: &str,
+        _limit: usize,
+    ) -> Result<Vec<String>, StorageError> {
+        Err(StorageError::Failed)
+    }
+    fn admit_upload_folder_pending(
+        &self,
+        _account: &str,
+        _job: &str,
+        _paths: &[String],
         _tasks: &[UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    fn mark_upload_folder_resend(
+        &self,
+        _account: &str,
+        _job: &str,
+        _paths: &[String],
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    fn mark_upload_folder_retry(&self, _account: &str, _job: &str) -> Result<bool, StorageError> {
+        Err(StorageError::Failed)
+    }
+    fn finish_upload_folder_comparison(
+        &self,
+        _job: &mypikpak_domain::transfers::UploadFolderJobRecord,
+        _missing: &[(String, String)],
     ) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
@@ -418,6 +500,13 @@ pub trait TransferStore: Send + Sync {
     fn remove_upload_folder_job(&self, _account: &str, _job_id: &str) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
+}
+
+#[derive(Clone)]
+pub struct FolderFileRemoval {
+    pub record: UploadTaskRecord,
+    pub previous: TransferState,
+    pub cleanup: Option<UploadRemoteCleanup>,
 }
 
 /// LUP-B19: the jobs a folder admission inserted, plus the live jobs it
@@ -575,3 +664,5 @@ pub trait Clock: Send + Sync {
     /// Dropping the returned future cancels the wait.
     fn sleep_until<'a>(&'a self, deadline_ms: u64) -> TransferFuture<'a, ()>;
 }
+
+pub use crate::limits::UPLOAD_JOB_TASK_CAP;

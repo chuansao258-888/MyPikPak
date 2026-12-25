@@ -55,6 +55,8 @@ use crate::{
 pub type PostLogoutHook =
     Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync>;
 
+type ClearUploadFolderAccount = Arc<dyn Fn(&str) + Send + Sync>;
+
 type ClipboardTextSource = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 type ClipboardSequenceSource = Arc<dyn Fn() -> Option<u32> + Send + Sync>;
 
@@ -135,8 +137,6 @@ pub struct AppState {
     pub destinations: Arc<DestinationRegistry>,
     pub picker: Arc<dyn DirectoryPicker>,
     pub(super) upload_sources: Arc<NativeSources>,
-    /// LUP F19: at most `UPLOAD_FOLDER_COUNTS_MAX` counts at the same time.
-    pub(super) folder_count_slots: Arc<tokio::sync::Semaphore>,
     /// TRF-DD02: one-shot claims from a native drop to the UI's take command.
     pub(super) drop_inbox: Arc<DropInbox>,
     /// TRF-DD01: monotonic instant of the last emitted `upload_drag` over event.
@@ -165,6 +165,7 @@ pub struct AppState {
     pub viewer_window_seq: AtomicU64,
     /// Monotonic workspace intent fence for VWR-B02 media opens.
     pub workspace_open_seq: AtomicU64,
+    pub(super) clear_upload_folder_account: Option<ClearUploadFolderAccount>,
     /// Server-side session revoke, wired only on the real-PikPak path
     /// (core's logout owns the local clear; AUTH-05 belongs to the provider).
     pub(super) post_logout: Option<PostLogoutHook>,
@@ -297,13 +298,11 @@ impl AppState {
             .collect();
         for (grant_id, deferred) in self.upload_sources.deferred_of(session, &ids) {
             let transfer = Arc::clone(&self.transfer);
-            let slots = Arc::clone(&self.folder_count_slots);
             let root = deferred.root.clone();
             let count = Arc::clone(&deferred.count);
             self.tasks
                 .spawn("upload-folder-count", self.account_scope(), async move {
                     crate::platform::upload_fs::count_deferred(
-                        slots,
                         root,
                         count,
                         Arc::new(move |files, bytes, done| {

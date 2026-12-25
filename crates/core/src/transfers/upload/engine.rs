@@ -94,7 +94,7 @@ impl Engine {
     ) -> Result<(), DomainError> {
         let runtime = self
             .tasks
-            .get_mut(&next.transfer_id)
+            .get(&next.transfer_id)
             .ok_or(DomainError::TransferNotFound)?;
         let previous = runtime
             .upload
@@ -114,15 +114,19 @@ impl Engine {
             next.remote_task_id = None;
         }
         let (state, attempt) = (previous.state, previous.attempt);
-        store_call(&self.store, {
+        let write = {
             let next = next.clone();
             let cleanup = cleanup.clone();
-            move |store| match &cleanup {
+            move |store: &dyn crate::transfers::ports::TransferStore| match &cleanup {
                 Some(cleanup) => store.save_removed_upload(&next, state, attempt, cleanup),
                 None => store.save_upload(&next, state, attempt),
             }
-        })
-        .await?;
+        };
+        if self.job_of_task.contains_key(&next.transfer_id) {
+            self.write_folder_store(write).await?;
+        } else {
+            store_call(&self.store, write).await?;
+        }
         if state != next.state
             && !self.job_of_task.contains_key(&next.transfer_id)
             && let Some(assembly) = &self.upload
@@ -141,7 +145,9 @@ impl Engine {
                     .upload_settled(&next.account, &next.request_id, &outcome);
             }
         }
-        runtime.apply_upload(next);
+        if let Some(runtime) = self.tasks.get_mut(&next.transfer_id) {
+            runtime.apply_upload(next);
+        }
         if let Some(cleanup) = cleanup {
             self.spawn_upload_cleanup(cleanup);
         }
@@ -167,6 +173,14 @@ impl Engine {
     }
 
     pub(in crate::transfers) async fn start_upload(&mut self, id: &TransferId) {
+        if let Some(job_id) = self.job_of_task.get(id)
+            && !self
+                .job_feed_state(job_id)
+                .is_some_and(|(feedable, _)| feedable)
+        {
+            self.scheduler.release_slot();
+            return;
+        }
         let Some(mut record) = self
             .tasks
             .get(id)
@@ -208,6 +222,9 @@ impl Engine {
         runtime.speed_window = (self.clock.now_ms(), record.bytes);
         let checkpoint = runtime.upload_checkpoint.clone();
         let view = runtime.view();
+        if let Some(job_id) = self.job_of_task.get(id).cloned() {
+            self.mark_job_dirty(&job_id);
+        }
         self.emit(TransferUpdate::Task(view));
         let worker = UploadWorker {
             record,
