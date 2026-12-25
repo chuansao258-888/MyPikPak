@@ -15772,7 +15772,7 @@
       "kind": "rust-fn",
       "name": "replay_upload_outcome",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 414,
+      "line": 424,
       "signature": "async fn replay_upload_outcome( &self, store: &std::sync::Arc<dyn crate::transfers::ports::TransferStore>, account: &str, request: &str, expected: &str, epoch: u64, ) -> Result<UploadEnqueueOutcome, DomainError>",
       "doc": ""
     },
@@ -15780,7 +15780,7 @@
       "kind": "rust-fn",
       "name": "upload_folders",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 456,
+      "line": 466,
       "signature": "pub async fn upload_folders(&self, expected: &str) -> Result<UploadFoldersView, DomainError>",
       "doc": "Wire §9 `transfer_upload_folders`."
     },
@@ -15788,7 +15788,7 @@
       "kind": "rust-fn",
       "name": "control_upload_folders",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 464,
+      "line": 474,
       "signature": "pub async fn control_upload_folders( &self, expected: &str, action: FolderControlAction, job_ids: Vec<String>, ) -> Result<UploadFoldersView, DomainError>",
       "doc": ""
     },
@@ -15796,7 +15796,7 @@
       "kind": "rust-fn",
       "name": "upload_folder_failures",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 485,
+      "line": 495,
       "signature": "pub async fn upload_folder_failures( &self, expected: &str, job_id: &str, cursor: Option<String>, ) -> Result<(Vec<UploadFolderFailure>, Option<String>), DomainError>",
       "doc": "Wire §9 `transfer_upload_folder_failures`, 100 per page."
     },
@@ -15804,7 +15804,7 @@
       "kind": "rust-fn",
       "name": "folder_scan_progress",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 509,
+      "line": 519,
       "signature": "pub fn folder_scan_progress(&self, grant_id: String, files: u64, bytes: u64, done: bool)",
       "doc": ""
     },

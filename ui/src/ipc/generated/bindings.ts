@@ -117,6 +117,12 @@ export const commands = {
 	 */
 	transferTakeDroppedSources: (input: UploadTakeDroppedInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadPickResultDto>("transfer_take_dropped_sources", { input }, options),
 	transferEnqueueUpload: (input: UploadEnqueueInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<UploadAdmissionDto_Serialize>("transfer_enqueue_upload", { input }, options),
+	/**  LUP wire §9: the folder-job snapshot and the state of the one pace. */
+	transferUploadFolders: (input: UploadFoldersInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadFoldersDto_Serialize>("transfer_upload_folders", { input }, options),
+	/**  LUP-B16: pause/resume/cancel/retry_failed/remove on jobs; empty ids = all. */
+	transferUploadFolderControl: (input: UploadFolderControlInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadFoldersDto_Serialize>("transfer_upload_folder_control", { input }, options),
+	/**  LUP wire §9: one page of 100 failed files of a job. */
+	transferUploadFolderFailures: (input: UploadFolderFailuresInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<UploadFolderFailuresDto_Serialize>("transfer_upload_folder_failures", { input }, options),
 	transferReconcileUpload: (input: UploadReconcileInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadReconcileResultDto_Serialize>("transfer_reconcile_upload", { input }, options),
 	transferGetSnapshot: (input: TransferSnapshotInput, options?: InvokeOptions) => __TAURI_INVOKE<TransferSnapshotDto_Serialize>("transfer_get_snapshot", { input }, options),
 	transferSubscribe: (input: TransferSnapshotInput, onEvent: Channel<TransferEventDto_Deserialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("transfer_subscribe", { input, onEvent }, options),
@@ -3928,9 +3934,21 @@ export type TransferEnqueueInput = {
 
 export type TransferEventDto = TransferEventDto_Serialize | TransferEventDto_Deserialize;
 
-export type TransferEventDto_Deserialize = { kind: "snapshot"; sessionId: string; revision: number; tasks: TransferTaskDto_Deserialize[] } | { kind: "delta"; sessionId: string; revision: number; update: TransferUpdateDto_Deserialize } | { kind: "resync_required"; sessionId: string; revision: number };
+export type TransferEventDto_Deserialize = { kind: "snapshot"; sessionId: string; revision: number; tasks: TransferTaskDto_Deserialize[] } | { kind: "delta"; sessionId: string; revision: number; update: TransferUpdateDto_Deserialize } | { kind: "resync_required"; sessionId: string; revision: number } | 
+/**  LUP-B17: job files send no task event; the page gets `folders` only. */
+{ kind: "folders"; sessionId: string; revision: number; changed: UploadFolderJobDto_Deserialize[]; removed: string[]; total: UploadFolderTotalDto_Deserialize } | 
+/**  LUP L2: the one pace; lane U1 always answers `open`. */
+{ kind: "pace"; sessionId: string; revision: number; pace: UploadPaceDto_Deserialize } | 
+/**  LUP-B10: count progress while the confirm dialog of a large drop is open. */
+{ kind: "folder_scan"; sessionId: string; revision: number; grantId: string; files: number; bytes: number; done: boolean };
 
-export type TransferEventDto_Serialize = { kind: "snapshot"; sessionId: string; revision: number; tasks: TransferTaskDto_Serialize[] } | { kind: "delta"; sessionId: string; revision: number; update: TransferUpdateDto_Serialize } | { kind: "resync_required"; sessionId: string; revision: number };
+export type TransferEventDto_Serialize = { kind: "snapshot"; sessionId: string; revision: number; tasks: TransferTaskDto_Serialize[] } | { kind: "delta"; sessionId: string; revision: number; update: TransferUpdateDto_Serialize } | { kind: "resync_required"; sessionId: string; revision: number } | 
+/**  LUP-B17: job files send no task event; the page gets `folders` only. */
+{ kind: "folders"; sessionId: string; revision: number; changed: UploadFolderJobDto_Serialize[]; removed: string[]; total: UploadFolderTotalDto_Serialize } | 
+/**  LUP L2: the one pace; lane U1 always answers `open`. */
+{ kind: "pace"; sessionId: string; revision: number; pace: UploadPaceDto_Serialize } | 
+/**  LUP-B10: count progress while the confirm dialog of a large drop is open. */
+{ kind: "folder_scan"; sessionId: string; revision: number; grantId: string; files: number; bytes: number; done: boolean };
 
 /**
  *  The queue has one state machine for local downloads and uploads.  The
@@ -4171,6 +4189,8 @@ export type UploadAdmissionDto_Deserialize = {
 	rejectedCount: number,
 	expandedFileCount: number,
 	emptyDirectoryCount: number,
+	/**  LUP wire §9: `folders` next to `items`; empty for normal uploads. */
+	folders: UploadFolderJobDto_Deserialize[],
 };
 
 export type UploadAdmissionDto_Serialize = {
@@ -4180,6 +4200,8 @@ export type UploadAdmissionDto_Serialize = {
 	rejectedCount: number,
 	expandedFileCount: number,
 	emptyDirectoryCount: number,
+	/**  LUP wire §9: `folders` next to `items`; empty for normal uploads. */
+	folders: UploadFolderJobDto_Serialize[],
 };
 
 export type UploadAdmissionItemDto = UploadAdmissionItemDto_Serialize | UploadAdmissionItemDto_Deserialize;
@@ -4254,6 +4276,160 @@ export type UploadEnqueueInput_Serialize = {
 	sourceGrantIds: string[],
 	targetFolderId: string | null,
 };
+
+export type UploadFolderControlActionDto = "pause" | "resume" | "cancel" | "retry_failed" | "remove";
+
+export type UploadFolderControlInput = {
+	expectedSessionId: string,
+	jobIds: string[],
+	action: UploadFolderControlActionDto,
+};
+
+export type UploadFolderFailureDto = UploadFolderFailureDto_Serialize | UploadFolderFailureDto_Deserialize;
+
+export type UploadFolderFailureDto_Deserialize = {
+	taskId: string,
+	relativePath: string,
+	reason?: string | null,
+};
+
+export type UploadFolderFailureDto_Serialize = {
+	taskId: string,
+	relativePath: string,
+	reason: string | null,
+};
+
+export type UploadFolderFailuresDto = UploadFolderFailuresDto_Serialize | UploadFolderFailuresDto_Deserialize;
+
+export type UploadFolderFailuresDto_Deserialize = {
+	items: UploadFolderFailureDto_Deserialize[],
+	nextCursor?: string | null,
+};
+
+export type UploadFolderFailuresDto_Serialize = {
+	items: UploadFolderFailureDto_Serialize[],
+	nextCursor: string | null,
+};
+
+export type UploadFolderFailuresInput = UploadFolderFailuresInput_Serialize | UploadFolderFailuresInput_Deserialize;
+
+export type UploadFolderFailuresInput_Deserialize = {
+	expectedSessionId: string,
+	jobId: string,
+	cursor: string | null,
+};
+
+export type UploadFolderFailuresInput_Serialize = {
+	expectedSessionId: string,
+	jobId: string,
+	cursor: string | null,
+};
+
+export type UploadFolderJobDto = UploadFolderJobDto_Serialize | UploadFolderJobDto_Deserialize;
+
+export type UploadFolderJobDto_Deserialize = {
+	jobId: string,
+	position: number,
+	name: string,
+	targetFolderId?: string | null,
+	targetLabel: string,
+	state: UploadFolderJobStateDto,
+	reason?: string | null,
+	filesTotal?: number | null,
+	bytesTotal?: number | null,
+	filesDone: number,
+	bytesDone: number,
+	filesFailed: number,
+	filesSkipped: number,
+	speedBps: number,
+	createdAtMs: number,
+	completedAtMs?: number | null,
+};
+
+export type UploadFolderJobDto_Serialize = {
+	jobId: string,
+	position: number,
+	name: string,
+	targetFolderId: string | null,
+	targetLabel: string,
+	state: UploadFolderJobStateDto,
+	reason: string | null,
+	filesTotal: number | null,
+	bytesTotal: number | null,
+	filesDone: number,
+	bytesDone: number,
+	filesFailed: number,
+	filesSkipped: number,
+	speedBps: number,
+	createdAtMs: number,
+	completedAtMs: number | null,
+};
+
+export type UploadFolderJobStateDto = "counting" | "waiting" | "running" | "paused" | "stopped" | "done";
+
+export type UploadFolderTotalDto = UploadFolderTotalDto_Serialize | UploadFolderTotalDto_Deserialize;
+
+export type UploadFolderTotalDto_Deserialize = {
+	foldersTotal: number,
+	foldersDone: number,
+	filesTotal?: number | null,
+	filesDone: number,
+	filesFailed: number,
+	bytesTotal?: number | null,
+	bytesDone: number,
+	speedBps: number,
+	secondsLeft?: number | null,
+};
+
+export type UploadFolderTotalDto_Serialize = {
+	foldersTotal: number,
+	foldersDone: number,
+	filesTotal: number | null,
+	filesDone: number,
+	filesFailed: number,
+	bytesTotal: number | null,
+	bytesDone: number,
+	speedBps: number,
+	secondsLeft: number | null,
+};
+
+export type UploadFoldersDto = UploadFoldersDto_Serialize | UploadFoldersDto_Deserialize;
+
+export type UploadFoldersDto_Deserialize = {
+	revision: number,
+	jobs: UploadFolderJobDto_Deserialize[],
+	pace: UploadPaceDto_Deserialize,
+	total: UploadFolderTotalDto_Deserialize,
+};
+
+export type UploadFoldersDto_Serialize = {
+	revision: number,
+	jobs: UploadFolderJobDto_Serialize[],
+	pace: UploadPaceDto_Serialize,
+	total: UploadFolderTotalDto_Serialize,
+};
+
+export type UploadFoldersInput = {
+	expectedSessionId: string,
+};
+
+export type UploadPaceDto = UploadPaceDto_Serialize | UploadPaceDto_Deserialize;
+
+export type UploadPaceDto_Deserialize = {
+	state: UploadPaceStateDto,
+	reason?: UploadPaceReasonDto | null,
+	resumesAtMs?: number | null,
+};
+
+export type UploadPaceDto_Serialize = {
+	state: UploadPaceStateDto,
+	reason: UploadPaceReasonDto | null,
+	resumesAtMs: number | null,
+};
+
+export type UploadPaceReasonDto = "slowed" | "network" | "space" | "traffic" | "daily";
+
+export type UploadPaceStateDto = "open" | "closed";
 
 export type UploadPickInput = {
 	expectedSessionId: string,

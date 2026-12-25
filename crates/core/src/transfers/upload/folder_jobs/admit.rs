@@ -14,7 +14,7 @@ use mypikpak_domain::{
 
 use crate::transfers::{
     engine::core::EngineCommand,
-    ports::{InsertOutcome, UploadFolderFailure},
+    ports::{FolderAdmission, InsertOutcome, UploadFolderFailure},
     state::{MAX_FOLDER_FILES, sanitize_segment, valid_key},
     store_call::store_call,
     upload::{
@@ -337,7 +337,17 @@ impl crate::transfers::service::facade::TransferService {
                 admission.clone(),
                 tasks.clone(),
             );
-            move |store| store.insert_upload_folder_jobs(&header, &jobs, &result, &tasks)
+            move |store| {
+                if jobs.is_empty() {
+                    let outcome = store.admit_upload(&header, &result, &tasks)?;
+                    return Ok(FolderAdmission {
+                        outcome,
+                        inserted: Vec::new(),
+                        existing: Vec::new(),
+                    });
+                }
+                store.insert_upload_folder_jobs(&header, &jobs, &result, &tasks)
+            }
         })
         .await?;
         let db_ms = self.clock.now_ms().saturating_sub(db_started_ms);
