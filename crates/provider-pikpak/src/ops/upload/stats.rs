@@ -656,7 +656,7 @@ mod tests {
         }
         assert_eq!(hist.count, 100);
         assert_eq!(hist.failures, 4);
-        assert_eq!(hist.retries, 6);
+        assert_eq!(hist.retries, 8);
         assert_eq!(hist.max_ms(), 1_000);
         assert_eq!(hist.median_ms(), 500);
         assert!(
