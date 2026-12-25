@@ -7,6 +7,7 @@ use mypikpak_core::sync::lock;
 use mypikpak_domain::{
     drive::{BatchItemResult, DriveFacet, EntryId, MutationOutcome},
     error::DomainError,
+    http::ErrorSignal,
     time::{format_rfc3339_ms_with_offset, parse_rfc3339_utc_ms},
 };
 use serde::Serialize;
@@ -198,7 +199,7 @@ fn with_retry_hint(error: DomainError, retry_after_ms: Option<u64>) -> DomainErr
 /// file_not_found, quota_scope_invalid).
 fn failed_read(
     response: &ApiResponse,
-    signal: &classify::ErrorSignal,
+    signal: &ErrorSignal,
     diag: &mut ReadDiag,
 ) -> (DomainError, Option<WireError>) {
     let wire = wire::error::parse(response.status, &response.body);
