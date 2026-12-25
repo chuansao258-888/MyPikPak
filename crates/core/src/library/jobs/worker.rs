@@ -1,24 +1,27 @@
 use super::{
     events::ScrapeDetail,
     preview::PreviewQueue,
-    state::{Attempt, Job},
+    state::{Attempt, AttemptWork, Job, ReadBatch, ReadKind},
 };
-use crate::{
-    library::{
-        LibraryService, LibraryStore, ScrapeStage,
-        scrape::{
-            admission,
-            memory::AnswerMemory,
-            queue::{FolderLookup, FolderPreview},
-        },
+use crate::library::{
+    LibraryService, LibraryStore, ScrapeStage,
+    ports::Site,
+    scrape::{
+        admission::{self, Pump},
+        memory::AnswerMemory,
+        queue::{FolderLookup, FolderPreview},
     },
-    limits::LIBRARY_SCRAPE_MAX_FOLDERS,
 };
 use mypikpak_domain::{
     error::DomainError,
     library::{ScrapeCandidate, ScrapeOutcome},
 };
-use std::sync::{Arc, Weak};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Weak},
+    task::{Context, Poll},
+};
 use tokio::sync::{mpsc::UnboundedReceiver, watch};
 
 pub(super) struct Worker {
@@ -32,28 +35,85 @@ pub(super) struct Worker {
     pub(super) memory: Arc<AnswerMemory>,
 }
 
-impl Worker {
-    pub(super) async fn run(
-        self,
-        folders: Vec<String>,
-        mut stop: watch::Receiver<()>,
-        mut queued: UnboundedReceiver<Arc<[Attempt]>>,
-    ) {
-        let run = async {
-            let initial: Vec<_> = folders
-                .into_iter()
-                .map(|folder| Attempt { folder, number: 1 })
-                .collect();
-            self.queue.sources.covers.begin_run();
-            for portion in initial.chunks(LIBRARY_SCRAPE_MAX_FOLDERS) {
-                self.portion(portion, Some(&self.memory)).await;
-                while let Ok(retry) = queued.try_recv() {
-                    self.retry(&retry).await;
+struct WorkerPump<'a> {
+    worker: &'a Worker,
+    wake: UnboundedReceiver<()>,
+    reads: Vec<ReadTask>,
+    closed: bool,
+}
+
+struct ReadTask {
+    future: Pin<Box<dyn Future<Output = ReadDone> + Send>>,
+}
+
+struct ReadDone {
+    kind: ReadKind,
+    attempts: Vec<Attempt>,
+    results: Vec<Result<FolderLookup, DomainError>>,
+}
+
+impl Pump for WorkerPump<'_> {
+    // reuse-ignore: scrape admission read/wake pump, not the transfer engine pump.
+    fn pump(&mut self, cx: &mut Context<'_>) -> bool {
+        let mut progressed = false;
+        loop {
+            match self.wake.poll_recv(cx) {
+                Poll::Ready(Some(())) => progressed = true,
+                Poll::Ready(None) => {
+                    self.closed = true;
+                    break;
+                }
+                Poll::Pending => break,
+            }
+        }
+        let mut index = 0;
+        while index < self.reads.len() {
+            match self.reads[index].future.as_mut().poll(cx) {
+                Poll::Pending => index += 1,
+                Poll::Ready(done) => {
+                    self.reads.remove(index);
+                    self.worker.attach_read(done);
+                    progressed = true;
                 }
             }
-            while let Some(retry) = queued.recv().await {
-                self.retry(&retry).await;
-            }
+        }
+        if let Some(batch) = self.worker.next_read() {
+            let future = self.worker.read_queue_batch(batch);
+            self.reads.push(ReadTask { future });
+            progressed = true;
+        }
+        progressed
+    }
+
+    // reuse-ignore: pump reports whether its wake channel closed; unrelated to other closed helpers.
+    fn closed(&self) -> bool {
+        self.closed
+    }
+}
+
+impl Worker {
+    pub(super) async fn run(self, mut stop: watch::Receiver<()>, wake: UnboundedReceiver<()>) {
+        let run = async {
+            self.queue.sources.covers.begin_run();
+            let mut pump = WorkerPump {
+                worker: &self,
+                wake,
+                reads: Vec::new(),
+                closed: false,
+            };
+            let mut next = |busy: &[Option<Site>]| self.next_ready(busy);
+            let worker = &self;
+            let start = |work: AttemptWork, primary: admission::Primary| {
+                let worker = worker;
+                let memory = worker.memory.as_ref();
+                async move {
+                    let AttemptWork { attempt, work } = work;
+                    worker
+                        .run_attempt(&attempt, work, primary, Some(memory))
+                        .await;
+                }
+            };
+            admission::run_pull(&mut pump, &mut next, start).await;
         };
         tokio::select! {
             biased;
@@ -62,47 +122,89 @@ impl Worker {
         }
     }
 
-    async fn retry(&self, attempts: &[Attempt]) {
-        self.queue.sources.covers.begin_run();
-        for portion in attempts.chunks(LIBRARY_SCRAPE_MAX_FOLDERS) {
-            self.portion(portion, None).await;
-        }
+    fn next_ready(&self, busy: &[Option<Site>]) -> Option<(Option<Site>, AttemptWork)> {
+        let service = self.service.upgrade()?;
+        let Some(admitted) = service
+            .with_preview_job(&self.session, Some(self.epoch), Some(&self.job), |job| {
+                Ok(job.admit_next(busy))
+            })
+            .ok()
+            .flatten()
+        else {
+            return None;
+        };
+        Some((
+            admitted.route,
+            AttemptWork {
+                attempt: admitted.attempt,
+                work: admitted.work,
+            },
+        ))
     }
 
-    async fn portion(&self, portion: &[Attempt], memory: Option<&AnswerMemory>) {
-        let folders: Vec<String> = portion.iter().map(|a| a.folder.clone()).collect();
+    fn next_read(&self) -> Option<ReadBatch> {
+        let service = self.service.upgrade()?;
+        service
+            .with_preview_job(&self.session, Some(self.epoch), Some(&self.job), |job| {
+                Ok(job.take_read_batch())
+            })
+            .ok()
+            .flatten()
+    }
+
+    fn read_queue_batch(&self, batch: ReadBatch) -> Pin<Box<dyn Future<Output = ReadDone> + Send>> {
+        let (kind, attempts) = match batch {
+            ReadBatch::Front(attempt) => (ReadKind::Front, vec![attempt]),
+            ReadBatch::Back(attempts) => (ReadKind::Back, attempts),
+        };
+        let folders: Vec<String> = attempts
+            .iter()
+            .map(|attempt| attempt.folder.clone())
+            .collect();
+        let count = attempts.len();
         let store = Arc::clone(&self.store);
         let account = self.account.clone();
-        let works = crate::shared::store_call::store_call(move || {
-            Ok(folders
-                .into_iter()
-                .map(|folder| FolderLookup::read(store.as_ref(), &account, &folder))
-                .collect::<Vec<_>>())
+        Box::pin(async move {
+            let works = crate::shared::store_call::store_call(move || {
+                Ok(folders
+                    .into_iter()
+                    .map(|folder| FolderLookup::read(store.as_ref(), &account, &folder))
+                    .collect::<Vec<_>>())
+            })
+            .await;
+            let results = match works {
+                Ok(works) => works,
+                Err(error) => (0..count).map(|_| Err(error)).collect(),
+            };
+            ReadDone {
+                kind,
+                attempts,
+                results,
+            }
         })
-        .await;
-        let works = match works {
-            Ok(works) => works,
-            Err(error) => portion.iter().map(|_| Err(error)).collect(),
-        };
-        let mut ready = Vec::with_capacity(portion.len());
-        for (attempt, work) in portion.iter().zip(works) {
-            let route = work
+    }
+
+    fn attach_read(&self, done: ReadDone) {
+        let ReadDone {
+            kind,
+            attempts,
+            results,
+        } = done;
+        for (attempt, result) in attempts.into_iter().zip(results) {
+            let route = result
                 .as_ref()
                 .ok()
                 .and_then(|work| self.queue.sources.route(work));
-            ready.push((route, (attempt, work)));
+            let _ = self.with_job(|job| {
+                job.complete_read(&attempt.folder, attempt.number, route, result, kind);
+            });
         }
-        admission::run(ready, |(attempt, work), primary| {
-            self.run_attempt(attempt, work, primary, memory)
-        })
-        .await;
     }
 
-    fn with_job(&self, f: impl FnOnce(&mut Job)) -> Result<(), DomainError> {
+    fn with_job<T>(&self, f: impl FnOnce(&mut Job) -> T) -> Result<T, DomainError> {
         let service = self.service.upgrade().ok_or(DomainError::Cancelled)?;
         service.with_preview_job(&self.session, Some(self.epoch), Some(&self.job), |job| {
-            f(job);
-            Ok(())
+            Ok(f(job))
         })
     }
 
@@ -131,9 +233,17 @@ impl Worker {
                     folder,
                     lookup,
                 };
+                let reuse_memory = attempt.number == crate::limits::SCRAPE_FIRST_ATTEMPT;
                 self.queue
                     .sources
-                    .preview_admitted(self.queue.http.as_ref(), work, memory, primary, &on_stage)
+                    .preview_admitted(
+                        self.queue.http.as_ref(),
+                        work,
+                        memory,
+                        reuse_memory,
+                        primary,
+                        &on_stage,
+                    )
                     .await
             }
             Err(error) => Err(error),

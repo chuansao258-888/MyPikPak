@@ -11,6 +11,7 @@ pub struct ScrapeLookup<'a> {
     pub kind: Option<CodeKind>,
     pub observer: &'a dyn ScrapeObserver,
     pub(super) memory: Option<&'a AnswerMemory>,
+    pub(super) reuse_memory: bool,
     pub(super) primary: bool,
 }
 
@@ -25,6 +26,7 @@ impl<'a> ScrapeLookup<'a> {
             kind,
             observer: &IgnoreLookup,
             memory: None,
+            reuse_memory: true,
             primary: true,
         }
     }
@@ -60,6 +62,7 @@ impl<'a> ScrapeLookup<'a> {
     ) -> Result<Vec<ScrapeCandidate>, DomainError> {
         let cache_key = self.cache_key(site);
         let result = if let Some(((memory, site), kind)) = cache_key
+            && self.reuse_memory
             && let Some(answer) = memory.get(self.code, kind, site)
             && answer
                 .fill
