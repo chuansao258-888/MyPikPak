@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FeedbackProvider } from "../../src/components/feedback";
-import type { TarPackResult } from "../../src/domain/cloud";
+import type { TarPackResult, TarTaskSnapshot } from "../../src/domain/cloud";
 import { FilesPage, type DriveEntry, type DrivePort, type FilesPageProps } from "../../src/features/files";
 
 const row = (id: string, name: string, kind: DriveEntry["kind"] = "file"): DriveEntry =>
@@ -79,13 +79,63 @@ describe("LC-56 解包为文件夹", () => {
     expect(screen.getByRole("button", { name: "打包为 tar" })).toBeVisible();
   });
 
-  it("LC-61 an unknown outcome ends the sign 解包中… as well", async () => {
-    render(page({ unpackTar: vi.fn().mockResolvedValue(run({ state: "outcome_unknown", stoppedId: "a" })) }));
+  it("A2 an unknown outcome restores the archive, refreshes, and can be checked again", async () => {
+    const listDirectory = vi.fn().mockResolvedValue({ items: rows, nextCursor: null });
+    const getTarStatus = vi.fn().mockResolvedValue({ operationId: "u-1", state: "failed", errorCode: "tar_unpack_refused" });
+    render(page({ drivePort: { listDirectory }, getTarStatus,
+      unpackTar: vi.fn().mockResolvedValue(run({ state: "outcome_unknown", stoppedId: "a" })) }));
     await select("旅行照片");
     fireEvent.click(barAction()!);
     expect(option("旅行照片")).toHaveTextContent("解包中…");
     await waitFor(() => expect(notice()).toHaveTextContent("结果未知 1 项"));
     expect(option("旅行照片")).not.toHaveTextContent("解包中…");
+    expect(option("旅行照片\\.tar")).toBeVisible();
+    expect(listDirectory).toHaveBeenCalledTimes(2);
+    fireEvent.click(within(notice()!).getByRole("button", { name: "重新核对" }));
+    await waitFor(() => expect(notice()).toHaveTextContent("失败 1 项"));
+    expect(option("旅行照片\\.tar")).toBeVisible();
+    expect(listDirectory).toHaveBeenCalledTimes(3);
+  });
+
+  it("A13 a late reconcile answer cannot replace a newer batch card", async () => {
+    const unpackTar = vi.fn()
+      .mockResolvedValueOnce(run({ state: "outcome_unknown", stoppedId: "a" }))
+      .mockResolvedValueOnce(run({ operationId: "u-2", state: "failed", stoppedId: "b" }));
+    let answer!: (status: TarTaskSnapshot) => void;
+    const getTarStatus = vi.fn(() => new Promise<TarTaskSnapshot>((resolve) => { answer = resolve; }));
+    render(page({ unpackTar, getTarStatus }));
+    await select("旅行照片");
+    fireEvent.click(barAction()!);
+    fireEvent.click(await screen.findByRole("button", { name: "重新核对" }));
+    await select("工作资料");
+    fireEvent.click(barAction()!);
+    await waitFor(() => expect(notice()).toHaveTextContent("失败 1 项工作资料.TAR"));
+    await act(async () => { answer({ operationId: "u-1", state: "confirmed", fileName: null, originLabel: null, errorCode: null }); });
+    expect(notice()).toHaveTextContent("失败 1 项工作资料.TAR");
+  });
+
+  it("A4 a nonterminal unpack reply counts as unknown", async () => {
+    const getTarStatus = vi.fn();
+    render(<FeedbackProvider>{page({ getTarStatus, unpackTar: vi.fn().mockResolvedValue(run({ state: "running" })) })}</FeedbackProvider>);
+    await select("旅行照片");
+    fireEvent.click(barAction()!);
+    expect(await screen.findByRole("button", { name: "重新核对" })).toBeEnabled();
+    expect(notice()).toHaveTextContent("结果未知 1 项");
+    expect(screen.queryByText("已解包 0 项")).toBeNull();
+  });
+
+  it("A15 an unpacking folder only opens once the server answers", async () => {
+    let answer!: (result: TarPackResult) => void;
+    const unpackTar = vi.fn(() => new Promise<TarPackResult>((resolve) => { answer = resolve; }));
+    const listDirectory = vi.fn().mockResolvedValue({ items: rows, nextCursor: null });
+    render(page({ drivePort: { listDirectory }, unpackTar }));
+    await select("旅行照片");
+    fireEvent.click(barAction()!);
+    fireEvent.doubleClick(option("旅行照片"));
+    expect(listDirectory).toHaveBeenCalledOnce();
+    await act(async () => { answer(run({ convertedIds: ["a"] })); });
+    fireEvent.doubleClick(option("旅行照片"));
+    expect(listDirectory).toHaveBeenLastCalledWith(expect.objectContaining({ parentId: "a" }));
   });
 
   it("LC-56 LC-54 a refused archive rolls back with everything after it, and the notice names it with the reason", async () => {

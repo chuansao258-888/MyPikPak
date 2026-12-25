@@ -49,6 +49,8 @@ interface BatchDialogsProps {
   canUndoTrash: boolean;
   hasUndoTrash: boolean;
   canReconcile: boolean;
+  reconciling: boolean;
+  onCloseBatchStart: () => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onClosePicker: () => void;
   onConfirmPicker: (target: { id: string | null }) => void;
@@ -69,6 +71,8 @@ export function BatchDialogs({
   canUndoTrash,
   hasUndoTrash,
   canReconcile,
+  reconciling,
+  onCloseBatchStart,
   onSessionChanged,
   onClosePicker,
   onConfirmPicker,
@@ -141,6 +145,8 @@ export function BatchDialogs({
           } : null}
           onRetryFailed={NO_RETRY.includes(batch.kind) ? undefined : onRetryFailedBatch}
           onReconcile={batch.receipt && canReconcile ? onReconcileBatch : undefined}
+          reconciling={reconciling}
+          onCloseStart={onCloseBatchStart}
           onClose={onCloseBatch}
         />
       ) : null}

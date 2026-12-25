@@ -7,7 +7,7 @@ import type { TrashEntry, TrashPort, TrashRestoreInput, TrashRestoreResult } fro
 import type { UploadCandidate, UploadPort } from "../../src/features/uploads";
 import {
   announcementSpan, drivePort, queuePort, renderApp, selectEntries, sessionControl,
-  sessionPort, succeeded, trashEntries, waitForFiles, folder, doc,
+  sessionPort, succeeded, tasksFor, trashEntries, waitForFiles, folder, doc,
 } from "./stage-i-behavior-helpers";
 
 describe("§2.7 App-owned trash undo", () => {
@@ -369,6 +369,54 @@ it("UX-1 announces an accepted upload politely, shows an in-place toast, and sta
   await user.click(within(toast).getByRole("button", { name: "查看" }));
   expect(await screen.findByRole("heading", { name: "传输" })).toBeVisible();
   expect(await screen.findByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
+});
+
+it.each([["完整传输", false], [/去查看/, true]] as const)(
+  "A10 %s focuses the destination heading", async (name, failed) => {
+    renderApp({ transferPort: queuePort(tasksFor("failed")) });
+    await waitForFiles();
+    const user = userEvent.setup();
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(nav).getByRole("button", { name: "传输" }));
+    const previousHeading = await screen.findByRole("heading", { name: "传输" });
+    await user.hover(screen.getByRole("button", { name: /^云下载，/ }));
+    const panel = await screen.findByRole("region", { name: "传输摘要" });
+    if (failed) await user.click(within(panel).getByRole("tab", { name: "完成" }));
+    within(panel).getByRole("button", { name }).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      const heading = screen.getByRole("heading", { name: "传输" });
+      expect(heading).not.toBe(previousHeading);
+      expect(heading).toHaveFocus();
+    });
+  },
+);
+
+it("A10 完整传输 focuses the cloud heading when reopening the same page", async () => {
+  renderApp({ cloudPort: {
+    subscribe: vi.fn(() => () => undefined),
+    listTasks: vi.fn().mockResolvedValue({ tasks: [], nextCursor: null, pending: [] }),
+    pickTorrent: vi.fn(), precheck: vi.fn(), createTasks: vi.fn(), reconcileSubmission: vi.fn(),
+    setPolling: vi.fn(), removeTask: vi.fn(), readClipboardMagnet: vi.fn(),
+  } });
+  await waitForFiles();
+  const user = userEvent.setup();
+  const openFromBubble = async () => {
+    await user.hover(screen.getByRole("button", { name: /^云下载，/ }));
+    const panel = await screen.findByRole("region", { name: "传输摘要" });
+    await user.click(within(panel).getByRole("tab", { name: "云端" }));
+    within(panel).getByRole("button", { name: "完整传输" }).focus();
+    await user.keyboard("{Enter}");
+  };
+  await openFromBubble();
+  const previousHeading = await screen.findByRole("heading", { name: /^云任务$/ });
+  await user.unhover(screen.getByRole("button", { name: /^云下载，/ }));
+  await openFromBubble();
+  await waitFor(() => {
+    const heading = screen.getByRole("heading", { name: /^云任务$/ });
+    expect(heading).not.toBe(previousHeading);
+    expect(heading).toHaveFocus();
+  });
 });
 
 it("§5 announces the login quietly without a visible toast", async () => {

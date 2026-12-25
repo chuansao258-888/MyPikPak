@@ -5,6 +5,7 @@ import path from "node:path";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  BatchResultNotice,
   FeedbackProvider,
   FeedbackRegion,
   useFeedback,
@@ -31,6 +32,27 @@ function FeedbackHarness({ inputs }: { inputs: Record<string, FeedbackPublishInp
     </>
   );
 }
+
+it("UI-70 opening a batch card dismisses the toast already in the slot", () => {
+  const onDone = vi.fn();
+  const view = (showCard: boolean) => <FeedbackProvider>
+    <FeedbackHarness inputs={{ publish: { kind: "success", message: "打包完成", onDone } }} />
+    {showCard && <BatchResultNotice results={[{ entryId: "a", name: "空归档夹", outcome: "failed" }]}
+      groupSucceededLabel={(n) => `成功 ${n} 项`} groupFailedLabel={(n) => `失败 ${n} 项`}
+      groupUnknownLabel={(n) => `结果未知 ${n} 项`} retryFailedLabel="仅重试失败项" reconcileLabel="重新核对"
+      closeLabel="关闭" onClose={vi.fn()} />}
+  </FeedbackProvider>;
+  const { rerender } = render(view(false));
+  fireEvent.click(screen.getByRole("button", { name: "publish" }));
+  expect(screen.getByText("打包完成")).toBeVisible();
+  rerender(view(true));
+  expect(screen.queryByText("打包完成")).toBeNull();
+  expect(onDone).toHaveBeenCalledOnce();
+  expect(screen.getByText("失败 1 项")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "publish" }));
+  expect(screen.getByText("打包完成")).toBeVisible();
+  expect(screen.getByText("失败 1 项")).toBeVisible();
+});
 
 describe("UIF R17 feedback entry point", () => {
   it("feedback_error_renders_inline_never_toast", () => {

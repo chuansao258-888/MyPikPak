@@ -44,7 +44,15 @@ export function useBatchOperations({
 }: UseBatchOperationsOptions) {
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  const [batch, setBatch] = useState<BatchPanelState | null>(null);
+  const [batch, setShownBatch] = useState<BatchPanelState | null>(null);
+  const batchRef = useRef<BatchPanelState | null>(null);
+  const [checkingBatch, setCheckingBatch] = useState<BatchPanelState | null>(null);
+  const checkingRef = useRef<BatchPanelState | null>(null);
+  const setBatch = useCallback((value: BatchPanelState | null | ((shown: BatchPanelState | null) => BatchPanelState | null)) => {
+    // Promise handlers must see replacements even before React commits the new card.
+    batchRef.current = typeof value === "function" ? value(batchRef.current) : value;
+    setShownBatch(batchRef.current);
+  }, []);
   /** The last pack or unpack without a failure. A pack ends late, so it must not take the place of another batch's notice. */
   const [finishedTar, setFinishedTar] = useState<BatchPanelState | null>(null);
   // CONS-R7: while one batch of a kind is in flight, a repeat click is ignored so the same-frame
@@ -79,7 +87,7 @@ export function useBatchOperations({
         setBatch({ kind, targetFolderId, currentParentId, starred, results, receipt: receipt ?? unknown.find((item) => item.operationId)?.operationId ?? null });
       }
     },
-    [announce, mountedRef, navigateToFolder, onTrashSucceeded, sessionId, showToast, stateRef, updateFiles],
+    [announce, mountedRef, navigateToFolder, onTrashSucceeded, sessionId, setBatch, showToast, stateRef, updateFiles],
   );
 
   const handleWriteError = useCallback((error: unknown) => {
@@ -99,7 +107,7 @@ export function useBatchOperations({
       const flightKey = `${kind}:${starred}:${targetFolderId ?? ""}:${[...entryIds].sort().join(",")}`;
       if (entryIds.length === 0 || inFlight.current.has(flightKey)) return;
       inFlight.current.add(flightKey);
-      const currentParentId = stateRef.current.parentId;
+      const { parentId: currentParentId, facet: currentFacet } = stateRef.current;
       const input = { entryIds, expectedSessionId: sessionId, requestId: newRequestId() };
       const entries = new Map(stateRef.current.items.map((item) => [item.id, item]));
       const indexes = new Map(stateRef.current.items.map((item, index) => [item.id, index]));
@@ -148,7 +156,14 @@ export function useBatchOperations({
           const settled = rollbackOptimisticFilesOperation(settleOptimisticFilesOperation(prev, succeeded), failed);
           const unknown = results.filter((item) => item.outcome === "unknown")
             .map((item) => operationIds.get(item.entryId)!).filter(Boolean);
-          return unknown.length ? { ...settled, pendingOverlay: markPendingUnknown(settled.pendingOverlay, unknown) } : settled;
+          if (unknown.length === 0) return settled;
+          if (kind === "unpack") {
+            // The folder name is a guess until an authoritative listing comes back.
+            const restored = rollbackOptimisticFilesOperation(settled, unknown);
+            return restored.sessionId === sessionId && restored.parentId === currentParentId && restored.facet === currentFacet
+              ? beginRetryInitial(restored) : restored;
+          }
+          return { ...settled, pendingOverlay: markPendingUnknown(settled.pendingOverlay, unknown) };
         });
         const retained = previous?.results.filter((item) => !entryIds.includes(item.entryId)) ?? [];
         finishBatch(kind, [...retained, ...results], targetFolderId, currentParentId, starred, null);
@@ -182,8 +197,12 @@ export function useBatchOperations({
         return;
       }
       if (kind === "unpack" && unpackTar) {
-        void unpackTar({ ...input, originFolderId: targetFolderId }).then((run) =>
-          settle(tarRunResults(entryIds.map((id) => ({ id, name: nameOf(id) })), run) ?? []), fail);
+        const tarEntries = entryIds.map((id) => ({ id, name: nameOf(id) }));
+        void unpackTar({ ...input, originFolderId: targetFolderId }).then((run) => {
+          settle(tarRunResults(tarEntries, run) ?? tarEntries.map(({ id, name }) => ({
+            entryId: id, name, outcome: "unknown", operationId: run.operationId,
+          })));
+        }, fail);
         return;
       }
       // No dispatch path matched (capability missing) — release the in-flight guard.
@@ -205,11 +224,26 @@ export function useBatchOperations({
     : undefined;
   const reconcile = batch?.kind === "trash" ? reconcileTrashMutation
     : batch?.kind === "pack" || batch?.kind === "unpack" ? reconcileTar : drivePort.reconcileMutation;
+  const cancelReconcile = useCallback(() => {
+    checkingRef.current = null;
+    setCheckingBatch(null);
+  }, []);
+  const closeBatch = useCallback(() => {
+    setBatch((shown) => shown === batch ? null : shown);
+  }, [batch, setBatch]);
   const reconcileBatch = useCallback(() => {
-    if (!batch?.receipt || !reconcile) return;
+    if (!batch?.receipt || !reconcile || batchRef.current !== batch || checkingRef.current === batch) return;
     const receipt = batch.receipt;
+    checkingRef.current = batch;
+    setCheckingBatch(batch);
+    const acceptAnswer = () => {
+      if (checkingRef.current !== batch) return false;
+      cancelReconcile();
+      return mountedRef.current && stateRef.current.sessionId === sessionId && batchRef.current === batch;
+    };
     void reconcile({ mutationReceiptId: receipt, expectedSessionId: sessionId }).then(
       (outcome) => {
+        if (!acceptAnswer()) return;
         const observed = new Map(outcome.results.map((item) => [item.entryId, item]));
         const results = batch.results.map((item) =>
           item.operationId === receipt ? observed.get(item.entryId) ?? item : item);
@@ -218,8 +252,12 @@ export function useBatchOperations({
           return;
         }
         finishBatch(batch.kind, results, batch.targetFolderId, batch.currentParentId, batch.starred, null);
+        if (batch.kind === "unpack") {
+          updateFiles((prev) => prev.parentId === batch.currentParentId ? beginRetryInitial(prev) : prev);
+        }
       },
       (error: unknown) => {
+        if (!acceptAnswer()) return;
         if (parseDrivePortError(error).code === "operation_not_found") {
           updateFiles((prev) => beginRetryInitial(prev));
           setBatch(null);
@@ -227,7 +265,7 @@ export function useBatchOperations({
         handleWriteError(error);
       },
     );
-  }, [batch, reconcile, finishBatch, handleWriteError, sessionId, updateFiles]);
+  }, [batch, cancelReconcile, reconcile, finishBatch, handleWriteError, mountedRef, sessionId, setBatch, stateRef, updateFiles]);
 
   const openTrashConfirm = useCallback(() => {
     if (!moveToTrash) return;
@@ -303,7 +341,7 @@ export function useBatchOperations({
         } : current);
       }
     });
-  }, [onUndoTrash]);
+  }, [onUndoTrash, setBatch]);
 
   const runStar = useCallback(() => {
     if (!drivePort.setStarred || selectedEntries.length === 0) return;
@@ -311,8 +349,8 @@ export function useBatchOperations({
   }, [allSelectedStarred, drivePort, runBatch, selectedEntries]);
 
   return {
-    picker, setPicker, confirm, setConfirm, batch, setBatch, finishedTar, setFinishedTar,
-    canReconcile: Boolean(reconcile),
+    picker, setPicker, confirm, setConfirm, batch, closeBatch, finishedTar, setFinishedTar,
+    canReconcile: Boolean(reconcile), reconciling: batch !== null && checkingBatch === batch, cancelReconcile,
     finishBatch, handleWriteError, retryFailedBatch, reconcileBatch,
     openTrashConfirm, openTrashConfirmForEntries, openPicker, openPickerForEntries,
     confirmPicker, submitConfirm, runStar, runStarForEntries, unpackEntries, handleUndoBatchTrash,

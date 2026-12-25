@@ -19,6 +19,7 @@ export function tarRunResults(
     return each(() => ({ outcome: "succeeded" }));
   }
   if (run.state === "pending" || run.state === "running") {
+    if (task?.state === "outcome_unknown") return each(() => ({ outcome: "unknown", operationId: run.operationId }));
     return task?.state === "failed" ? each(() => ({ outcome: "failed", code: task.errorCode })) : null;
   }
   return each((id) => {

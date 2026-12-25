@@ -97,7 +97,7 @@ export function useExtractJob({
       return;
     }
     // LC-58: only a place that nobody knows is asked for before the panel opens.
-    const place = meta.usesDefaultDestination ? { id: null, name: labels.defaultDestination } : folder;
+    const place = target ?? (meta.usesDefaultDestination ? { id: null, name: labels.defaultDestination } : folder);
     if (place) {
       extractOperation.current = null;
       setTarget(place);

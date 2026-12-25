@@ -1,10 +1,12 @@
+import { rollbackOptimisticFilesOperation } from "./reducer/operations";
 import type { DriveFacet, FilesState } from "./types";
 
 /** BRW-B15 session-local facet paints. State is copied so reducers remain owner.
  *  BRW-B21a: the drive root (facet null) is snapshotted under "files" too, so a sidebar
  *  switch back to 全部文件 paints its previous items instead of an empty frame. */
 const MAX_PER_SESSION = 4;
-type Snapshot = { state: FilesState; scrollTop: number };
+export type FacetSnapshotState = Omit<FilesState, "pendingOverlay">;
+type Snapshot = { state: FacetSnapshotState; scrollTop: number };
 const sessions = new Map<string, Map<string, Snapshot>>();
 
 function key(facet: DriveFacet | null) { return facet ?? "files"; }
@@ -20,7 +22,7 @@ export function saveFacetSnapshot(state: FilesState, scrollTop?: number): void {
   // A re-render without an explicit scroll reading must not lose the user position.
   const top = scrollTop ?? perSession.get(id)?.scrollTop ?? 0;
   perSession.delete(id);
-  perSession.set(id, { state: { ...state, items: [...state.items], selectedIds: [...state.selectedIds] }, scrollTop: top });
+  perSession.set(id, { state: snapshotState(state), scrollTop: top });
   while (perSession.size > MAX_PER_SESSION) perSession.delete(perSession.keys().next().value!);
 }
 
@@ -32,8 +34,15 @@ export function seedFacetSnapshot(state: FilesState): void {
   sessions.set(state.sessionId, perSession);
   const id = key(state.facet);
   if (perSession.has(id)) return;
-  perSession.set(id, { state: { ...state, items: [...state.items], selectedIds: [...state.selectedIds] }, scrollTop: 0 });
+  perSession.set(id, { state: snapshotState(state), scrollTop: 0 });
   while (perSession.size > MAX_PER_SESSION) perSession.delete(perSession.keys().next().value!);
+}
+
+function snapshotState(state: FilesState): FacetSnapshotState {
+  // Save the listing before local writes so a settled operation cannot reappear on return.
+  const { pendingOverlay: _pendingOverlay, ...listing } = rollbackOptimisticFilesOperation(
+    state, state.pendingOverlay.map((operation) => operation.id));
+  return { ...listing, items: [...listing.items], selectedIds: [...listing.selectedIds] };
 }
 
 function copySnapshot(found: Snapshot): Snapshot {
@@ -60,14 +69,14 @@ export function readFacetSnapshot(sessionId: string, facet: DriveFacet | null): 
 export function updateFacetSnapshot(
   sessionId: string,
   facet: DriveFacet | null,
-  updater: (current: Snapshot) => FilesState,
+  updater: (current: Snapshot) => FacetSnapshotState,
 ): void {
   const perSession = sessions.get(sessionId);
   const found = perSession?.get(key(facet));
   if (!found || !perSession) return;
   const nextState = updater(copySnapshot(found));
   perSession.set(key(facet), {
-    state: { ...nextState, items: [...nextState.items], selectedIds: [...nextState.selectedIds] },
+    state: snapshotState({ ...nextState, pendingOverlay: [] }),
     scrollTop: found.scrollTop,
   });
 }

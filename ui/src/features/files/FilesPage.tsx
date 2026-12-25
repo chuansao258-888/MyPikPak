@@ -629,7 +629,9 @@ export function FilesPage({
         onSessionChanged={onSessionChanged} onClosePicker={() => batchOps.setPicker(null)} onConfirmPicker={batchOps.confirmPicker}
         onCloseConfirm={() => batchOps.setConfirm(null)} onSubmitConfirm={batchOps.submitConfirm}
         onUndoTrash={batchOps.handleUndoBatchTrash} onRetryFailedBatch={batchOps.retryFailedBatch}
-        onReconcileBatch={batchOps.reconcileBatch} onCloseBatch={() => batchOps.setBatch(null)}
+        reconciling={batchOps.reconciling} onCloseBatchStart={batchOps.cancelReconcile}
+        onReconcileBatch={batchOps.reconcileBatch}
+        onCloseBatch={batchOps.closeBatch}
       />
       {batchOps.finishedTar ? (
         <TarFinishedToast batch={batchOps.finishedTar} onView={nav.navigateToFolder} onClose={() => batchOps.setFinishedTar(null)} />

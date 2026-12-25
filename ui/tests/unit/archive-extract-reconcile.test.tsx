@@ -113,7 +113,7 @@ it("LC-58 the folder of the archive is the target at once, and both routes end w
   expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith("folder-9");
 });
 
-it("LC-58 更改 opens the picker and its choice replaces the target", async () => {
+it("A7 LC-58 更改 opens the picker and its choice replaces the target", async () => {
   const { port } = openOwnTarget({ id: "folder-9", name: "旅行照片" });
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "解压" }));
@@ -122,6 +122,9 @@ it("LC-58 更改 opens the picker and its choice replaces the target", async () 
   await user.click(await within(picker).findByRole("option", { name: "解压输出" }));
   await user.click(within(picker).getByRole("button", { name: "解压到此处" }));
   expect(await screen.findByText("将解压到「解压输出」。")).toBeVisible();
+  await user.click(screen.getByRole("checkbox", { name: "取消选择 b.txt" }));
+  await user.click(screen.getByRole("button", { name: /^解压$/ }));
+  expect(screen.getByText("将解压到「解压输出」。")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "确认解压" }));
   expect(port.startExtract).toHaveBeenCalledWith(expect.objectContaining({ targetFolderId: "target-1" }));
 });

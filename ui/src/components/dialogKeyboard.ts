@@ -24,7 +24,8 @@ const isOneLineField = (target: EventTarget | null): target is HTMLInputElement 
   target instanceof HTMLInputElement && ONE_LINE_TYPES.has(target.type) && !ownsEnter(target);
 
 const isChoice = (target: EventTarget | null) =>
-  target instanceof HTMLInputElement && CHOICE_TYPES.has(target.type);
+  (target instanceof HTMLInputElement && CHOICE_TYPES.has(target.type))
+    || (target instanceof HTMLElement && target.matches('[role="checkbox"], [role="radio"]'));
 
 function isFieldToFill(element: Element): element is HTMLInputElement | HTMLTextAreaElement {
   return (isOneLineField(element) || (element instanceof HTMLTextAreaElement && !ownsEnter(element)))
@@ -69,12 +70,13 @@ const belongsToPanel = (event: KeyboardEvent, panel: HTMLElement) =>
  *  Ctrl+Enter confirms from everywhere. */
 export function handleDialogKeyCapture(
   event: KeyboardEvent, panel: HTMLElement, openingPress: Readonly<Record<string, number | null>>, closing: boolean,
+  ignoreChoiceEnter: boolean,
 ): void {
   if ((event.key !== "Enter" && event.key !== " ") || !belongsToPanel(event, panel)) return;
   const press = heldPress(event.key);
   const opening = press !== null && press === openingPress[event.key];
   const typing = isMultiLine(event.target) || (event.key === " " && event.target instanceof HTMLInputElement);
-  if (closing || opening || (event.repeat && !typing)) {
+  if (closing || opening || (event.repeat && !typing) || (ignoreChoiceEnter && event.key === "Enter" && isChoice(event.target))) {
     consume(event);
     return;
   }
@@ -87,7 +89,7 @@ export function handleDialogKeyCapture(
 /** After the control with the focus: Enter on the panel, in a one-line field or on a choice confirms, or does nothing. */
 export function handleDialogEnter(event: KeyboardEvent, panel: HTMLElement): void {
   if (event.defaultPrevented || event.shiftKey || event.altKey || !belongsToPanel(event, panel)) return;
-  if (event.target !== panel && !isOneLineField(event.target) && !isChoice(event.target)) return;
+  if (event.target !== panel && !isOneLineField(event.target) && !(event.target instanceof HTMLInputElement && isChoice(event.target))) return;
   consume(event);
   confirmButton(panel)?.click();
 }

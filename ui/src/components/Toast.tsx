@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { IconName } from "./Icon";
 import { NoticeCard } from "./NoticeCard";
+import { BATCH_NOTICE_OPENED } from "./noticeSlot";
 import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
 
 export interface ToastAction {
@@ -68,6 +69,13 @@ export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: 
   const startedAt = useRef(0);
   const exitAnim = useRef<Animation | null>(null);
   const lastRenewal = useRef(renewal);
+
+  useEffect(() => {
+    const doc = host.current?.ownerDocument;
+    const dismiss = () => onDoneRef.current();
+    doc?.addEventListener(BATCH_NOTICE_OPENED, dismiss);
+    return () => doc?.removeEventListener(BATCH_NOTICE_OPENED, dismiss);
+  }, []);
 
   useEffect(() => {
     runSurfaceEnterAnimation(

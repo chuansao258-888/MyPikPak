@@ -376,6 +376,21 @@ describe("KBD-2 / KBD-3 on the shared dialog", () => {
     expect(startRename).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ entryId: "a", newName: "自己取的名.txt" })]);
   });
 
+  it("A8 Enter on a batch rename checkbox leaves the rule and submission untouched", async () => {
+    const user = userEvent.setup();
+    const startRename = vi.fn();
+    render(<BatchRenameDialog sessionId="s" port={null} controller={renameController(noop, { startRename })} />);
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+    typeInto("文本", "-x");
+    await waitFor(() => expect(confirm()).toBeEnabled());
+    const choice = within(panel()).getAllByRole("checkbox")[0]!;
+    const wasChecked = (choice as HTMLInputElement).checked;
+    choice.focus();
+    await user.keyboard("{Enter}");
+    expect((choice as HTMLInputElement).checked).toBe(wasChecked);
+    expect(startRename).not.toHaveBeenCalled();
+  });
+
   it("Q12 Esc in the name cell of 批量重命名 ends the cell and keeps the dialog", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

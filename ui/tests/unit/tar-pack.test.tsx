@@ -161,6 +161,22 @@ it("UI-56 hides tar without the capability, shows no task panel, and a late fail
   expect(batchNotice()).toHaveTextContent("失败 1 项旅行照片打包失败，请稍后重试");
 });
 
+it("A1 a pack that becomes unknown in the feed settles with reconciliation", async () => {
+  const createTarPack = vi.fn().mockResolvedValue(accepted("pending-pack"));
+  const getTarStatus = vi.fn();
+  const page = (tarTasks: TarTaskSnapshot[]) => (
+    <FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()}
+      createTarPack={createTarPack} getTarStatus={getTarStatus} tarTasks={tarTasks} />
+  );
+  const view = render(page([]));
+  await packTheRow();
+  expect(screen.getByRole("option")).toHaveTextContent("打包中…");
+  view.rerender(page([task("pending-pack", "outcome_unknown")]));
+  expect(screen.getByRole("option")).not.toHaveTextContent("打包中…");
+  expect(batchNotice()).toHaveTextContent("结果未知 1 项旅行照片");
+  expect(within(batchNotice()!).getByRole("button", { name: "重新核对" })).toBeEnabled();
+});
+
 it("keeps the tar dialog open on a submit failure with the typed name and lets the user retry", async () => {
   const createTarPack = vi.fn().mockRejectedValue({
     code: "cloud.provider_failed", messageKey: "cloud.provider_failed", retry: "manual",
@@ -246,7 +262,7 @@ it("LC-61 a refused pack takes the sign away while the card stays open", async (
   expect(row).not.toHaveTextContent("打包中…");
 });
 
-it("UI-56 reconciles a pack without an answer in the batch notice, rejects mismatched ids, publishes errors, and fires completion toast once", async () => {
+it("A13 UI-56 reconciles a pack without an answer in the batch notice, rejects mismatched ids, publishes errors, and fires completion toast once", async () => {
   let resolveFirst!: (value: TarTaskSnapshot) => void;
   let rejectSecond!: (reason?: unknown) => void;
   const getTarStatus = vi.fn()
@@ -272,6 +288,9 @@ it("UI-56 reconciles a pack without an answer in the batch notice, rejects misma
   await packTheRow();
   const reconcile = () => fireEvent.click(within(batchNotice()!).getByRole("button", { name: "重新核对" }));
   reconcile();
+  expect(within(batchNotice()!).getByRole("button", { name: "重新核对" })).toBeDisabled();
+  reconcile();
+  expect(getTarStatus).toHaveBeenCalledOnce();
   expect(getTarStatus).toHaveBeenLastCalledWith({ operationId: "tar-op-1", expectedSessionId: "s" });
 
   // Mismatched operationId must not settle the entry.

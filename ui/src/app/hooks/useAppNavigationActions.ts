@@ -62,7 +62,7 @@ export function useAppNavigationActions({
     if (!cloud.openCloudTasks()) setActivePage("transfers");
   }, [cloudPort, canCreateCloud, cloud, setActivePage]);
   const handleBubbleOpenFull = useCallback((tab: "download" | "upload" | "cloud" | "completed") => {
-    if (tab === "cloud") { if (!cloud.openCloudTasks()) setActivePage("transfers"); return; }
+    if (tab === "cloud") { if (!cloud.openCloudTasks("active", true)) setActivePage("transfers"); return; }
     if (tab === "upload") {
       if (canUpload && transferPort) transfers.setQueueKind("upload");
       transfers.setTransferFilter("active"); transfers.setTransferEpoch((n) => n + 1); setActivePage("transfers"); return;
@@ -71,7 +71,7 @@ export function useAppNavigationActions({
     if (transferPort || cloudPort) transfers.openTransfersQueue("download", "active");
   }, [cloud, setActivePage, canUpload, transferPort, transfers, cloudPort]);
   const handleBubbleOpenFailed = useCallback((kind: "cloud" | "upload" | "download") => {
-    if (kind === "cloud") { if (!cloud.openCloudTasks("failed")) setActivePage("transfers"); return; }
+    if (kind === "cloud") { if (!cloud.openCloudTasks("failed", true)) setActivePage("transfers"); return; }
     if ((kind === "upload" && (!canUpload || !transferPort)) || (kind === "download" && !transferPort)) return;
     transfers.openTransfersQueue(kind, "failed");
   }, [cloud, setActivePage, canUpload, transferPort, transfers]);

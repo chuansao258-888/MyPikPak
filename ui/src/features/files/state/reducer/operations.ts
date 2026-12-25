@@ -1,7 +1,7 @@
 import type { CollectionViewMode } from "../../../../components";
 import type { DriveEntry, FilesState, RecentCreatedEntry } from "../types";
 import type { RestoreRecord, RestorableEntry } from "../restoreRecords";
-import { applyPendingOverlay, optimisticOverlay, settlePendingOverlay } from "../../../../domain/pendingOverlay";
+import { applyPendingOverlay, optimisticOverlay, samePendingCollection, settlePendingOverlay } from "../../../../domain/pendingOverlay";
 import { collectionOf, sortDriveEntries } from "./helpers";
 
 /** FB-03: a just-created entry stays visible for this long despite stale responses. */
@@ -135,7 +135,10 @@ export function settleOptimisticFilesOperation(state: FilesState, operationIds: 
 export function rollbackOptimisticFilesOperation(state: FilesState, operationIds: readonly string[]): FilesState {
   const pendingOverlay = settlePendingOverlay(state.pendingOverlay, operationIds);
   const wanted = new Set(operationIds);
-  const operations = state.pendingOverlay.filter((operation) => wanted.has(operation.id));
+  const collection = collectionOf(state);
+  const operations = state.pendingOverlay.filter((operation) =>
+    wanted.has(operation.id) && samePendingCollection(operation.collection, collection));
+  if (operations.length === 0) return { ...state, pendingOverlay };
   const restore = operations.filter((operation) => operation.kind !== "add");
   const added = new Set(operations.filter((operation) => operation.kind === "add").map((operation) => operation.entry.id));
   let items = state.items.filter((item) => !added.has(item.id) && !restore.some((operation) => operation.entry.id === item.id));
@@ -145,7 +148,7 @@ export function rollbackOptimisticFilesOperation(state: FilesState, operationIds
   return {
     ...state,
     pendingOverlay,
-    items: applyPendingOverlay(items, pendingOverlay, collectionOf(state)),
+    items: applyPendingOverlay(items, pendingOverlay, collection),
   };
 }
 

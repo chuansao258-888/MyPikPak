@@ -14,7 +14,7 @@ import {
 } from "../state/reducer";
 import { readFacetSnapshot } from "../state/facetSnapshots";
 import { selectFilesEntry, toggleSelectAllLoaded } from "../state/selection";
-import { resolveEntryOpenAction } from "../state/selectors";
+import { resolveEntryOpenAction, runningTarActions } from "../state/selectors";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import { FolderScrollMemory } from "../state/folderScrollMemory";
 import type { DriveDisplayModesController } from "../state/displayModeMemory";
@@ -220,6 +220,7 @@ export function useFilesNavigation({
   }, [pendingSelect, state.items, state.loadStatus, state.nextCursor, updateFiles]);
 
   const handleOpenEntry = useCallback((entry: CollectionEntry) => {
+    if (runningTarActions(stateRef.current.pendingOverlay).has(entry.id)) return;
     // BRW-B16.1: a folder opened inside a facet stays on the facet tab and lists
     // its children through the normal folder path (the facet tab only steers the
     // sidebar highlight and the crumb root; the request goes to listDirectory).

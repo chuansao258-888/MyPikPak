@@ -422,7 +422,7 @@ export function useDirectoryListing({
         if (!mountedRef.current) return;
         updateFacetSnapshot(expectedSession, targetFacet, (latest) => {
           const refreshed = beginLocalRefresh(
-            { ...latest.state, inFlight: null },
+            { ...latest.state, inFlight: null, pendingOverlay: [] },
             { localOnly: true, silent: true },
           );
           const scope = refreshed.inFlight;

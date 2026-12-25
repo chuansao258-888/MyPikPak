@@ -1,7 +1,9 @@
 import type { BreadcrumbItem, CollectionViewMode } from "../../../../components";
 import { beginAppendRequest } from "../../../../domain/requestScope";
 import type { DriveQueryOptions, FilesState, RequestScope } from "../types";
-import { listingContinuation } from "./helpers";
+import { applyPendingOverlay } from "../../../../domain/pendingOverlay";
+import type { FacetSnapshotState } from "../facetSnapshots";
+import { collectionOf, listingContinuation } from "./helpers";
 import { facetTitle } from "./state";
 
 export function beginDirectoryNavigation(
@@ -112,23 +114,12 @@ export function beginLocalRefresh(
  */
 export function restoreFacetList(
   current: FilesState,
-  snapshot: FilesState | null,
+  snapshot: FacetSnapshotState | null,
   fallbackDisplay?: { query?: Partial<DriveQueryOptions>; viewMode?: CollectionViewMode },
 ): FilesState {
   if (!current.facet) return current;
   if (snapshot && snapshot.facet === current.facet) {
-    const epochBase = Math.max(current.requestEpoch, snapshot.requestEpoch);
-    return beginLocalRefresh(
-      {
-        ...snapshot,
-        selectedIds: [],
-        selectionAnchorId: null,
-        inFlight: null,
-        requestEpoch: epochBase,
-        collectionEpoch: Math.max(current.collectionEpoch, snapshot.collectionEpoch, epochBase) + 1,
-      },
-      { localOnly: false, silent: true },
-    );
+    return refreshListSnapshot(current, snapshot);
   }
   return beginDirectoryNavigation(current, {
     parentId: null,
@@ -142,11 +133,17 @@ export function restoreFacetList(
  * runs one silent revalidation (same contract as restoreFacetList), so the sidebar
  * switch never renders an empty frame.
  */
-export function restoreDriveRootList(current: FilesState, snapshot: FilesState): FilesState {
+export function restoreDriveRootList(current: FilesState, snapshot: FacetSnapshotState): FilesState {
+  return refreshListSnapshot(current, snapshot);
+}
+
+export function refreshListSnapshot(current: FilesState, snapshot: FacetSnapshotState): FilesState {
   const epochBase = Math.max(current.requestEpoch, snapshot.requestEpoch);
   return beginLocalRefresh(
     {
       ...snapshot,
+      pendingOverlay: current.pendingOverlay,
+      items: applyPendingOverlay(snapshot.items, current.pendingOverlay, collectionOf(snapshot)),
       selectedIds: [],
       selectionAnchorId: null,
       inFlight: null,

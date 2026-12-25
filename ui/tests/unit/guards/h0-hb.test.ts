@@ -24,9 +24,9 @@ describe("h0 review lane H-B guards", () => {
     // (bottom: var(--space-46)), lifts to 108 px only while the bar stays open,
     // and to 104 px only when the floating ball was dragged off its default corner.
     const toast = read("components/styles/components/toast.css");
-    expect(toast).toMatch(/\.mp-toast\s*\{[^}]*bottom: var\(--space-46\)/);
-    expect(toast).toMatch(/\.mp-shell:has\(\.mp-selection-bar\[data-open="true"\]\) \.mp-toast\s*\{[^}]*bottom: 108px/);
-    expect(toast).toMatch(/body:has\(\.mp-bubble-anchor\[data-dragged="true"\]\) \.mp-toast\s*\{[^}]*bottom: 104px/);
+    expect(toast).toMatch(/\.mp-toast\s*\{[^}]*--mp-toast-bottom: var\(--space-46\)/);
+    expect(toast).toMatch(/\.mp-shell:has\(\.mp-selection-bar\[data-open="true"\]\) \.mp-toast\s*\{[^}]*--mp-toast-bottom: 108px/);
+    expect(toast).toMatch(/body:has\(\.mp-bubble-anchor\[data-dragged="true"\]\) \.mp-toast\s*\{[^}]*--mp-toast-bottom: 104px/);
     expect(toast).toMatch(/body:has\(\.mp-drive-menu\) \.mp-toast[^{]*\{[^}]*display: none/);
     expect(toast).toMatch(/body:has\(\.mp-scrape-dock\) \.mp-toast[^{]*\{[^}]*display: none/);
     // LUR2-6: the 写入未完成 card is capped at 560 px inside the work page's

@@ -265,6 +265,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
           initialFilter={cloud.cloudInitialFilter}
           refreshToken={cloud.cloudRefreshToken}
           onNewTask={cloud.openCloudCreate}
+          onPageReady={cloud.onCloudPageReady}
           onSessionChanged={onSessionChanged}
           onPublishFeedback={onPublishFeedback}
         /></Suspense>

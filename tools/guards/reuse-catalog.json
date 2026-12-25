@@ -27492,8 +27492,8 @@
       "kind": "ts-component",
       "name": "BatchResultNotice",
       "path": "ui/src/components/BatchResultNotice.tsx",
-      "line": 38,
-      "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, onClose, }: BatchResultNoticeProps)",
+      "line": 42,
+      "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, reconciling = false, onCloseStart, onClose, }: BatchResultNoticeProps)",
       "doc": "Per-item batch outcome notice (Figma 167): succeeded/failed/unknown groups."
     },
     {
@@ -27540,8 +27540,8 @@
       "kind": "ts-component",
       "name": "Dialog",
       "path": "ui/src/components/Dialog.tsx",
-      "line": 92,
-      "signature": "export function Dialog({ open, closeDisabled = false, labelledBy, className = \"\", pending = false, dirty = false, closeLabel, title, description, body, bodyClassName = \"\", surfaceClassName, panelData, footer, headerClassName = \"\", footerClassName = \"\", dismissOnMask = true, originElement, onClose,…",
+      "line": 94,
+      "signature": "export function Dialog({ open, closeDisabled = false, labelledBy, className = \"\", pending = false, ignoreChoiceEnter = false, dirty = false, closeLabel, title, description, body, bodyClassName = \"\", surfaceClassName, panelData, footer, headerClassName = \"\", footerClassName = \"\", dismissOnMask = tru…",
       "doc": "Shared modal shell (M-02): 220 ms mask fade, panel scale 0.94→1 + translateY 10→0"
     },
     {
@@ -27924,7 +27924,7 @@
       "kind": "ts-component",
       "name": "Toast",
       "path": "ui/src/components/Toast.tsx",
-      "line": 61,
+      "line": 62,
       "signature": "export function Toast({ message, icon = \"check\", action, onDone, renewal = 0 }: ToastProps)",
       "doc": "§9 T2 capsule: one line, leading icon chip + result + optional action, bottom-centre, role=\"status\"."
     },
@@ -29446,6 +29446,14 @@
       "path": "ui/src/domain/pendingOverlay.ts",
       "line": 16,
       "signature": "export const EMPTY_PENDING_OVERLAY: PendingOverlay = []",
+      "doc": ""
+    },
+    {
+      "kind": "ts-const",
+      "name": "samePendingCollection",
+      "path": "ui/src/domain/pendingOverlay.ts",
+      "line": 17,
+      "signature": "export const samePendingCollection = (a: PendingCollection, b: PendingCollection) =>",
       "doc": ""
     },
     {
