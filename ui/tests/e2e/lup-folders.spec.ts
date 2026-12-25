@@ -68,6 +68,7 @@ for (const width of [1440, 980]) {
     await expect(page.getByRole("option", { name: /示例套图 236/ })).toContainText("已停下");
     const resume = summary.getByRole("button", { name: "继续", exact: true });
     await expect(resume).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("stopped-full.png") });
     await resume.click();
     await expect(summary.getByText(/云盘空间不足/)).toHaveCount(0);
   });
@@ -104,6 +105,21 @@ for (const width of [1440, 980]) {
     expect(rendered).toBeGreaterThan(0);
     expect(rendered).toBeLessThan(80);
   });
+
+  for (const state of ["scale", "failures"] as const) {
+    test(`the last row of ${state} scrolls clear of the floating ball at ${width}px`, async ({ page }) => {
+      await openLupState(page, state, width);
+      const scroller = page.locator(".mp-content-scroll");
+      // Twice: the virtual list measures its end on the first jump.
+      for (let jump = 0; jump < 2; jump += 1) {
+        await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event("scroll")); });
+        await page.waitForTimeout(150);
+      }
+      const row = await page.getByRole("option").last().boundingBox();
+      const ball = await page.getByRole("button", { name: /个活动任务$/ }).boundingBox();
+      expect(row!.y + row!.height).toBeLessThanOrEqual(ball!.y);
+    });
+  }
 
   test(`lup_f2_b30 300 jobs with expanded failure list in middle at ${width}px: nothing jumps or overlaps`, async ({ page }) => {
     await openLupState(page, "scale-failures", width);
