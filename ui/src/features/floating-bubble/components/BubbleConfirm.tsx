@@ -17,6 +17,8 @@ export interface BubbleConfirmProps {
   tab: Tab;
   /** The rows the action will touch; `clear` on a cloud tab ignores this list. */
   rows: QueueSummaryItem[];
+  /** Folder rows the action takes too, though the panel lists only the first ones. */
+  hiddenFolders?: number;
   busy: boolean;
   onCancel: () => void;
   onConfirm: (values: BubbleConfirmValues) => void;
@@ -30,11 +32,11 @@ export interface BubbleConfirmProps {
  * TRF-D04: an upload-only action never offers to delete source files, so the
  * local-file checkbox is driven purely by the download rows in scope.
  */
-export function BubbleConfirm({ mode, tab, rows, busy, onCancel, onConfirm }: BubbleConfirmProps) {
+export function BubbleConfirm({ mode, tab, rows, hiddenFolders = 0, busy, onCancel, onConfirm }: BubbleConfirmProps) {
   const [deleteLocalFiles, setDeleteLocalFiles] = useState(false);
   const [deleteCloudFiles, setDeleteCloudFiles] = useState(false);
   const downloadCount = rows.filter((row) => row.source === "download").length;
-  const uploadCount = rows.filter((row) => row.source === "upload").length;
+  const uploadCount = rows.filter((row) => row.source === "upload").length + hiddenFolders;
   const cloudCount = rows.filter((row) => row.source === "cloud").length;
   const showLocalFiles = downloadCount > 0;
   const showCloudFiles = cloudCount > 0 || (mode === "clear" && tab === "cloud");

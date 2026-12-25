@@ -316,10 +316,8 @@ export function TransfersPage({
           )
         : rowGroups(rowMenu.task, rowMenu.anchor);
 
+  // The open panel reports its height before the first paint; a reset after it would lose the value.
   const [expandedPanelHeight, setExpandedPanelHeight] = useState(0);
-  useEffect(() => {
-    setExpandedPanelHeight(0);
-  }, [failures.expandedJobId]);
 
   const expandedIndex = useMemo(() => {
     if (!failures.expandedJobId) return -1;

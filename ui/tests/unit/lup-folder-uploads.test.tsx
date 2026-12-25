@@ -1313,6 +1313,39 @@ describe("LUP-U3 large folder uploads", () => {
     expect(items[50]).toHaveTextContent("还有 15 个文件夹");
   });
 
+  it("lup_f9_clearing_more_than_50_finished_folders_takes_the_failed_ones_too", async () => {
+    const transfer = port();
+    vi.mocked(transfer.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const jobs: UploadFolderJob[] = Array.from({ length: 60 }, (_, idx) => makeJob({
+      jobId: `j-${idx + 1}`, position: idx + 1, name: `套图 ${idx + 1}`, state: "done", filesTotal: 800,
+      filesDone: idx < 2 ? 799 : 800, filesFailed: idx < 2 ? 1 : 0, completedAtMs: 1_000 + idx,
+    }));
+    const folderPort = makeFolderPort(makeFolders(jobs, { revision: 1 }));
+    mountApp({
+      transferPort: transfer,
+      uploadPort: { pickUploadSources: vi.fn(), enqueueUpload: vi.fn() },
+      folderJobsPort: folderPort,
+    });
+
+    fireEvent.pointerEnter(await screen.findByRole("button", { name: /^云下载，/ }), { pointerType: "mouse" });
+    const panel = await screen.findByRole("region", { name: "传输摘要" });
+    fireEvent.click(within(panel).getByRole("tab", { name: "完成" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "清除…" }));
+    const dialog = screen.getByRole("dialog", { name: "清除完成任务？" });
+    expect(dialog).toHaveTextContent("含 60 条上传任务。");
+    fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
+
+    await waitFor(() => expect(folderPort.controlUploadFolders).toHaveBeenCalledTimes(2));
+    const calls = vi.mocked(folderPort.controlUploadFolders).mock.calls.map(([call]) => call);
+    expect(calls.map((call) => call.action)).toEqual(["remove", "remove"]);
+    expect(calls[0]!.jobIds).toHaveLength(50);
+    expect(calls[0]!.jobIds).toEqual(expect.arrayContaining(["j-1", "j-2"]));
+    expect(calls[1]!.jobIds).toEqual([]);
+  });
+
   it("lup_f10_quick_second_click_sends_last_wish_after_first_request_settles", async () => {
     const transferPort = port();
     vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {

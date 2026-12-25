@@ -266,12 +266,11 @@ export function FloatingBubble({
               });
             }
           }
-          if ((completedHiddenFolders > 0 || folderJobIds.length > 0) && folderJobsPort) {
-            await folderJobsPort.controlUploadFolders({
-              expectedSessionId: sessionId,
-              jobIds: completedHiddenFolders > 0 ? [] : folderJobIds,
-              action: "remove",
-            });
+          // An empty list takes only folders without failed files, so the rows in sight go by their ids.
+          const removals = [folderJobIds, ...(completedHiddenFolders > 0 ? [[]] : [])]
+            .filter((jobIds, index) => index > 0 || jobIds.length > 0);
+          for (const jobIds of folderJobsPort ? removals : []) {
+            await folderJobsPort?.controlUploadFolders({ expectedSessionId: sessionId, jobIds, action: "remove" });
           }
         } else {
           const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
@@ -518,6 +517,8 @@ export function FloatingBubble({
                   mode={confirm.mode}
                   tab={tab}
                   rows={confirm.rows}
+                  hiddenFolders={confirm.mode !== "clear" ? 0
+                    : tab === "completed" ? completedHiddenFolders : tab === "upload" ? uploadHiddenFolders : 0}
                   busy={busy}
                   onCancel={() => setConfirm(null)}
                   onConfirm={(values) => { void runMutation(confirm, values); }}
