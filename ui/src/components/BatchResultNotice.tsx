@@ -188,7 +188,7 @@ export function BatchResultNotice({
         <div className="mp-batch-result-actions">
           {action ? (
             <Button variant="secondary" size="sm" onClick={action.onClick}>
-              <Icon name="retry" size={14} />
+              <Icon name="restore" size={14} />
               <span>{action.label}</span>
             </Button>
           ) : null}

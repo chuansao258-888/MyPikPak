@@ -22,6 +22,7 @@ export const driveSpace = {
     unpacked: "所选内容未解包",
     subtitle: "字幕未下载",
     works: (remaining: number) => `${remaining} 部作品未写入`,
+    organized: (remaining: number) => `${remaining} 个番号未整理`,
   },
   /** The refusal sentence with what was not done in the same line. */
   message: (code: DriveSpaceCode, undone?: string) =>

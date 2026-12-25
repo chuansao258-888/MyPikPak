@@ -85,6 +85,12 @@ export function organizeCanContinueUndo(run: OrganizeRun | null): boolean {
   return organizeRunView(run) === "undoStopped";
 }
 
+/** LIB-B56: the run went through every group and some failed. The service ends
+ *  it as stopped with this code, so 重试 can take up the failed ones again. */
+export function organizeEndedIncomplete(run: Pick<OrganizeRun, "status" | "errorCode"> | null): boolean {
+  return run !== null && (run.status === "stopped" || run.status === "failed") && run.errorCode === "failed";
+}
+
 /** LIB-B40/B46: undo is offered for the last run in any state that moved
  *  something (a stopped one too), never beside another run. */
 export function organizeCanUndo(run: OrganizeRun | null, canUndo: boolean | null, moved: number): boolean {

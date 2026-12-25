@@ -1,6 +1,7 @@
-import { Button, InlineNotice, ProgressBar } from "../../../components";
+import { Button, InlineNotice, ProgressBar, SpaceNotice } from "../../../components";
+import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
-import { formatOrganizeClock, organizeErrorText } from "./reasons";
+import { formatOrganizeClock, organizeEndedIncomplete, organizeErrorText } from "./reasons";
 import type { OrganizeModel } from "./useOrganize";
 
 const text = zhCN.library.organize;
@@ -17,11 +18,14 @@ export function OrganizeRunPanel({ model }: { model: OrganizeModel }) {
     ? text.undoingTitle(done, total)
     : view === "undoStopped"
       ? text.undoStoppedTitle(done, total)
-      : view === "stopped" || view === "failed"
-        ? text.stoppedTitle(done, total)
-        : text.runningTitle(done, total);
+      : organizeEndedIncomplete(run)
+        ? text.incompleteTitle(done, total)
+        : view === "stopped" || view === "failed"
+          ? text.stoppedTitle(done, total)
+          : text.runningTitle(done, total);
   const stopCode = run?.errorCode ?? null;
   const showError = (view === "stopped" || view === "failed" || view === "undoStopped") && stopCode !== null && stopCode !== "stopped";
+  const spaceCode = showError ? driveSpaceCode(stopCode) : null;
   return (
     <section className="mp-organize-run-panel" aria-label={text.panel}>
       <strong className="mp-scrape-progress-title">{title}</strong>
@@ -37,7 +41,9 @@ export function OrganizeRunPanel({ model }: { model: OrganizeModel }) {
           ? <span className="mp-scrape-progress-meta mp-text-truncate" title={text.moving(currentName)}>{text.moving(currentName)}</span>
           : <span className="mp-scrape-progress-meta">{text.movedMeta(progress?.moved ?? 0)}</span>}
       {model.active && <span className="mp-scrape-progress-meta">{text.backgroundHint}</span>}
-      {showError && <InlineNotice tone="error" message={organizeErrorText(stopCode)} />}
+      {spaceCode
+        ? <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth undone={zhCN.driveSpace.undone.organized(Math.max(0, total - done))} />
+        : showError && <InlineNotice tone="error" message={organizeErrorText(stopCode)} />}
       <div className="mp-scrape-progress-footer">
         {model.active && (
           <Button size="sm" variant="secondary" pending={model.stopping} onClick={() => void model.stop()}>{text.stop}</Button>

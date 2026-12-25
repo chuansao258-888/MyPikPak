@@ -105,9 +105,12 @@ for (const width of [1440, 980]) {
     await expect(card).toContainText(/已整理 \d+ 个番号，\d+ 个没有完成/);
     await expect(card.getByRole("button", { name: "重试", exact: true })).toBeVisible();
     await expect(card.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
+    await expect(card.getByRole("button", { name: "撤销", exact: true })).toBeVisible();
     await shot(page, "done-with-failures");
-    await card.getByRole("button", { name: "关闭", exact: true }).click();
+    // LIB-B56: 重试 takes up the failed ones again; then nothing is left.
+    await card.getByRole("button", { name: "重试", exact: true }).click();
     await expect(card).toHaveCount(0);
+    await expect(page.getByText("已整理 13 个番号", { exact: true })).toBeVisible({ timeout: 20_000 });
     expect(runtimeErrors).toEqual([]);
   });
 
@@ -140,8 +143,16 @@ for (const width of [1440, 980]) {
     expect(await rows.count()).toBeLessThan(60);
     const list = dialog.locator(".mp-organize-list");
     await list.evaluate((node) => { node.scrollTop = node.scrollHeight / 2; });
-    await expect(rows.first()).toBeVisible();
+    // The jump fills the whole list again, not only the rows that stood there before.
+    await expect.poll(() => list.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return [...node.querySelectorAll(".mp-organize-row")].filter((row) => {
+        const { top, bottom } = row.getBoundingClientRect();
+        return bottom > box.top && top < box.bottom;
+      }).length;
+    }), { timeout: 2_000 }).toBeGreaterThan(5);
     expect(await rows.count()).toBeLessThan(60);
+    await shot(page, "scrolled");
     expect(runtimeErrors).toEqual([]);
   });
 }

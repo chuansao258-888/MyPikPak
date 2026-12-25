@@ -64,11 +64,13 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
     if (restoreFocus) buttonRef.current?.focus({ preventScroll: true });
   }
 
-  const organizeOnly = !job.progressVisible && Boolean(organize?.visible);
   if (!job.progressVisible && !organize?.visible) return null;
-  const buttonLabel = organizeOnly ? organize!.label : job.progressLabel;
-  const buttonFailed = organizeOnly ? organize!.failed : job.progressFailed;
-  const panelLabel = organizeOnly ? organize!.panelLabel : text.progressPanel;
+  // One button for both: what runs names it, so an old unfinished write never hides an organize run.
+  const jobRuns = job.progressVisible && (job.lookup.visible ? job.lookup.running : !job.progressFailed);
+  const named = organize?.visible && !jobRuns ? organize : null;
+  const buttonLabel = named ? named.label : job.progressLabel;
+  const buttonFailed = named ? named.failed : job.progressFailed;
+  const panelLabel = named ? named.panelLabel : text.progressPanel;
   const spaceCode = job.ops.map((op) => driveSpaceCode(op.error)).find((code) => code !== null) ?? null;
   const retryPreview = (folderId: string) => {
     void job.retryPreview([folderId]);

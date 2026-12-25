@@ -9,7 +9,7 @@ import { OrganizeResultNotice } from "../../src/features/library/organize/Organi
 import { OrganizeRunPanel } from "../../src/features/library/organize/OrganizeRunPanel";
 import { LibraryMenus } from "../../src/features/library/components/LibraryMenus";
 import { ScrapeProgress } from "../../src/features/library/components/ScrapeProgress";
-import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { useScrapeJob, type ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
 import {
   formatOrganizeClock,
   organizeErrorText,
@@ -210,6 +210,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("library organize page (LIB-B34..B47)", () => {
+  it.each([
+    ["an old failed write", { progressFailed: true, lookup: { visible: false, running: false } }, "正在整理"],
+    ["a finished look-up", { progressFailed: false, lookup: { visible: true, running: false } }, "正在整理"],
+    ["a running look-up", { progressFailed: false, lookup: { visible: true, running: true } }, "刮削在进行"],
+    ["a running write", { progressFailed: false, lookup: { visible: false, running: false } }, "刮削在进行"],
+  ])("lib_b34_the_header_button_names_what_runs_next_to_%s", (_name, state, label) => {
+    const job = { ops: [], progressVisible: true, progressLabel: "刮削在进行", progressRows: [], progressError: "", ...state } as unknown as ScrapeJob;
+    render(<ScrapeProgress job={job} organize={{ visible: true, label: "正在整理", failed: false, panelLabel: "整理进度", section: null }} />);
+    expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+  });
+
   it("lib_b34_menu_entry_opens_the_shared_source_picker", async () => {
     const fake = makePort();
     render(<Host fake={fake} listDirectory={makeListDirectory()} />);
@@ -436,7 +447,7 @@ describe("library organize page (LIB-B34..B47)", () => {
   it.each([
     "failed", "outcome_unknown", "changed", "unfinished_write", "name_taken", "destination_missing",
     "storage_failed", "rate_limited", "rate_limited:60000", "not_indexed", "several_units", "left",
-    "interrupted", "stopped",
+    "interrupted", "stopped", "drive_timeout", "drive_invalid_response", "permission_denied", "too_many_failures",
   ])("lib_b47_the_wire_code_%s_has_a_text_of_its_own", (code) => {
     expect(organizeReasonText(code)).not.toBe(text.fallbackReason);
     expect(organizeReasonText(code)).not.toContain(code);
@@ -541,6 +552,45 @@ describe("library organize page (LIB-B34..B47)", () => {
     expect(card).toHaveTextContent("240 个已跳过");
     expect(card).toHaveTextContent("DEMO-012已改变");
     expect(card).toHaveTextContent("还有 240 个");
+  });
+
+  it("lib_b56_a_run_that_left_failures_shows_the_card_and_retry_takes_them_up_again", async () => {
+    const fake = makePort();
+    const getModel = await openPlan(fake);
+    // The service ends such a run as stopped with the code `failed`, never as done.
+    fake.setStatus(runFixture("stopped", "failed"), {
+      ...counts(13, 13, 11, 2),
+      canUndo: true,
+      issues: [{ groupKey: "demo|DEMO-011", name: "DEMO-011", outcome: "failed", reason: "failed" }],
+      issuesTotal: 1,
+    });
+    await finishWith(fake, getModel, progressEvent("stopped", 13, 13, { seq: 2, moved: 11, failed: 2, errorCode: "failed" }));
+    const card = (await screen.findByText("已整理 11 个番号，2 个没有完成")).closest<HTMLElement>(".mp-batch-result")!;
+    expect(card).toHaveTextContent("DEMO-011整理失败");
+    expect(within(card).getByRole("button", { name: "撤销" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "整理未全部完成" })).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "重试" }));
+    // UX-01: the card goes and the run stands before the service answers.
+    expect(document.querySelector(".mp-batch-result")).toBeNull();
+    expect(screen.getByRole("button", { name: "正在整理" })).toBeInTheDocument();
+    await waitFor(() => expect(fake.port.organizeResume).toHaveBeenCalledTimes(1));
+  });
+
+  it("spc_b04_a_full_drive_stops_the_run_with_the_shared_notice", async () => {
+    const fake = makePort({ status: statusFixture(runFixture("stopped", "drive_space_full"), { ...counts(13, 4, 4), canUndo: true }) });
+    render(<Host fake={fake} listDirectory={makeListDirectory()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "整理已停止" }));
+    const popover = await screen.findByRole("dialog", { name: "整理进度" });
+    expect(popover).toHaveTextContent("云盘空间不足，9 个番号未整理");
+  });
+
+  it("lib_b56_a_run_the_user_stopped_shows_no_result_card", async () => {
+    const fake = makePort();
+    const getModel = await openPlan(fake);
+    fake.setStatus(runFixture("stopped", "stopped"), { ...counts(13, 4, 4), canUndo: true });
+    await finishWith(fake, getModel, progressEvent("stopped", 13, 4, { seq: 2, moved: 4, errorCode: "stopped" }));
+    expect(await screen.findByRole("button", { name: "整理已停止" })).toBeInTheDocument();
+    expect(document.querySelector(".mp-batch-result")).toBeNull();
   });
 
   it("lib_b52_the_counts_stand_above_the_groups_when_nothing_failed", async () => {

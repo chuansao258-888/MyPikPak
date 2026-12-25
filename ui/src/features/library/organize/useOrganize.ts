@@ -18,6 +18,7 @@ import {
   organizeCanResume,
   organizeCanUndo,
   organizeCode,
+  organizeEndedIncomplete,
   organizeIsUndo,
   organizeProgressFromStatus,
   organizeRefusalText,
@@ -124,7 +125,7 @@ export function useOrganize(port: LibraryPort, sessionId: string, options: UseOr
     const status = await readStatus();
     if (!mounted.current) return;
     const { runId, moved, failed, skipped, done } = event;
-    if (event.status === "done") {
+    if (event.status === "done" || organizeEndedIncomplete({ status: event.status, errorCode: event.errorCode })) {
       setResult({ kind: "done", runId, moved, failed, skipped, issues: status?.issues ?? [], issuesTotal: status?.issuesTotal ?? 0 });
     } else if (event.status === "undone") {
       setResult({ kind: "undone", runId, done, failed, undo: status?.undo ?? null });
@@ -504,7 +505,7 @@ export function useOrganize(port: LibraryPort, sessionId: string, options: UseOr
   const progressVisible = active || canResume || canContinueUndo;
   const progressLabel = active
     ? (undo ? text.undoing : text.running)
-    : canContinueUndo ? text.undoStoppedLabel : text.stoppedLabel;
+    : canContinueUndo ? text.undoStoppedLabel : organizeEndedIncomplete(run) ? text.incompleteLabel : text.stoppedLabel;
   const progressFailed = !active && run?.errorCode != null && run.errorCode !== "stopped";
 
   const movingName = active && !undo ? currentName : null;

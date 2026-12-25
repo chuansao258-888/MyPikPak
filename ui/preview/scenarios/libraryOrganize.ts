@@ -28,7 +28,8 @@ const pad = (value: number, width: number) => String(value).padStart(width, "0")
 function seedRows(groups: number, destinationId: string, allTogether: boolean): OrganizeRow[] {
   const rows: OrganizeRow[] = [];
   for (let i = 0; i < groups; i += 1) {
-    const number = `DEMO-${pad(i + 1, 3)}`;
+    // The numbers from DEMO-901 on are the ones that are not handled.
+    const number = `DEMO-${pad(groups > 900 ? 1001 + i : i + 1, 3)}`;
     const title = `${number} 示例作品${i + 1}`;
     const key = { family: "demo", number };
     const video = (suffix: string): OrganizeEntry => ({
@@ -160,6 +161,7 @@ interface OrganizeState {
   stopped: boolean;
   waiting: boolean;
   rateLimitedAt: number | null;
+  retried: boolean;
 }
 
 /** The offline organizer: same command shapes and event order as the core,
@@ -174,7 +176,7 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
     const account = accountFor(sessionId);
     let value = states.get(account);
     if (!value) {
-      value = { plans: new Map(), run: null, entries: [], timers: [], seq: 0, runCounter: 0, planCounter: 0, stopped: false, waiting: false, rateLimitedAt: null };
+      value = { plans: new Map(), run: null, entries: [], timers: [], seq: 0, runCounter: 0, planCounter: 0, stopped: false, waiting: false, rateLimitedAt: null, retried: false };
       states.set(account, value);
     }
     return value;
@@ -250,12 +252,14 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
 
   function runForward(state: OrganizeState, sessionId: string, fromGroup: number) {
     const keys = groupKeys(state.entries);
-    const failedGroups = mode === "failed" ? new Set(keys.slice(-2)) : new Set<string>();
+    const failedGroups = mode === "failed" && !state.retried ? new Set(keys.slice(-2)) : new Set<string>();
     let index = fromGroup;
     const step = () => {
       if (state.stopped || !state.run) return;
       if (index >= keys.length) {
-        finish(state, sessionId, "done", null);
+        // As the core: a run that left failures behind ends stopped, so it can be taken up again.
+        const failures = state.entries.some((entry) => entry.outcome === "failed" || entry.outcome === "unknown");
+        finish(state, sessionId, failures ? "stopped" : "done", failures ? "failed" : null);
         return;
       }
       const key = keys[index]!;
@@ -402,6 +406,8 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
     async organizeResume({ expectedSessionId }) {
       const state = stateOf(expectedSessionId);
       if (!state.run) throw { code: "operation_not_found", messageKey: "ipc.not_found", retry: "none" };
+      state.retried = true;
+      state.entries = state.entries.map((entry) => entry.outcome === "failed" || entry.outcome === "unknown" ? { ...entry, outcome: "planned" } : entry);
       startRun(state, expectedSessionId, "forward");
       return { runId: state.run.runId };
     },
@@ -416,8 +422,10 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
       return { runId: state.run.runId };
     },
     async onOrganizeProgress(handler) {
-      handlers.add(handler);
-      return () => handlers.delete(handler);
+      // Each subscription ends alone, as with the host: StrictMode subscribes the same function twice.
+      const own = (event: OrganizeProgress) => handler(event);
+      handlers.add(own);
+      return () => handlers.delete(own);
     },
   };
 }
