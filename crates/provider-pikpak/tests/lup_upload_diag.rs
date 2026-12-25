@@ -322,7 +322,7 @@ impl mypikpak_provider_pikpak::ApiTransport for BarrierApiTransport {
     fn send<'a>(
         &'a self,
         _request: mypikpak_provider_pikpak::ApiRequest,
-    ) -> mypikpak_provider_pikpak::TransportFuture<'a> {
+    ) -> mypikpak_provider_pikpak::transport::TransportFuture<'a> {
         let barrier = Arc::clone(&self.barrier);
         let response = self
             .replies
