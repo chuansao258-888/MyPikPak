@@ -85,7 +85,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
         className="mp-glass mp-glass-menu mp-scrape-progress-popover"
         style={floating.style}>
         <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>
-        {job.progressError && <InlineNotice tone="error" message={job.progressError} />}
+        {job.progressError && !spaceCode && <InlineNotice tone="error" message={job.progressError} />}
         {spaceCode && <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth
           undone={zhCN.driveSpace.undone.works(job.ops.length)} />}
         <ul className="mp-scrape-progress-list">

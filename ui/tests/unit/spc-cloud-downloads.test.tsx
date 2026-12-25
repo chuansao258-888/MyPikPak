@@ -208,3 +208,73 @@ it("spc_b06_cloud_dialog_rereads_space_once_after_a_refusal", async () => {
   await screen.findByText("云盘空间不足，已提交 1 个，1 个未提交");
   await waitFor(() => expect(refreshSpace).toHaveBeenCalledTimes(1));
 });
+
+it("spc2_1_cloud_dialog_drops_a_duplicate_of_a_settled_line", async () => {
+  const precheck = vi.fn().mockImplementation((input: Parameters<CloudPort["precheck"]>[0]) =>
+    Promise.resolve(input.lines.map((line, position) => ({
+      ...valid(line.index),
+      status: input.lines.length === 3 && position === 1 ? "duplicate" as const : "valid_url" as const,
+    }))));
+  const createTasks = vi.fn().mockImplementation((input: Parameters<CloudPort["createTasks"]>[0]) => Promise.resolve([
+    { index: input.lines[0]!.index, operationId: input.lines[0]!.operationId, taskId: "task-1", errorCode: null, outcome: "confirmed" as const },
+    { index: input.lines[1]!.index, operationId: input.lines[1]!.operationId, taskId: null, errorCode: "drive_space_full", outcome: "failed" as const },
+  ]));
+  renderDialog(fakeCloud({ precheck, createTasks }));
+  typeLines("https://example.com/a\nhttps://example.com/a\nhttps://example.com/b");
+  await screen.findByText(/已识别 2 个链接/);
+  fireEvent.click(screen.getByRole("button", { name: "添加 2 个任务" }));
+  expect(await screen.findByText("云盘空间不足，已提交 1 个，1 个未提交")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "下载链接" })).toHaveValue("https://example.com/b");
+});
+
+it("spc2_2_cloud_dialog_keeps_unknown_results_across_a_new_submit", async () => {
+  const precheck = vi.fn().mockImplementation((input: Parameters<CloudPort["precheck"]>[0]) =>
+    Promise.resolve(input.lines.map((line) => valid(line.index))));
+  const createTasks = vi.fn().mockImplementation((input: Parameters<CloudPort["createTasks"]>[0]) => {
+    if (createTasks.mock.calls.length === 1) {
+      return Promise.resolve([
+        { index: input.lines[0]!.index, operationId: input.lines[0]!.operationId, taskId: null, errorCode: "outcome_unknown", outcome: "outcome_unknown" as const },
+        { index: input.lines[1]!.index, operationId: input.lines[1]!.operationId, taskId: null, errorCode: "drive_space_full", outcome: "failed" as const },
+      ]);
+    }
+    return Promise.resolve(input.lines.map((line) => ({
+      index: line.index, operationId: line.operationId, taskId: `task-${line.index}`, errorCode: null, outcome: "confirmed" as const,
+    })));
+  });
+  const reconcileSubmission = vi.fn().mockResolvedValue({
+    operationId: "op-unknown", outcome: "confirmed", taskId: "task-9",
+  });
+  const port = fakeCloud({ precheck, createTasks, reconcileSubmission });
+  renderDialog(port);
+  typeLines("https://example.com/unknown\nhttps://example.com/full\nhttps://example.com/unsent");
+  await screen.findByText(/已识别 3 个链接/);
+  fireEvent.click(screen.getByRole("button", { name: "添加 3 个任务" }));
+  expect(await screen.findByText("云盘空间不足，已提交 0 个，2 个未提交")).toBeVisible();
+  const original = createTasks.mock.calls[0]![0].lines[0]!.operationId;
+  fireEvent.click(screen.getByRole("button", { name: "添加 2 个任务" }));
+  await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(2));
+  const results = await screen.findByRole("region", { name: "提交结果" });
+  expect(within(results).getByText("https://example.com/unknown")).toBeVisible();
+  fireEvent.click(within(results).getByRole("button", { name: "核对状态" }));
+  await waitFor(() => expect(reconcileSubmission).toHaveBeenCalledWith({
+    expectedSessionId: sessionId, operationId: original,
+  }));
+});
+
+it("spc2_3_cloud_dialog_labels_an_unknown_result_with_its_own_link", async () => {
+  const precheck = vi.fn().mockImplementation((input: Parameters<CloudPort["precheck"]>[0]) =>
+    Promise.resolve(input.lines.map((line) => valid(line.index))));
+  const createTasks = vi.fn().mockImplementation((input: Parameters<CloudPort["createTasks"]>[0]) => Promise.resolve([
+    { index: input.lines[0]!.index, operationId: input.lines[0]!.operationId, taskId: null, errorCode: "outcome_unknown", outcome: "outcome_unknown" as const },
+    { index: input.lines[1]!.index, operationId: input.lines[1]!.operationId, taskId: null, errorCode: "drive_space_full", outcome: "failed" as const },
+  ]));
+  renderDialog(fakeCloud({ precheck, createTasks }));
+  typeLines("https://example.com/unknown\nhttps://example.com/full");
+  await screen.findByText(/已识别 2 个链接/);
+  fireEvent.click(screen.getByRole("button", { name: "添加 2 个任务" }));
+  expect(await screen.findByText("云盘空间不足，已提交 0 个，1 个未提交")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "下载链接" })).toHaveValue("https://example.com/full");
+  const results = await screen.findByRole("region", { name: "提交结果" });
+  expect(within(results).getByText("https://example.com/unknown")).toBeVisible();
+  expect(within(results).queryByText("https://example.com/full")).toBeNull();
+});

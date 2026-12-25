@@ -100,7 +100,7 @@ export function TrashPage({
   }, [feedback]);
   const {
     viewState, state, page, tail, missingParent, setMissingParent, repick, setRepick,
-    confirm, setConfirm, batch, setBatch, mountedRef, trashPortRef, onSessionChangedRef,
+    confirm, setConfirm, batch, setBatch, spaceRefusal, setSpaceRefusal, mountedRef, trashPortRef, onSessionChangedRef,
     onContentRevisionRef, lastActionRef, lastRestoreTargetRef, canRestore, canDelete,
     canEmpty, updateTrash, showToast, showError, clearError,
   } = useTrashViewState({
@@ -122,7 +122,7 @@ export function TrashPage({
     sessionId, active, viewState, state, confirm, batch, canDelete, canEmpty, page, tail,
     trashPortRef, mountedRef, onSessionChangedRef, onContentRevisionRef, lastActionRef,
     lastRestoreTargetRef, updateTrash, showToast, showError, clearError, setMissingParent, setConfirm, setBatch,
-    handleLoadMore,
+    setSpaceRefusal, handleLoadMore,
   });
 
   const collectionItems = useMemo(
@@ -227,6 +227,10 @@ export function TrashPage({
       />
 
       <FeedbackRegion id="trash" />
+
+      {spaceRefusal ? (
+        <SpaceNotice code={spaceRefusal} labels={zhCN.driveSpace} fullWidth />
+      ) : null}
 
       {canList ? (
         <>

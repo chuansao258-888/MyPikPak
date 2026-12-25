@@ -289,6 +289,7 @@ async fn spc_b02_task_reason_from_details_and_nested_error() {
         );
     }
     // A numeric error_code is an unrecognized shape, never a quota refusal.
+    let _ = mypikpak_provider_pikpak::diag::drain();
     let fake = Fake::ok(vec![resp(
         200,
         json!({"tasks": [{"id": "task-1", "phase": "PHASE_TYPE_ERROR", "error_code": 8}], "next_page_token": ""}),
@@ -304,6 +305,13 @@ async fn spc_b02_task_reason_from_details_and_nested_error() {
     .await
     .unwrap();
     assert_eq!(page.tasks[0].error_code.as_deref(), Some("task_error"));
+    let lines = mypikpak_provider_pikpak::diag::drain();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("reason=unrecognized fields=0 kinds=num")),
+        "the unrecognized reason shape is logged: {lines:?}"
+    );
 }
 
 /// SPC-B02: without a code field the reason stays the generic task error; a

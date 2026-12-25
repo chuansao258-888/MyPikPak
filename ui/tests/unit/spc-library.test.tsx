@@ -85,6 +85,25 @@ it("spc_b06_library_write_row_rereads_space_once_after_a_refusal", async () => {
   await waitFor(() => expect(refreshSpace).toHaveBeenCalledTimes(1));
 });
 
+
+it("spc2_8_library_progress_popover_hides_the_generic_error_when_the_space_notice_shows", async () => {
+  const job = {
+    ...jobWith("drive_space_full"),
+    progressVisible: true,
+    progressLabel: "写入未完成 1",
+    progressFailed: true,
+    progressError: "操作失败，请重试",
+    progressRows: [{ folderId: "w1", title: "作品一", state: "failed", opId: "op-1" }],
+    retryOp: vi.fn(),
+    discardOp: vi.fn(),
+    retryAllOps: vi.fn(),
+    discardAllOps: vi.fn(),
+  } as unknown as ScrapeJob;
+  renderWithSpace(<ScrapeProgress job={job} open onOpenChange={vi.fn()} />);
+  expect(screen.getByText("云盘空间不足，1 部作品未写入")).toBeVisible();
+  expect(screen.queryByText("操作失败，请重试")).toBeNull();
+});
+
 it("spc_b06_library_subtitle_row_rereads_space_once_after_a_refusal", async () => {
   const { refreshSpace } = renderWithSpace(
     <MetadataSection

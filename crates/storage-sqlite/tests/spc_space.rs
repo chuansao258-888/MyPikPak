@@ -65,20 +65,37 @@ async fn spc_b03_library_job_stops_at_the_first_refusal() {
 }
 
 /// SPC-F5/B03: after one work landed and the next was refused, no subtitle
-/// job starts and the caller gets the typed quota error.
+/// job starts, the caller gets the typed quota error, and the third work is
+/// never sent.
 #[tokio::test]
 async fn spc_b03_library_refusal_skips_subtitles_and_keeps_typed_error() {
     let h = Harness::new().await;
+    h.sql(
+        "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at)
+         VALUES('a','y','r','unscraped',1,'ABC-789',1,1)",
+    );
     {
         let mut cloud = h.cloud();
         cloud.quota = true;
         cloud.quota_after = 1;
     }
-    let (job, _) = h.preview().await;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let job = h
+        .service
+        .preview(
+            &h.sid,
+            vec!["w".into(), "z".into(), "y".into()],
+            h.ports.queue.clone(),
+            tx,
+        )
+        .unwrap();
+    for _ in 0..3 {
+        bounded(rx.recv()).await.unwrap();
+    }
     let result = bounded(h.service.commit(
         &h.sid,
         &job,
-        &["w".into(), "z".into()],
+        &["w".into(), "z".into(), "y".into()],
         false,
         true,
         &h.ports,
@@ -86,11 +103,17 @@ async fn spc_b03_library_refusal_skips_subtitles_and_keeps_typed_error() {
     .await;
     assert_eq!(result, Err(DomainError::DriveSpaceFull));
     let ops = h.ops();
-    let untouched = ops
+    let refused = ops
         .iter()
         .find(|op| op.folder_id == "z")
+        .expect("the refused work keeps its reason");
+    assert_eq!(refused.error_code.as_deref(), Some("drive_space_full"));
+    let untouched = ops
+        .iter()
+        .find(|op| op.folder_id == "y")
         .expect("the unsent work keeps its row");
     assert_eq!(untouched.error_code, None);
+    assert_eq!(untouched.step, WriteOpStep::Organize);
     let conn = rusqlite::Connection::open(h.path()).unwrap();
     let queued: i64 = conn
         .query_row("SELECT COUNT(*) FROM library_subtitle_jobs", [], |row| {
