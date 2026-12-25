@@ -115,6 +115,7 @@ pub async fn library_organize_start<R: Runtime>(
     .await
 }
 
+// reuse-ignore: the command over LibraryService::organize_status
 #[tauri::command]
 #[specta::specta]
 pub async fn library_organize_status<R: Runtime>(

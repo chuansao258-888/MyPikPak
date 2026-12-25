@@ -3700,7 +3700,7 @@
       "kind": "rust-struct",
       "name": "StoredPlan",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 133,
+      "line": 134,
       "signature": "pub(super) struct StoredPlan",
       "doc": ""
     },
@@ -3708,7 +3708,7 @@
       "kind": "rust-struct",
       "name": "ActiveRun",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 138,
+      "line": 139,
       "signature": "pub(super) struct ActiveRun",
       "doc": ""
     },
@@ -3716,7 +3716,7 @@
       "kind": "rust-fn",
       "name": "request_stop",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 145,
+      "line": 146,
       "signature": "pub fn request_stop(&self)",
       "doc": ""
     },
@@ -3724,7 +3724,7 @@
       "kind": "rust-fn",
       "name": "stopped",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 150,
+      "line": 151,
       "signature": "pub fn stopped(&self) -> bool",
       "doc": ""
     },
@@ -3732,7 +3732,7 @@
       "kind": "rust-fn",
       "name": "watch",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 154,
+      "line": 155,
       "signature": "pub fn watch(&self) -> tokio::sync::watch::Receiver<bool>",
       "doc": ""
     },
@@ -3740,7 +3740,7 @@
       "kind": "rust-struct",
       "name": "OrganizeState",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 167,
+      "line": 168,
       "signature": "pub struct OrganizeState",
       "doc": ""
     },
@@ -3748,7 +3748,7 @@
       "kind": "rust-fn",
       "name": "attach_cloud",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 174,
+      "line": 175,
       "signature": "pub fn attach_cloud(&self, cloud: Arc<dyn OrganizeCloud>)",
       "doc": ""
     },
@@ -3756,7 +3756,7 @@
       "kind": "rust-fn",
       "name": "cloud",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 178,
+      "line": 179,
       "signature": "pub(super) fn cloud(&self) -> Result<Arc<dyn OrganizeCloud>, DomainError>",
       "doc": ""
     },
@@ -3764,7 +3764,7 @@
       "kind": "rust-fn",
       "name": "store_plan",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 186,
+      "line": 187,
       "signature": "pub(super) fn store_plan(&self, plan: OrganizePlan, session: &str, epoch: u64)",
       "doc": "ORG-5: one plan per session, the newest replaces the previous one."
     },
@@ -3772,7 +3772,7 @@
       "kind": "rust-fn",
       "name": "watch_session",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 194,
+      "line": 195,
       "signature": "pub(super) fn watch_session( &self, session: &str, epoch: u64, session_service: &Arc<SessionService>, tasks: &TaskRegistry, )",
       "doc": "ORG-5: sign-out (an epoch change or a closed session) clears the plan."
     },
@@ -3780,7 +3780,7 @@
       "kind": "rust-fn",
       "name": "clear_plans",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 226,
+      "line": 227,
       "signature": "fn clear_plans(inner: &Mutex<OrganizeStateInner>, session: &str, epoch: u64)",
       "doc": ""
     },
@@ -3788,7 +3788,7 @@
       "kind": "rust-fn",
       "name": "plan",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 234,
+      "line": 235,
       "signature": "pub(super) fn plan( &self, session: &str, epoch: u64, plan_id: &str, ) -> Result<OrganizePlan, DomainError>",
       "doc": ""
     },
@@ -3796,7 +3796,7 @@
       "kind": "rust-fn",
       "name": "start_gate",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 250,
+      "line": 251,
       "signature": "pub(super) async fn start_gate(&self) -> tokio::sync::MutexGuard<'_, ()>",
       "doc": "A10: serializes the check and the active flag of a start/resume/undo."
     },
@@ -3804,7 +3804,7 @@
       "kind": "rust-fn",
       "name": "claim_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 255,
+      "line": 256,
       "signature": "pub(super) fn claim_active( &self, session: &str, run_id: &str, ) -> Result<Arc<ActiveRun>, DomainError>",
       "doc": "A4/A10: the one critical section that checks and sets the active run."
     },
@@ -3812,7 +3812,7 @@
       "kind": "rust-fn",
       "name": "clear_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 274,
+      "line": 275,
       "signature": "pub(super) fn clear_active(&self, session: &str, run_id: &str)",
       "doc": ""
     },
@@ -3820,7 +3820,7 @@
       "kind": "rust-fn",
       "name": "active_run",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 285,
+      "line": 286,
       "signature": "pub(super) fn active_run(&self, session: &str) -> Option<String>",
       "doc": ""
     },
@@ -3828,7 +3828,7 @@
       "kind": "rust-fn",
       "name": "stop_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 292,
+      "line": 293,
       "signature": "pub(super) fn stop_active(&self, session: &str, run_id: Option<&str>) -> bool",
       "doc": ""
     },
@@ -23892,7 +23892,7 @@
       "kind": "rust-fn",
       "name": "move_entries",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 150,
+      "line": 151,
       "signature": "fn move_entries<'a>( &'a self, session: &'a str, request_id: &'a str, entries: &'a [OrganizeCloudEntry], target: &'a str, target_head: Option<&'a OrganizeCloudEntry>, user_write_version: Option<u64>, ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>>",
       "doc": ""
     },
@@ -23900,7 +23900,7 @@
       "kind": "rust-fn",
       "name": "trash_entry",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 198,
+      "line": 199,
       "signature": "fn trash_entry<'a>( &'a self, session: &'a str, request_id: &'a str, entry_id: &'a str, ) -> OrganizeFuture<'a, OrganizeMutationOutcome>",
       "doc": ""
     },
@@ -23908,7 +23908,7 @@
       "kind": "rust-fn",
       "name": "pending_receipt",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 224,
+      "line": 225,
       "signature": "fn pending_receipt<'a>( &'a self, session: &'a str, request_id: &'a str, ) -> OrganizeFuture<'a, String>",
       "doc": ""
     },
@@ -23916,7 +23916,7 @@
       "kind": "rust-fn",
       "name": "reconcile_mutation",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 237,
+      "line": 238,
       "signature": "fn reconcile_mutation<'a>( &'a self, session: &'a str, receipt: &'a str, ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>>",
       "doc": ""
     },
@@ -23924,7 +23924,7 @@
       "kind": "rust-fn",
       "name": "entry",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 258,
+      "line": 259,
       "signature": "fn entry<'a>( &'a self, session: &'a str, entry_id: &'a str, ) -> OrganizeFuture<'a, Option<OrganizeCloudEntry>>",
       "doc": ""
     },
@@ -23932,7 +23932,7 @@
       "kind": "rust-fn",
       "name": "list_live",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 283,
+      "line": 284,
       "signature": "fn list_live<'a>( &'a self, session: &'a str, parent_id: &'a str, ) -> OrganizeFuture<'a, Vec<OrganizeCloudEntry>>",
       "doc": ""
     },

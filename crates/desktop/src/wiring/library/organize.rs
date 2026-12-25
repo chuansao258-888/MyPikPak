@@ -147,6 +147,7 @@ impl OrganizeCloud for CloudOrganize {
         })
     }
 
+    // reuse-ignore: the organize port over DriveService::move_entries_with_hints; it maps ids and results only
     fn move_entries<'a>(
         &'a self,
         session: &'a str,

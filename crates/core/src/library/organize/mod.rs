@@ -90,6 +90,7 @@ pub trait OrganizeCloud: Send + Sync {
         name: &'a str,
     ) -> OrganizeFuture<'a, OrganizeMutationOutcome>;
 
+    // reuse-ignore: the port the organize run writes through; the host implements it over the drive service
     fn move_entries<'a>(
         &'a self,
         session: &'a str,

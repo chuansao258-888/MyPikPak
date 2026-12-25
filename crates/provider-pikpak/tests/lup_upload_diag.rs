@@ -182,7 +182,7 @@ async fn lup_b03_probe_refusal_records_status_code_retry_after_and_queue_counts(
     ))]);
     let h = tcommon::harness_with_api(api, tcommon::ObjectFake::new());
     let err = tcommon::plan_err(probe(&h, "op-refuse", &target(""), 100).await);
-    assert_eq!(err, DomainError::RateLimited);
+    assert_eq!(err, DomainError::RateLimitedFor(9_000));
 
     let lines = upload_diag::drain_refusal_lines();
     assert_eq!(lines.len(), 1, "one refusal line: {lines:?}");
@@ -499,7 +499,7 @@ async fn lup_b03_parallel_refusals_keep_own_metadata_and_browse_never_leaks() {
         .list_directory(&account, &DriveListQuery::default())
         .await
         .unwrap_err();
-    assert_eq!(browse_err, DomainError::RateLimited);
+    assert_eq!(browse_err, DomainError::RateLimitedFor(42_000));
     assert!(
         upload_diag::drain_refusal_lines().is_empty(),
         "a refused browse request must never emit an upload refusal line"
