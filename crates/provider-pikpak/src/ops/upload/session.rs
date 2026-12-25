@@ -12,10 +12,7 @@ use mypikpak_domain::{
 
 use crate::ops::client::Client;
 use crate::ops::upload::diag;
-use crate::transport::{
-    ApiHost, ApiRequest, ApiTransport, ObjectCredentials, ObjectPart, Sleeper,
-    sleeper::CoreRetrySleeper,
-};
+use crate::transport::{ApiHost, ApiRequest, ApiTransport, ObjectCredentials, ObjectPart, Sleeper};
 use crate::wire::{TaskPhase, decode_entry, decode_task};
 
 /// PV-19: the in-memory direct-link handle map is bounded; the oldest
@@ -265,7 +262,7 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                 let stage = diag::UploadStage::new("poll", poll);
                 let mut get = crate::ops::client::request("GET", "/drive/v1/tasks", vec![], None);
                 get.push_segment(task_id);
-                match client.read(get).await {
+                match client.read_detailed(get).await {
                     Ok(response) => {
                         if let Ok(task) = decode_task(&response.body) {
                             match task.phase {
@@ -281,7 +278,7 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                                     state.outcome = Some(PollAnswer::Failed);
                                     return PollTick::Stop;
                                 }
-                                _ => stage.done("pending", "retry"),
+                                _ => stage.poll_pending(),
                             }
                         } else {
                             stage.done("invalid", "retry");
@@ -290,8 +287,18 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                     // Same rule as PV-08/PV-15: transient answers keep burning
                     // budget; definitive rejections end the wait as unknown.
                     // TRF-U05 (e): `drive_timeout` joins the transient set.
-                    Err(error) => {
-                        stage.done(&diag::error_tag(&error), "retry");
+                    Err((error, wire)) => {
+                        let http_status = wire.as_ref().map(|w| w.status);
+                        let server_code = wire.as_ref().and_then(|w| w.code.as_deref());
+                        let retry_after = http_status
+                            .and_then(crate::ops::upload::stats::take_json_refusal_retry_after);
+                        stage.done_with_refusal(
+                            &diag::error_tag(&error),
+                            "retry",
+                            http_status,
+                            server_code,
+                            retry_after,
+                        );
                         if !matches!(
                             error,
                             DomainError::NetworkFailed
@@ -311,6 +318,7 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                 }
                 let pause = state.delay.min(UPLOAD_POLL_TOTAL_MS - state.elapsed);
                 client.sleeper().sleep(pause).await;
+                crate::ops::upload::stats::record_wait_ms(pause);
                 state.elapsed += pause;
                 state.delay = (state.delay.saturating_mul(2)).min(UPLOAD_POLL_MAX_MS);
                 PollTick::Active
@@ -393,7 +401,21 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
         file_id,
         read: 0,
     };
-    let sleeper = CoreRetrySleeper::new(client.sleeper());
+    struct ReceiptSleeper<'s, S: Sleeper>(&'s S);
+    impl<S: Sleeper> mypikpak_core::retry::Sleeper for ReceiptSleeper<'_, S> {
+        // reuse-ignore: Sleeper::sleep trait impl billing upload receipt retry waits (LUP-B01)
+        fn sleep<'a>(
+            &'a self,
+            millis: u64,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+            let inner: &'a S = self.0;
+            Box::pin(async move {
+                inner.sleep(millis).await;
+                crate::ops::upload::stats::record_wait_ms(millis);
+            })
+        }
+    }
+    let sleeper = ReceiptSleeper(client.sleeper());
     let result = run_retry(
         &RECEIPT_RETRY_POLICY,
         false,
@@ -407,16 +429,27 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
             Box::pin(async move {
                 let stage = diag::UploadStage::new("receipt", read);
                 match read_entry(client, file_id).await {
-                    Some(receipt) => {
+                    Ok(receipt) => {
                         stage.ok();
                         Ok(receipt)
                     }
-                    None => {
-                        if read <= RECEIPT_RETRY_MS.len() as u32 {
-                            stage.done("missing", "retry");
+                    Err(wire) => {
+                        let http_status = wire.as_ref().map(|w| w.status);
+                        let server_code = wire.as_ref().and_then(|w| w.code.as_deref());
+                        let retry_after = http_status
+                            .and_then(crate::ops::upload::stats::take_json_refusal_retry_after);
+                        let outcome = if read <= RECEIPT_RETRY_MS.len() as u32 {
+                            "retry"
                         } else {
-                            stage.done("missing", "fail");
-                        }
+                            "fail"
+                        };
+                        stage.done_with_refusal(
+                            "missing",
+                            outcome,
+                            http_status,
+                            server_code,
+                            retry_after,
+                        );
                         Err(())
                     }
                 }
@@ -433,10 +466,16 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
 async fn read_entry<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
     file_id: &str,
-) -> Option<UploadReceipt> {
-    let wire = client.fetch_file(file_id).await.ok()?;
-    let entry = decode_entry(&wire).ok()?;
-    (!entry.name.is_empty()).then(|| UploadReceipt {
+) -> Result<UploadReceipt, Option<crate::wire::WireError>> {
+    let mut get = crate::ops::client::request("GET", "/drive/v1/files", vec![], None);
+    get.push_segment(file_id);
+    let response = client.read_detailed(get).await.map_err(|(_, wire)| wire)?;
+    let wire = crate::wire::decode_file(&response.body).map_err(|_| None)?;
+    let entry = decode_entry(&wire).map_err(|_| None)?;
+    if entry.name.is_empty() {
+        return Err(None);
+    }
+    Ok(UploadReceipt {
         remote_entry_id: EntryId(file_id.to_owned()),
         final_name: entry.name,
     })

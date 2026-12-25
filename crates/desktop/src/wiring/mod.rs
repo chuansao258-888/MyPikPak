@@ -32,6 +32,7 @@ mod subtitle_link;
 mod thumb_assembly;
 mod thumbnail_fallback;
 mod thumbnail_handles;
+mod upload_diag;
 
 pub(crate) use proxy::read_boot_preferences;
 
@@ -268,10 +269,10 @@ pub(crate) fn drain_provider_diag() {
     }
 }
 
-/// DIAG-2: pumps the diagnostic rings into the log every 2 s: the provider
-/// row-skip ring always, the thumb and API rings while debug logging is on,
-/// so a slow API leg is visible without a failed request. Runs on the app's
-/// own async runtime; one task, started from `wiring::setup`.
+/// DIAG-2 / LUP-B01..B07: pumps the diagnostic rings into the log every 2 s:
+/// the provider row-skip ring and upload diagnostics always, the thumb and API
+/// rings while debug logging is on. Runs on the app's own async runtime; one
+/// task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
     registry().spawn_poller(
         "wiring.diag_pump",
@@ -285,9 +286,16 @@ pub(crate) fn start_diag_pump() {
             }
             drain_writer_watch();
             drain_provider_diag();
+            upload_diag::pump();
             mypikpak_core::tasks::PollTick::Active
         },
     );
+}
+
+/// Test seam for invoking one upload diagnostic pump pass directly.
+#[doc(hidden)]
+pub fn pump_upload_diag() {
+    upload_diag::pump();
 }
 
 pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool {

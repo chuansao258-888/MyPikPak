@@ -3,5 +3,6 @@ pub(crate) mod multipart;
 pub(crate) mod reference;
 pub(super) mod service;
 pub mod session;
+pub mod stats;
 
 pub use service::PikPakUpload;

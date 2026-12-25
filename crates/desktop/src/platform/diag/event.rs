@@ -2,7 +2,7 @@
 //! (`op`, `code`, optional `elapsed_ms`, then caller fields) and the single
 //! redactor [`sanitize_log_text`].
 
-use super::file_log::{LogLevel, sanitize_log_text, write_event_line};
+use super::file_log::{LogLevel, LogSink, sanitize_log_text, write_event_line};
 
 /// One structured diagnostic event. Field values are safe counters, status or
 /// reason codes; the whole rendered line still passes through
@@ -40,7 +40,16 @@ pub fn log_event(level: LogLevel, target: &str, event: &DiagEvent<'_>) {
     let line = sanitize_log_text(&event.render());
     #[cfg(test)]
     test_support::record(level, target, &line);
-    write_event_line(level, target, &line);
+    write_event_line(LogSink::Main, level, target, &line);
+}
+
+/// LUP-B06 / LUP-B07: writes a structured upload diagnostic event to
+/// `uploads.log` through the single redactor (`sanitize_log_text`).
+pub fn log_upload_event(level: LogLevel, target: &str, event: &DiagEvent<'_>) {
+    let line = sanitize_log_text(&event.render());
+    #[cfg(test)]
+    test_support::record(level, target, &line);
+    write_event_line(LogSink::Upload, level, target, &line);
 }
 
 /// Shorthand constructor for [`DiagEvent`] with nested `key = value` fields:

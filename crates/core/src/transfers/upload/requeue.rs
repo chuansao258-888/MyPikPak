@@ -38,6 +38,7 @@ impl Engine {
             crate::shared::tasks::TaskScope::Global,
             async move {
                 crate::shared::retry::sleep_ms(delay).await;
+                super::diag::record_upload_wait_ms(delay);
                 let _ = tx.send(EngineCommand::UploadAutoRetry { id, attempt, epoch });
             },
         );
@@ -136,6 +137,7 @@ impl Engine {
         if !self.auto_retry_still_applies(id, attempt, epoch) {
             return;
         }
+        super::diag::record_upload_retry();
         // The same transition a manual Retry performs (breakpoints kept,
         // TRF-U04) but without resetting the chain counter, so the total
         // automatic budget stays at 3.

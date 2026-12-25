@@ -215,11 +215,19 @@ impl super::super::service::facade::TransferService {
         };
         self.session
             .with_committed_account(expected, Some(epoch), |_, _| Ok(()))?;
+        let scan_ms = upload.source.scan_ms(expected, &grants);
+        let admitted_files = tasks.len();
+        let admitted_bytes: u64 = tasks.iter().fold(0_u64, |sum, task| {
+            sum.saturating_add(task.fingerprint.size_bytes)
+        });
+        let admitted_folders = count_admitted_folders(&tasks, admission.empty_directory_count);
+        let db_started_ms = self.clock.now_ms();
         let inserted = store_call(&store, {
             let (result, tasks) = (admission.clone(), tasks.clone());
             move |store| store.admit_upload(&header, &result, &tasks)
         })
         .await?;
+        let db_ms = self.clock.now_ms().saturating_sub(db_started_ms);
         self.session
             .with_committed_account(expected, Some(epoch), |_, _| Ok(()))?;
         match inserted {
@@ -231,6 +239,7 @@ impl super::super::service::facade::TransferService {
             InsertOutcome::Inserted => {}
         }
         upload.source.consume(expected, &grants);
+        let engine_started_ms = self.clock.now_ms();
         self.request(|reply| EngineCommand::RegisterUploads {
             expected: expected.to_string(),
             epoch,
@@ -238,8 +247,38 @@ impl super::super::service::facade::TransferService {
             reply,
         })
         .await?;
+        let engine_ms = self.clock.now_ms().saturating_sub(engine_started_ms);
+        super::diag::record_upload_admission(super::diag::UploadAdmissionMetrics {
+            folders: admitted_folders,
+            files: admitted_files,
+            bytes: admitted_bytes,
+            scan_ms,
+            db_ms,
+            engine_ms,
+        });
         Ok(admission)
     }
+}
+
+fn count_admitted_folders(tasks: &[UploadTaskRecord], empty_directory_count: u32) -> usize {
+    let mut dirs = std::collections::HashSet::new();
+    for task in tasks {
+        if task.relative_dir.is_empty() {
+            continue;
+        }
+        let mut prefix = String::new();
+        for segment in task.relative_dir.split('/') {
+            if segment.is_empty() {
+                continue;
+            }
+            if !prefix.is_empty() {
+                prefix.push('/');
+            }
+            prefix.push_str(segment);
+            dirs.insert(prefix.clone());
+        }
+    }
+    dirs.len().saturating_add(empty_directory_count as usize)
 }
 
 pub(super) fn valid_relative(relative: &str) -> bool {
