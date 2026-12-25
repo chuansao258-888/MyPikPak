@@ -69,4 +69,11 @@ impl FolderJobRuntime {
             speed_bps: 0,
         }
     }
+
+    /// LUP-B25: stopped by the daily number. It goes on by itself, so nobody
+    /// has to be told that it waits.
+    pub(in crate::transfers) fn waits_for_tomorrow(&self) -> bool {
+        self.record.state == UploadFolderJobState::Stopped
+            && self.record.reason.as_deref() == Some("daily")
+    }
 }

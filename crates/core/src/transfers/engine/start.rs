@@ -10,6 +10,7 @@ use crate::transfers::{
     download::worker::{WorkerContext, run_worker},
     engine::core::{EngineCommand, WorkerReport},
     ports::DeleteOutcome,
+    runtime::Runtime,
     state::{candidate_name, stable_code},
     store_call::store_call,
     views::TransferUpdate,
@@ -293,6 +294,7 @@ impl super::core::Engine {
         }
         let is_upload = runtime.upload.is_some();
         let persisted = if let Some(mut next) = runtime.upload.clone() {
+            self.pace.end(&next.operation, false);
             next.state = TransferState::Failed;
             next.error = Some(code.into());
             self.save_upload(next).await
@@ -334,22 +336,25 @@ impl super::core::Engine {
 
     pub(in crate::transfers) async fn pump(&mut self) {
         while !self.session_stale() {
-            // LUP-B20/B22 (lane U2): the one place the pace is asked before
-            // the next upload leaves the queue. A closed gate holds no slot
-            // and no worker; until U2 lands the gate is always open.
-            if let Some(next) = self.scheduler.front()
-                && self
-                    .tasks
-                    .get(next)
-                    .is_some_and(|runtime| runtime.upload.is_some())
-                && !self.pace.pass()
-            {
-                break;
-            }
-            let Some(id) = self.scheduler.take_next() else {
+            // LUP-B22/B27: the one place the gate is asked. An upload it holds
+            // stays in the queue without a slot, and the downloads behind it
+            // go on.
+            let (tasks, pace) = (&self.tasks, &self.pace);
+            let upload = |id: &TransferId| tasks.get(id).and_then(|task| task.upload.as_ref());
+            let Some(id) = self
+                .scheduler
+                .take_next_where(|id| upload(id).is_none_or(|file| pace.admit(&file.operation)))
+            else {
                 break;
             };
+            let file = upload(&id).map(|file| file.operation.clone());
             self.start_task(&id).await;
+            let running = |task: &Runtime| task.task.state == TransferState::Running;
+            if let Some(file) = file
+                && !self.tasks.get(&id).is_some_and(running)
+            {
+                self.pace.end(&file, false);
+            }
         }
         self.update_counts();
     }

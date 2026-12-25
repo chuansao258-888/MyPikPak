@@ -73,6 +73,70 @@ fn only_library_writer_calls_raw_directory_listing() {
     );
 }
 
+/// LUP-B20: in the code of an upload one function sends creates, and it takes
+/// the pass of the gate by value. A second sender would go around the pace.
+#[test]
+fn lup_b20_every_create_of_an_upload_takes_a_pass() {
+    #[derive(Default)]
+    struct Senders {
+        function: String,
+        takes_pass: bool,
+        found: Vec<(String, bool)>,
+    }
+    impl Senders {
+        fn enter(&mut self, signature: &syn::Signature, visit: impl FnOnce(&mut Self)) {
+            let takes_pass = signature.inputs.iter().any(|input| {
+                matches!(input, syn::FnArg::Typed(input)
+                    if matches!(&*input.ty, syn::Type::Path(ty) if ty.path.is_ident("UploadPass")))
+            });
+            let outer = (
+                std::mem::replace(&mut self.function, signature.ident.to_string()),
+                std::mem::replace(&mut self.takes_pass, takes_pass),
+            );
+            visit(self);
+            (self.function, self.takes_pass) = outer;
+        }
+    }
+    impl<'ast> Visit<'ast> for Senders {
+        fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+            if !node.attrs.iter().any(is_cfg_test) {
+                syn::visit::visit_item_mod(self, node);
+            }
+        }
+        fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+            self.enter(&node.sig, |this| syn::visit::visit_item_fn(this, node));
+        }
+        fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+            self.enter(&node.sig, |this| syn::visit::visit_impl_item_fn(this, node));
+        }
+        fn visit_ident(&mut self, node: &'ast syn::Ident) {
+            if node == "send_write" || node == "send_write_detailed" {
+                self.found.push((self.function.clone(), self.takes_pass));
+            }
+        }
+    }
+
+    let ops = root().join("crates/provider-pikpak/src/ops");
+    let mut files = rust_files(&ops.join("upload"));
+    files.push(ops.join("folder_path.rs"));
+    let mut found = Vec::new();
+    for path in files {
+        let mut senders = Senders::default();
+        senders.visit_file(&syn::parse_file(&fs::read_to_string(&path).unwrap()).unwrap());
+        let path = support::relative(&path, &ops);
+        found.extend(
+            senders
+                .found
+                .into_iter()
+                .map(|(function, takes_pass)| (path.clone(), function, takes_pass)),
+        );
+    }
+    assert_eq!(
+        found,
+        [("upload/paced.rs".to_owned(), "create".to_owned(), true)]
+    );
+}
+
 fn collect_javdb_literals(tokens: &str, out: &mut Vec<String>) {
     let mut chars = tokens.chars();
     while let Some(ch) = chars.next() {

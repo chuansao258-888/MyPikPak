@@ -124,6 +124,32 @@ impl super::core::Engine {
         });
     }
 
+    /// LUP-B32: one event when the gate has changed for the page.
+    // reuse-ignore: LUP pace-event emitter; shares the revision with emit_folders, not the payload
+    pub(in crate::transfers) fn emit_pace(&mut self) {
+        let pace = self.pace.view();
+        if pace == self.pace_sent {
+            return;
+        }
+        // The waiting changes of the jobs go first: their timer belongs to the
+        // revision before this event.
+        self.flush_folders();
+        if self.session_stale() {
+            self.subscribers.clear();
+            return;
+        }
+        let Some(current) = self.current.as_ref() else {
+            return;
+        };
+        self.pace_sent = pace.clone();
+        self.folders_revision += 1;
+        self.broadcast(TransferEvent::Pace {
+            session_id: current.session_id.clone(),
+            revision: self.folders_revision,
+            pace,
+        });
+    }
+
     /// LUP-B10: count progress while the confirm dialog of a large drop is open.
     // reuse-ignore: LUP scan-progress emitter; distinct payload from the task emit (shared event vocabulary only)
     pub(in crate::transfers) fn emit_folder_scan(
@@ -217,7 +243,13 @@ impl super::core::Engine {
             }
         }
         crate::transfers::upload::diag::set_upload_open_counts(upload_queued, upload_active);
-        self.power.set_active(has_running);
+        // LUP-B28: a running folder job keeps the computer awake, also while
+        // the gate is closed.
+        let job_running = self
+            .folder_jobs
+            .values()
+            .any(|job| job.record.state.feedable());
+        self.power.set_active(has_running || job_running);
     }
 }
 

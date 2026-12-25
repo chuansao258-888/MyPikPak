@@ -441,7 +441,7 @@ fn is_allowed_quota_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '=' | ';' | ',' | '.' | ' ')
 }
 
-fn is_remaining_quota_header(lower_name: &str) -> bool {
+pub(super) fn is_remaining_quota_header(lower_name: &str) -> bool {
     lower_name.contains("remaining") || lower_name.contains("rest") || lower_name.contains("left")
 }
 
@@ -449,7 +449,7 @@ fn is_dynamic_quota_header(lower_name: &str) -> bool {
     is_remaining_quota_header(lower_name) || lower_name.contains("reset")
 }
 
-fn parse_leading_u64(value: &str) -> Option<u64> {
+pub(super) fn parse_leading_u64(value: &str) -> Option<u64> {
     let trimmed = value.trim();
     let digits_end = trimmed
         .find(|ch: char| !ch.is_ascii_digit())

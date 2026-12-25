@@ -30,6 +30,7 @@ impl Engine {
         let size = next.fingerprint.size_bytes;
         let source_unavailable = matches!(outcome, WorkerOutcome::SourceUnavailable);
         let mut requeue_delay: Option<u64> = None;
+        let held = self.end_run(&next.operation, &outcome);
         match outcome {
             WorkerOutcome::Completed(_)
             | WorkerOutcome::Stopped
@@ -119,6 +120,25 @@ impl Engine {
                     }
                     self.end_job_task(&job_id, id);
                     self.notify_job_progress(&job_id);
+                }
+            }
+            WorkerOutcome::Stopped | WorkerOutcome::Failed(_) if held => {
+                // LUP-B23 to B25: it waits for the gate, or for the job when
+                // that was paused meanwhile.
+                next.state = TransferState::Queued;
+                next.error = None;
+                next.needs_reprobe |= matches!(
+                    outcome,
+                    WorkerOutcome::Failed(mypikpak_domain::error::DomainError::OutcomeUnknown)
+                );
+                if self.save_upload(next.clone()).await.is_err() {
+                    self.park_unsettled_job_file(id, next);
+                    self.stop_job(&job_id, "storage_failed").await;
+                } else if self
+                    .job_feed_state(&job_id)
+                    .is_some_and(|(feedable, _)| feedable)
+                {
+                    self.scheduler.enqueue(id.clone());
                 }
             }
             WorkerOutcome::Stopped | WorkerOutcome::SourceUnavailable => {

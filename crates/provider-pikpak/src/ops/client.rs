@@ -249,15 +249,27 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         &self,
         request: ApiRequest,
     ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
+        self.read_watched(request, &|_| true).await
+    }
+
+    /// `read_detailed` for an upload: `watch` sees every answer of the server
+    /// and says whether this read may still repeat (LUP-B22).
+    // reuse-ignore: the body of read_detailed, which was here before; it gained the watcher only
+    pub(crate) async fn read_watched(
+        &self,
+        request: ApiRequest,
+        watch: &(dyn Fn(&ApiResponse) -> bool + Sync),
+    ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
         // DIAG-2: one redacted timing line per read (guard records on drop).
         let mut diag = ReadDiag::new(&request);
         let mut delay = RETRY_INITIAL_DELAY_MS;
         for attempt in 0..MAX_READ_ATTEMPTS {
             diag.attempts = attempt + 1;
-            let response = match self.transport.send(request.clone()).await {
+            let (response, may_repeat) = match self.transport.send(request.clone()).await {
                 Ok(response) => {
                     diag.status = Some(response.status);
-                    response
+                    let may_repeat = watch(&response);
+                    (response, may_repeat)
                 }
                 Err(_) if attempt + 1 < MAX_READ_ATTEMPTS => {
                     diag.timed(self.sleeper.sleep(jittered_delay(delay, attempt)))
@@ -269,7 +281,8 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             };
             // SPC-B01: a quota refusal is never repeated by itself, even when
             // the status alone would retry (429, 5xx).
-            let retryable = classify::read_repeats(response.status)
+            let retryable = may_repeat
+                && classify::read_repeats(response.status)
                 && classify::signal_quota_refusal(&classify::signal_from_body(
                     response.status,
                     &response.body,
@@ -295,7 +308,8 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 .body
                 .get(RETRY_AFTER_MS_FIELD)
                 .and_then(Value::as_u64)
-                .unwrap_or_default();
+                .unwrap_or_default()
+                .min(crate::transport::tuning::READ_RETRY_AFTER_MAX_MS);
             diag.timed(self.sleeper.sleep(delay.max(retry_after))).await;
             delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
         }

@@ -18,6 +18,7 @@ pub use diag::{
     upload_counters_snapshot,
 };
 pub use multipart::part_parallelism;
+pub use pace::{UploadAnswer, UploadPace, UploadPass, UploadQuota};
 pub use ports::{
     FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile,
     MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants,

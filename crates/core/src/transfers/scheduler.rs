@@ -31,17 +31,21 @@ impl Scheduler {
         before != self.queue.len()
     }
 
-    /// The queue head without taking it (the LUP pace asks before an upload
-    /// is taken).
-    pub fn front(&self) -> Option<&TransferId> {
-        self.queue.front()
+    pub fn take_next(&mut self) -> Option<TransferId> {
+        self.take_next_where(|_| true)
     }
 
-    pub fn take_next(&mut self) -> Option<TransferId> {
+    /// The first entry that may start now; the ones before it keep their
+    /// places (LUP-B27). `may_start` is only asked while a slot is free.
+    pub fn take_next_where(
+        &mut self,
+        may_start: impl FnMut(&TransferId) -> bool,
+    ) -> Option<TransferId> {
         if self.active >= self.max_active {
             return None;
         }
-        let next = self.queue.pop_front()?;
+        let at = self.queue.iter().position(may_start)?;
+        let next = self.queue.remove(at)?;
         self.active += 1;
         Some(next)
     }

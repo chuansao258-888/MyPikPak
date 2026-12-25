@@ -19,6 +19,7 @@ use mypikpak_domain::{
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
 use super::admission::target_label;
+use super::pace::UploadPace;
 use super::ports::{
     UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCheckpoint, UploadMultipartCheckpoint,
     UploadPart, UploadPlan, UploadResult, UploadTarget, UploadWrite,
@@ -82,6 +83,7 @@ pub(super) struct UploadWorker {
     pub(super) upload_connections: Arc<Semaphore>,
     pub(super) upload_byte_budget: Arc<Semaphore>,
     pub(super) rate: Arc<RateLimiter>,
+    pub(super) pace: Arc<UploadPace>,
 }
 
 impl UploadWorker {
@@ -116,7 +118,8 @@ impl UploadWorker {
                 &self.fence.expected,
                 record.target.as_ref(),
             )
-            .await?;
+            .await
+            .inspect_err(|error| self.note_read(*error))?;
         }
         self.check_stop()?;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -287,6 +290,7 @@ impl UploadWorker {
                 interrupted: Arc<AtomicBool>,
             }
 
+            let pace = Arc::clone(&self.pace);
             let mut retry = WholeRetry {
                 worker: self,
                 remote: remote.clone(),
@@ -314,6 +318,7 @@ impl UploadWorker {
                             return Err(DomainError::Cancelled);
                         }
                         worker.check_stop()?;
+                        worker.pace.check(write.operation)?;
                         worker.acquire_rate(len as u64).await?;
                         worker
                             .fence
@@ -325,7 +330,9 @@ impl UploadWorker {
                     })
                 },
                 |error| {
-                    if transient_upload_error(error) {
+                    // LUP-B23/B24: a closed gate ends the run, the file goes
+                    // back to the queue.
+                    if transient_upload_error(error) && pace.check(write.operation).is_ok() {
                         HttpClass::Retryable {
                             retry_after_ms: None,
                         }

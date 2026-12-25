@@ -1072,6 +1072,12 @@ fn receipt(operation: &OperationId) -> UploadReceipt {
 }
 
 impl UploadRemote for UploadPeer {
+    /// LUP-B22: these tests start with an open gate, as after a first file.
+    fn bind_pace(&self, pace: std::sync::Arc<mypikpak_core::transfers::UploadPace>) {
+        let earlier = mypikpak_domain::transfers::OperationId("earlier".into());
+        pace.report(&earlier, mypikpak_core::transfers::UploadAnswer::Stored);
+    }
+
     fn find_landed_upload<'a>(
         &'a self,
         _: &'a AccountScope,

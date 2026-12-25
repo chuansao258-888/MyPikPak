@@ -71,7 +71,7 @@ pub enum TransferEvent {
         removed: Vec<String>,
         total: UploadFolderTotalView,
     },
-    /// LUP L2: the state of the one pace. Lane U1 always answers `open`.
+    /// LUP-B32: the state of the one pace, when it has changed.
     Pace {
         session_id: String,
         revision: u64,
@@ -135,7 +135,7 @@ pub enum UploadPaceReason {
     Daily,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UploadPaceView {
     pub state: UploadPaceState,
     pub reason: Option<UploadPaceReason>,

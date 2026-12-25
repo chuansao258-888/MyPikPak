@@ -6,6 +6,7 @@
 //! [`mypikpak_domain::http::classify_http`] to [`DomainError`] in one function,
 //! [`map_signal`].
 
+use mypikpak_core::transfers::UploadAnswer;
 use mypikpak_domain::{
     error::DomainError,
     http::{ErrorSignal, HttpClass, classify_http, mentions_captcha},
@@ -284,6 +285,43 @@ pub fn is_rejection_status(status: u16) -> bool {
 /// (429 rate limit, 403 permission/STS refusal, or any 5xx).
 pub fn is_upload_refusal_status(status: u16) -> bool {
     status == 429 || status == 403 || (500..=599).contains(&status)
+}
+
+/// LUP-B22: what the upload gate has to know of one API answer. No status
+/// means that no answer came. A 5xx is an answer: only 429 and the quota codes
+/// (SPC-B01) speak about the pace.
+// reuse-ignore: makes the core type UploadAnswer out of a classified API answer (BE-R1)
+pub(crate) fn upload_answer(
+    error: DomainError,
+    status: Option<u16>,
+    retry_after_ms: Option<u64>,
+) -> UploadAnswer {
+    match (UploadAnswer::of(error), status) {
+        (quota @ UploadAnswer::Quota(_), _) => quota,
+        (_, None) => UploadAnswer::NoResponse,
+        (_, Some(status)) if is_rate_limited(status) => UploadAnswer::Slowed { retry_after_ms },
+        _ => UploadAnswer::Answered,
+    }
+}
+
+pub(crate) fn is_rate_limited(status: u16) -> bool {
+    matches!(status_class(status, false), HttpClass::RateLimited { .. })
+}
+
+/// LUP-B22: the same for the object storage, which also asks for a slower pace
+/// with 503.
+pub(crate) fn object_answer(error: &crate::transport::ObjectError) -> UploadAnswer {
+    use crate::transport::ObjectError;
+    let retry_after_ms = match error {
+        ObjectError::NoResponse => return UploadAnswer::NoResponse,
+        ObjectError::Refused(meta) => meta.retry_after_ms,
+        _ => None,
+    };
+    if object_status_code(error).is_some_and(|status| status == 503 || is_rate_limited(status)) {
+        UploadAnswer::Slowed { retry_after_ms }
+    } else {
+        UploadAnswer::Answered
+    }
 }
 
 /// Maps the shared HTTP class to a [`DomainError`] (the one provider mapper).

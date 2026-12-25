@@ -10,7 +10,6 @@ use crate::transfers::{
     store_call::store_call,
     views::{
         UploadFolderJobView, UploadFolderJobViewState, UploadFolderTotalView, UploadFoldersView,
-        UploadPaceView,
     },
 };
 
@@ -49,7 +48,7 @@ impl Engine {
         UploadFoldersView {
             revision: self.folders_revision,
             jobs: views,
-            pace: UploadPaceView::default(),
+            pace: self.pace.view(),
             total: self.folders_total_view(),
         }
     }

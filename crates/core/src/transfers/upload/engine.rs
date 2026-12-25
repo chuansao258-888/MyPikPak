@@ -8,12 +8,15 @@ use mypikpak_domain::{
 use tokio::sync::mpsc;
 
 use super::cleanup::cleanup_marker;
+use super::pace::UploadAnswer;
 use super::ports::{UploadCheckpoint, UploadMultipartCheckpoint, UploadRemoteRef};
 use super::runner::{UploadFence, UploadWorker, WorkerOutcome};
 use crate::transfers::{
     engine::core::{Engine, WorkerReport},
     runtime::Runtime,
-    state::{PROGRESS_TICK_MS, stable_code, transient_upload_code},
+    state::{
+        PROGRESS_TICK_MS, is_quota_code, stable_code, transient_upload_code, transient_upload_error,
+    },
     store_call::store_call,
     views::{ControlAction, TransferUpdate},
 };
@@ -237,6 +240,7 @@ impl Engine {
             upload_connections: std::sync::Arc::clone(&self.upload_connections),
             upload_byte_budget: std::sync::Arc::clone(&self.upload_byte_budget),
             rate: std::sync::Arc::clone(&self.rate),
+            pace: std::sync::Arc::clone(&self.pace),
         };
         // TRF-D06: the same supervision as the download worker; a panic settles
         // the row through the upload worker's own failure report.
@@ -353,7 +357,12 @@ impl Engine {
             _ => return Ok(false),
         }
         let state = next.state;
+        let operation = next.operation.clone();
         self.save_upload(next).await?;
+        if user_requeue {
+            // LUP-B25: 「继续」 of a single upload opens the gate as well.
+            self.pace.reopen();
+        }
         if action == Retry && user_requeue {
             super::diag::record_upload_retry();
         }
@@ -378,6 +387,8 @@ impl Engine {
             if let Some(stop) = &runtime.stop {
                 let _ = stop.try_send(());
             }
+            // LUP-B28: also when it waits for its pass.
+            self.pace.cancel(&operation);
         }
         if state == Queued {
             self.scheduler.enqueue(id.clone());
@@ -518,6 +529,32 @@ impl Engine {
         ))
     }
 
+    /// The run of a file is over. `true` when the gate has ended it: the file
+    /// goes back to the queue, uses no retry and counts no failure
+    /// (LUP-B23 to LUP-B25).
+    pub(in crate::transfers) fn end_run(
+        &self,
+        file: &mypikpak_domain::transfers::OperationId,
+        outcome: &WorkerOutcome,
+    ) -> bool {
+        if let WorkerOutcome::Failed(error) = outcome
+            && is_quota_code(Some(stable_code(*error)))
+        {
+            self.pace.report(file, UploadAnswer::Quota(*error));
+        }
+        let done = matches!(outcome, WorkerOutcome::Completed(_));
+        let held = self.pace.end(file, done);
+        held && match outcome {
+            WorkerOutcome::Completed(_) | WorkerOutcome::SourceUnavailable => false,
+            WorkerOutcome::Stopped => true,
+            WorkerOutcome::Failed(error) => {
+                transient_upload_error(error)
+                    || *error == DomainError::OutcomeUnknown
+                    || is_quota_code(Some(stable_code(*error)))
+            }
+        }
+    }
+
     pub(in crate::transfers) async fn settle_upload(
         &mut self,
         id: &TransferId,
@@ -535,7 +572,21 @@ impl Engine {
             return;
         };
         let prev_bytes = next.bytes;
+        let held = self.end_run(&next.operation, &outcome);
         match outcome {
+            // LUP-B23/B24: it waits with the others. The file that brought a
+            // quota refusal shows it (SPC-B01).
+            WorkerOutcome::Failed(error)
+                if held && !cancel_pending && !is_quota_code(Some(stable_code(error))) =>
+            {
+                next.state = if next.state == TransferState::Pausing {
+                    TransferState::Paused
+                } else {
+                    TransferState::Queued
+                };
+                next.error = None;
+                next.needs_reprobe |= error == DomainError::OutcomeUnknown;
+            }
             WorkerOutcome::Completed(receipt) => {
                 next.state = if cancel_pending {
                     TransferState::Removed
@@ -624,6 +675,9 @@ impl Engine {
             TransferUpdate::Task(runtime.view())
         };
         self.emit(update);
+        if state == TransferState::Queued {
+            self.scheduler.enqueue(id.clone());
+        }
         if state == TransferState::Failed {
             if transient {
                 self.schedule_upload_auto_retry(id, failed_attempt, auto_retries);

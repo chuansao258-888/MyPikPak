@@ -8,13 +8,13 @@ use crate::transport::{SecretText, TransportError};
 /// never decoded into a provider wire type or exposed beyond retry policy.
 pub const RETRY_AFTER_MS_FIELD: &str = "_mypikpak_retry_after_ms";
 
-/// Upper bound for a server-requested delay: a misbehaving `Retry-After` must
-/// never park a request for minutes.
+/// Upper bound for a server-requested delay. The reads cap their own wait lower,
+/// so a misbehaving `Retry-After` never parks a request for minutes.
 pub use crate::transport::tuning::RETRY_AFTER_MAX_MS;
 
 /// `Retry-After` in delta-seconds form (the form PikPak and its CDN send).
 /// The HTTP-date form is ignored (the caller's own backoff applies) so the
-/// crate needs no date-parsing dependency; the value is capped at 60 s.
+/// crate needs no date-parsing dependency; the value is capped at 1 h.
 #[doc(hidden)]
 pub fn retry_after_ms(value: &str, _now: SystemTime) -> Option<u64> {
     let seconds = value.trim().parse::<u64>().ok()?;
@@ -221,6 +221,10 @@ pub(crate) fn observe_upload_ratelimit_headers<'a>(
                 || mypikpak_core::transfers::upload_counters_snapshot().open() > 0));
     if !should_collect {
         return;
+    }
+    let headers: Vec<_> = headers.into_iter().collect();
+    if is_upload_create_request(method, url) {
+        crate::ops::upload::quota::remember(&headers);
     }
     crate::ops::upload::stats::observe_quota_headers(headers);
 }

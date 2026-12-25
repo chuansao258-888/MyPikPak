@@ -12,6 +12,7 @@ use mypikpak_domain::{
 
 use crate::ops::client::Client;
 use crate::ops::upload::diag;
+use crate::ops::upload::paced::PacedFile;
 use crate::transport::{ApiHost, ApiRequest, ApiTransport, ObjectCredentials, ObjectPart, Sleeper};
 use crate::wire::{TaskPhase, decode_entry, decode_task};
 
@@ -232,6 +233,7 @@ pub(crate) enum PollAnswer {
 
 struct UploadWaitState<'a, T: ApiTransport, S: Sleeper> {
     client: &'a Client<T, S>,
+    file: &'a PacedFile<'a>,
     task_id: &'a str,
     delay: u64,
     elapsed: u64,
@@ -242,10 +244,12 @@ struct UploadWaitState<'a, T: ApiTransport, S: Sleeper> {
 /// CLD-03 poll with the 10-minute upload budget (PV-24).
 pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: &PacedFile<'_>,
     task_id: &str,
 ) -> PollAnswer {
     let mut state = UploadWaitState {
         client,
+        file,
         task_id,
         delay: UPLOAD_POLL_INITIAL_MS,
         elapsed: 0,
@@ -261,6 +265,7 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
         spec,
         |state: &mut UploadWaitState<'_, T, S>, _poll: PollState| {
             let client = state.client;
+            let file = state.file;
             let task_id = state.task_id;
             Box::pin(async move {
                 state.poll = state.poll.saturating_add(1);
@@ -268,7 +273,7 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                 let stage = diag::UploadStage::new("poll", poll);
                 let mut get = crate::ops::client::request("GET", "/drive/v1/tasks", vec![], None);
                 get.push_segment(task_id);
-                match client.read_detailed(get).await {
+                match file.read(client, get).await {
                     Ok(response) => {
                         if let Ok(task) = decode_task(&response.body) {
                             match task.phase {
@@ -302,13 +307,17 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                             )
                         });
                         stage.done_with_refusal(&diag::error_tag(&error), "retry", refusal);
-                        if !matches!(
-                            error,
-                            DomainError::NetworkFailed
-                                | DomainError::DriveNotFound
-                                | DomainError::RateLimited
-                                | DomainError::DriveTimeout
-                        ) {
+                        // LUP-B23/B24: a closed gate ends the wait; the task
+                        // is asked once when the file starts again.
+                        if file.is_cut()
+                            || !matches!(
+                                error,
+                                DomainError::NetworkFailed
+                                    | DomainError::DriveNotFound
+                                    | DomainError::RateLimited
+                                    | DomainError::DriveTimeout
+                            )
+                        {
                             state.outcome = Some(PollAnswer::TimedOut);
                             return PollTick::Stop;
                         }
@@ -336,11 +345,12 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
 /// readable phase answer is `TimedOut` = "not proven", never a fake failure.
 pub(crate) async fn query_upload_task_once<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: &PacedFile<'_>,
     task_id: &str,
 ) -> PollAnswer {
     let mut get = crate::ops::client::request("GET", "/drive/v1/tasks", vec![], None);
     get.push_segment(task_id);
-    match client.read(get).await {
+    match file.read(client, get).await {
         Ok(response) => match decode_task(&response.body) {
             Ok(task) if task.phase == Some(TaskPhase::Complete) => {
                 PollAnswer::Completed(task.file_id.filter(|id| !id.is_empty()))
@@ -391,16 +401,19 @@ pub(crate) fn probe_request(
 /// already landed, so giving up after one lost read is a fake ambiguity.
 pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: &PacedFile<'_>,
     file_id: Option<&str>,
 ) -> Option<UploadReceipt> {
     let file_id = file_id.filter(|id| !id.is_empty())?;
     struct ReceiptRetry<'a, T: ApiTransport, S: Sleeper> {
         client: &'a Client<T, S>,
+        file: &'a PacedFile<'a>,
         file_id: &'a str,
         read: u32,
     }
     let mut state = ReceiptRetry {
         client,
+        file,
         file_id,
         read: 0,
     };
@@ -428,10 +441,11 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
             state.read = state.read.saturating_add(1);
             let read = state.read;
             let client = state.client;
+            let file = state.file;
             let file_id = state.file_id;
             Box::pin(async move {
                 let stage = diag::UploadStage::new("receipt", read);
-                match read_entry(client, file_id).await {
+                match read_entry(client, file, file_id).await {
                     Ok(receipt) => {
                         stage.ok();
                         Ok(receipt)
@@ -465,11 +479,12 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
 
 async fn read_entry<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: &PacedFile<'_>,
     file_id: &str,
 ) -> Result<UploadReceipt, Option<crate::wire::WireError>> {
     let mut get = crate::ops::client::request("GET", "/drive/v1/files", vec![], None);
     get.push_segment(file_id);
-    let response = client.read_detailed(get).await.map_err(|(_, wire)| wire)?;
+    let response = file.read(client, get).await.map_err(|(_, wire)| wire)?;
     let wire = crate::wire::decode_file(&response.body).map_err(|_| None)?;
     let entry = decode_entry(&wire).map_err(|_| None)?;
     if entry.name.is_empty() {

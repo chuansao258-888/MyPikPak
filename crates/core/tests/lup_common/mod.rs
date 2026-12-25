@@ -6,10 +6,10 @@
 pub(crate) mod upload_common;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
     },
 };
 
@@ -19,7 +19,7 @@ use mypikpak_core::{
     session::LOGIN_OPERATION,
     transfers::{
         ENQUEUE_OPERATION, TransferService, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION,
-        UploadAssembly, UploadCompletionSlot, UploadInput,
+        UploadAnswer, UploadAssembly, UploadCompletionSlot, UploadInput, UploadPace,
         ports::{
             FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile,
             ResolvedUpload, SourceGrants, TransferFuture, UploadPart, UploadPlan, UploadRemote,
@@ -399,6 +399,15 @@ pub struct JobPeer {
     pub fail_whole: Mutex<Option<DomainError>>,
     /// LUP-B1A: while set, every create answers DriveNotFound (target gone).
     pub target_gone: std::sync::atomic::AtomicBool,
+    /// LUP L2: asks the gate before each create and tells it every answer, as
+    /// the real provider does. Without it the gate is open from the start.
+    pub paced: bool,
+    pub pace: Mutex<Option<Arc<UploadPace>>>,
+    /// The answers of the next creates of a paced peer, instead of a success.
+    pub refusals: Mutex<VecDeque<(UploadAnswer, DomainError)>>,
+    /// No request of a paced peer gets an answer; `lost` counts them.
+    pub offline: AtomicBool,
+    pub lost: AtomicUsize,
 }
 
 impl Default for JobPeer {
@@ -420,6 +429,11 @@ impl Default for JobPeer {
             gate_on_list: Mutex::new(None),
             fail_whole: Mutex::new(None),
             target_gone: std::sync::atomic::AtomicBool::new(false),
+            paced: false,
+            pace: Mutex::new(None),
+            refusals: Mutex::default(),
+            offline: AtomicBool::new(false),
+            lost: AtomicUsize::new(0),
         }
     }
 }
@@ -459,6 +473,25 @@ impl JobPeer {
         }
     }
 
+    pub fn gate(&self) -> Arc<UploadPace> {
+        self.pace.lock().unwrap().clone().expect("a bound gate")
+    }
+
+    fn tell(&self, file: &OperationId, answer: UploadAnswer) {
+        if self.paced {
+            self.gate().report(file, answer);
+        }
+    }
+
+    /// A request of a paced peer without a network.
+    fn reach(&self) -> Result<(), DomainError> {
+        if self.offline.load(Relaxed) {
+            self.lost.fetch_add(1, Relaxed);
+            return Err(DomainError::NetworkFailed);
+        }
+        Ok(())
+    }
+
     pub fn seed_dir(&self, dir: &str, children: Vec<(String, u64)>) {
         self.tree.lock().unwrap().insert(dir.to_string(), children);
     }
@@ -491,12 +524,20 @@ impl JobPeer {
 }
 
 impl UploadRemote for JobPeer {
+    fn bind_pace(&self, pace: Arc<UploadPace>) {
+        if !self.paced {
+            pace.report(&OperationId("earlier".into()), UploadAnswer::Stored);
+        }
+        *self.pace.lock().unwrap() = Some(pace);
+    }
+
     fn find_landed_upload<'a>(
         &'a self,
         _: &'a AccountScope,
         write: &'a UploadWrite<'a>,
     ) -> TransferFuture<'a, Option<UploadReceipt>> {
         Box::pin(async move {
+            self.reach()?;
             let receipt = self
                 .tree
                 .lock()
@@ -518,7 +559,23 @@ impl UploadRemote for JobPeer {
         write: &'a UploadWrite<'a>,
     ) -> TransferFuture<'a, UploadPlan> {
         Box::pin(async move {
-            self.probes.fetch_add(1, Relaxed);
+            if self.paced {
+                let _pass = self.gate().pass(write.operation).await?;
+                self.probes.fetch_add(1, Relaxed);
+                if self.reach().is_err() {
+                    self.tell(write.operation, UploadAnswer::NoResponse);
+                    // Nobody knows whether this create has landed.
+                    return Err(DomainError::OutcomeUnknown);
+                }
+                let refusal = self.refusals.lock().unwrap().pop_front();
+                if let Some((answer, error)) = refusal {
+                    self.tell(write.operation, answer);
+                    return Err(error);
+                }
+                self.tell(write.operation, UploadAnswer::Answered);
+            } else {
+                self.probes.fetch_add(1, Relaxed);
+            }
             if self.target_gone.load(Relaxed) {
                 return Err(DomainError::DriveNotFound);
             }
@@ -570,13 +627,19 @@ impl UploadRemote for JobPeer {
     ) -> TransferFuture<'a, UploadReceipt> {
         Box::pin(async move {
             hold_at_gate(&self.gate_on_put, self.puts.load(Relaxed) + 1).await;
+            if let Err(error) = self.reach() {
+                self.tell(write.operation, UploadAnswer::NoResponse);
+                return Err(error);
+            }
             self.puts.fetch_add(1, Relaxed);
             if let Some(error) = self.fail_whole.lock().unwrap().take() {
                 return Err(error);
             }
             if self.refused.lock().unwrap().contains(&write.target.name) {
+                self.tell(write.operation, UploadAnswer::Answered);
                 return Err(DomainError::FileFailed);
             }
+            self.tell(write.operation, UploadAnswer::Stored);
             let dir = write.target.relative_dir.clone();
             let name = write.target.name.clone();
             let stored = self
@@ -661,6 +724,7 @@ impl UploadRemote for JobPeer {
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async move {
             self.polls.fetch_add(1, Relaxed);
+            self.reach()?;
             let named = reference.remote_file_id.clone().unwrap_or_default();
             Ok(if self.submitted.lock().unwrap().contains(&named) {
                 UploadResult::Confirmed(UploadReceipt {
@@ -681,6 +745,7 @@ impl UploadRemote for JobPeer {
     ) -> TransferFuture<'a, Option<Vec<UploadTargetChild>>> {
         Box::pin(async move {
             let call = self.lists.fetch_add(1, Relaxed) + 1;
+            self.reach()?;
             let listing = self.tree.lock().unwrap().get(relative_dir).map(|children| {
                 children
                     .iter()
@@ -952,6 +1017,18 @@ impl LupFixture {
             ..JobPeer::default()
         });
         self.reopen();
+    }
+
+    /// LUP L2: a peer that asks the gate and reports to it. The clock is
+    /// manual: a closed gate opens only when a test moves the time.
+    pub async fn paced() -> Self {
+        let mut fx = Self::with_clock(TestClock::manual()).await;
+        fx.peer = Arc::new(JobPeer {
+            paced: true,
+            ..JobPeer::default()
+        });
+        fx.reopen();
+        fx
     }
 
     // Only the fake cloud tree and its receipt index survive the process.

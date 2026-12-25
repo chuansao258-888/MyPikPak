@@ -243,6 +243,30 @@ pub const UPLOAD_FOLDERS_FLUSH_MS: u64 = 500;
 pub const UPLOAD_FOLDERS_SPEED_WINDOW_MS: u64 = 300_000;
 pub const UPLOAD_FOLDERS_ETA_MIN_MS: u64 = 60_000;
 pub const UPLOAD_FOLDER_FAILURES_PAGE: u32 = 100;
+// LUP L2 one pace for all uploads
+/// LUP-B22: a refusal without `Retry-After` closes the gate for 30 s, doubled
+/// at each refusal in a row up to 10 min.
+pub const UPLOAD_PACE_CLOSED_MS: u64 = 30_000;
+pub const UPLOAD_PACE_CLOSED_MAX_MS: u64 = 600_000;
+/// LUP-B22: the longest `Retry-After` the gate believes.
+pub const UPLOAD_PACE_RETRY_AFTER_MAX_MS: u64 = 3_600_000;
+/// LUP-B22: the distance between two creates after the first refusal, its
+/// upper end, and the distance under which there is none any more.
+pub const UPLOAD_PACE_DISTANCE_MS: u64 = 1_000;
+pub const UPLOAD_PACE_DISTANCE_MAX_MS: u64 = 30_000;
+pub const UPLOAD_PACE_DISTANCE_MIN_MS: u64 = 250;
+/// LUP-B22: good files after which the distance shrinks by a quarter.
+pub const UPLOAD_PACE_SHRINK_FILES: u32 = 200;
+/// LUP-B21: one part in ten of a quota stays free; a quota never holds the
+/// next create back longer than 10 min.
+pub const UPLOAD_PACE_QUOTA_FREE_PART: u64 = 10;
+pub const UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS: u64 = 600_000;
+/// LUP-B24: failures of the network in a row that close the gate, and the
+/// time to the next test.
+pub const UPLOAD_PACE_NETWORK_FAILURES: usize = 3;
+pub const UPLOAD_PACE_NETWORK_TEST_MS: u64 = 30_000;
+/// LUP-B25: one file as a test of the daily number every 60 min.
+pub const UPLOAD_PACE_DAILY_TEST_MS: u64 = 3_600_000;
 pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
 
 // trash

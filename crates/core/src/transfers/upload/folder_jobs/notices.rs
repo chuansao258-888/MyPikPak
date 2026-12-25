@@ -53,6 +53,7 @@ impl Engine {
             terminal &= ended;
             waiting &= ended
                 || (job.record.state == UploadFolderJobState::Stopped
+                    && !job.waits_for_tomorrow()
                     && !active.contains(&job.record.job_id));
         }
         if !terminal && (!waiting || !self.drop_wait_notified.insert(request_id.clone())) {

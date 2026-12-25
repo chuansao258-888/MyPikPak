@@ -19,6 +19,8 @@ pub(in crate::transfers) fn spawn_command_loop(
         "transfer.engine",
         crate::shared::tasks::TaskScope::Global,
         async move {
+        let pace = std::sync::Arc::clone(&engine.pace);
+        let mut pace_changes = pace.subscribe();
         loop {
             let settling_old_commit = if engine.session_stale() {
                 engine.subscribers.clear();
@@ -155,6 +157,9 @@ pub(in crate::transfers) fn spawn_command_loop(
                     if let Some(report) = report {
                         engine.handle_report(report).await;
                     }
+                }
+                () = pace.moved(&mut pace_changes), if !settling_old_commit => {
+                    engine.handle_pace_change().await;
                 }
             }
         }

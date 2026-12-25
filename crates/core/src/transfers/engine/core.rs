@@ -37,11 +37,11 @@ use crate::{
         upload::{
             UploadAssembly, UploadCheckpoint, UploadRemoteRef, UploadResult, WorkerOutcome,
             folder_jobs::{FolderJobRuntime, FolderScanKey, runs::FolderRun},
-            pace::UploadGate,
+            pace::UploadPace,
         },
         views::{
             ControlAction, ControlOutcome, FolderControlAction, RemoveOutcome, TransferEvent,
-            TransferSnapshot, TransferUpdate, UploadFoldersView,
+            TransferSnapshot, TransferUpdate, UploadFoldersView, UploadPaceView,
         },
     },
 };
@@ -346,8 +346,11 @@ pub(in crate::transfers) struct Engine {
     /// LUP L1: job runtimes by job id, and the job each open task belongs to.
     pub(in crate::transfers) folder_jobs: HashMap<String, FolderJobRuntime>,
     pub(in crate::transfers) job_of_task: HashMap<TransferId, String>,
-    /// LUP L2 asks this gate before the next upload leaves the queue (B20).
-    pub(in crate::transfers) pace: Arc<dyn UploadGate>,
+    /// LUP-B20: asked before an upload leaves the queue; the provider holds
+    /// the same gate.
+    pub(in crate::transfers) pace: Arc<UploadPace>,
+    /// LUP-B32: the last state of the gate the page was told.
+    pub(in crate::transfers) pace_sent: UploadPaceView,
     /// LUP-B33: jobs changed since the last folders flush.
     pub(in crate::transfers) folders_dirty: HashSet<String>,
     pub(in crate::transfers) folders_removed: Vec<String>,
@@ -434,6 +437,8 @@ impl Engine {
         self.drop_notified.clear();
         self.drop_wait_notified.clear();
         self.removed_drop_failures.clear();
+        self.pace.reset();
+        self.pace_sent = UploadPaceView::default();
         self.scheduler = Scheduler::new(self.max_concurrent);
         self.current = None;
         self.revision = 0;

@@ -246,10 +246,8 @@ impl Engine {
         for job_id in counting {
             self.spawn_folder_count(job_id);
         }
-        self.update_counts();
-        self.pump().await;
-        self.maybe_feed().await;
-        self.maybe_check().await;
+        // LUP-B22/B25: the gate is new, so the jobs of the daily number go on.
+        self.handle_pace_change().await;
         Ok(())
     }
 
@@ -294,7 +292,8 @@ impl Engine {
         for (job_id, files, bytes) in counted {
             self.apply_scan_done(&job_id, files, bytes, false).await;
         }
-        self.maybe_feed().await;
+        // LUP-B25: a drop into a full drive waits for 「继续」 with the others.
+        self.handle_pace_change().await;
         Ok(())
     }
 
@@ -327,7 +326,7 @@ impl Engine {
     /// job that is neither done, paused nor stopped; never more than 300 tasks.
     // reuse-ignore: arms the next portion; parallels maybe_check which arms the compare (distinct responsibilities)
     pub(in crate::transfers) async fn maybe_feed(&mut self) {
-        if self.feeding_job.is_some() || self.session_stale() {
+        if self.feeding_job.is_some() || self.session_stale() || self.pace.closed() {
             return;
         }
         let open = self.open_job_tasks();
@@ -396,7 +395,10 @@ impl Engine {
             return;
         }
         if let Some(error) = portion.error {
-            self.stop_job(&job_id, &error).await;
+            // LUP-B24: a cut network or a refused list is no reason to stop.
+            if !self.pace.hold(&error) {
+                self.stop_job(&job_id, &error).await;
+            }
             return;
         }
         let Some(current) = self.current.clone() else {

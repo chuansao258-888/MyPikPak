@@ -32,7 +32,7 @@ pub(in crate::transfers) struct FolderCheckResult {
 
 impl Engine {
     pub(in crate::transfers) async fn maybe_check(&mut self) {
-        if self.checking_job.is_some() || self.session_stale() {
+        if self.checking_job.is_some() || self.session_stale() || self.pace.closed() {
             return;
         }
         // LUPB3-3: also a job still counting; its count may have failed, and this walk brings the totals.
@@ -95,7 +95,10 @@ impl Engine {
             return;
         };
         if let Some(error) = result.error {
-            self.stop_job(&job_id, &error).await;
+            // LUP-B24, as in handle_portion_ready.
+            if !self.pace.hold(&error) {
+                self.stop_job(&job_id, &error).await;
+            }
             return;
         }
         if !result.resend.is_empty() {

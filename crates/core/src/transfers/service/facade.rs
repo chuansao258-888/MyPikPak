@@ -30,10 +30,10 @@ use crate::{
             MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES, valid_key,
         },
         store_call::NullStore,
-        upload::UploadAssembly,
+        upload::{UploadAssembly, UploadPace},
         views::{
             ControlAction, ControlOutcome, ENQUEUE_OPERATION, RemoveOutcome, RevealResult,
-            RevealStatus, TransferEvent, TransferSnapshot,
+            RevealStatus, TransferEvent, TransferSnapshot, UploadPaceView,
         },
     },
 };
@@ -187,6 +187,11 @@ impl TransferService {
         let active_count = Arc::new(AtomicUsize::new(0));
         let (power, _) = PowerSignal::new();
         let spawns = tasks;
+        // LUP-B20: the engine and the provider hold the same gate.
+        let pace = Arc::new(UploadPace::new(Arc::clone(&clock)));
+        if let Some(upload) = &upload {
+            upload.remote.bind_pace(Arc::clone(&pace));
+        }
         let engine = Engine {
             upload: upload.clone(),
             capability: capability.clone(),
@@ -223,7 +228,8 @@ impl TransferService {
             spawns: spawns.clone(),
             folder_jobs: HashMap::new(),
             job_of_task: HashMap::new(),
-            pace: Arc::new(crate::transfers::upload::pace::AlwaysOpenGate),
+            pace,
+            pace_sent: UploadPaceView::default(),
             folders_dirty: std::collections::HashSet::new(),
             folders_removed: Vec::new(),
             folders_flush_pending: false,

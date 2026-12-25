@@ -1,6 +1,7 @@
 use mypikpak_domain::{error::DomainError, session::AccountScope, transfers::UploadReceipt};
 use tokio::sync::oneshot;
 
+use super::pace::UploadAnswer;
 use super::ports::{
     UPLOAD_RESULT_OPERATION, UploadPlan, UploadRemoteRef, UploadResult, UploadWrite,
 };
@@ -61,6 +62,8 @@ impl UploadWorker {
                 )
                 .await;
         }
+        // LUP-B20: no intent for a create that would get no pass.
+        self.pace.check(&self.record.operation)?;
         let (reply, ack) = oneshot::channel();
         let intent = self.intent_report(reply);
         self.persist(intent, ack).await?;
@@ -116,7 +119,8 @@ impl UploadWorker {
                     UPLOAD_RESULT_OPERATION,
                     remote.find_landed_upload(account, write),
                 )
-                .await?
+                .await
+                .inspect_err(|error| self.note_read(*error))?
                 .map(validate_receipt)
                 .transpose();
         }
@@ -131,12 +135,20 @@ impl UploadWorker {
                 UPLOAD_RESULT_OPERATION,
                 remote.get_upload_result_by_ref(account, &reference),
             )
-            .await?;
+            .await
+            .inspect_err(|error| self.note_read(*error))?;
         match outcome {
             UploadResult::Confirmed(receipt) => validate_receipt(receipt).map(Some),
             UploadResult::Absent => Ok(None),
             UploadResult::Unknown | UploadResult::Failed { .. } => Err(DomainError::OutcomeUnknown),
         }
+    }
+
+    /// LUP-B24: a read before the first step of the upload failed; the gate
+    /// counts it like a step.
+    pub(super) fn note_read(&self, error: DomainError) {
+        self.pace
+            .report(&self.record.operation, UploadAnswer::of(error));
     }
 
     /// TRF-U03: hashing bytes are a view projection, never upload bytes.

@@ -10,6 +10,7 @@ use mypikpak_domain::{
 use mypikpak_core::sync::lock;
 
 use crate::ops::client::{Client, filters, request};
+use crate::ops::upload::paced::PacedFile;
 use crate::ops::upload::session::{FOLDER_CACHE_CAP, KeyedLocks, insert_bounded};
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::{decode_entry, decode_file};
@@ -112,18 +113,28 @@ impl FolderPaths {
 /// returning the final folder id, or `base` when the relative part is
 /// empty. Never renames: an exact-name folder hit is reused; a missing
 /// segment is created once (DRV-06); an ambiguous create result is
-/// re-listed, never re-created (PV-27).
+/// re-listed, never re-created (PV-27). Each create belongs to `file` and
+/// takes a pass of its own (LUP-B20).
 pub(crate) async fn ensure_relative_dir<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: &PacedFile<'_>,
     paths: &FolderPaths,
     account: &AccountScope,
     base: Option<&EntryId>,
     relative_dir: &str,
     is_job: bool,
 ) -> Result<String, DomainError> {
-    resolve_path(client, paths, account, base, relative_dir, is_job, true)
-        .await?
-        .ok_or(DomainError::OutcomeUnknown)
+    resolve_path(
+        client,
+        paths,
+        account,
+        base,
+        relative_dir,
+        is_job,
+        Some(file),
+    )
+    .await?
+    .ok_or(DomainError::OutcomeUnknown)
 }
 
 pub(crate) async fn find_upload_target<T: ApiTransport, S: Sleeper>(
@@ -134,7 +145,7 @@ pub(crate) async fn find_upload_target<T: ApiTransport, S: Sleeper>(
     relative_dir: &str,
     is_job: bool,
 ) -> Result<Option<String>, DomainError> {
-    resolve_path(client, paths, account, base, relative_dir, is_job, false).await
+    resolve_path(client, paths, account, base, relative_dir, is_job, None).await
 }
 
 async fn resolve_path<T: ApiTransport, S: Sleeper>(
@@ -144,7 +155,7 @@ async fn resolve_path<T: ApiTransport, S: Sleeper>(
     base: Option<&EntryId>,
     relative_dir: &str,
     is_job: bool,
-    create: bool,
+    creates: Option<&PacedFile<'_>>,
 ) -> Result<Option<String>, DomainError> {
     let page_size = if is_job {
         JOB_PAGE_SIZE
@@ -178,12 +189,15 @@ async fn resolve_path<T: ApiTransport, S: Sleeper>(
             continue;
         }
         let result = async {
-            match find_folder(client, &parent, segment, page_size).await? {
+            let found = find_folder(client, &parent, segment, page_size).await;
+            let Some(file) = creates else {
+                return found;
+            };
+            match found.inspect_err(|error| file.note(*error))? {
                 Some(id) => Ok(Some(id)),
-                None if create => create_folder(client, &parent, segment, page_size)
+                None => create_folder(client, file, &parent, segment, page_size)
                     .await
                     .map(Some),
-                None => Ok(None),
             }
         }
         .await;
@@ -215,8 +229,7 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
     relative_dir: &str,
 ) -> Result<Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>, DomainError> {
     use mypikpak_core::transfers::ports::UploadTargetChild;
-    let Some(parent) =
-        resolve_path(client, paths, account, base, relative_dir, true, false).await?
+    let Some(parent) = resolve_path(client, paths, account, base, relative_dir, true, None).await?
     else {
         return Ok(None);
     };
@@ -323,6 +336,7 @@ pub(crate) async fn find_child<T: ApiTransport, S: Sleeper>(
 /// cannot be confirmed and the attempt fails definitively.
 async fn create_folder<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
+    file: &PacedFile<'_>,
     parent: &str,
     name: &str,
     page_size: u32,
@@ -337,10 +351,11 @@ async fn create_folder<T: ApiTransport, S: Sleeper>(
             "parent_id": parent,
         })),
     );
-    let created = match client.send_write(create).await {
+    let pass = file.pass().await?;
+    let created = match file.create(client, create, pass).await {
         Ok(response) => created_folder_id(&response.body),
-        Err(DomainError::MutationUnknown) => None,
-        Err(error) => return Err(error),
+        Err(failure) if failure.error == DomainError::MutationUnknown => None,
+        Err(failure) => return Err(failure.error),
     };
     if let Some(id) = created {
         return Ok(id);
@@ -350,7 +365,8 @@ async fn create_folder<T: ApiTransport, S: Sleeper>(
     // engine does not know `MutationUnknown`), never as a fake failure
     // and never as a second create.
     find_folder(client, parent, name, page_size)
-        .await?
+        .await
+        .inspect_err(|error| file.note(*error))?
         .ok_or(DomainError::OutcomeUnknown)
 }
 
@@ -402,6 +418,21 @@ mod ba18_tests {
         id: Mutex<Option<String>>,
         creates: AtomicUsize,
         trashed: AtomicBool,
+    }
+
+    /// `ensure_relative_dir` for one upload behind a gate of its own.
+    // reuse-ignore: test shorthand of ensure_relative_dir with an unbound gate
+    async fn ensure_pics(
+        client: &Client<Arc<FolderServer>>,
+        paths: &FolderPaths,
+        account: &AccountScope,
+    ) -> Result<String, DomainError> {
+        let operation = mypikpak_domain::transfers::OperationId("op".to_owned());
+        let file = PacedFile::new(
+            Arc::new(mypikpak_core::transfers::UploadPace::unbound()),
+            &operation,
+        );
+        ensure_relative_dir(client, &file, paths, account, None, "pics", true).await
     }
 
     fn folder_row(id: &str) -> serde_json::Value {
@@ -463,11 +494,11 @@ mod ba18_tests {
         let account_b = "account-b".to_owned();
         let paths = FolderPaths::default();
         assert_eq!(
-            ensure_relative_dir(&a, &paths, &account_a, None, "pics", true).await,
+            ensure_pics(&a, &paths, &account_a).await,
             Ok("folder-a".to_owned())
         );
         assert_eq!(
-            ensure_relative_dir(&b, &paths, &account_b, None, "pics", true).await,
+            ensure_pics(&b, &paths, &account_b).await,
             Ok("folder-b".to_owned())
         );
         paths.clear_account(&account_a);
@@ -498,7 +529,7 @@ mod ba18_tests {
             Err(DomainError::DriveNotFound)
         ));
         assert_eq!(
-            ensure_relative_dir(&client, &paths, &account, None, "pics", true).await,
+            ensure_pics(&client, &paths, &account).await,
             Ok("new".to_owned())
         );
         assert_eq!(server.creates.load(Ordering::SeqCst), 0);
@@ -512,7 +543,7 @@ mod ba18_tests {
         let account = "account-a".to_owned();
         let paths = FolderPaths::default();
         assert_eq!(
-            ensure_relative_dir(&client, &paths, &account, None, "pics", true).await,
+            ensure_pics(&client, &paths, &account).await,
             Ok("old".to_owned())
         );
         server.trashed.store(true, Ordering::SeqCst);
@@ -531,8 +562,8 @@ mod ba18_tests {
         let account = "account-a".to_owned();
         let paths = FolderPaths::default();
         let (first, second) = tokio::join!(
-            ensure_relative_dir(&client, &paths, &account, None, "pics", true),
-            ensure_relative_dir(&client, &paths, &account, None, "pics", true),
+            ensure_pics(&client, &paths, &account),
+            ensure_pics(&client, &paths, &account),
         );
         assert_eq!(first, Ok("created-0".to_owned()));
         assert_eq!(second, first);

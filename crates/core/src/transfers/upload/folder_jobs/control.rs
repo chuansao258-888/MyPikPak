@@ -45,6 +45,13 @@ impl Engine {
         action: FolderControlAction,
         job_ids: Vec<String>,
     ) -> Result<(), DomainError> {
+        if matches!(
+            action,
+            FolderControlAction::Resume | FolderControlAction::RetryFailed
+        ) {
+            // LUP-B25: 「继续」 lets one file go as a test at once.
+            self.pace.reopen();
+        }
         let targets: Vec<String> = if job_ids.is_empty() {
             // F10: empty ids act on the wire §9 state filters, not on all.
             let mut all: Vec<_> = self
@@ -221,7 +228,45 @@ impl Engine {
     pub(super) fn park_job_tasks(&mut self, job_id: &str) {
         for (id, _) in self.job_of_task.iter().filter(|(_, job)| *job == job_id) {
             self.scheduler.remove_queued(id);
+            // LUP-B28: a running file that waits for its pass ends at once;
+            // what is already sent goes on (LUP-B16).
+            if let Some(file) = self.tasks.get(id).and_then(|task| task.upload.as_ref()) {
+                self.pace.cancel(&file.operation);
+            }
         }
+    }
+
+    /// LUP-B22 to B25: the gate has moved. A full drive and a used up quota
+    /// stop every job; the daily number stops them until the next test. The
+    /// page gets the new state, and what may go on does.
+    // reuse-ignore: applies a move of the gate to all jobs; handle_control_folders applies the user's action
+    pub(in crate::transfers) async fn handle_pace_change(&mut self) {
+        if self.current.is_none() || self.session_stale() {
+            return;
+        }
+        let stop = self.pace.job_stop();
+        let waiting = !self.pace.closed();
+        let jobs: Vec<String> = self
+            .folder_jobs
+            .values()
+            .filter(|job| match stop {
+                Some(_) => job.record.state.feedable(),
+                None => waiting && job.waits_for_tomorrow(),
+            })
+            .map(|job| job.record.job_id.clone())
+            .collect();
+        for job_id in jobs {
+            match stop {
+                Some(reason) => self.stop_job(&job_id, reason).await,
+                None => {
+                    // A store that fails has stopped the job with its reason.
+                    let _ = self.resume_folder_job(&job_id).await;
+                }
+            }
+        }
+        self.emit_pace();
+        self.update_counts();
+        self.after_job_file().await;
     }
 
     async fn persist_unsettled_job_files(&mut self, job_id: &str) -> Result<(), DomainError> {

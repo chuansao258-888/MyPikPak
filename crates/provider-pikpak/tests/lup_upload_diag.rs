@@ -388,11 +388,11 @@ async fn lup_b03_parallel_refusals_keep_own_metadata_and_browse_never_leaks() {
     );
     assert!(matches!(
         res_a,
-        Err(DomainError::FileFailed | DomainError::NetworkFailed)
+        Err(DomainError::RateLimited | DomainError::NetworkFailed)
     ));
     assert!(matches!(
         res_b,
-        Err(DomainError::FileFailed | DomainError::NetworkFailed)
+        Err(DomainError::RateLimited | DomainError::NetworkFailed)
     ));
 
     let oss_lines = upload_diag::drain_refusal_lines();

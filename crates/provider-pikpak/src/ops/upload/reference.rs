@@ -62,6 +62,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             Ok(wire) => wire,
             // Only a 404 proves the entry is gone (or never landed).
             Err(DomainError::DriveNotFound) => return Ok(UploadResult::Absent),
+            // LUP-B24: no answer is a matter of the gate, not of this file.
+            Err(error @ (DomainError::NetworkFailed | DomainError::RateLimited)) => {
+                return Err(error);
+            }
             Err(_) => return Ok(UploadResult::Unknown),
         };
         let Ok(entry) = decode_entry(&wire) else {
