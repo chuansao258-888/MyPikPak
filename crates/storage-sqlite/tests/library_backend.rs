@@ -435,27 +435,242 @@ async fn fb20_stale_staging_entry_removed_inflight_one_kept() {
 
 #[tokio::test]
 async fn fb05_preview_reports_metadata_then_cover_stage() {
+    use mypikpak_core::library::ScrapeJobEvent;
     let h = Harness::new().await;
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let (stage_tx, mut stage_rx) = tokio::sync::mpsc::unbounded_channel();
     let job = h
         .service
-        .preview_with_stage(
-            &h.sid,
-            vec!["w".into()],
-            h.ports.queue.clone(),
-            tx,
-            stage_tx,
-        )
+        .preview_ordered(&h.sid, vec!["w".into()], h.ports.queue.clone(), tx)
         .unwrap();
-    let event = bounded(rx.recv()).await.unwrap();
-    assert_eq!(event.job_id, job);
     let mut stages = vec![];
-    while let Ok(stage) = stage_rx.try_recv() {
-        if stage.folder_id == "w" {
-            stages.push(stage.stage);
+    loop {
+        match bounded(rx.recv()).await.unwrap() {
+            ScrapeJobEvent::Stage(stage) => {
+                assert_eq!(stage.folder_id, "w");
+                stages.push(stage.stage);
+            }
+            ScrapeJobEvent::Outcome(event) => {
+                assert_eq!(event.job_id, job);
+                break;
+            }
         }
     }
     assert_eq!(stages, vec![ScrapeStage::Metadata, ScrapeStage::Cover]);
     h.service.cancel(&h.sid, &job);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33_the_job_outlives_the_panel() {
+    let h = Harness::new().await;
+    h.source.block.store(true, SeqCst);
+    let (job, rx) = h.start();
+    h.started().await;
+    drop(rx);
+    h.source.block.store(false, SeqCst);
+    h.source.resume.notify_one();
+    let mut done = false;
+    for _ in 0..64 {
+        let status = h.service.preview_status(&h.sid, Some(&job)).unwrap();
+        if status.done == 2 {
+            assert_eq!((status.total, status.matched, status.waiting), (2, 2, 0));
+            done = true;
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(done);
+    let first = h.service.preview_results(&h.sid, &job, None, 1).unwrap();
+    assert_eq!(first.rows.len(), 1);
+    let second = h
+        .service
+        .preview_results(&h.sid, &job, first.next_cursor.as_deref(), 1)
+        .unwrap();
+    assert_ne!(first.rows[0].folder_id, second.rows[0].folder_id);
+    assert!(second.next_cursor.is_none());
+    h.service.cancel(&h.sid, &job);
+    assert!(h.service.preview_status(&h.sid, Some(&job)).is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33_portions_follow_by_themselves() {
+    let h = Harness::new().await;
+    let count = 501;
+    let folders: Vec<String> = (0..count).map(|i| format!("absent-{i}")).collect();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let job = h
+        .service
+        .preview(&h.sid, folders, h.ports.queue.clone(), tx)
+        .unwrap();
+    for _ in 0..count {
+        assert_eq!(bounded(rx.recv()).await.unwrap().job_id, job);
+    }
+    assert_eq!(
+        h.service.preview_status(&h.sid, None).unwrap().done as usize,
+        count
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33_a_partial_write_keeps_the_rest() {
+    let h = Harness::new().await;
+    let (job, _) = h.preview().await;
+    let ops = h.commit(&job, false).await.unwrap();
+    assert_eq!(ops.len(), 1);
+    let page = h.service.preview_results(&h.sid, &job, None, 2).unwrap();
+    assert_eq!(page.rows.len(), 1);
+    assert_eq!(page.rows[0].folder_id, "z");
+    assert!(matches!(page.rows[0].outcome, ScrapeOutcome::Matched(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b29_the_first_detail_is_sent_before_fill_and_cover() {
+    use mypikpak_core::library::ScrapeJobEvent;
+    let h = Harness::new().await;
+    h.fallback.block.store(true, SeqCst);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let job = h
+        .service
+        .preview_ordered(&h.sid, vec!["w".into()], h.ports.queue.clone(), tx)
+        .unwrap();
+    assert!(
+        matches!(bounded(rx.recv()).await, Some(ScrapeJobEvent::Stage(stage)) if stage.stage == ScrapeStage::Metadata)
+    );
+    let Some(ScrapeJobEvent::Stage(stage)) = bounded(rx.recv()).await else {
+        panic!("expected detail")
+    };
+    assert_eq!(stage.attempt, 1);
+    assert_eq!(stage.stage, ScrapeStage::Cover);
+    let detail = stage.detail.unwrap();
+    assert_eq!(
+        (
+            detail.title.as_str(),
+            detail.code.as_str(),
+            detail.release_date.as_str()
+        ),
+        ("one", "ABC-123", "2020-01-01")
+    );
+    assert_eq!(detail.performers, ["A", "B"]);
+    assert!(rx.try_recv().is_err());
+    assert_eq!(h.commit(&job, false).await, Err(DomainError::InvalidInput));
+    h.fallback.resume.notify_one();
+    assert!(
+        matches!(bounded(rx.recv()).await, Some(ScrapeJobEvent::Outcome(event)) if event.attempt == 1)
+    );
+}
+
+async fn cache_preview(h: &Harness) -> (String, ScrapeOutcome) {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let job = h
+        .service
+        .preview(&h.sid, vec!["w".into()], h.ports.queue.clone(), tx)
+        .unwrap();
+    let event = bounded(rx.recv()).await.unwrap();
+    (job, event.outcome)
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b32_second_look_up_sends_no_request() {
+    let h = Harness::new().await;
+    h.source.cacheable_source.store(true, SeqCst);
+    h.source.cover.store(true, SeqCst);
+    let (first, outcome) = cache_preview(&h).await;
+    assert!(matches!(outcome, ScrapeOutcome::Matched(_)));
+    h.service.cancel(&h.sid, &first);
+    assert!(matches!(
+        cache_preview(&h).await.1,
+        ScrapeOutcome::Matched(_)
+    ));
+    assert_eq!(h.source.requests.load(SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b32_a_refusal_is_not_kept() {
+    let h = Harness::new().await;
+    h.source.cacheable_source.store(true, SeqCst);
+    h.source.cover.store(true, SeqCst);
+    h.source.refuses.store(true, SeqCst);
+    let (job, outcome) = cache_preview(&h).await;
+    assert!(matches!(outcome, ScrapeOutcome::Failed(code) if code == "scrape_source_unavailable"));
+    h.service.cancel(&h.sid, &job);
+    h.source.refuses.store(false, SeqCst);
+    assert!(matches!(
+        cache_preview(&h).await.1,
+        ScrapeOutcome::Matched(_)
+    ));
+    assert_eq!(h.source.requests.load(SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b32_additions_follow_the_present_data() {
+    let h = Harness::new().await;
+    h.source.cacheable_source.store(true, SeqCst);
+    h.source.cover.store(true, SeqCst);
+    let (job, outcome) = cache_preview(&h).await;
+    assert!(
+        matches!(outcome, ScrapeOutcome::Matched(hit) if !hit.diff.additions.fanart.is_empty())
+    );
+    h.service.cancel(&h.sid, &job);
+    h.sql("UPDATE library_works SET title='kept' WHERE folder_id='w';
+        INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,modified_at)
+        VALUES('a',1,'c','w','Fanart.jpg','fanart.jpg','file','image',100,1);");
+    assert!(
+        matches!(cache_preview(&h).await.1, ScrapeOutcome::Matched(hit)
+        if hit.diff.additions.title.is_empty() && hit.diff.additions.fanart.is_empty())
+    );
+    assert_eq!(h.source.requests.load(SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b32_retry_asks_the_site_even_after_metadata_was_cached() {
+    let h = Harness::new().await;
+    h.source.cacheable_source.store(true, SeqCst);
+    h.source.cover.store(true, SeqCst);
+    h.source.cover_fails.store(true, SeqCst);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let job = h
+        .service
+        .preview(&h.sid, vec!["w".into()], h.ports.queue.clone(), tx)
+        .unwrap();
+    assert!(matches!(
+        bounded(rx.recv()).await.unwrap().outcome,
+        ScrapeOutcome::Failed(_)
+    ));
+    h.source.cover_fails.store(false, SeqCst);
+    h.service
+        .retry_preview(&h.sid, &job, vec!["w".into()])
+        .unwrap();
+    let row = bounded(rx.recv()).await.unwrap();
+    assert_eq!(row.attempt, 2);
+    assert!(matches!(row.outcome, ScrapeOutcome::Matched(_)));
+    assert_eq!(h.source.requests.load(SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b32_an_incomplete_fill_is_asked_for_again() {
+    let h = Harness::new().await;
+    h.source.cacheable_source.store(true, SeqCst);
+    let (job, outcome) = cache_preview(&h).await;
+    assert!(matches!(outcome, ScrapeOutcome::Matched(_)));
+    h.service.cancel(&h.sid, &job);
+    assert!(matches!(
+        cache_preview(&h).await.1,
+        ScrapeOutcome::Matched(_)
+    ));
+    assert_eq!(h.source.requests.load(SeqCst), 2);
+    assert_eq!(h.fallback.calls.load(SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33_a_failed_write_preflight_keeps_the_result() {
+    let h = Harness::new().await;
+    let (job, _) = h.preview().await;
+    h.sql("UPDATE library_works SET code='ABC-999' WHERE folder_id='w';");
+    assert_eq!(h.commit(&job, false).await, Err(DomainError::SourceChanged));
+    let page = h.service.preview_results(&h.sid, &job, None, 2).unwrap();
+    assert_eq!(page.rows.len(), 2);
+    assert!(
+        page.rows
+            .iter()
+            .any(|row| row.folder_id == "w" && matches!(&row.outcome, ScrapeOutcome::Matched(_)))
+    );
 }

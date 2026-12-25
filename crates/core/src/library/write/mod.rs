@@ -117,7 +117,7 @@ impl LibraryService {
         let _lock = self.writes.lock().await;
         let (epoch, account) = self.account_epoch(expected)?;
         if folders.is_empty()
-            || folders.len() > 500
+            || folders.len() > crate::limits::LIBRARY_SCRAPE_JOB_MAX_FOLDERS
             || folders
                 .iter()
                 .collect::<std::collections::HashSet<_>>()
@@ -133,7 +133,7 @@ impl LibraryService {
         }) {
             return Err(DomainError::RequestConflict);
         }
-        let candidates = self.jobs.take(expected, job, folders)?;
+        let candidates = self.jobs.matched(expected, epoch, job, folders)?;
         let runner = Runner {
             service: self,
             session: expected,
@@ -183,6 +183,8 @@ impl LibraryService {
                     store.upsert_write_op(a, &op_for_write)
                 })
                 .await?;
+            // The journal can recover this row if the cloud write fails later.
+            self.jobs.take(expected, epoch, job, folder);
             ops.push(op);
         }
         let mut ids = vec![];

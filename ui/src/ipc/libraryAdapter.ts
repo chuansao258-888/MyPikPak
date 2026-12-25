@@ -19,6 +19,15 @@ function parseState(state: string): LibraryWork["state"] {
   return STATE_BY_WIRE[state] ?? "unscraped";
 }
 
+type ScrapeStagePayload = {
+  sessionId: string;
+  jobId: string;
+  folderId: string;
+  attempt: number;
+  stage: "metadata" | "cover";
+  detail: { title: string; code: string; performers: string[]; releaseDate: string } | null;
+};
+
 export function createLibraryAdapter(): { libraryPort: LibraryPort } {
   const libraryPort: LibraryPort = {
     scrapePreview: (input) => callIpc("library_scrape_preview", () => commands.libraryScrapePreview(input)),
@@ -36,7 +45,7 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
       const progress = getCurrentWebviewWindow().listen<LibraryScrapeProgressDto_Serialize>(
         "library://scrape-progress", ({ payload }) => handler(payload),
       );
-      const stage = getCurrentWebviewWindow().listen<{ sessionId: string; jobId: string; folderId: string; stage: "metadata" | "cover" }>(
+      const stage = getCurrentWebviewWindow().listen<ScrapeStagePayload>(
         "library://scrape-stage", ({ payload }) => handler(payload as unknown as ScrapeProgress),
       );
       return Promise.all([progress, stage]).then(([offProgress, offStage]) => () => {

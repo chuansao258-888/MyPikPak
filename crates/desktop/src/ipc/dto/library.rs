@@ -698,6 +698,118 @@ pub struct LibraryWriteOpInput {
     pub expected_session_id: String,
     pub op_id: String,
 }
+use mypikpak_core::library::{
+    ScrapeDetail, ScrapeResultsPage, ScrapeStage, ScrapeStageEvent, ScrapeStatus,
+};
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryScrapeStatusInput {
+    pub expected_session_id: String,
+    pub job_id: Option<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryScrapeResultsInput {
+    pub expected_session_id: String,
+    pub job_id: String,
+    pub cursor: Option<String>,
+    pub limit: u32,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryScrapeStatusDto {
+    job_id: String,
+    total: u32,
+    done: u32,
+    matched: u32,
+    waiting: u32,
+}
+
+impl From<ScrapeStatus> for LibraryScrapeStatusDto {
+    fn from(status: ScrapeStatus) -> Self {
+        Self {
+            job_id: status.job_id,
+            total: status.total,
+            done: status.done,
+            matched: status.matched,
+            waiting: status.waiting,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryScrapeResultsDto {
+    rows: Vec<LibraryScrapeProgressDto>,
+    next_cursor: Option<String>,
+}
+
+impl From<ScrapeResultsPage> for LibraryScrapeResultsDto {
+    fn from(page: ScrapeResultsPage) -> Self {
+        Self {
+            rows: page.rows.into_iter().map(Into::into).collect(),
+            next_cursor: page.next_cursor,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+enum LibraryScrapeStageDto {
+    Metadata,
+    Cover,
+}
+
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+struct LibraryScrapeDetailDto {
+    title: String,
+    code: String,
+    performers: Vec<String>,
+    release_date: String,
+}
+
+impl From<ScrapeDetail> for LibraryScrapeDetailDto {
+    fn from(detail: ScrapeDetail) -> Self {
+        Self {
+            title: detail.title,
+            code: detail.code,
+            performers: detail.performers,
+            release_date: detail.release_date,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryScrapeStageEventDto {
+    session_id: String,
+    job_id: String,
+    folder_id: String,
+    attempt: u32,
+    stage: LibraryScrapeStageDto,
+    detail: Option<LibraryScrapeDetailDto>,
+}
+
+impl From<ScrapeStageEvent> for LibraryScrapeStageEventDto {
+    fn from(event: ScrapeStageEvent) -> Self {
+        Self {
+            session_id: event.session_id,
+            job_id: event.job_id,
+            folder_id: event.folder_id,
+            attempt: event.attempt,
+            stage: match event.stage {
+                ScrapeStage::Metadata => LibraryScrapeStageDto::Metadata,
+                ScrapeStage::Cover => LibraryScrapeStageDto::Cover,
+            },
+            detail: event.detail.map(Into::into),
+        }
+    }
+}
+
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryPreviewDto {
@@ -764,6 +876,7 @@ pub enum LibraryOutcomeDto {
 #[derive(Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryScrapeProgressDto {
+    attempt: u32,
     session_id: String,
     job_id: String,
     folder_id: String,
@@ -785,6 +898,7 @@ impl From<ScrapeProgressEvent> for LibraryScrapeProgressDto {
             session_id: e.session_id,
             job_id: e.job_id,
             folder_id: e.folder_id,
+            attempt: e.attempt,
             outcome,
             refused_by: e.refused_by,
         }
@@ -891,6 +1005,7 @@ mod scrape_tests {
     #[test]
     fn lc60_a_refusal_carries_the_source_to_the_page() {
         let event = |refused_by| ScrapeProgressEvent {
+            attempt: 2,
             session_id: "session".into(),
             job_id: "job".into(),
             folder_id: "folder".into(),
@@ -904,6 +1019,7 @@ mod scrape_tests {
             let dto = LibraryScrapeProgressDto::from(event(source));
             let json = serde_json::to_value(dto).unwrap();
             assert_eq!(json["refusedBy"], wire);
+            assert_eq!(json["attempt"], 2);
             assert_eq!(json["outcome"]["value"], "scrape_source_unavailable");
         }
     }

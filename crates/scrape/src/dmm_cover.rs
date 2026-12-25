@@ -4,17 +4,14 @@ use crate::{
 };
 use image::imageops::FilterType;
 use mypikpak_core::library::{
-    LibraryStore, SCRAPE_COVER_PROBE_BUDGET_MS, SCRAPE_DMM_FALLBACK_PROBES,
+    LibraryStore, SCRAPE_DMM_FALLBACK_PROBES,
     cover::{cid, verify},
     ports::*,
 };
 use mypikpak_domain::{error::DomainError, library::*};
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
 pub struct OfficialCover {
@@ -229,13 +226,7 @@ impl CoverResolver for OfficialCover {
         store: &'a dyn LibraryStore,
         c: &'a mut ScrapeCandidate,
     ) -> LibraryFuture<'a, ()> {
-        Box::pin(async move {
-            let budget = Duration::from_millis(SCRAPE_COVER_PROBE_BUDGET_MS);
-            match tokio::time::timeout(budget, self.resolve_cover(http, store, c)).await {
-                Ok(result) => result,
-                Err(_) => Ok(()),
-            }
-        })
+        http.cover_budget(Box::pin(self.resolve_cover(http, store, c)))
     }
     fn begin_run(&self) {
         self.dmm_image_tripped.store(false, Ordering::SeqCst);

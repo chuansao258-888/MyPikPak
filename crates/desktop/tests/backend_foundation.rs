@@ -3454,6 +3454,8 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     "library_roots_list",
     "library_roots_merge_count",
     "library_subtitle_status",
+    "library_scrape_results",
+    "library_scrape_status",
     "library_work_detail",
     "library_work_details",
     "library_works_page",

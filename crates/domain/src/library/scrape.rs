@@ -153,6 +153,7 @@ pub struct WriteProgressEvent {
 #[derive(Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ScrapeProgressEvent {
+    pub attempt: u32,
     pub session_id: String,
     pub job_id: String,
     pub folder_id: String,
