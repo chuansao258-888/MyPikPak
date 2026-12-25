@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LibraryPage } from "../../src/features/library/LibraryPage";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";
+import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";
 import type {
   LibraryEntity, LibraryImportSnapshot, LibraryPort, LibraryWork, LibraryWorkDetail,
 } from "../../src/domain/library";
@@ -32,6 +33,7 @@ const detail = (folderId: string): LibraryWorkDetail => ({
 function makePort(works: LibraryWork[]): LibraryPort {
   return {
     ...syntheticScrape(() => works, (session) => session),
+    ...syntheticOrganize((session) => session),
     rootsList: vi.fn(async () => [{ rootId: "root", contentKind: "jav" as const, addedAtMs: 1 }]),
     rootsImport: vi.fn(async () => ({ added: 1, merged: 0, alreadyIn: 0 })),
     rootsMergeCount: vi.fn(async () => 0),

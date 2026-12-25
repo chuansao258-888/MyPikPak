@@ -329,6 +329,15 @@ pub struct FolderStats {
     pub partial: bool,
 }
 
+/// LIB-B44: the light read of one entry (id, parent, name, kind), one request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveEntryHead {
+    pub id: EntryId,
+    pub parent_id: Option<EntryId>,
+    pub name: String,
+    pub kind: EntryKind,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct DriveEntryDetail {
     pub entry: DriveEntry,

@@ -67,8 +67,8 @@ async fn task_poll_read_errors_are_retried_as_reads() {
     .unwrap()
     .unwrap();
     assert_eq!(results[0].outcome, MutationOutcome::Succeeded);
-    // 100 ms comes from the read-retry backoff, 300 ms from the first poll interval (BRW-B13).
-    assert_eq!(&*delays.lock().unwrap(), &[100, 300]);
+    // LIB-B45: the poll asks once per interval, so a failed read waits for the next interval.
+    assert_eq!(&*delays.lock().unwrap(), &[300, 600]);
     assert_eq!(fake.count(), 4);
     for request in &fake.requests()[1..] {
         assert_eq!(request.path, "/drive/v1/tasks");

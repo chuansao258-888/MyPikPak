@@ -20,6 +20,8 @@ pub enum DomainError {
     SessionChanged,
     StaleSession,
     RequestConflict,
+    UndoUnfinished,
+    OrganizeTooManyFailures,
     LaunchFailed,
     AuthDenied,
     AuthExpired,
@@ -36,6 +38,8 @@ pub enum DomainError {
     DestinationUnavailable,
     FileFailed,
     RateLimited,
+    /// LIB-B45: the server named how long to wait (Retry-After, ms).
+    RateLimitedFor(u64),
     TransferNotFound,
     TransferSourceExpired,
     TransferSourceMismatch,

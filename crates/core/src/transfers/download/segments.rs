@@ -115,7 +115,9 @@ pub(super) async fn run_segment(mut params: SegmentTaskParams) -> Result<(), Dom
                     if retries < MAX_SEGMENT_RETRIES
                         && matches!(
                             error,
-                            DomainError::NetworkFailed | DomainError::RateLimited
+                            DomainError::NetworkFailed
+                                | DomainError::RateLimited
+                                | DomainError::RateLimitedFor(_)
                         ) =>
                 {
                     retries += 1;
@@ -196,6 +198,7 @@ pub(super) async fn run_segment(mut params: SegmentTaskParams) -> Result<(), Dom
                     error,
                     DomainError::NetworkFailed
                         | DomainError::RateLimited
+                        | DomainError::RateLimitedFor(_)
                         | DomainError::TransferSourceExpired
                 )
             {

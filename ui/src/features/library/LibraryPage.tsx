@@ -58,6 +58,10 @@ import { useActorPhotos, type ActorPhotoTarget } from "./hooks/useActorPhotos";
 import { withSessionPhotos } from "./domain/actorPhoto";
 import { useSessionPhotos } from "./hooks/useSessionPhotos";
 import { useLibraryRootActions } from "./hooks/useLibraryRootActions";
+import { useOrganize } from "./organize/useOrganize";
+import { OrganizeFlow } from "./organize/OrganizeFlow";
+import { OrganizeResultNotice } from "./organize/OrganizeResultNotice";
+import { OrganizeRunPanel } from "./organize/OrganizeRunPanel";
 import "./library.css";
 import "./library-entities.css";
 
@@ -146,6 +150,7 @@ function LibrarySession({
     checked: prefs.scrapeSubtitles,
     set: prefs.setScrapeSubtitles,
   });
+  const organize = useOrganize(libraryPort, sessionId, { listDirectory: drivePort.listDirectory, resolveFolder });
   const { facets, reload: reloadFacets } = useFacets(libraryPort, sessionId, activeFilter, facetSearch);
   const actorModel = useEntities(libraryPort, sessionId, "actor", entitySort, prefs.segment === "actors");
   const sessionPhotos = useSessionPhotos();
@@ -367,7 +372,7 @@ function LibrarySession({
     setPageError,
   });
 
-  useEffect(() => { if (!job.progressVisible) setProgressOpen(false); }, [job.progressVisible]);
+  useEffect(() => { if (!job.progressVisible && !organize.progressVisible) setProgressOpen(false); }, [job.progressVisible, organize.progressVisible]);
 
   const segmentItems = segmentModel.items;
   const thumbTargets = useLibraryThumbTargets({
@@ -558,7 +563,14 @@ function LibrarySession({
           selectionCount={selection.selected.length}
           selectionLabel={zhCN.library.scrape.selected(selection.selected.length)}
           onClearSelection={() => selection.setSelectedIds([])}
-          progress={(headerCompact) => <ScrapeProgress compact={headerCompact} job={job} disabled={job.busy} open={progressOpen} onOpenChange={setProgressOpen} />}
+          progress={(headerCompact) => <ScrapeProgress compact={headerCompact} job={job} disabled={job.busy} open={progressOpen} onOpenChange={setProgressOpen}
+            organize={{
+              visible: organize.progressVisible,
+              label: organize.progressLabel,
+              failed: organize.progressFailed,
+              panelLabel: zhCN.library.organize.panel,
+              section: <OrganizeRunPanel model={organize} />,
+            }} />}
           onScrapeAll={scrapeAll}
           meta={headerMeta}
           segment={prefs.segment}
@@ -578,6 +590,8 @@ function LibrarySession({
         onImport={() => { setMenuAnchor(null); rootActions.setDialogOpen(true); }}
         onViewProgress={() => { setMenuAnchor(null); setProgressOpen(true); }}
         onManage={() => { setMenuAnchor(null); rootActions.setManageOpen(true); }}
+        onOrganize={() => { setMenuAnchor(null); organize.openOrganize(); }}
+        organizeActions={organize.menuActions.map((action) => ({ ...action, onClick: () => { setMenuAnchor(null); action.onClick(); } }))}
         context={selection.context}
         selectedCount={selection.selected.length}
         onCloseContext={selection.closeContext}
@@ -587,6 +601,8 @@ function LibrarySession({
       {!job.open && job.error && <InlineNotice tone="error" message={job.error} />}
       {notice && <InlineNotice tone="info" message={notice} />}
       {pageError && <InlineNotice tone="error" message={pageError} />}
+      {organize.error && <InlineNotice tone="error" message={organize.error} />}
+      <OrganizeResultNotice model={organize} />
       <KeepAliveActiveContext.Provider value={active && prefs.segment !== "collections"}>
       <div
         className="mp-library-content"
@@ -674,6 +690,7 @@ function LibrarySession({
         tagOptions={tagOptions}
         onBatchSaved={() => { onPublishFeedback(zhCN.library.metadata.batchSaved, "check"); refreshTagSurfaces(); }}
       />
+      <OrganizeFlow model={organize} sessionId={sessionId} accountKey={accountKey} listDirectory={drivePort.listDirectory} />
     </main>
   );
 }

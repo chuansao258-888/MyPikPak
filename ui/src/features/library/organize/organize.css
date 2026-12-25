@@ -1,0 +1,18 @@
+/* LIB-B34..B43 organize dialog: layout only (CONS-R16). Control geometry stays
+   in the component sheets; the panel height lives in dialog.css. */
+.mp-organize-dialog { width: min(760px, calc(100vw - 32px)); display: flex; flex-direction: column; }
+.mp-organize-settings { padding: var(--space-8) var(--space-24); display: flex; flex-direction: column; gap: var(--space-4); }
+.mp-organize-line { display: flex; align-items: center; gap: var(--space-12); min-height: 32px; }
+.mp-organize-line > .mp-organize-value { flex: 1; min-width: 0; }
+.mp-organize-line + .mp-organize-line { margin-top: var(--space-8); }
+.mp-organize-options { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); }
+.mp-organize-list { overflow: auto; flex: 1; min-height: 0; padding: 0 var(--space-24); }
+.mp-organize-row { display: flex; align-items: flex-start; gap: var(--space-10); height: 52px; box-sizing: border-box; padding: var(--space-6) 0; border-top: 1px solid var(--surface-border-color); }
+.mp-organize-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.mp-organize-sub { color: var(--color-ink-secondary); font-size: var(--font-size-12); }
+.mp-organize-info { display: inline-flex; align-items: center; height: 20px; color: var(--color-ink-secondary); }
+.mp-organize-heading { display: flex; align-items: center; height: 52px; box-sizing: border-box; margin: 0; font-size: var(--font-size-13); color: var(--color-ink-secondary); }
+.mp-organize-status { padding: var(--space-12) 0; color: var(--color-ink-secondary); }
+.mp-organize-footer-note { margin-right: auto; color: var(--color-ink-secondary); font-size: var(--font-size-12); }
+.mp-organize-run { padding: var(--space-12) var(--space-24); display: flex; flex-direction: column; gap: var(--space-6); }
+.mp-organize-run-panel { display: flex; flex-direction: column; gap: var(--space-6); }

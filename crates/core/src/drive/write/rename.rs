@@ -19,6 +19,7 @@ pub(in crate::drive) async fn rename_entry(
     request_id: &str,
     id: EntryId,
     new_name: String,
+    user_write: bool,
 ) -> Result<RenameOutcome, DomainError> {
     let remote = service.raw_remote(RENAME_OPERATION)?;
     validate_request_id(request_id)?;
@@ -41,12 +42,11 @@ pub(in crate::drive) async fn rename_entry(
         return Err(DomainError::MutationUnknown);
     }
     fence_epoch(service, expected_session_id, epoch)?;
-    let response = fenced_response(
-        service,
-        expected_session_id,
-        epoch,
-        remote.rename_entry(&account, &id, &new_name).await,
-    )?;
+    let response = remote.rename_entry(&account, &id, &new_name).await;
+    if user_write {
+        service.note_user_write();
+    }
+    let response = fenced_response(service, expected_session_id, epoch, response)?;
     let outcome = LedgerOutcome::Rename {
         id,
         new_name,

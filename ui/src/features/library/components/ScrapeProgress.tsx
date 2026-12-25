@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, Icon, IconButton, InlineNotice, ProgressBar, SpaceNotice, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
@@ -14,13 +14,15 @@ const text = zhCN.library.scrape;
  *  writes can be retried or discarded here instead of reopening the panel (LIB2-4),
  *  individually or as a whole batch (H0-L01). LIB-B33: while a look-up runs in
  *  the background it shows how far it is and offers 查看结果 / 停止. */
-export function ScrapeProgress({ job, disabled = false, compact: headerCompact, open: openProp, onOpenChange }: {
+export function ScrapeProgress({ job, disabled = false, compact: headerCompact, open: openProp, onOpenChange, organize }: {
   job: ScrapeJob;
   disabled?: boolean;
   compact?: boolean;
   /** H0-L14: the ⋯ menu's 「查看未完成的写入」 opens the popover from outside. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** LIB-B34/B46: the organize run stands in the same popover, next to the scrape job. */
+  organize?: { visible: boolean; label: string; failed: boolean; panelLabel: string; section: ReactNode };
 }) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = openProp ?? internalOpen;
@@ -62,7 +64,13 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
     if (restoreFocus) buttonRef.current?.focus({ preventScroll: true });
   }
 
-  if (!job.progressVisible) return null;
+  if (!job.progressVisible && !organize?.visible) return null;
+  // One button for both: what runs names it, so an old unfinished write never hides an organize run.
+  const jobRuns = job.progressVisible && (job.lookup.visible ? job.lookup.running : !job.progressFailed);
+  const named = organize?.visible && !jobRuns ? organize : null;
+  const buttonLabel = named ? named.label : job.progressLabel;
+  const buttonFailed = named ? named.failed : job.progressFailed;
+  const panelLabel = named ? named.panelLabel : text.progressPanel;
   const spaceCode = job.ops.map((op) => driveSpaceCode(op.error)).find((code) => code !== null) ?? null;
   const retryPreview = (folderId: string) => {
     void job.retryPreview([folderId]);
@@ -88,21 +96,21 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
 
   return <>
     {compact ? (
-      <IconButton ref={setButtonRef} size="sm" label={job.progressLabel}
+      <IconButton ref={setButtonRef} size="sm" label={buttonLabel}
         aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
         onClick={() => setOpen(!open)}>
-        <Icon name={job.progressFailed ? "alert" : "refresh"} size={14} />
+        <Icon name={buttonFailed ? "alert" : "refresh"} size={14} />
       </IconButton>
     ) : (
       <Button ref={setButtonRef} variant="secondary" size="sm" className="mp-scrape-progress-button"
         aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
         onClick={() => setOpen(!open)}>
-        <Icon name={job.progressFailed ? "alert" : "refresh"} size={14} />
-        <span className="mp-text-truncate" title={job.progressLabel}>{job.progressLabel}</span>
+        <Icon name={buttonFailed ? "alert" : "refresh"} size={14} />
+        <span className="mp-text-truncate" title={buttonLabel}>{buttonLabel}</span>
       </Button>
     )}
     {open && createPortal(
-      <div ref={panelRef} role="dialog" aria-label={text.progressPanel} tabIndex={-1}
+      <div ref={panelRef} role="dialog" aria-label={panelLabel} tabIndex={-1}
         className="mp-glass mp-glass-menu mp-scrape-progress-popover"
         style={floating.style}>
         {lookup.visible && <section className="mp-scrape-progress-lookup">
@@ -117,7 +125,8 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
             <Button size="sm" variant="primary" disabled={disabled} onClick={viewResults}>{text.viewResults}</Button>
           </div>
         </section>}
-        {!lookup.visible && <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>}
+        {organize?.visible && organize.section}
+        {!lookup.visible && job.progressVisible && <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>}
         {job.progressError && !spaceCode && <InlineNotice tone="error" message={job.progressError} />}
         {spaceCode && <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth
           undone={zhCN.driveSpace.undone.works(job.ops.length)} />}

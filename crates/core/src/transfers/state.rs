@@ -124,6 +124,8 @@ pub fn stable_code(error: DomainError) -> &'static str {
         DomainError::PermissionDenied => "permission_denied",
         DomainError::InvalidInput => "invalid_input",
         DomainError::SessionChanged => "session_changed",
+        DomainError::OrganizeTooManyFailures => "too_many_failures",
+        DomainError::UndoUnfinished => "undo_unfinished",
         DomainError::RequestConflict => "request_conflict",
         DomainError::NetworkFailed => "network_failed",
         DomainError::ScrapeSourceUnavailable => "scrape_source_unavailable",
@@ -136,7 +138,7 @@ pub fn stable_code(error: DomainError) -> &'static str {
         DomainError::DriveInvalidResponse => "drive_invalid_response",
         DomainError::DestinationUnavailable => "destination_unavailable",
         DomainError::FileFailed => "file_failed",
-        DomainError::RateLimited => "rate_limited",
+        DomainError::RateLimited | DomainError::RateLimitedFor(_) => "rate_limited",
         DomainError::TransferNotFound => "transfer_not_found",
         DomainError::TransferSourceExpired => "transfer_source_expired",
         DomainError::TransferSourceMismatch => "transfer_source_mismatch",
@@ -176,7 +178,10 @@ pub fn is_quota_code(code: Option<&str>) -> bool {
 pub(in crate::transfers) fn transient_upload_error(error: &DomainError) -> bool {
     matches!(
         error,
-        DomainError::NetworkFailed | DomainError::RateLimited | DomainError::DriveTimeout
+        DomainError::NetworkFailed
+            | DomainError::RateLimited
+            | DomainError::RateLimitedFor(_)
+            | DomainError::DriveTimeout
     )
 }
 

@@ -356,7 +356,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                         }
                         break;
                     }
-                    TaskOutcome::Failed { error: None } | TaskOutcome::TimedOut => {
+                    TaskOutcome::Failed { error: None }
+                    | TaskOutcome::TimedOut
+                    | TaskOutcome::RateLimited(_) => {
                         results.extend(chunk.iter().map(|entry| {
                             save_item(&entry.0, name_of(&entry.0), MutationOutcome::Unknown)
                         }));

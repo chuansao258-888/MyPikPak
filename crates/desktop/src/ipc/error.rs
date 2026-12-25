@@ -90,7 +90,9 @@ impl IpcError {
                 mapped.code = "invalid_response";
                 mapped.message_key = "ipc.invalid_response";
             }
-            DomainError::RateLimited => mapped.message_key = "ipc.rate_limited",
+            DomainError::RateLimited | DomainError::RateLimitedFor(_) => {
+                mapped.message_key = "ipc.rate_limited"
+            }
             _ => {}
         }
         mapped
@@ -221,6 +223,10 @@ impl From<DomainError> for IpcError {
             DomainError::InvalidCursor => ("invalid_cursor", "drive.invalid_cursor", None),
             DomainError::SessionChanged => ("session_changed", "session.changed", None),
             DomainError::StaleSession => ("stale_session", "session.stale", None),
+            DomainError::OrganizeTooManyFailures => {
+                ("too_many_failures", "ipc.storage_failed", None)
+            }
+            DomainError::UndoUnfinished => ("undo_unfinished", "ipc.request_conflict", None),
             DomainError::RequestConflict => ("request_conflict", "ipc.request_conflict", None),
             DomainError::LaunchFailed => ("launch_failed", "auth.launch_failed", Manual),
             DomainError::AuthDenied => ("auth_denied", "auth.rejected", Manual),
@@ -253,7 +259,9 @@ impl From<DomainError> for IpcError {
                 Manual,
             ),
             DomainError::FileFailed => ("file_failed", "transfer.file_failed", Manual),
-            DomainError::RateLimited => ("rate_limited", "transfer.rate_limited", Manual),
+            DomainError::RateLimited | DomainError::RateLimitedFor(_) => {
+                ("rate_limited", "transfer.rate_limited", Manual)
+            }
             DomainError::TransferNotFound => ("transfer_not_found", "transfer.not_found", None),
             DomainError::TransferSourceExpired => {
                 ("transfer_source_expired", "transfer.source_expired", Manual)
@@ -419,6 +427,7 @@ impl IpcError {
             "permission_denied" => DomainError::PermissionDenied,
             "invalid_input" => DomainError::InvalidInput,
             "session_changed" => DomainError::SessionChanged,
+            "undo_unfinished" => DomainError::UndoUnfinished,
             "request_conflict" => DomainError::RequestConflict,
             "network_failed" => DomainError::NetworkFailed,
             "storage_failed" => DomainError::StorageFailed,

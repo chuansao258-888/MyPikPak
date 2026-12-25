@@ -753,6 +753,9 @@
 }
 .mp-upload-draft-list .mp-batch-item + .mp-batch-item { border-top: 1px solid var(--glass-border-subtle); }
 
+/* organize (features/library/organize) panel height, owned here per CONS-R16. */
+.mp-dialog-panel.mp-organize-dialog { height: min(780px, calc(100vh - 32px)); }
+
 /* collection-import (components/import) panel surface, relocated per CONS-R16. */
 .mp-dialog-panel.mp-collection-import { height: min(600px, calc(100vh - 32px)); background: var(--surface-elevated-bg); }
 :root[data-reduced-transparency="true"] .mp-dialog-panel.mp-collection-import,

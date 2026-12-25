@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 import { syntheticScrape } from "../../../preview/scenarios/libraryScrape";
+import { syntheticOrganize } from "../../../preview/scenarios/libraryOrganize";
 import { LibraryPage } from "../../../src/features/library/LibraryPage";
 import type { CollectionWorksPort } from "../../../src/domain/collectionWorks";
 import type { DriveEntry } from "../../../src/domain/drive";
@@ -24,6 +25,7 @@ export const libraryDetail = (folderId: string, actors: LibraryEntityRef[]): Lib
 export function mountLibrary(works: LibraryWork[], overrides: Partial<LibraryPort>, drive: Record<string, unknown> = {}, collectionWorks: Partial<CollectionWorksPort> = {}) {
   const port = {
     ...syntheticScrape(() => works, (session) => session),
+    ...syntheticOrganize((session) => session),
     rootsList: vi.fn(async () => [{ rootId: "root", contentKind: "jav" as const, addedAtMs: 1 }]),
     worksPage: vi.fn(async () => ({ works, nextCursor: null, total: works.length })),
     facets: vi.fn(async () => []),

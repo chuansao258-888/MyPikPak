@@ -243,6 +243,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     actorPhotoDelayMs: options.actorPhotoDelayMs,
     actorPhotos: options.actorPhotos,
     scrapeStepDelayMs: options.scrapeStepDelayMs,
+    organizeStepDelayMs: options.organizeStepDelayMs,
+    organizeGroups: options.organizeGroups,
+    organizeMode: options.organizeMode,
   });
   wrapFirstCall(libraryPort, "rootsList", { delayMs: options.libraryDelayMs, messageKey: "drive.load_failed" });
   wrapFirstCall(libraryPort, "rootsContains", { delayMs: options.libraryMembersFailMs, fail: options.libraryMembersFailMs !== undefined });

@@ -34,6 +34,7 @@ pub(crate) struct DecompressTarget<'a> {
     pub(crate) archive_id: &'a str,
     pub(crate) meta: &'a DecompressMeta,
     pub(crate) password: &'a str,
+    pub(crate) diag: &'a (dyn Fn(String) + Send + Sync),
 }
 
 fn status_error(status: Option<&str>) -> Option<DomainError> {
@@ -123,7 +124,7 @@ pub(crate) async fn list_folder<T: ApiTransport, S: Sleeper>(
                     wire.bytes().rev().take_while(|&b| b == b'/').count(),
                 )
             });
-            crate::diag::record(format!(
+            (target.diag)(format!(
                 "op=archive.list code=row_skipped dir={is_directory} leading={leading} trailing={trailing}"
             ));
             continue;
