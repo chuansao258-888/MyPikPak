@@ -687,6 +687,7 @@ mod tests {
         assert_eq!(http.sent_to("www.subtitlecat.com"), 1);
     }
 
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
     #[tokio::test]
     async fn r13_server_lookup_and_download_errors_survive_web_misses() {
         use crate::platform::server_subtitle::SubtitleLinkReader;
@@ -762,6 +763,7 @@ mod tests {
     }
 
     /// F-08 / APH-R8: one run over every way a request of it is logged.
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
     #[test]
     fn aph_r8_a_photo_run_logs_no_name_code_or_address() {
         #[cfg(any(debug_assertions, feature = "dev-fake"))]
