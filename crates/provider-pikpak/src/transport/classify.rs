@@ -44,6 +44,8 @@ pub fn signal_from_status(status: u16) -> ErrorSignal {
 /// Marker carrying the numeric provider `error_code` through `ErrorSignal.details`
 /// without extending the shared domain signal type (FB-24).
 const ERROR_CODE_MARKER: &str = "error_code:";
+/// SPC-B01: marker distinguishing structured quota code fields from prose.
+const CODE_FIELD_MARKER: &str = "\u{1}code:";
 
 fn error_code_marker(code: i64) -> String {
     format!("{ERROR_CODE_MARKER}{code}")
@@ -78,6 +80,7 @@ pub fn signal_from_body(status: u16, body: &Value) -> ErrorSignal {
     }) {
         details.push(error_code_marker(code));
     }
+    collect_code_fields(body, &mut details);
     ErrorSignal {
         status,
         code: body
@@ -88,6 +91,22 @@ pub fn signal_from_body(status: u16, body: &Value) -> ErrorSignal {
         error: body.get("error").and_then(Value::as_str).map(str::to_owned),
         description: description_of(body),
         details,
+    }
+}
+
+/// SPC-B01/F12: structured code fields only (top-level error/code and details reason/code/error).
+fn collect_code_fields(value: &Value, out: &mut Vec<String>) {
+    let Some(map) = value.as_object() else {
+        return;
+    };
+    let mut push = |text: &str| out.push(format!("{CODE_FIELD_MARKER}{text}"));
+    for key in ["error", "error_code", "code"] {
+        if let Some(text) = map.get(key).and_then(Value::as_str) {
+            push(text);
+        }
+    }
+    for text in crate::wire::detail_code_fields(&[map.get("details"), map.get("error_details")]) {
+        push(text);
     }
 }
 
@@ -153,13 +172,26 @@ pub fn quota_refusal(code: &str) -> Option<DomainError> {
         | "monthly_cloud_download_size_exceeded"
         | "monthly_download_size_exceeded"
         | "daily_download_size_exceeded" => Some(DomainError::TrafficQuotaReached),
-        _ if code.starts_with("task_daily_create_limit") => Some(DomainError::DailyTaskLimit),
+        _ if is_daily_task_limit(code) => Some(DomainError::DailyTaskLimit),
         _ => None,
     }
 }
 
-/// The quota refusal of one signal: its `code`, its `error`, then an exact
-/// match among the collected reason fields. A sentence is never searched.
+fn is_daily_task_limit(code: &str) -> bool {
+    if code == "task_daily_create_limit" {
+        return true;
+    }
+    let Some(rest) = code.strip_prefix("task_daily_create_limit_") else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// The quota refusal of one signal: its `code`, its `error`, then the
+/// structured code fields of the body. A sentence is never searched.
 pub fn signal_quota_refusal(signal: &ErrorSignal) -> Option<DomainError> {
     signal
         .code
@@ -170,7 +202,8 @@ pub fn signal_quota_refusal(signal: &ErrorSignal) -> Option<DomainError> {
             signal
                 .details
                 .iter()
-                .find_map(|detail| quota_refusal(detail))
+                .filter_map(|detail| detail.strip_prefix(CODE_FIELD_MARKER))
+                .find_map(quota_refusal)
         })
 }
 

@@ -137,6 +137,31 @@ async fn source_change_between_parts_stops_before_the_next_part() {
     assert_eq!(*fixture.provider.offsets.lock().unwrap(), [0]);
 }
 
+/// SPC-F6/B01: the three quota refusals may be retried by the user and are
+/// never retried automatically.
+#[tokio::test]
+async fn spc_b01_quota_refusals_are_retried_by_the_user_only() {
+    for (error, code) in [
+        (DomainError::DriveSpaceFull, "drive_space_full"),
+        (DomainError::TrafficQuotaReached, "traffic_quota_reached"),
+        (DomainError::DailyTaskLimit, "daily_task_limit"),
+    ] {
+        let fixture = UploadFixture::new(UploadPlan::Whole).await;
+        *fixture.provider.probe_error.lock().unwrap() = Some(error);
+        let mut stream = fixture.subscribe().await;
+        let task = id(&fixture.admit("quota", &["one"]).await.unwrap());
+        let failed = wait_state(&mut stream, &task, TransferState::Failed).await;
+        assert_eq!(failed.error_code.as_deref(), Some(code));
+        assert_eq!(
+            fixture.provider.probes.load(Relaxed),
+            1,
+            "{code} no auto retry"
+        );
+        assert_eq!(fixture.control(&task, ControlAction::Retry).await, 0);
+        wait_state(&mut stream, &task, TransferState::Completed).await;
+    }
+}
+
 #[tokio::test]
 async fn changed_source_never_sends_bytes_and_cannot_be_retried() {
     let fixture = UploadFixture::new(UploadPlan::Parts { part_bytes: 2 }).await;

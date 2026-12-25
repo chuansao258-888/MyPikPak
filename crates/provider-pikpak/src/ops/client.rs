@@ -331,7 +331,12 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 retry_after_ms: None,
             })?;
         let signal = classify::signal_from_body(response.status, &response.body);
-        if classify::is_success(&signal) {
+        let success = classify::is_success(&signal);
+        // SPC-F2: a 2xx write quota refusal is read here; a `phase` task is not one.
+        let quota = (success && response.body.get("phase").is_none())
+            .then(|| classify::signal_quota_refusal(&signal))
+            .flatten();
+        if success && quota.is_none() {
             return Ok(response);
         }
         let wire = wire::error::parse(response.status, &response.body);
@@ -347,7 +352,8 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             "api method={} path={} status={}{}",
             request.method, request.path, response.status, detail,
         ));
-        let error = classify::map_signal(&signal, true, classify::ErrorPolicy::Api);
+        let error = quota
+            .unwrap_or_else(|| classify::map_signal(&signal, true, classify::ErrorPolicy::Api));
         Err(WriteFailure {
             error,
             status: Some(response.status),

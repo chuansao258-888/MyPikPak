@@ -3812,7 +3812,7 @@
       "kind": "rust-struct",
       "name": "NfoItem",
       "path": "crates/core/src/library/ports.rs",
-      "line": 361,
+      "line": 370,
       "signature": "pub struct NfoItem",
       "doc": ""
     },
@@ -3820,7 +3820,7 @@
       "kind": "rust-enum",
       "name": "Site",
       "path": "crates/core/src/library/ports.rs",
-      "line": 376,
+      "line": 385,
       "signature": "pub enum Site",
       "doc": ""
     },
@@ -3828,7 +3828,7 @@
       "kind": "rust-const",
       "name": "COUNT",
       "path": "crates/core/src/library/ports.rs",
-      "line": 389,
+      "line": 398,
       "signature": "pub const COUNT: usize = 10",
       "doc": ""
     },
@@ -3836,7 +3836,7 @@
       "kind": "rust-const",
       "name": "ALL",
       "path": "crates/core/src/library/ports.rs",
-      "line": 390,
+      "line": 399,
       "signature": "pub const ALL: [Site; Self::COUNT] = [ Site::Dmm, Site::JavDb, Site::Mgstage, Site::OnePondo, Site::TenMusume, Site::Pacopacomama, Site::Carib, Site::TokyoHot, Site::Xunlei, Site::SubtitleCat, ]",
       "doc": ""
     },
@@ -3844,7 +3844,7 @@
       "kind": "rust-struct",
       "name": "HttpRequest",
       "path": "crates/core/src/library/ports.rs",
-      "line": 404,
+      "line": 413,
       "signature": "pub struct HttpRequest",
       "doc": ""
     },
@@ -3852,7 +3852,7 @@
       "kind": "rust-struct",
       "name": "HttpResponse",
       "path": "crates/core/src/library/ports.rs",
-      "line": 415,
+      "line": 424,
       "signature": "pub struct HttpResponse",
       "doc": ""
     },
@@ -3860,7 +3860,7 @@
       "kind": "rust-trait",
       "name": "ScrapeHttp",
       "path": "crates/core/src/library/ports.rs",
-      "line": 421,
+      "line": 430,
       "signature": "pub trait ScrapeHttp: Send + Sync",
       "doc": ""
     },
@@ -3868,7 +3868,7 @@
       "kind": "rust-trait",
       "name": "ScrapeClock",
       "path": "crates/core/src/library/ports.rs",
-      "line": 435,
+      "line": 444,
       "signature": "pub trait ScrapeClock: Send + Sync",
       "doc": "APH-R6 / LIB-B13 / F-13: monotonic source for scrape access policies (the"
     },
@@ -3876,7 +3876,7 @@
       "kind": "rust-trait",
       "name": "ScrapeObserver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 438,
+      "line": 447,
       "signature": "pub trait ScrapeObserver: Send + Sync",
       "doc": ""
     },
@@ -3884,7 +3884,7 @@
       "kind": "rust-trait",
       "name": "ScrapeSource",
       "path": "crates/core/src/library/ports.rs",
-      "line": 443,
+      "line": 452,
       "signature": "pub trait ScrapeSource: Send + Sync",
       "doc": ""
     },
@@ -3892,7 +3892,7 @@
       "kind": "rust-trait",
       "name": "CoverResolver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 488,
+      "line": 497,
       "signature": "pub trait CoverResolver: Send + Sync",
       "doc": ""
     },
@@ -3900,7 +3900,7 @@
       "kind": "rust-trait",
       "name": "NfoContentReader",
       "path": "crates/core/src/library/ports.rs",
-      "line": 499,
+      "line": 508,
       "signature": "pub trait NfoContentReader: Send + Sync",
       "doc": ""
     },
@@ -3908,7 +3908,7 @@
       "kind": "rust-trait",
       "name": "StagingPort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 503,
+      "line": 512,
       "signature": "pub trait StagingPort: Send + Sync",
       "doc": "Host stores bytes at staging/library/<sha1>/<name>. Only the digest survives restart."
     },
@@ -3916,7 +3916,7 @@
       "kind": "rust-struct",
       "name": "CloudEntry",
       "path": "crates/core/src/library/ports.rs",
-      "line": 519,
+      "line": 528,
       "signature": "pub struct CloudEntry",
       "doc": ""
     },
@@ -3924,7 +3924,7 @@
       "kind": "rust-trait",
       "name": "CloudWritePort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 526,
+      "line": 535,
       "signature": "pub trait CloudWritePort: Send + Sync",
       "doc": "The host fences all calls by session and supplies fully paginated listings."
     },
@@ -4796,7 +4796,7 @@
       "kind": "rust-fn",
       "name": "save_pick",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 137,
+      "line": 141,
       "signature": "async fn save_pick( &self, job: &SubtitleJob, target: &str, video_name: &str, pick: PickedSubtitle, ) -> Result<bool, DomainError>",
       "doc": ""
     },
@@ -4804,7 +4804,7 @@
       "kind": "rust-fn",
       "name": "finish_existing",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 192,
+      "line": 200,
       "signature": "async fn finish_existing(&self, job: &SubtitleJob) -> Result<(), DomainError>",
       "doc": "SCRX-S1 / SCRX-CR-6: an existing subtitle finishes the job; keep the"
     },
@@ -4812,7 +4812,7 @@
       "kind": "rust-fn",
       "name": "done",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 197,
+      "line": 205,
       "signature": "async fn done( &self, job: &SubtitleJob, source: Option<&str>, lang: Option<&str>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4820,7 +4820,7 @@
       "kind": "rust-fn",
       "name": "none",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 214,
+      "line": 222,
       "signature": "async fn none(&self, job: &SubtitleJob) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4828,15 +4828,15 @@
       "kind": "rust-fn",
       "name": "fail_now",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 227,
+      "line": 235,
       "signature": "async fn fail_now(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError>",
-      "doc": "SPC-B01: mark the row failed at once, with no back-off or retry."
+      "doc": "SPC-B01/B03: mark this job and every waiting one failed at once, in one statement."
     },
     {
       "kind": "rust-fn",
       "name": "fail",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 241,
+      "line": 247,
       "signature": "async fn fail(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4844,7 +4844,7 @@
       "kind": "rust-fn",
       "name": "set",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 275,
+      "line": 281,
       "signature": "async fn set( &self, folder: &str, state: SubtitleJobState, source: Option<&str>, lang: Option<&str>, attempts: u32, error_code: Option<&str>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4852,7 +4852,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 310,
+      "line": 316,
       "signature": "pub async fn run(self: Arc<Self>, mut cancel: watch::Receiver<()>, wake: Arc<Notify>)",
       "doc": "Desktop entry point: recover, drain, then wait for new work or cancel."
     },
@@ -4860,7 +4860,7 @@
       "kind": "rust-fn",
       "name": "settle",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 320,
+      "line": 326,
       "signature": "async fn settle(&self)",
       "doc": ""
     },
@@ -5236,7 +5236,7 @@
       "kind": "rust-fn",
       "name": "finalize",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 272,
+      "line": 274,
       "signature": "async fn finalize(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -5244,7 +5244,7 @@
       "kind": "rust-fn",
       "name": "use_existing_picture",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 315,
+      "line": 317,
       "signature": "async fn use_existing_picture( &self, op: &mut WriteOp, i: usize, taken: CloudEntry, rows: Vec<CloudEntry>, ) -> Result<(), DomainError>",
       "doc": "Another work has written the picture of this actor meanwhile. Its file"
     },
@@ -5252,7 +5252,7 @@
       "kind": "rust-fn",
       "name": "advance",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 338,
+      "line": 340,
       "signature": "pub(super) async fn advance(&self, op: &mut WriteOp) -> Result<WriteOpStep, DomainError>",
       "doc": ""
     },
@@ -16228,7 +16228,7 @@
       "kind": "rust-fn",
       "name": "remove_upload",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 371,
+      "line": 375,
       "signature": "pub(in crate::transfers) async fn remove_upload( &mut self, id: &TransferId, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16236,7 +16236,7 @@
       "kind": "rust-fn",
       "name": "checkpoint_upload",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 387,
+      "line": 391,
       "signature": "pub(in crate::transfers) async fn checkpoint_upload( &mut self, id: &TransferId, checkpoint: UploadCheckpoint, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16244,7 +16244,7 @@
       "kind": "rust-fn",
       "name": "record_upload_create_intent",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 430,
+      "line": 434,
       "signature": "pub(in crate::transfers) async fn record_upload_create_intent( &mut self, id: &TransferId, ) -> Result<(), DomainError>",
       "doc": "TRF-U01: durably mark the create as issued before the write goes out."
     },
@@ -16252,7 +16252,7 @@
       "kind": "rust-fn",
       "name": "save_upload_remote_refs",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 449,
+      "line": 453,
       "signature": "pub(in crate::transfers) async fn save_upload_remote_refs( &mut self, id: &TransferId, remote: UploadRemoteRef, ) -> Result<(), DomainError>",
       "doc": "TRF-U01: persist the references a probe returned, right after it lands."
     },
@@ -16260,7 +16260,7 @@
       "kind": "rust-fn",
       "name": "settle_upload",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 475,
+      "line": 479,
       "signature": "pub(in crate::transfers) async fn settle_upload( &mut self, id: &TransferId, outcome: WorkerOutcome, )",
       "doc": ""
     },
@@ -16268,7 +16268,7 @@
       "kind": "rust-fn",
       "name": "save_upload_multipart_session",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 591,
+      "line": 595,
       "signature": "pub(in crate::transfers) async fn save_upload_multipart_session( &mut self, id: &TransferId, upload_id: String, remote_file_id: String, part_bytes: usize, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16276,7 +16276,7 @@
       "kind": "rust-fn",
       "name": "record_upload_multipart_part",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 607,
+      "line": 611,
       "signature": "pub(in crate::transfers) async fn record_upload_multipart_part( &mut self, id: &TransferId, part_number: u32, etag: String, total_transferred_bytes: u64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -16284,7 +16284,7 @@
       "kind": "rust-fn",
       "name": "clear_upload_multipart_checkpoint",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 660,
+      "line": 664,
       "signature": "pub(in crate::transfers) async fn clear_upload_multipart_checkpoint( &mut self, id: &TransferId, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -28876,15 +28876,15 @@
       "kind": "ts-component",
       "name": "SpaceNotice",
       "path": "ui/src/components/SpaceNotice.tsx",
-      "line": 51,
-      "signature": "export function SpaceNotice<C extends string>({ code, labels, undone, size = \"md\", fullWidth = false, className, onDismiss, dismissLabel, }: SpaceNoticeProps<C>)",
+      "line": 53,
+      "signature": "export function SpaceNotice<C extends string>({ code, labels, undone, size = \"md\", fullWidth = false, className, onDismiss, dismissLabel, refreshOnMount = true, }: SpaceNoticeProps<C>)",
       "doc": "reuse-ignore: SPC-B04 entry point; InlineNotice stays as its rendering primitive"
     },
     {
       "kind": "ts-component",
       "name": "SpaceShortfallHint",
       "path": "ui/src/components/SpaceNotice.tsx",
-      "line": 98,
+      "line": 101,
       "signature": "export function SpaceShortfallHint({ needBytes, labels, className }: SpaceShortfallHintProps)",
       "doc": "reuse-ignore: SPC-B05 render-only wrapper around the pure domain shortfall helper"
     },
@@ -29063,6 +29063,14 @@
       "line": 11,
       "signature": "export function batchNoticeItems(results: readonly BatchItemResult[]): BatchNoticeItemShape[]",
       "doc": "Normalizes batch results to the shared BatchResultNotice item shape."
+    },
+    {
+      "kind": "ts-function",
+      "name": "batchNoticeItemsWithReasons",
+      "path": "ui/src/domain/batchNotice.ts",
+      "line": 21,
+      "signature": "export function batchNoticeItemsWithReasons( results: readonly BatchItemResult[], reasons: Partial<Record<string, string>>, ): (BatchNoticeItemShape & { reason?: string })[]",
+      "doc": "LC-54: batch result notice items with the shared failure reason by code."
     },
     {
       "kind": "ts-type",

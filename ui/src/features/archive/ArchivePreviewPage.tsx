@@ -82,7 +82,7 @@ export function ArchivePreviewPage({
   const {
     choosing, setChoosing, target, setTarget, confirmOpen, setConfirmOpen, busy, job, setJob, watching, setWatching,
     pollingFailed, startConfirm, confirmExtract, checkStatus, stopWatching, extractSummary, jobTerminal, jobReconcilable,
-    spaceRefusal,
+    spaceRefusal, setSpaceRefusal,
   } = useExtractJob({
     port, sessionId, archiveFileId, archiveName, handleFailure, setNotice, showToast, selected, password, meta, folder, listFolders,
     openWithPassword, extractOperation,
@@ -91,6 +91,7 @@ export function ArchivePreviewPage({
   const navigate = (path: string | null) => {
     setInnerPath(path);
     setConfirmOpen(false);
+    setSpaceRefusal(null);
     extractOperation.current = null;
     setNotice(null);
   };
@@ -195,7 +196,7 @@ export function ArchivePreviewPage({
           needBytes={knownTotalBytes(entries.filter((entry) => selected.has(entry.path)).map((entry) => entry.isDirectory ? null : entry.sizeBytes))}
           spaceRefusal={spaceRefusal}
           onChangeTarget={target.id !== null && listFolders ? () => setChoosing(true) : undefined}
-          setConfirmOpen={setConfirmOpen}
+          setConfirmOpen={(open) => { setConfirmOpen(open); if (!open) setSpaceRefusal(null); }}
           confirmExtract={confirmExtract}
         />
       ) : null}

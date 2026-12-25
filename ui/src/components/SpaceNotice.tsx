@@ -44,6 +44,8 @@ export interface SpaceNoticeProps<C extends string = string> {
   className?: string;
   onDismiss?: () => void;
   dismissLabel?: string;
+  /** SPC-B06: passive rows of old failures never trigger the space re-read. */
+  refreshOnMount?: boolean;
 }
 
 /** SPC-B04: one sentence, one action, in every place a quota refusal appears. */
@@ -57,12 +59,13 @@ export function SpaceNotice<C extends string>({
   className,
   onDismiss,
   dismissLabel,
+  refreshOnMount = true,
 }: SpaceNoticeProps<C>) {
   const space = useContext(SpaceNoticeContext);
   const refreshSpace = space?.refreshSpace;
   useEffect(() => {
-    refreshSpace?.();
-  }, [refreshSpace, code]);
+    if (refreshOnMount) refreshSpace?.();
+  }, [refreshSpace, code, refreshOnMount]);
   return (
     <InlineNotice
       tone="error"

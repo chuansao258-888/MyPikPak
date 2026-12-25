@@ -327,7 +327,7 @@ export function CloudTasksPage({
                   />
                 ) : task.errorCode ? (
                   spaceCode
-                    ? <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} size="sm" />
+                    ? <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} size="sm" refreshOnMount={false} />
                     : <span className="mp-cloud-task-error">{labels.errorText(task.errorCode)}</span>
                 ) : null}
               </span>

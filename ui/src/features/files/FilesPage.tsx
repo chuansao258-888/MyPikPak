@@ -621,7 +621,7 @@ export function FilesPage({
         onClose={() => nameDlg.setNameDialog(null)} onSubmit={nameDlg.submitName}
       />
       <TarPackDialog open={tar.tarDialog !== null} busy={tar.tarBusy} originElement={tar.tarDialog?.origin ?? null}
-        nameEditable={!tarNameManagedByServer} errorText={tar.tarError} onEdit={tar.clearTarError}
+        nameEditable={!tarNameManagedByServer} error={tar.tarError} onEdit={tar.clearTarError}
         onClose={() => tar.setTarDialog(null)} onSubmit={tar.submitTar} />
       <BatchDialogs
         sessionId={sessionId} drivePort={drivePort} picker={batchOps.picker} confirm={batchOps.confirm} batch={batchOps.batch}

@@ -92,6 +92,7 @@ export function useExtractJob({
   }, [job, watching, sessionId, port, handleFailure]);
 
   const startConfirm = () => {
+    setSpaceRefusal(null);
     if (selected.size === 0) {
       setNotice({ tone: "info", message: labels.selectionEmpty });
       return;
@@ -258,6 +259,7 @@ export function useExtractJob({
     setWatching,
     pollingFailed,
     spaceRefusal,
+    setSpaceRefusal,
     startConfirm,
     confirmExtract,
     checkStatus,

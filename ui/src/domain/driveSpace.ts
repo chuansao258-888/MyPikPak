@@ -51,8 +51,8 @@ export function spaceShortfall(
   needBytes: number | null | undefined,
   quota: SpaceQuota | null | undefined,
 ): SpaceShortfall | null {
-  if (needBytes === null || needBytes === undefined || needBytes <= 0) return null;
-  if (!quota || !(quota.totalBytes > 0)) return null;
+  if (typeof needBytes !== "number" || !Number.isFinite(needBytes) || needBytes <= 0) return null;
+  if (!quota || !Number.isFinite(quota.usedBytes) || !Number.isFinite(quota.totalBytes) || !(quota.totalBytes > 0)) return null;
   const freeBytes = Math.max(0, quota.totalBytes - quota.usedBytes);
   if (needBytes <= freeBytes) return null;
   return { freeBytes, shortfallBytes: needBytes - freeBytes };
@@ -62,7 +62,7 @@ export function spaceShortfall(
 export function knownTotalBytes(sizes: readonly (number | null | undefined)[]): number | null {
   let total = 0;
   for (const size of sizes) {
-    if (size === null || size === undefined) return null;
+    if (size === null || size === undefined || !Number.isFinite(size) || size < 0) return null;
     total += size;
   }
   return total;

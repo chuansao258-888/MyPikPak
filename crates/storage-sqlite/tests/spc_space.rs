@@ -15,7 +15,7 @@ mod library_support;
 mod session_common;
 
 use library_support::*;
-use mypikpak_domain::library::WriteOpStep;
+use mypikpak_domain::{error::DomainError, library::WriteOpStep};
 
 /// SPC-B01/B04: a refused cover/NFO upload reports the code every page reads.
 #[tokio::test]
@@ -62,4 +62,40 @@ async fn spc_b03_library_job_stops_at_the_first_refusal() {
         .expect("the unsent work keeps its row");
     assert_eq!(untouched.error_code, None);
     assert_eq!(untouched.step, WriteOpStep::Organize);
+}
+
+/// SPC-F5/B03: after one work landed and the next was refused, no subtitle
+/// job starts and the caller gets the typed quota error.
+#[tokio::test]
+async fn spc_b03_library_refusal_skips_subtitles_and_keeps_typed_error() {
+    let h = Harness::new().await;
+    {
+        let mut cloud = h.cloud();
+        cloud.quota = true;
+        cloud.quota_after = 1;
+    }
+    let (job, _) = h.preview().await;
+    let result = bounded(h.service.commit(
+        &h.sid,
+        &job,
+        &["w".into(), "z".into()],
+        false,
+        true,
+        &h.ports,
+    ))
+    .await;
+    assert_eq!(result, Err(DomainError::DriveSpaceFull));
+    let ops = h.ops();
+    let untouched = ops
+        .iter()
+        .find(|op| op.folder_id == "z")
+        .expect("the unsent work keeps its row");
+    assert_eq!(untouched.error_code, None);
+    let conn = rusqlite::Connection::open(h.path()).unwrap();
+    let queued: i64 = conn
+        .query_row("SELECT COUNT(*) FROM library_subtitle_jobs", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(queued, 0, "no subtitle starts after the quota refusal");
 }

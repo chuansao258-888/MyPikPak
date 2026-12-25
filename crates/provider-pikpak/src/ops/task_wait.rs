@@ -27,12 +27,19 @@ pub enum TaskOutcome {
 /// An unrecognized reason keeps the generic task error and logs its shape alone
 /// (never the server text).
 pub(crate) fn task_failure(wire: &TaskWire) -> Option<DomainError> {
-    let refusal = wire.reason_codes().find_map(classify::quota_refusal);
+    let codes = wire.reason_codes();
+    let refusal = codes.iter().copied().find_map(classify::quota_refusal);
     if refusal.is_none() {
-        let fields = wire.reason_codes().count();
-        if fields > 0 {
+        let fields = codes.len();
+        let kinds = wire.reason_field_kinds();
+        if fields > 0 || !kinds.is_empty() {
+            let kinds = if kinds.is_empty() {
+                "none".to_owned()
+            } else {
+                kinds.join(",")
+            };
             crate::diag::record(format!(
-                "op=cloud.task code={} reason=unrecognized fields={fields}",
+                "op=cloud.task code={} reason=unrecognized fields={fields} kinds={kinds}",
                 crate::ops::cloud::TASK_ERROR_CODE
             ));
         }

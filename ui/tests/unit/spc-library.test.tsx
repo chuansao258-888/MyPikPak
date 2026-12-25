@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { IncompleteWrites } from "../../src/features/library/components/ScrapePanel";
+import { ScrapeProgress } from "../../src/features/library/components/ScrapeProgress";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
 import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
 import type { LibraryWorkDetail } from "../../src/domain/library";
@@ -29,6 +30,26 @@ it("spc_b04_library_incomplete_write_row_shows_the_space_notice", async () => {
   expect(await screen.findByText("云盘空间不足，1 部作品未写入")).toBeVisible();
   expect(screen.getByRole("button", { name: "重试" })).toBeVisible();
   expect(screen.getByRole("button", { name: "放弃" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查看空间" }));
+  expect(openQuota).toHaveBeenCalledTimes(1);
+});
+
+it("spc_b04_library_progress_popover_shows_the_space_notice", async () => {
+  const job = {
+    ...jobWith("drive_space_full"),
+    progressVisible: true,
+    progressLabel: "写入未完成 1",
+    progressFailed: true,
+    progressRows: [{ folderId: "w1", title: "作品一", state: "failed", opId: "op-1" }],
+    retryOp: vi.fn(),
+    discardOp: vi.fn(),
+    retryAllOps: vi.fn(),
+    discardAllOps: vi.fn(),
+  } as unknown as ScrapeJob;
+  const { openQuota } = renderWithSpace(
+    <ScrapeProgress job={job} open onOpenChange={vi.fn()} />,
+  );
+  expect(screen.getByText("云盘空间不足，1 部作品未写入")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "查看空间" }));
   expect(openQuota).toHaveBeenCalledTimes(1);
 });

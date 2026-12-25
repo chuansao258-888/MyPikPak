@@ -56,6 +56,23 @@ it("spc_b04_share_page_shows_the_space_notice_and_keeps_the_selection", async ()
   expect(openQuota).toHaveBeenCalledTimes(1);
 });
 
+it("spc_b03_share_partial_save_keeps_only_failed_entries_selected", async () => {
+  const save = vi.fn(async ({ itemIds }: { itemIds: string[] }) => ({
+    results: itemIds.map((entryId) => entryId === "a"
+      ? { entryId, name: huge.name, outcome: "succeeded" as const }
+      : { entryId, name: folder.name, outcome: "failed" as const, code: "drive_space_full" }),
+    savedCount: itemIds.includes("a") ? 1 : 0,
+    targetPathLabel: "我的云盘",
+  }));
+  renderShare([huge, folder], save as unknown as ReturnType<typeof refusingSave>);
+  fireEvent.click(await screen.findByRole("button", { name: /大文件/ }));
+  fireEvent.click(screen.getByRole("button", { name: /旅行照片/ }));
+  await saveSelected();
+  expect(await screen.findByText("云盘空间不足，1 项未保存")).toBeVisible();
+  expect(screen.getByRole("button", { name: /大文件/ })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: /旅行照片/ })).toHaveAttribute("aria-pressed", "true");
+});
+
 it("spc_b05_share_page_shows_the_shortfall_only_when_every_size_is_known", async () => {
   renderShare([huge], vi.fn() as unknown as ReturnType<typeof refusingSave>);
   expect(await screen.findByText("云盘剩余 60.0 GB，可能放不下全部文件。")).toBeVisible();

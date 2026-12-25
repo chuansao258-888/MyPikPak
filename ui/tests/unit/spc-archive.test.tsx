@@ -85,6 +85,19 @@ it("spc_b04_archive_refusal_stays_in_the_dialog_and_keeps_the_selection", async 
   expect(openQuota).toHaveBeenCalledTimes(1);
 });
 
+it("spc_b04_archive_refusal_clears_when_the_panel_closes_or_reopens", async () => {
+  const user = userEvent.setup();
+  renderArchive(fakeArchive());
+  const confirm = await openConfirm();
+  await user.click(within(confirm).getByRole("button", { name: "确认解压" }));
+  await within(confirm).findByText("云盘空间不足，所选内容未解压");
+  fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
+  await waitFor(() => expect(screen.queryByText("云盘空间不足，所选内容未解压")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "解压" }));
+  const reopened = await screen.findByRole("region", { name: "在线解压" });
+  expect(within(reopened).queryByText("云盘空间不足，所选内容未解压")).toBeNull();
+});
+
 it("spc_b06_archive_rereads_space_once_after_a_refusal", async () => {
   const user = userEvent.setup();
   const { refreshSpace } = renderArchive(fakeArchive());

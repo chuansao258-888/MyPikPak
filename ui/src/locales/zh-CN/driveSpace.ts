@@ -6,7 +6,7 @@ const [SPACE_FULL, TRAFFIC_QUOTA, DAILY_LIMIT] = DRIVE_SPACE_CODES;
 export const driveSpace = {
   sentences: {
     [SPACE_FULL]: "云盘空间不足",
-    [TRAFFIC_QUOTA]: "本月流量已用完",
+    [TRAFFIC_QUOTA]: "流量额度已用完",
     [DAILY_LIMIT]: "今天的任务数已用完，明天再试",
   } as Record<DriveSpaceCode, string>,
   viewSpace: "查看空间",

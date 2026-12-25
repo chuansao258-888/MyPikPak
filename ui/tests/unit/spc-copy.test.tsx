@@ -1,8 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { BatchConfirmDialog, SpaceShortfallHint } from "../../src/components";
+import { knownTotalBytes, spaceShortfall } from "../../src/domain/driveSpace";
+import { createInitialFilesState, type DriveEntry, type DrivePort, type FilesState } from "../../src/features/files";
 import { BatchDialogs } from "../../src/features/files/dialogs/BatchDialogs";
-import type { DrivePort } from "../../src/features/files";
+import { useBatchOperations } from "../../src/features/files/hooks/useBatchOperations";
+import { applyBatchStateChange } from "../../src/features/files/state/selectors";
 import { zhCN } from "../../src/locales/zh-CN";
 import { GIB, renderWithSpace } from "./spc-helpers";
 
@@ -98,4 +101,114 @@ it("spc_b06_copy_rereads_space_once_after_a_refusal", async () => {
   const { refreshSpace } = renderCopyBatch(failedResults);
   await screen.findByText("云盘空间不足，2 项未复制");
   await waitFor(() => expect(refreshSpace).toHaveBeenCalledTimes(1));
+});
+
+const entries: DriveEntry[] = [
+  { id: "a", name: "A", kind: "file", category: "other", sizeBytes: 10, modifiedAt: null, starred: false },
+  { id: "b", name: "B", kind: "file", category: "other", sizeBytes: 20, modifiedAt: null, starred: false },
+];
+
+function hookHarness(items: DriveEntry[], copyEntries = vi.fn()) {
+  const state: FilesState = {
+    ...createInitialFilesState("s"),
+    parentId: "source",
+    loadStatus: "ready",
+    items,
+    selectedIds: items.map((item) => item.id),
+  };
+  const stateRef = { current: state };
+  const mountedRef = { current: true };
+  const updateFiles = vi.fn((updater: (prev: FilesState) => FilesState) => {
+    stateRef.current = updater(stateRef.current);
+  });
+  const drivePort = { copyEntries, listFolders: undefined } as unknown as DrivePort;
+  const { result } = renderHook(() => useBatchOperations({
+    sessionId: "s",
+    drivePort,
+    stateRef,
+    mountedRef,
+    onSessionChangedRef: { current: () => undefined },
+    updateFiles,
+    selectedEntries: items,
+    allSelectedStarred: false,
+    announce: vi.fn(),
+    showToast: vi.fn(),
+    navigateToFolder: vi.fn(),
+  }));
+  return { result, drivePort };
+}
+
+it("spc_b04_copy_single_chunk_refusal_names_what_was_not_copied", async () => {
+  const copyEntries = vi.fn().mockRejectedValue({
+    code: "drive_space_full", messageKey: "drive.space_full", retry: "manual",
+  });
+  const { result } = hookHarness(entries, copyEntries);
+  act(() => result.current.openPickerForEntries("copy", entries, null));
+  act(() => result.current.confirmPicker({ id: "target" }));
+  const confirm = result.current.confirm!;
+  act(() => result.current.submitConfirm(confirm.items));
+  await waitFor(() => expect(result.current.spaceRefusal).toEqual({
+    code: "drive_space_full", kind: "copy", count: 2,
+  }));
+  renderWithSpace(
+    <BatchDialogs
+      sessionId="s"
+      drivePort={{ listFolders: undefined } as unknown as DrivePort}
+      picker={null}
+      confirm={null}
+      batch={null}
+      canUndoTrash={false}
+      hasUndoTrash={false}
+      canReconcile={false}
+      reconciling={false}
+      onCloseBatchStart={noop}
+      onSessionChanged={noop}
+      onClosePicker={noop}
+      onConfirmPicker={noop}
+      onCloseConfirm={noop}
+      onSubmitConfirm={noop}
+      onUndoTrash={noop}
+      onRetryFailedBatch={noop}
+      onReconcileBatch={noop}
+      onCloseBatch={noop}
+      spaceRefusal={result.current.spaceRefusal}
+    />,
+  );
+  expect(await screen.findByText("云盘空间不足，2 项未复制")).toBeVisible();
+});
+
+it("spc_b05_copy_confirm_uses_unknown_size_for_folders", () => {
+  const items: DriveEntry[] = [
+    { id: "f", name: "Folder", kind: "folder", category: "folder", sizeBytes: 0, modifiedAt: null, starred: false },
+    { id: "g", name: "Big", kind: "file", category: "other", sizeBytes: 70 * GIB, modifiedAt: null, starred: false },
+  ];
+  const { result } = hookHarness(items);
+  act(() => result.current.openPickerForEntries("copy", items, null));
+  act(() => result.current.confirmPicker({ id: "target" }));
+  expect(result.current.confirm?.items).toEqual([
+    { id: "f", name: "Folder", sizeBytes: null },
+    { id: "g", name: "Big", sizeBytes: 70 * GIB },
+  ]);
+});
+
+it("spc_b03_copy_partial_result_keeps_only_failed_entries_selected", () => {
+  const state: FilesState = {
+    ...createInitialFilesState("s"),
+    loadStatus: "ready",
+    selectedIds: ["a", "b", "c"],
+  };
+  const next = applyBatchStateChange(state, "copy", [
+    { entryId: "a", name: "A", outcome: "succeeded" },
+    { entryId: "b", name: "B", outcome: "failed", code: "drive_space_full" },
+    { entryId: "c", name: "C", outcome: "failed", code: "not_sent" },
+  ], "target", false);
+  expect(next.selectedIds).toEqual(["b", "c"]);
+});
+
+it("spc_b05_shortfall_and_total_ignore_non_finite_sizes", () => {
+  expect(spaceShortfall(Number.NaN, { usedBytes: 0, totalBytes: 100 })).toBeNull();
+  expect(spaceShortfall(10, { usedBytes: Number.NaN, totalBytes: 100 })).toBeNull();
+  expect(spaceShortfall(10, { usedBytes: Number.POSITIVE_INFINITY, totalBytes: 100 })).toBeNull();
+  expect(knownTotalBytes([10, Number.NaN])).toBeNull();
+  expect(knownTotalBytes([10, -1])).toBeNull();
 });

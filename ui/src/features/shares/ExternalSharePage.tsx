@@ -117,6 +117,8 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
         shareCode, passcode: acceptedPasscode, itemIds, targetFolderId: target });
       if (scope.current !== expected) return;
       const results = [...previous.filter((item) => !itemIds.includes(item.entryId)), ...result.results];
+      const succeededIds = new Set(result.results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId));
+      if (succeededIds.size > 0) setSelected((current) => current.filter((id) => !succeededIds.has(id)));
       const receipt = results.find((item) => item.outcome === "unknown" && item.operationId)?.operationId ?? null;
       setBatch(results.some((item) => item.outcome !== "succeeded") ? { key: ++batchKey.current, target, results, receipt } : null);
       if (result.savedCount > 0) onContentRevision();
@@ -152,6 +154,8 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       if (scope.current !== expected) return;
       const observed = new Map(outcome.results.map((item) => [item.entryId, item]));
       const results = batch.results.map((item) => observed.get(item.entryId) ?? item);
+      const reconciled = new Set(outcome.results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId));
+      if (reconciled.size > 0) setSelected((current) => current.filter((id) => !reconciled.has(id)));
       const unresolved = results.some((item) => item.outcome === "unknown");
       const hasFailures = results.some((item) => item.outcome === "failed");
       setBatch(unresolved || hasFailures ? { ...batch, results, receipt: unresolved ? batch.receipt : null } : null);

@@ -194,6 +194,7 @@ impl LibraryService {
         let mut ids = vec![];
         let mut succeeded = vec![];
         let mut error = None;
+        let mut stopped = false;
         for mut op in ops {
             ids.push(op.op_id.clone());
             let op_id = op.op_id.clone();
@@ -207,12 +208,14 @@ impl LibraryService {
             error = error.or(result.err());
             runner.fence()?;
             if refused {
+                stopped = true;
                 break;
             }
         }
         // SCRX R1: queue subtitles only for works whose metadata write landed,
         // using the final folder (Organize may have moved a loose video).
-        if with_subtitles && !succeeded.is_empty() {
+        // SPC-B03: a quota refusal stopped the run; no subtitle may start.
+        if with_subtitles && !succeeded.is_empty() && !stopped {
             let mut subtitled = vec![];
             for op_id in &succeeded {
                 if let Some(op) = self.store.get_write_op(&runner.account, op_id)? {

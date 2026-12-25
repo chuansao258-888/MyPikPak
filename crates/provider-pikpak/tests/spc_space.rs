@@ -24,7 +24,7 @@ use mypikpak_domain::{
     transfers::OperationId,
 };
 use mypikpak_provider_pikpak::transport::classify::{self, ErrorPolicy};
-use mypikpak_provider_pikpak::{PikPakArchive, PikPakCloud};
+use mypikpak_provider_pikpak::{PikPakArchive, PikPakCloud, TransportError};
 use serde_json::{Value, json};
 
 fn scope() -> AccountScope {
@@ -99,6 +99,96 @@ fn spc_b01_other_codes_keep_their_own_mapping() {
     );
 }
 
+/// SPC-F1/B01: quota codes come only from structured fields, never prose or `data`.
+#[test]
+fn spc_b01_quota_codes_come_only_from_structured_fields() {
+    let ignored = [
+        (
+            403u16,
+            json!({"error": "permission_denied", "message": "task_daily_create_limit is not valid here"}),
+            false,
+            DomainError::PermissionDenied,
+        ),
+        (
+            403,
+            json!({"error": "permission_denied", "error_description": "file_space_not_enough"}),
+            false,
+            DomainError::PermissionDenied,
+        ),
+        (
+            500,
+            json!({"error": "internal", "error_description": "file_space_not_enough"}),
+            true,
+            DomainError::MutationUnknown,
+        ),
+        (
+            500,
+            json!({"error": "internal", "data": {"detail": "file_space_not_enough"}}),
+            true,
+            DomainError::MutationUnknown,
+        ),
+        (
+            403,
+            json!({"error": "permission_denied", "data": {"reason": "file_space_not_enough"}}),
+            false,
+            DomainError::PermissionDenied,
+        ),
+        (
+            403,
+            json!({"error": "permission_denied", "details": [{"detail": "file_space_not_enough"}]}),
+            false,
+            DomainError::PermissionDenied,
+        ),
+    ];
+    for (status, body, write, expected) in ignored {
+        let signal = classify::signal_from_body(status, &body);
+        assert_eq!(
+            classify::map_signal(&signal, write, ErrorPolicy::Api),
+            expected,
+            "{status} {body}"
+        );
+    }
+    let structured = [
+        json!({"error": "internal", "details": [{"reason": "file_space_not_enough"}]}),
+        json!({"error": "internal", "error_details": [{"code": "file_space_not_enough"}]}),
+        json!({"error": "internal", "details": [{"error": "file_space_not_enough"}]}),
+        json!({"code": "file_space_not_enough"}),
+        json!({"error_code": "file_space_not_enough"}),
+    ];
+    for body in structured {
+        let signal = classify::signal_from_body(500, &body);
+        assert_eq!(
+            classify::map_signal(&signal, true, ErrorPolicy::Api),
+            DomainError::DriveSpaceFull,
+            "{body}"
+        );
+    }
+}
+
+/// SPC-F1/B01: the daily task limit prefix only matches an identifier.
+#[test]
+fn spc_b01_daily_task_limit_prefix_needs_an_identifier() {
+    for code in [
+        "task_daily_create_limit",
+        "task_daily_create_limit_offline",
+        "task_daily_create_limit_x_2",
+    ] {
+        assert_eq!(
+            classify::quota_refusal(code),
+            Some(DomainError::DailyTaskLimit),
+            "{code}"
+        );
+    }
+    for code in [
+        "task_daily_create_limit is not valid here",
+        "task_daily_create_limit_",
+        "task_daily_create_limit-offline",
+        "task_daily_create_limitX",
+    ] {
+        assert_eq!(classify::quota_refusal(code), None, "{code}");
+    }
+}
+
 /// SPC-B01: a refusal is not repeated by itself, even on a retryable status.
 #[tokio::test]
 async fn spc_b01_a_quota_refusal_is_not_retried() {
@@ -159,6 +249,61 @@ async fn spc_b02_cloud_download_task_keeps_the_reason() {
             "{code}"
         );
     }
+}
+
+/// SPC-F12/B02: details reason and a nested error object keep the refusal.
+#[tokio::test]
+async fn spc_b02_task_reason_from_details_and_nested_error() {
+    let shapes = [
+        json!({
+            "id": "task-1", "phase": "PHASE_TYPE_ERROR",
+            "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "file_space_not_enough"}],
+        }),
+        json!({
+            "id": "task-1", "phase": "PHASE_TYPE_ERROR",
+            "error": {"code": "file_space_not_enough"},
+        }),
+        json!({
+            "id": "task-1", "phase": "PHASE_TYPE_ERROR",
+            "error_details": [{"reason": "file_space_not_enough"}],
+        }),
+    ];
+    for task in shapes {
+        let fake = Fake::ok(vec![resp(
+            200,
+            json!({"tasks": [task], "next_page_token": ""}),
+        )]);
+        let cloud = PikPakCloud::new(fake);
+        let page = timed(cloud.list_tasks(
+            &scope(),
+            CloudListRequest {
+                scope: CloudListScope::Active,
+                cursor: None,
+            },
+        ))
+        .await
+        .unwrap();
+        assert_eq!(
+            page.tasks[0].error_code.as_deref(),
+            Some("drive_space_full")
+        );
+    }
+    // A numeric error_code is an unrecognized shape, never a quota refusal.
+    let fake = Fake::ok(vec![resp(
+        200,
+        json!({"tasks": [{"id": "task-1", "phase": "PHASE_TYPE_ERROR", "error_code": 8}], "next_page_token": ""}),
+    )]);
+    let cloud = PikPakCloud::new(fake);
+    let page = timed(cloud.list_tasks(
+        &scope(),
+        CloudListRequest {
+            scope: CloudListScope::Active,
+            cursor: None,
+        },
+    ))
+    .await
+    .unwrap();
+    assert_eq!(page.tasks[0].error_code.as_deref(), Some("task_error"));
 }
 
 /// SPC-B02: without a code field the reason stays the generic task error; a
@@ -315,6 +460,78 @@ async fn spc_b02_unzip_chain_task_keeps_the_reason() {
     }
 }
 
+/// SPC-F2/B01: a 2xx write with a quota error object is a refusal; a task
+/// object carrying `phase` is not.
+#[tokio::test]
+async fn spc_b02_write_2xx_quota_error_is_a_refusal() {
+    for body in [
+        json!({"error": "file_space_not_enough"}),
+        json!({"error_code": "file_space_not_enough"}),
+        json!({"error_details": [{"reason": "file_space_not_enough"}]}),
+    ] {
+        let fake = Fake::ok(vec![resp(200, body)]);
+        let cloud = PikPakCloud::new(fake);
+        let request = TarPackRequest {
+            action: TarAction::Pack,
+            entry_ids: vec!["folder-1".to_owned()],
+            origin_folder_id: None,
+            file_name: String::new(),
+        };
+        let receipt =
+            timed(cloud.create_tar_pack(&scope(), &request, &OperationId("op-tar".into())))
+                .await
+                .unwrap();
+        let stop = receipt.stopped.expect("the run stopped");
+        assert_eq!(stop.error, DomainError::DriveSpaceFull);
+    }
+    let fake = Fake::ok(vec![resp(
+        200,
+        json!({"phase": "PHASE_TYPE_ERROR", "error": "file_space_not_enough"}),
+    )]);
+    let cloud = PikPakCloud::new(fake);
+    let request = TarPackRequest {
+        action: TarAction::Pack,
+        entry_ids: vec!["folder-1".to_owned()],
+        origin_folder_id: None,
+        file_name: String::new(),
+    };
+    let receipt = timed(cloud.create_tar_pack(&scope(), &request, &OperationId("op-tar".into())))
+        .await
+        .unwrap();
+    assert!(
+        receipt.stopped.is_none(),
+        "a task object is not a refusal here"
+    );
+}
+
+/// SPC-F2: the decompress `status` field refuses a quota code too.
+#[tokio::test]
+async fn spc_b02_decompress_submit_status_refusal() {
+    let fake = Fake::ok(vec![
+        resp(
+            200,
+            json!({
+                "id": "zip-1", "kind": "drive#file", "name": "synthetic.zip",
+                "hash": "OTHERHASH", "params": { "gcid": "SYNTHETICGCID" },
+            }),
+        ),
+        resp(
+            200,
+            json!({ "status": "OK", "current_path": "", "title": "synthetic.zip",
+                    "files": [json!({ "index": 0, "filename": "a.txt", "filesize": "1",
+                                      "kind": "drive#file", "path": "a.txt" })] }),
+        ),
+        resp(200, json!({ "status": "file_space_not_enough" })),
+    ]);
+    let archive = PikPakArchive::new(fake);
+    let mut request = extract_request("op-spc", &["a.txt"], true);
+    request.target_folder_id = None;
+    let error = timed(archive.start_extract(&scope(), request))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::DriveSpaceFull);
+}
+
 /// SPC-B02: pack and unpack keep the refusal of the entry that stopped the run.
 #[tokio::test]
 async fn spc_b02_tar_pack_and_unpack_keep_the_reason() {
@@ -357,10 +574,11 @@ async fn spc_b03_copy_stops_at_the_first_refused_portion() {
 }
 
 /// SPC-B03: a refusal in a later portion keeps the earlier successes and marks
-/// the unsent remainder.
+/// the refused portion and the unsent remainder.
 #[tokio::test]
 async fn spc_b03_a_later_refusal_keeps_earlier_successes() {
-    let count = mypikpak_provider_pikpak::WRITE_BATCH_IDS_MAX + 5;
+    let batch = mypikpak_provider_pikpak::WRITE_BATCH_IDS_MAX;
+    let count = batch * 2 + 5;
     let responses = vec![
         task_batch("task-ok"),
         task("PHASE_TYPE_COMPLETE"),
@@ -373,22 +591,82 @@ async fn spc_b03_a_later_refusal_keeps_earlier_successes() {
         .await
         .unwrap();
     assert_eq!(results.len(), count);
-    let succeeded = results
-        .iter()
-        .filter(|item| item.outcome == MutationOutcome::Succeeded)
-        .count();
-    assert_eq!(succeeded, mypikpak_provider_pikpak::WRITE_BATCH_IDS_MAX);
-    assert_eq!(
-        results[succeeded].code.as_deref(),
-        Some("drive_space_full"),
-        "the refused portion carries the reason"
+    assert!(
+        results[..batch]
+            .iter()
+            .all(|item| item.outcome == MutationOutcome::Succeeded)
     );
     assert!(
-        results[succeeded + 1..]
+        results[batch..batch * 2]
             .iter()
-            .all(|item| item.code.as_deref() == Some("not_sent"))
+            .all(|item| item.outcome == MutationOutcome::Failed
+                && item.code.as_deref() == Some("drive_space_full")),
+        "every entry of the refused portion carries the reason"
+    );
+    assert!(
+        results[batch * 2..]
+            .iter()
+            .all(|item| item.outcome == MutationOutcome::Failed
+                && item.code.as_deref() == Some("not_sent")),
+        "every entry of the unsent remainder carries not_sent"
     );
     assert_eq!(fake.count(), 3, "no portion after the refusal");
+}
+
+/// SPC-F3/PV-16: an ambiguous later portion stays unknown with its receipt and
+/// the remaining portion is not sent.
+#[tokio::test]
+async fn spc_b03_share_save_later_ambiguous_portion_stays_unknown() {
+    let batch = mypikpak_provider_pikpak::WRITE_BATCH_IDS_MAX;
+    let count = batch * 2 + 5;
+    let files: Vec<_> = (0..count)
+        .map(|index| {
+            shared_file(
+                &format!("f{index}"),
+                &format!("name{index}"),
+                "drive#file",
+                "10",
+            )
+        })
+        .collect();
+    let fake = Fake::make(vec![
+        Ok(share_open_with("OK", files, "", Some("PT-9"))),
+        Ok(resp(200, json!({"restore_task_id": "T1"}))),
+        Ok(resp(
+            200,
+            json!({"id": "T1", "phase": "PHASE_TYPE_COMPLETE"}),
+        )),
+        Err(TransportError),
+    ]);
+    let (d, _delays) = drive(fake.clone());
+    let ids: Vec<String> = (0..count).map(|index| format!("f{index}")).collect();
+    let results = timed(d.save(
+        &scope(),
+        "SHAREID1234SHAREID1234",
+        None,
+        &ids,
+        Some(&EntryId("dst".into())),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(results.len(), count);
+    assert!(
+        results[..batch]
+            .iter()
+            .all(|item| item.outcome == MutationOutcome::Succeeded)
+    );
+    assert!(results[batch..batch * 2].iter().all(|item| {
+        item.outcome == MutationOutcome::Unknown && item.code.as_deref() == Some("ambiguous")
+    }));
+    assert!(results[batch * 2..].iter().all(|item| {
+        item.outcome == MutationOutcome::Failed && item.code.as_deref() == Some("not_sent")
+    }));
+    let restores = fake
+        .requests()
+        .iter()
+        .filter(|request| request.path == "/drive/v1/share/restore")
+        .count();
+    assert_eq!(restores, 2, "the third portion is never sent");
 }
 
 /// SPC-B02/B03: a restore task that ends with a quota refusal marks its whole

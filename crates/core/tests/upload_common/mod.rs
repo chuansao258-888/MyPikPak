@@ -347,6 +347,7 @@ pub struct UploadPeer {
     pub panic_whole: AtomicBool,
     pub report_unknown: AtomicBool,
     pub reject_part: Mutex<Option<DomainError>>,
+    pub probe_error: Mutex<Option<DomainError>>,
     pub probes: AtomicUsize,
     pub submissions: AtomicUsize,
     pub reconciles: AtomicUsize,
@@ -365,6 +366,7 @@ impl UploadPeer {
             panic_whole: AtomicBool::new(false),
             report_unknown: AtomicBool::new(false),
             reject_part: Mutex::new(None),
+            probe_error: Mutex::new(None),
             probes: AtomicUsize::new(0),
             submissions: AtomicUsize::new(0),
             reconciles: AtomicUsize::new(0),
@@ -411,6 +413,9 @@ impl UploadRemote for UploadPeer {
         Box::pin(async move {
             assert_eq!(write.hash, "synthetic-hash");
             self.probes.fetch_add(1, Relaxed);
+            if let Some(error) = self.probe_error.lock().unwrap().take() {
+                return Err(error);
+            }
             // The create write left: name the entry it produced (TRF-U01).
             self.created.lock().unwrap().insert(
                 write.operation.0.clone(),

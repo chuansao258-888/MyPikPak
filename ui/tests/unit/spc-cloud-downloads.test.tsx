@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { SpaceNotice, SpaceNoticeContext } from "../../src/components";
 import { CloudCreateDialog, CloudTasksPage } from "../../src/features/cloud-downloads";
 import type { CloudPage, CloudPort, CloudSnapshot, LineCheck } from "../../src/features/cloud-downloads";
+import { zhCN } from "../../src/locales/zh-CN";
 import { GIB, renderWithSpace } from "./spc-helpers";
 
 const sessionId = "session-1";
@@ -116,6 +118,85 @@ it("spc_b05_cloud_dialog_shows_one_shortfall_line_when_the_size_is_known", async
   expect(screen.getByRole("button", { name: "添加 1 个任务" })).toBeEnabled();
   typeLines("https://example.com/small");
   await waitFor(() => expect(screen.queryByText(/可能放不下全部文件/)).toBeNull());
+});
+
+it("spc_b03_cloud_dialog_keeps_unsent_lines_and_surfaces_unknown_for_reconcile", async () => {
+  const precheck = vi.fn().mockImplementation((input: Parameters<CloudPort["precheck"]>[0]) =>
+    Promise.resolve(input.lines.map((line) => line.text === "ftp://invalid"
+      ? { index: line.index, status: "invalid_format" as const, kind: null, displayHint: "", sizeBytes: null }
+      : valid(line.index))));
+  let submitted: Parameters<CloudPort["createTasks"]>[0] | null = null;
+  const reconcileSubmission = vi.fn().mockResolvedValue({
+    operationId: "op-unknown", outcome: "confirmed", taskId: "task-9",
+  });
+  const createTasks = vi.fn().mockImplementation((input: Parameters<CloudPort["createTasks"]>[0]) => {
+    submitted = input;
+    return Promise.resolve([
+      { index: input.lines[0]!.index, operationId: input.lines[0]!.operationId, taskId: null, errorCode: "outcome_unknown", outcome: "outcome_unknown" as const },
+      { index: input.lines[1]!.index, operationId: input.lines[1]!.operationId, taskId: null, errorCode: "drive_space_full", outcome: "failed" as const },
+    ]);
+  });
+  const port = fakeCloud({ precheck, createTasks, reconcileSubmission });
+  renderDialog(port);
+  typeLines("https://example.com/unknown\nhttps://example.com/full\nhttps://example.com/unsent\nftp://invalid");
+  await screen.findByText(/已识别 3 个链接/);
+  fireEvent.click(screen.getByRole("button", { name: "添加 3 个任务" }));
+  expect(await screen.findByText("云盘空间不足，已提交 0 个，2 个未提交")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "下载链接" }))
+    .toHaveValue("https://example.com/full\nhttps://example.com/unsent\nftp://invalid");
+  const results = await screen.findByRole("region", { name: "提交结果" });
+  expect(within(results).getByText(/待核对/)).toBeVisible();
+  const original = submitted!.lines[0]!.operationId;
+  fireEvent.click(within(results).getByRole("button", { name: "核对状态" }));
+  await waitFor(() => expect(reconcileSubmission).toHaveBeenCalledWith({
+    expectedSessionId: sessionId, operationId: original,
+  }));
+  expect(await within(results).findByText("已核对，任务已创建。")).toBeVisible();
+});
+
+it("spc_b06_cloud_failed_row_does_not_reread_space", async () => {
+  const failed = {
+    taskId: "cloud-fail", kind: "url" as const, state: "failed" as const, fileName: "失败.bin",
+    sizeBytes: 1024, progressPermille: 0, errorCode: "drive_space_full",
+  };
+  const page: CloudPage = { tasks: [failed], nextCursor: null, pending: [] };
+  const snapshot: CloudSnapshot = {
+    sessionId, revision: 1, polling: true, unavailable: false, active: [], unresolved: [],
+    completedCount: 0, failedCount: 1, transferredBytes: 0, totalBytes: 0,
+  };
+  const port = fakeCloud({ listTasks: vi.fn().mockResolvedValue(page) });
+  const { refreshSpace } = renderWithSpace(
+    <CloudTasksPage
+      sessionId={sessionId}
+      port={port}
+      snapshot={snapshot}
+      snapshotError={null}
+      canCreate
+      canRemove
+      canReconcile
+      initialFilter="failed"
+      refreshToken={0}
+      onNewTask={vi.fn()}
+      onSessionChanged={vi.fn()}
+    />,
+  );
+  expect(await screen.findByText("云盘空间不足")).toBeVisible();
+  expect(refreshSpace).not.toHaveBeenCalled();
+});
+
+it("spc_b06_space_notice_reads_once_while_the_numbers_change", () => {
+  const refreshSpace = vi.fn();
+  const view = (usedBytes: number) => (
+    <SpaceNoticeContext.Provider value={{ openQuota: vi.fn(), refreshSpace, shortfall: () => null }}>
+      <SpaceNotice code="drive_space_full" labels={zhCN.driveSpace} />
+      <span>{usedBytes}</span>
+    </SpaceNoticeContext.Provider>
+  );
+  const { rerender } = render(view(1));
+  expect(refreshSpace).toHaveBeenCalledTimes(1);
+  rerender(view(2));
+  rerender(view(3));
+  expect(refreshSpace).toHaveBeenCalledTimes(1);
 });
 
 it("spc_b06_cloud_dialog_rereads_space_once_after_a_refusal", async () => {

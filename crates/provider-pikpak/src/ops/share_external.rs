@@ -288,6 +288,19 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 .await
             {
                 Ok(response) => response,
+                Err(DomainError::MutationUnknown) => {
+                    // SPC-F3/PV-16: an ambiguous portion stays unknown; later portions are not sent.
+                    if results.is_empty() {
+                        return Err(DomainError::MutationUnknown);
+                    }
+                    results.extend(chunk.iter().map(|entry| {
+                        save_item(&entry.0, name_of(&entry.0), MutationOutcome::Unknown)
+                    }));
+                    for rest in chunks.by_ref() {
+                        results.extend(rest.iter().map(|entry| named_failed(entry, "not_sent")));
+                    }
+                    break;
+                }
                 Err(error) => {
                     // PV-16: an ambiguous answer keeps the earlier portions and
                     // marks the rest unsent; a first-chunk error is returned.

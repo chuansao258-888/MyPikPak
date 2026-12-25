@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon, IconButton, InlineNotice, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice, SpaceNotice, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
 import { useFloatingPlacement } from "../../../components/floating";
+import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 
@@ -59,6 +60,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
   }
 
   if (!job.progressVisible) return null;
+  const spaceCode = job.ops.map((op) => driveSpaceCode(op.error)).find((code) => code !== null) ?? null;
   const retryPreview = (folderId: string) => {
     void job.retryPreview([folderId]);
   };
@@ -84,6 +86,8 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
         style={floating.style}>
         <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>
         {job.progressError && <InlineNotice tone="error" message={job.progressError} />}
+        {spaceCode && <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth
+          undone={zhCN.driveSpace.undone.works(job.ops.length)} />}
         <ul className="mp-scrape-progress-list">
           {job.progressRows.map((row) => <li key={row.folderId} data-state={row.state}>
             <span className="mp-scrape-progress-name mp-text-truncate" title={row.title}>{row.title}</span>

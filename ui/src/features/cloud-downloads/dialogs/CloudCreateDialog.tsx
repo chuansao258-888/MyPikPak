@@ -106,7 +106,7 @@ export function CloudCreateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<CloudPortError | null>(null);
   /** SPC-B03: a refusal stopped the run; the links that were not created stay. */
-  const [refusal, setRefusal] = useState<{ code: DriveSpaceCode; done: number; remaining: number } | null>(null);
+  const [refusal, setRefusal] = useState<{ code: DriveSpaceCode; done: number; remaining: number; unknown: CloudAdmissionItem[] } | null>(null);
   const [admission, setAdmission] = useState<CloudAdmissionItem[] | null>(null);
   const [reconciling, setReconciling] = useState<string | null>(null);
   const [pickingTorrent, setPickingTorrent] = useState(false);
@@ -116,6 +116,7 @@ export function CloudCreateDialog({
   const [choosingTarget, setChoosingTarget] = useState(false);
   const requestId = useRef<string | null>(null);
   const operationIds = useRef(new Map<number, string>());
+  const submittedTitles = useRef(new Map<number, string>());
   const epoch = useRef(0);
 
   const locked = busy || admission !== null;
@@ -275,6 +276,7 @@ export function CloudCreateDialog({
     setRefusal(null);
     const id = requestId.current ?? newRequestId();
     requestId.current = id;
+    submittedTitles.current = new Map(submittable.map((row) => [row.index, row.title]));
     const lines: CloudCreateLineInput[] = submittable.map((row) => row.kind === "torrent"
       ? { index: row.index, kind: "torrent", grantId: row.grantId, operationId: operationIdFor(row.index) }
       : (row.kind === "magnet" || row.kind === "url") && row.grantId
@@ -289,18 +291,25 @@ export function CloudCreateDialog({
       });
       const code = items.map((item) => driveSpaceCode(item.errorCode)).find((found) => found !== null);
       if (code) {
-        // SPC-B03/B04: the created tasks are reported, everything else stays in
-        // the field with the same target so the user can send it again.
-        const created = new Set(items.filter((item) => item.outcome === "confirmed").map((item) => item.index));
-        const keep = submittable.filter((row) => !created.has(row.index));
-        setText(keep.map((row) => row.text ?? "").filter((line) => line.length > 0).join("\n"));
-        setGrants((previous) => previous.filter((grant) => keep.some((row) => row.grantId === grant.grantId)));
+        // SPC-B03/B04: only lines surely not sent stay in the box; unknown
+        // outcomes stay in the result with their operation id for reconcile.
+        const confirmed = items.filter((item) => item.outcome === "confirmed");
+        const unknown = items.filter((item) => item.outcome === "outcome_unknown");
+        const settled = new Set([...confirmed, ...unknown].map((item) => item.index));
+        const keepRows = submittable.filter((row) => !settled.has(row.index));
+        setText(textLines.filter((_, index) => !settled.has(index)).join("\n"));
+        setGrants((previous) => previous.filter((grant) => {
+          const row = rows.find((candidate) => candidate.grantId === grant.grantId);
+          return !row || !settled.has(row.index);
+        }));
         requestId.current = null;
         operationIds.current.clear();
-        setRefusal({ code, done: created.size, remaining: keep.length });
+        setAdmission(null);
+        setRefusal({ code, done: confirmed.length, remaining: keepRows.length, unknown });
         onCreated(items);
         return;
       }
+      setRefusal(null);
       setAdmission(items);
       onCreated(items);
     } catch (raw) {
@@ -320,16 +329,26 @@ export function CloudCreateDialog({
         expectedSessionId: sessionId,
         operationId: item.operationId,
       });
-      if (!admission) return;
-      const updated = admission.map((entry) => entry.operationId === item.operationId
+      const update = (entry: CloudAdmissionItem): CloudAdmissionItem => entry.operationId === item.operationId
         ? {
             ...entry,
             outcome: (result.outcome === "unknown" ? "outcome_unknown" : result.outcome) as CloudAdmissionItem["outcome"],
             taskId: result.taskId ?? entry.taskId,
             errorCode: result.outcome === "unknown" ? entry.errorCode : null,
           }
-        : entry);
-      setAdmission(updated);
+        : entry;
+      if (admission) {
+        const updated = admission.map(update);
+        setAdmission(updated);
+        if (result.outcome === "confirmed") {
+          setConfirmedByReconcile(true);
+          onCreated(updated);
+        }
+      } else if (refusal) {
+        const updated = refusal.unknown.map(update);
+        setRefusal({ ...refusal, unknown: updated });
+        if (result.outcome === "confirmed") onCreated(updated);
+      }
       setReconcileNotes((prev) => ({
         ...prev,
         [item.operationId]: result.outcome === "confirmed"
@@ -338,10 +357,6 @@ export function CloudCreateDialog({
             ? labels.reconcileFailed
             : labels.reconcileUnknown,
       }));
-      if (result.outcome === "confirmed") {
-        setConfirmedByReconcile(true);
-        onCreated(updated);
-      }
     } catch (raw) {
       const failure = raw as CloudPortError;
       if (failure.code === "session_changed") onSessionChanged(failure, sessionId);
@@ -351,9 +366,36 @@ export function CloudCreateDialog({
     }
   }
 
-  const unknownCount = admission?.filter((item) => item.outcome === "outcome_unknown").length ?? 0;
   const confirmed = admission?.filter((item) => item.outcome === "confirmed") ?? [];
   const errorCode = driveSpaceCode(error);
+  const titleFor = (index: number) =>
+    rows.find((row) => row.index === index)?.title ?? submittedTitles.current.get(index) ?? "";
+  const renderResults = (items: CloudAdmissionItem[]) => (
+    <div className="mp-cloud-results" role="region" aria-label={labels.resultsTitle}>
+      <h3>{labels.resultsTitle}</h3>
+      <ul>
+        {items.map((item) => (
+          <li key={item.operationId} className="mp-cloud-result" data-outcome={item.outcome}>
+            <Truncate className="mp-cloud-result-name" text={titleFor(item.index)} />
+            <span className="mp-cloud-result-outcome">
+              {item.outcome === "confirmed" ? labels.outcomeConfirmed
+                : item.outcome === "failed" ? labels.outcomeFailed : labels.outcomeUnknown}
+              {item.errorCode ? ` · ${resolveMessage(labels.errorKey(item.errorCode))}` : ""}
+            </span>
+            {item.outcome === "outcome_unknown" && canReconcile ? (
+              <Button variant="secondary" size="sm" pending={reconciling === item.operationId}
+                onClick={() => void reconcile(item)}>{labels.reconcile}</Button>
+            ) : null}
+            {reconcileNotes[item.operationId] ? (
+              <small className="mp-cloud-reconcile-note">{reconcileNotes[item.operationId]}</small>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {items.some((item) => item.outcome === "outcome_unknown")
+        ? <InlineNotice tone="warning" message={labels.unknownNotice} /> : null}
+    </div>
+  );
 
   const pickerLabels = folderPickerLabels(zhCN.files, {
     title: labels.chooseTarget,
@@ -466,35 +508,8 @@ export function CloudCreateDialog({
               undone={zhCN.driveSpace.undone.links(0, submittable.length)} />
             : <InlineNotice tone="error" message={resolveMessage(error.messageKey)} />
         ) : null}
-        {admission ? (
-          <div className="mp-cloud-results" role="region" aria-label={labels.resultsTitle}>
-            <h3>{labels.resultsTitle}</h3>
-            <ul>
-              {rows.map((row) => {
-                const item = admission.find((entry) => entry.index === row.index);
-                if (!item) return null;
-                return (
-                  <li key={row.key} className="mp-cloud-result" data-outcome={item.outcome}>
-                    <Truncate className="mp-cloud-result-name" text={row.title} />
-                    <span className="mp-cloud-result-outcome">
-                      {item.outcome === "confirmed" ? labels.outcomeConfirmed
-                        : item.outcome === "failed" ? labels.outcomeFailed : labels.outcomeUnknown}
-                      {item.errorCode ? ` · ${resolveMessage(labels.errorKey(item.errorCode))}` : ""}
-                    </span>
-                    {item.outcome === "outcome_unknown" && canReconcile ? (
-                      <Button variant="secondary" size="sm" pending={reconciling === item.operationId}
-                        onClick={() => void reconcile(item)}>{labels.reconcile}</Button>
-                    ) : null}
-                    {reconcileNotes[item.operationId] ? (
-                      <small className="mp-cloud-reconcile-note">{reconcileNotes[item.operationId]}</small>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-            {unknownCount > 0 ? <InlineNotice tone="warning" message={labels.unknownNotice} /> : null}
-          </div>
-        ) : null}
+        {refusal && refusal.unknown.length > 0 ? renderResults(refusal.unknown) : null}
+        {admission ? renderResults(admission) : null}
         </div>
       </Dialog>
       {choosingTarget && listFolders ? (

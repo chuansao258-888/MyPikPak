@@ -101,6 +101,10 @@ impl SubtitleWorker {
         let target = main.parent_id.as_str();
         let entries = match self.cloud.list(&self.session, target).await {
             Ok(entries) => entries,
+            Err(error) if error.is_quota_refusal() => {
+                self.fail_now(&job, error).await?;
+                return Ok(false);
+            }
             Err(error) => {
                 self.fail(&job, error).await?;
                 return Ok(true);
@@ -146,6 +150,10 @@ impl SubtitleWorker {
         // have settled after this cycle's first listing.
         let entries = match self.cloud.list(&self.session, target).await {
             Ok(entries) => entries,
+            Err(error) if error.is_quota_refusal() => {
+                self.fail_now(job, error).await?;
+                return Ok(false);
+            }
             Err(error) => {
                 self.fail(job, error).await?;
                 return Ok(true);
@@ -223,18 +231,16 @@ impl SubtitleWorker {
         .await
     }
 
-    /// SPC-B01: mark the row failed at once, with no back-off or retry.
+    /// SPC-B01/B03: mark this job and every waiting one failed at once, in one statement.
     async fn fail_now(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError> {
-        let attempts = job.attempts.saturating_add(1);
-        let code = crate::transfers::stable_code(error);
-        self.set(
-            &job.folder_id,
-            SubtitleJobState::Failed,
-            None,
-            None,
-            attempts,
-            Some(code),
-        )
+        let store = Arc::clone(&self.store);
+        let account = self.account.clone();
+        let folder = job.folder_id.clone();
+        let code = crate::transfers::stable_code(error).to_owned();
+        let now = store.now_ms();
+        crate::shared::store_call::store_call(move || {
+            store.subtitle_fail_quota(&account, &folder, &code, now)
+        })
         .await
     }
 

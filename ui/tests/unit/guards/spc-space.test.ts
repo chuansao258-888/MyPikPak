@@ -26,7 +26,9 @@ const SPACE_PLACES = [
   "features/archive/ArchivePreviewPage.tsx",
   "features/archive/components/ArchiveConfirmPanel.tsx",
   "features/library/components/ScrapePanel.tsx",
+  "features/library/components/ScrapeProgress.tsx",
   "features/library/components/MetadataSection.tsx",
+  "features/trash/TrashPage.tsx",
 ] as const;
 
 function serverCodeSites(sources: ReadonlyMap<string, string>): string[] {

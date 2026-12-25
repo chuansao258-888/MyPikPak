@@ -3,13 +3,13 @@ import type { BatchConfirmItem } from "../../../components";
 import type { TarPackResult, TarTaskSnapshot, TarUnpackInput } from "../../../domain/cloud";
 import { newRequestId } from "../../../domain/id";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
-import type { BatchKind, BatchPanelState, ConfirmState, PickerState } from "../dialogs/BatchDialogs";
+import type { BatchKind, BatchPanelState, ConfirmState, PickerState, SpaceRefusal } from "../dialogs/BatchDialogs";
 import { beginOptimisticFilesOperation, beginRetryInitial, parseDrivePortError, recordTrashedEntries, rollbackOptimisticFilesOperation, settleOptimisticFilesOperation } from "../state/reducer";
 import { applyBatchStateChange, runningTarActions } from "../state/selectors";
 import { buildRestoreRecord, mergeRestoreRecord, type RestorableEntry } from "../state/restoreRecords";
 import { reconcileTarResults, tarRunResults, unpackedPatch } from "../state/tarResults";
 import { markPendingUnknown } from "../../../domain/pendingOverlay";
-import { driveSpaceCode, type DriveSpaceCode } from "../../../domain/driveSpace";
+import { driveSpaceCode } from "../../../domain/driveSpace";
 import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
 export type TrashUndoResult = { status: "restored"; count: number } | { status: "failed" | "stale" };
@@ -50,7 +50,7 @@ export function useBatchOperations({
   const batchKey = useRef(0);
   const [checkingBatch, setCheckingBatch] = useState<BatchPanelState | null>(null);
   /** SPC-B04: a whole request refused by the quota keeps its sentence on the page. */
-  const [spaceRefusal, setSpaceRefusal] = useState<DriveSpaceCode | null>(null);
+  const [spaceRefusal, setSpaceRefusal] = useState<SpaceRefusal | null>(null);
   const checkingRef = useRef<BatchPanelState | null>(null);
   const setBatch = useCallback((value: BatchPanelState | null | ((shown: BatchPanelState | null) => BatchPanelState | null)) => {
     // Promise handlers must see replacements even before React commits the new card.
@@ -96,14 +96,14 @@ export function useBatchOperations({
     [announce, mountedRef, navigateToFolder, onTrashSucceeded, sessionId, setBatch, showToast, stateRef, updateFiles],
   );
 
-  const handleWriteError = useCallback((error: unknown) => {
+  const handleWriteError = useCallback((error: unknown, context?: { kind?: BatchKind; count?: number }) => {
     const parsed = parseDrivePortError(error);
     if (parsed.code === "session_changed") {
       onSessionChangedRef.current(parsed, sessionId);
       return;
     }
     const space = driveSpaceCode(parsed);
-    setSpaceRefusal(space);
+    setSpaceRefusal(space ? { code: space, kind: context?.kind, count: context?.count ?? 0 } : null);
     if (space) return;
     const reportError = showError ?? showToast;
     reportError(resolveMessage(parsed.messageKey));
@@ -183,7 +183,7 @@ export function useBatchOperations({
         const parsed = parseDrivePortError(error);
         if (parsed.retry !== "reconcile" || !parsed.operationId) {
           updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [...operationIds.values()]));
-          handleWriteError(error);
+          handleWriteError(error, { kind, count: entryIds.length });
           return;
         }
         settle(entryIds.map((entryId) => ({
@@ -272,7 +272,7 @@ export function useBatchOperations({
           updateFiles((prev) => beginRetryInitial(prev));
           setBatch(null);
         }
-        handleWriteError(error);
+        handleWriteError(error, { kind: batch.kind, count: batch.results.filter((item) => item.outcome !== "succeeded").length });
       },
     );
   }, [batch, cancelReconcile, reconcile, finishBatch, handleWriteError, mountedRef, sessionId, setBatch, stateRef, updateFiles]);
@@ -311,7 +311,7 @@ export function useBatchOperations({
     const sourcePool = current.entries ?? stateRef.current.items;
     const items = sourcePool
       .filter((item) => current.ids.includes(item.id))
-      .map((item) => ({ id: item.id, name: item.name, sizeBytes: item.sizeBytes }));
+      .map((item) => ({ id: item.id, name: item.name, sizeBytes: item.kind === "folder" ? null : item.sizeBytes }));
     setPicker(null);
     setConfirm({ mode: current.mode, targetId: target.id, items, origin: current.origin });
   }, [picker, stateRef]);
