@@ -17,7 +17,6 @@ use crate::{
 
 pub const UPLOAD_ENQUEUE_OPERATION: &str = "transfer.upload.enqueue";
 pub const UPLOAD_RESULT_OPERATION: &str = "transfer.upload.result";
-pub(super) use crate::limits::MAX_SOURCE_BYTES;
 
 pub struct UploadInput {
     pub request_id: String,

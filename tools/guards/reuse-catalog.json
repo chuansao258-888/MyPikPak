@@ -15932,7 +15932,7 @@
       "kind": "rust-fn",
       "name": "register_folder_jobs",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 238,
+      "line": 237,
       "signature": "pub(in crate::transfers) async fn register_folder_jobs( &mut self, expected: &str, epoch: u64, jobs: Vec<(UploadFolderJobRecord, Option<String>)>, ) -> Result<(), DomainError>",
       "doc": "Register the freshly inserted jobs of one drop. `grant` is the platform"
     },
@@ -15940,7 +15940,7 @@
       "kind": "rust-fn",
       "name": "open_job_tasks",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 260,
+      "line": 259,
       "signature": "pub(in crate::transfers) fn open_job_tasks(&self) -> usize",
       "doc": ""
     },
@@ -15948,7 +15948,7 @@
       "kind": "rust-fn",
       "name": "job_feed_state",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 266,
+      "line": 265,
       "signature": "pub(in crate::transfers) fn job_feed_state( &self, job_id: &str, ) -> Option<(bool, UploadFolderJobRecord)>",
       "doc": "The feedable flag and a snapshot of the job record, read without"
     },
@@ -15956,7 +15956,7 @@
       "kind": "rust-fn",
       "name": "maybe_feed",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 277,
+      "line": 276,
       "signature": "pub(in crate::transfers) async fn maybe_feed(&mut self)",
       "doc": ""
     },
@@ -15964,7 +15964,7 @@
       "kind": "rust-fn",
       "name": "handle_portion_ready",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 339,
+      "line": 338,
       "signature": "pub(in crate::transfers) async fn handle_portion_ready( &mut self, job_id: String, epoch: u64, portion: PreparedPortion, )",
       "doc": ""
     },
@@ -15972,7 +15972,7 @@
       "kind": "rust-fn",
       "name": "handle_scan_progress",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 421,
+      "line": 420,
       "signature": "pub(in crate::transfers) async fn handle_scan_progress( &mut self, key: super::FolderScanKey, files: u64, bytes: u64, done: bool, error: Option<String>, )",
       "doc": ""
     },
@@ -15980,7 +15980,7 @@
       "kind": "rust-fn",
       "name": "spawn_folder_count",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 478,
+      "line": 477,
       "signature": "pub(in crate::transfers) fn spawn_folder_count(&mut self, job_id: String)",
       "doc": ""
     },
@@ -15988,7 +15988,7 @@
       "kind": "rust-fn",
       "name": "stop_job",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 510,
+      "line": 509,
       "signature": "pub(in crate::transfers) fn stop_job(&mut self, job_id: &str, reason: &str)",
       "doc": ""
     },
@@ -15996,7 +15996,7 @@
       "kind": "rust-fn",
       "name": "mark_job_dirty",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 536,
+      "line": 535,
       "signature": "pub(in crate::transfers) fn mark_job_dirty(&mut self, job_id: &str)",
       "doc": ""
     },
@@ -16004,7 +16004,7 @@
       "kind": "rust-fn",
       "name": "is_job_task",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 634,
+      "line": 633,
       "signature": "pub(in crate::transfers) fn is_job_task(record: &UploadTaskRecord) -> bool",
       "doc": "The marker the worker reads to skip the per-file target-label read."
     },
@@ -16132,7 +16132,7 @@
       "kind": "rust-fn",
       "name": "find_folder_by_name",
       "path": "crates/core/src/transfers/upload/folder_jobs/settle.rs",
-      "line": 645,
+      "line": 650,
       "signature": "async fn find_folder_by_name( &self, assembly: &crate::transfers::upload::UploadAssembly, session: &str, parent: Option<&mypikpak_domain::drive::EntryId>, name: &str, ) -> Result<mypikpak_domain::drive::EntryId, DomainError>",
       "doc": ""
     },
@@ -16292,7 +16292,7 @@
       "kind": "rust-struct",
       "name": "UploadInput",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 22,
+      "line": 21,
       "signature": "pub struct UploadInput",
       "doc": ""
     },
@@ -16300,7 +16300,7 @@
       "kind": "rust-struct",
       "name": "ResolvedUpload",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 29,
+      "line": 28,
       "signature": "pub struct ResolvedUpload",
       "doc": ""
     },
@@ -16308,7 +16308,7 @@
       "kind": "rust-struct",
       "name": "FolderJobSource",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 39,
+      "line": 38,
       "signature": "pub struct FolderJobSource",
       "doc": "LUP-B10: a path-only folder grant of a large drop. The root stays private;"
     },
@@ -16316,7 +16316,7 @@
       "kind": "rust-struct",
       "name": "FolderCount",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 46,
+      "line": 45,
       "signature": "pub struct FolderCount",
       "doc": "Metadata-only totals of one job folder (sizes from the directory listing)."
     },
@@ -16324,7 +16324,7 @@
       "kind": "rust-struct",
       "name": "FolderPortionFile",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 55,
+      "line": 54,
       "signature": "pub struct FolderPortionFile",
       "doc": "One file of a portion, fingerprinted by the single open the feeder makes"
     },
@@ -16332,7 +16332,7 @@
       "kind": "rust-struct",
       "name": "FolderPortion",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 64,
+      "line": 63,
       "signature": "pub struct FolderPortion",
       "doc": ""
     },
@@ -16340,7 +16340,7 @@
       "kind": "rust-struct",
       "name": "FolderDirEntry",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 74,
+      "line": 73,
       "signature": "pub struct FolderDirEntry",
       "doc": "One source file as the directory listing sees it (no open), for the"
     },
@@ -16348,7 +16348,7 @@
       "kind": "rust-struct",
       "name": "UploadTargetChild",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 82,
+      "line": 81,
       "signature": "pub struct UploadTargetChild",
       "doc": "One remote child as the target-directory listing sees it (LUP-B14/B18)."
     },
@@ -16356,7 +16356,7 @@
       "kind": "rust-trait",
       "name": "SourceGrants",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 88,
+      "line": 87,
       "signature": "pub trait SourceGrants: Send + Sync",
       "doc": ""
     },
@@ -16364,7 +16364,7 @@
       "kind": "rust-struct",
       "name": "UploadTarget",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 164,
+      "line": 163,
       "signature": "pub struct UploadTarget",
       "doc": ""
     },
@@ -16372,7 +16372,7 @@
       "kind": "rust-enum",
       "name": "UploadPlan",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 172,
+      "line": 171,
       "signature": "pub enum UploadPlan",
       "doc": ""
     },
@@ -16380,7 +16380,7 @@
       "kind": "rust-struct",
       "name": "UploadCheckpoint",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 179,
+      "line": 178,
       "signature": "pub struct UploadCheckpoint",
       "doc": ""
     },
@@ -16388,7 +16388,7 @@
       "kind": "rust-struct",
       "name": "MultipartDonePart",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 186,
+      "line": 185,
       "signature": "pub struct MultipartDonePart",
       "doc": ""
     },
@@ -16396,7 +16396,7 @@
       "kind": "rust-struct",
       "name": "MultipartSessionInfo",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 192,
+      "line": 191,
       "signature": "pub struct MultipartSessionInfo",
       "doc": ""
     },
@@ -16404,7 +16404,7 @@
       "kind": "rust-struct",
       "name": "UploadMultipartCheckpoint",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 199,
+      "line": 198,
       "signature": "pub struct UploadMultipartCheckpoint",
       "doc": ""
     },
@@ -16412,7 +16412,7 @@
       "kind": "rust-struct",
       "name": "UploadWrite",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 207,
+      "line": 206,
       "signature": "pub struct UploadWrite<'a>",
       "doc": ""
     },
@@ -16420,7 +16420,7 @@
       "kind": "rust-struct",
       "name": "UploadPart",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 214,
+      "line": 213,
       "signature": "pub struct UploadPart<'a>",
       "doc": ""
     },
@@ -16428,7 +16428,7 @@
       "kind": "rust-enum",
       "name": "UploadResult",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 223,
+      "line": 222,
       "signature": "pub enum UploadResult",
       "doc": ""
     },
@@ -16436,7 +16436,7 @@
       "kind": "rust-struct",
       "name": "UploadRemoteRef",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 236,
+      "line": 235,
       "signature": "pub struct UploadRemoteRef",
       "doc": "The remote references a create write produced (TRF-U01). They are the only"
     },
@@ -16444,7 +16444,7 @@
       "kind": "rust-trait",
       "name": "UploadRemote",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 242,
+      "line": 241,
       "signature": "pub trait UploadRemote: Send + Sync",
       "doc": ""
     },
@@ -16452,7 +16452,7 @@
       "kind": "rust-trait",
       "name": "UploadCompletionObserver",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 352,
+      "line": 351,
       "signature": "pub trait UploadCompletionObserver: Send + Sync",
       "doc": "TRF-U06: notified when an upload settles `Completed`, before the Completed"
     },
@@ -16460,7 +16460,7 @@
       "kind": "rust-struct",
       "name": "UploadCompletionSlot",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 367,
+      "line": 366,
       "signature": "pub struct UploadCompletionSlot( Mutex<Option<Arc<dyn UploadCompletionObserver>>>, tokio::sync::watch::Sender<()>, )",
       "doc": "UPL-PR-2: the observer belongs to the currently selected session. The slot"
     },
@@ -16468,7 +16468,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 372,
+      "line": 371,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -16476,7 +16476,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 378,
+      "line": 377,
       "signature": "pub fn new() -> Self",
       "doc": ""
     },
@@ -16484,7 +16484,7 @@
       "kind": "rust-fn",
       "name": "set",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 382,
+      "line": 381,
       "signature": "pub fn set(&self, observer: Option<Arc<dyn UploadCompletionObserver>>)",
       "doc": ""
     },
@@ -16492,7 +16492,7 @@
       "kind": "rust-fn",
       "name": "settlements",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 386,
+      "line": 385,
       "signature": "pub(in crate::transfers) fn settlements(&self) -> tokio::sync::watch::Receiver<()>",
       "doc": ""
     },
@@ -16500,7 +16500,7 @@
       "kind": "rust-fn",
       "name": "upload_settled",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 390,
+      "line": 389,
       "signature": "pub fn upload_settled( &self, account: &AccountScope, request_id: &str, outcome: &mypikpak_domain::library::UploadOutcome, )",
       "doc": ""
     },
@@ -16508,7 +16508,7 @@
       "kind": "rust-fn",
       "name": "notify",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 403,
+      "line": 402,
       "signature": "pub fn notify(&self, account: &AccountScope, target_folder: Option<&EntryId>)",
       "doc": ""
     },
@@ -16516,7 +16516,7 @@
       "kind": "rust-struct",
       "name": "UploadAssembly",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 412,
+      "line": 411,
       "signature": "pub struct UploadAssembly",
       "doc": ""
     },

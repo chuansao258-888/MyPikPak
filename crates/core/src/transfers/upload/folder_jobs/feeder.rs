@@ -210,7 +210,6 @@ impl Engine {
                     .get(&id)
                     .and_then(|runtime| runtime.upload.clone())
                     .ok_or(DomainError::TransferNotFound)?;
-                let previous = next.state;
                 next.state = TransferState::Queued;
                 next.error = None;
                 self.save_upload(next).await?;

@@ -36,7 +36,55 @@ impl Engine {
         let mut remove_task = false;
         let mut requeue_delay: Option<u64> = None;
         match outcome {
-            WorkerOutcome::Completed(receipt) if !cancel_pending => {
+            WorkerOutcome::Completed(_)
+            | WorkerOutcome::Stopped
+            | WorkerOutcome::SourceUnavailable
+                if cancel_pending =>
+            {
+                // LUP-B16 cancel: the row goes, half-sent server state is
+                // cleaned through the TRF-U01 marker, cloud files stay.
+                next.state = TransferState::Removed;
+                let cleanup = cleanup_marker(self.upload.as_ref(), &next);
+                let previous = runtime_state(self, id);
+                let attempt = next.attempt;
+                let removed = store_call(&self.store, {
+                    let next = next.clone();
+                    let cleanup = cleanup.clone();
+                    move |store| {
+                        store.remove_upload_folder_file(&next, previous, attempt, cleanup.as_ref())
+                    }
+                })
+                .await;
+                if removed.is_err() {
+                    self.stop_job(&job_id, "storage_failed");
+                }
+                if let Some(cleanup) = cleanup {
+                    self.spawn_upload_cleanup(cleanup);
+                }
+                let last_of_cancelled_job = self
+                    .folder_jobs
+                    .get_mut(&job_id)
+                    .map(|job| {
+                        job.open_tasks = job.open_tasks.saturating_sub(1);
+                        job.open_tasks == 0
+                            && job.record.state == UploadFolderJobState::Stopped
+                            && job.record.reason.as_deref() == Some("cancelled")
+                    })
+                    .unwrap_or(false);
+                if last_of_cancelled_job {
+                    let removed = store_call(&self.store, {
+                        let job_id = job_id.clone();
+                        move |store| store.remove_upload_folder_job(&job_id)
+                    })
+                    .await;
+                    if removed.is_ok() {
+                        self.folder_jobs.remove(&job_id);
+                        self.folders_removed.push(job_id.clone());
+                    }
+                }
+                remove_task = true;
+            }
+            WorkerOutcome::Completed(receipt) => {
                 next.bytes = size;
                 next.receipt = Some(receipt);
                 // LUP-B18: a re-send (ordinal beyond the walk) is a
@@ -84,54 +132,6 @@ impl Engine {
                     job.open_tasks = job.open_tasks.saturating_sub(1);
                 }
                 self.notify_job_progress(&job_id, &next.relative_dir);
-                remove_task = true;
-            }
-            WorkerOutcome::Completed(_)
-            | WorkerOutcome::Stopped
-            | WorkerOutcome::SourceUnavailable
-                if cancel_pending =>
-            {
-                // LUP-B16 cancel: the row goes, half-sent server state is
-                // cleaned through the TRF-U01 marker, cloud files stay.
-                next.state = TransferState::Removed;
-                let cleanup = cleanup_marker(self.upload.as_ref(), &next);
-                let previous = runtime_state(self, id);
-                let attempt = next.attempt;
-                let removed = store_call(&self.store, {
-                    let next = next.clone();
-                    let cleanup = cleanup.clone();
-                    move |store| {
-                        store.remove_upload_folder_file(&next, previous, attempt, cleanup.as_ref())
-                    }
-                })
-                .await;
-                if removed.is_err() {
-                    self.stop_job(&job_id, "storage_failed");
-                }
-                if let Some(cleanup) = cleanup {
-                    self.spawn_upload_cleanup(cleanup);
-                }
-                let last_of_cancelled_job = self
-                    .folder_jobs
-                    .get_mut(&job_id)
-                    .map(|job| {
-                        job.open_tasks = job.open_tasks.saturating_sub(1);
-                        job.open_tasks == 0
-                            && job.record.state == UploadFolderJobState::Stopped
-                            && job.record.reason.as_deref() == Some("cancelled")
-                    })
-                    .unwrap_or(false);
-                if last_of_cancelled_job {
-                    let removed = store_call(&self.store, {
-                        let job_id = job_id.clone();
-                        move |store| store.remove_upload_folder_job(&job_id)
-                    })
-                    .await;
-                    if removed.is_ok() {
-                        self.folder_jobs.remove(&job_id);
-                        self.folders_removed.push(job_id.clone());
-                    }
-                }
                 remove_task = true;
             }
             WorkerOutcome::Stopped | WorkerOutcome::SourceUnavailable => {
@@ -609,7 +609,12 @@ impl Engine {
         let request_id = format!("folder-recreate-{job_id}");
         let created = assembly
             .drive
-            .create_folder(&current.session_id, &request_id, parent, name.clone())
+            .create_folder(
+                &current.session_id,
+                &request_id,
+                parent.clone(),
+                name.clone(),
+            )
             .await;
         let entry = match created {
             Ok(mypikpak_domain::drive::FolderCreateOutcome::Created(entry)) => entry.id,

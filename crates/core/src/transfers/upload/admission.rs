@@ -4,7 +4,7 @@ use mypikpak_domain::{
     transfers::{UploadAdmission, UploadAdmissionItem, UploadCandidate, UploadTaskRecord},
 };
 
-use super::ports::{UPLOAD_ENQUEUE_OPERATION, UploadInput};
+use super::ports::UploadInput;
 use crate::drive::DriveService;
 use crate::transfers::state::{MAX_FOLDER_DEPTH, sanitize_segment, stable_code};
 
