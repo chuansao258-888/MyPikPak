@@ -34,7 +34,7 @@ pub(crate) async fn scan_paths(
 ) -> Result<Vec<Selection>, DomainError> {
     blocking(move || {
         let cap = if folder {
-            MAX_FOLDER_FILES + mypikpak_core::limits::UPLOAD_JOB_MAX_FOLDERS
+            MAX_FOLDER_FILES + mypikpak_domain::limits::UPLOAD_JOB_MAX_FOLDERS
         } else {
             MAX_FOLDER_FILES
         };
@@ -66,7 +66,7 @@ pub(crate) async fn scan_paths(
 // reuse-ignore: platform drop scan; accept_workspace_drop is the wiring handler that consumes its grants (different layers)
 pub(crate) async fn scan_dropped_paths(paths: Vec<PathBuf>) -> Result<Vec<Selection>, DomainError> {
     blocking(move || {
-        if paths.len() > MAX_FOLDER_FILES + mypikpak_core::limits::UPLOAD_JOB_MAX_FOLDERS {
+        if paths.len() > MAX_FOLDER_FILES + mypikpak_domain::limits::UPLOAD_JOB_MAX_FOLDERS {
             return Err(DomainError::UploadLimitExceeded);
         }
         let started = crate::platform::clock::monotonic_now();
@@ -77,7 +77,7 @@ pub(crate) async fn scan_dropped_paths(paths: Vec<PathBuf>) -> Result<Vec<Select
             for path in paths {
                 if checked_metadata(&path)?.is_dir() {
                     folders += 1;
-                    if folders > mypikpak_core::limits::UPLOAD_JOB_MAX_FOLDERS {
+                    if folders > mypikpak_domain::limits::UPLOAD_JOB_MAX_FOLDERS {
                         return Err(DomainError::UploadLimitExceeded);
                     }
                     selections.push(deferred_selection(path)?);
@@ -112,7 +112,7 @@ pub(super) fn classify_large(paths: &[PathBuf]) -> Result<bool, DomainError> {
             continue;
         }
         capped_count(path, 1, &mut total)?;
-        if total > mypikpak_core::limits::UPLOAD_JOB_CLASSIFY_FILES {
+        if total > mypikpak_domain::limits::UPLOAD_JOB_CLASSIFY_FILES {
             return Ok(true);
         }
     }
@@ -129,7 +129,7 @@ fn capped_count(dir: &Path, depth: usize, total: &mut usize) -> Result<(), Domai
         } else {
             return Err(DomainError::SourceUnreadable);
         }
-        if *total > mypikpak_core::limits::UPLOAD_JOB_CLASSIFY_FILES {
+        if *total > mypikpak_domain::limits::UPLOAD_JOB_CLASSIFY_FILES {
             return Ok(());
         }
     }
@@ -173,7 +173,7 @@ fn stamp_scan_duration(selections: &mut [Selection], started: std::time::Instant
 }
 
 // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
-fn scan(path: PathBuf, folder: bool) -> Result<Selection, DomainError> {
+pub(super) fn scan(path: PathBuf, folder: bool) -> Result<Selection, DomainError> {
     no_redirect(&path)?;
     let path = fs::canonicalize(path).map_err(|_| DomainError::SourceUnreadable)?;
     let name = native_name(&path)?;
@@ -300,7 +300,7 @@ fn count_walk(
             count_walk(&path, depth + 1, count, progress)?;
         } else if metadata.is_file() {
             count.files += 1;
-            if count.files > mypikpak_core::limits::UPLOAD_JOB_MAX_FILES as u64 {
+            if count.files > mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES as u64 {
                 return Err(DomainError::UploadLimitExceeded);
             }
             count.bytes = count

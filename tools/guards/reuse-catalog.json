@@ -5874,41 +5874,9 @@
     },
     {
       "kind": "rust-const",
-      "name": "UPLOAD_JOB_CLASSIFY_FILES",
-      "path": "crates/core/src/limits.rs",
-      "line": 227,
-      "signature": "pub const UPLOAD_JOB_CLASSIFY_FILES: usize = 500",
-      "doc": "LUP-B10: a drop whose folders hold more than this many files together"
-    },
-    {
-      "kind": "rust-const",
-      "name": "UPLOAD_JOB_MAX_FOLDERS",
-      "path": "crates/core/src/limits.rs",
-      "line": 228,
-      "signature": "pub const UPLOAD_JOB_MAX_FOLDERS: usize = 2_000",
-      "doc": ""
-    },
-    {
-      "kind": "rust-const",
-      "name": "UPLOAD_JOB_MAX_FILES",
-      "path": "crates/core/src/limits.rs",
-      "line": 229,
-      "signature": "pub const UPLOAD_JOB_MAX_FILES: usize = 500_000",
-      "doc": ""
-    },
-    {
-      "kind": "rust-const",
-      "name": "UPLOAD_JOB_MAX_DIR_ENTRIES",
-      "path": "crates/core/src/limits.rs",
-      "line": 231,
-      "signature": "pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000",
-      "doc": "Plan §6: more than 50 000 entries in ONE directory is refused."
-    },
-    {
-      "kind": "rust-const",
       "name": "UPLOAD_JOB_TASK_CAP",
       "path": "crates/core/src/limits.rs",
-      "line": 234,
+      "line": 227,
       "signature": "pub const UPLOAD_JOB_TASK_CAP: usize = 300",
       "doc": "LUP-B11: at most 300 job files are tasks at once; under 150 the feeder"
     },
@@ -5916,7 +5884,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FEED_LOW",
       "path": "crates/core/src/limits.rs",
-      "line": 235,
+      "line": 228,
       "signature": "pub const UPLOAD_JOB_FEED_LOW: usize = 150",
       "doc": ""
     },
@@ -5924,7 +5892,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_PORTION",
       "path": "crates/core/src/limits.rs",
-      "line": 236,
+      "line": 229,
       "signature": "pub const UPLOAD_JOB_PORTION: usize = 150",
       "doc": ""
     },
@@ -5932,7 +5900,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FAILURE_STREAK",
       "path": "crates/core/src/limits.rs",
-      "line": 238,
+      "line": 231,
       "signature": "pub const UPLOAD_JOB_FAILURE_STREAK: u32 = 100",
       "doc": "LUP-B15: a job stops after 100 final failures in a row or 1 000 in all."
     },
@@ -5940,7 +5908,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FAILURE_TOTAL",
       "path": "crates/core/src/limits.rs",
-      "line": 239,
+      "line": 232,
       "signature": "pub const UPLOAD_JOB_FAILURE_TOTAL: u64 = 1_000",
       "doc": ""
     },
@@ -5948,7 +5916,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_LIST_MIN_INTERVAL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 241,
+      "line": 234,
       "signature": "pub const UPLOAD_JOB_LIST_MIN_INTERVAL_MS: u64 = 10_000",
       "doc": "LUP-B17: the filling folder is listed at most every 10 s while open."
     },
@@ -5956,7 +5924,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_FLUSH_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 243,
+      "line": 236,
       "signature": "pub const UPLOAD_FOLDERS_FLUSH_MS: u64 = 500",
       "doc": "LUP-B33: folders events coalesce to one update per 500 ms."
     },
@@ -5964,7 +5932,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_SPEED_WINDOW_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 245,
+      "line": 238,
       "signature": "pub const UPLOAD_FOLDERS_SPEED_WINDOW_MS: u64 = 300_000",
       "doc": "Wire §9: time left comes from the last 5 min, not before 1 min has passed."
     },
@@ -5972,7 +5940,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_ETA_MIN_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 246,
+      "line": 239,
       "signature": "pub const UPLOAD_FOLDERS_ETA_MIN_MS: u64 = 60_000",
       "doc": ""
     },
@@ -5980,7 +5948,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDER_FAILURES_PAGE",
       "path": "crates/core/src/limits.rs",
-      "line": 247,
+      "line": 240,
       "signature": "pub const UPLOAD_FOLDER_FAILURES_PAGE: u32 = 100",
       "doc": ""
     },
@@ -5988,7 +5956,7 @@
       "kind": "rust-const",
       "name": "WRITE_BUFFER_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 248,
+      "line": 241,
       "signature": "pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024",
       "doc": ""
     },
@@ -5996,7 +5964,7 @@
       "kind": "rust-const",
       "name": "DISCOVERY_MAX_ITEMS",
       "path": "crates/core/src/limits.rs",
-      "line": 251,
+      "line": 244,
       "signature": "pub const DISCOVERY_MAX_ITEMS: usize = 100_000",
       "doc": ""
     },
@@ -6004,7 +5972,7 @@
       "kind": "rust-const",
       "name": "DISCOVERY_MAX_PAGES",
       "path": "crates/core/src/limits.rs",
-      "line": 252,
+      "line": 245,
       "signature": "pub const DISCOVERY_MAX_PAGES: usize = 64",
       "doc": ""
     },
@@ -6012,7 +5980,7 @@
       "kind": "rust-const",
       "name": "MAX_TOKENS",
       "path": "crates/core/src/limits.rs",
-      "line": 253,
+      "line": 246,
       "signature": "pub const MAX_TOKENS: usize = 128",
       "doc": ""
     },
@@ -6020,7 +5988,7 @@
       "kind": "rust-const",
       "name": "TRASH_BATCH_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 254,
+      "line": 247,
       "signature": "pub const TRASH_BATCH_MAX: usize = 128",
       "doc": ""
     },
@@ -14308,7 +14276,7 @@
       "kind": "rust-fn",
       "name": "ensure_session",
       "path": "crates/core/src/transfers/engine/core.rs",
-      "line": 440,
+      "line": 439,
       "signature": "pub(in crate::transfers) async fn ensure_session( &mut self, expected: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -14316,7 +14284,7 @@
       "kind": "rust-fn",
       "name": "register",
       "path": "crates/core/src/transfers/engine/core.rs",
-      "line": 532,
+      "line": 530,
       "signature": "pub(in crate::transfers) async fn register( &mut self, expected: &str, epoch: u64, tasks: Vec<TransferTask>, ) -> Result<TransferSnapshot, DomainError>",
       "doc": ""
     },
@@ -15804,7 +15772,7 @@
       "kind": "rust-fn",
       "name": "replay_upload_outcome",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 413,
+      "line": 414,
       "signature": "async fn replay_upload_outcome( &self, store: &std::sync::Arc<dyn crate::transfers::ports::TransferStore>, account: &str, request: &str, expected: &str, epoch: u64, ) -> Result<UploadEnqueueOutcome, DomainError>",
       "doc": ""
     },
@@ -15812,7 +15780,7 @@
       "kind": "rust-fn",
       "name": "upload_folders",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 455,
+      "line": 456,
       "signature": "pub async fn upload_folders(&self, expected: &str) -> Result<UploadFoldersView, DomainError>",
       "doc": "Wire §9 `transfer_upload_folders`."
     },
@@ -15820,7 +15788,7 @@
       "kind": "rust-fn",
       "name": "control_upload_folders",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 463,
+      "line": 464,
       "signature": "pub async fn control_upload_folders( &self, expected: &str, action: FolderControlAction, job_ids: Vec<String>, ) -> Result<UploadFoldersView, DomainError>",
       "doc": ""
     },
@@ -15828,7 +15796,7 @@
       "kind": "rust-fn",
       "name": "upload_folder_failures",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 484,
+      "line": 485,
       "signature": "pub async fn upload_folder_failures( &self, expected: &str, job_id: &str, cursor: Option<String>, ) -> Result<(Vec<UploadFolderFailure>, Option<String>), DomainError>",
       "doc": "Wire §9 `transfer_upload_folder_failures`, 100 per page."
     },
@@ -15836,7 +15804,7 @@
       "kind": "rust-fn",
       "name": "folder_scan_progress",
       "path": "crates/core/src/transfers/upload/folder_jobs/admit.rs",
-      "line": 508,
+      "line": 509,
       "signature": "pub fn folder_scan_progress(&self, grant_id: String, files: u64, bytes: u64, done: bool)",
       "doc": ""
     },
@@ -21698,6 +21666,14 @@
     },
     {
       "kind": "rust-fn",
+      "name": "scan",
+      "path": "crates/desktop/src/platform/upload_fs/scan.rs",
+      "line": 176,
+      "signature": "pub(super) fn scan(path: PathBuf, folder: bool) -> Result<Selection, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "count_folder_tree",
       "path": "crates/desktop/src/platform/upload_fs/scan.rs",
       "line": 280,
@@ -26919,6 +26895,38 @@
       "line": 150,
       "signature": "pub const ACTOR_PHOTO_EVENT_INTERVAL_MS: u64 = 250",
       "doc": "At most 4 progress events per second."
+    },
+    {
+      "kind": "rust-const",
+      "name": "UPLOAD_JOB_CLASSIFY_FILES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 154,
+      "signature": "pub const UPLOAD_JOB_CLASSIFY_FILES: usize = 500",
+      "doc": "LUP-B10: a drop whose folders hold more than this many files together"
+    },
+    {
+      "kind": "rust-const",
+      "name": "UPLOAD_JOB_MAX_FOLDERS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 155,
+      "signature": "pub const UPLOAD_JOB_MAX_FOLDERS: usize = 2_000",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "UPLOAD_JOB_MAX_FILES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 156,
+      "signature": "pub const UPLOAD_JOB_MAX_FILES: usize = 500_000",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "UPLOAD_JOB_MAX_DIR_ENTRIES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 158,
+      "signature": "pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000",
+      "doc": "Plan §6: more than 50 000 entries in ONE directory is refused."
     },
     {
       "kind": "rust-struct",

@@ -361,7 +361,7 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) checking_job: Option<String>,
     /// Grant id -> job id while the platform count of a drop is still running.
     pub(in crate::transfers) scan_pending: HashMap<String, String>,
-    /// LUP-B36: one revision counter for the folders stream per session.
+    /// LUP-B36: one revision counter for the folders stream; never set back, so the page cannot drop a newer event.
     pub(in crate::transfers) folders_revision: u64,
     /// LUP-B17/F9: one list throttle per (account, target folder), all jobs.
     pub(in crate::transfers) last_list_notify_ms: HashMap<(AccountScope, Option<EntryId>), u64>,
@@ -427,7 +427,6 @@ impl Engine {
         self.feeding_job = None;
         self.checking_job = None;
         self.scan_pending.clear();
-        self.folders_revision = 0;
         self.last_list_notify_ms.clear();
         self.scan_last.clear();
         self.drop_notified.clear();
@@ -510,7 +509,6 @@ impl Engine {
             epoch,
         });
         self.revision = 0;
-        self.folders_revision = 0;
         // LUP-B13: a running job goes on by itself from the cursor and the
         // open tasks; a paused one stays paused.
         if let Err(error) = self

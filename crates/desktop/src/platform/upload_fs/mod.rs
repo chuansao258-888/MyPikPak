@@ -169,7 +169,7 @@ impl NativeSources {
         path: PathBuf,
         name: String,
     ) -> Result<SourceGrantId, DomainError> {
-        let mut selection = scan(path, false)?;
+        let mut selection = scan::scan(path, false)?;
         selection.files[0].name.clone_from(&name);
         selection.candidate.display_name = name;
         let mut grants = mypikpak_core::sync::lock(&self.grants);
@@ -279,7 +279,7 @@ fn read_capped_children(dir: &Path, depth: usize) -> Result<Vec<PathBuf>, Domain
     let mut children = Vec::new();
     for child in fs::read_dir(dir).map_err(|_| DomainError::SourceUnreadable)? {
         children.push(child.map_err(|_| DomainError::SourceUnreadable)?.path());
-        if children.len() > mypikpak_core::limits::UPLOAD_JOB_MAX_DIR_ENTRIES {
+        if children.len() > mypikpak_domain::limits::UPLOAD_JOB_MAX_DIR_ENTRIES {
             return Err(DomainError::UploadLimitExceeded);
         }
     }

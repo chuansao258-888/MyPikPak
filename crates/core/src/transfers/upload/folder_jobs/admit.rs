@@ -37,7 +37,8 @@ impl crate::transfers::service::facade::TransferService {
         if !valid_key(&input.request_id)
             || input.request_id.len() > 128
             || input.grants.is_empty()
-            || input.grants.len() > MAX_FOLDER_FILES + crate::limits::UPLOAD_JOB_MAX_FOLDERS
+            || input.grants.len()
+                > MAX_FOLDER_FILES + mypikpak_domain::limits::UPLOAD_JOB_MAX_FOLDERS
             || input
                 .grants
                 .iter()
@@ -243,7 +244,7 @@ impl crate::transfers::service::facade::TransferService {
                 file_count: 0,
                 total_bytes: 0,
             };
-            if position >= crate::limits::UPLOAD_JOB_MAX_FOLDERS {
+            if position >= mypikpak_domain::limits::UPLOAD_JOB_MAX_FOLDERS {
                 admission.items.push(super::super::admission::rejected(
                     candidate,
                     DomainError::UploadLimitExceeded,
@@ -252,7 +253,7 @@ impl crate::transfers::service::facade::TransferService {
             }
             let progress = upload.source.folder_scan_progress(expected, &grant);
             if let Some((files, _, true)) = progress
-                && files > crate::limits::UPLOAD_JOB_MAX_FILES as u64
+                && files > mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES as u64
             {
                 admission.items.push(super::super::admission::rejected(
                     candidate,

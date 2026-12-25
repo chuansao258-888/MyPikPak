@@ -46,7 +46,7 @@ fn collect_files(
             };
             collect_files(&child, &nested, depth + 1, files)?;
         } else if metadata.is_file() {
-            if files.len() >= mypikpak_core::limits::UPLOAD_JOB_MAX_FILES {
+            if files.len() >= mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES {
                 return Err(DomainError::UploadLimitExceeded);
             }
             files.push(WalkedFile {
@@ -134,7 +134,7 @@ pub(crate) fn folder_dir_entries_walk(
     let mut entries = Vec::new();
     for child in fs::read_dir(&path).map_err(|_| DomainError::SourceUnreadable)? {
         let child = child.map_err(|_| DomainError::SourceUnreadable)?;
-        if entries.len() >= mypikpak_core::limits::UPLOAD_JOB_MAX_DIR_ENTRIES {
+        if entries.len() >= mypikpak_domain::limits::UPLOAD_JOB_MAX_DIR_ENTRIES {
             return Err(DomainError::UploadLimitExceeded);
         }
         let child_path = child.path();
