@@ -484,7 +484,7 @@ impl Engine {
             self.session
                 .with_committed_write(expected, Some(epoch), move |account| {
                     store
-                        .recover_upload_folder_tasks(account)
+                        .reset_upload_folder_tasks(account)
                         .map_err(crate::transfers::state::storage_error)
                 })
                 .await?

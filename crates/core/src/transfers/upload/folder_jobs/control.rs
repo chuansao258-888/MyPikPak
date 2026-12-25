@@ -100,10 +100,12 @@ impl Engine {
                             // LUP-B1A/F11a: the parent is gone too, only cancel is left.
                             Some("target_parent_deleted") => continue,
                             Some("folder_too_large") => {
+                                self.reset_drop_wait_notice(&job_id);
                                 self.spawn_folder_count(job_id.clone());
                                 continue;
                             }
                             Some("target_deleted") => {
+                                self.reset_drop_wait_notice(&job_id);
                                 self.spawn_job_recreation(&job_id);
                                 continue;
                             }
@@ -118,9 +120,10 @@ impl Engine {
                     }
                 }
                 FolderControlAction::RetryFailed => {
-                    if self.folder_jobs[&job_id].record.reason.as_deref()
-                        == Some("folder_too_large")
-                    {
+                    if matches!(
+                        self.folder_jobs[&job_id].record.reason.as_deref(),
+                        Some("folder_too_large" | "target_deleted")
+                    ) {
                         continue;
                     }
                     // Results that could not be stored go first: a failed one is marked with the others.

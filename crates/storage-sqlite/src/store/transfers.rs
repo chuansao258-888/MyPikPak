@@ -160,7 +160,7 @@ impl TransferStore for SqliteTransferStore {
         })
     }
 
-    fn recover_upload_folder_tasks(
+    fn reset_upload_folder_tasks(
         &self,
         account: &str,
     ) -> Result<Vec<(String, mypikpak_domain::transfers::UploadTaskRecord)>, StorageError> {

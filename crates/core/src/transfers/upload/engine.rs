@@ -117,13 +117,10 @@ impl Engine {
             next.remote_task_id = None;
         }
         let (state, attempt) = (previous.state, previous.attempt);
-        let write = {
-            let next = next.clone();
-            let cleanup = cleanup.clone();
-            move |store: &dyn crate::transfers::ports::TransferStore| match &cleanup {
-                Some(cleanup) => store.save_removed_upload(&next, state, attempt, cleanup),
-                None => store.save_upload(&next, state, attempt),
-            }
+        let (saved, marker) = (next.clone(), cleanup.clone());
+        let write = move |store: &dyn crate::transfers::ports::TransferStore| match &marker {
+            Some(marker) => store.save_removed_upload(&saved, state, attempt, marker),
+            None => store.save_upload(&saved, state, attempt),
         };
         if self.job_of_task.contains_key(&next.transfer_id) {
             self.write_folder_store(write).await?;

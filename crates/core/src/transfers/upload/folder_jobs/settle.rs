@@ -300,8 +300,9 @@ impl Engine {
     ) {
         let now = self.clock.now_ms();
         let key = (account.clone(), target.cloned());
-        let last = self.last_list_notify_ms.get(&key).copied().unwrap_or(0);
-        if now.saturating_sub(last) < crate::limits::UPLOAD_JOB_LIST_MIN_INTERVAL_MS {
+        if self.last_list_notify_ms.get(&key).is_some_and(|&last| {
+            now.saturating_sub(last) < crate::limits::UPLOAD_JOB_LIST_MIN_INTERVAL_MS
+        }) {
             return;
         }
         self.last_list_notify_ms.insert(key, now);

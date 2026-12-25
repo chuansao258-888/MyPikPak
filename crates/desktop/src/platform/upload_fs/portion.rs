@@ -432,7 +432,10 @@ mod tests {
         );
         assert_eq!(files[0].fingerprint.size_bytes, 3);
         assert_eq!(files[1].fingerprint.size_bytes, 2);
-        assert_eq!(files[0].path, private_path(&root.join("sub/z")).unwrap());
+        assert_eq!(
+            files[0].path,
+            private_path(&root.join("sub").join("z")).unwrap()
+        );
         assert!(matches!(
             read_marked_paths(&root.join("absent"), &paths),
             Err(DomainError::SourceUnreadable)

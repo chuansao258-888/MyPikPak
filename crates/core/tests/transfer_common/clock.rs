@@ -22,8 +22,12 @@ impl TestClock {
     }
 
     pub fn manual() -> Arc<Self> {
+        Self::manual_at(1_700_000_000_000)
+    }
+
+    pub fn manual_at(now_ms: u64) -> Arc<Self> {
         Arc::new(Self {
-            now: AtomicU64::new(1_700_000_000_000),
+            now: AtomicU64::new(now_ms),
             auto: false,
             waiters: Mutex::default(),
         })
