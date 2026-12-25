@@ -543,6 +543,24 @@ describe("library organize page (LIB-B34..B47)", () => {
     expect(card).toHaveTextContent("还有 240 个");
   });
 
+  it("lib_b52_the_counts_stand_above_the_groups_when_nothing_failed", async () => {
+    const fake = makePort();
+    const getModel = await openPlan(fake);
+    fake.setStatus(runFixture("done"), {
+      ...counts(60, 60, 58, 0, 2),
+      canUndo: true,
+      issues: [
+        { groupKey: "demo|DEMO-011", name: "DEMO-011", outcome: "skipped", reason: "changed" },
+        { groupKey: "demo|DEMO-012", name: "DEMO-012", outcome: "skipped", reason: "changed" },
+      ],
+      issuesTotal: 2,
+    });
+    await finishWith(fake, getModel, progressEvent("done", 60, 60, { seq: 2, moved: 58, failed: 0, skipped: 2 }));
+    const card = (await screen.findByText("已整理 58 个番号，2 个没有完成")).closest<HTMLElement>(".mp-batch-result")!;
+    expect(card).toHaveTextContent("2 个已跳过");
+    expect(within(card).getAllByRole("heading")).toHaveLength(2);
+  });
+
   it("lib_b53_a_failed_status_read_still_shows_the_result_with_the_numbers_of_the_event", async () => {
     const fake = makePort();
     const getModel = await openPlan(fake);

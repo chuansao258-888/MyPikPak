@@ -29,7 +29,8 @@ export interface BatchResultNoticeProps {
   onRetryFailed?: (failed: readonly BatchNoticeItem[]) => void;
   onReconcile?: () => void;
   reconciling?: boolean;
-  /** Counts known without a list: stands alone when `results` is empty. */
+  /** Counts known without a list: the line above the groups. A `success` with an
+   *  empty list is a toast. */
   summary?: { message: string; tone: "success" | "warning" };
   /** One more line under the list, for what the list does not hold. */
   moreLabel?: string;
@@ -74,9 +75,8 @@ export function BatchResultNotice({
   const skipped = results.filter((item) => item.outcome === "skipped");
   const unknown = results.filter((item) => item.outcome === "unknown");
   const allSucceeded = succeeded.length > 0 && failed.length === 0 && skipped.length === 0 && unknown.length === 0;
-  const headline = results.length === 0 ? summary : undefined;
-  const useToast = (allSucceeded || headline?.tone === "success") && feedback !== null;
-  const succeededMessage = headline?.message ?? groupSucceededLabel(succeeded.length);
+  const useToast = (allSucceeded || (results.length === 0 && summary?.tone === "success")) && feedback !== null;
+  const succeededMessage = summary?.message ?? groupSucceededLabel(succeeded.length);
   const publishKey = useToast
     ? `${succeededMessage}\0${results.map((item) => item.entryId).join("\0")}`
     : null;
@@ -165,7 +165,7 @@ export function BatchResultNotice({
     );
 
   const tone: NoticeCardTone = failed.length > 0 || unknown.length > 0 ? "error"
-    : skipped.length > 0 ? "warning" : headline?.tone ?? "success";
+    : skipped.length > 0 ? "warning" : summary?.tone ?? "success";
 
   return (
     <NoticeCard
@@ -176,7 +176,7 @@ export function BatchResultNotice({
       icon={null}
       message={(
         <div className="mp-batch-groups">
-          {headline ? <section className="mp-batch-group"><h3><span>{headline.message}</span></h3></section> : null}
+          {summary ? <section className="mp-batch-group"><h3><span>{summary.message}</span></h3></section> : null}
           {group("ok", succeeded, groupSucceededLabel(succeeded.length), "ok")}
           {group("error", failed, groupFailedLabel(failed.length), "error")}
           {group("skipped", skipped, groupSkippedLabel ? groupSkippedLabel(skipped.length) : "", "unknown")}

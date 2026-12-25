@@ -55,11 +55,13 @@ export function OrganizeResultNotice({ model }: { model: OrganizeModel }) {
     ? { message: text.doneFailed(result.moved, incomplete), tone: "warning" as const }
     : { message: text.doneToast(result.moved), tone: "success" as const };
   const unknown = issues.some((item) => item.outcome === "unknown");
+  // The heading of the failed ones holds the counts already.
+  const listedFailed = issues.some((item) => item.outcome === "failed");
   return (
     <BatchResultNotice
       {...labels}
       results={issues}
-      summary={summary}
+      summary={listedFailed ? undefined : summary}
       moreLabel={more(result.issuesTotal, issues.length)}
       groupSucceededLabel={text.doneToast}
       groupFailedLabel={() => text.doneFailed(result.moved, result.failed)}
