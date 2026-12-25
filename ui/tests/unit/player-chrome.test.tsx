@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +13,8 @@ import {
   type PlayerPort,
   type PlayerState,
 } from "../../src/features/player";
-import type { OpenedPlayback, PlaybackPort } from "../../src/features/viewer";
+import { SubtitleCandidateGroups } from "../../src/features/player/components/SubtitleCandidateGroups";
+import type { OpenedPlayback, PlaybackEventDto, PlaybackPort } from "../../src/features/viewer";
 import { zhCN } from "../../src/locales/zh-CN";
 import { useSwitchPoster } from "../../src/features/player/hooks/useSwitchPoster";
 import { ViewerBootstrapShell } from "../../src/ViewerBootstrapShell";
@@ -454,5 +457,146 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
     }
     expect(Object.keys(zhCN.player.rateLabels)).toEqual(["R3_0", "R2_0", "R1_5", "R1_25", "R1_0", "R0_5"]);
     expect(Object.keys(zhCN.player.variantLabels)).toEqual(["Original", "P720", "P480"]);
+  });
+
+  it("LC-32 fitWindow runs on toggle and next video when size is known, hides when unknown, and off calls nothing", async () => {
+    const { opened, playbackPort, playerPort } = createChromePorts();
+    opened.film.items = [
+      { entryId: "e-1", name: "item-1.mp4", category: "video", width: 1920, height: 1080 },
+      { entryId: "e-2", name: "item-2.mp4", category: "video", width: 3840, height: 2160 },
+      { entryId: "e-3", name: "item-3.mp4", category: "video", width: null, height: null },
+    ];
+    let emitPlayback: ((event: PlaybackEventDto) => void) | null = null;
+    let keep = false;
+    const fitWindow = vi.fn(async ({ width, height }) => ({ width, height }));
+    playbackPort.fitWindow = fitWindow;
+    playbackPort.subscribeEvents = vi.fn((_k, l) => {
+      emitPlayback = l;
+      return () => { emitPlayback = null; };
+    });
+    playbackPort.requestHostAction = vi.fn(async ({ action }) => {
+      if (action === "keepLongEdge") {
+        keep = !keep;
+        emitPlayback?.({
+          playbackId: opened.playbackId,
+          windowId: opened.windowId,
+          generation: opened.generation,
+          kind: "keepLongEdge",
+          keep,
+        });
+      }
+      return { accepted: true, route: "viewer" as const };
+    });
+    playbackPort.control = vi.fn(async ({ action }) => {
+      if (action === "step_next") {
+        opened.film.currentIndex += 1;
+        opened.generation += 1;
+        opened.entryId = opened.film.items[opened.film.currentIndex]!.entryId;
+      }
+      return { ...opened, film: { ...opened.film } };
+    });
+
+    render(<PlayerPage port={playbackPort} playerPort={playerPort} entryId="e-1" sessionId="s1" initialOpened={opened} />);
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: zhCN.viewer.menuKeepLongEdge }));
+    await waitFor(() => expect(fitWindow).toHaveBeenCalledTimes(1));
+    expect(fitWindow).toHaveBeenLastCalledWith({
+      key: { playbackId: "pb-1", windowId: "viewer-1", generation: 1 },
+      width: 1920,
+      height: 1080,
+      expectedSessionId: "s1",
+    });
+
+    // Next video calls fitWindow again with the new video's dimensions.
+    fireEvent.click(screen.getAllByRole("button", { name: "下一项" })[0]!);
+    await waitFor(() => expect(fitWindow).toHaveBeenCalledTimes(2));
+    expect(fitWindow).toHaveBeenLastCalledWith({
+      key: { playbackId: "pb-1", windowId: "viewer-1", generation: 2 },
+      width: 3840,
+      height: 2160,
+      expectedSessionId: "s1",
+    });
+
+    // Toggle off: fitWindow is not called again.
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: zhCN.viewer.menuKeepLongEdge }));
+    await Promise.resolve();
+    expect(fitWindow).toHaveBeenCalledTimes(2);
+
+    // Step to video without known size: menu item is not offered.
+    fireEvent.click(screen.getAllByRole("button", { name: "下一项" })[0]!);
+    await waitFor(() => expect(playbackPort.control).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    expect(screen.queryByRole("menuitem", { name: zhCN.viewer.menuKeepLongEdge })).not.toBeInTheDocument();
+  });
+
+  it("UI-2 anchors rate and quality menus above the bottom bar (clear of seek bar and duration)", async () => {
+    const { opened, playbackPort, playerPort } = createChromePorts();
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("mp-player-bottom-bar")) return new DOMRect(0, 600, 1200, 100);
+      if (this.classList.contains("mp-player-rate-btn")) return new DOMRect(900, 650, 62, 36);
+      if (this.classList.contains("mp-player-quality-btn")) return new DOMRect(830, 650, 62, 36);
+      if (this.classList.contains("mp-player-popover")) return new DOMRect(800, 300, 180, 260);
+      return new DOMRect(0, 0, 1200, 720);
+    });
+    try {
+      render(<PlayerPage port={playbackPort} playerPort={playerPort} entryId="e-1" sessionId="s1" initialOpened={opened} />);
+      fireEvent.click(screen.getByRole("button", { name: /倍速/ }));
+      const rateMenu = await screen.findByRole("menu", { name: zhCN.player.rateTitle });
+      const top = parseFloat(rateMenu.style.top || "0");
+      expect(top + 260).toBeLessThanOrEqual(600);
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
+  it("UI-3 hides empty embedded and sibling subtitle groups", () => {
+    render(
+      <SubtitleCandidateGroups
+        data={{
+          origin: "auto",
+          groups: [
+            { source: "embedded", items: [] },
+            { source: "cloud", items: [] },
+            { source: "server", items: [{ candidateId: "srv-1", label: "online.srt", lang: null, forced: false, selected: false, notice: null }] },
+            { source: "local", items: [] },
+          ],
+        }}
+        failedSelection={null}
+        onSelect={vi.fn()}
+        onPickSubtitle={vi.fn()}
+        onRetryServerSubtitles={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("group", { name: "内嵌" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "同目录" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "字幕库" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "本地文件" })).toBeInTheDocument();
+  });
+
+  it("UI-4 sound popover volume text follows the slider (0% when muted)", async () => {
+    const { opened, playbackPort, playerPort } = createChromePorts({
+      stateOverrides: { volume: 48, muted: true },
+    });
+    render(<PlayerPage port={playbackPort} playerPort={playerPort} entryId="e-1" sessionId="s1" initialOpened={opened} />);
+    fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
+    const panel = await screen.findByRole("tabpanel", { name: "声音" });
+    expect(within(panel).getByRole("slider", { name: "音量" })).toHaveValue("0");
+    expect(within(panel).getByText("0%")).toBeInTheDocument();
+    expect(within(panel).queryByText("48%")).not.toBeInTheDocument();
+  });
+
+  it("UI-5 player icon buttons share light overlay hover/active look with rate and quality", () => {
+    const sharedControls = fs.readFileSync(
+      path.resolve(import.meta.dirname, "../../src/components/styles/components/shared-controls.css"),
+      "utf8",
+    );
+    const shell = fs.readFileSync(
+      path.resolve(import.meta.dirname, "../../src/components/styles/components/shell.css"),
+      "utf8",
+    );
+    expect(sharedControls).toMatch(/\.mp-icon-button--overlay\.mp-player-icon-btn:hover:not\(:disabled\)/);
+    expect(sharedControls).toMatch(/\.mp-icon-button--overlay\.mp-viewer-icon-btn:hover:not\(:disabled\)/);
+    expect(shell).toMatch(/\.mp-btn--overlay\.mp-btn--ghost:active:not\(:disabled\)/);
   });
 });

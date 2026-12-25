@@ -1,4 +1,6 @@
-import { Button, InlineNotice, Toggle } from "../../../components";
+import { useRef, useState } from "react";
+import { Button, Dialog, InlineNotice, Toggle } from "../../../components";
+import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import type { DiagnosticsStatus, UpdateCheckResult } from "../state/types";
 import { SettingRow } from "../components/SettingRow";
@@ -22,6 +24,12 @@ export interface AboutSectionProps {
   exportFolderLabel?: string | null;
   exportError?: string | null;
   onExportDiagnostics?: () => void;
+  /** UI-35b: the local index cache group lives under 诊断与日志. */
+  cacheBytes?: number | null;
+  canClearCache?: boolean;
+  cacheClearing?: boolean;
+  cacheClearedMsg?: string | null;
+  onClearCache?: () => Promise<unknown>;
 }
 
 export function AboutSection({
@@ -43,8 +51,16 @@ export function AboutSection({
   exportFolderLabel = null,
   exportError = null,
   onExportDiagnostics,
+  cacheBytes = null,
+  canClearCache = false,
+  cacheClearing = false,
+  cacheClearedMsg = null,
+  onClearCache,
 }: AboutSectionProps) {
   const t = zhCN.settings.about;
+  const cacheText = zhCN.settings.notifications;
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const showButton = canCheckUpdate && updateResult?.status !== "unavailable";
   const showDiagnostics = canOpenLogs || canToggleDebugLogging || canExportDiagnostics;
 
@@ -95,13 +111,8 @@ export function AboutSection({
             <SettingRow
               title={t.exportTitle}
               description={t.exportDesc}
-              feedback={
-                exportError
-                  ? { kind: "error", message: exportError }
-                  : exportFolderLabel
-                    ? { kind: "saved", message: t.exportSuccess(exportFolderLabel) }
-                    : undefined
-              }
+              feedback={exportError ? { kind: "error", message: exportError } : undefined}
+              persistentNotice={!exportError && exportFolderLabel ? { tone: "info", message: t.exportSuccess(exportFolderLabel) } : undefined}
               control={() => (
                 <Button
                   variant="secondary"
@@ -135,6 +146,64 @@ export function AboutSection({
           ) : null}
         </>
       ) : null}
+      {canClearCache ? (
+        <>
+          <h3 className="mp-settings-group-title">{t.sectionLocalCache}</h3>
+          <SettingRow
+            title={cacheText.clearCacheTitle}
+            description={`${cacheText.clearCacheDesc} ${cacheText.clearCacheSize(
+              cacheBytes !== null
+                ? formatByteSize(cacheBytes, "file", "", { unit: "MB", fractionDigits: 1 })
+                : cacheText.clearCacheCalculating,
+            )}`}
+            persistentNotice={cacheClearedMsg ? { tone: "info", message: cacheClearedMsg } : undefined}
+            control={() => (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={cacheClearing}
+                onClick={(event) => {
+                  triggerRef.current = event.currentTarget;
+                  setConfirmOpen(true);
+                }}
+              >
+                {cacheText.clearCacheButton}
+              </Button>
+            )}
+          />
+        </>
+      ) : null}
+      <Dialog
+        open={confirmOpen}
+        labelledBy="mp-clear-cache-title"
+        className="mp-confirm-dialog mp-dialog-panel--alert"
+        originElement={triggerRef.current}
+        closeDisabled={cacheClearing}
+        dismissOnMask={!cacheClearing}
+        onClose={() => setConfirmOpen(false)}
+      >
+        <header className="mp-dialog-header">
+          <h2 id="mp-clear-cache-title">{cacheText.clearCacheConfirmTitle}</h2>
+        </header>
+        <div className="mp-dialog-body">
+          <p className="mp-dialog-desc">{cacheText.clearCacheConfirmBody}</p>
+        </div>
+        <footer className="mp-dialog-footer">
+          <Button variant="secondary" disabled={cacheClearing} onClick={() => setConfirmOpen(false)}>
+            {cacheText.clearCacheCancel}
+          </Button>
+          <Button
+            data-dialog-confirm
+            variant="primary"
+            pending={cacheClearing}
+            onClick={() => {
+              void onClearCache?.().then(() => setConfirmOpen(false));
+            }}
+          >
+            {cacheText.clearCacheConfirmAction}
+          </Button>
+        </footer>
+      </Dialog>
     </div>
   );
 }

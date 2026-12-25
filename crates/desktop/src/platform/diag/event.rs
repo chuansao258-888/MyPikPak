@@ -105,6 +105,9 @@ mod test_support {
 }
 
 #[cfg(test)]
+pub(crate) use test_support::capture as capture_events;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::platform::diag::file_log::{reset_sanitize_calls, sanitize_calls};

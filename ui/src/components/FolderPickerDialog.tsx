@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { FieldShell } from "./FieldShell";
@@ -109,6 +109,7 @@ export function FolderPickerDialog({
   const listRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const lastExecutedRef = useRef<string | null>(null);
+  const focusFirstRowRef = useRef(false);
   const pickerContext = useContext(FolderPickerContext);
   const searchApi = pickerContext?.searchFolders;
 
@@ -130,6 +131,7 @@ export function FolderPickerDialog({
   useEffect(() => {
     if (open) return;
     lastExecutedRef.current = null;
+    focusFirstRowRef.current = false;
     setPath([{ id: null, name: labels.rootLabel }]);
     setFolders([]);
     setSelected(null);
@@ -161,6 +163,7 @@ export function FolderPickerDialog({
   }, [scopeKey, open, current.id, sessionId, listFolders, runFirst]);
 
   const keyword = searchText.trim();
+  const searching = keyword.length > 0;
   useEffect(() => {
     if (!open || keyword.length === 0) {
       setSearchResults(null);
@@ -238,7 +241,23 @@ export function FolderPickerDialog({
     };
   }, [appendStatus, nextCursor, loadMore]);
 
+  // The list box holds the focus while the folder is read, so a second Enter meets neither the
+  // confirming button nor the panel; then the first row takes it.
+  const holdFocusForRows = () => {
+    focusFirstRowRef.current = true;
+    listRef.current?.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    if (status !== "ready" || !focusFirstRowRef.current) return;
+    focusFirstRowRef.current = false;
+    const list = listRef.current;
+    // Only from the list box or from around it: the user may have moved on to another control.
+    if (!list || !document.activeElement?.contains(list)) return;
+    (list.querySelector<HTMLElement>('[role="option"]:not([aria-disabled="true"])') ?? list).focus();
+  }, [status]);
+
   const drillInto = (folder: PickerFolder) => {
+    holdFocusForRows();
     setPath((prev) => [...prev, { id: folder.id, name: folder.name }]);
     setFolders([]);
     setSelected(null);
@@ -248,6 +267,7 @@ export function FolderPickerDialog({
   };
 
   const goBack = () => {
+    holdFocusForRows();
     setPath((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
     setFolders([]);
     setSelected(null);
@@ -277,12 +297,13 @@ export function FolderPickerDialog({
   );
   const blocked = isSourceParent || targetIsSource || breadcrumbBlocked;
   const rootBlocked = targetId === null && !allowRoot;
-  const confirmDisabled = blocked || rootBlocked;
+  // Nobody confirms a folder whose content was not shown yet; a chosen search hit was shown.
+  const targetShown = status === "ready" || (searching && selected !== null);
+  const confirmDisabled = blocked || rootBlocked || !targetShown;
   const blockedLabel = labels.blockedTargetLabel ?? pickerContext?.labels.blockedTargetLabel ?? "";
   const searchPlaceholder = labels.searchPlaceholder ?? pickerContext?.labels.searchPlaceholder ?? "";
   const searchLabel = labels.searchLabel ?? searchPlaceholder;
   const searchEmptyLabel = labels.searchEmptyLabel ?? pickerContext?.labels.searchEmptyLabel ?? "";
-  const searching = keyword.length > 0;
   const fullPathOf = (folder: PickerFolder) =>
     folder.path ?? [...path.map((crumb) => crumb.name), folder.name].join(" / ");
 
@@ -318,13 +339,14 @@ export function FolderPickerDialog({
               placeholder={searchPlaceholder}
               value={searchText}
               autoComplete="off"
+              enterKeyHint="search"
               spellCheck={false}
               onChange={(event) => setSearchText(event.currentTarget.value)}
             />
           </FieldShell>
         </div>
       ) : null}
-      <div ref={listRef} className="mp-picker-list" role="listbox" aria-label={labels.title}>
+      <div ref={listRef} className="mp-picker-list" role="listbox" tabIndex={-1} data-focus-sink aria-label={labels.title}>
         {searching ? (
           searchState === "loading" || searchState === "idle" ? (
             <p className="mp-picker-status">{labels.loadingLabel}</p>
@@ -438,6 +460,7 @@ export function FolderPickerDialog({
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel>{labels.cancelLabel}</Button>
         <Button
+          data-dialog-confirm
           variant="primary"
           disabled={confirmDisabled}
           onClick={() => {

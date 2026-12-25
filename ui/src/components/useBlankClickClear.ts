@@ -101,7 +101,9 @@ export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null
   hasSelectionRef.current = hasSelection;
   const handleEscape = (event: KeyboardEvent<HTMLDivElement> | globalThis.KeyboardEvent) => {
     const list = containerRef.current;
-    if (event.key !== "Escape" || event.defaultPrevented || !clearRef.current || !list
+    const nativeEvent = "nativeEvent" in event ? event.nativeEvent : event;
+    if (event.key !== "Escape" || event.defaultPrevented || nativeEvent.isComposing
+      || !hasSelectionRef.current || !clearRef.current || !list
       || list.closest('[hidden], [inert], [aria-hidden="true"]')
       || document.querySelector(OPEN_OVERLAY_SELECTOR)
       || (event.target instanceof Element && event.target.closest(EDITABLE_SELECTOR))) return;
@@ -146,7 +148,7 @@ export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null
       endedBlank = false;
     };
     const unregister = registerPageEscape(selectionHandlers, (event) => {
-      if (hasSelectionRef.current && list.getClientRects().length > 0) handleEscape(event);
+      if (list.getClientRects().length > 0) handleEscape(event);
     });
     region.addEventListener("pointerdown", down);
     region.addEventListener("pointerup", up);
@@ -159,40 +161,4 @@ export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null
     };
   });
   return handleEscape;
-}
-
-const NON_BLANK_CONTEXT_SELECTOR = `${NON_BLANK_SELECTOR}, .mp-page-header, .mp-filter-chips, .mp-sidebar, .mp-toolbar, .mp-collection-tree`;
-
-/**
- * Listens for blank-area right-clicks across the full `.mp-content-scroll` (or
- * `.mp-cinema-stage`) canvas so every workspace page's blank-area context menu
- * is always reachable without hunting for the list box.
- */
-export function useBlankContextMenu(
-  pageRef: RefObject<HTMLElement | null>,
-  enabled: boolean,
-  onBlankContext?: (anchor: HTMLElement, x: number, y: number) => void,
-) {
-  const handlerRef = useRef(onBlankContext);
-  handlerRef.current = onBlankContext;
-  useEffect(() => {
-    if (!enabled) return;
-    const page = pageRef.current;
-    if (!page) return;
-    const canvas = page.closest<HTMLElement>(".mp-content-scroll, .mp-cinema-stage") ?? page;
-    const onContextMenu = (event: MouseEvent) => {
-      if (event.defaultPrevented) return;
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (document.querySelector('dialog[open], [role="dialog"]')) return;
-      if (isScrollbarClick(target, event)) return;
-      if (target.closest(NON_BLANK_CONTEXT_SELECTOR)) return;
-      event.preventDefault();
-      handlerRef.current?.(canvas, event.clientX, event.clientY);
-    };
-    canvas.addEventListener("contextmenu", onContextMenu);
-    return () => {
-      canvas.removeEventListener("contextmenu", onContextMenu);
-    };
-  }, [enabled, pageRef]);
 }

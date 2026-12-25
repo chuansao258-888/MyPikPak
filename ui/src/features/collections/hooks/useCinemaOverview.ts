@@ -7,6 +7,9 @@ import { resolveFolderCoverRecursive } from "./useRecursiveFolderCovers";
 
 export type CinemaShelf = { count: number; posters: ReturnType<typeof toCollectionEntry>[]; workIds?: readonly string[] };
 
+export const NO_SHELVES: ReadonlyMap<string, CinemaShelf> = new Map();
+
+/** null until the shelves were read once: a number of works before that would be made up (U5). */
 export function useCinemaOverview(
   port: CollectionsPort,
   works: CollectionWorksPort | undefined,
@@ -15,9 +18,10 @@ export function useCinemaOverview(
   enabled: boolean,
   listDirectory?: DrivePort["listDirectory"],
 ) {
-  const [shelves, setShelves] = useState<ReadonlyMap<string, CinemaShelf>>(new Map());
+  const [shelves, setShelves] = useState<ReadonlyMap<string, CinemaShelf> | null>(null);
   useEffect(() => {
     if (!enabled || !works) return;
+    if (roots.length === 0) { setShelves(null); return; }
     let live = true;
     void Promise.all(roots.map(async ({ collectionId }) => {
       const items = await port.listItems({ expectedSessionId: sessionId, collectionId, includeDescendants: true });

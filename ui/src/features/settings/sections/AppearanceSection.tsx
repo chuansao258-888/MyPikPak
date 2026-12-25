@@ -61,6 +61,8 @@ export function AppearanceSection({
   const wallpaper = values["appearance.wallpaper"];
   const isCustom = wallpaper.kind === "custom";
   const wallpaperFeedback = feedback["appearance.wallpaper"];
+  // LC-37: an instant setting keeps its control enabled, so the focus stays; a second choice waits for the first.
+  const chooseWallpaper = (choose: () => void) => { if (!savingKeys["appearance.wallpaper"]) choose(); };
 
   return (
     <div className="mp-settings-section">
@@ -70,8 +72,7 @@ export function AppearanceSection({
           label={t.wallpaperDefault}
           previewSrc={defaultWallpaperImg}
           selected={wallpaper.kind === "default"}
-          disabled={Boolean(savingKeys["appearance.wallpaper"])}
-          onSelect={() => onUpdate("appearance.wallpaper", { kind: "default" })}
+          onSelect={() => chooseWallpaper(() => onUpdate("appearance.wallpaper", { kind: "default" }))}
         />
         {BUILTIN_WALLPAPERS.map((preset) => (
           <WallpaperTile
@@ -79,8 +80,7 @@ export function AppearanceSection({
             label={t.wallpaperBuiltins[preset.id] ?? preset.id}
             previewSrc={preset.src}
             selected={wallpaper.kind === "builtin" && wallpaper.id === preset.id}
-            disabled={Boolean(savingKeys["appearance.wallpaper"])}
-            onSelect={() => onUpdate("appearance.wallpaper", { kind: "builtin", id: preset.id })}
+            onSelect={() => chooseWallpaper(() => onUpdate("appearance.wallpaper", { kind: "builtin", id: preset.id }))}
           />
         ))}
         {canPickWallpaper ? (
@@ -89,16 +89,15 @@ export function AppearanceSection({
             previewSrc={isCustom ? wallpaper.previewUrl : undefined}
             isCustomAction={!isCustom}
             selected={isCustom}
-            disabled={Boolean(savingKeys["appearance.wallpaper"])}
-            onSelect={onPickWallpaper}
+            onSelect={() => chooseWallpaper(onPickWallpaper)}
           />
         ) : null}
       </div>
-      {wallpaperFeedback ? (
+      {wallpaperFeedback && wallpaperFeedback.kind !== "saved" ? (
         <InlineNotice
           size="sm"
-          className={`mp-setting-notice mp-setting-status--${wallpaperFeedback.kind === "saved" ? "saved" : "error"}`}
-          tone={wallpaperFeedback.kind === "saved" ? "success" : "error"}
+          className="mp-setting-notice mp-setting-status--error"
+          tone="error"
           message={wallpaperFeedback.message}
         />
       ) : null}

@@ -5,83 +5,17 @@
     clippy::expect_used,
     clippy::panic
 )]
+#[path = "common/uploads.rs"]
+mod uploads;
+
 use mypikpak_core::transfers::ports::TransferStore;
-use mypikpak_domain::transfers::{
-    OperationId, PrivatePath, SourceFingerprint, SourceGrantId, TransferId, TransferRequestRecord,
-    TransferState, UploadAdmission, UploadAdmissionItem, UploadCandidate, UploadCandidateKind,
-    UploadId, UploadReceipt, UploadTaskRecord,
-};
+use mypikpak_domain::transfers::{TransferId, TransferState, UploadReceipt};
 use mypikpak_storage_sqlite::{
     SqliteTransferStore,
     migrations::{self, MIGRATIONS},
 };
 use rusqlite::Connection;
-
-fn record() -> UploadTaskRecord {
-    UploadTaskRecord {
-        transfer_id: TransferId("up-intent".into()),
-        account: "acct".into(),
-        request_id: "req".into(),
-        item_key: "g1:0".into(),
-        grant_id: SourceGrantId("g1".into()),
-        source: PrivatePath("private-source".into()),
-        fingerprint: SourceFingerprint {
-            size_bytes: 4 * 65536,
-            modified_at_unix_ms: 1,
-            identity: Some("identity".into()),
-            content_hash: None,
-        },
-        target: None,
-        target_label: "Root".into(),
-        relative_dir: String::new(),
-        name: "file.bin".into(),
-        operation: OperationId("op-intent".into()),
-        state: TransferState::Queued,
-        bytes: 0,
-        attempt: 0,
-        error: None,
-        created_at: 1,
-        completed_at: None,
-        receipt: None,
-        needs_reprobe: false,
-        create_issued: false,
-        remote_file_id: None,
-        remote_task_id: None,
-    }
-}
-
-fn admitted(store: &SqliteTransferStore) -> UploadTaskRecord {
-    let task = record();
-    let header = TransferRequestRecord {
-        account_scope: task.account.clone(),
-        request_id: task.request_id.clone(),
-        request_digest: "digest".into(),
-        created_at_ms: 1,
-        items: Vec::new(),
-    };
-    let admission = UploadAdmission {
-        request_id: header.request_id.clone(),
-        expanded_file_count: 1,
-        empty_directory_count: 0,
-        items: vec![UploadAdmissionItem {
-            candidate: UploadCandidate {
-                source_grant_id: task.grant_id.clone(),
-                kind: UploadCandidateKind::File,
-                display_name: task.name.clone(),
-                relative_dir: task.relative_dir.clone(),
-                file_count: 1,
-                total_bytes: task.fingerprint.size_bytes,
-            },
-            upload_id: Some(UploadId(task.transfer_id.0.clone())),
-            error_code: None,
-            empty_directory: false,
-        }],
-    };
-    store
-        .admit_upload(&header, &admission, std::slice::from_ref(&task))
-        .unwrap();
-    task
-}
+use uploads::{admit, record};
 
 #[test]
 fn migration_0010_is_pinned_after_0009() {
@@ -143,7 +77,7 @@ fn create_intent_and_remote_refs_round_trip_across_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("intent.sqlite");
     let mut store = SqliteTransferStore::open(&path).unwrap();
-    let mut task = admitted(&store);
+    let mut task = admit(&store, record());
 
     task.state = TransferState::Running;
     task.attempt = 1;
@@ -202,7 +136,7 @@ fn multipart_part_total_is_persisted_without_a_max() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("parts.sqlite");
     let store = SqliteTransferStore::open(&path).unwrap();
-    let mut task = admitted(&store);
+    let mut task = admit(&store, record());
     let id = task.transfer_id.clone();
     task.state = TransferState::Running;
     task.attempt = 1;

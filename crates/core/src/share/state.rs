@@ -27,6 +27,12 @@ pub(super) enum Settlement {
     Updated(ShareRecord),
     Saved(SavedShare),
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedShare {
+    pub share_code: String,
+    pub outcome: mypikpak_domain::share::ResolveOutcome,
+}
+
 #[derive(Clone)]
 pub struct SavedShare {
     pub results: Vec<BatchItemResult>,

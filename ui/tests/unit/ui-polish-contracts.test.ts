@@ -60,7 +60,9 @@ it("ux_06_no_always_visible_destructive_row_actions", async () => {
   expect(shareCss).toContain(".mp-share-row-action { opacity: 0; }");
   expect(shareCss).not.toMatch(/\.mp-share-row-action\s*\{[^}]*\b(?:visibility\s*:\s*hidden|display\s*:\s*none|pointer-events\s*:\s*none)/);
   expect(shareCss).toContain('.mp-share-table tbody tr[data-selected="true"] .mp-share-row-action { opacity: 1; }');
-  expect(transfers).toContain('<MenuItem ');
+  // B4: the row menu of 传输 is built once for the … button and the right click; its entries are MenuItems.
+  expect(transfers).toContain('<SelectionActionMenuItems ');
+  expect(readFileSync(path.join(sourceRoot, "components/SelectionActionBar.tsx"), "utf8")).toContain('<MenuItem ');
   expect(trash).toContain('<MenuItem ');
   expect(cloud).toContain('<MenuItem ');
   const menu = render(createElement(MenuItem, null, "action"));

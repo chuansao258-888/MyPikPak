@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CollectionDeletePreview, CollectionNode, CollectionsPort, DeletedCollectionSnapshot } from "../../../domain/collections";
-import { zhCN } from "../../../locales/zh-CN";
-
-const t = zhCN.collections;
+import { collectionsCopy } from "../../../locales/zh-CN/collections";
 
 export interface CollectionDeletePrompt {
   node: { collectionId: string; name: string };
@@ -12,6 +10,7 @@ export interface CollectionDeletePrompt {
 }
 
 interface Options {
+  hostedInLibrary?: boolean;
   port: CollectionsPort;
   sessionId: string;
   accountLabel?: string;
@@ -26,6 +25,7 @@ interface Options {
 
 // reuse-ignore: hook that calls CollectionsPort; the match is its own parameter type
 export function useCollectionDeletion({
+  hostedInLibrary = false,
   port,
   sessionId,
   accountLabel,
@@ -37,6 +37,7 @@ export function useCollectionDeletion({
   setError,
   onPublishFeedback,
 }: Options) {
+  const t = collectionsCopy(hostedInLibrary);
   const [deletePrompt, setDeletePrompt] = useState<CollectionDeletePrompt | null>(null);
   const undoSnapshot = useRef<DeletedCollectionSnapshot | null>(null);
   useEffect(() => { undoSnapshot.current = null; }, [sessionId, accountLabel]);

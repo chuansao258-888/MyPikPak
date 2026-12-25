@@ -23,6 +23,8 @@ pub enum CoverSource {
     /// SCRX R8: the uncensored factory's own image, validated by
     /// `OfficialSiteCover` (https host allow-list, decodable JPEG, ≥400×225).
     OfficialSite,
+    /// LC-45: the JavDB cover, accepted only when the mark test is clean.
+    JavDbClean,
     #[default]
     NoOfficialCover,
 }
@@ -95,6 +97,10 @@ pub struct WriteFile {
     pub entry_id: Option<String>,
     pub actor: Option<String>,
     pub request_id: Option<String>,
+    /// The old file this one replaces, recorded before it goes to the trash:
+    /// giving up from then on keeps the new file.
+    #[serde(default)]
+    pub replaces: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize, Type)]
@@ -110,6 +116,15 @@ pub struct WriteOpPayload {
     /// current work state and entity links.
     #[serde(default)]
     pub nfo_only: bool,
+    /// Pictures that failed once: when one fails again, the write goes on
+    /// without it.
+    #[serde(default)]
+    pub failed_pictures: Vec<String>,
+    /// Set when this build prepares the files: `WriteFile::replaces` then names
+    /// every old file that was moved. Missing in the operations of older betas,
+    /// which moved old files without a record.
+    #[serde(default)]
+    pub records_replaced: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Type)]

@@ -34,25 +34,34 @@ pub fn search(html: &str, code: &str) -> Option<String> {
     None
 }
 
-/// R8/CR-2: the factory cover is the detail page's first 640×480 vcap still
-/// (`my.cdn.tokyo-hot.com/media/<id>/vcap/...`), never the 220×124 search
-/// thumbnail that the size gate rejects.
-fn vcap(html: &str) -> Result<String, DomainError> {
-    let doc = Html::parse_document(html);
+/// Prefer the same-work jacket. Older pages may only link a vcap still.
+fn cover_url(doc: &Html, id: &str) -> Result<String, DomainError> {
     let anchor_selector = selector("a[href]")?;
+    let jacket = format!("/media/{id}/jacket/{id}.jpg");
+    let vcap = format!("/media/{id}/vcap/");
     Ok(doc
         .select(&anchor_selector)
         .filter_map(|anchor| anchor.attr("href"))
-        .find(|href| {
-            href.contains("/vcap/")
-                && href
+        .filter(|href| crate::http::allowed(Site::TokyoHot, href))
+        .filter_map(|href| {
+            let url = reqwest::Url::parse(href).ok()?;
+            let path = url.path();
+            if path == jacket {
+                Some((0, url))
+            } else if path.starts_with(&vcap)
+                && path
                     .rsplit('/')
                     .next()
                     .is_some_and(|name| name.starts_with("640x480") && name.ends_with(".jpg"))
-                && crate::http::allowed(Site::TokyoHot, href)
+            {
+                Some((1, url))
+            } else {
+                None
+            }
         })
-        .unwrap_or_default()
-        .to_owned())
+        .min_by_key(|(priority, _)| *priority)
+        .map(|(_, url)| url.to_string())
+        .unwrap_or_default())
 }
 
 fn clock_minutes(value: &str) -> Option<u32> {
@@ -80,8 +89,8 @@ fn detail_rows(doc: &Html) -> Result<Vec<(String, ElementRef<'_>)>, DomainError>
 }
 
 pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, DomainError> {
-    let fanart = vcap(html)?;
     let doc = Html::parse_document(html);
+    let fanart = cover_url(&doc, id)?;
     let title_selector = selector("h2")?;
     let title = doc
         .select(&title_selector)

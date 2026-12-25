@@ -51,6 +51,15 @@ describe("duplicate finder UI", () => {
     renderView(port()); expect(await screen.findByRole("heading", { name: "重复文件" })).toBeVisible();
     expect(screen.getByText("共 1 组 · 可释放 1.9 MB")).toBeVisible(); expect(screen.getByText("remove")).toBeVisible();
   });
+  it("Q10 全选所有组 names its key, 取消全选 names none", async () => {
+    renderView(port({ find: vi.fn(async () => result([group(), { ...group([entry("c"), entry("d")]), contentHash: "other" }])) }));
+    fireEvent.click(await screen.findByRole("button", { name: "取消全选" }));
+    const all = screen.getByRole("button", { name: "全选所有组" });
+    expect(all).toHaveAttribute("aria-keyshortcuts", "Control+A");
+    expect(all.title).toContain("Ctrl+A");
+    fireEvent.click(all);
+    expect(screen.getByRole("button", { name: "取消全选" })).not.toHaveAttribute("aria-keyshortcuts");
+  });
   it("dup_05_empty_state", async () => { renderView(port({ find: vi.fn(async () => result([])) })); expect(await screen.findByText("没有找到重复文件")).toBeVisible(); });
   it("dup_06_manual_choice_survives_strategy_change", async () => {
     renderView(port({ find: vi.fn(async () => result([group([entry("a"), entry("b")])])) })); const rows = await screen.findAllByRole("button", { name: "保留这一份" });
@@ -273,7 +282,9 @@ describe("duplicate finder UI", () => {
     }))) });
     renderView(p);
     fireEvent.click(await screen.findByRole("button", { name: "移到回收站" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    });
     const toggle = await screen.findByRole("button", { name: "查看跳过的文件（1）" });
     fireEvent.click(toggle);
     const list = screen.getByRole("list", { name: "已跳过的文件" });

@@ -1,12 +1,14 @@
 use std::{
     collections::{HashMap, VecDeque},
-    path::PathBuf,
+    io::Read,
+    path::{Path, PathBuf},
     sync::{
         Mutex,
         atomic::{AtomicU64, Ordering},
     },
 };
 
+use mypikpak_core::cloud::torrent::{TORRENT_MAX_BYTES, TorrentParseError, torrent_to_magnet};
 use mypikpak_core::transfers::{
     Destination,
     ports::{Clock, TransferFuture},
@@ -138,9 +140,17 @@ pub use crate::limits::CLOUD_GRANT_TTL_MS;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResolvedCloudGrant {
-    Torrent { display_name: String },
-    Magnet { text: String },
-    Link { kind: CloudTaskKind, text: String },
+    Torrent {
+        display_name: String,
+        magnet: String,
+    },
+    Magnet {
+        text: String,
+    },
+    Link {
+        kind: CloudTaskKind,
+        text: String,
+    },
 }
 
 struct CloudGrant {
@@ -183,11 +193,20 @@ impl CloudGrants {
         token
     }
 
-    pub fn issue_torrent(&self, window: &str, session: &str, display_name: String) -> String {
+    pub fn issue_torrent(
+        &self,
+        window: &str,
+        session: &str,
+        display_name: String,
+        magnet: String,
+    ) -> String {
         self.issue(
             window,
             session,
-            ResolvedCloudGrant::Torrent { display_name },
+            ResolvedCloudGrant::Torrent {
+                display_name,
+                magnet,
+            },
         )
     }
 
@@ -374,163 +393,47 @@ mod windows_picker {
         }
     }
 
-    // OPENFILENAMEW layout with reserved fields for the current desktop ABI.
-    #[repr(C)]
-    struct OpenFileName {
-        size: u32,
-        owner: HWND,
-        instance: *mut std::ffi::c_void,
-        filter: *const u16,
-        custom_filter: *mut u16,
-        max_custom_filter: u32,
-        filter_index: u32,
-        file: *mut u16,
-        max_file: u32,
-        file_title: *mut u16,
-        max_file_title: u32,
-        initial_directory: *const u16,
-        title: *const u16,
-        flags: u32,
-        file_offset: u16,
-        extension_offset: u16,
-        default_extension: *const u16,
-        custom_data: isize,
-        hook: Option<unsafe extern "system" fn(HWND, u32, usize, isize) -> usize>,
-        template: *const u16,
-        reserved: *mut std::ffi::c_void,
-        reserved_flags: u32,
-        extended_flags: u32,
-    }
-
-    #[link(name = "comdlg32")]
-    unsafe extern "system" {
-        fn GetOpenFileNameW(parameters: *mut OpenFileName) -> i32;
-        fn CommDlgExtendedError() -> u32;
-    }
-
-    fn browse_files(owner: HWND) -> Result<Vec<PathBuf>, DomainError> {
-        use std::os::windows::ffi::OsStringExt;
-
-        const EXPLORER: u32 = 0x0008_0000;
-        const ALLOW_MULTISELECT: u32 = 0x0000_0200;
-        const FILE_MUST_EXIST: u32 = 0x0000_1000;
-        const NO_DEREFERENCE_LINKS: u32 = 0x0010_0000;
-        const NO_CHANGE_DIR: u32 = 0x0000_0008;
-        const DONT_ADD_TO_RECENT: u32 = 0x0200_0000;
-        const BUFFER_TOO_SMALL: u32 = 0x3003;
-        let mut buffer = vec![0_u16; 1 << 20];
-        let title = wide("选择上传文件");
-        let mut options: OpenFileName = unsafe { std::mem::zeroed() };
-        options.size = std::mem::size_of::<OpenFileName>() as u32;
-        options.owner = owner;
-        options.title = title.as_ptr();
-        options.file = buffer.as_mut_ptr();
-        options.max_file = buffer.len() as u32;
-        options.flags = EXPLORER
-            | ALLOW_MULTISELECT
-            | FILE_MUST_EXIST
-            | NO_DEREFERENCE_LINKS
-            | NO_CHANGE_DIR
-            | DONT_ADD_TO_RECENT;
-        // The dialog fills the caller-owned UTF-16 buffer before returning.
-        if unsafe { GetOpenFileNameW(&mut options) } == 0 {
-            return match unsafe { CommDlgExtendedError() } {
-                0 => Ok(Vec::new()),
-                BUFFER_TOO_SMALL => Err(DomainError::UploadLimitExceeded),
-                _ => Err(DomainError::SourceUnreadable),
-            };
-        }
-        let mut parts = buffer
-            .split(|unit| *unit == 0)
-            .take_while(|part| !part.is_empty());
-        let first = parts.next().ok_or(DomainError::SourceUnreadable)?;
-        let root = PathBuf::from(std::ffi::OsString::from_wide(first));
-        let files: Vec<_> = parts
-            .map(|part| root.join(std::ffi::OsString::from_wide(part)))
-            .collect();
-        Ok(if files.is_empty() { vec![root] } else { files })
-    }
-
     pub(crate) async fn pick_upload_paths<R: tauri::Runtime>(
         window: &tauri::WebviewWindow<R>,
         folder: bool,
     ) -> Result<Vec<PathBuf>, DomainError> {
-        let owner = window.hwnd().map_err(|_| DomainError::SourceUnreadable)?.0 as usize;
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        window
-            .run_on_main_thread(move || {
-                let paths = if folder {
-                    Ok(browse(owner as HWND, "选择上传文件夹")
-                        .into_iter()
-                        .collect())
-                } else {
-                    browse_files(owner as HWND)
-                };
-                let _ = tx.send(paths);
+        let error_class = crate::platform::file_dialog::DialogErrorClass::Upload;
+        if folder {
+            let picked = crate::platform::file_dialog::show(window, error_class, |owner| {
+                browse(owner, "选择上传文件夹")
             })
-            .map_err(|_| DomainError::SourceUnreadable)?;
-        rx.await.map_err(|_| DomainError::SourceUnreadable)?
-    }
-
-    fn browse_torrent(owner: HWND) -> Result<Option<PathBuf>, DomainError> {
-        const EXPLORER: u32 = 0x0008_0000;
-        const FILE_MUST_EXIST: u32 = 0x0000_1000;
-        const NO_DEREFERENCE_LINKS: u32 = 0x0010_0000;
-        const NO_CHANGE_DIR: u32 = 0x0000_0008;
-        const DONT_ADD_TO_RECENT: u32 = 0x0200_0000;
-        let mut buffer = vec![0_u16; 32_768];
-        let title = wide("选择 Torrent 文件");
-        let mut filter: Vec<u16> = Vec::new();
-        for part in [
-            "Torrent 文件 (*.torrent)",
-            "*.torrent",
-            "所有文件 (*.*)",
-            "*.*",
-        ] {
-            filter.extend(wide(part));
+            .await?;
+            return Ok(picked.into_iter().collect());
         }
-        filter.push(0);
-        let mut options: OpenFileName = unsafe { std::mem::zeroed() };
-        options.size = std::mem::size_of::<OpenFileName>() as u32;
-        options.owner = owner;
-        options.filter = filter.as_ptr();
-        options.filter_index = 1;
-        options.title = title.as_ptr();
-        options.file = buffer.as_mut_ptr();
-        options.max_file = buffer.len() as u32;
-        options.flags =
-            EXPLORER | FILE_MUST_EXIST | NO_DEREFERENCE_LINKS | NO_CHANGE_DIR | DONT_ADD_TO_RECENT;
-        if unsafe { GetOpenFileNameW(&mut options) } == 0 {
-            return match unsafe { CommDlgExtendedError() } {
-                0 => Ok(None),
-                _ => Err(DomainError::SourceUnreadable),
-            };
-        }
-        let len = buffer.iter().position(|&unit| unit == 0).unwrap_or(0);
-        if len == 0 {
-            return Err(DomainError::SourceUnreadable);
-        }
-        let path = PathBuf::from(String::from_utf16_lossy(&buffer[..len]));
-        if !path
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("torrent"))
-        {
-            return Err(DomainError::InvalidInput);
-        }
-        Ok(Some(path))
+        crate::platform::file_dialog::open_files(
+            window,
+            crate::platform::file_dialog::OpenFileDialog {
+                title: "选择上传文件",
+                filter: &[],
+                allow_multiple: true,
+                error_class,
+            },
+        )
+        .await
     }
 
     pub(crate) async fn pick_torrent<R: tauri::Runtime>(
         window: &tauri::WebviewWindow<R>,
     ) -> Result<Option<PathBuf>, DomainError> {
-        let owner = window.hwnd().map_err(|_| DomainError::SourceUnreadable)?.0 as usize;
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        window
-            .run_on_main_thread(move || {
-                let _ = tx.send(browse_torrent(owner as HWND));
-            })
-            .map_err(|_| DomainError::SourceUnreadable)?;
-        rx.await.map_err(|_| DomainError::SourceUnreadable)?
+        let mut paths = crate::platform::file_dialog::open_files(
+            window,
+            crate::platform::file_dialog::OpenFileDialog {
+                title: "选择 Torrent 文件",
+                filter: &[
+                    ("Torrent 文件 (*.torrent)", "*.torrent"),
+                    ("所有文件 (*.*)", "*.*"),
+                ],
+                allow_multiple: false,
+                error_class: crate::platform::file_dialog::DialogErrorClass::Torrent,
+            },
+        )
+        .await?;
+        Ok(paths.pop())
     }
 }
 
@@ -539,4 +442,29 @@ pub(crate) async fn pick_torrent<R: tauri::Runtime>(
     _: &tauri::WebviewWindow<R>,
 ) -> Result<Option<PathBuf>, DomainError> {
     Err(DomainError::UnsupportedCapability)
+}
+
+/// LC-36 (b): reads a picked `.torrent` file (<= 10 MiB) and extracts its v1
+/// `info` hash magnet without returning any filesystem path to IPC callers.
+pub fn load_torrent_grant_from_path(path: &Path) -> Result<(String, String), DomainError> {
+    let display_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .ok_or(DomainError::TorrentInvalid)?;
+    let file = std::fs::File::open(path).map_err(|_| DomainError::TorrentInvalid)?;
+    let meta = file.metadata().map_err(|_| DomainError::TorrentInvalid)?;
+    if meta.len() > TORRENT_MAX_BYTES as u64 {
+        return Err(DomainError::TorrentTooLarge);
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+    file.take((TORRENT_MAX_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| DomainError::TorrentInvalid)?;
+    if bytes.len() > TORRENT_MAX_BYTES {
+        return Err(DomainError::TorrentTooLarge);
+    }
+    let magnet = torrent_to_magnet(&bytes, super::upload_fs::sha1_block)
+        .map_err(TorrentParseError::into_domain_error)?;
+    Ok((display_name, magnet))
 }

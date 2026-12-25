@@ -4,6 +4,7 @@ import type { DriveEntry } from "../../../domain/drive";
 import type { LibraryFacetFilter, LibraryWork } from "../../../domain/library";
 import type { WorkSummary } from "../../../domain/collectionWorks";
 import type { CardDetails } from "../domain/cardDetails";
+import { zhCN } from "../../../locales/zh-CN";
 import { hasActiveLibraryFilter } from "../domain/facetQuery";
 import { Shelf, type LibraryShelfSection } from "./Shelf";
 
@@ -54,7 +55,7 @@ export function LibraryWorksRoot({
         />)}
       </div>
     )}
-    <SelectionActionBar open={selectionOpen} groups={actionGroups} />
+    <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectionOpen} groups={actionGroups} />
     {wall}
   </>;
 }

@@ -1,3 +1,4 @@
+import { listingContinuation } from "../state/reducer/helpers";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { zhCN } from "../../../locales/zh-CN";
 import {
@@ -110,7 +111,8 @@ export function useDirectoryListing({
   // the content fade-in (the local answer behaves like the official client's).
   const [suppressArrivalFade, setSuppressArrivalFade] = useState(false);
   const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
-  const pendingScrollRestoreRef = useRef<{ top: number; rows: number } | null>(null);
+  const pendingScrollRestoreRef = useRef<{ top: number; rows: number; token: number } | null>(null);
+  const scrollRestoreTokenRef = useRef(0);
   const pendingChangeScopeRef = useRef<string | null>(null);
   // BRW-B18-R1: a restore signal that landed while a request was in flight; its deferred
   // revalidation must run with the restore's own options once the slot frees.
@@ -148,7 +150,13 @@ export function useDirectoryListing({
   );
 
   const restoreFacetScroll = useCallback((top: number, rows: number) => {
-    pendingScrollRestoreRef.current = { top, rows };
+    scrollRestoreTokenRef.current += 1;
+    pendingScrollRestoreRef.current = { top, rows, token: scrollRestoreTokenRef.current };
+  }, []);
+
+  const cancelPendingScrollRestore = useCallback(() => {
+    scrollRestoreTokenRef.current += 1;
+    pendingScrollRestoreRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -300,6 +308,17 @@ export function useDirectoryListing({
     playRestoreMotion(container, pending.ids, pending.snapshot);
   }, [state.items, state.viewMode, pageRef]);
 
+  const previousQueryScope = useRef(state);
+  useLayoutEffect(() => {
+    const previous = previousQueryScope.current;
+    previousQueryScope.current = state;
+    if (previous.query === state.query || previous.collectionEpoch !== state.collectionEpoch
+      || previous.parentId !== state.parentId || previous.facet !== state.facet || previous.sessionId !== state.sessionId) return;
+    cancelPendingScrollRestore();
+    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (scroll) scroll.scrollTop = 0;
+  }, [cancelPendingScrollRestore, pageRef, state]);
+
   useLayoutEffect(() => {
     const request = pendingScrollRestoreRef.current;
     if (!request) return;
@@ -320,12 +339,12 @@ export function useDirectoryListing({
     // which clamps the restored position back to 0; re-assert until it settles.
     const apply = () => {
       rafId = null;
-      if (cancelled || !scroll.isConnected) return;
+      if (cancelled || !scroll.isConnected || pendingScrollRestoreRef.current?.token !== request.token) return;
       if (scroll.scrollTop !== request.top) scroll.scrollTop = request.top;
       frames += 1;
       const painted = scroll.querySelectorAll("[role=option]").length;
       if (frames > 30 || (frames > 5 && painted >= request.rows && scroll.scrollTop === request.top)) {
-        pendingScrollRestoreRef.current = null;
+        if (pendingScrollRestoreRef.current?.token === request.token) pendingScrollRestoreRef.current = null;
         return;
       }
       rafId = requestAnimationFrame(apply);
@@ -421,7 +440,7 @@ export function useDirectoryListing({
       && event.facets.includes(current.facet);
     if (!folderMatches && !facetMatches) return;
     const key = currentScopeKey();
-    if (current.inFlight) {
+    if (current.inFlight || current.localRefreshItems !== undefined || (current.paginationStatus === "has_more" && listingContinuation(current.nextCursor) === "reconcile")) {
       pendingChangeScopeRef.current = key;
       return;
     }
@@ -435,7 +454,8 @@ export function useDirectoryListing({
   }, [sessionId, refreshForChange]);
 
   useEffect(() => {
-    if (state.inFlight !== null || pendingChangeScopeRef.current !== currentScopeKey()) return;
+    if (state.inFlight !== null || state.localRefreshItems !== undefined || pendingChangeScopeRef.current !== currentScopeKey()) return;
+    if (state.paginationStatus === "has_more" && listingContinuation(state.nextCursor) === "reconcile") return;
     pendingChangeScopeRef.current = null;
     const restoreRefresh = pendingRestoreRevalidationRef.current;
     pendingRestoreRevalidationRef.current = null;
@@ -538,6 +558,7 @@ export function useDirectoryListing({
 
   const changeQuery = useCallback(
     (query: Partial<DriveQueryOptions>) => {
+      cancelPendingScrollRestore();
       if (
         displayModes
         && (query.sortField !== undefined || query.sortDirection !== undefined || query.foldersFirst !== undefined)
@@ -557,18 +578,8 @@ export function useDirectoryListing({
         return next;
       });
     },
-    [displayModes, updateFiles],
+    [cancelPendingScrollRestore, displayModes, updateFiles],
   );
-
-  const previousQueryScope = useRef(state);
-  useLayoutEffect(() => {
-    const previous = previousQueryScope.current;
-    previousQueryScope.current = state;
-    if (previous.query === state.query || previous.collectionEpoch !== state.collectionEpoch
-      || previous.parentId !== state.parentId || previous.facet !== state.facet || previous.sessionId !== state.sessionId) return;
-    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
-    if (scroll) scroll.scrollTop = 0;
-  }, [pageRef, state]);
 
   // A new query revalidates after its local paint and continuations settle.
   useEffect(() => {

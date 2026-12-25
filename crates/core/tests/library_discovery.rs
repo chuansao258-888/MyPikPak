@@ -163,24 +163,36 @@ fn sc_b5_no_code_work_gains_code_and_becomes_unscraped() {
 }
 
 #[test]
-fn sc_b5_no_code_work_with_existing_code_keeps_state() {
+fn lc44_no_code_rows_with_an_effective_code_become_unscraped() {
+    // A stored code filled before the rule still repairs at the next discovery.
     let old = sc_b5_work("w", WorkState::NoCode, Some("ABP-123"), None);
     let mut found = sc_b5_work("w", WorkState::Unscraped, Some("STARS-299"), None);
+    found.root_id = "new-root".into();
+    let diff = discovery_diff(&[old], &[found.clone()], &HashSet::new(), &HashSet::new());
+    assert_eq!(diff.updated.len(), 1);
+    assert_eq!(diff.updated[0].state, WorkState::Unscraped);
+    assert_eq!(diff.updated[0].code.as_deref(), Some("ABP-123"));
+    // The second run changes nothing.
+    let second = discovery_diff(&diff.updated, &[found], &HashSet::new(), &HashSet::new());
+    assert!(second.updated.is_empty());
+
+    // A manual code is an effective code too.
+    let old = sc_b5_work("w", WorkState::NoCode, None, Some("MANUAL-1"));
+    let found = sc_b5_work("w", WorkState::Unscraped, Some("STARS-299"), None);
+    let diff = discovery_diff(&[old], &[found], &HashSet::new(), &HashSet::new());
+    assert_eq!(diff.updated.len(), 1);
+    assert_eq!(diff.updated[0].state, WorkState::Unscraped);
+    assert_eq!(diff.updated[0].manual_code.as_deref(), Some("MANUAL-1"));
+}
+
+#[test]
+fn lc44_no_code_without_any_code_stays_no_code() {
+    let old = sc_b5_work("w", WorkState::NoCode, None, None);
+    let mut found = sc_b5_work("w", WorkState::NoCode, None, None);
     found.root_id = "new-root".into();
     let diff = discovery_diff(&[old], &[found], &HashSet::new(), &HashSet::new());
     assert_eq!(diff.updated.len(), 1);
     assert_eq!(diff.updated[0].state, WorkState::NoCode);
-    assert_eq!(diff.updated[0].code.as_deref(), Some("ABP-123"));
-
-    let old = sc_b5_work("w", WorkState::NoCode, None, Some("MANUAL-1"));
-    let found = sc_b5_work("w", WorkState::Unscraped, Some("STARS-299"), None);
-    let diff = discovery_diff(&[old], &[found], &HashSet::new(), &HashSet::new());
-    assert!(
-        diff.updated
-            .iter()
-            .all(|work| work.state == WorkState::NoCode),
-        "a NoCode work with a manual code keeps its state"
-    );
 }
 
 #[test]
@@ -188,13 +200,15 @@ fn sc_b5_scraped_and_nfo_never_change() {
     let old = vec![
         sc_b5_work("scraped", WorkState::Scraped, None, None),
         sc_b5_work("nfo", WorkState::Nfo, None, None),
+        sc_b5_work("failed", WorkState::Failed, None, None),
     ];
     let new = vec![
         sc_b5_work("scraped", WorkState::Unscraped, Some("STARS-299"), None),
         sc_b5_work("nfo", WorkState::Unscraped, Some("STARS-299"), None),
+        sc_b5_work("failed", WorkState::Unscraped, Some("STARS-299"), None),
     ];
     let diff = discovery_diff(&old, &new, &HashSet::new(), &HashSet::new());
-    assert_eq!(diff.updated.len(), 2);
+    assert_eq!(diff.updated.len(), 3);
     let state = |id: &str| {
         diff.updated
             .iter()
@@ -203,6 +217,7 @@ fn sc_b5_scraped_and_nfo_never_change() {
     };
     assert_eq!(state("scraped"), Some(WorkState::Scraped));
     assert_eq!(state("nfo"), Some(WorkState::Nfo));
+    assert_eq!(state("failed"), Some(WorkState::Failed));
 }
 
 #[test]

@@ -21,10 +21,6 @@
   min-height: 100%;
 }
 
-.mp-dialog-surface .mp-dialog-body {
-  padding: var(--space-16) var(--space-20) var(--space-18);
-}
-
 /* ===== M4: shared dialog shell (M-02) ===== */
 .mp-dialog-mask {
   position: fixed;
@@ -42,7 +38,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  min-width: min(360px, calc(100vw - 32px));
   min-height: 0;
   max-height: calc(100vh - 32px);
   border-radius: var(--radius-shell);
@@ -101,7 +97,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4) var(--space-20) var(--space-12);
+  /* UI-33: the one body padding for every dialog (head and foot dividers are full width). */
+  padding: var(--space-16) var(--space-20) var(--space-18);
 }
 
 .mp-dialog-desc {
@@ -119,12 +116,10 @@
 
 .mp-name-dialog-create {
   width: min(480px, calc(100vw - 32px));
-  min-height: min(250px, calc(100vh - 32px));
 }
 
 .mp-name-dialog-rename {
   width: min(620px, calc(100vw - 32px));
-  min-height: min(278px, calc(100vh - 32px));
 }
 
 .mp-name-dialog-create .mp-dialog-body,
@@ -365,20 +360,24 @@
   background: var(--color-mask-cool-strong);
 }
 
-.mp-upload-confirm,
-.mp-upload-remove {
+.mp-upload-confirm {
   width: min(620px, calc(100vw - 40px));
   max-width: none;
   box-sizing: border-box;
   border-radius: var(--radius-shell);
-  padding: var(--space-24) var(--space-29) var(--space-20);
-}
-
-.mp-upload-confirm {
   max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
+}
+
+.mp-upload-confirm > .mp-dialog-body {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-12);
+}
+
+.mp-dialog-panel.mp-collection-move-dialog {
+  width: min(480px, calc(100vw - 32px));
 }
 
 .mp-upload-target {
@@ -442,13 +441,8 @@
   overflow-y: auto;
 }
 
-.mp-upload-confirm .mp-dialog-footer,
-.mp-upload-remove .mp-dialog-footer {
+.mp-upload-confirm .mp-dialog-footer {
   margin-top: var(--space-8);
-  padding-top: var(--space-15);
-  border-top: 1px solid var(--color-upload-border);
-  padding-inline: 0;
-  padding-bottom: 0;
 }
 
 .mp-upload-remove {
@@ -535,7 +529,7 @@
 .mp-dialog-panel--alert .mp-dialog-header {
   height: auto;
   min-height: 0;
-  padding: var(--space-22) var(--space-24) 0;
+  padding: var(--space-22) var(--space-20) 0;
   border-bottom: 0;
 }
 
@@ -549,7 +543,7 @@
 
 .mp-dialog-panel--alert .mp-dialog-body {
   flex: 0 1 auto;
-  padding: var(--space-8) var(--space-24) var(--space-20);
+  padding: var(--space-16) var(--space-20) var(--space-18);
 }
 
 .mp-dialog-panel--alert .mp-dialog-desc {
@@ -568,7 +562,7 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--space-10);
   min-height: 0;
-  padding: 0 var(--space-24) var(--space-20);
+  padding: 0 var(--space-20) var(--space-18);
   border-top: 0;
 }
 
@@ -627,7 +621,6 @@
   border-bottom: 1px solid var(--glass-border-subtle);
 }
 .mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header h2 { font-size: var(--font-size-17); }
-.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-body { padding: var(--space-16) var(--space-20) var(--space-18); }
 .mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer {
   min-height: auto;
   padding: var(--space-12) var(--space-20) var(--space-18);
@@ -638,46 +631,22 @@
 .mp-share-details { height: fit-content; max-height: calc(100vh - 32px); }
 .mp-share-details .mp-dialog-header { height: 52px; min-height: 52px; }
 .mp-share-dialog .mp-dialog-footer { min-height: 77px; }
-.mp-share-dialog .mp-share-body { padding-inline: var(--space-28) var(--space-48); }
-.mp-share-dialog.mp-share-details .mp-share-body { padding: var(--space-24); }
 .mp-share-code .mp-dialog-footer { min-height: 77px; }
-@media (max-width: 580px) {
-  .mp-share-dialog .mp-share-body { padding-inline: var(--space-14); }
-}
-/* CONS-R16 (2026-12-20): create/result dialog geometry, moved from shares.css. Stays after
-   the media block above: the result body keeps its right padding on narrow windows. */
-.mp-share-create { height: min(419.6px, calc(100vh - 32px)); }
-.mp-share-success { height: min(470.6px, calc(100vh - 32px)); }
-.mp-share-success-compact { height: min(412.6px, calc(100vh - 32px)); }
-.mp-share-create .mp-share-body { padding-bottom: 0; }
-.mp-share-success .mp-share-body { padding-right: var(--space-53); padding-bottom: 0; }
-.mp-share-success .mp-share-summary { min-height: 142px; }
-.mp-share-success-compact .mp-share-summary { min-height: 110px; }
+/* CONS-R16 (2026-12-20): create/result dialog geometry, moved from shares.css. */
+/* UI-41: no fixed height and no reserved line; the dialog grows with its content up to the
+   shared maximum (.mp-dialog-panel) and only then scrolls its body. */
+.mp-share-create,
+.mp-share-success { height: fit-content; }
 .mp-share-success-compact .mp-share-summary-thumb { height: 60px; }
-.mp-share-create .mp-share-summary { min-height: 157px; }
-@media (max-width: 580px) {
-  .mp-share-create .mp-share-summary { min-height: 90px; }
-}
 
 /* cloud.css */
-.mp-cloud-dialog {
-  border-radius: var(--radius-20);
-  padding: var(--space-24) var(--space-29) var(--space-20);
-}
-.mp-cloud-dialog { padding: 0; max-height: calc(100dvh - 40px); }
-.mp-cloud-dialog > .mp-dialog-header { padding-inline: var(--space-29); }
-.mp-cloud-dialog > .mp-dialog-footer { padding: var(--space-12) var(--space-29) var(--space-20); }
+.mp-cloud-dialog { border-radius: var(--radius-20); padding: 0; max-height: calc(100dvh - 40px); }
 
 /* archive.css */
-.mp-archive-password {
-  border-radius: var(--radius-20);
-  padding: var(--space-24) var(--space-29) var(--space-20);
-}
 .mp-archive-password p { font-size: var(--font-size-13); }
 
 /* batch-rename.css */
 .mp-batch-rename { max-height: calc(100vh - 48px); }
-.mp-batch-rename .mp-dialog-body { padding: var(--space-12) var(--space-20) var(--space-8); }
 
 /* account.css / settings.css / clipboard.css (clipboard hand-off: feedback lane integrates later) */
 .mp-dialog-panel.mp-account-dialog { height: min(490px, calc(100vh - 32px)); padding: 0; }
@@ -773,10 +742,6 @@
 }
 
 /* Shared control variants */
-.mp-archive-password {
-  border-radius: var(--radius-20);
-  padding: var(--space-24) var(--space-29) var(--space-20);
-}
 .mp-archive-password p {
   font-size: var(--font-size-13);
 }

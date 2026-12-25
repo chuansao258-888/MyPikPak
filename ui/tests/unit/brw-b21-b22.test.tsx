@@ -160,9 +160,9 @@ describe("BRW-B22 selection header", () => {
   const trashPort: TrashPort = {
     list: async () => ({
       items: [
-        { id: "t1", name: "旧项目.zip", kind: "file" as const, category: "archive" as const, sizeBytes: 10, deletedAt: null,
+        { id: "t1", name: "旧项目.zip", kind: "file" as const, category: "archive" as const, sizeBytes: 10, purgeAt: null,
           originalParentId: null, originalPathLabel: "根目录", retentionLabel: null },
-        { id: "t2", name: "废稿.docx", kind: "file" as const, category: "doc" as const, sizeBytes: 20, deletedAt: null,
+        { id: "t2", name: "废稿.docx", kind: "file" as const, category: "doc" as const, sizeBytes: 20, purgeAt: null,
           originalParentId: null, originalPathLabel: "根目录", retentionLabel: null },
       ],
       nextCursor: null, discoveredTotalCount: 2, scopeEpoch: 0,

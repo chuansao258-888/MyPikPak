@@ -1,8 +1,8 @@
-use super::*;
+use super::{pictures::PicturePass, *};
 use crate::{library::nfo, transfers::sanitize_segment};
 use WriteOpStep::*;
 use mypikpak_domain::drive::is_internal_staging_name;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 pub(super) fn temp(file: &WriteFile) -> Result<String, DomainError> {
     if file.sha1.len() != 40 || !file.sha1.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -10,24 +10,28 @@ pub(super) fn temp(file: &WriteFile) -> Result<String, DomainError> {
     }
     Ok(format!(".{}.mpk-{}.tmp", file.name, &file.sha1[..12]))
 }
-fn named<'a>(entries: &'a [CloudEntry], name: &str) -> Option<&'a CloudEntry> {
+pub(super) fn named<'a>(entries: &'a [CloudEntry], name: &str) -> Option<&'a CloudEntry> {
     entries.iter().find(|v| v.name.eq_ignore_ascii_case(name))
+}
+/// The write made this file; an avatar that was there before is only referred
+/// to and has no content of its own.
+pub(super) fn is_new(file: &WriteFile) -> bool {
+    !file.sha1.is_empty()
+}
+/// The temporary names in `folder` that these operations still need.
+pub(super) fn owned_names(ops: &[WriteOp], folder: &str) -> HashSet<String> {
+    ops.iter()
+        .flat_map(|op| &op.payload.files)
+        .filter(|file| file.folder_id == folder)
+        .filter_map(|file| temp(file).ok())
+        .collect()
 }
 impl Runner<'_> {
     /// FB-20: `.mpk-*.tmp` names that belong to an incomplete write op in this
     /// folder are resumable and must stay; any other staging name is an orphan.
     fn owned_staging(&self, folder: &str) -> Result<HashSet<String>, DomainError> {
-        let mut owned = HashSet::new();
-        for op in self.service.store.list_incomplete(&self.account)? {
-            for file in &op.payload.files {
-                if file.folder_id == folder
-                    && let Ok(name) = temp(file)
-                {
-                    owned.insert(name);
-                }
-            }
-        }
-        Ok(owned)
+        let ops = self.service.store.list_incomplete(&self.account)?;
+        Ok(owned_names(&ops, folder))
     }
     async fn cleanup_stale_staging(
         &self,
@@ -124,11 +128,6 @@ impl Runner<'_> {
             ..Default::default()
         })
     }
-    async fn image(&self, url: &str) -> Result<Vec<u8>, DomainError> {
-        self.fence()?;
-        let queue = &self.ports.queue;
-        queue.sources.covers.image(queue.http.as_ref(), url).await
-    }
     async fn prepare(&self, op: &mut WriteOp) -> Result<(), DomainError> {
         let entries = self.list(&op.folder_id).await?;
         let p = &mut op.payload;
@@ -157,21 +156,27 @@ impl Runner<'_> {
         let existing = named(&entries, "fanart.jpg").is_some();
         let write_cover =
             p.candidate.cover != CoverSource::NoOfficialCover && (!existing || p.overwrite_cover);
-        if write_cover {
-            let bytes = self.image(&m.fanart).await?;
+        let mut cover_staged = false;
+        let mut pictures = PicturePass::new(&mut p.failed_pictures);
+        if write_cover && let Some(bytes) = self.picture(&mut pictures, &m.fanart).await? {
             files.push(self.stage(&op.folder_id, "fanart.jpg", bytes).await?);
+            cover_staged = true;
         }
-        m.fanart = if write_cover || existing {
+        m.fanart = if cover_staged || existing {
             "fanart.jpg".into()
         } else {
             String::new()
         };
         m.landscape.clone_from(&m.fanart);
         let mut actors = None;
-        for (actor, url) in &mut m.actor_thumbs {
-            let safe = sanitize_segment(actor).ok_or(DomainError::InvalidInput)?;
+        let mut thumbs = BTreeMap::new();
+        for (actor, url) in std::mem::take(&mut m.actor_thumbs) {
+            let safe = sanitize_segment(&actor).ok_or(DomainError::InvalidInput)?;
             let name = format!("{safe}.jpg");
-            let cached = self.service.store.find_actor_avatar(&self.account, actor)?;
+            let cached = self
+                .service
+                .store
+                .find_actor_avatar(&self.account, &actor)?;
             if cached.is_none() {
                 if actors.is_none() {
                     let dir = self.folder(&p.root_id, ".actors").await?;
@@ -191,14 +196,18 @@ impl Runner<'_> {
                         entry_id: Some(existing.id.clone()),
                         ..Default::default()
                     }
+                } else if let Some(bytes) = self.picture(&mut pictures, &url).await? {
+                    self.stage(dir, &name, bytes).await?
                 } else {
-                    self.stage(dir, &name, self.image(url).await?).await?
+                    continue;
                 };
                 file.actor = Some(actor.clone());
                 files.push(file);
             }
-            *url = format!("../.actors/{name}");
+            thumbs.insert(actor, format!("../.actors/{name}"));
         }
+        pictures.finish()?;
+        m.actor_thumbs = thumbs;
         files.insert(
             0,
             self.stage(&op.folder_id, "movie.nfo", nfo::encode(&m))
@@ -206,6 +215,7 @@ impl Runner<'_> {
         );
         p.files = files;
         p.prepared = true;
+        p.records_replaced = true;
         self.save(op).await
     }
     async fn upload(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError> {
@@ -259,43 +269,70 @@ impl Runner<'_> {
         op.payload.files[i].entry_id = Some(entry);
         self.save(op).await
     }
-    async fn finalize(
-        &self,
-        file: &WriteFile,
-        step: WriteOpStep,
-        overwrite_cover: bool,
-    ) -> Result<(), DomainError> {
-        if file.sha1.is_empty() {
+    async fn finalize(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError> {
+        let file = &op.payload.files[i];
+        if !is_new(file) {
             return Ok(());
         }
         let id = file.entry_id.as_ref().ok_or(DomainError::InvalidInput)?;
         let rows = self.list(&file.folder_id).await?;
-        let current = rows
-            .iter()
-            .find(|v| &v.id == id)
-            .ok_or(DomainError::DriveNotFound)?;
-        if current.name == file.name {
+        let current = rows.iter().find(|v| &v.id == id);
+        if current.is_some_and(|v| v.name == file.name) {
             return Ok(());
         }
+        if file.actor.is_some()
+            && let Some(taken) = named(&rows, &file.name).cloned()
+        {
+            return self.use_existing_picture(op, i, taken, rows).await;
+        }
+        let current = current.ok_or(DomainError::DriveNotFound)?;
         if current.name != temp(file)? || current.folder {
             return Err(DomainError::RequestConflict);
         }
-        self.fence()?;
         if let Some(old) = named(&rows, &file.name) {
             if old.folder
-                || file.actor.is_some()
-                || step != Replace
-                || (file.name == "fanart.jpg" && !overwrite_cover)
+                || op.step != Replace
+                || (file.name == "fanart.jpg" && !op.payload.overwrite_cover)
             {
                 return Err(DomainError::RequestConflict);
             }
+            op.payload.files[i].replaces = Some(old.id.clone());
+            self.save(op).await?;
+            self.fence()?;
             self.ports.cloud.trash(self.session, &old.id).await?;
-        } else if step == Rename {
+        } else if op.step == Rename {
+            self.fence()?;
             self.ports
                 .cloud
                 .rename(self.session, id, &file.name)
                 .await?;
         }
+        Ok(())
+    }
+    /// Another work has written the picture of this actor meanwhile. Its file
+    /// is used like one that was there before the write; the own upload goes
+    /// to the trash unless another operation still needs it.
+    async fn use_existing_picture(
+        &self,
+        op: &mut WriteOp,
+        i: usize,
+        taken: CloudEntry,
+        rows: Vec<CloudEntry>,
+    ) -> Result<(), DomainError> {
+        if taken.folder {
+            return Err(DomainError::RequestConflict);
+        }
+        let file = &mut op.payload.files[i];
+        let folder = file.folder_id.clone();
+        *file = WriteFile {
+            name: std::mem::take(&mut file.name),
+            folder_id: folder.clone(),
+            entry_id: Some(taken.id),
+            actor: file.actor.take(),
+            ..Default::default()
+        };
+        self.save(op).await?;
+        self.cleanup_stale_staging(&folder, rows).await?;
         Ok(())
     }
     pub(super) async fn advance(&self, op: &mut WriteOp) -> Result<WriteOpStep, DomainError> {
@@ -315,9 +352,8 @@ impl Runner<'_> {
                 Ok(Replace)
             }
             Replace | Rename => {
-                for file in &op.payload.files {
-                    self.finalize(file, op.step, op.payload.overwrite_cover)
-                        .await?;
+                for i in 0..op.payload.files.len() {
+                    self.finalize(op, i).await?;
                 }
                 Ok(if op.step == Replace { Rename } else { Commit })
             }

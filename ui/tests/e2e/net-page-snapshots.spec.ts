@@ -29,7 +29,7 @@ for (const width of [1440, 980]) {
     await trashNav(page).click();
 
     await expect(page.getByRole("option", { name: /快照文件/ })).toBeVisible({ timeout: 1500 });
-    await expect(page.getByText("正在读取目录")).toHaveCount(0);
+    await expect(page.getByText("正在读取回收站")).toHaveCount(0);
 
     await expect(page.getByRole("option", { name: /海边日记/ })).toBeVisible({ timeout: 8000 });
     await expect(page.getByRole("option", { name: /快照文件/ })).toHaveCount(0);

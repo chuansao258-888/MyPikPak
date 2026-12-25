@@ -13,6 +13,8 @@
 .mp-cinema-header .mp-collection-new { white-space: nowrap; }
 .mp-collections-content { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 .mp-collection-unknown { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-height: 44px; padding: var(--space-4) var(--space-12); color: var(--color-ink-subtle); border-bottom: 1px solid var(--surface-border-color); }
+/* UI-21: the focusable tree item carries the control radius so its ring follows the rounded row. */
+.mp-collection-tree-item { border-radius: var(--radius-control); }
 .mp-collection-tree-row { position: relative; display: flex; align-items: center; min-height: 34px; padding: 0 var(--space-6) 0 calc(var(--space-6) + var(--tree-indent-px, 0px)); border-radius: var(--radius-control); gap: var(--space-4); transition: background-color var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-collection-tree-item[data-depth]:not([data-depth="0"]) > .mp-collection-tree-row::before { content: ""; position: absolute; left: calc(6px + var(--tree-indent-px) - 7px); top: 0; bottom: 0; width: 1px; background: var(--surface-border-color); }
 .mp-collection-tree-row:hover { background: var(--color-slate-055); }
@@ -74,8 +76,9 @@
   .mp-collection-resize-hit { display: none; }
   /* W4 (UIF-R33): the drawer positioning moved to components/styles/components/sidebar.css
      (feature CSS may not pair position: fixed with a bottom anchor). */
-  .mp-collections-sidebar { width: min(340px, calc(100vw - var(--sidebar-width) - 24px)) !important; max-height: none; }
-  .mp-collections .mp-collection-drawer-scrim { position: fixed; top: 0; left: var(--sidebar-width); right: 0; z-index: calc(var(--z-popover) - 1); }
+  .mp-collections-sidebar { width: min(340px, calc(100vw - var(--collections-drawer-left, var(--sidebar-width)) - 24px)) !important; }
+
+  .mp-collections .mp-collection-drawer-scrim { position: fixed; top: var(--collections-drawer-top, 0); left: var(--collections-drawer-left, var(--sidebar-width)); right: 0; z-index: calc(var(--z-popover) - 1); }
 }
 
 

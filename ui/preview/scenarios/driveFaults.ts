@@ -55,6 +55,10 @@ export function folderFaultAnswer(
   state: DriveFaultState,
   input: DriveListInput,
 ): DriveListOutput | undefined {
+  if (window.previewBreakNextRead && input.parentId === null) {
+    window.previewBreakNextRead = false;
+    return { invalid: true } as unknown as DriveListOutput;
+  }
   if (options.scenario === "root-fail-once" && input.parentId === null && !input.cursor && !state.rootFailedOnce) {
     state.rootFailedOnce = true;
     throw { code: "network_failed", messageKey: "drive.load_failed", retry: "manual" };

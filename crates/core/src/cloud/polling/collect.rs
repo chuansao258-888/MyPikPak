@@ -16,7 +16,7 @@ use crate::ledger::{OperationKind, SubmissionStatus};
 
 use crate::cloud::ports::{CloudListRequest, CloudListScope};
 
-use crate::cloud::runtime::{Collected, send_snapshot};
+use crate::cloud::runtime::{Collected, emit_snapshot};
 use crate::cloud::service::CloudService;
 
 use crate::cloud::state::{
@@ -389,9 +389,7 @@ impl CloudService {
                     result_error = Some(error);
                 }
             }
-            runtime.revision += 1;
-            let snapshot = runtime.snapshot();
-            send_snapshot(runtime, snapshot);
+            emit_snapshot(runtime);
         }
         for active_id in active_ids {
             inner.last_notified_terminal.remove(&active_id);

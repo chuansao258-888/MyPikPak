@@ -15,16 +15,18 @@ test("uxc_a_compact_toolbar_keeps_upload_at_980", async ({ page }) => {
   const upload = page.getByRole("button", { name: "上传", exact: true });
   await expect(upload).toBeVisible();
 
-  // Cloud download and new folder move into More; sort and upload do not.
-  const more = page.getByRole("button", { name: "更多操作", exact: true });
-  await more.click();
-  const menu = page.getByRole("menu", { name: "更多操作" });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "云下载", exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "新建文件夹", exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "排序", exact: true })).toHaveCount(0);
-  await expect(menu.getByRole("menuitem", { name: "上传", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  // UI-29: they all fit, so nothing folds; side by side, inside the window, in one row.
+  await expect(page.getByRole("button", { name: "更多操作", exact: true })).toHaveCount(0);
+  const boxes = await Promise.all(["新建文件夹", "云下载", "上传"].map(async (name) => {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    return (await button.boundingBox())!;
+  }));
+  for (const [left, right] of [[boxes[0]!, boxes[1]!], [boxes[1]!, boxes[2]!]] as const) {
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+  }
+  expect(boxes[2]!.x + boxes[2]!.width).toBeLessThanOrEqual(980);
 
   // Sort is an icon button on the title row, before the view toggle, and opens the sort menu at once.
   const trailing = page.locator(".mp-page-header-trailing");

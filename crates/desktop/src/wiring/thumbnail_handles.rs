@@ -78,6 +78,13 @@ impl PreviewImageSource for ContentPreviewImages {
     }
 }
 
+/// APH-R1: the versioned actor-photo key (entity id + `photoAt`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActorPhotoHandle {
+    pub entity_id: i64,
+    pub photo_at: i64,
+}
+
 #[derive(Clone)]
 pub struct ThumbHandleTarget {
     pub handle: String,
@@ -93,6 +100,8 @@ pub struct ThumbHandleTarget {
     /// reply carried, instead of the drive entry's own thumbnail. The link is
     /// a `SecretText`, so it can never be printed or serialized.
     pub remote_url: Option<SecretText>,
+    /// APH-R1: actor photo handles serve a stored photo, not a drive thumbnail.
+    pub actor_photo: Option<ActorPhotoHandle>,
 }
 
 /// THC-S14 (PR-4): one issued direct link and the (window, session, entry)
@@ -210,14 +219,77 @@ impl ThumbnailHandleRegistry {
         cancel_token: ThumbnailCancelToken,
     ) -> Option<String> {
         let modified_at = normalize_modified_at(modified_at.as_deref());
+        let key_entry = entry_id.clone();
+        let key_modified = modified_at.clone();
+        self.insert_target(
+            window_label,
+            session_id,
+            account,
+            entry_id,
+            modified_at,
+            size,
+            None,
+            cancel_token,
+            |entry| {
+                entry.window_label == window_label
+                    && entry.session_id == session_id
+                    && entry.entry_id == key_entry
+                    && entry.modified_at == key_modified
+                    && entry.size == size
+            },
+        )
+    }
+
+    /// APH-R1: register a stored actor photo under the versioned key
+    /// (window, session, entity id, `photoAt`); the same photo keeps its
+    /// handle, a new `photoAt` gets a new handle.
+    pub fn insert_actor_photo(
+        &self,
+        window_label: &str,
+        session_id: &str,
+        account: AccountScope,
+        entity_id: i64,
+        photo_at: i64,
+        cancel_token: ThumbnailCancelToken,
+    ) -> Option<String> {
+        let key = ActorPhotoHandle {
+            entity_id,
+            photo_at,
+        };
+        self.insert_target(
+            window_label,
+            session_id,
+            account,
+            EntryId(format!("actor-photo:{entity_id}:{photo_at}")),
+            Some(photo_at.to_string()),
+            ThumbnailSize::Grid,
+            Some(key),
+            cancel_token,
+            |entry| {
+                entry.window_label == window_label
+                    && entry.session_id == session_id
+                    && entry.actor_photo == Some(key)
+            },
+        )
+    }
+
+    /// F-12: one registry insertion for both handle kinds (drive thumbnails
+    /// and actor photos): same key match, same re-arm rule, one FIFO budget.
+    #[allow(clippy::too_many_arguments)]
+    fn insert_target(
+        &self,
+        window_label: &str,
+        session_id: &str,
+        account: AccountScope,
+        entry_id: EntryId,
+        modified_at: Option<String>,
+        size: ThumbnailSize,
+        actor_photo: Option<ActorPhotoHandle>,
+        cancel_token: ThumbnailCancelToken,
+        matches: impl Fn(&ThumbHandleTarget) -> bool,
+    ) -> Option<String> {
         let mut entries = lock(&self.entries);
-        if let Some(pos) = entries.iter().position(|entry| {
-            entry.window_label == window_label
-                && entry.session_id == session_id
-                && entry.entry_id == entry_id
-                && entry.modified_at == modified_at
-                && entry.size == size
-        }) {
+        if let Some(pos) = entries.iter().position(matches) {
             let mut entry = entries.remove(pos)?;
             // Re-arm only a cancelled registration. An alive token is already
             // held by every in-flight fetch that took the target, so replacing
@@ -247,6 +319,7 @@ impl ThumbnailHandleRegistry {
             size,
             cancel_token,
             remote_url: None,
+            actor_photo,
         });
         Some(handle)
     }
@@ -293,6 +366,7 @@ impl ThumbnailHandleRegistry {
             size: ThumbnailSize::Grid,
             cancel_token,
             remote_url: Some(remote_url),
+            actor_photo: None,
         });
         Some(handle)
     }

@@ -7,14 +7,15 @@ export interface DismissRef {
 export interface DismissOnOutsideClickOptions {
   open: boolean;
   refs: readonly DismissRef[];
-  onDismiss: () => void;
+  /** Receives the pointer event of an outside press; nothing for Escape. */
+  onDismiss: (event?: PointerEvent) => void;
   /** Listen in the capture phase, e.g. to win over portal/dialog handlers. */
   capture?: boolean;
   closeOnEscape?: boolean;
   /** Replace the default Escape behavior (preventDefault + onDismiss). */
   onEscape?: (event: KeyboardEvent) => void;
   /** Ignore pointer targets that a nested popover owns (e.g. a Select listbox). */
-  isDismissIgnored?: (target: Node) => boolean;
+  isDismissIgnored?: (target: Node, event: PointerEvent) => boolean;
 }
 
 /**
@@ -39,11 +40,11 @@ export function useDismissOnOutsideClick({
 
     const handlePointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
-      if (latest.current.isDismissIgnored?.(event.target)) return;
+      if (latest.current.isDismissIgnored?.(event.target, event)) return;
       for (const ref of latest.current.refs) {
         if (ref.current?.contains(event.target)) return;
       }
-      latest.current.onDismiss();
+      latest.current.onDismiss(event);
     };
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {

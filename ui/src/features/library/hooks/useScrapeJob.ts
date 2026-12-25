@@ -201,6 +201,25 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
     return pending.current;
   }
 
+  async function retryPreview(folderIds: string[]) {
+    const jobId = job.current;
+    const targets = [...new Set(folderIds)];
+    if (!jobId || !targets.length || action.current) return;
+    setError("");
+    const targetSet = new Set(targets);
+    const snapshot = new Map(rows.filter((row) => targetSet.has(row.work.folderId)).map((row) => [row.work.folderId, row]));
+    setRows((items) => items.map((row) => (targetSet.has(row.work.folderId)
+      ? { ...row, outcome: undefined, stage: undefined, choosing: false, checked: false } : row)));
+    try {
+      await port.scrapeRetry({ ...session, jobId, folderIds: targets });
+    } catch {
+      if (jobId === job.current) {
+        setRows((items) => items.map((row) => snapshot.get(row.work.folderId) ?? row));
+        setError(text.error);
+      }
+    }
+  }
+
   async function chooseCandidate(row: PreviewRow, candidate: ScrapeCandidate) {
     const jobId = job.current;
     setError("");
@@ -386,7 +405,7 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
   const progressFailed = progressVisible && !progressRunning;
   return {
     open, rows, ops, works, busy, error, cursor, overwrite, setOverwrite, check, eligible, selected,
-    startPreview, chooseCandidate, cancelPreview, commitSelected, retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
+    startPreview, retryPreview, chooseCandidate, cancelPreview, commitSelected, retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
     withSubtitles, setWithSubtitles, findSubtitle, refreshSubtitleStatus, subtitleStates,
     progressRows, progressVisible, progressLabel, progressFailed, progressError,
   };

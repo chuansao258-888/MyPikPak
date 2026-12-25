@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type RefObject } from "react";
 import { FieldShell, Icon, IconButton, Input } from "../../../components";
+import { useKeyHint, WORKSPACE_KEYS } from "../../../components/shortcuts";
 import { zhCN } from "../../../locales/zh-CN";
 
 export interface SearchToolbarFieldProps {
@@ -11,6 +12,8 @@ export interface SearchToolbarFieldProps {
   onSubmit(keyword: string): void;
   onClear(): void;
   onEscape(): void;
+  /** UI-36(b): ArrowDown moves focus into the history rows of the open overlay. */
+  onArrowDown?: () => void;
 }
 
 /**
@@ -27,12 +30,19 @@ export function SearchToolbarField({
   onSubmit,
   onClear,
   onEscape,
+  onArrowDown,
 }: SearchToolbarFieldProps) {
   const innerRef = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const fieldRef = inputRef ?? innerRef;
+  const searchHint = useKeyHint()(zhCN.search.fieldAriaLabel, WORKSPACE_KEYS.search);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" && active && onArrowDown) {
+      event.preventDefault();
+      onArrowDown();
+      return;
+    }
     if (event.key === "Enter") {
       if (composing.current || event.nativeEvent.isComposing) return;
       event.preventDefault();
@@ -64,6 +74,8 @@ export function SearchToolbarField({
         ref={fieldRef}
         className="mp-search-field-input"
         aria-label={zhCN.search.fieldAriaLabel}
+        title={searchHint.title}
+        aria-keyshortcuts={searchHint["aria-keyshortcuts"]}
         placeholder={zhCN.search.placeholder}
         value={value}
         autoComplete="off"

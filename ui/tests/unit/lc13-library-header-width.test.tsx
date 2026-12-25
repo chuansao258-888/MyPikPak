@@ -14,18 +14,15 @@ it("LC-13 switches rails at the measured full layout width while the viewport st
   const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.matches(".mp-content-title-row")) return new DOMRect(0, 0, rowWidth, 36);
     if (this.matches(".mp-segmented")) return new DOMRect(0, 0, 525, 36);
+    if (this.matches(".mp-lib-header-tools")) {
+      const compact = this.closest(".mp-lib-header--compact") !== null;
+      return new DOMRect(0, 0, compact ? 104 : 460, 36);
+    }
     return new DOMRect();
   });
   const scrollWidth = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(34);
   const style = document.head.appendChild(document.createElement("style"));
   style.textContent = `
-    .mp-lib-header-tools {
-      --mp-lib-wide-progress: 160px;
-      --mp-lib-wide-scrape: 124px;
-      --mp-lib-menu: 32px;
-      --mp-lib-wide-selection: 140px;
-      column-gap: 8px;
-    }
     .mp-content-title-row, .mp-content-title-group, .mp-page-header-trailing { column-gap: 12px; }
   `;
 
@@ -36,12 +33,12 @@ it("LC-13 switches rails at the measured full layout width while the viewport st
     expect(scrape()).toHaveClass("mp-icon-button");
     expect(screen.getByText("compact progress")).toBeVisible();
 
-    rowWidth = 1067;
+    rowWidth = 1055;
     act(measure);
     expect(scrape()).toHaveClass("mp-btn--secondary");
     expect(screen.getByText("full progress")).toBeVisible();
 
-    rowWidth -= 1;
+    rowWidth = 1040;
     act(measure);
     expect(scrape()).toHaveClass("mp-icon-button");
   } finally {

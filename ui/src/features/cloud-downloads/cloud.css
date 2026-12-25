@@ -12,11 +12,13 @@
 .mp-cloud-dialog {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
 }
 
-/* The shared header owns the full-bleed separator; cloud body content keeps its 29px inset. */
-.mp-cloud-dialog > :not(.mp-dialog-header):not(.mp-dialog-footer) { margin-inline: var(--space-29); }
+.mp-cloud-dialog > .mp-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
 
 
 .mp-cloud-target {

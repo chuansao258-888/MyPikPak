@@ -15,7 +15,7 @@ import {
   TransfersPage,
   TrashPage,
 } from "./pageLoads";
-import { BatchResultNotice, InlineNotice, type BreadcrumbItem as Breadcrumb } from "../../components";
+import { BatchResultNotice, InlineNotice, KeepAliveActiveContext, type BreadcrumbItem as Breadcrumb } from "../../components";
 import { FilesPage } from "../../features/files";
 import { BatchRenameStatusTray } from "../../features/batch-rename";
 import { beginDirectoryNavigation, useDirectoryListing } from "../../features/files";
@@ -109,6 +109,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
           /></Suspense>
         </ContentErrorBoundary>
       ) : null}
+      <KeepAliveActiveContext.Provider value={inFilesGroup}>
       <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <ContentErrorBoundary key={`${sessionId}:files`}><FilesPage
             onImportToLibrary={libraryPort && !isRestoring ? (ids) => { void importFoldersToLibrary(ids); } : undefined}
@@ -129,10 +130,8 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             drivePort={drivePort}
             namesTaken={namesTaken}
             canList={canListDrive}
-            compactToolbar={inFilesGroup ? compactToolbar : null}
             now={now}
             rootResetSignal={filesNav.rootResetSignal}
-            onCloudCreate={canCreateCloud && !isRestoring ? cloud.openCloudCreate : undefined}
             onSessionChanged={onSessionChanged}
             onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
             onShare={sharePort?.create && !isRestoring ? onShare : undefined}
@@ -165,7 +164,8 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             onCurrentFolderChange={onCurrentFolderChange}
           /></ContentErrorBoundary>
       </div>
-      {duplicatesPort && duplicatesScope ? <div className="mp-duplicates-keepalive" style={{ display: activePage === "duplicates" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "duplicates" || undefined} inert={activePage !== "duplicates"}>
+      </KeepAliveActiveContext.Provider>
+      {duplicatesPort && duplicatesScope ? <KeepAliveActiveContext.Provider value={activePage === "duplicates"}><div className="mp-duplicates-keepalive" style={{ display: activePage === "duplicates" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "duplicates" || undefined} inert={activePage !== "duplicates"}>
         <ContentErrorBoundary key={`${sessionId}:duplicates`}>
         <DuplicatesView key={`${sessionId}:${duplicatesScope.kind}:${duplicatesScope.kind === "folder" ? duplicatesScope.id : duplicatesScope.kind === "entries" ? duplicatesScope.ids.join(",") : "all"}`} port={duplicatesPort} drivePort={drivePort} sessionId={sessionId} scope={duplicatesScope} active={activePage === "duplicates"} onBack={onBackDuplicates} onContentRevision={onContentRevision} onOpenFolder={(entry) => {
           if (!entry.parentId) {
@@ -176,7 +176,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
           filesNav.handleOpenExtractFolder(entry.parentId, entry.parentPath.split(" / ").at(-1));
         }} />
         </ContentErrorBoundary>
-      </div> : null}
+      </div></KeepAliveActiveContext.Provider> : null}
       {downloadRequest && transferPort ? (
             <Suspense fallback={null}>
               <DownloadConfirmDialog
@@ -191,13 +191,14 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
               />
             </Suspense>
           ) : null}
-      {libraryMounted && libraryPort ? <div className="mp-library-keepalive" style={{ display: activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "library" || undefined} inert={activePage !== "library"}><ContentErrorBoundary key={`${sessionId}:library`}><Suspense fallback={<PageShell title={zhCN.shell.navLibrary} />}><LibraryPage libraryPort={libraryPort} worksPort={collectionWorksPort} drivePort={drivePort} sessionId={sessionId} accountKey={accountLabel ?? sessionId} onOpenMedia={onOpenMedia} resolveFolder={drivePort.getEntry ? async (id) => { const entry = await drivePort.getEntry!({ entryId: id, expectedSessionId: sessionId, localOnly: true }); return { name: entry.name, path: entry.locationPath.map((part) => part.name).concat(entry.name).join(" / ") }; } : undefined} onPublishFeedback={onPublishFeedback} importFolders={importFoldersToLibrary} importStatus={libraryImportSnapshot} onImportStateChange={(state) => setLibraryImportState(sessionId, state)}
+      {libraryMounted && libraryPort ? <KeepAliveActiveContext.Provider value={activePage === "library"}><div className="mp-library-keepalive" style={{ display: activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "library" || undefined} inert={activePage !== "library"}><ContentErrorBoundary key={`${sessionId}:library`}><Suspense fallback={<PageShell title={zhCN.shell.navLibrary} />}><LibraryPage libraryPort={libraryPort} worksPort={collectionWorksPort} drivePort={drivePort} sessionId={sessionId} accountKey={accountLabel ?? sessionId} onOpenMedia={onOpenMedia} resolveFolder={drivePort.getEntry ? async (id) => { const entry = await drivePort.getEntry!({ entryId: id, expectedSessionId: sessionId, localOnly: true }); return { name: entry.name, path: entry.locationPath.map((part) => part.name).concat(entry.name).join(" / ") }; } : undefined} onPublishFeedback={onPublishFeedback} importFolders={importFoldersToLibrary} importStatus={libraryImportSnapshot} onImportStateChange={(state) => setLibraryImportState(sessionId, state)}
         toolbarActionsHost={toolbarActionsHost} compactToolbar={compactToolbar} active={activePage === "library"}
         onRevealWorkFolder={onRevealWorkFolder} onDownloadWork={onDownloadWork} onAddWorkToCollection={onAddWorkToCollection}
         collectionsContent={(segmentActive, onLibraryRoot) => collectionsPort ? <div className="mp-collections-keepalive" style={{ display: segmentActive && activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0, flexDirection: "column" }} aria-hidden={!segmentActive || activePage !== "library" || undefined} inert={!segmentActive || activePage !== "library"}><CollectionsPage hostedInLibrary port={collectionsPort} worksPort={collectionWorksPort} searchDrive={searchDrive} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
-        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} onLibraryRoot={onLibraryRoot} active={segmentActive && activePage === "library"} /></div> : null} /></Suspense></ContentErrorBoundary></div> : null}
+        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} onLibraryRoot={onLibraryRoot} active={segmentActive && activePage === "library"} /></div> : null} /></Suspense></ContentErrorBoundary></div></KeepAliveActiveContext.Provider> : null}
       {mountTrash && trashPort ? (
+        <KeepAliveActiveContext.Provider value={isTrashActive}>
         <div
           key={`${sessionId}:trash`}
           className="mp-trash-keepalive"
@@ -224,8 +225,10 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             prefetchedSnapshot={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.trash : null}
           /></Suspense></ContentErrorBoundary>
         </div>
+        </KeepAliveActiveContext.Provider>
       ) : null}
       {mountShares && sharePort?.list ? (
+        <KeepAliveActiveContext.Provider value={isSharesActive}>
         <div
           key={`${sessionId}:shares`}
           className="mp-shares-keepalive"
@@ -249,6 +252,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             prefetchedSnapshot={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.shares : null}
           /></Suspense></ContentErrorBoundary>
         </div>
+        </KeepAliveActiveContext.Provider>
       ) : null}
       {activePage === "cloud" && cloudPort && canListCloud ? (
         <ContentErrorBoundary key={`${sessionId}:cloud`}>
@@ -290,6 +294,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
         </ContentErrorBoundary>
       ) : null}
       {mountHistory && historyPort ? (
+        <KeepAliveActiveContext.Provider value={isHistoryActive}>
         <div
           key={`${sessionId}:history`}
           className="mp-history-keepalive"
@@ -331,6 +336,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             prefetchedSnapshot={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.history : null}
           /></Suspense></ContentErrorBoundary>
         </div>
+        </KeepAliveActiveContext.Provider>
       ) : null}
       {batchRename.request ? (
         <Suspense fallback={null}>
@@ -352,6 +358,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
               : zhCN.batchRename.summary(batchSucceeded, batchFailed)}
           </span>
           <BatchResultNotice
+            key={batchRename.summary.id}
             results={batchNoticeItems}
             groupSucceededLabel={batchRename.summary?.kind === "undo"
               ? zhCN.batchRename.undoSucceededLabel

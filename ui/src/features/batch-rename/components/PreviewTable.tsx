@@ -134,8 +134,15 @@ export function PreviewTable({
                         onChange={(event) => setDraftName(event.target.value)}
                         onBlur={() => commitEdit(row.entry.id)}
                         onKeyDown={(event) => {
-                          if (event.key === "Enter") commitEdit(row.entry.id);
-                          else if (event.key === "Escape") setEditingId(null);
+                          if (event.key === "Enter") {
+                            // Without this the dialog takes the same Enter as its yes and renames everything.
+                            event.preventDefault();
+                            commitEdit(row.entry.id);
+                          } else if (event.key === "Escape") {
+                            // Only the cell ends; the dialog keeps its rules.
+                            event.stopPropagation();
+                            setEditingId(null);
+                          }
                         }}
                       />
                     ) : diff ? (

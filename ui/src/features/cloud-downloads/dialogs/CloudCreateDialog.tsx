@@ -344,14 +344,15 @@ export function CloudCreateDialog({
         title={<h2 id="cloud-create-title">{labels.createDialogTitle}</h2>} labelledBy="cloud-create-title"
         footer={admission ? <>
           <Button variant="secondary" onClick={onClose}>{labels.done}</Button>
-          {confirmedCount > 0 ? <Button variant="primary" onClick={onOpenTasks}>{labels.viewTasks}</Button> : null}
+          {confirmedCount > 0 ? <Button data-dialog-confirm variant="primary" onClick={onOpenTasks}>{labels.viewTasks}</Button> : null}
         </> : <>
           <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
-          <Button variant="primary" disabled={checking || submittable.length === 0} pending={busy} onClick={() => void submit()}>
+          <Button data-dialog-confirm variant="primary" disabled={checking || submittable.length === 0} pending={busy} onClick={() => void submit()}>
             {labels.submit(submittable.length)}
           </Button>
         </>}
         className="mp-cloud-dialog" originElement={originElement} onClose={onClose}>
+        <div className="mp-dialog-body">
         <div className="mp-cloud-target">
           <Icon name="folder" size={20} />
           <div><small>{labels.target}</small><span>{labels.targetPath(target.name)}</span></div>
@@ -453,6 +454,7 @@ export function CloudCreateDialog({
             {unknownCount > 0 ? <InlineNotice tone="warning" message={labels.unknownNotice} /> : null}
           </div>
         ) : null}
+        </div>
       </Dialog>
       {choosingTarget && listFolders ? (
         <FolderPickerDialog open mode="copy" sourceIds={[]} sessionId={sessionId}

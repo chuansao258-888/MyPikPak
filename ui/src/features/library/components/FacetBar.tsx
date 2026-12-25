@@ -86,10 +86,11 @@ interface Props {
   onChange: (filter: LibraryFacetFilter) => void;
   sort: LibrarySort;
   onSort: (sort: LibrarySort) => void;
-  total: number;
-  unscraped: number;
-  failed: number;
-  subtitled: number;
+  /** U5: null while no read of this session has given the number; the chip then shows its name only. */
+  total: number | null;
+  unscraped: number | null;
+  failed: number | null;
+  subtitled: number | null;
   onPickerSearch?: (kind: LibraryEntityKind | null, query: string) => void;
 }
 
@@ -97,7 +98,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
   const compact = useCompactViewport();
   const [picker, setPicker] = useState<{ kind: LibraryEntityKind; anchor: HTMLButtonElement } | null>(null);
   const [query, setQuery] = useState("");
-  const chips: Array<{ value: LibraryFacetFilter["state"]; label: string; count: number }> = [
+  const chips: Array<{ value: LibraryFacetFilter["state"]; label: string; count: number | null }> = [
     { value: null, label: zhCN.library.facets.all, count: total },
     { value: "unscraped", label: zhCN.library.facets.unscraped, count: unscraped },
     { value: "failed", label: zhCN.library.facets.failed, count: failed },
@@ -138,11 +139,11 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
         <FilterChips ariaLabel={zhCN.library.facets.status} className="mp-library-state-chips">
           {chips.map((chip) => <FilterChip key={chip.label} selected={filter.state === chip.value}
             onClick={() => onChange({ ...filter, state: chip.value })}>
-            {chip.label} {chip.count}
+            {chip.label}{chip.count === null ? "" : ` ${chip.count}`}
           </FilterChip>)}
           <FilterChip key="subtitle" selected={subtitleOn}
             onClick={() => onChange({ ...filter, subtitle: subtitleOn ? null : true })}>
-            {zhCN.library.facets.subtitle} {subtitled}
+            {zhCN.library.facets.subtitle}{subtitled === null ? "" : ` ${subtitled}`}
           </FilterChip>
         </FilterChips>
         <SortMenu label={zhCN.library.facets.sort} value={sort} options={SORTS} compact={compact} onChange={onSort} />

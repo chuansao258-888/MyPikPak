@@ -50,21 +50,31 @@ function ports() {
   };
 }
 
-function mount(value: QueueSummary = summary()) {
+function mount(value: QueueSummary = summary(), extra: { cloudPort?: Record<string, unknown>; transferPort?: Record<string, unknown> } = {}) {
   const handlers = ports();
   const onOpenCreate = vi.fn();
   const onOpenFull = vi.fn();
   const onOpenFailed = vi.fn();
   const onChanged = vi.fn();
+  const onError = vi.fn();
   const view = render(
     <FloatingBubble sessionId={sessionId} summary={value} canRemoveCloud
       onOpenCreate={onOpenCreate} onOpenFull={onOpenFull} onOpenFailed={onOpenFailed}
-      onChanged={onChanged} {...handlers} />,
+      onChanged={onChanged} onError={onError}
+      cloudPort={{ ...handlers.cloudPort, ...(extra.cloudPort ?? {}) }}
+      transferPort={{ ...handlers.transferPort, ...(extra.transferPort ?? {}) }} />,
   );
   const ball = screen.getByRole("button", { name: /云下载，\d+ 个活动任务/ });
   fireEvent.pointerEnter(ball.closest(".mp-bubble-anchor")!);
   const panel = screen.getByRole("region", { name: "传输摘要" });
-  return { view, panel, ball, onOpenCreate, onOpenFull, onOpenFailed, onChanged, ...handlers };
+  return { view, panel, ball, onOpenCreate, onOpenFull, onOpenFailed, onChanged, onError, ...handlers };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
 }
 
 const tab = (panel: HTMLElement, name: string) => within(panel).getByRole("tab", { name });
@@ -175,35 +185,41 @@ describe("BUB-3-02 lightweight rows", () => {
 
 describe("BUB-3-03 destructive confirmations", () => {
   it("bub_3_03_clear_download_passes_delete_local_files_when_checked_and_false_by_default", async () => {
-    const { panel, transferPort, cloudPort, view } = mount(summary({
+    const first = mount(summary({
       download: section({ activeCount: 2, recent: activeRows("download", 2) }),
     }));
-    await expectSelected(panel, "下载");
+    await expectSelected(first.panel, "下载");
 
-    fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
+    fireEvent.click(within(first.panel).getByRole("button", { name: "清除…" }));
     let dialog = screen.getByRole("dialog", { name: "清除下载任务？" });
     const local = within(dialog).getByRole("checkbox", { name: /同时删除已下载到本地的文件（2 个）/ });
     expect(local).not.toBeChecked();
     expect(within(dialog).queryByRole("checkbox", { name: "同时删除云盘文件" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledTimes(1));
-    expect(transferPort.removeRecords).toHaveBeenLastCalledWith({
+    await waitFor(() => expect(first.transferPort.removeRecords).toHaveBeenCalledTimes(1));
+    expect(first.transferPort.removeRecords).toHaveBeenLastCalledWith({
       transferIds: ["d0", "d1"], deleteLocalFiles: false, expectedSessionId: sessionId,
     });
-    expect(cloudPort.clearTasks).not.toHaveBeenCalled();
+    expect(first.cloudPort.clearTasks).not.toHaveBeenCalled();
+    first.view.unmount();
 
-    fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
+    // A fresh list (as the snapshot refresh supplies after the first clear) checks the destructive choice.
+    const second = mount(summary({
+      download: section({ activeCount: 2, recent: activeRows("download", 2) }),
+    }));
+    await expectSelected(second.panel, "下载");
+    fireEvent.click(within(second.panel).getByRole("button", { name: "清除…" }));
     dialog = screen.getByRole("dialog", { name: "清除下载任务？" });
     const checked = within(dialog).getByRole("checkbox", { name: /同时删除已下载到本地的文件/ });
     fireEvent.click(checked);
     const destructive = within(dialog).getByRole("button", { name: "清除并删除文件" });
     expect(destructive).toHaveClass("mp-btn--danger-tint"); // CONS-R13: danger-tint secondary, not solid red
     fireEvent.click(destructive);
-    await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledTimes(2));
-    expect(transferPort.removeRecords).toHaveBeenLastCalledWith({
+    await waitFor(() => expect(second.transferPort.removeRecords).toHaveBeenCalledTimes(1));
+    expect(second.transferPort.removeRecords).toHaveBeenLastCalledWith({
       transferIds: ["d0", "d1"], deleteLocalFiles: true, expectedSessionId: sessionId,
     });
-    view.unmount();
+    second.view.unmount();
   });
 
   it("bub_3_03_upload_only_clear_never_shows_delete_local_files_option", async () => {
@@ -272,6 +288,57 @@ describe("BUB-3-03 destructive confirmations", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("LC-38 UX-01 optimistic removal in the bubble panel", () => {
+  it("LC-38 removes a cloud row and closes the card in the same frame, then restores it on failure", async () => {
+    const pending = deferred<boolean>();
+    const value = summary({ cloud: section({ activeCount: 1, recent: activeRows("cloud", 1) }) });
+    const { panel, onError, view } = mount(value, { cloudPort: { removeTask: vi.fn(() => pending.promise) } });
+    await expectSelected(panel, "云端");
+    fireEvent.click(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "删除任务？" })).getByRole("button", { name: "确定" }));
+    // Same frame: the card is gone and the row has left the list before the port answers.
+    expect(screen.queryByRole("dialog", { name: "删除任务？" })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "移除任务 cloud任务-0.bin" })).toBeNull();
+    pending.reject({ code: "cloud_remove_failed", messageKey: "cloud.remove_failed", retry: "manual" });
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" })).toBeInTheDocument());
+    expect(onError).toHaveBeenCalledWith("移除任务记录失败，任务仍保留。");
+    view.unmount();
+  });
+
+  it("LC-38 removes a download row and a upload row in the same frame and rolls back", async () => {
+    for (const kind of ["download", "upload"] as const) {
+      const pending = deferred<{ removed: string[]; retained: string[] }>();
+      const rows = activeRows(kind, 1);
+      const value = summary({ [kind]: section({ activeCount: 1, recent: rows }) });
+      const { panel, onError, view } = mount(value, { transferPort: { removeRecords: vi.fn(() => pending.promise) } });
+      await expectSelected(panel, kind === "download" ? "下载" : "上传");
+      fireEvent.click(within(panel).getByRole("button", { name: `移除任务 ${rows[0]!.name}` }));
+      fireEvent.click(within(screen.getByRole("dialog", { name: "删除任务？" })).getByRole("button", { name: "确定" }));
+      expect(screen.queryByRole("dialog", { name: "删除任务？" })).toBeNull();
+      expect(within(panel).queryByRole("button", { name: `移除任务 ${rows[0]!.name}` })).toBeNull();
+      pending.reject({ code: "network_failed", messageKey: "ipc.failed", retry: "manual" });
+      await waitFor(() => expect(within(panel).getByRole("button", { name: `移除任务 ${rows[0]!.name}` })).toBeInTheDocument());
+      expect(onError).toHaveBeenCalledWith("暂时无法与桌面应用通信，请重试。");
+      view.unmount();
+    }
+  });
+
+  it("LC-38 清除… closes the card and clears the rows in the same frame, then restores them on failure", async () => {
+    const pending = deferred<{ cleared: number }>();
+    const value = summary({ cloud: section({ activeCount: 2, recent: activeRows("cloud", 2) }) });
+    const { panel, onError, view } = mount(value, { cloudPort: { clearTasks: vi.fn(() => pending.promise) } });
+    await expectSelected(panel, "云端");
+    fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "清除云端任务？" })).getByRole("button", { name: "确定" }));
+    expect(screen.queryByRole("dialog", { name: "清除云端任务？" })).toBeNull();
+    expect(panel.querySelectorAll(".mp-bubble-recent-row")).toHaveLength(0);
+    pending.reject({});
+    await waitFor(() => expect(panel.querySelectorAll(".mp-bubble-recent-row")).toHaveLength(2));
+    expect(onError).toHaveBeenCalledWith("清除任务失败，请重试。");
+    view.unmount();
   });
 });
 

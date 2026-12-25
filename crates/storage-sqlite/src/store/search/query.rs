@@ -64,7 +64,7 @@ impl RawEntryRow {
 
 pub(super) fn raw_to_indexed(
     raw: RawEntryRow,
-    location_label: String,
+    (location_label, ancestor_ids): (String, Vec<String>),
 ) -> Result<IndexedRow, DomainError> {
     Ok(IndexedRow {
         width: raw.width,
@@ -81,6 +81,7 @@ pub(super) fn raw_to_indexed(
         created_at_ms: raw.created_at_ms,
         starred: raw.starred != 0,
         location_label,
+        ancestor_ids,
     })
 }
 

@@ -51,7 +51,7 @@ fn stubb04_trash_snapshot_paints_first_and_excludes_secrets() {
         let workspace = window(&app, "workspace");
         let sid = drive_session(&workspace).await;
 
-        let seeded = r#"{"items":[{"id":"seed-trash","name":"快照文件.pdf","kind":"file","category":"doc","sizeBytes":null,"deletedAt":null,"originalParentId":null,"originalPathLabel":"全部文件","retentionLabel":null}],"nextCursor":null,"discoveredTotalCount":1,"scopeEpoch":0}"#;
+        let seeded = r#"{"items":[{"id":"seed-trash","name":"快照文件.pdf","kind":"file","category":"doc","sizeBytes":null,"purgeAt":null,"originalParentId":null,"originalPathLabel":"全部文件","retentionLabel":null}],"nextCursor":null,"discoveredTotalCount":1,"scopeEpoch":0}"#;
         PageSnapshotStore::save(db.as_ref(), "synthetic-a", "trash:first:all:desc", seeded)
             .unwrap();
 

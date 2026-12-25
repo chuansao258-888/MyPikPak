@@ -6,7 +6,8 @@
     clippy::panic
 )]
 use mypikpak_core::clipboard::{
-    FOCUS_READ_INTERVAL_MS, FocusThrottle, MAX_CLIPBOARD_CHARS, parse_share_link,
+    FOCUS_READ_INTERVAL_MS, FocusThrottle, MAX_CLIPBOARD_CHARS, normalize_share_code,
+    parse_share_link,
 };
 
 /// CLIP-1 matcher recognizes share url and passcode.
@@ -110,4 +111,39 @@ fn clip_1_focus_throttle_suppresses_repeat_reads() {
     assert!(throttle.allow(12_000));
     // Non-monotonic clocks must not widen the gate.
     assert!(!throttle.allow(11_500));
+}
+
+/// LC-25: bare code, link, link with query, text with link normalize to the
+/// bare code; foreign hosts and malformed inputs return `None`.
+#[test]
+fn lc25_normalize_share_code_accepts_links_and_rejects_foreign_hosts() {
+    for (input, expected) in [
+        ("AbCdEfGhIj0123456789", Some("AbCdEfGhIj0123456789")),
+        ("  DEMO-external  ", Some("DEMO-external")),
+        (
+            "https://mypikpak.com/s/AbCdEfGhIj0123456789",
+            Some("AbCdEfGhIj0123456789"),
+        ),
+        (
+            "HTTPS://WWW.MyPikPak.COM/s/X9kLm2Qp8Zr4Tn6Wv0Bs?parent_name=a#c",
+            Some("X9kLm2Qp8Zr4Tn6Wv0Bs"),
+        ),
+        (
+            "我跟你分享了我的 PikPak 文件，点击链接即可下载:\n\
+             https://mypikpak.com/s/ZH39xK2mQp7LdVb4Tn8RwC\n\
+             密码: k7f2",
+            Some("ZH39xK2mQp7LdVb4Tn8RwC"),
+        ),
+        ("https://evil.invalid/s/ABCDEF123456", None),
+        ("https://mypikpak.com.evil.tld/s/ABCDEF123456", None),
+        ("http://mypikpak.com/s/ABCDEF123456", None),
+        ("https://mypikpak.com/share/ABCDEF123456", None),
+        ("", None),
+    ] {
+        assert_eq!(
+            normalize_share_code(input).as_deref(),
+            expected,
+            "input={input:?}"
+        );
+    }
 }

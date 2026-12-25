@@ -16,7 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$PinnedArchiveSha256 = '9fbf5d6df03b914fa211f884685cf072b989840c0084f9dddcd33164de8e03f0'
+$PinnedArchiveSha256 = '5ab4db003d5f4b36f51c73ca6260df5b7f84de719239f05c30d5dd7b860dd51a'
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $LibRsPath = Join-Path $RepoRoot 'crates/desktop/src/platform/mpv/lib.rs'

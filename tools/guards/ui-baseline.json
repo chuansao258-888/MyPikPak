@@ -66,10 +66,6 @@
       "ui/src/features/files/DriveDetails.tsx": [
         "throw new Error(\"clipboard unavailable\");"
       ],
-      "ui/src/features/files/components/FilesBody.tsx": [
-        "<span>{state.error.code === \"session_changed\" ? zhCN.files.reloadInitial : zhCN.files.retryLoad}</span>",
-        "{state.error?.retry === \"manual\" || state.error?.code === \"session_changed\" ? ("
-      ],
       "ui/src/features/files/dialogs/BatchDialogs.tsx": [
         "if (parsed.code === \"session_changed\") {"
       ],
@@ -134,12 +130,6 @@
       "ui/src/features/shares/components/ShareFeedback.tsx": [
         "if (parsed.code === \"session_changed\") onSessionChanged?.(parsed, sessionId);"
       ],
-      "ui/src/features/transfers/TransfersPage.tsx": [
-        "{task.state === \"paused\" && canRun && !(upload && task.error?.code === \"source_unreadable\") ? (",
-        "{upload && onReconcileUpload && task.error?.code === \"outcome_unknown\" ? (",
-        "{upload && onReselectUpload && (task.error?.code === \"source_changed\"",
-        "|| (task.state === \"paused\" && task.error?.code === \"source_unreadable\")) ? ("
-      ],
       "ui/src/features/transfers/dialogs/DownloadConfirmDialog.tsx": [
         "if (parsed.code === \"session_changed\") {",
         "if (parsed.code === \"session_changed\") {"
@@ -154,9 +144,6 @@
       ],
       "ui/src/features/transfers/hooks/useTransfersSubscription.ts": [
         "if (parsed.code === \"session_changed\") {"
-      ],
-      "ui/src/features/transfers/hooks/useVisibleTransfers.ts": [
-        "&& !(upload && task.error?.code === \"source_unreadable\"));"
       ],
       "ui/src/features/trash/dialogs/TrashRepickDialog.tsx": [
         "if (parsed.code === \"session_changed\") {"

@@ -17,6 +17,9 @@ pub(super) const CREATED_TIME: &str = "2026-11-23T10:00:00+08:00";
 pub struct Node {
     pub(crate) entry: DriveEntry,
     pub(crate) parent: Option<String>,
+    /// LC-35: an unfinished upload placeholder answers `EntryPhase::Pending`
+    /// until the upload completes.
+    pub(crate) pending: bool,
 }
 
 pub type Tree = HashMap<String, HashMap<String, Node>>;
@@ -66,6 +69,7 @@ pub(crate) fn load_tree() -> Tree {
             Node {
                 entry: row.entry,
                 parent: (row.parent != "__root__").then(|| row.parent.into()),
+                pending: false,
             },
         );
     }

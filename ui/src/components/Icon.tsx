@@ -11,6 +11,8 @@ export type IconName =
   | "archive"
   | "other"
   | "clock"
+  | "history"
+  | "bell"
   | "chevron-right"
   | "chevron-down"
   | "chevron-up"
@@ -177,6 +179,21 @@ function renderIconPaths(name: IconName) {
         <>
           <circle cx="12" cy="12" r="8" />
           <path d="M12 8v4.5l3 1.8" />
+        </>
+      );
+    case "history": // UI-27: clock with a counter-clockwise arrow, same stroke as the other nav icons
+      return (
+        <>
+          <path d="M4 12a8 8 0 1 0 2.4-5.7" />
+          <path d="M4 4.5V8h3.5" />
+          <path d="M12 8v4.5l3 1.8" />
+        </>
+      );
+    case "bell":
+      return (
+        <>
+          <path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" />
+          <path d="M10 20a2 2 0 0 0 4 0" />
         </>
       );
     case "sort":

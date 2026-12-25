@@ -171,10 +171,13 @@ impl ArchiveRemote for FakeArchive {
             } else {
                 (ArchiveExtractState::Extracting, progress.total / 2)
             };
+            let result_folder_id = (state == ArchiveExtractState::Completed)
+                .then(|| format!("extract-folder-{}", operation.0));
             Ok(ExtractStatus {
                 state,
                 completed_count,
                 total_count: progress.total,
+                result_folder_id,
             })
         })
     }

@@ -56,5 +56,5 @@ export function createSelectionActionGroups({
 }
 
 export function SelectionBar(props: SelectionBarProps) {
-  return <SelectionActionBar open={props.open} groups={props.actionGroups ?? createSelectionActionGroups(props)} />;
+  return <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={props.open} groups={props.actionGroups ?? createSelectionActionGroups(props)} />;
 }

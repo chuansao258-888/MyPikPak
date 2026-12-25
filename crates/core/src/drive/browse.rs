@@ -13,7 +13,9 @@ impl DriveService {
         expected_session_id: &str,
         query: DriveListQuery,
     ) -> Result<DrivePage, DomainError> {
-        let mut page = self.list_directory_raw(expected_session_id, query).await?;
+        let mut page = self
+            .list_directory_page(expected_session_id, query, false)
+            .await?;
         page.items
             .retain(|entry| !mypikpak_domain::drive::is_internal_staging_name(&entry.name));
         Ok(page)
@@ -21,11 +23,21 @@ impl DriveService {
 
     /// Unfiltered directory listing used by internal cloud-write reconciliation,
     /// which must still observe staging entries for cleanup.
-    // reuse-ignore: DriveService unfiltered directory listing over remote.list_directory with drive cursor chains; list_trash is TrashService scope-discovered listing over the trash view
     pub async fn list_directory_raw(
         &self,
         expected_session_id: &str,
+        query: DriveListQuery,
+    ) -> Result<DrivePage, DomainError> {
+        self.list_directory_page(expected_session_id, query, true)
+            .await
+    }
+
+    // reuse-ignore: DriveService unfiltered directory listing over remote.list_directory with drive cursor chains; list_trash is TrashService scope-discovered listing over the trash view
+    async fn list_directory_page(
+        &self,
+        expected_session_id: &str,
         mut query: DriveListQuery,
+        live: bool,
     ) -> Result<DrivePage, DomainError> {
         let _fg = self.foreground_gate.enter();
         let remote = self.remote(LIST_OPERATION)?;
@@ -47,6 +59,7 @@ impl DriveService {
         }
 
         let cursor = query.cursor.take();
+        let scope = (query.clone(), live);
         let (epoch, account, continuation) = crate::shared::cursor_chain::with_session_cursor(
             &self.session,
             expected_session_id,
@@ -55,13 +68,16 @@ impl DriveService {
                 crate::shared::sync::lock(&self.facet_cursors).select_session(expected_session_id);
                 cursor
                     .as_deref()
-                    .map(|cursor| chains.resolve(&query, cursor))
+                    .map(|cursor| chains.resolve(&scope, cursor))
                     .transpose()
             },
         )?;
-        let scope = query.clone();
         query.cursor = continuation.as_ref().map(|(_, upstream)| upstream.clone());
-        let result = remote.list_directory(&account, &query).await;
+        let result = if live {
+            remote.list_directory_live(&account, &query).await
+        } else {
+            remote.list_directory(&account, &query).await
+        };
 
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| {

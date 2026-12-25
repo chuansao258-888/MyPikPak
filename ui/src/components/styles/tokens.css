@@ -499,6 +499,10 @@
   --surface-secondary-btn-bg: #ffffff;
   --surface-secondary-btn-hover: #f6f8fa;
   --surface-secondary-btn-press: #edf0f4;
+  /* UI-17: readability plates keep title, breadcrumb and the active chip >= 4.5:1 over
+     every wallpaper at brightness 60/120 and transparency 0/100. */
+  --surface-read-plate: rgb(255 255 255 / 0.9);
+  --surface-chip-plate: rgb(255 255 255 / 0.9);
 
   /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
   --tint-video: #eceafb;    --hue-video: #6b5bd6;
@@ -670,7 +674,7 @@
   --color-scrollbar-field: rgb(26 26 26 / 32%);
   --color-mask-cool: rgb(25 42 65 / 18%);
   --color-mask-cool-strong: rgb(25 42 65 / 32%);
-  --surface-menu-solid-bg: rgb(248 249 252 / 96%);
+  --surface-menu-solid-bg: rgb(248 249 252);
   --surface-toolbar-action-hover: #f6f8fa;
   --color-search-row-hover: rgb(244 246 248 / 90%);
   --color-search-divider: rgb(170 179 190 / 60%);

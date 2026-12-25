@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HistoryPage,
@@ -317,5 +317,138 @@ describe("HistoryPage interactions, M8-R27, FB-1c, MU-15..MU-18", () => {
     expect(row.querySelector(".mp-history-thumb")).toHaveClass("mp-history-thumb--unavailable");
     expect(row.querySelector(".mp-history-thumb-duration")).toBeNull();
     expect(within(row as HTMLElement).queryByRole("button", { name: "继续播放" })).not.toBeInTheDocument();
+  });
+
+  it("LC-34(a) single-row remove button uses token-free deleteEntries, active at once, optimistic with rollback", async () => {
+    const issueClearToken = vi.fn();
+    let rejectDelete = false;
+    let releaseDelete!: () => void;
+    const deleteEntries = vi.fn(
+      () =>
+        new Promise<{ entries: HistoryEntry[]; historyClearEpoch: number }>((resolve, reject) => {
+          releaseDelete = () => {
+            if (rejectDelete) reject({ code: "storage_failed", retry: "manual" });
+            else resolve({ entries: [], historyClearEpoch: 2 });
+          };
+        }),
+    );
+    const { port } = createTestHistoryPort({ issueClearToken, deleteEntries });
+    render(<HistoryPage sessionId="s-1" historyPort={port} thumbnailPort={{}} />);
+    await screen.findByText("可续播视频.mp4");
+
+    fireEvent.click(screen.getByRole("button", { name: "删除记录 可续播视频.mp4" }));
+    const dialog = await screen.findByRole("dialog", { name: "删除 1 条播放记录？" });
+    expect(issueClearToken).not.toHaveBeenCalled();
+    const confirmBtn = within(dialog).getByRole("button", { name: "删除记录" });
+    expect(confirmBtn).toBeEnabled();
+
+    fireEvent.click(confirmBtn);
+    // Row leaves in the same frame before backend answers.
+    expect(screen.queryByText("可续播视频.mp4")).not.toBeInTheDocument();
+    expect(deleteEntries).toHaveBeenCalledWith({ entryIds: ["h-1"], expectedSessionId: "s-1" });
+
+    rejectDelete = true;
+    await act(async () => {
+      releaseDelete();
+    });
+    await waitFor(() => expect(screen.getByText("删除播放记录失败，请重试。")).toBeInTheDocument());
+    expect(screen.getByText("可续播视频.mp4")).toBeInTheDocument();
+  });
+
+  it("LC-34(b) filters stale server list answers for deleted ids until absent or 60s, and re-shows newer plays", async () => {
+    vi.useFakeTimers();
+    try {
+      const baseTime = new Date("2026-11-22T20:00:00+08:00").getTime();
+      vi.setSystemTime(baseTime);
+      let serverEntries: HistoryEntry[] = [
+        {
+          entryId: "h-1",
+          name: "可续播视频.mp4",
+          category: "video",
+          status: "resumable",
+          updatedAt: "2026-11-22T18:00:00+08:00",
+          positionMs: 60_000,
+          durationMs: 300_000,
+        },
+        {
+          entryId: "h-3",
+          name: "旧歌曲.mp3",
+          category: "audio",
+          status: "resumable",
+          updatedAt: "2026-11-22T15:00:00+08:00",
+          positionMs: 0,
+          durationMs: 0,
+        },
+      ];
+      const deleteEntries = vi.fn(async () => ({ entries: serverEntries, historyClearEpoch: 2 }));
+      const { port } = createTestHistoryPort({
+        deleteEntries,
+        list: vi.fn(async () => ({ entries: [...serverEntries] })),
+      });
+      render(<HistoryPage sessionId="s-1" historyPort={port} thumbnailPort={{}} />);
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.getByText("可续播视频.mp4")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "删除记录 可续播视频.mp4" }));
+      const dialog = screen.getByRole("dialog", { name: "删除 1 条播放记录？" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "删除记录" }));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByText("可续播视频.mp4")).not.toBeInTheDocument();
+
+      // Refresh while server list is still behind (returns h-1 with same updatedAt): still hidden!
+      fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByText("可续播视频.mp4")).not.toBeInTheDocument();
+
+      // A newer play of the same file (newer updatedAt) shows again immediately!
+      serverEntries = [
+        { ...serverEntries[0]!, updatedAt: "2026-11-22T20:01:00+08:00" },
+        serverEntries[1]!,
+      ];
+      fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.getByText("可续播视频.mp4")).toBeInTheDocument();
+
+      // Delete again, test 60s expiry and clean server response clearing tombstone.
+      fireEvent.click(screen.getByRole("button", { name: "删除记录 可续播视频.mp4" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "删除记录" }));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByText("可续播视频.mp4")).not.toBeInTheDocument();
+
+      // Server catches up (returns list without h-1), clearing tombstone; then if h-1 later appears it shows.
+      serverEntries = [serverEntries[1]!];
+      fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByText("可续播视频.mp4")).not.toBeInTheDocument();
+
+      serverEntries = [
+        {
+          entryId: "h-1",
+          name: "可续播视频.mp4",
+          category: "video",
+          status: "resumable",
+          updatedAt: "2026-11-22T20:01:00+08:00",
+          positionMs: 60_000,
+          durationMs: 300_000,
+        },
+        ...serverEntries,
+      ];
+      fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.getByText("可续播视频.mp4")).toBeInTheDocument();
+
+      // Delete again, advance 60s while server still returns stale h-1: after 60s it shows again.
+      fireEvent.click(screen.getByRole("button", { name: "删除记录 可续播视频.mp4" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "删除记录" }));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByText("可续播视频.mp4")).not.toBeInTheDocument();
+
+      vi.setSystemTime(baseTime + 60_001);
+      fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.getByText("可续播视频.mp4")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

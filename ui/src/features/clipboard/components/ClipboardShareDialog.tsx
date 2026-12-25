@@ -119,7 +119,7 @@ export function ClipboardShareDialog({
       </div>
 
       <div className="mp-clipboard-dialog-actions">
-        <Button variant="primary" className="mp-clipboard-share-transfer" onClick={onTransfer}>
+        <Button data-dialog-confirm variant="primary" className="mp-clipboard-share-transfer" onClick={onTransfer}>
           {labels.transfer}
         </Button>
         <Button variant="ghost" className="mp-clipboard-share-ignore" onClick={onClose}>

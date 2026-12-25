@@ -156,6 +156,7 @@ pub struct SearchHitDto {
     starred: bool,
     parent_id: Option<String>,
     location_label: String,
+    ancestor_ids: Vec<String>,
     matched_ranges: Vec<TextRangeDto>,
 }
 
@@ -173,6 +174,7 @@ impl TryFrom<SearchHit> for SearchHitDto {
             starred: hit.entry.starred,
             parent_id: hit.parent_id,
             location_label: hit.location_label,
+            ancestor_ids: hit.ancestor_ids,
             matched_ranges: hit
                 .matched_ranges
                 .into_iter()

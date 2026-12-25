@@ -340,7 +340,7 @@ async fn set_polling_pauses_and_resumes_the_loop() {
     let paused = next_snapshot(&mut events).await;
     assert!(!paused.polling);
     fixture.clock.advance(POLL_INTERVAL_MS);
-    tokio::time::timeout(Duration::from_millis(300), events.recv())
+    tokio::time::timeout(Duration::from_millis(300), events.next_event())
         .await
         .expect_err("paused polling must not refresh");
 

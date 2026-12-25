@@ -63,7 +63,7 @@ for (const viewport of [
       await rows.nth(4).locator("td").nth(1).click({ button: "right" });
       await expect(page.getByLabel("已选 1 项")).toBeVisible();
       await page.keyboard.press("Escape");
-      // Real blank space below the table canvas: only the page menu, and it clears the selection.
+      // Real blank space below the table canvas: only the page menu; since RCM-4 (round 015) it keeps the selection.
       const blank = await table.evaluate((node) => {
         const box = node.closest<HTMLElement>(".mp-share-table-wrap")!.getBoundingClientRect();
         // Below the last row, right of the centred floating action bar.
@@ -73,8 +73,9 @@ for (const viewport of [
       const blankMenu = page.getByRole("menu", { name: "分享空白处操作" });
       await expect(blankMenu.getByRole("menuitem", { name: "刷新" })).toBeVisible();
       await expect(blankMenu.getByRole("menuitem", { name: "取消分享" })).toHaveCount(0);
-      await expect(page.getByLabel(/已选/)).toHaveCount(0);
       await page.keyboard.press("Escape");
+      await expect(blankMenu).toHaveCount(0);
+      await expect(page.getByLabel("已选 1 项")).toBeVisible();
     });
 
     test("SEL-A03 Shift on the badge extends the range exactly like Shift on the body", async ({ page }) => {

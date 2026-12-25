@@ -4,7 +4,7 @@ import type {
   ExtractStartResult,
   ExtractStatus,
 } from "../../src/features/archive";
-import entriesFixture from "../../../specs/fixtures/archive/entries.tsv?raw";
+import { rawFixtures } from "../fixtures/sources";
 
 interface FixtureRow {
   account: string;
@@ -20,7 +20,7 @@ interface FixtureRow {
 
 const ROOT_PARENT = "__root__";
 
-const fixtureRows: FixtureRow[] = entriesFixture.trimEnd().split(/\r?\n/).slice(1).map((line) => {
+const fixtureRows: FixtureRow[] = rawFixtures.archiveEntries.trimEnd().split(/\r?\n/).slice(1).map((line) => {
   const [account, archiveId, archiveName, encrypted, parent, path, kind, size, modified] = line.split("\t");
   return {
     account: account!,
@@ -50,13 +50,22 @@ interface ExtractRecord {
   polls: number;
 }
 
-export function createSyntheticArchive(accountFor: (sessionId: string) => string): ArchivePort {
+export function createSyntheticArchive(
+  accountFor: (sessionId: string) => string,
+  options: { emptyFolder?: boolean } = {},
+): ArchivePort {
   const operations = new Map<string, ExtractRecord>();
   let sequence = 0;
+  // Preview-only empty folder (?archiveEmpty=1); specs/fixtures stays untouched for the Rust tests.
+  const emptyFolderRow: FixtureRow = {
+    account: "synthetic-a", archiveId: "fixture-archive-1", archiveName: "归档包.zip", encrypted: false,
+    parent: ROOT_PARENT, path: "空文件夹", isDirectory: true, sizeBytes: 0, modifiedAt: null,
+  };
+  const sourceRows = options.emptyFolder ? [emptyFolderRow, ...fixtureRows] : fixtureRows;
 
   const group = (expectedSessionId: string, archiveFileId: string) => {
     const account = accountFor(expectedSessionId);
-    const rows = fixtureRows.filter((row) => row.account === account && row.archiveId === archiveFileId);
+    const rows = sourceRows.filter((row) => row.account === account && row.archiveId === archiveFileId);
     if (rows.length === 0) throw notFound;
     return rows;
   };
@@ -69,7 +78,8 @@ export function createSyntheticArchive(accountFor: (sessionId: string) => string
       if (encrypted && password !== PASSWORD) throw passwordIncorrect;
       const parent = innerPath ?? ROOT_PARENT;
       const children = rows.filter((row) => row.parent === parent);
-      if (children.length === 0 && parent !== ROOT_PARENT) throw notFound;
+      const knownDirectory = rows.some((row) => row.isDirectory && row.path === parent);
+      if (children.length === 0 && parent !== ROOT_PARENT && !knownDirectory) throw notFound;
       const start = cursor ? Number(cursor) : 0;
       const end = start + PAGE_SIZE;
       const entries: ArchiveEntry[] = children.slice(start, end).map((row) => ({

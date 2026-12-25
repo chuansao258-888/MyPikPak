@@ -117,12 +117,13 @@ async fn l3_applies_per_page_and_releases_gate_between_pages() {
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-gate".to_owned());
 
-    // Park: the run has started the second fetch but not applied it.
-    for _ in 0..50 {
-        if source.changes_calls.load(Relaxed) >= 2 {
-            break;
-        }
-        tokio::task::yield_now().await;
+    // Park: the run has started the second fetch but not applied it. Page 1 is
+    // applied on the blocking pool, so wait in real time, not a yield count.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while source.changes_calls.load(Relaxed) - base_changes < 2
+        && tokio::time::Instant::now() < deadline
+    {
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
     assert_eq!(
         source.changes_calls.load(Relaxed) - base_changes,

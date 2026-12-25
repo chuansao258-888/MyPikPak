@@ -38,6 +38,8 @@ pub struct EntityPageItem {
     pub name: String,
     pub count: u64,
     pub avatar_entry_id: Option<String>,
+    /// APH-R1: `checked_at` of a stored `ok` actor photo (actors only).
+    pub photo_at: Option<i64>,
     /// Up to three most recently added works (series, studio and label cards).
     pub recent_folder_ids: Vec<String>,
 }
@@ -48,6 +50,8 @@ pub struct EntityPage {
     pub next_cursor: Option<String>,
     /// L28: only the first page (`cursor` absent) counts; later pages carry `None`.
     pub total: Option<u64>,
+    /// APH-R3: missing-photo actor count on the first actor page without a query.
+    pub missing_photos: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +59,8 @@ pub struct EntityRef {
     pub entity_id: i64,
     pub name: String,
     pub avatar_entry_id: Option<String>,
+    /// APH-R1: `checked_at` of a stored `ok` actor photo (actors only).
+    pub photo_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

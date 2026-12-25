@@ -34,7 +34,8 @@ it("fx_dlg_2_download_confirm_reopen keeps one shared dialog for a new request w
   const dialog = screen.getByRole("dialog", { name: "下载到 PC" });
   expect(document.querySelector("dialog")).toBeNull();
   expect(screen.getAllByRole("dialog", { name: "下载到 PC" })).toHaveLength(1);
-  expect(document.activeElement).toBe(dialog.querySelector(".mp-detail-close"));
+  // KBD-2: the dialog stands on 确认下载, never on ✕.
+  expect(screen.getByRole("button", { name: "确认下载" })).toHaveFocus();
 
   fireEvent.keyDown(dialog, { key: "Escape" });
   expect(onClose).not.toHaveBeenCalled();
@@ -44,7 +45,7 @@ it("fx_dlg_2_download_confirm_reopen keeps one shared dialog for a new request w
 
   expect(screen.getAllByRole("dialog", { name: "下载到 PC" })).toHaveLength(1);
   expect(dialog.isConnected).toBe(true);
-  expect(document.activeElement).toBe(dialog.querySelector(".mp-detail-close"));
+  expect(screen.getByRole("button", { name: "确认下载" })).toHaveFocus();
   expect(transferPort.prepareDestination).toHaveBeenCalledOnce();
 
   await act(async () => { resolveExit({} as Animation); });

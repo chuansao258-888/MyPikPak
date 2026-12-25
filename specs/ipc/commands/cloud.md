@@ -41,7 +41,7 @@ The chosen target folder is renderer state (`localStorage`, one key per account)
 
 ## Torrent and clipboard grants
 
-`cloud_pick_torrent` opens the native `.torrent` file picker on the host main thread; cancelling creates no grant and changes no state. `cloud_read_clipboard_magnet` reads the clipboard only on this explicit call and accepts `magnet:` URIs only. R-CLD1 makes the native `AddClipboardFormatListener` the single download-link detector: on `WM_CLIPBOARDUPDATE` the host reads the clipboard once, recognizes `magnet:`, `ed2k://`, supported `thunder://`, and `ftp://` (not HTTP/HTTPS), de-dupes the group for 12 h, and then either emits `clipboard://link-hit` to a focused `workspace` or opens independent `clip-popup-*` windows (≤5 one per link, >5 one summary). `cloud_detect_clipboard_magnet` stays registered for compatibility but the workspace no longer calls it. Torrent and clipboard grants are held in Rust memory, bound to the issuing window and session (a popup's grants bind to that popup label), and expire after 30 minutes. The raw link or torrent path never crosses IPC on read; the resolved text is used only transiently by the provider call.
+`cloud_pick_torrent` opens the native `.torrent` file picker on the host main thread, reads up to 10 MiB, parses the top-level bencoded `info` dictionary into a v1 `magnet:?xt=urn:btih:<40 hex>` link, and issues a memory-only grant holding the display name and magnet (cancelling creates no grant and changes no state; files over 10 MiB fail with `torrent_too_large` and unreadable, malformed, non-torrent, or v2-only files fail with `torrent_invalid`; a picker that could not be opened fails with `file_dialog_unavailable`, not with an error about a file). `cloud_read_clipboard_magnet` reads the clipboard only on this explicit call and accepts `magnet:` URIs only. R-CLD1 makes the native `AddClipboardFormatListener` the single download-link detector: on `WM_CLIPBOARDUPDATE` the host reads the clipboard once, recognizes `magnet:`, `ed2k://`, supported `thunder://`, and `ftp://` (not HTTP/HTTPS), de-dupes the group for 12 h, and then either emits `clipboard://link-hit` to a focused `workspace` or opens independent `clip-popup-*` windows (≤5 one per link, >5 one summary). `cloud_detect_clipboard_magnet` stays registered for compatibility but the workspace no longer calls it. Torrent and clipboard grants are held in Rust memory, bound to the issuing window and session (a popup's grants bind to that popup label), and expire after 30 minutes. The raw link, magnet URI, or torrent path never crosses IPC on read; the resolved text is used only transiently by the provider call.
 
 ## Precheck and admission
 
@@ -59,7 +59,7 @@ The chosen target folder is renderer state (`localStorage`, one key per account)
 
 `displayHint` contains only a sanitized host (`example.com`), the constant `磁力链接`, or the sanitized torrent display name; raw text and paths never appear in checks, logs or errors.
 
-`cloud_create_tasks` accepts 1–64 lines with unique indexes and unique operation IDs per line. `requestId` is at most 128 characters. `targetFolderId:null` means the default cloud location. URL and magnet lines carry exactly one of `text` or `grantId`; torrent lines carry only `grantId`. Each line is admitted independently:
+`cloud_create_tasks` accepts 1–64 lines with unique indexes and unique operation IDs per line. `requestId` is at most 128 characters. `targetFolderId:null` means the default cloud location. URL and magnet lines carry exactly one of `text` or `grantId`; torrent lines carry only `grantId` and are converted by the host to `magnet` before reaching `CloudService` (`CloudTaskKind::Torrent` never reaches the provider). Each line is admitted independently:
 
 1. A `pending` ledger row keyed by `(account, operationId)` is inserted with digest `cloud:` + FNV-1a-64 of kind, lowercased trimmed text (or torrent display name) and target folder.
 2. The provider is called for that line.
@@ -71,7 +71,7 @@ Line outcomes are reported in input order and never share a transaction; one fai
 
 ## Tar packing
 
-`cloud_create_tar_pack` creates a single ledger-backed tar operation. `requestId` is a UUID v4; the same request and intent replays its original `operationId` without a second provider submission. `fileName` is normalized by the host (including a missing `.tar` suffix) before it is persisted. The operation is initially `pending`; a successful submission does not mean the archive is complete.
+`cloud_create_tar_pack` creates a single ledger-backed tar operation. `requestId` is a UUID v4; the same request and intent replays its original `operationId` without a second provider submission. `fileName` is normalized by the host (including a missing `.tar` suffix) before it is persisted. An empty `fileName` means that the server names the archive; the status then carries a null `fileName`. After every answer that is not a replay the parent folders of the entries are listed again. The operation is initially `pending`; a successful submission does not mean the archive is complete.
 
 `cloud_get_tar_status` accepts only the original operation ID for the active account. It reads status without resubmitting and returns one of `pending`, `running`, `confirmed`, `failed`, or `outcome_unknown`. Provider names and labels are sanitized before crossing IPC; error codes are limited to `tar_rejected` and `tar_pack_failed`.
 
@@ -83,7 +83,7 @@ Line outcomes are reported in input order and never share a transaction; one fai
 
 `cloud_list_tasks` returns one provider page per call and passes the provider cursor through unchanged; the host never fabricates, reorders or caches cursors. An invalid or overlong cursor returns `invalid_input`, and `nextCursor:null` ends the collection. Each page also returns `pending` ledger rows (`{operationId, lineIndex}`) so a lost admission stays visible and reconcilable after a page reload or restart.
 
-`cloud_subscribe` keeps one channel per window: a new subscription replaces the previous forwarder generation. The first frame is a snapshot and later frames are snapshots after each shared refresh. The service runs a single polling loop per session at a 15000 ms interval (legacy cadence, minimal-polling ruling; paused while the window is inactive, PERF-F09) and fans out to all subscribers; `CloudSnapshot` is `{sessionId, revision, polling, unavailable, active, unresolved, completedCount, failedCount, transferredBytes, totalBytes}`. Active tasks are `queued`/`running`/`paused`; tasks whose outcome cannot be proven are projected as `unresolved`. `revision` increases on every change.
+`cloud_subscribe` keeps one channel per window: a new subscription replaces the previous forwarder generation. The first frame is a snapshot and later frames are snapshots after each shared refresh. The service runs a single polling loop per session at a 15000 ms interval (legacy cadence, minimal-polling ruling; paused while the window is inactive, PERF-F09) and fans out to all subscribers; `CloudSnapshot` is `{sessionId, revision, polling, unavailable, active, unresolved, completedCount, failedCount, transferredBytes, totalBytes}`. Active tasks are `queued`/`running`/`paused`; tasks whose outcome cannot be proven are projected as `unresolved`. `revision` increases on every publication — shared refreshes, polling changes, task removal and bulk clear alike — so a snapshot with an unchanged revision is never a new state. A subscriber that does not keep up keeps the newest snapshot: when its bounded buffer is full the oldest frame is dropped.
 
 When an active task vanishes from a refresh, the service checks it by ID and then the completed/failed lists; an unconfirmable result becomes `outcome_unknown` and is never inferred as completed. `cloud_set_polling({enabled:false})` is the local “stop watching” action: it stops refresh ticks and notifications for the session and changes nothing remotely. Enabling resumes the shared loop. Snapshots for another session are discarded by the UI.
 
@@ -98,6 +98,9 @@ When an active task vanishes from a refresh, the service checks it by ID and the
 | request_conflict | ipc.request_conflict | none |
 | task_not_found | cloud.task_not_found | none |
 | cloud_input_invalid | cloud.input_invalid | none |
+| torrent_invalid | cloud.torrent_invalid | none |
+| torrent_too_large | cloud.torrent_too_large | none |
+| file_dialog_unavailable | ipc.file_dialog_unavailable | manual |
 | outcome_unknown | upload.outcome_unknown | reconcile |
 | network_failed | cloud.network_failed | manual |
 | storage_failed | cloud.storage_failed | manual |

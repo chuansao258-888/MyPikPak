@@ -15,8 +15,8 @@ async function createCollection(page: Page, name: string, width: number) {
   await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page, width);
   await page.getByRole("region", { name: "片单树" }).getByRole("button", { name: "新建片单", exact: true }).click();
-  await page.getByRole("textbox", { name: "合集名称" }).fill(name);
-  await page.getByRole("textbox", { name: "合集名称" }).press("Enter");
+  await page.getByRole("textbox", { name: "片单名称" }).fill(name);
+  await page.getByRole("textbox", { name: "片单名称" }).press("Enter");
   await expect(page.getByRole("treeitem", { name })).toBeVisible();
 }
 
@@ -24,8 +24,8 @@ async function addToCollection(page: Page, entryName: string, collection: string
   await page.getByRole("button", { name: "全部文件", exact: true }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
   await page.getByRole("option", { name: new RegExp(entryName) }).first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
-  await page.getByRole("menuitem", { name: "选择合集…" }).click();
+  await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
+  await page.getByRole("menuitem", { name: "选择片单…" }).click();
   await page.getByRole("checkbox", { name: collection }).check();
   await page.getByRole("button", { name: "完成" }).click();
 }
@@ -60,8 +60,8 @@ for (const width of [1440, 980]) {
     await expect(page.getByText("删除云盘原文件")).toHaveCount(0);
     await page.getByRole("button", { name: "移到回收站" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("将 1 个项目移到回收站，并从所有合集中移除。")).toBeVisible();
-    await expect(dialog.getByRole("heading", { name: /移到回收站并从所有合集移除/ })).toBeVisible();
+    await expect(dialog.getByText("将 1 个项目移到回收站，并从所有片单中移除。")).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: /移到回收站并从所有片单移除/ })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "移到回收站" })).toBeVisible();
     await dialog.getByRole("button", { name: "取消" }).click();
   });
@@ -95,7 +95,7 @@ for (const width of [1440, 980]) {
     await page.keyboard.press("Delete");
     // Remove runs once (CONS-R6 same contract): all three leave the collection.
     await expect(list.getByRole("option")).toHaveCount(0);
-    await expect(page.getByText("这个合集还是空的")).toBeVisible();
+    await expect(page.getByText("这个片单还是空的")).toBeVisible();
   });
 
   test(`SEL-A03 folder browse badge Shift ranges like body Shift at ${width}`, async ({ page }) => {

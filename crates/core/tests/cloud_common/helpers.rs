@@ -1,7 +1,5 @@
 use std::time::Duration;
 
-use tokio::sync::mpsc;
-
 use super::*;
 
 pub fn line(
@@ -50,8 +48,8 @@ pub fn entry(path: &str, directory: bool, size: u64) -> ArchiveEntry {
     }
 }
 
-pub async fn next_snapshot(events: &mut mpsc::Receiver<CloudEvent>) -> CloudSnapshot {
-    let event = tokio::time::timeout(Duration::from_secs(5), events.recv())
+pub async fn next_snapshot(events: &mut CloudSubscription) -> CloudSnapshot {
+    let event = tokio::time::timeout(Duration::from_secs(5), events.next_event())
         .await
         .expect("cloud snapshot timed out")
         .expect("cloud subscription closed");
@@ -60,9 +58,9 @@ pub async fn next_snapshot(events: &mut mpsc::Receiver<CloudEvent>) -> CloudSnap
     }
 }
 
-pub async fn no_snapshot(events: &mut mpsc::Receiver<CloudEvent>) {
+pub async fn no_snapshot(events: &mut CloudSubscription) {
     assert!(
-        tokio::time::timeout(Duration::from_millis(200), events.recv())
+        tokio::time::timeout(Duration::from_millis(200), events.next_event())
             .await
             .is_err(),
         "unexpected cloud snapshot"

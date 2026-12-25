@@ -17,7 +17,7 @@ const baseEntry: Record<string, unknown> = {
   category: "doc",
   sizeBytes: 10,
   modifiedAt: "2026-12-22T00:00:00Z",
-  deletedAt: "2026-12-22T00:00:00Z",
+  purgeAt: "2026-12-22T00:00:00Z",
   starred: false,
   originalParentId: null,
   originalPathLabel: "根目录",
@@ -66,15 +66,15 @@ describe("QR-R1 driveWire", () => {
       { label: "object size", entry: { ...baseEntry, sizeBytes: {} } },
       {
         label: "non-string nullable text",
-        entry: { ...baseEntry, modifiedAt: 7, deletedAt: 7 },
+        entry: { ...baseEntry, modifiedAt: 7, purgeAt: 7 },
       },
       {
         label: "missing nullable text",
-        entry: without(baseEntry, "modifiedAt", "deletedAt"),
+        entry: without(baseEntry, "modifiedAt", "purgeAt"),
       },
       {
         label: "object nullable text",
-        entry: { ...baseEntry, modifiedAt: {}, deletedAt: {} },
+        entry: { ...baseEntry, modifiedAt: {}, purgeAt: {} },
       },
     ];
 

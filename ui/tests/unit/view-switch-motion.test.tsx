@@ -162,7 +162,7 @@ describe("UI-R68b shared view-switch motion", () => {
     localStorage.clear();
 
     const collection: CollectionNode = {
-      collectionId: "root", parentId: null, name: "合集根", itemCount: 1, directItemCount: 1,
+      collectionId: "root", parentId: null, name: "片单根", itemCount: 1, directItemCount: 1,
       createdAtMs: 1, updatedAtMs: 1,
     };
     const entry: DriveEntry = {
@@ -175,7 +175,7 @@ describe("UI-R68b shared view-switch motion", () => {
       rename: vi.fn(async () => collection),
       move: vi.fn(async () => null),
       delete: vi.fn(async () => ({
-        root: { id: "root", parentId: null, name: "合集根", createdAt: 1, updatedAt: 1, sortKey: 1024 },
+        root: { id: "root", parentId: null, name: "片单根", createdAt: 1, updatedAt: 1, sortKey: 1024 },
         descendants: [],
         items: [],
       })),
@@ -197,8 +197,8 @@ describe("UI-R68b shared view-switch motion", () => {
       />,
     );
 
-    const tree = await screen.findByRole("tree", { name: "合集树" });
-    fireEvent.click(within(tree).getByRole("button", { name: "合集根" }));
+    const tree = await screen.findByRole("tree", { name: "片单树" });
+    fireEvent.click(within(tree).getByRole("button", { name: "片单根" }));
     await screen.findByRole("option", { name: /说明\.txt/ });
     expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
 
@@ -297,11 +297,11 @@ describe("UI-R68c cross-scope view switching", () => {
     localStorage.clear();
 
     const gridCollection: CollectionNode = {
-      collectionId: "grid-col", parentId: null, name: "网格合集", itemCount: 1, directItemCount: 1,
+      collectionId: "grid-col", parentId: null, name: "网格片单", itemCount: 1, directItemCount: 1,
       createdAtMs: 1, updatedAtMs: 1,
     };
     const listCollection: CollectionNode = {
-      collectionId: "list-col", parentId: null, name: "列表合集", itemCount: 1, directItemCount: 1,
+      collectionId: "list-col", parentId: null, name: "列表片单", itemCount: 1, directItemCount: 1,
       createdAtMs: 1, updatedAtMs: 1,
     };
     const entry: DriveEntry = {
@@ -314,7 +314,7 @@ describe("UI-R68c cross-scope view switching", () => {
       rename: vi.fn(async () => gridCollection),
       move: vi.fn(async () => null),
       delete: vi.fn(async () => ({
-        root: { id: "grid-col", parentId: null, name: "网格合集", createdAt: 1, updatedAt: 1, sortKey: 1024 },
+        root: { id: "grid-col", parentId: null, name: "网格片单", createdAt: 1, updatedAt: 1, sortKey: 1024 },
         descendants: [],
         items: [],
       })),
@@ -339,13 +339,13 @@ describe("UI-R68c cross-scope view switching", () => {
       />,
     );
 
-    const tree = await screen.findByRole("tree", { name: "合集树" });
-    fireEvent.click(within(tree).getByRole("button", { name: "网格合集" }));
+    const tree = await screen.findByRole("tree", { name: "片单树" });
+    fireEvent.click(within(tree).getByRole("button", { name: "网格片单" }));
     await screen.findByRole("option", { name: /说明\.txt/ });
     expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
 
     calls.length = 0;
-    fireEvent.click(within(tree).getByRole("button", { name: "列表合集" }));
+    fireEvent.click(within(tree).getByRole("button", { name: "列表片单" }));
     await screen.findByRole("option", { name: /说明\.txt/ });
     expect(screen.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
     expect(findViewSwitchCalls(calls)).toHaveLength(0);

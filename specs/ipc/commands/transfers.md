@@ -59,8 +59,9 @@ upload provider until the relevant P01 operations are verified.
 | `transfer_enqueue_upload` | `requestId`, `sourceGrantIds`, required nullable `targetFolderId` | `{requestId, items, acceptedCount, rejectedCount, expandedFileCount, emptyDirectoryCount}`. Each item returns an upload ID, a stable rejection, or an explicit empty directory. | `transfer.upload.enqueue` |
 | `transfer_reconcile_upload` | `uploadId` | `{uploadId, state, remoteEntryId, outcome}` where outcome is `confirmed`, `unknown`, or `failed`. | `transfer.upload.result` |
 
-The picker stores grants in Rust for the current session. Paths and
-fingerprints never cross IPC. The request digest hashes canonical JSON of the
+The picker stores grants in Rust for the current session. A file or folder
+window that could not be opened fails with `file_dialog_unavailable`, not with
+an error about a source. Paths and fingerprints never cross IPC. The request digest hashes canonical JSON of the
 target ID and sorted unique grant IDs using FNV-1a-64, prefixed with
 `upload:`. The same request replays its original admission. A different
 digest or transfer direction returns `request_conflict`. Acceptance, the
@@ -69,7 +70,8 @@ Empty directories never create remote directories.
 
 The existing transfer stream, revision and FIFO activity slots carry both
 directions. The task projection includes `queueKind`, nullable
-`targetFolderId`, and `sourceReverifyRequired`. Uploads cannot reveal or delete
+`targetFolderId`, `sourceReverifyRequired`, and `hashing` (`true` only while
+hashing an upload source before transfer starts). Uploads cannot reveal or delete
 a source file. Pause and cancel wait for the current part call to settle.
 Resume in the same process can continue from a validated checkpoint. A
 reopened queue pauses unfinished records and resumes by revalidating the source
@@ -78,5 +80,11 @@ and probing again. Byte offsets across restarts are display history only.
 `source_changed` requires a new selection. `checkpoint_rejected` permits an
 explicit retry from the start. `outcome_unknown` includes the original
 operation ID and permits only read-only remote reconciliation. A confirmed
-result updates the upload and the ledger together. Removing a record does not
-issue a remote cancellation or delete existing cloud content.
+result updates the upload and the ledger together. Removing a completed upload
+record never touches existing cloud content. Removing an unfinished upload that
+still carries a server task reference and no receipt leaves the row at once
+and cleans up in the background: it queries the task; a completed task keeps
+its file and an unknown answer deletes nothing; a pending or failed task has
+the server task removed (files kept) and then its placeholder deleted
+permanently by that one id. A failed cleanup is logged and retried once at the
+next start, never shown.

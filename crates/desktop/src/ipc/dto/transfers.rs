@@ -83,6 +83,7 @@ pub struct TransferTaskDto {
     queue_kind: TransferKind,
     target_folder_id: Option<String>,
     source_reverify_required: bool,
+    hashing: bool,
     source_entry_id: String,
     name: String,
     category: EntryCategory,
@@ -120,6 +121,7 @@ impl TryFrom<TransferTaskView> for TransferTaskDto {
                 .upload
                 .as_ref()
                 .is_some_and(|upload| upload.source_reverify_required),
+            hashing: view.upload.as_ref().is_some_and(|upload| upload.hashing),
             source_entry_id: view.source_entry_id.0,
             name: view.name,
             category: view.category,
@@ -373,5 +375,46 @@ impl TryFrom<TransferEvent> for TransferEventDto {
                 revision: safe_integer(revision)?,
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TransferTaskDto;
+    use mypikpak_core::transfers::{TransferTaskView, UploadTaskView};
+    use mypikpak_domain::{
+        drive::{EntryCategory, EntryId},
+        transfers::{OperationId, TransferId, TransferState},
+    };
+
+    #[test]
+    fn transfer_task_dto_projects_upload_hashing_flag() {
+        let mut view = TransferTaskView {
+            transfer_id: TransferId("t-1".into()),
+            upload: Some(Box::new(UploadTaskView {
+                operation_id: OperationId("op-1".into()),
+                target_folder_id: None,
+                source_reverify_required: false,
+                hashing: true,
+            })),
+            source_entry_id: EntryId(String::new()),
+            name: "video.mp4".into(),
+            category: EntryCategory::Video,
+            transferred_bytes: 43,
+            total_bytes: Some(100),
+            speed_bytes_per_sec: None,
+            state: TransferState::Running,
+            destination_label: "全部文件".into(),
+            completed_at_ms: None,
+            can_delete_local_file: false,
+            error_code: None,
+        };
+        let hashing =
+            serde_json::to_value(TransferTaskDto::try_from(view.clone()).unwrap()).unwrap();
+        assert_eq!(hashing["hashing"], serde_json::json!(true));
+
+        view.upload.as_mut().unwrap().hashing = false;
+        let uploading = serde_json::to_value(TransferTaskDto::try_from(view).unwrap()).unwrap();
+        assert_eq!(uploading["hashing"], serde_json::json!(false));
     }
 }

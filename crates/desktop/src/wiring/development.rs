@@ -75,8 +75,7 @@ pub(super) fn development_state<R: Runtime>(
             real.mpv_proxy_option,
         );
         let mut state = super::pikpak::build_pikpak_state(instance, host, real.ports)?;
-        state.install_scrape(data_dir, super::library::production_queue(scrape.clone()));
-        state.install_link_preview(super::library::link_preview_source(&scrape));
+        super::library::install_production_scrape(&mut state, data_dir, &scrape);
         return Ok(state);
     }
     let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();
@@ -385,7 +384,7 @@ pub(super) fn development_state<R: Runtime>(
             token_source: Some(token_source),
             share: Some(Arc::new(FakeShare::with_tree(tree.clone(), share_scenario))),
             uploads,
-            cloud: Some(Arc::new(FakeCloud::new(cloud_scenario))),
+            cloud: Some(Arc::new(FakeCloud::with_tree(tree.clone(), cloud_scenario))),
             archive: Some(Arc::new(FakeArchive::new(archive_scenario))),
             search: SearchAssembly {
                 source: Some(Arc::new(search_source)),
@@ -425,14 +424,22 @@ pub(super) fn development_state<R: Runtime>(
             thumbnail_data_dir: Some(data_dir.to_path_buf()),
         },
     )?;
-    state.install_scrape(
-        data_dir,
-        super::library::queue(
-            Arc::new(OfflineHttp),
-            Arc::new(mypikpak_provider_fake::FakeScrapeSource::NoCover),
-            None,
-        ),
+    let door = Arc::new(mypikpak_scrape::javdb::door::JavDbDoor::new(Arc::new(
+        MonotonicClock::new(),
+    )));
+    let queue = super::library::queue(
+        Arc::new(OfflineHttp),
+        Arc::new(mypikpak_provider_fake::FakeScrapeSource::NoCover),
+        None,
+        door.clone(),
     );
+    let photos: Arc<dyn mypikpak_core::library::ports::PhotoSources> =
+        if scenario == "actor-photos-closed" {
+            Arc::new(mypikpak_provider_fake::photos::FakePhotoSources::with_closed_door(true))
+        } else {
+            Arc::new(mypikpak_provider_fake::photos::FakePhotoSources::new())
+        };
+    state.install_scrape(data_dir, queue, photos);
     state.install_link_preview(Arc::new(DevLinkPreview));
     state
         .clipboard_fail_once

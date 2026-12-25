@@ -13,9 +13,33 @@ use mypikpak_scrape::{
     javdb,
     uncensored::{carib, d2pass, tokyohot},
 };
-use std::{collections::VecDeque, sync::Mutex};
+use std::{
+    collections::VecDeque,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 const DETAIL: &str = include_str!("fixtures/dmm_ppv_ssis00001.json");
 const SEARCH: &str = include_str!("fixtures/dmm_search_start00100.json");
+
+struct TestClock(AtomicU64);
+
+impl ScrapeClock for TestClock {
+    fn now_ms(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+fn javdb_at(now: u64) -> (javdb::JavDb, Arc<TestClock>, Arc<javdb::door::JavDbDoor>) {
+    let clock = Arc::new(TestClock(AtomicU64::new(now)));
+    let door = Arc::new(javdb::door::JavDbDoor::new(clock.clone()));
+    (javdb::JavDb::new(door.clone()), clock, door)
+}
+
+fn javdb() -> javdb::JavDb {
+    javdb_at(1_000_000).0
+}
 
 #[test]
 fn dmm_search_fixture() {
@@ -85,6 +109,94 @@ impl ScrapeHttp for Capture {
 struct Responder {
     requests: Mutex<Vec<HttpRequest>>,
     responses: Mutex<VecDeque<(u16, Vec<u8>)>>,
+}
+
+#[tokio::test]
+async fn lc22_javdb_access_failures_have_a_distinct_error() {
+    for status in [302, 403] {
+        let http = Responder::new(vec![
+            (200, br#"<div class="movie-list"><a class="box" href="/v/fixture"><span class="video-title"><strong>HEYZO-0001</strong></span></a></div>"#.to_vec()),
+            (status, Vec::new()),
+        ]);
+        let error = javdb().lookup(&http, "HEYZO-0001").await.err().unwrap();
+        assert_eq!(error, DomainError::ScrapeSourceUnavailable);
+    }
+}
+
+#[tokio::test]
+async fn lc22_unlisted_fc2_code_stays_unmatched() {
+    let http = Responder::new(vec![(
+        200,
+        br#"<div class="movie-list"><a class="box" href="/v/fixture"><span class="video-title"><strong>FC2-PPV-100002</strong></span></a></div>"#.to_vec(),
+    )]);
+    let matches = javdb().lookup(&http, "FC2-PPV-100001").await.unwrap();
+    assert!(matches.is_empty());
+    assert_eq!(http.urls().len(), 1);
+}
+
+#[tokio::test]
+async fn aph_r6_javdb_closing_answers_close_door_once_and_reopen_after_one_hour() {
+    let closing: [(u16, Vec<u8>); 5] = [
+        (302, Vec::new()),
+        (403, Vec::new()),
+        (429, Vec::new()),
+        (
+            200,
+            b"<html><title>Just a moment...</title></html>".to_vec(),
+        ),
+        (
+            200,
+            br#"<html><form action="/login"><input type="password" name="password"></form></html>"#
+                .to_vec(),
+        ),
+    ];
+    for (status, body) in closing {
+        let (source, clock, door) = javdb_at(1_000);
+        let http = Responder::new(vec![(status, body), (200, Vec::new())]);
+        let error = source.lookup(&http, "SSIS-001").await.err().unwrap();
+        assert_eq!(
+            error,
+            DomainError::ScrapeSourceUnavailable,
+            "status {status}"
+        );
+        assert_eq!(http.urls().len(), 1, "one request only for {status}");
+        assert!(door.is_closed());
+        // While closed the scrape asks nothing.
+        let closed = source.lookup(&http, "SSIS-001").await.err().unwrap();
+        assert_eq!(closed, DomainError::ScrapeSourceUnavailable);
+        assert_eq!(http.urls().len(), 1);
+        // Open again after one hour on the fake clock.
+        clock
+            .0
+            .store(1_000 + javdb::door::JAVDB_DOOR_MS, Ordering::SeqCst);
+        assert!(!door.is_closed());
+    }
+}
+
+#[test]
+fn lc22_official_cover_paths_use_the_same_work() {
+    let carib = carib::parse_html(
+        r#"<h1 itemprop="name">Sample</h1><script>"/images/l_l.jpg"</script>"#,
+        "010101-001",
+    )
+    .unwrap();
+    assert_eq!(
+        carib.metadata.fanart,
+        "https://www.caribbeancom.com/moviepages/010101-001/images/l_l.jpg"
+    );
+    let tokyo = tokyohot::detail(
+        r#"<h2>Sample</h2>
+        <a href="https://my.cdn.tokyo-hot.com/media/n1000/vcap/sample/640x480_small.jpg"></a>
+        <a href="https://my.cdn.tokyo-hot.com/media/n1001/jacket/n1001.jpg"></a>
+        <a href="https://my.cdn.tokyo-hot.com/media/n1000/jacket/n1000.jpg"></a>"#,
+        "N1000",
+        "n1000",
+    )
+    .unwrap();
+    assert_eq!(
+        tokyo.metadata.fanart,
+        "https://my.cdn.tokyo-hot.com/media/n1000/jacket/n1000.jpg"
+    );
 }
 impl Responder {
     fn new(responses: Vec<(u16, Vec<u8>)>) -> Self {

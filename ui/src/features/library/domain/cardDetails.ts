@@ -29,9 +29,11 @@ export function buildCardDetails(
     if (summary?.videoCount) {
       metaParts.push(zhCN.library.cardVideos(summary.countsTruncated ? "200+" : summary.videoCount));
     }
+    const displayTitle = work.title || work.folderName || zhCN.library.unnamedWork;
     details[work.folderId] = {
-      displayCode: code,
-      displayTitle: work.title || work.folderName || zhCN.library.unnamedWork,
+      // UI-20: a work without its own title must not show the code twice (code line and title).
+      displayCode: code && code !== displayTitle ? code : null,
+      displayTitle,
       displayMeta: metaParts.join(" · "),
     };
   }

@@ -98,6 +98,15 @@ impl ObservedDriveRemote {
         }
     }
 
+    #[doc(hidden)]
+    pub async fn acquire_scope_for_test(
+        &self,
+        account: &str,
+        parent: Option<&str>,
+    ) -> super::reconcile_scope::ScopeGuard {
+        self.scope_epochs.acquire(account, parent).await
+    }
+
     /// BRW-B20b: on the server fallback the listing itself is the only source
     /// of window membership, so a row is dropped when its (index-known) parent
     /// is already listed. Best effort by design; unknown parents are kept.
@@ -202,6 +211,14 @@ async fn crawl_remote_starred(
 }
 
 impl DriveRemote for ObservedDriveRemote {
+    fn list_directory_live<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        query: &'a DriveListQuery,
+    ) -> DriveFuture<'a, DrivePage> {
+        self.inner.list_directory_live(account, query)
+    }
+
     fn list_directory<'a>(
         &'a self,
         account: &'a AccountScope,
@@ -690,5 +707,13 @@ impl TrashRemote for ObservedTrashRemote {
             }
             result
         })
+    }
+
+    fn entry_phase<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> TrashFuture<'a, mypikpak_domain::drive::EntryPhase> {
+        self.inner.entry_phase(account, id)
     }
 }

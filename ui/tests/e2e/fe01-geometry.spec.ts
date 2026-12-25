@@ -107,7 +107,8 @@ async function gridBoxes(page: Page, compact: boolean, subdir = false) {
   await expectSurface(cards, contentSolid);
   const count = compact ? 3 : 4;
   const x0 = compact ? 76 : 278;
-  const y0 = (compact ? 199 : 195) - (subdir ? 0 : 20);
+  // UI-39 (round 015): 12 px between the chips and the first row at 980 too (it was 9 px there).
+  const y0 = (compact ? 202 : 195) - (subdir ? 0 : 20);
   const width = compact ? (888 - 40) / 3 : 264;
   const boxes: Measurement[] = [];
   for (let i = 0; i < 4; i++) {
@@ -124,7 +125,7 @@ async function gridBoxes(page: Page, compact: boolean, subdir = false) {
 
 async function listBoxes(page: Page, compact: boolean, subdir = false) {
   const x = compact ? 76 : 278;
-  const y = (compact ? 199 : 195) - (subdir ? 0 : 20);
+  const y = (compact ? 202 : 195) - (subdir ? 0 : 20);
   const width = compact ? 888 : 1116;
   const panel = page.locator(".mp-list-panel");
   const header = page.locator(".mp-list-header");

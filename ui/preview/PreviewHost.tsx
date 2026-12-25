@@ -25,6 +25,7 @@ import {
   type PreviewViewerScenario,
 } from "./scenarios";
 import { showcaseClock } from "./scenarios/showcase";
+import { parsePreviewSwitches } from "./scenarios/switches";
 import "./PreviewHost.css";
 
 const VIEWER_SCENARIOS: PreviewViewerScenario[] = [
@@ -166,6 +167,8 @@ function parseInitialParams() {
     netSnapshots: params.get("netSnapshots") === "1",
     netSnapshotFail: params.get("netSnapshotFail") === "1",
     netSnapshotDelayMs,
+    uploadPending: params.get("uploadPending") === "1",
+    switches: parsePreviewSwitches(params),
   };
 }
 
@@ -204,6 +207,8 @@ declare global {
     previewSearchCalls?: { query: number; status: number; rebuild: number; cancel: number };
     previewWindowCloseTest?: ReturnType<typeof createSyntheticWindowClosePort>;
     previewPlaybackOpens?: { entryId: string; expectedSessionId: string }[];
+    /** Set by a test: the next read of the top folder answers with something that is no page. */
+    previewBreakNextRead?: boolean;
     previewDriveChangeTest?: {
       emitForRoot: () => void;
       emitForFolder?: (folderId: string) => void;
@@ -228,7 +233,11 @@ export function PreviewHost() {
     netSnapshots: initial.netSnapshots,
     netSnapshotFail: initial.netSnapshotFail,
     netSnapshotDelayMs: initial.netSnapshotDelayMs,
-  }), [initial.shareMode, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs]);
+  }, {
+    delayMs: initial.switches.shareListDelayMs,
+    fail: initial.switches.shareListFail,
+    messageKey: "share.load_failed",
+  }), [initial.shareMode, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs, initial.switches.shareListDelayMs, initial.switches.shareListFail]);
   const shareLifecycle = initial.shareScenario === "share-lifecycle";
   const external = initial.shareScenario === "share-external";
   const m7a = initial.scenario === "m7a";
@@ -295,8 +304,10 @@ export function PreviewHost() {
       netSnapshots: initial.netSnapshots,
       netSnapshotFail: initial.netSnapshotFail,
       netSnapshotDelayMs: initial.netSnapshotDelayMs,
+      uploadPending: initial.uploadPending,
+      ...initial.switches,
     }),
-    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.restoreRows, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.linkPreview, initial.clipCreateFail, initial.tarName, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
+    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.restoreRows, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.linkPreview, initial.clipCreateFail, initial.tarName, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs, initial.uploadPending, initial.switches],
   );
   // UPL-PR-9: install the native-drop test seam for the committed ports instance.
   useEffect(() => {
@@ -373,8 +384,15 @@ export function PreviewHost() {
     [isPlayer, initial.shareScenario, resetTick],
   );
   const historyPort = useMemo(
-    () => initial.mediaResolve ? ports.historyPort ?? (isHistory ? createSyntheticHistoryPort(scenario as PreviewHistoryMode) : undefined) : undefined,
-    [ports.historyPort, isHistory, initial.mediaResolve, scenario, resetTick],
+    () => initial.mediaResolve
+      ? ports.historyPort ?? (isHistory
+        ? createSyntheticHistoryPort(scenario as PreviewHistoryMode, undefined, {
+          delayMs: initial.switches.historyListDelayMs,
+          messageKey: "drive.load_failed",
+        }, initial.switches.historyDeleteFailMs)
+        : undefined)
+      : undefined,
+    [ports.historyPort, isHistory, initial.mediaResolve, scenario, resetTick, initial.switches.historyListDelayMs, initial.switches.historyDeleteFailMs],
   );
   const subtitlePreview = new URLSearchParams(window.location.search).get("subtitlePreview") === "1";
   const previewPlayback = useMemo(() => {

@@ -228,7 +228,8 @@ describe("BasicSection CLD-PV-4", () => {
     await act(async () => {
       resolvers[0]!({ status: "applied", value: { kind: "bool", value: false } });
     });
-    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
+    await waitFor(() => expect(toggle).not.toHaveAttribute("aria-busy", "true"));
+    expect(screen.queryByText("已保存")).toBeNull();
     expect(toggle).toHaveAttribute("aria-checked", "false");
 
     // A failed save rolls the optimistic flip back to the committed value.

@@ -39,6 +39,10 @@ pub fn candidates(code: &str, learned: Option<&str>) -> Vec<(String, String)> {
             ));
         }
     }
+    if learned.is_none() {
+        // Keep both common digital paths ahead of the first mono path.
+        urls.swap(1, 2);
+    }
     urls
 }
 /// FB-05: Prestige/MGS label prefixes whose cover lives on `image.mgstage.com`
@@ -70,8 +74,8 @@ fn lib_b19_cid_candidates_table() {
     let c = candidates("START-100", None);
     assert!(c.len() <= 40);
     assert!(c[0].1.ends_with("/start00100pl.jpg"));
-    assert!(c[1].1.ends_with("/start100pl.jpg"));
-    assert_eq!(c[2].0, "1");
+    assert!(c[1].1.ends_with("/1start00100pl.jpg"));
+    assert!(c[2].1.ends_with("/start100pl.jpg"));
     assert!(
         mgstage("SIRO-1000")
             .unwrap()

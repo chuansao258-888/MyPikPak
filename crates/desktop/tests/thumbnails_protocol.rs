@@ -903,3 +903,262 @@ async fn thc_s16_upgrade_remote_issues_no_handle_and_no_prepare() {
     assert_eq!(remote.refresh_calls.load(Ordering::SeqCst), 0);
     assert_eq!(remote.bytes_calls.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn aph_r1_actor_photo_handles_are_versioned_and_protocol_serves_jpeg() {
+    use mypikpak_core::library::{LibraryService, LibraryStore};
+    use mypikpak_desktop::wiring::ThumbnailHandleRegistry;
+    use mypikpak_storage_sqlite::SqliteTransferStore;
+
+    let creds = Arc::new(FakeCredentialStore::new(Some(Account::A.credential())));
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteTransferStore::open(&dir.path().join("photos.sqlite")).unwrap());
+    let mut state = AppState::with_drive(
+        "actor-photo-protocol".into(),
+        Some(Arc::new(FakeAuth::default())),
+        creds,
+        true,
+        None,
+    )
+    .unwrap();
+    let snap = state.session.restore_or_get_session().await.unwrap();
+    let sess = snap.session.as_ref().unwrap();
+    let account = sess.account_scope.clone();
+    rusqlite::Connection::open(dir.path().join("photos.sqlite"))
+        .unwrap()
+        .execute_batch(&format!(
+            "INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name,work_count)
+             VALUES (7,'{account}','actor','Ada','ada',1);"
+        ))
+        .unwrap();
+    let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+    store
+        .save_actor_photo(&account, "ada", "ok", 1234, 1, Some(&jpeg))
+        .unwrap();
+    state.library = Some(Arc::new(LibraryService::new(
+        state.session.clone(),
+        store.clone(),
+    )));
+
+    let registry = ThumbnailHandleRegistry::default();
+    let first = registry
+        .insert_actor_photo(
+            "workspace",
+            &sess.session_id,
+            account.clone(),
+            7,
+            1234,
+            ThumbnailCancelToken::default(),
+        )
+        .unwrap();
+    let again = registry
+        .insert_actor_photo(
+            "workspace",
+            &sess.session_id,
+            account.clone(),
+            7,
+            1234,
+            ThumbnailCancelToken::default(),
+        )
+        .unwrap();
+    assert_eq!(first, again, "the same photo keeps its handle");
+    let newer = registry
+        .insert_actor_photo(
+            "workspace",
+            &sess.session_id,
+            account.clone(),
+            7,
+            2000,
+            ThumbnailCancelToken::default(),
+        )
+        .unwrap();
+    assert_ne!(first, newer, "a new photoAt gets a new handle");
+
+    let handle = state
+        .thumbnail_handles
+        .insert_actor_photo(
+            "workspace",
+            &sess.session_id,
+            account.clone(),
+            7,
+            1234,
+            ThumbnailCancelToken::default(),
+        )
+        .unwrap();
+    let uri: tauri::http::Uri = thumb_handle_url(&handle).parse().unwrap();
+    let res = thumb_http_response_async(&state, "workspace", &uri).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.headers()["Content-Type"], "image/jpeg");
+    assert_eq!(
+        res.headers()["Cache-Control"],
+        "private, max-age=86400, immutable"
+    );
+    assert_eq!(res.body().as_slice(), jpeg.as_slice());
+
+    // A stale version has no row -> 404, foreign window -> 404.
+    let stale_handle = state
+        .thumbnail_handles
+        .insert_actor_photo(
+            "workspace",
+            &sess.session_id,
+            account.clone(),
+            7,
+            9999,
+            ThumbnailCancelToken::default(),
+        )
+        .unwrap();
+    let stale_uri: tauri::http::Uri = thumb_handle_url(&stale_handle).parse().unwrap();
+    assert_eq!(
+        thumb_http_response_async(&state, "workspace", &stale_uri)
+            .await
+            .status(),
+        404
+    );
+    assert_eq!(
+        thumb_http_response_async(&state, "viewer-1", &uri)
+            .await
+            .status(),
+        404
+    );
+}
+
+#[tokio::test]
+async fn aph_r8_actor_photo_log_lines_carry_no_name_or_address() {
+    use mypikpak_core::library::{LibraryService, LibraryStore};
+    use mypikpak_desktop::platform::diag::{init_file_logger, set_debug_enabled};
+    use mypikpak_storage_sqlite::SqliteTransferStore;
+
+    let creds = Arc::new(FakeCredentialStore::new(Some(Account::A.credential())));
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteTransferStore::open(&dir.path().join("photos.sqlite")).unwrap());
+    let mut state = AppState::with_drive(
+        "actor-photo-logs".into(),
+        Some(Arc::new(FakeAuth::default())),
+        creds,
+        true,
+        None,
+    )
+    .unwrap();
+    let snap = state.session.restore_or_get_session().await.unwrap();
+    let sess = snap.session.as_ref().unwrap();
+    let account = sess.account_scope.clone();
+    rusqlite::Connection::open(dir.path().join("photos.sqlite"))
+        .unwrap()
+        .execute_batch(&format!(
+            "INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name,work_count)
+             VALUES (9,'{account}','actor','UniqueActorName','uniqueactorname',1);"
+        ))
+        .unwrap();
+    let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 4, 5, 6];
+    store
+        .save_actor_photo(&account, "uniqueactorname", "ok", 4321, 1, Some(&jpeg))
+        .unwrap();
+    state.library = Some(Arc::new(LibraryService::new(
+        state.session.clone(),
+        store.clone(),
+    )));
+
+    let logs = tempfile::tempdir().unwrap();
+    init_file_logger(logs.path());
+    set_debug_enabled(true);
+
+    let handle = state
+        .thumbnail_handles
+        .insert_actor_photo(
+            "workspace",
+            &sess.session_id,
+            account.clone(),
+            9,
+            4321,
+            ThumbnailCancelToken::default(),
+        )
+        .unwrap();
+    let uri: tauri::http::Uri = thumb_handle_url(&handle).parse().unwrap();
+    let res = thumb_http_response_async(&state, "workspace", &uri).await;
+    assert_eq!(res.status(), 200);
+
+    let log = std::fs::read_to_string(logs.path().join("logs").join("mypikpak.log")).unwrap();
+    assert!(
+        log.contains("kind=actor_photo"),
+        "the actor photo request must be logged: {log}"
+    );
+    for secret in [
+        "UniqueActorName",
+        "uniqueactorname",
+        "https://c0.jdbstatic.com",
+        "https://awsimgsrc.dmm.co.jp",
+    ] {
+        assert!(
+            !log.contains(secret),
+            "actor photo logs must not carry {secret}: {log}"
+        );
+    }
+}
+
+#[test]
+fn aph_r1_actor_photo_handles_200_actors_and_eviction_past_4096() {
+    use mypikpak_desktop::wiring::ThumbnailHandleRegistry;
+
+    let registry = ThumbnailHandleRegistry::default();
+    let mut handles = std::collections::HashSet::new();
+    for entity in 1..=200 {
+        let handle = registry
+            .insert_actor_photo(
+                "workspace",
+                "s",
+                "a".into(),
+                entity,
+                100,
+                ThumbnailCancelToken::default(),
+            )
+            .unwrap();
+        assert!(handles.insert(handle.clone()));
+        assert_eq!(
+            handle,
+            registry
+                .insert_actor_photo(
+                    "workspace",
+                    "s",
+                    "a".into(),
+                    entity,
+                    100,
+                    ThumbnailCancelToken::default(),
+                )
+                .unwrap()
+        );
+    }
+    let mut oldest = None;
+    for entity in 201..=4_300 {
+        let handle = registry
+            .insert_actor_photo(
+                "workspace",
+                "s",
+                "a".into(),
+                entity,
+                100,
+                ThumbnailCancelToken::default(),
+            )
+            .unwrap();
+        if entity == 201 {
+            oldest = Some(handle);
+        }
+    }
+    assert!(
+        registry
+            .get_for_window(oldest.as_deref().unwrap(), "workspace")
+            .is_none(),
+        "inserts beyond 4,096 evict the oldest handle"
+    );
+    assert!(
+        registry
+            .insert_actor_photo(
+                "workspace",
+                "s",
+                "a".into(),
+                4_300,
+                100,
+                ThumbnailCancelToken::default(),
+            )
+            .is_some()
+    );
+}

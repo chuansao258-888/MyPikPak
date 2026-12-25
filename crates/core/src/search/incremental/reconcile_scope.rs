@@ -161,6 +161,20 @@ impl ScopeEpochs {
             .filter(|epoch| *epoch != 0)
     }
 
+    /// UPL-PR-5 / LC-5: read the current epoch or allocate the first one
+    /// atomically under the per-scope gate, so an observer never supersedes
+    /// a concurrent first folder open.
+    pub async fn current_or_initialize(&self, account: &str, parent_id: Option<&str>) -> u64 {
+        let guard = self.acquire(account, parent_id).await;
+        let current = guard.epoch.load(Ordering::Acquire);
+        if current != 0 {
+            return current;
+        }
+        let epoch = self.next_epoch.fetch_add(1, Ordering::Relaxed) + 1;
+        guard.epoch.store(epoch, Ordering::Release);
+        epoch
+    }
+
     pub fn is_current(&self, account: &str, parent_id: Option<&str>, epoch: u64) -> bool {
         let registry = crate::shared::sync::lock(&self.registry);
         registry
@@ -173,5 +187,44 @@ impl ScopeEpochs {
 impl Default for ScopeEpochs {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ScopeEpochs;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn current_or_initialize_does_not_supersede_concurrent_first_bump() {
+        let epochs = Arc::new(ScopeEpochs::new());
+        let hold = epochs.acquire("acc", Some("f1")).await;
+
+        let user = {
+            let epochs = Arc::clone(&epochs);
+            tokio::spawn(async move { epochs.bump("acc", Some("f1")).await })
+        };
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+        let observer = {
+            let epochs = Arc::clone(&epochs);
+            tokio::spawn(async move { epochs.current_or_initialize("acc", Some("f1")).await })
+        };
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+        drop(hold);
+
+        let user_epoch = user.await.unwrap();
+        let observer_epoch = observer.await.unwrap();
+        assert_eq!(user_epoch, 1);
+        assert_eq!(observer_epoch, 1);
+        assert!(epochs.is_current("acc", Some("f1"), user_epoch));
+
+        // Unopened scope initializes cleanly once.
+        let fresh = epochs.current_or_initialize("acc", Some("f2")).await;
+        assert_eq!(fresh, 2);
+        assert_eq!(epochs.current_or_initialize("acc", Some("f2")).await, 2);
     }
 }

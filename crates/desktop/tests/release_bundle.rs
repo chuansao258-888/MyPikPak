@@ -81,6 +81,34 @@ fn release_conf_maps_libmpv_dll_and_notices_at_resource_root() {
         "tracked notices file must exist at {}",
         notices_file.display()
     );
+
+    // LC-51: the licence texts ship next to the library and the notices. mpv is
+    // LGPL 2.1, the FFmpeg linked into the DLL makes the whole file LGPL 3.
+    let notices = read_text(&notices_file);
+    assert!(notices.contains(REGISTERED_DLL_SHA256));
+    for (file, title, version) in [
+        (
+            "LGPL-2.1.txt",
+            "GNU LESSER GENERAL PUBLIC LICENSE",
+            "Version 2.1",
+        ),
+        (
+            "LGPL-3.0.txt",
+            "GNU LESSER GENERAL PUBLIC LICENSE",
+            "Version 3",
+        ),
+        ("GPL-3.0.txt", "GNU GENERAL PUBLIC LICENSE", "Version 3"),
+    ] {
+        let source = format!("third-party/{file}");
+        assert_eq!(
+            resources.get(&source).and_then(Value::as_str),
+            Some(file),
+            "{file} must ship next to the library"
+        );
+        let text = read_text(&desktop_dir().join(&source));
+        assert!(text.contains(title) && text.contains(version), "{file}");
+        assert!(notices.contains(file), "the notices must name {file}");
+    }
 }
 
 #[test]

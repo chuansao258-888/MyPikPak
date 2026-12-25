@@ -104,7 +104,7 @@ describe("SEL-1 pages · search results header", () => {
 
 describe("SEL-1 pages · trash select-all reducer", () => {
   const entry = (id: string): TrashEntry => ({
-    id, name: id, kind: "file", category: "doc", sizeBytes: 1, deletedAt: null,
+    id, name: id, kind: "file", category: "doc", sizeBytes: 1, purgeAt: null,
     originalParentId: null, originalPathLabel: "/", retentionLabel: null,
   });
   const trashState = (items: TrashEntry[], selectedIds: string[], selectionAnchorId: string | null = null): TrashState => ({

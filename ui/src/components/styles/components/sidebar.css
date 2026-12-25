@@ -161,10 +161,14 @@
     display: none;
   }
 
-  .mp-sidebar-account { width: 40px; padding-top: var(--space-8); }
+  /* LC-46: the narrow rail keeps the settings gear as its own rail button directly above
+     the account button, at the same 40 px size as the navigation items. */
+  .mp-sidebar-account { width: 40px; padding-top: var(--space-8); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--space-4); }
   .mp-sidebar-account-card { padding: var(--space-6); }
   .mp-sidebar-account-top { padding: 0; justify-content: center; }
-  .mp-sidebar-account-name, .mp-sidebar-account .mp-sidebar-quota-value, .mp-sidebar-account .mp-sidebar-quota-track, .mp-sidebar-account-settings { display: none; }
+  .mp-sidebar-account-settings { position: static; inset: auto; width: 40px; height: 40px; border-radius: var(--radius-inner); }
+  .mp-sidebar-account-settings svg { width: 20px; height: 20px; }
+  .mp-sidebar-account-name, .mp-sidebar-account .mp-sidebar-quota-value, .mp-sidebar-account .mp-sidebar-quota-track { display: none; }
 }
 
 @media (forced-colors: active) {
@@ -290,7 +294,12 @@
   .mp-collections-sidebar {
     position: fixed;
     z-index: var(--z-popover);
-    inset: var(--topbar-height, 0) auto 0 var(--sidebar-width);
+    top: var(--collections-drawer-top, var(--topbar-height, 0));
+    left: var(--collections-drawer-left, var(--sidebar-width));
+    right: auto;
+    bottom: var(--collections-drawer-bottom, 0);
+    height: var(--collections-drawer-height, auto);
+    max-height: var(--collections-drawer-height, none);
     border-radius: 0 var(--radius-shell) var(--radius-shell) 0;
     box-shadow: var(--shadow-sidebar);
   }

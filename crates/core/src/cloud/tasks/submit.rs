@@ -172,16 +172,7 @@ pub(in crate::cloud) fn validate_create(input: &CloudCreateInput) -> Result<(), 
             return Err(DomainError::InvalidInput);
         }
         match line.kind {
-            CloudTaskKind::Torrent => {
-                if line.text.is_some()
-                    || line
-                        .torrent_display_name
-                        .as_ref()
-                        .is_none_or(|name| name.trim().is_empty() || name.chars().count() > 256)
-                {
-                    return Err(DomainError::InvalidInput);
-                }
-            }
+            CloudTaskKind::Torrent => return Err(DomainError::InvalidInput),
             CloudTaskKind::Url | CloudTaskKind::Magnet => {
                 let Some(text) = line.text.as_ref() else {
                     return Err(DomainError::InvalidInput);

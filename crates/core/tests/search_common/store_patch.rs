@@ -28,6 +28,7 @@ fn upsert_mem_row(list: &mut Vec<StoredRow>, generation: i64, entry: &IndexedEnt
             created_at_ms: entry.created_at_ms,
             starred: entry.starred,
             location_label: String::new(),
+            ancestor_ids: Vec::new(),
         },
     });
 }

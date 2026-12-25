@@ -85,7 +85,7 @@ export const trashFileListLabels = {
   collectionAriaLabel: trash.collectionAriaLabel,
   colName: trash.colName,
   colSize: trash.colSize,
-  colModified: trash.colDeletedAt,
+  colModified: trash.colPurgeAt,
   folderKindLabel,
   starredLabel: files.starredLabel,
   ...fileListSelection,

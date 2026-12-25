@@ -51,7 +51,7 @@ it("preserves upload queue metadata from the IPC DTO", async () => {
     sessionId: "session-1",
     revision: 1,
     tasks: [{
-      transferId: "upload-1", queueKind: "upload", targetFolderId: "folder-1",
+      transferId: "upload-1", queueKind: "upload", hashing: true, targetFolderId: "folder-1",
       sourceReverifyRequired: true, sourceEntryId: "", name: "upload.bin", category: "other",
       transferredBytes: 1, totalBytes: 2, speedBytesPerSec: null, state: "paused",
       destinationLabel: "云盘", completedAt: null, canDeleteLocalFile: false,
@@ -62,7 +62,7 @@ it("preserves upload queue metadata from the IPC DTO", async () => {
   const unsubscribe = transferPort.subscribe({ expectedSessionId: "session-1", onEvent: received });
   await vi.waitFor(() => expect(received).toHaveBeenCalled());
   expect(received.mock.calls[0]![0].tasks[0]).toMatchObject({
-    queueKind: "upload", targetFolderId: "folder-1", sourceReverifyRequired: true,
+    queueKind: "upload", hashing: true, targetFolderId: "folder-1", sourceReverifyRequired: true,
   });
   unsubscribe();
 });

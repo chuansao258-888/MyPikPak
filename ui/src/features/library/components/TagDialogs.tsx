@@ -51,14 +51,19 @@ export function TagRenameDialog({ open, tag, port, sessionId, originElement, onC
   return <Dialog open={open} closeLabel={zhCN.common.close} title={text.renameTitle} originElement={originElement} onClose={onClose}
     footer={<>
       <Button variant="secondary" onClick={onClose}>{zhCN.library.scrape.cancel}</Button>
-      <Button variant="primary" pending={pending} disabled={!name.trim()}
+      <Button data-dialog-confirm variant="primary" pending={pending} disabled={!name.trim()}
         onClick={() => void submit(Boolean(merge))}>{merge ? text.mergeConfirm : text.renameTitle}</Button>
     </>}>
     <div className="mp-lib-tag-dialog">
       {merge ? <p>{text.mergeBody(tag?.name ?? "", merge.targetName, merge.targetWorkCount)}</p> : <>
         <label htmlFor="mp-lib-tag-name">{text.renameLabel}</label>
         <Input id="mp-lib-tag-name" value={name} autoFocus onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter") void submit(false); }} />
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing && name.trim()) {
+              event.preventDefault();
+              void submit(false);
+            }
+          }} />
       </>}
       {error && <InlineNotice tone="error" message={error} />}
     </div>
@@ -190,7 +195,7 @@ export function BatchTagDialog({ open, works, port, sessionId, tagOptions, origi
         <Input value={value} aria-label={text.placeholder} placeholder={text.placeholder}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
-        <Button variant="secondary" pending={pending} disabled={!value.trim()} onClick={add}>{text.batchAdd}</Button>
+        <Button data-dialog-confirm variant="secondary" pending={pending} disabled={!value.trim()} onClick={add}>{text.batchAdd}</Button>
       </div>
       <ul role="list">
         {[...coverage.entries()].sort((a, b) => b[1].folders.size - a[1].folders.size || a[1].name.localeCompare(b[1].name)).map(([entityId, entry]) => (

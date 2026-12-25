@@ -167,7 +167,18 @@ export function PlayerPage({
   const isAudio = currentItem?.category === "audio";
   const regionLabel = isAudio ? zhCN.player.audioRegionLabel : zhCN.player.regionLabel;
   const displayName = opened?.name ?? currentItem?.name ?? regionLabel;
-  const mergedCapabilities = capabilities ?? opened?.capabilities;
+  const hasVideoSize = Boolean(
+    currentItem &&
+    !isAudio &&
+    typeof currentItem.width === "number" &&
+    currentItem.width > 0 &&
+    typeof currentItem.height === "number" &&
+    currentItem.height > 0,
+  );
+  const baseCapabilities = capabilities ?? opened?.capabilities;
+  const mergedCapabilities = hasVideoSize
+    ? baseCapabilities
+    : { ...baseCapabilities, keepLongEdge: false };
   const hasFullscreen = Boolean(playerPort?.setFullscreen);
 
   const handleToggleCollapse = useCallback(() => {

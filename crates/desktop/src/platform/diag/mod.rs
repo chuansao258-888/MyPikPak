@@ -7,6 +7,8 @@ mod file_log;
 mod report;
 mod timeline;
 
+#[cfg(test)]
+pub(crate) use event::capture_events;
 pub(crate) use event::diag_event;
 pub use event::{DiagEvent, log_event};
 pub use export::{

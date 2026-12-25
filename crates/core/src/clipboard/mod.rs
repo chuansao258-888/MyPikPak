@@ -10,7 +10,7 @@ pub use download_link::{
 };
 pub use magnet_link::{MagnetLink, extract_magnet_from_args, parse_magnet_link};
 pub use popup::{ClipboardPopupDedup, MAX_POPUP_LINKS, MainPresence, POPUP_DEDUP_WINDOW_MS};
-pub use share_link::{MAX_CLIPBOARD_CHARS, ShareLink, parse_share_link};
+pub use share_link::{MAX_CLIPBOARD_CHARS, ShareLink, normalize_share_code, parse_share_link};
 pub use throttle::FocusThrottle;
 
 /// CLIP-1a: window-focus clipboard reads are throttled to at most one per

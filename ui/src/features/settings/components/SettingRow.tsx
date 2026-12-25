@@ -21,7 +21,8 @@ export function SettingRow({
   control,
 }: SettingRowProps) {
   const labelId = useId();
-  const showInlineStatus = saving || feedback?.kind === "saved" || feedback?.kind === "error" || feedback?.kind === "runtime_failed";
+  // UI-14: an instant setting is T0 — the changed control is the feedback; only a failure shows here.
+  const showInlineStatus = saving || feedback?.kind === "error" || feedback?.kind === "runtime_failed";
   const rowNotice =
     persistentNotice ??
     (feedback?.kind === "os_denied" || feedback?.kind === "requires_restart"
@@ -39,13 +40,7 @@ export function SettingRow({
                 {zhCN.settings.saving}
               </span>
             ) : showInlineStatus && feedback ? (
-              feedback.kind === "saved" ? (
-                <span className="mp-setting-status mp-setting-status--saved" role="status">
-                  {feedback.message}
-                </span>
-              ) : (
-                <InlineNotice size="sm" className="mp-setting-notice mp-setting-status--error" tone="error" message={feedback.message} />
-              )
+              <InlineNotice size="sm" className="mp-setting-notice mp-setting-status--error" tone="error" message={feedback.message} />
             ) : null}
           </div>
           {description ? <p className="mp-setting-row-desc">{description}</p> : null}

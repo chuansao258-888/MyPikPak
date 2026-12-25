@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
+import { useKeyHint, type KeyBinding } from "./shortcuts";
 import { Thumb } from "./Thumb";
 import { NavIndicator, useNavIndicator } from "./NavIndicator";
 import { NavigationItem } from "./NavigationItem";
@@ -20,6 +21,8 @@ export interface SidebarToolEntry {
   label: string;
   icon: IconName;
   onSelect: (origin: HTMLElement | null) => void;
+  /** KBD-5: named in the tooltip and `aria-keyshortcuts`. */
+  shortcut?: KeyBinding;
 }
 
 export interface SidebarProps {
@@ -43,6 +46,7 @@ export function Sidebar({
   storageQuota,
   badgeDescription,
 }: SidebarProps) {
+  const keyHint = useKeyHint();
   const activeId = items.find((item) => item.active)?.id ?? null;
   const { listRef, indicatorRef } = useNavIndicator({ activeKey: activeId, itemCount: items.length, activeSelector: '[aria-current="page"]' });
 
@@ -77,8 +81,10 @@ export function Sidebar({
               key={item.id}
               type="button"
               className="mp-nav-item mp-sidebar-tool-item"
+              data-tool-id={item.id}
               aria-label={item.label}
               title={item.label}
+              {...(item.shortcut ? keyHint(item.label, item.shortcut) : null)}
               onClick={(event) => item.onSelect(event.currentTarget)}
             >
               <Icon name={item.icon} size={20} />

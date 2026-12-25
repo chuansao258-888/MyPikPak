@@ -272,6 +272,8 @@ pub struct LibraryEntityDto {
     #[specta(type=Number)]
     pub count: u64,
     pub avatar_entry_id: Option<String>,
+    #[specta(type = Option<Number>)]
+    pub photo_at: Option<i64>,
     pub recent_folder_ids: Vec<String>,
 }
 
@@ -283,6 +285,9 @@ pub struct LibraryEntitiesPageDto {
     /// L28: counted on the first page only; later cursor pages send `null`.
     #[specta(type = Option<Number>)]
     pub total: Option<u64>,
+    /// APH-R3: missing-photo actor count on the first actor page without a query.
+    #[specta(type = Option<Number>)]
+    pub missing_photos: Option<u64>,
 }
 
 impl From<EntityPage> for LibraryEntitiesPageDto {
@@ -297,11 +302,13 @@ impl From<EntityPage> for LibraryEntitiesPageDto {
                     name: item.name,
                     count: item.count,
                     avatar_entry_id: item.avatar_entry_id,
+                    photo_at: item.photo_at,
                     recent_folder_ids: item.recent_folder_ids,
                 })
                 .collect(),
             next_cursor: page.next_cursor,
             total: page.total,
+            missing_photos: page.missing_photos,
         }
     }
 }
@@ -313,6 +320,8 @@ pub struct LibraryEntityRefDto {
     pub entity_id: i64,
     pub name: String,
     pub avatar_entry_id: Option<String>,
+    #[specta(type = Option<Number>)]
+    pub photo_at: Option<i64>,
 }
 
 impl From<EntityRef> for LibraryEntityRefDto {
@@ -321,6 +330,7 @@ impl From<EntityRef> for LibraryEntityRefDto {
             entity_id: value.entity_id,
             name: value.name,
             avatar_entry_id: value.avatar_entry_id,
+            photo_at: value.photo_at,
         }
     }
 }
@@ -494,6 +504,7 @@ impl From<FacetValue> for LibraryFacetValueDto {
     }
 }
 
+use mypikpak_core::library::photos::{ActorPhotoChange, ActorPhotoProgress};
 use mypikpak_domain::library::{
     CoverSource, ScrapeCandidate, ScrapeOutcome, ScrapeProgressEvent, WriteOp, WriteOpStep,
     WriteProgressEvent,
@@ -503,6 +514,13 @@ use mypikpak_domain::library::{
 pub struct LibraryScrapePreviewInput {
     pub expected_session_id: String,
     pub request_id: String,
+    pub folder_ids: Vec<String>,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryScrapeRetryInput {
+    pub expected_session_id: String,
+    pub job_id: String,
     pub folder_ids: Vec<String>,
 }
 #[derive(Deserialize, Type)]
@@ -567,6 +585,113 @@ impl From<mypikpak_core::library::ports::SubtitleJob> for LibrarySubtitleStatusD
         }
     }
 }
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryActorPhotosStartInput {
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryActorPhotosCancelInput {
+    pub expected_session_id: String,
+    pub job_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryActorPhotoUrlsInput {
+    pub expected_session_id: String,
+    #[specta(type=Vec<Number>)]
+    pub entity_ids: Vec<i64>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryActorPhotosStartDto {
+    pub job_id: String,
+    #[specta(type = Number)]
+    pub total: u64,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryActorPhotoUrlDto {
+    #[specta(type = Number)]
+    pub entity_id: i64,
+    pub url: String,
+}
+
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryActorPhotoChangeDto {
+    #[specta(type = Number)]
+    pub entity_id: i64,
+    #[specta(type = Number)]
+    pub photo_at: i64,
+}
+
+#[derive(Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryActorPhotoStateDto {
+    Running,
+    Done,
+    Stopped,
+    Failed,
+}
+
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryActorPhotoProgressDto {
+    pub session_id: String,
+    pub job_id: String,
+    #[specta(type = Number)]
+    pub done: u64,
+    #[specta(type = Number)]
+    pub total: u64,
+    #[specta(type = Number)]
+    pub found: u64,
+    #[specta(type = Number)]
+    pub remaining: u64,
+    pub javdb_closed: bool,
+    pub state: LibraryActorPhotoStateDto,
+    pub changed: Vec<LibraryActorPhotoChangeDto>,
+}
+
+impl From<ActorPhotoChange> for LibraryActorPhotoChangeDto {
+    fn from(change: ActorPhotoChange) -> Self {
+        Self {
+            entity_id: change.entity_id,
+            photo_at: change.photo_at,
+        }
+    }
+}
+
+impl From<ActorPhotoProgress> for LibraryActorPhotoProgressDto {
+    fn from(event: ActorPhotoProgress) -> Self {
+        use mypikpak_core::library::photos::ActorPhotoRunState;
+        let state = match event.state {
+            ActorPhotoRunState::Running => LibraryActorPhotoStateDto::Running,
+            ActorPhotoRunState::Done => LibraryActorPhotoStateDto::Done,
+            ActorPhotoRunState::Stopped => LibraryActorPhotoStateDto::Stopped,
+            ActorPhotoRunState::Failed => LibraryActorPhotoStateDto::Failed,
+        };
+        Self {
+            session_id: event.session_id,
+            job_id: event.job_id,
+            done: event.done,
+            total: event.total,
+            found: event.found,
+            remaining: event.remaining,
+            javdb_closed: event.javdb_closed,
+            state,
+            changed: event.changed.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryWriteOpInput {
@@ -766,6 +891,8 @@ mod scrape_tests {
                 files: Vec::new(),
                 prepared: false,
                 nfo_only: false,
+                failed_pictures: vec![],
+                records_replaced: false,
             },
             error_code: Some("invalid_input".into()),
             updated_at: 0,

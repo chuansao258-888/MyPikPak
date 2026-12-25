@@ -5,6 +5,7 @@ use mypikpak_domain::{
         ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskState, SecretPassword,
         TarPackRequest, TarTaskSnapshot, TarTaskState,
     },
+    drive::EntryId,
     transfers::OperationId,
 };
 
@@ -151,4 +152,8 @@ pub struct ExtractStatusView {
     pub completed_count: u32,
     pub total_count: u32,
     pub extract_id: Option<String>,
+    pub result_folder_id: Option<String>,
+    /// LC-30 (a): non-`None` once when the extraction first settles
+    /// `Completed`, so the desktop command refreshes the archive's folder.
+    pub refresh_archive_id: Option<EntryId>,
 }

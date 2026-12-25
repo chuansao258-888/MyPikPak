@@ -170,26 +170,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb-bg) transparent;
   padding-right: var(--space-2);
-}
-
-.mp-bubble-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-.mp-bubble-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.mp-bubble-list::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-3);
-  background: var(--scrollbar-thumb-bg);
-}
-
-.mp-bubble-list::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover-bg);
 }
 
 .mp-bubble-recent {

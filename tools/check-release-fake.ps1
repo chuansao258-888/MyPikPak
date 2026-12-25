@@ -31,6 +31,7 @@ $markers = @(
   "MYPIKPAK_FAKE",
   "development_state",
   "FakeAuth",
+  "FakePhotoSources",
   "DEMO-"
 )
 

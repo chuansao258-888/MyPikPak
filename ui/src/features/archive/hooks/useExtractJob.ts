@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { FolderPickerDialogProps, IconName } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type {
   ArchiveExtractState,
-  ArchivePort,
-  ArchivePortError,
+  ArchiveHookContext,
   ExtractStatus,
 } from "../state/types";
 
@@ -19,12 +17,18 @@ export interface ExtractJob {
   targetFolderId: string | null;
   targetName: string;
   extractId: string | null;
+  resultFolderId: string | null;
+}
+
+function archiveBaseName(name: string): string {
+  return name.replace(/\.(?:tar\.(?:gz|bz2|xz)|zip|rar|7z|tar|tgz|gz|bz2|xz)$/i, "") || name;
 }
 
 export function useExtractJob({
   port,
   sessionId,
   archiveFileId,
+  archiveName,
   handleFailure,
   setNotice,
   showToast,
@@ -34,19 +38,13 @@ export function useExtractJob({
   listFolders,
   openWithPassword,
   extractOperation,
-}: {
-  port: ArchivePort;
-  sessionId: string;
-  archiveFileId: string;
-  handleFailure: (raw: unknown) => ArchivePortError;
-  setNotice: Dispatch<SetStateAction<{ tone: "info" | "warning" | "error"; message: string } | null>>;
+}: ArchiveHookContext & {
   showToast: (message: string, icon?: IconName) => void;
   selected: Set<string>;
   password: string | null;
   meta: { encrypted: boolean; usesDefaultDestination: boolean };
   listFolders?: FolderPickerDialogProps["listFolders"];
   openWithPassword: () => void;
-  extractOperation: RefObject<string | null>;
 }) {
   const [choosing, setChoosing] = useState(false);
   const [target, setTarget] = useState<{ id: string | null; name: string } | null>(null);
@@ -70,6 +68,7 @@ export function useExtractJob({
             completedCount: next.completedCount,
             totalCount: next.totalCount,
             extractId: next.extractId ?? prev.extractId,
+            resultFolderId: next.resultFolderId ?? prev.resultFolderId,
           });
         },
         (raw: unknown) => {
@@ -142,6 +141,7 @@ export function useExtractJob({
         targetFolderId: target.id,
         targetName: target.name,
         extractId: started.extractId,
+        resultFolderId: null,
       });
       if (started.state === "outcome_unknown") {
         setNotice({ tone: "warning", message: labels.unknownBody });
@@ -159,6 +159,7 @@ export function useExtractJob({
             targetFolderId: target.id,
             targetName: target.name,
             extractId: null,
+            resultFolderId: null,
           });
         }
       }
@@ -181,6 +182,7 @@ export function useExtractJob({
         completedCount: next.completedCount,
         totalCount: next.totalCount,
         extractId: next.extractId ?? prev.extractId,
+        resultFolderId: next.resultFolderId ?? prev.resultFolderId,
       });
       if (next.state === "extracting") {
         setWatching(true);
@@ -207,7 +209,13 @@ export function useExtractJob({
           body: job.totalCount > 0 ? labels.progressText(job.completedCount, job.totalCount) : labels.processingHint,
         };
       case "completed":
-        return { icon: "check" as const, title: labels.completedTitle, body: labels.completedBody };
+        return {
+          icon: "check" as const,
+          title: labels.completedTitle,
+          body: job.targetFolderId === null
+            ? labels.completedTargetBody(archiveBaseName(archiveName))
+            : labels.completedBody,
+        };
       case "failed":
         return { icon: "alert" as const, title: labels.failedTitle, body: labels.failedBody };
       case "failed_wrong_password":
@@ -221,10 +229,10 @@ export function useExtractJob({
         return exhaustive;
       }
     }
-  }, [job]);
+  }, [job, archiveName]);
 
   const jobTerminal = job !== null && job.state !== "extracting";
-  const jobReconcilable = job !== null && job.state !== "failed" && (job.state !== "extracting" || !watching);
+  const jobReconcilable = job !== null && (job.state === "outcome_unknown" || (job.state === "extracting" && !watching));
 
   return {
     choosing,

@@ -109,9 +109,11 @@ export function computeFloatingGeometry(input: FloatingGeometryInput): FloatingG
 
   const horizontalExtent = matchWidth ? anchorRect.width : width;
   const minLeft = bounds.left + margin;
-  const maxLeft = bounds.right - margin - horizontalExtent;
+  const minTop = bounds.top + margin;
+  const maxLeft = Math.max(minLeft, bounds.right - margin - horizontalExtent);
+  const maxTop = Math.max(minTop, bounds.bottom - margin - height);
   const clampedLeft = clamp(left, minLeft, maxLeft);
-  const clampedTop = clamp(top, bounds.top + margin, bounds.bottom - margin - height);
+  const clampedTop = clamp(top, minTop, maxTop);
 
   let availableSpace: number;
   if (side === "bottom") {

@@ -1,7 +1,14 @@
-import { memo, useCallback, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useCallback, useState } from "react";
 import { Icon, type IconName } from "./Icon";
 import { SelectionCircle } from "./SelectionCircle";
 import { useThumbImageState } from "./useThumbImageState";
+import {
+  fileEntryClickHandler,
+  fileEntryKeyDownHandler,
+  fileEntryOptionProps,
+  useFileEntryTabStop,
+  type FileEntryCommonProps,
+} from "./fileEntry";
 
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
 
@@ -37,34 +44,10 @@ export interface CollectionEntry {
   changeHighlighted?: boolean;
 }
 
-export interface FileCardProps {
-  entry: CollectionEntry;
-  selected: boolean;
+export interface FileCardProps extends FileEntryCommonProps {
   metaText: string;
-  starredLabel: string;
-  /** Caller-owned accessible name for the selection badge (locale `selectItem`). */
-  selectItemLabel?: (name: string) => string;
-  /** Caller-owned pinned badge accessible names. */
-  pinnedLabel?: string;
   pinnedStarredLabel?: string;
-  thumbnailUrl?: string | null;
   previewThumbs?: readonly { id: string; url: string }[];
-  /** THC-B11: the image failed, so the owner can drop and re-request it once. */
-  onThumbnailError?: (entryId: string, url: string) => void;
-  /** THC-S16: the image loaded; the owner may stop watching it for upgrade. */
-  onThumbnailLoad?: (entryId: string) => void;
-  ariaPosInSet?: number;
-  ariaSetSize?: number;
-  onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
-  onOpen: (entry: CollectionEntry) => void;
-  onArrowNav: (currentId: string, direction: "next" | "prev", extendRange?: boolean) => void;
-  itemRef?: (el: HTMLElement | null) => void;
-  /** BRW-B18c: this card was re-inserted by a trash undo; show the restore tint. */
-  restoring?: boolean;
-  /** FE-PERF-01: stable `(event, entryId)` callback; the card supplies its own id. */
-  onItemDragStart?: (event: React.DragEvent<HTMLDivElement>, entryId: string) => void;
-  /** FE-PERF-01: separate badge prop so FileList never has to clone the entry. */
-  collectionMembership?: CollectionMembershipBadge;
 }
 
 export const FileCard = memo(function FileCard({
@@ -85,10 +68,12 @@ export const FileCard = memo(function FileCard({
   onOpen,
   onArrowNav,
   itemRef,
+  tabStop = true,
   restoring,
   onItemDragStart,
   collectionMembership,
 }: FileCardProps) {
+  const { setRootRef } = useFileEntryTabStop(tabStop, itemRef);
   const iconName: IconName = entry.category;
   const membership = collectionMembership ?? entry.collectionMembership;
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
@@ -103,43 +88,17 @@ export const FileCard = memo(function FileCard({
       ? previewThumbs.filter((tile) => !failedPreviewUrls[tile.url]).slice(0, 3)
       : [];
 
-  const handleClick = (event: MouseEvent<HTMLDivElement>) => {
-    onSelect(entry.id, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey });
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === " ") {
-      event.preventDefault();
-      onSelect(entry.id, { additive: true, range: false });
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      onOpen(entry);
-    } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      event.preventDefault();
-      onArrowNav(entry.id, "next", event.shiftKey);
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      event.preventDefault();
-      onArrowNav(entry.id, "prev", event.shiftKey);
-    }
-  };
+  const handleClick = fileEntryClickHandler(entry.id, onSelect);
+  const handleKeyDown = fileEntryKeyDownHandler(entry, { onSelect, onOpen, onArrowNav }, { horizontal: true, selfTargetOnly: false });
 
   return (
     <div
-      ref={itemRef}
       role="option"
-      tabIndex={0}
-      aria-selected={selected}
-      aria-posinset={ariaPosInSet}
-      aria-setsize={ariaSetSize}
-      data-entry-id={entry.id}
-      data-restoring={restoring ? "true" : undefined}
-      className={`mp-file-card${entry.changeHighlighted ? " mp-change-highlight" : ""}`}
-      draggable={onItemDragStart ? true : undefined}
-      onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
-      onClick={handleClick}
-      onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
-      onDoubleClick={() => onOpen(entry)}
-      onKeyDown={handleKeyDown}
+      {...fileEntryOptionProps({
+        entry, selected, ariaPosInSet, ariaSetSize, tabStop, restoring,
+        className: `mp-file-card${entry.changeHighlighted ? " mp-change-highlight" : ""}`,
+        onItemDragStart, setRootRef, onClick: handleClick, onDoubleClick: () => onOpen(entry), onKeyDown: handleKeyDown,
+      })}
     >
       <div className={`mp-file-card-thumb mp-cat-${entry.category}`}>
         <SelectionCircle entryId={entry.id} name={entry.name} label={selectItemLabel ? selectItemLabel(entry.name) : entry.name} selected={selected} onSelect={onSelect} />

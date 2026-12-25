@@ -26,7 +26,8 @@ test("create and picker use the adopted dialog and row dimensions", async ({ pag
   const create = page.getByRole("dialog", { name: "新建文件夹" });
   await expect(create).toBeVisible();
   await expect.poll(async () => Math.abs((await create.boundingBox())!.width - 480)).toBeLessThanOrEqual(2);
-  expect(Math.abs((await create.boundingBox())!.height - 250)).toBeLessThanOrEqual(2);
+  // UI-33: a dialog is as high as its content; the 250 px of before left an empty strip above the buttons.
+  expect(Math.abs((await create.boundingBox())!.height - 229)).toBeLessThanOrEqual(2);
   await create.getByRole("button", { name: "取消" }).click();
   await expect(create).toHaveCount(0);
   await page.getByRole("option", { name: /旅行照片/ }).click();

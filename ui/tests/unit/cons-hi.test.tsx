@@ -88,9 +88,10 @@ describe("CON-P-4 (CONS-R7) optimistic removal", () => {
   });
 
   it("CON-P-4 per-item clear is optimistic and rolls back on failure", async () => {
+    // LC-34(a): one row uses the token-free deleteEntries path like the selected rows.
     const gate = deferred<{ entries: []; historyClearEpoch: number }>();
-    const clear = vi.fn(() => gate.promise);
-    await mountHistory({ clear });
+    const deleteEntries = vi.fn(() => gate.promise);
+    await mountHistory({ deleteEntries });
 
     fireEvent.click(within(rowAt(0)).getByRole("button", { name: "删除记录 视频 1.mp4" }));
     const dialog = await screen.findByRole("dialog", { name: "删除 1 条播放记录？" });

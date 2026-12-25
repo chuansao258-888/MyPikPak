@@ -82,4 +82,12 @@ describe("share code dialog (M7-D03, M7-AC-02)", () => {
     expect(await screen.findByText("请输入分享码。")).toBeInTheDocument();
     expect(resolve).not.toHaveBeenCalled();
   });
+
+  it("LC-25 routes with the normalized shareCode returned by share_resolve", async () => {
+    const resolve = vi.fn(async () => ({ status: "ok", shareCode: "NORM-42" }));
+    const { onValid } = dialog(resolve);
+    await typeCode("https://mypikpak.com/s/NORM-42?from=copy");
+    fireEvent.click(screen.getByRole("button", { name: "查看分享" }));
+    await waitFor(() => expect(onValid).toHaveBeenCalledExactlyOnceWith("NORM-42", null));
+  });
 });

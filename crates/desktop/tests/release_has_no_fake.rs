@@ -20,6 +20,7 @@ const MARKERS: &[&str] = &[
     "development_state",
     "FakeAuth",
     "FakeScrapeSource",
+    "FakePhotoSources",
     "DEMO-",
 ];
 

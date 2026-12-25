@@ -1,11 +1,91 @@
+use mypikpak_core::transfers::ports::{UploadRemote, UploadTarget, UploadWrite};
+use mypikpak_core::trash::TrashRemote;
 use mypikpak_domain::{
-    drive::{EntryId, FilterCategory, MutationOutcome},
+    drive::{EntryId, EntryPhase, FilterCategory, MutationOutcome},
     error::DomainError,
     trash::{RestoreOutcome, TrashEntry, TrashListQuery},
 };
 
+use crate::drive::FakeDrive;
+use crate::transfers::{FakeUpload, UploadScenario};
+
 use super::fixtures::{FIXTURE, load_items};
 use super::{FakeTrash, TrashScenario};
+
+#[tokio::test]
+async fn fake_pending_upload_placeholder_reports_pending_and_is_deleted_by_id() {
+    let tree = FakeDrive::new_shared_tree();
+    let upload = FakeUpload::new(tree.clone(), UploadScenario::InstantMissWhole);
+    let trash = FakeTrash::with_tree(tree.clone(), TrashScenario::Normal);
+    let account = "synthetic-a".to_string();
+    let operation = mypikpak_domain::transfers::OperationId("pending-op".into());
+    let target = UploadTarget {
+        folder: None,
+        folder_group: "batch".into(),
+        relative_dir: String::new(),
+        name: "placeholder.bin".into(),
+    };
+    let hash = "0123456789abcdef0123456789abcdef01234567";
+    let write = UploadWrite {
+        operation: &operation,
+        target: &target,
+        size: 4,
+        hash,
+    };
+    upload.probe_instant(&account, &write).await.unwrap();
+    let entry = EntryId(operation.0.clone());
+    assert_eq!(
+        TrashRemote::entry_phase(&trash, &account, &entry)
+            .await
+            .unwrap(),
+        EntryPhase::Pending,
+        "an unfinished upload placeholder must be pending"
+    );
+
+    let results = TrashRemote::delete_permanently(&trash, &account, std::slice::from_ref(&entry))
+        .await
+        .unwrap();
+    assert_eq!(results[0].outcome, MutationOutcome::Succeeded);
+    assert_eq!(
+        TrashRemote::entry_phase(&trash, &account, &entry)
+            .await
+            .unwrap(),
+        EntryPhase::Missing
+    );
+
+    let complete_op = mypikpak_domain::transfers::OperationId("complete-op".into());
+    let complete_target = UploadTarget {
+        name: "done.bin".into(),
+        ..target
+    };
+    let complete_write = UploadWrite {
+        operation: &complete_op,
+        target: &complete_target,
+        size: 4,
+        hash,
+    };
+    upload
+        .probe_instant(&account, &complete_write)
+        .await
+        .unwrap();
+    let complete_entry = EntryId(complete_op.0.clone());
+    assert_eq!(
+        TrashRemote::entry_phase(&trash, &account, &complete_entry)
+            .await
+            .unwrap(),
+        EntryPhase::Pending
+    );
+    upload
+        .upload_whole(&account, &complete_write, b"same".to_vec())
+        .await
+        .unwrap();
+    assert_eq!(
+        TrashRemote::entry_phase(&trash, &account, &complete_entry)
+            .await
+            .unwrap(),
+        EntryPhase::Complete
+    );
+}
 
 #[test]
 fn trashed_subtree_is_hidden_and_restore_preserves_original_children() {
@@ -71,7 +151,7 @@ fn fixture_lists_filter_sorts_and_isolates_accounts() {
     assert_eq!(all.len(), 7);
     assert!(
         all.windows(2)
-            .all(|pair| pair[0].deleted_at >= pair[1].deleted_at)
+            .all(|pair| pair[0].purge_at >= pair[1].purge_at)
     );
     let folders = api
         .list(
@@ -89,7 +169,7 @@ fn fixture_lists_filter_sorts_and_isolates_accounts() {
         .iter()
         .find(|item| item.id.0 == "trash-other-null")
         .unwrap();
-    assert!(null.size_bytes.is_none() && null.deleted_at.is_none());
+    assert!(null.size_bytes.is_none() && null.purge_at.is_none());
 }
 
 #[test]

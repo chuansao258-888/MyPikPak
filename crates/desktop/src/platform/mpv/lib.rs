@@ -12,9 +12,9 @@ use super::ffi::{EXPECTED_CLIENT_API_VERSION, MpvApi, MpvEvent, MpvHandle, MpvNo
 
 pub const DLL_FILENAME: &str = "libmpv-2.dll";
 
-/// Registered SHA-256 of `libmpv-2.dll` (zhongfly build 2026-11-24-35efcf53d5, M8-R44).
+/// Registered SHA-256 of `libmpv-2.dll` (zhongfly build 2026-12-24-af4a2cd749, M8-R44).
 pub const REGISTERED_DLL_SHA256: &str =
-    "13dec6e0f24db50e513301db4e681f59960634078d2cacf3f38355991f070d85";
+    "f68c93abb41042753aab031d1f3912ce8da6c23f3f40201e4cba1568ebfb374b";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MpvLoadError(pub String);

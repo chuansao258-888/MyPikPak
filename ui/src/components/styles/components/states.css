@@ -1,5 +1,6 @@
 /* W4 (styles-ownership): ErrorState renders these classes; the visuals come from the
-   NoticeCard/feedback composition, the wrapper itself is intentionally unstyled. */
+   NoticeCard/feedback composition, the classes themselves are intentionally unstyled.
+   The place of a page-level state is `.mp-empty-region` in content.css (UI-46). */
 .mp-error-state { }
 .mp-error-state--inline { }
 
@@ -13,10 +14,18 @@
   color: var(--color-ink-secondary);
 }
 
-/* The page-level state fills its flex column; the Library notice is a small inline block. */
-.mp-page-canvas > .mp-loading-state,
-.mp-files-loading-placeholder > .mp-loading-state { min-height: 0; }
+/* The line under the works of the Library while the next page is on its way. */
 .mp-loading-state.mp-library-loading { padding: var(--space-8); }
+
+.mp-loading-state-label {
+  margin: 0;
+  font-size: var(--font-size-14);
+}
+
+.mp-state-actions {
+  display: inline-flex;
+  gap: var(--space-10);
+}
 
 .mp-loading-state--skeleton {
   align-items: stretch;

@@ -1,3 +1,5 @@
+mod discard;
+mod pictures;
 pub mod resume;
 mod steps;
 pub(crate) mod upload_one;
@@ -76,44 +78,6 @@ impl LibraryService {
         let ops = self.store.list_incomplete(&a)?;
         self.refence(expected, epoch, &a)?;
         Ok(ops)
-    }
-    pub async fn write_discard(
-        &self,
-        expected: &str,
-        id: &str,
-        cloud: &dyn CloudWritePort,
-    ) -> Result<(), DomainError> {
-        let _lock = self.writes.lock().await;
-        let (epoch, account) = self.account_epoch(expected)?;
-        let Some(op) = self.store.get_write_op(&account, id)? else {
-            return Ok(());
-        };
-        if op.step == WriteOpStep::Done {
-            return Ok(());
-        }
-        // A failed rename can leave a mix of final files and temporary
-        // uploads. Never recycle a final name or a pre-existing avatar.
-        for file in op.payload.files.iter().filter(|f| f.request_id.is_some()) {
-            let temp = steps::temp(file)?;
-            self.refence(expected, epoch, &account)?;
-            let entries = cloud.list(expected, &file.folder_id).await?;
-            if let Some(entry) = entries.iter().find(|entry| {
-                !entry.folder
-                    && entry.name == temp
-                    && file.entry_id.as_ref().is_none_or(|id| id == &entry.id)
-                    && entry.sha1.eq_ignore_ascii_case(&file.sha1)
-            }) {
-                self.refence(expected, epoch, &account)?;
-                cloud.trash(expected, &entry.id).await?;
-            }
-        }
-        let store = Arc::clone(&self.store);
-        let id = id.to_owned();
-        self.session
-            .with_committed_write(expected, Some(epoch), move |a| {
-                store.delete_write_op(a, &id)
-            })
-            .await
     }
     pub async fn write_retry(
         &self,
@@ -208,6 +172,8 @@ impl LibraryService {
                     files: vec![],
                     prepared: false,
                     nfo_only: false,
+                    failed_pictures: vec![],
+                    records_replaced: false,
                 },
             };
             let store = Arc::clone(&self.store);

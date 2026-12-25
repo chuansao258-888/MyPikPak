@@ -228,7 +228,7 @@ impl SqliteTransferStore {
                 .map_err(|_| storage_error())?;
             let mut out = Vec::with_capacity(raw_rows.len());
             for raw in raw_rows {
-                out.push(raw_to_indexed(raw, String::new())?);
+                out.push(raw_to_indexed(raw, Default::default())?);
             }
             Ok(out)
         })

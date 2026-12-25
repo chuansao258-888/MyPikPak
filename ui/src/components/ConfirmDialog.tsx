@@ -141,6 +141,7 @@ export function ConfirmDialog({
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel disabled={pending}>{cancelLabel}</Button>
         <Button
+          data-dialog-confirm
           variant={danger ? "dangerTint" : "primary"}
           disabled={blocked}
           aria-busy={pending || undefined}

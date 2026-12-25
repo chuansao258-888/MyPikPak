@@ -38,8 +38,8 @@ for (const width of [1440, 980]) {
     await showCollectionTreeIfNeeded(page, width);
     const tree = page.getByRole("region", { name: "片单树" });
     await tree.getByRole("button", { name: "新建片单", exact: true }).click();
-    await page.getByRole("textbox", { name: "合集名称" }).fill(LONG_COLLECTION);
-    await page.getByRole("textbox", { name: "合集名称" }).press("Enter");
+    await page.getByRole("textbox", { name: "片单名称" }).fill(LONG_COLLECTION);
+    await page.getByRole("textbox", { name: "片单名称" }).press("Enter");
     const treeRow = page.getByRole("treeitem", { name: LONG_COLLECTION });
     await expect(treeRow).toBeVisible();
     expect(await treeRow.locator(".mp-collection-tree-name").getAttribute("title")).toBe(LONG_COLLECTION);

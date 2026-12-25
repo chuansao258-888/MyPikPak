@@ -1,5 +1,8 @@
-use crate::http::{ScrapeStatus, allowed, is_redirect_status, status_outcome};
-use image::{ImageFormat, ImageReader, imageops::FilterType};
+use crate::{
+    http::{ScrapeStatus, allowed, is_redirect_status, photo_status, status_outcome},
+    javdb::{door::JavDbDoor, mark},
+};
+use image::imageops::FilterType;
 use mypikpak_core::library::{
     LibraryStore, SCRAPE_COVER_PROBE_BUDGET_MS, SCRAPE_DMM_FALLBACK_PROBES,
     cover::{cid, verify},
@@ -7,25 +10,36 @@ use mypikpak_core::library::{
 };
 use mypikpak_domain::{error::DomainError, library::*};
 use std::{
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
-#[derive(Default)]
 pub struct OfficialCover {
     /// FB-05: per-run breaker; a DMM image 3xx that is not the `now_printing`
     /// placeholder means every further `pics.dmm.co.jp` probe is pointless.
     dmm_image_tripped: AtomicBool,
+    /// APH-R6 / LC-45: the shared JavDB access door.
+    door: Arc<JavDbDoor>,
+}
+
+impl OfficialCover {
+    pub fn new(door: Arc<JavDbDoor>) -> Self {
+        Self {
+            dmm_image_tripped: AtomicBool::new(false),
+            door,
+        }
+    }
 }
 
 fn thumbnail(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut reader = ImageReader::with_format(std::io::Cursor::new(bytes), ImageFormat::Jpeg);
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(8192);
-    limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(96 * 1024 * 1024);
-    reader.limits(limits);
-    let img = reader.decode().ok()?;
+    let img = crate::image_decode::decode_jpeg(
+        bytes,
+        mypikpak_domain::limits::SCRAPE_IMAGE_MAX_SIDE,
+        mypikpak_domain::limits::SCRAPE_IMAGE_MAX_ALLOC_BYTES,
+    )?;
     if img.width() < 160 || img.height() < 100 {
         return None;
     }
@@ -56,17 +70,10 @@ async fn send_probe(
         url: url.into(),
         json: None,
         no_redirect: true,
+        retry: true,
+        max_bytes: None,
     })
     .await
-}
-
-async fn fetch(
-    http: &dyn ScrapeHttp,
-    site: Site,
-    url: &str,
-) -> Result<Option<Vec<u8>>, DomainError> {
-    let r = send_probe(http, site, url).await?;
-    Ok((status_outcome(r.status) == ScrapeStatus::Ok).then_some(r.body))
 }
 
 fn is_dmm_break(r: &HttpResponse) -> bool {
@@ -75,6 +82,11 @@ fn is_dmm_break(r: &HttpResponse) -> bool {
     }
     let location = r.location.as_deref().unwrap_or("");
     let placeholder = location.contains("now_printing")
+        || reqwest::Url::parse(location).is_ok_and(|url| {
+            url.scheme() == "https"
+                && url.host_str() == Some("pics.dmm.com")
+                && url.path().starts_with("/mono/noimage/")
+        })
         || String::from_utf8_lossy(&r.body).contains("now_printing");
     !placeholder
 }
@@ -166,30 +178,45 @@ impl OfficialCover {
         let Some((label, _)) = cid::parts(&m.code) else {
             return Ok(());
         };
-        if reference.is_empty() || label.starts_with("fc2") || label == "heyzo" {
+        // Covers lie on the picture host; an address on the site itself is none.
+        if reference.is_empty() || crate::javdb::is_site_page(&reference) {
             return Ok(());
         }
-        let Some(gray) = fetch(http, Site::JavDb, &reference)
-            .await?
-            .and_then(|b| thumbnail(&b))
-        else {
-            return Ok(());
+        let javdb_cover = crate::javdb::is_cover_url(&reference);
+        // LC-45 order: official cover (as today, probed from the JavDB
+        // reference) wins; then the JavDB cover when the mark is absent; else
+        // the video frame (no fanart). A closed door counts as no JavDB cover.
+        let response = match send_probe(http, Site::JavDb, &reference).await {
+            Ok(response) => response,
+            Err(error) => return Err(error),
         };
-        if let Some(url) = cid::mgstage(&m.code)
-            && probe(http, Site::Mgstage, &url, &gray).await?
-        {
-            c.cover = CoverSource::MgstageOfficial;
-            m.fanart = url;
+        if status_outcome(response.status) != ScrapeStatus::Ok {
             return Ok(());
         }
-        let learned = store.get_dmm_prefix(&label)?;
-        if let Some((prefix, url)) = self
-            .probe_dmm_fallback(http, &m.code, &gray, learned.as_deref())
-            .await?
-        {
-            store.put_dmm_prefix(&label, &prefix, store.now_ms())?;
-            m.fanart = url;
-            c.cover = CoverSource::DmmProbed;
+        let bytes = response.body;
+        let official_probe = !label.starts_with("fc2") && label != "heyzo";
+        if official_probe && let Some(gray) = thumbnail(&bytes) {
+            if let Some(url) = cid::mgstage(&m.code)
+                && probe(http, Site::Mgstage, &url, &gray).await?
+            {
+                c.cover = CoverSource::MgstageOfficial;
+                m.fanart = url;
+                return Ok(());
+            }
+            let learned = store.get_dmm_prefix(&label)?;
+            if let Some((prefix, url)) = self
+                .probe_dmm_fallback(http, &m.code, &gray, learned.as_deref())
+                .await?
+            {
+                store.put_dmm_prefix(&label, &prefix, store.now_ms())?;
+                m.fanart = url;
+                c.cover = CoverSource::DmmProbed;
+                return Ok(());
+            }
+        }
+        if javdb_cover && !self.door.is_closed() && !mark::jpeg_is_marked(&bytes) {
+            c.cover = CoverSource::JavDbClean;
+            m.fanart = reference;
         }
         Ok(())
     }
@@ -215,18 +242,34 @@ impl CoverResolver for OfficialCover {
     }
     fn image<'a>(&'a self, http: &'a dyn ScrapeHttp, url: &'a str) -> LibraryFuture<'a, Vec<u8>> {
         Box::pin(async move {
+            // LC-45: take the site from the address; a JavDB cover is fetched
+            // again and the mark test is repeated on the bytes to upload.
             let site = if allowed(Site::Mgstage, url) {
                 Site::Mgstage
-            } else {
+            } else if allowed(Site::Dmm, url) {
                 Site::Dmm
+            } else if crate::javdb::is_cover_url(url) {
+                Site::JavDb
+            } else {
+                return Err(DomainError::InvalidInput);
             };
             if !url.ends_with(".jpg") {
                 return Err(DomainError::InvalidInput);
             }
-            let bytes = fetch(http, site, url)
-                .await?
-                .ok_or(DomainError::SourceUnreadable)?;
+            if site == Site::JavDb && self.door.is_closed() {
+                return Err(DomainError::SourceUnreadable);
+            }
+            let response = send_probe(http, site, url).await?;
+            // F-06: the cover picture host answers without a session and never
+            // closes the javdb.com door.
+            // F-15: only a missing or unreadable picture means "no cover"; a
+            // refusal or a server error fails the step, so a retry asks again.
+            photo_status(response.status)?;
+            let bytes = response.body;
             if !bytes.starts_with(&[255, 216, 255]) {
+                return Err(DomainError::SourceUnreadable);
+            }
+            if site == Site::JavDb && mark::jpeg_is_marked(&bytes) {
                 return Err(DomainError::SourceUnreadable);
             }
             Ok(bytes)
@@ -238,6 +281,53 @@ impl CoverResolver for OfficialCover {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    struct ManualClock(std::sync::atomic::AtomicU64);
+
+    impl ManualClock {
+        fn new(now: u64) -> Arc<Self> {
+            Arc::new(Self(std::sync::atomic::AtomicU64::new(now)))
+        }
+    }
+
+    impl ScrapeClock for ManualClock {
+        fn now_ms(&self) -> u64 {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    fn door() -> Arc<JavDbDoor> {
+        Arc::new(JavDbDoor::new(ManualClock::new(0)))
+    }
+
+    fn official_cover() -> OfficialCover {
+        OfficialCover::new(door())
+    }
+
+    fn jpeg_bytes(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+            .encode(pixels, width, height, image::ExtendedColorType::L8)
+            .unwrap();
+        bytes
+    }
+
+    fn marked_strip_jpeg(width: u32, height: u32) -> Vec<u8> {
+        let template = mark::template_strip();
+        let mut pixels = vec![30_u8; (width * height) as usize];
+        let top = height as usize - mark::STRIP_TOP_ABOVE;
+        for y in 0..mark::STRIP_HEIGHT {
+            for x in 0..mark::STRIP_WIDTH {
+                let mark = template[y * mark::STRIP_WIDTH + x];
+                if mark > 0 {
+                    let px = mark::STRIP_X + x;
+                    let py = top + y;
+                    pixels[py * width as usize + px] = 210;
+                }
+            }
+        }
+        jpeg_bytes(width, height, &pixels)
+    }
 
     struct Redirect;
     impl ScrapeHttp for Redirect {
@@ -263,11 +353,75 @@ mod tests {
     #[tokio::test]
     async fn lib_b19_never_writes_source_watermarked_image() {
         assert_eq!(
-            OfficialCover::default()
+            official_cover()
                 .image(&Redirect, "https://c0.jdbstatic.com/covers/x.jpg")
                 .await
                 .unwrap_err(),
             DomainError::InvalidInput
+        );
+    }
+
+    struct StaticImage {
+        site: Site,
+        url: &'static str,
+        bytes: Vec<u8>,
+    }
+    impl ScrapeHttp for StaticImage {
+        fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            assert_eq!(request.site, self.site);
+            assert_eq!(request.url, self.url);
+            let bytes = self.bytes.clone();
+            Box::pin(async move {
+                Ok(HttpResponse {
+                    status: 200,
+                    body: bytes,
+                    location: None,
+                })
+            })
+        }
+    }
+
+    struct NoRequests;
+    impl ScrapeHttp for NoRequests {
+        fn send(&self, _: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            panic!("a closed JavDB door must not send a request");
+        }
+    }
+
+    #[tokio::test]
+    async fn lc45_write_image_takes_site_from_address_and_repeats_mark_test() {
+        let url = "https://c0.jdbstatic.com/covers/zy/ZY5eq.jpg";
+        let clean = jpeg_bytes(800, 100, &[120; 800 * 100]);
+        let http = StaticImage {
+            site: Site::JavDb,
+            url,
+            bytes: clean.clone(),
+        };
+        assert_eq!(
+            official_cover().image(&http, url).await.unwrap(),
+            clean,
+            "a clean JavDB cover is fetched as Site::JavDb and accepted"
+        );
+
+        let marked = marked_strip_jpeg(800, 100);
+        let http = StaticImage {
+            site: Site::JavDb,
+            url,
+            bytes: marked,
+        };
+        assert_eq!(
+            official_cover().image(&http, url).await.unwrap_err(),
+            DomainError::SourceUnreadable,
+            "the mark test runs again on the bytes to upload"
+        );
+
+        let guard = door();
+        guard.close();
+        let resolver = OfficialCover::new(guard);
+        assert_eq!(
+            resolver.image(&NoRequests, url).await.unwrap_err(),
+            DomainError::SourceUnreadable,
+            "a closed door counts as no cover without a request"
         );
     }
 
@@ -301,9 +455,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dmm_placeholder_redirects_allow_the_next_cover_probe() {
+        struct Replay(Mutex<std::collections::VecDeque<(&'static str, HttpResponse)>>);
+        impl ScrapeHttp for Replay {
+            fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+                let (suffix, response) = self.0.lock().unwrap().pop_front().unwrap();
+                assert!(request.url.ends_with(suffix));
+                assert!(request.no_redirect);
+                Box::pin(async move { Ok(response) })
+            }
+        }
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode(&[90; 160 * 100], 160, 100, image::ExtendedColorType::L8)
+            .unwrap();
+        let reference = thumbnail(&jpeg).unwrap();
+        let redirect = |location: &str| HttpResponse {
+            status: 302,
+            body: Vec::new(),
+            location: Some(location.into()),
+        };
+        let replay = Replay(Mutex::new(
+            [
+                (
+                    "/xyz00123pl.jpg",
+                    redirect("https://pics.dmm.co.jp/now_printing.jpg"),
+                ),
+                (
+                    "/1xyz00123pl.jpg",
+                    redirect("https://pics.dmm.com/mono/noimage/movie/adult_pl.jpg"),
+                ),
+                (
+                    "/xyz123pl.jpg",
+                    HttpResponse {
+                        status: 200,
+                        body: jpeg,
+                        location: None,
+                    },
+                ),
+            ]
+            .into(),
+        ));
+        let result = official_cover()
+            .probe_dmm_fallback(&replay, "XYZ-123", &reference, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(result.1.ends_with("/xyz123pl.jpg"));
+        assert!(replay.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn dmm_302_circuit_breaker_and_probe_cap() {
         let geo = Arc::new(GeoRedirect(Mutex::new(0)));
-        let cover = OfficialCover::default();
+        let cover = official_cover();
         assert!(
             cover
                 .probe_dmm_fallback(geo.as_ref(), "XYZ-123", &[1], None)
@@ -329,9 +534,9 @@ mod tests {
         assert_eq!(*geo.0.lock().unwrap(), 2, "a new run resets the breaker");
 
         let miss = Arc::new(MissingImages(Mutex::new(vec![])));
-        let cover = OfficialCover::default();
+        let miss_cover = official_cover();
         assert!(
-            cover
+            miss_cover
                 .probe_dmm_fallback(miss.as_ref(), "XYZ-123", &[1], None)
                 .await
                 .unwrap()

@@ -53,3 +53,15 @@ it("publishes external-save success with a 查看 action instead of owning a pag
   await waitFor(() => expect(publish).toHaveBeenCalledExactlyOnceWith("已保存到网盘", expect.objectContaining({ label: "查看" })));
   expect(document.querySelector(".mp-toast")).toBeNull();
 });
+
+it("LC-26 displays own-share message without blaming the target folder when saving own share", async () => {
+  const save = vi.fn().mockRejectedValue({ code: "share_restore_own", messageKey: "share.restore_own", retry: "none" });
+  render(<ExternalSharePage shareCode="OWN-1" sessionId="session" port={sharePort({ resolve: vi.fn(async () => snapshot), save })}
+    listFolders={vi.fn(async () => ({ items: [], nextCursor: null }))} onBack={vi.fn()} onContentRevision={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /文件 A/ }));
+  fireEvent.click(screen.getByRole("button", { name: "保存到网盘" }));
+  const picker = within(await screen.findByRole("dialog", { name: "保存到网盘" }));
+  fireEvent.click(picker.getByRole("option", { name: "我的云盘" }));
+  fireEvent.click(picker.getByRole("button", { name: "保存到此处" }));
+  expect(await screen.findByText("这是你自己的分享，文件已在你的云盘中。")).toBeVisible();
+});

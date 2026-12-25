@@ -85,15 +85,12 @@ test("source reselect, unknown reconciliation and local-only removal", async ({ 
   await expect(changed).toHaveCount(0);
 });
 
-test("compact toolbar keeps upload resident and moves secondary actions to More", async ({ page }) => {
+test("UI-29 the narrow toolbar shows every action as a button", async ({ page }) => {
   await signIn(page, "m5a-uploads", 980);
-  // UXC-A: the primary upload action stays on the toolbar; More keeps only the secondary actions.
   await expect(page.getByRole("button", { name: "上传", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "更多操作", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "新建文件夹", exact: true })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "上传", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "排序", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "新建文件夹", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^排序/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "更多操作", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "上传", exact: true }).click();
   await page.getByRole("menuitem", { name: "上传文件夹", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "确认上传" })).toBeVisible();
@@ -113,12 +110,7 @@ test("upload accepted: stay on page and 查看 opens transfers, no remaining suc
 // LC-4: the picked folder 旅行资料 is made to collide by creating a folder with its name first.
 async function openFolderConflict(page: Page, width: number) {
   await signIn(page, "m5a-uploads", width);
-  if (width < 1000) {
-    await page.getByRole("button", { name: "更多操作", exact: true }).click();
-    await page.getByRole("menuitem", { name: "新建文件夹", exact: true }).click();
-  } else {
-    await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
-  }
+  await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
   const create = page.getByRole("dialog", { name: "新建文件夹" });
   await create.getByRole("textbox").fill("旅行资料");
   await create.getByRole("button", { name: "创建" }).click();

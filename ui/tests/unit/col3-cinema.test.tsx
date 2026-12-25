@@ -124,7 +124,7 @@ describe("COL-3 cinema", () => {
     const thumbnails = new Map(posters.map(({ id }) => [id, `https://preview.invalid/${id}.jpg`]));
     const onOpen = vi.fn();
     render(<CollectionOverview roots={[root]} allNodes={[root, child]} shelves={new Map([[root.collectionId, { count: 3, posters }]])} thumbnails={thumbnails} onOpen={onOpen} />);
-    const card = screen.getByRole("button", { name: /电影.*1 个子合集.*3 部作品/ });
+    const card = screen.getByRole("button", { name: /电影.*1 个子片单.*3 部作品/ });
     expect(card).toBeVisible();
     expect([...card.querySelectorAll(".mp-cinema-fan .mp-cover-foreground")].map((image) => image.getAttribute("src"))).toEqual([...thumbnails.values()]);
     expect(screen.getAllByRole("button")).toEqual([card]);
@@ -141,7 +141,7 @@ describe("COL-3 cinema", () => {
     const workSummaries = vi.fn(() => new Promise<WorkSummary[]>((resolve) => resolvers.push(resolve)));
     const worksPort = { workSummaries } as unknown as CollectionWorksPort;
     render(<CollectionsPage port={port} sessionId={sessionId} drivePort={{}} worksPort={worksPort} onPublishFeedback={() => {}} />);
-    const tree = await screen.findByRole("tree", { name: "合集树" });
+    const tree = await screen.findByRole("tree", { name: "片单树" });
     fireEvent.click(within(tree).getByRole("button", { name: "首屏影库" }));
     expect(await screen.findByRole("option", { name: /示例作品/ })).toBeVisible();
     await waitFor(() => expect(workSummaries).toHaveBeenCalledWith({ expectedSessionId: sessionId, folderIds: [folder.id] }), { timeout: 2000 });

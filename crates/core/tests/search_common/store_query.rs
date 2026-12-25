@@ -72,10 +72,12 @@ pub(super) fn query_page(
                         .find(|item| item.generation == generation && item.row.entry_id == pid)
                 }) {
                     segments.push(parent.row.display_name.clone());
+                    row.ancestor_ids.push(pid);
                     current = parent.row.parent_id.clone();
                 }
             }
             segments.reverse();
+            row.ancestor_ids.reverse();
             row.location_label = if segments.is_empty() {
                 "全部文件".to_owned()
             } else {

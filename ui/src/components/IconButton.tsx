@@ -1,10 +1,12 @@
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
+import { useKeyHint, type KeyBinding } from "./shortcuts";
 import { Spinner } from "./Spinner";
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Required accessible name, also used as the tooltip. */
   label: string;
-  shortcut?: string;
+  /** KBD-5: the key that does the same; named in the tooltip, never in the accessible name. */
+  shortcut?: string | KeyBinding;
   size?: "sm" | "md";
   appearance?: "default" | "overlay" | "glass";
   tone?: "default" | "danger" | "accent";
@@ -29,7 +31,8 @@ export function IconButton({
   children,
   ...props
 }: IconButtonProps) {
-  const title = shortcut ? `${label} (${shortcut})` : label;
+  const keyHint = useKeyHint();
+  const keyProps = typeof shortcut === "string" ? { title: `${label} (${shortcut})` } : shortcut ? keyHint(label, shortcut) : null;
   const toneClass = tone === "default" ? "" : ` mp-icon-button--tone-${tone}`;
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (pending) {
@@ -39,7 +42,7 @@ export function IconButton({
     onClick?.(event);
   };
   return (
-    <button {...props} type={props.type ?? "button"} aria-label={label} title={title}
+    <button {...props} type={props.type ?? "button"} aria-label={label} title={label} {...keyProps}
       disabled={disabled || pending}
       aria-busy={pending ? true : undefined}
       onClick={handleClick}

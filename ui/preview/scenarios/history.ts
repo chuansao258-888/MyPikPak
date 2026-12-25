@@ -6,6 +6,7 @@ import type {
   HistoryViewMode,
 } from "../../src/features/history";
 import { makeSyntheticSvgUrl } from "./viewer";
+import { type FirstCallSwitch, wrapFirstCall } from "./switches";
 
 export type PreviewHistoryMode =
   | "history-list"
@@ -13,7 +14,12 @@ export type PreviewHistoryMode =
   | "history-empty"
   | "history-error";
 
-export function createSyntheticHistoryPort(mode: PreviewHistoryMode, initialEvents?: HistoryEntry[]): HistoryPort {
+export function createSyntheticHistoryPort(
+  mode: PreviewHistoryMode,
+  initialEvents?: HistoryEntry[],
+  listSwitch?: FirstCallSwitch,
+  deleteFailMs?: number,
+): HistoryPort {
   let viewMode: HistoryViewMode = mode === "history-grid" ? "grid" : "list";
   let savedFilter: HistoryFilter = "all";
   let initialLoadErrorPending = mode === "history-error";
@@ -115,7 +121,7 @@ export function createSyntheticHistoryPort(mode: PreviewHistoryMode, initialEven
     return current.filter((entry) => entry.status === filter);
   };
 
-  return {
+  const port: HistoryPort = {
     async list({ filter }) {
       if (initialLoadErrorPending) {
         if (!initialLoadErrorBurstOpen) {
@@ -189,4 +195,6 @@ export function createSyntheticHistoryPort(mode: PreviewHistoryMode, initialEven
       savedFilter = nextFilter;
     },
   };
+  wrapFirstCall(port, "deleteEntries", { delayMs: deleteFailMs, fail: deleteFailMs !== undefined });
+  return wrapFirstCall(port, "list", listSwitch);
 }

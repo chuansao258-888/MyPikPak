@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ArchivePreviewPage } from "../../src/features/archive";
@@ -65,7 +65,7 @@ it("confirms PikPak's default destination without opening the folder picker", as
 
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "解压" }));
-  expect(screen.getByText("本次解压位置由 PikPak 决定。")).toBeVisible();
+  expect(screen.getByText("将解压到压缩包所在的文件夹。")).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "选择解压位置" })).toBeNull();
   expect(folders).not.toHaveBeenCalled();
   expect(port.startExtract).not.toHaveBeenCalled();
@@ -77,7 +77,54 @@ it("confirms PikPak's default destination without opening the folder picker", as
     targetFolderId: null,
   }));
   expect(await screen.findByText("解压完成", {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.getByText("已解压到「归档包」。")).toBeVisible();
   expect(screen.queryByRole("button", { name: "查看处理结果" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "打开文件夹" })).toBeNull();
+});
+
+it("LC-30(b) completed default extraction offers 打开文件夹 when resultFolderId is present", async () => {
+  const onOpenFolder = vi.fn();
+  const listDefault = vi.fn().mockResolvedValue({
+    archiveName: "剧场版.tar.gz",
+    encrypted: false,
+    passwordRequired: false,
+    usesDefaultDestination: true,
+    entries,
+    nextCursor: null,
+  });
+  const port = basePort({
+    listEntries: listDefault,
+    startExtract: vi.fn().mockResolvedValue({ operationId: "op-9", extractId: "job-9", state: "extracting" }),
+    getStatus: vi.fn().mockResolvedValue({
+      state: "completed", completedCount: 2, totalCount: 2, extractId: "job-9", resultFolderId: "extract-folder-op-9",
+    }),
+  });
+  render(
+    <ArchivePreviewPage sessionId={sessionId} archiveFileId="fixture-archive-9" archiveName="剧场版.tar.gz"
+      port={port} canExtract listFolders={vi.fn()} onBack={vi.fn()} onOpenFolder={onOpenFolder}
+      onSessionChanged={vi.fn()} />,
+  );
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "解压" }));
+  expect(screen.getByText("将解压到压缩包所在的文件夹。")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "确认解压" }));
+  expect(await screen.findByText("已解压到「剧场版」。", {}, { timeout: 3000 })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "打开文件夹" }));
+  expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith("extract-folder-op-9");
+});
+
+it("LC-28(e) shows generic unreadable archive message on archive list failures", async () => {
+  const port = basePort({
+    listEntries: vi.fn().mockRejectedValue({
+      code: "invalid_response", messageKey: "archive.invalid_response", retry: "manual",
+    }),
+  });
+  render(
+    <ArchivePreviewPage sessionId={sessionId} archiveFileId="fixture-archive-1" archiveName="损坏.zip"
+      port={port} canExtract={false} listFolders={vi.fn()} onBack={vi.fn()} onOpenFolder={vi.fn()}
+      onSessionChanged={vi.fn()} />,
+  );
+  expect(await screen.findByText("暂时无法读取这个压缩包，请稍后重试。")).toBeVisible();
 });
 
 it("never resubmits a lost extract receipt and reconciles only by the original operationId", async () => {
@@ -103,25 +150,37 @@ it("never resubmits a lost extract receipt and reconciles only by the original o
   expect(getStatus.mock.calls.every(([input]) => input.operationId === "op-7")).toBe(true);
 });
 
-it("shows remote wrong-password failures without re-submitting", async () => {
+it("shows remote wrong-password failures without re-submitting or reconcile button (LC-30c)", async () => {
   const startExtract = vi.fn().mockResolvedValue({ operationId: "op-7", extractId: "job-7", state: "extracting" });
   const getStatus = vi.fn().mockResolvedValue({
     state: "failed_wrong_password", completedCount: 0, totalCount: 2, extractId: "job-7",
   });
   const port = basePort({ startExtract, getStatus });
-  const user = await startExtraction(port);
+  await startExtraction(port);
   expect(await screen.findByText("密码错误", {}, { timeout: 3000 })).toBeVisible();
   expect(screen.getByText("本次解压未完成，可返回后使用正确密码重试。")).toBeVisible();
   expect(startExtract).toHaveBeenCalledTimes(1);
   expect(port.issueOperationId).toHaveBeenCalledTimes(1);
   const panel = screen.getByRole("region", { name: "解压进度" });
-  expect(within(panel).getByRole("button", { name: "核对状态" })).toBeVisible();
+  expect(within(panel).queryByRole("button", { name: "核对状态" })).toBeNull();
   expect(screen.queryByRole("button", { name: "确认解压" })).toBeNull();
   expect(screen.queryByRole("button", { name: /重新提交|重试/ })).toBeNull();
   expect(await within(panel).findByRole("button", { name: "返回文件" })).toBeVisible();
   await waitFor(() => expect(getStatus).toHaveBeenCalledWith({ expectedSessionId: sessionId, operationId: "op-7" }));
-  await user.click(within(panel).getByRole("button", { name: "核对状态" }));
   expect(startExtract).toHaveBeenCalledTimes(1);
+});
+
+it("LC-30(c) hides reconcile button on completed and corrupted terminal extraction states", async () => {
+  for (const state of ["completed", "failed_corrupted"] as const) {
+    const startExtract = vi.fn().mockResolvedValue({ operationId: "op-8", extractId: "job-8", state: "extracting" });
+    const getStatus = vi.fn().mockResolvedValue({ state, completedCount: 2, totalCount: 2, extractId: "job-8" });
+    await startExtraction(basePort({ startExtract, getStatus }));
+    await waitFor(() => expect(getStatus).toHaveBeenCalled());
+    const panel = screen.getByRole("region", { name: "解压进度" });
+    await waitFor(() => expect(within(panel).queryByRole("button", { name: "停止观察" })).toBeNull());
+    expect(within(panel).queryByRole("button", { name: "核对状态" })).toBeNull();
+    cleanup();
+  }
 });
 
 it("publishes archive success feedback to the App coordinator when observation stops", async () => {

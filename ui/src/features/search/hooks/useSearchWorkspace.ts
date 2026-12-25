@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useShortcut } from "../../../components/shortcuts";
+import { useShortcut, WORKSPACE_KEYS } from "../../../components/shortcuts";
 import {
   SEARCH_DISPLAY_KEY,
   type DriveDisplayModesController,
@@ -113,7 +113,7 @@ export function useSearchWorkspace({
     }, () => undefined);
   }, [activeSessionIdRef, searchPort, sessionId]);
 
-  useShortcut("search.focus", "mod+f", ({ event }) => {
+  useShortcut("search.focus", WORKSPACE_KEYS.search.chords, ({ event }) => {
     // FE-NAV-08: a portaled modal owns focus; do not steal it to the search field.
     if (document.querySelector('[aria-modal="true"]')) return;
     event.preventDefault();

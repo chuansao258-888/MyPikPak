@@ -141,7 +141,7 @@ async fn tar_status_reads_use_bounded_concurrency_in_same_tick() {
             .unwrap();
     }
     // Drain snapshots from create_tar_pack
-    while tokio::time::timeout(Duration::from_millis(50), events.recv())
+    while tokio::time::timeout(Duration::from_millis(50), events.next_event())
         .await
         .is_ok()
     {}
@@ -284,7 +284,7 @@ async fn focus_does_not_resume_polling_the_user_stopped_manually() {
         .set_polling(&fixture.sid, false)
         .await
         .unwrap();
-    while tokio::time::timeout(Duration::from_millis(200), events.recv())
+    while tokio::time::timeout(Duration::from_millis(200), events.next_event())
         .await
         .is_ok()
     {}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Icon, InlineNotice, LoadingState, SelectionActionBar, SelectionSummary, StickyPageHeader, useCompactViewport } from "../../components";
+import { Icon, InlineNotice, KeepAliveActiveContext, StickyPageHeader, useCompactViewport } from "../../components";
 import { useScrapeJob } from "./hooks/useScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
 import { ScrapeProgress } from "./components/ScrapeProgress";
@@ -10,6 +10,7 @@ import { PosterWall } from "../../components/works/PosterWall";
 import { useWorkSummaries } from "../../components/works/useWorkSummaries";
 import type { ImportBrowserOptions } from "../../components/import/useImportBrowser";
 import type {
+  LibraryEntity,
   LibraryEntitySort,
   LibraryFacetFilter,
   LibraryFacetValue,
@@ -22,6 +23,7 @@ import type { CollectionWorksPort, WorkSummary } from "../../domain/collectionWo
 import { zhCN } from "../../locales/zh-CN";
 import { useLibraryPrefs, type LibrarySegment } from "./hooks/useLibraryPrefs";
 import { useLibraryWorks } from "./hooks/useLibraryWorks";
+import { useWallRows } from "./hooks/useWallRows";
 import { useFacets } from "./hooks/useFacets";
 import { useEntities } from "./hooks/useEntities";
 import { buildCardDetails } from "./domain/cardDetails";
@@ -40,14 +42,21 @@ import { EntityHeader } from "./components/EntityHeader";
 import { MetadataSection } from "./components/MetadataSection";
 import { SubtitleBadge, isSubtitleFile } from "./components/SubtitleBadge";
 import type { BatchTagWork } from "./components/TagDialogs";
+import { LibraryWall } from "./components/LibraryWall";
 import { LibraryWorksRoot } from "./components/LibraryWorksRoot";
 import { LibraryDialogs, type LibraryDialogsHandle } from "./components/LibraryDialogs";
 import { LibraryMenus } from "./components/LibraryMenus";
 import { useLibraryTabScroll } from "./hooks/useLibraryTabScroll";
+import { useLibraryPageMenu } from "./hooks/useLibraryPageMenu";
 import { useLibrarySelection } from "./hooks/useLibrarySelection";
 import { useLibraryCounts } from "./hooks/useLibraryCounts";
+import { NO_OPENED_ROWS } from "./hooks/useOpenedRows";
 import { useOpenedWork } from "./hooks/useOpenedWork";
 import { useLibraryThumbTargets } from "./hooks/useLibraryThumbTargets";
+import { useActorPhotoRun } from "./hooks/useActorPhotoRun";
+import { useActorPhotos, type ActorPhotoTarget } from "./hooks/useActorPhotos";
+import { withSessionPhotos } from "./domain/actorPhoto";
+import { useSessionPhotos } from "./hooks/useSessionPhotos";
 import { useLibraryRootActions } from "./hooks/useLibraryRootActions";
 import "./library.css";
 import "./library-entities.css";
@@ -76,6 +85,9 @@ interface Props {
   onAddWorkToCollection?: (folderId: string) => void;
 }
 
+
+const NO_ACTORS: LibraryEntity[] = [];
+const UNKNOWN_COUNTS = { all: null, unscraped: null, failed: null, subtitled: null };
 
 const SEGMENT_LABEL: Record<LibrarySegment, string> = {
   works: zhCN.library.segments.works,
@@ -129,12 +141,24 @@ function LibrarySession({
 
   const activeFilter = useMemo(() => filter, [filter]);
   const model = useLibraryWorks(libraryPort, sessionId, accountKey, activeFilter, prefs.sort);
-  const job = useScrapeJob(libraryPort, sessionId, model.reload, model.works, {
+  // V10: its lists name works of any filter, also while the rows of a new one are read.
+  const job = useScrapeJob(libraryPort, sessionId, model.reload, model.knownWorks, {
     checked: prefs.scrapeSubtitles,
     set: prefs.setScrapeSubtitles,
   });
   const { facets, reload: reloadFacets } = useFacets(libraryPort, sessionId, activeFilter, facetSearch);
-  const actors = useEntities(libraryPort, sessionId, "actor", entitySort, prefs.segment === "actors");
+  const actorModel = useEntities(libraryPort, sessionId, "actor", entitySort, prefs.segment === "actors");
+  const sessionPhotos = useSessionPhotos();
+  const actorItems = useMemo(() => withSessionPhotos(actorModel.items, sessionPhotos.photos), [actorModel.items, sessionPhotos.photos]);
+  const actors = { ...actorModel, items: actorItems };
+  const [visibleActors, setVisibleActors] = useState<LibraryEntity[]>([]);
+  const actorPhotoRun = useActorPhotoRun({
+    port: libraryPort,
+    sessionId,
+    missingPhotos: actors.missingPhotos,
+    onChanged: sessionPhotos.add,
+    onMissingChange: actors.setMissingPhotos,
+  });
   const series = useEntities(libraryPort, sessionId, "series", entitySort, prefs.segment === "series");
   const studios = useEntities(libraryPort, sessionId, "studio", entitySort, prefs.segment === "studios");
   const tags = useEntities(libraryPort, sessionId, "tag", entitySort, prefs.segment === "tags");
@@ -144,36 +168,44 @@ function LibrarySession({
     : tags;
   useEffect(() => { segmentModel.setQuery(entityQuery); }, [entityQuery, segmentModel.setQuery]);
   const selection = useLibrarySelection({ works: model.works, jobOpen: job.open });
+  /** V1: the rows of works that were opened; the list may have lost them since. */
+  const [openedRows, setOpenedRows] = useState(NO_OPENED_ROWS);
   const route = useWorkRoute({
     active,
     segment: prefs.segment, setSegment: prefs.setSegment,
     sort: prefs.sort, setSort: prefs.setSort,
     filter, setFilter, entityQuery, setEntityQuery, setSelectedIds: selection.setSelectedIds,
     works: model.works, loading: model.loading,
-    worksComplete: model.nextCursor === null && model.works.length >= model.total,
+    worksComplete: model.loaded && model.nextCursor === null && model.works.length >= model.total,
     knownEntities: [...actors.items, ...series.items, ...studios.items, ...tags.items],
-    entitiesLoaded: !segmentModel.loading,
+    entitiesLoaded: segmentModel.loaded && !segmentModel.loading,
     entitiesComplete: segmentModel.nextCursor === null && segmentModel.items.length >= segmentModel.total,
     scrapeOpen: job.open, cancelScrape: job.cancelPreview,
     segmentLabel: (value) => SEGMENT_LABEL[value],
     workLabel: (folderId) => {
-      const work = model.works.find((item) => item.folderId === folderId);
-      return libraryWorkLabel(work);
+      const work = model.knownWorks.find((item) => item.folderId === folderId);
+      return libraryWorkLabel(work ?? openedRows.get(folderId));
     },
   });
-  const { selectedWork, entity, entityCount, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
+  const { selectedWork, entityCount, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
+  const entity = useMemo(() => route.entity && withSessionPhotos([route.entity], sessionPhotos.photos)[0]!, [route.entity, sessionPhotos.photos]);
   const entityKey = entity ? `${entity.kind}:${entity.entityId}` : null;
+  const wallOpen = !selectedWork && (entity !== null || prefs.segment === "works");
+  const wallRows = useWallRows(model, wallOpen);
   const tabScroll = useLibraryTabScroll({
     accountKey,
     segment: prefs.segment,
     selectedWork,
     entityKey,
+    rowsHeld: wallOpen && !model.loaded && model.works.length === 0,
+    anchored: restoreAnchor !== null,
     changeSegment,
     openWork,
     openEntity,
     openEntityRef,
     openTag,
-    loadMore: segmentModel.loadNext,
+    // V11: after a failed page the line with 重试 is the way on.
+    loadMore: () => segmentModel.appendError ? undefined : segmentModel.loadNext(),
   });
 
   const tagOptions: LibraryFacetValue[] = useMemo(
@@ -220,7 +252,7 @@ function LibrarySession({
     [{
       id: "find-subtitle",
       label: zhCN.library.scrape.findSubtitle,
-      icon: <Icon name="search" />,
+      icon: <Icon name="captions" />,
       onSelect: () => {
         const folderIds = selection.selected.map((work) => work.folderId);
         selection.closeContext();
@@ -231,8 +263,11 @@ function LibrarySession({
     }],
   ];
 
-  const onLibraryChanged = useCallback((event: import("../../domain/library").LibraryChanged, imported: boolean) => {
+  const reloadAll = useCallback(() => {
     void Promise.all([reloadRoots(), model.reload(), job.refreshOps(), actors.reload(true), series.reload(true), studios.reload(true), tags.reload(true), reloadFacets()]);
+  }, [actors.reload, job.refreshOps, model.reload, reloadFacets, reloadRoots, series.reload, studios.reload, tags.reload]);
+  const onLibraryChanged = useCallback((event: import("../../domain/library").LibraryChanged, imported: boolean) => {
+    reloadAll();
     if (event.outcome === "ok" && imported) {
       void libraryImportTotals(libraryPort, sessionId, prefs.sort).then(({ works, unscraped }) => {
         const signature = `${works}:${unscraped}`;
@@ -241,10 +276,10 @@ function LibrarySession({
         onPublishFeedback(zhCN.library.discoveredWorks(works, unscraped), "check");
       }).catch(() => undefined);
     }
-  }, [actors.reload, job.refreshOps, libraryPort, model.reload, onPublishFeedback, prefs.sort, reloadFacets, reloadRoots, series.reload, sessionId, studios.reload, tags.reload]);
+  }, [libraryPort, onPublishFeedback, prefs.sort, reloadAll, sessionId]);
   const importStatus = useLibraryChanged(importSnapshot, onLibraryChanged);
 
-  const { counts: stateCounts, setCounts, refreshCounts } = useLibraryCounts({
+  const { counts: stateCounts, countsKnown: stateCountsKnown, setCounts, refreshCounts } = useLibraryCounts({
     libraryPort,
     sessionId,
     activeFilter,
@@ -257,14 +292,36 @@ function LibrarySession({
     selectedWork,
     job,
     worksPort,
-    works: model.works,
+    works: model.knownWorks,
+    reads: model.reads,
     setWorks: model.setWorks,
+    openedRows,
+    setOpenedRows,
     setPageError,
     refreshSummary: (folderId) => summaryModel.refreshAffected([folderId]),
   });
 
-  const entries = useMemo(() => model.works.map(libraryWorkEntry), [model.works]);
-  const wallOrder = useMemo(() => entries.map((entry) => entry.id), [entries]);
+  const workMetadata = useMemo(
+    () => opened.detail && { ...opened.detail, actors: withSessionPhotos(opened.detail.actors, sessionPhotos.photos) },
+    [opened.detail, sessionPhotos.photos],
+  );
+
+  const visibleActorRows = useMemo(
+    () => prefs.segment === "actors" && !entity && !selectedWork ? visibleActors : NO_ACTORS,
+    [entity, prefs.segment, selectedWork, visibleActors],
+  );
+  const photoActors = useMemo(() => {
+    const targets: ActorPhotoTarget[] = [];
+    // U10: the grid under an actor page or a work keeps its addresses, so that 返回 shows the photos at once.
+    if (prefs.segment === "actors") targets.push(...withSessionPhotos(visibleActors, sessionPhotos.photos));
+    if (entity?.kind === "actor") targets.push(entity);
+    if (workMetadata) for (const actor of workMetadata.actors) targets.push(actor);
+    return targets;
+  }, [entity, prefs.segment, sessionPhotos.photos, visibleActors, workMetadata]);
+  const actorPhotos = useActorPhotos({ port: libraryPort, sessionId, actors: photoActors, shownIn: `${prefs.segment}:${entityKey}:${selectedWork}` });
+  const entries = useMemo(() => wallRows.rows.map(libraryWorkEntry), [wallRows.rows]);
+  // V12: what can be selected are the rows of the current filter, never the held ones.
+  const wallOrder = useMemo(() => model.works.map((work) => work.folderId), [model.works]);
   const selectOnWall = useMemo(() => selection.selectFrom(wallOrder), [selection.selectFrom, wallOrder]);
   const summaryModel = useWorkSummaries(worksPort, sessionId, entries);
   const summaries = summaryModel.summaries as Record<string, WorkSummary>;
@@ -294,6 +351,7 @@ function LibrarySession({
       const { total } = model;
       model.setTotal(Math.max(0, total - removed.length));
       setCounts({
+        all: Math.max(0, stateCounts.all - removed.length),
         unscraped: Math.max(0, stateCounts.unscraped - removed.filter((work) => work.state === "unscraped").length),
         failed: Math.max(0, stateCounts.failed - removed.filter((work) => work.state === "failed").length),
         subtitled: Math.max(0, stateCounts.subtitled - removed.filter((work) => work.hasSubtitle).length),
@@ -315,13 +373,14 @@ function LibrarySession({
   const thumbTargets = useLibraryThumbTargets({
     segment: prefs.segment,
     segmentItems,
-    actorItems: actors.items,
+    visibleActors: visibleActorRows,
+    photoUrls: actorPhotos.photoUrls,
     entries,
     summaries,
     entity,
     selectedWork,
     thumbnailUrls: thumbs.thumbnailUrls,
-    workDetail: opened.detail,
+    workDetail: workMetadata,
     modelOnVisible: model.onVisible,
     summaryOnVisible: summaryModel.onVisible,
     summaryOnVisibleIds: summaryModel.onVisibleIds,
@@ -332,28 +391,29 @@ function LibrarySession({
   // leave it to the name row instead of printing the same number twice.
   const headerMeta = useMemo(() => {
     if (entity) return undefined;
-    if (prefs.segment === "works") return roots.length > 0 ? zhCN.library.ui.worksCount(model.total) : undefined;
+    if (prefs.segment === "works") return roots.length > 0 && model.countsKnown ? zhCN.library.ui.worksCount(model.total) : undefined;
+    if (!segmentModel.loaded) return undefined;
     if (prefs.segment === "actors") return zhCN.library.ui.segmentCounts.actors(actors.total);
     if (prefs.segment === "series") return zhCN.library.ui.segmentCounts.series(series.total);
     if (prefs.segment === "studios") return zhCN.library.ui.segmentCounts.studios(studios.total);
     if (prefs.segment === "tags") return zhCN.library.ui.segmentCounts.tags(tags.total);
     return undefined;
-  }, [actors.total, entity, model.total, prefs.segment, roots.length, series.total, studios.total, tags.total]);
+  }, [actors.total, entity, model.countsKnown, model.total, prefs.segment, roots.length, segmentModel.loaded, series.total, studios.total, tags.total]);
 
   // H0-L29: one memoised pass per data change instead of an O(n²) rebuild on
   // every render (thumbnail publishes re-render the page through the store).
   const cardDetails = useMemo(() => {
-    const details = buildCardDetails(model.works, summaries);
-    for (const work of model.works) {
+    const details = buildCardDetails(wallRows.rows, summaries);
+    for (const work of wallRows.rows) {
       if (work.hasSubtitle) {
         details[work.folderId] = { ...details[work.folderId], subtitleBadge: <SubtitleBadge /> };
       }
     }
     return details;
-  }, [model.works, summaries]);
+  }, [wallRows.rows, summaries]);
   // LUR2-12: the shelves are only 继续观看 now; the old 最近加入 row repeated
   // the wall's own newest-first order and is gone.
-  const shelves = shelfSections(model.works, summaries);
+  const shelves = shelfSections(wallRows.rows, summaries);
   const workCounts: Record<string, number> = {};
   for (const work of model.works) {
     workCounts[work.rootId] = (workCounts[work.rootId] ?? 0) + 1;
@@ -373,25 +433,27 @@ function LibrarySession({
     onOpen={(entry) => tabScroll.openWorkWithSave(entry.id)}
     onPlay={(entry) => tabScroll.openWorkWithSave(entry.id)}
     onSelect={selectOnWall}
+    onSelectAll={() => selection.setSelectedIds(wallOrder)}
     onClearSelection={selection.clearSelection}
     onContext={selection.openCardContext}
-    {...(restoreAnchor ? { restoreAnchor } : {})}
+    {...(restoreAnchor && !wallRows.held ? { restoreAnchor } : {})}
     loading={model.loading}
     onLoadMore={model.nextCursor ? () => void model.loadNext() : undefined}
   />;
 
+  const { all, ...chipCounts } = stateCountsKnown ? stateCounts : UNKNOWN_COUNTS;
   const facetBar = <FacetBar
     filter={filter}
     facets={facets}
     onChange={(value) => { tabScroll.resetQueryScroll(); setFacetFilter(value); }}
     sort={prefs.sort}
     onSort={(value) => { if (value !== prefs.sort) tabScroll.resetQueryScroll(); changeSort(value); }}
-    total={model.total}
-    {...stateCounts}
+    total={model.placeTotal ?? all}
+    {...chipCounts}
     onPickerSearch={onPickerSearch}
   />;
   const worksRoot = <LibraryWorksRoot
-    filter={filter}
+    filter={wallRows.held ? model.rowsFilter : filter}
     shelves={shelves}
     summaries={summaries}
     thumbnailUrls={thumbs.thumbnailUrls}
@@ -405,11 +467,14 @@ function LibrarySession({
     wall={wall}
   />;
 
-  const entityPage = entity && <>
-    <EntityHeader entity={entity} count={entityCount} thumbnailUrls={thumbs.thumbnailUrls} trail={trail} onTrail={onTrail} />
-    {facetBar}
-    <SelectionActionBar open={selection.selected.length > 0 && !job.open} groups={actionGroups} />
-    {wall}
+  // V2: 重试 also reads the numbers of the chips, which have most likely failed with the rows.
+  const retryWorks = () => { void model.reload(); refreshCounts(); };
+  // One wall for the works page and the entity pages, so that its posters stay mounted from one to the other.
+  const wallPage = <>
+    {entity && <EntityHeader entity={entity} count={entityCount} thumbnailUrls={thumbs.thumbnailUrls} photoUrls={actorPhotos.photoUrls}
+      onPhotoError={actorPhotos.dropPhotoUrl} trail={trail} onTrail={onTrail} />}
+    {entity && facetBar}
+    <LibraryWall list={model} wallRows={wallRows} onRetry={retryWorks}>{worksRoot}</LibraryWall>
   </>;
 
   const entitySegment = <EntitySegment
@@ -421,8 +486,17 @@ function LibrarySession({
     onQuery={(value) => { tabScroll.resetQueryScroll(); changeEntityQuery(value); segmentModel.setQuery(value); }}
     onSort={(value) => { if (value !== entitySort) tabScroll.resetQueryScroll(); setEntitySort(value); }}
     loading={segmentModel.loading}
+    loaded={segmentModel.loaded}
     error={segmentModel.error}
+    onRetry={() => void segmentModel.reload()}
+    appendError={segmentModel.appendError}
+    onLoadMore={() => void segmentModel.loadNext()}
     thumbnailUrls={thumbs.thumbnailUrls}
+    photoUrls={actorPhotos.photoUrls}
+    onPhotoError={actorPhotos.dropPhotoUrl}
+    missingPhotos={actors.missingPhotos}
+    actorPhotoRun={actorPhotoRun}
+    onVisibleActors={setVisibleActors}
     coverFor={thumbTargets.coverFor}
     onOpen={tabScroll.openEntityWithSave}
     onOpenTag={tabScroll.openTagWithSave}
@@ -430,7 +504,8 @@ function LibrarySession({
     onDeleteTag={(tag, anchor) => dialogsRef.current?.openDeleteTag(tag, anchor)}
   />;
 
-  const empty = roots.length === 0 && model.works.length === 0
+  // LC-49: the landing is an empty state only after a successful works answer with no rows.
+  const empty = roots.length === 0 && model.works.length === 0 && model.loaded && !model.error
     ? <div className="mp-library-landing"><LibraryEmpty onImport={() => rootActions.setDialogOpen(true)} /></div>
     : null;
   // H0-L04: the works filter row lives directly under the title row, above the
@@ -451,6 +526,19 @@ function LibrarySession({
     goBack();
   };
 
+  const onWorksRoot = prefs.segment === "works" && !selectedWork && !entity;
+  const scrapeAll = !job.busy && onWorksRoot && stateCounts.unscraped > 0 && !job.open ? () => void job.startPreview() : undefined;
+  const pageMenu = useLibraryPageMenu({
+    page: tabScroll.panelRef,
+    active: active && prefs.segment !== "collections",
+    onRefresh: () => { reloadAll(); void libraryPort.syncNow({ expectedSessionId: sessionId }).catch(() => undefined); },
+    wall: onWorksRoot || entity ? { ids: wallOrder, selectedIds: selection.selected.map((work) => work.folderId), onSelectIds: selection.setSelectedIds } : null,
+    scrapeAll: onWorksRoot ? { run: scrapeAll } : null,
+    onImport: () => rootActions.setDialogOpen(true),
+    onManage: () => rootActions.setManageOpen(true),
+    onBack: route.canGoBack ? goBack : undefined,
+  });
+
   return (
     <main
       ref={tabScroll.panelRef}
@@ -467,13 +555,11 @@ function LibrarySession({
       <StickyPageHeader className="mp-library-sticky">
         <div className="mp-library-sticky-inner">
         <LibraryHeader
-          selection={<SelectionSummary count={selection.selected.length} text={zhCN.library.scrape.selected(selection.selected.length)}
-            clearLabel={zhCN.bubble.clearSelection} onClear={() => selection.setSelectedIds([])} />}
           selectionCount={selection.selected.length}
           selectionLabel={zhCN.library.scrape.selected(selection.selected.length)}
+          onClearSelection={() => selection.setSelectedIds([])}
           progress={(headerCompact) => <ScrapeProgress compact={headerCompact} job={job} disabled={job.busy} open={progressOpen} onOpenChange={setProgressOpen} />}
-          onScrapeAll={!job.busy && prefs.segment === "works" && !selectedWork && !entity && stateCounts.unscraped > 0 && !job.open
-            ? () => void job.startPreview() : undefined}
+          onScrapeAll={scrapeAll}
           meta={headerMeta}
           segment={prefs.segment}
           onSegment={tabScroll.changeTab}
@@ -497,9 +583,11 @@ function LibrarySession({
         onCloseContext={selection.closeContext}
         actionGroups={actionGroups}
       />
+      {pageMenu}
       {!job.open && job.error && <InlineNotice tone="error" message={job.error} />}
       {notice && <InlineNotice tone="info" message={notice} />}
       {pageError && <InlineNotice tone="error" message={pageError} />}
+      <KeepAliveActiveContext.Provider value={active && prefs.segment !== "collections"}>
       <div
         className="mp-library-content"
         style={{ display: prefs.segment === "collections" ? "none" : "flex" }}
@@ -516,20 +604,23 @@ function LibrarySession({
               job={job}
               trail={trail}
               onTrail={onTrail}
-              metadataSection={opened.detail
+              metadataSection={workMetadata
                 ? <MetadataSection
-                  detail={opened.detail}
+                  detail={workMetadata}
+                  displayTitle={openedFolder.name}
                   subtitleCount={openedWork.subtitleCount}
                   subtitleNames={subtitleNames}
                   subtitleStatus={job.subtitleStates[openedWork.folderId]}
                   onRetrySubtitle={() => void job.findSubtitle([openedWork.folderId])}
                   thumbnailUrls={thumbs.thumbnailUrls}
+                  photoUrls={actorPhotos.photoUrls}
+                  onPhotoError={actorPhotos.dropPhotoUrl}
                   tagOptions={tagOptions}
                   port={libraryPort}
                   sessionId={sessionId}
                   onOpenEntity={tabScroll.openEntityRefWithSave}
                   onOpenTag={tabScroll.openTagWithSave}
-                  onChanged={refreshTagSurfaces}
+                  onChanged={(saved) => { refreshTagSurfaces(); opened.tagsSaved(openedWork.folderId, saved); }}
                 />
                 : opened.detailError ? <InlineNotice tone="error" message={opened.detailError} /> : null}
               saveCode={opened.saveCode}
@@ -546,16 +637,11 @@ function LibrarySession({
               onOpenStill={(entry) => onOpenMedia?.(entry)}
               onSetCover={opened.onSetCover}
             />
-            : null)
-          : entity
-            ? entityPage
-            : prefs.segment === "works"
-              ? worksRoot
-              : entitySegment)}
-        {model.loading && prefs.segment === "works" && !selectedWork && !entity && (
-          <LoadingState variant="spinner" label={zhCN.library.updating} delayMs={0} className="mp-library-loading" />
-        )}
+            : <LibraryWall list={model} wallRows={wallRows} onRetry={retryWorks}>{null}</LibraryWall>)
+          : wallOpen ? wallPage : entitySegment)}
       </div>
+      </KeepAliveActiveContext.Provider>
+      <KeepAliveActiveContext.Provider value={active && prefs.segment === "collections"}>
       <div
         className="mp-library-collections"
         style={{ display: prefs.segment === "collections" ? "flex" : "none" }}
@@ -564,6 +650,7 @@ function LibrarySession({
       >
         {collectionsContent(prefs.segment === "collections", () => changeSegment("works"))}
       </div>
+      </KeepAliveActiveContext.Provider>
       <LibraryDialogs
         ref={dialogsRef}
         sessionId={sessionId}

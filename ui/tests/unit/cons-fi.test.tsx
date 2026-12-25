@@ -265,7 +265,7 @@ describe("CONS-R10 first-load failure state", () => {
     render(
       <FilesBody canList state={state} collectionItems={[]} tailRef={{ current: null } as RefObject<HTMLDivElement | null>}
         onRetryInitial={vi.fn()} onRetryAppend={vi.fn()} onNavigateCrumb={vi.fn()} onSelectEntry={vi.fn()}
-        onClearSelection={vi.fn()} onOpenEntry={vi.fn()} onLoadMore={vi.fn()} onContext={vi.fn()} onBlankContext={vi.fn()} />,
+        onClearSelection={vi.fn()} onOpenEntry={vi.fn()} onLoadMore={vi.fn()} onContext={vi.fn()} />,
     );
     expect(screen.getByText("暂时无法读取此目录")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "重试" })).toBeInTheDocument();

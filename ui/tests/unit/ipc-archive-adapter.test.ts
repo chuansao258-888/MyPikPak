@@ -49,15 +49,17 @@ it("passes failed archive extract state through startExtract and getStatus", asy
 
   const statusInput = { expectedSessionId: "s-1", operationId: "op-1" };
   commands.archiveGetStatus.mockResolvedValue({
-    state: "failed",
-    completedCount: 0,
+    state: "completed",
+    completedCount: 1,
     totalCount: 1,
     extractId: "ext-1",
+    resultFolderId: "extract-folder-1",
   });
   await expect(archivePort?.getStatus(statusInput)).resolves.toEqual({
-    state: "failed",
-    completedCount: 0,
+    state: "completed",
+    completedCount: 1,
     totalCount: 1,
     extractId: "ext-1",
+    resultFolderId: "extract-folder-1",
   });
 });

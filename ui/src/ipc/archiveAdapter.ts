@@ -37,6 +37,7 @@ export function createArchiveAdapter(
       completedCount: dto.completedCount,
       totalCount: dto.totalCount,
       extractId: dto.extractId ?? null,
+      resultFolderId: dto.resultFolderId ?? null,
     })),
   };
   return { archivePort, canArchive, canExtractArchive };

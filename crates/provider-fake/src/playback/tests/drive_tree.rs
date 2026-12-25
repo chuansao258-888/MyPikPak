@@ -92,6 +92,7 @@ async fn siblings_stay_in_folder_and_category() {
                 starred: false,
             },
             parent: None,
+            pending: false,
         },
     );
     let playback = FakePlayback::with_drive_tree(PlaybackScenario::ImageOk, tree);
@@ -164,6 +165,7 @@ async fn other_account_entries_are_not_found() {
                     starred: false,
                 },
                 parent: None,
+                pending: false,
             },
         );
     let playback = FakePlayback::with_drive_tree(PlaybackScenario::ImageOk, tree);

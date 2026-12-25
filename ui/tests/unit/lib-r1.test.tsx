@@ -84,6 +84,6 @@ describe("LIB-R1", () => {
   it("lib_r1_3_request_conflict_in_folder_and_rename_steps", () => {
     expect(reason("request_conflict", "organize")).toBe(zhCN.files.nameTakenFolder);
     expect(reason("request_conflict", "rename")).toBe(zhCN.files.nameTakenFile);
-    expect(reason("request_conflict", "upload")).toBe("request_conflict");
+    expect(reason("request_conflict", "upload")).toBe("写入未完成，请重试。");
   });
 });

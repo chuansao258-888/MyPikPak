@@ -158,6 +158,8 @@ impl SearchService {
                 {
                     continue;
                 }
+                let (location_label, ancestor_ids) =
+                    resolve_l2_location(&by_id, entry.parent_id.as_deref());
                 let candidate = IndexedRow {
                     width: entry.width,
                     height: entry.height,
@@ -172,7 +174,8 @@ impl SearchService {
                     modified_at_ms: entry.modified_at_ms,
                     created_at_ms: entry.created_at_ms,
                     starred: entry.starred,
-                    location_label: resolve_l2_location(&by_id, entry.parent_id.as_deref()),
+                    location_label,
+                    ancestor_ids,
                 };
                 if let Some(after_key) = &after {
                     if sort_applied {
@@ -249,6 +252,7 @@ impl SearchService {
                     starred: row.starred,
                 },
                 location_label: row.location_label,
+                ancestor_ids: row.ancestor_ids,
                 matched_ranges: matched_ranges(&row.display_name, &row.folded_name, &variants),
                 parent_id: row.parent_id,
             })
@@ -308,15 +312,20 @@ fn matches_l2_filter(entry: &IndexedEntry, filter: Option<SearchFilter>) -> bool
     }
 }
 
-fn resolve_l2_location(by_id: &HashMap<&str, &IndexedEntry>, parent_id: Option<&str>) -> String {
+fn resolve_l2_location(
+    by_id: &HashMap<&str, &IndexedEntry>,
+    parent_id: Option<&str>,
+) -> (String, Vec<String>) {
     let mut chain = Vec::new();
     let mut cursor = parent_id;
-    let mut depth = 0usize;
+    let mut ancestor_ids = Vec::new();
     while let Some(id) = cursor {
-        if depth >= 64 {
+        if ancestor_ids.len() >= mypikpak_domain::limits::SEARCH_LOCATION_WALK_DEPTH_CAP
+            || ancestor_ids.iter().any(|ancestor| ancestor == id)
+        {
             break;
         }
-        depth += 1;
+        ancestor_ids.push(id.to_owned());
         let Some(parent) = by_id.get(id) else {
             break;
         };
@@ -324,10 +333,11 @@ fn resolve_l2_location(by_id: &HashMap<&str, &IndexedEntry>, parent_id: Option<&
         cursor = parent.parent_id.as_deref();
     }
     if chain.is_empty() {
-        return "全部文件".to_owned();
+        return ("全部文件".to_owned(), ancestor_ids);
     }
     chain.reverse();
-    format!("全部文件 / {}", chain.join(" / "))
+    ancestor_ids.reverse();
+    (format!("全部文件 / {}", chain.join(" / ")), ancestor_ids)
 }
 
 pub(super) fn assemble_state(

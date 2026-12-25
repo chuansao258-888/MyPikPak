@@ -30,6 +30,7 @@ export function ProgressView(props: ProgressViewProps | BatchRenameStatusTrayPro
     const { open } = props;
     return (
       <ActionTray
+        menuLabel={label}
         open={open}
         summary={open ? (
           <span className="mp-batch-status" role="status" aria-live="polite">

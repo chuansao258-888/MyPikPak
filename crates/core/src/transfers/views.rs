@@ -35,6 +35,7 @@ pub struct UploadTaskView {
     pub operation_id: OperationId,
     pub target_folder_id: Option<EntryId>,
     pub source_reverify_required: bool,
+    pub hashing: bool,
 }
 
 #[derive(Clone, Debug)]

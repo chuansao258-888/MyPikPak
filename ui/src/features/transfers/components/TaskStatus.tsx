@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, ProgressBar } from "../../../components";
 import { formatListTime } from "../../../domain/format";
-import { zhCN } from "../../../locales/zh-CN";
-import { formatBytes } from "../state/format";
+import { formatBytes, transferStateLabel } from "../state/format";
 import { isActiveState } from "../state/types";
 import type { TransferTask } from "../state/types";
 
@@ -31,20 +30,17 @@ export function TaskStatus({ task, now }: { task: TransferTask; now: () => Date 
     );
   }
   if (task.state === "preparing" || task.state === "notAdded") {
-    const pendingLabel = task.state === "preparing" && task.category === "folder"
-      ? zhCN.transfers.state.preparingFolder : zhCN.transfers.state[task.state];
-    return <span className="mp-task-status"><span className="mp-task-status-text">{pendingLabel}</span></span>;
+    return <span className="mp-task-status"><span className="mp-task-status-text">{transferStateLabel(task)}</span></span>;
   }
-  if (task.state === "failed") return <span className="mp-task-status">{zhCN.transfers.state.failed}</span>;
+  if (task.state === "failed") return <span className="mp-task-status">{transferStateLabel(task)}</span>;
   const fraction =
     task.totalBytes !== null && task.totalBytes > 0
       ? Math.min(1, task.transferredBytes / task.totalBytes)
       : null;
   const percent = fraction === null ? null : Math.floor(fraction * 100);
-  const stateLabel = task.queueKind === "upload" && task.state === "running"
-    ? zhCN.uploads.running : zhCN.transfers.state[task.state];
-  // TRF-UI-03: a running task's own speed; other states never show one.
-  const speed = task.state === "running" ? task.speedBytesPerSec : null;
+  const stateLabel = transferStateLabel(task);
+  // TRF-UI-03 / LC-31(a): a running task's own speed; hashing or other states show no speed.
+  const speed = task.state === "running" && !task.hashing ? task.speedBytesPerSec : null;
   return (
     <span className="mp-task-status">
       <span className="mp-task-status-text">

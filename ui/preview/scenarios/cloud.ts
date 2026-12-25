@@ -8,7 +8,7 @@ import type {
   LineStatus,
 } from "../../src/features/cloud-downloads";
 import type { TarTaskSnapshot } from "../../src/domain/cloud";
-import tasksFixture from "../../../specs/fixtures/cloud/tasks.tsv?raw";
+import { rawFixtures } from "../fixtures/sources";
 
 interface FixtureTask {
   account: string;
@@ -21,7 +21,7 @@ interface FixtureTask {
   errorCode: string | null;
 }
 
-const fixtureTasks: FixtureTask[] = tasksFixture.trimEnd().split(/\r?\n/).slice(1).map((line) => {
+const fixtureTasks: FixtureTask[] = rawFixtures.cloudTasks.trimEnd().split(/\r?\n/).slice(1).map((line) => {
   const [account, taskId, kind, state, name, size, progress, error] = line.split("\t");
   return {
     account: account!,

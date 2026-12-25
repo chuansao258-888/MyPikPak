@@ -15,6 +15,7 @@ function toTask(dto: TransferTaskDto): TransferTask {
   return {
     transferId: dto.transferId,
     ...(dto.queueKind ? { queueKind: dto.queueKind } : {}),
+    ...(dto.hashing ? { hashing: true } : {}),
     ...(dto.targetFolderId != null ? { targetFolderId: dto.targetFolderId } : {}),
     ...(dto.sourceReverifyRequired ? { sourceReverifyRequired: true } : {}),
     sourceEntryId: dto.sourceEntryId,

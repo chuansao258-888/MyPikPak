@@ -195,6 +195,7 @@ export type PaginationStatus =
   | "has_more"
   | "exhausted"
   | "append_error"
+  | "refresh_error"
   | "reload_required"
   | "stopped_duplicate_cursor";
 

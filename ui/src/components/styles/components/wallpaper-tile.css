@@ -15,18 +15,13 @@
     background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
-.mp-wallpaper-tile:hover:not(:disabled) {
+.mp-wallpaper-tile:hover {
   border-color: var(--color-accent-ring);
 }
 
 .mp-wallpaper-tile--selected {
   border-color: var(--color-accent);
   background: var(--color-accent-tint);
-}
-
-.mp-wallpaper-tile:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .mp-wallpaper-tile:focus-visible {

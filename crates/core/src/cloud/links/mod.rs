@@ -135,7 +135,7 @@ fn human_size(bytes: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
-fn url_host(text: &str) -> Option<&str> {
+pub(crate) fn url_host(text: &str) -> Option<&str> {
     let rest = text.split_once("://")?.1;
     let rest = rest.split(['/', '?', '#']).next()?;
     let authority = rest.rsplit('@').next()?;

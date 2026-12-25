@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
-import { MenuItem } from "../../components/MenuItem";
 import { useWindowedList } from "../../components/useWindowedList";
-import { ActionButton, Button, EmptyState, ErrorState, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, InlineNotice, LoadingState, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
-import { handleListShortcut } from "../../components/listShortcuts";
 import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
 import { TransferDeleteDialog } from "./dialogs/TransferDeleteDialog";
 import { TaskStatus } from "./components/TaskStatus";
+import { transferRowActions, TransferRowButtons } from "./components/transferRowActions";
 import { TransferTotalSpeed } from "./components/TransferTotalSpeed";
 import { useTransferControls } from "./hooks/useTransferControls";
 import type { ControlSettlement } from "./hooks/useTransferControls";
@@ -30,7 +30,6 @@ import type {
   TransferStateName,
   TransferTask,
 } from "./state/types";
-import { isActiveState } from "./state/types";
 
 const systemNow = () => new Date();
 const EMPTY_HUB_TASKS: TransferTask[] = [];
@@ -86,7 +85,7 @@ export function TransfersPage({
   const deleteLabel = upload ? uploadLabels.remove : zhCN.transfers.remove;
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const [deleteSelection, setDeleteSelection] = useState<{ tasks: TransferTask[]; origin: HTMLElement | null } | null>(null);
-  const [rowMenu, setRowMenu] = useState<{ task: TransferTask; anchor: HTMLElement } | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ task: TransferTask; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
   const page = useRef<HTMLDivElement>(null);
 
   const {
@@ -116,11 +115,22 @@ export function TransfersPage({
     visible, currentTasks, selectedTasks, pauseCandidates, resumeCandidates,
     retryCandidates, activeCount, completedCount,
   } = useVisibleTransfers({ state, queueKind, upload, busyIds });
-  const [contextMenu, setContextMenu] = useState<{ task: TransferTask; anchor: HTMLElement; point: { x: number; y: number } } | null>(null);
+  const deleteSelected = () => requestDelete(selectedTasks, document.activeElement as HTMLElement);
   const selectionActions: SelectionAction[][] = [[{
-    id: "delete", icon: <Icon name="trash" />, label: deleteLabel,
-    tone: "danger", onSelect: () => requestDelete(selectedTasks, document.activeElement as HTMLElement),
+    id: "delete", icon: <Icon name="trash" />, label: deleteLabel, tone: "danger", onSelect: deleteSelected,
   }]];
+  // CONS-R4: a right click on one of several selected rows acts on them all; every other row menu
+  // (right click or the … button) holds the actions of its own row.
+  const rowGroups = (task: TransferTask, origin: HTMLElement | null) => transferRowActions(task, { upload, canRun }, {
+    onRetryPending,
+    onControl: (id, action) => runControl([id], action),
+    onReconcile: onReconcileUpload ? (id) => void reconcile(id) : undefined,
+    onReselect: onReselectUpload,
+    onReveal: handleReveal,
+    onDelete: (target) => requestDelete([target], origin),
+  });
+  const rowMenuGroups = !rowMenu ? []
+    : rowMenu.point && selectedTasks.length > 1 ? selectionActions : rowGroups(rowMenu.task, rowMenu.anchor);
 
   const windowed = useWindowedList(visible.length, 56);
   const { itemRefs, handleArrowNav, registerRef } = useTaskListNavigation(visible, windowed.scrollToIndex);
@@ -129,72 +139,6 @@ export function TransfersPage({
   const handleRetryLoad = () => {
     updateTransfers((prev) => beginTransfersReload(prev));
     setSyncEpoch((n) => n + 1);
-  };
-
-  const rowActions = (task: TransferTask) => {
-    if (task.pendingKind) {
-      return <>
-        {task.pendingKind !== "preparing" ? (
-          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
-            onClick={() => task.pendingRequestId && onRetryPending(task.pendingRequestId)}>
-            <Icon name="retry" size={14} /><span>{zhCN.transfers.retry}</span>
-          </ActionButton>
-        ) : null}
-        <IconButton size="sm" className="mp-task-icon-action"
-          label={`${zhCN.files.more} ${task.name}`}
-          onClick={(event) => {
-            setRowMenu({ task, anchor: event.currentTarget });
-          }}><Icon name="ellipsis" size={16} /></IconButton>
-      </>;
-    }
-    return (
-      <>
-        {isActiveState(task.state) ? (
-          <IconButton size="sm" label={`${zhCN.transfers.pause} ${task.name}`} className="mp-task-icon-action"
-            disabled={task.state === "pausing"}
-            onClick={() => runControl([task.transferId], "pause")}>
-            <Icon name="pause" size={16} />
-          </IconButton>
-        ) : null}
-        {task.state === "paused" && canRun && !(upload && task.error?.code === "source_unreadable") ? (
-          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
-            onClick={() => runControl([task.transferId], "resume")}>
-            <Icon name="play" size={14} />
-            <span>{zhCN.transfers.resume}</span>
-          </ActionButton>
-        ) : null}
-        {task.state === "failed" && canRun && (!upload || task.error?.retry === "manual") ? (
-          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
-            onClick={() => runControl([task.transferId], "retry")}>
-            <Icon name="retry" size={14} />
-            <span>{zhCN.transfers.retry}</span>
-          </ActionButton>
-        ) : null}
-        {upload && onReconcileUpload && task.error?.code === "outcome_unknown" ? (
-          <IconButton size="sm" className="mp-task-icon-action"
-            label={`${uploadLabels.reconcile} ${task.name}`} onClick={() => reconcile(task.transferId)}>
-            <Icon name="refresh" size={14} />
-          </IconButton>
-        ) : null}
-        {upload && onReselectUpload && (task.error?.code === "source_changed"
-          || (task.state === "paused" && task.error?.code === "source_unreadable")) ? (
-          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
-            onClick={() => onReselectUpload(task)}>{uploadLabels.reselect}</ActionButton>
-        ) : null}
-        {!upload && task.state === "completed" ? (
-          <ActionButton intent="link" className="mp-task-btn mp-task-btn--primary"
-            onClick={() => handleReveal(task)}>
-            <Icon name="folder-open" size={14} />
-            <span>{zhCN.transfers.reveal}</span>
-          </ActionButton>
-        ) : null}
-        <IconButton size="sm" className="mp-task-icon-action"
-          label={`${zhCN.files.more} ${task.name}`}
-          onClick={(event) => {
-            setRowMenu({ task, anchor: event.currentTarget });
-          }}><Icon name="ellipsis" size={16} /></IconButton>
-      </>
-    );
   };
 
   const handleClearKey = useBlankClickClear(page, () => updateTransfers((prev) => ({ ...prev, selectedIds: [] })));
@@ -214,21 +158,34 @@ export function TransfersPage({
   // standard summary (no select-all toggle) are appended after them. Measured on the
   // worst case (upload queue, segmented control, 取消全选 selected) the full-label row
   // fits one line at 980, so no icon-only collapse is needed.
+  const visibleIds = visible.map((task) => task.transferId);
+  const selectIds = (ids: string[]) => updateTransfers((prev) => replaceTransferSelection(prev, ids));
+  const pauseAll = () => runControl(pauseCandidates.map((task) => task.transferId), "pause");
+  const resumeAll = () => runControl(resumeCandidates.map((task) => task.transferId), "resume");
+  // A refresh reads a new snapshot and keeps the rows; only a failed page starts over with 正在读取.
+  const refresh = () => (state.loadStatus === "error" ? handleRetryLoad() : setSyncEpoch((n) => n + 1));
+  const pageMenu = usePagePanel({
+    page, menuLabel: zhCN.transfers.blankMenuLabel,
+    commands: [
+      refreshCommand({ label: zhCN.files.refreshLabel, disabled: state.loadStatus === "loading", onSelect: refresh }),
+      selectAllCommand({ ids: visibleIds, selectedIds: state.selectedIds, onChange: selectIds, label: zhCN.shell.components.selectAllLabel }),
+      { id: "pause-all", icon: "pause", label: zhCN.transfers.pauseAll, disabled: pauseCandidates.length === 0, onSelect: pauseAll },
+      canRun && { id: "resume-all", icon: "play", label: zhCN.transfers.resumeAll, disabled: resumeCandidates.length === 0, onSelect: resumeAll },
+    ],
+    selection: { count: selectedTasks.length, onDelete: deleteSelected },
+  });
   const pageActions = (
-    <SelectAllButton ids={visible.map((task) => task.transferId)} selectedIds={state.selectedIds} label={zhCN.shell.components.selectAllLabel}
-      onChange={(ids) => updateTransfers((prev) => replaceTransferSelection(prev, ids))}
-      disabled={visible.length === 0} />
+    <SelectAllButton ids={visibleIds} selectedIds={state.selectedIds} label={zhCN.shell.components.selectAllLabel}
+      onChange={selectIds} disabled={visible.length === 0} />
   );
   const pauseResumeActions = (
     <>
-      <HeaderActionButton disabled={pauseCandidates.length === 0}
-        onClick={() => runControl(pauseCandidates.map((task) => task.transferId), "pause")}>
+      <HeaderActionButton disabled={pauseCandidates.length === 0} onClick={pauseAll}>
         <Icon name="pause" size={14} />
         <span>{zhCN.transfers.pauseAll}</span>
       </HeaderActionButton>
       {canRun ? (
-        <HeaderActionButton disabled={resumeCandidates.length === 0}
-          onClick={() => runControl(resumeCandidates.map((task) => task.transferId), "resume")}>
+        <HeaderActionButton disabled={resumeCandidates.length === 0} onClick={resumeAll}>
           <Icon name="play" size={14} />
           <span>{zhCN.transfers.resumeAll}</span>
         </HeaderActionButton>
@@ -244,7 +201,7 @@ export function TransfersPage({
       {selectedTasks.length > 0 ? (
         <div className="mp-header-actions">
           <HeaderActionButton tone="danger"
-            onClick={() => requestDelete(selectedTasks, document.activeElement as HTMLElement)}>
+            onClick={deleteSelected}>
             <Icon name="trash" size={14} />
             <span>{deleteLabel}</span>
           </HeaderActionButton>
@@ -272,17 +229,16 @@ export function TransfersPage({
             ]} />
         ) : undefined}
         rightSlot={headerEnd}
+        filters={<div className="mp-transfers-filter-row">
+          {filterChips}
+          <TransferTotalSpeed tasks={currentTasks} upload={upload} />
+        </div>}
       />
       {/* CON-R-6 (CONS-R5): the selection bar is rendered AFTER the list in the DOM so
           Tab reaches its buttons at the end of the list instead of jumping back to the
           header/filter chips; it stays fixed-position visually. */}
 
       <div className="mp-page-canvas">
-      <div className="mp-transfers-filter-row">
-        {filterChips}
-        <TransferTotalSpeed tasks={currentTasks} upload={upload} />
-      </div>
-
       {notice ? (notice.tone === "error" && notice.retry ? (
         <ErrorState
           variant="inline"
@@ -296,10 +252,11 @@ export function TransfersPage({
       )) : null}
 
       {state.loadStatus === "loading" ? (
-        <div className="mp-empty-region"><LoadingState label={zhCN.transfers.loadingTitle} /></div>
+        <LoadingState label={zhCN.transfers.loadingTitle} />
       ) : state.loadStatus === "error" ? (
         <ErrorState title={zhCN.transfers.loadErrorTitle}
-          description={resolveMessage(state.error?.messageKey ?? "ipc.failed")}
+          description={upload && state.error?.messageKey === "transfer.sync_failed"
+            ? uploadLabels.syncFailed : resolveMessage(state.error?.messageKey ?? "ipc.failed")}
           retryLabel={zhCN.transfers.retryLoad}
           onRetry={handleRetryLoad} />
       ) : visible.length === 0 ? (
@@ -320,13 +277,6 @@ export function TransfersPage({
         <div ref={windowed.ref} style={windowed.style} className="mp-task-list mp-glass-panel" role="listbox" aria-multiselectable="true"
           aria-label={zhCN.transfers.collectionAriaLabel}
           onKeyDown={(event) => {
-            // CONS-R5: Ctrl/Cmd+A selects the same ids as the 全选 button; Delete runs the
-            // page's primary removal — the same requestDelete the bottom bar uses (CONS-R6).
-            // Transfers has no rename capability, so F2 is intentionally not wired.
-            if (handleListShortcut(event, {
-              onSelectAll: () => updateTransfers((prev) => replaceTransferSelection(prev, visible.map((task) => task.transferId))),
-              onDelete: () => requestDelete(selectedTasks, document.activeElement as HTMLElement),
-            })) return;
             handleClearKey(event);
             if (event.key === "Home" || event.key === "End") {
               event.preventDefault();
@@ -355,31 +305,27 @@ export function TransfersPage({
               onSelect={(id, additive) => updateTransfers((prev) => selectTransferTask(prev, id, additive))}
               onContextMenu={(id, anchor, x, y) => {
                 if (!selectedIdSet.has(id)) updateTransfers((prev) => selectTransferTask(prev, id, false));
-                setContextMenu({ task, anchor, point: { x, y } });
+                setRowMenu({ task, anchor, point: { x, y } });
               }}
               onArrowNav={handleArrowNav}
               itemRef={registerRef(task.transferId)}
               trailing={<TaskStatus task={task} now={now} />}
-              actions={rowActions(task)}
+              actions={<TransferRowButtons task={task} actions={rowGroups(task, null)[0] ?? []}
+                onMore={(anchor) => setRowMenu({ task, anchor })} />}
             />
           ))}
         </div>
       )}
       {/* CON-R-2 (CONS-R5): DriveMenu hands back restoreFocus; the page returns it to the
           anchor row — same contract as the files/trash pages. */}
-      {rowMenu ? <DriveMenu className="mp-context-menu" label={zhCN.transfers.menuLabel} anchor={rowMenu.anchor} placement="bottom-end"
+      {rowMenu ? <DriveMenu className="mp-context-menu" label={zhCN.transfers.menuLabel} anchor={rowMenu.anchor}
+        placement={rowMenu.point ? "bottom-start" : "bottom-end"} point={rowMenu.point}
         onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
-        <MenuItem onClick={() => {
-          requestDelete([rowMenu.task], rowMenu.anchor);
-          setRowMenu(null);
-        }}>{upload ? uploadLabels.remove : zhCN.transfers.remove}</MenuItem>
+        <SelectionActionMenuItems groups={rowMenuGroups} onSelect={(action) => { setRowMenu(null); action.onSelect(); }} />
       </DriveMenu> : null}
-      {contextMenu ? <DriveMenu className="mp-context-menu" label={zhCN.transfers.menuLabel} anchor={contextMenu.anchor}
-        point={contextMenu.point} onClose={(restore) => { if (restore) contextMenu.anchor.focus({ preventScroll: true }); setContextMenu(null); }}>
-        <SelectionActionMenuItems groups={selectionActions} onSelect={(action) => { setContextMenu(null); action.onSelect(); }} />
-      </DriveMenu> : null}
+      {pageMenu}
       </div>
-      <SelectionActionBar open={selectedTasks.length > 0} groups={selectionActions} />
+      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectedTasks.length > 0} groups={selectionActions} />
 
       {upload && canRun && retryCandidates.length > 0 ? (
         <Button variant="primary" onClick={() => runControl(retryCandidates.map((task) => task.transferId), "retry")}>

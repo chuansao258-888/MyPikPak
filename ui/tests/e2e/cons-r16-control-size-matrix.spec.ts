@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { open } from "./fe01-geometry-helpers";
 import { bareRulesOnComponents } from "./helpers/component-surface";
 import { openLibraryImport, showCollectionTreeIfNeeded } from "./helpers/library";
+import { expectSingleOpenBar } from "./helpers/selectionBar";
 
 // CONS-R16 (user 2026-12-15 「好」): control height and type size come from the
 // shared components, so the same control keeps one size on every page at 1440
@@ -160,7 +161,7 @@ async function measureFiles(
   }
   await pushSamples(icons, "files", 'button[aria-label="刷新"]', page.getByRole("button", { name: "刷新", exact: true }));
   await pushSamples(actions, "files", ".mp-toolbar-action", page.locator(".mp-toolbar-action"));
-  if (width <= 1120) {
+  if (width <= 1120 && await page.locator(".mp-toolbar-more").count() > 0) {
     await pushSamples(toolbarMore, "files", ".mp-toolbar-more", page.locator(".mp-toolbar-more"));
   }
 
@@ -279,9 +280,9 @@ async function measureDuplicates(page: Page, width: number, chips: Sample[], tri
   }
 }
 
-async function trayMetrics(page: Page, selector: string): Promise<{ height: number; bottomOffset: number }> {
-  const locator = page.locator(selector);
-  await expect(locator).toBeVisible();
+async function trayMetrics(page: Page, className: string): Promise<{ height: number; bottomOffset: number }> {
+  const locator = await expectSingleOpenBar(page, className);
+  await expect(locator.getByRole("button").first()).toBeVisible();
   return locator.evaluate((node) => {
     const rect = node.getBoundingClientRect();
     return { height: rect.height, bottomOffset: window.innerHeight - rect.bottom };
@@ -295,7 +296,7 @@ for (const width of [1440, 980]) {
     await open(page, width, viewportHeight(width), "m7a");
     await signIn(page);
     await page.getByRole("option").first().click();
-    const filesTray = await trayMetrics(page, '.mp-files-root .mp-selection-bar[data-open="true"]');
+    const filesTray = await trayMetrics(page, "mp-selection-bar");
 
     await open(page, width, viewportHeight(width), "duplicates");
     await signIn(page);
@@ -303,8 +304,8 @@ for (const width of [1440, 980]) {
     await page.getByRole("menuitem", { name: "在此文件夹中查重" }).click();
     await expect(page.getByRole("heading", { name: "重复文件" })).toBeVisible({ timeout: 10_000 });
     await pageSettled(page);
-    const duplicatesTray = await trayMetrics(page, '.mp-duplicates-page .mp-action-tray[data-open="true"]');
-    await expect(page.locator(".mp-duplicates-page .mp-action-tray")).toContainText("已标记");
+    const duplicatesTray = await trayMetrics(page, "mp-action-tray");
+    await expect(await expectSingleOpenBar(page, "mp-action-tray")).toContainText("已标记");
 
     expect(Math.abs(duplicatesTray.height - filesTray.height),
       `duplicates tray height ${duplicatesTray.height} vs files ${filesTray.height}`).toBeLessThanOrEqual(TOLERANCE);
@@ -402,7 +403,8 @@ async function assertMatrix(page: Page, width: number): Promise<{
   expectSame(segments, 36, 13);
   expectSame(actions, 36, 14);
   expectIcons(icons);
-  if (width <= 1120) expectSquare(toolbarMore, 40, "toolbar more");
+  // UI-29: the toolbar only folds when buttons do not fit; at these widths no single-action fold exists.
+  if (width <= 1120 && toolbarMore.length > 0) expectSquare(toolbarMore, 40, "toolbar more");
   return { chips, triggers, segments, icons, actions, toolbarMore };
 }
 
@@ -446,8 +448,8 @@ test("cons_r16_matrix_checks_all_matches_and_icon_widths", async ({ page }) => {
   await expect(row).toBeVisible({ timeout: 10_000 });
   await row.hover();
   await page.getByRole("button", { name: "预览片单 操作" }).click();
-  await page.getByRole("menuitem", { name: "新建子合集" }).click();
-  const input = page.getByRole("textbox", { name: "合集名称" });
+  await page.getByRole("menuitem", { name: "新建子片单" }).click();
+  const input = page.getByRole("textbox", { name: "片单名称" });
   await input.fill("子片单");
   await input.press("Enter");
   await expect(page.getByRole("treeitem", { name: "子片单" })).toBeVisible();

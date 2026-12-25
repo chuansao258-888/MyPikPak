@@ -203,6 +203,64 @@ pub async fn thumb_http_response_async(
             .body(Vec::new())
             .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
     };
+    // APH-R1: an actor photo handle answers the stored JPEG for the versioned
+    // (entity id, photoAt) key; a missing or newer row answers 404.
+    if let Some(photo) = target.actor_photo {
+        let image = match state.library.clone() {
+            Some(library) => {
+                let session = target.session_id.clone();
+                crate::ipc::command::run_blocking(move || {
+                    library.actor_photo_bytes(&session, photo.entity_id, photo.photo_at)
+                })
+                .await
+                .ok()
+                .flatten()
+            }
+            None => None,
+        };
+        return match image {
+            Some(bytes) if !bytes.is_empty() => {
+                wiring::log_event(
+                    wiring::DiagLogLevel::Debug,
+                    "thumb",
+                    &wiring::DiagEvent {
+                        op: "legacy",
+                        code: "-",
+                        elapsed_ms: None,
+                        fields: &[(
+                            "msg",
+                            &format!(
+                                "status=200 kind=actor_photo bytes={} mime=image/jpeg",
+                                bytes.len()
+                            ),
+                        )],
+                    },
+                );
+                tauri::http::Response::builder()
+                    .status(200)
+                    .header("Cache-Control", "private, max-age=86400, immutable")
+                    .header("Content-Type", "image/jpeg")
+                    .body(bytes)
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+            }
+            _ => {
+                wiring::log_event(
+                    wiring::DiagLogLevel::Debug,
+                    "thumb",
+                    &wiring::DiagEvent {
+                        op: "legacy",
+                        code: "-",
+                        elapsed_ms: None,
+                        fields: &[("msg", "status=404 kind=actor_photo")],
+                    },
+                );
+                builder
+                    .status(404)
+                    .body(Vec::new())
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+            }
+        };
+    }
     // CLIP-3b: a task preview handle answers from the provider link the
     // CLD-01 reply carried; everything else keeps the drive-entry path.
     if let Some(link) = target.remote_url.as_ref() {

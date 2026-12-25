@@ -59,6 +59,10 @@ impl SearchRemote for FakeSearchRemote {
                 .get(account)
                 .map(|dirs| dirs.values().flatten().collect())
                 .unwrap_or_default();
+            let parents: std::collections::HashMap<_, _> = children
+                .iter()
+                .map(|child| (child.entry.id.0.as_str(), child.parent.as_str()))
+                .collect();
             children.retain(|child| {
                 child.entry.name.to_lowercase().contains(&needle)
                     && match filter {
@@ -104,6 +108,22 @@ impl SearchRemote for FakeSearchRemote {
                         child.parent.clone()
                     },
                     parent_id: (child.parent != ROOT_KEY).then(|| child.parent.clone()),
+                    ancestor_ids: {
+                        let mut ids = Vec::new();
+                        let mut cursor = child.parent.as_str();
+                        while cursor != ROOT_KEY
+                            && ids.len() < mypikpak_domain::limits::SEARCH_LOCATION_WALK_DEPTH_CAP
+                            && !ids.iter().any(|id| id == cursor)
+                        {
+                            ids.push(cursor.to_owned());
+                            let Some(parent) = parents.get(cursor) else {
+                                break;
+                            };
+                            cursor = parent;
+                        }
+                        ids.reverse();
+                        ids
+                    },
                 })
                 .collect();
             Ok(SearchPage {

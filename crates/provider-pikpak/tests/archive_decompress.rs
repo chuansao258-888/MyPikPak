@@ -107,7 +107,7 @@ async fn listing_routes_to_arc01_with_the_exact_body() {
     assert!(requests[1].query.is_empty());
     assert_eq!(
         requests[1].body,
-        Some(json!({ "gcid": GCID, "path": "docs/sub",
+        Some(json!({ "gcid": GCID, "path": "docs/sub/",
                      "file_id": ARCHIVE_ID, "password": PASSWORD }))
     );
 }
@@ -238,12 +238,23 @@ async fn current_path_allows_only_boundary_slashes() {
 async fn member_paths_stay_exact_and_relative() {
     for (path, kind) in [
         ("/folder/a", "drive#file"),
+        ("folder/a/", "drive#file"),
+        ("folder/a/", "drive#folder"),
+        ("/folder/a/", "drive#folder"),
+    ] {
+        let answer = listed("/folder/", vec![row(path, "a", kind, "")]);
+        let (_fake, archive) = build(vec![detail(), answer]);
+        let page =
+            timed(archive.list_entries(&"acct".into(), list_request("folder", None, false))).await;
+        assert!(page.is_ok(), "{path} {kind}");
+    }
+    for (path, kind) in [
+        ("//folder/a", "drive#file"),
+        ("folder/a//", "drive#file"),
         ("folder/../a", "drive#file"),
         ("../folder/a", "drive#file"),
         ("folder//a", "drive#file"),
         ("other/a", "drive#file"),
-        ("folder/a/", "drive#file"),
-        ("folder/a/", "drive#folder"),
     ] {
         let answer = listed("/folder/", vec![row(path, "a", kind, "")]);
         let (_fake, archive) = build(vec![detail(), answer]);
@@ -283,7 +294,7 @@ async fn submission_sends_the_listed_rows_once_in_selection_order() {
     assert_eq!(receipt.extract_id, "unzip-1");
     let requests = fake.requests();
     assert_eq!(requests.len(), 4);
-    assert_eq!(requests[1].body.as_ref().unwrap()["path"], json!("docs"));
+    assert_eq!(requests[1].body.as_ref().unwrap()["path"], json!("docs/"));
     assert_eq!(requests[2].body.as_ref().unwrap()["path"], json!(""));
     assert_eq!(requests[3].method, "POST");
     assert_eq!(requests[3].path, "/decompress/v1/decompress");
@@ -446,4 +457,214 @@ async fn progress_maps_error_phase_to_failed_and_unknown_to_outcome_unknown() {
         assert_eq!(status.state, expected);
     }
     assert_eq!(fake.count(), 5);
+}
+
+#[tokio::test]
+async fn lc28_root_with_folder_rows_and_three_levels_send_trailing_slash() {
+    let (fake, archive) = build(vec![
+        detail(),
+        listed(
+            "",
+            vec![
+                row("图片/", "图片", "drive#folder", "0"),
+                row("a.txt", "a.txt", "drive#file", "10"),
+            ],
+        ),
+        detail(),
+        listed(
+            "图片/",
+            vec![row("图片/二层/", "二层", "drive#folder", "0")],
+        ),
+        detail(),
+        listed(
+            "/图片/二层/",
+            vec![row("图片/二层/c.jpg", "c.jpg", "drive#file", "99")],
+        ),
+    ]);
+
+    let root = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap();
+    assert_eq!(
+        root.entries
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.is_directory, entry.size_bytes))
+            .collect::<Vec<_>>(),
+        vec![("图片", true, 0), ("a.txt", false, 10)]
+    );
+
+    let level1 = timed(archive.list_entries(&"acct".into(), list_request("图片", None, false)))
+        .await
+        .unwrap();
+    assert_eq!(
+        level1
+            .entries
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.is_directory))
+            .collect::<Vec<_>>(),
+        vec![("图片/二层", true)]
+    );
+
+    let level2 =
+        timed(archive.list_entries(&"acct".into(), list_request("图片/二层", None, false)))
+            .await
+            .unwrap();
+    assert_eq!(
+        level2
+            .entries
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.is_directory, entry.size_bytes))
+            .collect::<Vec<_>>(),
+        vec![("图片/二层/c.jpg", false, 99)]
+    );
+
+    let requests = fake.requests();
+    assert_eq!(requests[1].body.as_ref().unwrap()["path"], json!(""));
+    assert_eq!(requests[3].body.as_ref().unwrap()["path"], json!("图片/"));
+    assert_eq!(
+        requests[5].body.as_ref().unwrap()["path"],
+        json!("图片/二层/")
+    );
+}
+
+#[tokio::test]
+async fn lc28_submit_of_nested_selection_sends_raw_folder_and_file_rows() {
+    let nested_folder = row("图片/二层/", "二层", "drive#folder", "0");
+    let deep_file = row("图片/二层/c.jpg", "c.jpg", "drive#file", "99");
+    let (fake, archive) = build(vec![
+        detail(),
+        listed("图片/", vec![nested_folder.clone()]),
+        listed("图片/二层/", vec![deep_file.clone()]),
+        accepted("unzip-nested"),
+    ]);
+
+    let receipt = timed(archive.start_extract(
+        &"acct".into(),
+        extraction("op-nested", &["图片/二层", "图片/二层/c.jpg"]),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(receipt.extract_id, "unzip-nested");
+    let requests = fake.requests();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(requests[1].body.as_ref().unwrap()["path"], json!("图片/"));
+    assert_eq!(
+        requests[2].body.as_ref().unwrap()["path"],
+        json!("图片/二层/")
+    );
+    assert_eq!(
+        requests[3].body,
+        Some(json!({
+            "gcid": GCID,
+            "password": PASSWORD,
+            "file_id": ARCHIVE_ID,
+            "files": [nested_folder, deep_file],
+            "default_parent": true,
+        }))
+    );
+}
+
+#[tokio::test]
+async fn lc28_mismatched_row_is_skipped_and_logged_by_shape_only() {
+    let _ = mypikpak_provider_pikpak::diag::drain();
+    let (fake, archive) = build(vec![
+        detail(),
+        listed(
+            "",
+            vec![
+                row("a.txt", "a.txt", "drive#file", "12"),
+                row("//secret-folder/", "secret-folder", "drive#folder", "0"),
+                row(
+                    "other/secret-file.bin",
+                    "secret-file.bin",
+                    "drive#file",
+                    "5",
+                ),
+            ],
+        ),
+        detail(),
+        listed(
+            "",
+            vec![row("other/only-bad.bin", "only-bad.bin", "drive#file", "5")],
+        ),
+    ]);
+
+    let page = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap();
+    assert_eq!(
+        page.entries
+            .iter()
+            .map(|entry| entry.path.as_str())
+            .collect::<Vec<_>>(),
+        vec!["a.txt"]
+    );
+    let lines = mypikpak_provider_pikpak::diag::drain();
+    let shape_lines: Vec<&String> = lines
+        .iter()
+        .filter(|line| {
+            line.contains("dir=") && line.contains("leading=") && line.contains("trailing=")
+        })
+        .collect();
+    assert_eq!(
+        shape_lines.len(),
+        2,
+        "expected 2 shape lines, got {lines:?}"
+    );
+    assert!(
+        shape_lines.iter().any(|line| line.contains("dir=true")
+            && line.contains("leading=2")
+            && line.contains("trailing=1")),
+        "{shape_lines:?}"
+    );
+    assert!(
+        shape_lines.iter().any(|line| line.contains("dir=false")
+            && line.contains("leading=0")
+            && line.contains("trailing=0")),
+        "{shape_lines:?}"
+    );
+    for line in &lines {
+        assert!(!line.contains("secret-folder"), "{line}");
+        assert!(!line.contains("secret-file.bin"), "{line}");
+        assert!(!line.contains("other"), "{line}");
+    }
+
+    let error = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::DriveInvalidResponse);
+    assert_eq!(fake.count(), 4);
+}
+
+#[tokio::test]
+async fn lc30_progress_returns_terminal_file_id_when_completed() {
+    let (_fake, archive) = build(vec![
+        detail(),
+        listed("", vec![row("a.txt", "a.txt", "drive#file", "1")]),
+        accepted("unzip-lc30"),
+        resp(
+            200,
+            json!({ "phase": "PHASE_TYPE_RUNNING", "progress": 50, "file_id": "" }),
+        ),
+        resp(
+            200,
+            json!({ "phase": "PHASE_TYPE_COMPLETE", "progress": 100, "file_id": "out-folder-9" }),
+        ),
+    ]);
+    timed(archive.start_extract(&"acct".into(), extraction("op-lc30", &["a.txt"])))
+        .await
+        .unwrap();
+    let operation = OperationId("op-lc30".into());
+
+    let running = timed(archive.get_extract_status(&"acct".into(), &operation))
+        .await
+        .unwrap();
+    assert_eq!(running.state, ArchiveExtractState::Extracting);
+    assert_eq!(running.result_folder_id, None);
+
+    let done = timed(archive.get_extract_status(&"acct".into(), &operation))
+        .await
+        .unwrap();
+    assert_eq!(done.state, ArchiveExtractState::Completed);
+    assert_eq!(done.result_folder_id.as_deref(), Some("out-folder-9"));
 }

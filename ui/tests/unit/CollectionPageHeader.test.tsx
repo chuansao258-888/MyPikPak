@@ -42,14 +42,14 @@ describe("CollectionPageHeader shared controls (LIB-B28)", () => {
     fireEvent.click(screen.getByRole("button", { name: "列表视图" }));
     expect(onView).toHaveBeenCalledWith("list");
     expect(screen.queryByRole("button", { name: "海报" })).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "包含子合集内容" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "包含子片单内容" }));
     expect(onIncludeDescendants).toHaveBeenCalledWith(true);
   });
 
   it("sorts through the shared SortMenu", () => {
     const onSort = vi.fn();
     render(<CollectionPageHeader {...props} onSort={onSort} />);
-    fireEvent.click(screen.getByRole("button", { name: "合集排序" }));
+    fireEvent.click(screen.getByRole("button", { name: "片单排序" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "名称（升序）" }));
     expect(onSort).toHaveBeenCalledWith("name", "asc");
   });

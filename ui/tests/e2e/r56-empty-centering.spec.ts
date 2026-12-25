@@ -40,7 +40,7 @@ type Centering = {
 
 async function measureCentering(page: Page): Promise<Centering> {
   return page.evaluate(() => {
-    const state = document.querySelector(".mp-empty-region > .mp-empty-state, .mp-page-canvas > .mp-loading-state, .mp-files-loading-placeholder > .mp-loading-state");
+    const state = document.querySelector(".mp-empty-region > .mp-empty-state, .mp-empty-region > .mp-loading-state");
     const region = state?.parentElement;
     if (!(state instanceof HTMLElement) || !(region instanceof HTMLElement)) {
       throw new Error("missing the shared centering container");

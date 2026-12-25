@@ -51,6 +51,7 @@ export const batchRename = {
   moveItemDown: "下移一项",
   progressLabel: (done: number, total: number) => `正在重命名 ${done} / ${total}`,
   undoProgressLabel: (done: number, total: number) => `正在撤销 ${done} / ${total}`,
+  busyNotice: "正在重命名，完成后再试",
   progressStopped: "已停止，当前项完成后的项目未处理。",
   stopLabel: "停止",
   failedSummary: (count: number) => `以下 ${count} 项未能重命名，可重试失败项。`,

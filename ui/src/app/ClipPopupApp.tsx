@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, FeedbackProvider, FeedbackRegion, InlineNotice } from "../components";
-import { useShortcut } from "../components/shortcuts";
+import { useReloadGuard, useShortcut } from "../components/shortcuts";
 import { ClipPopupView } from "../features/clipboard";
 import { useCloudTarget } from "../features/cloud-downloads";
 import type { ClipPopupPayload } from "../domain/clipboard";
@@ -31,6 +31,7 @@ export function ClipPopupApp() {
 
 // reuse-ignore: UIF-04 provider wrapper for the clip-popup root, not a copy of BatchConfirmDialog
 function ClipPopupContent() {
+  useReloadGuard();
   const adapter = useMemo(() => createClipPopupAdapter(), []);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);

@@ -281,9 +281,12 @@ export function useSettings({
           if (key === "transfer.ask_before_download") onAskRef.current?.(finalValue as boolean);
           if (key === "general.clipboard_share") onClipboardShareRef.current?.(finalValue as boolean);
           if (key === "general.clipboard_magnet") onClipboardMagnetRef.current?.(finalValue as boolean);
-          setKeyFeedback(key, result.status === "saved_requires_restart"
-            ? { kind: "requires_restart", message: zhCN.settings.requiresRestart }
-            : { kind: "saved", message: zhCN.settings.saved });
+          // UI-14: instant settings succeed silently (T0); only a restart requirement is announced.
+          if (result.status === "saved_requires_restart") {
+            setKeyFeedback(key, { kind: "requires_restart", message: zhCN.settings.requiresRestart });
+          } else {
+            setKeyFeedback(key, undefined);
+          }
         } else {
           if (!isLatest) return null;
           rollbackKey(key, resolveFailureFeedback(result));

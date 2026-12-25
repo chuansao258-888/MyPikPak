@@ -59,9 +59,10 @@ export function SearchResultsHeader({
   }, []);
   const coverageLabel = state.coverage.source === "server" ? zhCN.search.coverageServer : null;
   const building = indexStatus?.phase === "building";
-  const failed = indexStatus?.phase === "failed";
+  // Without results the canvas shows the failure; an empty row here would push that state down (UI-46).
+  const failed = indexStatus?.phase === "failed" && state.items.length > 0;
   const failedReason = indexStatus?.lastError
-    ? (zhCN.search.indexErrorReasons[indexStatus.lastError] ?? indexStatus.lastError)
+    ? (zhCN.search.indexErrorReasons[indexStatus.lastError] ?? zhCN.search.indexErrorUnknown)
     : zhCN.search.indexErrorUnknown;
   const resolvedSort = sort;
   const isDefaultModifiedDescSort = resolvedSort.sortField === "modifiedAt" && resolvedSort.sortDirection === "desc";
@@ -110,7 +111,7 @@ export function SearchResultsHeader({
               message={zhCN.search.indexBuildingBanner(indexStatus?.indexedEntries ?? 0, indexStatus?.scannedDirectories ?? 0)}
               action={<Button variant="secondary" size="sm" onClick={onCancelRebuild}>{zhCN.search.cancelBuild}</Button>}
             />
-          ) : failed && state.items.length > 0 ? (
+          ) : failed ? (
             // CONS-R10 (CON-P-7): with results the failure stays an InlineNotice + 「重试」;
             // without results the canvas shows the single shared failure state instead.
             <InlineNotice

@@ -2,14 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dispatchCollectionMembershipChanged } from "../../../components/collectionMembershipEvents";
 import type { CollectionItem, CollectionNode, CollectionsPort } from "../../../domain/collections";
 
+const NO_ITEMS: CollectionItem[] = [];
+
 export function useCollections(port: CollectionsPort, sessionId: string, accountLabel?: string) {
   const [tree, setTree] = useState<CollectionNode[]>([]);
-  const [items, setItems] = useState<CollectionItem[]>([]);
+  /** U4: the rows with the list they were read for; under another list they are not shown. */
+  const [read, setRead] = useState<{ listId: string; items: CollectionItem[] } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const request = useRef(0);
+  const treeRequest = useRef(0);
   const current = useRef({ sessionId, activeId });
   current.current = { sessionId, activeId };
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<{ listId: string; error: unknown } | null>(null);
+  // LC-49: the tree has its own read state so 片单 never shows the empty state
+  // before a successful answer, and a failed read is a failure and not "no lists".
+  const [treeLoaded, setTreeLoaded] = useState(false);
+  const [treeLoading, setTreeLoading] = useState(true);
+  const [treeError, setTreeError] = useState<unknown>(null);
+  const [itemsLoading, setItemsLoading] = useState(false);
   // COL-R10-08: expansion belongs to the account, not the login session.
   const legacyKey = `mypikpak.collections.expanded:${sessionId}`;
   const storageKey = accountLabel ? `mypikpak.collections.expanded:${encodeURIComponent(accountLabel)}` : legacyKey;
@@ -24,34 +34,48 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
     try { localStorage.setItem(storageKey, JSON.stringify(expanded)); } catch { /* Storage may be unavailable. */ }
   }, [storageKey, expanded]);
 
+  /** Never rejects: the caller's write has worked, only the picture of it is old. `treeError` says so
+   *  until a later read succeeds (U5, U11), and the newest read decides, whatever order they end in. */
   const refreshTree = useCallback(async () => {
-    const next = await port.listTree({ expectedSessionId: sessionId });
-    if (current.current.sessionId !== sessionId) return;
-    setTree(next);
-    setExpanded((ids) => ids.filter((id) => next.some((node) => node.collectionId === id)));
-    setActiveId((id) => id && !next.some((node) => node.collectionId === id) ? null : id);
-    setError(null);
+    const sequence = ++treeRequest.current;
+    const isNewest = () => sequence === treeRequest.current && current.current.sessionId === sessionId;
+    setTreeLoading(true);
+    try {
+      const next = await port.listTree({ expectedSessionId: sessionId });
+      if (!isNewest()) return;
+      setTree(next);
+      setExpanded((ids) => ids.filter((id) => next.some((node) => node.collectionId === id)));
+      setActiveId((id) => id && !next.some((node) => node.collectionId === id) ? null : id);
+      setTreeError(null);
+      setTreeLoaded(true);
+    } catch (err) {
+      if (isNewest()) setTreeError(err);
+    } finally {
+      if (isNewest()) setTreeLoading(false);
+    }
   }, [port, sessionId]);
   const refreshItems = useCallback(async (includeDescendants = false) => {
     const sequence = ++request.current;
-    if (!activeId) { setItems([]); setError(null); return; }
+    if (!activeId) { setItemsLoading(false); return; }
+    setItemsLoading(true);
     try {
       const direct = await port.listItems({ expectedSessionId: sessionId, collectionId: activeId, includeDescendants: false });
       if (sequence !== request.current || current.current.sessionId !== sessionId || current.current.activeId !== activeId) return;
-      setItems(direct);
+      setRead({ listId: activeId, items: direct });
       const result = includeDescendants
         ? await port.listItems({ expectedSessionId: sessionId, collectionId: activeId, includeDescendants: true })
         : direct;
       if (sequence !== request.current || current.current.sessionId !== sessionId || current.current.activeId !== activeId) return;
-      setItems(result);
-      setError(null);
+      setRead({ listId: activeId, items: result });
+      setFailure(null);
     } catch (err) {
-      if (sequence === request.current && current.current.sessionId === sessionId && current.current.activeId === activeId) setError(err);
+      if (sequence === request.current && current.current.sessionId === sessionId && current.current.activeId === activeId) setFailure({ listId: activeId, error: err });
+    } finally {
+      if (sequence === request.current) setItemsLoading(false);
     }
   }, [port, sessionId, activeId]);
-  useEffect(() => { void refreshTree().catch(setError); }, [refreshTree]);
+  useEffect(() => { void refreshTree(); }, [refreshTree]);
   useEffect(() => {
-    setItems([]); setError(null);
     void refreshItems();
     return () => { request.current++; };
   }, [refreshItems]);
@@ -88,5 +112,8 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
       await Promise.all([refreshTree(), refreshItems()]);
     };
   };
-  return { tree, items, activeId, setActiveId, expanded, setExpanded, error, refreshTree, refreshItems, create, rename, move, deleteCollection, setMemberships, removeItems };
+  const itemsLoaded = activeId !== null && read?.listId === activeId;
+  const items = itemsLoaded ? read.items : NO_ITEMS;
+  const error = failure?.listId === activeId ? failure.error : null;
+  return { tree, items, activeId, setActiveId, expanded, setExpanded, error, itemsLoaded, itemsLoading, treeLoaded, treeLoading, treeError, refreshTree, refreshItems, create, rename, move, deleteCollection, setMemberships, removeItems };
 }

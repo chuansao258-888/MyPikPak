@@ -2,10 +2,10 @@
 //! DMM probe, there is no reverse lookup — only https host allow-listing, a
 //! decodable JPEG and a minimum size. Censored candidates fall through to the
 //! existing DMM probe.
-use crate::{dmm_cover::OfficialCover, http::allowed};
-use image::{ImageFormat, ImageReader};
+use crate::{dmm_cover::OfficialCover, http::allowed, javdb::door::JavDbDoor};
 use mypikpak_core::library::{LibraryStore, ports::*};
 use mypikpak_domain::{error::DomainError, library::*};
+use std::sync::Arc;
 
 const OFFICIAL: [Site; 5] = [
     Site::OnePondo,
@@ -32,40 +32,44 @@ fn official_site(url: &str) -> Option<Site> {
 
 /// A cover is usable when it decodes as JPEG at ≥ 400×225 (R8).
 fn acceptable(bytes: &[u8]) -> bool {
-    let mut reader = ImageReader::with_format(std::io::Cursor::new(bytes), ImageFormat::Jpeg);
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(8192);
-    limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(96 * 1024 * 1024);
-    reader.limits(limits);
-    reader
-        .decode()
-        .map(|img| img.width() >= 400 && img.height() >= 225)
-        .unwrap_or(false)
+    crate::image_decode::decode_jpeg(
+        bytes,
+        mypikpak_domain::limits::SCRAPE_IMAGE_MAX_SIDE,
+        mypikpak_domain::limits::SCRAPE_IMAGE_MAX_ALLOC_BYTES,
+    )
+    .is_some_and(|img| img.width() >= 400 && img.height() >= 225)
 }
 
-async fn fetch(
-    http: &dyn ScrapeHttp,
-    site: Site,
-    url: &str,
-) -> Result<Option<Vec<u8>>, DomainError> {
+/// A missing or unusable picture is `SourceUnreadable`; a refusal or a server
+/// error is not, so that a write can ask for it again.
+async fn fetch(http: &dyn ScrapeHttp, site: Site, url: &str) -> Result<Vec<u8>, DomainError> {
     let response = http
         .send(HttpRequest {
             site,
             url: url.into(),
             json: None,
             no_redirect: true,
+            retry: true,
+            max_bytes: None,
         })
         .await?;
-    Ok(
-        (crate::http::status_outcome(response.status) == crate::http::ScrapeStatus::Ok)
-            .then_some(response.body),
-    )
+    crate::http::photo_status(response.status)?;
+    if !acceptable(&response.body) {
+        return Err(DomainError::SourceUnreadable);
+    }
+    Ok(response.body)
 }
 
-#[derive(Default)]
 pub struct OfficialSiteCover {
     inner: OfficialCover,
+}
+
+impl OfficialSiteCover {
+    pub fn new(door: Arc<JavDbDoor>) -> Self {
+        Self {
+            inner: OfficialCover::new(door),
+        }
+    }
 }
 
 /// Validate and (on success) keep the factory's own cover; on any failure drop
@@ -79,8 +83,7 @@ async fn resolve_official(
     if let Some(site) = official_site(&url) {
         // CRX-5: a failed cover fetch rejects the cover only, never the
         // candidate's preview.
-        let bytes = fetch(http, site, &url).await.unwrap_or(None);
-        accepted = bytes.is_some_and(|bytes| acceptable(&bytes));
+        accepted = fetch(http, site, &url).await.is_ok();
     }
     if accepted {
         c.cover = CoverSource::OfficialSite;
@@ -117,13 +120,7 @@ impl CoverResolver for OfficialSiteCover {
             if !url.ends_with(".jpg") {
                 return Err(DomainError::InvalidInput);
             }
-            let bytes = fetch(http, site, url)
-                .await?
-                .ok_or(DomainError::SourceUnreadable)?;
-            if !acceptable(&bytes) {
-                return Err(DomainError::SourceUnreadable);
-            }
-            Ok(bytes)
+            fetch(http, site, url).await
         })
     }
 }
@@ -131,7 +128,113 @@ impl CoverResolver for OfficialSiteCover {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::javdb::{door::JavDbDoor, mark};
     use image::ImageEncoder;
+    use mypikpak_core::library::{cover::cid, ports::ScrapeClock};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct ManualClock(AtomicU64);
+
+    impl ManualClock {
+        fn new(now: u64) -> Arc<Self> {
+            Arc::new(Self(AtomicU64::new(now)))
+        }
+    }
+
+    impl ScrapeClock for ManualClock {
+        fn now_ms(&self) -> u64 {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+
+    fn cover_door() -> Arc<JavDbDoor> {
+        Arc::new(JavDbDoor::new(ManualClock::new(1_000_000)))
+    }
+
+    fn resolver() -> OfficialSiteCover {
+        OfficialSiteCover::new(cover_door())
+    }
+
+    type Respond = Box<dyn Fn(&str, Site) -> (u16, Vec<u8>) + Send + Sync>;
+
+    struct Routes {
+        requests: std::sync::Mutex<Vec<HttpRequest>>,
+        respond: Respond,
+    }
+
+    impl Routes {
+        fn new(respond: impl Fn(&str, Site) -> (u16, Vec<u8>) + Send + Sync + 'static) -> Self {
+            Self {
+                requests: std::sync::Mutex::new(Vec::new()),
+                respond: Box::new(respond),
+            }
+        }
+    }
+
+    impl ScrapeHttp for Routes {
+        fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            self.requests.lock().unwrap().push(request.clone());
+            let (status, body) = (self.respond)(&request.url, request.site);
+            Box::pin(async move {
+                Ok(HttpResponse {
+                    status,
+                    body,
+                    location: None,
+                })
+            })
+        }
+    }
+
+    struct PanicHttp;
+    impl ScrapeHttp for PanicHttp {
+        fn send(&self, _: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            panic!("this cover must not send a request");
+        }
+    }
+
+    fn luma_jpeg(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+            .write_image(pixels, width, height, image::ExtendedColorType::L8)
+            .unwrap();
+        bytes
+    }
+
+    fn clean_cover() -> Vec<u8> {
+        luma_jpeg(800, 538, &[128; 800 * 538])
+    }
+
+    fn marked_cover() -> Vec<u8> {
+        let mut pixels = vec![60_u8; 800 * 538];
+        let template = mark::template_strip();
+        let top = 538 - mark::STRIP_TOP_ABOVE;
+        for y in 0..mark::STRIP_HEIGHT {
+            for x in 0..mark::STRIP_WIDTH {
+                if template[y * mark::STRIP_WIDTH + x] > 0 {
+                    pixels[(top + y) * 800 + mark::STRIP_X + x] = 220;
+                }
+            }
+        }
+        luma_jpeg(800, 538, &pixels)
+    }
+
+    fn javdb_cover_url() -> &'static str {
+        "https://c0.jdbstatic.com/covers/zy/ZY5eq.jpg"
+    }
+
+    fn javdb_candidate() -> ScrapeCandidate {
+        ScrapeCandidate {
+            candidate_id: "ZY5eq".into(),
+            source: ScrapeSourceKind::JavDb,
+            cover: CoverSource::NoOfficialCover,
+            metadata: NfoMetadata {
+                code: "SSIS-001".into(),
+                landscape: javdb_cover_url().into(),
+                ..Default::default()
+            },
+            diff: ScrapeDiff::default(),
+        }
+    }
 
     struct Jpeg {
         site: Site,
@@ -187,7 +290,7 @@ mod tests {
             unimplemented!()
         }
         fn now_ms(&self) -> i64 {
-            unimplemented!()
+            0
         }
         fn roots(&self, _: &str) -> Result<Vec<LibraryRoot>, DomainError> {
             unimplemented!()
@@ -294,10 +397,10 @@ mod tests {
             unimplemented!()
         }
         fn get_dmm_prefix(&self, _: &str) -> Result<Option<String>, DomainError> {
-            unimplemented!()
+            Ok(None)
         }
         fn put_dmm_prefix(&self, _: &str, _: &str, _: i64) -> Result<(), DomainError> {
-            unimplemented!()
+            Ok(())
         }
         fn list_removed_values(
             &self,
@@ -354,6 +457,43 @@ mod tests {
         fn pending_nfos(&self, _: &str) -> Result<Vec<NfoItem>, DomainError> {
             unimplemented!()
         }
+        fn missing_photo_actors(
+            &self,
+            _: &str,
+            _: i64,
+            _: u32,
+        ) -> Result<Vec<MissingPhotoActor>, DomainError> {
+            unimplemented!()
+        }
+        fn missing_photo_count(&self, _: &str, _: i64) -> Result<u64, DomainError> {
+            unimplemented!()
+        }
+        fn photo_work_codes(&self, _: &str, _: &[i64]) -> Result<Vec<PhotoWorkCode>, DomainError> {
+            unimplemented!()
+        }
+        fn save_actor_photo(
+            &self,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: i64,
+            _: u64,
+            _: Option<&[u8]>,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn actor_photo(&self, _: &str, _: &str) -> Result<Option<Vec<u8>>, DomainError> {
+            unimplemented!()
+        }
+        fn actor_photos(&self, _: &str, _: &[i64]) -> Result<Vec<ActorPhotoRow>, DomainError> {
+            unimplemented!()
+        }
+        fn actor_photo_refs(&self, _: &str, _: &[i64]) -> Result<Vec<ActorPhotoRef>, DomainError> {
+            unimplemented!()
+        }
+        fn prune_actor_photos(&self, _: &str) -> Result<(), DomainError> {
+            unimplemented!()
+        }
     }
 
     fn jpeg(width: u32, height: u32) -> Vec<u8> {
@@ -402,6 +542,62 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn lc22_official_cover_lookup_and_validation_replay() {
+        struct Replay(std::sync::Mutex<std::collections::VecDeque<(&'static str, Vec<u8>)>>);
+        impl ScrapeHttp for Replay {
+            fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+                let (url, body) = self.0.lock().unwrap().pop_front().unwrap();
+                assert_eq!(request.url, url);
+                Box::pin(async move {
+                    Ok(HttpResponse {
+                        status: 200,
+                        body,
+                        location: None,
+                    })
+                })
+            }
+        }
+        use crate::uncensored::{carib::Carib, tokyohot::TokyoHot};
+        const CARIB_COVER: &str =
+            "https://www.caribbeancom.com/moviepages/010101-001/images/l_l.jpg";
+        const TOKYO_COVER: &str = "https://my.cdn.tokyo-hot.com/media/n1000/jacket/n1000.jpg";
+        let http = Replay(std::sync::Mutex::new(
+            [
+                (
+                    "https://www.caribbeancom.com/moviepages/010101-001/index.html",
+                    br#"<h1 itemprop="name">Sample</h1><script>"/images/l_l.jpg"</script>"#
+                        .to_vec(),
+                ),
+                (CARIB_COVER, jpeg(960, 540)),
+                (
+                    "https://www.tokyo-hot.com/product/?q=n1000",
+                    br#"<a href="/product/n1000/">Sample</a>"#.to_vec(),
+                ),
+                (
+                    "https://www.tokyo-hot.com/product/n1000/",
+                    br#"<h2>Sample</h2>
+            <a href="https://my.cdn.tokyo-hot.com/media/n1000/vcap/sample/640x480_small.jpg"></a>
+            <a href="https://my.cdn.tokyo-hot.com/media/n1001/jacket/n1001.jpg"></a>
+            <a href="https://my.cdn.tokyo-hot.com/media/n1000/jacket/n1000.jpg"></a>"#
+                        .to_vec(),
+                ),
+                (TOKYO_COVER, jpeg(400, 225)),
+            ]
+            .into(),
+        ));
+        for (source, code, url) in [
+            (&Carib as &dyn ScrapeSource, "010101_001", CARIB_COVER),
+            (&TokyoHot as &dyn ScrapeSource, "N1000", TOKYO_COVER),
+        ] {
+            let mut hit = source.lookup(&http, code).await.unwrap().remove(0);
+            resolve_official(&http, &mut hit).await.unwrap();
+            assert_eq!(hit.cover, CoverSource::OfficialSite);
+            assert_eq!(hit.metadata.fanart, url);
+        }
+        assert!(http.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn official_site_cover_rejects_other_hosts() {
         let mut c = candidate("https://evil.example/moviepages/010121_001/images/str.jpg");
         resolve_official(&NoHttp, &mut c).await.unwrap();
@@ -447,10 +643,7 @@ mod tests {
             ScrapeSourceKind::Dmm,
             "https://www.caribbeancom.com/moviepages/010121-001/images/l_l.jpg",
         );
-        OfficialSiteCover::default()
-            .resolve(&NoHttp, &NoStore, &mut c)
-            .await
-            .unwrap();
+        resolver().resolve(&NoHttp, &NoStore, &mut c).await.unwrap();
         assert_eq!(c.cover, CoverSource::NoOfficialCover);
         assert!(c.metadata.fanart.is_empty());
 
@@ -465,10 +658,7 @@ mod tests {
             "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg",
         );
         c.metadata.landscape = "https://c.javdb.com/cover.jpg".into();
-        OfficialSiteCover::default()
-            .resolve(&http, &NoStore, &mut c)
-            .await
-            .unwrap();
+        resolver().resolve(&http, &NoStore, &mut c).await.unwrap();
         assert_eq!(c.cover, CoverSource::OfficialSite);
         assert!(c.metadata.fanart.contains("1pondo.tv/moviepages"));
     }
@@ -485,7 +675,7 @@ mod tests {
     #[tokio::test]
     async fn official_site_cover_image_validates_jpeg_and_size() {
         let url = "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg";
-        let resolver = OfficialSiteCover::default();
+        let resolver = resolver();
         let bytes = jpeg(400, 225);
         let http = Jpeg {
             site: Site::OnePondo,
@@ -528,8 +718,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn official_site_cover_image_tells_a_missing_picture_from_a_refusal() {
+        for (status, expected) in [
+            (404, DomainError::SourceUnreadable),
+            (302, DomainError::ScrapeSourceUnavailable),
+            (403, DomainError::ScrapeSourceUnavailable),
+            (429, DomainError::ScrapeSourceUnavailable),
+            (503, DomainError::NetworkFailed),
+        ] {
+            let http = Routes::new(move |_, _| (status, Vec::new()));
+            let error = resolver()
+                .image(
+                    &http,
+                    "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg",
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(error, expected, "status {status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn aph_r6_a_cover_on_the_javdb_site_is_never_asked_for() {
+        let mut hit = javdb_candidate();
+        hit.metadata.landscape = "https://javdb.com/covers/zy/ZY5eq.jpg".into();
+        resolver()
+            .resolve(&PanicHttp, &NoStore, &mut hit)
+            .await
+            .unwrap();
+        assert_eq!(hit.cover, CoverSource::NoOfficialCover);
+        assert!(hit.metadata.fanart.is_empty());
+    }
+
+    #[tokio::test]
     async fn official_site_cover_image_rejects_non_official_host() {
-        let resolver = OfficialSiteCover::default();
+        let resolver = resolver();
         let err = resolver
             .image(
                 &NoHttp,
@@ -538,5 +761,154 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err, DomainError::InvalidInput);
+    }
+
+    #[tokio::test]
+    async fn lc45_official_cover_always_wins() {
+        let mut official = ScrapeCandidate {
+            candidate_id: "dmm".into(),
+            source: ScrapeSourceKind::Dmm,
+            cover: CoverSource::DmmOfficialHd,
+            metadata: NfoMetadata {
+                code: "SSIS-001".into(),
+                fanart:
+                    "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/ssis00001/ssis00001pl.jpg"
+                        .into(),
+                landscape: javdb_cover_url().into(),
+                ..Default::default()
+            },
+            diff: ScrapeDiff::default(),
+        };
+        resolver()
+            .resolve(&PanicHttp, &NoStore, &mut official)
+            .await
+            .unwrap();
+        assert_eq!(official.cover, CoverSource::DmmOfficialHd);
+        assert!(official.metadata.fanart.ends_with("ssis00001pl.jpg"));
+
+        // The official DMM probe also beats a clean JavDB cover.
+        let reference = clean_cover();
+        let http = Routes::new(move |url, _| {
+            if url.starts_with("https://c0.jdbstatic.com/") || url.contains("pics.dmm.co.jp") {
+                (200, reference.clone())
+            } else {
+                (404, Vec::new())
+            }
+        });
+        let mut hit = javdb_candidate();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::DmmProbed);
+        assert!(hit.metadata.fanart.contains("pics.dmm.co.jp"));
+    }
+
+    #[tokio::test]
+    async fn lc45_clean_javdb_cover_is_second_source() {
+        let reference = clean_cover();
+        let http = Routes::new(move |url, _| {
+            if url == javdb_cover_url() {
+                (200, reference.clone())
+            } else {
+                (404, Vec::new())
+            }
+        });
+        let mut hit = javdb_candidate();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::JavDbClean);
+        assert_eq!(hit.metadata.fanart, javdb_cover_url());
+    }
+
+    #[tokio::test]
+    async fn lc45_marked_javdb_cover_gives_no_cover() {
+        let reference = marked_cover();
+        let http = Routes::new(move |url, _| {
+            if url == javdb_cover_url() {
+                (200, reference.clone())
+            } else {
+                (404, Vec::new())
+            }
+        });
+        let mut hit = javdb_candidate();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::NoOfficialCover);
+        assert!(hit.metadata.fanart.is_empty());
+    }
+
+    #[tokio::test]
+    async fn lc45_closed_javdb_door_means_no_javdb_cover_but_official_probes_run() {
+        let door = cover_door();
+        door.close();
+        let resolver = OfficialSiteCover::new(door);
+        let routes = Routes::new(|_, _| (404, Vec::new()));
+        let mut hit = javdb_candidate();
+        resolver.resolve(&routes, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::NoOfficialCover);
+        assert!(hit.metadata.fanart.is_empty());
+        assert!(
+            routes
+                .requests
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|r| !r.url.starts_with("https://javdb.com/")),
+            "no javdb.com request while the door is closed"
+        );
+
+        // F-06: the official cover probe is not affected by a closed JavDB door.
+        let door = cover_door();
+        door.close();
+        let resolver = OfficialSiteCover::new(door);
+        let mut official = javdb_candidate();
+        official.metadata.code = "SIRO-1000".into();
+        let http = Routes::new(|_, _| (200, clean_cover()));
+        resolver
+            .resolve(&http, &NoStore, &mut official)
+            .await
+            .unwrap();
+        assert_eq!(official.cover, CoverSource::MgstageOfficial);
+        assert_eq!(official.metadata.fanart, cid::mgstage("SIRO-1000").unwrap());
+    }
+
+    #[tokio::test]
+    async fn lc45_f15_cover_download_tells_a_missing_picture_from_a_refusal() {
+        for (status, expected) in [
+            (404, DomainError::SourceUnreadable),
+            (302, DomainError::ScrapeSourceUnavailable),
+            (403, DomainError::ScrapeSourceUnavailable),
+            (429, DomainError::ScrapeSourceUnavailable),
+            (503, DomainError::NetworkFailed),
+        ] {
+            let http = Routes::new(move |_, _| (status, Vec::new()));
+            let error = OfficialCover::new(cover_door())
+                .image(&http, javdb_cover_url())
+                .await
+                .unwrap_err();
+            assert_eq!(error, expected, "status {status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn lc45_picture_host_refusal_does_not_close_the_javdb_door() {
+        let door = cover_door();
+        let cover = OfficialCover::new(door.clone());
+        let http = Routes::new(|_, _| (403, Vec::new()));
+        assert_eq!(
+            cover.image(&http, javdb_cover_url()).await.unwrap_err(),
+            DomainError::ScrapeSourceUnavailable
+        );
+        assert!(
+            !door.is_closed(),
+            "a picture-host refusal must not close the javdb.com door"
+        );
+
+        let door = cover_door();
+        let resolver = OfficialSiteCover::new(door.clone());
+        let mut hit = javdb_candidate();
+        let http = Routes::new(|_, _| (403, Vec::new()));
+        resolver.resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::NoOfficialCover);
+        assert!(
+            !door.is_closed(),
+            "a CDN 403 during resolve must not close the javdb.com door"
+        );
     }
 }

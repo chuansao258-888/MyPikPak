@@ -44,6 +44,20 @@ impl SubtitlePicker for CancelPicker {
     }
 }
 
+/// S11: no file was picked yet, so the text must not be about one.
+#[cfg(windows)]
+#[tokio::test]
+async fn s11_a_subtitle_window_that_cannot_open_is_not_an_unreadable_file() {
+    use mypikpak_desktop::platform::subtitle_picker::WindowsSubtitlePicker;
+    let app = tauri::test::mock_app();
+    let picker = WindowsSubtitlePicker::new(app.handle().clone());
+    // The viewer was closed meanwhile: no window owns the dialog.
+    assert_eq!(
+        picker.pick("viewer-1").await.err(),
+        Some(DomainError::FileDialogUnavailable)
+    );
+}
+
 fn payload_for(cmd: &str, pid: &str, wid: &str, generation: u64, sid: &str) -> Value {
     let base = json!({
         "playbackId": pid,

@@ -35,7 +35,7 @@ export interface ImportSearchOutput {
 }
 
 export interface ImportFolder { id: string | null; name: string }
-export interface ImportRow extends DriveEntry { member: boolean; locationLabel?: string; parentId?: string | null }
+export interface ImportRow extends DriveEntry { member: boolean; memberPending?: boolean; locationLabel?: string; parentId?: string | null }
 export interface ImportLabels {
   rootLabel: string;
   missingNotice: (count: number) => string;
@@ -75,6 +75,7 @@ export interface ImportLabels {
   imported: (count: number) => string;
   importFailed: string;
   collectionGone: string;
+  membershipFailed: string;
   undo: string;
   undoFailed: string;
 }
@@ -101,6 +102,7 @@ export function useImportBrowser({ open, port, listDirectory, searchDrive, sessi
   const [selected, setSelected] = useState<Map<string, DriveEntry>>(() => new Map());
   const [loadStatus, setLoadStatus] = useState<LoadStatus>("loading");
   const [notice, setNotice] = useState("");
+  const [failedLookupIds, setFailedLookupIds] = useState<readonly string[]>([]);
   const [epoch, setEpoch] = useState(0);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [searchQuery, setSearchQueryState] = useState("");
@@ -178,26 +180,53 @@ export function useImportBrowser({ open, port, listDirectory, searchDrive, sessi
     };
   }, [foldersOnly, searchDrive, sessionId]);
 
+  const lookUpMembers = useCallback((ids: readonly string[], scope: string) => {
+    const lookedUp = new Set(ids);
+    setFailedLookupIds((old) => old.filter((id) => !lookedUp.has(id)));
+    const lookup = getMembers
+      ? getMembers({ expectedSessionId: sessionId, entryIds: [...ids] }).then((memberIds) => ids.map((entryId) => ({ entryId, collectionIds: memberIds.includes(entryId) ? [collectionId] : [] })))
+      : port?.entryMemberships({ expectedSessionId: sessionId, entryIds: [...ids] });
+    void Promise.resolve(lookup ?? []).then((membershipRows) => {
+      if (!mountedRef.current || activeScopeRef.current !== scope) return;
+      const members = new Set(membershipRows.filter((item) => item.collectionIds.includes(collectionId)).map((item) => item.entryId));
+      setRows((old) => old.map((row) => lookedUp.has(row.id) ? { ...row, member: members.has(row.id), memberPending: false } : row));
+      if (members.size > 0) {
+        setSelected((old) => {
+          let changed = false;
+          for (const id of members) {
+            if (old.has(id)) changed = true;
+          }
+          if (!changed) return old;
+          const next = new Map(old);
+          for (const id of members) {
+            next.delete(id);
+            selectedOriginRef.current.delete(id);
+          }
+          return next;
+        });
+      }
+    }).catch(() => {
+      if (!mountedRef.current || activeScopeRef.current !== scope) return;
+      // Membership badges are supplemental in collection mode. Library mode keeps the rows
+      // disabled and offers to repeat the lookup.
+      if (foldersOnly) setFailedLookupIds((old) => [...old, ...ids]);
+      else setRows((old) => old.map((row) => lookedUp.has(row.id) ? { ...row, memberPending: false } : row));
+    });
+  }, [collectionId, foldersOnly, getMembers, port, sessionId]);
+
   const mergeRows = useCallback(async (page: { items: Array<DriveEntry & { locationLabel?: string; parentId?: string | null }>; nextCursor: string | null }, scope: string, append: boolean, revalidated: boolean) => {
     const ids = page.items.map((entry) => entry.id);
     if (!mountedRef.current || activeScopeRef.current !== scope) return;
     // Publish directory rows before the membership lookup so the local-first paint is not
     // held behind a second IPC. The membership result then annotates this same page.
+    // F09: in library (foldersOnly) mode, keep selection disabled until membership settles.
+    const pendingMembership = Boolean(foldersOnly && ids.length > 0 && (getMembers || port));
     setRows((old) => {
       const known = new Map((append ? old : []).map((row) => [row.id, row]));
-      for (const entry of page.items) known.set(entry.id, { ...entry, member: false });
+      for (const entry of page.items) known.set(entry.id, { ...entry, member: false, memberPending: pendingMembership });
       return [...known.values()];
     });
-    if (ids.length) {
-      const membershipLookup = getMembers
-        ? getMembers({ expectedSessionId: sessionId, entryIds: ids }).then((memberIds) => ids.map((entryId) => ({ entryId, collectionIds: memberIds.includes(entryId) ? [collectionId] : [] })))
-        : port?.entryMemberships({ expectedSessionId: sessionId, entryIds: ids });
-      void Promise.resolve(membershipLookup ?? []).then((membershipRows) => {
-        if (!mountedRef.current || activeScopeRef.current !== scope) return;
-        const members = new Set(membershipRows.filter((item) => item.collectionIds.includes(collectionId)).map((item) => item.entryId));
-        setRows((old) => old.map((row) => ids.includes(row.id) ? { ...row, member: members.has(row.id) } : row));
-      }).catch(() => { /* Membership badges are supplemental; keep the directory browsable. */ });
-    }
+    if (ids.length) lookUpMembers(ids, scope);
     if (revalidated) {
       const found = networkIdsRef.current.get(scope) ?? new Set<string>();
       ids.forEach((id) => found.add(id)); networkIdsRef.current.set(scope, found);
@@ -213,7 +242,7 @@ export function useImportBrowser({ open, port, listDirectory, searchDrive, sessi
       }
     }
     setLoadStatus("ready");
-  }, [collectionId, missingNotice, port, sessionId]);
+  }, [foldersOnly, getMembers, lookUpMembers, missingNotice, port]);
 
   useEffect(() => {
     if (!open || executedRef.current === scopeKey) return;
@@ -327,9 +356,12 @@ export function useImportBrowser({ open, port, listDirectory, searchDrive, sessi
   const visibleRows = !searchDrive && searchQuery.trim()
     ? rows.filter((row) => row.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
     : rows;
+  // A lookup that has answered since has settled its rows, so only waiting rows count.
+  const unsettledIds = failedLookupIds.filter((id) => rows.some((row) => row.id === id && row.memberPending));
+  const retryMembers = () => lookUpMembers(unsettledIds, scopeKey);
   const selectedParent = useCallback((entryId: string) => selectedOriginRef.current.get(entryId) ?? null, [selected]);
   return {
-    path, rows: visibleRows, selected, nextCursor, loadStatus, appendStatus, notice, setNotice,
+    path, rows: visibleRows, selected, nextCursor, loadStatus, appendStatus, notice, setNotice, membersFailed: unsettledIds.length > 0, retryMembers,
     focusId, setFocusId, searchQuery, setSearchQuery, isSearching,
     loadMore, toggle, enter, back, reset, retry, selectedParent, scopeKey,
   };

@@ -188,6 +188,7 @@ export interface ExtractStatus {
   completedCount: number;
   totalCount: number;
   extractId: string | null;
+  resultFolderId?: string | null;
 }
 
 export function archiveEntryName(path: string): string {

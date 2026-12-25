@@ -22,13 +22,14 @@ export function TarPackDialog({ open, busy, originElement, nameEditable = true, 
   return <Dialog open={open} closeDisabled={busy} dismissOnMask={!busy} labelledBy="tar-pack-title" className="mp-name-dialog-create" originElement={originElement} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="tar-pack-title">{zhCN.files.tarDialogTitle}</h2></header>
     <div className="mp-dialog-body">{nameEditable ? <FormField label={zhCN.files.tarFileNameLabel} value={draft} autoFocus error={errorText ?? (touched ? error : null)}
+      onEnter={() => { if (!busy && error === null) onSubmit(draft.trim()); }}
       onChange={(value) => { onEdit?.(); setDraft(value); setTouched(true); }} /> : <>
         <p className="mp-dialog-desc mp-tar-server-name-hint">{zhCN.files.tarServerNameHint}</p>
         {errorText ? <InlineNotice tone="error" message={errorText} /> : null}
       </>}</div>
     <footer className="mp-dialog-footer">
       <Button variant="secondary" data-dialog-cancel disabled={busy}>{zhCN.files.cancelLabel}</Button>
-      <Button variant="primary" pending={busy} disabled={busy || (nameEditable && error !== null)} onClick={() => onSubmit(nameEditable ? draft.trim() : "")}>{zhCN.files.tarConfirm}</Button>
+      <Button data-dialog-confirm variant="primary" pending={busy} disabled={busy || (nameEditable && error !== null)} onClick={() => onSubmit(nameEditable ? draft.trim() : "")}>{zhCN.files.tarConfirm}</Button>
     </footer>
   </Dialog>;
 }

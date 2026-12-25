@@ -18,7 +18,6 @@ import {
 } from "./stack";
 import { libraryTrail, type LibraryTrailCrumb, type LibraryTrailTarget } from "./trail";
 import { zhCN } from "../../../../locales/zh-CN";
-import { useShortcut } from "../../../../components/shortcuts";
 import { usePageEscapeFallback } from "../../../../components/useBlankClickClear";
 
 const PANEL_SELECTOR = ".mp-library-panel";
@@ -134,6 +133,7 @@ export function useWorkRoute(options: Options) {
       name: ref.name,
       count: 0,
       avatarEntryId: ref.avatarEntryId,
+      photoAt: ref.photoAt ?? null,
       recentFolderIds: [],
     });
   }, [openEntity, options.knownEntities]);
@@ -206,13 +206,16 @@ export function useWorkRoute(options: Options) {
   }, [commit, options.setEntityQuery, options.setFilter, options.setSelectedIds, options.setSegment]);
 
   const changeSort = useCallback((sort: LibrarySort) => {
+    // V12: like a new filter, a new order replaces the rows; a selection would go and come back with them.
+    if (sort !== options.sort) options.setSelectedIds([]);
     options.setSort(sort);
     setNotice("");
     const current = stackRef.current;
     const top = current.at(-1);
     if (!top) return;
-    commit(replaceTop(current, { ...top, sort }));
-  }, [commit, options.setSort]);
+    // F3: a new order starts at the top; the work opened last is not a place to go back to.
+    commit(replaceTop(current, { ...top, sort, scrollAnchor: null }));
+  }, [commit, options.setSelectedIds, options.setSort, options.sort]);
 
   const changeEntityQuery = useCallback((entityQuery: string) => {
     options.setEntityQuery(entityQuery);
@@ -250,8 +253,6 @@ export function useWorkRoute(options: Options) {
     goBack();
   };
   usePageEscapeFallback(handleBackShortcut, options.active);
-  useShortcut("library.workRoute.back", "alt+arrowleft", ({ event }) => handleBackShortcut(event),
-    { enabled: options.active, preventDefault: false });
 
   // NAV-CR-7: an entity opened from metadata arrives as a bare ref; once the
   // segment listing knows it, the entry takes the loaded name/count/avatar.
@@ -296,6 +297,8 @@ export function useWorkRoute(options: Options) {
     openEntityRef,
     openTag,
     goBack,
+    /** Alt+← and Backspace come from the page panel (KBD-4); Esc and the mouse thumb stay here. */
+    canGoBack: stack.length > 1,
     changeSegment,
     setFacetFilter,
     changeSort,

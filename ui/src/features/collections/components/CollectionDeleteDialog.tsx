@@ -1,10 +1,9 @@
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import type { CollectionDeletePreview } from "../../../domain/collections";
-import { zhCN } from "../../../locales/zh-CN";
+import { collectionsCopy } from "../../../locales/zh-CN/collections";
 
-const t = zhCN.collections;
-
-export function CollectionDeleteDialog({ name, preview, onCancel, onConfirm }: { name: string; preview: CollectionDeletePreview; onCancel: () => void; onConfirm: () => void }) {
+export function CollectionDeleteDialog({ hostedInLibrary = false, name, preview, onCancel, onConfirm }: { hostedInLibrary?: boolean; name: string; preview: CollectionDeletePreview; onCancel: () => void; onConfirm: () => void }) {
+  const t = collectionsCopy(hostedInLibrary);
   return <ConfirmDialog open tier="destructive"
     title={t.deleteTitle(name)}
     body={t.deleteBody(preview.descendants, preview.distinctItems)}

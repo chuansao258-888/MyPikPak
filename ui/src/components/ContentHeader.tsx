@@ -26,12 +26,12 @@ export interface BreadcrumbItem {
 
 export type CollectionViewMode = ViewToggleMode;
 
-function SelectionCount({ count, text }: { count: number; text: string }) {
+function SelectionCount({ count, text, ariaLabel }: { count: number; text: string; ariaLabel?: string }) {
   const digits = String(count);
   const start = text.indexOf(digits);
-  if (start < 0) return <span>{text}</span>;
+  if (start < 0) return <span aria-label={ariaLabel ?? text}>{text}</span>;
   return (
-    <span className="mp-selection-caption" aria-label={text}>
+    <span className="mp-selection-caption" aria-label={ariaLabel ?? text}>
       {text.slice(0, start)}
       <span key={count} className="mp-selection-count">{digits}</span>
       {text.slice(start + digits.length)}
@@ -39,16 +39,17 @@ function SelectionCount({ count, text }: { count: number; text: string }) {
   );
 }
 
-export function SelectionSummary({ count, text, clearLabel, onClear, selectAll }: {
+export function SelectionSummary({ count, text, ariaLabel, clearLabel, onClear, selectAll }: {
   count: number;
   text: string;
+  ariaLabel?: string;
   clearLabel: string;
   onClear: () => void;
   selectAll?: { checked: boolean; label: string; onToggle: () => void; disabled?: boolean };
 }) {
   if (count === 0) return null;
   return <div className="mp-selection-header">
-    <SelectionCount count={count} text={text} />
+    <SelectionCount count={count} text={text} ariaLabel={ariaLabel} />
     {selectAll ? (
       <Toggle checked={selectAll.checked} ariaLabel={selectAll.label} onChange={selectAll.onToggle}
         disabled={selectAll.disabled} />

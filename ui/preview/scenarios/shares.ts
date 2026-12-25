@@ -1,5 +1,6 @@
 import type { BatchItemResult, ReconcileResult } from "../../src/features/files";
 import type { ShareExpiration, SharePort, ShareRecord, SharedFile } from "../../src/features/shares/types";
+import { type FirstCallSwitch, wrapFirstCall } from "./switches";
 
 const presetLabel = { seven: "7天后过期", fourteen: "14天后过期", thirty: "30天后过期" } as const;
 function expirationLabel(expiration: ShareExpiration): string {
@@ -16,6 +17,7 @@ const externalItems: SharedFile[] = [
 export function createSyntheticShare(
   mode: string,
   snapshotOptions: { netSnapshots?: boolean; netSnapshotFail?: boolean; netSnapshotDelayMs?: number } = {},
+  listSwitch?: FirstCallSwitch,
 ) {
   const parityRows: { status: ShareRecord["status"]; expirationDisplayLabel: string | null; statusLabel?: string | null }[] = [
     { status: "active", expirationDisplayLabel: "永久有效" },
@@ -166,5 +168,6 @@ export function createSyntheticShare(
       return baseList(input);
     };
   }
+  wrapFirstCall(port, "list", listSwitch);
   return { port, calls };
 }

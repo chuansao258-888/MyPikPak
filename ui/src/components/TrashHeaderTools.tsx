@@ -1,6 +1,7 @@
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
+import { PAGE_KEYS } from "./shortcuts";
 
 export interface TrashHeaderToolsProps {
   countText: string;
@@ -28,7 +29,7 @@ export function TrashHeaderTools({
     <div className="mp-trash-header-tools">
       <div className="mp-trash-header-tools-group">
         <span className="mp-trash-count">{countText}</span>
-        <IconButton size="sm" className="mp-trash-refresh mp-glass mp-lit mp-press" label={refreshLabel}
+        <IconButton size="sm" className="mp-trash-refresh mp-glass mp-lit mp-press" label={refreshLabel} shortcut={PAGE_KEYS.refresh}
           disabled={refreshDisabled} onClick={onRefresh}>
           <Icon name="refresh" size={15} />
         </IconButton>

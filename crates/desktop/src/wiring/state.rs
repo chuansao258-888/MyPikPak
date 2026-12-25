@@ -382,20 +382,27 @@ impl AppState {
     pub async fn pick_torrent_display<R: Runtime>(
         &self,
         window: &tauri::WebviewWindow<R>,
-    ) -> Result<Option<String>, DomainError> {
+    ) -> Result<Option<(String, String)>, DomainError> {
         let Some(path) = crate::platform::pickers::pick_torrent(window).await? else {
             return Ok(None);
         };
-        path.file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .filter(|name| !name.is_empty())
-            .ok_or(DomainError::DriveInvalidResponse)
-            .map(Some)
+        mypikpak_core::tasks::spawn_blocking(move || {
+            crate::platform::pickers::load_torrent_grant_from_path(&path)
+        })
+        .await
+        .map_err(|_| DomainError::TorrentInvalid)?
+        .map(Some)
     }
 
-    pub fn issue_torrent_grant(&self, window: &str, session: &str, display_name: String) -> String {
+    pub fn issue_torrent_grant(
+        &self,
+        window: &str,
+        session: &str,
+        display_name: String,
+        magnet: String,
+    ) -> String {
         self.cloud_grants
-            .issue_torrent(window, session, display_name)
+            .issue_torrent(window, session, display_name, magnet)
     }
 
     /// Explicit 「读取剪贴板磁力」 action (CLIP-2a): preference-gated, unthrottled.
@@ -758,9 +765,12 @@ impl AppState {
         token: &str,
         window: &str,
         session: &str,
-    ) -> Result<String, DomainError> {
+    ) -> Result<(String, String), DomainError> {
         match self.cloud_grants.resolve(token, window, session)? {
-            ResolvedCloudGrant::Torrent { display_name } => Ok(display_name),
+            ResolvedCloudGrant::Torrent {
+                display_name,
+                magnet,
+            } => Ok((display_name, magnet)),
             ResolvedCloudGrant::Magnet { .. } | ResolvedCloudGrant::Link { .. } => {
                 Err(DomainError::InvalidInput)
             }

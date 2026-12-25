@@ -104,6 +104,7 @@ export function usePlayerSession({
   const openSeqRef = useRef(0);
   const staleResyncAttemptedRef = useRef(false);
   const closedKeysRef = useRef<Set<string>>(new Set());
+  const fittedMediaKeyRef = useRef<string | null>(null);
   const isDraggingRef = useRef(false);
   const playerStateRef = useRef(playerState);
   playerStateRef.current = playerState;
@@ -277,6 +278,42 @@ export function usePlayerSession({
   const currentKey: PlaybackSessionKey | null = opened
     ? { playbackId: opened.playbackId, windowId: opened.windowId, generation: opened.generation }
     : null;
+  const currentFilmItem = opened?.film.items[opened.film.currentIndex];
+  const videoWidth = currentFilmItem?.category !== "audio" && typeof currentFilmItem?.width === "number" && currentFilmItem.width > 0
+    ? currentFilmItem.width
+    : null;
+  const videoHeight = currentFilmItem?.category !== "audio" && typeof currentFilmItem?.height === "number" && currentFilmItem.height > 0
+    ? currentFilmItem.height
+    : null;
+  const mediaFitToken = currentKey && currentFilmItem && videoWidth && videoHeight
+    ? `${keyToken(currentKey)}:${currentFilmItem.entryId}:${videoWidth}x${videoHeight}`
+    : null;
+
+  useEffect(() => {
+    if (!keepLongEdge) {
+      fittedMediaKeyRef.current = null;
+      return;
+    }
+    if (!currentKey || !mediaFitToken || !videoWidth || !videoHeight) return;
+    if (fittedMediaKeyRef.current === mediaFitToken) return;
+    fittedMediaKeyRef.current = mediaFitToken;
+    void portRef.current
+      .fitWindow?.({
+        key: currentKey,
+        width: videoWidth,
+        height: videoHeight,
+        expectedSessionId: activeSessionIdRef.current,
+      })
+      .catch(() => undefined);
+  }, [
+    keepLongEdge,
+    mediaFitToken,
+    videoWidth,
+    videoHeight,
+    currentKey?.playbackId,
+    currentKey?.windowId,
+    currentKey?.generation,
+  ]);
 
   const actions = usePlayerActions({
     portRef,

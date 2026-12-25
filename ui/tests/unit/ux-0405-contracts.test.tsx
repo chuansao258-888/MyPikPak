@@ -4,9 +4,9 @@ import { Icon, SelectionActionBar, SelectionSummary, type SelectionAction } from
 import { createSelectionActionGroups, FilesPage, type DriveEntry } from "../../src/features/files";
 import { SearchContextMenu, type SearchContextMenuProps } from "../../src/features/search/components/SearchContextMenu";
 
-const fileOrder = ["打开", "详细信息", "加星标", "加入合集", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
-const searchOrder = ["打开", "打开所在文件夹", "详细信息", "加星标", "加入合集", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
-const multiOrder = ["加星标", "加入合集", "批量重命名…", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
+const fileOrder = ["打开", "详细信息", "加星标", "加入片单", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
+const searchOrder = ["打开", "打开所在文件夹", "详细信息", "加星标", "加入片单", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
+const multiOrder = ["加星标", "加入片单", "批量重命名…", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
 
 function mountMenu(overrides: Partial<SearchContextMenuProps> = {}) {
   const anchor = document.createElement("button");
@@ -40,19 +40,19 @@ function expectMenu(menu: HTMLElement, labels: string[], separators: number) {
 
 it("ux_04_selection_bar_uses_grouped_icon_actions_and_a_separate_header_summary", () => {
   const actions: SelectionAction[][] = [
-    [{ id: "collection", icon: <Icon name="collection" />, label: "加入合集", onSelect: vi.fn() }],
+    [{ id: "collection", icon: <Icon name="collection" />, label: "加入片单", onSelect: vi.fn() }],
     [{ id: "download", icon: <Icon name="download" />, label: "下载到 PC", onSelect: vi.fn() }],
   ];
   const { container } = render(<>
     <div className="mp-content-header"><SelectionSummary count={3} text="已选 3 项" clearLabel="取消选择" onClear={vi.fn()} /></div>
-    <SelectionActionBar open groups={actions} />
+    <SelectionActionBar menuLabel="所选项操作" open groups={actions} />
   </>);
   const bar = container.querySelector<HTMLElement>(".mp-selection-bar")!;
   const summary = container.querySelector<HTMLElement>(".mp-selection-header")!;
   expect(within(summary).getByLabelText("已选 3 项")).toBeVisible();
   expect(within(summary).getByRole("button", { name: "取消选择" })).toBeVisible();
   expect(bar.querySelector("[aria-label^='已选']")).toBeNull();
-  expect(within(bar).getByRole("button", { name: "加入合集" })).toHaveAttribute("title", "加入合集");
+  expect(within(bar).getByRole("button", { name: "加入片单" })).toHaveAttribute("title", "加入片单");
   expect(within(bar).getByRole("button", { name: "下载到 PC" })).toHaveAttribute("title", "下载到 PC");
   expect(bar.querySelectorAll("button:not(.mp-icon-button)")).toHaveLength(0);
   expect(bar.querySelectorAll(".mp-sel-sep")).toHaveLength(1);
@@ -91,7 +91,7 @@ it("ux_05_context_menu_order preserves the grouped action order for files and fo
     moveToTrash={vi.fn(async () => [])} />);
   fireEvent.contextMenu(await screen.findByRole("option", { name: /旅行照片/ }), { clientX: 20, clientY: 20 });
   const folderMenu = await screen.findByRole("menu", { name: "条目操作" });
-  expectMenu(folderMenu, ["打开", "详细信息", "加星标", "加入合集", "重命名", "移动到", "复制到",
+  expectMenu(folderMenu, ["打开", "详细信息", "加星标", "加入片单", "重命名", "移动到", "复制到",
     "下载到 PC", "分享", "查找重复", "在此文件夹中查重", "移到回收站"], 3);
   const capsule = document.querySelector<HTMLElement>(".mp-selection-bar[data-open='true']")!;
   const capsuleNames = Array.from(capsule.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);

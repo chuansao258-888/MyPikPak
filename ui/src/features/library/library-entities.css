@@ -10,10 +10,16 @@
 .mp-library-facet-none { margin: var(--space-6) var(--space-10); color: var(--color-ink-muted); font-size: var(--font-size-meta); }
 
 .mp-library-entity-tools { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-6) 0 var(--space-16); }
+.mp-library-entity-tools > * { flex: none; }
+/* APH / UI-42 / U12: 获取头像, 正在获取头像 n / m + 停止 and the end text start at the same x, directly behind the
+   search field. A long text gives way first (ellipsis); its minimum holds the button and, while running, 停止. */
+.mp-library-entity-tools > .mp-lib-photo-slot { display: inline-flex; flex: 0 9999 auto; align-items: center; gap: var(--space-8); min-width: 104px; }
+.mp-lib-photo-slot > .mp-btn { flex: none; }
+.mp-lib-photo-text { min-width: 0; color: var(--color-ink-secondary); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
 /* H0-L21: the sort control aligns to the content column's right edge, like the works toolbar. */
 .mp-library-entity-tools > .mp-sort-trigger,
 .mp-library-entity-tools > .mp-sort-icon { margin-left: auto; }
-.mp-library-entity-search { flex: 0 1 260px; }
+.mp-library-entity-tools > .mp-library-entity-search { flex: 0 1 260px; }
 .mp-library-entity-total { color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
 
 .mp-lib-actor-scroll, .mp-lib-entity-scroll { min-width: 0; }
@@ -92,7 +98,6 @@
   .mp-lib-actor-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--space-20) var(--space-12); }
   .mp-lib-actor .mp-lib-avatar { width: 84px; }
   .mp-lib-avatar--xl { width: 104px; height: 104px; }
-  .mp-library-entity-tools { flex-wrap: wrap; }
   .mp-lib-entity-header { gap: var(--space-16); }
   .mp-lib-entity-header h1 { font-size: var(--font-size-26); }
   .mp-lib-meta { grid-template-columns: 64px minmax(0, 1fr); }

@@ -208,3 +208,13 @@ it("reconciles pending submissions by operation id and reloads when an active ta
   expect(within(unresolvedPanel).getByText("直播节目.mkv")).toBeVisible();
   expect(screen.queryByRole("button", { name: "移除记录" })).toBeNull();
 });
+
+it("G6 names the number of loaded tasks only beside rows", async () => {
+  const { port } = fakeCloud({ tasks: [task({ taskId: "cloud-1", fileName: "已完成.mp4", state: "completed" })], nextCursor: null, pending: [] });
+  renderPage(port, snapshot(1));
+  expect(await screen.findByRole("heading", { name: "暂无进行中的云任务" })).toBeVisible();
+  expect(screen.queryByText(/^已加载/)).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "已完成" }));
+  expect(screen.getByRole("listitem")).toHaveTextContent("已完成.mp4");
+  expect(screen.getByText("已加载 1 项")).toBeVisible();
+});

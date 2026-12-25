@@ -25,7 +25,7 @@ function renderPositionedMenu(parent: DOMRect, viewportWidth: number) {
   mockRect(wrapper, () => wrapperRect);
   mockRect(trigger, () => rect(112, 140, 172, 32));
   mockRect(wrapper.parentElement!, () => parent);
-  mockRect(submenu, () => rect(wrapperRect.left + Number(submenu.style.left.replace("px", "") || 0), wrapperRect.top + Number(submenu.style.top.replace("px", "") || 0), 220, 120));
+  mockRect(submenu, () => rect(Number(submenu.style.left.replace("px", "") || 0), Number(submenu.style.top.replace("px", "") || 0), 220, 120));
   act(() => window.dispatchEvent(new Event("resize")));
   return { wrapper, submenu, parent };
 }
@@ -65,6 +65,16 @@ it("COL-4-R2a flips the submenu left without intersecting the parent menu", () =
   const box = submenu.getBoundingClientRect();
   expect(box.right).toBe(parent.left - 4);
   expect(box.left >= parent.right || box.right <= parent.left).toBe(true);
+});
+
+it("LC-43 portals the submenu beside the parent at the viewport edge and keeps it inside", () => {
+  const { submenu } = renderPositionedMenu(rect(1100, 100, 200, 220), 1440);
+  expect(submenu.parentElement).toBe(document.body);
+  expect(screen.getByRole("menu", { name: "条目操作" }).contains(submenu)).toBe(false);
+  expect(submenu.style.position).toBe("fixed");
+  const box = submenu.getBoundingClientRect();
+  expect(box.left).toBeGreaterThanOrEqual(8);
+  expect(box.right).toBeLessThanOrEqual(1440 - 8);
 });
 
 it("COL-4-R2a keeps the submenu open while the pointer crosses the gap", () => {

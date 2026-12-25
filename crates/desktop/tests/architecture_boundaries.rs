@@ -17,10 +17,162 @@ use syn::visit::Visit;
 #[path = "support/mod.rs"]
 mod support;
 
-use support::{root, rust_files};
+use support::{is_cfg_test, root, rust_files};
 
 fn binding() -> PathBuf {
     root().join("ui/src/ipc/generated/bindings.ts")
+}
+
+#[test]
+fn only_library_writer_calls_raw_directory_listing() {
+    #[derive(Default)]
+    struct Calls {
+        raw: usize,
+        live: usize,
+    }
+    impl<'ast> Visit<'ast> for Calls {
+        fn visit_ident(&mut self, node: &'ast syn::Ident) {
+            if node == "list_directory_raw" {
+                self.raw += 1;
+            } else if node == "list_directory_live" {
+                self.live += 1;
+            }
+        }
+    }
+
+    let crates = root().join("crates");
+    let mut raw = Vec::new();
+    let mut live = Vec::new();
+    for krate in fs::read_dir(&crates).unwrap() {
+        let src = krate.unwrap().path().join("src");
+        if !src.is_dir() {
+            continue;
+        }
+        for path in rust_files(&src) {
+            let mut calls = Calls::default();
+            calls.visit_file(&syn::parse_file(&fs::read_to_string(&path).unwrap()).unwrap());
+            let path = support::relative(&path, &crates);
+            raw.extend(std::iter::repeat_n(path.clone(), calls.raw));
+            live.extend(std::iter::repeat_n(path, calls.live));
+        }
+    }
+    raw.sort();
+    live.sort();
+    assert_eq!(
+        raw,
+        ["core/src/drive/browse.rs", "desktop/src/wiring/library.rs",]
+    );
+    assert_eq!(
+        live,
+        [
+            "core/src/drive/browse.rs",
+            "core/src/drive/ports.rs",
+            "core/src/search/incremental/write_through.rs",
+            "core/src/search/incremental/write_through.rs",
+        ]
+    );
+}
+
+fn collect_javdb_literals(tokens: &str, out: &mut Vec<String>) {
+    let mut chars = tokens.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '"' {
+            continue;
+        }
+        let mut value = String::new();
+        while let Some(next) = chars.next() {
+            match next {
+                '\\' => {
+                    if let Some(escaped) = chars.next() {
+                        value.push(escaped);
+                    }
+                }
+                '"' => break,
+                other => value.push(other),
+            }
+        }
+        if value.contains("https://javdb.com") {
+            out.push(value);
+        }
+    }
+}
+
+fn javdb_host_literals(source: &str) -> Vec<String> {
+    struct Literals(Vec<String>);
+    impl<'ast> Visit<'ast> for Literals {
+        fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
+            if item.attrs.iter().any(is_cfg_test) {
+                return;
+            }
+            syn::visit::visit_item_mod(self, item);
+        }
+        fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
+            if item.attrs.iter().any(is_cfg_test) {
+                return;
+            }
+            syn::visit::visit_item_fn(self, item);
+        }
+        fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
+            if item.attrs.iter().any(is_cfg_test) {
+                return;
+            }
+            syn::visit::visit_impl_item_fn(self, item);
+        }
+        fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
+            let value = literal.value();
+            if value.contains("https://javdb.com") {
+                self.0.push(value);
+            }
+            syn::visit::visit_lit_str(self, literal);
+        }
+        fn visit_expr_macro(&mut self, mac: &'ast syn::ExprMacro) {
+            collect_javdb_literals(&mac.mac.tokens.to_string(), &mut self.0);
+            syn::visit::visit_expr_macro(self, mac);
+        }
+        fn visit_stmt_macro(&mut self, mac: &'ast syn::StmtMacro) {
+            collect_javdb_literals(&mac.mac.tokens.to_string(), &mut self.0);
+            syn::visit::visit_stmt_macro(self, mac);
+        }
+    }
+    let ast = syn::parse_file(source).unwrap();
+    if support::has_inner_cfg_test(&ast) {
+        return Vec::new();
+    }
+    let mut literals = Literals(Vec::new());
+    literals.visit_file(&ast);
+    literals.0
+}
+
+#[test]
+fn javdb_site_addresses_are_built_only_in_the_javdb_module() {
+    let src = root().join("crates/scrape/src");
+    let mut sites = Vec::new();
+    for path in rust_files(&src) {
+        let relative = support::relative(&path, &root());
+        let source = fs::read_to_string(&path).unwrap();
+        for literal in javdb_host_literals(&source) {
+            sites.push((relative.clone(), literal));
+        }
+    }
+    sites.sort();
+    assert!(
+        !sites.is_empty()
+            && sites
+                .iter()
+                .all(|(path, _)| path == "crates/scrape/src/javdb/mod.rs"),
+        "https://javdb.com may only be formatted in crates/scrape/src/javdb/mod.rs: {sites:?}"
+    );
+    assert!(
+        sites
+            .iter()
+            .any(|(_, literal)| literal.contains("https://javdb.com{path}")),
+        "the guarded page GET must remain in the javdb module: {sites:?}"
+    );
+    // A planted violation in any other module is refused.
+    assert!(
+        !javdb_host_literals(r#"fn f() { let _ = format!("https://javdb.com/v/{id}"); }"#)
+            .is_empty()
+    );
 }
 
 #[test]
@@ -121,6 +273,7 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-core" => &[
                 "mypikpak-domain",
                 "serde_json",
+                "sha1",
                 "tokio",
                 "encoding_rs",
                 "bytes",

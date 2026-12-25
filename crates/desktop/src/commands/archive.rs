@@ -5,7 +5,7 @@ use mypikpak_core::cloud::{
 use mypikpak_domain::{cloud::SecretPassword, transfers::OperationId};
 use tauri::{Runtime, State, WebviewWindow};
 
-use super::cloud::require_session;
+use super::cloud::{require_session, session_account};
 use crate::{
     ipc::{
         command::{WindowScope, require_scope, timed_command},
@@ -138,11 +138,20 @@ pub async fn archive_get_status<R: Runtime>(
                 .cloud
                 .get_extract_status(&input.expected_session_id, &OperationId(input.operation_id))
                 .await?;
+            if let Some(archive_id) = status.refresh_archive_id
+                && let Some(observed) = &state.upload_observer
+                && let Ok(account) = session_account(&state, &input.expected_session_id).await
+            {
+                observed
+                    .entries_converted(&account, None, &[archive_id])
+                    .await;
+            }
             Ok(ArchiveExtractStatusDto {
                 state: status.state.into(),
                 completed_count: status.completed_count,
                 total_count: status.total_count,
                 extract_id: status.extract_id,
+                result_folder_id: status.result_folder_id,
             })
         },
     )

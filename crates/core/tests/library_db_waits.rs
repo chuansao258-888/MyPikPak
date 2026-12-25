@@ -49,6 +49,7 @@ struct FakeLibraryStore {
     pending: Mutex<Vec<NfoItem>>,
     rows: Mutex<AccountRows>,
     gate: Mutex<Option<WriteGate>>,
+    manual_codes: Mutex<Vec<(String, Option<String>)>>,
 }
 
 impl FakeLibraryStore {
@@ -158,11 +159,15 @@ impl LibraryStore for FakeLibraryStore {
     fn set_manual_code(
         &self,
         _: &str,
-        _: &str,
-        _: Option<&str>,
+        folder: &str,
+        code: Option<&str>,
         _: i64,
     ) -> Result<(), DomainError> {
-        unimplemented!()
+        self.manual_codes
+            .lock()
+            .unwrap()
+            .push((folder.to_owned(), code.map(str::to_owned)));
+        Ok(())
     }
     fn sync_now(&self, _: &str) -> Result<SyncStats, DomainError> {
         unimplemented!()
@@ -265,6 +270,55 @@ impl LibraryStore for FakeLibraryStore {
         unimplemented!()
     }
     fn subtitle_jobs(&self, _: &str, _: &[String]) -> Result<Vec<SubtitleJob>, DomainError> {
+        unimplemented!()
+    }
+    fn missing_photo_actors(
+        &self,
+        _: &str,
+        _: i64,
+        _: u32,
+    ) -> Result<Vec<mypikpak_core::library::ports::MissingPhotoActor>, DomainError> {
+        unimplemented!()
+    }
+    fn missing_photo_count(&self, _: &str, _: i64) -> Result<u64, DomainError> {
+        unimplemented!()
+    }
+    fn photo_work_codes(
+        &self,
+        _: &str,
+        _: &[i64],
+    ) -> Result<Vec<mypikpak_core::library::ports::PhotoWorkCode>, DomainError> {
+        unimplemented!()
+    }
+    fn save_actor_photo(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: i64,
+        _: u64,
+        _: Option<&[u8]>,
+    ) -> Result<(), DomainError> {
+        unimplemented!()
+    }
+    fn actor_photo(&self, _: &str, _: &str) -> Result<Option<Vec<u8>>, DomainError> {
+        unimplemented!()
+    }
+    fn actor_photos(
+        &self,
+        _: &str,
+        _: &[i64],
+    ) -> Result<Vec<mypikpak_core::library::ports::ActorPhotoRow>, DomainError> {
+        unimplemented!()
+    }
+    fn actor_photo_refs(
+        &self,
+        _: &str,
+        _: &[i64],
+    ) -> Result<Vec<mypikpak_core::library::ports::ActorPhotoRef>, DomainError> {
+        unimplemented!()
+    }
+    fn prune_actor_photos(&self, _: &str) -> Result<(), DomainError> {
         unimplemented!()
     }
 }
@@ -506,4 +560,72 @@ async fn qr_w2_logout_keeps_library_rows_and_a_late_write_stays_in_its_account()
         store.rows_for("account-b").is_empty(),
         "the late write must not land in the new account"
     );
+}
+
+#[tokio::test]
+async fn lc40_set_manual_code_validates_and_trims() {
+    let fixture = Fixture::default();
+    let session = fixture.build("library-lc40");
+    let session_id = login(&fixture, &session, "synthetic-a").await;
+    let store = Arc::new(FakeLibraryStore::default());
+    let service = LibraryService::new(session.clone(), Arc::clone(&store) as Arc<dyn LibraryStore>);
+
+    let long_ok = "A".repeat(40);
+    let accepted: Vec<(&str, Option<&str>)> = vec![
+        ("ABP-123", Some("ABP-123")),
+        ("  abp-123  ", Some("abp-123")),
+        ("FC2-PPV-1234567", Some("FC2-PPV-1234567")),
+        ("A1", Some("A1")),
+        ("HEYZO-010120-001", Some("HEYZO-010120-001")),
+        (long_ok.as_str(), Some(long_ok.as_str())),
+        ("", None),
+        ("   ", None),
+    ];
+    for (input, expected) in accepted {
+        store.manual_codes.lock().unwrap().clear();
+        service
+            .set_manual_code(&session_id, "work-a", Some(input), 1)
+            .unwrap_or_else(|error| panic!("{input:?} should be accepted: {error:?}"));
+        assert_eq!(
+            store.manual_codes.lock().unwrap().as_slice(),
+            &[("work-a".to_owned(), expected.map(str::to_owned))],
+            "{input:?}"
+        );
+    }
+
+    store.manual_codes.lock().unwrap().clear();
+    service
+        .set_manual_code(&session_id, "work-a", None, 1)
+        .unwrap();
+    assert_eq!(
+        store.manual_codes.lock().unwrap().as_slice(),
+        &[("work-a".to_owned(), None)]
+    );
+
+    let long_bad = "A".repeat(41);
+    let refused: Vec<&str> = vec![
+        "???",
+        "abc/def",
+        r"abc\def",
+        "ab\ncd",
+        "ab\tcd",
+        "あいう",
+        "ＡＢＣ",
+        "..",
+        long_bad.as_str(),
+    ];
+    for input in refused {
+        store.manual_codes.lock().unwrap().clear();
+        assert_eq!(
+            service
+                .set_manual_code(&session_id, "work-a", Some(input), 1)
+                .unwrap_err(),
+            DomainError::InvalidInput,
+            "{input:?} must be refused"
+        );
+        assert!(
+            store.manual_codes.lock().unwrap().is_empty(),
+            "refused code {input:?} reached the store"
+        );
+    }
 }

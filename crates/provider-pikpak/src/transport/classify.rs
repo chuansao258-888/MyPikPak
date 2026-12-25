@@ -251,10 +251,10 @@ pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> Dom
             HttpClass::AuthExpired => DomainError::AuthExpired,
             HttpClass::PermissionDenied => DomainError::PermissionDenied,
             HttpClass::ProxyAuthRequired | HttpClass::Captcha | HttpClass::InvalidInput => {
-                if signal.code.as_deref() == Some("file_space_not_enough") {
-                    DomainError::UploadLimitExceeded
-                } else {
-                    DomainError::InvalidInput
+                match signal.code.as_deref() {
+                    Some("file_space_not_enough") => DomainError::UploadLimitExceeded,
+                    Some("file_restore_own") => DomainError::ShareRestoreOwn,
+                    _ => DomainError::InvalidInput,
                 }
             }
             HttpClass::NotFound => DomainError::DriveNotFound,

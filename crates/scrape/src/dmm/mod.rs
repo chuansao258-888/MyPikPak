@@ -3,13 +3,16 @@ use mypikpak_core::library::{cover::cid::query_word, ports::*};
 use mypikpak_domain::{error::DomainError, library::ScrapeCandidate};
 use serde_json::Value;
 pub struct Dmm;
-async fn post(http: &dyn ScrapeHttp, json: Value) -> Result<Value, DomainError> {
+// reuse-ignore: the one DMM GraphQL request behind post and post_once; ScrapeClock is only a clock port
+async fn post_with(http: &dyn ScrapeHttp, json: Value, retry: bool) -> Result<Value, DomainError> {
     let r = http
         .send(HttpRequest {
             site: Site::Dmm,
             url: "https://api.video.dmm.co.jp/graphql".into(),
             json: Some(json),
             no_redirect: true,
+            retry,
+            max_bytes: None,
         })
         .await?;
     if crate::http::status_outcome(r.status) != crate::http::ScrapeStatus::Ok {
@@ -21,6 +24,13 @@ async fn post(http: &dyn ScrapeHttp, json: Value) -> Result<Value, DomainError> 
         return Err(DomainError::DriveInvalidResponse);
     }
     Ok(data)
+}
+async fn post(http: &dyn ScrapeHttp, json: Value) -> Result<Value, DomainError> {
+    post_with(http, json, true).await
+}
+/// APH-R7: one attempt, for the photo run: it counts the failures itself.
+pub(crate) async fn post_once(http: &dyn ScrapeHttp, json: Value) -> Result<Value, DomainError> {
+    post_with(http, json, false).await
 }
 impl ScrapeSource for Dmm {
     fn lookup<'a>(

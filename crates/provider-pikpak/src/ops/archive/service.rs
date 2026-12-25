@@ -464,12 +464,14 @@ impl<T: ApiTransport> PikPakArchive<T> {
                 state: ArchiveExtractState::Completed,
                 completed_count: total,
                 total_count: total,
+                result_folder_id: None,
             },
             Some(TaskPhase::Pending) | Some(TaskPhase::Running) | Some(TaskPhase::Paused) => {
                 ExtractStatus {
                     state: ArchiveExtractState::Extracting,
                     completed_count: 0,
                     total_count: total,
+                    result_folder_id: None,
                 }
             }
             // PV4-06: no proven code distinguishes a password or a
@@ -481,6 +483,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
                     state: ArchiveExtractState::OutcomeUnknown,
                     completed_count: 0,
                     total_count: total,
+                    result_folder_id: None,
                 }
             }
         })

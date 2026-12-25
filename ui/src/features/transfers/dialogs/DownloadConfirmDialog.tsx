@@ -144,7 +144,7 @@ export function DownloadConfirmDialog({
       footer={(
         <>
           <Button variant="secondary" data-dialog-cancel>{labels.cancel}</Button>
-          <Button variant="primary" disabled={!destination || picking} onClick={handleConfirm}>
+          <Button data-dialog-confirm variant="primary" disabled={!destination || picking} onClick={handleConfirm}>
             {labels.confirm}
           </Button>
         </>

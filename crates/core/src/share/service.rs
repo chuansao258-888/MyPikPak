@@ -184,17 +184,8 @@ pub(in crate::share) fn validate_text(value: &str) -> Result<(), DomainError> {
     Ok(())
 }
 
-pub(in crate::share) fn normalize_code(value: &str) -> Result<&str, DomainError> {
-    let code = value.trim();
-    if code.is_empty()
-        || code.len() > 128
-        || !code
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    {
-        return Err(DomainError::InvalidInput);
-    }
-    Ok(code)
+pub(in crate::share) fn normalize_code(value: &str) -> Result<String, DomainError> {
+    crate::clipboard::normalize_share_code(value).ok_or(DomainError::InvalidInput)
 }
 
 pub(in crate::share) fn validate_passcode(passcode: Option<&str>) -> Result<(), DomainError> {

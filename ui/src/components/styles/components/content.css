@@ -75,7 +75,6 @@
 }
 
 /* UI-R61 A2 started the track below the toolbar; here the scroller already starts under the row. */
-.mp-scroll-wrap--pinned .mp-content-scroll::-webkit-scrollbar-track { margin-top: 0; }
 
 .mp-content-scroll {
   flex: 1 1 auto;
@@ -97,29 +96,13 @@
    + its 20 px home inset + 8 px (2026-12-11: at 980x720 重试下一页 sat under it). Only when a list
    is on screen, so empty and error states stay centred in the full area (DESIGN-PREF-07); lists in
    hidden keep-alive pages (inline display: none, WorkspacePages/content.tsx) do not count. */
-.mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"]):not([style*="display: none"] *)) {
+/* UI-34: the library page is its own scroller (`overflow: auto`), so the outer page scroll keeps
+   no bottom padding for it; otherwise the outer scroller could slide the panel under the toolbar
+   and the sticky head would lose its gap. The library page carries the ball clearance itself. */
+.mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"]):not([style*="display: none"] *)):not(:has(.mp-library-page:not([style*="display: none"] *))) {
   padding-bottom: var(--space-84);
   scroll-padding-bottom: 84px;
 }
-
-.mp-content-scroll::-webkit-scrollbar {
-  width: var(--content-scrollbar);
-}
-
-.mp-content-scroll::-webkit-scrollbar-thumb {
-  background-color: var(--scrollbar-thumb-bg);
-  border-block: 2px solid transparent;
-  border-left: 0;
-  border-right: 4px solid transparent;
-  border-radius: var(--radius-3) var(--radius-7) var(--radius-7) var(--radius-3) / var(--radius-5) var(--radius-5) var(--radius-5) var(--radius-5);
-  background-clip: padding-box;
-  box-shadow: var(--scrollbar-thumb-halo);
-}
-
-.mp-content-scroll::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover-bg); }
-.mp-content-scroll::-webkit-scrollbar-thumb:active { background-color: var(--scrollbar-thumb-active-bg); }
-/* UI-R61 A2: the track starts below the floating toolbar. */
-.mp-content-scroll::-webkit-scrollbar-track { margin-top: var(--topbar-height); }
 
 .mp-page-slot {
   display: flex;
@@ -162,6 +145,11 @@
   flex-direction: column;
   gap: var(--space-8);
 }
+/* UI-28, UI-39 / DESIGN-PREF-06: the filter row stands 12 px below the title row (or the path row)
+   and 12 px above the list, grid or notice, on every page and at every width; the pages add no
+   distance of their own. Below a path row the 8 px gap of the header is part of the 12 px. */
+.mp-page-filters { margin-block: var(--space-12); }
+.mp-content-header > .mp-breadcrumb-row + .mp-page-filters { margin-top: var(--space-4); }
 /* CONS-R16: header geometry of the pages that pass their own class to PageHeader. */
 .mp-history-header { min-height: 48px; }
 .mp-share-page-header { min-height: 0; }
@@ -319,6 +307,15 @@
   color: var(--color-ink-location);
 }
 
+/* UI-17: the page title and breadcrumb keep a light readability plate so their contrast
+   stays >= 4.5:1 over every wallpaper at brightness 60/120 and transparency 0/100. */
+.mp-page-title,
+.mp-breadcrumb-row {
+  background: var(--surface-read-plate);
+  border-radius: var(--radius-8);
+  box-shadow: 0 0 0 var(--space-4) var(--surface-read-plate);
+}
+
 .mp-crumb-list {
   display: inline-flex;
   align-items: center;
@@ -453,22 +450,29 @@
   padding: var(--space-28) var(--space-20);
 }
 
-/* UI-R56-12: the shared centering container. It takes the whole content area
-   that is left under the page header and the chip rows and centres the state in
-   it, raised by the optical offset so it does not read as sitting too low.
-   */
+/* UI-R56-12, UI-46: the shared centering container of the loading, empty and error
+   state (PageState). It takes the whole content area that is left under the page
+   header and the chip rows and centres the state in it, raised by the optical offset
+   so it does not read as sitting too low. Box and state both stretch, whatever the
+   parent aligns: the offset is a part of the height of the state, so the three
+   states of a page only have the same centre when they are equally high. */
 .mp-empty-region {
   flex: 1 1 auto;
+  align-self: stretch;
   min-height: 0;
   display: flex;
+  justify-content: center;
   pointer-events: none;
 }
-.mp-library-landing .mp-empty-region { min-height: 100%; }
 
+.mp-empty-region > .mp-loading-state,
 .mp-empty-region > .mp-empty-state {
+  flex: 1 1 auto;
+  align-self: stretch;
   transform: translateY(var(--empty-optical-offset));
 }
 
+.mp-empty-region > .mp-loading-state > *,
 .mp-empty-region > .mp-empty-state > * {
   pointer-events: auto;
 }

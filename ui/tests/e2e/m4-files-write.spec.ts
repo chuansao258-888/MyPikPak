@@ -70,12 +70,7 @@ for (const width of [1440, 980]) {
     await openM4(page, "m4-writes", "&writeDelayMs=1500");
     if (width !== 1440) await page.setViewportSize({ width, height: 720 });
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
-    if (width < 1000) {
-      await page.getByRole("button", { name: "更多操作", exact: true }).click();
-      await page.getByRole("menuitem", { name: "新建文件夹", exact: true }).click();
-    } else {
-      await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
-    }
+    await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "新建文件夹" });
     await dialog.getByRole("textbox").fill("新建目录");
     await dialog.getByRole("button", { name: "创建" }).click();

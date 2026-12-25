@@ -111,6 +111,55 @@ async fn covered_folder_paints_local_then_reconciles_and_deletes_unseen_subtree(
 }
 
 #[tokio::test]
+async fn library_raw_listing_bypasses_a_covered_folder() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry("work", "Work", EntryKind::Folder, None),
+        parent_id: None,
+        created_at: None,
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    let h = Harness::new(source);
+    let sid = h.login("raw-list-test").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    let inner = Arc::new(StubDriveRemote::default());
+    inner.list_pages.lock().unwrap().push_back(Ok(DrivePage {
+        items: vec![make_entry(
+            "stage",
+            ".movie.nfo.mpk-0123456789ab.tmp",
+            EntryKind::File,
+            None,
+        )],
+        next_cursor: None,
+    }));
+    let observed = Arc::new(ObservedDriveRemote::new(inner.clone(), h.service.clone()));
+    let drive = mypikpak_core::drive::DriveService::new(
+        h.capability.clone(),
+        h.session.clone(),
+        Some(observed),
+    );
+    let query = DriveListQuery {
+        parent_id: Some(EntryId("work".into())),
+        ..Default::default()
+    };
+    assert!(
+        drive
+            .list_directory(&sid, query.clone())
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    assert_eq!(inner.list_calls.load(Relaxed), 0);
+    let raw = drive.list_directory_raw(&sid, query).await.unwrap();
+    assert_eq!(raw.items.len(), 1);
+    assert_eq!(raw.items[0].id.0, "stage");
+    assert_eq!(inner.list_calls.load(Relaxed), 1);
+}
+
+#[tokio::test]
 async fn brw_b03_reconcile_over_two_remote_pages_marks_coverage_complete() {
     let source = Arc::new(ProgrammableSource::default());
     source.entries.lock().unwrap().extend([
@@ -742,14 +791,16 @@ async fn b19_spawn(
     (running, cursor)
 }
 
+/// Waits in real time: store reads run on blocking threads, so a number of
+/// yields says nothing about them when the CPU is busy.
 async fn b19_wait_calls(calls: &AtomicUsize, expected: usize) {
-    for _ in 0..400 {
-        if calls.load(Relaxed) >= expected {
-            return;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while calls.load(Relaxed) < expected {
+            tokio::time::sleep(Duration::from_millis(1)).await;
         }
-        tokio::task::yield_now().await;
-    }
-    panic!("the reconcile never reached remote call #{expected}");
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the reconcile never reached remote call #{expected}"));
 }
 
 async fn b19_join(running: tokio::task::JoinHandle<Result<DrivePage, DomainError>>) -> DrivePage {
@@ -1235,15 +1286,14 @@ async fn retry_policy_reconcile() {
     let (h, inner) = b19_fixture("acc-reconcile-policy").await;
     let observed = remote(&inner, &h.service);
     // First page paints local rows and kicks off the background L3 trigger;
-    // let that settle before measuring the reconcile retry sleeps.
+    // let that finish (its trailing run sleeps on the same clock) before
+    // measuring the reconcile retry sleeps.
     let first = observed
         .list_directory(&account, &drive_query("dir", FilterCategory::All, None))
         .await
         .unwrap();
     let cursor = first.next_cursor.expect("lr1 reconcile cursor");
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    wait_for(|| !h.service.l3_busy_for_test(&account)).await;
     h.clock.sleeps.lock().unwrap().clear();
     for _ in 0..3 {
         inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));

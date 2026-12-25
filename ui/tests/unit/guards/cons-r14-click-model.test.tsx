@@ -39,7 +39,7 @@ function entitySegment(items: LibraryEntity[], kind: "actors" | "series") {
   const onOpen = vi.fn();
   render(<EntitySegment
     segment={kind} items={items} total={items.length} query="" sort="count"
-    onQuery={() => {}} onSort={() => {}} loading={false} error=""
+    onQuery={() => {}} onSort={() => {}} loading={false} loaded error="" onRetry={() => {}}
     thumbnailUrls={new Map()} coverFor={() => undefined}
     onOpen={onOpen} onOpenTag={() => {}} onRenameTag={() => {}} onDeleteTag={() => {}}
   />);
@@ -225,7 +225,7 @@ describe("CONS-R14 click model", () => {
       loadStatus: "ready" as const, appendStatus: "exhausted" as const, notice: "", focusId: "folder", scopeKey: "scope",
       setNotice: () => {}, setFocusId: () => {}, loadMore: () => {}, toggle, enter, back: () => {}, reset: () => {}, retry: () => {}, selectedParent: () => null,
     };
-    render(<CollectionImportDialog open collectionName="合集" browser={browser as never} onClose={() => {}} onConfirm={() => {}} labels={zhCN.shell.import} />);
+    render(<CollectionImportDialog open collectionName="片单" browser={browser as never} onClose={() => {}} onConfirm={() => {}} labels={zhCN.shell.import} />);
     const folder = screen.getByRole("option", { name: /文件夹/ });
     fireEvent.click(folder);
     expect(toggle).toHaveBeenCalledWith(folderRow);
@@ -254,7 +254,7 @@ describe("CONS-R14 click model", () => {
     const items = [actor(101, "演员甲"), actor(102, "演员乙")];
     const view = render(<EntitySegment
       segment="actors" items={items} total={2} query="" sort="count"
-      onQuery={() => {}} onSort={() => {}} loading={false} error=""
+      onQuery={() => {}} onSort={() => {}} loading={false} loaded error="" onRetry={() => {}}
       thumbnailUrls={new Map()} coverFor={() => undefined}
       onOpen={vi.fn()} onOpenTag={() => {}} onRenameTag={() => {}} onDeleteTag={() => {}}
     />);
@@ -262,7 +262,7 @@ describe("CONS-R14 click model", () => {
     expect(screen.getByLabelText("已选 1 项")).toBeInTheDocument();
     view.rerender(<EntitySegment
       segment="actors" items={[items[1]!]} total={1} query="乙" sort="count"
-      onQuery={() => {}} onSort={() => {}} loading={false} error=""
+      onQuery={() => {}} onSort={() => {}} loading={false} loaded error="" onRetry={() => {}}
       thumbnailUrls={new Map()} coverFor={() => undefined}
       onOpen={vi.fn()} onOpenTag={() => {}} onRenameTag={() => {}} onDeleteTag={() => {}}
     />);
@@ -274,7 +274,7 @@ describe("CONS-R14 click model", () => {
   it("lur2_r17_wall_roving_tabindex", () => {
     const wall = posterWallProps();
     wall.entries = [work("w1"), work("w2"), work("w3")].map((item) => ({ id: item.folderId, name: item.title ?? item.folderId, kind: "folder" as const, category: "folder" as const, sizeBytes: null, modifiedAt: null, starred: false }));
-    render(<PosterWall labels={zhCN.shell.works.posterWall} {...wall} />);
+    const view = render(<PosterWall labels={zhCN.shell.works.posterWall} {...wall} />);
     const cards = () => Array.from(document.querySelectorAll<HTMLElement>(".mp-work-poster-card"));
     // LUB-CR-8: exactly one roving tab stop for the whole wall.
     expect(cards().filter((card) => card.getAttribute("tabindex") === "0")).toHaveLength(1);
@@ -286,6 +286,7 @@ describe("CONS-R14 click model", () => {
     expect(cards()[0]).toHaveAttribute("tabindex", "-1");
     fireEvent.keyDown(cards()[1]!, { key: " " });
     expect(wall.onSelect).toHaveBeenCalledWith("w2", { additive: true, range: false });
+    view.rerender(<PosterWall labels={zhCN.shell.works.posterWall} {...wall} selectedIds={["w2"]} />);
     fireEvent.keyDown(cards()[1]!, { key: "Enter" });
     expect(wall.onOpen).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(cards()[1]!, { key: "Escape" });
@@ -336,9 +337,9 @@ describe("CONS-R14 click model", () => {
     const onOpen = vi.fn();
     const onContext = vi.fn();
     const onClearSelection = vi.fn();
-    const overview = render(<CollectionOverview roots={[node("c1", "合集甲")]} shelves={new Map()} thumbnails={new Map()}
+    const overview = render(<CollectionOverview roots={[node("c1", "片单甲")]} shelves={new Map()} thumbnails={new Map()}
       selectedIds={["c1"]} onSelect={onSelect} onOpen={onOpen} onContext={onContext} onClearSelection={onClearSelection} />);
-    const card = screen.getByRole("button", { name: /合集甲 合集/ });
+    const card = screen.getByRole("button", { name: /片单甲 片单/ });
     expect(card).toHaveAttribute("aria-selected", "true");
     fireEvent.click(card);
     expect(onSelect).toHaveBeenCalledWith("c1", { additive: false, range: false });
@@ -346,16 +347,16 @@ describe("CONS-R14 click model", () => {
     fireEvent.doubleClick(card);
     expect(onOpen).toHaveBeenCalledWith("c1");
     fireEvent.contextMenu(card, { clientX: 10, clientY: 12 });
-    expect(onContext).toHaveBeenCalledWith("c1", "合集甲", card, 10, 12);
+    expect(onContext).toHaveBeenCalledWith("c1", "片单甲", card, 10, 12);
     fireEvent.click(overview.container.querySelector(".mp-collection-overview")!);
     expect(onClearSelection).toHaveBeenCalled();
     overview.unmount();
 
     const onChildOpen = vi.fn();
     const onChildSelect = vi.fn();
-    const strip = render(<ChildCollectionStrip children={[node("c2", "子合集甲", "c1")]} selectedIds={["c2"]}
+    const strip = render(<ChildCollectionStrip children={[node("c2", "子片单甲", "c1")]} selectedIds={["c2"]}
       onOpen={onChildOpen} onSelect={onChildSelect} onContext={onContext} onClearSelection={onClearSelection} />);
-    const childCard = screen.getByRole("button", { name: /子合集甲/ });
+    const childCard = screen.getByRole("button", { name: /子片单甲/ });
     expect(childCard).toHaveAttribute("aria-selected", "true");
     fireEvent.click(childCard);
     expect(onChildSelect).toHaveBeenCalledWith("c2", { additive: false, range: false });

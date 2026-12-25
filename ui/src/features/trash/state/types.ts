@@ -8,7 +8,7 @@ export interface TrashEntry {
   kind: "folder" | "file";
   category: DriveCategory;
   sizeBytes: number | null;
-  deletedAt: string | null;
+  purgeAt: string | null;
   originalParentId: string | null;
   originalPathLabel: string;
   retentionLabel: string | null;

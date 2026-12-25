@@ -1,7 +1,8 @@
-import fixture from "../../../specs/fixtures/drive/entries.tsv?raw";
 import type { DriveCategory, DriveEntry, DriveEntryDetail, DriveListInput } from "../../src/features/files";
+import { sortDriveEntries } from "../../src/features/files/state/reducer/helpers";
+import { rawFixtures } from "./sources";
 
-export const driveFixtures = fixture.trimEnd().split(/\r?\n/).map((line) => {
+export const driveFixtures = rawFixtures.driveEntries.trimEnd().split(/\r?\n/).map((line) => {
   const [account, parent, id, name, category, size, time, starred] = line.split("\t");
   const entry: DriveEntry = {
     id: id!, name: name!, kind: category === "folder" ? "folder" : "file",
@@ -36,13 +37,6 @@ duplicatePreviewDriveFixtures.push(
   })),
 );
 
-const compare = <T extends string | number>(left: T | null, right: T | null, descending = false) => {
-  if (left === right) return 0;
-  if (left === null) return 1;
-  if (right === null) return -1;
-  return (left < right ? -1 : 1) * (descending ? -1 : 1);
-};
-
 export function directoryEntries(account: string, query: DriveListInput, geometry: boolean, records = driveFixtures) {
   const rows = records.filter((record) => record.account === account);
   if (query.parentId !== null && !rows.some(({ entry }) => entry.id === query.parentId && entry.kind === "folder")) return null;
@@ -72,13 +66,10 @@ export function directoryEntries(account: string, query: DriveListInput, geometr
       default: return true;
     }
   });
-  const field = query.sortField ?? "modifiedAt";
-  const descending = (query.sortDirection ?? "desc") === "desc";
-  return filtered.sort((a, b) => {
-    if ((query.foldersFirst ?? true) && a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
-    const key = (entry: DriveEntry) => field === "modifiedAt"
-      ? (entry.modifiedAt === null ? null : Date.parse(entry.modifiedAt)) : entry[field];
-    return compare(key(a), key(b), descending) || compare(a.id, b.id);
+  // Same order as the host (crates/domain/src/drive_sort.rs): equal dates by category and natural name.
+  return sortDriveEntries(filtered, {
+    filterCategory: query.filterCategory ?? "all", sortField: query.sortField ?? "modifiedAt",
+    sortDirection: query.sortDirection ?? "desc", foldersFirst: query.foldersFirst ?? true,
   });
 }
 

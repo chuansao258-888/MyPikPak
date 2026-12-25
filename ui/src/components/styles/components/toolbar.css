@@ -63,11 +63,7 @@
   border-radius: var(--radius-control);
 }
 
-/* UXC-A: upload stays in the compact toolbar; cloud download moves into the compact "more" menu,
-   which only the Files group fills. Pages without that menu keep their cloud download button. */
-@media (max-width: 1120px) {
-  .mp-toolbar:has(.mp-compact-more-host:not(:empty)) .mp-cloud-trigger { display: none; }
-}
+/* UI-29: the cloud button stays visible at every supported width; no action folds alone. */
 
 /* Top bar: exactly one prominent action (the primary variant, e.g. 上传); every other action is a
    quiet white button — buttons.md › "Keep the number of prominent buttons to one or two per view" (AD-04) */

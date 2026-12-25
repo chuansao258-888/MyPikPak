@@ -5,6 +5,7 @@ use mypikpak_core::{
     drive::DriveService,
     library::{
         PreviewQueue,
+        photos::PhotoJobs,
         ports::*,
         scrape::{
             queue::{ScrapeRouter, Sources},
@@ -28,7 +29,10 @@ use mypikpak_domain::{
 };
 use mypikpak_scrape::{
     dmm::Dmm,
-    javdb::JavDb,
+    javdb::{
+        JavDb,
+        door::{DoorHttp, JavDbDoor},
+    },
     official_cover::OfficialSiteCover,
     subtitle::{subtitlecat, xunlei},
     uncensored::{
@@ -41,6 +45,29 @@ use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::mpsc::UnboundedSender;
 
 struct ScrapeDiagnostics;
+
+fn redirect_route(request_url: &str, location: Option<&str>) -> Option<(String, &'static str)> {
+    let url = tauri::Url::parse(request_url).ok()?.join(location?).ok()?;
+    let host = url.host_str()?.to_owned();
+    // A first segment can itself be an ID. Log known route names only.
+    let route = match url.path_segments()?.next()? {
+        "v" => "v",
+        "search" => "search",
+        "service" => "service",
+        "login" => "login",
+        "users" => "users",
+        "auth" => "auth",
+        "cdn-cgi" => "cdn-cgi",
+        "digital" => "digital",
+        "mono" => "mono",
+        "moviepages" => "moviepages",
+        "product" => "product",
+        "media" => "media",
+        _ => "-",
+    };
+    Some((host, route))
+}
+
 impl Diagnostics for ScrapeDiagnostics {
     fn record(&self, site: Site, status: u16, elapsed: Duration) {
         let site = format!("{site:?}");
@@ -56,20 +83,70 @@ impl Diagnostics for ScrapeDiagnostics {
             },
         );
     }
+
+    fn redirect(&self, site: Site, request_url: &str, location: Option<&str>) {
+        let site = format!("{site:?}");
+        let (host, route) = redirect_route(request_url, location).unwrap_or_default();
+        crate::platform::diag::log_event(
+            crate::platform::diag::LogLevel::Debug,
+            "library",
+            &crate::platform::diag::DiagEvent {
+                op: "library.scrape",
+                code: "redirect",
+                elapsed_ms: None,
+                fields: &[("site", &site), ("host", &host), ("path", route)],
+            },
+        );
+    }
 }
-pub(super) fn production_queue(http: Arc<dyn ScrapeHttp>) -> Arc<PreviewQueue> {
+
+#[cfg(test)]
+#[test]
+fn scrape_redirect_diagnostic_omits_ids_credentials_and_query() {
+    let request = "https://example.invalid/v/item123";
+    assert_eq!(
+        redirect_route(request, Some("//user:pass@localhost/login/item123?token=x")),
+        Some(("localhost".into(), "login"))
+    );
+    assert_eq!(
+        redirect_route(request, Some("/item123")),
+        Some(("example.invalid".into(), "-"))
+    );
+}
+/// One shared production path for the real scrape client: one JavDB door,
+/// the preview queue, the actor-photo sources and the link preview source.
+pub(super) fn install_production_scrape(
+    state: &mut AppState,
+    data_dir: &Path,
+    scrape: &Arc<mypikpak_scrape::http::ReqwestScrapeHttp>,
+) {
+    let door = Arc::new(JavDbDoor::new(Arc::new(
+        crate::platform::clock::MonotonicClock::new(),
+    )));
+    let queue = production_queue(scrape.clone(), door.clone());
+    let http: Arc<dyn ScrapeHttp> = queue.http.clone();
+    let photos: Arc<dyn PhotoSources> =
+        Arc::new(mypikpak_scrape::photos::ScrapePhotoSources::new(http, door));
+    state.install_scrape(data_dir, queue, photos);
+    state.install_link_preview(link_preview_source(scrape));
+}
+
+pub(super) fn production_queue(
+    http: Arc<dyn ScrapeHttp>,
+    door: Arc<JavDbDoor>,
+) -> Arc<PreviewQueue> {
     // R9: the router dispatches censored → DMM and each uncensored factory to
     // its official source, falling back to JavDB; `queue` keeps one fallback.
     let router = ScrapeRouter {
         dmm: Arc::new(Dmm),
-        javdb: Arc::new(JavDb),
+        javdb: Arc::new(JavDb::new(door.clone())),
         one_pondo: Arc::new(OnePondo),
         ten_musume: Arc::new(TenMusume),
         pacopacomama: Arc::new(Pacopacomama),
         carib: Arc::new(Carib),
         tokyo_hot: Arc::new(TokyoHot),
     };
-    queue(http, Arc::new(router), None)
+    queue(http, Arc::new(router), None, door)
 }
 /// CLD-PV (R1/R11): the whatslink adapter rides the same proxy-aware scrape
 /// client as the library scrapers.
@@ -84,14 +161,17 @@ pub(super) fn queue(
     http: Arc<dyn ScrapeHttp>,
     primary: Arc<dyn ScrapeSource>,
     fallback: Option<Arc<dyn ScrapeSource>>,
+    door: Arc<JavDbDoor>,
 ) -> Arc<PreviewQueue> {
+    // APH-R6: below the throttle, a request that waited sees a door that closed.
+    let guarded = Arc::new(DoorHttp::new(http, door.clone()));
     Arc::new(PreviewQueue {
         sources: Sources {
             primary,
             fallback,
-            covers: Arc::new(OfficialSiteCover::default()),
+            covers: Arc::new(OfficialSiteCover::new(door)),
         },
-        http: Arc::new(ThrottledHttp::new(http, Arc::new(ScrapeDiagnostics))),
+        http: Arc::new(ThrottledHttp::new(guarded, Arc::new(ScrapeDiagnostics))),
     })
 }
 
@@ -180,7 +260,15 @@ impl SubtitleSourcePort for SubtitleSources {
     }
 }
 impl AppState {
-    pub(super) fn install_scrape(&mut self, dir: &Path, queue: Arc<PreviewQueue>) {
+    pub(super) fn install_scrape(
+        &mut self,
+        dir: &Path,
+        queue: Arc<PreviewQueue>,
+        photos: Arc<dyn PhotoSources>,
+    ) {
+        if let Some(service) = &self.library {
+            service.attach_photo_jobs(Arc::new(PhotoJobs::new(photos)));
+        }
         let staging = Arc::new(Staging {
             root: dir.join(super::setup::STAGING_DIR).join("library"),
             sources: self.upload_sources.clone(),
@@ -204,6 +292,12 @@ impl AppState {
             && let Some(service) = &self.library
         {
             service.cancel(&s, &id);
+        }
+        self.cancel_actor_photos();
+    }
+    pub(crate) fn cancel_actor_photos(&self) {
+        if let Some(service) = &self.library {
+            service.cancel_all_actor_photos();
         }
     }
     pub(crate) fn import_nfos(&self, session: String) {
@@ -451,5 +545,190 @@ impl CloudWritePort for Cloud {
                 _ => Err(DomainError::RequestConflict),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::{
+        clock::MonotonicClock, credentials::FakeCredentialStore, diag::capture_events,
+    };
+    use mypikpak_core::library::{
+        LibraryService, LibraryStore,
+        photos::{ActorPhotoProgress, ActorPhotoRunState},
+    };
+    use std::sync::Mutex;
+
+    type Answer = fn(&HttpRequest) -> HttpResponse;
+
+    /// Stands in for the network; every request it sees would have left.
+    struct Transport {
+        sent: Mutex<Vec<String>>,
+        answer: Answer,
+    }
+
+    impl Transport {
+        fn new(answer: Answer) -> Arc<Self> {
+            Arc::new(Self {
+                sent: Mutex::default(),
+                answer,
+            })
+        }
+
+        fn sent_to(&self, host: &str) -> usize {
+            let start = format!("https://{host}/");
+            let sent = self.sent.lock().unwrap();
+            sent.iter().filter(|url| url.starts_with(&start)).count()
+        }
+    }
+
+    impl ScrapeHttp for Transport {
+        fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            self.sent.lock().unwrap().push(request.url.clone());
+            let response = (self.answer)(&request);
+            Box::pin(async move {
+                // An answer takes a moment, so that other requests can queue.
+                tokio::task::yield_now().await;
+                Ok(response)
+            })
+        }
+    }
+
+    fn page(status: u16, body: &str, location: Option<&str>) -> HttpResponse {
+        HttpResponse {
+            status,
+            body: body.into(),
+            location: location.map(str::to_owned),
+        }
+    }
+
+    fn open_door() -> Arc<JavDbDoor> {
+        Arc::new(JavDbDoor::new(Arc::new(MonotonicClock::new())))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn aph_r6_a_request_that_waits_while_the_door_closes_is_not_sent() {
+        let http = Transport::new(|_| page(302, "", Some("/login")));
+        let door = open_door();
+        let queue = production_queue(http.clone(), door.clone());
+        let javdb = JavDb::new(door.clone());
+        // Both pass the first door check, then wait in the same lane.
+        let (first, second) = tokio::join!(
+            javdb.lookup(queue.http.as_ref(), "TEST-001"),
+            javdb.lookup(queue.http.as_ref(), "TEST-002"),
+        );
+        assert_eq!(first.err(), Some(DomainError::ScrapeSourceUnavailable));
+        assert_eq!(second.err(), Some(DomainError::ScrapeSourceUnavailable));
+        assert!(door.is_closed());
+        assert_eq!(http.sent_to("javdb.com"), 1);
+    }
+
+    fn answer_of_the_sites(request: &HttpRequest) -> HttpResponse {
+        if request.url.starts_with("https://javdb.com/search") {
+            return page(
+                200,
+                r#"<div class="movie-list"><a class="box" href="/v/UqWrk1"><span class="video-title"><strong>UNIQ-001</strong></span></a></div>"#,
+                None,
+            );
+        }
+        if request.url.starts_with("https://javdb.com/v/") {
+            return page(
+                200,
+                r#"<a class="actor-female" href="/actors/UqAct1">UniqueActorName</a>"#,
+                None,
+            );
+        }
+        if request.site == Site::JavDb {
+            return page(
+                302,
+                "",
+                Some("https://gate.example.invalid/UNIQ-001/UqAct1?name=UniqueActorName"),
+            );
+        }
+        page(503, "UniqueActorName UNIQ-001", None)
+    }
+
+    /// F-08 / APH-R8: one run over every way a request of it is logged.
+    #[test]
+    fn aph_r8_a_photo_run_logs_no_name_code_or_address() {
+        #[cfg(any(debug_assertions, feature = "dev-fake"))]
+        use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
+
+        let http = Transport::new(answer_of_the_sites);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap();
+        let transport = http.clone();
+        let (last, lines) = capture_events(|| {
+            runtime.block_on(async move {
+                let credential = Account::A.credential();
+                let state = AppState::with_session(
+                    "photo-run-logs".into(),
+                    Some(Arc::new(SyntheticAuth::default())),
+                    Arc::new(FakeCredentialStore::new(Some(credential))),
+                    true,
+                )
+                .unwrap();
+                let snapshot = state.session.restore_or_get_session().await.unwrap();
+                let session = snapshot.session.unwrap();
+                let dir = tempfile::tempdir().unwrap();
+                let path = dir.path().join("photos.sqlite");
+                let store: Arc<dyn LibraryStore> =
+                    Arc::new(mypikpak_storage_sqlite::SqliteTransferStore::open(&path).unwrap());
+                let account = &session.account_scope;
+                rusqlite::Connection::open(&path)
+                    .unwrap()
+                    .execute_batch(&format!(
+                        "INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name)
+                         VALUES (1,'{account}','actor','UniqueActorName','uniqueactorname');
+                         INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at)
+                         VALUES ('{account}','w','r','scraped',1,'UNIQ-001',1,1);
+                         INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord)
+                         VALUES ('{account}','w',1,'actor',0);"
+                    ))
+                    .unwrap();
+                let door = open_door();
+                let queue = production_queue(transport, door.clone());
+                let sources =
+                    mypikpak_scrape::photos::ScrapePhotoSources::new(queue.http.clone(), door);
+                let service = Arc::new(LibraryService::new(state.session.clone(), store));
+                service.attach_photo_jobs(Arc::new(PhotoJobs::new(Arc::new(sources))));
+                let (events, mut progress) = tokio::sync::mpsc::unbounded_channel();
+                service
+                    .actor_photos_start(&session.session_id, "logged-run", events)
+                    .unwrap();
+                let mut last: Option<ActorPhotoProgress> = None;
+                while let Some(event) = progress.recv().await {
+                    last = Some(event);
+                }
+                last.unwrap()
+            })
+        });
+        assert_eq!((last.state, last.total), (ActorPhotoRunState::Done, 1));
+        assert_eq!(http.sent_to("javdb.com"), 2);
+        assert_eq!(http.sent_to("c0.jdbstatic.com"), 1);
+        assert_eq!(http.sent_to("api.video.dmm.co.jp"), 1);
+        let requests = lines.iter().filter(|(_, _, line)| line.contains("status="));
+        assert_eq!(requests.count(), 4, "every request is logged: {lines:?}");
+        for secret in [
+            "uniqueactorname",
+            "uniq-001",
+            "uniq00001",
+            "uqwrk1",
+            "uqact1",
+            "https://",
+            "jdbstatic",
+            "avatars",
+        ] {
+            assert!(
+                lines
+                    .iter()
+                    .all(|(_, _, line)| !line.to_lowercase().contains(secret)),
+                "a log line of the photo run carries {secret}: {lines:?}"
+            );
+        }
     }
 }

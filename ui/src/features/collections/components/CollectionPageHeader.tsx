@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PAGE_KEYS } from "../../../components/shortcuts";
 import { ActionButton, BackButton, Checkbox, HeaderActionButton, Icon, IconButton, Input, SortMenu, ViewToggle, useCompactViewport, type CollectionViewMode } from "../../../components";
 import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionSortDirection, CollectionSortField } from "../collectionItems";
@@ -16,7 +17,10 @@ interface Props {
   onOverview: () => void; onBack: () => void;
   trail: readonly { id: string; name: string }[]; onTrail: (index: number) => void;
   work: { id: string; name: string } | null;
-  workCount: number;
+  /** null on the overview until the shelves were read: the header then names the lists only. */
+  workCount: number | null;
+  /** LC-49/U5: false until what the header names (the lists, the open list) was read once. */
+  countsKnown?: boolean;
   folderCount?: number;
   treeCollapsed?: boolean; onShowTree?: () => void;
   childPreviews?: ReadonlyMap<string, readonly string[]>;
@@ -39,7 +43,7 @@ interface Props {
   onLibraryRoot?: () => void;
 }
 
-export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, onNewCollection, selectionSummary, selectAll, childSelectedIds, onChildOpen, onChildSelect, onChildContext, onChildClearSelection, onRefresh, refreshLabel, onLibraryRoot }: Props) {
+export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, countsKnown = true, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, onNewCollection, selectionSummary, selectAll, childSelectedIds, onChildOpen, onChildSelect, onChildContext, onChildClearSelection, onRefresh, refreshLabel, onLibraryRoot }: Props) {
   const t = zhCN.common.collectionsHeader;
   const compact = useCompactViewport();
   const sortOptions: Array<{ value: string; label: string }> = [
@@ -60,19 +64,21 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
   const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? t.title(hostedInLibrary);
   const childNodes = activeId ? tree.filter((node) => node.parentId === activeId) : [];
   const meta = !activeId
-    ? t.rootCount(tree.filter((node) => node.parentId === null).length, workCount, hostedInLibrary)
+    ? workCount === null
+      ? t.listCount(tree.filter((node) => node.parentId === null).length)
+      : t.rootCount(tree.filter((node) => node.parentId === null).length, workCount)
     : trail.length
       ? t.folderCount(folderCount)
-      : workCount === 0 && childNodes.length > 0
+      : !workCount && childNodes.length > 0
         ? t.childCount(childNodes.length)
-        : t.itemCount(workCount);
+        : t.itemCount(workCount ?? 0);
   // LIB-B28: the hosted surface keeps the page's only h1 in the library header.
   const Title = hostedInLibrary ? "h2" : "h1";
   return <header className="mp-cinema-header">
     <div className="mp-work-route-bar">
       {activeId && <BackButton label={zhCN.common.back} onClick={onBack} />}
-      {treeCollapsed && <ActionButton intent="link" className="mp-collection-show-tree" aria-label={`${t.showTree(hostedInLibrary)}（${t.treeShortcut}）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{t.showTree(hostedInLibrary)}</ActionButton>}
-      {treeCollapsed && onNewCollection && <HeaderActionButton className="mp-collection-new" onClick={onNewCollection}><Icon name="plus" size={16} />{t.newCollection(hostedInLibrary)}</HeaderActionButton>}
+      {treeCollapsed && <ActionButton intent="link" className="mp-collection-show-tree" aria-label={`${t.showTree}（${t.treeShortcut}）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{t.showTree}</ActionButton>}
+      {treeCollapsed && onNewCollection && <HeaderActionButton className="mp-collection-new" onClick={onNewCollection}><Icon name="plus" size={16} />{t.newCollection}</HeaderActionButton>}
       <nav className="mp-collection-breadcrumb" aria-label={t.breadcrumb}>
         {hostedInLibrary && onLibraryRoot && <>
           <ActionButton intent="link" className="mp-collection-library-root mp-text-truncate" title={zhCN.library.title} aria-label={t.libraryRoot} onClick={onLibraryRoot}>{zhCN.library.title}</ActionButton>
@@ -85,12 +91,12 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
       </nav>
     </div>
     {!workOpen && <div className="mp-cinema-title"><Title tabIndex={-1} className="mp-text-truncate" title={title}>{title}</Title>
-      <span className="mp-cinema-meta">{meta}</span>
+      {countsKnown && <span className="mp-cinema-meta">{meta}</span>}
       {/* BRW-B22-R2: the summary lives in the title row (like PageHeader's rightSlot), so selecting never moves the list.
           SEL-R2: 全选 joins the same pushed group, before the summary; the 40px title row already fits the 36px button. */}
       {/* CONS-R9: refresh is a title-row tool in the same centred group (tools → 全选 → summary). */}
       {(selectAll || (onRefresh && refreshLabel)) ? <div className="mp-header-end">
-        {onRefresh && refreshLabel && <IconButton size="sm" className="mp-glass mp-lit mp-press" label={refreshLabel} onClick={onRefresh}><Icon name="refresh" size={15} /></IconButton>}
+        {onRefresh && refreshLabel && <IconButton size="sm" className="mp-glass mp-lit mp-press" label={refreshLabel} shortcut={PAGE_KEYS.refresh} onClick={onRefresh}><Icon name="refresh" size={15} /></IconButton>}
         {selectAll}{selectionSummary}</div> : selectionSummary}
       {showViewToggle && <div className="mp-cinema-view-toggle">
         <ViewToggle viewMode={view} gridLabel={zhCN.common.gridView} listLabel={zhCN.common.listView} onChange={onView} />
@@ -102,7 +108,7 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
       <Checkbox checked={includeDescendants} onChange={onIncludeDescendants} label={t.includeDescendants} />
       {onImport ? <HeaderActionButton className="mp-collection-import-trigger" onClick={onImport}><Icon name="plus" size={16} />{t.importAction(hostedInLibrary)}</HeaderActionButton> : null}
     </div>}
-    {showControls && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews}
+    {showControls && <ChildCollectionStrip hostedInLibrary={hostedInLibrary} children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews}
       onOpen={onChildOpen ?? onSelect} selectedIds={childSelectedIds} onSelect={onChildSelect} onContext={onChildContext}
       onClearSelection={onChildClearSelection} />}
     {children}

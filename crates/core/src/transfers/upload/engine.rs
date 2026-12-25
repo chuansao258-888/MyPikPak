@@ -7,6 +7,7 @@ use mypikpak_domain::{
 };
 use tokio::sync::mpsc;
 
+use super::cleanup::cleanup_marker;
 use super::ports::{UploadCheckpoint, UploadMultipartCheckpoint, UploadRemoteRef};
 use super::runner::{UploadFence, UploadWorker, WorkerOutcome};
 use crate::transfers::{
@@ -99,6 +100,7 @@ impl Engine {
         if matches!(next.state, TransferState::Completed) {
             next.completed_at = Some(self.clock.unix_ms());
         }
+        let cleanup = cleanup_marker(self.upload.as_ref(), &next);
         // TRF-U01: the create intent only guards an unfinished create.
         if matches!(
             next.state,
@@ -111,7 +113,11 @@ impl Engine {
         let (state, attempt) = (previous.state, previous.attempt);
         store_call(&self.store, {
             let next = next.clone();
-            move |store| store.save_upload(&next, state, attempt)
+            let cleanup = cleanup.clone();
+            move |store| match &cleanup {
+                Some(cleanup) => store.save_removed_upload(&next, state, attempt, cleanup),
+                None => store.save_upload(&next, state, attempt),
+            }
         })
         .await?;
         if state != next.state
@@ -132,6 +138,9 @@ impl Engine {
             }
         }
         runtime.apply_upload(next);
+        if let Some(cleanup) = cleanup {
+            self.spawn_upload_cleanup(cleanup);
+        }
         Ok(())
     }
 

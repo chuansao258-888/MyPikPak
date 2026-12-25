@@ -8,6 +8,7 @@ export interface FormFieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onEnter?: () => void;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   error?: string | null;
   suggestion?: { label: string; onClick: () => void } | null;
@@ -15,7 +16,7 @@ export interface FormFieldProps {
   type?: "text" | "password";
 }
 
-export function FormField({ label, value, onChange, onKeyDown, error, suggestion, autoFocus, type }: FormFieldProps) {
+export function FormField({ label, value, onChange, onEnter, onKeyDown, error, suggestion, autoFocus, type }: FormFieldProps) {
   const id = useId();
   return (
     <div className="mp-form-field">
@@ -28,7 +29,13 @@ export function FormField({ label, value, onChange, onKeyDown, error, suggestion
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => onChange(event.currentTarget.value)}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (!event.defaultPrevented && onEnter && event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            onEnter();
+          }
+        }}
       />
       {error ? <NoticeCard className="mp-form-field-error" id={`${id}-error`} tone="error" message={error} /> : null}
       {suggestion ? (

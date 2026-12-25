@@ -40,10 +40,11 @@
 
 .mp-filter-chip-indicator {
   position: absolute;
-  top: 0;
+  top: var(--filter-chips-room, 0);
   height: 30px;
   border-radius: var(--radius-pill);
-  background: var(--color-accent-tint);
+  /* UI-17: a light plate under the accent tint keeps the active chip text readable. */
+  background: linear-gradient(var(--color-accent-tint), var(--color-accent-tint)), var(--surface-chip-plate);
   box-shadow: var(--shadow-ring-soft);
   opacity: 0;
   pointer-events: none;
@@ -83,13 +84,27 @@
    the visible state comes from the attribute rules above, so the class stays unstyled. */
 .is-active { }
 
-/* The sort trigger keeps its fixed 174 px track; the shared trigger owns the rest. */
-.mp-sort-trigger { width: 174px; }
+/* UI-40: the sort trigger is at least 174 px wide and grows to its whole label; the page title
+   gives way first, so the label is cut only when the row has no room at all. */
+.mp-sort-trigger { width: max-content; min-width: 174px; }
 .mp-compact-more-host { display: none; }
 
 @media (max-width: 1120px) {
   .mp-filter-chips { margin-bottom: var(--space-9); }
   .mp-compact-more-host:not(:empty) { display: flex; }
+}
+
+/* UI-30: the library's horizontally scrolling rows carry 4 px of room around their chips
+   and pickers so border, focus ring and shadow are never cut by the scroll container.
+   The pressed-chip plate follows the same inset (`--filter-chips-room`) so it stays on the chip. */
+.mp-library-state-chips {
+  --filter-chips-room: var(--space-4);
+  padding: var(--space-4);
+  margin: calc(-1 * var(--space-4));
+}
+.mp-library-state-chips.mp-filter-chips { margin: calc(-1 * var(--space-4)); }
+@media (max-width: 980px) {
+  .mp-library-entity-pickers { padding: var(--space-4); margin: calc(-1 * var(--space-4)); }
 }
 
 /* TD-UI-01: AD-03 pressed-chip color merged into the base [aria-pressed] rule; the pill restyle below stays an override (the group base uses var(--surface-toolbar-bg), whose alpha is opacity-responsive, while the restyle pins a literal alpha). */

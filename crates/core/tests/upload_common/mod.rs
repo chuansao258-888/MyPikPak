@@ -21,8 +21,8 @@ use mypikpak_core::{
         UploadCompletionSlot, UploadInput,
         ports::{
             InsertOutcome, ResolvedUpload, SegmentCheckpoint, SourceGrants, StorageError,
-            TransferFuture, TransferStore, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef,
-            UploadResult, UploadWrite,
+            TransferFuture, TransferStore, UploadPart, UploadPlan, UploadRemote,
+            UploadRemoteCleanup, UploadRemoteRef, UploadResult, UploadWrite,
         },
     },
 };
@@ -51,6 +51,22 @@ struct MemoryRows {
 pub struct UploadStore {
     download: MemStore,
     uploads: Mutex<MemoryRows>,
+    cleanups: Mutex<HashMap<TransferId, UploadRemoteCleanup>>,
+    fail_cleanup_load: AtomicBool,
+    fail_cleanup_mark: AtomicBool,
+    fail_upload_save: AtomicBool,
+}
+
+impl UploadStore {
+    pub fn fail_cleanup_loads(&self, fail: bool) {
+        self.fail_cleanup_load.store(fail, Relaxed);
+    }
+    pub fn fail_cleanup_marks(&self, fail: bool) {
+        self.fail_cleanup_mark.store(fail, Relaxed);
+    }
+    pub fn fail_upload_saves(&self, fail: bool) {
+        self.fail_upload_save.store(fail, Relaxed);
+    }
 }
 
 macro_rules! downloads {
@@ -162,6 +178,9 @@ impl TransferStore for UploadStore {
         previous: TransferState,
         attempt: u64,
     ) -> Result<(), StorageError> {
+        if self.fail_upload_save.load(Relaxed) {
+            return Err(StorageError::Failed);
+        }
         let mut rows = self.uploads.lock().unwrap();
         let current = rows
             .tasks
@@ -172,6 +191,62 @@ impl TransferStore for UploadStore {
         }
         *current = next.clone();
         Ok(())
+    }
+
+    fn save_removed_upload(
+        &self,
+        next: &UploadTaskRecord,
+        previous: TransferState,
+        attempt: u64,
+        cleanup: &UploadRemoteCleanup,
+    ) -> Result<(), StorageError> {
+        if self.fail_cleanup_mark.load(Relaxed) {
+            return Err(StorageError::Failed);
+        }
+        self.save_upload(next, previous, attempt)?;
+        self.cleanups
+            .lock()
+            .unwrap()
+            .insert(cleanup.transfer_id.clone(), cleanup.clone());
+        Ok(())
+    }
+
+    fn mark_upload_cleanup_task_sent(&self, id: &TransferId) -> Result<(), StorageError> {
+        let mut cleanups = self.cleanups.lock().unwrap();
+        let cleanup = cleanups.get_mut(id).ok_or(StorageError::Failed)?;
+        cleanup.task_delete_sent = true;
+        Ok(())
+    }
+
+    fn bump_unanswered_upload_cleanup(&self, id: &TransferId) -> Result<(), StorageError> {
+        let mut cleanups = self.cleanups.lock().unwrap();
+        let cleanup = cleanups.get_mut(id).ok_or(StorageError::Failed)?;
+        cleanup.unanswered_starts += 1;
+        Ok(())
+    }
+
+    fn clear_upload_remote_cleanup(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.cleanups.lock().unwrap().remove(id);
+        Ok(())
+    }
+
+    fn load_upload_remote_cleanups(
+        &self,
+        account: &str,
+    ) -> Result<Vec<UploadRemoteCleanup>, StorageError> {
+        if self.fail_cleanup_load.load(Relaxed) {
+            return Err(StorageError::Failed);
+        }
+        let mut rows: Vec<_> = self
+            .cleanups
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|cleanup| cleanup.account == account)
+            .cloned()
+            .collect();
+        rows.sort_by(|a, b| a.transfer_id.0.cmp(&b.transfer_id.0));
+        Ok(rows)
     }
 }
 
@@ -551,6 +626,8 @@ impl UploadFixture {
                 remote,
                 drive,
                 completion: Arc::new(UploadCompletionSlot::new()),
+                cloud: None,
+                trash: None,
             }),
             None,
         )

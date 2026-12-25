@@ -40,6 +40,10 @@ impl CallSite {
         Self::from_parts(location.file(), location.line())
     }
 
+    pub(super) fn is_in(self, file: &str) -> bool {
+        self.file == file
+    }
+
     // reuse-ignore: renders a file_name:line call site; DiagEvent::render formats event fields
     pub(super) fn render(self) -> String {
         let name = self

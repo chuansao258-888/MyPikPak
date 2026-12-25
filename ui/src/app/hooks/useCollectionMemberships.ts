@@ -59,6 +59,16 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
   const [badges, setBadges] = useState<ReadonlyMap<string, CollectionMembershipBadge>>(new Map());
   const badgesRef = useRef<ReadonlyMap<string, CollectionMembershipBadge>>(badges);
 
+  /** The names of the lists, read once per session. V3: a failed read is not kept, the next query makes it again;
+   *  an empty map in its place would be stored as "in no list". */
+  const readTree = useCallback((currentPort: CollectionsPort, session: string) => {
+    if (treeRequest.current?.sessionId === session) return treeRequest.current.promise;
+    const request = { sessionId: session, promise: currentPort.listTree({ expectedSessionId: session }).then(paths) };
+    treeRequest.current = request;
+    request.promise.catch(() => { if (treeRequest.current === request) treeRequest.current = null; });
+    return request.promise;
+  }, []);
+
   const runQuery = useCallback(() => {
     const entries = visibleEntries.current;
     const session = sessionRef.current;
@@ -93,11 +103,8 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
       publish();
       return;
     }
-    const tree = treeRequest.current?.sessionId === session
-      ? treeRequest.current.promise
-      : Promise.resolve(new Map<string, string>());
     void Promise.all([
-      tree,
+      readTree(currentPort, session),
       currentPort.entryMemberships({ expectedSessionId: session, entryIds: missing }),
     ])
       .then(([names, memberships]) => {
@@ -132,14 +139,12 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
           setBadges(next);
         }
       });
-  }, []);
+  }, [readTree]);
 
   useEffect(() => {
     const hadSession = cacheRef.current.sessionId !== "";
     const sessionChanged = cacheRef.current.sessionId !== sessionId;
-    treeRequest.current = port
-      ? { sessionId, promise: port.listTree({ expectedSessionId: sessionId }).then(paths) }
-      : null;
+    if (port) void readTree(port, sessionId);
     if (sessionChanged) {
       cacheRef.current = emptyCache(sessionId);
       sentRef.current = false;
@@ -157,7 +162,7 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
         timerRef.current = undefined;
       }
     };
-  }, [port, sessionId]);
+  }, [port, readTree, sessionId]);
 
   const onVisibleEntriesChange = useCallback((entries: readonly CollectionEntry[]) => {
     visibleEntries.current = entries;
@@ -184,12 +189,8 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
     const refresh = () => {
       const session = sessionRef.current;
       const currentPort = portRef.current;
-      if (currentPort) {
-        treeRequest.current = {
-          sessionId: session,
-          promise: currentPort.listTree({ expectedSessionId: session }).then(paths),
-        };
-      }
+      treeRequest.current = null;
+      if (currentPort) void readTree(currentPort, session);
       // A membership change invalidates every cached answer for the session.
       cacheRef.current = emptyCache(session);
       if (timerRef.current !== undefined) {
@@ -201,7 +202,7 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
     };
     window.addEventListener(COLLECTION_MEMBERSHIP_CHANGED_EVENT, refresh);
     return () => window.removeEventListener(COLLECTION_MEMBERSHIP_CHANGED_EVENT, refresh);
-  }, [runQuery]);
+  }, [readTree, runQuery]);
 
   return { badges, onVisibleEntriesChange };
 }

@@ -511,7 +511,7 @@ test('unsupported events and malformed SHA inputs are rejected', () => {
 });
 
 test('setup defaults to the verified LGPL archive when no mirror is configured', () => {
-  assert.ok(read('.github/actions/setup/action.yml').includes("$env:MPV_ARCHIVE_URL = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-24-35efcf53d5/mpv-dev-lgpl-x86_64-20261124-git-35efcf53d5.7z'"));
+  assert.ok(read('.github/actions/setup/action.yml').includes("$env:MPV_ARCHIVE_URL = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-24-af4a2cd749/mpv-dev-lgpl-x86_64-20261224-git-af4a2cd749.7z'"));
 });
 
 test('CI-B3 ui-browser composite enforced', () => {

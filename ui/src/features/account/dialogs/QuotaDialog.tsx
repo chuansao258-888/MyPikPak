@@ -48,7 +48,7 @@ export function QuotaDialog({ open, quota, originElement, onClose, onFindDuplica
       footer={<>
         <Button variant="secondary" onClick={onClose}>{t.closeLabel}</Button>
         {onFindDuplicates ? (
-          <Button variant="primary" onClick={onFindDuplicates}>
+          <Button data-dialog-confirm variant="primary" onClick={onFindDuplicates}>
             {zhCN.duplicates.findAction}
           </Button>
         ) : null}

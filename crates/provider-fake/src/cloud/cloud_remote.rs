@@ -119,6 +119,9 @@ impl FakeCloud {
         if let Some(task) = sync::lock(&self.state).created.get(&task.0).cloned() {
             return Ok(task);
         }
+        if let Some(upload) = self.upload_task(account, task) {
+            return Ok(upload);
+        }
         let record = fixture_tasks()
             .find(|record| record.account == account && record.task_id == task.0)
             .ok_or(DomainError::TaskNotFound)?;
@@ -261,6 +264,9 @@ impl FakeCloud {
         sync::lock(&self.remove_records).push((task.0.clone(), delete_files));
         if self.scenario == CloudScenario::RemoveRejected {
             return Err(DomainError::NetworkFailed);
+        }
+        if self.remove_upload_task(account, task) {
+            return Ok(());
         }
         let mut state = sync::lock(&self.state);
         let created = state

@@ -75,6 +75,7 @@ export { NavIndicator, useNavIndicator, type NavIndicatorRefs } from "./NavIndic
 export { AccountCard, type AccountCardProps } from "./AccountCard";
 export { Avatar } from "./Avatar";
 export {
+  KeepAliveActiveContext,
   SelectionActionBar,
   SelectionActionBar as ActionTray,
   SelectionActionMenuItems,

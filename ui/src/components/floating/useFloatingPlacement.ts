@@ -191,13 +191,14 @@ export function useFloatingPlacement(options: UseFloatingPlacementOptions): Floa
   const geometry = state?.geometry ?? null;
   const style = useMemo<CSSProperties>(() => {
     if (!geometry) return { position: strategy };
+    // LC-43: always pin to the clamped top edge. A bottom offset on a top-side
+    // placement ignored the edge shift and pushed tall menus out of the window.
     const next: CSSProperties = {
       position: strategy,
       left: geometry.left,
+      top: geometry.top,
       transformOrigin: geometry.transformOrigin,
     };
-    if (geometry.side === "top") next.bottom = geometry.bottom;
-    else next.top = geometry.top;
     if (geometry.minWidth !== undefined) next.minWidth = geometry.minWidth;
     return next;
   }, [geometry, strategy]);

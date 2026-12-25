@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { ActionButton, Icon } from "../../components";
 import { isReducedMotionActive } from "../../components/motion";
-import type { QueueSummary, QueueSummaryItem } from "../../domain/queues";
-import { zhCN } from "../../locales/zh-CN";
-import { BubblePanel } from "./components/BubblePanel";
+import type { QueueSummary, QueueSectionSummary, QueueSummaryItem } from "../../domain/queues";
+import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import { BubblePanel, rowKey } from "./components/BubblePanel";
 import { BubbleConfirm, type BubbleConfirmValues } from "./components/BubbleConfirm";
 import {
   BALL,
@@ -35,6 +35,8 @@ export interface FloatingBubbleProps {
   onOpenFailed: (kind: FailedKind) => void;
   /** BUB-2c/2d: the app refreshes its listings after a bubble mutation. */
   onChanged?: () => void;
+  /** LC-38: a rolled-back removal reports its error in the page. */
+  onError?: (message: string) => void;
   onDeletePending?: (requestIds: string[]) => void;
 }
 
@@ -65,15 +67,13 @@ interface ConfirmRequest {
 
 export function FloatingBubble({
   sessionId, summary, cloudPort, transferPort, canRemoveCloud = false,
-  onOpenCreate, onOpenFull, onOpenFailed, onChanged, onDeletePending,
+  onOpenCreate, onOpenFull, onOpenFailed, onChanged, onError, onDeletePending,
 }: FloatingBubbleProps) {
   const current = summary && summary.sessionId === sessionId ? summary : null;
-  const cloud = current?.cloud;
-  const upload = current?.upload;
-  const download = current?.download;
-  const completedRows = current?.completedRows ?? [];
-  const activeTotal = (cloud?.activeCount ?? 0) + (upload?.activeCount ?? 0) + (download?.activeCount ?? 0);
-  const box = activeTotal > 0 ? 64 : BALL;
+  const rawCloud = current?.cloud;
+  const rawUpload = current?.upload;
+  const rawDownload = current?.download;
+  const rawCompletedRows = current?.completedRows ?? [];
 
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? 1440 : window.innerWidth,
@@ -87,6 +87,41 @@ export function FloatingBubble({
   // BUB-3: an open confirmation pins the panel; selection no longer exists.
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [busy, setBusy] = useState(false);
+  // LC-38 (UX-01): rows hidden optimistically after a confirmed removal; a failure reveals them again.
+  const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(() => new Set());
+  const liveKeys = useMemo(() => new Set([
+    ...(rawCloud?.recent ?? []), ...(rawUpload?.recent ?? []), ...(rawDownload?.recent ?? []), ...rawCompletedRows,
+  ].map((item) => rowKey(item.source, item.taskId))), [rawCloud, rawUpload, rawDownload, rawCompletedRows]);
+  useEffect(() => {
+    setHiddenKeys((previous) => {
+      const next = new Set([...previous].filter((key) => liveKeys.has(key)));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [liveKeys]);
+  const stripSection = (section: QueueSectionSummary | undefined, source: "cloud" | "upload" | "download") => {
+    if (!section) return section;
+    // The finished rows of every queue are in completedRows; each hidden row leaves the count of its own state.
+    const hidden = new Map([...section.recent, ...rawCompletedRows]
+      .filter((item) => item.source === source && hiddenKeys.has(rowKey(source, item.taskId)))
+      .map((item) => [item.taskId, item.state]));
+    if (hidden.size === 0) return section;
+    const without = (count: number, ...states: string[]) =>
+      Math.max(0, count - [...hidden.values()].filter((state) => states.includes(state)).length);
+    return {
+      ...section,
+      recent: section.recent.filter((item) => !hidden.has(item.taskId)),
+      activeCount: without(section.activeCount, "preparing", "queued", "running", "pausing", "paused"),
+      failedCount: without(section.failedCount, "failed", "notAdded"),
+      completedCount: without(section.completedCount, "completed"),
+      unresolvedCount: without(section.unresolvedCount ?? 0, "outcome_unknown"),
+    };
+  };
+  const cloud = stripSection(rawCloud, "cloud");
+  const upload = stripSection(rawUpload, "upload");
+  const download = stripSection(rawDownload, "download");
+  const completedRows = rawCompletedRows.filter((item) => !hiddenKeys.has(rowKey(item.source, item.taskId)));
+  const activeTotal = (cloud?.activeCount ?? 0) + (upload?.activeCount ?? 0) + (download?.activeCount ?? 0);
+  const box = activeTotal > 0 ? 64 : BALL;
   const ballRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<{
     startX: number;
@@ -190,6 +225,10 @@ export function FloatingBubble({
   const runMutation = useCallback(async (request: ConfirmRequest, values: BubbleConfirmValues) => {
     const { mode, rows } = request;
     const { deleteLocalFiles, deleteCloudFiles } = values;
+    const keys = rows.map((row) => rowKey(row.source, row.taskId));
+    // LC-38 (UX-01): rows leave and the card closes in the frame that accepts it.
+    setConfirm(null);
+    if (keys.length > 0) setHiddenKeys((previous) => new Set([...previous, ...keys]));
     setBusy(true);
     try {
       if (mode === "clear") {
@@ -259,12 +298,26 @@ export function FloatingBubble({
           }
         }
       }
+    } catch (raw) {
+      if (keys.length > 0) {
+        setHiddenKeys((previous) => {
+          const next = new Set(previous);
+          for (const key of keys) next.delete(key);
+          return next;
+        });
+      }
+      const messageKey = raw && typeof raw === "object" && "messageKey" in raw
+        ? (raw as { messageKey?: unknown }).messageKey
+        : null;
+      onError?.(resolveMessage(
+        typeof messageKey === "string" ? messageKey : "",
+        mode === "clear" ? labels.clearFailed : labels.removeFailed,
+      ));
     } finally {
       setBusy(false);
-      setConfirm(null);
       onChanged?.();
     }
-  }, [tab, cloudPort, canRemoveCloud, transferPort, sessionId, onChanged, onDeletePending]);
+  }, [tab, cloudPort, canRemoveCloud, transferPort, sessionId, onChanged, onError, onDeletePending]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;

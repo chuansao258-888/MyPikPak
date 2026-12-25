@@ -67,21 +67,23 @@ pub async fn cloud_create_tasks<R: Runtime>(
             let mut indexes = HashMap::with_capacity(input.lines.len());
             let mut lines = Vec::with_capacity(input.lines.len());
             for line in input.lines {
-                let kind: CloudTaskKind = line.kind.into();
-                let (text, torrent_display_name) = match kind {
+                let (kind, text, torrent_display_name) = match CloudTaskKind::from(line.kind) {
                     CloudTaskKind::Torrent => {
                         let grant = line.grant_id.ok_or(DomainError::InvalidInput)?;
                         if line.text.is_some() {
                             return Err(DomainError::InvalidInput);
                         }
-                        let display_name = state.resolve_torrent_grant(
+                        let (_display_name, magnet) = state.resolve_torrent_grant(
                             &grant,
                             window.label(),
                             &input.expected_session_id,
                         )?;
-                        (None, Some(display_name))
+                        // LC-36 (c)/(d): torrent grants convert at pick time and
+                        // submit through the magnet path; `Torrent` never reaches
+                        // the provider.
+                        (CloudTaskKind::Magnet, Some(magnet), None)
                     }
-                    CloudTaskKind::Magnet | CloudTaskKind::Url => {
+                    kind @ (CloudTaskKind::Magnet | CloudTaskKind::Url) => {
                         let text = match (line.text, line.grant_id) {
                             (Some(text), None) => text,
                             (None, Some(grant)) => state.resolve_cloud_link_grant(
@@ -111,7 +113,7 @@ pub async fn cloud_create_tasks<R: Runtime>(
                                 return Err(DomainError::InvalidInput);
                             }
                         };
-                        (Some(text), None)
+                        (kind, Some(text), None)
                     }
                 };
                 indexes.insert(line.operation_id.clone(), line.index);

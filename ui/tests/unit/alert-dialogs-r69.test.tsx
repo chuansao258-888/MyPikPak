@@ -5,10 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import { CleanupDialog } from "../../src/features/duplicates/components/CleanupDialog";
 import { TrashConfirmDialog } from "../../src/features/trash/dialogs/TrashConfirmDialog";
 import { HistoryClearDialog } from "../../src/features/history/dialogs/HistoryClearDialog";
-import { NotificationsSection } from "../../src/features/settings/sections/NotificationsSection";
+import { AboutSection } from "../../src/features/settings/sections/AboutSection";
 import type { ConfirmState } from "../../src/features/trash/state/types";
 import type { ClearConfirmState } from "../../src/features/history/hooks/useHistory";
-import type { SettingsValues } from "../../src/features/settings/state/types";
 
 const UI_ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -134,41 +133,20 @@ it("ui_r69_history_clear_dialog_uses_alert_layout_and_desc", () => {
   expect(onConfirm).toHaveBeenCalledTimes(1);
 });
 
-it("ui_r69_notifications_clear_cache_dialog_uses_alert_layout_and_desc", async () => {
-  const values: SettingsValues = {
-    "desktop.launch_at_login": false,
-    "general.prevent_sleep": false,
-    "general.clipboard_magnet": true,
-    "desktop.magnet_protocol": false,
-    "general.clipboard_share": true,
-    "general.link_preview": true,
-    "desktop.gpu_acceleration": true,
-    "desktop.compat_rendering": false,
-    "appearance.wallpaper": { kind: "default" },
-    "appearance.blur": 0.5,
-    "appearance.brightness": 1,
-    "appearance.transparency": 0.5,
-    "appearance.sidebar_blur": 0.5,
-    "transfer.max_concurrent": 3,
-    "transfer.global_rate_limit_kib": 0,
-    "download.default_directory": { grant: "grant", label: "Downloads" },
-    "transfer.ask_before_download": false,
-    "notifications.task_completed": true,
-    "notifications.task_failed": true,
-    "network.proxy": { mode: "system" },
-  };
+it("ui_r69_about_clear_cache_dialog_uses_alert_layout_and_desc", async () => {
   const onClearCache = vi.fn(async () => undefined);
   render(
-    <NotificationsSection
-      values={values}
-      notificationPermission="granted"
+    <AboutSection
+      appVersion="0.12.0-beta.7"
+      buildChannel="beta"
+      canCheckUpdate={false}
+      checkingUpdate={false}
+      updateResult={null}
+      onCheckUpdate={vi.fn()}
       cacheBytes={1024 * 1024}
       canClearCache
       cacheClearing={false}
       cacheClearedMsg={null}
-      savingKeys={{}}
-      feedback={{}}
-      onUpdate={vi.fn()}
       onClearCache={onClearCache}
     />,
   );

@@ -25,8 +25,8 @@ function parseTrashEntry(raw: unknown): TrashEntry | null {
     return null;
   }
 
-  const deletedAt = parseNullableText(raw.deletedAt);
-  if (deletedAt === undefined) {
+  const purgeAt = parseNullableText(raw.purgeAt);
+  if (purgeAt === undefined) {
     return null;
   }
 
@@ -38,7 +38,7 @@ function parseTrashEntry(raw: unknown): TrashEntry | null {
   return {
     ...base,
     sizeBytes,
-    deletedAt,
+    purgeAt,
     originalParentId: optionalStringOrNull(raw.originalParentId),
     originalPathLabel: typeof raw.originalPathLabel === "string" ? raw.originalPathLabel : "",
     retentionLabel: optionalStringOrNull(raw.retentionLabel),

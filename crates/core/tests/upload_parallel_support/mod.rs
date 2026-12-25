@@ -20,7 +20,7 @@ use mypikpak_core::{
         ports::{
             MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants, StorageError,
             TransferFuture, TransferStore, UploadMultipartCheckpoint, UploadPart, UploadPlan,
-            UploadRemote, UploadResult, UploadWrite,
+            UploadRemote, UploadRemoteCleanup, UploadResult, UploadWrite,
         },
     },
 };
@@ -109,6 +109,27 @@ impl CheckpointMemStore {
             u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
             std::sync::atomic::Ordering::Relaxed,
         );
+    }
+
+    fn wait_save_delay(&self) {
+        let delay_ms = self
+            .save_delay_ms
+            .load(std::sync::atomic::Ordering::Relaxed);
+        if delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+        }
+    }
+
+    pub fn fail_cleanup_loads(&self, fail: bool) {
+        self.inner.fail_cleanup_loads(fail);
+    }
+
+    pub fn fail_cleanup_marks(&self, fail: bool) {
+        self.inner.fail_cleanup_marks(fail);
+    }
+
+    pub fn fail_upload_saves(&self, fail: bool) {
+        self.inner.fail_upload_saves(fail);
     }
 }
 
@@ -248,13 +269,19 @@ impl TransferStore for CheckpointMemStore {
         previous: TransferState,
         attempt: u64,
     ) -> Result<(), StorageError> {
-        let delay_ms = self
-            .save_delay_ms
-            .load(std::sync::atomic::Ordering::Relaxed);
-        if delay_ms > 0 {
-            std::thread::sleep(Duration::from_millis(delay_ms));
-        }
+        self.wait_save_delay();
         self.inner.save_upload(record, previous, attempt)
+    }
+    fn save_removed_upload(
+        &self,
+        record: &UploadTaskRecord,
+        previous: TransferState,
+        attempt: u64,
+        cleanup: &UploadRemoteCleanup,
+    ) -> Result<(), StorageError> {
+        self.wait_save_delay();
+        self.inner
+            .save_removed_upload(record, previous, attempt, cleanup)
     }
     fn load_upload_multipart_checkpoint(
         &self,
@@ -303,6 +330,21 @@ impl TransferStore for CheckpointMemStore {
     fn clear_upload_multipart_checkpoint(&self, id: &TransferId) -> Result<(), StorageError> {
         self.checkpoints.lock().unwrap().remove(id);
         Ok(())
+    }
+    fn mark_upload_cleanup_task_sent(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.inner.mark_upload_cleanup_task_sent(id)
+    }
+    fn bump_unanswered_upload_cleanup(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.inner.bump_unanswered_upload_cleanup(id)
+    }
+    fn clear_upload_remote_cleanup(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.inner.clear_upload_remote_cleanup(id)
+    }
+    fn load_upload_remote_cleanups(
+        &self,
+        account: &str,
+    ) -> Result<Vec<UploadRemoteCleanup>, StorageError> {
+        self.inner.load_upload_remote_cleanups(account)
     }
 }
 
@@ -535,6 +577,8 @@ pub async fn make_service(
             remote,
             drive,
             completion: Arc::new(UploadCompletionSlot::new()),
+            cloud: None,
+            trash: None,
         }),
         None,
     );

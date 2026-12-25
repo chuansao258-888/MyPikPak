@@ -14,3 +14,6 @@ export {
   type ShortcutScope,
 } from "./registry";
 export { useShortcut, type UseShortcutOptions } from "./useShortcut";
+export { useReloadGuard } from "./useReloadGuard";
+export { KeyHintFormatContext, useKeyHint } from "./keyHint";
+export { PAGE_KEYS, WORKSPACE_KEYS, type KeyBinding } from "./keys";

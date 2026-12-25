@@ -87,7 +87,7 @@ export function NameDialog({
       </div>
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel disabled={busy}>{zhCN.files.cancelLabel}</Button>
-        <Button variant="primary" disabled={submitDisabled} onClick={() => onSubmit(draft.trim())}>
+        <Button data-dialog-confirm variant="primary" disabled={submitDisabled} onClick={() => onSubmit(draft.trim())}>
           {isCreate ? zhCN.files.createLabel : zhCN.files.rename}
         </Button>
       </footer>

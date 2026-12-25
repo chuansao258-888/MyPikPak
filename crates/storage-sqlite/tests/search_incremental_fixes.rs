@@ -67,6 +67,117 @@ fn folder_entry(id: &str, parent_id: Option<&str>, name: &str) -> IndexedEntry {
 }
 
 #[test]
+fn lc5_reconcile_tar_replaces_folder_and_removes_its_searchable_subtree() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = open(&dir);
+    let g = store.begin_generation(ACCOUNT, 1).unwrap();
+    store
+        .insert_batch(
+            ACCOUNT,
+            g,
+            &[
+                folder_entry("packed", None, "ArchiveFolder"),
+                folder_entry("nested", Some("packed"), "NestedFolder"),
+                file_entry("old", Some("nested"), "needle_removed.txt", None, None),
+                file_entry("kept", None, "needle_kept.txt", None, None),
+            ],
+        )
+        .unwrap();
+    store
+        .activate_generation(ACCOUNT, g, complete_coverage(), 1, 4, 2)
+        .unwrap();
+    assert_eq!(
+        store
+            .query_page(ACCOUNT, g, "needle_removed", None, None, 5)
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let outcome = store
+        .apply_active_patches(
+            ACCOUNT,
+            &[IndexPatch::ReconcileParent {
+                parent_id: None,
+                entries: vec![
+                    file_entry("packed", None, "ArchiveFolder.tar", None, None),
+                    file_entry("kept", None, "needle_kept.txt", None, None),
+                ],
+            }],
+            None,
+        )
+        .unwrap();
+    assert_eq!(outcome.removed_rows, 2);
+    assert!(
+        store
+            .query_page(ACCOUNT, g, "needle_removed", None, None, 5)
+            .unwrap()
+            .is_empty()
+    );
+    let tar = store
+        .query_page(ACCOUNT, g, "ArchiveFolder.tar", None, None, 5)
+        .unwrap();
+    assert_eq!(tar[0].entry_id, "packed");
+    assert_eq!(tar[0].entry_kind, EntryKind::File);
+    assert_eq!(
+        store
+            .query_page(ACCOUNT, g, "needle_kept", None, None, 5)
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Same conversion delivered through L3 IndexPatch::Upsert (e.g. >256-parent
+    // tar conversion falling back to incremental sync) drops descendants too.
+    let g2 = store.begin_generation(ACCOUNT, 2).unwrap();
+    store
+        .insert_batch(
+            ACCOUNT,
+            g2,
+            &[
+                folder_entry("packed2", None, "ArchiveTwo"),
+                folder_entry("nested2", Some("packed2"), "NestedTwo"),
+                file_entry(
+                    "old2",
+                    Some("nested2"),
+                    "needle_two_removed.txt",
+                    None,
+                    None,
+                ),
+            ],
+        )
+        .unwrap();
+    store
+        .activate_generation(ACCOUNT, g2, complete_coverage(), 1, 3, 3)
+        .unwrap();
+    let outcome = store
+        .apply_active_patches(
+            ACCOUNT,
+            &[IndexPatch::Upsert(file_entry(
+                "packed2",
+                None,
+                "ArchiveTwo.tar",
+                None,
+                None,
+            ))],
+            None,
+        )
+        .unwrap();
+    assert_eq!(outcome.removed_rows, 2);
+    assert!(
+        store
+            .query_page(ACCOUNT, g2, "needle_two_removed", None, None, 5)
+            .unwrap()
+            .is_empty()
+    );
+    let tar2 = store
+        .query_page(ACCOUNT, g2, "ArchiveTwo.tar", None, None, 5)
+        .unwrap();
+    assert_eq!(tar2[0].entry_id, "packed2");
+    assert_eq!(tar2[0].entry_kind, EntryKind::File);
+}
+
+#[test]
 fn m7a_ir_10_parent_index_subtree_delete_and_move_keeps_descendants() {
     let dir = tempfile::tempdir().unwrap();
     let (store, path) = open(&dir);

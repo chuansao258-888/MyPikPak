@@ -197,9 +197,9 @@ export function WorkspaceDialogs({
           <footer className="mp-dialog-footer">
             <Button variant="secondary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.cancelLogout}>{zhCN.logout.cancel}</Button>
             {logoutConfirm.kind === "unknown" ? (
-              <Button variant="primary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.confirmUnknownLogout}>{zhCN.logout.exitAnyway}</Button>
+              <Button data-dialog-confirm variant="primary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.confirmUnknownLogout}>{zhCN.logout.exitAnyway}</Button>
             ) : (
-              <Button variant="primary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.confirmLogout}>{zhCN.logout.confirm}</Button>
+              <Button data-dialog-confirm variant="primary" disabled={logoutGuard.logoutRereading} onClick={logoutGuard.confirmLogout}>{zhCN.logout.confirm}</Button>
             )}
           </footer>
         </Dialog>
@@ -220,7 +220,7 @@ export function WorkspaceDialogs({
           </p></div>
           <footer className="mp-dialog-footer">
             <Button variant="secondary" disabled={closeGuard.rereading} onClick={closeGuard.cancelClose}>{zhCN.window.cancel}</Button>
-            <Button variant="primary" className="mp-btn-danger-solid" disabled={closeGuard.rereading} onClick={closeGuard.confirmClose}>{zhCN.window.confirm}</Button>
+            <Button data-dialog-confirm variant="primary" className="mp-btn-danger-solid" disabled={closeGuard.rereading} onClick={closeGuard.confirmClose}>{zhCN.window.confirm}</Button>
           </footer>
         </Dialog>
       ) : null}

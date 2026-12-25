@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { confirmButton, firstDialogFocus, handleDialogEnter, handleDialogKeyCapture, openingPresses } from "./dialogKeyboard";
 import { Icon } from "./Icon";
 import { DURATION, isReducedMotionActive, runInterruptibleAnimation, SPRING_GLASS_EASING } from "./motion";
 
@@ -79,6 +80,8 @@ function focusFallback(closing: HTMLElement | null): void {
     && candidate.getAttribute("aria-disabled") !== "true" && !isHiddenSubtree(candidate));
   if (!target) return;
   if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  // UI-49: the container only keeps the focus from getting lost; a ring around the whole page says nothing.
+  if (target.tabIndex < 0) target.setAttribute("data-focus-sink", "");
   target.focus({ preventScroll: true });
 }
 
@@ -120,6 +123,7 @@ export function Dialog({
   const closeDisabledRef = useRef(closeDisabled);
   closeDisabledRef.current = closeDisabled;
   const closedRef = useRef(false);
+  const openingPress = useRef(openingPresses());
   const originElementRef = useRef(originElement);
   originElementRef.current = originElement;
   const maskPointerDown = useRef(false);
@@ -214,12 +218,67 @@ export function Dialog({
       [{ opacity: 0.8 }, { opacity: 1 }],
       { duration: reduced ? DURATION.reduced : DURATION.normal, easing: SPRING_GLASS_EASING },
     );
-    const first = panelRef.current?.querySelector<HTMLElement>(FOCUSABLE);
-    first?.focus({ preventScroll: true });
+    // KBD-2: the field to fill in, else the confirming button; the panel holds the focus while
+    // that button cannot run yet. KBD-3: the press that opened the dialog runs nothing in it.
+    openingPress.current = openingPresses();
+    let awaitsConfirm = false;
+    if (panelEl) {
+      const first = firstDialogFocus(panelEl, FOCUSABLE, isHiddenSubtree);
+      awaitsConfirm = first.awaitsConfirm;
+      first.target.focus({ preventScroll: true });
+    }
+    // LC-37: when the focused control leaves the dialog or turns disabled, focus
+    // returns to the panel so Esc and Tab keep working (menus, result states).
+    const keepFocusInside = () => {
+      const panel = panelRef.current;
+      if (!panel || !panel.isConnected) return;
+      const active = document.activeElement;
+      const readyConfirm = awaitsConfirm && active === panel ? confirmButton(panel) : null;
+      if (readyConfirm) {
+        awaitsConfirm = false;
+        readyConfirm.focus({ preventScroll: true });
+        return;
+      }
+      if (active instanceof HTMLElement && active !== document.body) {
+        if (panel.contains(active)) {
+          if (!active.matches(":disabled") && active.getAttribute("aria-disabled") !== "true"
+            && !isHiddenSubtree(active)) return;
+        } else if (active.isConnected && !isHiddenSubtree(active) && !active.matches(":disabled")) {
+          // A portalled control owned by the dialog (Select listbox, date picker, menu) keeps focus.
+          return;
+        }
+      }
+      const otherModal = [...document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]')]
+        .some((modal) => modal !== panel);
+      if (otherModal) return;
+      panel.focus({ preventScroll: true });
+    };
+    const observer = panelEl && typeof MutationObserver !== "undefined"
+      ? new MutationObserver(keepFocusInside)
+      : null;
+    if (observer && panelEl) {
+      observer.observe(panelEl, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["disabled", "hidden", "aria-disabled"],
+      });
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && panelEl?.contains(next)) return;
+      // Moving to a portalled control (Select listbox, date picker, another dialog) keeps its focus.
+      if (next instanceof HTMLElement && next !== document.body && next.isConnected) return;
+      // A removed or disabled control blurs to body; check once the browser has settled focus.
+      queueMicrotask(keepFocusInside);
+    };
+    panelEl?.addEventListener("focusout", onFocusOut);
     return () => {
       maskAnim.current?.cancel();
       inAnim.current?.cancel();
       outAnim.current?.cancel();
+      observer?.disconnect();
+      panelEl?.removeEventListener("focusout", onFocusOut);
       if (isValidOrigin(restoreTarget)) restoreTarget.focus({ preventScroll: true });
       else focusFallback(panelEl);
     };
@@ -238,11 +297,15 @@ export function Dialog({
       event.stopPropagation();
       return;
     }
-    if (event.key !== "Tab") {
-      return;
-    }
     const panel = panelRef.current;
     if (!panel) {
+      return;
+    }
+    if (event.key === "Enter") {
+      handleDialogEnter(event, panel);
+      return;
+    }
+    if (event.key !== "Tab") {
       return;
     }
     const focusables = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
@@ -310,6 +373,9 @@ export function Dialog({
         tabIndex={-1}
         className={`mp-dialog-panel mp-glass ${className}`.trim()}
         {...panelData}
+        onKeyDownCapture={(event) => {
+          if (panelRef.current) handleDialogKeyCapture(event, panelRef.current, openingPress.current, closedRef.current);
+        }}
         onKeyDown={handleKeyDown}
         onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest("[data-dialog-cancel]")) {

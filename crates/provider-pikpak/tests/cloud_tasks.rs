@@ -607,3 +607,34 @@ async fn resource_status_maps_ok_limited_error_other() {
         assert!(request.segments.is_empty() && request.body.is_none());
     }
 }
+
+#[tokio::test]
+async fn lc36_torrent_magnet_submits_cld01_magnet_body() {
+    let torrent =
+        b"d8:announce1:x4:infod4:name1:a6:pieces20:\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0ee";
+    let magnet = mypikpak_core::cloud::torrent_to_magnet(torrent, |_| [0xab; 20]).unwrap();
+    let (fake, cloud) = cloud_ok(vec![created("t-torrent-magnet")]).await;
+    let receipt = timed(cloud.create_task(
+        &ACCOUNT.into(),
+        create_request("op-tm", CloudTaskKind::Magnet, Some(&magnet), None),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(receipt.task_id.0, "t-torrent-magnet");
+    let req = &fake.requests()[0];
+    assert_eq!(req.method, "POST");
+    assert_eq!(req.path, "/drive/v1/files");
+    assert_eq!(
+        req.body,
+        Some(json!({
+            "kind": "drive#file",
+            "upload_type": "UPLOAD_TYPE_URL",
+            "url": { "url": "magnet:?xt=urn:btih:abababababababababababababababababababab" },
+            "params": {
+                "with_thumbnail": "true",
+                "from": "manual"
+            },
+            "folder_type": "DOWNLOAD"
+        }))
+    );
+}

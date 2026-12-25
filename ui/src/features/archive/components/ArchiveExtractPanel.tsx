@@ -52,6 +52,10 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
           <Button variant="primary" size="sm" onClick={() => onOpenFolder(targetFolderId)}>
             {labels.viewResult}
           </Button>
+        ) : job.state === "completed" && job.resultFolderId !== null ? (
+          <Button variant="primary" size="sm" onClick={() => onOpenFolder(job.resultFolderId!)}>
+            {labels.openFolderAction}
+          </Button>
         ) : null}
         {jobTerminal ? (
           <Button variant="secondary" size="sm" onClick={backToFiles}>{labels.backToFiles}</Button>

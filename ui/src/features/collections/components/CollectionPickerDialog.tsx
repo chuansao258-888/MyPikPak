@@ -3,12 +3,10 @@ import { Button, Checkbox, Dialog, FieldShell, Icon, InlineNotice, Input } from 
 import { dispatchCollectionMembershipChanged } from "../../../components/collectionMembershipEvents";
 import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
 import { rememberRecentCollections } from "../../../components";
-import { zhCN } from "../../../locales/zh-CN";
-
-const t = zhCN.collections;
-
+import { collectionsCopy } from "../../../locales/zh-CN/collections";
 
 interface Props {
+  hostedInLibrary?: boolean;
   port: CollectionsPort;
   sessionId: string;
   accountKey?: string;
@@ -19,7 +17,8 @@ interface Props {
 
 type Choice = "all" | "none" | "mixed";
 
-export function CollectionPickerDialog({ port, sessionId, accountKey = sessionId, entryIds, onClose, onSaved }: Props) {
+export function CollectionPickerDialog({ hostedInLibrary = false, port, sessionId, accountKey = sessionId, entryIds, onClose, onSaved }: Props) {
+  const t = collectionsCopy(hostedInLibrary);
   const [tree, setTree] = useState<CollectionNode[]>([]);
   const [initial, setInitial] = useState<Record<string, Choice>>({});
   const [changes, setChanges] = useState<Record<string, boolean>>({});
@@ -93,13 +92,15 @@ export function CollectionPickerDialog({ port, sessionId, accountKey = sessionId
   return <Dialog open className="mp-collection-picker-dialog" labelledBy="collection-picker-title" pending={pending} onClose={onClose}>
     <header className="mp-dialog-header"><h2 id="collection-picker-title">{t.pickerTitle}</h2></header>
     <div className="mp-dialog-body mp-collection-picker-body">
-    <FieldShell variant="boxed" className="mp-collection-picker-search"><Icon name="search" size={15} /><Input variant="embedded" aria-label={t.searchLabel} placeholder={t.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)} /></FieldShell>
+    <FieldShell variant="boxed" className="mp-collection-picker-search"><Icon name="search" size={15} /><Input variant="embedded" enterKeyHint="search" aria-label={t.searchLabel} placeholder={t.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)} /></FieldShell>
     <div className="mp-collection-picker-tree">{renderNodes(null, 0)}</div>
-    <div className="mp-collection-picker-create"><Input placeholder={t.newCollectionPlaceholder} aria-label={t.newCollectionNameAria} value={name} onChange={(event) => setName(event.target.value)} />
+    <div className="mp-collection-picker-create"><Input placeholder={t.newCollectionPlaceholder} aria-label={t.newCollectionNameAria} value={name} enterKeyHint="done"
+      onChange={(event) => setName(event.target.value)}
+      onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && !pending) { event.preventDefault(); void create(); } }} />
       <Button variant="secondary" size="sm" pending={pending} disabled={!name.trim()} onClick={() => void create()}>{t.newCollection}</Button></div>
     {error && <InlineNotice tone="error" message={error} />}
     </div>
     <footer className="mp-dialog-footer"><Button variant="secondary" onClick={onClose}>{t.cancel}</Button>
-      <Button variant="primary" pending={pending} onClick={() => void save()}>{t.done}</Button></footer>
+      <Button data-dialog-confirm variant="primary" pending={pending} onClick={() => void save()}>{t.done}</Button></footer>
   </Dialog>;
 }

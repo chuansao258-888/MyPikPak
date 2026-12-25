@@ -34,7 +34,7 @@ export function IncompleteWrites({ job, folderId }: { job: ScrapeJob; folderId?:
 export function ScrapePanel({ job }: { job: ScrapeJob }) {
   const ready = job.rows.filter((row) => row.outcome).length;
   const eligible = job.rows.filter(job.eligible).length;
-  const failures = job.rows.filter((row) => row.outcome?.kind === "failed");
+  const failures = job.rows.filter((row) => row.outcome?.kind === "failed" || row.outcome?.kind === "not_found");
   const dock = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(0);
@@ -59,8 +59,9 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
       // edge (the floating ball is hidden while the drawer is open).
       node.style.setProperty("--mp-scrape-max", `${Math.max(260, Math.round(page.clientHeight - top - 24))}px`);
       const dockRect = node.getBoundingClientRect();
-      node.style.setProperty("--mp-scrape-scrim-left", `${Math.round(pageRect.left - dockRect.left)}px`);
-      node.style.setProperty("--mp-scrape-scrim-width", `${Math.round(pageRect.width)}px`);
+      // UI-43: the scrim covers the page without its scrollbar, so it never widens the page.
+      node.style.setProperty("--mp-scrape-scrim-left", `${Math.round(pageRect.left + page.clientLeft - dockRect.left)}px`);
+      node.style.setProperty("--mp-scrape-scrim-width", `${page.clientWidth}px`);
       node.style.setProperty("--mp-scrape-scrim-height", `${Math.max(0, Math.round(pageRect.bottom - dockRect.top))}px`);
     };
     place();
@@ -111,7 +112,7 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
         <IncompleteWrites job={job} />
         <ul>{job.rows.map((row) => <ScrapeRow key={row.work.folderId} job={job} row={row} />)}</ul>
         {failures.length > 0 && ready === job.rows.length &&
-          <Button size="sm" pending={job.busy} onClick={() => void job.startPreview(failures.map((row) => row.work))}>{text.retry}</Button>}
+          <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview(failures.map((row) => row.work.folderId))}>{text.retryAll}</Button>}
       </div>
       {hidden > 0 && <p className="mp-scrape-more" role="status">{text.more(hidden)}</p>}
       {job.error && <InlineNotice tone="error" message={job.error} />}

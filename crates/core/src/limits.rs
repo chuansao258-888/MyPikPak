@@ -29,6 +29,9 @@ pub const PREVIEW_MAX_FILE_COUNT: u64 = 1_000_000;
 pub const PREVIEW_MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_992;
 pub const PREVIEW_NAME_MAX_CHARS: usize = 160;
 pub const TAR_STATUS_CONCURRENCY: usize = 4;
+/// LC-36: official 10 MiB torrent file limit and bounded bencode nesting depth.
+pub const TORRENT_MAX_BYTES: usize = 10 * 1024 * 1024;
+pub const TORRENT_MAX_DEPTH: usize = 64;
 
 // collections
 pub const MAX_RECURSIVE_COVER_DEPTH: usize = 4;
@@ -153,6 +156,9 @@ pub const PREPARE_WAIT_MAX_MS: u64 = 10_000;
 pub const SCOPE_GATE_PERMITS: usize = 1;
 pub const SCRAPE_THROTTLE_BACKOFF_BASE_SECS: u64 = 3;
 pub const SCRAPE_THROTTLE_MAX_RETRIES: u32 = 4;
+pub const LIBRARY_SCRAPE_MAX_FOLDERS: usize = 500;
+/// LC-40: manual code length cap (characters).
+pub const LIBRARY_MANUAL_CODE_MAX_CHARS: usize = 40;
 pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500;
 /// FB-05: hard wall-clock cap for scraping one library item.
 #[allow(dead_code)]
@@ -205,6 +211,9 @@ pub const PART_RETRY_CAP_MS: u64 = 16_000;
 pub const PROGRESS_TICK_MS: u64 = 250;
 pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024;
 pub const UPLOAD_AUTO_RECONCILE_DELAY_MS: u64 = 10_000;
+/// LC-35: starts of the app after which an upload cleanup that never got an
+/// answer of the server is given up.
+pub const UPLOAD_CLEANUP_MAX_STARTS: u32 = 5;
 pub const UPLOAD_AUTO_RETRY_DELAY_MS: [u64; 3] = [5_000, 15_000, 45_000];
 pub const UPLOAD_PART_MAX_RETRIES: u32 = 5;
 pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000];

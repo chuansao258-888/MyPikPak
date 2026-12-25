@@ -51,6 +51,29 @@ describe("LC-17 BatchResultNotice", () => {
     expect(onUndo).not.toHaveBeenCalled();
   });
 
+  it("F03 withdraws an unmounted success before a later failure result appears", () => {
+    vi.useFakeTimers();
+    const expired = vi.fn();
+    const laterClose = vi.fn();
+    const screenFor = (phase: "success" | "running" | "failure") => (
+      <FeedbackProvider>
+        {phase === "success" && <BatchResultNotice {...baseLabels}
+          results={[{ entryId: "a", name: "A", outcome: "succeeded" }]} onClose={expired} />}
+        {phase === "failure" && <BatchResultNotice {...baseLabels}
+          results={[{ entryId: "b", name: "B", outcome: "failed" }]} onClose={laterClose} />}
+      </FeedbackProvider>
+    );
+    const view = render(screenFor("success"));
+    expect(screen.getByText("已重命名 1 项")).toBeVisible();
+    view.rerender(screenFor("running"));
+    expect(screen.queryByText("已重命名 1 项")).toBeNull();
+    view.rerender(screenFor("failure"));
+    act(() => vi.advanceTimersByTime(TOAST_VISIBLE_MS + 50));
+    expect(screen.getByText("B")).toBeVisible();
+    expect(expired).not.toHaveBeenCalled();
+    expect(laterClose).not.toHaveBeenCalled();
+  });
+
   it("triggers undo action and closes when the toast action is clicked", () => {
     const onClose = vi.fn();
     const onUndo = vi.fn();
@@ -68,6 +91,33 @@ describe("LC-17 BatchResultNotice", () => {
     fireEvent.click(screen.getByRole("button", { name: zhCN.files.undoAction }));
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("F03 replacing a success result with another binds undo and close to the newer result only", () => {
+    const firstClose = vi.fn();
+    const firstUndo = vi.fn();
+    const secondClose = vi.fn();
+    const secondUndo = vi.fn();
+    const view = render(
+      <FeedbackProvider dismissLabel={zhCN.common.close}>
+        <BatchResultNotice key="batch-1" {...baseLabels}
+          results={[{ entryId: "a", name: "A", outcome: "succeeded" }]}
+          action={{ label: zhCN.files.undoAction, onClick: firstUndo }} onClose={firstClose} />
+      </FeedbackProvider>,
+    );
+    view.rerender(
+      <FeedbackProvider dismissLabel={zhCN.common.close}>
+        <BatchResultNotice key="batch-2" {...baseLabels}
+          results={[{ entryId: "b", name: "B", outcome: "succeeded" }, { entryId: "c", name: "C", outcome: "succeeded" }]}
+          action={{ label: zhCN.files.undoAction, onClick: secondUndo }} onClose={secondClose} />
+      </FeedbackProvider>,
+    );
+    expect(screen.getByText("已重命名 2 项")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: zhCN.files.undoAction }));
+    expect(firstUndo).not.toHaveBeenCalled();
+    expect(firstClose).not.toHaveBeenCalled();
+    expect(secondUndo).toHaveBeenCalledTimes(1);
+    expect(secondClose).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the card with one status icon per group and no second outer icon when any item failed, skipped, or is unknown", () => {

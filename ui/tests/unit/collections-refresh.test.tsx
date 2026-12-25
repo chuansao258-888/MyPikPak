@@ -18,7 +18,7 @@ async function renderActiveCollection(onPublishFeedback: (message: string, icon?
   const listTree = vi.spyOn(fake.port, "listTree");
   const listItems = vi.spyOn(fake.port, "listItems");
   render(<CollectionsPage port={fake.port} sessionId="refresh" drivePort={drivePort()} onPublishFeedback={onPublishFeedback} />);
-  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).findByRole("button", { name: "Refresh target" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "片单树" })).findByRole("button", { name: "Refresh target" }));
   await waitFor(() => expect(listItems).toHaveBeenCalled());
   return { ...fake, listTree, listItems };
 }
@@ -40,7 +40,7 @@ it("COL-4-R1 remove and undo each refresh the tree once", async () => {
   fireEvent.click(entry);
   const baseline = listTree.mock.calls.length;
 
-  fireEvent.click(screen.getByRole("button", { name: "移出合集" }));
+  fireEvent.click(screen.getByRole("button", { name: "移出片单" }));
   await waitFor(() => expect(listTree).toHaveBeenCalledTimes(baseline + 1));
   const undo = feedback.mock.calls.at(-1)?.[2] as { label: string; onClick: () => void };
   expect(undo.label).toBe("撤销");

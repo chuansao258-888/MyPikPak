@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Button, Input, MenuItem } from "../../../components";
+import { cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import { Button, Input, MenuItem, NoticeCard } from "../../../components";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { IncompleteWrites } from "./ScrapePanel";
 import type { DriveEntry } from "../../../domain/drive";
@@ -12,7 +12,7 @@ import { LibraryTrail } from "./LibraryTrail";
 
 interface Props {
   job: ScrapeJob;
-  saveCode: (code: string | null) => Promise<void>;
+  saveCode: (code: string | null) => Promise<"ok" | "invalid" | "failed">;
   metadataSection?: ReactNode;
   /** LUR2-4/R3: 影库 / … / <work> from the navigation stack. */
   trail: readonly LibraryTrailCrumb[];
@@ -56,7 +56,34 @@ export function LibraryWorkRoute({
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
   const text = zhCN.library.scrape;
+  // UI-23: the editor opens in the 番号 row itself with one 40 px height for field and buttons.
+  const codeForm = editing ? (
+    <form className="mp-library-code" onSubmit={(event) => {
+      event.preventDefault();
+      if (saving) return;
+      setCodeError(null);
+      setSaving(true);
+      void saveCode(code.trim() || null).then((result) => {
+        setSaving(false);
+        if (result === "ok") setEditing(false);
+        else if (result === "invalid") setCodeError(text.codeInvalid);
+      });
+    }}>
+      <div className="mp-library-code-field">
+        <Input autoFocus aria-label={text.manual} value={code} aria-invalid={codeError ? true : undefined}
+          onChange={(event) => { setCode(event.target.value); if (codeError) setCodeError(null); }}
+          onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setEditing(false); setCodeError(null); } }} />
+        {codeError ? <NoticeCard tone="error" message={codeError} /> : null}
+      </div>
+      <div className="mp-library-code-actions">
+        <Button type="submit" variant="primary" pending={saving}>{text.save}</Button>
+        <Button onClick={() => { setEditing(false); setCodeError(null); }}>{text.cancel}</Button>
+      </div>
+    </form>
+  ) : null;
+  const canInjectEditor = isValidElement(metadataSection);
   return (
     <>
       <div className="mp-work-route-bar">
@@ -66,18 +93,7 @@ export function LibraryWorkRoute({
         labels={zhCN.shell.works.workPage}
         extraActions={<>
           <IncompleteWrites job={job} folderId={work.folderId} />
-          {editing && <form className="mp-library-code" onSubmit={(event) => {
-            event.preventDefault();
-            if (saving) return;
-            setEditing(false);
-            setSaving(true);
-            void saveCode(code.trim() || null).finally(() => setSaving(false));
-          }}>
-            <Input autoFocus aria-label={text.manual} value={code} onChange={(event) => setCode(event.target.value)}
-              onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} />
-            <Button size="sm" type="submit" variant="primary">{text.save}</Button>
-            <Button size="sm" onClick={() => setEditing(false)}>{text.cancel}</Button>
-          </form>}
+          {!canInjectEditor ? codeForm : null}
         </>}
         moreActions={(run) => <>
           <MenuItem disabled={saving || job.busy || job.open}
@@ -90,10 +106,13 @@ export function LibraryWorkRoute({
           </MenuItem>
           <MenuItem disabled={saving || job.open} onClick={() => run(() => {
             setCode(work.manualCode ?? work.code ?? "");
+            setCodeError(null);
             setEditing(true);
           })}>{text.manual}</MenuItem>
         </>}
-        metadataSection={metadataSection}
+        metadataSection={canInjectEditor && codeForm
+          ? cloneElement(metadataSection as ReactElement<{ manualCodeEditor?: ReactNode }>, { manualCodeEditor: codeForm })
+          : metadataSection}
         folder={folder}
         detail={detail}
         summary={summary}

@@ -102,3 +102,58 @@ async fn save_fills_blank_result_names() {
             .all(|item| item.outcome == MutationOutcome::Succeeded)
     );
 }
+
+#[tokio::test]
+async fn lc25_resolve_and_save_accept_links_and_reject_foreign_hosts() {
+    let fixture = Fixture::new();
+    let session = fixture.login("first").await;
+
+    for input in [
+        "DEMO-external",
+        "https://mypikpak.com/s/DEMO-external",
+        "https://www.mypikpak.com/s/DEMO-external?parent_name=test#frag",
+        "看看这个 https://stg.mypikpak.cn/s/DEMO-external\n密码: 1234",
+    ] {
+        let resolved = fixture.share.resolve(&session, input, None).await.unwrap();
+        assert_eq!(resolved.share_code, "DEMO-external", "{input}");
+        assert!(matches!(resolved.outcome, ResolveOutcome::Ok(_)), "{input}");
+    }
+
+    let saved = fixture
+        .share
+        .save(
+            &session,
+            "save-link",
+            "https://mypikpak.com/s/DEMO-external?x=1",
+            None,
+            ids(&["first"]),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.results[0].outcome, MutationOutcome::Succeeded);
+    let writes_before = fixture.probe.writes.load(SeqCst);
+
+    for bad in [
+        "https://evil.example/s/DEMO-external",
+        "https://mypikpak.com.evil.tld/s/DEMO-external",
+        "http://mypikpak.com/s/DEMO-external",
+    ] {
+        assert_eq!(
+            fixture.share.resolve(&session, bad, None).await,
+            Err(InvalidInput),
+            "{bad}"
+        );
+        assert!(
+            matches!(
+                fixture
+                    .share
+                    .save(&session, "save-bad", bad, None, ids(&["first"]), None,)
+                    .await,
+                Err(InvalidInput)
+            ),
+            "{bad}"
+        );
+    }
+    assert_eq!(fixture.probe.writes.load(SeqCst), writes_before);
+}

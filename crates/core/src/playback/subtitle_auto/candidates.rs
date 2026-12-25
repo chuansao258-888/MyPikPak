@@ -61,11 +61,10 @@ pub fn pair_cloud_candidates(video_name: &str, items: &[MediaEntryRef]) -> Vec<S
     let mut result: Vec<SubtitleCandidate> = items
         .iter()
         .filter_map(|entry| {
-            let ext = entry.entry_name.rsplit_once('.')?.1;
+            let (subtitle_stem, ext) = entry.entry_name.rsplit_once('.')?;
             if !ext.eq_ignore_ascii_case("srt") && !ext.eq_ignore_ascii_case("vtt") {
                 return None;
             }
-            let subtitle_stem = stem(&entry.entry_name)?;
             if !paired(video_stem, subtitle_stem) {
                 return None;
             }
@@ -85,11 +84,14 @@ pub fn pair_cloud_candidates(video_name: &str, items: &[MediaEntryRef]) -> Vec<S
 
 fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
     let needle = needle.as_bytes();
-    !needle.is_empty()
-        && haystack
-            .as_bytes()
-            .windows(needle.len())
-            .any(|window| window.eq_ignore_ascii_case(needle))
+    let Some(first) = needle.first() else {
+        return false;
+    };
+    // The first letter alone rules out most places.
+    haystack
+        .as_bytes()
+        .windows(needle.len())
+        .any(|window| window[0].eq_ignore_ascii_case(first) && window.eq_ignore_ascii_case(needle))
 }
 
 fn stem(name: &str) -> Option<&str> {

@@ -96,7 +96,7 @@ for (const width of [1440, 980]) {
     await expect(titleRow.locator(".mp-selection-header").getByLabel(`已选 ${total} 项`)).toBeVisible();
 
     // Filter to a subset: the selection prunes to the filtered rows (no hidden selections).
-    await stage.getByLabel("在合集中筛选").fill("普通资料夹");
+    await stage.getByLabel("在片单中筛选").fill("普通资料夹");
     await expect(async () => {
       const count = await rows.count();
       expect(count).toBeGreaterThan(0);

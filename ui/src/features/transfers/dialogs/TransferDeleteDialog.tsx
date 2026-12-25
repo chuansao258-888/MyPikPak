@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { Truncate } from "../../../components/Truncate";
 import { zhCN } from "../../../locales/zh-CN";
 import { partitionByActivity } from "../state/reducer";
+import { transferStateLabel } from "../state/format";
 import type { TransferTask } from "../state/types";
 
 export interface TransferDeleteDialogProps {
@@ -94,7 +95,7 @@ export function TransferDeleteDialog({
                 <Icon name={task.category} size={16} />
               </span>
               <Truncate className="mp-delete-item-name" text={task.name} />
-              <span className="mp-delete-item-state">{zhCN.transfers.state[task.state]}</span>
+              <span className="mp-delete-item-state">{transferStateLabel(task)}</span>
             </li>
           ))}
         </ul>

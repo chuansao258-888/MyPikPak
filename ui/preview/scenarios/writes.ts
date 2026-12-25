@@ -1,15 +1,15 @@
-import trashFixture from "../../../specs/fixtures/trash/items.tsv?raw";
 import type { BatchItemResult, DriveEntry, DrivePort } from "../../src/features/files";
 import type { ConfirmationScope, TrashEntry, TrashPort } from "../../src/features/trash";
 import { directoryEntries, type driveFixtures } from "../fixtures/drive";
+import { rawFixtures } from "../fixtures/sources";
 
 type DriveRow = (typeof driveFixtures)[number];
 
-const trashFixtures = trashFixture.trimEnd().split(/\r?\n/).map((line) => {
-  const [account, id, name, kind, category, size, deletedAt, parent, path] = line.split("\t");
+const trashFixtures = rawFixtures.trashItems.trimEnd().split(/\r?\n/).map((line) => {
+  const [account, id, name, kind, category, size, purgeAt, parent, path] = line.split("\t");
   const entry: TrashEntry = {
     id: id!, name: name!, kind: kind as TrashEntry["kind"], category: category as TrashEntry["category"],
-    sizeBytes: size ? Number(size) : null, deletedAt: deletedAt || null,
+    sizeBytes: size ? Number(size) : null, purgeAt: purgeAt || null,
     originalParentId: parent === "__root__" ? null : parent!, originalPathLabel: path!, retentionLabel: null,
   };
   return { account: account!, entry };
@@ -159,7 +159,7 @@ export function attachSyntheticWrites(
         const group = [row, ...subtree(account, id)];
         removed.set(`${account}:${id}`, group);
         trash.unshift({ account, entry: {
-          id, name, kind, category, sizeBytes, deletedAt: "2026-11-23T12:00:00+08:00",
+          id, name, kind, category, sizeBytes, purgeAt: "2026-11-23T12:00:00+08:00",
           originalParentId: row.parent, originalPathLabel: folderLabel(account, row.parent), retentionLabel: null,
         } });
         for (const node of group) rows.splice(rows.indexOf(node), 1);

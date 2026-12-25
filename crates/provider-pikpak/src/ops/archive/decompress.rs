@@ -64,9 +64,16 @@ pub(crate) async fn list_folder<T: ApiTransport, S: Sleeper>(
     target: &DecompressTarget<'_>,
     inner_path: &str,
 ) -> Result<Vec<MemberRow>, DomainError> {
+    let trimmed_inner = inner_path.trim_end_matches('/');
+    // LC-28 (b): ARC-01 sends nested folder paths with the trailing slash.
+    let request_path = if trimmed_inner.is_empty() {
+        String::new()
+    } else {
+        format!("{trimmed_inner}/")
+    };
     let body = json!({
         "gcid": target.meta.gcid,
-        "path": inner_path,
+        "path": request_path,
         "file_id": target.archive_id,
         "password": target.password,
     });
@@ -80,7 +87,7 @@ pub(crate) async fn list_folder<T: ApiTransport, S: Sleeper>(
     }
     let current = response.body.get("current_path").and_then(Value::as_str);
     if status != Some(STATUS_OK)
-        || !current.is_some_and(|current| is_current_folder(current, inner_path))
+        || !current.is_some_and(|current| is_current_folder(current, trimmed_inner))
     {
         return Err(DomainError::DriveInvalidResponse);
     }
@@ -89,10 +96,10 @@ pub(crate) async fn list_folder<T: ApiTransport, S: Sleeper>(
         .get("files")
         .and_then(Value::as_array)
         .ok_or(DomainError::DriveInvalidResponse)?;
-    let prefix = if inner_path.is_empty() {
+    let prefix = if trimmed_inner.is_empty() {
         String::new()
     } else {
-        format!("{inner_path}/")
+        format!("{trimmed_inner}/")
     };
     let mut members = Vec::with_capacity(rows.len());
     for row in rows {
@@ -105,15 +112,31 @@ pub(crate) async fn list_folder<T: ApiTransport, S: Sleeper>(
             continue;
         }
         let path = format!("{prefix}{name}");
-        if row.get("path").and_then(Value::as_str) != Some(path.as_str()) {
-            return Err(DomainError::DriveInvalidResponse);
+        let is_directory = row.get("kind").and_then(Value::as_str) == Some("drive#folder");
+        let wire_path = row.get("path").and_then(Value::as_str);
+        // LC-28 (a)/(d): allow at most one leading and one trailing slash; skip
+        // and log shape-only diagnostics for any row that still mismatches.
+        if !wire_path.is_some_and(|wire| is_current_folder(wire, &path)) {
+            let (leading, trailing) = wire_path.map_or((0, 0), |wire| {
+                (
+                    wire.bytes().take_while(|&b| b == b'/').count(),
+                    wire.bytes().rev().take_while(|&b| b == b'/').count(),
+                )
+            });
+            crate::diag::record(format!(
+                "op=archive.list code=row_skipped dir={is_directory} leading={leading} trailing={trailing}"
+            ));
+            continue;
         }
         members.push(MemberRow {
             path,
-            is_directory: row.get("kind").and_then(Value::as_str) == Some("drive#folder"),
+            is_directory,
             size_bytes: row.get("filesize").and_then(number_opt).unwrap_or(0),
             raw: row.clone(),
         });
+    }
+    if !rows.is_empty() && members.is_empty() {
+        return Err(DomainError::DriveInvalidResponse);
     }
     Ok(members)
 }
@@ -239,9 +262,13 @@ pub(crate) async fn progress<T: ApiTransport, S: Sleeper>(
             ArchiveExtractState::OutcomeUnknown
         }
     };
+    let result_folder_id = (state == ArchiveExtractState::Completed)
+        .then(|| wire.file_id.filter(|id| !id.trim().is_empty()))
+        .flatten();
     Ok(ExtractStatus {
         state,
         completed_count: 0,
         total_count: 0,
+        result_folder_id,
     })
 }

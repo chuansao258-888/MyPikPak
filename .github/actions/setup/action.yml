@@ -78,7 +78,7 @@ runs:
       run: |
         $ErrorActionPreference = 'Stop'
         if ([string]::IsNullOrWhiteSpace($env:MPV_ARCHIVE_URL)) {
-          $env:MPV_ARCHIVE_URL = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-24-35efcf53d5/mpv-dev-lgpl-x86_64-20261124-git-35efcf53d5.7z'
+          $env:MPV_ARCHIVE_URL = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-24-af4a2cd749/mpv-dev-lgpl-x86_64-20261224-git-af4a2cd749.7z'
         }
         $archive = Join-Path $env:RUNNER_TEMP 'mypikpak-libmpv.7z'
         Invoke-WebRequest -Uri $env:MPV_ARCHIVE_URL -OutFile $archive -UseBasicParsing

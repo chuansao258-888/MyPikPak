@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 
 pub use crate::limits::MAX_CLOUD_TERMINAL_BASELINE;
 
+use crate::cloud::subscription::CloudSnapshotQueue;
 use crate::cloud::views::{CloudEvent, CloudSnapshot, CloudTaskView};
 
 pub(in crate::cloud) struct Runtime {
@@ -26,7 +27,7 @@ pub(in crate::cloud) struct Runtime {
     pub(in crate::cloud) transferred_bytes: u64,
     pub(in crate::cloud) total_bytes: u64,
     pub(in crate::cloud) tar_tasks: Vec<TarTaskSnapshot>,
-    pub(in crate::cloud) subscribers: Vec<mpsc::Sender<CloudEvent>>,
+    pub(in crate::cloud) subscribers: Vec<CloudSnapshotQueue>,
     pub(in crate::cloud) loop_running: bool,
     pub(in crate::cloud) next_tick_ms: u64,
 }
@@ -131,6 +132,9 @@ pub(in crate::cloud) struct Inner {
     pub(in crate::cloud) terminal_baseline: VecDeque<TerminalEvent>,
     pub(in crate::cloud) terminal_subscribers: Vec<mpsc::UnboundedSender<TerminalEvent>>,
     pub(in crate::cloud) last_notified_terminal: TerminalStateRing,
+    /// LC-30 (a): deduplicates the archive-folder refresh once an operation
+    /// settles `Completed`.
+    pub(in crate::cloud) completed_extract_refreshes: VecDeque<(String, String)>,
     /// PERF-F09: while false the polling loop makes no requests. An app
     /// process starts foregrounded, so the default is active; a session swap
     /// must not silently re-activate a backgrounded window.
@@ -146,6 +150,7 @@ impl Default for Inner {
             terminal_baseline: VecDeque::new(),
             terminal_subscribers: Vec::new(),
             last_notified_terminal: TerminalStateRing::default(),
+            completed_extract_refreshes: VecDeque::new(),
             window_active: true,
         }
     }
@@ -211,19 +216,14 @@ pub(in crate::cloud) fn session_runtime<'a>(
         .filter(|runtime| runtime.session_id == expected)
 }
 
-pub(in crate::cloud) fn send_snapshot(runtime: &mut Runtime, snapshot: CloudSnapshot) {
-    runtime.subscribers.retain(|sender| {
-        match sender.try_send(CloudEvent::Snapshot(snapshot.clone())) {
-            Ok(()) => true,
-            Err(mpsc::error::TrySendError::Full(_)) => true,
-            Err(mpsc::error::TrySendError::Closed(_)) => false,
-        }
-    });
-}
-
+/// LC-38: the one place that raises the revision, so a publication without a
+/// new revision is impossible.
 pub(in crate::cloud) fn emit_snapshot(runtime: &mut Runtime) {
+    runtime.revision += 1;
     let snapshot = runtime.snapshot();
-    send_snapshot(runtime, snapshot);
+    runtime
+        .subscribers
+        .retain(|subscriber| subscriber.enqueue_snapshot(CloudEvent::Snapshot(snapshot.clone())));
 }
 
 #[cfg(test)]

@@ -35,7 +35,7 @@ pub async fn cloud_pick_torrent<R: Runtime>(
         async {
             require_session(&state, &input.expected_session_id).await?;
             state.require_capability(CREATE_OPERATION)?;
-            let Some(display_name) = state.pick_torrent_display(&window).await? else {
+            let Some((display_name, magnet)) = state.pick_torrent_display(&window).await? else {
                 return Ok(TorrentPickDto {
                     cancelled: true,
                     grant_id: None,
@@ -47,6 +47,7 @@ pub async fn cloud_pick_torrent<R: Runtime>(
                 window.label(),
                 &input.expected_session_id,
                 display_name.clone(),
+                magnet,
             );
             Ok(TorrentPickDto {
                 cancelled: false,
@@ -216,7 +217,7 @@ pub async fn cloud_precheck_links<R: Runtime>(
                 .collect();
             let mut torrents = Vec::with_capacity(input.torrents.len());
             for torrent in input.torrents {
-                let display_name = state.resolve_torrent_grant(
+                let (display_name, _magnet) = state.resolve_torrent_grant(
                     &torrent.grant_id,
                     window.label(),
                     &input.expected_session_id,

@@ -370,6 +370,20 @@ async fn validation_and_capability_gates_run_before_any_provider_call() {
         .await;
     assert_eq!(torrent_with_text.err(), Some(DomainError::InvalidInput));
 
+    let torrent_never_sent = fixture
+        .create(input(
+            "req-torrent-direct",
+            vec![line(
+                0,
+                CloudTaskKind::Torrent,
+                None,
+                Some("x.torrent"),
+                "op-3b",
+            )],
+        ))
+        .await;
+    assert_eq!(torrent_never_sent.err(), Some(DomainError::InvalidInput));
+
     let control = fixture
         .create(input(
             "req-control",

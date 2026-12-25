@@ -94,7 +94,7 @@ export function usePlayerKeyboard({
   bind("ArrowUp", "player.volume-up", (event) => {
     if (playerState.volume === null) return;
     event.preventDefault();
-    setVolume(playerState.volume + 5, playerState.muted);
+    setVolume(playerState.volume + 5, false);
   });
   bind("ArrowDown", "player.volume-down", (event) => {
     if (playerState.volume === null) return;

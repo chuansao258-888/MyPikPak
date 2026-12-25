@@ -6,7 +6,6 @@ export interface WallpaperTileProps {
   selected: boolean;
   previewSrc?: string;
   isCustomAction?: boolean;
-  disabled?: boolean;
   onSelect: () => void;
   className?: string;
 }
@@ -19,7 +18,6 @@ export function WallpaperTile({
   selected,
   previewSrc,
   isCustomAction = false,
-  disabled = false,
   onSelect,
   className = "",
 }: WallpaperTileProps) {
@@ -28,7 +26,6 @@ export function WallpaperTile({
       type="button"
       className={`mp-wallpaper-tile ${selected ? "mp-wallpaper-tile--selected" : ""} ${className}`.trim()}
       aria-pressed={selected}
-      disabled={disabled}
       onClick={onSelect}
     >
       <span className="mp-wallpaper-tile-thumb" aria-hidden="true">

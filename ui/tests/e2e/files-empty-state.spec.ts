@@ -12,13 +12,8 @@ async function openFolder(page: Page, width: number, name: string, query: string
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
-async function createFolder(page: Page, width: number, name: string) {
-  if (width === 980) {
-    await page.getByRole("button", { name: "更多操作", exact: true }).click();
-    await page.getByRole("menuitem", { name: "新建文件夹", exact: true }).click();
-  } else {
-    await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
-  }
+async function createFolder(page: Page, name: string) {
+  await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "新建文件夹" });
   await dialog.getByRole("textbox").fill(name);
   await dialog.getByRole("button", { name: "创建" }).click();
@@ -30,7 +25,7 @@ for (const width of [1440, 980]) {
     await openFolder(page, width, "空归档夹", "&writeDelayMs=1500");
     await expect(page.getByText(EMPTY, { exact: true })).toBeVisible();
     await page.screenshot({ path: path.join(SHOT_DIR, `empty-${width}.png`) });
-    const dialog = await createFolder(page, width, "第一个目录");
+    const dialog = await createFolder(page, "第一个目录");
     const row = page.getByRole("option", { name: /第一个目录/ });
     await expect(row).toHaveAttribute("data-entry-id", /^pending:/, { timeout: 500 });
     await expect(page.getByText(EMPTY, { exact: true })).toHaveCount(0);
@@ -43,7 +38,7 @@ for (const width of [1440, 980]) {
 
   test(`LC-1 a failed create returns to the empty state at ${width}px`, async ({ page }) => {
     await openFolder(page, width, "空归档夹", "&writeDelayMs=600&writeFailure=create");
-    const dialog = await createFolder(page, width, "失败目录");
+    const dialog = await createFolder(page, "失败目录");
     await expect(page.getByRole("option", { name: /失败目录/ })).toHaveCount(1, { timeout: 500 });
     await expect(page.getByRole("option")).toHaveCount(0, { timeout: 2000 });
     await expect(page.getByText(EMPTY, { exact: true })).toBeVisible();
@@ -74,7 +69,7 @@ for (const width of [1440, 980]) {
 // LC-R1: the loaded rows are gone while the next page is still on its way.
 for (const width of [1440, 980]) {
   test(`LC-R1 zero rows with a further page pending shows the loading state at ${width}px`, async ({ page }) => {
-    await openM4(page, "m4-writes", "&driveTest=1");
+    await openM4(page, "m4-writes", "&driveTest=1&writeDelayMs=5000");
     await page.setViewportSize({ width, height: width === 980 ? 720 : 900 });
     await expect(page.getByRole("option", { name: "旅行照片" })).toBeVisible();
     await page.evaluate(() => window.previewDriveTest!.hold());

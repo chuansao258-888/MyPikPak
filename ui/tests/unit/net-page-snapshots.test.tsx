@@ -7,7 +7,7 @@ import { CloudTasksPage, type CloudPage, type CloudPort } from "../../src/featur
 import { sharePort } from "./share-fixture";
 
 const trashEntry = (id: string, name: string): TrashEntry => ({
-  id, name, kind: "file", category: "doc", sizeBytes: null, deletedAt: null,
+  id, name, kind: "file", category: "doc", sizeBytes: null, purgeAt: null,
   originalParentId: null, originalPathLabel: "根目录", retentionLabel: null,
 });
 
@@ -54,7 +54,7 @@ it("STU-B04 trash paints the persisted page before the silent refresh", async ()
   );
 
   expect(await screen.findByRole("option", { name: /快照文件.pdf/ })).toBeVisible();
-  expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+  expect(screen.queryByText("正在读取回收站")).not.toBeInTheDocument();
 
   await act(async () => { refresh.resolve(trashPage("live", "刷新文件.pdf")); });
   expect(await screen.findByRole("option", { name: /刷新文件.pdf/ })).toBeVisible();
@@ -76,7 +76,7 @@ it("STU-B04 trash keeps the snapshot silently when the refresh fails", async () 
   expect(await screen.findByRole("option", { name: /快照文件.pdf/ })).toBeVisible();
   await waitFor(() => expect(list).toHaveBeenCalled());
   expect(screen.getByRole("option", { name: /快照文件.pdf/ })).toBeVisible();
-  expect(screen.queryByText("正在读取目录")).not.toBeInTheDocument();
+  expect(screen.queryByText("正在读取回收站")).not.toBeInTheDocument();
   expect(screen.queryByText("暂时无法读取回收站")).not.toBeInTheDocument();
 });
 

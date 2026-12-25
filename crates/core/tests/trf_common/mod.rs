@@ -17,15 +17,16 @@ use bytes::Bytes;
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
     drive::{DriveRemote, DriveService, GET_OPERATION},
-    session::LOGIN_OPERATION,
+    session::{LOGIN_OPERATION, SessionService},
     transfers::{
         ControlAction, ENQUEUE_OPERATION, TransferService, TransferTaskView,
         UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly,
         UploadCompletionObserver, UploadCompletionSlot, UploadInput,
         ports::{
-            MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants, TransferFuture,
-            TransferStore, UploadMultipartCheckpoint, UploadPart, UploadPlan, UploadRemote,
-            UploadRemoteRef, UploadResult, UploadWrite,
+            MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants,
+            TransferFileSystem, TransferFuture, TransferRemote, TransferStore,
+            UploadMultipartCheckpoint, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef,
+            UploadResult, UploadWrite,
         },
         state::PROGRESS_TICK_MS,
     },
@@ -155,6 +156,8 @@ pub struct RecoveryRemote {
     pub reject_parts: AtomicBool,
     /// The session names no reference (TRF-U02 step 5).
     pub report_ref: AtomicBool,
+    /// The server task that the create of a resume names instead of the first.
+    pub task_of_resume: Mutex<Option<String>>,
     /// `probe_instant` (create write) pops these errors before answering.
     pub probe_errors: Mutex<std::collections::VecDeque<DomainError>>,
     /// Counts create writes that actually went out (probe_instant).
@@ -209,6 +212,7 @@ impl RecoveryRemote {
             drop_part_numbers: Mutex::default(),
             reject_parts: AtomicBool::new(false),
             report_ref: AtomicBool::new(true),
+            task_of_resume: Mutex::default(),
             probe_errors: Mutex::default(),
             probe_writes: AtomicUsize::new(0),
             whole_errors: Mutex::default(),
@@ -337,9 +341,13 @@ impl UploadRemote for RecoveryRemote {
             if !self.report_ref.load(Relaxed) || !self.live.lock().unwrap().contains(&operation.0) {
                 return Ok(None);
             }
+            let of_resume = self.task_of_resume.lock().unwrap().clone();
+            let task_id = of_resume
+                .filter(|_| self.resumed() > 0)
+                .unwrap_or_else(|| format!("task-{}", operation.0));
             Ok(Some(UploadRemoteRef {
                 remote_file_id: Some(operation.0.clone()),
-                task_id: Some(format!("task-{}", operation.0)),
+                task_id: Some(task_id),
                 receipt: None,
             }))
         })
@@ -714,9 +722,31 @@ impl Env {
         self.fixture.logout(&self.sid).await;
     }
 
+    /// Logs out one session id on the shared session service.
+    pub async fn logout_session(&self, sid: &str) {
+        self.fixture.logout(sid).await;
+    }
+
+    /// Logs a different account in on the shared session service.
+    pub async fn login_account(&self, account: &str) -> String {
+        self.fixture.login(account).await
+    }
+
     /// TRF-U06: points the slot at a recording observer.
     pub fn set_observer(&self, observer: Option<Arc<dyn UploadCompletionObserver>>) {
         self.completion.set(observer);
+    }
+
+    pub fn session_service(&self) -> Arc<SessionService> {
+        self.fixture.session.clone()
+    }
+
+    pub fn download_remote(&self) -> Option<Arc<dyn TransferRemote>> {
+        Some(self.fixture.remote.clone())
+    }
+
+    pub fn fs(&self) -> Arc<dyn TransferFileSystem> {
+        Arc::new(self.fixture.fs.clone())
     }
 
     /// A fresh service over the same store: the restart path.
@@ -754,6 +784,8 @@ impl Env {
                 remote,
                 drive,
                 completion: Arc::clone(&self.completion),
+                cloud: None,
+                trash: None,
             }),
             None,
         )
@@ -810,6 +842,8 @@ impl Env {
                 remote,
                 drive,
                 completion: Arc::clone(&self.completion),
+                cloud: None,
+                trash: None,
             }),
             None,
         )

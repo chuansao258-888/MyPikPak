@@ -19,7 +19,7 @@ pub struct DriveService {
     pub(super) capability: Arc<CapabilityService>,
     pub(super) session: Arc<SessionService>,
     pub(super) remote: Option<Arc<dyn DriveRemote>>,
-    pub(super) cursors: Mutex<CursorChains<DriveListQuery>>,
+    pub(super) cursors: Mutex<CursorChains<(DriveListQuery, bool)>>,
     pub(super) facet_cursors: Mutex<CursorChains<FacetChainKey>>,
     pub(super) ledger: Mutex<ledger::WriteLedger>,
     pub(super) write_gate: tokio::sync::Mutex<()>,

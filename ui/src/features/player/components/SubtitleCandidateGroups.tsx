@@ -21,7 +21,9 @@ export function SubtitleCandidateGroups({
       <div className="mp-player-radio-group" role="radiogroup" aria-label={zhCN.player.subtitleSelectLabel}>
         <Radio name="player-subtitle-track" label={zhCN.player.subtitleOff} checked={off} onChange={() => onSelect(null)} />
         {failedSelection && failedSelection.id === null ? <p role="status">{zhCN.player.subtitleFailedTitle}</p> : null}
-        {data.groups.map(({ source, items }) => (
+        {data.groups.map(({ source, items }) => {
+          if (items.length === 0 && source !== "server" && source !== "local") return null;
+          return (
           <div key={source} role="group" aria-label={labels[source]}>
             <div className="mp-player-section-label">{labels[source]}</div>
             {items.map((item) => (
@@ -47,7 +49,8 @@ export function SubtitleCandidateGroups({
               </Button>
             ) : null}
           </div>
-        ))}
+          );
+        })}
       </div>
     </>
   );

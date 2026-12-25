@@ -160,9 +160,9 @@ test("LIST context menu opened over a selection bar remains the topmost hit targ
   // COL-4-R2: the recent-collections submenu reuses the context-menu surface, so target the parent menu by label.
   const menu = page.locator('.mp-context-menu[aria-label="条目操作"]');
   await expect(menu).toBeVisible();
-  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
-  const submenu = page.getByRole("menu", { name: "最近使用的合集" });
-  await expect(submenu.getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
+  const submenu = page.getByRole("menu", { name: "最近使用的片单" });
+  await expect(submenu.getByRole("menuitem", { name: "选择片单…" })).toBeVisible();
   const result = await menu.evaluate((node) => {
     const submenu = node.querySelector<HTMLElement>(".mp-collection-recent-submenu")!;
     const wrapper = node.querySelector<HTMLElement>(".mp-collection-recent-menu")!;

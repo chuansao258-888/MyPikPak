@@ -81,8 +81,24 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 json!({"expectedSessionId": "stale", "requestId": "r", "folderIds": ["f"]}),
             ),
             (
+                "library_actor_photos_start",
+                json!({"expectedSessionId": "stale", "requestId": "r"}),
+            ),
+            (
+                "library_actor_photos_cancel",
+                json!({"expectedSessionId": "stale", "jobId": "j"}),
+            ),
+            (
+                "library_actor_photo_urls",
+                json!({"expectedSessionId": "stale", "entityIds": [1]}),
+            ),
+            (
                 "library_scrape_choose",
                 json!({"expectedSessionId": "stale", "jobId": "j", "folderId": "f", "candidateId": "c"}),
+            ),
+            (
+                "library_scrape_retry",
+                json!({"expectedSessionId": "stale", "jobId": "j", "folderIds": ["f"]}),
             ),
             (
                 "library_scrape_cancel",

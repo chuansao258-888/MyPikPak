@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { DriveMenu } from "../../../components/DriveMenu";
 import { MenuItem } from "../../../components/MenuItem";
-import { Button, EmptyState, InlineNotice, Input, LoadingState, SelectionSummary, SortMenu, useCompactViewport } from "../../../components";
+import { Button, EmptyState, ErrorState, InlineNotice, Input, LoadingState, SelectionSummary, SortMenu, useCompactViewport } from "../../../components";
 import type { LibraryEntity, LibraryEntitySort } from "../../../domain/library";
 import { selectInList, type ListSelection } from "../../../components/selection/listSelection";
 import { zhCN } from "../../../locales/zh-CN";
 import { ActorGrid } from "./ActorGrid";
+import { ActorPhotoSlot } from "./ActorPhotoSlot";
 import { EntityCardGrid } from "./EntityCardGrid";
 import { TagList } from "./TagList";
+import type { ActorPhotoUrls } from "../domain/actorPhoto";
+import type { ActorPhotoRun } from "../hooks/useActorPhotoRun";
 
 interface Props {
   segment: "actors" | "series" | "studios" | "tags";
@@ -18,13 +21,25 @@ interface Props {
   onQuery: (value: string) => void;
   onSort: (value: LibraryEntitySort) => void;
   loading: boolean;
+  /** True after a successful read of this list in this session; the empty text and numbers need it (CONS-R10). */
+  loaded: boolean;
   error: string;
+  onRetry: () => void;
+  /** V11: a later page has failed; the rows stay and a line at their end offers 重试. */
+  appendError?: boolean;
+  onLoadMore?: () => void;
   thumbnailUrls: ReadonlyMap<string, string>;
+  /** APH: local actor photo addresses for the visible rows. */
+  photoUrls?: ActorPhotoUrls;
+  onPhotoError?: (url: string) => void;
+  missingPhotos?: number | null;
+  actorPhotoRun?: ActorPhotoRun;
   coverFor: (folderId: string) => string | undefined;
   onOpen: (entity: LibraryEntity) => void;
   onOpenTag: (tag: { entityId: number; name: string }) => void;
   onRenameTag: (tag: LibraryEntity, anchor: HTMLElement) => void;
   onDeleteTag: (tag: LibraryEntity, anchor: HTMLElement) => void;
+  onVisibleActors?: (items: LibraryEntity[]) => void;
 }
 
 const SORTS = [
@@ -88,27 +103,38 @@ export function EntitySegment(props: Props) {
     setMenu((current) => current && visible.has(String(current.entity.entityId)) ? current : null);
   }, [props.items, props.query]);
   const selectedCount = selection.selectedIds.length;
+  const photoRun = props.segment === "actors" ? props.actorPhotoRun : undefined;
   return <>
     <div className="mp-library-entity-tools">
       <Input className="mp-library-entity-search" value={props.query} aria-label={search} placeholder={search} onChange={(event) => props.onQuery(event.target.value)} />
-      <span className="mp-library-entity-total">{zhCN.library.entities.resultTotal(props.total)}</span>
+      {photoRun && <ActorPhotoSlot run={photoRun} missing={props.missingPhotos ?? 0} />}
+      {props.query.trim() && props.loaded ? <span className="mp-library-entity-total">{zhCN.library.entities.resultFound(props.total)}</span> : null}
       {selectedCount > 0 && <SelectionSummary count={selectedCount} text={zhCN.library.entities.selectedCount(selectedCount)} clearLabel={zhCN.bubble.clearSelection} onClear={clear} />}
       {selectedCount === 1 && <Button variant="ghost" size="sm" className="mp-lib-entity-selection-action" onClick={openSelected}>{zhCN.library.entities.open}</Button>}
       {selectedCount > 0 && <Button variant="ghost" size="sm" className="mp-lib-entity-selection-action" onClick={() => copyNames(selection.selectedIds)}>{zhCN.library.entities.copyNames}</Button>}
       <SortMenu label={zhCN.library.entities.sort} value={props.sort} options={SORTS} compact={compact} onChange={props.onSort} />
     </div>
-    {props.error && <InlineNotice tone="error" message={props.error} />}
+    {photoRun?.error && <InlineNotice tone="error" message={photoRun.error} />}
+    {props.error && props.items.length > 0 && <ErrorState variant="inline" title={props.error} description={props.error}
+      retryLabel={zhCN.library.retry} retrying={props.loading} onRetry={props.onRetry} />}
     {props.items.length === 0
-      ? props.loading
-        ? <LoadingState variant="spinner" label={zhCN.library.entities.loading} delayMs={0} />
-        : <EmptyState icon="search" title={zhCN.library.entities.empty} description="" />
+      ? props.error
+        ? <div className="mp-library-landing">
+          <ErrorState title={props.error} description="" retryLabel={zhCN.library.retry} retrying={props.loading} onRetry={props.onRetry} />
+        </div>
+        : props.loading || !props.loaded
+          ? <LoadingState variant="spinner" label={zhCN.library.entities.loading} delayMs={0} />
+          : <EmptyState icon="search" title={zhCN.library.entities.empty} description="" />
       : props.segment === "tags"
         ? <TagList items={props.items} onOpen={props.onOpenTag} onRename={props.onRenameTag} onDelete={props.onDeleteTag} />
         : props.segment === "actors"
-          ? <ActorGrid items={props.items} thumbnailUrls={props.thumbnailUrls} onOpen={openEntity}
-            selectedIds={selection.selectedIds} onSelect={select} onContext={onContext} onClearSelection={clear} />
+          ? <ActorGrid items={props.items} thumbnailUrls={props.thumbnailUrls} photoUrls={props.photoUrls} onPhotoError={props.onPhotoError} onOpen={openEntity}
+            selectedIds={selection.selectedIds} onSelect={select} onContext={onContext} onClearSelection={clear}
+            onVisible={props.onVisibleActors} />
           : <EntityCardGrid items={props.items} coverFor={props.coverFor} onOpen={openEntity}
             selectedIds={selection.selectedIds} onSelect={select} onContext={onContext} onClearSelection={clear} />}
+    {props.appendError && props.items.length > 0 && <ErrorState variant="inline" title={zhCN.library.entities.appendError} description={zhCN.library.entities.appendError}
+      retryLabel={zhCN.library.retry} retrying={props.loading} onRetry={() => props.onLoadMore?.()} />}
     {menu && <DriveMenu className="mp-context-menu" label={menu.entity.name} anchor={menu.anchor}
       point={{ x: menu.x, y: menu.y }} onClose={() => setMenu(null)}>
       <MenuItem onClick={() => { const entity = menu.entity; setMenu(null); clear(); props.onOpen(entity); }}>{zhCN.library.entities.open}</MenuItem>

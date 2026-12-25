@@ -1,9 +1,9 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use mypikpak_core::search::ports::{IndexPatch, IndexedEntry, PatchOutcome};
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{drive::EntryKind, error::DomainError};
 
 use crate::store::{SqliteTransferStore, category_str};
 
@@ -112,6 +112,7 @@ const DELETE_SUBTREE_SQL: &str = "WITH RECURSIVE subtree(id) AS (
          )
          DELETE FROM search_index_entries
          WHERE account_scope = ?1 AND generation = ?2
+           AND (?4 OR entry_id <> ?3)
            AND entry_id IN (SELECT id FROM subtree)";
 
 fn delete_subtree_in_tx(
@@ -119,9 +120,41 @@ fn delete_subtree_in_tx(
     account: &str,
     generation: i64,
     root_id: &str,
+    include_root: bool,
 ) -> Result<usize, DomainError> {
-    tx.execute(DELETE_SUBTREE_SQL, params![account, generation, root_id])
-        .map_err(|_| storage_error())
+    tx.execute(
+        DELETE_SUBTREE_SQL,
+        params![account, generation, root_id, include_root],
+    )
+    .map_err(|_| storage_error())
+}
+
+fn drop_former_children_on_file_conversion_in_tx(
+    tx: &Transaction<'_>,
+    account: &str,
+    generation: i64,
+    entry: &IndexedEntry,
+) -> Result<usize, DomainError> {
+    if entry.entry_kind != EntryKind::File
+        || mypikpak_domain::drive::is_internal_staging_name(&entry.display_name)
+    {
+        return Ok(0);
+    }
+    let was_folder: Option<bool> = tx
+        .prepare_cached(
+            "SELECT entry_kind = 'folder' FROM search_index_entries
+             WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
+        )
+        .map_err(|_| storage_error())?
+        .query_row(params![account, generation, entry.entry_id], |row| {
+            Ok(row.get::<_, i64>(0)? != 0)
+        })
+        .optional()
+        .map_err(|_| storage_error())?;
+    if was_folder == Some(true) {
+        return delete_subtree_in_tx(tx, account, generation, &entry.entry_id, false);
+    }
+    Ok(0)
 }
 
 pub(super) fn apply_patches_in_tx(
@@ -133,9 +166,13 @@ pub(super) fn apply_patches_in_tx(
     let mut removed_rows = 0usize;
     for patch in patches {
         match patch {
-            IndexPatch::Upsert(entry) => upsert_entry_in_tx(tx, account, generation, entry)?,
+            IndexPatch::Upsert(entry) => {
+                removed_rows +=
+                    drop_former_children_on_file_conversion_in_tx(tx, account, generation, entry)?;
+                upsert_entry_in_tx(tx, account, generation, entry)?;
+            }
             IndexPatch::Delete(entry_id) => {
-                removed_rows += delete_subtree_in_tx(tx, account, generation, entry_id)?;
+                removed_rows += delete_subtree_in_tx(tx, account, generation, entry_id, true)?;
             }
             IndexPatch::Rename {
                 entry_id,
@@ -219,9 +256,9 @@ fn reconcile_parent_in_tx(
     parent_id: Option<&str>,
     entries: &[IndexedEntry],
 ) -> Result<usize, DomainError> {
-    let keep: HashSet<&str> = entries
+    let keep: HashMap<&str, EntryKind> = entries
         .iter()
-        .map(|entry| entry.entry_id.as_str())
+        .map(|entry| (entry.entry_id.as_str(), entry.entry_kind))
         .collect();
     let existing: Vec<(String, bool)> = {
         let mut stmt = tx
@@ -240,9 +277,15 @@ fn reconcile_parent_in_tx(
     };
     let mut removed = 0usize;
     for (old_id, is_folder) in existing {
-        if !keep.contains(old_id.as_str()) {
+        if let Some(kind) = keep.get(old_id.as_str()) {
+            if is_folder && *kind == EntryKind::File {
+                // A conversion keeps the entry ID. Delete descendants before
+                // upserting the file, so the FTS update and deletes commit together.
+                removed += delete_subtree_in_tx(tx, account, generation, &old_id, false)?;
+            }
+        } else {
             if is_folder {
-                removed += delete_subtree_in_tx(tx, account, generation, &old_id)?;
+                removed += delete_subtree_in_tx(tx, account, generation, &old_id, true)?;
             } else {
                 removed += tx
                     .execute(
@@ -392,7 +435,7 @@ mod tests {
         let joined = explain_query_plan(
             &conn,
             DELETE_SUBTREE_SQL,
-            rusqlite::params!["a", 1_i64, "root"],
+            rusqlite::params!["a", 1_i64, "root", false],
         );
         assert_parent_index_plan(&joined);
     }

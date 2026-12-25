@@ -341,6 +341,21 @@ impl TaskRegistry {
         self.spawn_on(&runtime, name, scope, fut)
     }
 
+    /// `spawn` for a caller that has to know when its task was refused: `None`
+    /// when the account of `scope` is closed or its generation is stale.
+    pub fn try_spawn<F>(
+        &self,
+        name: impl Into<String>,
+        scope: TaskScope,
+        fut: F,
+    ) -> Option<TaskHandle<F::Output>>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        self.register(&self.resolve_runtime(), name.into(), scope, fut)
+    }
+
     /// Registers `fut` under `name` and `scope` on an explicit runtime handle
     /// (for callers that already hold one).
     pub fn spawn_on<F>(
@@ -354,15 +369,32 @@ impl TaskRegistry {
         F: Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        let name = name.into();
+        self.register(runtime, name.into(), scope, fut)
+            .unwrap_or_else(|| {
+                // Late spawn for a closed account or stale generation: the
+                // future is dropped unpolled and the handle is already
+                // cancelled.
+                let handle =
+                    runtime.spawn(async move { std::future::pending::<F::Output>().await });
+                handle.abort();
+                handle
+            })
+    }
+
+    fn register<F>(
+        &self,
+        runtime: &Handle,
+        name: String,
+        scope: TaskScope,
+        fut: F,
+    ) -> Option<TaskHandle<F::Output>>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
         let mut state = lock(&self.inner.state);
         if !state.accepts(&scope) {
-            drop(state);
-            // Late spawn for a closed account or stale generation: the future
-            // is dropped unpolled and the handle is already cancelled.
-            let handle = runtime.spawn(async move { std::future::pending::<F::Output>().await });
-            handle.abort();
-            return handle;
+            return None;
         }
         let (cancel_tx, cancel_rx) = watch::channel(false);
         let (stopped_tx, stopped_rx) = watch::channel(false);
@@ -378,7 +410,7 @@ impl TaskRegistry {
         };
         state.tasks.retain(|existing| !existing.is_done());
         state.tasks.push(entry);
-        handle
+        Some(handle)
     }
 
     /// Spawns an OS thread through the one thread launcher and registers its

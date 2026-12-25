@@ -161,7 +161,7 @@ async function collectionWith(entries: DriveEntry[]) {
 }
 
 async function openCollection(name = "合集") {
-  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "片单树" })).getByRole("button", { name }));
 }
 
 describe("FE-REUSE-06 CollectionsPage interaction", () => {

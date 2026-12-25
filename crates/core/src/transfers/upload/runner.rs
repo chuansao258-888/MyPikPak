@@ -126,6 +126,7 @@ impl UploadWorker {
                 bytes: Some(bytes),
             });
         });
+        let _ = self.reports.send(self.hash_report(Some(0)));
         let mut hash_fut =
             source.hash_with_control(&record.source, Arc::clone(&cancel), on_progress);
         let stop = Arc::clone(&self.stop);
@@ -168,7 +169,10 @@ impl UploadWorker {
                 )
                 .await
             {
-                Ok(plan) => plan,
+                Ok(plan) => {
+                    self.store_remote_refs(account).await?;
+                    plan
+                }
                 Err(DomainError::CheckpointRejected) => {
                     self.multipart_checkpoint = None;
                     self.probe_create(account, &write).await?

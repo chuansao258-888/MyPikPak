@@ -47,7 +47,8 @@ for (const [width, height] of [[1440, 900], [980, 720]] as const) {
     await deleted.click();
     await page.locator(".mp-content-title-row").getByRole("button", { name: "永久删除", exact: true }).click();
     await page.getByRole("dialog", { name: "永久删除" }).getByRole("button", { name: "永久删除" }).click();
-    await expect(page.getByText("已永久删除 1 项", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "永久删除" })).toHaveCount(0);
+    await expect(page.getByRole("option")).toHaveCount(6);
     await page.getByRole("navigation").getByRole("button", { name: "全部文件", exact: true }).click();
     await expect.poll(() => page.getByRole("option", { selected: true }).evaluateAll((rows) =>
       rows.map((row) => row.getAttribute("data-entry-id")).sort())).toEqual(selected);

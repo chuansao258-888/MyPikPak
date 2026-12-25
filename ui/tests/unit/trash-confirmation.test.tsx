@@ -4,7 +4,7 @@ import { TrashPage, type TrashPort } from "../../src/features/trash";
 
 it("refreshes seven-item confirmation after rejection and awaits new consent", async () => {
   const list = vi.fn<TrashPort["list"]>().mockResolvedValue({
-    items: [{ id: "a", name: "文档.pdf", kind: "file", category: "doc", sizeBytes: null, deletedAt: null,
+    items: [{ id: "a", name: "文档.pdf", kind: "file", category: "doc", sizeBytes: null, purgeAt: null,
       originalParentId: null, originalPathLabel: "根目录", retentionLabel: null }],
     nextCursor: "second", discoveredTotalCount: 7, scopeEpoch: 0,
   });

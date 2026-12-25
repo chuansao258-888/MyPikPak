@@ -132,7 +132,8 @@ export function applyFacetToTop(top: LibraryNavEntry, filter: LibraryFacetFilter
       demoted: true,
     };
   }
-  return { entry: { ...top, filter }, demoted: false };
+  // F3: the new list starts at the top, not at the work opened last.
+  return { entry: { ...top, filter, scrollAnchor: null }, demoted: false };
 }
 
 /** NAV-CR-1: only a fully loaded wall (no next page, every row present) can
@@ -163,6 +164,7 @@ export function sameEntity(left: LibraryEntity, right: LibraryEntity): boolean {
     && left.name === right.name
     && left.count === right.count
     && left.avatarEntryId === right.avatarEntryId
+    && (left.photoAt ?? null) === (right.photoAt ?? null)
     && left.recentFolderIds.join("\u0000") === right.recentFolderIds.join("\u0000");
 }
 

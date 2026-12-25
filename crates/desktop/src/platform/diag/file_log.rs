@@ -546,22 +546,28 @@ fn utc_timestamp_now() -> String {
     format_utc_millis(dur.as_secs(), dur.subsec_millis())
 }
 
+/// LC-39: the folder stamp follows local time; `about.txt` keeps the UTC ISO
+/// timestamp.
 pub(super) fn utc_now_stamp_and_iso() -> (String, String) {
     let dur = crate::platform::clock::now_utc()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
-    let secs = dur.as_secs();
-    let millis = dur.subsec_millis();
-    let days = (secs / 86_400) as i64;
-    let rem = secs % 86_400;
-    let (year, month, day) = civil_from_days(days);
+    let epoch_ms = i64::try_from(dur.as_millis()).unwrap_or(0);
+    let date =
+        mypikpak_domain::time::CalendarDate::from_epoch_days((epoch_ms / 1_000).div_euclid(86_400));
+    let offset = crate::platform::clock::SystemLocalOffset.offset_secs(date);
+    let local = mypikpak_domain::time::format_rfc3339_ms_with_offset(epoch_ms, offset);
+    // `YYYY-MM-DDTHH:MM:SS.mmm±HH:MM` -> `YYYYMMDD-HHMMSS`
     let stamp = format!(
-        "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
-        rem / 3_600,
-        (rem % 3_600) / 60,
-        rem % 60
+        "{}{}{}-{}{}{}",
+        &local[0..4],
+        &local[5..7],
+        &local[8..10],
+        &local[11..13],
+        &local[14..16],
+        &local[17..19]
     );
-    (stamp, format_utc_millis(secs, millis))
+    (stamp, format_utc_millis(dur.as_secs(), dur.subsec_millis()))
 }
 
 fn format_utc_millis(total_secs: u64, millis: u32) -> String {
@@ -626,5 +632,41 @@ mod tests {
             format_utc_millis(1_733_659_200, 42),
             "2024-12-08T12:00:00.042Z"
         );
+    }
+
+    fn local_stamp_for_test(local_secs: i64) -> String {
+        let days = local_secs.div_euclid(86_400);
+        let rem = local_secs.rem_euclid(86_400);
+        let date = mypikpak_domain::time::CalendarDate::from_epoch_days(days);
+        format!(
+            "{:04}{:02}{:02}-{:02}{:02}{:02}",
+            date.year,
+            date.month,
+            date.day,
+            rem / 3_600,
+            (rem % 3_600) / 60,
+            rem % 60
+        )
+    }
+
+    #[test]
+    fn diag_bundle_stamp_uses_local_time() {
+        let (stamp, iso) = utc_now_stamp_and_iso();
+        let now_after = crate::platform::clock::now_utc();
+        let utc_secs = now_after
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        let date =
+            mypikpak_domain::time::CalendarDate::from_epoch_days(utc_secs.div_euclid(86_400));
+        let offset = i64::from(crate::platform::clock::SystemLocalOffset.offset_secs(date));
+        let expected: Vec<String> = ((utc_secs - 3)..=(utc_secs + 3))
+            .map(|secs| local_stamp_for_test(secs + offset))
+            .collect();
+        assert!(
+            expected.contains(&stamp),
+            "stamp {stamp} is not local time (expected one of {expected:?}); iso {iso}"
+        );
+        assert!(iso.ends_with('Z'), "about.txt keeps a UTC ISO timestamp");
     }
 }

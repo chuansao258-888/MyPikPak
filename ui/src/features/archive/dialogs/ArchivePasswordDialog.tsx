@@ -25,14 +25,16 @@ export function ArchivePasswordDialog({ passwordOpen, unlocking, passwordInput, 
       <div className="mp-dialog-body">
         <p>{labels.passwordHint}</p>
         <FormField label={labels.passwordLabel} type="password" value={passwordInput}
-          autoFocus error={passwordError} onChange={(value) => {
+          autoFocus error={passwordError}
+          onEnter={() => { if (passwordInput.length > 0 && !unlocking) submitPassword(); }}
+          onChange={(value) => {
             setPasswordInput(value);
             if (passwordError) setPasswordError(null);
           }} />
       </div>
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel>{labels.cancel}</Button>
-        <Button variant="primary" disabled={passwordInput.length === 0 || unlocking}
+        <Button data-dialog-confirm variant="primary" disabled={passwordInput.length === 0 || unlocking}
           onClick={submitPassword}>{labels.passwordSubmit}</Button>
       </footer>
     </Dialog>

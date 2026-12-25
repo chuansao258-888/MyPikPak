@@ -21,7 +21,7 @@ declare global {
 }
 
 export function syntheticUploads(
-  downloads: TransferPort, accountFor: (id: string) => string, recovery: boolean,
+  downloads: TransferPort, accountFor: (id: string) => string, recovery: boolean, stayActive = false,
 ): { transferPort: TransferPort; uploadPort: UploadPort; dropPort: DropPort; dropTest: NonNullable<Window["__mpTestUploadDrop"]> } {
   let session: string | undefined;
   let revision = 0;
@@ -91,7 +91,15 @@ export function syntheticUploads(
       requests.set(requestId, result);
       emit(expectedSessionId);
       await wait(0);
-      if (expectedSessionId === session) {
+      if (expectedSessionId === session && stayActive) {
+        for (const { uploadId, candidate: source } of items) {
+          const task = tasks.get(uploadId);
+          if (!task || task.state !== "queued") continue;
+          tasks.set(uploadId, { ...task, state: "running", transferredBytes: Math.floor(source.totalBytes * 0.43), speedBytesPerSec: 1_048_576 });
+        }
+        emit(expectedSessionId);
+      }
+      if (expectedSessionId === session && !stayActive) {
         for (const { uploadId, candidate: source } of items) {
           const task = tasks.get(uploadId);
           if (!task || task.state !== "queued") continue;

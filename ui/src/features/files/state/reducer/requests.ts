@@ -7,7 +7,7 @@ import {
 } from "../../../../domain/requestScope";
 import type { DrivePortError, FilesState, RequestScope } from "../types";
 import { parseDriveListOutput, parseDrivePortError } from "../parse";
-import { LOCAL_RECONCILE_CURSOR_PREFIX, dedupeEntries, projectPending, reconcileEntries, sortDriveEntries } from "./helpers";
+import { listingContinuation, dedupeEntries, projectPending, reconcileEntries, sortDriveEntries } from "./helpers";
 import { isMatchingRequestScope } from "./state";
 import { applyRecentCreatedFloor } from "./operations";
 
@@ -43,7 +43,7 @@ export function settleFilesRequest(
         }
         return {
           state: {
-            ...state, inFlight: null, paginationStatus: "append_error", error: parsedError,
+            ...state, inFlight: null, paginationStatus: "refresh_error", error: parsedError,
           },
           notifySessionChanged: parsedError.code === "session_changed",
         };
@@ -75,7 +75,10 @@ export function settleFilesRequest(
   if (scope.kind === "initial") {
     const deduped = dedupeEntries([], parsed.items);
     if (scope.preserveVisible) {
-      if (scope.localOnly && parsed.nextCursor !== null) {
+      // Refreshes keep the current rows while collecting index pages. A reconcile
+      // chain paints its index snapshot now and replaces it with the cloud result.
+      const continuation = listingContinuation(parsed.nextCursor);
+      if (continuation && (scope.localOnly || (scope.reconcileInPlace && continuation === "local"))) {
         return { state: { ...state, inFlight: null, localRefreshItems: deduped,
           seenCursors: [], nextCursor: parsed.nextCursor, paginationStatus: "has_more", error: null }, notifySessionChanged: false };
       }
@@ -85,13 +88,11 @@ export function settleFilesRequest(
       // loaded pages never collapse. Only in-range rows the server dropped are removed.
       let merged = reconciled;
       let mergedCursor = parsed.nextCursor;
-      const partialServerHead = scope.reconcileInPlace && parsed.nextCursor !== null
-        && !parsed.nextCursor.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX);
-      if (partialServerHead) {
-        const headIds = new Set(reconciled.map((row) => row.id));
-        merged = [...reconciled, ...state.items.slice(reconciled.length).filter((row) => !headIds.has(row.id))];
-        mergedCursor = state.nextCursor;
-      } else if (scope.keepTailPages && parsed.nextCursor !== null) {
+      let mergedSeen: typeof state.seenCursors = [];
+      // An opaque head cursor does not identify a replacement chain. Rows after
+      // the last shared ID are outside the demonstrated coverage of that head.
+      const partialServerHead = scope.reconcileInPlace && continuation === "server";
+      if (partialServerHead || (scope.keepTailPages && continuation)) {
         const responseIds = new Set(deduped.map((item) => item.id));
         let coveredTo = -1;
         state.items.forEach((item, index) => {
@@ -101,6 +102,7 @@ export function settleFilesRequest(
         if (tail.length > 0) {
           merged = [...reconciled, ...tail];
           mergedCursor = state.nextCursor;
+          if (partialServerHead) mergedSeen = state.seenCursors;
         }
       }
       const floored = applyRecentCreatedFloor(state, merged);
@@ -113,7 +115,7 @@ export function settleFilesRequest(
           ...flooredState, ...projected, inFlight: null, items: visible, localRefreshItems: undefined,
           selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
           selectionAnchorId: state.selectionAnchorId && liveIds.has(state.selectionAnchorId) ? state.selectionAnchorId : null,
-          seenCursors: partialServerHead ? state.seenCursors : [], nextCursor: mergedCursor,
+          seenCursors: mergedSeen, nextCursor: mergedCursor,
           loadStatus: merged.length === 0 && mergedCursor === null ? "empty" : "ready",
           paginationStatus: mergedCursor === null ? "exhausted" : "has_more", error: null,
         }, notifySessionChanged: false,
@@ -139,7 +141,7 @@ export function settleFilesRequest(
   }
 
   const nextSeen = appendSeenCursor(state.seenCursors, scope.cursor);
-  const replacesPage = scope.cursor?.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX) || scope.cursor?.startsWith("ls1:");
+  const replacesPage = listingContinuation(scope.cursor) === "reconcile";
   if (scope.localOnly && state.localRefreshItems) {
     if (isDuplicateCursor(parsed.nextCursor, nextSeen)) {
       return { state: { ...state, inFlight: null, localRefreshItems: undefined, seenCursors: nextSeen,

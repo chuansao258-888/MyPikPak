@@ -144,6 +144,8 @@ mod tests {
             url: "https://api.video.dmm.co.jp/graphql".into(),
             json: None,
             no_redirect: true,
+            retry: true,
+            max_bytes: None,
         });
         let accept = async {
             let (mut stream, _) = listener.accept().await.unwrap();

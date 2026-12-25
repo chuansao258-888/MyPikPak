@@ -358,14 +358,17 @@ fn external_resolve_and_save_preserve_discriminants_and_partial_results() {
             )
             .await
             .unwrap();
-            assert_eq!(result, json!({"status":"unavailable","reason":reason}));
+            assert_eq!(
+                result,
+                json!({"status":"unavailable","shareCode":code,"reason":reason})
+            );
         }
         let input = json!({"shareCode":"DEMO-password"});
         assert_eq!(
             call(&workspace, &session, "share_resolve_code", input)
                 .await
                 .unwrap(),
-            json!({"status":"passcode_required"})
+            json!({"status":"passcode_required","shareCode":"DEMO-password"})
         );
         let invalid = call(
             &workspace,
@@ -381,12 +384,22 @@ fn external_resolve_and_save_preserve_discriminants_and_partial_results() {
             &workspace,
             &session,
             "share_resolve_code",
-            json!({"shareCode":"DEMO-password","passcode":"2468"}),
+            json!({"shareCode":"https://mypikpak.com/s/DEMO-password?from=ui","passcode":"2468"}),
         )
         .await
         .unwrap();
         assert_eq!(result["status"], "ok");
+        assert_eq!(result["shareCode"], "DEMO-password");
         assert!(result.get("passcode").is_none());
+        let foreign = call(
+            &workspace,
+            &session,
+            "share_resolve_code",
+            json!({"shareCode":"https://evil.invalid/s/DEMO-external"}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(foreign["code"], "invalid_input");
         assert_eq!(remote.write_calls(), 0);
         assert!(
             call(

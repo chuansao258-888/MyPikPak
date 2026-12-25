@@ -65,7 +65,7 @@ pub async fn cloud_subscribe<R: Runtime>(
                 StreamKind::Cloud,
                 generation,
                 move |ready| async move {
-                    let Some(event) = events.recv().await else {
+                    let Some(event) = events.next_event().await else {
                         return;
                     };
                     let CloudEvent::Snapshot(snapshot) = event;
@@ -76,7 +76,7 @@ pub async fn cloud_subscribe<R: Runtime>(
                         return;
                     }
                     let _ = ready.send(());
-                    while let Some(event) = events.recv().await {
+                    while let Some(event) = events.next_event().await {
                         let CloudEvent::Snapshot(snapshot) = event;
                         let Ok(dto) = CloudSnapshotDto::try_from(snapshot) else {
                             break;

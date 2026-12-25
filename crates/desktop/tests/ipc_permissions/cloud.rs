@@ -923,3 +923,120 @@ fn cld_pv_diag_never_contains_link() {
         }
     });
 }
+
+#[test]
+fn lc36_torrent_grant_loads_valid_rejects_oversize_and_invalid() {
+    use mypikpak_core::cloud::torrent::TORRENT_MAX_BYTES;
+    use mypikpak_desktop::{ipc::error::IpcError, platform::pickers::load_torrent_grant_from_path};
+    use mypikpak_domain::error::DomainError;
+
+    let dir = tempfile::tempdir().unwrap();
+    let valid_path = dir.path().join("sample.torrent");
+    let valid_bytes =
+        b"d8:announce1:x4:infod4:name1:a6:pieces20:\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0ee";
+    std::fs::write(&valid_path, valid_bytes).unwrap();
+    let (display_name, magnet) = load_torrent_grant_from_path(&valid_path).unwrap();
+    assert_eq!(display_name, "sample.torrent");
+    assert_eq!(
+        magnet,
+        "magnet:?xt=urn:btih:bbfe9239cd9852354f53a9d49d3fa92cf8f8beba"
+    );
+
+    let oversize_path = dir.path().join("huge.torrent");
+    let file = std::fs::File::create(&oversize_path).unwrap();
+    file.set_len((TORRENT_MAX_BYTES + 1) as u64).unwrap();
+    let too_large = load_torrent_grant_from_path(&oversize_path).unwrap_err();
+    assert_eq!(too_large, DomainError::TorrentTooLarge);
+    let ipc_large = IpcError::cloud(too_large, "cloud.pick_torrent");
+    assert_eq!(ipc_large.code, "torrent_too_large");
+    assert_eq!(ipc_large.message_key, "cloud.torrent_too_large");
+
+    let bad_path = dir.path().join("broken.torrent");
+    std::fs::write(&bad_path, b"not-a-torrent").unwrap();
+    let invalid = load_torrent_grant_from_path(&bad_path).unwrap_err();
+    assert_eq!(invalid, DomainError::TorrentInvalid);
+    let ipc_invalid = IpcError::cloud(invalid, "cloud.pick_torrent");
+    assert_eq!(ipc_invalid.code, "torrent_invalid");
+    assert_eq!(ipc_invalid.message_key, "cloud.torrent_invalid");
+
+    let missing_path = dir.path().join("missing.torrent");
+    assert_eq!(
+        load_torrent_grant_from_path(&missing_path).unwrap_err(),
+        DomainError::TorrentInvalid
+    );
+}
+
+#[test]
+fn lc36_torrent_grant_precheck_and_create_submits_magnet() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+        let sid_str = sid.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        let magnet = "magnet:?xt=urn:btih:bbfe9239cd9852354f53a9d49d3fa92cf8f8beba";
+        let grant = state.issue_torrent_grant(
+            "workspace",
+            &sid_str,
+            "sample.torrent".into(),
+            magnet.into(),
+        );
+
+        let checks = invoke(
+            &workspace,
+            "cloud_precheck_links",
+            json!({"input": {
+                "expectedSessionId": sid,
+                "lines": [],
+                "torrents": [{"index": 0, "grantId": grant}]
+            }}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(checks[0]["status"], "torrent_path");
+        assert_eq!(checks[0]["kind"], "torrent");
+        assert_eq!(checks[0]["displayHint"], "sample.torrent");
+        assert!(!checks.to_string().contains("magnet:?"));
+
+        let admissions = invoke(
+            &workspace,
+            "cloud_create_tasks",
+            json!({"input": {
+                "expectedSessionId": sid,
+                "requestId": "req-lc36",
+                "targetFolderId": null,
+                "lines": [{
+                    "index": 0,
+                    "kind": "torrent",
+                    "grantId": grant,
+                    "operationId": "op-lc36"
+                }]
+            }}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(admissions[0]["outcome"], "confirmed");
+        let task_id = admissions[0]["taskId"].as_str().unwrap();
+        assert_eq!(cloud.counters().0, 1);
+
+        let listing = invoke(
+            &workspace,
+            "cloud_list_tasks",
+            json!({"input": {"expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+        let created = listing["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|task| task["taskId"] == task_id)
+            .expect("created task in listing");
+        assert_eq!(
+            created["kind"], "magnet",
+            "torrent grant must submit as magnet, never Torrent"
+        );
+    });
+}

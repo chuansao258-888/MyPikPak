@@ -446,6 +446,7 @@ impl SearchIndexStore for MemStore {
                     created_at_ms: entry.created_at_ms,
                     starred: entry.starred,
                     location_label: String::new(),
+                    ancestor_ids: Vec::new(),
                 };
             } else {
                 let idx = list.len();
@@ -469,6 +470,7 @@ impl SearchIndexStore for MemStore {
                         created_at_ms: entry.created_at_ms,
                         starred: entry.starred,
                         location_label: String::new(),
+                        ancestor_ids: Vec::new(),
                     },
                 });
             }

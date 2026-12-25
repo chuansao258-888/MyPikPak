@@ -70,7 +70,7 @@ describe("LIB2-2 library work actions", () => {
     render(<LibraryWorkRoute
       work={work}
       job={scrapeJobStub()}
-      saveCode={async () => {}}
+      saveCode={async () => "ok" as const}
       metadataSection={null}
       trail={[
         { id: "root", label: "影库", current: false, target: { kind: "root" } },
@@ -91,7 +91,7 @@ describe("LIB2-2 library work actions", () => {
     fireEvent.click(screen.getByRole("button", { name: "下载" }));
     expect(onDownloadWork).toHaveBeenCalledWith([folder]);
 
-    fireEvent.click(screen.getByRole("button", { name: "加入合集" }));
+    fireEvent.click(screen.getByRole("button", { name: "加入片单" }));
     expect(onAddWorkToCollection).toHaveBeenCalledWith("work-1");
 
     fireEvent.click(screen.getByRole("button", { name: "更多" }));

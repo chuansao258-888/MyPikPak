@@ -47,7 +47,7 @@ export function UploadConflictDialog({
       <footer className="mp-dialog-footer">
         <Button variant="secondary" onClick={onCancel}>{labels.cancel}</Button>
         <Button variant="secondary" onClick={onSkip}>{labels.skip}</Button>
-        <Button variant="primary" onClick={onKeepBoth}>{labels.keepBoth}</Button>
+        <Button data-dialog-confirm variant="primary" onClick={onKeepBoth}>{labels.keepBoth}</Button>
       </footer>
     </Dialog>
   );

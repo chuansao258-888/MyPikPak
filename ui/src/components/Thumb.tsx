@@ -7,6 +7,8 @@ export interface ThumbProps {
   src?: string | null;
   kind?: ThumbKind;
   fallback?: ReactNode;
+  /** Shown in place of the picture until it has loaded (APH); the fallback stays for errors. */
+  placeholder?: ReactNode;
   /** Cross-fade the image in with `--motion-duration-cover-crossfade` once loaded (skipped for cached images). */
   fade?: boolean;
   alt?: string;
@@ -35,6 +37,7 @@ export function Thumb({
   src,
   kind = "thumb",
   fallback = null,
+  placeholder = null,
   fade = true,
   alt = "",
   className,
@@ -67,7 +70,9 @@ export function Thumb({
       data-thumb-state={failed ? "fallback" : thumb.loaded ? "loaded" : "loading"}
     >
       {failed ? fallback : (
-        <img
+        <>
+          {!thumb.loaded && placeholder ? <span className="mp-thumb-placeholder">{placeholder}</span> : null}
+          <img
           ref={thumb.imgRef}
           className={`mp-thumb-img${imgClassName ? ` ${imgClassName}` : ""}`}
           src={url}
@@ -82,7 +87,8 @@ export function Thumb({
             thumb.onError();
             if (url) onError?.(url);
           }}
-        />
+          />
+        </>
       )}
     </span>
   );

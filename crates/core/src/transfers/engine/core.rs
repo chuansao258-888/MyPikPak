@@ -348,8 +348,9 @@ impl Engine {
             }
             self.teardown().await;
         }
-        let (loaded, uploads) = store_call(&self.store, move |store| {
-            Ok((store.load_account(&account)?, store.load_uploads(&account)?))
+        let (loaded, uploads) = store_call(&self.store, {
+            let account = account.clone();
+            move |store| Ok((store.load_account(&account)?, store.load_uploads(&account)?))
         })
         .await?;
         // TRF-D02: staging files an earlier session could not delete are retried
@@ -396,6 +397,11 @@ impl Engine {
             epoch,
         });
         self.revision = 0;
+        // LC-35: the same retry for removed unfinished uploads. Only a complete
+        // session starts it: a failed start is repeated, and a second run would
+        // work on the markers of the first one.
+        self.retry_upload_remote_cleanups(expected, epoch, &account)
+            .await;
         Ok(())
     }
 

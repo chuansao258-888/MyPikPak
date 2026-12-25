@@ -41,10 +41,12 @@ describe("h0 review lane H-B guards", () => {
     expect(zhCN.library.import).not.toBe(zhCN.common.collectionsHeader.importAction(true));
   });
 
-  it("h0_l17_panel_list_shows_a_4px_scrollbar_and_hint", () => {
-    const css = overlays();
-    expect(css).toMatch(/\.mp-scrape-scroll::-webkit-scrollbar\s*\{[^}]*width: 4px/);
-    expect(css).toMatch(/\.mp-library-page \.mp-scrape-scroll\s*\{[^}]*scrollbar-width: thin/);
+  it("h0_l17_panel_list_shows_a_visible_scrollbar_and_hint", () => {
+    // UI-19: the scrape list uses the single shared scrollbar rule in shell.css.
+    const shell = read("components/styles/components/shell.css");
+    expect(shell).toMatch(/\n  \.mp-scrape-scroll,/);
+    expect(shell).toMatch(/\n  \.mp-library-page \.mp-scrape-scroll,/);
+    expect(overlays()).not.toMatch(/scrollbar-width|::-webkit-scrollbar/);
     const panel = read("features/library/components/ScrapePanel.tsx");
     expect(panel).toContain("mp-scrape-more");
     expect(panel).toContain("text.more(hidden)");

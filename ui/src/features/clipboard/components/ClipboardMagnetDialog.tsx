@@ -136,7 +136,7 @@ export function ClipboardMagnetDialog({
         <div className="mp-clipboard-dialog-actions mp-clipboard-card-actions">
           {added ? (
             <>
-              <Button variant="primary" className="mp-clipboard-view-tasks" onClick={onOpenTasks}>
+              <Button data-dialog-confirm variant="primary" className="mp-clipboard-view-tasks" onClick={onOpenTasks}>
                 {labels.viewCloudTasks}
               </Button>
               <Button variant="secondary" className="mp-clipboard-magnet-done" onClick={onClose}>
@@ -144,13 +144,13 @@ export function ClipboardMagnetDialog({
               </Button>
             </>
           ) : phase === "result" ? (
-            <Button variant="primary" className="mp-clipboard-magnet-retry" pending={submitting}
+            <Button data-dialog-confirm variant="primary" className="mp-clipboard-magnet-retry" pending={submitting}
               onClick={() => { void addNow(); }}>
               {labels.popupRetry}
             </Button>
           ) : submitting ? (
             <>
-              <Button variant="primary" className="mp-clipboard-magnet-add" pending disabled>
+              <Button data-dialog-confirm variant="primary" className="mp-clipboard-magnet-add" pending disabled>
                 {labels.downloadAction}
               </Button>
               <Button variant="ghost" className="mp-clipboard-magnet-cancel" onClick={onClose}>
@@ -158,7 +158,7 @@ export function ClipboardMagnetDialog({
               </Button>
             </>
           ) : (
-            <Button variant="primary" className="mp-clipboard-magnet-add" pending={submitting}
+            <Button data-dialog-confirm variant="primary" className="mp-clipboard-magnet-add" pending={submitting}
               disabled={blocked} onClick={() => { void addNow(); }}>
               {labels.downloadAction}
             </Button>

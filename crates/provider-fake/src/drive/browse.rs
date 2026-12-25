@@ -1,11 +1,11 @@
+use crate::rows::matches_filter_category;
 use mypikpak_core::sync;
 use std::cmp::Ordering;
 
 use mypikpak_domain::{
     drive::{
         DriveAncestor, DriveEntry, DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery,
-        DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory, FolderStats, SortDirection,
-        SortField,
+        DrivePage, EntryId, EntryKind, FolderStats, SortDirection, SortField,
     },
     error::DomainError,
 };
@@ -56,16 +56,14 @@ impl FakeDrive {
             .map(|nodes| {
                 nodes
                     .values()
-                    .filter(|node| node.parent.as_deref() == parent)
+                    // Like the real list: complete entries only.
+                    .filter(|node| !node.pending && node.parent.as_deref() == parent)
                     .map(|node| node.entry.clone())
                     .collect()
             })
             .unwrap_or_default();
-        entries.retain(|entry| match query.filter_category {
-            FilterCategory::All => true,
-            FilterCategory::Folder => entry.kind == EntryKind::Folder,
-            FilterCategory::Video => entry.category == EntryCategory::Video,
-            FilterCategory::File => entry.kind == EntryKind::File,
+        entries.retain(|entry| {
+            matches_filter_category(query.filter_category, entry.kind, entry.category)
         });
         entries.sort_by(|a, b| compare_entries(a, b, query));
         let offset = query
@@ -122,6 +120,7 @@ impl FakeDrive {
             .map(|nodes| {
                 nodes
                     .values()
+                    .filter(|node| !node.pending)
                     .filter(|node| match query.facet {
                         DriveFacet::Recent => true,
                         DriveFacet::Starred => node.entry.starred,
@@ -133,11 +132,8 @@ impl FakeDrive {
         if self.scenario == DriveScenario::FacetEmpty {
             entries.clear();
         }
-        entries.retain(|entry| match query.filter_category {
-            FilterCategory::All => true,
-            FilterCategory::Folder => entry.kind == EntryKind::Folder,
-            FilterCategory::Video => entry.category == EntryCategory::Video,
-            FilterCategory::File => entry.kind == EntryKind::File,
+        entries.retain(|entry| {
+            matches_filter_category(query.filter_category, entry.kind, entry.category)
         });
         // Facets are canonical time-ordered lists (M7-D02); the sort controls
         // of the directory view do not re-order them.

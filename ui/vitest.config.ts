@@ -13,5 +13,7 @@ export default defineConfig({
     globals: true,
     setupFiles: [path.resolve(import.meta.dirname, "tests/unit/setup.ts")],
     include: ["tests/unit/**/*.test.{ts,tsx}"],
+    // Guards read the whole source tree; next to a Rust compile (commit and release gate) 5 s are not enough.
+    testTimeout: 20_000,
   },
 });

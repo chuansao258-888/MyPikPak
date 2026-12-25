@@ -5,6 +5,7 @@ import type { DropPort, UploadPort } from "../../../src/features/uploads";
 import type { SessionPort, SessionStartCallbacks } from "../../../src/features/login";
 import { driveFixtures, duplicatePreviewDriveFixtures } from "../../fixtures/drive";
 import { loadPersistedDisplayModes, createDriveFaultState } from "../driveFaults";
+import { failFirstLaterPage, failOnDemand, holdOnDemand, wrapFirstCall } from "../switches";
 import { createSyntheticSessionPort } from "./session";
 import { createSyntheticDrivePort } from "./drive";
 import { syntheticUploads } from "./uploads";
@@ -35,7 +36,7 @@ import type { AccountPort } from "../../../src/features/account";
 import type { CollectionsPort } from "../../../src/domain/collections";
 import type { CollectionWorksPort } from "../../../src/domain/collectionWorks";
 import type { LibraryPort } from "../../../src/domain/library";
-import { createSyntheticLibrary } from "../library";
+import { createSyntheticLibrary, LIBRARY_WORKS } from "../library";
 import { createSyntheticCollections } from "../collections";
 import { createSyntheticCollectionWorks, seedCinemaRecords } from "../collectionWorks";
 import type { DuplicatesPort } from "../../../src/domain/duplicates";
@@ -97,7 +98,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     for (const [rootId, name] of libraryRoots) {
       records.push({ account: "synthetic-a", parent: null, entry: { id: rootId, name, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
     }
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < (options.libraryWorks ?? LIBRARY_WORKS); i += 1) {
       const n = String(i + 1).padStart(2, "0"); const id = `lib-work-${n}`; const rootId = i < 20 ? "lib-root-a" : "lib-root-b";
       records.push({ account: "synthetic-a", parent: rootId, entry: { id, name: i % 7 === 0 ? `示例片段 ${n}` : `ABP-${100 + i} 示例作品 ${n}`, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: `2026-12-${String(i % 28 + 1).padStart(2, "0")}T00:00:00Z`, starred: false } });
       records.push({ account: "synthetic-a", parent: id, entry: { id: `${id}-video`, name: `ABP-${100 + i}.mp4`, kind: "file", category: "video", sizeBytes: 800000000 + i, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
@@ -197,6 +198,12 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     accountFor,
     ...(showcase ? { seedTasks: showcaseTransfers(records), records } : {}),
   });
+  const transferListSwitch = {
+    delayMs: options.transferListDelayMs,
+    fail: options.transferListFail,
+    messageKey: "transfer.sync_failed",
+  };
+  wrapFirstCall(transferPort, "subscribe", transferListSwitch);
 
   const uploadPreview = options.scenario.startsWith("m5a-");
   const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
@@ -216,7 +223,23 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
-  const libraryPort = createSyntheticLibrary(accountFor);
+  const libraryPort = createSyntheticLibrary(accountFor, { works: options.libraryWorks, actorPhotoDelayMs: options.actorPhotoDelayMs, actorPhotos: options.actorPhotos });
+  wrapFirstCall(libraryPort, "rootsList", { delayMs: options.libraryDelayMs, messageKey: "drive.load_failed" });
+  wrapFirstCall(libraryPort, "rootsContains", { delayMs: options.libraryMembersFailMs, fail: options.libraryMembersFailMs !== undefined });
+  wrapFirstCall(libraryPort, "worksPage", {
+    delayMs: options.libraryDelayMs,
+    fail: options.libraryFail === "works",
+    messageKey: "drive.load_failed",
+  });
+  if (options.libraryFail === "append") failFirstLaterPage(libraryPort, 24);
+  wrapFirstCall(libraryPort, "entitiesPage", {
+    delayMs: options.libraryDelayMs,
+    fail: options.libraryFail === "entities",
+    messageKey: "drive.load_failed",
+  });
+  failOnDemand(libraryPort, "worksPage");
+  failOnDemand(libraryPort, "entitiesPage");
+  holdOnDemand(libraryPort, "entitiesPage");
   const history = showcase ? showcaseHistory(showcase) : undefined;
   const collectionWorks = createSyntheticCollectionWorks(records, accountFor, collections.port, options.driveTest,
     showcase
@@ -288,17 +311,39 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       return listTree(input);
     };
   }
+  wrapFirstCall(collections.port, "listTree", {
+    delayMs: options.collectionsDelayMs,
+    messageKey: "drive.load_failed",
+  });
+  failOnDemand(collections.port, "listTree");
+  failOnDemand(collections.port, "listItems");
   const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview || Boolean(showcase) ? writes : undefined;
   if (trashPort?.moveToTrash) {
     const move = trashPort.moveToTrash;
     trashPort.moveToTrash = async (input) => { const result = await move(input); collections.purge(input.expectedSessionId, result.filter((item) => item.outcome === "succeeded").map((item) => item.entryId)); return result; };
+  }
+  if (trashPort?.restore) {
+    const restore = trashPort.restore;
+    trashPort.restore = async (input) => {
+      const result = await restore(input);
+      if (result.status !== "restored") return result;
+      const restored = result.results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId);
+      const account = accountFor(input.expectedSessionId);
+      const parents = [...new Set(records.filter((row) => row.account === account && restored.includes(row.entry.id)).map((row) => row.parent))];
+      // The host's incremental sync follows the answer and names the folders of the restored rows.
+      // Simplified: the preview answers a completely read folder with plain page cursors, where the host
+      // with an index sends its local rows and an `lr1:` cursor, and it leaves out the facets that the
+      // host names as well (最近添加, 已加星标). So this shows the way of the event, not that of the reload.
+      if (parents.length > 0) window.setTimeout(() => { for (const send of changeSubscribers) send({ accountScope: account, parents, facets: [] }); }, 100);
+      return result;
+    };
   }
   if (trashPort && options.netSnapshots) {
     const baseList = trashPort.list;
     trashPort.loadSnapshot = async () => ({
       items: [{
         id: "preview-trash-snapshot", name: "快照文件.pdf", kind: "file", category: "doc",
-        sizeBytes: 1024, deletedAt: null, originalParentId: null,
+        sizeBytes: 1024, purgeAt: null, originalParentId: null,
         originalPathLabel: "全部文件", retentionLabel: null,
       }],
       nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 0,
@@ -310,6 +355,13 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       }
       return baseList(input);
     };
+  }
+  if (trashPort) {
+    wrapFirstCall(trashPort, "list", {
+      delayMs: options.trashListDelayMs,
+      fail: options.trashListFail,
+      messageKey: "trash.load_failed",
+    });
   }
   const cloudPort = m5bPreview || m7bPreview
     ? createSyntheticCloud(accountFor, options.bubbleRows ?? 0, {
@@ -323,6 +375,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         for (const send of changeSubscribers) send({ accountScope: account, parents: [...new Set(converted.map((row) => row.parent))], facets: [] });
         return converted[0]?.entry.name ?? null;
       }) : undefined;
+  if (cloudPort) wrapFirstCall(cloudPort, "removeTask", { delayMs: options.cloudRemoveDelayMs });
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
     || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k"
     || options.clipboardMagnet === "pending" || options.clipboardMagnet === "long"
@@ -334,19 +387,39 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       pending: options.clipboardMagnet === "pending" ? [MAG1_PREVIEW_PENDING_HIT] : [],
     })
     : undefined;
-  const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
+  const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor, { emptyFolder: options.archiveEmpty }) : undefined;
+  if (archivePort) {
+    wrapFirstCall(archivePort, "listEntries", {
+      delayMs: options.archiveDelayMs,
+      fail: options.archiveFail,
+      messageKey: "drive.load_failed",
+    });
+  }
   const search = options.scenario === "m7a" || m7bPreview || brnPreview || showcase
     ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs, records)
     : undefined;
+  if (search) wrapFirstCall(search.searchPort, "query", { fail: options.searchFail, messageKey: "drive.load_failed" });
   const settingsPort = m7bPreview || options.scenario === "col3-cinema" || Boolean(showcase)
     ? createSyntheticSettingsPort(options.settingsMode)
     : undefined;
+  if (settingsPort) wrapFirstCall(settingsPort, "update", { delayMs: options.settingsSaveDelayMs });
   const accountPort = account?.port;
   const duplicatesPort = duplicatesPreview || Boolean(showcase) ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures) : undefined;
+  if (duplicatesPort) {
+    wrapFirstCall(duplicatesPort, "find", {
+      delayMs: options.duplicatesDelayMs,
+      fail: options.duplicatesFail,
+      messageKey: "drive.load_failed",
+    });
+  }
+  const uploadPorts = uploadsPreview
+    ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery", Boolean(options.uploadPending))
+    : undefined;
+  if (uploadPorts) wrapFirstCall(uploadPorts.transferPort, "subscribe", transferListSwitch);
   return {
     sessionPort, drivePort, collectionsPort: collections.port, collectionWorksPort: collectionWorks, ...(libraryPort ? { libraryPort } : {}), duplicatesPort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
-    ...(history ? { historyPort: createSyntheticHistoryPort("history-list", history) } : {}),
+    ...(history ? { historyPort: createSyntheticHistoryPort("history-list", history, { delayMs: options.historyListDelayMs, messageKey: "drive.load_failed" }) } : {}),
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),
     tarNameManagedByServer: options.tarName === "server",
@@ -370,7 +443,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       }
       for (const send of changeSubscribers) send({ accountScope: account, parents, facets: [] });
     } } } : {}),
-    ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
+    ...(uploadPorts ?? {}),
     ...(cloudPort ? { cloudPort } : {}),
     ...(clipboardPort ? { clipboardPort } : {}),
     canCreateCloud: Boolean(cloudPort),

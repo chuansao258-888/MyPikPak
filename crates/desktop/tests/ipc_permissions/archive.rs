@@ -133,11 +133,16 @@ fn archive_listing_filters_hostile_paths_and_extract_reconciles() {
             .unwrap();
         assert_eq!(first_status["state"], "extracting");
         assert_eq!(first_status["totalCount"], 2);
+        assert!(first_status["resultFolderId"].is_null());
         let second_status = invoke(&workspace, "archive_get_status", status_body)
             .await
             .unwrap();
         assert_eq!(second_status["state"], "completed");
         assert_eq!(second_status["completedCount"], 2);
+        assert_eq!(
+            second_status["resultFolderId"],
+            json!(format!("extract-folder-{operation}"))
+        );
         assert_eq!(archive.counters().2, 2);
         assert!(!second_status.to_string().contains("synthetic-pass"));
 
@@ -250,5 +255,113 @@ fn tar_cold_start_uses_runtime_database_and_original_operation_without_resubmiss
             "the restart must not add ledger rows"
         );
         unsafe { std::env::remove_var("MYPIKPAK_FAKE_DATA_DIR") };
+    });
+}
+
+#[test]
+fn lc30_completed_extraction_refreshes_archive_folder_via_drive_change() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let store =
+            Arc::new(SqliteTransferStore::open(&sandbox.path().join("store.sqlite")).unwrap());
+        let tree = FakeDrive::new_shared_tree();
+        let mut search_assembly = SearchAssembly::new(None, Some(store.clone()), None);
+        search_assembly.source = Some(Arc::new(
+            mypikpak_provider_fake::search::FakeSearchSource::for_drive_tree(
+                &tree.lock().unwrap(),
+                search_assembly.clock.clone(),
+            ),
+        ));
+        let drive = Arc::new(FakeDrive::with_tree(tree.clone(), DriveScenario::Normal));
+        let server_drive = FakeDrive::with_tree(tree, DriveScenario::Normal);
+        let fake_archive = Arc::new(FakeArchive::new(ArchiveScenario::ZipPlain));
+        let state = AppState::with_cloud_services(
+            "lc30-archive-refresh".into(),
+            Arc::new(FakeAuth::default()),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            drive.clone(),
+            TransferAssembly {
+                remote: None,
+                store: Some(store.clone()),
+                ledger: Some(store),
+                fs: Arc::new(DisabledFs),
+                clock: Arc::new(MonotonicClock::new()),
+                picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
+                default_directory: None,
+            },
+            None,
+            Some(fake_archive.clone() as Arc<dyn ArchiveRemote>),
+            search_assembly,
+        )
+        .unwrap();
+        let mut changes = state.search.subscribe_drive_changes();
+        let search = state.search.clone();
+        let app = mock_builder()
+            .manage(state)
+            .invoke_handler(export::builder().invoke_handler())
+            .build(tauri::generate_context!())
+            .unwrap();
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+        let sid_str = sid.as_str().unwrap();
+
+        let mut active = false;
+        for _ in 0..400 {
+            if search.status(sid_str).unwrap().phase
+                == mypikpak_domain::search::SearchIndexPhase::Active
+            {
+                active = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(active, "search index did not become active");
+        while changes.try_recv().is_ok() {}
+
+        let issue = invoke(
+            &workspace,
+            "archive_issue_operation_id",
+            json!({"input": {"expectedSessionId": sid, "archiveFileId": "fixture-archive-1",
+                "targetFolderId": "fixture-folder-target",
+                "selectedPaths": ["readme.txt"]}}),
+        )
+        .await
+        .unwrap();
+        let operation = issue["operationId"].as_str().unwrap().to_owned();
+        invoke(
+            &workspace,
+            "archive_start_extract",
+            json!({"input": {"expectedSessionId": sid, "operationId": operation,
+                "archiveFileId": "fixture-archive-1",
+                "targetFolderId": "fixture-folder-target",
+                "selectedPaths": ["readme.txt"]}}),
+        )
+        .await
+        .unwrap();
+
+        let status_body = json!({"input": {"expectedSessionId": sid, "operationId": operation}});
+        let first = invoke(&workspace, "archive_get_status", status_body.clone())
+            .await
+            .unwrap();
+        assert_eq!(first["state"], "extracting");
+        // Simulate the server creating the extracted folder next to the archive.
+        mypikpak_core::drive::DriveRemote::create_folder(
+            &server_drive,
+            &"synthetic-a".into(),
+            None,
+            "extracted-folder",
+        )
+        .await
+        .unwrap();
+        let second = invoke(&workspace, "archive_get_status", status_body)
+            .await
+            .unwrap();
+        assert_eq!(second["state"], "completed");
+
+        let change = tokio::time::timeout(std::time::Duration::from_secs(3), changes.recv())
+            .await
+            .expect("expected DriveChange after completed extraction")
+            .unwrap();
+        assert!(change.parents.iter().any(Option::is_none), "{change:?}");
     });
 }

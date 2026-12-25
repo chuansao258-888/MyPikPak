@@ -105,8 +105,16 @@ export function ShareCreateDialog({ entries, sessionId, port, now, originElement
   const title = created ? copy.create.successTitle : copy.create.title;
   const category = entries[0]?.category ?? "other";
   // LC-8: the create answer often has no size; the card then keeps what it already showed.
-  const draftSummary = entries.length > 1 ? copy.itemsCount(entries.length) : formatByteSize(entries[0]?.sizeBytes ?? null, "file", "—");
+  // UI-33: a folder has no meaningful size; never show 0 B (omit the line when unknown).
+  const single = entries.length === 1 ? entries[0] : null;
+  const folderShare = single?.kind === "folder";
+  const draftSize = single?.sizeBytes ?? null;
+  const draftSummary = entries.length > 1 ? copy.itemsCount(entries.length) : formatByteSize(draftSize, "file", "—");
   const createdSize = created?.record.sizeBytes ?? null;
+  const shownSummary = folderShare
+    ? (createdSize !== null && createdSize > 0 ? formatByteSize(createdSize, "file", "—")
+      : draftSize !== null && draftSize > 0 ? draftSummary : null)
+    : (createdSize === null ? draftSummary : formatByteSize(createdSize, "file", "—"));
   return <Dialog open labelledBy="mp-share-create-title" originElement={originElement} onClose={() => {
     if (created || (reconciled && receipt.current)) onChanged();
     onClose();
@@ -117,7 +125,7 @@ export function ShareCreateDialog({ entries, sessionId, port, now, originElement
       <div className="mp-share-summary">
         <div className={`mp-share-summary-thumb mp-cat-${category}`}><Icon name={category} size={28} /></div>
         <div><strong>{created?.record.name ?? entries.map((item) => item.name).join("、")}</strong>
-          <p>{createdSize === null ? draftSummary : formatByteSize(createdSize, "file", "—")}</p></div>
+          {shownSummary ? <p>{shownSummary}</p> : null}</div>
       </div>
       {created ? <>
         <div className="mp-share-field"><span>{copy.expiration.label}</span><span>{draft.day !== null ? dateLabel(draft.day) : created.record.expirationDisplayLabel ?? "—"}</span></div>
@@ -140,8 +148,8 @@ export function ShareCreateDialog({ entries, sessionId, port, now, originElement
     </div>
     <footer className="mp-dialog-footer">
       <Button data-dialog-cancel variant="secondary" disabled={pending}>{copy.create.cancel}</Button>
-      {created ? <Button variant="primary" pending={copying} onClick={() => void copyResult(created.passcode ? "both" : "link")}>{copyLabel}</Button>
-        : <Button variant="primary" pending={pending} disabled={pending || !expiration || Boolean(receipt.current)} onClick={() => void submit()}>{copy.create.submit}</Button>}
+      {created ? <Button data-dialog-confirm variant="primary" pending={copying} onClick={() => void copyResult(created.passcode ? "both" : "link")}>{copyLabel}</Button>
+        : <Button data-dialog-confirm variant="primary" pending={pending} disabled={pending || !expiration || Boolean(receipt.current)} onClick={() => void submit()}>{copy.create.submit}</Button>}
     </footer>
   </Dialog>;
 }

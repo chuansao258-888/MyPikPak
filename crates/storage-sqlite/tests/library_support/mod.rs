@@ -26,8 +26,15 @@ pub async fn bounded<T>(f: impl Future<Output = T>) -> T {
 pub struct Source {
     pub calls: AtomicUsize,
     pub cover: AtomicBool,
+    pub javdb_clean: AtomicBool,
+    pub image_error: Mutex<Option<DomainError>>,
+    /// Answers of the picture host per file name, before `image_error`.
+    pub picture_errors: Mutex<HashMap<String, DomainError>>,
+    /// File names of the pictures that were asked for.
+    pub picture_calls: Mutex<Vec<String>>,
     pub ambiguous: AtomicBool,
     pub miss: AtomicBool,
+    pub miss_second: AtomicBool,
     pub block: AtomicBool,
     pub avatar: AtomicBool,
     pub resume: Notify,
@@ -45,14 +52,17 @@ impl ScrapeSource for Source {
             if self.block.load(SeqCst) {
                 self.resume.notified().await;
             }
-            if self.miss.load(SeqCst) {
+            if self.miss.load(SeqCst) || code == "ABC-456" && self.miss_second.load(SeqCst) {
                 return Ok(vec![]);
             }
             let cover = self.cover.load(SeqCst);
+            let javdb_clean = self.javdb_clean.load(SeqCst);
             let candidate = |id: &str| ScrapeCandidate {
                 candidate_id: id.into(),
                 source: ScrapeSourceKind::Dmm,
-                cover: if cover {
+                cover: if javdb_clean {
+                    CoverSource::JavDbClean
+                } else if cover {
                     CoverSource::DmmOfficialHd
                 } else {
                     CoverSource::NoOfficialCover
@@ -85,7 +95,9 @@ impl ScrapeSource for Source {
                     } else {
                         Default::default()
                     },
-                    fanart: if cover {
+                    fanart: if javdb_clean {
+                        "https://c0.jdbstatic.com/covers/ab/AB123.jpg".into()
+                    } else if cover {
                         "https://awsimgsrc.dmm.co.jp/cover.jpg".into()
                     } else {
                         String::new()
@@ -119,8 +131,20 @@ impl CoverResolver for Source {
         Box::pin(async { Ok(()) })
     }
     fn image<'a>(&'a self, _: &'a dyn ScrapeHttp, url: &'a str) -> LibraryFuture<'a, Vec<u8>> {
-        assert!(url.starts_with("https://awsimgsrc.dmm.co.jp/"));
-        Box::pin(async { Ok(vec![1]) })
+        assert!(
+            url.starts_with("https://awsimgsrc.dmm.co.jp/")
+                || url.starts_with("https://c0.jdbstatic.com/covers/")
+        );
+        let name = url.rsplit('/').next().unwrap_or_default();
+        self.picture_calls.lock().unwrap().push(name.into());
+        let one = self.picture_errors.lock().unwrap().get(name).copied();
+        let error = one.or(*self.image_error.lock().unwrap());
+        Box::pin(async move {
+            match error {
+                Some(error) => Err(error),
+                None => Ok(vec![1]),
+            }
+        })
     }
 }
 #[derive(Default)]
@@ -130,6 +154,15 @@ pub struct Cloud {
     pub grants: Vec<String>,
     pub requests: Vec<String>,
     pub rename_fail: bool,
+    /// Fails the first call with this name (`upload <temporary name>`,
+    /// `trash <id>` or `rename <name>`); `true` when the drive has carried it
+    /// out and only the answer is lost.
+    pub fail_call: Option<(String, bool)>,
+    /// The first move of this entry to the trash never answers: the app stops
+    /// right before the request (see `Harness::reached`).
+    pub stop_before_trash: Option<String>,
+    /// Bytes handed to the staging folder, by file name.
+    pub staged: Vec<(String, Vec<u8>)>,
     pub lost: bool,
     pub quota: bool,
     pub logout: Option<Arc<SessionService>>,
@@ -150,12 +183,30 @@ impl Cloud {
     pub fn count(&self, name: &str) -> usize {
         self.entries.iter().filter(|(_, e)| e.name == name).count()
     }
+    pub fn ids(&self, name: &str) -> Vec<String> {
+        self.entries
+            .iter()
+            .filter(|(_, e)| e.name == name)
+            .map(|(_, e)| e.id.clone())
+            .collect()
+    }
+    pub fn staged_text(&self, name: &str) -> String {
+        let (_, bytes) = self.staged.iter().rfind(|(n, _)| n == name).unwrap();
+        String::from_utf8(bytes.clone()).unwrap()
+    }
+    /// `Some(carried_out)` when this call has to fail.
+    fn takes_failure(&mut self, call: &str) -> Option<bool> {
+        self.fail_call
+            .take_if(|(name, _)| name == call)
+            .map(|(_, carried_out)| carried_out)
+    }
 }
 #[derive(Default)]
-struct Host(Mutex<Cloud>);
+struct Host(Mutex<Cloud>, Notify);
 impl StagingPort for Host {
-    fn stage<'a>(&'a self, _: &'a str, bytes: Vec<u8>) -> LibraryFuture<'a, String> {
+    fn stage<'a>(&'a self, name: &'a str, bytes: Vec<u8>) -> LibraryFuture<'a, String> {
         assert!(!bytes.is_empty());
+        self.0.lock().unwrap().staged.push((name.into(), bytes));
         Box::pin(async { Ok("a".repeat(40)) })
     }
     fn grant<'a>(
@@ -227,9 +278,13 @@ impl CloudWritePort for Host {
                 return Ok(());
             }
             let name = c.grants.last().unwrap().clone();
+            let failure = c.takes_failure(&format!("upload {name}"));
+            if failure == Some(false) {
+                return Err(NetworkFailed);
+            }
             let id = grant.0;
             c.add(dir, &id, &name, false);
-            if std::mem::take(&mut c.lost) {
+            if std::mem::take(&mut c.lost) || failure.is_some() {
                 return Err(OutcomeUnknown);
             }
             c.outcome = Some(UploadOutcome::Completed {
@@ -244,17 +299,30 @@ impl CloudWritePort for Host {
     }
     fn trash<'a>(&'a self, _: &'a str, id: &'a str) -> LibraryFuture<'a, ()> {
         Box::pin(async move {
+            let stop = {
+                let mut c = self.0.lock().unwrap();
+                c.stop_before_trash.take_if(|name| name == id).is_some()
+            };
+            if stop {
+                self.1.notify_one();
+                std::future::pending::<()>().await;
+            }
             let mut c = self.0.lock().unwrap();
+            let failure = c.takes_failure(&format!("trash {id}"));
+            if failure == Some(false) {
+                return Err(NetworkFailed);
+            }
             c.calls.push(format!("trash {id}"));
             c.entries.retain(|(_, e)| e.id != id);
-            Ok(())
+            failure.map_or(Ok(()), |_| Err(OutcomeUnknown))
         })
     }
     fn rename<'a>(&'a self, s: &'a str, id: &'a str, name: &'a str) -> LibraryFuture<'a, ()> {
         Box::pin(async move {
             let logout = {
                 let mut c = self.0.lock().unwrap();
-                if std::mem::take(&mut c.rename_fail) {
+                let failure = c.takes_failure(&format!("rename {name}"));
+                if std::mem::take(&mut c.rename_fail) || failure == Some(false) {
                     return Err(NetworkFailed);
                 }
                 c.calls.push(format!("rename {name}"));
@@ -264,6 +332,9 @@ impl CloudWritePort for Host {
                     .unwrap()
                     .1
                     .name = name.into();
+                if failure.is_some() {
+                    return Err(OutcomeUnknown);
+                }
                 c.logout.take()
             };
             if let Some(session) = logout {
@@ -339,6 +410,21 @@ impl Harness {
     }
     pub fn cloud(&self) -> MutexGuard<'_, Cloud> {
         self.host.0.lock().unwrap()
+    }
+    /// Waits until the write stands before the call of `stop_before_trash`.
+    pub async fn reached(&self) {
+        bounded(self.host.1.notified()).await;
+    }
+    /// The stored operation of 0.12.0-beta.7 for the work `w`, at this step.
+    pub fn add_beta7_op(&self, step: &str) {
+        rusqlite::Connection::open(self.path())
+            .unwrap()
+            .execute(
+                "INSERT INTO library_write_ops(account_scope,op_id,folder_id,step,attempt,payload_json,error_code,updated_at)
+                 VALUES('a','beta7','w',?1,2,?2,'network_failed',1)",
+                [step, include_str!("fixtures/write_op_beta7.json")],
+            )
+            .unwrap();
     }
     pub fn metadata(&self) -> NfoMetadata {
         self.store.work_metadata("a", "w").unwrap()

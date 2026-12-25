@@ -1,7 +1,7 @@
 //! The one parser for synthetic TSV columns. A malformed row yields `None` and is
 //! skipped; the parity test of each module pins that every shipped row parses.
 
-use mypikpak_domain::drive::{DriveEntry, EntryCategory, EntryId, EntryKind};
+use mypikpak_domain::drive::{DriveEntry, EntryCategory, EntryId, EntryKind, FilterCategory};
 
 pub(crate) fn category(value: &str) -> Option<EntryCategory> {
     match value {
@@ -75,4 +75,18 @@ pub(crate) fn tree_row(line: &str) -> Option<TreeRow<'_>> {
         },
         extra: extra.to_vec(),
     })
+}
+
+/// Shared provider-fake category filter for drive and trash listings.
+pub(crate) fn matches_filter_category(
+    filter: FilterCategory,
+    kind: EntryKind,
+    category: EntryCategory,
+) -> bool {
+    match filter {
+        FilterCategory::All => true,
+        FilterCategory::Folder => kind == EntryKind::Folder,
+        FilterCategory::Video => category == EntryCategory::Video,
+        FilterCategory::File => kind == EntryKind::File,
+    }
 }

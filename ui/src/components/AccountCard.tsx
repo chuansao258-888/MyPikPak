@@ -1,5 +1,6 @@
 import { useCallback, type MouseEvent } from "react";
 import { Icon } from "./Icon";
+import { useKeyHint, WORKSPACE_KEYS } from "./shortcuts";
 import { Avatar } from "./Avatar";
 
 export interface AccountCardProps {
@@ -23,6 +24,7 @@ export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, used
   const openAccount = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     onOpenAccount(event.currentTarget);
   }, [onOpenAccount]);
+  const keyHint = useKeyHint();
   const label = storage ? `${usedLabel} / ${totalLabel} ${usedSuffix}` : placeholderLabel;
   const progressLabel = storage ? `${usedSuffix} ${usedLabel} / ${totalLabel}` : label;
 
@@ -40,7 +42,7 @@ export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, used
           <span className="mp-sidebar-quota-fill" style={{ transform: `scaleX(${value})` }} />
         </span>
       </button>
-      {onOpenSettings ? <button type="button" className="mp-sidebar-account-settings" aria-label={settingsLabel} title={settingsLabel}
+      {onOpenSettings ? <button type="button" className="mp-sidebar-account-settings" data-settings-trigger="" aria-label={settingsLabel} {...keyHint(settingsLabel, WORKSPACE_KEYS.settings)}
         onClick={(event) => { event.stopPropagation(); onOpenSettings(event.currentTarget); }}><Icon name="settings" size={16} /></button> : null}
     </section>
   );

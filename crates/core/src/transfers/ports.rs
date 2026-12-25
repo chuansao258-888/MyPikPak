@@ -60,6 +60,21 @@ pub struct SegmentCheckpoint {
     pub downloaded_bytes: u64,
 }
 
+/// LC-35: a removed unfinished upload whose server task or placeholder still
+/// needs cleanup. Mirrors the TRF-D02 deferred staging cleanup.
+/// `task_delete_sent` is set before the server task is deleted; only then does
+/// a missing task mean that the placeholder is still ours to look at.
+/// `unanswered_starts` counts the starts of the app whose retry got no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadRemoteCleanup {
+    pub transfer_id: TransferId,
+    pub account: AccountScope,
+    pub remote_task_id: String,
+    pub remote_file_id: String,
+    pub task_delete_sent: bool,
+    pub unanswered_starts: u32,
+}
+
 /// Synchronous store port; implementations serialize writes internally and are
 /// called through `tokio::task::spawn_blocking` by the service.
 pub trait TransferStore: Send + Sync {
@@ -213,6 +228,37 @@ pub trait TransferStore: Send + Sync {
     /// TRF-D02: staging files awaiting cleanup, addressed by their recorded
     /// identity; every row is one whose deletion failed earlier.
     fn load_staging_cleanups(&self) -> Result<Vec<(TransferId, StagingFile)>, StorageError> {
+        Ok(Vec::new())
+    }
+    /// LC-35: `save_upload` for a removed upload that still owns a server task
+    /// and placeholder. Row and marker are one transaction: the row loses the
+    /// remote ids only when the marker has them.
+    fn save_removed_upload(
+        &self,
+        _record: &UploadTaskRecord,
+        _previous: TransferState,
+        _attempt: u64,
+        _cleanup: &UploadRemoteCleanup,
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// LC-35: the delete of the server task is about to be sent.
+    fn mark_upload_cleanup_task_sent(&self, _id: &TransferId) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// LC-35: the retry of one start got no answer; the cleanup stays open.
+    fn bump_unanswered_upload_cleanup(&self, _id: &TransferId) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// LC-35: the cleanup is done, refused or given up.
+    fn clear_upload_remote_cleanup(&self, _id: &TransferId) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// LC-35: open upload cleanups for an account, retried once per session.
+    fn load_upload_remote_cleanups(
+        &self,
+        _account: &str,
+    ) -> Result<Vec<UploadRemoteCleanup>, StorageError> {
         Ok(Vec::new())
     }
     fn set_removal_intent(&self, id: &TransferId) -> Result<(), StorageError>;

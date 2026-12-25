@@ -27,6 +27,7 @@ pub mod drive;
 pub mod library;
 pub mod limits;
 pub use library::FakeScrapeSource;
+pub mod photos;
 pub mod playback;
 mod rows;
 pub mod search;

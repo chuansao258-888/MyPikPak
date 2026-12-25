@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import defaultWallpaperImg, { resolveBuiltinWallpaper } from "../../assets/wallpaper";
-import { useOptionalFeedback, type IconName } from "../../components";
+import { useOptionalFeedback, type IconName, type SidebarToolEntry } from "../../components";
+import { WORKSPACE_KEYS } from "../../components/shortcuts";
 import { useSettings, type LiveAppearance, type SettingsPort } from "../../features/settings";
 import { transparencyToGlassAlphaScale } from "../../features/settings";
 import type { AccountPort } from "../../features/account";
@@ -125,12 +126,13 @@ export function usePreferences({
   }, [liveAppearance.blur, liveAppearance.brightness]);
 
   const sidebarFooterItems = useMemo(() => {
-    const items: { id: string; label: string; icon: IconName; onSelect: (origin: HTMLElement | null) => void }[] = [];
+    const items: SidebarToolEntry[] = [];
     if (settingsPort) {
       items.push({
         id: "settings",
         label: zhCN.shell.navSettings,
         icon: "settings",
+        shortcut: WORKSPACE_KEYS.settings,
         onSelect: (origin) => {
           setSettingsOrigin(origin);
           setSettingsOpen(true);

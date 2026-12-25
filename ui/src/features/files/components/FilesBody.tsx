@@ -2,13 +2,14 @@ import { useEffect, useState, type RefObject } from "react";
 import {
   Button,
   EmptyState,
+  ErrorState,
   FileList,
   LoadingState,
-  Icon,
   InlineNotice,
   type BreadcrumbItem,
   type CollectionEntry,
 } from "../../../components";
+import { isSessionChangedError } from "../../../domain/portError";
 import { fileListLabels, resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { FAST_PAINT_MS } from "../hooks/useDirectoryListing";
 import { isListingEmpty } from "../state/selectors";
@@ -28,7 +29,6 @@ interface FilesBodyProps {
   onOpenEntry: (entry: CollectionEntry) => void;
   onLoadMore: () => void;
   onContext: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
-  onBlankContext: (anchor: HTMLElement, x: number, y: number) => void;
   thumbnailUrls?: ReadonlyMap<string, string>;
   onThumbnailError?: (entryId: string, url: string) => void;
   /** THC-S16: a thumbnail <img> loaded; the upgrade watch stops for it. */
@@ -45,6 +45,14 @@ interface FilesBodyProps {
   onRenameKey?: () => void;
 }
 
+/** UI-50: 此文件夹为空 is only said of a folder; a filter and the lists of 最近添加 and 已加星标 have their own words. */
+function emptyTexts(state: FilesState): { title: string; description: string } {
+  const files = zhCN.files;
+  if (state.query.filterCategory !== "all") return { title: files.filteredEmptyTitle, description: files.filteredEmptyDesc };
+  if (state.facet && state.parentId === null) return files.facetEmpty[state.facet];
+  return { title: files.emptyTitle, description: files.emptyDesc };
+}
+
 export function FilesBody({
   active = true,
   canList,
@@ -59,7 +67,6 @@ export function FilesBody({
   onOpenEntry,
   onLoadMore,
   onContext,
-  onBlankContext,
   thumbnailUrls,
   onThumbnailError,
   onThumbnailLoad,
@@ -81,7 +88,7 @@ export function FilesBody({
     && collectionItems.length === 0
     && state.nextCursor !== null
     && !state.error
-    && !["append_error", "reload_required", "stopped_duplicate_cursor"].includes(state.paginationStatus);
+    && !["append_error", "refresh_error", "reload_required", "stopped_duplicate_cursor"].includes(state.paginationStatus);
   // R59-F C6: the notice is mounted only after FAST_PAINT_MS without data;
   // before that the region stays blank (the local answer usually wins).
   const [showLoadingNotice, setShowLoadingNotice] = useState(false);
@@ -105,28 +112,16 @@ export function FilesBody({
   }
   if (state.loadStatus === "error") {
     return (
-      <EmptyState
-        icon="alert"
+      <ErrorState
         title={zhCN.files.loadErrorTitle}
         description={resolveMessage(state.error?.messageKey ?? "drive.load_failed")}
-        action={
-          <div style={{ display: "inline-flex", gap: 10 }}>
-            {state.error?.retry === "manual" || state.error?.code === "session_changed" ? (
-              <Button variant="primary" onClick={onRetryInitial}>
-                <Icon name="retry" size={16} />
-                <span>{state.error.code === "session_changed" ? zhCN.files.reloadInitial : zhCN.files.retryLoad}</span>
-              </Button>
-            ) : null}
-            {state.parentId !== null ? (
-              <Button
-                variant="secondary"
-                onClick={() => onNavigateCrumb({ id: null, name: zhCN.files.rootAncestor })}
-              >
-                <span>{zhCN.files.backToRoot}</span>
-              </Button>
-            ) : null}
-          </div>
-        }
+        retryLabel={zhCN.files.retryLoad}
+        onRetry={state.error?.retry === "manual" || isSessionChangedError(state.error) ? onRetryInitial : undefined}
+        secondaryAction={state.parentId !== null ? (
+          <Button variant="secondary" size="sm" onClick={() => onNavigateCrumb({ id: null, name: zhCN.files.rootAncestor })}>
+            {zhCN.files.backToRoot}
+          </Button>
+        ) : undefined}
       />
     );
   }
@@ -134,8 +129,7 @@ export function FilesBody({
     return (
       <EmptyState
         icon="folder"
-        title={zhCN.files.emptyTitle}
-        description={zhCN.files.emptyDesc}
+        {...emptyTexts(state)}
         action={
           state.parentId !== null ? (
             <Button
@@ -164,7 +158,6 @@ export function FilesBody({
         onOpen={(entry) => { if (!isPendingFolder(entry)) onOpenEntry(entry); }}
         onTailFocus={onLoadMore}
         onContext={(entry, anchor, x, y) => { if (!isPendingFolder(entry)) onContext(entry, anchor, x, y); }}
-        onBlankContext={onBlankContext}
         thumbnailUrls={thumbnailUrls}
         onThumbnailError={onThumbnailError}
         onThumbnailLoad={onThumbnailLoad}
@@ -179,12 +172,14 @@ export function FilesBody({
       />
 
       <div ref={tailRef} data-pagination-status={state.paginationStatus}>
-        {state.error && ["append_error", "reload_required", "stopped_duplicate_cursor"].includes(state.paginationStatus) ? (
+        {state.error && ["append_error", "refresh_error", "reload_required", "stopped_duplicate_cursor"].includes(state.paginationStatus) ? (
           <InlineNotice
             tone={state.paginationStatus === "stopped_duplicate_cursor" ? "warning" : "error"}
             message={resolveMessage(state.error.messageKey)}
             action={state.paginationStatus === "reload_required" ? (
               <Button variant="secondary" size="sm" onClick={onRetryInitial}>{zhCN.files.reloadInitial}</Button>
+            ) : state.paginationStatus === "refresh_error" ? (
+              <Button variant="secondary" size="sm" onClick={onRetryInitial}>{zhCN.files.retryLoad}</Button>
             ) : state.paginationStatus === "append_error" && state.error.retry === "manual" ? (
               <Button variant="secondary" size="sm" onClick={onRetryAppend}>
                 {zhCN.files.retryAppend}

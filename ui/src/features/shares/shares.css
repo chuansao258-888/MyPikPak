@@ -125,6 +125,7 @@
 .mp-share-status[data-status="prohibited"] { color: var(--color-danger-text); }
 .mp-share-status-text { display: block; flex: 0 1 auto; }
 .mp-share-tail { min-height: 1px; }
+.mp-share-back { align-self: flex-start; }
 .mp-external-save { width: 104px; white-space: nowrap; }
 .mp-external-passcode { max-width: 340px; display: grid; gap: var(--space-8); }
 .mp-external-items { list-style: none; margin: var(--space-16) 0 0; padding: 0; }

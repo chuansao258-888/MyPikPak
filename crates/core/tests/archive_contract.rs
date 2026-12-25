@@ -312,7 +312,24 @@ async fn lost_extract_receipts_never_resubmit_and_status_reconciles() {
         .unwrap();
     assert_eq!(completed.state, ArchiveExtractState::Completed);
     assert_eq!(completed.completed_count, 1);
-    assert_eq!(fixture.peer.archive_counters(), (0, 1, 2));
+    assert_eq!(
+        completed.result_folder_id.as_deref(),
+        Some(format!("extract-folder-{}", operation.0).as_str())
+    );
+    assert_eq!(
+        completed
+            .refresh_archive_id
+            .as_ref()
+            .map(|id| id.0.as_str()),
+        Some("fixture-archive")
+    );
+    let repeated = fixture
+        .service
+        .get_extract_status(&fixture.sid, &operation)
+        .await
+        .unwrap();
+    assert!(repeated.refresh_archive_id.is_none());
+    assert_eq!(fixture.peer.archive_counters(), (0, 1, 3));
 }
 
 #[tokio::test]

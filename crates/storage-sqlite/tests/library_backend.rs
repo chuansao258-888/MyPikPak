@@ -5,6 +5,7 @@
     clippy::expect_used,
     clippy::panic
 )]
+#[allow(dead_code)]
 mod library_support;
 #[path = "../../core/tests/session_common/mod.rs"]
 #[allow(dead_code, unused_imports)]
@@ -24,6 +25,67 @@ async fn lib_b08_preview_never_writes_cloud() {
     h.service.cancel(&h.sid, &job);
     assert!(h.commit(&job, false).await.is_err());
 }
+#[tokio::test]
+async fn library_preview_retries_only_failed_rows_and_commits_both_matches() {
+    let h = Harness::new().await;
+    h.source.miss_second.store(true, SeqCst);
+    h.fallback.miss_second.store(true, SeqCst);
+    h.source.ambiguous.store(true, SeqCst);
+    let (job, mut rx) = h.start();
+    let first = bounded(rx.recv()).await.unwrap();
+    assert_eq!(first.folder_id, "w");
+    assert!(matches!(first.outcome, ScrapeOutcome::Ambiguous(_)));
+    h.service.choose(&h.sid, &job, "w", "two").unwrap();
+    let second = bounded(rx.recv()).await.unwrap();
+    assert_eq!(second.folder_id, "z");
+    assert!(matches!(second.outcome, ScrapeOutcome::NotFound));
+    assert_eq!(
+        h.service
+            .retry_preview(&h.sid, &job, vec!["z".into(), "w".into()]),
+        Err(DomainError::InvalidInput)
+    );
+    assert_eq!(
+        h.service
+            .retry_preview(&h.sid, &job, vec!["unknown".into()]),
+        Err(DomainError::InvalidInput)
+    );
+    h.source.miss_second.store(false, SeqCst);
+    h.fallback.miss_second.store(false, SeqCst);
+    h.source.ambiguous.store(false, SeqCst);
+    h.service
+        .retry_preview(&h.sid, &job, vec!["z".into()])
+        .unwrap();
+    let retried = bounded(rx.recv()).await.unwrap();
+    assert_eq!(retried.job_id, job);
+    assert_eq!(retried.folder_id, "z");
+    assert!(matches!(retried.outcome, ScrapeOutcome::Matched(_)));
+    assert_eq!(h.source.calls.load(SeqCst), 3);
+    let ops = bounded(h.service.commit(
+        &h.sid,
+        &job,
+        &["w".into(), "z".into()],
+        false,
+        false,
+        &h.ports,
+    ))
+    .await
+    .unwrap();
+    assert_eq!(ops.len(), 2);
+    assert_eq!(h.metadata().title, "two");
+    assert_eq!(h.store.work_metadata("a", "z").unwrap().title, "one");
+    assert_eq!(
+        h.service.retry_preview(&h.sid, &job, vec!["z".into()]),
+        Err(DomainError::OperationNotFound)
+    );
+    let (cancelled, _) = h.preview().await;
+    h.service.cancel(&h.sid, &cancelled);
+    assert_eq!(
+        h.service
+            .retry_preview(&h.sid, &cancelled, vec!["z".into()]),
+        Err(DomainError::OperationNotFound)
+    );
+}
+
 #[tokio::test]
 async fn lib_b08_ambiguous_requires_choice() {
     let h = Harness::new().await;
@@ -87,6 +149,26 @@ async fn lib_b09_steps_persist_and_resume_after_restart() {
     assert_eq!(h.cloud().requests.len(), 1);
 }
 #[tokio::test]
+async fn library_retry_resumes_replace_with_both_uploaded_entry_ids() {
+    let h = Harness::new().await;
+    h.source.cover.store(true, SeqCst);
+    h.cloud().rename_fail = true;
+    let op = h.fail().await;
+    assert_eq!(op.step, WriteOpStep::Rename);
+    assert_eq!(op.payload.files.len(), 2);
+    assert!(op.payload.files.iter().all(|file| file.entry_id.is_some()));
+    h.sql("UPDATE library_write_ops SET step='replace'");
+    let op = h.ops().remove(0);
+    assert_eq!(op.step, WriteOpStep::Replace);
+    h.retry(&op).await;
+    assert!(h.ops().is_empty());
+    assert_eq!(h.metadata().title, "one");
+    let cloud = h.cloud();
+    assert_eq!(cloud.requests.len(), 2);
+    assert_eq!(cloud.count("movie.nfo"), 1);
+    assert_eq!(cloud.count("fanart.jpg"), 1);
+}
+#[tokio::test]
 async fn lib_b09_retry_new_grant_no_conflict_no_duplicate() {
     let h = Harness::new().await;
     h.cloud().quota = true;
@@ -129,6 +211,46 @@ async fn lib_b09_cover_kept_unless_opted() {
     assert!(h.cloud().calls.contains(&"trash old".into()));
     assert_eq!(h.cloud().count("fanart.jpg"), 1);
 }
+#[tokio::test]
+async fn lc45_javdb_clean_cover_network_failure_fails_step_and_retry_fetches_again() {
+    let h = Harness::new().await;
+    h.source.javdb_clean.store(true, SeqCst);
+    *h.source.image_error.lock().unwrap() = Some(DomainError::NetworkFailed);
+    let (job, _) = h.preview().await;
+    assert_eq!(h.commit(&job, false).await, Err(DomainError::NetworkFailed));
+    let ops = h.ops();
+    assert_eq!(ops.len(), 1);
+    assert!(
+        !ops[0].payload.prepared,
+        "a failed cover fetch must leave the op unprepared so retry fetches the cover again"
+    );
+    assert_eq!(ops[0].error_code.as_deref(), Some("network_failed"));
+    assert_eq!(h.cloud().count("fanart.jpg"), 0);
+    assert_eq!(h.cloud().count("movie.nfo"), 0);
+    *h.source.image_error.lock().unwrap() = None;
+    h.retry(&ops[0]).await;
+    assert!(h.ops().is_empty());
+    assert_eq!(h.cloud().count("fanart.jpg"), 1);
+    assert_eq!(h.cloud().count("movie.nfo"), 1);
+}
+
+#[tokio::test]
+async fn lc45_preview_worker_ends_when_the_events_receiver_is_dropped() {
+    let h = Harness::new().await;
+    let (job, mut rx) = h.start();
+    bounded(rx.recv()).await.expect("first folder event");
+    bounded(rx.recv()).await.expect("second folder event");
+    drop(rx);
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(500);
+    while h.service.preview_is_open(&h.sid, &job) && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(
+        !h.service.preview_is_open(&h.sid, &job),
+        "the preview worker must end when nobody listens"
+    );
+}
+
 #[tokio::test]
 async fn lib_b09_loose_video_reuses_existing_code_folder() {
     let h = Harness::new().await;

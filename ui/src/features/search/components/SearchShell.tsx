@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { type DriveDisplayModesController, type DrivePort, type DrivePortError } from "../../files";
 import { shareCodeFromMatchedUrl } from "../../../domain/clipboard";
 import { OPEN_EXTERNAL_SHARE_EVENT } from "../../../domain/shareView";
-import { SearchOverlay } from "./SearchOverlay";
+import { SEARCH_OVERLAY_ID, SearchOverlay } from "./SearchOverlay";
 import { SearchResultsPage } from "./SearchResultsPage";
 import { SearchToolbarField } from "./SearchToolbarField";
 import { ShareCodeDialog } from "../dialogs/ShareCodeDialog";
@@ -145,6 +145,10 @@ export function SearchShell({
       onSubmit={(keyword) => workspace.submitSearch(keyword, workspace.searchFilter)}
       onClear={workspace.clearSearchDraft}
       onEscape={() => workspace.setOverlayOpen(false)}
+      onArrowDown={() => {
+        const firstRow = document.querySelector<HTMLElement>(`#${SEARCH_OVERLAY_ID} .mp-search-history-keyword`);
+        (firstRow ?? document.getElementById(SEARCH_OVERLAY_ID))?.focus();
+      }}
     />
   ) : null;
 
@@ -183,6 +187,7 @@ export function SearchShell({
           onPublishFeedback={onPublishFeedback}
           onContentRevision={onContentRevision}
           onOpenFolderById={onOpenFolder}
+          onBack={workspace.clearSearchDraft}
           active={activePage === "search"}
           sort={workspace.searchSort}
           onChangeSort={workspace.changeSearchSort}

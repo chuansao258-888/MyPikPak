@@ -20,7 +20,7 @@
 | `playback_set_volume` | `viewer` | `{ playbackId, windowId, generation, volume, muted, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
 | `playback_switch_variant` | `viewer` | `{ playbackId, windowId, generation, variantId, expectedSessionId }` | `{ opened, fellBack: { occurred, toVariantId } }` |
 | `playback_select_track` | `viewer` | `{ playbackId, windowId, generation, kind, trackId?, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
-| `playback_pick_subtitle` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ grantId, fileName, format } \| null` |
+| `playback_pick_subtitle` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ grantId, fileName, format } \| null`; a window that could not be opened fails with `file_dialog_unavailable` |
 | `playback_refresh_stream` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ playbackId, windowId, generation, state, film, variants }` |
 | `playback_list_external_players` | `viewer` | `{ playbackId, windowId, generation, expectedSessionId }` | `{ candidates: [{ appId, displayName }] }` |
 | `playback_launch_external` | `viewer` | `{ playbackId, windowId, generation, appId, expectedSessionId }` | `{ launched }` |

@@ -50,7 +50,7 @@ describe("M2 formal App", () => {
     current.post({ phase: "authenticated", session });
     expect(await screen.findByText("无法读取当前会话，请重试。")).toBeInTheDocument();
     expect(current.sessionControl.resync).toHaveBeenCalledExactlyOnceWith("current");
-    await userEvent.click(screen.getByRole("button", { name: "重新载入首屏" }));
+    await userEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("此文件夹为空")).toBeInTheDocument();
     expect(listDirectory.mock.calls[1]?.[0].cursor).toBeUndefined();
     expect(sessionPort.logout).not.toHaveBeenCalled();

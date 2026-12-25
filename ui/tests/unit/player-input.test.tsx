@@ -404,4 +404,21 @@ describe("M8b Player seek coalescing, keyboard, and fullscreen", () => {
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1), { timeout: 3000 });
   });
+
+  it("UI-6 ArrowUp while muted unmutes and raises volume", async () => {
+    const { opened, playbackPort, playerPort, setVolumeSpy } = createInputPorts({
+      stateOverrides: { volume: 48, muted: true },
+    });
+    render(
+      <PlayerPage
+        port={playbackPort}
+        playerPort={playerPort}
+        entryId="e-1"
+        sessionId="s1"
+        initialOpened={opened}
+      />,
+    );
+    await act(async () => { fireEvent.keyDown(window, { key: "ArrowUp" }); });
+    expect(setVolumeSpy).toHaveBeenCalledWith(expect.objectContaining({ volume: 53, muted: false }));
+  });
 });

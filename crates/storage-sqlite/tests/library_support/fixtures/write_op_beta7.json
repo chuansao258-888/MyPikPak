@@ -1,0 +1,80 @@
+{
+  "rootId": "r",
+  "videoId": null,
+  "candidate": {
+    "candidateId": "one",
+    "source": "dmm",
+    "metadata": {
+      "code": "ABC-123",
+      "title": "one",
+      "originalTitle": "original",
+      "releaseDate": "2020-01-01",
+      "runtimeMin": 80,
+      "plot": "plot",
+      "rating": 4.0,
+      "studio": "studio",
+      "label": "label",
+      "series": "s",
+      "directors": ["d"],
+      "tags": ["t"],
+      "actors": ["A", "B"],
+      "actorThumbs": { "A": "https://awsimgsrc.dmm.co.jp/A.jpg" },
+      "landscape": "",
+      "fanart": "https://awsimgsrc.dmm.co.jp/cover.jpg",
+      "javdbId": "",
+      "website": ""
+    },
+    "cover": "dmm_official_hd",
+    "diff": {
+      "additions": {
+        "code": "",
+        "title": "one",
+        "originalTitle": "original",
+        "releaseDate": "2020-01-01",
+        "runtimeMin": 80,
+        "plot": "plot",
+        "rating": 4.0,
+        "studio": "studio",
+        "label": "label",
+        "series": "s",
+        "directors": ["d"],
+        "tags": ["t"],
+        "actors": ["A", "B"],
+        "actorThumbs": {},
+        "landscape": "",
+        "fanart": "",
+        "javdbId": "",
+        "website": ""
+      }
+    }
+  },
+  "overwriteCover": true,
+  "files": [
+    {
+      "name": "movie.nfo",
+      "folderId": "w",
+      "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "entryId": "new-nfo",
+      "actor": null,
+      "requestId": "lib:beta7:upload:1"
+    },
+    {
+      "name": "fanart.jpg",
+      "folderId": "w",
+      "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "entryId": "new-cover",
+      "actor": null,
+      "requestId": "lib:beta7:upload:2"
+    },
+    {
+      "name": "A.jpg",
+      "folderId": ".actors",
+      "sha1": "",
+      "entryId": "avatar",
+      "actor": "A",
+      "requestId": null
+    }
+  ],
+  "prepared": true,
+  "nfoOnly": false
+}

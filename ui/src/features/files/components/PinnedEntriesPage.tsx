@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { DriveMenu } from "../../../components/DriveMenu";
+import { selectAllCommand, usePagePanel } from "../../../components/page";
 import {
   Button,
   EmptyState,
@@ -54,6 +55,16 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
   const groups: SelectionAction[][] = [canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: zhCN.files.unpin,
     onSelect: () => onUnpin(selection) }] : []];
 
+  const page = useRef<HTMLElement>(null);
+  const selectIds = (ids: string[]) => { setSelectedIds(ids); setAnchorId(null); };
+  // CONS-R5: Delete runs the same unpin as the bottom bar (CONS-R6). The pinned list has no rename.
+  const onDeleteKey = canUnpin ? () => { if (selection.length > 0) onUnpin(selection); } : undefined;
+  const pageMenu = usePagePanel({
+    page, menuLabel: zhCN.files.pinnedBlankLabel,
+    commands: [selectAllCommand({ ids: entryIds, selectedIds: selection, onChange: selectIds, label: zhCN.shell.components.selectAllLabel })],
+    selection: { count: selection.length, onDelete: onDeleteKey },
+  });
+
   const handleSelect = (entryId: string, modifiers: { additive: boolean; range: boolean }) => {
     const next = selectInList(entryIds, { selectedIds, anchorId }, entryId, modifiers);
     setSelectedIds(next.selectedIds);
@@ -61,15 +72,15 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
   };
 
   return (
-    <section className="mp-page" aria-label={zhCN.files.pinnedAriaLabel}>
+    <section className="mp-page" ref={page} aria-label={zhCN.files.pinnedAriaLabel}>
       <PageHeader
         title={zhCN.files.pinnedTitle}
         rightSlot={<div className="mp-header-end">
           {/* SEL-R2: 全选/取消全选 before the trailing summary; SEL-R3 resets the anchor. */}
           <SelectAllButton ids={entryIds} selectedIds={selection} label={zhCN.shell.components.selectAllLabel} disabled={items.length === 0}
-            onChange={(ids) => { setSelectedIds(ids); setAnchorId(null); }} />
+            onChange={selectIds} />
           <SelectionSummary count={selection.length} text={zhCN.files.selectionCountText(selection.length)}
-            clearLabel={zhCN.bubble.clearSelection} onClear={() => { setSelectedIds([]); setAnchorId(null); }} />
+            clearLabel={zhCN.bubble.clearSelection} onClear={() => selectIds([])} />
         </div>}
       />
       {items.length === 0 ? (
@@ -81,7 +92,7 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
           viewMode="list"
           labels={pinnedFileListLabels}
           onSelect={handleSelect}
-          onClearSelection={() => { setSelectedIds([]); setAnchorId(null); }}
+          onClearSelection={() => selectIds([])}
           onContext={(entry, anchor, x, y) => {
             if (!selectionSet.has(entry.id)) setSelectedIds([entry.id]);
             setContext({ anchor, x, y });
@@ -90,10 +101,8 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
             const pin = pinById.get(entry.id);
             if (pin) onOpen(pin);
           }}
-          // CONS-R5: Ctrl+A selects every loaded pin; Delete runs the same unpin as the
-          // bottom bar (CONS-R6). The pinned list has no rename, so no F2 handler.
-          onSelectAllKey={() => { setSelectedIds(entryIds); setAnchorId(null); }}
-          onDeleteKey={canUnpin ? () => { if (selection.length > 0) onUnpin(selection); } : undefined}
+          onSelectAllKey={() => selectIds(entryIds)}
+          onDeleteKey={onDeleteKey}
           rowActions={canUnpin ? (entry) => (
             <Button variant="secondary" size="sm" aria-label={zhCN.files.unpinItemLabel(entry.name)} onClick={() => onUnpin([entry.id])}>
               {zhCN.files.unpin}
@@ -101,12 +110,13 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
           ) : undefined}
         />
       )}
-      <SelectionActionBar open={selection.length > 0 && canUnpin} groups={groups} />
+      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selection.length > 0 && canUnpin} groups={groups} />
       {context ? <DriveMenu className="mp-context-menu" label={zhCN.files.pinnedContextLabel} anchor={context.anchor}
         point={{ x: context.x, y: context.y }}
         onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>
         <SelectionActionMenuItems groups={groups} onSelect={(action) => { setContext(null); action.onSelect(); }} />
       </DriveMenu> : null}
+      {pageMenu}
     </section>
   );
 }

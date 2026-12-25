@@ -142,4 +142,5 @@ pub struct ArchiveExtractStatusDto {
     pub completed_count: u32,
     pub total_count: u32,
     pub extract_id: Option<String>,
+    pub result_folder_id: Option<String>,
 }

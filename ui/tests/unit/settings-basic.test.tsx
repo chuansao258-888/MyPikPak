@@ -32,7 +32,7 @@ function Harness({
 }
 
 describe("Settings basic section", () => {
-  it("shows 已保存 on successful toggle, keeps focus during save (M7B-U-06), and shows 需重启 on gpu_acceleration", async () => {
+  it("updates the toggle silently on success (UI-14 T0), keeps focus during save (M7B-U-06), and shows 需重启 on gpu_acceleration", async () => {
     const base = createSyntheticSettingsPort("default");
     let resolveUpdate!: (v: SettingsApplyStatus) => void;
     const port: SettingsPort = {
@@ -55,7 +55,8 @@ describe("Settings basic section", () => {
     await act(async () => {
       resolveUpdate({ status: "applied", value: { kind: "bool", value: false } });
     });
-    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
+    await waitFor(() => expect(sleepToggle).not.toHaveAttribute("aria-busy", "true"));
+    expect(screen.queryByText("已保存")).toBeNull();
     expect(sleepToggle).toHaveAttribute("aria-checked", "false");
     expect(sleepToggle).toHaveFocus();
 

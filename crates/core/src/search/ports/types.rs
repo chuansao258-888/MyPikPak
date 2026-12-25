@@ -136,6 +136,7 @@ pub struct IndexedRow {
     pub created_at_ms: Option<i64>,
     pub starred: bool,
     pub location_label: String,
+    pub ancestor_ids: Vec<String>,
 }
 
 /// BRN-05: the indexed parent and the names of the other children of that

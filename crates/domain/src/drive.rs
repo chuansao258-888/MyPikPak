@@ -9,6 +9,21 @@ pub enum EntryKind {
     File,
 }
 
+/// LC-35: the server's completion phase for one file entry read by id.
+/// Only `Pending` authorizes a permanent delete of an unfinished upload's
+/// placeholder; `Missing` and `Unknown` settle the cleanup without deleting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryPhase {
+    /// The server reports the entry complete and usable.
+    Complete,
+    /// The server reports the entry not complete (still processing).
+    Pending,
+    /// The server has no such entry.
+    Missing,
+    /// The server gave no usable phase value.
+    Unknown,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum EntryCategory {

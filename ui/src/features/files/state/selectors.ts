@@ -6,7 +6,6 @@ import {
 } from "./reducer";
 import type { BatchItemResult, DriveFacet, DriveFilter, DrivePort, DriveEntry, FilesState, PaginationStatus } from "./types";
 import type { DuplicateScope } from "../../../domain/duplicates";
-import { isTextLikeFileName } from "../../../domain/textFiles";
 
 export function applyBatchStateChange(
   prev: FilesState,
@@ -80,6 +79,7 @@ export function isListingEmpty(state: {
   return (state.loadStatus === "ready" || state.loadStatus === "empty")
     && state.items.length === 0
     && state.nextCursor === null
+    && state.paginationStatus !== "refresh_error"
     && state.paginationStatus !== "reload_required"
     && state.paginationStatus !== "stopped_duplicate_cursor";
 }
@@ -184,13 +184,23 @@ export function getFilesPageTitle(options: {
   return isRoot ? defaultTitle : lastBreadcrumbName ?? defaultTitle;
 }
 
-const PLAYABLE_MEDIA_CATEGORIES = new Set(["image", "video", "audio"]);
+export type EntryOpenAction = "folder" | "archive" | "viewer";
+
+/** LC-41 / VWR-B05: every file reaches the viewer (which shows its unsupported
+ *  card when the format has no preview), except an archive that keeps its own
+ *  dialog. */
+export function resolveEntryOpenAction(
+  entry: { kind: string; category: string; name?: string },
+): EntryOpenAction {
+  if (entry.kind === "folder") return "folder";
+  const name = (entry.name ?? "").toLowerCase();
+  if (name.endsWith(".zip")) return "archive";
+  return "viewer";
+}
 
 export function canOpenMediaEntry(
   entry: { kind: string; category: string; name?: string },
   onOpenMedia?: unknown,
 ): boolean {
-  return Boolean(onOpenMedia)
-    && entry.kind === "file"
-    && (PLAYABLE_MEDIA_CATEGORIES.has(entry.category) || isTextLikeFileName(entry.name ?? ""));
+  return Boolean(onOpenMedia) && resolveEntryOpenAction(entry) === "viewer";
 }

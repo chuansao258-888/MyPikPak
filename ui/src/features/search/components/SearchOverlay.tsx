@@ -9,6 +9,8 @@ import type { SearchFilter } from "../state/types";
 
 const CHIP_ORDER: SearchFilter[] = ["starred", "audio", "image", "video", "folder", "shared", "uploaded"];
 
+export const SEARCH_OVERLAY_ID = "mp-search-overlay";
+
 export interface SearchOverlayProps {
   anchor: HTMLElement | null;
   history: string[];
@@ -71,6 +73,25 @@ export function SearchOverlay({
     },
   });
 
+  // UI-36(a): the overlay closes when focus moves to a node outside the field and the panel. Without a
+  // target the focus was lost, not moved: its row was removed or the window went to the background.
+  // From there it can arrive outside without another focusout, so the arrival counts as well.
+  useEffect(() => {
+    if (confirmClear) return undefined;
+    const closeFor = (next: EventTarget | null) => {
+      if (!(next instanceof Node) || panel.current?.contains(next) || anchor?.contains(next)) return;
+      onClose();
+    };
+    const onFocusOut = (event: FocusEvent) => closeFor(event.relatedTarget);
+    const onFocusIn = (event: FocusEvent) => closeFor(event.target);
+    document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("focusin", onFocusIn);
+    };
+  }, [anchor, confirmClear, onClose]);
+
   if (!anchor) return null;
   const chips = CHIP_ORDER.filter((chip) => supportedFilters.includes(chip));
 
@@ -79,10 +100,19 @@ export function SearchOverlay({
       {createPortal(
         <div
           ref={panel}
+          id={SEARCH_OVERLAY_ID}
           role="dialog"
           aria-label={zhCN.search.overlayAriaLabel}
           className="mp-search-overlay mp-glass"
+          tabIndex={-1}
           style={floating.style}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowUp") return;
+            const row = event.target instanceof Element ? event.target.closest(".mp-search-history-row") : null;
+            if (!row || row !== panel.current?.querySelector(".mp-search-history-row")) return;
+            event.preventDefault();
+            anchor.querySelector<HTMLInputElement>("input")?.focus();
+          }}
         >
           <div className="mp-search-overlay-body">
             <div className="mp-search-section-header">

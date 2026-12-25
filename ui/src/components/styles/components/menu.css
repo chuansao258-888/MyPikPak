@@ -7,30 +7,13 @@
   z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
-  /* L02: a menu never outgrows the viewport; long lists scroll inside it. */
-  max-height: min(60vh, 420px);
+  /* L02 / LC-43: a menu never outgrows the viewport (8 px margin top and bottom);
+     long lists scroll inside it. */
+  max-height: min(60vh, 420px, calc(100vh - 16px));
   overflow: auto;
   border-radius: var(--radius-card);
   padding: var(--space-6);
   background: var(--surface-menu-solid-bg);
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb-bg) transparent;
-}
-
-/* A menu that hosts an inline submenu (加入合集 → 最近使用的合集) must not clip it:
-   the submenu is positioned outside the parent box (ui-round6 topmost hit test). */
-.mp-drive-menu:has(.mp-collection-recent-menu) {
-  max-height: none;
-  overflow: visible;
-}
-
-.mp-drive-menu::-webkit-scrollbar {
-  width: 4px;
-}
-
-.mp-drive-menu::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-2);
-  background: var(--scrollbar-thumb-bg);
 }
 
 .mp-drive-menu button {
@@ -51,7 +34,7 @@
 }
 
 .mp-drive-menu button:hover,
-.mp-drive-menu button:focus-visible,
+.mp-drive-menu:not([data-opened-by="pointer"]) button:focus-visible,
 .mp-drive-menu button[role="menuitemradio"][aria-checked="true"] {
   background: var(--color-accent-tint);
 }
@@ -110,7 +93,7 @@
 }
 
 .mp-drive-menu.mp-context-menu {
-  backdrop-filter: none;
+  /* DESIGN-PREF-24: keep the elevated backdrop blur so row text behind never bleeds through. */
   transform-origin: top left;
 }
 
@@ -146,8 +129,18 @@
 }
 
 .mp-drive-menu button:hover,
-.mp-drive-menu button:focus-visible {
+.mp-drive-menu:not([data-opened-by="pointer"]) button:focus-visible {
   background: var(--surface-hair-color);
+}
+
+/* UI-45: a menu opened with the pointer shows the focus from the first key press on. */
+.mp-drive-menu[data-opened-by="pointer"] button:focus-visible { outline: none; }
+
+/* RCM-2: an entry that cannot run looks like a disabled button. */
+.mp-drive-menu button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  background: transparent;
 }
 
 .mp-drive-menu button[role="menuitemradio"][aria-checked="true"] {
@@ -161,7 +154,7 @@
 .mp-context-menu > .mp-collection-recent-menu { width: 100%; }
 .mp-context-menu > .mp-collection-recent-menu > button[role="menuitem"] { width: 100%; }
 .mp-collection-recent-chevron { margin-left: auto; }
-.mp-context-menu.mp-collection-recent-submenu { position: absolute; z-index: var(--z-popover); }
+.mp-context-menu.mp-collection-recent-submenu { position: fixed; z-index: var(--z-popover); }
 .mp-collection-recent-submenu button span { overflow: hidden; white-space: nowrap; }
 
 /* CONS-R16 (2026-12-20): the Library menus restyle `.mp-drive-menu button` above at equal

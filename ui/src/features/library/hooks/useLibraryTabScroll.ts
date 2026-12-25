@@ -7,6 +7,12 @@ interface Options {
   segment: LibrarySegment;
   selectedWork: string | null;
   entityKey: string | null;
+  /** V12/F4: the rows of this tab are not on the wall yet. It paints those of the place before, the loading
+   *  state or an error, and where the panel stands then is not a position of this tab. */
+  rowsHeld?: boolean;
+  /** F2: the place goes back to a work. The wall brings it to its place, and a second scroll from here
+   *  would look like one of the user, which ends its search in the later pages. */
+  anchored?: boolean;
   changeSegment: (segment: LibrarySegment) => void;
   openWork: (folderId: string) => void;
   openEntity: (value: LibraryEntity) => void;
@@ -20,6 +26,8 @@ export function useLibraryTabScroll({
   segment,
   selectedWork,
   entityKey,
+  rowsHeld = false,
+  anchored = false,
   changeSegment,
   openWork,
   openEntity,
@@ -34,14 +42,14 @@ export function useLibraryTabScroll({
   const tabKey = `${accountKey}:${segment}`;
   const saveTabScroll = useCallback(() => {
     const panel = panelRef.current;
-    if (!panel || selectedWork || entityKey) return;
+    if (!panel || selectedWork || entityKey || rowsHeld) return;
     scrollByTab.current.set(tabKey, panel.scrollTop);
-  }, [entityKey, selectedWork, tabKey]);
+  }, [entityKey, rowsHeld, selectedWork, tabKey]);
   useLayoutEffect(() => {
     const panel = panelRef.current;
-    if (!panel || selectedWork || entityKey) return;
+    if (!panel || selectedWork || entityKey || rowsHeld || anchored) return;
     panel.scrollTop = scrollByTab.current.get(tabKey) ?? 0;
-  }, [entityKey, selectedWork, tabKey]);
+  }, [anchored, entityKey, rowsHeld, selectedWork, tabKey]);
   const resetQueryScroll = () => {
     const panel = panelRef.current;
     if (!panel) return;
@@ -71,7 +79,7 @@ export function useLibraryTabScroll({
   }, [openTag, saveTabScroll]);
   const onScroll = (event: SyntheticEvent<HTMLElement>) => {
     event.currentTarget.dataset.scrolled = String(event.currentTarget.scrollTop > 2);
-    if (!selectedWork && !entityKey) scrollByTab.current.set(tabKey, event.currentTarget.scrollTop);
+    if (!selectedWork && !entityKey && !rowsHeld) scrollByTab.current.set(tabKey, event.currentTarget.scrollTop);
     if (segment !== "works" && segment !== "collections" &&
         event.currentTarget.scrollHeight - event.currentTarget.scrollTop - event.currentTarget.clientHeight < event.currentTarget.clientHeight * 2) {
       void loadMore();

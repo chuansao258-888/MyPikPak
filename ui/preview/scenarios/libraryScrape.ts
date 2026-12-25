@@ -7,11 +7,12 @@ function outcome(index: number): ScrapeOutcome {
     candidateId: "one", title: "示例作品 · 通常版", cover: "dmm_official_hd",
     tags: 3, actors: 1, directors: 0, fields: [],
   };
-  switch (index % 5) {
+  switch (index % 6) {
     case 1: return { kind: "ambiguous", value: [candidate, { ...candidate, candidateId: "two", title: "示例作品 · 特别版" }] };
     case 2: return { kind: "not_found" };
     case 3: return { kind: "failed", value: "network_failed" };
     case 4: return { kind: "matched", value: { ...candidate, cover: "no_official_cover" } };
+    case 5: return { kind: "matched", value: { ...candidate, cover: "jav_db_clean" } };
     default: return { kind: "matched", value: candidate };
   }
 }
@@ -58,6 +59,20 @@ export function syntheticScrape(works: (s: string) => LibraryWork[], account: (s
         }, 30 * (index + 1));
       });
       return { jobId };
+    },
+    async scrapeRetry({ expectedSessionId: sessionId, jobId, folderIds }) {
+      if (jobId !== active || !folderIds.length) throw new Error("invalid_input");
+      const byId = new Map(works(sessionId).map((w) => [w.folderId, w]));
+      folderIds.forEach((folderId, index) => {
+        const work = byId.get(folderId);
+        const result: ScrapeOutcome = work?.manualCode || work?.code
+          ? outcome(0) : { kind: "failed", value: "invalid_input" };
+        setTimeout(() => {
+          if (active !== jobId) return;
+          results.set(folderId, result);
+          previews.forEach((emit) => emit({ sessionId, jobId, folderId, outcome: result }));
+        }, 30 * (index + 1));
+      });
     },
     async scrapeChoose({ jobId, folderId, candidateId }) {
       const current = results.get(folderId);

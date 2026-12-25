@@ -60,6 +60,18 @@ it("LC-8 prefers the size the server reports", async () => {
   expect(document.querySelector(".mp-share-summary p")).toHaveTextContent("2.0 KB");
 });
 
+it("UI-33 a folder without a known size shows no size in the share dialog (never 0 B)", async () => {
+  const create = vi.fn().mockResolvedValue({ ...detail, record: { ...detail.record, sizeBytes: 0 }, clipboardCopied: true });
+  const folder: DriveEntry = { ...file, id: "dir-a", name: "旅行照片", kind: "folder", category: "folder", sizeBytes: null };
+  render(<ShareCreateDialog entries={[folder]} sessionId="session" port={sharePort({ create })} now={now}
+    onClose={vi.fn()} onChanged={vi.fn()} onSessionChanged={vi.fn()} />);
+  expect(document.querySelector(".mp-share-summary p")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "创建分享" }));
+  await screen.findByRole("dialog", { name: "分享链接创建成功" });
+  expect(document.querySelector(".mp-share-summary p")).toBeNull();
+  expect(document.querySelector(".mp-share-summary")?.textContent).not.toContain("0 B");
+});
+
 it("maps forever, presets, and custom dates and rejects past dates", () => {
   const today = todayDay(now);
   expect(asExpiration({ option: "forever", day: null }, today)).toEqual({ kind: "forever" });

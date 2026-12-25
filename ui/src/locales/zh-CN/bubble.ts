@@ -51,6 +51,8 @@ export const bubble = {
   confirm: "确定",
   cancel: "取消",
   busy: "处理中…",
+  removeFailed: "移除任务失败，请重试。",
+  clearFailed: "清除任务失败，请重试。",
   state: {
     queued: "排队中",
     running: "进行中",

@@ -6,6 +6,7 @@ use tauri::Emitter;
 use tokio::sync::mpsc::unbounded_channel;
 
 const SCRAPE_PREVIEW_OPERATION: &str = "library_scrape_preview";
+const SCRAPE_RETRY_OPERATION: &str = "library_scrape_retry";
 const SCRAPE_CHOOSE_OPERATION: &str = "library_scrape_choose";
 const SCRAPE_CANCEL_OPERATION: &str = "library_scrape_cancel";
 const SCRAPE_COMMIT_OPERATION: &str = "library_scrape_commit";
@@ -85,11 +86,7 @@ pub async fn library_scrape_preview<R: Runtime>(
         SCRAPE_PREVIEW_OPERATION,
         |error: DomainError| IpcError::from(error),
         async {
-            if input.request_id.trim().is_empty()
-                || input.request_id.len() > 128
-                || input.folder_ids.is_empty()
-                || input.folder_ids.len() > 500
-            {
+            if input.request_id.trim().is_empty() || input.request_id.len() > 128 {
                 return Err(DomainError::InvalidInput);
             }
             let runtime = state
@@ -100,6 +97,7 @@ pub async fn library_scrape_preview<R: Runtime>(
             if let Some((session, request, job)) = slot.as_ref()
                 && session == &s
                 && request == &input.request_id
+                && svc.preview_is_open(&s, job)
             {
                 return Ok(LibraryPreviewDto {
                     job_id: job.clone(),
@@ -165,6 +163,24 @@ pub async fn library_scrape_preview<R: Runtime>(
                 });
             Ok(LibraryPreviewDto { job_id })
         },
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn library_scrape_retry<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibraryScrapeRetryInput,
+) -> Result<(), IpcError> {
+    let s = &input.expected_session_id;
+    let svc = service(&window, &state, s)?;
+    timed_command(
+        &state,
+        SCRAPE_RETRY_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async { svc.retry_preview(s, &input.job_id, input.folder_ids) },
     )
     .await
 }

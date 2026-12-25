@@ -541,3 +541,176 @@ async fn lc5_pack_refresh_of_an_unindexed_entry_asks_the_incremental_sync() {
     }
     assert_eq!(inner.list_calls.load(Relaxed), 0);
 }
+
+/// F06 / LC-5: an observer refreshing a previously unopened parent must use an
+/// atomic `current_or_initialize` under the per-scope gate so a concurrent first
+/// folder open is never superseded even if the observer started before it.
+#[tokio::test]
+async fn f06_observer_does_not_supersede_concurrent_first_folder_open() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        listed("f1", "F1", EntryKind::Folder, None),
+        listed("leaf1", "leaf1.txt", EntryKind::File, Some("f1")),
+    ]);
+    let h = Harness::new(source);
+    let account = "f06-first-open".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    let inner = Arc::new(StubDriveRemote::default());
+    // 1st call: observer's refresh crawl fails; 2nd call: user's lr1 reconcile succeeds.
+    inner.list_pages.lock().unwrap().extend([
+        Err(mypikpak_domain::error::DomainError::NetworkFailed),
+        Ok(page(&[("user-fresh", "user-fresh.txt")])),
+    ]);
+    let observed = Arc::new(ObservedDriveRemote::new(inner.clone(), h.service.clone()));
+
+    // Hold the per-scope gate while `f1` is still unopened (epoch == 0).
+    let hold = observed.acquire_scope_for_test(&account, Some("f1")).await;
+    let user = {
+        let observed = Arc::clone(&observed);
+        let account = account.clone();
+        tokio::spawn(async move {
+            observed
+                .list_directory(
+                    &account,
+                    &DriveListQuery {
+                        parent_id: Some(EntryId("f1".into())),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap()
+        })
+    };
+    // Let the user's page-1 open park on the gate ahead of the observer.
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+
+    // Observer reads current() == None while `hold` is still held, then queues behind user.
+    observed
+        .entries_converted(&account, None, &[EntryId("leaf1".into())])
+        .await;
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+    drop(hold);
+
+    let first = tokio::time::timeout(Duration::from_secs(5), user)
+        .await
+        .expect("user open hung")
+        .expect("user task");
+    let cursor = first.next_cursor.expect("lr1 reconcile cursor");
+    wait_list_calls(&inner, 1).await;
+
+    let reconciled = observed
+        .list_directory(
+            &account,
+            &DriveListQuery {
+                parent_id: Some(EntryId("f1".into())),
+                cursor: Some(cursor),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        inner.list_calls.load(Relaxed),
+        2,
+        "observer must not supersede the user's first folder open"
+    );
+    assert!(
+        reconciled
+            .items
+            .iter()
+            .any(|entry| entry.id.0 == "user-fresh"),
+        "user reconcile must replace stale local rows"
+    );
+}
+
+/// F07 / LC-5: converting entries from more than `UPLOAD_REFRESH_KEYS_MAX` (256)
+/// distinct parents in one batch triggers incremental sync instead of silently
+/// evicting earlier armed parent refreshes.
+#[tokio::test]
+async fn f07_over_256_parents_in_one_conversion_triggers_incremental_sync() {
+    let source = Arc::new(ProgrammableSource::default());
+    let mut entry_ids = Vec::new();
+    {
+        let mut entries = source.entries.lock().unwrap();
+        for i in 0..260usize {
+            let parent = format!("p{i:03}");
+            let child = format!("c{i:03}");
+            entries.push(listed(&parent, &parent, EntryKind::Folder, None));
+            entries.push(listed(&child, &child, EntryKind::Folder, Some(&parent)));
+            entry_ids.push(EntryId(child));
+        }
+    }
+    let h = Harness::new(source.clone());
+    let account = "f07-260-parents".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while h.service.l3_busy_for_test(&account) {
+        assert!(tokio::time::Instant::now() < deadline, "L3 never settled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    h.clock.advance(5_000);
+
+    let inner = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let before = source.changes_calls.load(Relaxed);
+
+    observed.entries_converted(&account, None, &entry_ids).await;
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while source.changes_calls.load(Relaxed) == before {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "incremental sync was not triggered for >256 parents"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// F07 / LC-5: when an armed refresh in the bounded registry would be evicted
+/// by a later refresh before its coalescing window fires, incremental sync is
+/// triggered instead of silently dropping the evicted refresh.
+#[tokio::test]
+async fn f07_armed_refresh_eviction_triggers_incremental_sync() {
+    let source = Arc::new(ProgrammableSource::default());
+    source
+        .entries
+        .lock()
+        .unwrap()
+        .push(listed("f000", "F000", EntryKind::Folder, None));
+    let h = Harness::new(source.clone());
+    let account = "f07-evict".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while h.service.l3_busy_for_test(&account) {
+        assert!(tokio::time::Instant::now() < deadline, "L3 never settled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    h.clock.advance(5_000);
+
+    let inner = Arc::new(StubDriveRemote::default());
+    let observed = ObservedDriveRemote::new(inner, h.service.clone());
+    let before = source.changes_calls.load(Relaxed);
+
+    for i in 0..=256 {
+        observed.upload_completed(&account, Some(&EntryId(format!("f{i:03}"))));
+    }
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while source.changes_calls.load(Relaxed) == before {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "incremental sync was not triggered on armed refresh eviction"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}

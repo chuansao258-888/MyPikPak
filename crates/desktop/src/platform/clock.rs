@@ -116,6 +116,14 @@ impl ShareClock for MonotonicClock {
     }
 }
 
+impl mypikpak_core::library::ports::ScrapeClock for MonotonicClock {
+    fn now_ms(&self) -> u64 {
+        // F-13: the JavDB door's 1 h deadline follows monotonic time, so a
+        // wall-clock correction can neither extend nor shorten it.
+        <Self as Clock>::now_ms(self)
+    }
+}
+
 #[allow(clippy::disallowed_methods, reason = "BE-R7 entry point")]
 fn local_calendar_date_now() -> CalendarDate {
     #[cfg(windows)]
@@ -260,5 +268,21 @@ mod tests {
             "offset {offset} out of +-14h range"
         );
         assert_eq!(offset % 900, 0, "offset {offset} must be a 15-min multiple");
+    }
+
+    #[test]
+    fn scrape_clock_is_monotonic_and_not_wall_time() {
+        use mypikpak_core::library::ports::ScrapeClock;
+        let clock = MonotonicClock::new();
+        let scrape = ScrapeClock::now_ms(&clock);
+        let transfer = <MonotonicClock as Clock>::now_ms(&clock);
+        assert!(
+            scrape < 365 * 24 * 60 * 60 * 1000,
+            "the JavDB door must use the monotonic source, not wall time: {scrape}"
+        );
+        assert!(
+            scrape <= transfer,
+            "monotonic scrape clock {scrape} is behind the transfer clock {transfer}"
+        );
     }
 }

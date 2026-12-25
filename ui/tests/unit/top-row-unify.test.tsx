@@ -84,7 +84,7 @@ describe("TOP-R1 summary last in the title row", () => {
     const trashPort = {
       list: vi.fn(async () => ({
         items: [{ id: "t1", name: "旧项目.zip", kind: "file" as const, category: "archive" as const, sizeBytes: 10,
-          deletedAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null }],
+          purgeAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null }],
         nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 0,
       })),
       restore: vi.fn(), issueConfirmation: vi.fn(), deletePermanently: vi.fn(), empty: vi.fn(),
@@ -131,7 +131,7 @@ describe("TOP-R2b: selecting never removes a page-level button", () => {
     const trashPort = {
       list: vi.fn(async () => ({
         items: [{ id: "t1", name: "旧项目.zip", kind: "file" as const, category: "archive" as const, sizeBytes: 10,
-          deletedAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null }],
+          purgeAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null }],
         nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 0,
       })),
       restore: vi.fn(), issueConfirmation: vi.fn(), deletePermanently: vi.fn(), empty: vi.fn(),
@@ -208,7 +208,7 @@ describe("TOP-R2/R3 few-action pages: title buttons + capsule", () => {
     const trashPort = {
       list: vi.fn(async () => ({
         items: [{ id: "t1", name: "旧项目.zip", kind: "file" as const, category: "archive" as const, sizeBytes: 10,
-          deletedAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null }],
+          purgeAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null }],
         nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 0,
       })),
       restore: vi.fn(), issueConfirmation: vi.fn(), deletePermanently: vi.fn(), empty: vi.fn(),

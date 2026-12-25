@@ -121,7 +121,6 @@ export const settings = {
   },
   notifications: {
     sectionAlerts: "任务提醒",
-    sectionCache: "本地索引缓存",
     taskCompletedTitle: "任务完成时通知",
     taskCompletedDesc: "云下载任务和上传完成时通知。",
     taskFailedTitle: "任务失败时通知",
@@ -176,6 +175,7 @@ export const settings = {
     updateAvailable: (latest: string) => `发现新版本 ${latest}。`,
     updateError: "检查更新失败，请检查网络后重试。",
     sectionDiagnostics: "诊断与日志",
+    sectionLocalCache: "本地缓存",
     openLogsTitle: "本地运行日志",
     openLogsDesc: "自动脱敏并按大小轮转（单份 ≤ 5 MB，最多保留 5 份），反馈问题时可打开查看或发送给开发者。",
     openLogsButton: "打开日志文件夹",

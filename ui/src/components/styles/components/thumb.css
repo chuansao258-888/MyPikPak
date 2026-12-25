@@ -1,0 +1,5 @@
+/* UIF R30: shared Thumb picture states. Content-only helpers: no frame geometry,
+   callers size the frame around them. */
+.mp-thumb-placeholder { display: inline-grid; grid-area: 1 / 1; place-items: center; }
+/* APH: actor photos crop the face area; the same crop applies to local and cloud avatars. */
+.mp-thumb--avatar .mp-thumb-img { grid-area: 1 / 1; object-position: 50% 20%; }

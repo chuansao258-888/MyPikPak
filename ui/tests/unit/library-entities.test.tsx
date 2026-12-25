@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ActorGrid } from "../../src/features/library/components/ActorGrid";
 import { TagList } from "../../src/features/library/components/TagList";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
+import { EntitySegment } from "../../src/features/library/components/EntitySegment";
 import { applyEntityToFilter, entitySegment, type LibraryEntity, type LibraryWorkDetail } from "../../src/domain/library";
 
 const actor = (id: number, name: string, count: number, avatarEntryId: string | null = null): LibraryEntity => ({
@@ -45,6 +46,34 @@ describe("LIB-1c entity surfaces", () => {
     expect(view.container.querySelector(".mp-lib-avatar img")?.getAttribute("src")).toBe("blob:avatar");
     const initials = [...view.container.querySelectorAll(".mp-lib-avatar")].map((node) => node.textContent);
     expect(initials).toContain("白");
+  });
+
+  it("UI-32 counts an entity once, and the found count only appears while filtering", () => {
+    const base = {
+      segment: "actors" as const,
+      items: [actor(1, "甲", 7), actor(2, "乙", 3)],
+      total: 2,
+      sort: "count" as const,
+      onQuery: vi.fn(),
+      onSort: vi.fn(),
+      loading: false,
+      loaded: true,
+      error: "",
+      onRetry: vi.fn(),
+      thumbnailUrls: new Map<string, string>(),
+      coverFor: () => undefined,
+      onOpen: vi.fn(),
+      onOpenTag: vi.fn(),
+      onRenameTag: vi.fn(),
+      onDeleteTag: vi.fn(),
+    };
+    const view = render(<EntitySegment {...base} query="" />);
+    expect(view.container.querySelector(".mp-library-entity-total")).toBeNull();
+    expect(screen.queryByText("共 2 项")).toBeNull();
+    view.unmount();
+    const filtered = render(<EntitySegment {...base} query="甲" />);
+    expect(filtered.getByText("找到 2 项")).toBeInTheDocument();
+    filtered.unmount();
   });
 
   it("lib_b06_entity_page_prefilters", () => {

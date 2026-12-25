@@ -35,29 +35,6 @@
   z-index: -1;
 }
 
-/* L17: fixed-height list keeps a visible 4 px scroll thumb (DESIGN-PREF-22). */
-.mp-library-page .mp-scrape-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb-bg) transparent;
-}
-
-.mp-library-page .mp-scrape-scroll::-webkit-scrollbar {
-  width: 4px;
-}
-
-.mp-library-page .mp-scrape-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.mp-library-page .mp-scrape-scroll::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-2);
-  background: var(--scrollbar-thumb-bg);
-}
-
-.mp-library-page .mp-scrape-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover-bg);
-}
-
 .mp-scrape-more {
   margin: 0 0 var(--space-8);
   color: var(--color-ink-secondary);
@@ -73,6 +50,13 @@
   gap: var(--space-4);
   color: var(--color-warn-text);
   background: var(--color-warning-tint);
+}
+
+.mp-scrape-row-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
 }
 
 /* W4 (styles-ownership): the L19 `.mp-work-poster--frame` variants (shared PosterCard

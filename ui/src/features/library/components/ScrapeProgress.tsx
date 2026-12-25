@@ -60,8 +60,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
 
   if (!job.progressVisible) return null;
   const retryPreview = (folderId: string) => {
-    const row = job.rows.find((item) => item.work.folderId === folderId);
-    if (row) void job.startPreview([row.work]);
+    void job.retryPreview([folderId]);
   };
 
   return <>

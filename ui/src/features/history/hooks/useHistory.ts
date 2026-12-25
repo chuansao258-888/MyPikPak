@@ -24,11 +24,53 @@ export interface ClearConfirmState {
   origin: HTMLElement | null;
 }
 
-/** TOP-PR-7: token-free confirm state for the selected-rows delete. */
+/** TOP-PR-7: token-free confirm state for row/selected-rows delete. */
 export interface DeleteConfirmState {
   entryIds: string[];
+  entryName?: string;
   submitting: boolean;
   origin: HTMLElement | null;
+}
+
+const DELETED_FILTER_TTL_MS = 60_000;
+
+interface PendingDeletedEntry {
+  deletedAtMs: number;
+  baselineUpdatedAt: string;
+  baselineUpdatedAtMs: number;
+}
+
+/** Stands for the rows that 清除播放历史 removed without this page ever having loaded them. */
+const NOT_LOADED_ROWS = "";
+
+/** A removal that was sent and has no answer yet. */
+interface Removal {
+  id: number;
+  ids: Set<string>;
+  /** The list it was taken from, with the rows of the other open removals at their places. */
+  before: readonly HistoryEntry[];
+  selection: ListSelection;
+  filter: HistoryFilter;
+  listSeq: number;
+  nextCursor: HistoryListResult["nextCursor"];
+  nextPageToken: HistoryListResult["nextPageToken"];
+}
+
+/** Puts the rows of a removal back where they stood, into the list as it is now. */
+function restoreEntries(current: readonly HistoryEntry[], { before, ids }: Pick<Removal, "before" | "ids">): HistoryEntry[] {
+  const present = new Set(current.map((entry) => entry.entryId));
+  const nextPresent = before.find((entry) => present.has(entry.entryId))?.entryId;
+  const atTop: HistoryEntry[] = [];
+  const behind = new Map<string, HistoryEntry[]>();
+  let place = atTop;
+  for (const entry of before) {
+    if (present.has(entry.entryId)) behind.set(entry.entryId, place = []);
+    else if (ids.has(entry.entryId)) place.push(entry);
+  }
+  const restored = current.flatMap((entry) => [
+    ...(entry.entryId === nextPresent ? atTop : []), entry, ...(behind.get(entry.entryId) ?? []),
+  ]);
+  return nextPresent === undefined ? [...restored, ...atTop] : restored;
 }
 
 /// TOP-PR-8: the backend rejects more than 5 000 file ids per request.
@@ -82,6 +124,13 @@ function cursorsEqual(a: HistoryCursor | null, b: HistoryCursor | null): boolean
   return a.updatedAt === b.updatedAt && a.entryId === b.entryId;
 }
 
+const isPlayedAfter = (entry: HistoryEntry, removed: PendingDeletedEntry): boolean => {
+  const playedMs = Date.parse(entry.updatedAt);
+  return Number.isFinite(playedMs) && Number.isFinite(removed.baselineUpdatedAtMs)
+    ? playedMs > removed.baselineUpdatedAtMs
+    : entry.updatedAt > removed.baselineUpdatedAt;
+};
+
 export function useHistory({
   port,
   sessionId,
@@ -105,10 +154,14 @@ export function useHistory({
   entriesRef.current = entries;
   const selectionRef = useRef<ListSelection>(selection);
   selectionRef.current = selection;
-  const deleteSeqRef = useRef(0);
-  // CONS-R7: repeated clicks while a removal is in flight are ignored.
-  const deleteBusyRef = useRef(false);
-  const clearBusyRef = useRef(false);
+  // Removals run side by side: each has its own id and is settled by its own answer. A new
+  // session empties the map, so the answers of the old one find nothing to settle.
+  const removalsRef = useRef(new Map<number, Removal>());
+  const removalIdRef = useRef(0);
+  // Every 清除播放历史 that has not failed, oldest first: it also covers the removals before it.
+  const clearsRef = useRef<Removal[]>([]);
+  // CONS-R7: a second click on the button of the same dialog sends nothing.
+  const sentConfirmRef = useRef<ClearConfirmState | DeleteConfirmState | null>(null);
   const [nextCursor, setNextCursor] = useState<HistoryListResult["nextCursor"]>(null);
   const [nextPageToken, setNextPageToken] = useState<HistoryListResult["nextPageToken"]>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -131,14 +184,85 @@ export function useHistory({
   const prevActiveRef = useRef(active);
   const listSeqRef = useRef(0);
   const tokenSeqRef = useRef(0);
-  const clearSeqRef = useRef(0);
   const loadingMoreRef = useRef(false);
   const filterRef = useRef<HistoryFilter>("all");
   filterRef.current = filter;
+  const deletedPendingRef = useRef<Map<string, PendingDeletedEntry>>(new Map());
   const portRef = useRef(port);
   portRef.current = port;
   const onSessionChangedRef = useRef(onSessionChanged);
   onSessionChangedRef.current = onSessionChanged;
+
+  const markDeletedPending = useCallback((ids: Iterable<string>, currentEntries: readonly HistoryEntry[]) => {
+    const nowMs = Date.now();
+    const byId = new Map(currentEntries.map((entry) => [entry.entryId, entry]));
+    for (const id of ids) {
+      // The list runs from new to old: a row that was not loaded is older than its first row.
+      const existing = id === NOT_LOADED_ROWS ? currentEntries[0] : byId.get(id);
+      const baselineUpdatedAt = existing?.updatedAt ?? "";
+      deletedPendingRef.current.set(id, {
+        deletedAtMs: nowMs,
+        baselineUpdatedAt,
+        baselineUpdatedAtMs: existing ? Date.parse(existing.updatedAt) : Number.NaN,
+      });
+    }
+  }, []);
+
+  const filterPendingDeleted = useCallback((
+    rawEntries: readonly HistoryEntry[],
+    options: { reconcileMissing: boolean; hasMore: boolean; filter: HistoryFilter },
+  ): HistoryEntry[] => {
+    const map = deletedPendingRef.current;
+    if (map.size === 0) return [...rawEntries];
+    const nowMs = Date.now();
+    for (const [id, pending] of map) {
+      if (nowMs - pending.deletedAtMs >= DELETED_FILTER_TTL_MS) {
+        map.delete(id);
+      }
+    }
+    if (map.size === 0) return [...rawEntries];
+
+    const videos = videoHistoryEntries([...rawEntries]);
+    if (options.reconcileMissing && options.filter === "all") {
+      const presentIds = new Set(videos.map((entry) => entry.entryId));
+      let minPageMs: number | null = null;
+      for (const entry of videos) {
+        const parsed = Date.parse(entry.updatedAt);
+        if (Number.isFinite(parsed) && (minPageMs === null || parsed < minPageMs)) {
+          minPageMs = parsed;
+        }
+      }
+      for (const [id, pending] of map) {
+        const present = id === NOT_LOADED_ROWS
+          ? videos.some((entry) => Date.parse(entry.updatedAt) <= pending.baselineUpdatedAtMs)
+          : presentIds.has(id);
+        if (present) continue;
+        if (!options.hasMore || (Number.isFinite(pending.baselineUpdatedAtMs) && minPageMs !== null && pending.baselineUpdatedAtMs >= minPageMs)) {
+          map.delete(id);
+        }
+      }
+    }
+
+    return rawEntries.filter((entry) => {
+      const pending = map.get(entry.entryId) ?? map.get(NOT_LOADED_ROWS);
+      if (!pending) return true;
+      if (isPlayedAfter(entry, pending)) {
+        map.delete(entry.entryId);
+        return true;
+      }
+      return false;
+    });
+  }, []);
+
+  /** Where the list goes on after this page. It runs from new to old, so behind a row that
+   *  清除播放历史 hides every further page is hidden too: there it ends and nothing is read in vain. */
+  const continueAfter = useCallback((page: HistoryListResult) => {
+    const clear = deletedPendingRef.current.get(NOT_LOADED_ROWS);
+    const last = page.entries.at(-1);
+    const ended = Boolean(clear && last && !isPlayedAfter(last, clear));
+    setNextCursor(ended ? null : page.nextCursor ?? null);
+    setNextPageToken(ended ? null : page.nextPageToken ?? null);
+  }, []);
 
   const loadList = useCallback(
     async (
@@ -196,9 +320,12 @@ export function useHistory({
             snapshotPainted = true;
             prefetchConsumedRef.current = true;
             setOwnerSessionId(reqSessionId);
-            setEntries(videoHistoryEntries(prefetch.snapshot.entries));
-            setNextCursor(prefetch.snapshot.nextCursor ?? null);
-            setNextPageToken(prefetch.snapshot.nextPageToken ?? null);
+            setEntries(videoHistoryEntries(filterPendingDeleted(prefetch.snapshot.entries, {
+              reconcileMissing: false,
+              hasMore: Boolean(prefetch.snapshot.nextCursor || prefetch.snapshot.nextPageToken),
+              filter: resolvedFilter,
+            })));
+            continueAfter(prefetch.snapshot);
             hasLoadedRef.current = true;
             setError(null);
             setLoadStatus("ready");
@@ -213,9 +340,12 @@ export function useHistory({
           if (snapshot) {
             snapshotPainted = true;
             setOwnerSessionId(reqSessionId);
-            setEntries(videoHistoryEntries(snapshot.entries));
-            setNextCursor(snapshot.nextCursor ?? null);
-            setNextPageToken(snapshot.nextPageToken ?? null);
+            setEntries(videoHistoryEntries(filterPendingDeleted(snapshot.entries, {
+              reconcileMissing: false,
+              hasMore: Boolean(snapshot.nextCursor || snapshot.nextPageToken),
+              filter: resolvedFilter,
+            })));
+            continueAfter(snapshot);
             hasLoadedRef.current = true;
             setError(null);
             setLoadStatus("ready");
@@ -249,9 +379,13 @@ export function useHistory({
         hasLoadedRef.current = true;
         prefetchConsumedRef.current = true;
         setOwnerSessionId(reqSessionId);
-        setEntries((prev) => reconcileHistoryEntries(prev, videoHistoryEntries(result.entries)));
-        setNextCursor(result.nextCursor ?? null);
-        setNextPageToken(result.nextPageToken ?? null);
+        const filteredEntries = filterPendingDeleted(result.entries, {
+          reconcileMissing: true,
+          hasMore: Boolean(result.nextCursor || result.nextPageToken),
+          filter: resolvedFilter,
+        });
+        setEntries((prev) => reconcileHistoryEntries(prev, videoHistoryEntries(filteredEntries)));
+        continueAfter(result);
         setError(null);
         setLoadStatus("ready");
       } catch (err) {
@@ -266,9 +400,10 @@ export function useHistory({
           onSessionChangedRef.current?.(parsed, reqSessionId);
           return;
         }
-        if (!snapshotPainted) setError(parsed);
-        if (!silent && !snapshotPainted) {
-          setLoadStatus("error");
+        if (!snapshotPainted) {
+          setError(parsed);
+          // A silent read may have taken the place of a visible one, whose loading state ends here too.
+          setLoadStatus((now) => (!silent || now === "loading" ? "error" : now));
         }
       }
     },
@@ -294,20 +429,25 @@ export function useHistory({
       // AUD-R02: responses fenced out by a clear/delete/reload must not touch rows or cursors.
       if (activeSessionIdRef.current !== reqSessionId || listSeqRef.current !== seq) return;
       if (!result || !Array.isArray(result.entries)) return;
-      setEntries((prev) => {
-        const byId = new Map(prev.map((entry) => [entry.entryId, entry]));
-        for (const entry of videoHistoryEntries(result.entries)) byId.set(entry.entryId, entry);
-        return [...byId.values()];
-      });
       const resultCursor = result.nextCursor ?? null;
       const resultToken = result.nextPageToken ?? null;
+      const repeated = cursorsEqual(resultCursor, cursor) && resultToken === pageToken;
+      const filteredMore = filterPendingDeleted(result.entries, {
+        reconcileMissing: !repeated && !resultCursor && !resultToken,
+        hasMore: Boolean(!repeated && (resultCursor || resultToken)),
+        filter: filterRef.current,
+      });
+      setEntries((prev) => {
+        const byId = new Map(prev.map((entry) => [entry.entryId, entry]));
+        for (const entry of videoHistoryEntries(filteredMore)) byId.set(entry.entryId, entry);
+        return [...byId.values()];
+      });
       // AUD-R10: a response repeating the request cursor would loop forever; stop.
-      if (cursorsEqual(resultCursor, cursor) && resultToken === pageToken) {
+      if (repeated) {
         setNextCursor(null);
         setNextPageToken(null);
       } else {
-        setNextCursor(resultCursor);
-        setNextPageToken(resultToken);
+        continueAfter(result);
       }
       setLoadMoreError(false);
     } catch (err) {
@@ -330,10 +470,10 @@ export function useHistory({
   useEffect(() => {
     listSeqRef.current += 1;
     tokenSeqRef.current += 1;
-    clearSeqRef.current += 1;
     hasLoadedRef.current = false;
     prefetchConsumedRef.current = false;
     userTouchedRef.current = false;
+    deletedPendingRef.current.clear();
     setOwnerSessionId(sessionId);
     setEntries([]);
     setNextCursor(null);
@@ -348,10 +488,8 @@ export function useHistory({
     setSelection({ selectedIds: [], anchorId: null });
     setDeleteConfirm(null);
     setDeleteError(null);
-    deleteSeqRef.current += 1;
-    // The fence above strands any in-flight removal; free its duplicate-click guard.
-    deleteBusyRef.current = false;
-    clearBusyRef.current = false;
+    removalsRef.current.clear();
+    clearsRef.current = [];
     if (activeRef.current) {
       pendingInitialLoadRef.current = false;
       void loadList("all", sessionId, true);
@@ -362,7 +500,6 @@ export function useHistory({
     return () => {
       listSeqRef.current += 1;
       tokenSeqRef.current += 1;
-      clearSeqRef.current += 1;
     };
   }, [sessionId, loadList]);
 
@@ -497,7 +634,7 @@ export function useHistory({
   const openClearConfirm = useCallback(
     (scope: HistoryClearScope, origin: HTMLElement | null, entryName?: string) => {
       const reqSessionId = activeSessionIdRef.current;
-      clearSeqRef.current += 1;
+      setDeleteError(null);
       setConfirm({
         scope,
         entryName,
@@ -515,39 +652,75 @@ export function useHistory({
 
   const cancelClearConfirm = useCallback(() => {
     tokenSeqRef.current += 1;
-    clearSeqRef.current += 1;
     setConfirm(null);
   }, []);
 
-  const submitClearConfirm = useCallback(async () => {
-    if (!confirm || !confirm.token || confirm.submitting || confirm.loadingToken || clearBusyRef.current) {
-      return;
-    }
-    const reqSessionId = activeSessionIdRef.current;
-    const seq = ++clearSeqRef.current;
-    const { scope, token, entryName, origin } = confirm;
-    // CON-P-4 (UX-01, CONS-R7): the rows leave in the same frame as the confirm;
-    // the port answer only settles or rolls them back (rollback is fenced by seq).
-    const snapshotEntries = entriesRef.current;
-    const snapshotSelection = selectionRef.current;
-    clearBusyRef.current = true;
+  /** CON-P-4 (UX-01, CONS-R7): the rows leave in the frame of the confirm; the answer settles them. */
+  const startRemoval = useCallback((removedIds: Iterable<string>) => {
+    const ids = new Set(removedIds);
+    const before = [...removalsRef.current.values()].filter((open) => open.filter === filterRef.current)
+      .reduce<HistoryEntry[]>(restoreEntries, entriesRef.current);
     // AUD-R02: an in-flight list/append must not repaint the removed rows.
-    listSeqRef.current += 1;
+    const listSeq = ++listSeqRef.current;
+    const removalId = ++removalIdRef.current;
+    const removal: Removal = {
+      id: removalId, ids, before, selection: selectionRef.current, filter: filterRef.current, listSeq, nextCursor, nextPageToken,
+    };
+    removalsRef.current.set(removalId, removal);
+    if (ids.has(NOT_LOADED_ROWS)) clearsRef.current.push(removal);
+    markDeletedPending(ids, before);
     tokenSeqRef.current += 1;
     prefetchConsumedRef.current = true;
     userTouchedRef.current = true;
     loadingMoreRef.current = false;
     setLoadingMore(false);
     setLoadMoreError(false);
+    setEntries((prev) => prev.filter((entry) => !ids.has(entry.entryId)));
+    return removalId;
+  }, [markDeletedPending, nextCursor, nextPageToken]);
+
+  /** Takes the removal out of the open ones; null when its session has ended since. */
+  const endRemoval = useCallback((removalId: number) => {
+    const removal = removalsRef.current.get(removalId) ?? null;
+    removalsRef.current.delete(removalId);
+    return removal;
+  }, []);
+
+  /** A failure gives back exactly the rows of this removal, into the list as it is now. */
+  const rollBackRemoval = useCallback((removal: Removal) => {
+    clearsRef.current = clearsRef.current.filter((clear) => clear !== removal);
+    const laterClear = clearsRef.current.find((clear) => clear.id > removal.id);
+    if (laterClear) {
+      // These rows are part of what that clear removes; they come back only if it fails as well.
+      for (const id of removal.ids) laterClear.ids.add(id);
+      return;
+    }
+    for (const id of removal.ids) deletedPendingRef.current.delete(id);
+    // Under another filter the list belongs to another question; its next read has the rows.
+    if (filterRef.current !== removal.filter) return;
+    setEntries((prev) => restoreEntries(prev, removal));
+    setSelection((prev) => (prev.selectedIds.length === 0 ? removal.selection : prev));
+    if (listSeqRef.current === removal.listSeq) {
+      setNextCursor(removal.nextCursor);
+      setNextPageToken(removal.nextPageToken);
+    }
+  }, []);
+
+  const submitClearConfirm = useCallback(async () => {
+    if (!confirm || !confirm.token || confirm.submitting || confirm.loadingToken || sentConfirmRef.current === confirm) {
+      return;
+    }
+    sentConfirmRef.current = confirm;
+    const reqSessionId = activeSessionIdRef.current;
+    const { scope, token, entryName, origin } = confirm;
+    const removalId = startRemoval(scope.kind === "all"
+      ? [...entriesRef.current.map((entry) => entry.entryId), NOT_LOADED_ROWS]
+      : [scope.entryId]);
     if (scope.kind === "all") {
-      setEntries([]);
       setNextCursor(null);
       setNextPageToken(null);
-    } else {
-      setEntries((prev) => prev.filter((entry) => entry.entryId !== scope.entryId));
     }
     setConfirm(null);
-    setDeleteError(null);
 
     try {
       await portRef.current.clear({
@@ -555,32 +728,24 @@ export function useHistory({
         token,
         expectedSessionId: reqSessionId,
       });
-      if (
-        activeSessionIdRef.current !== reqSessionId ||
-        clearSeqRef.current !== seq
-      ) {
-        return;
-      }
+      if (!endRemoval(removalId)) return;
       onPublishFeedback?.(
         // CON-P-5: single-item removal reports with the 删除记录 verb + count.
         scope.kind === "all" ? zhCN.history.clearSuccessAll : zhCN.history.deleteSuccess(1),
         "check",
       );
     } catch (err) {
-      if (
-        activeSessionIdRef.current !== reqSessionId ||
-        clearSeqRef.current !== seq
-      ) {
-        return;
-      }
+      const removal = endRemoval(removalId);
+      if (!removal) return;
       const parsed = normalizeHistoryError(err);
       // CON-P-4: undo the optimistic removal before reporting.
-      setEntries(snapshotEntries);
-      setSelection(snapshotSelection);
+      rollBackRemoval(removal);
       if (parsed.code === "session_changed" || parsed.code === "stale_session") {
         onSessionChanged?.(parsed, reqSessionId);
         return;
       }
+      // The list was read while the rows were hidden: under another filter, or up to an end that is none now.
+      if (filterRef.current !== removal.filter || listSeqRef.current !== removal.listSeq) void loadList(filterRef.current, reqSessionId, false, { silent: true });
       if (parsed.code === "confirmation_invalidated") {
         // The pending scope changed server-side: reopen the confirm with a fresh token.
         setConfirm({
@@ -599,10 +764,8 @@ export function useHistory({
       setDeleteError(
         scope.kind === "all" ? zhCN.history.clearFailedNotice : zhCN.history.deleteFailedNotice,
       );
-    } finally {
-      if (clearSeqRef.current === seq) clearBusyRef.current = false;
     }
-  }, [confirm, onPublishFeedback, onSessionChanged, requestClearToken]);
+  }, [confirm, endRemoval, loadList, onPublishFeedback, onSessionChanged, requestClearToken, rollBackRemoval, startRemoval]);
 
   // TOP-R5: the standard selection model over the loaded row order.
   useEffect(() => {
@@ -631,15 +794,18 @@ export function useHistory({
     setSelection({ selectedIds: [...ids], anchorId: null });
   }, []);
 
-  const openDeleteConfirm = useCallback((origin: HTMLElement | null) => {
-    const ids = selectionRef.current.selectedIds;
+  const openDeleteConfirm = useCallback((
+    origin: HTMLElement | null,
+    entryIdsOverride?: readonly string[],
+    entryName?: string,
+  ) => {
+    const ids = entryIdsOverride ? [...entryIdsOverride] : selectionRef.current.selectedIds;
     if (ids.length === 0 || ids.length > HISTORY_DELETE_MAX_ENTRIES) return;
     setDeleteError(null);
-    setDeleteConfirm({ entryIds: [...ids], submitting: false, origin });
+    setDeleteConfirm({ entryIds: [...ids], ...(entryName !== undefined ? { entryName } : {}), submitting: false, origin });
   }, []);
 
   const cancelDeleteConfirm = useCallback(() => {
-    deleteSeqRef.current += 1;
     setDeleteConfirm(null);
   }, []);
 
@@ -647,35 +813,21 @@ export function useHistory({
     const pending = deleteConfirm;
     const port = portRef.current;
     const deleteEntries = port.deleteEntries?.bind(port);
-    if (!pending || pending.submitting || deleteBusyRef.current || !deleteEntries) return;
+    if (!pending || pending.submitting || sentConfirmRef.current === pending || !deleteEntries) return;
+    sentConfirmRef.current = pending;
     const reqSessionId = activeSessionIdRef.current;
-    const seq = ++deleteSeqRef.current;
-    const ids = new Set(pending.entryIds);
-    // CON-P-4 (UX-01, CONS-R7): the rows leave in the same frame as the confirm;
-    // on failure they are restored by seq (supersedes the TOP-PR-5 refresh-wins rule).
-    const snapshotEntries = entriesRef.current;
-    const snapshotSelection = selectionRef.current;
-    deleteBusyRef.current = true;
-    listSeqRef.current += 1;
-    tokenSeqRef.current += 1;
-    prefetchConsumedRef.current = true;
-    userTouchedRef.current = true;
-    loadingMoreRef.current = false;
-    setLoadingMore(false);
-    setLoadMoreError(false);
-    setEntries((prev) => prev.filter((entry) => !ids.has(entry.entryId)));
+    const removalId = startRemoval(pending.entryIds);
     setDeleteConfirm(null);
-    setDeleteError(null);
     try {
-      await deleteEntries({ entryIds: [...ids], expectedSessionId: reqSessionId });
-      if (activeSessionIdRef.current !== reqSessionId || deleteSeqRef.current !== seq) return;
-      onPublishFeedback?.(zhCN.history.deleteSuccess(ids.size), "check");
+      await deleteEntries({ entryIds: pending.entryIds, expectedSessionId: reqSessionId });
+      if (!endRemoval(removalId)) return;
+      onPublishFeedback?.(zhCN.history.deleteSuccess(pending.entryIds.length), "check");
     } catch (err) {
-      if (activeSessionIdRef.current !== reqSessionId || deleteSeqRef.current !== seq) return;
+      const removal = endRemoval(removalId);
+      if (!removal) return;
       const parsed = normalizeHistoryError(err);
       // CON-P-4: roll the optimistic removal (and the selection it pruned) back.
-      setEntries(snapshotEntries);
-      setSelection(snapshotSelection);
+      rollBackRemoval(removal);
       setDeleteError(zhCN.history.deleteFailedNotice);
       if (parsed.code === "session_changed" || parsed.code === "stale_session") {
         onSessionChangedRef.current?.(parsed, reqSessionId);
@@ -683,10 +835,8 @@ export function useHistory({
       }
       if (parsed.code === "invalid_input") return;
       void loadList(filterRef.current, reqSessionId, false, { silent: true });
-    } finally {
-      if (deleteSeqRef.current === seq) deleteBusyRef.current = false;
     }
-  }, [deleteConfirm, onPublishFeedback]);
+  }, [deleteConfirm, endRemoval, loadList, onPublishFeedback, rollBackRemoval, startRemoval]);
 
   return {
     entries: ownerSessionId === sessionId ? entries : [],

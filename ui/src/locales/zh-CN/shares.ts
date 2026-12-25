@@ -10,10 +10,13 @@ export const shareTexts = {
   keepAction: "保留",
   retryAction: "重试",
   loadFailedTitle: "无法读取分享列表",
+  // UI-50: does not repeat the title.
+  loadFailedDescription: "请稍后重试。",
 };
 
 export const shareErrors: Record<string, string> = {
   "share.not_found": "该分享已不可用，请刷新列表。",
+  "share.restore_own": "这是你自己的分享，文件已在你的云盘中。",
   "share.passcode_required": "请输入分享提取码。",
   "share.passcode_invalid": "提取码不正确，请重新输入。",
   "share.mutation_unknown": "分享操作结果未知，请重新核对。",
@@ -124,6 +127,7 @@ export const shares = {
   external: {
     unavailable: { expired: "分享已过期", revoked: "分享已撤销", not_found: "分享不存在" },
     backToFiles: "返回文件列表",
+    blankMenuLabel: "来自分享的文件空白处操作",
     title: "来自分享的文件",
     meta: "分享链接 · 预览，不会自动转存",
     loading: "正在读取分享…",

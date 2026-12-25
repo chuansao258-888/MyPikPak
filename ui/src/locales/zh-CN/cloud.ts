@@ -14,6 +14,9 @@ const CLOUD_ERROR_KEYS: Record<string, string> = {
   timeout: "cloud.outcome_unknown",
   outcome_unknown: "cloud.outcome_unknown",
   source_unreadable: "cloud.source_unreadable",
+  file_dialog_unavailable: "ipc.file_dialog_unavailable",
+  torrent_invalid: "cloud.torrent_invalid",
+  torrent_too_large: "cloud.torrent_too_large",
 };
 
 export const cloud = {
@@ -96,7 +99,7 @@ export const cloud = {
   loadingTitle: "正在读取云任务",
   loadingDesc: "正在加载云侧下载任务，请稍候。",
   loadErrorTitle: "暂时无法读取云任务",
-  retryLoad: "重试加载",
+  retryLoad: "重试",
   emptyActiveTitle: "暂无进行中的云任务",
   emptyActiveDesc: "粘贴链接或打开种子后，任务会出现在这里。",
   emptyCompletedTitle: "暂无已完成的云任务",

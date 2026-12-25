@@ -65,6 +65,7 @@ export interface BatchRenameResultItem extends BatchRunItem {
 export type BatchRenameRunKind = "rename" | "undo";
 
 export interface BatchRenameSummary {
+  id: number;
   kind: BatchRenameRunKind;
   results: BatchRenameResultItem[];
 }
@@ -85,6 +86,8 @@ export interface BatchRenameController {
   port: BatchRenamePort | null;
   request: BatchRenameOpenRequest | null;
   dialogOpen: boolean;
+  /** The dialog was opened for a new batch while a task runs: it shows that task and says so. */
+  busyNotice: boolean;
   progress: BatchRenameProgress | null;
   summary: BatchRenameSummary | null;
   failedTargets: BatchRenameFailedTarget[] | null;

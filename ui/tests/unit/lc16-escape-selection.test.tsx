@@ -1,17 +1,33 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { expect, it, vi } from "vitest";
-import { useBlankClickClear } from "../../src/components/useBlankClickClear";
+import { useBlankClickClear, usePageEscapeFallback } from "../../src/components/useBlankClickClear";
 
-function Listing({ clear, hidden }: { clear: () => void; hidden?: boolean }) {
+function Listing({ clear, hidden, selected = true }: { clear: () => void; hidden?: boolean; selected?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  const onKeyDown = useBlankClickClear(ref, clear);
+  const onKeyDown = useBlankClickClear(ref, clear, selected);
   return <div hidden={hidden} aria-hidden={hidden}>
     <div ref={ref} onKeyDown={onKeyDown} data-testid={hidden ? "hidden-list" : "visible-list"}>
       <button>Row</button>
     </div>
   </div>;
 }
+
+function Back({ goBack }: { goBack: () => void }) {
+  usePageEscapeFallback(goBack, true);
+  return null;
+}
+
+it.each([false, true])("F12 focused-list Escape respects selection and composition (composing: %s)", (isComposing) => {
+  const clear = vi.fn();
+  const goBack = vi.fn();
+  render(<><Listing clear={clear} selected={isComposing} /><Back goBack={goBack} /></>);
+  const row = screen.getByRole("button", { name: "Row" });
+  row.focus();
+  fireEvent.keyDown(row, { key: "Escape", isComposing });
+  expect(clear).not.toHaveBeenCalled();
+  expect(goBack).toHaveBeenCalledTimes(isComposing ? 0 : 1);
+});
 
 function setup() {
   const clear = vi.fn();

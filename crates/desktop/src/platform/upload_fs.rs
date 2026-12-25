@@ -40,7 +40,7 @@ struct Gcid {
     digests: Vec<u8>,
 }
 
-fn sha1_block(bytes: &[u8]) -> [u8; 20] {
+pub(crate) fn sha1_block(bytes: &[u8]) -> [u8; 20] {
     let mut hasher = Sha1::new();
     hasher.update(bytes);
     hasher.finalize().into()

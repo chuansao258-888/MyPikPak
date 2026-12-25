@@ -139,6 +139,10 @@ function makePort(works: LibraryWork[]): LibraryPort {
     syncNow: vi.fn(async () => undefined),
     onLibraryChanged: vi.fn(async () => () => undefined),
     setManualCode: vi.fn(async () => undefined),
+    actorPhotosStart: vi.fn(async () => ({ jobId: "photo-job", total: 0 })),
+    actorPhotosCancel: vi.fn(async () => undefined),
+    actorPhotoUrls: vi.fn(async () => []),
+    onActorPhotosProgress: vi.fn(async () => () => undefined),
   } as LibraryPort;
 }
 
@@ -287,7 +291,7 @@ describe("LUR2-4 trail", () => {
       work: { id: "work-1", name: "作品一" }, workCount: 1,
     };
     render(<CollectionPageHeader {...props} hostedInLibrary onLibraryRoot={onLibraryRoot} />);
-    const nav = screen.getByRole("navigation", { name: "合集路径" });
+    const nav = screen.getByRole("navigation", { name: "片单路径" });
     expect(nav).toHaveTextContent("影库");
     expect(nav).toHaveTextContent("旅行");
     expect(nav).toHaveTextContent("子目录");
@@ -301,7 +305,7 @@ describe("LUR2-4 trail", () => {
     const view = render(<LibraryWorkRoute
       work={work("w1")}
       job={{ open: false, ops: [], busy: false, rows: [], works: [], error: "", cursor: null, overwrite: false, setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [], startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(), commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}), refreshOps: vi.fn(async () => {}), retryAllOps: vi.fn(async () => {}), discardAllOps: vi.fn(async () => {}), progressRows: [], progressVisible: false, progressLabel: "", progressFailed: false, progressError: "" } as unknown as ScrapeJob}
-      saveCode={async () => undefined}
+      saveCode={async () => "ok" as const}
       metadataSection={null}
       trail={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "work-w1", label: "作品 w1", current: true, target: null }]}
       onTrail={vi.fn()}
@@ -604,7 +608,7 @@ describe("R2 collection root", () => {
       work: null, workCount: 0,
     };
     render(<CollectionPageHeader {...props} hostedInLibrary onLibraryRoot={onLibraryRoot} />);
-    const nav = screen.getByRole("navigation", { name: "合集路径" });
+    const nav = screen.getByRole("navigation", { name: "片单路径" });
     const first = nav.querySelector("button");
     expect(first?.textContent).toBe("影库");
     expect(first?.getAttribute("aria-label")).toBe("影库首页");
@@ -700,7 +704,10 @@ describe("R8 entity facets", () => {
     expect(api().stack.at(-1)?.filter.tagIds).toEqual([501]);
     expect(api().entity?.entityId).toBe(101);
     expect(screen.queryByRole("menu")).toBeNull();
-    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    // Alt+← reaches goBack through the page panel (KBD-4; asserted on the whole page above).
+    expect(api().canGoBack).toBe(true);
+    act(() => api().goBack());
+    expect(api().canGoBack).toBe(false);
     expect(api().stack.map((entry) => entry.kind)).toEqual(["segment"]);
     expect(binding.state!().segment).toBe("actors");
     expect(binding.state!().filter.tagIds).toEqual([]);
@@ -723,6 +730,20 @@ describe("R8 entity facets", () => {
     expect(api().stack.at(-1)?.filter.state).toBe("unscraped");
     expect(api().entity).toBeNull();
     expect(api().stack.at(-1)?.filter.actorIds).toEqual([]);
+  });
+});
+
+describe("Review ui11/ui12 F3: a new list has no place to go back to", () => {
+  it.each([
+    ["changeSort", (api: ReturnType<typeof useWorkRoute>) => api.changeSort("code")],
+    ["setFacetFilter", (api: ReturnType<typeof useWorkRoute>) => api.setFacetFilter({ ...EMPTY_LIBRARY_FILTER, state: "unscraped" })],
+  ] as const)("%s drops the anchor of the work opened last", (_name, change) => {
+    const { api } = renderHookHost({ works: [work("w1")] });
+    act(() => api().openWork("w1"));
+    act(() => api().goBack());
+    expect(api().restoreAnchor?.folderId).toBe("w1");
+    act(() => change(api()));
+    expect(api().restoreAnchor).toBeNull();
   });
 });
 

@@ -18,7 +18,8 @@ import {
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DriveMenu } from "../../components/DriveMenu";
 import { Truncate } from "../../components/Truncate";
-import { useBlankContextMenu } from "../../components/useBlankClickClear";
+import { refreshCommand, usePagePanel } from "../../components/page";
+import { PAGE_KEYS } from "../../components/shortcuts";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type {
   CloudPort,
@@ -76,7 +77,7 @@ export function CloudTasksPage({
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [removeTarget, setRemoveTarget] = useState<CloudTask | null>(null);
   const [removeOrigin, setRemoveOrigin] = useState<HTMLElement | null>(null);
-  const [removeMenu, setRemoveMenu] = useState<{ task: CloudTask; anchor: HTMLElement } | null>(null);
+  const [removeMenu, setRemoveMenu] = useState<{ task: CloudTask; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
   const [busyRemove, setBusyRemove] = useState(false);
   const [reconciling, setReconciling] = useState<string | null>(null);
   const [resuming, setResuming] = useState(false);
@@ -190,11 +191,14 @@ export function CloudTasksPage({
       : { icon: "alert" as const, title: labels.emptyFailedTitle, description: labels.emptyFailedDesc };
 
   const pageRef = useRef<HTMLDivElement>(null);
-  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
-  useBlankContextMenu(pageRef, true, (anchor, x, y) => {
-    setRemoveMenu(null);
-    setBlankContext({ anchor, x, y });
+  const pageMenu = usePagePanel({
+    page: pageRef, menuLabel: labels.blankMenuLabel,
+    commands: [
+      canCreate && { id: "new-task", icon: "plus", label: labels.newTask, onSelect: onNewTask },
+      refreshCommand({ label: labels.refresh, disabled: status === "loading", onSelect: () => void loadFirst() }),
+    ],
   });
+  const isRemovable = (task: CloudTask) => canRemove && !isCloudTaskActive(task.state);
 
   return (
     <div className="mp-cloud-page mp-page" ref={pageRef}>
@@ -207,7 +211,7 @@ export function CloudTasksPage({
                   <Icon name="plus" size={14} /><span>{labels.newTask}</span>
                 </Button>
               ) : null}
-              <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} pending={status === "loading"}
+              <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} shortcut={PAGE_KEYS.refresh} pending={status === "loading"}
                 onClick={() => void loadFirst()}>
                 <Icon name="refresh" size={15} />
               </IconButton>
@@ -277,7 +281,7 @@ export function CloudTasksPage({
       </FilterChips>
 
       {status === "hydrating" ? null : status === "loading" ? (
-        <div className="mp-empty-region"><LoadingState label={labels.loadingTitle} /></div>
+        <LoadingState label={labels.loadingTitle} />
       ) : status === "error" ? (
         <ErrorState title={labels.loadErrorTitle}
           description={resolveMessage(error?.messageKey ?? "ipc.failed")}
@@ -293,7 +297,11 @@ export function CloudTasksPage({
         <div ref={windowed.ref} style={windowed.style} className={`mp-cloud-task-list mp-glass-panel${visible.length > 60 ? " mp-cloud-task-list--windowed" : ""}`} role="list" aria-label={labels.collectionAriaLabel}>
           {visible.slice(windowed.start, windowed.end).map((task) => (
             <div key={task.taskId} role="listitem" className="mp-cloud-task" data-state={task.state}
-              data-task-id={task.taskId}>
+              data-task-id={task.taskId}
+              onContextMenu={isRemovable(task) ? (event) => {
+                event.preventDefault();
+                setRemoveMenu({ task, anchor: event.currentTarget, point: { x: event.clientX, y: event.clientY } });
+              } : undefined}>
               <span className={`mp-task-tile mp-tile-${entryVisual(task.kind).tileClass}`} aria-hidden="true">
                 <Icon name={entryVisual(task.kind).icon} size={16} />
               </span>
@@ -321,7 +329,7 @@ export function CloudTasksPage({
                   <Button variant="secondary" size="sm" title={labels.resubmitHint}
                     onClick={(event) => onNewTask(event.currentTarget)}>{labels.resubmit}</Button>
                 ) : null}
-                {canRemove && !isCloudTaskActive(task.state) ? (
+                {isRemovable(task) ? (
                   <IconButton size="sm" label={labels.moreAction(task.fileName)} onClick={(event) => {
                     setRemoveMenu({ task, anchor: event.currentTarget });
                   }}><Icon name="ellipsis" size={16} /></IconButton>
@@ -331,7 +339,8 @@ export function CloudTasksPage({
           ))}
         </div>
       )}
-      {removeMenu ? <DriveMenu className="mp-context-menu" label={labels.removeMenuLabel} anchor={removeMenu.anchor} placement="bottom-end"
+      {removeMenu ? <DriveMenu className="mp-context-menu" label={labels.removeMenuLabel} anchor={removeMenu.anchor}
+        placement={removeMenu.point ? "bottom-start" : "bottom-end"} point={removeMenu.point}
         onClose={(restore) => { if (restore) removeMenu.anchor.focus({ preventScroll: true }); setRemoveMenu(null); }}>
         <MenuItem onClick={() => {
           setRemoveOrigin(removeMenu.anchor);
@@ -348,7 +357,7 @@ export function CloudTasksPage({
         reloadPending={status === "loading"}
         labels={labels}
       />
-      {status === "ready" ? (
+      {status === "ready" && visible.length > 0 ? (
         <p className="mp-cloud-loaded-count">{labels.loadedCount(liveTasks.length)}</p>
       ) : null}
       </div>
@@ -371,20 +380,7 @@ export function CloudTasksPage({
         </ConfirmDialog>
       ) : null}
 
-      {blankContext ? (
-        <DriveMenu className="mp-context-menu" label={labels.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
-          point={{ x: blankContext.x, y: blankContext.y }}
-          onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
-          {canCreate ? (
-            <MenuItem onClick={() => { setBlankContext(null); onNewTask(blankContext.anchor); }}>
-              <Icon name="plus" size={16} />{labels.newTask}
-            </MenuItem>
-          ) : null}
-          <MenuItem onClick={() => { setBlankContext(null); void loadFirst(); }}>
-            <Icon name="refresh" size={16} />{labels.refresh}
-          </MenuItem>
-        </DriveMenu>
-      ) : null}
+      {pageMenu}
     </div>
   );
 }

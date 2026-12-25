@@ -92,25 +92,32 @@ describe("library front-end data flow (LIB-B26/LIB-B27)", () => {
     expect(feedback).toHaveBeenCalledWith("所选文件夹还没进入本地索引，请稍后重试", "alert");
   });
 
-  it("LC-19 finds and selects a deep indexed folder while disabling existing roots", async () => {
+  it("F09 deep library search cannot select an existing root during membership lookup", async () => {
     const deep = { id: "deep", name: "深层相册", kind: "folder" as const, category: "folder" as const,
       sizeBytes: null, modifiedAt: null, starred: false, parentId: "child", locationLabel: "上层 / 子层" };
     const searchFolderPage = vi.fn(async () => ({
       items: [deep, { ...deep, id: "existing", name: "深层已有相册" }], nextCursor: null,
     }));
     const confirm = vi.fn();
+    let settleMembership!: (ids: string[]) => void;
+    const membership = new Promise<string[]>((resolve) => { settleMembership = resolve; });
     render(<FolderPickerContext.Provider value={{
       labels: { searchPlaceholder: "", searchLabel: "", searchEmptyLabel: "", blockedTargetLabel: "" },
       searchFolderPage,
     }}>
       <LibraryRootsDialog open sessionId={session} accountKey="deep-search"
         listDirectory={vi.fn(async () => ({ items: [], nextCursor: null }))}
-        libraryPort={fakePort({ rootsContains: vi.fn(async () => ["existing"]), rootsMergeCount: vi.fn(async () => 0) })}
+        libraryPort={fakePort({ rootsContains: vi.fn(() => membership), rootsMergeCount: vi.fn(async () => 0) })}
         onClose={vi.fn()} onConfirm={confirm} />
     </FolderPickerContext.Provider>);
     fireEvent.change(screen.getByRole("searchbox", { name: "搜索云盘文件或文件夹" }), { target: { value: "深层" } });
-    fireEvent.click(await screen.findByRole("button", { name: "选择 深层相册" }));
+    const existing = await screen.findByRole("option", { name: /深层已有相册/ });
+    fireEvent.click(existing);
+    expect(screen.getByRole("button", { name: "导入" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "选择 深层已有相册" })).toBeDisabled();
+    await act(async () => settleMembership(["existing"]));
     expect(await screen.findByRole("button", { name: "深层已有相册 已在影库中" })).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "选择 深层相册" }));
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
     expect(confirm).toHaveBeenCalledWith(["deep"]);
     expect(searchFolderPage).toHaveBeenCalledWith(expect.objectContaining({ keyword: "深层", expectedSessionId: session }));

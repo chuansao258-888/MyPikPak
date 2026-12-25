@@ -6,9 +6,7 @@ import type { CollectionNode } from "../../../domain/collections";
 import { useTreeDrag } from "../hooks/useTreeDrag";
 import { CollectionMoveDialog } from "./CollectionMoveDialog";
 import { CollectionTreeRow } from "./CollectionTreeRow";
-import { zhCN } from "../../../locales/zh-CN";
-
-const t = zhCN.collections;
+import { collectionsCopy } from "../../../locales/zh-CN/collections";
 
 interface Props {
   hostedInLibrary?: boolean;
@@ -24,6 +22,7 @@ type Editing = { id: string | null; parentId: string | null; name: string; initi
 type Menu = { node: CollectionNode; anchor: HTMLElement; x: number; y: number };
 
 export function CollectionTree({ hostedInLibrary = false, tree, activeId, expanded, createRootRequest, width = 256, onCollapse, countPulseId, onSelect, onExpanded, onCreate, onRename, onDelete, onMove, onMembershipDrop }: Props) {
+  const t = collectionsCopy(hostedInLibrary);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editError, setEditError] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -61,7 +60,7 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
     try { await onDelete(node.collectionId); focusAfterFrame(target); } catch { /* The page owns the delete error notice. */ }
   };
   const handleKey = (node: CollectionNode, hasChildren: boolean, open: boolean, event: React.KeyboardEvent<HTMLDivElement>) => {
-    event.stopPropagation();
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     const keys = visibleNodes(); const index = keys.findIndex((item) => item.collectionId === node.collectionId);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); const next = keys[index + (event.key === "ArrowDown" ? 1 : -1)]; if (next) focusNode(next.collectionId); }
     else if (event.key === "Home" || event.key === "End") { event.preventDefault(); const next = event.key === "Home" ? keys[0] : keys.at(-1); if (next) focusNode(next.collectionId); }
@@ -74,11 +73,22 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
   };
   const editInput = () => <form className="mp-collection-inline-form" onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
     <Input autoFocus aria-label={editing?.id ? t.collectionRenameAria : t.collectionCreateAria} value={editing?.name ?? ""} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(""); }}
-      onBlur={() => void saveEdit()} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); cancelEdit(); } else if (event.key === "Enter") { event.preventDefault(); void saveEdit(); } }} />
+      onBlur={() => void saveEdit()} onKeyDown={(event) => {
+        if (event.key !== "Escape" && event.key !== "Enter") return;
+        // The page behind reads these keys too: Esc would also close the drawer and clear the selection.
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape") cancelEdit();
+        else void saveEdit();
+      }} />
     {editError && <InlineNotice size="sm" className="mp-collection-edit-error" tone="error" message={editError} />}
   </form>;
+  // UI-38: one arrow column for the whole tree, so the rows of one level share one indent and a
+  // child never stands left of its parent; a flat tree still has none (UI-26).
+  const reserveDisclosure = tree.some((node) => node.parentId !== null && tree.some((parent) => parent.collectionId === node.parentId));
   const render = (parentId: string | null, depth: number): React.ReactNode => {
-    const rows = tree.filter((node) => node.parentId === parentId).map((node) => {
+    const siblings = tree.filter((node) => node.parentId === parentId);
+    const rows = siblings.map((node) => {
       const children = tree.some((child) => child.parentId === node.collectionId); const open = expanded.includes(node.collectionId); const isEditing = editing?.id === node.collectionId;
       const nextSibling = tree.filter((item) => item.parentId === node.parentId).slice(tree.filter((item) => item.parentId === node.parentId).findIndex((item) => item.collectionId === node.collectionId) + 1)[0]?.collectionId ?? null;
       const drop = (event: React.DragEvent<HTMLButtonElement>) => {
@@ -91,7 +101,7 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
         void moveAndFocus(result.payload.collectionId, newParent, anchor);
       };
       return <CollectionTreeRow key={node.collectionId} node={node} depth={depth} active={activeId === node.collectionId} countPulse={countPulseId === node.collectionId} tabIndex={tabStopId === node.collectionId ? 0 : -1} onFocus={() => setFocusedId(node.collectionId)}
-        hasChildren={children} expanded={open} editing={isEditing} menuOpen={menu?.node.collectionId === node.collectionId} editInput={isEditing ? editInput() : undefined}
+        hasChildren={children} reserveDisclosure={reserveDisclosure} expanded={open} editing={isEditing} menuOpen={menu?.node.collectionId === node.collectionId} editInput={isEditing ? editInput() : undefined}
         onSelect={() => onSelect(node.collectionId)} onToggle={() => onExpanded(open ? expanded.filter((id) => id !== node.collectionId) : [...expanded, node.collectionId])}
         onMenu={(anchor) => openMenu(node, anchor)} onContextMenu={(event) => { event.preventDefault(); openMenu(node, event.currentTarget, event.clientX, event.clientY); }}
         onKeyDown={(event) => handleKey(node, children, open, event)} onDragStart={(event) => drag.start(event, { kind: "node", collectionId: node.collectionId })}
@@ -115,6 +125,6 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
       <MenuItem onClick={() => { setMoving(menu.node.collectionId); setMenu(null); }}>{t.moveTitle}</MenuItem>
       <MenuItem className="mp-menu-danger" onClick={() => void deleteAndFocus(menu.node)}>{t.deleteCollection}</MenuItem>
     </DriveMenu>}
-    {moving && <CollectionMoveDialog tree={tree} movingId={moving} onClose={() => setMoving(null)} onMove={(parentId, beforeId) => moveAndFocus(moving, parentId, beforeId)} />}
+    {moving && <CollectionMoveDialog hostedInLibrary={hostedInLibrary} tree={tree} movingId={moving} onClose={() => setMoving(null)} onMove={(parentId, beforeId) => moveAndFocus(moving, parentId, beforeId)} />}
   </section>;
 }

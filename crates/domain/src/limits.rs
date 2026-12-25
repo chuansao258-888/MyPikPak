@@ -126,3 +126,25 @@ pub const THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS: usize = 200;
 pub const THUMBNAIL_LINK_PURGE_CHUNK_ROWS: usize = 1_000;
 pub const THUMBNAIL_LINK_PUT_CHUNK_ROWS: usize = 500;
 pub const THUMBNAIL_LINK_MAX_URL_LEN: usize = 4_096;
+
+/// Scrape JPEG decode bounds (cover/reference/mark and actor photo gates).
+pub const SCRAPE_IMAGE_MAX_SIDE: u32 = 8192;
+pub const SCRAPE_IMAGE_MAX_ALLOC_BYTES: u64 = 96 * 1024 * 1024;
+pub const SCRAPE_MARK_MAX_SIDE: u32 = 4096;
+pub const SCRAPE_MARK_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
+pub const ACTOR_PHOTO_DECODE_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
+
+/// APH actor photos: freshness, input/output caps, batching and pacing.
+pub const JAVDB_DOOR_MS: u64 = 60 * 60 * 1_000;
+pub const ACTOR_PHOTO_NONE_FRESH_MS: i64 = 30 * 86_400 * 1_000;
+pub const ACTOR_PHOTO_MAX_BYTES: usize = 48 * 1024;
+pub const ACTOR_PHOTO_MAX_BODY_BYTES: usize = 256 * 1024;
+pub const ACTOR_PHOTO_MIN_SIDE: u32 = 60;
+pub const ACTOR_PHOTO_MAX_SIDE: u32 = 1_000;
+pub const ACTOR_PHOTO_RESIZE_SIDE: u32 = 300;
+pub const ACTOR_PHOTO_BATCH_ACTORS: usize = 500;
+pub const ACTOR_PHOTO_URL_BATCH: usize = 100;
+pub const ACTOR_PHOTO_WORKS_PER_ACTOR: usize = 3;
+pub const ACTOR_PHOTO_MAX_FAILURES: u8 = 3;
+/// At most 4 progress events per second.
+pub const ACTOR_PHOTO_EVENT_INTERVAL_MS: u64 = 250;

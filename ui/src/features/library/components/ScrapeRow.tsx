@@ -1,11 +1,20 @@
 import { useId } from "react";
-import { Checkbox, Icon, Select } from "../../../components";
+import { Button, Checkbox, Icon, Select } from "../../../components";
 import type { LibraryWriteOp, ScrapeCandidate } from "../../../domain/library";
 import { libraryWorkLabel } from "../domain/workLabel";
-import { zhCN } from "../../../locales/zh-CN";
+import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { PreviewRow, ScrapeJob } from "../hooks/useScrapeJob";
 
 const text = zhCN.library.scrape;
+/** UI-22: write-op codes resolve through the shared error table; an unknown
+ *  code gets the general write sentence, never the code. */
+const WRITE_ERROR_KEYS: Record<string, string> = {
+  drive_not_found: "drive.not_found",
+  drive_load_failed: "drive.load_failed",
+  rate_limited: "ipc.rate_limited",
+  storage_failed: "transfer.storage_failed",
+};
+
 /** LIB-R1-3: a write failure keeps its failing step, so an `invalid_input`
  *  from the cloud upload no longer shows the 番号 hint meant for the scrape
  *  step. Missing code stays 写入中断. */
@@ -16,12 +25,14 @@ export function reason(code: string | null, step?: LibraryWriteOp["step"]) {
     case "quota_exceeded":
     case "drive_quota_exceeded": return text.quota_exceeded;
     case "network_failed": return text.network_failed;
+    case "scrape_source_unavailable":
+    case "library.scrape.source_unavailable": return text.source_unavailable;
     case "cancelled": return text.cancelled;
     case "request_conflict":
       return step === "organize" ? zhCN.files.nameTakenFolder
         : step === "rename" ? zhCN.files.nameTakenFile
-          : code;
-    default: return code;
+          : resolveMessage("library.write.failed");
+    default: return resolveMessage(WRITE_ERROR_KEYS[code] ?? (code.includes(".") ? code : "library.write.failed"));
   }
 }
 
@@ -50,6 +61,8 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   // the badge carries an icon so the meaning never rides on colour alone.
   const noCover = !step && hit?.cover === "no_official_cover";
   const statusKey = noCover ? "no-cover" : step ?? outcome?.kind;
+  // LC-45: a clean JavDB cover shows its source in the preview before writing.
+  const javDbCover = !step && hit?.cover === "jav_db_clean";
   return <li className="mp-scrape-row">
     <div className="mp-scrape-summary">
       <Checkbox checked={selectable && row.checked} disabled={!selectable || job.busy}
@@ -59,6 +72,7 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
         {noCover ? <Icon name="alert" size={12} /> : null}
         {status}
       </span>
+      {javDbCover && <span className="mp-scrape-badge" data-status="source" data-cover-source="jav_db_clean">{text.javDbCover}</span>}
     </div>
     {hit && !step && <small>{additions(hit)}</small>}
     {choices && <div inert={row.choosing || job.busy}>
@@ -73,6 +87,9 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
       </option>)}
       </Select>
     </div>}
-    {outcome?.kind === "failed" && !timedOut && <small>{reason(outcome.value)}</small>}
+    {outcome?.kind === "failed" && <div className="mp-scrape-row-failed">
+      {!timedOut && <small>{reason(outcome.value)}</small>}
+      <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview([work.folderId])}>{text.retry}</Button>
+    </div>}
   </li>;
 }

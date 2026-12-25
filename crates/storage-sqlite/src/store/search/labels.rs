@@ -43,21 +43,22 @@ pub(in crate::store) fn resolve_location_labels(
     account: &str,
     generation: i64,
     parent_ids: &[Option<String>],
-) -> Result<Vec<String>, DomainError> {
+) -> Result<Vec<(String, Vec<String>)>, DomainError> {
     let mut node_cache: HashMap<String, NodeEntry> = HashMap::new();
-    let mut label_cache: HashMap<String, String> = HashMap::new();
+    let mut label_cache: HashMap<String, (String, Vec<String>)> = HashMap::new();
     let mut labels = Vec::with_capacity(parent_ids.len());
 
     for parent in parent_ids {
         let Some(pid) = parent.as_deref() else {
-            labels.push(ROOT_LABEL.to_owned());
+            labels.push((ROOT_LABEL.to_owned(), Vec::new()));
             continue;
         };
         if let Some(cached) = label_cache.get(pid) {
             labels.push(cached.clone());
             continue;
         }
-        let mut segments: Vec<String> = Vec::new();
+        let mut segments = Vec::new();
+        let mut ancestor_ids = Vec::new();
         let mut visited: HashSet<String> = HashSet::new();
         let mut current = Some(pid.to_owned());
         let mut hit_cycle = false;
@@ -70,6 +71,7 @@ pub(in crate::store) fn resolve_location_labels(
                 hit_cycle = true;
                 break;
             }
+            ancestor_ids.push(id.clone());
             match lookup_node(conn, account, generation, &id, &mut node_cache)? {
                 Some((name, next_parent)) => {
                     segments.push(name);
@@ -83,15 +85,17 @@ pub(in crate::store) fn resolve_location_labels(
         }
 
         segments.reverse();
+        ancestor_ids.reverse();
         let mut label = String::from(ROOT_LABEL);
         for segment in segments {
             label.push('/');
             label.push_str(&segment);
         }
+        let location = (label, ancestor_ids);
         if !hit_cycle && current.is_none() {
-            label_cache.insert(pid.to_owned(), label.clone());
+            label_cache.insert(pid.to_owned(), location.clone());
         }
-        labels.push(label);
+        labels.push(location);
     }
 
     Ok(labels)

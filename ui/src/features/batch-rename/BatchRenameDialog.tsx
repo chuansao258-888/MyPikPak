@@ -24,8 +24,9 @@ export function BatchRenameDialog({ controller, port, sessionId }: BatchRenameDi
       title={<h2 id="batch-rename-title">{t.title}</h2>}
       className="mp-batch-rename"
       closeDisabled={false} onClose={controller.closeDialog}>
-      {controller.progress?.running && controller.progress.kind === "rename" ? (
+      {controller.progress?.running ? (
         <div className="mp-dialog-body">
+          {controller.busyNotice ? <InlineNotice tone="info" fullWidth message={t.busyNotice} /> : null}
           <ProgressView progress={controller.progress} onStop={controller.stop} />
         </div>
       ) : controller.failedTargets ? (
@@ -54,7 +55,7 @@ function FailedView({ controller }: { controller: BatchRenameController }) {
       </div>
       <footer className="mp-dialog-footer">
         <Button variant="secondary" onClick={controller.closeDialog}>{t.cancelLabel}</Button>
-        <Button variant="primary" disabled={!targets.some((target) => target.retryable)} onClick={controller.retryFailed}>{t.retryFailedLabel}</Button>
+        <Button data-dialog-confirm variant="primary" disabled={!targets.some((target) => target.retryable)} onClick={controller.retryFailed}>{t.retryFailedLabel}</Button>
       </footer>
     </>
   );
@@ -113,7 +114,7 @@ function DraftView({
           {problemText}
         </span>
         <Button variant="secondary" onClick={controller.closeDialog}>{t.cancelLabel}</Button>
-        <Button variant="primary" disabled={blocked} onClick={() => controller.startRename(draft.runItems)}>
+        <Button data-dialog-confirm variant="primary" disabled={blocked} onClick={() => controller.startRename(draft.runItems)}>
           {t.renameCount(draft.readyCount)}
         </Button>
       </footer>

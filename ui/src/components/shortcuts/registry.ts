@@ -3,15 +3,16 @@
  * shortcuts here instead of attaching window/document keydown listeners.
  *
  * Scopes: `window` (root window), `overlay` (top of the overlay layer stack,
- * wins over the root) and `player` (player root). The same id may exist in
- * different scopes; a conflict is only the same scope + same canonical key.
+ * wins over the root), `player` (player root) and `fallback` (only when nothing
+ * else took the key). The same id may exist in different scopes; a conflict is
+ * only the same scope + same canonical key.
  */
 
-export const SHORTCUT_SCOPES = ["window", "overlay", "player"] as const;
+export const SHORTCUT_SCOPES = ["window", "overlay", "player", "fallback"] as const;
 export type ShortcutScope = (typeof SHORTCUT_SCOPES)[number];
 
-/** Dispatch precedence: overlay stack first, then player root, then window root. */
-const SCOPE_PRIORITY: readonly ShortcutScope[] = ["overlay", "player", "window"];
+/** Dispatch precedence: overlay stack first, then player root, then window root, then the fallback. */
+const SCOPE_PRIORITY: readonly ShortcutScope[] = ["overlay", "player", "window", "fallback"];
 
 export type ShortcutPhase = "down" | "up";
 

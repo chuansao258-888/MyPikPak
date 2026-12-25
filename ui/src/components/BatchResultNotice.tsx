@@ -55,7 +55,6 @@ export function BatchResultNotice({
   actionRef.current = action;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const publishedKeyRef = useRef<string | null>(null);
   const succeeded = results.filter((item) => item.outcome === "succeeded");
   const failed = results.filter((item) => item.outcome === "failed");
   const skipped = results.filter((item) => item.outcome === "skipped");
@@ -68,21 +67,22 @@ export function BatchResultNotice({
     : null;
 
   useEffect(() => {
-    if (!useToast || !feedback || !publishKey) {
-      publishedKeyRef.current = null;
-      return;
-    }
-    if (publishedKeyRef.current === publishKey) return;
-    publishedKeyRef.current = publishKey;
+    if (!useToast || !feedback || !publishKey) return;
     const currentAction = actionRef.current;
-    feedback.publish({
+    const close = onCloseRef.current;
+    let active = true;
+    const key = feedback.publish({
       kind: "success",
       message: succeededMessage,
       action: currentAction
-        ? { label: currentAction.label, onClick: () => actionRef.current?.onClick() }
+        ? { label: currentAction.label, onClick: () => { if (active) currentAction.onClick(); } }
         : undefined,
-      onDone: () => onCloseRef.current(),
+      onDone: () => { if (active) close(); },
     });
+    return () => {
+      active = false;
+      feedback.clearTransient(key);
+    };
   }, [useToast, feedback, publishKey, succeededMessage]);
 
   useEffect(() => {

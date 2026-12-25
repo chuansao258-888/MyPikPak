@@ -1083,19 +1083,20 @@ async fn thl_s8_expired_link_not_replayed_from_store() {
     );
     // The re-resolve's DRV-05 harvest persists a fresh row for the id, and the
     // conditional retire fires at most once (never clobbering a fresh URL).
-    assert!(
-        store.puts.load(Ordering::SeqCst) >= 1,
-        "the fresh DRV-05 link is persisted"
-    );
-    assert!(
-        store
-            .written
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|row| row.url.contains("fresh-link")),
-        "the fresh DRV-05 row is written"
-    );
+    // It is a write-behind job of its own, so it can land after the retirement.
+    wait_for("the fresh DRV-05 row", || {
+        store.puts.load(Ordering::SeqCst) >= 1
+            && store
+                .written
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|row| row.url.contains("fresh-link"))
+    })
+    .await;
+    let row = store.rows.lock().unwrap()["replay"].clone();
+    assert!(row.url.contains("fresh-link"), "the fresh row stays");
+    assert!(row.expires_at > NOW + 5, "the retirement does not end it");
     assert!(
         store.retires.load(Ordering::SeqCst) <= 1,
         "conditional retire runs at most once"

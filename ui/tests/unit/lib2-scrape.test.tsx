@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeProgress, WriteProgress,
@@ -125,9 +125,9 @@ describe("LIB2-3 scrape progress entry", () => {
     const button = await screen.findByRole("button", { name: "刮削中 1/2" });
     fireEvent.click(button);
     const panel = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(panel).toHaveTextContent("ABP-101");
+    expect(panel).toHaveTextContent("影库示例作品 1");
     expect(panel).toHaveTextContent("写回中");
-    expect(panel).toHaveTextContent("ABP-102");
+    expect(panel).toHaveTextContent("影库示例作品 2");
     expect(panel).toHaveTextContent("失败");
     const row = panel.querySelector('li[data-state="failed"]')!;
     fireEvent.click(row.querySelector("button")!);
@@ -149,7 +149,7 @@ describe("LIB2-3 scrape progress entry", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "刮削中 1/2" }));
     let panel = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(panel.querySelector('li[data-state="writing"]')).toHaveTextContent("ABP-101");
+    expect(panel.querySelector('li[data-state="writing"]')).toHaveTextContent("影库示例作品 1");
     expect(panel.querySelector('li[data-state="done"]')).toHaveTextContent("文件夹作品二");
     expect(panel).not.toHaveTextContent("lib-work-2");
 
@@ -177,5 +177,88 @@ describe("LIB2-3 scrape progress entry", () => {
     expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull();
     fireEvent.click(button);
     expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请重试");
+  });
+
+  it("LC-21/LC-22/LC-14 retry uses libraryScrapeRetry, renders 来源暂时不可用 with 重试, and uses work label in IncompleteWrites", async () => {
+    const emitters: { progress?: (event: ScrapeProgress) => void } = {};
+    const retryCalls: Array<{ expectedSessionId: string; jobId: string; folderIds: string[] }> = [];
+    const ops: LibraryWriteOp[] = [{ opId: "op-inc", folderId: "lib-work-4", step: "upload", error: "network_failed" }];
+    const works: LibraryWork[] = [
+      work(1),
+      work(2),
+      work(3),
+      { ...work(4), code: null, title: null, folderName: "文件夹作品四" },
+    ];
+    const port = {
+      onScrapeProgress: async (handler: (event: ScrapeProgress) => void) => {
+        emitters.progress = handler;
+        return () => { delete emitters.progress; };
+      },
+      onWriteProgress: async () => () => {},
+      writeOpsList: vi.fn(async () => ops.map((op) => ({ ...op }))),
+      scrapePreview: vi.fn(async () => {
+        setTimeout(() => {
+          emitters.progress?.({ sessionId: "session", jobId: "job-r", folderId: "lib-work-1", outcome: { kind: "matched", value: CANDIDATE } });
+          emitters.progress?.({ sessionId: "session", jobId: "job-r", folderId: "lib-work-2", outcome: { kind: "ambiguous", value: [CANDIDATE, { ...CANDIDATE, candidateId: "two", title: "候选二" }] } });
+          emitters.progress?.({ sessionId: "session", jobId: "job-r", folderId: "lib-work-3", outcome: { kind: "failed", value: "library.scrape.source_unavailable" } });
+          emitters.progress?.({ sessionId: "session", jobId: "job-r", folderId: "lib-work-4", outcome: { kind: "not_found" } });
+        }, 0);
+        return { jobId: "job-r" };
+      }),
+      scrapeRetry: vi.fn(async (input: { expectedSessionId: string; jobId: string; folderIds: string[] }) => {
+        retryCalls.push(input);
+        setTimeout(() => {
+          for (const folderId of input.folderIds) {
+            emitters.progress?.({ sessionId: input.expectedSessionId, jobId: input.jobId, folderId, outcome: { kind: "matched", value: CANDIDATE } });
+          }
+        }, 0);
+      }),
+      scrapeChoose: vi.fn(async () => {}),
+      scrapeCancel: vi.fn(async () => {}),
+      scrapeCommit: vi.fn(async () => ({ opIds: [] })),
+      writeRetry: vi.fn(async () => {}),
+      writeDiscard: vi.fn(async () => {}),
+    } as unknown as LibraryPort;
+
+    render(<Harness port={port} works={works} />);
+    fireEvent.click(screen.getByText("start"));
+    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
+    await waitFor(() => expect(within(panel).getByText("4 / 4")).toBeVisible());
+
+    // LC-14: IncompleteWrites uses work label (folderName), never folderId.
+    expect(panel).toHaveTextContent("文件夹作品四");
+    expect(panel).not.toHaveTextContent("lib-work-4");
+
+    // Pick candidate on row 2 before retrying failures so choice and check mark must stay.
+    fireEvent.click(within(panel).getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: "候选二" }));
+    await waitFor(() => expect(port.scrapeChoose).toHaveBeenCalledWith({
+      expectedSessionId: "session", jobId: "job-r", folderId: "lib-work-2", candidateId: "two",
+    }));
+
+    // LC-22: source_unavailable row shows 来源暂时不可用 and a row-level 重试 button.
+    const row3 = panel.querySelectorAll(".mp-scrape-row")[2]!;
+    expect(within(row3 as HTMLElement).getByText("来源暂时不可用")).toBeVisible();
+    const rowRetry = within(row3 as HTMLElement).getByRole("button", { name: "重试" });
+
+    // LC-21: row retry calls scrapeRetry for that folder only without restarting preview.
+    fireEvent.click(rowRetry);
+    await waitFor(() => expect(retryCalls[0]).toEqual({
+      expectedSessionId: "session", jobId: "job-r", folderIds: ["lib-work-3"],
+    }));
+    expect(port.scrapePreview).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(within(panel).getAllByText("匹配", { exact: true })).toHaveLength(3));
+
+    // Panel-level 重试 sends remaining not_found/failed folder (lib-work-4) via scrapeRetry and keeps row 1 & 2 checked.
+    const panelRetry = panel.querySelector<HTMLButtonElement>(".mp-scrape-scroll > button");
+    expect(panelRetry).not.toBeNull();
+    // UI-44: it retries every row without a match, so it says so (a row has its own 重试).
+    expect(panelRetry).toHaveTextContent("全部重试");
+    fireEvent.click(panelRetry!);
+    await waitFor(() => expect(retryCalls[1]).toEqual({
+      expectedSessionId: "session", jobId: "job-r", folderIds: ["lib-work-4"],
+    }));
+    await waitFor(() => expect(within(panel).getAllByText("匹配", { exact: true })).toHaveLength(4));
+    expect(panel.querySelectorAll('.mp-scrape-row input[type="checkbox"]:checked')).toHaveLength(3);
   });
 });

@@ -97,6 +97,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
+  max-height: 45vh;
+  overflow-y: auto;
 }
 
 .mp-batch-group h3 {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CollectionEntry } from "../../../../components";
+import { refreshCommand, selectAllCommand, usePagePanel, viewCommand } from "../../../../components/page";
 import { DURATION, EASE, runInterruptibleAnimation } from "../../../../components/motion";
 import {
   canOpenMediaEntry,
@@ -15,6 +16,7 @@ import { useSearchContextMenu } from "../../hooks/useSearchContextMenu";
 import { useSearchSelectionActions } from "../../hooks/useSearchSelectionActions";
 import {
   beginLoadMore,
+  beginRetryInitial,
   beginSearch,
   createSearchState,
   highlightSegments,
@@ -27,6 +29,7 @@ import { SearchResultsCanvas } from "./results";
 import { SearchResultsOverlays } from "./overlays";
 import { useSearchScrollRestore } from "./scrollRestore";
 import type { SearchResultsPageProps } from "./types";
+import { zhCN } from "../../../../locales/zh-CN";
 import "../../search.css";
 
 const systemNow = () => new Date();
@@ -59,6 +62,7 @@ export function SearchResultsPage({
   onPublishFeedback,
   onContentRevision,
   onOpenFolderById,
+  onBack,
   active,
   sort,
   onChangeSort,
@@ -265,12 +269,12 @@ export function SearchResultsPage({
     }
     for (const [parentId, entries] of byParent) void localPins.pinEntries(entries, parentId);
   }, [localPins]);
+  const selectIds = (ids: string[]) => setState((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }));
+  const loadedIds = useMemo(() => state.items.map((hit) => hit.id), [state.items]);
   // CONS-R5 (CON-A-4): the shared list keyboard contract, wired once via FileList props.
   const listKeyboard = {
     // CONS-R1: Ctrl+A selects exactly the header 全选 button's id set (all loaded hits).
-    onSelectAllKey: () => setState((prev) => ({
-      ...prev, selectedIds: prev.items.map((hit) => hit.id), selectionAnchorId: null,
-    })),
+    onSelectAllKey: () => selectIds(loadedIds),
     // CONS-R6: Delete runs the bottom-bar 移到回收站 function itself (immediate + undo, OQ-03).
     onDeleteKey: moveToTrash ? () => selection.batchOps.openTrashConfirm() : undefined,
     // CONS-R5: F2 renames the single selection through the existing rename dialog.
@@ -281,6 +285,15 @@ export function SearchResultsPage({
       selection.nameDlg.openNameDialog("rename", entry, origin);
     } : undefined,
   };
+  const pageMenu = usePagePanel({
+    page, active, menuLabel: zhCN.search.blankMenuLabel, onBack,
+    commands: [
+      onChannelViewMode && viewCommand({ viewMode, toGridLabel: zhCN.files.viewToGrid, toListLabel: zhCN.files.viewToList, onChange: onChannelViewMode }),
+      refreshCommand({ label: zhCN.files.refreshLabel, disabled: state.loadStatus === "loading", onSelect: () => setState(beginRetryInitial) }),
+      selectAllCommand({ ids: loadedIds, selectedIds: state.selectedIds, onChange: selectIds, label: zhCN.shell.components.selectAllLabel }),
+    ],
+    selection: { count: state.selectedIds.length, onDelete: listKeyboard.onDeleteKey, onRename: listKeyboard.onRenameKey },
+  });
   // COL-R09 / SRC-B03: the shared context menu on loaded hits.
   const contextMenu = useSearchContextMenu({
     sessionId, epoch: state.epoch, active, drivePort, stateRef, setState,
@@ -349,8 +362,7 @@ export function SearchResultsPage({
         onFilterChange={onFilterChange}
         sort={sort ?? { sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true }}
         onChangeSort={onChangeSort} viewMode={viewMode} onChannelViewMode={onChannelViewMode}
-        onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
-        onSelectAll={(ids) => setState((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }))}
+        onClearSelection={() => selectIds([])} onSelectAll={selectIds}
       />
       <SearchResultsCanvas
         state={state} setState={setState} indexStatus={indexStatus} onRebuild={onRebuild}
@@ -387,6 +399,7 @@ export function SearchResultsPage({
           onOpenFolderById?.(path.at(-1)?.id ?? null);
         }}
       />
+      {pageMenu}
     </div>
   );
 }

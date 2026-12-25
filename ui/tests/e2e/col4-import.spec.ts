@@ -12,7 +12,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "片单", exact: true }).click();
     // ca6bbf7d (v0.6.1-beta.1): collection cards open on double-click; a single click selects.
     // CONS-R14/LUB-CR-10: the selection half is asserted (see also col3-cinema.spec.ts).
-    const importCard = page.getByRole("button", { name: /^私人影库 合集/ });
+    const importCard = page.getByRole("button", { name: /^私人影库 片单/ });
     await importCard.click();
     await expect(importCard).toHaveAttribute("aria-selected", "true");
     await importCard.dblclick();
@@ -34,7 +34,7 @@ for (const width of [1440, 980]) {
     await expect(dialog).toBeHidden();
     await page.getByRole("button", { name: "列表视图" }).click();
     await expect.poll(async () => Number((await headerCount.innerText()).match(/\d+/)?.[0])).toBe(countBefore + 2);
-    const collectionFilter = page.getByRole("textbox", { name: "在合集中筛选" });
+    const collectionFilter = page.getByRole("textbox", { name: "在片单中筛选" });
     await collectionFilter.fill("2026 夏季归档");
     await expect(page.getByRole("option", { name: /2026 夏季归档/ })).toBeVisible();
     await collectionFilter.fill("笔记.txt");
@@ -53,7 +53,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
     // ca6bbf7d (v0.6.1-beta.1): collection cards open on double-click; a single click selects.
-    await page.getByRole("button", { name: /^私人影库 合集/ }).dblclick();
+    await page.getByRole("button", { name: /^私人影库 片单/ }).dblclick();
     await expect(page.getByRole("heading", { name: "私人影库", exact: true })).toBeVisible();
     await page.evaluate(async ({ importModulePath, labelsModulePath }) => {
       const moduleGraph = await fetch("/main.tsx").then((response) => response.text());

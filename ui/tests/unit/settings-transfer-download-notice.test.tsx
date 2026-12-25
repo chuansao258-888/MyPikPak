@@ -66,7 +66,8 @@ describe("Settings transfer, download and notifications sections", () => {
 
     fireEvent.change(input, { target: { value: "4096" } });
     fireEvent.click(screen.getByRole("button", { name: "应用" }));
-    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
+    await waitFor(() => expect(input).not.toBeDisabled());
+    expect(screen.queryByText("已保存")).toBeNull();
 
     const askToggle = screen.getByRole("switch", { name: "下载前询问保存位置" });
     fireEvent.click(askToggle);
@@ -79,7 +80,8 @@ describe("Settings transfer, download and notifications sections", () => {
     fireEvent.click(await screen.findByRole("button", { name: "通知" }));
 
     expect(await screen.findByText(/系统通知权限未开启/)).toBeInTheDocument();
-    expect(screen.getByText(/当前缓存占用：12\.0 MB/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "关于与更新" }));
+    expect(await screen.findByText(/当前缓存占用：12\.0 MB/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "清理缓存" }));
     expect(await screen.findByRole("dialog", { name: "确认清理索引缓存？" })).toBeInTheDocument();
@@ -97,7 +99,7 @@ describe("Settings transfer, download and notifications sections", () => {
       },
     };
     render(<Harness port={port} />);
-    fireEvent.click(await screen.findByRole("button", { name: "通知" }));
+    fireEvent.click(await screen.findByRole("button", { name: "关于与更新" }));
 
     expect(await screen.findByText(/当前缓存占用：计算中…/)).toBeInTheDocument();
     const clearBtn = screen.getByRole("button", { name: "清理缓存" });

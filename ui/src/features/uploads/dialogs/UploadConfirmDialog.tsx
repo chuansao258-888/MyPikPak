@@ -30,9 +30,10 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
       title={<h2 id="upload-confirm-title">{labels.confirmTitle}</h2>}
       footer={<>
         <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
-        <Button variant="primary" disabled={busy || files === 0} onClick={onConfirm}>{labels.start(files)}</Button>
+        <Button data-dialog-confirm variant="primary" disabled={busy || files === 0} onClick={onConfirm}>{labels.start(files)}</Button>
       </>}
       className="mp-upload-confirm" originElement={originElement} onClose={onClose} pending={busy} dirty={candidates.length > 0}>
+      <div className="mp-dialog-body">
       <div className="mp-upload-target">
         <Icon name="folder" size={20} />
         <div><small>{labels.target}</small><span>{labels.targetPath(target.name)}</span></div>
@@ -73,6 +74,7 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
           ))}
         </ul>
       ) : null}
+      </div>
     </Dialog>
   );
 }

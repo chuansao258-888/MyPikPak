@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LibraryEntityRef, LibraryFacetValue, LibraryPort, LibrarySubtitleStatus, LibraryWorkDetail } from "../../../domain/library";
 import { foldLibraryName } from "../../../domain/library";
 import { formatRating } from "../../../domain/format";
@@ -8,6 +8,9 @@ import { SubtitleBadge } from "./SubtitleBadge";
 import { TagEditor } from "./TagEditor";
 import { Thumb } from "../../../components/Thumb";
 import { InlineNotice } from "../../../components/InlineNotice";
+import { actorPhotoSource, type ActorPhotoUrls } from "../domain/actorPhoto";
+
+const NO_PHOTO_URLS: ActorPhotoUrls = new Map();
 
 interface Props {
   detail: LibraryWorkDetail;
@@ -17,18 +20,26 @@ interface Props {
   subtitleStatus?: LibrarySubtitleStatus["state"];
   onRetrySubtitle?: () => void;
   thumbnailUrls: ReadonlyMap<string, string>;
+  /** APH: local actor photo addresses for the cast. */
+  photoUrls?: ActorPhotoUrls;
+  onPhotoError?: (url: string) => void;
   tagOptions: LibraryFacetValue[];
   port: Pick<LibraryPort, "tagsEdit">;
   sessionId: string;
   onOpenEntity: (kind: "actor" | "director" | "series" | "studio" | "label", entity: LibraryEntityRef) => void;
   onOpenTag: (tag: LibraryEntityRef) => void;
-  onChanged?: () => void;
+  /** A tag edit is finished; these are the tags of the work now. */
+  onChanged?: (tags: LibraryEntityRef[]) => void;
+  /** UI-20: the heading shown on the work page; the code row is left out when it equals it. */
+  displayTitle?: string | null;
+  /** UI-23: the inline 番号 editor rendered in the 番号 row itself. */
+  manualCodeEditor?: ReactNode;
 }
 
 const text = zhCN.library.metadata;
 const COPY_RESET_MS = 1500;
 
-export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitleStatus, onRetrySubtitle, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onChanged }: Props) {
+export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitleStatus, onRetrySubtitle, thumbnailUrls, photoUrls = NO_PHOTO_URLS, onPhotoError, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onChanged, displayTitle, manualCodeEditor }: Props) {
   const [tags, setTags] = useState<LibraryEntityRef[]>(detail.tags);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,12 +52,20 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
     setError("");
     setCopy("idle");
   }, [detail.folderId]);
+  // Q13: tags that were read again replace the shown ones, but never an edit that is still being saved.
+  const saving = useRef(busy);
+  saving.current = busy;
+  useEffect(() => { if (!saving.current) setTags(detail.tags); }, [detail.tags]);
+  // G4: a refused edit goes back to these, not to those at the click: a scrape may have brought new ones since.
+  const lastRead = useRef(detail.tags);
+  lastRead.current = detail.tags;
 
   useEffect(() => () => {
     if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
   }, []);
 
   const code = detail.manualCode ?? detail.code;
+  const showCode = Boolean(code) && code !== displayTitle;
   const copyCode = (value: string) => {
     if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
     // UX-01: the in-place confirmation lands in the click's own frame.
@@ -66,25 +85,27 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
       .catch(() => settle("failed"));
   };
   const actor = (entity: LibraryEntityRef) => {
-    const url = entity.avatarEntryId ? thumbnailUrls.get(entity.avatarEntryId) : undefined;
+    const source = actorPhotoSource(entity, photoUrls, thumbnailUrls);
+    const url = source.kind === "letter" ? undefined : source.url;
+    const initial = entity.name.charAt(0);
     return <ActionButton intent="link" key={entity.entityId} className="mp-lib-person" onClick={() => onOpenEntity("actor", entity)}>
-      <span className="mp-lib-avatar mp-lib-avatar--sm" aria-hidden="true">
-        <Thumb src={url} kind="avatar" fallback={<span>{entity.name.charAt(0)}</span>} />
+      <span className="mp-lib-avatar mp-lib-avatar--sm" aria-hidden="true" data-photo-source={source.kind}>
+        <Thumb src={url} kind="avatar" placeholder={<span>{initial}</span>} fallback={<span>{initial}</span>} onError={onPhotoError} />
       </span>
       {entity.name}
     </ActionButton>;
   };
 
-  const edit = async (add: string[], remove: number[], optimistic: () => void, rollback: () => void) => {
+  const edit = async (add: string[], remove: number[], next: LibraryEntityRef[]) => {
     const requestId = `tag-${Date.now()}-${++sequence.current}`;
     setBusy(true);
     setError("");
-    optimistic();
+    setTags(next);
     try {
       await port.tagsEdit({ expectedSessionId: sessionId, requestId, folderIds: [detail.folderId], add, remove });
-      onChanged?.();
+      onChanged?.(next);
     } catch {
-      rollback();
+      setTags(lastRead.current);
       setError(text.saveFailed);
     } finally {
       setBusy(false);
@@ -92,8 +113,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
   };
 
   const removeTag = (tag: LibraryEntityRef) => {
-    const previous = tags;
-    void edit([], [tag.entityId], () => setTags((list) => list.filter((item) => item.entityId !== tag.entityId)), () => setTags(previous));
+    void edit([], [tag.entityId], tags.filter((item) => item.entityId !== tag.entityId));
   };
 
   const addTag = (name: string) => {
@@ -105,28 +125,28 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
     const temp: LibraryEntityRef = existing
       ? { entityId: existing.entityId, name: existing.name, avatarEntryId: existing.avatarEntryId }
       : { entityId: -Date.now(), name: name.trim(), avatarEntryId: null };
-    const previous = tags;
-    void edit([name], [], () => setTags((list) => [...list, temp]), () => setTags(previous));
+    void edit([name], [], [...tags, temp]);
   };
 
-  const hasFacts = Boolean(code || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length || subtitleCount > 0 || subtitleStatus === "failed");
+  const showCodeRow = showCode || Boolean(manualCodeEditor);
+  const hasFacts = Boolean(showCodeRow || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length || subtitleCount > 0 || subtitleStatus === "failed");
   if (!hasFacts) {
     return <p className="mp-lib-meta-unscraped" role="status">{text.unscraped}</p>;
   }
 
   return <>
     <dl className="mp-lib-meta" aria-label={text.aria}>
-      {code && <>
+      {showCodeRow && <>
         <dt>{text.facts.code}</dt>
-        <dd><span className="mp-lib-meta-code">
+        <dd>{manualCodeEditor ?? <span className="mp-lib-meta-code">
           <span className="mp-lib-meta-plain">{code}</span>
-          <ActionButton intent="link" className="mp-lib-copy" aria-label={text.copyCode} title={text.copyCode} onClick={() => copyCode(code)}>
+          <ActionButton intent="link" className="mp-lib-copy" aria-label={text.copyCode} title={text.copyCode} onClick={() => copyCode(code ?? "")}>
             <Icon name="copy" size={14} />
           </ActionButton>
           {copy !== "idle" && <span className={`mp-lib-copy-state${copy === "failed" ? " is-failed" : ""}`} role="status">
             {copy === "failed" ? text.copyFailed : text.copied}
           </span>}
-        </span></dd>
+        </span>}</dd>
       </>}
       {detail.releaseDate && <><dt>{text.facts.release}</dt><dd><span className="mp-lib-meta-plain">{detail.releaseDate}</span></dd></>}
       {detail.runtimeMin !== null && <><dt>{text.facts.runtime}</dt><dd><span className="mp-lib-meta-plain">{text.minutes(detail.runtimeMin)}</span></dd></>}

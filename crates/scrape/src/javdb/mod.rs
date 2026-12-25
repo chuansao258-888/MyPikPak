@@ -1,21 +1,127 @@
+pub mod actors;
 pub mod detail;
+pub mod door;
+pub mod mark;
 pub mod search;
 use mypikpak_core::library::ports::*;
 use mypikpak_domain::{error::DomainError, library::ScrapeCandidate};
-pub struct JavDb;
-async fn get(http: &dyn ScrapeHttp, path: &str) -> Result<String, DomainError> {
-    let r = http
+use std::sync::Arc;
+
+/// LC-45: the only cover address form accepted from a JavDB page:
+/// `https://c0.jdbstatic.com/covers/<two id chars, lower case>/<id>.jpg`.
+pub fn is_cover_url(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("c0.jdbstatic.com")
+        || parsed.port().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return false;
+    }
+    let mut segments = parsed.path().split('/');
+    if segments.next() != Some("") || segments.next() != Some("covers") {
+        return false;
+    }
+    let (Some(folder), Some(file)) = (segments.next(), segments.next()) else {
+        return false;
+    };
+    if segments.next().is_some() {
+        return false;
+    }
+    let Some(id) = file.strip_suffix(".jpg") else {
+        return false;
+    };
+    let id_ok = (3..=8).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    let Some(prefix) = id.get(..2) else {
+        return false;
+    };
+    let expected = prefix.to_ascii_lowercase();
+    id_ok && folder == expected.as_str()
+}
+
+/// F-08 / LC-45: the one place that spells the JavDB work page address.
+pub(crate) fn work_url(id: &str) -> String {
+    format!("https://javdb.com/v/{id}")
+}
+
+/// A page of the site behind the access door. The picture host
+/// (`c0.jdbstatic.com`) is not: it answers without a session.
+pub(crate) fn is_site_page(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|url| url.host_str() == Some("javdb.com"))
+}
+
+pub(crate) fn validate_code(code: &str) -> Result<(), DomainError> {
+    if code.len() < 4
+        || code.len() > 40
+        || !code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(())
+}
+
+pub struct JavDb {
+    door: Arc<door::JavDbDoor>,
+}
+
+// reuse-ignore: the one JavDB page GET behind get and get_once; ScrapeClock is only a clock port
+async fn get_with(
+    door: &door::JavDbDoor,
+    http: &dyn ScrapeHttp,
+    path: &str,
+    retry: bool,
+) -> Result<String, DomainError> {
+    if door.is_closed() {
+        return Err(DomainError::ScrapeSourceUnavailable);
+    }
+    let response = http
         .send(HttpRequest {
             site: Site::JavDb,
             url: format!("https://javdb.com{path}"),
             json: None,
             no_redirect: true,
+            retry,
+            max_bytes: None,
         })
         .await?;
-    if crate::http::status_outcome(r.status) != crate::http::ScrapeStatus::Ok {
-        return Err(DomainError::NetworkFailed);
+    door.observe(&response)?;
+    String::from_utf8(response.body).map_err(|_| DomainError::DriveInvalidResponse)
+}
+
+/// APH-R6 / LC-45: the one guarded JavDB page GET. While the door is closed
+/// it asks nothing; a closing answer shuts the door and maps to
+/// `ScrapeSourceUnavailable`.
+pub(crate) async fn get(
+    door: &door::JavDbDoor,
+    http: &dyn ScrapeHttp,
+    path: &str,
+) -> Result<String, DomainError> {
+    get_with(door, http, path, true).await
+}
+
+/// F-03: one attempt bounded by the transport timeout, for the photo run's
+/// page GETs (no four-step retry behind a cancel).
+pub(crate) async fn get_once(
+    door: &door::JavDbDoor,
+    http: &dyn ScrapeHttp,
+    path: &str,
+) -> Result<String, DomainError> {
+    get_with(door, http, path, false).await
+}
+
+impl JavDb {
+    pub fn new(door: Arc<door::JavDbDoor>) -> Self {
+        Self { door }
     }
-    String::from_utf8(r.body).map_err(|_| DomainError::DriveInvalidResponse)
+
+    async fn get(&self, http: &dyn ScrapeHttp, path: &str) -> Result<String, DomainError> {
+        get(&self.door, http, path).await
+    }
 }
 impl ScrapeSource for JavDb {
     fn lookup<'a>(
@@ -27,18 +133,11 @@ impl ScrapeSource for JavDb {
             // R6: JavDB is the fallback for HEYZO / FC2 / Tokyo-Hot / D2Pass /
             // Carib, so it accepts those codes as plain search words. The
             // exact title match below still rejects fuzzy hits.
-            if code.len() < 4
-                || code.len() > 40
-                || !code
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-            {
-                return Err(DomainError::InvalidInput);
-            }
-            let html = get(http, &format!("/search?q={code}&f=all")).await?;
+            validate_code(code)?;
+            let html = self.get(http, &format!("/search?q={code}&f=all")).await?;
             let mut hits = vec![];
             for id in search::parse(&html, code) {
-                let html = get(http, &format!("/v/{id}")).await?;
+                let html = self.get(http, &format!("/v/{id}")).await?;
                 hits.push(detail::parse(&html, code, &id)?);
             }
             Ok(hits)

@@ -15,7 +15,7 @@ use mypikpak_domain::{
     transfers::{OperationId, UploadReceipt},
 };
 
-use crate::drive::Node;
+use crate::{cloud::upload_task_id, drive::Node};
 
 use super::fixtures::UPLOADS;
 use super::scenarios::UploadScenario;
@@ -26,19 +26,22 @@ type UploadPartReply = (String, u64, Option<UploadReceipt>);
 use crate::limits::UPLOAD_PART_BYTES as PART_BYTES;
 
 impl FakeUpload {
-    fn complete(
+    /// LC-35: the create probe makes the server-side placeholder, which stays
+    /// `Pending` until the upload completes. Repeated probes for the same
+    /// operation reuse it.
+    // reuse-ignore: LC-35 fake upload placeholder creation/idempotent reuse; unrelated to starred facet reconcile
+    fn ensure_placeholder(
         &self,
         state: &mut FakeUploadState,
         account: &str,
         request: &UploadWrite<'_>,
-    ) -> Result<UploadReceipt, DomainError> {
-        self.submissions.fetch_add(1, Relaxed);
-        let key = (account.to_string(), request.operation.0.clone());
-        if let Some(receipt) = state.receipts.get(&key) {
-            return Ok(receipt.clone());
-        }
+    ) -> Result<(String, String), DomainError> {
         let mut tree = sync::lock(&self.tree);
         let original = tree.get_mut(account).ok_or(DomainError::DriveNotFound)?;
+        let id = request.operation.0.clone();
+        if let Some(node) = original.get(&id) {
+            return Ok((id, node.entry.name.clone()));
+        }
         let mut entries = original.clone();
         let root_key = (account.to_string(), request.target.folder_group.clone());
         let mut new_root = None;
@@ -76,15 +79,16 @@ impl FakeUpload {
                 continue;
             }
             let name = available_name(&entries, &parent, segment)?;
-            let id = format!("folder-{}-{depth}", request.operation.0);
+            let folder_id = format!("folder-{}-{depth}", request.operation.0);
             entries.insert(
-                id.clone(),
+                folder_id.clone(),
                 Node {
                     parent,
+                    pending: false,
                     entry: DriveEntry {
                         width: None,
                         height: None,
-                        id: EntryId(id.clone()),
+                        id: EntryId(folder_id.clone()),
                         name,
                         kind: EntryKind::Folder,
                         category: EntryCategory::Folder,
@@ -97,20 +101,20 @@ impl FakeUpload {
                 },
             );
             if depth == 0 {
-                new_root = Some(id.clone());
+                new_root = Some(folder_id.clone());
             }
-            parent = Some(id);
+            parent = Some(folder_id);
         }
         let name = available_name(&entries, &parent, &request.target.name)?;
-        let id = EntryId(request.operation.0.clone());
         entries.insert(
-            id.0.clone(),
+            id.clone(),
             Node {
                 parent,
+                pending: true,
                 entry: DriveEntry {
                     width: None,
                     height: None,
-                    id: id.clone(),
+                    id: EntryId(id.clone()),
                     name: name.clone(),
                     kind: EntryKind::File,
                     category: EntryCategory::Other,
@@ -122,14 +126,35 @@ impl FakeUpload {
                 },
             },
         );
-        let receipt = UploadReceipt {
-            remote_entry_id: id,
-            final_name: name,
-        };
         *original = entries;
         if let Some(root) = new_root {
             state.roots.insert(root_key, root);
         }
+        Ok((id, name))
+    }
+
+    fn complete(
+        &self,
+        state: &mut FakeUploadState,
+        account: &str,
+        request: &UploadWrite<'_>,
+    ) -> Result<UploadReceipt, DomainError> {
+        self.submissions.fetch_add(1, Relaxed);
+        let key = (account.to_string(), request.operation.0.clone());
+        if let Some(receipt) = state.receipts.get(&key) {
+            return Ok(receipt.clone());
+        }
+        let (id, name) = self.ensure_placeholder(state, account, request)?;
+        {
+            let mut tree = sync::lock(&self.tree);
+            let nodes = tree.get_mut(account).ok_or(DomainError::DriveNotFound)?;
+            let node = nodes.get_mut(&id).ok_or(DomainError::DriveNotFound)?;
+            node.pending = false;
+        }
+        let receipt = UploadReceipt {
+            remote_entry_id: EntryId(id),
+            final_name: name,
+        };
         state.receipts.insert(key, receipt.clone());
         if matches!(
             self.scenario,
@@ -162,7 +187,7 @@ fn available_name(
 impl UploadRemote for FakeUpload {
     fn probe_instant<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         request: &'a UploadWrite<'a>,
     ) -> TransferFuture<'a, UploadPlan> {
         Box::pin(async move {
@@ -178,7 +203,7 @@ impl UploadRemote for FakeUpload {
                 .lines()
                 .filter_map(|line| line.split_once('\t'))
                 .find_map(|(name, plan)| (name == self.scenario.name()).then_some(plan));
-            Ok(match plan {
+            let plan = match plan {
                 Some("instant") => UploadPlan::InstantHit,
                 _ if request.size == 0 => UploadPlan::Whole,
                 Some("parts") => UploadPlan::Parts {
@@ -189,7 +214,9 @@ impl UploadRemote for FakeUpload {
                 _ => UploadPlan::Parts {
                     part_bytes: PART_BYTES,
                 },
-            })
+            };
+            self.ensure_placeholder(&mut sync::lock(&self.state), account, request)?;
+            Ok(plan)
         })
     }
 
@@ -297,7 +324,7 @@ impl UploadRemote for FakeUpload {
                 .cloned();
             Ok(Some(UploadRemoteRef {
                 remote_file_id: Some(operation.0.clone()),
-                task_id: Some(format!("task-{}", operation.0)),
+                task_id: Some(upload_task_id(&operation.0)),
                 receipt,
             }))
         })

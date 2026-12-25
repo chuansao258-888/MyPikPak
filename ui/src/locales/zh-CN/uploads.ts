@@ -4,6 +4,8 @@ export const uploads = {
   queueTitle: "传输 · 本地上传",
   queuePath: "任务队列 / 本地上传",
   downloadTab: "PC 下载",
+  // The port reports a lost queue with one key for both tabs (transfer.sync_failed).
+  syncFailed: "上传进度同步失败，请重试。",
   pick: { files: "上传文件", folder: "上传文件夹" },
   pickHint: { files: "选择本地文件上传", folder: "保留目录结构上传" },
   add: { files: "添加文件", folder: "添加文件夹" },
@@ -40,6 +42,7 @@ export const uploads = {
   rejections: "未接纳原因",
   failed: "失败",
   active: "未完成",
+  hashing: "正在校验",
   running: "上传中",
   empty: "暂无上传任务",
   emptyDescription: "从文件页选择需要上传的文件或文件夹。",

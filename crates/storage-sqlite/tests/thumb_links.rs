@@ -11,7 +11,6 @@ mod budget_support;
 
 use budget_support::budget;
 use std::{
-    collections::BTreeSet,
     path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
@@ -34,13 +33,32 @@ fn link(entry_id: &str, url: &str, expires_at: u64) -> StoredThumbnailLink {
 }
 
 fn row_count(db: &PathBuf, account: &str) -> usize {
-    let conn = Connection::open(db).unwrap();
+    count_rows(&Connection::open(db).unwrap(), account)
+}
+
+fn count_rows(conn: &Connection, account: &str) -> usize {
     conn.query_row(
         "SELECT count(*) FROM thumbnail_links WHERE account_scope=?1",
         rusqlite::params![account],
         |row| row.get::<_, i64>(0),
     )
     .unwrap() as usize
+}
+
+/// Fails `event` at the row `entry_id` while `work` runs. Only the jobs that
+/// were committed before that row stay, so the job size is exact and no
+/// observer has to catch the counts in between.
+fn stop_at(db: &PathBuf, event: &str, entry_id: &str, work: impl FnOnce() -> bool) {
+    let conn = Connection::open(db).unwrap();
+    conn.busy_timeout(Duration::from_secs(5)).unwrap();
+    let row = if event == "INSERT" { "new" } else { "old" };
+    conn.execute_batch(&format!(
+        "CREATE TRIGGER stop_job BEFORE {event} ON thumbnail_links \
+         WHEN {row}.entry_id='{entry_id}' BEGIN SELECT RAISE(ABORT, 'stop'); END;"
+    ))
+    .unwrap();
+    assert!(!work(), "the {event} job of {entry_id} must fail");
+    conn.execute_batch("DROP TRIGGER stop_job;").unwrap();
 }
 
 fn open(name: &str) -> (tempfile::TempDir, PathBuf, Arc<SqliteTransferStore>) {
@@ -216,9 +234,9 @@ fn thl_a_purge_and_cap() {
     let mut links: Vec<StoredThumbnailLink> = (0..5u32)
         .map(|i| link(&format!("dead-{i}"), "https://cdn.invalid/d", 50 + i as u64))
         .collect();
-    links.extend((0..15u32).map(|i| {
+    links.extend((0..1_000u32).map(|i| {
         link(
-            &format!("live-{i:02}"),
+            &format!("live-{i:04}"),
             "https://cdn.invalid/l",
             101 + i as u64,
         )
@@ -235,17 +253,25 @@ fn thl_a_purge_and_cap() {
         )
         .unwrap();
 
-    // now = 100 removes the 5 expired rows; the cap (12 → keep 12-3=9) then
-    // trims the oldest expiries down to the 9 freshest live rows.
+    // now = 100 removes the 5 expired rows; total 1 005 exceeds one purge chunk,
+    // so the cap (12 → keep 12-3=9) trims oldest expiries to the 9 freshest live rows.
     store.purge(account, 100).unwrap();
     let all_ids: Vec<String> = links.iter().map(|l| l.entry_id.clone()).collect();
     let remaining = store.load(account, &all_ids, 100).unwrap();
-    let ids: Vec<&str> = remaining.iter().map(|l| l.entry_id.as_str()).collect();
+    let mut ids: Vec<&str> = remaining.iter().map(|l| l.entry_id.as_str()).collect();
+    ids.sort();
     assert_eq!(
         ids,
         vec![
-            "live-06", "live-07", "live-08", "live-09", "live-10", "live-11", "live-12", "live-13",
-            "live-14"
+            "live-0991",
+            "live-0992",
+            "live-0993",
+            "live-0994",
+            "live-0995",
+            "live-0996",
+            "live-0997",
+            "live-0998",
+            "live-0999"
         ],
         "purge drops expired rows, then trims oldest expiries to the cap target"
     );
@@ -478,17 +504,30 @@ fn stu_b05_foreground_write_waits_under_50ms_during_crawl_write_behind() {
     let links: Vec<StoredThumbnailLink> = (0..total as u32)
         .map(|i| link(&format!("e-{i:05}"), "https://cdn.invalid/l", 900))
         .collect();
+    // 500 rows per writer job, from the first one to the last one.
+    for (probe, stop, committed) in [
+        ("acct-first", "e-00750", 500),
+        ("acct-last", "e-29750", 29_500),
+    ] {
+        stop_at(&db, "INSERT", stop, || {
+            store
+                .put_many(probe, &links, store.write_epoch(probe))
+                .is_ok()
+        });
+        assert_eq!(row_count(&db, probe), committed);
+    }
+
     let put_store = store.clone();
     let put_account = account.to_owned();
     let epoch = put_store.write_epoch(&put_account);
     let deadline = Instant::now() + Duration::from_secs(60);
     let writer = std::thread::spawn(move || put_store.put_many(&put_account, &links, epoch));
 
-    let mut distinct_intermediate = BTreeSet::new();
+    let observer = Connection::open(&db).unwrap();
     let mut foreground_best = Duration::MAX;
     let mut samples = 0usize;
     while !writer.is_finished() {
-        let count = row_count(&db, account);
+        let count = count_rows(&observer, account);
         // Sample only while the batch is genuinely in flight: an idle writer
         // would trivially satisfy the bound.
         if count > 0 && count < total {
@@ -497,7 +536,6 @@ fn stu_b05_foreground_write_waits_under_50ms_during_crawl_write_behind() {
                 0,
                 "commits must land on ≤500-row chunk boundaries, got {count}"
             );
-            distinct_intermediate.insert(count);
             let mark = Instant::now();
             store
                 .set(
@@ -523,10 +561,6 @@ fn stu_b05_foreground_write_waits_under_50ms_during_crawl_write_behind() {
     assert!(
         samples > 0,
         "no foreground sample landed during the write-behind"
-    );
-    assert!(
-        distinct_intermediate.len() >= 3,
-        "write-behind committed {distinct_intermediate:?} — expected several ≤500-row chunk commits"
     );
     println!(
         "STU-B05 write-behind: foreground best {:.3} ms over {samples} in-flight samples",
@@ -560,20 +594,34 @@ fn stu_b05_foreground_write_waits_under_50ms_during_cap_purge() {
         .put_many(account, &links, store.write_epoch(account))
         .unwrap();
     assert_eq!(row_count(&db, account), 72_000);
+    // 1 000 rows per trim job: the second one fails and only the first stays.
+    stop_at(&db, "DELETE", "e-01500", || {
+        store.purge(account, 100).is_ok()
+    });
+    assert_eq!(row_count(&db, account), 71_000);
+    store
+        .put_many(account, &links[..1_000], store.write_epoch(account))
+        .unwrap();
+    assert_eq!(row_count(&db, account), 72_000);
+    let count_queries = store.thumbnail_cap_count_queries_for_test();
 
     let purge_store = store.clone();
     let purge_account = account.to_owned();
     let deadline = Instant::now() + Duration::from_secs(60);
     let purge = std::thread::spawn(move || purge_store.purge(&purge_account, 100));
 
-    let mut distinct_intermediate = BTreeSet::new();
+    let observer = Connection::open(&db).unwrap();
     let mut foreground_best = Duration::MAX;
     let mut samples = 0usize;
     while !purge.is_finished() {
-        let count = row_count(&db, account);
+        let count = count_rows(&observer, account);
         // Sample only while the cap trim is genuinely in flight.
         if count > 54_000 && count < 72_000 {
-            distinct_intermediate.insert(count);
+            assert_eq!(
+                count % 1_000,
+                0,
+                "commits must land on 1 000-row job boundaries, got {count}"
+            );
             let mark = Instant::now();
             store
                 .set(
@@ -597,17 +645,13 @@ fn stu_b05_foreground_write_waits_under_50ms_during_cap_purge() {
     purge.join().unwrap().unwrap();
     assert_eq!(row_count(&db, account), 54_000);
     assert_eq!(
-        store.thumbnail_cap_count_queries_for_test(),
+        store.thumbnail_cap_count_queries_for_test() - count_queries,
         1,
         "the media count is issued once per purge, not per delete chunk"
     );
     assert!(
         samples > 0,
         "no foreground sample landed during the cap purge"
-    );
-    assert!(
-        distinct_intermediate.len() >= 2,
-        "cap purge committed {distinct_intermediate:?} — expected several chunk commits"
     );
     println!(
         "STU-B05 cap purge: foreground best {:.3} ms over {samples} in-flight samples",
@@ -755,4 +799,62 @@ fn thl_s8b_retire_only_matching_url() {
             .is_empty(),
         "a current-epoch matching retire expires the row"
     );
+}
+
+#[test]
+fn lc27_purge_skips_media_count_and_cap_within_one_chunk() {
+    let (_dir, db, store) = open("lc27-skip-media-count.db");
+    let account = "acct-a";
+    seed_index_rows(&db, account, "m-", 10, 0);
+
+    // 32 rows (5 expired + 27 live): expired rows are deleted, media count
+    // and cap trim are skipped.
+    let mut links: Vec<StoredThumbnailLink> = (0..5u32)
+        .map(|i| link(&format!("dead-{i}"), "https://cdn.invalid/d", 50 + i as u64))
+        .collect();
+    links.extend((0..27u32).map(|i| {
+        link(
+            &format!("live-{i:02}"),
+            "https://cdn.invalid/l",
+            200 + i as u64,
+        )
+    }));
+    store
+        .put_many(account, &links, store.write_epoch(account))
+        .unwrap();
+
+    store.purge(account, 100).unwrap();
+    assert_eq!(store.thumbnail_cap_count_queries_for_test(), 0);
+    assert_eq!(row_count(&db, account), 27);
+
+    // Boundary: exactly one purge chunk (1 000 rows) still skips the media count.
+    let extra: Vec<StoredThumbnailLink> = (0..973u32)
+        .map(|i| {
+            link(
+                &format!("pad-{i:04}"),
+                "https://cdn.invalid/p",
+                300 + i as u64,
+            )
+        })
+        .collect();
+    store
+        .put_many(account, &extra, store.write_epoch(account))
+        .unwrap();
+    assert_eq!(row_count(&db, account), 1_000);
+    store.purge(account, 100).unwrap();
+    assert_eq!(store.thumbnail_cap_count_queries_for_test(), 0);
+    assert_eq!(row_count(&db, account), 1_000);
+
+    // Over one purge chunk (1 001 rows): media count runs once and cap trims.
+    store
+        .put_many(
+            account,
+            &[link("over-1", "https://cdn.invalid/o", 2_000)],
+            store.write_epoch(account),
+        )
+        .unwrap();
+    assert_eq!(row_count(&db, account), 1_001);
+    store.purge(account, 100).unwrap();
+    assert_eq!(store.thumbnail_cap_count_queries_for_test(), 1);
+    assert_eq!(row_count(&db, account), 9);
 }

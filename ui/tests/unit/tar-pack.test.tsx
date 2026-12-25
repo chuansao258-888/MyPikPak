@@ -298,3 +298,17 @@ it("reconciles an outcome_unknown tar row, disables while in flight, rejects mis
   });
   expect(screen.getAllByRole("status").filter((el) => el.textContent?.includes("打包完成"))).toHaveLength(1);
 });
+
+it("LC-29 submits TarPackDialog on Enter when valid and ignores invalid or IME composing", () => {
+  const submit = vi.fn();
+  render(<TarPackDialog open busy={false} originElement={null} nameEditable onClose={vi.fn()} onSubmit={submit} />);
+  const input = screen.getByRole("textbox");
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: "bad/name" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: "归档资料" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(submit).toHaveBeenCalledExactlyOnceWith("归档资料");
+});

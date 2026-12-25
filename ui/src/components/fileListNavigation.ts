@@ -23,7 +23,6 @@ export interface CreateCollectionEventsOptions {
   stableOnSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
   onTailFocus?: () => void;
   onContext?: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
-  onBlankContext?: (anchor: HTMLElement, x: number, y: number) => void;
 }
 
 export function createCollectionEvents({
@@ -37,7 +36,6 @@ export function createCollectionEvents({
   stableOnSelect,
   onTailFocus,
   onContext,
-  onBlankContext,
 }: CreateCollectionEventsOptions) {
   return {
     onFocus: (event: FocusEvent<HTMLDivElement>) => {
@@ -57,6 +55,7 @@ export function createCollectionEvents({
     },
     onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
       const currentItems = itemsRef.current;
+      if (event.altKey) return; // KBD-4: Alt+← goes one folder up
       if (event.key === "End" || event.key === "Home") {
         event.preventDefault();
         if (currentItems.length > 0) {
@@ -94,12 +93,10 @@ export function createCollectionEvents({
       const entry = anchor?.dataset.entryId
         ? entryLookupRef.current.get(anchor.dataset.entryId)?.entry
         : undefined;
+      // LC-48: only an item answers here; a click between the items goes on to the page panel.
+      if (!entry || !anchor || !onContext) return;
       event.preventDefault();
-      if (entry && anchor) {
-        onContext?.(entry, anchor, event.clientX, event.clientY);
-      } else {
-        onBlankContext?.(event.currentTarget as HTMLElement, event.clientX, event.clientY);
-      }
+      onContext(entry, anchor, event.clientX, event.clientY);
     },
   };
 }

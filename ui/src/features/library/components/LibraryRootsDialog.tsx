@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { LibraryPort } from "../../../domain/library";
 import { useImportBrowser, type ImportBrowserOptions } from "../../../components/import/useImportBrowser";
 import { FolderPickerContext } from "../../../components/FolderPickerDialog";
@@ -21,13 +21,14 @@ interface Props {
 export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory, libraryPort, onClose, onConfirm }: Props) {
   const [error, setError] = useState("");
   const searchDrive = useContext(FolderPickerContext)?.searchFolderPage;
+  const getMembers = useCallback<NonNullable<ImportBrowserOptions["getMembers"]>>((input) => libraryPort.rootsContains(input), [libraryPort]);
   const browser = useImportBrowser({
     open,
     sessionId,
     accountKey,
     collectionId: "library-roots",
     foldersOnly: true,
-    getMembers: (input) => libraryPort.rootsContains(input),
+    getMembers,
     listDirectory,
     searchDrive,
     labels: zhCN.shell.import,
@@ -68,7 +69,7 @@ export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory,
         <Button variant="secondary" onClick={onClose}>
           {zhCN.library.cancel}
         </Button>
-        <Button variant="primary" disabled={!selectedIds.length} onClick={() => {
+        <Button data-dialog-confirm variant="primary" disabled={!selectedIds.length} onClick={() => {
           setError("");
           confirm();
         }}>

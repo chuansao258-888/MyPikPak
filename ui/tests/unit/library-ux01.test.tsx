@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";
 import { LibraryPage } from "../../src/features/library/LibraryPage";
@@ -51,6 +51,10 @@ function makePort(overrides: Partial<LibraryPort> = {}): LibraryPort {
     syncNow: vi.fn(async () => undefined),
     onLibraryChanged: vi.fn(async () => () => undefined),
     setManualCode: vi.fn(async () => undefined),
+    actorPhotosStart: vi.fn(async () => ({ jobId: "photo-job", total: 0 })),
+    actorPhotosCancel: vi.fn(async () => undefined),
+    actorPhotoUrls: vi.fn(async () => []),
+    onActorPhotosProgress: vi.fn(async () => () => undefined),
     ...overrides,
   };
 }
@@ -97,7 +101,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     const importCall = deferred<{ added: number; merged: number; alreadyIn: number }>();
     const port = makePort({ rootsImport: vi.fn(() => importCall.promise) });
     mount(port);
-    const emptyTitle = screen.getByRole("heading", { name: zhCN.library.emptyTitle });
+    const emptyTitle = await screen.findByRole("heading", { name: zhCN.library.emptyTitle });
     expect(emptyTitle).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "导入影库文件夹…" }));
@@ -179,7 +183,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     const port = makePort({ rootsImport: vi.fn(() => importCall.promise) });
     const feedback = vi.fn();
     mount(port);
-    expect(screen.getByRole("heading", { name: zhCN.library.emptyTitle })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: zhCN.library.emptyTitle })).toBeTruthy();
 
     act(() => {
       void importFoldersToLibrary(
@@ -257,5 +261,94 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
 
     await waitFor(() => expect(importFolders).toHaveBeenCalledWith(["folder-new"]));
     expect(port.rootsImport).not.toHaveBeenCalled();
+  });
+
+  it("UI-12 scrape and find-subtitle use distinct icons in the selection bar", async () => {
+    const root: LibraryRoot = { rootId: "root-a", contentKind: "jav", addedAtMs: 1 };
+    const work: LibraryWork = {
+      folderId: "w-1", rootId: root.rootId, state: "unscraped", visible: true,
+      code: "ABP-888", manualCode: null, title: "示例作品", releaseDate: null,
+      discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0,
+    };
+    const { container } = mount(makePort({
+      rootsList: vi.fn(async () => [root]),
+      worksPage: vi.fn(async () => ({ works: [work], nextCursor: null, total: 1 })),
+    }));
+    await waitFor(() => expect(container.querySelector(".mp-work-poster-card")).toBeTruthy());
+    fireEvent.click(container.querySelector(".mp-work-poster")!);
+    const bar = await waitFor(() => document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!);
+    const scrapeBtn = within(bar).getByRole("button", { name: "刮削" });
+    const subtitleBtn = within(bar).getByRole("button", { name: "查找字幕" });
+    expect(scrapeBtn.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("search");
+    expect(subtitleBtn.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("captions");
+  });
+
+  it("UI-8 library header omits empty selection slot and compacts tools before selection summary while always keeping clear button", async () => {
+    const { LibraryHeader } = await import("../../src/features/library/components/LibraryHeader");
+    const { SelectionSummary } = await import("../../src/components");
+    let rowWidth = 1040;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("mp-content-title-row")) return new DOMRect(0, 0, rowWidth, 36);
+      if (this.classList.contains("mp-segmented")) return new DOMRect(0, 0, 320, 36);
+      if (this.classList.contains("mp-lib-header-tools")) {
+        const isCompact = this.closest(".mp-lib-header--compact-tools, .mp-lib-header--compact-all, .mp-lib-header--compact") !== null;
+        return new DOMRect(0, 0, isCompact ? 68 : 160, 36);
+      }
+      if (this.classList.contains("mp-selection-header")) {
+        const short = this.textContent === "1";
+        return new DOMRect(0, 0, short ? 68 : 120, 36);
+      }
+      return new DOMRect(0, 0, 48, 36);
+    });
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("mp-page-title")) return 44;
+      return 0;
+    });
+    try {
+      const renderHeader = (count: number) => (
+        <LibraryHeader
+          selectionCount={count}
+          selectionLabel={`已选 ${count} 部`}
+          selection={count > 0 ? (
+            <SelectionSummary count={count} text={`已选 ${count} 部`} clearLabel="取消选择" onClear={vi.fn()} />
+          ) : null}
+          onClearSelection={vi.fn()}
+          onScrapeAll={vi.fn()}
+          segment="works"
+          onSegment={vi.fn()}
+          onManage={vi.fn()}
+          manageExpanded={false}
+        />
+      );
+      const view = render(renderHeader(0));
+      expect(document.querySelector(".mp-lib-header-selection-slot")).toBeNull();
+      expect(document.querySelector(".mp-selection-header")).toBeNull();
+
+      // At 1040 wide with 1 selected: wide tools (with text) + full summary (已选 1 部 ⊖).
+      view.rerender(renderHeader(1));
+      expect(screen.getByRole("button", { name: "刮削全部未刮削" })).toHaveTextContent("刮削全部未刮削");
+      expect(document.querySelector(".mp-selection-header")).toHaveTextContent("已选 1 部");
+      expect(screen.getByRole("button", { name: "取消选择" })).toBeInTheDocument();
+
+      // Narrow step 1 (width 560): tools lose text, summary stays complete 「已选 1 部 ⊖」.
+      rowWidth = 560;
+      view.unmount();
+      const step1 = render(renderHeader(1));
+      expect(screen.getByRole("button", { name: "刮削全部未刮削" })).toHaveTextContent("");
+      expect(document.querySelector(".mp-selection-header")).toHaveTextContent("已选 1 部");
+      expect(screen.getByRole("button", { name: "取消选择" })).toBeInTheDocument();
+      step1.unmount();
+
+      // Narrow step 2 (width 490): tools without text, summary compact 「1 ⊖」, ⊖ still present.
+      rowWidth = 490;
+      render(renderHeader(1));
+      expect(screen.getByRole("button", { name: "刮削全部未刮削" })).toHaveTextContent("");
+      expect(document.querySelector(".mp-selection-header")).toHaveTextContent("1");
+      expect(document.querySelector(".mp-selection-header")).not.toHaveTextContent("已选");
+      expect(screen.getByRole("button", { name: "取消选择" })).toBeInTheDocument();
+    } finally {
+      rectSpy.mockRestore();
+      scrollSpy.mockRestore();
+    }
   });
 });

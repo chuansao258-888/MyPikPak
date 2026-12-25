@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
-import { handleListShortcut } from "../../components/listShortcuts";
+import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
 import {
   Button,
@@ -66,7 +66,7 @@ export function ArchivePreviewPage({
     innerPath, entries, nextCursor, status, append, error, meta, password, selected, segments, allLoadedSelected,
     passwordOpen, passwordInput, passwordError, unlocking,
     setInnerPath, setPassword, setUnlockEpoch, setPasswordOpen, setPasswordInput, setPasswordError,
-    loadMore, selectEntry, selectOnly, clearSelection, toggleAll, openWithPassword, submitPassword,
+    loadMore, selectEntry, selectOnly, clearSelection, selectPaths, openWithPassword, submitPassword,
   } = useArchiveBrowser({
     port, sessionId, archiveFileId, archiveName, handleFailure, setNotice, extractOperation,
   });
@@ -78,7 +78,7 @@ export function ArchivePreviewPage({
     choosing, setChoosing, target, setTarget, confirmOpen, setConfirmOpen, busy, job, setJob, watching, setWatching,
     pollingFailed, startConfirm, confirmExtract, checkStatus, stopWatching, extractSummary, jobTerminal, jobReconcilable,
   } = useExtractJob({
-    port, sessionId, archiveFileId, handleFailure, setNotice, showToast, selected, password, meta, listFolders,
+    port, sessionId, archiveFileId, archiveName, handleFailure, setNotice, showToast, selected, password, meta, listFolders,
     openWithPassword, extractOperation,
   });
 
@@ -105,11 +105,26 @@ export function ArchivePreviewPage({
     onBack();
   };
 
+  const cannotExtract = !canExtract || status !== "ready" || selected.size === 0;
+  const refresh = () => {
+    navigate(innerPath);
+    setUnlockEpoch((value) => value + 1);
+  };
+  const pageMenu = usePagePanel({
+    page: pageRef, menuLabel: labels.blankMenuLabel,
+    commands: [
+      { id: "back", icon: "chevron-left", label: labels.backToFiles, onSelect: backToFiles },
+      { id: "extract", icon: "archive", label: labels.extract, disabled: cannotExtract, onSelect: startConfirm },
+      refreshCommand({ label: zhCN.files.refreshLabel, disabled: status === "loading", onSelect: refresh }),
+      selectAllCommand({ ids: entries.map((entry) => entry.path), selectedIds: [...selected], onChange: selectPaths,
+        disabled: status !== "ready", label: (all) => (all ? labels.clearAll : labels.selectAll) }),
+    ],
+    onBack: segments.length > 0 ? goUp : backToFiles,
+  });
+
   return (
     <div ref={pageRef} className="mp-archive-page mp-page" onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-      // CONS-R5: Ctrl+A runs the same function as the 全选 button; Delete/F2 do not
-      // exist on this page (archive: none). ESC clears (CONS-R3) unless a menu/dialog owns it.
-      if (handleListShortcut(event, { onSelectAll: toggleAll })) return;
+      // ESC clears (CONS-R3) unless a menu/dialog owns it.
       if (event.key === "Escape" && selected.size > 0
         && !(event.target as Element).closest?.('[role="dialog"], dialog, [role="menu"]')) {
         event.preventDefault();
@@ -122,7 +137,7 @@ export function ArchivePreviewPage({
               <Button variant="secondary" size="sm" onClick={backToFiles}>
                 <Icon name="chevron-left" size={14} /><span>{labels.backToFiles}</span>
               </Button>
-              <Button variant="primary" size="sm" disabled={!canExtract || status !== "ready" || selected.size === 0}
+              <Button variant="primary" size="sm" disabled={cannotExtract}
                 onClick={startConfirm}>
                 <Icon name="archive" size={14} /><span>{labels.extract}</span>
               </Button>
@@ -131,11 +146,10 @@ export function ArchivePreviewPage({
       <ArchiveLocationRow
         segments={segments}
         navigate={navigate}
-        goUp={goUp}
         selected={selected}
         entries={entries}
         allLoadedSelected={allLoadedSelected}
-        toggleAll={toggleAll}
+        toggleAll={() => selectPaths(allLoadedSelected ? [] : entries.map((entry) => entry.path))}
         status={status}
       />
 
@@ -204,7 +218,7 @@ export function ArchivePreviewPage({
         retrying={appending}
         labels={labels}
       />
-      {status === "ready" ? <p className="mp-archive-loaded-count">{labels.loadedCount(entries.length)}</p> : null}
+      {status === "ready" && entries.length > 0 ? <p className="mp-archive-loaded-count">{labels.loadedCount(entries.length)}</p> : null}
 
       <ArchivePasswordDialog
         passwordOpen={passwordOpen}
@@ -227,7 +241,7 @@ export function ArchivePreviewPage({
         setNotice={setNotice}
         extractOperation={extractOperation}
       />
-
+      {pageMenu}
     </div>
   );
 }

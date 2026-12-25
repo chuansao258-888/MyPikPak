@@ -36,6 +36,8 @@ export interface SearchResultsPageProps {
   ) => void;
   onContentRevision?: () => void;
   onOpenFolderById?: (folderId: string | null) => void;
+  /** KBD-4: Backspace and Alt+← leave the results. */
+  onBack?: () => void;
   /** False while a folder opened from the results is on screen (R59-E N2 keep-alive). */
   active: boolean;
   sort?: { sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean };

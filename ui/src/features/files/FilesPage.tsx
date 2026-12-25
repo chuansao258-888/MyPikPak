@@ -2,11 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { MenuItem } from "../../components/MenuItem";
-import { useBlankContextMenu } from "../../components/useBlankClickClear";
+import { newFolderCommand, refreshCommand, selectAllCommand, usePagePanel, viewCommand } from "../../components/page";
+import { PAGE_KEYS, useKeyHint } from "../../components/shortcuts";
 import { DriveDetails } from "./DriveDetails";
 import { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
 import { DriveSort } from "./DriveSort";
-import { DriveToolbarMore } from "./DriveToolbarMore";
 import { NameDialog } from "./dialogs/NameDialog";
 import { TarPackDialog } from "./dialogs/TarPackDialog";
 import { BatchDialogs } from "./dialogs/BatchDialogs";
@@ -60,12 +60,9 @@ export interface FilesPageProps {
   /** NAM-2/NAM-3: exact-name lookup for the name dialog inline hint. */
   namesTaken?: NamesTakenLookup;
   canList?: boolean;
-  compactToolbar?: HTMLElement | null;
   toolbarActionsHost?: HTMLElement | null;
   now?: () => Date;
   rootResetSignal: number;
-  /** UXC-A: the compact toolbar's "more" menu owns cloud download while upload stays resident. */
-  onCloudCreate?: (origin: HTMLElement | null) => void;
   /** Bumped when another page changed the drive (e.g. trash restore); re-reads the current directory first page. */
   contentRevision?: number;
   /** BRW-B18a: a completed trash restore; the listing re-inserts (same scope) and silently revalidates. */
@@ -119,8 +116,8 @@ export function FilesPage({
   onQuickAddToCollection,
   collectionMemberships,
   onVisibleCollectionEntriesChange,
-  active = true, localPins, sessionId, drivePort, namesTaken, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
-  rootResetSignal, onCloudCreate, contentRevision = 0, trashRestore, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
+  active = true, localPins, sessionId, drivePort, namesTaken, canList = true, toolbarActionsHost, now = systemNow,
+  rootResetSignal, contentRevision = 0, trashRestore, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed, onCurrentFolderChange,
@@ -286,15 +283,7 @@ export function FilesPage({
   const selectionScopeIds = useMemo(() => collectionItems.map((item) => item.id), [collectionItems]);
   const allSelectedPinned = selectedEntries.length > 0 && selectedEntries.every((entry) => localPins?.pinnedIds.has(entry.id));
   const togglePin = () => { if (!localPins) return; if (allSelectedPinned) void localPins.unpinEntries(selectedEntries.map((entry) => entry.id)); else void localPins.pinEntries(selectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId); };
-  const compact = isCompactViewport && compactToolbar;
   const filters = getAvailableFilters(state.parentId);
-  useBlankContextMenu(
-    page,
-    active && Boolean(drivePort.createFolder || canList),
-    (anchor, x, y) => {
-      nav.setBlankContext({ sessionId, anchor, x, y });
-    },
-  );
 
   const isRoot = state.parentId === null;
   // BRW-B16: the facet tab is only a facet LIST while at root; a folder opened inside
@@ -331,7 +320,7 @@ export function FilesPage({
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack: canPackTar, moveToTrash,
   });
-  const { openContext, openBlankContext, detail } = nav;
+  const { openContext, detail } = nav;
   const contextSelectedIds = openContext && state.selectedIds.includes(openContext.entry.id)
     ? state.selectedIds : openContext ? [openContext.entry.id] : [];
   const contextSelectedEntries = getSelectedEntries(state.items, contextSelectedIds);
@@ -369,26 +358,41 @@ export function FilesPage({
   // the 全选 button's scope (CONS-R1); Delete = the page's primary removal, the same function as the
   // bottom bar (CONS-R6 → openTrashConfirm); F2 opens the rename dialog for a single selection.
   // The old page-level Delete handler is removed so the key fires exactly once.
-  const onSelectAllKey = useCallback(() => {
-    updateFiles((prev) => ({ ...prev, selectedIds: selectionScopeIds, selectionAnchorId: null }));
-  }, [selectionScopeIds, updateFiles]);
+  const selectIds = useCallback((ids: string[]) => {
+    updateFiles((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }));
+  }, [updateFiles]);
+  const onSelectAllKey = useCallback(() => selectIds(selectionScopeIds), [selectIds, selectionScopeIds]);
   const onRenameKey = useMemo(() => {
     if (!drivePort.renameEntry) return undefined;
     return () => { if (selectedEntries.length === 1) nameDlg.openNameDialog("rename", selectedEntries[0], null); };
   }, [drivePort.renameEntry, nameDlg, selectedEntries]);
+  const onDeleteKey = moveToTrash ? batchOps.openTrashConfirm : undefined;
+  const createFolder = (origin: HTMLElement) => nameDlg.openNameDialog("create", undefined, origin);
+  const refresh = () => {
+    void drivePort.forceSync?.({ expectedSessionId: sessionId });
+    listing.handleRetryInitial();
+  };
+  const goBack = atSearchOrigin && backToSearch ? backToSearch.onBack
+    : parentCrumb ? () => nav.handleNavigateCrumb(parentCrumb) : undefined;
+  const newFolderHint = useKeyHint()(zhCN.files.newFolder, PAGE_KEYS.newFolder);
+  const pageMenu = usePagePanel({
+    page, active, menuLabel: zhCN.files.contextBlankLabel,
+    commands: [
+      drivePort.createFolder && !facetList && newFolderCommand({ label: zhCN.files.newFolder, onSelect: createFolder }),
+      viewCommand({ viewMode: state.viewMode, toGridLabel: zhCN.files.viewToGrid, toListLabel: zhCN.files.viewToList, onChange: nav.handleChangeViewMode }),
+      canList && refreshCommand({ label: zhCN.files.refreshLabel, disabled: state.loadStatus === "loading", onSelect: refresh }),
+      selectAllCommand({ ids: selectionScopeIds, selectedIds: state.selectedIds, onChange: selectIds, label: zhCN.transfers.toggleAllSelectionLabel }),
+    ],
+    selection: { count: state.selectedIds.length, onDelete: onDeleteKey, onRename: onRenameKey },
+    onBack: goBack,
+  });
 
   return (
     <div ref={page} className="mp-files-root">
-      {compact && canList ? createPortal(
-        <DriveToolbarMore
-          onCreate={drivePort.createFolder && !facetList ? (origin) => nameDlg.openNameDialog("create", undefined, origin) : undefined}
-          onCloudCreate={onCloudCreate} />,
-        compact,
-      ) : null}
-      {/* BRW-B16: the facet list stays read-only; a folder opened inside a facet is a normal folder. */}
-      {/* UXC-A: without the compact More menu, new folder stays on the toolbar so the action never disappears. */}
-      {!compact && toolbarActionsHost && drivePort.createFolder && !facetList ? createPortal(
-        <Button variant="secondary" className="mp-toolbar-action" onClick={(event) => nameDlg.openNameDialog("create", undefined, event.currentTarget)}>
+      {/* UI-29: the toolbar never folds a single action; cloud and new folder stay as visible buttons. */}
+      {toolbarActionsHost && drivePort.createFolder && !facetList ? createPortal(
+        <Button variant="secondary" className="mp-toolbar-action" title={newFolderHint.title} aria-keyshortcuts={newFolderHint["aria-keyshortcuts"]}
+          onClick={(event) => createFolder(event.currentTarget)}>
           <Icon name="plus" size={16} />
           <span>{zhCN.files.newFolder}</span>
         </Button>,
@@ -396,9 +400,7 @@ export function FilesPage({
       ) : null}
       <PageHeader
         pinned
-        leading={atSearchOrigin && backToSearch
-          ? <BackUpButton label={zhCN.files.backToSearch} onBack={backToSearch.onBack} />
-          : parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
+        leading={goBack ? <BackUpButton label={atSearchOrigin ? zhCN.files.backToSearch : undefined} onBack={goBack} /> : undefined}
         title={title}
         metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
         tools={<>
@@ -414,10 +416,8 @@ export function FilesPage({
               className="mp-glass mp-lit mp-press"
               label={zhCN.files.refreshLabel}
               pending={state.loadStatus === "loading"}
-              onClick={() => {
-                void drivePort.forceSync?.({ expectedSessionId: sessionId });
-                listing.handleRetryInitial();
-              }}
+              shortcut={PAGE_KEYS.refresh}
+              onClick={refresh}
             >
               <Icon name="refresh" size={15} />
             </IconButton>
@@ -425,11 +425,16 @@ export function FilesPage({
         </>}
         rightSlot={<>
           <SelectAllButton ids={selectionScopeIds} selectedIds={state.selectedIds}
-            label={zhCN.transfers.toggleAllSelectionLabel}
-            onChange={(ids) => updateFiles((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }))} />
+            label={zhCN.transfers.toggleAllSelectionLabel} onChange={selectIds} />
           <SelectionSummary count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)}
             clearLabel={zhCN.bubble.clearSelection} onClear={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />
         </>}
+        filters={canList ? <FilterChips ariaLabel={zhCN.files.filterAriaLabel}>
+          {filters.map((filter) => <FilterChip key={filter} className="mp-press"
+            selected={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
+            {zhCN.files.filter[filter]}
+          </FilterChip>)}
+        </FilterChips> : undefined}
       >
         {isRoot ? null : (
           <FilesBreadcrumbs segments={state.breadcrumbs} label={zhCN.files.breadcrumbNavLabel}
@@ -437,12 +442,6 @@ export function FilesPage({
         )}
       </PageHeader>
       <div className="mp-page-canvas">
-        {canList ? <FilterChips ariaLabel={zhCN.files.filterAriaLabel}>
-          {filters.map((filter) => <FilterChip key={filter} className="mp-press"
-            selected={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
-            {zhCN.files.filter[filter]}
-          </FilterChip>)}
-        </FilterChips> : null}
         <div className="mp-file-region">
         <FilesBody
           active={active}
@@ -465,7 +464,7 @@ export function FilesPage({
           restoringIds={listing.restoringIds}
           suppressArrivalFade={listing.suppressArrivalFade}
           onSelectAllKey={onSelectAllKey}
-          onDeleteKey={moveToTrash ? batchOps.openTrashConfirm : undefined}
+          onDeleteKey={onDeleteKey}
           onRenameKey={onRenameKey}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
             if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
@@ -473,9 +472,6 @@ export function FilesPage({
               updateFiles((prev) => selectFilesEntry(prev, entry.id, { additive: false, range: false }));
             }
             nav.setContext({ entry, sessionId, anchor, x, y, epoch: state.collectionEpoch });
-          }}
-          onBlankContext={(anchor: HTMLElement, x: number, y: number) => {
-            if (drivePort.createFolder || canList) nav.setBlankContext({ sessionId, anchor, x, y });
           }}
         />
         </div>
@@ -580,31 +576,7 @@ export function FilesPage({
           ) : null}
         </DriveMenu>
       ) : null}
-      {openBlankContext ? (
-        <DriveMenu className="mp-context-menu" label={zhCN.files.contextBlankLabel} anchor={openBlankContext.anchor} dismissOnAnchorClick
-          point={{ x: openBlankContext.x, y: openBlankContext.y }}
-          onClose={(restore) => { if (restore) openBlankContext.anchor.focus({ preventScroll: true }); nav.setBlankContext(null); }}>
-          {!facetList && drivePort.createFolder ? (
-            <MenuItem onClick={() => {
-              nav.setBlankContext(null); nameDlg.openNameDialog("create", undefined, openBlankContext.anchor);
-            }}><Icon name="plus" size={16} />{zhCN.files.newFolder}</MenuItem>
-          ) : null}
-          <MenuItem onClick={() => {
-            nav.setBlankContext(null);
-            nav.handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid");
-          }}>
-            <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />
-            {state.viewMode === "grid" ? zhCN.files.viewToList : zhCN.files.viewToGrid}
-          </MenuItem>
-          <MenuItem onClick={() => {
-            nav.setBlankContext(null);
-            void drivePort.forceSync?.({ expectedSessionId: sessionId });
-            listing.handleRetryInitial();
-          }}>
-            <Icon name="refresh" size={16} />{zhCN.files.refreshLabel}
-          </MenuItem>
-        </DriveMenu>
-      ) : null}
+      {pageMenu}
       {detail ? (
         <DriveDetails
           result={detail.result}

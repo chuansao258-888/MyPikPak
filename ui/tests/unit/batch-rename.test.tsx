@@ -147,7 +147,7 @@ it("brn_05_partial_sibling_response_warns", async () => {
 
 function controller(overrides: Partial<BatchRenameController>): BatchRenameController {
   const base: BatchRenameController = {
-    port: null, request: null, dialogOpen: true, progress: null, summary: null, failedTargets: null, canUndo: false,
+    port: null, request: null, dialogOpen: true, busyNotice: false, progress: null, summary: null, failedTargets: null, canUndo: false,
     open: vi.fn(), closeDialog: vi.fn(), stop: vi.fn(), startRename: vi.fn(), startUndo: vi.fn(),
     retryFailed: vi.fn(), showFailed: vi.fn(), dismissSummary: vi.fn(),
   };
@@ -207,6 +207,42 @@ it("brn_06_sequential_calls_and_progress", async () => {
   expect(new Set(calls.map((call) => call.requestId)).size).toBe(3);
   expect(result.current.progress).toMatchObject({ index: 3, total: 3, running: false });
   expect(onRenamed).toHaveBeenCalledTimes(3);
+});
+
+it("F03 an old undo and close cannot act on a newer batch result", async () => {
+  const rename = vi.fn(async (input: Parameters<NonNullable<DrivePort["renameEntry"]>>[0]) =>
+    renamed(input.entryId, input.newName));
+  const { result } = renderHook(() => useBatchRename({ sessionId: "s", drivePort: drive(rename) }));
+  await act(async () => result.current.open(request([file("a", "a.txt")])));
+  await act(async () => result.current.startRename(runItems(["a"], "-1")));
+  const { startUndo: oldUndo, dismissSummary: oldClose } = result.current;
+  expect(result.current.summary?.results[0]?.entryId).toBe("a");
+  await act(async () => result.current.open(request([file("b", "b.txt")])));
+  await act(async () => result.current.startRename(runItems(["b"], "-2")));
+  await act(async () => oldUndo());
+  act(() => oldClose());
+  expect(result.current.summary?.results[0]?.entryId).toBe("b");
+  expect(result.current.canUndo).toBe(true);
+  expect(rename).toHaveBeenCalledTimes(2);
+});
+
+it("F03 undo still runs when the toast dismisses summary on action click", async () => {
+  const rename = vi.fn(async (input: Parameters<NonNullable<DrivePort["renameEntry"]>>[0]) =>
+    renamed(input.entryId, input.newName));
+  const getEntry = vi.fn(async ({ entryId }: { entryId: string }) => file(entryId, `${entryId}-1.txt`));
+  const siblingNames = vi.fn(async ({ entryIds }: { entryIds: string[] }) =>
+    entryIds.map((entryId) => ({ entryId, parentId: null, siblingNames: [] })));
+  const onRenamed = vi.fn();
+  const { result } = renderHook(() => useBatchRename({ sessionId: "s", drivePort: { renameEntry: rename, getEntry }, siblingNames }));
+  await act(async () => result.current.open(request([file("a", "a.txt")], onRenamed)));
+  await act(async () => result.current.startRename(runItems(["a"], "-1")));
+  await act(async () => {
+    result.current.startUndo();
+    result.current.dismissSummary();
+  });
+  await waitFor(() => expect(rename).toHaveBeenCalledTimes(2));
+  expect(rename.mock.calls[1]?.[0]).toMatchObject({ entryId: "a", newName: "a.txt" });
+  expect(onRenamed).toHaveBeenCalledTimes(2);
 });
 
 it("brn_06_stop_after_current", async () => {
@@ -441,13 +477,13 @@ it("brn_08_files_search_collections_update", async () => {
   search.unmount();
 
   // Collections: the renamed override reaches the visible collection row.
-  const collectionEntry: DriveEntry = file("c-a", "合集甲.txt");
+  const collectionEntry: DriveEntry = file("c-a", "片单甲.txt");
   const portImpl = {
-    listTree: vi.fn(async () => [{ collectionId: "col", parentId: null, name: "合集", itemCount: 2, directItemCount: 2, createdAtMs: 1, updatedAtMs: 1 }]),
+    listTree: vi.fn(async () => [{ collectionId: "col", parentId: null, name: "片单", itemCount: 2, directItemCount: 2, createdAtMs: 1, updatedAtMs: 1 }]),
     create: vi.fn(), rename: vi.fn(), move: vi.fn(), delete: vi.fn(),
     listItems: vi.fn(async () => [
       { entryId: "c-a", addedAtMs: 1, entry: collectionEntry },
-      { entryId: "c-b", addedAtMs: 1, entry: file("c-b", "合集乙.txt") },
+      { entryId: "c-b", addedAtMs: 1, entry: file("c-b", "片单乙.txt") },
     ]),
     setMemberships: vi.fn(), removeItems: vi.fn(), entryMemberships: vi.fn(),
     restore: vi.fn(), deletePreview: vi.fn(),
@@ -456,14 +492,14 @@ it("brn_08_files_search_collections_update", async () => {
   const collections = render(<CollectionsPage port={portImpl} sessionId="s"
     drivePort={{ getEntry: async ({ entryId }) => file(entryId, `${entryId}.txt`) }}
     onPublishFeedback={vi.fn()} onBatchRename={collectionsOnBatch} />);
-  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "合集" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "片单树" })).getByRole("button", { name: "片单" }));
   fireEvent.click(await screen.findByRole("button", { name: "列表视图" }));
   const collectionOptions = await within(await screen.findByRole("listbox", { name: "文件与文件夹列表" })).findAllByRole("option");
   fireEvent.click(collectionOptions[0]!);
   fireEvent.click(collectionOptions[1]!, { ctrlKey: true });
   fireEvent.click(screen.getByRole("button", { name: "批量重命名…" }));
   const collectionsRequest = collectionsOnBatch.mock.calls[0]![0] as BatchRenameOpenRequest;
-  act(() => collectionsRequest.onRenamed("c-a", "合集甲-新.txt", file("c-a", "合集甲-新.txt")));
-  expect(await screen.findByRole("option", { name: /合集甲-新/ })).toBeVisible();
+  act(() => collectionsRequest.onRenamed("c-a", "片单甲-新.txt", file("c-a", "片单甲-新.txt")));
+  expect(await screen.findByRole("option", { name: /片单甲-新/ })).toBeVisible();
   collections.unmount();
 });

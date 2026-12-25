@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ActionButton, Button, Dialog, InlineNotice, NavIndicator, useNavIndicator } from "../../components";
+import { ActionButton, Button, Dialog, Icon, InlineNotice, NavIndicator, useNavIndicator, type IconName } from "../../components";
 import {
   runInterruptibleAnimation,
   VIEW_SWITCH_KEYFRAMES,
@@ -16,6 +16,17 @@ import { NotificationsSection } from "./sections/NotificationsSection";
 import { ProxySection } from "./sections/ProxySection";
 import { TransferSection } from "./sections/TransferSection";
 import type { SettingsCategoryId, SettingsPort } from "./state/types";
+
+/** UI-16: every category keeps the shared icon set next to its label (DESIGN-PREF-14). */
+const CATEGORY_ICONS: Record<SettingsCategoryId, IconName> = {
+  basic: "settings",
+  appearance: "sparkle",
+  transfer: "upload",
+  download: "download",
+  notifications: "bell",
+  proxy: "globe",
+  about: "info",
+};
 
 export interface SettingsModalProps {
   open: boolean;
@@ -182,14 +193,9 @@ export function SettingsModal({
           <NotificationsSection
             values={values}
             notificationPermission={snapshot.summary.notificationPermission}
-            cacheBytes={snapshot.summary.cacheBytes}
-            canClearCache={Boolean(port.clearCache)}
-            cacheClearing={settings.cacheClearing}
-            cacheClearedMsg={settings.cacheClearedMsg}
             savingKeys={settings.savingKeys}
             feedback={settings.feedback}
             onUpdate={(k, v) => void settings.updatePreference(k, v)}
-            onClearCache={settings.clearCache}
           />
         );
       case "proxy":
@@ -222,6 +228,11 @@ export function SettingsModal({
             exportFolderLabel={settings.diagnosticsExportFolder}
             exportError={settings.diagnosticsExportError}
             onExportDiagnostics={() => void settings.exportDiagnosticsBundle()}
+            cacheBytes={snapshot.summary.cacheBytes}
+            canClearCache={Boolean(port.clearCache)}
+            cacheClearing={settings.cacheClearing}
+            cacheClearedMsg={settings.cacheClearedMsg}
+            onClearCache={settings.clearCache}
           />
         );
     }
@@ -258,7 +269,8 @@ export function SettingsModal({
                   aria-current={active ? "true" : undefined}
                   onClick={() => setActiveCategory(cat)}
                 >
-                  {t.categories[cat]}
+                  <Icon name={CATEGORY_ICONS[cat]} size={16} />
+                  <span>{t.categories[cat]}</span>
                 </ActionButton>
               );
             })}

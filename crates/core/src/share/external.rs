@@ -38,7 +38,7 @@ impl ShareService {
         let digest = Digest::Save(
             sorted(&ids),
             target.clone(),
-            crate::shared::ids::stable_tag(b"share-save", &[code, passcode.unwrap_or("")]),
+            crate::shared::ids::stable_tag(b"share-save", &[&code, passcode.unwrap_or("")]),
         );
         let _write = self.write_gate.lock().await;
         let (epoch, account, previous) = self.replay(session, request, &digest)?;
@@ -47,7 +47,7 @@ impl ShareService {
         }
 
         let snapshot = if let Ok(resolver) = self.remote(SHARE_RESOLVE_OPERATION) {
-            let resolved = resolver.resolve(&account, code, passcode).await;
+            let resolved = resolver.resolve(&account, &code, passcode).await;
             self.scoped(session, Some(epoch), |_, _, _| match resolved? {
                 ResolveOutcome::Ok(snapshot) => Ok(Some(snapshot)),
                 ResolveOutcome::PasscodeRequired => Err(DomainError::PasscodeRequired),
@@ -114,7 +114,7 @@ impl ShareService {
             },
         )?;
         let result = remote
-            .save(&account, code, passcode, &ids, target.as_ref())
+            .save(&account, &code, passcode, &ids, target.as_ref())
             .await
             .map(|mut results| {
                 for item in &mut results {

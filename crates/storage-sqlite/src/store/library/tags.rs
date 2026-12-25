@@ -93,10 +93,11 @@ ORDER BY first_ord,e.name COLLATE NOCASE,e.entity_id",
     let mut stmt = tx.prepare(&sql).map_err(db)?;
     let rows = stmt
         .query_map(params_from_iter(values.iter()), |row| {
+            let (entity_id, name, work_count) = super::entity_id_name_count(row)?;
             Ok(TagCount {
-                entity_id: row.get(0)?,
-                name: row.get(1)?,
-                work_count: row.get::<_, i64>(2)?.max(0) as u64,
+                entity_id,
+                name,
+                work_count,
             })
         })
         .map_err(db)?;
@@ -172,6 +173,8 @@ fn schedule_rewrites(
                 files: vec![],
                 prepared: false,
                 nfo_only: true,
+                failed_pictures: vec![],
+                records_replaced: false,
             },
             error_code: None,
             updated_at: now,

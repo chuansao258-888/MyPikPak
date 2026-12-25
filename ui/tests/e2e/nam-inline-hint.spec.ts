@@ -11,12 +11,7 @@ async function openM7a(page: Page, width: number) {
 for (const width of [1440, 980]) {
   test(`NAM-3/NAM-4 new-folder and rename hints at ${width}px`, async ({ page }) => {
     await openM7a(page, width);
-    if (width <= 1120) {
-      await page.getByRole("button", { name: "更多操作", exact: true }).click();
-      await page.getByRole("menuitem", { name: "新建文件夹", exact: true }).click();
-    } else {
-      await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
-    }
+    await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
     const createDialog = page.getByRole("dialog", { name: "新建文件夹" });
     const createInput = createDialog.getByRole("textbox");
     const createButton = createDialog.getByRole("button", { name: "创建" });

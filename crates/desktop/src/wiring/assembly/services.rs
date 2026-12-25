@@ -148,6 +148,8 @@ impl AppState {
             remote: upload.remote.clone(),
             source: upload_sources.clone(),
             completion: upload_completion.clone(),
+            cloud: cloud.clone(),
+            trash: trash.clone(),
         });
         let transfer = TransferService::with_uploads_and_tasks(
             tasks.clone(),

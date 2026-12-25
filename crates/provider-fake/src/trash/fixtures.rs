@@ -23,7 +23,7 @@ pub(super) fn load_items() -> HashMap<String, Vec<TrashEntry>> {
             kind,
             category,
             size,
-            deleted_at,
+            purge_at,
             original_parent,
             path_label,
         ] = columns[..]
@@ -45,7 +45,7 @@ pub(super) fn load_items() -> HashMap<String, Vec<TrashEntry>> {
             kind,
             category,
             size_bytes,
-            deleted_at: (!deleted_at.is_empty()).then(|| deleted_at.into()),
+            purge_at: (!purge_at.is_empty()).then(|| purge_at.into()),
             original_parent_id: (original_parent != "__root__")
                 .then(|| EntryId(original_parent.into())),
             original_path_label: path_label.into(),

@@ -46,6 +46,50 @@ pub fn is_redirect_status(status: u16) -> bool {
     classify_http(&signal, false) == HttpClass::Redirect
 }
 
+pub(crate) fn javdb_status(status: u16) -> Result<(), DomainError> {
+    let signal = ErrorSignal {
+        status,
+        ..ErrorSignal::default()
+    };
+    match classify_http(&signal, false) {
+        HttpClass::Success if status == 200 => Ok(()),
+        HttpClass::Redirect
+        | HttpClass::PermissionDenied
+        | HttpClass::AuthExpired
+        | HttpClass::Captcha => Err(DomainError::ScrapeSourceUnavailable),
+        _ => Err(DomainError::NetworkFailed),
+    }
+}
+
+// reuse-ignore: BE-R1 scrape status wrapper for picture hosts; built on domain::http::classify_http, distinct from other source mappers
+/// F-02: one picture-host status mapping. A refusal or redirect is
+/// `ScrapeSourceUnavailable`, a server/transient answer stays a network
+/// failure, and only 404 is `SourceUnreadable` (an undecodable or oversized
+/// body is classified at the photo gate).
+pub fn photo_status(status: u16) -> Result<(), DomainError> {
+    let signal = ErrorSignal {
+        status,
+        ..ErrorSignal::default()
+    };
+    match classify_http(&signal, false) {
+        HttpClass::Success if status == 200 => Ok(()),
+        HttpClass::NotFound => Err(DomainError::SourceUnreadable),
+        HttpClass::Redirect
+        | HttpClass::PermissionDenied
+        | HttpClass::RateLimited { .. }
+        | HttpClass::AuthExpired
+        | HttpClass::Captcha
+        | HttpClass::ProxyAuthRequired
+        | HttpClass::InvalidInput => Err(DomainError::ScrapeSourceUnavailable),
+        HttpClass::Retryable { .. } | HttpClass::ServerError | HttpClass::AmbiguousWrite => {
+            Err(DomainError::NetworkFailed)
+        }
+        HttpClass::Success | HttpClass::PartialContent | HttpClass::NotModified => {
+            Err(DomainError::SourceUnreadable)
+        }
+    }
+}
+
 /// Whether a status carries a usable body: `Ok(true)` for 200, `Ok(false)`
 /// for "this source has no result", `Err` for transient/other errors.
 pub fn usable(status: u16) -> Result<bool, DomainError> {
@@ -70,6 +114,8 @@ pub async fn get_checked(
             url,
             json: None,
             no_redirect,
+            retry: true,
+            max_bytes: None,
         })
         .await?;
     if status_outcome(response.status) != ScrapeStatus::Ok {
@@ -246,12 +292,13 @@ impl ScrapeHttp for ReqwestScrapeHttp {
                 .flatten();
             let mut body = Vec::new();
             if status_outcome(status) == ScrapeStatus::Ok {
+                let cap = r.max_bytes.unwrap_or(12 * 1024 * 1024);
                 while let Some(chunk) = response
                     .chunk()
                     .await
                     .map_err(|_| DomainError::NetworkFailed)?
                 {
-                    if body.len() + chunk.len() > 12 * 1024 * 1024 {
+                    if body.len() + chunk.len() > cap {
                         return Err(DomainError::DriveInvalidResponse);
                     }
                     body.extend_from_slice(&chunk);

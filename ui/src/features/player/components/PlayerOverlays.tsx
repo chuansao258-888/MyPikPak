@@ -245,6 +245,7 @@ export function PlayerOverlays({
             {zhCN.player.externalDialogCancel}
           </Button>
           <Button
+            data-dialog-confirm
             variant="primary"
             disabled={!selectedExternalId}
             onClick={() => {

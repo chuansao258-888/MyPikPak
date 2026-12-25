@@ -15,7 +15,7 @@ export {
   toggleSelectAllTrash,
   type TrashOutcome,
 } from "./state/reducer";
-export { formatTrashDeletedAt, formatTrashSize, toTrashCollectionEntry } from "./state/format";
+export { formatTrashPurgeAt, formatTrashSize, toTrashCollectionEntry } from "./state/format";
 export type {
   ConfirmationScope,
   ConfirmationScopeInput,

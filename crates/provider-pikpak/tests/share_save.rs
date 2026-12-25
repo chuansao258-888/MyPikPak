@@ -221,3 +221,25 @@ async fn save_without_task_id_keeps_items_unknown() {
     assert_eq!(results[0].code.as_deref(), Some("ambiguous"));
     assert_eq!(fake.count(), 2);
 }
+
+#[tokio::test]
+async fn save_own_share_400_file_restore_own_maps_to_own_error() {
+    let fake = Fake::ok(vec![
+        opened_ok(),
+        resp(
+            400,
+            json!({
+                "error": "file_restore_own",
+                "error_code": 9,
+                "error_description": "can not restore your own share"
+            }),
+        ),
+    ]);
+    let (d, _delays) = drive(fake.clone());
+    let error = d
+        .save(&scope(), SHARE_ID, None, &["f1".to_owned()], None)
+        .await
+        .expect_err("400 file_restore_own must fail");
+    assert_eq!(error, DomainError::ShareRestoreOwn);
+    assert_eq!(write_count(&fake, "POST", "/drive/v1/share/restore"), 1);
+}

@@ -2,6 +2,7 @@ use rusqlite::{ErrorCode, OptionalExtension, TransactionBehavior, params};
 
 use mypikpak_core::transfers::ports::{
     InsertOutcome, SegmentCheckpoint, StorageError, TransferStore, UploadMultipartCheckpoint,
+    UploadRemoteCleanup,
 };
 use mypikpak_domain::transfers::{
     CommitIntent, FinalFile, RequestItemOutcome, StagingFile, TransferId, TransferRequestRecord,
@@ -94,8 +95,19 @@ impl TransferStore for SqliteTransferStore {
         previous: TransferState,
         attempt: u64,
     ) -> Result<(), StorageError> {
-        self.write_upload(record, previous, attempt)
+        self.write_upload(record, previous, attempt, None)
     }
+
+    fn save_removed_upload(
+        &self,
+        record: &mypikpak_domain::transfers::UploadTaskRecord,
+        previous: TransferState,
+        attempt: u64,
+        cleanup: &UploadRemoteCleanup,
+    ) -> Result<(), StorageError> {
+        self.write_upload(record, previous, attempt, Some(cleanup))
+    }
+
     fn find_request(
         &self,
         account: &str,
@@ -613,6 +625,25 @@ impl TransferStore for SqliteTransferStore {
 
     fn load_staging_cleanups(&self) -> Result<Vec<(TransferId, StagingFile)>, StorageError> {
         self.read_staging_cleanups()
+    }
+
+    fn mark_upload_cleanup_task_sent(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.write_mark_upload_cleanup_task_sent(id)
+    }
+
+    fn bump_unanswered_upload_cleanup(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.write_bump_unanswered_upload_cleanup(id)
+    }
+
+    fn clear_upload_remote_cleanup(&self, id: &TransferId) -> Result<(), StorageError> {
+        self.write_clear_upload_remote_cleanup(id)
+    }
+
+    fn load_upload_remote_cleanups(
+        &self,
+        account: &str,
+    ) -> Result<Vec<UploadRemoteCleanup>, StorageError> {
+        self.read_upload_remote_cleanups(account)
     }
 
     fn set_removal_intent(&self, id: &TransferId) -> Result<(), StorageError> {

@@ -37,7 +37,7 @@ async function renderCollectionWith(items: import("../../src/domain/drive").Driv
   const col = await fake.port.create({ expectedSessionId: "s", name: "片库" });
   await fake.port.setMemberships({ expectedSessionId: "s", entryIds: items.map((entry) => entry.id), addCollectionIds: [col.collectionId], removeCollectionIds: [] });
   render(<CollectionsPage port={fake.port} sessionId={sessionId} drivePort={drivePort(undefined, items)} onPublishFeedback={() => {}} {...extra} />);
-  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "片库" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "片单树" })).getByRole("button", { name: "片库" }));
   fireEvent.click(await screen.findByRole("button", { name: "列表视图" }));
   await screen.findByRole("option", { name: new RegExp(items[0]!.name) });
   return { fake, col };
@@ -46,8 +46,8 @@ async function renderCollectionWith(items: import("../../src/domain/drive").Driv
 it("CON-A-2 trash dialog uses 移到回收站 in title, body and confirm", () => {
   render(<CollectionTrashDialog open count={2} onClose={() => {}} onConfirm={() => {}} />);
   const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByRole("heading")).toHaveTextContent("将云盘原文件移到回收站并从所有合集移除？");
-  expect(within(dialog).getByText("将 2 个项目移到回收站，并从所有合集中移除。")).toBeInTheDocument();
+  expect(within(dialog).getByRole("heading")).toHaveTextContent("将云盘原文件移到回收站并从所有片单移除？");
+  expect(within(dialog).getByText("将 2 个项目移到回收站，并从所有片单中移除。")).toBeInTheDocument();
   const buttons = within(dialog).getAllByRole("button");
   expect(buttons[0]!).toHaveTextContent("取消");
   expect(buttons[1]!).toHaveTextContent("移到回收站");
@@ -105,7 +105,7 @@ it("SEL-A03 FolderBrowse Shift on badge equals Shift on body (range forwards)", 
   // folderListing is a prop; re-render with it mounted on the same page state.
   cleanup();
   render(<CollectionsPage port={fake.port} sessionId="s-sel-a03" drivePort={drivePort(undefined, rows)} folderListing={listing} onPublishFeedback={() => {}} />);
-  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "片库" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "片单树" })).getByRole("button", { name: "片库" }));
   fireEvent.click(await screen.findByRole("button", { name: "列表视图" }));
   fireEvent.doubleClick(await screen.findByRole("option", { name: new RegExp(folder.name) }));
   // The route change is async; wait for the folder rows (same listbox label as before).

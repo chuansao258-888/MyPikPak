@@ -401,17 +401,6 @@ body.mp-clip-popup-body {
   max-height: min(52vh, 320px);
   overflow-y: auto;
   list-style: none;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb-bg) transparent;
-}
-
-.mp-clip-popup-summary ul::-webkit-scrollbar {
-  width: 4px;
-}
-
-.mp-clip-popup-summary ul::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-2);
-  background: var(--scrollbar-thumb-bg);
 }
 
 .mp-clip-popup-summary li {

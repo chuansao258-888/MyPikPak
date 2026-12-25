@@ -37,8 +37,8 @@ export function PageHeader({ title, ariaLabel, leading, meta, metaState = "ready
   const rest = (
     <>
       {meta && metaState === "ready" ? <div className="mp-page-meta">{meta}</div> : null}
-      {filters ? <div className="mp-page-filters">{filters}</div> : null}
       {children}
+      {filters ? <div className="mp-page-filters">{filters}</div> : null}
     </>
   );
   if (pinned) {

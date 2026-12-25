@@ -12,7 +12,7 @@ mod views;
 
 pub use ports::{ShareClock, ShareFuture, ShareRemote};
 pub use service::ShareService;
-pub use state::SavedShare;
+pub use state::{ResolvedShare, SavedShare};
 pub use views::{
     SHARE_BATCH_MAX, SHARE_CREATE_OPERATION, SHARE_GET_OPERATION, SHARE_LIST_OPERATION,
     SHARE_OPERATIONS, SHARE_RESOLVE_OPERATION, SHARE_REVOKE_OPERATION, SHARE_SAVE_OPERATION,

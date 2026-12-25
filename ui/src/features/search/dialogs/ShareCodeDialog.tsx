@@ -79,10 +79,12 @@ export function ShareCodeDialog({
       });
       if (scope.current !== expected || !open) return;
       if (value.status === "ok") {
-        onValid(trimmed, passcode.trim() || null);
+        onValid(value.shareCode ?? trimmed, passcode.trim() || null);
         return;
       }
       if (value.status === "passcode_required") {
+        // LC-25: a pasted link is answered with the normalized share code; keep it for the retry.
+        if (value.shareCode) setCode(value.shareCode);
         setNeedsPasscode(true);
         setPasscodeError(zhCN.search.sharePasscodeRequired);
         return;
@@ -116,13 +118,7 @@ export function ShareCodeDialog({
       <header className="mp-dialog-header">
         <h2 id="mp-share-code-title">{zhCN.search.shareCodeTitle}</h2>
       </header>
-      <div className="mp-dialog-body" onKeyDown={(event) => {
-        if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT"
-          && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          void submit();
-        }
-      }}>
+      <div className="mp-dialog-body">
         <p className="mp-dialog-desc">{zhCN.search.shareCodeDescription}</p>
         <FormField
           label={zhCN.search.shareCodeField}
@@ -149,7 +145,7 @@ export function ShareCodeDialog({
         <Button variant="secondary" disabled={busy} onClick={onClose}>
           <span>{zhCN.search.cancel}</span>
         </Button>
-        <Button variant="primary" pending={busy} onClick={() => { void submit(); }}>
+        <Button data-dialog-confirm variant="primary" pending={busy} onClick={() => { void submit(); }}>
           {busy ? zhCN.search.shareCodeBusy : zhCN.search.shareCodeConfirm}
         </Button>
       </footer>

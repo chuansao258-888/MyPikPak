@@ -17,6 +17,8 @@
 .mp-icon-button--tone-danger:hover:not(:disabled) { color: var(--color-danger); background: var(--color-danger-tint); }
 .mp-icon-button--tone-accent:hover:not(:disabled) { color: var(--color-accent-link); background: var(--color-accent-tint); }
 .mp-page-filters { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+/* UI-28: one chip distance for every page header. */
+.mp-page-filters .mp-filter-chips { margin: 0; }
 /* TOP-PR-6: tone="danger" must stay red on secondary buttons — .mp-btn--secondary (shell.css)
    re-declares the ink color, so the tone needs both classes to win the cascade. */
 .mp-btn.mp-btn--danger-tone, .mp-btn.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger); }
@@ -78,17 +80,25 @@
      feature/import sheets. IconButton instances (mp-player-*, mp-viewer-*, mp-search-*)
      keep identical selectors and values; the Button-own-sheet geometry lives in shell.css. ===== */
 .mp-player-icon-btn { height: 44px; padding: 0; border: 0; border-radius: var(--radius-10); background: transparent; }
-.mp-player-icon-btn:hover, .mp-player-icon-btn:focus-visible { background: var(--media-overlay-hover-strong); }
+.mp-icon-button--overlay.mp-player-icon-btn:hover:not(:disabled),
+.mp-icon-button--overlay.mp-player-icon-btn:focus-visible:not(:disabled),
+.mp-icon-button--overlay.mp-player-icon-btn[aria-expanded="true"]:not(:disabled) { background: var(--media-overlay-hover-strong); }
+.mp-icon-button--overlay.mp-player-icon-btn:active:not(:disabled) { background: var(--media-overlay-hover-stronger); }
 .mp-viewer-filmstrip-toggle { height: 36px; padding: 0; border: 0; border-radius: var(--radius-10); background: transparent; }
-.mp-viewer-filmstrip-toggle:hover { background: var(--media-overlay-hover); }
+.mp-icon-button--overlay.mp-viewer-filmstrip-toggle:hover:not(:disabled) { background: var(--media-overlay-hover); }
 .mp-viewer-window-btn { height: 40px; padding: 0; border: 0; border-radius: var(--radius-10); background: transparent; font: inherit; }
-.mp-viewer-window-btn:hover, .mp-viewer-window-btn:focus-visible { background: var(--media-overlay-hover); }
-.mp-viewer-window-btn--close:hover, .mp-viewer-window-btn--close:focus-visible { background: var(--color-danger); }
+.mp-icon-button--overlay.mp-viewer-window-btn:hover:not(:disabled),
+.mp-icon-button--overlay.mp-viewer-window-btn:focus-visible:not(:disabled) { background: var(--media-overlay-hover); }
+.mp-icon-button--overlay.mp-viewer-window-btn--close:hover:not(:disabled),
+.mp-icon-button--overlay.mp-viewer-window-btn--close:focus-visible:not(:disabled) { background: var(--color-danger); }
 .mp-viewer-icon-btn { height: 42px; padding: 0; border: 0; border-radius: var(--radius-12); background: transparent; }
-.mp-viewer-icon-btn:hover, .mp-viewer-icon-btn:focus-visible { background: var(--media-overlay-hover); }
+.mp-icon-button--overlay.mp-viewer-icon-btn:hover:not(:disabled),
+.mp-icon-button--overlay.mp-viewer-icon-btn:focus-visible:not(:disabled),
+.mp-icon-button--overlay.mp-viewer-icon-btn[aria-expanded="true"]:not(:disabled) { background: var(--media-overlay-hover-strong); }
+.mp-icon-button--overlay.mp-viewer-icon-btn:active:not(:disabled) { background: var(--media-overlay-hover-stronger); }
 .mp-viewer-bottom-band .mp-viewer-icon-btn, .mp-viewer-bottom-band .mp-viewer-rotate-btn { height: 36px; }
 .mp-viewer-rotate-btn { height: 44px; padding: 0; border: 0; border-radius: var(--radius-10); background: transparent; }
-.mp-viewer-rotate-btn:hover:not(:disabled) { background: var(--media-overlay-hover-stronger); }
+.mp-icon-button--overlay.mp-viewer-rotate-btn:hover:not(:disabled) { background: var(--media-overlay-hover-stronger); }
 .mp-search-field-clear { height: 24px; border: 0; border-radius: 50%; background: var(--control-clear-bg); padding: 0; }
 .mp-search-field-clear:hover { background: var(--control-clear-bg-hover); }
 .mp-search-history-remove { height: 24px; border: 0; border-radius: var(--radius-6); background: none; padding: 0; }
@@ -140,9 +150,8 @@
 .mp-form-field textarea {
   padding: var(--space-10) var(--space-12);
   resize: none;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-scrollbar-field) transparent;
 }
+/* Form-control own sheet (CONS-R16): the textarea's inner scrollbar uses the shared tokens. */
 .mp-dialog-panel textarea::-webkit-scrollbar,
 .mp-form-field textarea::-webkit-scrollbar {
   width: 8px;
@@ -257,6 +266,8 @@
 .mp-settings-nav-item {
   height: 38px;
   padding: 0 var(--space-12);
+  gap: var(--space-10);
+  justify-content: flex-start;
   border: 0;
   border-radius: var(--radius-10);
   background: transparent;

@@ -7,7 +7,7 @@ All four commands accept a single `input` object and require the real `workspace
 | `archive_list_entries` | `archiveFileId`, optional `innerPath`, `password`, `cursor` | `{archiveName, encrypted, passwordRequired, entries, nextCursor}` | `archive.list` |
 | `archive_issue_operation_id` | `archiveFileId`, `targetFolderId`, `selectedPaths` | `{operationId}` | `archive.extract` |
 | `archive_start_extract` | `operationId`, `archiveFileId`, `targetFolderId`, `selectedPaths`, optional `password` | `{operationId, extractId:string|null, state}` | `archive.extract` |
-| `archive_get_status` | `operationId` | `{state, completedCount, totalCount, extractId}` | `archive.status` |
+| `archive_get_status` | `operationId` | `{state, completedCount, totalCount, extractId, resultFolderId}` | `archive.status` |
 
 ## Listing entries
 
@@ -38,7 +38,7 @@ An explicit provider rejection (wrong password, unsupported, corrupted) returns 
 
 `archive_get_status` is read-only and accepts only the original `operationId`. An unknown or non-extract operation returns `task_not_found`; a provider task-not-found is reported as `outcome_unknown` rather than a failure. States are `extracting`, `completed`, `failed_wrong_password`, `failed_corrupted`, and `outcome_unknown`. Status reads update the ledger from `pending`/`outcome_unknown` to `confirmed` or `failed`; a task that succeeds initially and fails later stays `confirmed` in the ledger and reports its failure in the view. `completedCount`/`totalCount` are display counters only.
 
-The UI polls at 600 ms while `extracting` and watching; stopping observation only stops the local poll and never cancels the remote extraction. A completed result exposes its target folder for navigation. Wrong-password, corrupted and unknown results offer reconciliation only; there is no resubmit control. Tar packing is not part of this contract.
+The UI polls at 600 ms while `extracting` and watching; stopping observation only stops the local poll and never cancels the remote extraction. A completed result exposes `resultFolderId` (when the provider returns the terminal folder ID) for navigation and triggers a one-time refresh of the archive's folder through the drive-change path. Wrong-password, corrupted and unknown results offer reconciliation only; there is no resubmit control. Tar packing is not part of this contract.
 
 Real PikPak archive endpoints, inner-path cursor semantics and provider state names remain **实施前核验**; the fake provider is the only authority.
 

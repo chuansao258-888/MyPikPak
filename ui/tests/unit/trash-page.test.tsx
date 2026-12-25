@@ -4,7 +4,7 @@ import { TrashPage, type TrashPort } from "../../src/features/trash";
 
 it("uses the shared icon-only selection bar and keeps trash row actions accessible", async () => {
   const list: TrashPort["list"] = async () => ({
-    items: [{ id: "a", name: "文档.pdf", kind: "file", category: "doc", sizeBytes: null, deletedAt: null,
+    items: [{ id: "a", name: "文档.pdf", kind: "file", category: "doc", sizeBytes: null, purgeAt: null,
       originalParentId: null, originalPathLabel: "根目录", retentionLabel: null }],
     nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 0,
   });
@@ -38,7 +38,7 @@ it("uses the shared icon-only selection bar and keeps trash row actions accessib
 
 it("ux_04_r2_trash_multi_selection_actions_are_in_the_context_menu", async () => {
   const entry = (id: string, name: string) => ({ id, name, kind: "file" as const, category: "doc" as const,
-    sizeBytes: null, deletedAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null });
+    sizeBytes: null, purgeAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null });
   const list: TrashPort["list"] = async () => ({ items: [entry("a", "A.pdf"), entry("b", "B.pdf")], nextCursor: null, discoveredTotalCount: 2, scopeEpoch: 0 });
   render(<TrashPage sessionId="s" trashPort={{ list, restore: vi.fn().mockResolvedValue({ status: "restored", restoredEntryIds: ["a", "b"] }),
     issueConfirmation: vi.fn(), deletePermanently: vi.fn() }} onSessionChanged={vi.fn()} />);

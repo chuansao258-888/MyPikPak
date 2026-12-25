@@ -24,7 +24,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: var(--space-12);
-  min-height: 60px;
+  min-height: 30px;
 }
 .mp-transfers-filter-row .mp-filter-chips { margin: 0; }
 

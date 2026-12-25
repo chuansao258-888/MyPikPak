@@ -6,6 +6,7 @@ export function hasActiveLibraryFilter(filter: LibraryFacetFilter): boolean {
     filter.subtitle !== null ||
     filter.actorIds.length > 0 ||
     filter.tagIds.length > 0 ||
+    filter.directorIds.length > 0 ||
     filter.seriesId !== null ||
     filter.studioId !== null ||
     filter.labelId !== null

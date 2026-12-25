@@ -186,14 +186,12 @@ export function ProxySection({
         </div>
       ) : null}
 
+      <p role="note">{t.restartProxyNote}</p>
       <div className="mp-proxy-actions">
         <Button variant="primary" pending={busy} onClick={() => void handleSubmit()}>
           {/* PX-UX-01: none/system save without a network test (PX-PR-13). */}
           {busy ? (needsServer ? t.testing : zhCN.settings.saving) : needsServer ? t.testAndSave : t.save}
         </Button>
-        {proxyFeedback?.kind === "saved" ? (
-          <span className="mp-setting-status mp-setting-status--saved" role="status">{proxyFeedback.message} {t.restartProxyNote}</span>
-        ) : null}
       </div>
     </div>
   );

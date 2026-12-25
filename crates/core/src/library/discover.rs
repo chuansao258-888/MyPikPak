@@ -89,12 +89,10 @@ pub fn discovery_diff(
         value.has_nfo = previous.has_nfo;
         value.has_scraped_metadata = previous.has_scraped_metadata;
         value.state = if matches!(previous.state, WorkState::Missing | WorkState::Outside) {
-            returned_state(previous, value.code.as_deref())
-        } else if previous.state == WorkState::NoCode
-            && previous.code.is_none()
-            && previous.manual_code.as_deref().is_none_or(str::is_empty)
-            && value.code.is_some()
-        {
+            returned_state(previous, effective_code.as_deref())
+        } else if previous.state == WorkState::NoCode && effective_code.is_some() {
+            // LC-44: 无番号 is only possible without an effective code; a stored
+            // or manual code repairs the row at the next discovery.
             WorkState::Unscraped
         } else {
             previous.state

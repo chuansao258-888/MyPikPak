@@ -2,7 +2,7 @@ use rusqlite::{OptionalExtension, Row, TransactionBehavior, params};
 
 use mypikpak_core::ledger::{IssueOutcome, OperationKind, Submission, SubmissionStatus};
 use mypikpak_core::transfers::ports::{
-    InsertOutcome, MultipartDonePart, StorageError, UploadMultipartCheckpoint,
+    InsertOutcome, MultipartDonePart, StorageError, UploadMultipartCheckpoint, UploadRemoteCleanup,
 };
 use mypikpak_domain::{
     drive::EntryId,
@@ -15,6 +15,7 @@ use mypikpak_domain::{
 
 use super::ledger::{get_ledger, issue_ledger, signed, unsigned, update_ledger};
 use super::rows::{affected, state_from, state_str};
+use super::upload_cleanup::insert_cleanup;
 use super::{SqliteTransferStore, now_ms};
 
 fn read_task(row: &Row<'_>) -> rusqlite::Result<UploadTaskRecord> {
@@ -170,8 +171,10 @@ impl SqliteTransferStore {
         record: &UploadTaskRecord,
         previous: TransferState,
         attempt: u64,
+        cleanup: Option<&UploadRemoteCleanup>,
     ) -> Result<(), StorageError> {
         let record = record.clone();
+        let cleanup = cleanup.cloned();
         self.call(move |conn| {
             use SubmissionStatus::{Confirmed, Failed, OutcomeUnknown, Pending};
             use TransferState as State;
@@ -211,6 +214,9 @@ impl SqliteTransferStore {
                     state_str(previous), signed(attempt)?, record.operation.0,
                     record.create_issued, record.remote_file_id, record.remote_task_id])
                 .map_err(|_| StorageError::Failed)?)?;
+            if let Some(cleanup) = &cleanup {
+                insert_cleanup(&tx, cleanup)?;
+            }
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }

@@ -14,11 +14,13 @@ export interface LibraryEntity {
   name: string;
   count: number;
   avatarEntryId: string | null;
+  /** APH: the local photo row version; null when the actor has no stored photo. */
+  photoAt?: number | null;
   recentFolderIds: string[];
 }
 /** L28: the backend counts only the first page; later pages carry null. */
-export interface LibraryEntityPage { items: LibraryEntity[]; nextCursor: string | null; total: number | null }
-export interface LibraryEntityRef { entityId: number; name: string; avatarEntryId: string | null }
+export interface LibraryEntityPage { items: LibraryEntity[]; nextCursor: string | null; total: number | null; missingPhotos?: number | null }
+export interface LibraryEntityRef { entityId: number; name: string; avatarEntryId: string | null; photoAt?: number | null }
 export interface LibraryWorkDetail {
   folderId: string;
   code: string | null;
@@ -46,7 +48,7 @@ export interface LibraryTagDeleteResult { affectedWorks: number; opIds: string[]
 export interface ScrapeCandidate {
   candidateId: string;
   title: string;
-  cover: "dmm_official_hd" | "dmm_probed" | "mgstage_official" | "official_site" | "no_official_cover";
+  cover: "dmm_official_hd" | "dmm_probed" | "mgstage_official" | "official_site" | "jav_db_clean" | "no_official_cover";
   tags: number;
   actors: number;
   directors: number;
@@ -78,10 +80,26 @@ export interface LibrarySubtitleStatus {
   lang: string | null;
   error: string | null;
 }
+export type LibraryActorPhotoState = "running" | "done" | "stopped" | "failed";
+export interface LibraryActorPhotoChange { entityId: number; photoAt: number }
+export interface LibraryActorPhotoProgress {
+  sessionId: string;
+  jobId: string;
+  done: number;
+  total: number;
+  found: number;
+  remaining: number;
+  javdbClosed: boolean;
+  state: LibraryActorPhotoState;
+  changed: LibraryActorPhotoChange[];
+}
+export interface LibraryActorPhotoStartResult { jobId: string; total: number }
+export interface LibraryActorPhotoUrl { entityId: number; url: string }
 type Session = { expectedSessionId: string };
 type Job = Session & { jobId: string };
 export interface LibraryScrapePort {
   scrapePreview(input: Session & { requestId: string; folderIds: string[] }): Promise<{ jobId: string }>;
+  scrapeRetry(input: Job & { folderIds: string[] }): Promise<void>;
   scrapeChoose(input: Job & { folderId: string; candidateId: string }): Promise<void>;
   scrapeCancel(input: Job): Promise<void>;
   scrapeCommit(input: Job & { folderIds: string[]; overwriteCover: boolean; withSubtitles: boolean }): Promise<{ opIds: string[] }>;
@@ -113,6 +131,10 @@ export interface LibraryPort extends LibraryScrapePort {
   syncNow(input: { expectedSessionId: string }): Promise<void>;
   onLibraryChanged(handler: (event: LibraryChanged) => void): Promise<() => void>;
   setManualCode(input: { expectedSessionId: string; folderId: string; code: string | null }): Promise<void>;
+  actorPhotosStart(input: Session & { requestId: string }): Promise<LibraryActorPhotoStartResult>;
+  actorPhotosCancel(input: Job): Promise<void>;
+  actorPhotoUrls(input: Session & { entityIds: number[] }): Promise<LibraryActorPhotoUrl[]>;
+  onActorPhotosProgress(handler: (event: LibraryActorPhotoProgress) => void): Promise<() => void>;
 }
 
 export interface LibraryChanged { sessionId: string | null; outcome: "ok" | "failed"; discovered: number; added: number; rowsWritten: number }

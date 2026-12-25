@@ -49,6 +49,7 @@ export function portErrorCode(raw: unknown): string | null {
 
 const MISSING_ENTRY_CODES = new Set(["drive_not_found", "not_found"]);
 const SESSION_CHANGED_CODES = new Set(["session_changed"]);
+const REFUSED_INPUT_CODES = new Set(["invalid_input"]);
 
 /** True when a port failure says the drive entry no longer exists. */
 export function isMissingEntryError(raw: unknown): boolean {
@@ -58,4 +59,28 @@ export function isMissingEntryError(raw: unknown): boolean {
 /** True when a port failure says the signed-in session is no longer the current one. */
 export function isSessionChangedError(raw: unknown): boolean {
   return SESSION_CHANGED_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}
+
+/** True when a port failure says the entered value itself was refused. */
+export function isRefusedInputError(raw: unknown): boolean {
+  return REFUSED_INPUT_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}
+
+const SOURCE_UNREADABLE_CODES = new Set(["source_unreadable"]);
+const SOURCE_CHANGED_CODES = new Set(["source_changed"]);
+const OUTCOME_UNKNOWN_CODES = new Set(["outcome_unknown"]);
+
+/** True when the local file of a transfer cannot be read any more. */
+export function isSourceUnreadableError(raw: unknown): boolean {
+  return SOURCE_UNREADABLE_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}
+
+/** True when the local file of a transfer is no longer the one it started with. */
+export function isSourceChangedError(raw: unknown): boolean {
+  return SOURCE_CHANGED_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}
+
+/** True when the server may have taken the request but never said so. */
+export function isOutcomeUnknownError(raw: unknown): boolean {
+  return OUTCOME_UNKNOWN_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
 }

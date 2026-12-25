@@ -61,7 +61,9 @@ it("fb23_move_and_copy_block_the_source_parent_and_source_subtree_identically", 
     // Drilling further into a child folder makes it targetable again.
     fireEvent.doubleClick(child);
     expect(screen.queryByText(BLOCKED)).toBeNull();
-    expect(confirm).toBeEnabled();
+    // Q4 (live-check round 015): not before the content of that folder was shown.
+    expect(confirm).toBeDisabled();
+    await vi.waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
     expect(onConfirm).toHaveBeenLastCalledWith({ id: "child", name: "Child" });
     view.unmount();

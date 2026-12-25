@@ -20,7 +20,7 @@ import {
   ViewToggle,
 } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
-import { useBlankContextMenu } from "../../components/useBlankClickClear";
+import { refreshCommand, selectAllCommand, usePagePanel, viewCommand } from "../../components/page";
 import { IconButton } from "../../components/IconButton";
 import { batchResultLabels, resolveMessage, trashFileListLabels, zhCN } from "../../locales/zh-CN";
 import { batchNoticeItems } from "../../domain/batchNotice";
@@ -167,9 +167,19 @@ export function TrashPage({
     return undefined;
   };
 
-  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
-  useBlankContextMenu(page, active && canList, (anchor, x, y) => {
-    setBlankContext({ anchor, x, y });
+  const selectIds = (ids: string[]) => updateTrash((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }));
+  // CONS-R5: Delete = 永久删除, the same confirm as the bottom bar (CONS-R6). Trash has no rename.
+  const onDeleteKey = canDelete
+    ? () => { if (state.selectedIds.length > 0) startPermanentDelete(state.selectedIds, null); } : undefined;
+  const pageMenu = usePagePanel({
+    page, active: active && canList, menuLabel: zhCN.trash.blankMenuLabel,
+    commands: [
+      viewCommand({ viewMode: state.viewMode, toGridLabel: zhCN.trash.switchToGrid, toListLabel: zhCN.trash.switchToList, onChange: handleChangeViewMode }),
+      refreshCommand({ label: zhCN.trash.refreshLabel, disabled: state.inFlight !== null, onSelect: handleRefresh }),
+      selectAllCommand({ ids: loadedIds, selectedIds: state.selectedIds, onChange: selectIds, label: zhCN.shell.components.selectAllLabel }),
+      canEmpty && { id: "empty", icon: "trash", tone: "danger", label: zhCN.trash.emptyTrashLabel, disabled: !canEmptyNow, onSelect: startEmpty },
+    ],
+    selection: { count: state.selectedIds.length, onDelete: onDeleteKey },
   });
 
   return (
@@ -187,8 +197,7 @@ export function TrashPage({
           <div className="mp-header-end">
             {/* SEL-R2: 全选/取消全选 precedes the destructive actions and the trailing summary. */}
             {canList ? <SelectAllButton ids={loadedIds} selectedIds={state.selectedIds} label={zhCN.shell.components.selectAllLabel}
-                disabled={state.items.length === 0}
-                onChange={(ids) => updateTrash((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }))} /> : null}
+                disabled={state.items.length === 0} onChange={selectIds} /> : null}
             {/* TOP-R2b: selecting never removes a page-level button — 清空回收站 stays;
                 the selection actions are appended after it (supersedes TOP-PR-1). */}
             {canList && canEmpty ? <div className="mp-header-actions"><HeaderActionButton
@@ -229,10 +238,7 @@ export function TrashPage({
           ) : null}
 
           {state.loadStatus === "hydrating" ? null : state.loadStatus === "loading" ? (
-            <div className="mp-trash-loading">
-              <LoadingState label={zhCN.files.loadingTitle} />
-              <p className="mp-trash-loading-label">{zhCN.files.loadingTitle}</p>
-            </div>
+            <LoadingState label={zhCN.trash.loadingTitle} showLabel />
           ) : state.loadStatus === "error" ? (
             <ErrorState
               title={zhCN.trash.loadErrorTitle}
@@ -256,11 +262,8 @@ export function TrashPage({
                 labels={trashFileListLabels}
                 onSelect={handleSelectEntry}
                 onOpen={() => undefined}
-                // CONS-R5: Ctrl+A = the 全选 button's loaded scope; Delete = 永久删除, the same
-                // confirm as the bottom bar (CONS-R6 → startPermanentDelete). Trash has no rename,
-                // so no F2 handler. The old window-level Delete listener is removed (useTrashMutations).
-                onSelectAllKey={() => updateTrash((prev) => ({ ...prev, selectedIds: loadedIds, selectionAnchorId: null }))}
-                onDeleteKey={canDelete ? () => { if (state.selectedIds.length > 0) startPermanentDelete(state.selectedIds, null); } : undefined}
+                onSelectAllKey={() => selectIds(loadedIds)}
+                onDeleteKey={onDeleteKey}
                 onContext={(entry, anchor, x, y) => {
                   if (!state.selectedIds.includes(entry.id)) handleSelectEntry(entry.id, { additive: false, range: false });
                   setContext({ anchor, x, y });
@@ -308,7 +311,7 @@ export function TrashPage({
           : ""}
       </div>
 
-      <SelectionActionBar open={selectionBarOpen} groups={[
+      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectionBarOpen} groups={[
         canRestore ? [{ id: "restore", icon: <Icon name="restore" size={18} />, label: zhCN.trash.restoreLabel,
           onSelect: () => runRestore(state.selectedIds, null) }] : [],
         canDelete ? [{ id: "delete", icon: <Icon name="trash" size={18} />, label: zhCN.trash.deletePermanentlyLabel,
@@ -356,23 +359,7 @@ export function TrashPage({
         />
       ) : null}
 
-      {blankContext ? (
-        <DriveMenu className="mp-context-menu" label={zhCN.trash.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
-          point={{ x: blankContext.x, y: blankContext.y }}
-          onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
-          <MenuItem onClick={() => { setBlankContext(null); handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid"); }}>
-            <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />{state.viewMode === "grid" ? zhCN.trash.switchToList : zhCN.trash.switchToGrid}
-          </MenuItem>
-          <MenuItem onClick={() => { setBlankContext(null); handleRefresh(); }}>
-            <Icon name="refresh" size={16} />{zhCN.trash.refreshLabel}
-          </MenuItem>
-          {canEmpty && canEmptyNow ? (
-            <MenuItem className="mp-menu-danger" onClick={() => { setBlankContext(null); startEmpty(blankContext.anchor); }}>
-              <Icon name="trash" size={16} />{zhCN.trash.emptyTrashLabel}
-            </MenuItem>
-          ) : null}
-        </DriveMenu>
-      ) : null}
+      {pageMenu}
 
     </div>
   );

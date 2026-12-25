@@ -1,4 +1,5 @@
 import { FeedbackProvider, FeedbackRegion } from "../components";
+import { useReloadGuard } from "../components/shortcuts";
 import { LoginWorkspace } from "./LoginWorkspace";
 import { useSessionLifecycle } from "./hooks/useSessionLifecycle";
 import type { AppProps } from "./types";
@@ -19,6 +20,7 @@ export function LoginApp({
   sessionControl,
   windowLabel,
 }: Pick<AppProps, "sessionPort" | "sessionControl" | "windowLabel">) {
+  useReloadGuard();
   const sessionLife = useSessionLifecycle({
     sessionPort,
     sessionControl,

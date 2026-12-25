@@ -1,7 +1,5 @@
 use std::sync::Arc;
 
-use tokio::sync::mpsc;
-
 use super::*;
 
 use super::transfer_common::Fixture;
@@ -96,7 +94,7 @@ impl CloudFixture {
         self.service.create_tasks(&self.sid, input).await
     }
 
-    pub async fn subscribe(&self) -> mpsc::Receiver<CloudEvent> {
+    pub async fn subscribe(&self) -> CloudSubscription {
         self.service.subscribe(&self.sid).await.unwrap()
     }
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   canOpenMediaEntry,
+  resolveEntryOpenAction,
   FilesPage,
   type DriveEntry,
   type DrivePort,
@@ -57,19 +58,31 @@ const entries: DriveEntry[] = [
 ];
 
 describe("canOpenMediaEntry and FilesPage media open (M8-R92)", () => {
-  it("enables media open for image, video, and audio files only when onOpenMedia is provided", () => {
-    const handler = vi.fn();
-    for (const cat of ["image", "video", "audio"]) {
-      expect(canOpenMediaEntry({ kind: "file", category: cat }, handler)).toBe(true);
-      expect(canOpenMediaEntry({ kind: "file", category: cat }, undefined)).toBe(false);
+  it("LC-41 opens the viewer decision for every file category except folders and archives", () => {
+    for (const cat of ["image", "video", "audio", "doc", "other"]) {
+      expect(resolveEntryOpenAction({ kind: "file", category: cat, name: `x.${cat}` })).toBe("viewer");
     }
-    for (const cat of ["doc", "archive", "other", "folder"]) {
-      expect(canOpenMediaEntry({ kind: "file", category: cat }, handler)).toBe(false);
-    }
-    expect(canOpenMediaEntry({ kind: "folder", category: "video" }, handler)).toBe(false);
+    expect(resolveEntryOpenAction({ kind: "file", category: "doc", name: "拍摄清单.pdf" })).toBe("viewer");
+    expect(resolveEntryOpenAction({ kind: "file", category: "other", name: "data.bin" })).toBe("viewer");
+    expect(resolveEntryOpenAction({ kind: "file", category: "doc", name: "字幕.srt" })).toBe("viewer");
+    expect(resolveEntryOpenAction({ kind: "file", category: "archive", name: "归档包.zip" })).toBe("archive");
+    expect(resolveEntryOpenAction({ kind: "file", category: "other", name: "种子.torrent" })).toBe("viewer");
+    expect(resolveEntryOpenAction({ kind: "folder", category: "folder", name: "文件夹" })).toBe("folder");
   });
 
-  it("opens image, video, and audio via double click, Enter, and context menu, while skipping doc", async () => {
+  it("VWR-B05 holds for every file: viewer open is enabled for any non-archive file", () => {
+    const handler = vi.fn();
+    for (const cat of ["image", "video", "audio", "doc", "other"]) {
+      expect(canOpenMediaEntry({ kind: "file", category: cat, name: `x.${cat}` }, handler)).toBe(true);
+      expect(canOpenMediaEntry({ kind: "file", category: cat, name: `x.${cat}` }, undefined)).toBe(false);
+    }
+    expect(canOpenMediaEntry({ kind: "file", category: "doc", name: "a.pdf" }, handler)).toBe(true);
+    expect(canOpenMediaEntry({ kind: "file", category: "archive", name: "a.zip" }, handler)).toBe(false);
+    expect(canOpenMediaEntry({ kind: "file", category: "other", name: "a.torrent" }, handler)).toBe(true);
+    expect(canOpenMediaEntry({ kind: "folder", category: "video", name: "dir" }, handler)).toBe(false);
+  });
+
+  it("opens image, video, audio and unsupported files via double click, Enter, and context menu", async () => {
     const originalWidth = window.innerWidth;
     window.innerWidth = 1440;
     onTestFinished(() => { window.innerWidth = originalWidth; });
@@ -104,9 +117,43 @@ describe("canOpenMediaEntry and FilesPage media open (M8-R92)", () => {
 
     const doc = screen.getByRole("option", { name: /拍摄清单\.pdf/ });
     await user.dblClick(doc);
+    expect(onOpenMedia).toHaveBeenNthCalledWith(4, { id: "doc-1", name: "拍摄清单.pdf", category: "doc" });
+    doc.focus();
+    await user.keyboard("{Enter}");
+    expect(onOpenMedia).toHaveBeenNthCalledWith(5, { id: "doc-1", name: "拍摄清单.pdf", category: "doc" });
     fireEvent.contextMenu(doc, { clientX: 120, clientY: 120 });
-    expect(screen.queryByRole("menuitem", { name: "打开" })).not.toBeInTheDocument();
-    expect(onOpenMedia).toHaveBeenCalledTimes(3);
+    await user.click(await screen.findByRole("menuitem", { name: "打开" }));
+    expect(onOpenMedia).toHaveBeenNthCalledWith(6, { id: "doc-1", name: "拍摄清单.pdf", category: "doc" });
+  });
+
+  it("keeps the archive dialog and opens the viewer card for a torrent (review UI-A, C2)", async () => {
+    const originalWidth = window.innerWidth;
+    window.innerWidth = 1440;
+    onTestFinished(() => { window.innerWidth = originalWidth; });
+    const user = userEvent.setup();
+    const onOpenMedia = vi.fn();
+    const onOpenArchive = vi.fn();
+    const extraEntries: DriveEntry[] = [
+      { id: "zip-1", name: "归档包.zip", kind: "file", category: "archive", sizeBytes: 10, modifiedAt: null, starred: false },
+      { id: "tor-1", name: "种子.torrent", kind: "file", category: "other", sizeBytes: 10, modifiedAt: null, starred: false },
+    ];
+    const drivePort: DrivePort = {
+      listDirectory: vi.fn(async () => ({ items: extraEntries, nextCursor: null })),
+    };
+    render(
+      <FilesPage sessionId="s1" drivePort={drivePort} rootResetSignal={0}
+        onSessionChanged={vi.fn()} onOpenMedia={onOpenMedia} onOpenArchive={onOpenArchive} />,
+    );
+    const zip = await screen.findByRole("option", { name: /归档包\.zip/ });
+    await user.dblClick(zip);
+    expect(onOpenArchive).toHaveBeenCalledWith({ id: "zip-1", name: "归档包.zip" });
+    const torrent = screen.getByRole("option", { name: /种子\.torrent/ });
+    expect(onOpenMedia).not.toHaveBeenCalled();
+    await user.dblClick(torrent);
+    torrent.focus();
+    await user.keyboard("{Enter}");
+    expect(onOpenMedia.mock.calls).toEqual(Array(2).fill([{ id: "tor-1", name: "种子.torrent", category: "other" }]));
+    expect(onOpenArchive).toHaveBeenCalledOnce();
   });
 
   it("does not open media when onOpenMedia is absent", async () => {

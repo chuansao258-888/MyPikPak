@@ -1,9 +1,8 @@
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use mypikpak_core::trash::{TrashFuture, TrashRemote};
 use mypikpak_domain::{
-    drive::{BatchItemResult, EntryId, MutationOutcome, SortDirection},
+    drive::{BatchItemResult, EntryId, EntryPhase, MutationOutcome},
     error::DomainError,
     session::AccountScope,
     trash::{EmptyOutcome, RestoreOutcome, TrashEntry, TrashListQuery, TrashPage},
@@ -27,7 +26,7 @@ fn trash_entry(file: &FileWire) -> Result<TrashEntry, WireDecodeError> {
         kind: entry.kind,
         category: entry.category,
         size_bytes: entry.size_bytes,
-        deleted_at: file.delete_time.clone().filter(|value| !value.is_empty()),
+        purge_at: file.delete_time.clone().filter(|value| !value.is_empty()),
         original_parent_id: file
             .parent_id
             .clone()
@@ -40,15 +39,23 @@ fn trash_entry(file: &FileWire) -> Result<TrashEntry, WireDecodeError> {
     })
 }
 
-fn compare_trash(a: &TrashEntry, b: &TrashEntry, direction: SortDirection) -> Ordering {
-    let ordered = match (a.deleted_at.as_ref(), b.deleted_at.as_ref()) {
-        (Some(left), Some(right)) if direction == SortDirection::Desc => right.cmp(left),
-        (Some(left), Some(right)) => left.cmp(right),
-        (None, Some(_)) => Ordering::Greater,
-        (Some(_), None) => Ordering::Less,
-        (None, None) => Ordering::Equal,
-    };
-    ordered.then_with(|| a.id.0.cmp(&b.id.0))
+/// LC-35: only a recognized non-complete phase authorizes deleting the file.
+/// A trashed entry is already gone (`Missing`); unrecognized values stay
+/// `Unknown` and delete nothing.
+fn entry_phase_of(wire: &FileWire) -> EntryPhase {
+    if decode_entry(wire).is_err() {
+        return EntryPhase::Unknown;
+    }
+    if wire.trashed.unwrap_or(false) {
+        return EntryPhase::Missing;
+    }
+    match wire.phase.as_deref() {
+        Some("PHASE_TYPE_COMPLETE") => EntryPhase::Complete,
+        Some(
+            "PHASE_TYPE_PENDING" | "PHASE_TYPE_RUNNING" | "PHASE_TYPE_PAUSED" | "PHASE_TYPE_ERROR",
+        ) => EntryPhase::Pending,
+        _ => EntryPhase::Unknown,
+    }
 }
 
 fn task_id(body: &Value) -> Option<&str> {
@@ -84,7 +91,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| DomainError::DriveInvalidResponse)?;
         items.retain(|item| matches_category(item.category, query.filter_category));
-        items.sort_by(|left, right| compare_trash(left, right, query.sort_direction));
+        items.sort_by(|left, right| {
+            mypikpak_domain::trash::compare_trash(left, right, query.sort_direction)
+        });
         Ok(TrashPage {
             items,
             next_cursor: next,
@@ -256,5 +265,19 @@ impl<T: ApiTransport, S: Sleeper> TrashRemote for PikPakDrive<T, S> {
 
     fn empty_trash<'a>(&'a self, _account: &'a AccountScope) -> TrashFuture<'a, EmptyOutcome> {
         Box::pin(async move { self.trash_empty().await })
+    }
+
+    fn entry_phase<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> TrashFuture<'a, EntryPhase> {
+        Box::pin(async move {
+            match self.client.fetch_file(&id.0).await {
+                Ok(wire) => Ok(entry_phase_of(&wire)),
+                Err(DomainError::DriveNotFound) => Ok(EntryPhase::Missing),
+                Err(error) => Err(error),
+            }
+        })
     }
 }

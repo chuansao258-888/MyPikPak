@@ -25,7 +25,7 @@ async function readTrace(page: Page, parentId: string) {
 
 async function openWork(page: Page, number: number) {
   const title = `电影作品 0${number}`;
-  await page.getByLabel("在合集中筛选").fill(title);
+  await page.getByLabel("在片单中筛选").fill(title);
   await page.getByRole("button", { name: title, exact: true }).dblclick();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }

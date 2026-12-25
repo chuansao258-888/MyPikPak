@@ -7,6 +7,16 @@ import type { DrivePortError } from "../../../domain/drive";
 
 export type ArchivePortError = DrivePortError;
 
+export interface ArchiveHookContext {
+  port: ArchivePort;
+  sessionId: string;
+  archiveFileId: string;
+  archiveName: string;
+  handleFailure: (raw: unknown) => ArchivePortError;
+  setNotice: import("react").Dispatch<import("react").SetStateAction<{ tone: "info" | "warning" | "error"; message: string } | null>>;
+  extractOperation: import("react").RefObject<string | null>;
+}
+
 export interface ArchiveListInput {
   expectedSessionId: string;
   archiveFileId: string;

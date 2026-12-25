@@ -11,7 +11,7 @@ pub fn parse(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, Domain
         title: first_text(&doc, ".current-title")?,
         original_title: first_text(&doc, ".origin-title")?,
         javdb_id: id.into(),
-        website: format!("https://javdb.com/v/{id}"),
+        website: crate::javdb::work_url(id),
         ..Default::default()
     };
     // Reference only. Never use this URL for the output artwork.

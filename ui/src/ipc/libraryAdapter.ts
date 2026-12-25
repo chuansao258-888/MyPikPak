@@ -1,8 +1,8 @@
 import { callIpc } from "./client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands } from "./commands";
-import { type LibraryChangedDto, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
-import type { LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork, ScrapeProgress } from "../domain/library";
+import { type LibraryActorPhotoProgressDto, type LibraryChangedDto, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
+import type { LibraryActorPhotoProgress, LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork, ScrapeProgress } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
   unscraped: "unscraped",
@@ -22,6 +22,7 @@ function parseState(state: string): LibraryWork["state"] {
 export function createLibraryAdapter(): { libraryPort: LibraryPort } {
   const libraryPort: LibraryPort = {
     scrapePreview: (input) => callIpc("library_scrape_preview", () => commands.libraryScrapePreview(input)),
+    scrapeRetry: (input) => callIpc("library_scrape_retry", () => commands.libraryScrapeRetry(input)).then(() => undefined),
     scrapeChoose: (input) => callIpc("library_scrape_choose", () => commands.libraryScrapeChoose(input)).then(() => undefined),
     scrapeCancel: (input) => callIpc("library_scrape_cancel", () => commands.libraryScrapeCancel(input)).then(() => undefined),
     scrapeCommit: (input) => callIpc("library_scrape_commit", () => commands.libraryScrapeCommit(input)),
@@ -48,6 +49,12 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     ),
     onLibraryChanged: (handler) => getCurrentWebviewWindow().listen<LibraryChangedDto>(
       "library://changed", ({ payload }) => handler(payload as LibraryChanged),
+    ),
+    actorPhotosStart: (input) => callIpc("library_actor_photos_start", () => commands.libraryActorPhotosStart(input)),
+    actorPhotosCancel: (input) => callIpc("library_actor_photos_cancel", () => commands.libraryActorPhotosCancel(input)).then(() => undefined),
+    actorPhotoUrls: (input) => callIpc("library_actor_photo_urls", () => commands.libraryActorPhotoUrls(input)),
+    onActorPhotosProgress: (handler) => getCurrentWebviewWindow().listen<LibraryActorPhotoProgressDto>(
+      "library://actor-photos-progress", ({ payload }) => handler(payload as LibraryActorPhotoProgress),
     ),
     rootsList: (input) =>
       callIpc("library_roots_list", () => commands.libraryRootsList(input)).then((roots) =>

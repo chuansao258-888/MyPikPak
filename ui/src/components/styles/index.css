@@ -3,6 +3,7 @@
    earlier rules stay after them. */
 @import "./keyframes.css";
 @import "./components/shell.css";
+@import "./components/thumb.css";
 @import "./components/sidebar.css";
 @import "./components/toolbar.css";
 @import "./components/content.css";

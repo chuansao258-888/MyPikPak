@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { AppShell, Dialog, EmptyState, Select, Sidebar, Toast } from "../../src/components";
+import { AppShell, Dialog, EmptyState, LoadingState, Select, Sidebar, Toast } from "../../src/components";
 import { FilterChips } from "../../src/components/FilterChips";
 import { INDICATOR_DURATION_MS, SPRING_INDICATOR_EASING, createSpringEasing } from "../../src/components/motion";
 import { DriveMenu } from "../../src/features/files/DriveMenu";
@@ -115,6 +115,8 @@ it("UI-R56-12 routes every page state through the shared centering container", (
   const region = container.querySelector(".mp-empty-region");
   expect(region?.firstElementChild?.classList.contains("mp-empty-state")).toBe(true);
   expect(container.querySelectorAll(".mp-empty-region")).toHaveLength(1);
+  const loading = render(<LoadingState delayMs={0} />).container;
+  expect(loading.querySelector(".mp-empty-region")?.firstElementChild?.classList.contains("mp-loading-state")).toBe(true);
 
   const content = source("src/components/styles/components/content.css");
   expect(content).toMatch(/\.mp-page\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*display:\s*flex;/);
@@ -345,8 +347,9 @@ it("Select flips above the trigger when below has no room and keeps 120px of lis
   </Select>);
   fireEvent.click(screen.getByRole("combobox"));
   const list = screen.getByRole("listbox");
-  expect(list.style.bottom).toBe("214px");
-  expect(list.style.top).toBe("");
+  // LC-43: a top-side layer pins its clamped top edge (anchor top 560 - offset 6 - height 0).
+  expect(list.style.top).toBe("554px");
+  expect(list.style.bottom).toBe("");
   expect(list.style.maxHeight).toBe("546px");
   fireEvent.keyDown(list, { key: "Escape" });
 });
@@ -494,6 +497,14 @@ function shell(transitionKey: string, children: ReactNode) {
     </AppShell>
   );
 }
+
+it("UI-49 the page slot takes the focus without a ring", () => {
+  render(shell("a", <button type="button">A</button>));
+  // `[data-focus-sink]` in shell.css; the same mark as on the player.
+  expect(document.querySelector("main.mp-page-slot")).toHaveAttribute("data-focus-sink");
+  expect(readFileSync(resolve(process.cwd(), "src/components/styles/components/shell.css"), "utf8"))
+    .toMatch(/\[data-focus-sink\]:focus-visible\s*\{\s*outline: none;/);
+});
 
 it("M-05 commits the in-flight opacity on A→B→C instead of restarting from zero", () => {
   const calls = captureAnimations();

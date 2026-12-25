@@ -1,4 +1,4 @@
-import { foldLibraryName, type LibraryEntity, type LibraryEntityRef, type LibraryFacetFilter, type LibraryPort, type LibraryRoot, type LibraryWork, type LibraryWorkDetail } from "../../src/domain/library";
+import { foldLibraryName, type LibraryActorPhotoProgress, type LibraryEntity, type LibraryEntityRef, type LibraryFacetFilter, type LibraryPort, type LibraryRoot, type LibraryWork, type LibraryWorkDetail } from "../../src/domain/library";
 import { syntheticScrape } from "./libraryScrape";
 
 const ACTORS = ["桜井みお", "白石ゆな", "七瀬りん", "水野あかり", "橘まどか", "早川しずく", "如月ひな", "藤宮さや", "篠原えま", "小野寺るい", "神崎あおい", "星野まい"];
@@ -7,7 +7,9 @@ const STUDIOS = ["Moonlight", "S-Line", "Aurora", "Prestige Lab", "Kaname", "Blu
 const LABELS = ["Moonlight", "S-Line"];
 const TAGS = ["单体作品", "高画质", "剧情", "中文字幕", "制服", "温泉", "独家", "旅行", "企划", "偶像", "4K", "校园", "长腿", "姐姐", "OL", "职场", "恋爱", "纯爱", "第一人称", "超长"];
 
-const seededWorks: LibraryWork[] = Array.from({ length: 40 }, (_, index) => {
+export const LIBRARY_WORKS = 40;
+
+const seedWorks = (count: number): LibraryWork[] => Array.from({ length: count }, (_, index) => {
   const n = String(index + 1).padStart(2, "0");
   const hasSubtitle = index % 3 !== 0;
   // LIB-R1-1: a long title on some non-asserted works exercises the 2-line clamp
@@ -16,7 +18,7 @@ const seededWorks: LibraryWork[] = Array.from({ length: 40 }, (_, index) => {
   return { folderId: `lib-work-${n}`, rootId: index < 20 ? "lib-root-a" : "lib-root-b", state: index % 7 === 0 ? "noCode" : index % 6 === 0 ? "unscraped" : "scraped", visible: true, code: index % 7 === 0 ? null : `ABP-${String(100 + index)}`, manualCode: null, title: index === 0 ? null : title, folderName: index % 7 === 0 ? `示例片段 ${n}` : `ABP-${100 + index} 示例作品 ${n}`, releaseDate: `202${index % 6}-0${index % 9 + 1}-15`, discoveredAtMs: 1_700_000_000_000 + index * 1000, hasSubtitle, subtitleCount: hasSubtitle ? 1 + (index % 2) : 0 };
 });
 
-function indexFor(id: string): number { return Number(id.slice(-2)) - 1; }
+function indexFor(id: string): number { return Number(id.slice(id.lastIndexOf("-") + 1)) - 1; }
 
 interface State {
   tags: Map<number, string>;
@@ -24,12 +26,79 @@ interface State {
   nextTagId: number;
 }
 
-export function createSyntheticLibrary(accountFor: (sessionId: string) => string): LibraryPort {
+interface ActorPhotoState {
+  photos: Map<number, number>;
+  none: Set<number>;
+  jobs: number;
+  running: { jobId: string; requestId: string; total: number; cancel: () => void } | null;
+}
+
+/** The host ends the request on the wire before it answers a cancel with its last event. */
+const ACTOR_PHOTO_STOP_DELAY_MS = 120;
+
+export interface SyntheticLibraryOptions {
+  works?: number;
+  actorPhotoDelayMs?: number;
+  actorPhotos?: "closed" | "failed";
+}
+
+const actorAvatar = (index: number) => index % 4 === 3 ? null : `lib-avatar-${index + 1}`;
+
+function actorPhotoDataUrl(entityId: number, photoAt: number): string {
+  const hue = (entityId * 37 + photoAt % 360) % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><rect width="200" height="200" fill="hsl(${hue}, 45%, 82%)"/><circle cx="100" cy="88" r="52" fill="hsl(${(hue + 40) % 360}, 55%, 52%)"/><rect x="42" y="144" width="116" height="56" rx="28" fill="hsl(${(hue + 80) % 360}, 50%, 44%)"/></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export function createSyntheticLibrary(accountFor: (sessionId: string) => string, options: SyntheticLibraryOptions = {}): LibraryPort {
+  const seededWorks = seedWorks(options.works ?? LIBRARY_WORKS);
   const changedHandlers = new Set<(event: import("../../src/domain/library").LibraryChanged) => void>();
   const roots = new Map<string, LibraryRoot[]>();
   const works = new Map<string, LibraryWork[]>();
   const states = new Map<string, State>();
+  const photoStates = new Map<string, ActorPhotoState>();
+  const photoHandlers = new Set<(event: LibraryActorPhotoProgress) => void>();
   const key = (sessionId: string) => accountFor(sessionId);
+
+  function photoState(sessionId: string): ActorPhotoState {
+    const account = key(sessionId);
+    let value = photoStates.get(account);
+    if (!value) {
+      value = {
+        photos: new Map([[101, 1_700_000_001_000], [102, 1_700_000_002_000]]),
+        none: new Set(),
+        jobs: 0,
+        running: null,
+      };
+      photoStates.set(account, value);
+    }
+    return value;
+  }
+
+  function actorEntity(sessionId: string, index: number, count: number): LibraryEntity {
+    const entityId = 101 + index;
+    return {
+      entityId, kind: "actor", name: ACTORS[index] ?? "", count,
+      avatarEntryId: actorAvatar(index),
+      photoAt: photoState(sessionId).photos.get(entityId) ?? null,
+      recentFolderIds: [],
+    };
+  }
+
+  function missingPhotoIds(sessionId: string): number[] {
+    const state = photoState(sessionId);
+    const visibleWorks = visible(sessionId);
+    const missing: number[] = [];
+    ACTORS.forEach((_name, index) => {
+      const entityId = 101 + index;
+      const count = visibleWorks.filter((work) => actorIds(indexFor(work.folderId)).includes(entityId)).length;
+      if (count <= 0) return;
+      if (actorAvatar(index) !== null) return;
+      if (state.photos.has(entityId) || state.none.has(entityId)) return;
+      missing.push(entityId);
+    });
+    return missing;
+  }
 
   function visible(sessionId: string): LibraryWork[] {
     return works.get(key(sessionId)) ?? [];
@@ -101,9 +170,13 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
     const index = indexFor(folderId);
     const data = state(expectedSessionId);
     const ref = (id: number, name: string): LibraryEntityRef => ({ entityId: id, name, avatarEntryId: null });
+    const photos = photoState(expectedSessionId).photos;
     const actorRefs = actorIds(index).map((id) => {
       const actorIndex = id - 101;
-      return { entityId: id, name: ACTORS[actorIndex] ?? "", avatarEntryId: actorIndex % 4 === 3 ? null : `lib-avatar-${actorIndex + 1}` };
+      return {
+        entityId: id, name: ACTORS[actorIndex] ?? "", avatarEntryId: actorAvatar(actorIndex),
+        photoAt: photos.get(id) ?? null,
+      };
     });
     return {
       folderId,
@@ -218,12 +291,10 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
     async entitiesPage({ expectedSessionId, kind, sort, query, cursor, limit }) {
       let values: LibraryEntity[] = [];
       if (kind === "actor") {
-        values = ACTORS.map((name, index) => ({
-          entityId: 101 + index, kind: "actor" as const, name,
-          count: visible(expectedSessionId).filter((work) => actorIds(indexFor(work.folderId)).includes(101 + index)).length,
-          avatarEntryId: index % 4 === 3 ? null : `lib-avatar-${index + 1}`,
-          recentFolderIds: [],
-        }));
+        values = ACTORS.map((_name, index) => {
+          const count = visible(expectedSessionId).filter((work) => actorIds(indexFor(work.folderId)).includes(101 + index)).length;
+          return actorEntity(expectedSessionId, index, count);
+        });
       } else if (kind === "series" || kind === "studio") {
         const names = kind === "series" ? SERIES : STUDIOS;
         const base = kind === "series" ? 201 : 301;
@@ -249,7 +320,12 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       values.sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : b.count - a.count || a.name.localeCompare(b.name));
       const start = cursor ? Math.max(0, values.findIndex((item) => String(item.entityId) === cursor) + 1) : 0;
       const page = values.slice(start, start + (limit ?? 200));
-      return { items: page, nextCursor: start + (limit ?? 200) < values.length ? String(page.at(-1)?.entityId ?? "") : null, total: cursor ? null : values.length };
+      return {
+        items: page,
+        nextCursor: start + (limit ?? 200) < values.length ? String(page.at(-1)?.entityId ?? "") : null,
+        total: cursor ? null : values.length,
+        missingPhotos: kind === "actor" && !cursor && !foldedQuery ? missingPhotoIds(expectedSessionId).length : null,
+      };
     },
     async workDetail({ expectedSessionId, folderId }) {
       return workDetailFor(expectedSessionId, folderId);
@@ -312,11 +388,90 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       data.tags.delete(entityId);
       return { affectedWorks: affected, opIds: ["preview-nfo"] };
     },
-    async syncNow({ expectedSessionId }) { window.setTimeout(() => changedHandlers.forEach((handler) => handler({ sessionId: expectedSessionId, outcome: "ok", discovered: visible(expectedSessionId).length, added: 0, rowsWritten: visible(expectedSessionId).length })), 0); },
+    async syncNow({ expectedSessionId }) {
+      // Nothing indexed yet: an immediate "changed" would mask a failed first read with a second, successful empty reload.
+      if (visible(expectedSessionId).length === 0) return;
+      window.setTimeout(() => changedHandlers.forEach((handler) => handler({ sessionId: expectedSessionId, outcome: "ok", discovered: visible(expectedSessionId).length, added: 0, rowsWritten: visible(expectedSessionId).length })), 0);
+    },
     async onLibraryChanged(handler) { changedHandlers.add(handler); return () => changedHandlers.delete(handler); },
-    async setManualCode({ expectedSessionId, folderId, code }) { const work = (works.get(key(expectedSessionId)) ?? []).find((item) => item.folderId === folderId); if (work) {
-      work.manualCode = code;
-      if (work.state === "noCode" && code) work.state = "unscraped";
-    } },
+    async onActorPhotosProgress(handler) { photoHandlers.add(handler); return () => photoHandlers.delete(handler); },
+    async actorPhotoUrls({ expectedSessionId, entityIds }) {
+      const photos = photoState(expectedSessionId).photos;
+      return entityIds.flatMap((entityId) => {
+        const photoAt = photos.get(entityId);
+        return photoAt === undefined ? [] : [{ entityId, url: actorPhotoDataUrl(entityId, photoAt) }];
+      });
+    },
+    // Same rules as crates/core/src/library/photos: one run per session, every photo named once, a last event after a cancel.
+    async actorPhotosStart({ expectedSessionId, requestId }) {
+      const state = photoState(expectedSessionId);
+      if (state.running) {
+        if (state.running.requestId === requestId) return { jobId: state.running.jobId, total: state.running.total };
+        throw { code: "request_conflict", messageKey: "ipc.request_conflict", retry: "none" };
+      }
+      const missing = missingPhotoIds(expectedSessionId);
+      const jobId = `actor-photo-job-${++state.jobs}`;
+      const total = missing.length;
+      const delay = options.actorPhotoDelayMs && options.actorPhotoDelayMs > 0 ? options.actorPhotoDelayMs : 240;
+      const mode = options.actorPhotos ?? "normal";
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const pending: { entityId: number; photoAt: number }[] = [];
+      let done = 0;
+      let found = 0;
+      const emit = (stateName: LibraryActorPhotoProgress["state"], javdbClosed = false) => {
+        if (stateName !== "running") state.running = null;
+        const event: LibraryActorPhotoProgress = {
+          sessionId: expectedSessionId, jobId, done, total, found,
+          remaining: total - found, javdbClosed, state: stateName, changed: pending.splice(0),
+        };
+        for (const handler of photoHandlers) handler(event);
+      };
+      state.running = {
+        jobId, requestId, total,
+        cancel: () => {
+          for (const timer of timers.splice(0)) clearTimeout(timer);
+          timers.push(setTimeout(() => emit("stopped"), ACTOR_PHOTO_STOP_DELAY_MS));
+        },
+      };
+      if (total === 0) timers.push(setTimeout(() => emit("done"), 0));
+      missing.forEach((entityId, step) => {
+        timers.push(setTimeout(() => {
+          done = step + 1;
+          if (mode === "failed") {
+            for (const timer of timers.splice(0)) clearTimeout(timer);
+            emit("failed");
+            return;
+          }
+          const final = step === total - 1;
+          const givesPhoto = mode === "normal" ? !final || total === 1 : step === 0;
+          if (givesPhoto) {
+            const photoAt = 1_700_100_000_000 + state.jobs * 1000 + step;
+            state.photos.set(entityId, photoAt);
+            pending.push({ entityId, photoAt });
+            found += 1;
+          } else if (mode === "normal") {
+            state.none.add(entityId);
+          }
+          emit(final ? "done" : "running", final && mode === "closed");
+        }, delay * (step + 1)));
+      });
+      return { jobId, total };
+    },
+    async actorPhotosCancel({ expectedSessionId, jobId }) {
+      const state = photoState(expectedSessionId);
+      if (state.running?.jobId === jobId) state.running.cancel();
+    },
+    async setManualCode({ expectedSessionId, folderId, code }) {
+      const normalized = code === null ? null : code.trim();
+      // LC-40: mirror the core validation so the preview shows the inline refusal.
+      if (normalized && (normalized.length > 40 || /[\\/\u0000-\u001f\u007f]/.test(normalized) || !/[A-Za-z0-9]/.test(normalized))) {
+        throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
+      }
+      const work = (works.get(key(expectedSessionId)) ?? []).find((item) => item.folderId === folderId);
+      if (work) {
+        work.manualCode = normalized || null;
+        if (work.state === "noCode" && work.manualCode) work.state = "unscraped";
+      }
+    },
   };
 }

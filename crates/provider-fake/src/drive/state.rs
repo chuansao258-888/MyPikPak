@@ -64,6 +64,7 @@ impl FakeDrive {
                             starred: false,
                         },
                         parent: None,
+                        pending: false,
                     },
                 );
             }

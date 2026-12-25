@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { FileCard, type CollectionEntry, type CollectionPreviewChild } from "./FileCard";
@@ -57,7 +58,6 @@ export interface FileListProps {
   onOpen: (entry: CollectionEntry) => void;
   onTailFocus?: () => void;
   onContext?: (entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => void;
-  onBlankContext?: (anchor: HTMLElement, x: number, y: number) => void;
   /** Trailing per-row actions for list view (e.g. trash restore/permanent delete). */
   rowActions?: (entry: CollectionEntry) => ReactNode;
   thumbnailUrls?: ReadonlyMap<string, string>;
@@ -95,7 +95,6 @@ export function FileList({
   onOpen,
   onTailFocus,
   onContext,
-  onBlankContext,
   rowActions,
   thumbnailUrls,
   onThumbnailError,
@@ -118,6 +117,8 @@ export function FileList({
   const itemRefs = useRef<Map<string, HTMLElement>>(new Map());
   const refCallbacksRef = useRef<Map<string, (el: HTMLElement | null) => void>>(new Map());
   const focusedIdRef = useRef<string | null>(null);
+  // UI-36(c): one roving Tab stop per list; arrows move the active row.
+  const [activeId, setActiveId] = useState<string | null>(null);
   const pendingFocusIdRef = useRef<string | null>(null);
   const paintedIdsRef = useRef<Set<string>>(new Set());
   const prevItemsMetaRef = useRef<{ len: number; firstId: string | null; lastId: string | null }>({
@@ -340,6 +341,7 @@ export function FileList({
       if (!target) return;
 
       focusedIdRef.current = target.id;
+      setActiveId(target.id);
       const listEl = getListElement();
       const scrollContainer = getScrollContainer();
       const metrics = readLayoutMetrics(viewMode, containerRef.current, listEl);
@@ -455,13 +457,14 @@ export function FileList({
     stableOnSelect,
     onTailFocus,
     onContext,
-    onBlankContext,
   });
 
   const visibleItems = useMemo(
     () => (endIndex >= startIndex ? items.slice(startIndex, endIndex + 1) : []),
     [endIndex, items, startIndex],
   );
+  // The Tab stop is always a rendered entry: scrolled away, the active one would leave the list without any.
+  const rovingId = (visibleItems.find((entry) => entry.id === activeId) ?? visibleItems[0])?.id ?? null;
 
   const getPreviewThumbs = (entry: CollectionEntry): { id: string; url: string }[] | undefined => {
     if (entry.kind !== "folder" || !entry.previewChildren) return undefined;
@@ -506,6 +509,11 @@ export function FileList({
         style={spacerStyle}
         tabIndex={-1}
         {...collectionEvents}
+        onFocus={(event) => {
+          collectionEvents.onFocus(event);
+          const id = (event.target as HTMLElement).closest<HTMLElement>("[data-entry-id]")?.dataset.entryId;
+          if (id) setActiveId(id);
+        }}
         onKeyDown={(event) => {
           if (handleListShortcut(event, { onSelectAll: onSelectAllKey, onDelete: onDeleteKey, onRename: onRenameKey })) return;
           collectionEvents.onKeyDown(event); handleClearKey(event);
@@ -536,6 +544,7 @@ export function FileList({
               onOpen={stableOnOpen}
               onArrowNav={handleArrowNav}
               itemRef={getItemRef(entry.id)}
+              tabStop={rovingId === entry.id}
               restoring={restoringIds?.has(entry.id)}
               onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
             />
@@ -562,6 +571,11 @@ export function FileList({
         style={spacerStyle}
         tabIndex={-1}
         {...collectionEvents}
+        onFocus={(event) => {
+          collectionEvents.onFocus(event);
+          const id = (event.target as HTMLElement).closest<HTMLElement>("[data-entry-id]")?.dataset.entryId;
+          if (id) setActiveId(id);
+        }}
         onKeyDown={(event) => {
           if (handleListShortcut(event, { onSelectAll: onSelectAllKey, onDelete: onDeleteKey, onRename: onRenameKey })) return;
           collectionEvents.onKeyDown(event); handleClearKey(event);
@@ -587,6 +601,7 @@ export function FileList({
             onOpen={stableOnOpen}
             onArrowNav={handleArrowNav}
             itemRef={getItemRef(entry.id)}
+            tabStop={rovingId === entry.id}
             actions={rowActions?.(entry)}
             restoring={restoringIds?.has(entry.id)}
             onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}

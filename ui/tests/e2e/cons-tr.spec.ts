@@ -1,6 +1,7 @@
 // CONS lane tr (transfers) acceptance at 1440x900 and 980x720 — findings SEL-A01,
 // CON-P-2, CON-R-2, CON-R-6, CONS-R2, CONS-R5, CONS-R7 (2026-12-13 reviews).
 import { expect, test, type Page } from "@playwright/test";
+import { expectSingleOpenBar } from "./helpers/selectionBar";
 
 async function signIn(page: Page, scenario: string, delayMs = 0) {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -25,7 +26,7 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 980, hei
       await expect(doneRow).toHaveCount(0);
       await expect(summaryOf(page, 2)).toBeVisible();
 
-      await page.locator(".mp-selection-bar").getByRole("button", { name: "删除" }).click();
+      await (await expectSingleOpenBar(page)).getByRole("button", { name: "删除" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByText("拍摄清单.pdf")).toBeVisible();
       await expect(dialog.getByText("配乐参考.zip")).toBeVisible();
@@ -41,7 +42,7 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 980, hei
       const row = page.getByRole("option", { name: /海岸日出/ });
       await expect(row).toBeVisible();
       await row.click();
-      await page.locator(".mp-selection-bar").getByRole("button", { name: "删除" }).click();
+      await (await expectSingleOpenBar(page)).getByRole("button", { name: "删除" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       const started = Date.now();
@@ -89,21 +90,28 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 980, hei
           await page.evaluate(() => { document.documentElement.dataset.reducedMotion = "true"; });
         }
         // The observer runs right after the commit that opens the bar, before the next frame.
+        // UI-11: kept-alive pages keep closed bars in .mp-shell, so observe the document for
+        // any bar that opens and require it to be the only open one.
         const opened = await page.getByRole("button", { name: "全选" }).evaluate((selectAll: HTMLElement) =>
-          new Promise<{ focused: boolean; transition: string }>((resolve) => {
-            const bar = document.querySelector(".mp-selection-bar")!;
-            new MutationObserver((_, observer) => {
-              if (bar.getAttribute("data-open") !== "true") return;
+          new Promise<{ focused: boolean; transition: string; openBars: number }>((resolve) => {
+            const observer = new MutationObserver(() => {
+              const open = Array.from(document.querySelectorAll<HTMLElement>(".mp-selection-bar"))
+                .filter((bar) => bar.getAttribute("data-open") === "true");
+              if (open.length === 0) return;
               observer.disconnect();
+              const bar = open[0]!;
+              bar.setAttribute("data-rmf-probe", "opened");
               bar.querySelector("button")!.focus();
-              resolve({ focused: bar.contains(document.activeElement), transition: getComputedStyle(bar).transitionProperty });
-            }).observe(bar, { attributes: true });
+              resolve({ focused: bar.contains(document.activeElement), transition: getComputedStyle(bar).transitionProperty, openBars: open.length });
+            });
+            observer.observe(document.body, { attributes: true, attributeFilter: ["data-open"], subtree: true });
             selectAll.click();
           }));
-        expect(opened).toEqual({ focused: true, transition: "opacity" });
+        expect(opened).toEqual({ focused: true, transition: "opacity", openBars: 1 });
         // Closing keeps `visibility` in the transition, so the bar fades out before it is hidden.
         await page.getByRole("button", { name: "取消选择" }).click();
-        await expect(page.locator(".mp-selection-bar").first()).toHaveCSS("transition-property", "opacity, visibility");
+        await expect(page.locator('.mp-shell > .mp-selection-bar[data-open="true"]')).toHaveCount(0);
+        await expect(page.locator('.mp-selection-bar[data-rmf-probe="opened"]')).toHaveCSS("transition-property", "opacity, visibility");
       });
     }
 
@@ -149,7 +157,7 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 980, hei
       await page.setViewportSize({ width, height });
       await signIn(page, "ui-active-transfers", 1200);
       await page.getByRole("button", { name: "全选" }).click();
-      await page.locator(".mp-selection-bar").getByRole("button", { name: "删除" }).click();
+      await (await expectSingleOpenBar(page)).getByRole("button", { name: "删除" }).click();
       const dialog = page.getByRole("dialog");
       const confirm = dialog.getByRole("button", { name: "仅移除记录" });
       await confirm.click();

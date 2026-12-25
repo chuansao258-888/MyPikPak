@@ -32,6 +32,7 @@ mod staging_cleanup;
 mod subtitle_choice;
 mod thumbnail_links;
 mod transfers;
+mod upload_cleanup;
 mod uploads;
 mod vacuum;
 pub(crate) mod writer_watch;
@@ -111,6 +112,14 @@ impl WriterQueue {
         }
         self.cv.notify_one();
         true
+    }
+
+    /// Without the store's own jobs: the purge worker queues one at every start.
+    fn queued(&self) -> (usize, usize) {
+        let state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        let count =
+            |jobs: &VecDeque<QueuedJob>| jobs.iter().filter(|job| !job.site.is_in(file!())).count();
+        (count(&state.foreground), count(&state.background))
     }
 
     fn close(&self) {
@@ -733,6 +742,12 @@ impl SqliteTransferStore {
         T: Send + 'static,
     {
         self.dispatch(StoreLane::Read, move |conn| job(conn))
+    }
+
+    /// Writes of callers that wait for the single writer: (foreground, background).
+    #[doc(hidden)]
+    pub fn queued_writes_for_test(&self) -> (usize, usize) {
+        self.queue.queued()
     }
 
     #[doc(hidden)]

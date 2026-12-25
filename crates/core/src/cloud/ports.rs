@@ -217,11 +217,13 @@ pub struct ExtractReceipt {
     pub extract_id: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtractStatus {
     pub state: ArchiveExtractState,
     pub completed_count: u32,
     pub total_count: u32,
+    /// ARC-03 terminal `file_id`: result folder created next to the archive.
+    pub result_folder_id: Option<String>,
 }
 
 pub trait ArchiveRemote: Send + Sync {

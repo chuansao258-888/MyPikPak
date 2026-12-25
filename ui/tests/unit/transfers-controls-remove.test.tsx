@@ -61,6 +61,40 @@ it("requires an explicit check to delete an owned completed file and reports a m
   });
 });
 
+it("UI-18 the row menu of a completed download offers 在资源管理器中显示 and 删除", async () => {
+  const transferPort = mountTasks("completed", task("completed"));
+  fireEvent.click(screen.getByRole("button", { name: "更多操作 fixture.bin" }));
+  const menu = await screen.findByRole("menu", { name: "传输操作" });
+  expect(within(menu).getByRole("menuitem", { name: "在资源管理器中显示" })).toBeVisible();
+  expect(within(menu).getByRole("menuitem", { name: "删除" })).toBeVisible();
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "在资源管理器中显示" }));
+  await waitFor(() => expect(transferPort.reveal).toHaveBeenCalledWith({ transferId: "task-1", expectedSessionId: "session-1" }));
+});
+
+const menuNames = (menu: HTMLElement) => within(menu).getAllByRole("menuitem").map((item) => item.textContent);
+
+for (const state of ["completed", "paused", "running", "failed"] as const) {
+  it(`B4 a right click on one ${state} row opens the same entries as its … button`, async () => {
+    mountTasks(state === "completed" ? "completed" : "active", task(state));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 fixture.bin" }));
+    const fromButton = menuNames(await screen.findByRole("menu", { name: "传输操作" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.contextMenu(screen.getByRole("option", { name: /fixture.bin/ }), { clientX: 40, clientY: 40 });
+    const fromRightClick = menuNames(await screen.findByRole("menu", { name: "传输操作" }));
+    expect(fromRightClick).toEqual(fromButton);
+    expect(fromRightClick.length).toBeGreaterThan(1);
+  });
+}
+
+it("B4 a right click on several selected rows keeps the actions of the whole selection", async () => {
+  mountTasks("active", task("running"), { ...task("paused"), transferId: "task-2", name: "second.bin" });
+  fireEvent.click(screen.getByRole("option", { name: /fixture.bin/ }));
+  fireEvent.click(screen.getByRole("option", { name: /second.bin/ }), { ctrlKey: true });
+  fireEvent.contextMenu(screen.getByRole("option", { name: /second.bin/ }), { clientX: 40, clientY: 40 });
+  expect(menuNames(await screen.findByRole("menu", { name: "传输操作" }))).toEqual(["删除"]);
+});
+
 it("chk_1_paused_records_offer_delete_files_option", async () => {
   const transferPort = mountTasks("active", task("paused"));
   fireEvent.click(screen.getByRole("option", { name: /fixture.bin/ }));
@@ -108,4 +142,19 @@ it("mixed removal passes deleteLocalFiles for the terminal subset only", async (
   expect(transferPort.controlTask).toHaveBeenCalledExactlyOnceWith({
     transferIds: ["task-1"], action: "cancel", expectedSessionId: "session-1",
   });
+});
+
+it("LC-31(b) remove dialog labels a running upload task as 上传中", () => {
+  const transferPort = port();
+  vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+    onEvent({ kind: "snapshot", ...snapshot(0, { ...task("running"), queueKind: "upload", name: "up.iso" }) });
+    return vi.fn();
+  });
+  render(<TransfersPage sessionId="session-1" transferPort={transferPort} queueKind="upload" initialFilter="active"
+    onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
+  fireEvent.click(screen.getByRole("option", { name: /up.iso/ }));
+  openDeleteFromBar();
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByText("上传中")).toBeVisible();
+  expect(within(dialog).queryByText("下载中")).toBeNull();
 });

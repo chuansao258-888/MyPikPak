@@ -62,6 +62,10 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::library::scrape::library_scrape_cancel::<tauri::Wry>,
             crate::commands::library::scrape::library_scrape_choose::<tauri::Wry>,
             crate::commands::library::scrape::library_scrape_preview::<tauri::Wry>,
+            crate::commands::library::scrape::library_scrape_retry::<tauri::Wry>,
+            crate::commands::library::photos::library_actor_photos_start::<tauri::Wry>,
+            crate::commands::library::photos::library_actor_photos_cancel::<tauri::Wry>,
+            crate::commands::library::photos::library_actor_photo_urls::<tauri::Wry>,
             crate::commands::library::scrape::library_subtitle_enqueue::<tauri::Wry>,
             crate::commands::library::scrape::library_subtitle_status::<tauri::Wry>,
             crate::commands::library::works::library_set_manual_code::<tauri::Wry>,
@@ -196,6 +200,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         ])
         .typ::<IpcError>()
         .typ::<crate::ipc::dto::library::LibraryScrapeProgressDto>()
+        .typ::<crate::ipc::dto::library::LibraryActorPhotoProgressDto>()
         .typ::<crate::ipc::dto::library::LibraryWriteProgressDto>()
         .typ::<crate::ipc::dto::library::LibraryChangedDto>()
         .typ::<crate::commands::cloud::popup::ClipPopupPayloadDto>()

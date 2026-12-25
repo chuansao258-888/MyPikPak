@@ -37,7 +37,7 @@ describe("search results selection bar (R59-E SRC-B03/B05)", () => {
     expect(within(summary).getByLabelText("已选 1 项")).toBeVisible();
     expect(within(summary).getByRole("button", { name: "取消选择" })).toHaveAttribute("title", "取消选择");
     expect(bar.querySelector("[aria-label^='已选']")).toBeNull();
-    expect(within(bar).getByRole("button", { name: "加入合集" })).toBeVisible();
+    expect(within(bar).getByRole("button", { name: "加入片单" })).toBeVisible();
     expect(within(bar).getByRole("button", { name: "下载到 PC" })).toBeVisible();
     for (const button of bar.querySelectorAll<HTMLButtonElement>("button.mp-icon-button")) {
       expect(button.getAttribute("aria-label")).toBeTruthy();

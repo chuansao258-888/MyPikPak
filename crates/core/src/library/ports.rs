@@ -64,6 +64,74 @@ impl SubtitleJobState {
     }
 }
 
+/// APH-R3: one actor whose photo is missing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MissingPhotoActor {
+    pub entity_id: i64,
+    pub name: String,
+    pub work_count: u64,
+}
+
+/// APH-R4: one visible work of an actor with its effective code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhotoWorkCode {
+    pub entity_id: i64,
+    pub code: String,
+    pub code_kind: Option<String>,
+}
+
+/// APH-R3/R4: a stored `ok` actor photo joined to its entity id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActorPhotoRow {
+    pub entity_id: i64,
+    pub photo_at: i64,
+    pub image: Vec<u8>,
+}
+
+/// APH-R1 / F-07: the address metadata of a stored `ok` actor photo, without
+/// the picture bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActorPhotoRef {
+    pub entity_id: i64,
+    pub photo_at: i64,
+}
+
+/// APH-R4/R5: one actor name and the site photo address for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PhotoActor {
+    pub name: String,
+    /// Site photo address kept inside the source/core boundary; never stored
+    /// in NfoMetadata or exposed in a DTO.
+    pub photo: String,
+}
+
+/// APH-R4: the answer for one code; `javdb_closed` means the JavDB step was
+/// skipped because of APH-R6, so unmatched actors get no `none` row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorkPhotos {
+    pub actors: Vec<PhotoActor>,
+    pub javdb_closed: bool,
+}
+
+/// APH-R4/R5: public-site actor photo lookup and fetch. Core gains no scrape
+/// dependency; the host wires the scrape implementation.
+///
+/// `InvalidInput` for a code: the source has no search for such a code and was
+/// not asked, which counts as "has no photo".
+pub trait PhotoSources: Send + Sync {
+    fn work_photos<'a>(
+        &'a self,
+        code: &'a str,
+        kind: Option<CodeKind>,
+    ) -> LibraryFuture<'a, WorkPhotos>;
+    /// APH-R4 / F-14: DMM fallback for a censored code when JavDB names the
+    /// work but has no picture for the wanted actor; asked once per code.
+    // reuse-ignore: the DMM request of the port; Lookup::code is its caller and asks both sources
+    fn dmm_photos<'a>(&'a self, code: &'a str) -> LibraryFuture<'a, Vec<PhotoActor>>;
+    // reuse-ignore: APH-R5 photo-byte port; unrelated to the server subtitle link reader's fetch
+    fn fetch<'a>(&'a self, photo: &'a str) -> LibraryFuture<'a, Vec<u8>>;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubtitleJob {
     pub folder_id: String,
@@ -239,6 +307,54 @@ pub trait LibraryStore: Send + Sync {
         account: &str,
         folders: &[String],
     ) -> Result<Vec<SubtitleJob>, DomainError>;
+
+    /// APH-R3: actors missing a photo under the one missing predicate.
+    fn missing_photo_actors(
+        &self,
+        account: &str,
+        now_ms: i64,
+        limit: u32,
+    ) -> Result<Vec<MissingPhotoActor>, DomainError>;
+    /// APH-R3: the same missing predicate as a count.
+    fn missing_photo_count(&self, account: &str, now_ms: i64) -> Result<u64, DomainError>;
+    /// APH-R4: up to three visible works per actor, newest first, with the
+    /// effective code (`coalesce(manual_code, code)`).
+    fn photo_work_codes(
+        &self,
+        account: &str,
+        entity_ids: &[i64],
+    ) -> Result<Vec<PhotoWorkCode>, DomainError>;
+    /// APH-R3: upsert; a `none` row never replaces `ok`, an older `checked_at`
+    /// never replaces a newer one.
+    fn save_actor_photo(
+        &self,
+        account: &str,
+        folded_name: &str,
+        state: &str,
+        checked_at: i64,
+        work_count: u64,
+        image: Option<&[u8]>,
+    ) -> Result<(), DomainError>;
+    /// APH-R3: bytes of one stored `ok` photo.
+    fn actor_photo(&self, account: &str, folded_name: &str)
+    -> Result<Option<Vec<u8>>, DomainError>;
+    // reuse-ignore: the store row with the picture bytes; actor_photo_urls is the service call without them
+    /// APH-R1: stored `ok` photos for visible entity ids (with `photoAt`).
+    fn actor_photos(
+        &self,
+        account: &str,
+        entity_ids: &[i64],
+    ) -> Result<Vec<ActorPhotoRow>, DomainError>;
+    /// APH-R1 / F-07: stored `ok` photo addresses for visible entity ids,
+    /// without reading the picture bytes.
+    // reuse-ignore: store port that answers which photos are current; actor_photo_urls is the service method that turns them into addresses
+    fn actor_photo_refs(
+        &self,
+        account: &str,
+        entity_ids: &[i64],
+    ) -> Result<Vec<ActorPhotoRef>, DomainError>;
+    /// APH-R9: remove rows whose actor no longer exists with `work_count > 0`.
+    fn prune_actor_photos(&self, account: &str) -> Result<(), DomainError>;
 }
 use mypikpak_domain::library::{NfoMetadata, WriteOp};
 #[derive(Clone)]
@@ -290,6 +406,11 @@ pub struct HttpRequest {
     pub url: String,
     pub json: Option<serde_json::Value>,
     pub no_redirect: bool,
+    /// Whether the transport may retry this request (defaults to today's
+    /// LIB-B13 policy).
+    pub retry: bool,
+    /// Optional body cap; `None` keeps the transport's existing limit.
+    pub max_bytes: Option<usize>,
 }
 pub struct HttpResponse {
     pub status: u16,
@@ -299,6 +420,12 @@ pub struct HttpResponse {
 }
 pub trait ScrapeHttp: Send + Sync {
     fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse>;
+}
+/// APH-R6 / LIB-B13 / F-13: monotonic source for scrape access policies (the
+/// JavDB door and its 1 h reopen). Desktop wires one adapter over the monotonic
+/// clock; tests inject a manual clock.
+pub trait ScrapeClock: Send + Sync {
+    fn now_ms(&self) -> u64;
 }
 pub trait ScrapeSource: Send + Sync {
     fn lookup<'a>(

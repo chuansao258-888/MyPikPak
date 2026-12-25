@@ -71,6 +71,7 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     prev.batchRename.port !== next.batchRename.port
     || prev.batchRename.request !== next.batchRename.request
     || prev.batchRename.dialogOpen !== next.batchRename.dialogOpen
+    || prev.batchRename.busyNotice !== next.batchRename.busyNotice
     || prev.batchRename.progress !== next.batchRename.progress
     || prev.batchRename.summary !== next.batchRename.summary
     || prev.batchRename.failedTargets !== next.batchRename.failedTargets

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCursorPagination, type CursorAppendStatus } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
-import type { ArchiveEntry, ArchivePort, ArchivePortError } from "../state/types";
+import type { ArchiveEntry, ArchiveHookContext, ArchivePortError } from "../state/types";
 
 const labels = zhCN.archive;
 
@@ -24,15 +23,7 @@ export function useArchiveBrowser({
   handleFailure,
   setNotice,
   extractOperation,
-}: {
-  port: ArchivePort;
-  sessionId: string;
-  archiveFileId: string;
-  archiveName: string;
-  handleFailure: (raw: unknown) => ArchivePortError;
-  setNotice: Dispatch<SetStateAction<{ tone: "info" | "warning" | "error"; message: string } | null>>;
-  extractOperation: RefObject<string | null>;
-}) {
+}: ArchiveHookContext) {
   const [innerPath, setInnerPath] = useState<string | null>(null);
   const [entries, setEntries] = useState<ArchiveEntry[]>([]);
   const [status, setStatus] = useState<PageStatus>("loading");
@@ -181,10 +172,10 @@ export function useArchiveBrowser({
     setSelected(new Set());
   };
 
-  const toggleAll = () => {
+  const selectPaths = (paths: readonly string[]) => {
     selectedTouched.current = true;
     extractOperation.current = null;
-    setSelected(allLoadedSelected ? new Set() : new Set(entries.map((entry) => entry.path)));
+    setSelected(new Set(paths));
   };
 
   const openWithPassword = () => {
@@ -230,7 +221,7 @@ export function useArchiveBrowser({
     selectEntry,
     selectOnly,
     clearSelection,
-    toggleAll,
+    selectPaths,
     openWithPassword,
     submitPassword,
   };

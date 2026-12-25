@@ -1,3 +1,5 @@
+mod upload_cleanup;
+
 use std::sync::Arc;
 
 use mypikpak_core::drive::DriveRemote;

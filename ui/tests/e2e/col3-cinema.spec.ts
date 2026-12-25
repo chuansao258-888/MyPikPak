@@ -52,7 +52,7 @@ async function openPoster(page: Page, title = film) {
 }
 
 async function openPlain(page: Page, nested = false) {
-  await stage(page).getByLabel("在合集中筛选").fill("普通资料夹");
+  await stage(page).getByLabel("在片单中筛选").fill("普通资料夹");
   // A folder opens as a collection route (h2 title), not the work hero.
   await (await posterTitle(page, "普通资料夹")).dblclick();
   await expect(collectionHeading(page, "普通资料夹")).toBeVisible();
@@ -106,9 +106,9 @@ for (const width of [1440, 980]) {
     // the selection summary; only the double click enters it.
     await card.click();
     await expect(card).toHaveAttribute("aria-selected", "true");
-    await expect(stage(page).getByText("已选 1 个合集")).toBeVisible();
+    await expect(stage(page).getByText("已选 1 个片单")).toBeVisible();
     await card.dblclick();
-    await expect(stage(page).getByText("已选 1 个合集")).toHaveCount(0);
+    await expect(stage(page).getByText("已选 1 个片单")).toHaveCount(0);
     await expect(page.locator(".mp-work-poster img").first()).toBeVisible();
     await screenshot(page, "wall", width);
     const posterFrame = await page.locator(".mp-work-poster").first().boundingBox();
@@ -119,8 +119,8 @@ for (const width of [1440, 980]) {
     await openPoster(page);
     await expect(page.getByRole("heading", { name: "视频" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "剧照" })).toBeVisible();
-    await expect(stage(page).getByRole("navigation", { name: "合集路径" })).toContainText("私人影库");
-    await expect(stage(page).getByLabel("在合集中筛选")).toHaveCount(0);
+    await expect(stage(page).getByRole("navigation", { name: "片单路径" })).toContainText("私人影库");
+    await expect(stage(page).getByLabel("在片单中筛选")).toHaveCount(0);
     await expect(stage(page).getByRole("button", { name: "列表视图" })).toHaveCount(0);
     // COL-3g layered a second sharp image over the hero; this asserts the base grid cover layer
     // still paints its foreground underneath (COL-3g-3, no placeholder flash).
@@ -264,10 +264,10 @@ test("lur2_r17_collection_dblclick_leaves_no_selection", async ({ page }) => {
   // LUB-CR-2: the 片单 wall opens on double click and the prior single-click
   // selection (and its floating bar) must be gone once the work page shows.
   await poster.click();
-  await expect(stage(page).locator(".mp-selection-bar[data-open='true']")).toBeVisible();
+  await expect(page.locator('.mp-shell > .mp-selection-bar[data-open="true"]')).toBeVisible();
   await poster.dblclick();
   await expect(heading(page, film)).toBeVisible();
-  await expect(stage(page).locator(".mp-selection-bar[data-open='true']")).toHaveCount(0);
+  await expect(page.locator('.mp-shell > .mp-selection-bar[data-open="true"]')).toHaveCount(0);
   await back(page).click();
   await expect(collectionHeading(page, collection)).toBeVisible();
   await expect(stage(page).locator("[aria-selected='true']")).toHaveCount(0);

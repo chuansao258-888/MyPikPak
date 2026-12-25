@@ -1,6 +1,7 @@
 import {
   Button,
   EmptyState,
+  ErrorState,
   FileList,
   LoadingState,
   Icon,
@@ -77,7 +78,7 @@ export function SearchResultsCanvas({
   // CONS-R10 (CON-P-7): a failed index must never share the screen with 「没有匹配结果」.
   const indexFailed = indexStatus?.phase === "failed";
   const failedReason = indexStatus?.lastError
-    ? (zhCN.search.indexErrorReasons[indexStatus.lastError] ?? indexStatus.lastError)
+    ? (zhCN.search.indexErrorReasons[indexStatus.lastError] ?? zhCN.search.indexErrorUnknown)
     : zhCN.search.indexErrorUnknown;
 
   return (
@@ -92,32 +93,15 @@ export function SearchResultsCanvas({
       ) : state.loadStatus === "loading" ? (
         active ? <LoadingState delayMs={0} /> : null
       ) : state.loadStatus === "error" ? (
-        <EmptyState
-          icon="alert"
-          title={zhCN.search.resultsErrorTitle}
-          description={zhCN.search.resultsErrorDesc}
-          action={state.error?.retry === "manual" ? (
-            // CONS-R10/R8: first-load failure without data → 共用失败状态 + 「重试」.
-            <Button variant="primary" onClick={() => setState((prev) => beginRetryInitial(prev))}>
-              <Icon name="retry" size={16} />
-              <span>{zhCN.search.retry}</span>
-            </Button>
-          ) : undefined}
-        />
+        // CONS-R10/R8: first-load failure without data → 共用失败状态 + 「重试」.
+        <ErrorState title={zhCN.search.resultsErrorTitle} description={zhCN.search.resultsErrorDesc}
+          retryLabel={zhCN.search.retry}
+          onRetry={state.error?.retry === "manual" ? () => setState((prev) => beginRetryInitial(prev)) : undefined} />
       ) : isListingEmpty(state) ? (
         // CONS-R10 (CON-P-7): index failed and nothing loaded → failure state, not 「没有匹配结果」.
         indexFailed ? (
-          <EmptyState
-            icon="alert"
-            title={zhCN.search.indexFailedBanner(failedReason)}
-            description={zhCN.search.indexFailedEmptyDesc}
-            action={(
-              <Button variant="primary" onClick={onRebuild}>
-                <Icon name="retry" size={16} />
-                <span>{zhCN.search.retry}</span>
-              </Button>
-            )}
-          />
+          <ErrorState title={zhCN.search.indexFailedBanner(failedReason)} description={zhCN.search.indexFailedEmptyDesc}
+            retryLabel={zhCN.search.retry} onRetry={onRebuild} />
         ) : (
           <EmptyState icon="folder" title={zhCN.search.resultsEmptyTitle} description={zhCN.search.resultsEmptyDesc} />
         )

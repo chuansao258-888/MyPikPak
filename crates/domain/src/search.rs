@@ -105,6 +105,7 @@ pub struct SearchHit {
     pub entry: DriveEntrySummary,
     pub matched_ranges: Vec<TextRange>,
     pub location_label: String,
+    pub ancestor_ids: Vec<String>,
     pub parent_id: Option<String>,
 }
 

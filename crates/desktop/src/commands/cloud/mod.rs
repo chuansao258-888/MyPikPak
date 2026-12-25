@@ -67,7 +67,7 @@ pub(super) async fn require_session(state: &AppState, expected: &str) -> Result<
 }
 
 /// CLIP-3b: the committed account scope, for a preview handle's ownership.
-pub(super) async fn session_account(
+pub(crate) async fn session_account(
     state: &AppState,
     expected: &str,
 ) -> Result<String, DomainError> {

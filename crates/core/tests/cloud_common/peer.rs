@@ -392,10 +392,13 @@ impl CloudPeer {
         } else {
             *total / 2
         };
+        let result_folder_id = (state_value == ArchiveExtractState::Completed)
+            .then(|| format!("extract-folder-{}", operation.0));
         Ok(ExtractStatus {
             state: state_value,
             completed_count: completed,
             total_count: *total,
+            result_folder_id,
         })
     }
 }

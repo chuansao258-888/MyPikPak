@@ -3,13 +3,13 @@
 use mypikpak_domain::{
     drive::{EntryId, MutationOutcome, MutationReceiptId},
     error::DomainError,
-    share::{ResolveOutcome, ShareStatus},
+    share::ShareStatus,
 };
 
 use crate::drive::ReconcileOutcome;
 
 use crate::share::{
-    state::{Observation, Settlement},
+    state::{Observation, ResolvedShare, Settlement},
     views::{SHARE_LIST_OPERATION, SHARE_RESOLVE_OPERATION},
 };
 
@@ -23,13 +23,18 @@ impl ShareService {
         session: &str,
         code: &str,
         passcode: Option<&str>,
-    ) -> Result<ResolveOutcome, DomainError> {
+    ) -> Result<ResolvedShare, DomainError> {
         let remote = self.remote(SHARE_RESOLVE_OPERATION)?;
         let code = normalize_code(code)?;
         validate_passcode(passcode)?;
         let (epoch, account) = self.account(session)?;
-        let result = remote.resolve(&account, code, passcode).await;
-        self.scoped(session, Some(epoch), |_, _, _| result)
+        let result = remote.resolve(&account, &code, passcode).await;
+        self.scoped(session, Some(epoch), |_, _, _| {
+            result.map(|outcome| ResolvedShare {
+                share_code: code,
+                outcome,
+            })
+        })
     }
 
     pub async fn reconcile(

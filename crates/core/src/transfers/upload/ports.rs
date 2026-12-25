@@ -11,7 +11,9 @@ use mypikpak_domain::{
     },
 };
 
-use crate::{drive::DriveService, transfers::ports::TransferFuture};
+use crate::{
+    cloud::CloudRemote, drive::DriveService, transfers::ports::TransferFuture, trash::TrashRemote,
+};
 
 pub const UPLOAD_ENQUEUE_OPERATION: &str = "transfer.upload.enqueue";
 pub const UPLOAD_RESULT_OPERATION: &str = "transfer.upload.result";
@@ -300,4 +302,8 @@ pub struct UploadAssembly {
     pub remote: Arc<dyn UploadRemote>,
     pub drive: Arc<DriveService>,
     pub completion: Arc<UploadCompletionSlot>,
+    /// LC-35: the cloud task query/delete and permanent-delete ports used to
+    /// clean up a removed unfinished upload's server task and placeholder.
+    pub cloud: Option<Arc<dyn CloudRemote>>,
+    pub trash: Option<Arc<dyn TrashRemote>>,
 }

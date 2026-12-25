@@ -61,7 +61,7 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
     return () => { list.removeEventListener("scroll", check); resize?.disconnect(); };
   }, [open, browser.loadMore]);
 
-  const select = (entry: ImportRow) => { if (!entry.member && (!foldersOnly || entry.kind === "folder")) browser.toggle(entry); };
+  const select = (entry: ImportRow) => { if (!entry.member && !entry.memberPending && (!foldersOnly || entry.kind === "folder")) browser.toggle(entry); };
   // LUB-CR-11: Enter/Space/ArrowRight belong to a focused nested checkbox or
   // chevron; letting them bubble would toggle-and-enter (or enter twice).
   const fromNestedControl = (target: EventTarget | null) =>
@@ -137,6 +137,8 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
         </>
       )}
     </nav>
+    {browser.membersFailed ? <InlineNotice className="mp-import-members-failed" tone="error" message={labels.membershipFailed}
+      action={<Button variant="secondary" size="sm" onClick={browser.retryMembers}>{labels.retry}</Button>} /> : null}
     <div ref={listRef} className="mp-import-list" role="listbox" aria-label={labels.listAria} aria-multiselectable="true" tabIndex={-1} onKeyDown={handleListKeyDown}>
       {browser.loadStatus === "loading" && browser.rows.length === 0 ? <p className="mp-import-status">{browser.isSearching ? labels.searching : labels.loadingFolder}</p> : null}
       {browser.loadStatus === "error" && browser.rows.length === 0 ? <p className="mp-import-status"><Button size="sm" onClick={() => browser.retry()}>{labels.retry}</Button></p> : null}
@@ -149,12 +151,13 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
             : null;
         const memberLabel = foldersOnly ? labels.memberInLibrary : labels.memberInCollection;
         const sizeLabel = entry.kind === "folder" ? "" : formatByteSize(entry.sizeBytes, entry.kind, labels.sizeUnknown);
+        const memberBlocked = entry.member || Boolean(entry.memberPending);
         return <div key={entry.id} ref={(node) => { if (node) rowRefs.current.set(entry.id, node); else rowRefs.current.delete(entry.id); }}
-          role="option" aria-selected={checked} aria-disabled={entry.member && entry.kind !== "folder" || undefined} tabIndex={(!entry.member || entry.kind === "folder") && browser.focusId === entry.id ? 0 : -1}
+          role="option" aria-selected={checked} aria-disabled={memberBlocked && entry.kind !== "folder" || undefined} tabIndex={(!entry.member || entry.kind === "folder") && browser.focusId === entry.id ? 0 : -1}
           data-entry-id={entry.id} data-selected={checked ? "true" : "false"} data-member={entry.member ? "true" : undefined}
           // CONS-R14/R10: single click selects/toggles; double-click and Enter enter a folder.
           onFocus={() => browser.setFocusId(entry.id)} onClick={() => { browser.setFocusId(entry.id); select(entry); }} onDoubleClick={(event) => { if (fromNestedControl(event.target)) return; if (entry.kind === "folder") browser.enter(entry); }}>
-          <button type="button" className="mp-import-check" aria-label={entry.member ? labels.memberItemAria(entry.name, foldersOnly) : (checked ? labels.unselectItem(entry.name) : labels.selectItem(entry.name))} aria-pressed={entry.member ? undefined : checked} disabled={entry.member || pending} onClick={(event) => { event.stopPropagation(); select(entry); }}><Icon name="check" size={13} /></button>
+          <button type="button" className="mp-import-check" aria-label={entry.member ? labels.memberItemAria(entry.name, foldersOnly) : (checked ? labels.unselectItem(entry.name) : labels.selectItem(entry.name))} aria-pressed={entry.member ? undefined : checked} disabled={memberBlocked || pending} onClick={(event) => { event.stopPropagation(); select(entry); }}><Icon name="check" size={13} /></button>
           <span className="mp-import-kind"><EntryIcon entry={entry} /></span>
           <span className="mp-import-name mp-text-truncate" title={entry.name}>{entry.name}{subtitle ? <small className="mp-text-truncate" title={subtitle}>{subtitle}</small> : null}</span>
           {entry.member ? <span className="mp-import-member mp-text-truncate" title={memberLabel}>{memberLabel}</span> : <span className="mp-import-size mp-text-truncate" title={sizeLabel}>{sizeLabel}</span>}
@@ -173,7 +176,7 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
         <span className="mp-import-stack" aria-hidden="true">{selected.slice(0, 3).map((entry) => <span key={entry.id}><EntryIcon entry={entry} size={16} /></span>)}</span>
         <span>{labels.trayPrefix}<strong>{selected.length}</strong>{labels.trayMiddle}<strong>{folderCount}</strong>{labels.traySuffix}</span>
       </div>
-      <div className="mp-import-actions"><Button variant="secondary" data-dialog-cancel disabled={pending}>{labels.cancel}</Button><Button variant="primary" disabled={selected.length === 0 || pending} onClick={onConfirm}>{labels.confirmSelected(selected.length)}</Button></div>
+      <div className="mp-import-actions"><Button variant="secondary" data-dialog-cancel disabled={pending}>{labels.cancel}</Button><Button data-dialog-confirm variant="primary" disabled={selected.length === 0 || pending} onClick={onConfirm}>{labels.confirmSelected(selected.length)}</Button></div>
     </footer>}
   </Dialog>;
 }

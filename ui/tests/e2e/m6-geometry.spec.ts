@@ -13,24 +13,26 @@ for (const mode of ["", "clipboard-failure"]) {
   test(`create and result frame sizes ${mode || "copied"}`, async ({ page }) => {
     await openM6(page, mode);
     const create = await beginShare(page);
-    await box(create, 560, 419.6, 440, 240);
-    await box(create.locator("footer"), 557.4, 77, 441, 581);
-    await box(create.getByRole("switch"), 44, 26, 569, 530);
-    await box(create.getByLabel("有效期"), 376, 40, 569, 479);
+    // UI-33 (round 015): the shared body padding of 20 px makes the fields 36 px wider.
+    // UI-41: the dialog is as high as its content instead of a fixed 419.6 px that cut the last line.
+    await box(create, 560, 431.4, 440, 234);
+    await box(create.locator("footer"), 558, 77, 441, 588);
+    await box(create.getByRole("switch"), 44, 26, 561, 520);
+    await box(create.getByLabel("有效期"), 412, 40, 561, 466);
     await chooseExpiration(page, create, "自定义日期");
     const calendar = create.getByRole("group", { name: "自定义有效期" });
-    await box(calendar, 308, 304, 683, 529);
-    await box(calendar.locator(".mp-date-picker-month"), 280, 44, 697, 541);
+    await box(calendar, 308, 304, 711, 516);
+    await box(calendar.locator(".mp-date-picker-month"), 280, 44, 725, 528);
     await create.getByRole("button", { name: "2026年11月22日" }).click();
     if (!mode) await create.getByRole("switch", { name: "密码" }).click();
     await create.getByRole("button", { name: "创建分享" }).click();
     const success = page.getByRole("dialog", { name: "分享链接创建成功" });
-    if (mode) await box(success, 560, 412.6, 440, 244);
+    if (mode) await box(success, 560, 408.7, 440, 246);
     else {
-      await box(success, 560, 470.6, 440, 215);
-      await box(success.getByRole("button", { name: "复制链接", exact: true }), 32, 32, 914, 481);
-      await box(success.getByRole("button", { name: "复制密码" }), 32, 32, 914, 537);
-      await box(success.locator("footer"), 557.4, 77, 441, 607);
+      await box(success, 560, 492.7, 440, 204);
+      await box(success.getByRole("button", { name: "复制链接", exact: true }), 32, 32, 947, 480);
+      await box(success.getByRole("button", { name: "复制密码" }), 32, 32, 947, 536);
+      await box(success.locator("footer"), 558, 77, 441, 618);
     }
   });
 }

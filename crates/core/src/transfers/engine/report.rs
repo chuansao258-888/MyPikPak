@@ -248,11 +248,16 @@ impl super::core::Engine {
             return;
         };
         let Some(hashed) = bytes else {
-            runtime.hash_bytes = None;
+            if runtime.hash_bytes.take().is_some() {
+                runtime.last_tick_ms = now;
+                let view = runtime.view();
+                self.emit(TransferUpdate::Task(view));
+            }
             return;
         };
+        let entered = runtime.hash_bytes.is_none();
         runtime.hash_bytes = Some(runtime.view_bytes().max(hashed));
-        if now.saturating_sub(runtime.last_tick_ms) >= PROGRESS_TICK_MS {
+        if entered || now.saturating_sub(runtime.last_tick_ms) >= PROGRESS_TICK_MS {
             runtime.last_tick_ms = now;
             let view = runtime.view();
             self.emit(TransferUpdate::Task(view));

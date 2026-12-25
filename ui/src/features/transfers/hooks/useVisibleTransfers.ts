@@ -1,5 +1,6 @@
 
 import { visibleTransferTasks } from "../state/reducer";
+import { canResumeTransfer } from "../state/rowActions";
 import type { TransfersState } from "../state/types";
 
 export interface VisibleTransfersParams {
@@ -20,8 +21,7 @@ export function useVisibleTransfers({ state, queueKind, upload }: VisibleTransfe
   const selectedTasks = visible.filter((task) => selectedIdSet.has(task.transferId));
   const pauseCandidates = currentTasks.filter((task) =>
     (task.state === "queued" || task.state === "running"));
-  const resumeCandidates = currentTasks.filter((task) => task.state === "paused"
-    && !(upload && task.error?.code === "source_unreadable"));
+  const resumeCandidates = currentTasks.filter((task) => canResumeTransfer(task, upload));
   const retryCandidates = currentTasks.filter((task) =>
     task.state === "failed" && task.error?.retry === "manual");
   const activeCount = currentTasks.filter((task) => task.state !== "completed").length;

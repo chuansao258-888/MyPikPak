@@ -1,18 +1,16 @@
-use std::{cmp::Ordering, collections::HashMap, sync::atomic::Ordering::Relaxed};
+use std::{collections::HashMap, sync::atomic::Ordering::Relaxed};
 
 use mypikpak_core::sync;
 use mypikpak_core::trash::{TrashFuture, TrashRemote};
 use mypikpak_domain::{
-    drive::{
-        BatchItemResult, DriveEntry, EntryCategory, EntryId, EntryKind, FilterCategory,
-        MutationOutcome, SortDirection,
-    },
+    drive::{BatchItemResult, DriveEntry, EntryId, EntryKind, EntryPhase, MutationOutcome},
     error::DomainError,
     session::AccountScope,
     trash::{EmptyOutcome, RestoreOutcome, TrashEntry, TrashListQuery, TrashPage},
 };
 
 use crate::drive::{FakeDrive, Node, require_folder, subtree_ids};
+use crate::rows::matches_filter_category;
 
 use super::fixtures::{CREATED_TIME, DELETED_TIME, ROOT_LABEL};
 use super::scenarios::TrashScenario;
@@ -50,13 +48,10 @@ impl FakeTrash {
             .get(account)
             .cloned()
             .unwrap_or_default();
-        entries.retain(|entry| match query.filter_category {
-            FilterCategory::All => true,
-            FilterCategory::Folder => entry.kind == EntryKind::Folder,
-            FilterCategory::Video => entry.category == EntryCategory::Video,
-            FilterCategory::File => entry.kind == EntryKind::File,
+        entries.retain(|entry| {
+            matches_filter_category(query.filter_category, entry.kind, entry.category)
         });
-        entries.sort_by(|a, b| compare_trash(a, b, query.sort_direction));
+        entries.sort_by(|a, b| mypikpak_domain::trash::compare_trash(a, b, query.sort_direction));
         let offset = query
             .cursor
             .as_ref()
@@ -116,7 +111,7 @@ impl FakeTrash {
                     kind,
                     category,
                     size_bytes,
-                    deleted_at: Some(DELETED_TIME.into()),
+                    purge_at: Some(DELETED_TIME.into()),
                     original_parent_id: original_parent.map(EntryId),
                     original_path_label: path_label,
                     retention_label: None,
@@ -239,6 +234,7 @@ impl FakeTrash {
                     Node {
                         entry,
                         parent: destination,
+                        pending: false,
                     },
                 );
                 for node in saved {
@@ -255,24 +251,46 @@ impl FakeTrash {
         account: &str,
         ids: &[EntryId],
     ) -> Result<Vec<BatchItemResult>, DomainError> {
+        let mut tree = sync::lock(&self.tree);
         let mut items = sync::lock(&self.items);
         let mut removed = sync::lock(&self.removed);
         let results = ids
             .iter()
             .enumerate()
             .map(|(index, id)| {
-                let Some(list) = items.get_mut(account) else {
+                if let Some(position) = items
+                    .get(account)
+                    .and_then(|list| list.iter().position(|item| &item.id == id))
+                {
+                    if self.partial_fail(index) {
+                        return Ok(item_failed(id, "network_failed"));
+                    }
+                    let Some(list) = items.get_mut(account) else {
+                        return Ok(item_failed(id, "trash_not_found"));
+                    };
+                    let item = list.remove(position);
+                    removed.remove(&(account.into(), id.clone()));
+                    return Ok(item_succeeded(&item.id, &item.name, None));
+                }
+                // LC-35: an unfinished upload placeholder is a drive entry, not
+                // a trash item; a permanent delete by its id removes it.
+                let Some(nodes) = tree.get_mut(account) else {
                     return Ok(item_failed(id, "trash_not_found"));
                 };
-                let Some(position) = list.iter().position(|item| &item.id == id) else {
+                if !nodes.contains_key(id.0.as_str()) {
                     return Ok(item_failed(id, "trash_not_found"));
-                };
+                }
                 if self.partial_fail(index) {
                     return Ok(item_failed(id, "network_failed"));
                 }
-                let item = list.remove(position);
-                removed.remove(&(account.into(), id.clone()));
-                Ok(item_succeeded(&item.id, &item.name, None))
+                let subtree = subtree_ids(nodes, &id.0);
+                let node = nodes
+                    .remove(id.0.as_str())
+                    .ok_or(DomainError::DriveNotFound)?;
+                for child in subtree.into_iter().skip(1) {
+                    nodes.remove(&child);
+                }
+                Ok(item_succeeded(id, &node.entry.name, None))
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(results)
@@ -314,17 +332,6 @@ impl FakeTrash {
                 .map(|item| item.original_path_label.clone())
         })
     }
-}
-
-fn compare_trash(a: &TrashEntry, b: &TrashEntry, direction: SortDirection) -> Ordering {
-    let ordered = match (a.deleted_at.as_ref(), b.deleted_at.as_ref()) {
-        (Some(a), Some(b)) if direction == SortDirection::Desc => b.cmp(a),
-        (Some(a), Some(b)) => a.cmp(b),
-        (None, Some(_)) => Ordering::Greater,
-        (Some(_), None) => Ordering::Less,
-        (None, None) => Ordering::Equal,
-    };
-    ordered.then_with(|| a.id.0.cmp(&b.id.0))
 }
 
 fn path_label(nodes: &HashMap<String, Node>, parent: Option<&str>) -> String {
@@ -414,6 +421,25 @@ impl TrashRemote for FakeTrash {
         Box::pin(async move {
             self.late_prologue().await?;
             self.empty_trash(account)
+        })
+    }
+
+    // reuse-ignore: TrashRemote port implementation; each backend answers entry_phase from its own storage
+    fn entry_phase<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> TrashFuture<'a, EntryPhase> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Relaxed);
+            let tree = sync::lock(&self.tree);
+            Ok(
+                match tree.get(account).and_then(|nodes| nodes.get(id.0.as_str())) {
+                    Some(node) if node.pending => EntryPhase::Pending,
+                    Some(_) => EntryPhase::Complete,
+                    None => EntryPhase::Missing,
+                },
+            )
         })
     }
 }

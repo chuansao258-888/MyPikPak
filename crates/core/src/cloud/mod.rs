@@ -5,22 +5,26 @@ pub mod ports;
 pub mod precheck;
 pub mod preview;
 pub mod state;
+pub mod torrent;
 
 mod archive;
 mod polling;
 mod runtime;
 mod service;
+mod subscription;
 mod tar;
 mod tasks;
 mod views;
 
-pub use ports::ResourceStatus;
+pub use ports::{CloudRemote, ResourceStatus};
 pub use precheck::{LineCheck, LineStatus, LinkInput, TorrentInput, precheck_lines};
 pub use preview::{
     LinkPreview, LinkPreviewOutcome, LinkPreviewService, LinkPreviewSource, PreviewCover,
     RawLinkPreview,
 };
 pub use service::CloudService;
+pub use subscription::CloudSubscription;
+pub use torrent::{TorrentParseError, torrent_to_magnet};
 pub use views::{
     ARCHIVE_EXTRACT_OPERATION, ARCHIVE_LIST_OPERATION, ARCHIVE_STATUS_OPERATION, ArchiveIssueInput,
     ArchiveListInput, ArchiveListing, CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION,

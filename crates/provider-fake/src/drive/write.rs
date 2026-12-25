@@ -90,6 +90,7 @@ impl FakeDrive {
         let node = Node {
             entry: entry.clone(),
             parent: parent_id.map(str::to_owned),
+            pending: false,
         };
         tree.entry(account.into())
             .or_default()
@@ -283,6 +284,7 @@ impl FakeDrive {
                     Node {
                         entry: entry.clone(),
                         parent: target_id.map(str::to_owned),
+                        pending: false,
                     },
                 );
                 let mut result = Self::item_succeeded(&entry, final_name);

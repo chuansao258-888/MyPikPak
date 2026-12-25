@@ -3,10 +3,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectCleanSweep } from "./helpers/header";
 import { openLibraryImport } from "./helpers/library";
 
-async function setupLibrary(page: Page, width: number) {
+async function setupLibrary(page: Page, width: number, works = 40) {
   await page.setViewportSize({ width, height: width <= 1120 ? 720 : 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?scenario=library&chrome=hidden&delayMs=0", { timeout: 15_000 });
+  await page.goto(`/?scenario=library&chrome=hidden&delayMs=0&libraryWorks=${works}`, { timeout: 15_000 });
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await page.getByRole("button", { name: "影库", exact: true }).click();
   await expect(page.getByRole("heading", { name: "影库", exact: true })).toBeVisible();
@@ -15,7 +15,7 @@ async function setupLibrary(page: Page, width: number) {
   await dialog.getByRole("button", { name: "选择 影库示例 A" }).click();
   await dialog.getByRole("button", { name: "选择 影库示例 B" }).click();
   await dialog.getByRole("button", { name: "导入", exact: true }).click();
-  await expect(page.getByText("40 部作品", { exact: true })).toBeVisible();
+  await expect(page.getByText(`${works} 部作品`, { exact: true })).toBeVisible();
   await expect(page.locator(".mp-work-poster-wall .mp-work-poster-card").first()).toBeVisible();
 }
 
@@ -113,6 +113,37 @@ for (const width of [1440, 980]) {
   });
 }
 
+// Review ui11/ui12 F2: the wall reads 96 works in a page and has to read two more to reach the work.
+for (const width of [1440, 980]) {
+  test(`lur2_r4 a work of the third page is back at its place after its actor and the crumb 影库 at ${width}`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await setupLibrary(page, width, 240);
+    const panel = page.getByTestId("library-content-panel");
+    // The newest work stands first, so this one is the 231st.
+    const card = page.locator('.mp-work-poster-wall [data-work-id="lib-work-10"]');
+    await expect.poll(async () => {
+      await panel.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+      return card.count();
+    }).toBe(1);
+    await card.evaluate((node) => { node.scrollIntoView({ block: "center" }); });
+    await expect(card).toBeInViewport({ ratio: 1 });
+    const top = () => card.evaluate((node) => node.getBoundingClientRect().top);
+    const place = await top();
+
+    await card.locator(".mp-work-poster-title").dblclick();
+    await expect(page.locator(".mp-work-heading h1")).toBeVisible();
+    await page.locator(".mp-lib-person").first().click();
+    await expect(page.locator(".mp-lib-entity-header h1")).toBeVisible();
+    await expect(page.locator(".mp-work-poster-wall .mp-work-poster-card").first()).toBeVisible();
+    await clickCrumb(page, "影库");
+
+    await expect(page.locator(".mp-lib-entity-header")).toHaveCount(0);
+    await expect(card).toBeFocused();
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => Math.abs(await top() - place)).toBeLessThanOrEqual(4);
+  });
+}
+
 for (const width of [1440, 1024, 980]) {
   test(`lur2_r11_header_rail_stable at ${width}`, async ({ page }) => {
     await setupLibrary(page, width);
@@ -120,16 +151,17 @@ for (const width of [1440, 1024, 980]) {
     const readRail = async () => {
       const box = await segments.boundingBox();
       const tools = await page.locator(".mp-lib-header-tools").boundingBox();
-      const slot = await page.locator(".mp-lib-header-selection-slot").boundingBox();
+      const summary = page.locator(".mp-lib-header .mp-selection-header");
+      const slot = (await summary.count()) > 0 ? await summary.first().boundingBox() : null;
       const row = await page.locator(".mp-library-sticky .mp-content-title-row").boundingBox();
-      expect(box && tools && slot && row).toBeTruthy();
+      expect(box && tools && row).toBeTruthy();
       return {
         x: box!.x,
         segmentsRight: box!.x + box!.width,
         toolsLeft: tools!.x,
         toolsRight: tools!.x + tools!.width,
-        slotLeft: slot!.x,
-        slotRight: slot!.x + slot!.width,
+        slotLeft: slot?.x ?? null,
+        slotRight: slot ? slot.x + slot.width : null,
         rowRight: row!.x + row!.width,
       };
     };
@@ -137,10 +169,10 @@ for (const width of [1440, 1024, 980]) {
     for (const name of ["作品", "演员", "系列", "厂商", "标签"]) {
       const rail = await readRail();
       xs.push(rail.x);
-      // R11: the tools rail never overlaps the selection slot; both stay in the row.
+      // R11 / UI-8: empty selection has no hole; tools align to right edge without overlapping segments.
       expect(rail.segmentsRight).toBeLessThanOrEqual(rail.toolsLeft + 0.5);
-      expect(rail.toolsRight).toBeLessThanOrEqual(rail.slotLeft + 0.5);
-      expect(rail.slotRight).toBeLessThanOrEqual(rail.rowRight + 0.5);
+      expect(rail.slotLeft).toBeNull();
+      expect(Math.abs(rail.rowRight - rail.toolsRight)).toBeLessThanOrEqual(2);
       if (name !== "标签") await segments.getByRole("button", { name, exact: true }).click();
     }
 
@@ -149,7 +181,13 @@ for (const width of [1440, 1024, 980]) {
     await posters.first().scrollIntoViewIfNeeded();
     await posters.first().click();
     await expect(page.locator(".mp-work-poster-card[aria-selected='true']").first()).toBeVisible();
-    xs.push((await readRail()).x);
+    await expect(page.locator(".mp-lib-header .mp-selection-header")).toContainText("1");
+    await expect(page.locator('.mp-lib-header .mp-selection-header button[aria-label="取消选择"]')).toBeVisible();
+    const oneRail = await readRail();
+    expect(oneRail.slotLeft).not.toBeNull();
+    expect(oneRail.toolsRight).toBeLessThanOrEqual(oneRail.slotLeft! + 0.5);
+    expect(oneRail.slotRight!).toBeLessThanOrEqual(oneRail.rowRight + 0.5);
+    xs.push(oneRail.x);
 
     // R11/NAV-CR-8: selection 0 → N → 0 never moves the segment bar.
     // The floating selection bar covers the wall's bottom rows at compact

@@ -1,37 +1,20 @@
-import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Icon } from "./Icon";
-import { renderEntryName, type CollectionEntry, type CollectionMembershipBadge } from "./FileCard";
+import { renderEntryName } from "./FileCard";
 import { SelectionCircle } from "./SelectionCircle";
 import { useThumbImageState } from "./useThumbImageState";
 import { entryVisual } from "../domain/entryVisual";
+import {
+  fileEntryClickHandler,
+  fileEntryKeyDownHandler,
+  fileEntryOptionProps,
+  useFileEntryTabStop,
+  type FileEntryCommonProps,
+} from "./fileEntry";
 
-export interface FileRowProps {
-  entry: CollectionEntry;
-  selected: boolean;
-  starredLabel: string;
-  /** Caller-owned accessible name for the selection badge (locale `selectItem`). */
-  selectItemLabel?: (name: string) => string;
-  /** Caller-owned pinned badge accessible name. */
-  pinnedLabel?: string;
-  thumbnailUrl?: string | null;
-  /** THC-B11: the image failed, so the owner can drop and re-request it once. */
-  onThumbnailError?: (entryId: string, url: string) => void;
-  /** THC-S16: the image loaded; the owner may stop watching it for upgrade. */
-  onThumbnailLoad?: (entryId: string) => void;
-  ariaPosInSet?: number;
-  ariaSetSize?: number;
-  onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
-  onOpen: (entry: CollectionEntry) => void;
-  onArrowNav: (currentId: string, direction: "next" | "prev", extendRange?: boolean) => void;
-  itemRef?: (el: HTMLElement | null) => void;
+export interface FileRowProps extends FileEntryCommonProps {
   /** Optional trailing cell (e.g. trash inline actions); clicks do not toggle selection. */
   actions?: ReactNode;
-  /** BRW-B18c: this row was re-inserted by a trash undo; show the restore tint. */
-  restoring?: boolean;
-  /** FE-PERF-01: stable `(event, entryId)` callback; the row supplies its own id. */
-  onItemDragStart?: (event: React.DragEvent<HTMLDivElement>, entryId: string) => void;
-  /** FE-PERF-01: separate badge prop so FileList never has to clone the entry. */
-  collectionMembership?: CollectionMembershipBadge;
 }
 
 /**
@@ -53,53 +36,28 @@ export const FileRow = memo(function FileRow({
   onOpen,
   onArrowNav,
   itemRef,
+  tabStop = true,
   actions,
   restoring,
   onItemDragStart,
   collectionMembership,
 }: FileRowProps) {
+  const { setRootRef } = useFileEntryTabStop(tabStop, itemRef);
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
   const membership = collectionMembership ?? entry.collectionMembership;
   const visual = entryVisual(entry.kind, entry.category);
   const thumb = useThumbImageState(resolvedThumbUrl, onThumbnailLoad ? () => onThumbnailLoad(entry.id) : undefined);
-  const handleClick = (event: MouseEvent<HTMLDivElement>) => {
-    onSelect(entry.id, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey });
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === " ") {
-      event.preventDefault();
-      onSelect(entry.id, { additive: true, range: false });
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      onOpen(entry);
-    } else if (event.key === "ArrowDown") {
-      event.preventDefault();
-      onArrowNav(entry.id, "next", event.shiftKey);
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      onArrowNav(entry.id, "prev", event.shiftKey);
-    }
-  };
+  const handleClick = fileEntryClickHandler(entry.id, onSelect);
+  const handleKeyDown = fileEntryKeyDownHandler(entry, { onSelect, onOpen, onArrowNav }, { horizontal: false, selfTargetOnly: true });
 
   return (
     <div
-      ref={itemRef}
       role="option"
-      tabIndex={0}
-      aria-selected={selected}
-      aria-posinset={ariaPosInSet}
-      aria-setsize={ariaSetSize}
-      data-entry-id={entry.id}
-      data-restoring={restoring ? "true" : undefined}
-      className={`${actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}${entry.changeHighlighted ? " mp-change-highlight" : ""}`}
-      draggable={onItemDragStart ? true : undefined}
-      onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
-      onClick={handleClick}
-      onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
-      onDoubleClick={() => onOpen(entry)}
-      onKeyDown={handleKeyDown}
+      {...fileEntryOptionProps({
+        entry, selected, ariaPosInSet, ariaSetSize, tabStop, restoring,
+        className: `${actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}${entry.changeHighlighted ? " mp-change-highlight" : ""}`,
+        onItemDragStart, setRootRef, onClick: handleClick, onDoubleClick: () => onOpen(entry), onKeyDown: handleKeyDown,
+      })}
     >
       <div className="mp-file-row-name-cell">
         <span className="mp-selection-tile">

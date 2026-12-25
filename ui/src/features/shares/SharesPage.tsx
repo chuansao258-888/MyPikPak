@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { ActionButton, BatchResultNotice, Button, EmptyState, ErrorState, FeedbackRegion, FilterChip, FilterChips, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, MenuItem, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, type IconName, type SelectionAction } from "../../components";
+import { ActionButton, BatchResultNotice, Button, EmptyState, ErrorState, FeedbackRegion, FilterChip, FilterChips, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { Truncate } from "../../components/Truncate";
-import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
-import { handleListShortcut } from "../../components/listShortcuts";
+import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
+import { PAGE_KEYS } from "../../components/shortcuts";
+import { useBlankClickClear } from "../../components/useBlankClickClear";
 import { formatByteSize, formatListTime } from "../../domain/format";
 import { shareEntryVisual } from "../../domain/entryVisual";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
@@ -298,11 +299,8 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   };
 
   const clearSelection = () => setSelection(emptySelection);
-  // CONS-R1/R5: Ctrl+A resolves to exactly the same id set as the 全选 button; Delete runs
-  // the same function as the bottom-bar 取消分享 (opens the T4 confirm, CONS-R6).
-  const selectAllLoaded = useCallback(() => {
-    setSelection({ selectedIds: [...visibleIdsRef.current], anchorId: null });
-  }, []);
+  const selectIds = (ids: readonly string[]) => setSelection({ selectedIds: [...ids], anchorId: null });
+  // CONS-R5: Delete runs the same function as the bottom-bar 取消分享 (opens the T4 confirm, CONS-R6).
   const revokeSelectionShortcut = useCallback(() => {
     if (revokeBlocked || !selectedRecords.length) return;
     void issue(selectedRecords);
@@ -449,30 +447,32 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     }],
   ] : [];
 
-  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
-  // CONS-R3: blank left-click and Esc clear the selection; blank right-click only gives the
-  // page menu (rows are excluded as list content via their tabIndex, so this never fires on them).
+  // CONS-R3: blank left-click and Esc clear the selection; the page menu never touches it (RCM-4).
   const handleClearKey = useBlankClickClear(page, clearSelection);
-  useBlankContextMenu(page, active, (anchor, x, y) => {
-    clearSelection();
-    setBlankContext({ anchor, x, y });
+  const pageMenu = usePagePanel({
+    page, active, menuLabel: shares.blankActionsAria,
+    commands: [
+      refreshCommand({ label: shares.refresh, disabled: refreshing, onSelect: () => void refresh() }),
+      selectAllCommand({ ids: visibleIds, selectedIds: selection.selectedIds, onChange: selectIds, label: zhCN.shell.components.selectAllLabel }),
+    ],
+    selection: { count: selection.selectedIds.length, onDelete: revokeSelectionShortcut },
   });
 
   const appending = load.status === "appending";
   const columnDefs = columns.map(columnElement);
   const headerCells = columns.map(headerCellElement);
+  const empty = load.status === "ready" && !load.error && rows.length === 0;
 
   return <div className="mp-shares-page mp-page" ref={page} onKeyDown={handleClearKey}>
     <PageHeader className="mp-share-page-header" title={shares.title}
-      controls={<IconButton size="sm" className="mp-glass mp-lit mp-press" label={shares.refresh} pending={refreshing} onClick={() => void refresh()}>
+      controls={<IconButton size="sm" className="mp-glass mp-lit mp-press" label={shares.refresh} shortcut={PAGE_KEYS.refresh} pending={refreshing} onClick={() => void refresh()}>
         <Icon name="refresh" size={15} />
       </IconButton>}
       // TOP-R1: tools → actions → summary, the summary last (DESIGN-PREF-44).
       rightSlot={<div className="mp-header-end">
         {/* SEL-R2: the group toggle sits before the destructive actions and the summary. */}
         <SelectAllButton ids={visibleIds} selectedIds={selection.selectedIds} label={zhCN.shell.components.selectAllLabel}
-          onChange={(ids) => setSelection({ selectedIds: [...ids], anchorId: null })}
-          disabled={visibleIds.length === 0} />
+          onChange={selectIds} disabled={visibleIds.length === 0} />
         {selection.selectedIds.length > 0 ? <div className="mp-header-actions">
           <HeaderActionButton pending={pending} disabled={copyBlocked} onClick={() => void batchCopy(selectedCopyable)}>
             <Icon name="copy" size={14} />
@@ -485,40 +485,36 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         </div> : null}
         <SelectionSummary count={selection.selectedIds.length} text={zhCN.files.selectionCountText(selection.selectedIds.length)}
           clearLabel={zhCN.bubble.clearSelection} onClear={clearSelection} />
-      </div>} />
+      </div>}
+      filters={<FilterChips ariaLabel={shares.filterAria}>
+        {(Object.keys(filters) as ShareFilter[]).map((key) => <FilterChip className="mp-press"
+          selected={filter === key} key={key} onClick={() => {
+            if (key === filter) return;
+            savedScrollTop.current = 0;
+            const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
+            if (scroll) scroll.scrollTop = 0;
+            setFilter(key);
+          }}>
+          {filters[key]}{visibleCounts ? ` ${visibleCounts[key]}` : ""}
+        </FilterChip>)}
+      </FilterChips>} />
     <div className="mp-page-canvas">
-    <FilterChips ariaLabel={shares.filterAria}>
-      {(Object.keys(filters) as ShareFilter[]).map((key) => <FilterChip className="mp-press"
-        selected={filter === key} key={key} onClick={() => {
-          if (key === filter) return;
-          savedScrollTop.current = 0;
-          const scroll = page.current?.closest<HTMLElement>(".mp-content-scroll");
-          if (scroll) scroll.scrollTop = 0;
-          setFilter(key);
-        }}>
-        {filters[key]}{visibleCounts ? ` ${visibleCounts[key]}` : ""}
-      </FilterChip>)}
-    </FilterChips>
     <FeedbackRegion id="shares" />
-    {load.status === "loading" ? <div className="mp-share-loading">
-      <LoadingState label={shares.loading} />
-      <p className="mp-share-loading-label">{shares.loading}</p>
-    </div> : null}
+    {load.status === "loading" ? <LoadingState label={shares.loading} showLabel /> : null}
     {/* CONS-R10: a first-load failure without data is the shared centred failure state with 重试. */}
     {!load.page && load.status === "initial_error" ? <ErrorState title={shareTexts.loadFailedTitle}
-      description={resolveMessage(load.error?.messageKey ?? "share.load_failed")}
+      description={load.error && load.error.messageKey !== "share.load_failed"
+        ? resolveMessage(load.error.messageKey) : shareTexts.loadFailedDescription}
       retryLabel={shareTexts.retryAction} onRetry={reload} /> : null}
-    {load.page ? <div className="mp-share-table-wrap" onKeyDown={(event) => {
-      if (handleListShortcut(event, { onSelectAll: selectAllLoaded, onDelete: revokeSelectionShortcut })) return;
-      handleClearKey(event);
-    }}>
+    {/* UI-46: without a share there is no head of a table either; the empty state has the place of the other states. */}
+    {load.page && !empty ? <div className="mp-share-table-wrap" onKeyDown={handleClearKey}>
       <table className="mp-share-table" aria-label={shares.listAria}>
         <colgroup>{columnDefs}</colgroup>
         <thead><tr>{headerCells}</tr></thead>
         <tbody>{rows}</tbody>
       </table>
     </div> : null}
-    {load.status === "ready" && !load.error && !rows.length ? <EmptyState icon="share" title={shares.emptyTitle} description={shares.emptyDesc} /> : null}
+    {empty ? <EmptyState icon="share" title={shares.emptyTitle} description={shares.emptyDesc} /> : null}
     <div ref={tail} data-pagination-status={load.status} className="mp-share-tail">
       {load.status === "appending" && load.page?.nextCursor ? <p role="status">{shares.loadingMore}</p> : null}
       {load.status === "duplicate" ? <InlineNotice tone="warning" message={shares.duplicateNotice} /> : null}
@@ -537,7 +533,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       ) : null}
     </div>
     </div>
-    <SelectionActionBar open={selection.selectedIds.length > 0} groups={selectionGroups} />
+    <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selection.selectedIds.length > 0} groups={selectionGroups} />
     {detail ? <ShareDetailDialog key={detail.id} id={detail.id} initialRecord={detail.record} sessionId={sessionId} port={port} now={now}
       originElement={detail.origin}
       onClose={() => setDetail(null)} onChanged={reload} onSessionChanged={onSessionChanged}
@@ -576,14 +572,6 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         <SelectionActionMenuItems groups={rowMenuGroups} />
       </DriveMenu>
     ) : null}
-    {blankContext ? (
-      <DriveMenu className="mp-context-menu" label={shares.blankActionsAria} anchor={blankContext.anchor} dismissOnAnchorClick
-        point={{ x: blankContext.x, y: blankContext.y }}
-        onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
-        <MenuItem onClick={() => { setBlankContext(null); void refresh(); }}>
-          <Icon name="refresh" size={16} />{shares.refresh}
-        </MenuItem>
-      </DriveMenu>
-    ) : null}
+    {pageMenu}
   </div>;
 }

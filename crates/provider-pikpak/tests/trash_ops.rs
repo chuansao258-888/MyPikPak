@@ -83,7 +83,7 @@ async fn trash_list_filters_and_pages_and_rejects_duplicate_tokens() {
             kind: EntryKind::File,
             category: mypikpak_domain::drive::EntryCategory::Doc,
             size_bytes: Some(10),
-            deleted_at: Some("2026-02-01T00:00:00Z".into()),
+            purge_at: Some("2026-02-01T00:00:00Z".into()),
             original_parent_id: Some(EntryId("p".into())),
             original_path_label: "全部文件".into(),
             retention_label: None,

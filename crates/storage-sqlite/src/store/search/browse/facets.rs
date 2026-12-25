@@ -52,7 +52,7 @@ impl SqliteTransferStore {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| storage_error())?;
             raw.into_iter()
-                .map(|row| raw_to_indexed(row, String::new()))
+                .map(|row| raw_to_indexed(row, Default::default()))
                 .collect()
         })
     }
@@ -146,7 +146,7 @@ impl SqliteTransferStore {
                 .map_err(|_| storage_error())?
                 .map(|raw| {
                     raw.map_err(|_| storage_error())
-                        .and_then(|raw| raw_to_indexed(raw, String::new()))
+                        .and_then(|raw| raw_to_indexed(raw, Default::default()))
                 })
                 .collect::<Result<_, _>>()?;
             let has_more = rows.len() > limit;

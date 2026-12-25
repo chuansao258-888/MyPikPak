@@ -232,6 +232,11 @@ impl From<DomainError> for IpcError {
                 ("captcha_cancelled", "auth.captcha_cancelled", Manual)
             }
             DomainError::NetworkFailed => ("network_failed", "auth.network_failed", Manual),
+            DomainError::ScrapeSourceUnavailable => (
+                "scrape_source_unavailable",
+                "library.scrape.source_unavailable",
+                Manual,
+            ),
             DomainError::StorageFailed => ("storage_failed", "auth.storage_failed", Manual),
             DomainError::DriveNotFound => ("drive_not_found", "drive.not_found", None),
             DomainError::DriveTimeout => ("drive_timeout", "drive.load_failed", Manual),
@@ -278,12 +283,18 @@ impl From<DomainError> for IpcError {
             ),
             DomainError::TrashScopeLimit => ("trash_scope_limit", "trash.scope_limit", None),
             DomainError::ShareNotFound => ("share_not_found", "share.not_found", None),
+            DomainError::ShareRestoreOwn => ("share_restore_own", "share.restore_own", None),
             DomainError::PasscodeRequired => ("passcode_required", "share.passcode_required", None),
             DomainError::PasscodeInvalid => ("passcode_invalid", "share.passcode_invalid", Manual),
             DomainError::SourceChanged => ("source_changed", "upload.source_changed", None),
             DomainError::SourceUnreadable => {
                 ("source_unreadable", "upload.source_unreadable", Manual)
             }
+            DomainError::FileDialogUnavailable => (
+                "file_dialog_unavailable",
+                "ipc.file_dialog_unavailable",
+                Manual,
+            ),
             DomainError::CheckpointRejected => {
                 ("checkpoint_rejected", "upload.checkpoint_rejected", Manual)
             }
@@ -295,6 +306,8 @@ impl From<DomainError> for IpcError {
             DomainError::UploadLimitExceeded => {
                 ("upload_limit_exceeded", "upload.limit_exceeded", None)
             }
+            DomainError::TorrentInvalid => ("torrent_invalid", "cloud.torrent_invalid", None),
+            DomainError::TorrentTooLarge => ("torrent_too_large", "cloud.torrent_too_large", None),
             DomainError::TaskNotFound => ("task_not_found", "cloud.task_not_found", None),
             DomainError::CloudInputInvalid => ("cloud_input_invalid", "cloud.input_invalid", None),
             DomainError::ArchivePasswordRequired => (
@@ -438,5 +451,18 @@ mod tests {
         let error = IpcError::from(DomainError::IdentityUnavailable);
         assert_eq!(error.code, "identity_unavailable");
         assert_eq!(error.message_key, "ipc.identity_unavailable");
+    }
+
+    #[test]
+    fn ipc_error_maps_share_restore_own() {
+        let error = IpcError::share(
+            DomainError::ShareRestoreOwn,
+            "share.save",
+            "share.mutation_failed",
+        );
+        assert_eq!(error.code, "share_restore_own");
+        assert_eq!(error.message_key, "share.restore_own");
+        assert_eq!(error.retry, RetryPolicy::None);
+        assert_eq!(error.operation_id.as_deref(), Some("share.save"));
     }
 }

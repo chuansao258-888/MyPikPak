@@ -45,7 +45,7 @@ for (const [w, h] of VIEWPORTS) {
       await page.getByRole("navigation").getByRole("button", { name: /传输/ }).click();
       await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "全选" }).click();
-      await page.locator(".mp-selection-bar").getByRole("button", { name: "删除" }).click();
+      await page.locator('.mp-shell > .mp-selection-bar[data-open="true"]').getByRole("button", { name: "删除" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       await assertDangerTintSecondary(dialog.locator(".mp-dialog-footer button").last());

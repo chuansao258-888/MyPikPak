@@ -214,6 +214,14 @@ fn real_dll_end_to_end_smoke() {
             .control(&op.key, &sid, PlaybackAction::StepNext)
             .await
             .unwrap();
+        // The old player is closed in the background, so that a slow native
+        // destroy cannot hold up the switch (mpv_native/retirement.rs).
+        let release_end = Instant::now() + Duration::from_secs(5);
+        while term_calls.load(Ordering::SeqCst) == term_before_step && Instant::now() < release_end
+        {
+            win.pump_messages();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         assert_eq!(
             term_calls.load(Ordering::SeqCst),
             term_before_step + 1,

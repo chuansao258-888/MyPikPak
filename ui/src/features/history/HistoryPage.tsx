@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DriveMenu } from "../../components/DriveMenu";
-import { MenuItem } from "../../components/MenuItem";
-import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
+import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
+import { PAGE_KEYS } from "../../components/shortcuts";
+import { useBlankClickClear } from "../../components/useBlankClickClear";
 import {
   Button,
   EmptyState,
@@ -23,14 +24,13 @@ import {
   type CollectionEntry,
   type SelectionAction,
 } from "../../components";
-import { handleListShortcut } from "../../components/listShortcuts";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { useThumbnails } from "../../components/useThumbnails";
 import { zhCN } from "../../locales/zh-CN";
 import { Truncate } from "../../components/Truncate";
 import { Thumb } from "../../components/Thumb";
 import { entryVisual } from "../../domain/entryVisual";
-import { formatListTime, LOADING_COPY } from "../../domain/format";
+import { formatListTime } from "../../domain/format";
 import { HistoryClearDialog } from "./dialogs/HistoryClearDialog";
 import { HistoryDeleteDialog } from "./dialogs/HistoryDeleteDialog";
 import { useHistory, HISTORY_DELETE_MAX_ENTRIES } from "./hooks/useHistory";
@@ -251,14 +251,13 @@ export function HistoryPage({
     );
   };
 
-  const openClearItem = (entry: HistoryEntry, origin: HTMLButtonElement) =>
+  const openClearItem = (entry: HistoryEntry, origin: HTMLButtonElement) => {
+    if (canDeleteRecords) {
+      openDeleteConfirm(origin, [entry.entryId], entry.name);
+      return;
+    }
     openClearConfirm({ kind: "item", entryId: entry.entryId }, origin, entry.name);
-
-  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
-  useBlankContextMenu(pageRef, active, (anchor, x, y) => {
-    // CONS-R3: right-click on the blank only opens the page menu; it never changes the selection.
-    setBlankContext({ anchor, x, y });
-  });
+  };
 
   const selectedCount = selectedIds.length;
   const canDeleteRecords = Boolean(historyPort.deleteEntries);
@@ -292,15 +291,21 @@ export function HistoryPage({
     if (entry.status !== "unavailable") onPlayEntry?.(entry);
   };
 
+  const nothingToActOn = loadStatus !== "ready" || entries.length === 0;
+  const pageMenu = usePagePanel({
+    page: pageRef, active, menuLabel: zhCN.history.blankMenuLabel,
+    commands: [
+      refreshCommand({ label: zhCN.files.refreshLabel, disabled: loadStatus === "loading", onSelect: retryLoad }),
+      selectAllCommand({ ids: selectableIds, selectedIds, onChange: replaceHistorySelection, disabled: nothingToActOn, label: zhCN.shell.components.selectAllLabel }),
+      { id: "clear", icon: "trash", tone: "danger", label: zhCN.history.clearAll, disabled: nothingToActOn, onSelect: (origin) => openClearConfirm({ kind: "all" }, origin) },
+    ],
+    selection: {
+      count: selectedCount,
+      onDelete: canDeleteRecords ? () => openDeleteConfirm(document.activeElement as HTMLElement) : undefined,
+    },
+  });
+
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    // CONS-R5: the shared keyboard contract — Ctrl/Cmd+A selects exactly the 全选 button's
-    // id set (CONS-R1); Delete opens the same confirm as the bar's 删除记录 (CONS-R6).
-    if (handleListShortcut(event, {
-      onSelectAll: () => replaceHistorySelection(selectableIds),
-      onDelete: canDeleteRecords
-        ? () => openDeleteConfirm(document.activeElement as HTMLElement)
-        : undefined,
-    })) return;
     const row = (event.target as HTMLElement).closest<HTMLElement>(".mp-history-row");
     if (!row || (event.target as HTMLElement).closest("button")) return;
     const entryId = row.dataset.entryId ?? "";
@@ -356,6 +361,7 @@ export function HistoryPage({
             size="sm"
             className="mp-glass mp-lit mp-press"
             label={zhCN.files.refreshLabel}
+            shortcut={PAGE_KEYS.refresh}
             disabled={loadStatus === "loading"}
             onClick={retryLoad}
           >
@@ -366,14 +372,13 @@ export function HistoryPage({
           <div className="mp-header-end">
             {/* SEL-R2: the group toggle precedes the destructive actions. */}
             <SelectAllButton ids={selectableIds} selectedIds={selectedIds} label={zhCN.shell.components.selectAllLabel}
-              onChange={replaceHistorySelection}
-              disabled={loadStatus !== "ready" || entries.length === 0} />
+              onChange={replaceHistorySelection} disabled={nothingToActOn} />
             {/* TOP-R2b: 清除播放历史 never hides on selection; the selection delete
                 action is appended after the page-level button. */}
             <div className="mp-header-actions">
               {/* TOP-R6: same rectangular secondary button as 清空回收站, no ellipsis. */}
               <HeaderActionButton
-                disabled={loadStatus !== "ready" || entries.length === 0}
+                disabled={nothingToActOn}
                 onClick={(event: React.MouseEvent<HTMLButtonElement>) => openClearConfirm({ kind: "all" }, event.currentTarget)}
               >
                 {zhCN.history.clearAll}
@@ -463,12 +468,7 @@ export function HistoryPage({
 
       {entries.length === 0 && (loadStatus === "loading"
         || (loadStatus === "ready" && !error && hasMore && fillHalted === null)) ? (
-        <div className="mp-empty-region">
-          <div className="mp-history-loading">
-            <LoadingState label={LOADING_COPY} />
-            <p className="mp-history-loading-label">{LOADING_COPY}</p>
-          </div>
-        </div>
+        <LoadingState showLabel />
       ) : null}
 
       {loadStatus === "ready" && entries.length > 0 ? (
@@ -586,7 +586,7 @@ export function HistoryPage({
         </div>
       ) : null}
 
-      <SelectionActionBar open={showDeleteActions} groups={deleteGroups} />
+      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={showDeleteActions} groups={deleteGroups} />
       {rowContext ? (
         <DriveMenu className="mp-context-menu" label={zhCN.history.rowMenuLabel} anchor={rowContext.anchor}
           point={{ x: rowContext.x, y: rowContext.y }}
@@ -610,20 +610,7 @@ export function HistoryPage({
         onCancel={cancelDeleteConfirm}
         onConfirm={() => void submitDeleteConfirm()}
       />
-      {blankContext ? (
-        <DriveMenu className="mp-context-menu" label={zhCN.history.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
-          point={{ x: blankContext.x, y: blankContext.y }}
-          onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
-          <MenuItem onClick={() => { setBlankContext(null); retryLoad(); }}>
-            <Icon name="refresh" size={16} />{zhCN.files.refreshLabel}
-          </MenuItem>
-          {loadStatus === "ready" && entries.length > 0 ? (
-            <MenuItem className="mp-menu-danger" onClick={() => { setBlankContext(null); openClearConfirm({ kind: "all" }, blankContext.anchor); }}>
-              <Icon name="trash" size={16} />{zhCN.history.clearAll}
-            </MenuItem>
-          ) : null}
-        </DriveMenu>
-      ) : null}
+      {pageMenu}
     </div>
   );
 }

@@ -50,8 +50,7 @@ impl UploadWorker {
         write: &UploadWrite<'_>,
     ) -> Result<UploadPlan, DomainError> {
         let remote = self.assembly.remote.clone();
-        let operation = self.record.operation.clone();
-        if remote.has_live_session(account, &operation) {
+        if remote.has_live_session(account, &self.record.operation) {
             return self
                 .fence
                 .call(
@@ -70,14 +69,27 @@ impl UploadWorker {
                 remote.probe_instant(account, write),
             )
             .await?;
-        let reference = remote.upload_remote_ref(account, &operation).await?;
+        self.store_remote_refs(account).await?;
+        Ok(plan)
+    }
+
+    /// TRF-U01: persists the references of the create that just landed, also
+    /// the one of a resume: a later removal has to find its server task.
+    pub(super) async fn store_remote_refs(
+        &mut self,
+        account: &AccountScope,
+    ) -> Result<(), DomainError> {
+        let remote = self.assembly.remote.clone();
+        let reference = remote
+            .upload_remote_ref(account, &self.record.operation)
+            .await?;
         self.fence.check()?;
         if let Some(reference) = reference {
             let (reply, ack) = oneshot::channel();
             let refs = self.refs_report(reference, reply);
             self.persist(refs, ack).await?;
         }
-        Ok(plan)
+        Ok(())
     }
 
     /// TRF-U02 steps 2 to 5: resolve the previous attempt before any new

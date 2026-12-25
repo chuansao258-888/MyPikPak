@@ -153,7 +153,7 @@ export function AppShell({
                 data-scrolled={scrolled ? "true" : "false"}
                 onScroll={handleScroll}
               >
-                <main ref={slotRef} className="mp-page-slot" tabIndex={-1}>
+                <main ref={slotRef} className="mp-page-slot" tabIndex={-1} data-focus-sink>
                   {children}
                 </main>
               </div>

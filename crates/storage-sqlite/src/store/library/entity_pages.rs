@@ -9,8 +9,10 @@ use std::collections::HashMap;
 
 /// L28: pages on the maintained `library_entities.work_count` (kept by the
 /// `library_we_count_*` triggers), so no page aggregates the kind partition.
-const ENTITIES_SQL: &str = "SELECT e.entity_id,e.name,e.avatar_entry_id,e.work_count
+const ENTITIES_SQL: &str = "SELECT e.entity_id,e.name,e.avatar_entry_id,e.work_count,p.checked_at
 FROM library_entities AS e INDEXED BY idx_library_entities_count
+LEFT JOIN library_actor_photos AS p
+  ON p.account_scope=e.account_scope AND p.folded_name=e.folded_name AND p.state='ok'
 WHERE e.account_scope=?1 AND e.kind=?2 AND e.work_count>0
 __CURSOR__
 AND (? IS NULL OR e.folded_name LIKE ? ESCAPE '\\')
@@ -32,10 +34,12 @@ const DETAIL_SQL: &str =
     "SELECT code,manual_code,title,original_title,release_date,runtime_min,rating,plot,source,state
 FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
 
-const WORK_ENTITY_SQL: &str = "SELECT e.kind,e.entity_id,e.name,e.avatar_entry_id
+const WORK_ENTITY_SQL: &str = "SELECT e.kind,e.entity_id,e.name,e.avatar_entry_id,p.checked_at
 FROM library_work_entities AS we
 JOIN library_entities AS e
   ON e.account_scope=we.account_scope AND e.entity_id=we.entity_id AND e.kind=we.kind
+LEFT JOIN library_actor_photos AS p
+  ON e.kind='actor' AND p.account_scope=e.account_scope AND p.folded_name=e.folded_name AND p.state='ok'
 WHERE we.account_scope=?1 AND we.folder_id=?2
 ORDER BY we.kind,we.ord,e.entity_id";
 
@@ -151,6 +155,8 @@ pub(super) fn entities_page(
                 .replace('%', "\\%")
                 .replace('_', "\\_")
         });
+    let missing_photos_eligible = kind_value == EntityKind::Actor && first_page && query.is_none();
+    let now_ms = super::super::now_ms() as i64;
     store.call_search_read(move |conn| {
         let sql = entities_query(sort, cursor.is_some());
         let mut values = vec![Value::Text(account.clone()), Value::Text(kind.clone())];
@@ -172,6 +178,7 @@ pub(super) fn entities_page(
                     row.get::<_, String>(1)?,
                     row.get::<_, Option<String>>(2)?,
                     row.get::<_, i64>(3)?,
+                    row.get::<_, Option<i64>>(4)?,
                 ))
             })
             .map_err(|_| DomainError::StorageFailed)?;
@@ -203,14 +210,21 @@ pub(super) fn entities_page(
         };
         let items = keyed
             .into_iter()
-            .map(|(entity_id, name, avatar_entry_id, count)| EntityPageItem {
-                entity_id,
-                kind: kind_value,
-                name,
-                count: count.max(0) as u64,
-                avatar_entry_id,
-                recent_folder_ids: recent.get(&entity_id).cloned().unwrap_or_default(),
-            })
+            .map(
+                |(entity_id, name, avatar_entry_id, count, photo_at)| EntityPageItem {
+                    entity_id,
+                    kind: kind_value,
+                    name,
+                    count: count.max(0) as u64,
+                    avatar_entry_id,
+                    photo_at: if kind_value == EntityKind::Actor {
+                        photo_at
+                    } else {
+                        None
+                    },
+                    recent_folder_ids: recent.get(&entity_id).cloned().unwrap_or_default(),
+                },
+            )
             .collect();
         let total = if first_page {
             Some(
@@ -223,10 +237,16 @@ pub(super) fn entities_page(
         } else {
             None
         };
+        let missing_photos = if missing_photos_eligible {
+            Some(super::photos::missing_count_with(conn, &account, now_ms)?)
+        } else {
+            None
+        };
         Ok(EntityPage {
             items,
             next_cursor,
             total,
+            missing_photos,
         })
     })
 }
@@ -238,6 +258,7 @@ fn entity_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<(String, EntityRef)> 
             entity_id: row.get(1)?,
             name: row.get(2)?,
             avatar_entry_id: row.get(3)?,
+            photo_at: row.get(4)?,
         },
     ))
 }
@@ -381,6 +402,7 @@ pub(super) fn work_details(
                             entity_id: row.get(2)?,
                             name: row.get(3)?,
                             avatar_entry_id: row.get(4)?,
+                            photo_at: None,
                         },
                     ))
                 })

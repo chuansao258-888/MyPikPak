@@ -159,13 +159,13 @@ for (const vp of VIEWPORTS) {
       buttons.map((button) => button.getAttribute("aria-label") ?? button.getAttribute("title")));
     const multiMenuNames = await menu.getByRole("menuitem").allTextContents();
     expect(multiMenuNames.map((name) => name.trim())).toEqual(expect.arrayContaining(multiBarNames));
-    await menu.getByRole("menuitem", { name: "加入合集" }).click(); await page.getByRole("menuitem", { name: "选择合集…" }).click();
+    await menu.getByRole("menuitem", { name: "加入片单" }).click(); await page.getByRole("menuitem", { name: "选择片单…" }).click();
 
     // Create a new collection and commit membership via the app-owned picker.
-    const dialog = page.getByRole("dialog", { name: "加入合集" });
+    const dialog = page.getByRole("dialog", { name: "加入片单" });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("textbox", { name: "新合集名称" }).fill("归类验证");
-    await dialog.getByRole("button", { name: "新建合集" }).click();
+    await dialog.getByRole("textbox", { name: "新片单名称" }).fill("归类验证");
+    await dialog.getByRole("button", { name: "新建片单" }).click();
     await dialog.getByRole("button", { name: "完成" }).click();
     await expect(dialog).toHaveCount(0);
 

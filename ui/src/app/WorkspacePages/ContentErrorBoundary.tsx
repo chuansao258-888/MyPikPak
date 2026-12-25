@@ -1,7 +1,8 @@
-import { Component, Fragment, type ErrorInfo, type ReactNode } from "react";
+import { Component, createRef, Fragment, type ErrorInfo, type ReactNode } from "react";
 import { Button, EmptyState, NoticeCard } from "../../components";
 import { logUiDiagnostic } from "../../ipc/diagnostics";
 import { zhCN } from "../../locales/zh-CN";
+import { StandInPageMenu } from "./pageShells";
 
 interface Props {
   /** R-LIB1: one section/page wrapper; a render throw here must not blank the app. */
@@ -30,13 +31,15 @@ export class ContentErrorBoundary extends Component<Props, State> {
     );
   }
 
+  private readonly page = createRef<HTMLDivElement>();
+
   private readonly retry = () => {
     this.setState((state) => ({ error: null, epoch: state.epoch + 1 }));
   };
 
   render() {
     if (this.state.error) {
-      return <div className="mp-content-error" style={{ display: "flex", flex: "1 1 auto", minHeight: 0, flexDirection: "column", justifyContent: "center" }}>
+      return <div ref={this.page} className="mp-content-error" style={{ display: "flex", flex: "1 1 auto", minHeight: 0, flexDirection: "column", justifyContent: "center" }}>
         <NoticeCard
           tone="error"
           message={(
@@ -48,6 +51,7 @@ export class ContentErrorBoundary extends Component<Props, State> {
             />
           )}
         />
+        <StandInPageMenu page={this.page} onRefresh={this.retry} />
       </div>;
     }
     return <Fragment key={this.state.epoch}>{this.props.children}</Fragment>;

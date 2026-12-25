@@ -45,8 +45,8 @@ export interface FeedbackInlineItem {
 export interface FeedbackActions {
   publish: (input: FeedbackPublishInput) => number;
   announce: (text: string) => void;
-  dismissTransient: () => void;
-  clearTransient: () => void;
+  dismissTransient: (key?: number) => void;
+  clearTransient: (key?: number) => void;
   dismiss: (id: number) => void;
   clearRegion: (region: string) => void;
 }
@@ -102,14 +102,15 @@ export function FeedbackProvider({ children, defaultRegion = DEFAULT_REGION, onB
     setInlineItems(next);
   }, []);
 
-  const clearTransient = useCallback(() => {
+  const clearTransient = useCallback((key?: number) => {
+    if (key !== undefined && transientRef.current?.key !== key) return;
     transientRef.current = null;
     setTransient(null);
   }, []);
 
-  const dismissTransient = useCallback(() => {
+  const dismissTransient = useCallback((key?: number) => {
     const current = transientRef.current;
-    if (!current) return;
+    if (!current || (key !== undefined && current.key !== key)) return;
     transientRef.current = null;
     setTransient(null);
     current.onDone?.();
@@ -230,7 +231,7 @@ export function FeedbackProvider({ children, defaultRegion = DEFAULT_REGION, onB
     <FeedbackActionsContext.Provider value={actions}>
       <FeedbackStateContext.Provider value={state}>
         {children}
-        <FeedbackToastHost item={transient} onDone={dismissTransient} />
+        <FeedbackToastHost item={transient} onDone={() => dismissTransient(transient?.key)} />
         <div className="mp-sr-only" aria-live="polite">
           {announcement ? <span key={announcement.key}>{announcement.text}</span> : null}
         </div>

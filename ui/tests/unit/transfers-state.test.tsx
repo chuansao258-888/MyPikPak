@@ -67,3 +67,48 @@ it("ux_04_r2_transfers_selection_actions_are_in_the_single_and_multi_context_men
   const multiActions = Array.from(bar.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
   expect(within(multiMenu).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(multiActions));
 });
+
+it("LC-31(a) displays 正在校验 without speed while hashing and switches to 上传中 once hashing completes", () => {
+  const transferPort = port();
+  let receive!: (event: TransferEvent) => void;
+  vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+    receive = onEvent;
+    receive({
+      kind: "snapshot",
+      ...snapshot(0, {
+        ...task("running"),
+        queueKind: "upload",
+        hashing: true,
+        transferredBytes: 43,
+        totalBytes: 100,
+        speedBytesPerSec: 2048,
+      }),
+    });
+    return vi.fn();
+  });
+  render(<TransfersPage sessionId="session-1" transferPort={transferPort} queueKind="upload" initialFilter="active"
+    onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
+  expect(screen.getByText("正在校验 43%")).toBeVisible();
+  expect(screen.queryByText(/\/s/)).toBeNull();
+
+  act(() => {
+    receive({
+      kind: "delta",
+      sessionId: "session-1",
+      revision: 1,
+      update: {
+        type: "task",
+        task: {
+          ...task("running"),
+          queueKind: "upload",
+          hashing: false,
+          transferredBytes: 10,
+          totalBytes: 100,
+          speedBytesPerSec: 1024,
+        },
+      },
+    });
+  });
+  expect(screen.getByText(/^上传中 10%/)).toBeVisible();
+  expect(screen.getAllByText("1.0 KB/s")).toHaveLength(2);
+});

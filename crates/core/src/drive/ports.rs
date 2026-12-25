@@ -118,6 +118,14 @@ pub trait DriveRemote: Send + Sync {
         account: &'a AccountScope,
         query: &'a DriveListQuery,
     ) -> DriveFuture<'a, DrivePage>;
+    /// A live provider page including internal staging names, for library writes.
+    fn list_directory_live<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        query: &'a DriveListQuery,
+    ) -> DriveFuture<'a, DrivePage> {
+        self.list_directory(account, query)
+    }
     /// One DRV-01 page used by the authoritative per-open reconciliation.
     /// Providers may select the official 500-row page size here.
     fn list_directory_reconcile<'a>(

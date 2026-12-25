@@ -355,6 +355,8 @@ describe("search results page (M7-AC-06)", () => {
         onSessionChanged={vi.fn()} />,
     );
     await screen.findByText("索引建立失败：网络错误");
+    // UI-46: an empty row under the filters would push this state below the others of the page.
+    expect(document.querySelector(".mp-search-results-meta")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(onRebuild).toHaveBeenCalledTimes(1);
   });
@@ -491,16 +493,16 @@ describe("search results page (M7-AC-06)", () => {
 
     const doc = screen.getByRole("option", { name: /拍摄清单\.pdf/ });
     await user.dblClick(doc);
-    await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "d1", expectedSessionId: "s1" }));
-    expect(onOpenMedia).toHaveBeenCalledTimes(3);
-    await user.click(await screen.findByRole("button", { name: "关闭" }));
+    // LC-41 / VWR-B05: a document also reaches the viewer (its unsupported card).
+    expect(onOpenMedia).toHaveBeenNthCalledWith(4, { id: "d1", name: "拍摄清单.pdf", category: "doc" });
+    expect(onOpenMedia).toHaveBeenCalledTimes(4);
 
     // Media details remain reachable through the existing selection details action.
     await user.click(video);
     const detailsBtn = await screen.findByRole("button", { name: "详细信息" });
     await user.click(detailsBtn);
     await waitFor(() => expect(getEntry).toHaveBeenCalledWith({ entryId: "v1", expectedSessionId: "s1" }));
-    expect(onOpenMedia).toHaveBeenCalledTimes(3);
+    expect(onOpenMedia).toHaveBeenCalledTimes(4);
   });
 
   it("keeps opening details on double click when onOpenMedia is absent", async () => {

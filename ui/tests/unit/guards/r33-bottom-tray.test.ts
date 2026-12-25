@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -158,5 +159,11 @@ describe("r33_bottom_tray_guard", () => {
   it("r33_bottom_tray_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
     const allowlist = loadJsonArrayDir<FeatureCssAllowEntry>(R33_ALLOWLIST);
     expect(evaluateFeatureCssSites(stockR33Violations(), allowlist)).toEqual([]);
+  });
+
+  it("ui11_selection_action_bar_portals_to_shell_root", () => {
+    const source = fs.readFileSync(path.join(SRC_ROOT, "components/SelectionActionBar.tsx"), "utf8");
+    expect(source).toContain("createPortal");
+    expect(source).toContain(".mp-shell");
   });
 });

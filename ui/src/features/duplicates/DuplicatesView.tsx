@@ -3,7 +3,6 @@ import {
   ActionTray,
   Button,
   EmptyState,
-  HeaderActionButton,
   ErrorState,
   FilterChip,
   FilterChips,
@@ -14,9 +13,12 @@ import {
   PageHeader,
   LoadingState,
   ProgressBar,
+  SelectAllButton,
   SortMenu,
   useCompactViewport,
 } from "../../components";
+import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
+import { PAGE_KEYS } from "../../components/shortcuts";
 import { Truncate } from "../../components/Truncate";
 import { useThumbnails } from "../../components/useThumbnails";
 import type { ThumbnailPort } from "../../components/useThumbnails";
@@ -153,7 +155,21 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
     });
   };
 
-  const allIncluded = skippedGroups.size === 0;
+  const groupKeys = useMemo(() => groups.map(duplicateGroupKey), [groups]);
+  const includedKeys = groupKeys.filter((key) => !skippedGroups.has(key));
+  const includeGroups = (keys: string[]) => {
+    const included = new Set(keys);
+    setSkippedGroups(new Set(groupKeys.filter((key) => !included.has(key))));
+  };
+  const pageRef = useRef<HTMLElement>(null);
+  const pageMenu = usePagePanel({
+    page: pageRef, active, menuLabel: t.blankMenuLabel, onBack,
+    commands: [
+      selectAllCommand({ ids: groupKeys, selectedIds: includedKeys, onChange: includeGroups,
+        disabled: groups.length < 2, label: (all) => (all ? t.clearAllGroups : t.selectAllGroups) }),
+      refreshCommand({ label: t.rescan, disabled: query.loading, onSelect: query.reload }),
+    ],
+  });
   const coverUrl = (id: string) => thumbnails.thumbnailUrls.get(id) ?? null;
   const coverage = query.result?.coverage;
   const scopeLabel = viewScope.kind === "folder" ? t.scopeFolder : viewScope.kind === "entries" ? t.scopeEntries : t.scopeAll;
@@ -170,7 +186,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
     : null;
 
   return (
-    <section className="mp-duplicates-page mp-page" aria-label={t.title}>
+    <section className="mp-duplicates-page mp-page" ref={pageRef} aria-label={t.title}>
       <PageHeader
         title={t.title}
         leading={
@@ -182,13 +198,10 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         tools={
           <div className="mp-duplicates-header-actions">
             {groups.length > 1 ? (
-              <HeaderActionButton
-                onClick={() => setSkippedGroups(allIncluded ? new Set(groups.map(duplicateGroupKey)) : new Set())}
-              >
-                {allIncluded ? t.clearAllGroups : t.selectAllGroups}
-              </HeaderActionButton>
+              <SelectAllButton ids={groupKeys} selectedIds={includedKeys} onChange={includeGroups}
+                label={(all) => (all ? t.clearAllGroups : t.selectAllGroups)} />
             ) : null}
-            <IconButton size="sm" label={t.rescan} className="mp-glass mp-lit mp-press" disabled={query.loading} onClick={query.reload}>
+            <IconButton size="sm" label={t.rescan} shortcut={PAGE_KEYS.refresh} className="mp-glass mp-lit mp-press" disabled={query.loading} onClick={query.reload}>
               <Icon name="refresh" size={15} />
             </IconButton>
             {compact ? (
@@ -267,15 +280,21 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
       ) : null}
       {coverage?.building ? <InlineNotice tone="warning" message={t.indexUpdating} /> : null}
 
-      <p className="mp-duplicates-summary">
-        {t.summary(groups.length, formatByteSize(groups.reduce((sum, group) => sum + group.sizeBytes * Math.max(0, group.entries.length - 1), 0), "file", "", { compact: true }))}
-      </p>
+      {/* UI-48: a count only beside groups; before the answer or after a failure 共 0 组 would be a claim. */}
+      {groups.length > 0 ? (
+        <p className="mp-duplicates-summary">
+          {t.summary(groups.length, formatByteSize(groups.reduce((sum, group) => sum + group.sizeBytes * Math.max(0, group.entries.length - 1), 0), "file", "", { compact: true }))}
+        </p>
+      ) : null}
 
       {query.loading && !query.result ? <LoadingState label={t.searching} /> : null}
-      {query.error ? (
+      {query.error ? (query.result ? (
         <ErrorState variant="inline" title={t.findFailed} description={query.error}
           retryLabel={t.retry} onRetry={query.reload} retrying={query.loading} />
-      ) : null}
+      ) : (
+        <ErrorState title={query.error} description={t.findFailedDescription}
+          retryLabel={t.retry} onRetry={query.reload} retrying={query.loading} />
+      )) : null}
       {!query.loading && query.result && groups.length === 0 ? (
         <EmptyState icon="search" title={t.emptyTitle} description={t.emptyDescription} />
       ) : null}
@@ -365,6 +384,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
       ) : null}
 
       <ActionTray
+        menuLabel={zhCN.shell.components.selectionMenuLabel}
         open={Boolean(deleteIds.length || cleanup.progress)}
         summary={t.cleanupBar(deleteIds.length, formatByteSize(deleteBytes, "file", "", { compact: true }))}
         progress={cleanup.progress && progressLabel ? (
@@ -412,6 +432,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
           onConfirm={(folder) => { setPreferredFolder(folder); setFolderPickerOpen(false); }}
         />
       ) : null}
+      {pageMenu}
     </section>
   );
 }

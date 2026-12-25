@@ -21,6 +21,20 @@ use mypikpak_storage_sqlite::{SqliteTransferStore, StoreLane};
 
 const FOREGROUND_BOUND: Duration = Duration::from_millis(50);
 
+/// Waits until exactly these (foreground, background) writes are queued. A
+/// thread that was only started may not have queued its job yet.
+fn wait_queued(store: &SqliteTransferStore, expected: (usize, usize)) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while store.queued_writes_for_test() != expected {
+        assert!(
+            Instant::now() < deadline,
+            "queued writes are {:?}, expected {expected:?}",
+            store.queued_writes_for_test()
+        );
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// STU-B03: the Read lane runs on the WAL read pool while the writer is held.
 #[test]
 fn store_lane_read_uses_pool() {
@@ -115,7 +129,7 @@ fn store_lane_foreground_ahead_of_background() {
             })
             .unwrap();
     });
-    thread::sleep(Duration::from_millis(50));
+    wait_queued(&store, (0, 1));
 
     let (ran_tx, ran_rx) = mpsc::channel();
     let foreground_store = Arc::clone(&store);
@@ -129,7 +143,7 @@ fn store_lane_foreground_ahead_of_background() {
             })
             .unwrap();
     });
-    thread::sleep(Duration::from_millis(50));
+    wait_queued(&store, (1, 1));
 
     let released = Instant::now();
     release_tx.send(()).unwrap();
@@ -233,7 +247,7 @@ fn store_lane_held_writer_read_and_priority_are_bounded() {
             Ok(())
         });
     });
-    thread::sleep(Duration::from_millis(50));
+    wait_queued(&store, (0, 1));
     let (fg_tx, fg_rx) = mpsc::channel();
     let fg_store = Arc::clone(&store);
     let foreground = thread::spawn(move || {
@@ -242,7 +256,7 @@ fn store_lane_held_writer_read_and_priority_are_bounded() {
             Ok(())
         });
     });
-    thread::sleep(Duration::from_millis(50));
+    wait_queued(&store, (1, 1));
     assert!(
         bg_rx.try_recv().is_err() && fg_rx.try_recv().is_err(),
         "both queued jobs must still wait for the held writer"

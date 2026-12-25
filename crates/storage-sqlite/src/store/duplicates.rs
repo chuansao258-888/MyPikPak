@@ -212,7 +212,7 @@ impl SqliteTransferStore {
             let labels = resolve_location_labels(conn, &account, generation, &parent_ids)?;
             let mut labels = labels.into_iter();
             for entry in result_groups.iter_mut().flat_map(|group| &mut group.entries) {
-                let Some(label) = labels.next() else {
+                let Some((label, _)) = labels.next() else {
                     return Err(storage_error());
                 };
                 entry.parent_path = label

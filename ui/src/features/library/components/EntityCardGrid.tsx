@@ -6,18 +6,13 @@ import { useRowPitch } from "../../../components/useRowPitch";
 import { Thumb } from "../../../components/Thumb";
 import { zhCN } from "../../../locales/zh-CN";
 import { gridColumns, moveGridFocus } from "../../../components/gridNavigation";
+import type { EntityGridItemProps } from "./entityGrid";
 
 const ENTITY_CARD_ROW_HEIGHT = 250;
 
-interface Props {
+interface Props extends EntityGridItemProps {
   items: LibraryEntity[];
   coverFor: (folderId: string) => string | undefined;
-  onOpen: (entity: LibraryEntity) => void;
-  /** CONS-R14/R17: single click selects, double-click/Enter opens. */
-  selectedIds?: readonly string[];
-  onSelect?: (entity: LibraryEntity, modifiers: { additive: boolean; range: boolean }) => void;
-  onContext?: (entity: LibraryEntity, anchor: HTMLElement, x: number, y: number) => void;
-  onClearSelection?: () => void;
 }
 
 /** LIB-B06: series/studio cards fan the three most recently added works.

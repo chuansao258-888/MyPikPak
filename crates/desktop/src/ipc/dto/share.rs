@@ -1,4 +1,5 @@
 use super::common::{BatchItemResultDto, required_nullable, safe_integer};
+use mypikpak_core::share::ResolvedShare;
 use mypikpak_domain::drive::EntryKind;
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::share::{
@@ -245,9 +246,18 @@ pub struct ShareTicketDto {
 #[derive(Serialize, Type)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ShareResolveDto {
-    Ok { snapshot: ExternalShareSnapshotDto },
-    PasscodeRequired,
-    Unavailable { reason: ExternalUnavailableReason },
+    #[serde(rename_all = "camelCase")]
+    Ok {
+        share_code: String,
+        snapshot: ExternalShareSnapshotDto,
+    },
+    #[serde(rename_all = "camelCase")]
+    PasscodeRequired { share_code: String },
+    #[serde(rename_all = "camelCase")]
+    Unavailable {
+        share_code: String,
+        reason: ExternalUnavailableReason,
+    },
 }
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -264,11 +274,13 @@ struct SharedFileItemDto {
     #[specta(type = Option<Number>)]
     size_bytes: Option<u64>,
 }
-impl TryFrom<ResolveOutcome> for ShareResolveDto {
+impl TryFrom<ResolvedShare> for ShareResolveDto {
     type Error = DomainError;
-    fn try_from(outcome: ResolveOutcome) -> Result<Self, Self::Error> {
-        Ok(match outcome {
+    fn try_from(resolved: ResolvedShare) -> Result<Self, Self::Error> {
+        let share_code = resolved.share_code;
+        Ok(match resolved.outcome {
             ResolveOutcome::Ok(snapshot) => Self::Ok {
+                share_code,
                 snapshot: ExternalShareSnapshotDto {
                     title_label: snapshot.title_label,
                     items: snapshot
@@ -285,8 +297,8 @@ impl TryFrom<ResolveOutcome> for ShareResolveDto {
                         .collect::<Result<_, _>>()?,
                 },
             },
-            ResolveOutcome::PasscodeRequired => Self::PasscodeRequired,
-            ResolveOutcome::Unavailable { reason } => Self::Unavailable { reason },
+            ResolveOutcome::PasscodeRequired => Self::PasscodeRequired { share_code },
+            ResolveOutcome::Unavailable { reason } => Self::Unavailable { share_code, reason },
         })
     }
 }

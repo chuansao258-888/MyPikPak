@@ -44,12 +44,13 @@ async fn redacts_debug_and_reconciles_create_without_resubmission() {
             let debug = format!("{detail:?}");
             assert!(!debug.contains("example.invalid") && !debug.contains("TEST-code"));
         }
-        let snapshot = fixture
+        let resolved = fixture
             .share
             .resolve(&session, "DEMO-external", None)
             .await
             .unwrap();
-        assert!(!format!("{snapshot:?}").contains("隐私标题"));
+        assert_eq!(resolved.share_code, "DEMO-external");
+        assert!(!format!("{:?}", resolved.outcome).contains("隐私标题"));
         assert_eq!(fixture.probe.writes.load(SeqCst), 1);
         fixture.logout(&session).await;
         assert_eq!(

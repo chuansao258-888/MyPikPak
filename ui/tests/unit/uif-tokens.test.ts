@@ -438,7 +438,7 @@ describe("uif_tokens", () => {
   it("shortcut_registry_scopes_and_conflicts", () => {
     const registry = createShortcutRegistry();
     registries.push(registry);
-    expect([...SHORTCUT_SCOPES]).toEqual(["window", "overlay", "player"]);
+    expect([...SHORTCUT_SCOPES]).toEqual(["window", "overlay", "player", "fallback"]);
 
     const windowHandler = vi.fn();
     const overlayHandler = vi.fn();
@@ -450,9 +450,19 @@ describe("uif_tokens", () => {
     press("Escape");
     expect(overlayHandler).toHaveBeenCalledTimes(1);
     expect(windowHandler).not.toHaveBeenCalled();
+    // KBD-4: `fallback` runs only when no other scope took the key (the reload guard).
+    const fallbackHandler = vi.fn();
+    const fallback = registry.register({ id: "guard", keys: "Escape", scope: "fallback", handler: fallbackHandler });
+    expect(fallback.conflicts).toEqual([]);
     overlay.unregister();
     press("Escape");
     expect(windowHandler).toHaveBeenCalledTimes(1);
+    expect(fallbackHandler).not.toHaveBeenCalled();
+    base.unregister();
+    press("Escape");
+    expect(fallbackHandler).toHaveBeenCalledTimes(1);
+    expect(windowHandler).toHaveBeenCalledTimes(1);
+    fallback.unregister();
 
     const search = vi.fn();
     const searchReg = registry.register({

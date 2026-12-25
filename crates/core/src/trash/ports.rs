@@ -3,7 +3,7 @@
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use mypikpak_domain::{
-    drive::{BatchItemResult, EntryId},
+    drive::{BatchItemResult, EntryId, EntryPhase},
     error::DomainError,
     session::AccountScope,
     trash::{EmptyOutcome, RestoreOutcome, TrashListQuery, TrashPage},
@@ -35,4 +35,14 @@ pub trait TrashRemote: Send + Sync {
         ids: &'a [EntryId],
     ) -> TrashFuture<'a, Vec<BatchItemResult>>;
     fn empty_trash<'a>(&'a self, account: &'a AccountScope) -> TrashFuture<'a, EmptyOutcome>;
+    /// LC-35: read one entry by id and report its server completion phase.
+    /// A provider that cannot tell the phase keeps the safe `Unknown` default
+    /// so no permanent delete is authorized without a server answer.
+    fn entry_phase<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _id: &'a EntryId,
+    ) -> TrashFuture<'a, EntryPhase> {
+        Box::pin(async { Ok(EntryPhase::Unknown) })
+    }
 }

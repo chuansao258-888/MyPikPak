@@ -79,9 +79,11 @@ export function PlayerPopovers({
   const anchor = useMemo(() => triggerElement ? {
     getBoundingClientRect: () => {
       const rect = triggerElement.getBoundingClientRect();
+      const barRect = triggerElement.closest(".mp-player-bottom-bar")?.getBoundingClientRect();
+      const top = barRect ? barRect.top : rect.top;
       const width = popoverRef.current?.offsetWidth ?? 0;
       const centeredLeft = rect.left + rect.width / 2 - width / 2;
-      return { left: centeredLeft, right: centeredLeft + width, top: rect.top, bottom: rect.top, width, height: 0 };
+      return { left: centeredLeft, right: centeredLeft + width, top, bottom: top, width, height: 0 };
     },
   } : null, [triggerElement]);
   const floating = useFloatingPlacement({
@@ -306,7 +308,7 @@ export function PlayerPopovers({
               {zhCN.player.volumeLabel}
             </span>
             <span className="mp-player-field-value">
-              {hasVolume ? `${playerState.volume}%` : "—"}
+              {hasVolume ? `${playerState.muted ? 0 : playerState.volume}%` : "—"}
             </span>
           </div>
           <Slider

@@ -11,6 +11,17 @@ fn db(_: rusqlite::Error) -> DomainError {
     DomainError::StorageFailed
 }
 
+/// Shared `(entity_id, name, work_count)` row shape for entity listing queries.
+pub(super) fn entity_id_name_count(
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<(i64, String, u64)> {
+    Ok((
+        row.get(0)?,
+        row.get(1)?,
+        row.get::<_, i64>(2)?.max(0) as u64,
+    ))
+}
+
 fn query_rows<T, F>(
     conn: &rusqlite::Connection,
     sql: &str,
@@ -31,6 +42,7 @@ mod entity_pages;
 mod facets;
 #[cfg(test)]
 mod h0_perf;
+mod photos;
 mod roots;
 mod subtitle_jobs;
 mod tags;
@@ -289,5 +301,66 @@ impl LibraryStore for super::SqliteTransferStore {
         folders: &[String],
     ) -> Result<Vec<mypikpak_core::library::ports::SubtitleJob>, DomainError> {
         subtitle_jobs::jobs(self, account, folders)
+    }
+    fn missing_photo_actors(
+        &self,
+        account: &str,
+        now_ms: i64,
+        limit: u32,
+    ) -> Result<Vec<mypikpak_core::library::ports::MissingPhotoActor>, DomainError> {
+        photos::missing_photo_actors(self, account, now_ms, limit)
+    }
+    fn missing_photo_count(&self, account: &str, now_ms: i64) -> Result<u64, DomainError> {
+        photos::missing_photo_count(self, account, now_ms)
+    }
+    fn photo_work_codes(
+        &self,
+        account: &str,
+        entity_ids: &[i64],
+    ) -> Result<Vec<mypikpak_core::library::ports::PhotoWorkCode>, DomainError> {
+        photos::photo_work_codes(self, account, entity_ids)
+    }
+    fn save_actor_photo(
+        &self,
+        account: &str,
+        folded_name: &str,
+        state: &str,
+        checked_at: i64,
+        work_count: u64,
+        image: Option<&[u8]>,
+    ) -> Result<(), DomainError> {
+        photos::save_actor_photo(
+            self,
+            account,
+            folded_name,
+            state,
+            checked_at,
+            work_count,
+            image,
+        )
+    }
+    fn actor_photo(
+        &self,
+        account: &str,
+        folded_name: &str,
+    ) -> Result<Option<Vec<u8>>, DomainError> {
+        photos::actor_photo(self, account, folded_name)
+    }
+    fn actor_photos(
+        &self,
+        account: &str,
+        entity_ids: &[i64],
+    ) -> Result<Vec<mypikpak_core::library::ports::ActorPhotoRow>, DomainError> {
+        photos::actor_photos(self, account, entity_ids)
+    }
+    fn actor_photo_refs(
+        &self,
+        account: &str,
+        entity_ids: &[i64],
+    ) -> Result<Vec<mypikpak_core::library::ports::ActorPhotoRef>, DomainError> {
+        photos::actor_photo_refs(self, account, entity_ids)
+    }
+    fn prune_actor_photos(&self, account: &str) -> Result<(), DomainError> {
+        photos::prune_actor_photos(self, account)
     }
 }

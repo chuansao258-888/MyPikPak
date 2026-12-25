@@ -126,6 +126,7 @@ pub fn stable_code(error: DomainError) -> &'static str {
         DomainError::SessionChanged => "session_changed",
         DomainError::RequestConflict => "request_conflict",
         DomainError::NetworkFailed => "network_failed",
+        DomainError::ScrapeSourceUnavailable => "scrape_source_unavailable",
         DomainError::StorageFailed => "storage_failed",
         DomainError::Cancelled => "cancelled",
         DomainError::DriveNotFound => "drive_not_found",

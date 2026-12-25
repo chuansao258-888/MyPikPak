@@ -163,3 +163,48 @@ it("reports an unavailable target when folder selection is not supported", async
   await user.click(await screen.findByRole("button", { name: "解压" }));
   expect(await screen.findByText("当前环境无法选择解压位置。")).toBeVisible();
 });
+
+it("LC-29 submits archive password when pressing Enter in the password field", async () => {
+  const listEntries = vi.fn().mockImplementation((input: { password: string | null }) => {
+    if (input.password === null) {
+      return Promise.reject({ code: "archive_password_required", messageKey: "archive.password_required", retry: "manual" });
+    }
+    return Promise.resolve(page([entry("secret.txt")], null, true));
+  });
+  renderArchive(fakeArchive({ listEntries }));
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "输入密码" }));
+  const dialog = await screen.findByRole("dialog", { name: "在线解压 · 需要密码" });
+  const input = within(dialog).getByLabelText("压缩包密码");
+  await user.type(input, "right{Enter}");
+  expect(await screen.findByText("secret.txt")).toBeVisible();
+  expect(listEntries).toHaveBeenLastCalledWith(expect.objectContaining({ password: "right" }));
+});
+
+it("LC-30(d) renders shared entry icons by archive entry type", async () => {
+  const port = fakeArchive({
+    listEntries: vi.fn().mockResolvedValue(page([
+      entry("docs", true),
+      entry("movie.mp4"),
+      entry("cover.jpg"),
+      entry("song.mp3"),
+      entry("part.zip"),
+      entry("readme.txt"),
+      entry("blob.bin"),
+    ])),
+  });
+  renderArchive(port);
+  expect(await screen.findByText("movie.mp4")).toBeVisible();
+  const list = screen.getByRole("list", { name: "压缩包条目列表" });
+  const rows = within(list).getAllByRole("listitem");
+  const tiles = rows.map((row) => row.querySelector(".mp-task-tile")?.className ?? "");
+  expect(tiles).toEqual([
+    expect.stringContaining("mp-tile-folder"),
+    expect.stringContaining("mp-tile-video"),
+    expect.stringContaining("mp-tile-image"),
+    expect.stringContaining("mp-tile-audio"),
+    expect.stringContaining("mp-tile-archive"),
+    expect.stringContaining("mp-tile-doc"),
+    expect.stringContaining("mp-tile-other"),
+  ]);
+});

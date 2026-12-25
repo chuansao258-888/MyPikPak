@@ -1,6 +1,8 @@
 //! Extraction status polling and durable outcome recording.
 
-use mypikpak_domain::{cloud::ArchiveExtractState, error::DomainError, transfers::OperationId};
+use mypikpak_domain::{
+    cloud::ArchiveExtractState, drive::EntryId, error::DomainError, transfers::OperationId,
+};
 
 use crate::ledger::{OperationKind, SubmissionStatus};
 
@@ -42,11 +44,13 @@ impl CloudService {
                 state: ArchiveExtractState::OutcomeUnknown,
                 completed_count: 0,
                 total_count: 0,
+                result_folder_id: None,
             },
             Err(error) => return Err(error),
         };
         let previous = row.status;
         let extract_id = row.extract_id.clone();
+        let archive_id = row.key.clone();
         // The ledger records submission outcomes; a task that fails after the
         // provider accepted it stays confirmed here and reports failure in the view.
         let next_status = match status.state {
@@ -73,11 +77,28 @@ impl CloudService {
             })
             .await;
         }
+        let refresh_archive_id = if status.state == ArchiveExtractState::Completed {
+            let mut inner = crate::shared::sync::lock(&self.inner);
+            let key = (account, operation_id.0.clone());
+            if inner.completed_extract_refreshes.contains(&key) {
+                None
+            } else {
+                if inner.completed_extract_refreshes.len() >= crate::limits::MAX_LEDGER {
+                    inner.completed_extract_refreshes.pop_front();
+                }
+                inner.completed_extract_refreshes.push_back(key);
+                Some(EntryId(archive_id))
+            }
+        } else {
+            None
+        };
         Ok(ExtractStatusView {
             state: status.state,
             completed_count: status.completed_count,
             total_count: status.total_count,
             extract_id,
+            result_folder_id: status.result_folder_id,
+            refresh_archive_id,
         })
     }
 }

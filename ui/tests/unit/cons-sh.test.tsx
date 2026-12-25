@@ -36,12 +36,12 @@ it("SEL-A02 right-click on any cell is a row right-click (bulk menu keeps the se
   fireEvent.keyDown(screen.getByRole("menu", { name: "分享操作" }), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   expect(document.activeElement).toBe(rows[2]);
-  // Blank space right-click keeps only the page refresh menu (and clears the selection).
+  // Blank space right-click opens the page menu; RCM-4: it never changes the selection.
   fireEvent.contextMenu(document.querySelector(".mp-page-canvas")!);
   const blankMenu = await screen.findByRole("menu", { name: "分享空白处操作" });
   expect(within(blankMenu).getByRole("menuitem", { name: "刷新" })).toBeInTheDocument();
   expect(within(blankMenu).queryByRole("menuitem", { name: /取消分享/ })).toBeNull();
-  expect(screen.queryByLabelText(/已选/)).toBeNull();
+  expect(screen.getByLabelText("已选 1 项")).toBeVisible();
 });
 
 it("SEL-A03 Shift on the row badge extends the range exactly like Shift on the row body", async () => {

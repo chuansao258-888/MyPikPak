@@ -3,14 +3,12 @@ import type { CollectionEntry } from "../../../components/FileCard";
 import { Icon } from "../../../components/Icon";
 import { ActionButton } from "../../../components/ActionButton";
 import { CoverImage } from "./works/CoverImage";
-import { zhCN } from "../../../locales/zh-CN";
-
-const t = zhCN.collections;
-
+import { collectionsCopy } from "../../../locales/zh-CN/collections";
 
 export interface CinemaShelf { count: number; posters: CollectionEntry[] }
 
 interface Props {
+  hostedInLibrary?: boolean;
   roots: CollectionNode[];
   allNodes?: CollectionNode[];
   shelves?: ReadonlyMap<string, CinemaShelf>;
@@ -23,21 +21,22 @@ interface Props {
   onClearSelection?: () => void;
 }
 
-function countLabel(childCount: number, workCount: number): string {
+function countLabel(t: ReturnType<typeof collectionsCopy>, childCount: number, workCount: number): string {
   const parts: string[] = [];
   if (childCount > 0) parts.push(t.childCount(childCount));
   if (workCount > 0) parts.push(t.workCount(workCount));
   return parts.join("，");
 }
 
-export function CollectionOverview({ roots, allNodes, shelves, thumbnails, selectedIds = [], onSelect, onOpen, onContext, onClearSelection }: Props) {
+export function CollectionOverview({ hostedInLibrary = false, roots, allNodes, shelves, thumbnails, selectedIds = [], onSelect, onOpen, onContext, onClearSelection }: Props) {
+  const t = collectionsCopy(hostedInLibrary);
   return <div className="mp-collection-overview" aria-label={t.overviewLabel}
     onClick={(event) => { if (event.target === event.currentTarget) onClearSelection?.(); }}>
     {roots.map((node) => {
       const shelf = shelves?.get(node.collectionId);
       const childCount = (allNodes ?? roots).filter((child) => child.parentId === node.collectionId).length;
       const posters = shelf?.posters.slice(0, 3) ?? [];
-      const counts = countLabel(childCount, shelf?.count ?? 0);
+      const counts = countLabel(t, childCount, shelf?.count ?? 0);
       const selected = selectedIds.includes(node.collectionId);
       return <ActionButton intent="row" key={node.collectionId} className="mp-collection-overview-card mp-cinema-shelf" aria-label={t.overviewCardLabel(node.name, counts)}
         aria-selected={selected}

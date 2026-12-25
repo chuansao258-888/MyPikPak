@@ -128,7 +128,7 @@ it("perf_r9_viewer_prefetch_triggers_background_decode", async () => {
 it("perf_r9_lazy_secondary_pages_render_without_error", async () => {
   const list = vi.fn(async () => ({
     items: [{ id: "old", name: "旧文件", kind: "file" as const, category: "doc" as const, sizeBytes: 1,
-      deletedAt: "2026-11-20T00:00:00Z", originalParentId: null, originalPathLabel: "我的云盘", retentionLabel: null }],
+      purgeAt: "2026-11-20T00:00:00Z", originalParentId: null, originalPathLabel: "我的云盘", retentionLabel: null }],
     nextCursor: null, discoveredTotalCount: 1, scopeEpoch: 1,
   }));
   renderApp({ canListTrash: true, trashPort: { list } });

@@ -132,6 +132,30 @@ describe("useFloatingPlacement (R18 / UIF-05)", () => {
     expect(result.style.top).toBe(150 + 30 + 6 - 80);
   });
 
+  it("LC-43 a point-anchored menu stays inside the window above, below or shifted along the edge", () => {
+    const viewports: Array<[number, number]> = [[1440, 900], [980, 720], [800, 700]];
+    const heights = [220, 420, 600];
+    for (const [width, height] of viewports) {
+      setViewport(width, height);
+      for (const menuHeight of heights) {
+        for (let x = 0; x <= width; x += 80) {
+          for (let y = 0; y <= height; y += 60) {
+            mockRects({ floating: rect(0, 0, 220, menuHeight) });
+            const result = renderPlacement({ point: { x, y }, placement: "bottom-start", margin: 8 });
+            const left = Number(result.style.left ?? 0);
+            const top = result.style.top !== undefined
+              ? Number(result.style.top)
+              : height - Number(result.style.bottom ?? 0) - menuHeight;
+            expect(left, `left at ${x},${y} (${width}x${height}, h=${menuHeight})`).toBeGreaterThanOrEqual(8);
+            expect(left + 220, `right at ${x},${y} (${width}x${height}, h=${menuHeight})`).toBeLessThanOrEqual(width - 8);
+            expect(top, `top at ${x},${y} (${width}x${height}, h=${menuHeight})`).toBeGreaterThanOrEqual(8);
+            expect(top + menuHeight, `bottom at ${x},${y} (${width}x${height}, h=${menuHeight})`).toBeLessThanOrEqual(height - 8);
+          }
+        }
+      }
+    }
+  });
+
   it("floating_measures_at_most_twice_per_open", () => {
     setViewport(1024, 768);
     const anchor = document.createElement("div");

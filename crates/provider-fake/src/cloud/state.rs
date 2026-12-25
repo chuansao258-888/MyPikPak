@@ -1,7 +1,7 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering::Relaxed},
     },
 };
@@ -10,6 +10,8 @@ use mypikpak_core::cloud::ports::ResourceStatus;
 use mypikpak_core::sync;
 use mypikpak_domain::cloud::{CloudTaskRecord, TarTaskSnapshot};
 
+use crate::drive::Tree;
+
 use super::scenarios::{ArchiveScenario, CloudScenario};
 
 pub(super) struct CloudState {
@@ -17,11 +19,15 @@ pub(super) struct CloudState {
     pub(super) next: u64,
     pub(super) active_seen: bool,
     pub(super) tar: BTreeMap<String, TarTaskSnapshot>,
+    /// Account and id of the upload tasks whose record was deleted.
+    pub(super) removed_uploads: BTreeSet<(String, String)>,
 }
 
 pub struct FakeCloud {
     pub(super) scenario: CloudScenario,
     pub(super) state: Mutex<CloudState>,
+    /// The drive tree the uploads write to; empty without `with_tree`.
+    pub(super) tree: Arc<Mutex<Tree>>,
     pub(super) creates: AtomicUsize,
     pub(super) lists: AtomicUsize,
     pub(super) gets: AtomicUsize,
@@ -44,13 +50,20 @@ impl Default for FakeCloud {
 
 impl FakeCloud {
     pub fn new(scenario: CloudScenario) -> Self {
+        Self::with_tree(Arc::default(), scenario)
+    }
+
+    /// Also knows the server tasks of the uploads into `tree` (LC-35).
+    pub fn with_tree(tree: Arc<Mutex<Tree>>, scenario: CloudScenario) -> Self {
         Self {
             scenario,
+            tree,
             state: Mutex::new(CloudState {
                 created: BTreeMap::new(),
                 next: 0,
                 active_seen: false,
                 tar: BTreeMap::new(),
+                removed_uploads: BTreeSet::new(),
             }),
             creates: AtomicUsize::new(0),
             lists: AtomicUsize::new(0),

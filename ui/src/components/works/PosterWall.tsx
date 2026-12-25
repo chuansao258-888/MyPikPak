@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { DriveEntry, PosterWallLabels, WorkSummary } from "./types";
 import { useVirtualRows } from "../useVirtualRows";
 import { useRowPitch } from "../useRowPitch";
 import { useBlankClickClear } from "../useBlankClickClear";
+import { handleListShortcut } from "../listShortcuts";
 import { gridColumns, moveGridFocus } from "../gridNavigation";
 import { PosterCard } from "./PosterCard";
 import { planAnchorRestore, anchorRowScrollTop, readListOffset, readPosterColumns, readRowGap, type PosterRestoreAnchor } from "./restoreAnchor";
@@ -20,6 +21,7 @@ interface Props {
   onOpen: (entry: DriveEntry) => void;
   onPlay: (entry: DriveEntry) => void;
   onSelect: (id: string, modifiers: { additive: boolean; range: boolean }) => void;
+  onSelectAll?: () => void;
   onClearSelection?: () => void;
   onContext: (entry: DriveEntry, anchor: HTMLElement, x: number, y: number) => void;
   /** True while the caller's first page (or a follow-up page) is in flight. */
@@ -30,7 +32,7 @@ interface Props {
   restoreAnchor?: PosterRestoreAnchor | null;
 }
 
-export function PosterWall({ labels, entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, scrollSelector = ".mp-cinema-stage", onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext, loading = false, onLoadMore, restoreAnchor }: Props) {
+export function PosterWall({ labels, entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, scrollSelector = ".mp-cinema-stage", onVisible, onOpen, onPlay, onSelect, onSelectAll, onClearSelection, onContext, loading = false, onLoadMore, restoreAnchor }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleClearKey = useBlankClickClear(containerRef, onClearSelection, selectedIds.length > 0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -60,8 +62,9 @@ export function PosterWall({ labels, entries, summaries, thumbnailUrls, selected
     Array.from(list.querySelectorAll<HTMLElement>("[data-work-id]")).find((node) => node.dataset.workId === id)?.focus({ preventScroll: true });
   };
   const handleWallKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (handleListShortcut(event, { onSelectAll })) return;
     handleClearKey(event);
-    if (event.defaultPrevented || !/^Arrow(Left|Right|Up|Down)$/.test(event.key)) return;
+    if (event.defaultPrevented || event.altKey || !/^Arrow(Left|Right|Up|Down)$/.test(event.key)) return;
     const card = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(".mp-work-poster-card") : null;
     if (!card) return;
     event.preventDefault();
@@ -111,7 +114,8 @@ export function PosterWall({ labels, entries, summaries, thumbnailUrls, selected
     programmaticRef.current = { top: scrollEl.scrollTop, at: performance.now() };
   };
 
-  useEffect(() => {
+  // F2: before the browser paints, or the rows would stand at another place for a frame.
+  useLayoutEffect(() => {
     if (!restoreAnchor?.folderId) return;
     const scrollEl = containerRef.current?.closest<HTMLElement>(scrollSelector) ?? null;
     let state = restoreRef.current;

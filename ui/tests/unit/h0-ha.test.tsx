@@ -369,7 +369,7 @@ describe("H0 lane H-A fixes", () => {
     render(<LibraryWorkRoute
       work={work("work-1")}
       job={job}
-      saveCode={async () => {}}
+      saveCode={async () => "ok" as const}
       metadataSection={null}
       trail={[
         { id: "root", label: "影库", current: false, target: { kind: "root" } },

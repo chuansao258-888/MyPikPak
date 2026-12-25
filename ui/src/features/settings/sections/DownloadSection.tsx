@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Input, Toggle } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { KeyFeedback } from "../hooks/useSettings";
@@ -15,6 +15,7 @@ export interface DownloadSectionProps {
   onPickDirectory: () => void;
 }
 
+const RATE_KEY = "transfer.global_rate_limit_kib";
 const MAX_RATE_KIB = 1_048_576;
 
 export function DownloadSection({
@@ -28,15 +29,31 @@ export function DownloadSection({
   const t = zhCN.settings.download;
   const directoryLabel = values["download.default_directory"].label;
   const { head: directoryHead, tail: directoryTail } = splitDirLabel(directoryLabel);
-  const committedRate = values["transfer.global_rate_limit_kib"];
+  const committedRate = values[RATE_KEY];
+  const savingRate = Boolean(savingKeys[RATE_KEY]);
   const [rateDraft, setRateDraft] = useState(String(committedRate));
   const [rateValidationError, setRateValidationError] = useState<string | null>(null);
 
+  const shownRate = useRef(committedRate);
+  /** Confirmed while another rate was being saved; it is sent once that save has its answer. */
+  const waitingRate = useRef<number | null>(null);
+
+  // The rate changed from outside or was rolled back: a field the user has edited since keeps its text.
   useEffect(() => {
-    setRateDraft(String(committedRate));
+    const before = String(shownRate.current);
+    shownRate.current = committedRate;
+    setRateDraft((draft) => (draft === before ? String(committedRate) : draft));
     setRateValidationError(null);
   }, [committedRate]);
 
+  useEffect(() => {
+    const next = waitingRate.current;
+    if (savingRate || next === null) return;
+    waitingRate.current = null;
+    onUpdate(RATE_KEY, next);
+  }, [savingRate, onUpdate]);
+
+  // LC-37: the controls stay enabled while a value is saved, so the focus stays.
   const handleApplyRate = () => {
     const trimmed = rateDraft.trim();
     if (!/^\d+$/.test(trimmed)) {
@@ -49,7 +66,10 @@ export function DownloadSection({
       return;
     }
     setRateValidationError(null);
-    onUpdate("transfer.global_rate_limit_kib", parsed);
+    setRateDraft(String(parsed));
+    if (!savingRate) onUpdate(RATE_KEY, parsed);
+    // During a save `committedRate` is the rate that is on its way.
+    else waitingRate.current = parsed === committedRate ? null : parsed;
   };
 
   return (
@@ -58,11 +78,11 @@ export function DownloadSection({
       <SettingRow
         title={t.rateLimitTitle}
         description={t.rateLimitDesc}
-        saving={savingKeys["transfer.global_rate_limit_kib"]}
+        saving={savingRate}
         feedback={
           rateValidationError
             ? { kind: "error", message: rateValidationError }
-            : feedback["transfer.global_rate_limit_kib"]
+            : feedback[RATE_KEY]
         }
         control={(labelId) => (
           <div className="mp-rate-limit-control">
@@ -71,17 +91,16 @@ export function DownloadSection({
               className="mp-rate-limit-input"
               inputMode="numeric"
               value={rateDraft}
-              disabled={Boolean(savingKeys["transfer.global_rate_limit_kib"])}
               onChange={(event) => setRateDraft(event.currentTarget.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") handleApplyRate();
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                handleApplyRate();
               }}
             />
             <span className="mp-rate-limit-unit">{t.rateLimitUnit}</span>
             <Button
               variant="secondary"
-              size="sm"
-              disabled={Boolean(savingKeys["transfer.global_rate_limit_kib"])}
               onClick={handleApplyRate}
             >
               {t.rateLimitSave}
@@ -107,8 +126,7 @@ export function DownloadSection({
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={Boolean(savingKeys["download.default_directory"])}
-                onClick={onPickDirectory}
+                onClick={() => { if (!savingKeys["download.default_directory"]) onPickDirectory(); }}
               >
                 {t.chooseDir}
               </Button>

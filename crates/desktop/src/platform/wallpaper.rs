@@ -333,85 +333,6 @@ pub fn make_windows_wallpaper_picker<R: tauri::Runtime>(
     handle: tauri::AppHandle<R>,
 ) -> WallpaperPicker {
     use tauri::Manager;
-    use windows_sys::Win32::Foundation::HWND;
-
-    #[repr(C)]
-    struct OpenFileName {
-        size: u32,
-        owner: HWND,
-        instance: *mut std::ffi::c_void,
-        filter: *const u16,
-        custom_filter: *mut u16,
-        max_custom_filter: u32,
-        filter_index: u32,
-        file: *mut u16,
-        max_file: u32,
-        file_title: *mut u16,
-        max_file_title: u32,
-        initial_directory: *const u16,
-        title: *const u16,
-        flags: u32,
-        file_offset: u16,
-        extension_offset: u16,
-        default_extension: *const u16,
-        custom_data: isize,
-        hook: Option<unsafe extern "system" fn(HWND, u32, usize, isize) -> usize>,
-        template: *const u16,
-        reserved: *mut std::ffi::c_void,
-        reserved_flags: u32,
-        extended_flags: u32,
-    }
-
-    #[link(name = "comdlg32")]
-    unsafe extern "system" {
-        fn GetOpenFileNameW(parameters: *mut OpenFileName) -> i32;
-        fn CommDlgExtendedError() -> u32;
-    }
-
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain([0]).collect()
-    }
-
-    fn browse_image(owner: HWND) -> Result<Option<PathBuf>, DomainError> {
-        const EXPLORER: u32 = 0x0008_0000;
-        const FILE_MUST_EXIST: u32 = 0x0000_1000;
-        const NO_DEREFERENCE_LINKS: u32 = 0x0010_0000;
-        const NO_CHANGE_DIR: u32 = 0x0000_0008;
-        const DONT_ADD_TO_RECENT: u32 = 0x0200_0000;
-        let mut buffer = vec![0_u16; 32_768];
-        let title = wide("选择壁纸图片");
-        let mut filter: Vec<u16> = Vec::new();
-        for part in [
-            "图片文件 (*.png;*.jpg;*.jpeg;*.webp)",
-            "*.png;*.jpg;*.jpeg;*.webp",
-        ] {
-            filter.extend(wide(part));
-        }
-        filter.push(0);
-        let mut options: OpenFileName = unsafe { std::mem::zeroed() };
-        options.size = std::mem::size_of::<OpenFileName>() as u32;
-        options.owner = owner;
-        options.filter = filter.as_ptr();
-        options.filter_index = 1;
-        options.title = title.as_ptr();
-        options.file = buffer.as_mut_ptr();
-        options.max_file = buffer.len() as u32;
-        options.flags =
-            EXPLORER | FILE_MUST_EXIST | NO_DEREFERENCE_LINKS | NO_CHANGE_DIR | DONT_ADD_TO_RECENT;
-        if unsafe { GetOpenFileNameW(&mut options) } == 0 {
-            return match unsafe { CommDlgExtendedError() } {
-                0 => Ok(None),
-                _ => Err(DomainError::SourceUnreadable),
-            };
-        }
-        let len = buffer.iter().position(|&unit| unit == 0).unwrap_or(0);
-        if len == 0 {
-            return Err(DomainError::SourceUnreadable);
-        }
-        Ok(Some(PathBuf::from(String::from_utf16_lossy(
-            &buffer[..len],
-        ))))
-    }
 
     Arc::new(move || {
         let handle = handle.clone();
@@ -419,14 +340,20 @@ pub fn make_windows_wallpaper_picker<R: tauri::Runtime>(
             let window = handle
                 .get_webview_window("workspace")
                 .ok_or(DomainError::SourceUnreadable)?;
-            let owner = window.hwnd().map_err(|_| DomainError::SourceUnreadable)?.0 as usize;
-            let (tx, rx) = tokio::sync::oneshot::channel();
-            window
-                .run_on_main_thread(move || {
-                    let _ = tx.send(browse_image(owner as HWND));
-                })
-                .map_err(|_| DomainError::SourceUnreadable)?;
-            rx.await.map_err(|_| DomainError::SourceUnreadable)?
+            let mut paths = crate::platform::file_dialog::open_files(
+                &window,
+                crate::platform::file_dialog::OpenFileDialog {
+                    title: "选择壁纸图片",
+                    filter: &[(
+                        "图片文件 (*.png;*.jpg;*.jpeg;*.webp)",
+                        "*.png;*.jpg;*.jpeg;*.webp",
+                    )],
+                    allow_multiple: false,
+                    error_class: crate::platform::file_dialog::DialogErrorClass::Wallpaper,
+                },
+            )
+            .await?;
+            Ok(paths.pop())
         })
     })
 }

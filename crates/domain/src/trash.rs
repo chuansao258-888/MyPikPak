@@ -9,7 +9,7 @@ pub struct TrashEntry {
     pub kind: EntryKind,
     pub category: EntryCategory,
     pub size_bytes: Option<u64>,
-    pub deleted_at: Option<String>,
+    pub purge_at: Option<String>,
     pub original_parent_id: Option<EntryId>,
     pub original_path_label: String,
     pub retention_label: Option<String>,
@@ -69,4 +69,21 @@ pub enum ConfirmationScope {
 pub struct ConfirmationTicket {
     pub token: String,
     pub scope_binding: ConfirmationScope,
+}
+
+/// Stable trash ordering: purge time (desc by default, missing last), then id.
+// reuse-ignore: trash purge-time ordering; drive_sort compare_entries orders drive entries
+pub fn compare_trash(
+    a: &TrashEntry,
+    b: &TrashEntry,
+    direction: SortDirection,
+) -> std::cmp::Ordering {
+    let ordered = match (a.purge_at.as_ref(), b.purge_at.as_ref()) {
+        (Some(left), Some(right)) if direction == SortDirection::Desc => right.cmp(left),
+        (Some(left), Some(right)) => left.cmp(right),
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, None) => std::cmp::Ordering::Equal,
+    };
+    ordered.then_with(|| a.id.0.cmp(&b.id.0))
 }

@@ -8,7 +8,7 @@ import {
 } from "../../src/features/trash/state/reducer";
 import type { TrashEntry } from "../../src/features/trash";
 
-const item = (id: string, name: string): TrashEntry => ({ id, name, kind: "file", category: "doc", sizeBytes: 1, deletedAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null });
+const item = (id: string, name: string): TrashEntry => ({ id, name, kind: "file", category: "doc", sizeBytes: 1, purgeAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null });
 
 it("BRW-B13 trash restore/delete depart immediately and failed rows return in original non-name order", () => {
   const z = item("z", "Z"); const a = item("a", "A"); const m = item("m", "M");

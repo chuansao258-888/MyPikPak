@@ -17,7 +17,7 @@ export function HistoryDeleteDialog({ confirm, onCancel, onConfirm }: HistoryDel
       open
       tier="destructive"
       title={zhCN.history.deleteConfirmTitle(confirm.entryIds.length)}
-      body={zhCN.history.deleteConfirmDesc}
+      body={confirm.entryName ? zhCN.history.clearItemConfirmBody(confirm.entryName) : zhCN.history.deleteConfirmDesc}
       className="mp-history-delete-dialog"
       confirmLabel={zhCN.history.deleteConfirm}
       cancelLabel={zhCN.history.clearCancel}

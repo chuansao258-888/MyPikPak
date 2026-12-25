@@ -225,6 +225,54 @@ it("LC-11 a recognised row says its kind once", async () => {
   ]);
 });
 
+it("LC-37 the result state keeps focus on the dialog panel so Esc closes it", async () => {
+  const onClose = vi.fn();
+  const port = fakeCloud({
+    precheck: vi.fn().mockResolvedValue(checks(check(0, "valid_url", "url"))),
+    createTasks: vi.fn().mockImplementation((input: Parameters<CloudPort["createTasks"]>[0]) => Promise.resolve([{
+      index: 0, operationId: input.lines[0]!.operationId, taskId: "task-1", errorCode: null, outcome: "confirmed",
+    }] satisfies CloudAdmissionItem[])),
+  });
+  render(
+    <CloudCreateDialog
+      sessionId={sessionId} port={port} target={{ id: "folder-1", name: "下载目录" }} canReconcile
+      onClose={onClose} onCreated={vi.fn()} onOpenTasks={vi.fn()} onTargetChange={vi.fn()} onSessionChanged={vi.fn()}
+    />,
+  );
+  const user = userEvent.setup();
+  typeLines("https://example.com/a.bin");
+  expect(await screen.findByText("已识别 1 个链接")).toBeVisible();
+  const submit = screen.getByRole("button", { name: "添加 1 个任务" });
+  submit.focus();
+  await user.click(submit);
+  await screen.findByRole("region", { name: "提交结果" });
+  const panel = screen.getByRole("dialog");
+  await waitFor(() => expect(panel).toHaveFocus());
+  fireEvent.keyDown(panel, { key: "Escape" });
+  expect(onClose).toHaveBeenCalled();
+});
+
+it("LC-36 shows the torrent refusal sentences from the shared error table", async () => {
+  const user = userEvent.setup();
+  for (const [code, text] of [
+    ["torrent_invalid", "无法读取这个种子文件，请换一个文件。"],
+    ["torrent_too_large", "种子文件超过 10 MB。"],
+  ] as const) {
+    const port = fakeCloud({
+      pickTorrent: vi.fn().mockRejectedValue({ code, messageKey: `cloud.${code}`, retry: "none" }),
+    });
+    const view = render(
+      <CloudCreateDialog
+        sessionId={sessionId} port={port} target={{ id: "folder-1", name: "下载目录" }} canReconcile
+        onClose={vi.fn()} onCreated={vi.fn()} onOpenTasks={vi.fn()} onTargetChange={vi.fn()} onSessionChanged={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "打开种子文件" }));
+    expect(await screen.findByText(text)).toBeVisible();
+    view.unmount();
+  }
+});
+
 it("LC-11 the result of adding a link shows no task id", async () => {
   const port = fakeCloud({
     precheck: vi.fn().mockResolvedValue(checks(check(0, "valid_url", "url"))),

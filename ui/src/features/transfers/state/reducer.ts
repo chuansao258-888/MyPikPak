@@ -48,12 +48,14 @@ function parseTransferTask(raw: unknown): TransferTask | null {
   if (raw.speedBytesPerSec !== null && raw.speedBytesPerSec !== undefined && !isSafeCount(raw.speedBytesPerSec)) return null;
   if (raw.completedAt !== null && raw.completedAt !== undefined && typeof raw.completedAt !== "string") return null;
   if (raw.queueKind !== undefined && raw.queueKind !== "upload" && raw.queueKind !== "download") return null;
+  if (raw.hashing !== undefined && typeof raw.hashing !== "boolean") return null;
   if (raw.targetFolderId != null && typeof raw.targetFolderId !== "string") return null;
   if (raw.sourceReverifyRequired !== undefined && typeof raw.sourceReverifyRequired !== "boolean") return null;
   const error = raw.error === undefined || raw.error === null ? undefined : parseTransferPortError(raw.error);
   return {
     transferId: raw.transferId,
     ...(raw.queueKind !== undefined ? { queueKind: raw.queueKind } : {}),
+    ...(raw.hashing ? { hashing: true } : {}),
     ...(raw.targetFolderId != null ? { targetFolderId: raw.targetFolderId } : {}),
     ...(raw.sourceReverifyRequired ? { sourceReverifyRequired: true } : {}),
     sourceEntryId: raw.sourceEntryId,

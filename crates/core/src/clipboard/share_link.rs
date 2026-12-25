@@ -32,6 +32,26 @@ pub fn parse_share_link(text: &str) -> Option<ShareLink> {
     })
 }
 
+/// LC-25: extracts the bare share code from a bare code, a whitelisted PikPak
+/// share link (with optional query/fragment), or text containing such a link.
+/// Foreign hosts and invalid inputs return `None`.
+pub fn normalize_share_code(input: &str) -> Option<String> {
+    if input.chars().count() > MAX_CLIPBOARD_CHARS
+        || input
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    {
+        return None;
+    }
+    let trimmed = input.trim();
+    if is_share_code(trimmed) {
+        return Some(trimmed.to_owned());
+    }
+    let url = extract_share_url(input)?;
+    let (_, code) = url.rsplit_once("/s/")?;
+    Some(code.to_owned())
+}
+
 fn is_share_host(host: &str) -> bool {
     let lowered = host.to_ascii_lowercase();
     let base = lowered

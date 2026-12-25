@@ -136,8 +136,8 @@ for (const width of [1440, 980]) {
     const newButton = page.getByRole("button", { name: "新建片单", exact: true }).first();
     await expect(newButton).toBeVisible();
     await newButton.click();
-    await expect(page.getByRole("textbox", { name: "合集名称" })).toBeVisible();
-    await page.getByRole("textbox", { name: "合集名称" }).press("Escape");
+    await expect(page.getByRole("textbox", { name: "片单名称" })).toBeVisible();
+    await page.getByRole("textbox", { name: "片单名称" }).press("Escape");
     // The compact window opened the tree as a drawer; its scrim dismisses it
     // before the overview cards can be clicked again.
     if (width <= 1024) {

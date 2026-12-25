@@ -177,13 +177,13 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   expect(contextMenuBox).not.toBeNull();
   expect(Math.abs(contextMenuBox!.width - 222.4)).toBeLessThanOrEqual(1);
   // UX-05: action groups keep the adopted order and separators.
-  // LIB-B01: folders also offer 「导入到影库」 next to 「加入合集」.
+  // LIB-B01: folders also offer 「导入到影库」 next to 「加入片单」.
   await expect(page.getByRole("menuitem")).toHaveCount(6);
-  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["打开", "详细信息", "固定", "加入合集", "导入到影库", "下载到 PC"]);
+  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["打开", "详细信息", "固定", "加入片单", "导入到影库", "下载到 PC"]);
   await expect(contextMenu.locator(":scope > [role=separator]")).toHaveCount(2);
-  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
-  await expect(page.getByRole("menu", { name: "最近使用的合集" }).getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
+  await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
+  await expect(page.getByRole("menu", { name: "最近使用的片单" }).getByRole("menuitem", { name: "选择片单…" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   await page.keyboard.press("Escape");
   await folder.click();
@@ -201,18 +201,18 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "详细信息", exact: true })).toBeFocused();
   await page.getByRole("option").first().click({ modifiers: ["Control"] });
-  await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "下载到 PC" })).toBeVisible();
-  await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "加入合集" })).toBeVisible();
-  await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "详细信息" })).toHaveCount(0);
-  await expect(page.locator(".mp-selection-bar button:not(.mp-icon-button)")).toHaveCount(0);
+  await expect(page.locator('.mp-shell > .mp-selection-bar[data-open="true"]').getByRole("button", { name: "下载到 PC" })).toBeVisible();
+  await expect(page.locator('.mp-shell > .mp-selection-bar[data-open="true"]').getByRole("button", { name: "加入片单" })).toBeVisible();
+  await expect(page.locator('.mp-shell > .mp-selection-bar[data-open="true"]').getByRole("button", { name: "详细信息" })).toHaveCount(0);
+  await expect(page.locator('.mp-shell > .mp-selection-bar[data-open="true"] button:not(.mp-icon-button)')).toHaveCount(0);
   await expect(page.locator(".mp-selection-header").getByLabel("已选 2 项")).toBeVisible();
   await expect(page.locator(".mp-selection-header").getByRole("button", { name: "取消选择" })).toBeVisible();
   await folder.click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(3);
-  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["固定", "加入合集", "下载到 PC"]);
-  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
-  await expect(page.getByRole("menu", { name: "最近使用的合集" }).getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
+  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["固定", "加入片单", "下载到 PC"]);
+  await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
+  await expect(page.getByRole("menu", { name: "最近使用的片单" }).getByRole("menuitem", { name: "选择片单…" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "下载到 PC" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "详细信息" })).toHaveCount(0);
@@ -237,21 +237,21 @@ test("Compact exposes sort on the title row and uses the shared detail and selec
   const selectionBar = page.locator(".mp-selection-bar[data-open='true']");
   await expect(selectionBar).toBeVisible();
   await expect(selectionBar.locator("button:not(.mp-icon-button)")).toHaveCount(0);
-  await expect(selectionBar.getByRole("button", { name: "加入合集" })).toBeVisible();
+  await expect(selectionBar.getByRole("button", { name: "加入片单" })).toBeVisible();
   await expect(page.locator(".mp-selection-header").getByLabel("已选 1 项")).toBeVisible();
   expect(await selectionBar.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.getByRole("button", { name: "取消选择" }).click();
   await file.click({ button: "right", position: { x: 16, y: 18 } });
   // UX-05: the compact context menu retains the same action order.
   await expect(page.getByRole("menuitem")).toHaveCount(4);
-  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["详细信息", "固定", "加入合集", "下载到 PC"]);
+  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["详细信息", "固定", "加入片单", "下载到 PC"]);
   const filesBarNames = await selectionBar.locator("button").evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute("aria-label") ?? button.getAttribute("title")));
   const filesMenuNames = await page.getByRole("menuitem").allTextContents();
   expect(filesMenuNames).toEqual(expect.arrayContaining(filesBarNames));
-  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
-  await expect(page.getByRole("menu", { name: "最近使用的合集" }).getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
+  await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
+  await expect(page.getByRole("menu", { name: "最近使用的片单" }).getByRole("menuitem", { name: "选择片单…" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   const menu = await page.locator('.mp-context-menu[aria-label="条目操作"]').boundingBox();
   // The two visible action groups are separated (download vs. destructive trash).

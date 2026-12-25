@@ -2,6 +2,7 @@ import type { DriveListInput } from "../../../src/features/files";
 import type { PreviewAccountMode } from "../account";
 import type { PreviewSettingsMode } from "../settings";
 import type { PreviewSearchPhase } from "../search";
+import type { PreviewSwitches } from "../switches";
 
 export type PreviewScenarioId =
   | "normal"
@@ -65,7 +66,7 @@ export type PreviewScenarioId =
   | "showcase"
   | "duplicates";
 
-export interface PreviewPortsOptions {
+export interface PreviewPortsOptions extends PreviewSwitches {
   scenario: PreviewScenarioId;
   baseDelayMs?: number;
   /** FX-BUG-1: separate cached facet paint from its network refresh. */
@@ -114,6 +115,8 @@ export interface PreviewPortsOptions {
     /** COL-3: pages the cinema reconcile crawler requested (cursor + item count). */
     cinemaRemotePages?: { parentId: string; cursor: string | number | null; itemCount: number }[];
   };
+  /** Lc15 r5 screenshots: synthetic uploads stay active (running) instead of completing at once. */
+  uploadPending?: boolean;
   /** STU-B04 preview harness: serve a persisted first page, then delay/fail the refresh. */
   netSnapshots?: boolean;
   netSnapshotFail?: boolean;

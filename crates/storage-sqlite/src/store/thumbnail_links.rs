@@ -213,29 +213,22 @@ impl ThumbnailLinkStore for SqliteTransferStore {
         if account.trim().is_empty() {
             return Ok(());
         }
-        // THC-B12 (amended 2026-12-10): cap = search-index media count × 1.2,
-        // recomputed once per purge on the read pool, never per chunk.
-        // SC-A5: media rows are files, so the count reads the partial preview
-        // index as a covering index; the EXPLAIN QUERY PLAN line is:
-        // SEARCH search_index_entries USING COVERING INDEX idx_search_entries_preview (account_scope=?)
+        // LC-27 (a): count the links first; when they do not exceed one purge
+        // chunk, skip the media count and the cap trim.
         let account_scope = account.to_owned();
-        self.thumbnail_cap_count_queries
-            .fetch_add(1, Ordering::Relaxed);
-        let media = self
+        let links = self
             .call_read(move |conn| {
                 conn.query_row(
-                    "SELECT count(*) FROM search_index_entries \
-                     INDEXED BY idx_search_entries_preview \
-                     WHERE account_scope=?1 AND entry_kind = 'file' \
-                       AND category IN ('image','video')",
+                    "SELECT count(*) FROM thumbnail_links WHERE account_scope=?1",
                     params![account_scope],
                     |row| row.get::<_, i64>(0),
                 )
                 .map_err(|_| crate::transfers_storage_failed())
             })
             .map_err(|_| DomainError::StorageFailed)? as usize;
-        // × 1.2 in integer arithmetic, saturating.
-        let cap = media.saturating_mul(6) / 5;
+        if links == 0 {
+            return Ok(());
+        }
         // Expired rows first, one chunk per background writer job (TL-PR-2);
         // the short sleep between chunks lets foreground jobs interleave.
         loop {
@@ -264,6 +257,32 @@ impl ThumbnailLinkStore for SqliteTransferStore {
             }
             super::yield_between_purge_chunks();
         }
+        if links <= limits::THUMBNAIL_LINK_PURGE_CHUNK_ROWS {
+            return Ok(());
+        }
+        // THC-B12 (amended 2026-12-10): cap = search-index media count × 1.2,
+        // recomputed once per purge on the read pool, never per chunk.
+        // SC-A5: media rows are files, so the count reads the partial preview
+        // index as a covering index; the EXPLAIN QUERY PLAN line is:
+        // SEARCH search_index_entries USING COVERING INDEX idx_search_entries_preview (account_scope=?)
+        let account_scope = account.to_owned();
+        self.thumbnail_cap_count_queries
+            .fetch_add(1, Ordering::Relaxed);
+        let media = self
+            .call_read(move |conn| {
+                conn.query_row(
+                    "SELECT count(*) FROM search_index_entries \
+                     INDEXED BY idx_search_entries_preview \
+                     WHERE account_scope=?1 AND entry_kind = 'file' \
+                       AND category IN ('image','video')",
+                    params![account_scope],
+                    |row| row.get::<_, i64>(0),
+                )
+                .map_err(|_| crate::transfers_storage_failed())
+            })
+            .map_err(|_| DomainError::StorageFailed)? as usize;
+        // × 1.2 in integer arithmetic, saturating.
+        let cap = media.saturating_mul(6) / 5;
         // Per-account cap, oldest expiry first, same chunk shape. THC-B12
         // (amended): the row count is taken ONCE in the first job; later jobs
         // delete min(1 000, remaining) without re-counting (STU-B05).

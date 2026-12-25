@@ -29,7 +29,7 @@ function SlotHarness({ keepSelection = false }: { keepSelection?: boolean }) {
   const [selected, setSelected] = useState(true);
   return (
     <div className="mp-shell">
-      <SelectionActionBar open={selected} groups={[]} />
+      <SelectionActionBar menuLabel="所选项操作" open={selected} groups={[]} />
       <button
         type="button"
         onClick={() => {
@@ -219,7 +219,7 @@ function DownloadToastHarness({ transferPort }: { transferPort: TransferPort }) 
   });
   return (
     <div className="mp-shell">
-      <SelectionActionBar open={selection.length > 0} groups={[]} />
+      <SelectionActionBar menuLabel="所选项操作" open={selection.length > 0} groups={[]} />
       <span data-testid="selection">{selection.join(",")}</span>
       <span data-testid="page">{page}</span>
       <FeedbackRegion id="app" />
@@ -351,7 +351,7 @@ function WithdrawHarness({ onFirstDone }: { onFirstDone?: () => void }) {
   const keys = useRef<number[]>([]);
   return (
     <div className="mp-shell">
-      <SelectionActionBar open groups={[]} />
+      <SelectionActionBar menuLabel="所选项操作" open groups={[]} />
       {feedback.appToast ? (
         <Toast
           key={feedback.appToast.key}

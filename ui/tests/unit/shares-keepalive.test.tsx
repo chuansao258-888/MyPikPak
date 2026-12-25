@@ -250,6 +250,7 @@ describe("SharesPage keep-alive and silent refresh", () => {
     );
 
     expect(screen.queryByText("旧会话分享.mp4")).not.toBeInTheDocument();
-    expect(screen.getByText("正在读取分享…")).toBeVisible();
+    // The words come with the spinner, after the 150 ms delay of LoadingState (UI-46).
+    expect(await screen.findByText("正在读取分享…")).toBeVisible();
   });
 });

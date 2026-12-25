@@ -8,6 +8,8 @@ use tokio::{
 
 pub trait Diagnostics: Send + Sync {
     fn record(&self, site: Site, status: u16, elapsed: Duration);
+    // reuse-ignore: Diagnostics sink method; each transport host supplies its own redacted redirect line
+    fn redirect(&self, _site: Site, _request_url: &str, _location: Option<&str>) {}
 }
 /// Tokio time is driven by the runtime's virtual clock in offline tests.
 pub struct ThrottledHttp {
@@ -79,7 +81,7 @@ impl ScrapeHttp for ThrottledHttp {
                         *next = start + spacing;
                         let result = timeout(
                             Duration::from_millis(mypikpak_domain::limits::HTTP_REQUEST_TIMEOUT_MS),
-                            inner.send(req),
+                            inner.send(req.clone()),
                         )
                         .await
                         .unwrap_or(Err(DomainError::DriveTimeout));
@@ -100,12 +102,26 @@ impl ScrapeHttp for ThrottledHttp {
                             status: response.status,
                             ..Default::default()
                         };
-                        let retry = matches!(
-                            mypikpak_domain::http::classify_http(&signal, false),
-                            mypikpak_domain::http::HttpClass::RateLimited { .. }
-                                | mypikpak_domain::http::HttpClass::Retryable { .. }
-                                | mypikpak_domain::http::HttpClass::ServerError
-                        );
+                        let class = mypikpak_domain::http::classify_http(&signal, false);
+                        if class == mypikpak_domain::http::HttpClass::Redirect {
+                            diag.redirect(site, &req.url, response.location.as_deref());
+                        }
+                        // APH-R6: a JavDB 429 closes the shared door and is
+                        // never retried; every other rate limit/5xx keeps the
+                        // LIB-B13 backoff.
+                        let javdb_rate_limit = site == Site::JavDb
+                            && matches!(
+                                class,
+                                mypikpak_domain::http::HttpClass::RateLimited { .. }
+                            );
+                        let retry = req.retry
+                            && !javdb_rate_limit
+                            && matches!(
+                                class,
+                                mypikpak_domain::http::HttpClass::RateLimited { .. }
+                                    | mypikpak_domain::http::HttpClass::Retryable { .. }
+                                    | mypikpak_domain::http::HttpClass::ServerError
+                            );
                         if !retry {
                             *crate::shared::sync::lock(&slot) = Some(Ok(response));
                             return crate::shared::tasks::PollTick::Stop;
@@ -168,6 +184,8 @@ mod tests {
             url: "https://pics.dmm.co.jp/secret".into(),
             json: None,
             no_redirect: true,
+            retry: true,
+            max_bytes: None,
         }
     }
     #[test]
@@ -326,12 +344,16 @@ mod tests {
             url: "https://api.video.dmm.co.jp/graphql".into(),
             json: Some(serde_json::json!({})),
             no_redirect: true,
+            retry: true,
+            max_bytes: None,
         };
         let cdn = || HttpRequest {
             site: Site::Dmm,
             url: "https://pics.dmm.co.jp/digital/video/abp00100/abp00100pl.jpg".into(),
             json: None,
             no_redirect: true,
+            retry: true,
+            max_bytes: None,
         };
         let (a, b, c, d) = tokio::join!(
             http.send(api()),
@@ -365,6 +387,32 @@ mod tests {
         assert!(
             cdn_gap < Duration::from_millis(1_000),
             "CDN probes do not wait on the API lane"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn aph_r6_javdb_429_is_not_retried() {
+        let t = Arc::new(Transport {
+            status: 429,
+            ..Default::default()
+        });
+        let http = ThrottledHttp::new(t.clone(), t.clone());
+        let response = http
+            .send(HttpRequest {
+                site: Site::JavDb,
+                url: "https://javdb.com/search?q=SSIS-001&f=all".into(),
+                json: None,
+                no_redirect: true,
+                retry: true,
+                max_bytes: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(response.status, 429);
+        assert_eq!(
+            crate::shared::sync::lock(&t.log).len(),
+            1,
+            "a JavDB 429 closes the door and is never retried"
         );
     }
 }

@@ -4,6 +4,7 @@ import { Truncate } from "../../../components/Truncate";
 import { DriveMenu } from "../../../components/DriveMenu";
 import { useWindowedList } from "../../../components/useWindowedList";
 import { formatByteSize } from "../../../domain/format";
+import { entryVisualForName } from "../../../domain/entryVisual";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ArchiveEntry } from "../state/types";
 import { archiveEntryName } from "../state/types";
@@ -42,6 +43,7 @@ export function ArchiveEntriesList({ entries, selected, navigate, selectEntry, s
       {entries.slice(windowed.start, windowed.end).map((entry) => {
         const name = archiveEntryName(entry.path);
         const checked = selected.has(entry.path);
+        const visual = entryVisualForName(name, entry.isDirectory ? "folder" : "file");
         return (
           <div key={entry.path} role="listitem" className="mp-archive-entry"
             data-directory={entry.isDirectory ? "true" : "false"}
@@ -54,8 +56,8 @@ export function ArchiveEntriesList({ entries, selected, navigate, selectEntry, s
                 CON-S-5: the badge forwards its modifiers to the same selectEntry as the body,
                 so Shift ranges identically. Accessible item labels stay locale-driven. */}
             <span className="mp-selection-tile">
-              <span className={`mp-task-tile mp-tile-${entry.isDirectory ? "folder" : "doc"}`} aria-hidden="true">
-                <Icon name={entry.isDirectory ? "folder" : "doc"} size={16} />
+              <span className={`mp-task-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
+                <Icon name={visual.icon} size={16} />
               </span>
               <SelectionCircle badge focusable entryId={entry.path} name={name}
                 label={checked ? labels.unselectItem(name) : labels.selectItem(name)}

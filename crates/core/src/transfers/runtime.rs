@@ -80,6 +80,7 @@ impl Runtime {
                     operation_id: record.operation.clone(),
                     target_folder_id: record.target.clone(),
                     source_reverify_required: record.needs_reprobe,
+                    hashing: self.hash_bytes.is_some(),
                 })
             }),
             source_entry_id: self.task.source_entry_id.clone(),
@@ -87,7 +88,9 @@ impl Runtime {
             category: self.task.category,
             transferred_bytes: self.view_bytes(),
             total_bytes: self.task.total_bytes,
-            speed_bytes_per_sec: if self.task.state == TransferState::Running {
+            speed_bytes_per_sec: if self.task.state == TransferState::Running
+                && self.hash_bytes.is_none()
+            {
                 self.speed
             } else {
                 None

@@ -16,6 +16,7 @@ export type TransferStateName =
 export interface TransferTask {
   transferId: string;
   queueKind?: "download" | "upload";
+  hashing?: boolean;
   targetFolderId?: string | null;
   sourceReverifyRequired?: boolean;
   sourceEntryId: string;

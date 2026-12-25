@@ -1,15 +1,19 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { CollectionEntry } from "../../../components/FileCard";
 import type { DriveEntry } from "../../../domain/drive";
 import type { LibraryEntity, LibraryEntityRef, LibraryWorkDetail } from "../../../domain/library";
 import type { WorkSummary } from "../../../domain/collectionWorks";
 import type { LibrarySegment } from "./useLibraryPrefs";
 import { avatarListItem, driveEntryToListItem } from "../domain/listItems";
+import { wantsCloudPhoto, type ActorPhotoUrls } from "../domain/actorPhoto";
 
 interface Options {
   segment: LibrarySegment;
   segmentItems: LibraryEntity[];
-  actorItems: LibraryEntity[];
+  /** APH: the actor rows currently rendered by the virtualised actor grid. */
+  visibleActors: readonly LibraryEntity[];
+  /** APH-R1: an actor with an address of its local photo asks for no cloud photo. */
+  photoUrls: ActorPhotoUrls;
   entries: DriveEntry[];
   summaries: Record<string, WorkSummary>;
   entity: LibraryEntityRef | null;
@@ -25,7 +29,8 @@ interface Options {
 export function useLibraryThumbTargets({
   segment,
   segmentItems,
-  actorItems,
+  visibleActors,
+  photoUrls,
   entries,
   summaries,
   entity,
@@ -37,10 +42,12 @@ export function useLibraryThumbTargets({
   summaryOnVisibleIds,
   onVisibleEntriesChange,
 }: Options) {
-  const publishVisible = useCallback(
+  /** What the wall and the work page showed last: published again when a cloud photo is needed after all (U9). */
+  const wallRange = useRef<readonly [number, number] | null>(null);
+  const workStills = useRef<{ work: string | null; visible: DriveEntry[] } | null>(null);
+  const publishWall = useCallback(
     (start: number, end: number) => {
-      modelOnVisible(start, end);
-      summaryOnVisible(start, end);
+      wallRange.current = [start, end];
       const visible = entries.slice(start, end + 1).map((entry) => {
         const cover = summaries[entry.id]?.cover;
         if (!cover) {
@@ -54,18 +61,34 @@ export function useLibraryThumbTargets({
           modifiedAt: cover.modifiedAt,
         });
       });
-      const headerAvatar = entity?.avatarEntryId ? [avatarListItem(entity.avatarEntryId, entity.name)] : [];
+      const headerAvatar = entity?.avatarEntryId && wantsCloudPhoto(entity, photoUrls) ? [avatarListItem(entity.avatarEntryId, entity.name)] : [];
       onVisibleEntriesChange([...visible, ...headerAvatar]);
     },
-    [entries, summaries, summaryOnVisible, onVisibleEntriesChange, entity, modelOnVisible],
+    [entries, summaries, onVisibleEntriesChange, entity, photoUrls],
   );
+  const publishVisible = useCallback((start: number, end: number) => {
+    modelOnVisible(start, end);
+    summaryOnVisible(start, end);
+    publishWall(start, end);
+  }, [modelOnVisible, publishWall, summaryOnVisible]);
 
   const onVisibleThumbnails = useCallback((visible: DriveEntry[]) => {
-    const avatars = (workDetail?.actors ?? []).flatMap((actor) => actor.avatarEntryId
+    workStills.current = { work: selectedWork, visible };
+    const avatars = (workDetail?.actors ?? []).flatMap((actor) => actor.avatarEntryId && wantsCloudPhoto(actor, photoUrls)
       ? [avatarListItem(actor.avatarEntryId, actor.name)]
       : []);
     onVisibleEntriesChange([...visible.map(driveEntryToListItem), ...avatars]);
-  }, [onVisibleEntriesChange, workDetail]);
+  }, [onVisibleEntriesChange, photoUrls, selectedWork, workDetail]);
+
+  const withoutAddress = [...photoUrls].filter(([, url]) => url === null).map(([entityId]) => entityId).join(",");
+  useEffect(() => {
+    if (!withoutAddress) return;
+    if (selectedWork) {
+      if (workStills.current?.work === selectedWork) onVisibleThumbnails(workStills.current.visible);
+    } else if (entity && wallRange.current) {
+      publishWall(...wallRange.current);
+    }
+  }, [withoutAddress]);
 
   const coverFor = (folderId: string) => {
     const cover = summaries[folderId]?.cover;
@@ -103,12 +126,12 @@ export function useLibraryThumbTargets({
       })];
     });
     const avatars = segment === "actors"
-      ? actorItems.flatMap((item) => item.avatarEntryId ? [avatarListItem(item.avatarEntryId, item.name)] : [])
+      ? visibleActors.flatMap((item) => item.avatarEntryId && wantsCloudPhoto(item, photoUrls) ? [avatarListItem(item.avatarEntryId, item.name)] : [])
       : [];
     if (visibleEntries.length + avatars.length > 0) {
       onVisibleEntriesChange([...visibleEntries, ...avatars]);
     }
-  }, [segment, recentKey, summaries, actorItems, selectedWork]);
+  }, [segment, recentKey, summaries, visibleActors, selectedWork, withoutAddress]);
 
   return {
     publishVisible,

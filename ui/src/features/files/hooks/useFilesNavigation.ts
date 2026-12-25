@@ -13,7 +13,7 @@ import {
 } from "../state/reducer";
 import { readFacetSnapshot } from "../state/facetSnapshots";
 import { selectFilesEntry, toggleSelectAllLoaded } from "../state/selection";
-import { canOpenMediaEntry } from "../state/selectors";
+import { resolveEntryOpenAction } from "../state/selectors";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import { FolderScrollMemory } from "../state/folderScrollMemory";
 import type { DriveDisplayModesController } from "../state/displayModeMemory";
@@ -68,7 +68,12 @@ export function useFilesNavigation({
   const pendingScrollEntryId = useRef<string | null>(null);
   const restoreScrollFrame = useRef<number | null>(null);
   const detailRequest = useRef(0);
-  const pendingFolderRestore = useRef<BreadcrumbItem[] | null>(null);
+  const pendingFolderRestore = useRef<{
+    sessionId: string;
+    facet: FilesState["facet"];
+    parentId: string | null;
+    afterCollectionEpoch: number;
+  } | null>(null);
   const scrollMemory = useRef(new FolderScrollMemory(sessionId));
   scrollMemory.current.switchSession(sessionId);
 
@@ -98,9 +103,6 @@ export function useFilesNavigation({
   const [context, setContext] = useState<{
     entry: CollectionEntry; sessionId: string; epoch: number; anchor: HTMLElement; x: number; y: number;
   } | null>(null);
-  const [blankContext, setBlankContext] = useState<{
-    sessionId: string; anchor: HTMLElement; x: number; y: number;
-  } | null>(null);
 
   const navTargetDisplay = useCallback((targetId: string | null, facet: FilesState["facet"]) => {
     const resolved = displayModes?.resolve(folderDisplayKey(targetId, facet));
@@ -118,7 +120,12 @@ export function useFilesNavigation({
       updateFiles((prev) => beginRetryInitial({ ...prev, breadcrumbs }));
       return;
     }
-    pendingFolderRestore.current = breadcrumbs;
+    pendingFolderRestore.current = {
+      sessionId: stateRef.current.sessionId,
+      facet: stateRef.current.facet,
+      parentId,
+      afterCollectionEpoch: stateRef.current.collectionEpoch,
+    };
     transitionFolder(direction, () => updateFiles((prev) => beginDirectoryNavigation(prev, {
       parentId, breadcrumbs, ...navTargetDisplay(parentId, prev.facet),
     })));
@@ -127,6 +134,7 @@ export function useFilesNavigation({
   const navigateToFolder = useCallback((targetId: string | null) => {
     setPendingSelect(null);
     pendingScrollEntryId.current = null;
+    pendingFolderRestore.current = null;
     if (targetId === null) {
       focusAfterNavigation.current = true;
       enterFolder("back", [{ id: null, name: zhCN.files.rootAncestor }]);
@@ -148,6 +156,7 @@ export function useFilesNavigation({
     if (!facet) return;
     setPendingSelect(null);
     pendingScrollEntryId.current = null;
+    pendingFolderRestore.current = null;
     const snapshot = readFacetSnapshot(sessionId, facet);
     if (snapshot) restoreFacetScroll?.(snapshot.scrollTop, snapshot.state.items.length);
     transitionFolder("back", () => updateFiles((prev) => restoreFacetList(prev, snapshot?.state ?? null, navTargetDisplay(null, facet))));
@@ -162,6 +171,7 @@ export function useFilesNavigation({
     if (idx === -1 || idx === stateRef.current.breadcrumbs.length - 1) return;
     setPendingSelect(null);
     pendingScrollEntryId.current = null;
+    pendingFolderRestore.current = null;
     if (searchOrigin) {
       const originIdx = stateRef.current.breadcrumbs.findIndex((b) => b.id === searchOrigin.folderId);
       if (originIdx === -1 || idx < originIdx) searchOrigin.onClear();
@@ -212,13 +222,18 @@ export function useFilesNavigation({
     // BRW-B16.1: a folder opened inside a facet stays on the facet tab and lists
     // its children through the normal folder path (the facet tab only steers the
     // sidebar highlight and the crumb root; the request goes to listDirectory).
-    if (entry.kind === "folder") {
+    const action = resolveEntryOpenAction(entry);
+    if (action === "folder") {
       setPendingSelect(null);
       pendingScrollEntryId.current = null;
       enterFolder("forward", [...stateRef.current.breadcrumbs, { id: entry.id, name: entry.name }]);
       return;
     }
-    if (canOpenMediaEntry(entry, onOpenMedia) && onOpenMedia) {
+    if (action === "archive") {
+      onOpenArchive?.({ id: entry.id, name: entry.name });
+      return;
+    }
+    if (onOpenMedia) {
       onOpenMedia({ id: entry.id, name: entry.name, category: entry.category });
       return;
     }
@@ -245,8 +260,17 @@ export function useFilesNavigation({
       focusAfterNavigation.current = false;
     }
     // BRW-B15: the facet LIST scroll belongs to the facet snapshot; BRW-B16: a folder
-    // inside a facet uses the normal folder scroll memory.
-    if (!scroll || pendingFolderRestore.current !== state.breadcrumbs) return;
+    // inside a facet uses the normal folder scroll memory. F10: match by navigation scope
+    // and collectionEpoch so a late breadcrumb enrichment does not cancel scroll restore.
+    const pending = pendingFolderRestore.current;
+    if (
+      !scroll
+      || !pending
+      || pending.sessionId !== state.sessionId
+      || pending.facet !== state.facet
+      || pending.parentId !== state.parentId
+      || state.collectionEpoch <= pending.afterCollectionEpoch
+    ) return;
     if (state.facet && state.parentId === null) {
       pendingFolderRestore.current = null;
       return;
@@ -274,7 +298,7 @@ export function useFilesNavigation({
         ? selectFilesEntry(prev, memory.selectionAnchorId!, { additive: false, range: false })
         : prev);
     }
-  }, [pageRef, state.breadcrumbs, state.collectionEpoch, state.facet, state.items, state.loadStatus, state.parentId, stateRef, updateFiles]);
+  }, [pageRef, state.collectionEpoch, state.facet, state.items, state.loadStatus, state.parentId, state.sessionId, stateRef, updateFiles]);
 
   useLayoutEffect(() => {
     const entryId = pendingScrollEntryId.current;
@@ -291,7 +315,6 @@ export function useFilesNavigation({
 
   const detail = details?.sessionId === sessionId && details.epoch === state.collectionEpoch ? details : null;
   const openContext = context?.sessionId === sessionId && context.epoch === state.collectionEpoch ? context : null;
-  const openBlankContext = blankContext?.sessionId === sessionId ? blankContext : null;
 
   const requestDetails = useCallback((entryId: string, anchor: HTMLElement) => {
     const port = drivePortRef.current;
@@ -332,9 +355,7 @@ export function useFilesNavigation({
     focusAfterNavigation,
     detail,
     openContext,
-    openBlankContext,
     setContext,
-    setBlankContext,
     navigateToFolder,
     handleNavigateCrumb,
     handleOpenEntry,

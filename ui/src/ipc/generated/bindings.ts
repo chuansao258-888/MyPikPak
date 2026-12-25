@@ -69,6 +69,10 @@ export const commands = {
 	libraryScrapeCancel: (input: LibraryScrapeCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_cancel", { input }, options),
 	libraryScrapeChoose: (input: LibraryScrapeChooseInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_choose", { input }, options),
 	libraryScrapePreview: (input: LibraryScrapePreviewInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryPreviewDto>("library_scrape_preview", { input }, options),
+	libraryScrapeRetry: (input: LibraryScrapeRetryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_retry", { input }, options),
+	libraryActorPhotosStart: (input: LibraryActorPhotosStartInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryActorPhotosStartDto>("library_actor_photos_start", { input }, options),
+	libraryActorPhotosCancel: (input: LibraryActorPhotosCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_actor_photos_cancel", { input }, options),
+	libraryActorPhotoUrls: (input: LibraryActorPhotoUrlsInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryActorPhotoUrlDto[]>("library_actor_photo_urls", { input }, options),
 	librarySubtitleEnqueue: (input: LibrarySubtitleEnqueueInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_subtitle_enqueue", { input }, options),
 	librarySubtitleStatus: (input: LibrarySubtitleStatusInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySubtitleStatusDto_Serialize[]>("library_subtitle_status", { input }, options),
 	librarySetManualCode: (input: LibrarySetManualCodeInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_set_manual_code", { input }, options),
@@ -350,6 +354,7 @@ export type ArchiveExtractStatusDto_Deserialize = {
 	completedCount: number,
 	totalCount: number,
 	extractId?: string | null,
+	resultFolderId?: string | null,
 };
 
 export type ArchiveExtractStatusDto_Serialize = {
@@ -357,6 +362,7 @@ export type ArchiveExtractStatusDto_Serialize = {
 	completedCount: number,
 	totalCount: number,
 	extractId: string | null,
+	resultFolderId: string | null,
 };
 
 export type ArchiveIssueDto = {
@@ -1067,7 +1073,9 @@ export type CoverSource = "dmm_official_hd" | "dmm_probed" | "mgstage_official" 
  *  SCRX R8: the uncensored factory's own image, validated by
  *  `OfficialSiteCover` (https host allow-list, decodable JPEG, ≥400×225).
  */
-"official_site" | "no_official_cover";
+"official_site" | 
+/**  LC-45: the JavDB cover, accepted only when the mark test is clean. */
+"jav_db_clean" | "no_official_cover";
 
 export type CoverageCompleteness = "none" | "complete" | "partial";
 
@@ -1796,6 +1804,50 @@ export type IpcError_Serialize = {
 	operationId?: string,
 };
 
+export type LibraryActorPhotoChangeDto = {
+	entityId: number,
+	photoAt: number,
+};
+
+export type LibraryActorPhotoProgressDto = {
+	sessionId: string,
+	jobId: string,
+	done: number,
+	total: number,
+	found: number,
+	remaining: number,
+	javdbClosed: boolean,
+	state: LibraryActorPhotoStateDto,
+	changed: LibraryActorPhotoChangeDto[],
+};
+
+export type LibraryActorPhotoStateDto = "running" | "done" | "stopped" | "failed";
+
+export type LibraryActorPhotoUrlDto = {
+	entityId: number,
+	url: string,
+};
+
+export type LibraryActorPhotoUrlsInput = {
+	expectedSessionId: string,
+	entityIds: number[],
+};
+
+export type LibraryActorPhotosCancelInput = {
+	expectedSessionId: string,
+	jobId: string,
+};
+
+export type LibraryActorPhotosStartDto = {
+	jobId: string,
+	total: number,
+};
+
+export type LibraryActorPhotosStartInput = {
+	expectedSessionId: string,
+	requestId: string,
+};
+
 export type LibraryCandidateDto = {
 	candidateId: string,
 	title: string,
@@ -1835,6 +1887,8 @@ export type LibraryEntitiesPageDto_Deserialize = {
 	nextCursor?: string | null,
 	/**  L28: counted on the first page only; later cursor pages send `null`. */
 	total?: number | null,
+	/**  APH-R3: missing-photo actor count on the first actor page without a query. */
+	missingPhotos?: number | null,
 };
 
 export type LibraryEntitiesPageDto_Serialize = {
@@ -1842,6 +1896,8 @@ export type LibraryEntitiesPageDto_Serialize = {
 	nextCursor: string | null,
 	/**  L28: counted on the first page only; later cursor pages send `null`. */
 	total: number | null,
+	/**  APH-R3: missing-photo actor count on the first actor page without a query. */
+	missingPhotos: number | null,
 };
 
 export type LibraryEntitiesPageInput = LibraryEntitiesPageInput_Serialize | LibraryEntitiesPageInput_Deserialize;
@@ -1872,6 +1928,7 @@ export type LibraryEntityDto_Deserialize = {
 	name: string,
 	count: number,
 	avatarEntryId?: string | null,
+	photoAt?: number | null,
 	recentFolderIds: string[],
 };
 
@@ -1881,6 +1938,7 @@ export type LibraryEntityDto_Serialize = {
 	name: string,
 	count: number,
 	avatarEntryId: string | null,
+	photoAt: number | null,
 	recentFolderIds: string[],
 };
 
@@ -1890,12 +1948,14 @@ export type LibraryEntityRefDto_Deserialize = {
 	entityId: number,
 	name: string,
 	avatarEntryId?: string | null,
+	photoAt?: number | null,
 };
 
 export type LibraryEntityRefDto_Serialize = {
 	entityId: number,
 	name: string,
 	avatarEntryId: string | null,
+	photoAt: number | null,
 };
 
 export type LibraryFacetFilterDto = LibraryFacetFilterDto_Serialize | LibraryFacetFilterDto_Deserialize;
@@ -2040,6 +2100,12 @@ export type LibraryScrapeProgressDto = {
 	jobId: string,
 	folderId: string,
 	outcome: LibraryOutcomeDto,
+};
+
+export type LibraryScrapeRetryInput = {
+	expectedSessionId: string,
+	jobId: string,
+	folderIds: string[],
 };
 
 export type LibrarySessionInput = {
@@ -3066,6 +3132,7 @@ export type SearchHitDto_Deserialize = {
 	starred: boolean,
 	parentId?: string | null,
 	locationLabel: string,
+	ancestorIds: string[],
 	matchedRanges: TextRangeDto[],
 };
 
@@ -3079,6 +3146,7 @@ export type SearchHitDto_Serialize = {
 	starred: boolean,
 	parentId: string | null,
 	locationLabel: string,
+	ancestorIds: string[],
 	matchedRanges: TextRangeDto[],
 };
 
@@ -3529,9 +3597,9 @@ export type ShareRecordDto_Serialize = {
 
 export type ShareResolveDto = ShareResolveDto_Serialize | ShareResolveDto_Deserialize;
 
-export type ShareResolveDto_Deserialize = { status: "ok"; snapshot: ExternalShareSnapshotDto_Deserialize } | { status: "passcode_required" } | { status: "unavailable"; reason: ExternalUnavailableReason };
+export type ShareResolveDto_Deserialize = { status: "ok"; shareCode: string; snapshot: ExternalShareSnapshotDto_Deserialize } | { status: "passcode_required"; shareCode: string } | { status: "unavailable"; shareCode: string; reason: ExternalUnavailableReason };
 
-export type ShareResolveDto_Serialize = { status: "ok"; snapshot: ExternalShareSnapshotDto_Serialize } | { status: "passcode_required" } | { status: "unavailable"; reason: ExternalUnavailableReason };
+export type ShareResolveDto_Serialize = { status: "ok"; shareCode: string; snapshot: ExternalShareSnapshotDto_Serialize } | { status: "passcode_required"; shareCode: string } | { status: "unavailable"; shareCode: string; reason: ExternalUnavailableReason };
 
 export type ShareResolveInputDto = ShareResolveInputDto_Serialize | ShareResolveInputDto_Deserialize;
 
@@ -3868,6 +3936,7 @@ export type TransferTaskDto_Deserialize = {
 	queueKind: TransferKind,
 	targetFolderId?: string | null,
 	sourceReverifyRequired: boolean,
+	hashing: boolean,
 	sourceEntryId: string,
 	name: string,
 	category: EntryCategory,
@@ -3886,6 +3955,7 @@ export type TransferTaskDto_Serialize = {
 	queueKind: TransferKind,
 	targetFolderId: string | null,
 	sourceReverifyRequired: boolean,
+	hashing: boolean,
 	sourceEntryId: string,
 	name: string,
 	category: EntryCategory,
@@ -3932,7 +4002,7 @@ export type TrashEntryDto_Deserialize = {
 	kind: EntryKind,
 	category: EntryCategory,
 	sizeBytes?: number | null,
-	deletedAt?: string | null,
+	purgeAt?: string | null,
 	originalParentId?: string | null,
 	originalPathLabel: string,
 	retentionLabel?: string | null,
@@ -3944,7 +4014,7 @@ export type TrashEntryDto_Serialize = {
 	kind: EntryKind,
 	category: EntryCategory,
 	sizeBytes: number | null,
-	deletedAt: string | null,
+	purgeAt: string | null,
 	originalParentId: string | null,
 	originalPathLabel: string,
 	retentionLabel: string | null,

@@ -385,7 +385,21 @@ fn location_label_walk_handles_nested_moved_broken_and_cycle_chains() {
         .activate_generation(ACCOUNT, g, complete_coverage(), 1, entries.len() as u64, 2)
         .unwrap();
     assert_eq!(label_of(g, "target_nested"), "全部文件/工作/项目");
+    assert_eq!(
+        store
+            .query_page(ACCOUNT, g, "target_nested", None, None, 5)
+            .unwrap()[0]
+            .ancestor_ids,
+        ["f1", "f2"]
+    );
     assert_eq!(label_of(g, "target_broken_direct"), "全部文件");
+    assert_eq!(
+        store
+            .query_page(ACCOUNT, g, "target_broken_direct", None, None, 5)
+            .unwrap()[0]
+            .ancestor_ids,
+        ["missing_parent"]
+    );
     assert_eq!(label_of(g, "target_broken_child"), "全部文件/孤立目录");
 
     let cyc_label = label_of(g, "target_cycle");

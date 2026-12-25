@@ -92,6 +92,13 @@ export function dedupeEntries(existing: readonly DriveEntry[], incoming: readonl
 
 export const LOCAL_RECONCILE_CURSOR_PREFIX = "lr1:";
 
+export function listingContinuation(cursor?: string | null): "reconcile" | "local" | "server" | null {
+  if (!cursor) return null;
+  if (cursor.startsWith(LOCAL_RECONCILE_CURSOR_PREFIX) || cursor.startsWith("ls1:")) return "reconcile";
+  if (cursor.startsWith("lf1:") || cursor.startsWith("s1:") || /^r1:[^:]+:local:/.test(cursor)) return "local";
+  return "server";
+}
+
 function samePreviewChildren(
   a?: readonly DrivePreviewChild[],
   b?: readonly DrivePreviewChild[],

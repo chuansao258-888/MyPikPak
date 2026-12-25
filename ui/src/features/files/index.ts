@@ -11,7 +11,8 @@ export { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
 export { validateEntryName } from "./names";
 export {
   areAllSelected, canOpenMediaEntry, getContextItemCount, getSelectedEntries,
-  hasWriteCapabilities, isListingEmpty, isSelectionBarOpen,
+  hasWriteCapabilities, isListingEmpty, isSelectionBarOpen, resolveEntryOpenAction,
+  type EntryOpenAction,
 } from "./state/selectors";
 export { formatEntryModified, formatEntrySize, toCollectionEntry } from "./format";
 export { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";

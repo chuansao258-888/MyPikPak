@@ -1,10 +1,10 @@
 import { Icon, type SelectionAction } from "../../../components";
 import type { DriveEntry } from "../../../domain/drive";
 import { zhCN } from "../../../locales/zh-CN";
-
-const t = zhCN.collections;
+import { collectionsCopy } from "../../../locales/zh-CN/collections";
 
 export interface CollectionActionInput {
+  hostedInLibrary?: boolean;
   routeFolder: boolean;
   chosen: DriveEntry[];
   onRemove: () => void;
@@ -17,6 +17,7 @@ export interface CollectionActionInput {
 }
 
 export function buildCollectionActions({
+  hostedInLibrary = false,
   routeFolder,
   chosen,
   onRemove,
@@ -27,6 +28,7 @@ export function buildCollectionActions({
   onTrash,
   batchRename,
 }: CollectionActionInput): SelectionAction[][] {
+  const t = collectionsCopy(hostedInLibrary);
   const actions: SelectionAction[] = routeFolder ? [] : [
     { id: "remove", icon: <Icon name="minus-circle" />, label: t.removeAction, onSelect: onRemove },
   ];

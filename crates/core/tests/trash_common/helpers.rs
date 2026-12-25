@@ -22,7 +22,7 @@ pub fn trash_item(id: &str, name: &str) -> TrashEntry {
         kind: EntryKind::File,
         category: EntryCategory::Doc,
         size_bytes: None,
-        deleted_at: None,
+        purge_at: None,
         original_parent_id: None,
         original_path_label: "全部文件".into(),
         retention_label: None,

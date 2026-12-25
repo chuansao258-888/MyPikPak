@@ -43,6 +43,11 @@ export function shareEntryVisual(name: string, fileCount: number | null, entryKi
   return entryVisual("file", nameCategory(name));
 }
 
+/** Resolve icon and tile style for named entries without server metadata (e.g. archive entries). */
+export function entryVisualForName(name: string, kind: "file" | "folder" = "file"): EntryVisual {
+  return kind === "folder" ? visualByCategory.folder : entryVisual("file", nameCategory(name));
+}
+
 function nameCategory(name: string): DriveCategory {
   const lowerName = name.toLowerCase();
   return suffixCategory.find(([suffix]) => lowerName.endsWith(suffix))?.[1] ?? "other";

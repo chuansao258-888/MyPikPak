@@ -5,7 +5,7 @@ import { TrashPage, type TrashEntry, type TrashListOutput, type TrashPort } from
 type ListResult = Awaited<ReturnType<TrashPort["list"]>>;
 
 const entry = (id: string, name: string): TrashEntry => ({
-  id, name, kind: "file", category: "doc", sizeBytes: null, deletedAt: null,
+  id, name, kind: "file", category: "doc", sizeBytes: null, purgeAt: null,
   originalParentId: null, originalPathLabel: "根目录", retentionLabel: null,
 });
 
@@ -43,7 +43,7 @@ it("trash_prefetch_before_and_after_mount: a cached snapshot paints before mount
 
   // Rows come from the snapshot synchronously; no loading state is shown.
   expect(screen.getByRole("option", { name: /预读文件A/ })).toBeVisible();
-  expect(screen.queryByText("正在读取目录")).toBeNull();
+  expect(screen.queryByText("正在读取回收站")).toBeNull();
 
   await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
   expect(list.mock.calls[0]?.[0]).toMatchObject({ rediscover: true, expectedSessionId: "s" });
@@ -52,7 +52,7 @@ it("trash_prefetch_before_and_after_mount: a cached snapshot paints before mount
   pending.resolve(authoritative([entry("a", "预读文件A"), entry("b", "新文件B")]));
   await screen.findByRole("option", { name: /新文件B/ });
   expect(list).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText("正在读取目录")).toBeNull();
+  expect(screen.queryByText("正在读取回收站")).toBeNull();
 });
 
 it("trash_prefetch_before_and_after_mount: an empty cached snapshot paints the empty state without a loading flash", async () => {
@@ -68,7 +68,7 @@ it("trash_prefetch_before_and_after_mount: an empty cached snapshot paints the e
   );
 
   expect(screen.getByText("回收站为空")).toBeVisible();
-  expect(screen.queryByText("正在读取目录")).toBeNull();
+  expect(screen.queryByText("正在读取回收站")).toBeNull();
   await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
 
   pending.resolve(authoritative([]));
@@ -88,12 +88,12 @@ it("trash_prefetch_before_and_after_mount: without any cache the page falls back
     />,
   );
 
-  await screen.findByText("正在读取目录");
+  await screen.findByText("正在读取回收站");
   expect(list).toHaveBeenCalledTimes(1);
 
   pending.resolve(authoritative([entry("a", "文件A")]));
   await screen.findByRole("option", { name: /文件A/ });
-  expect(screen.queryByText("正在读取目录")).toBeNull();
+  expect(screen.queryByText("正在读取回收站")).toBeNull();
   expect(list).toHaveBeenCalledTimes(1);
 });
 
@@ -118,7 +118,7 @@ it("trash_prefetch_before_and_after_mount: a failed silent rediscover keeps the 
   await waitFor(() => expect(screen.getByRole("button", { name: "刷新" })).toBeEnabled());
   expect(screen.getByRole("option", { name: /预读文件A/ })).toBeVisible();
   expect(screen.queryByText("暂时无法读取回收站")).toBeNull();
-  expect(screen.queryByText("正在读取目录")).toBeNull();
+  expect(screen.queryByText("正在读取回收站")).toBeNull();
   expect(list).toHaveBeenCalledTimes(1);
 });
 
@@ -133,7 +133,7 @@ it("trash_prefetch_before_and_after_mount: an uncached first failure stays a ret
     />,
   );
 
-  await screen.findByText("正在读取目录");
+  await screen.findByText("正在读取回收站");
   pending.reject({ code: "network", retry: "manual" });
 
   await screen.findByText("暂时无法读取回收站");
@@ -206,7 +206,7 @@ it("trash_prefetch_before_and_after_mount: re-entry and a second mount each issu
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   expect(list.mock.calls[1]?.[0]).toMatchObject({ rediscover: true });
   expect(screen.getByRole("option", { name: /预读文件A/ })).toBeVisible();
-  expect(screen.queryByText("正在读取目录")).toBeNull();
+  expect(screen.queryByText("正在读取回收站")).toBeNull();
   second.resolve(authoritative([entry("b", "新文件B")]));
   await screen.findByRole("option", { name: /新文件B/ });
   expect(list).toHaveBeenCalledTimes(2);
@@ -225,10 +225,23 @@ it("trash_prefetch_before_and_after_mount: re-entry and a second mount each issu
     />,
   );
   expect(screen.getByRole("option", { name: /预读文件A/ })).toBeVisible();
-  expect(screen.queryByText("正在读取目录")).toBeNull();
+  expect(screen.queryByText("正在读取回收站")).toBeNull();
   await waitFor(() => expect(listAgain).toHaveBeenCalledTimes(1));
   expect(listAgain.mock.calls[0]?.[0]).toMatchObject({ rediscover: true });
   third.resolve(authoritative([entry("a", "预读文件A")]));
   await flush();
   expect(listAgain).toHaveBeenCalledTimes(1);
+});
+
+it("UI-51 the trash says that it reads the trash, not a folder", async () => {
+  render(
+    <TrashPage
+      sessionId="s" active refreshSignal={0}
+      trashPort={{ list: () => new Promise(() => undefined), issueConfirmation: vi.fn(), empty: vi.fn() }}
+      onSessionChanged={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByText("正在读取回收站")).toBeVisible();
+  expect(screen.queryByText("正在读取目录")).toBeNull();
 });

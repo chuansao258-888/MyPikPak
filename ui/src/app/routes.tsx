@@ -79,7 +79,7 @@ export function createSidebarNavItems({
     ...(hasHistory ? [{
       id: "history",
       label: zhCN.shell.navHistory,
-      icon: "clock" as const,
+      icon: "history" as const,
       active: activePage === "history",
       onSelect: () => onNavigate("history"),
     }] : []),

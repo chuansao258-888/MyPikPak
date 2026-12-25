@@ -188,7 +188,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, initialRecord, ori
       {record && onRevoke ? <Button variant="dangerTint" className="mp-share-revoke-lead"
         disabled={pending} onClick={() => onRevoke(record)}>{shareTexts.revokeAction}</Button> : null}
       <Button data-dialog-cancel variant="secondary" disabled={pending}>{shares.detail.close}</Button>
-      {detail && active ? <Button variant="primary" ref={primary} pending={copying || pending}
+      {detail && active ? <Button data-dialog-confirm variant="primary" ref={primary} pending={copying || pending}
         onClick={() => void copy(hasPasscode ? "both" : "link")}>{hasPasscode ? shares.copyBoth : shares.copyLink}</Button> : null}
     </footer>
   </Dialog>;

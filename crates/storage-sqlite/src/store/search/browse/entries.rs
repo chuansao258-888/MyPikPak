@@ -29,7 +29,7 @@ impl SqliteTransferStore {
                 )
                 .optional()
                 .map_err(|_| storage_error())?;
-            raw.map(|row| raw_to_indexed(row, String::new()))
+            raw.map(|row| raw_to_indexed(row, Default::default()))
                 .transpose()
                 .map(|row| {
                     row.filter(|indexed| {
@@ -69,7 +69,7 @@ impl SqliteTransferStore {
                     .map_err(|_| storage_error())?;
                 for raw in rows {
                     let raw = raw.map_err(|_| storage_error())?;
-                    let indexed = raw_to_indexed(raw, String::new())?;
+                    let indexed = raw_to_indexed(raw, Default::default())?;
                     if !mypikpak_domain::drive::is_internal_staging_name(&indexed.display_name) {
                         out.push(indexed);
                     }
@@ -101,7 +101,7 @@ impl SqliteTransferStore {
                 .map_err(|_| storage_error())?;
             let mut out = Vec::new();
             for row in rows {
-                let indexed = raw_to_indexed(row.map_err(|_| storage_error())?, String::new())?;
+                let indexed = raw_to_indexed(row.map_err(|_| storage_error())?, Default::default())?;
                 if !mypikpak_domain::drive::is_internal_staging_name(&indexed.display_name) {
                     out.push(indexed);
                 }
@@ -173,6 +173,7 @@ impl SqliteTransferStore {
                             created_at_ms: None,
                             starred: false,
                             location_label: String::new(),
+                            ancestor_ids: Vec::new(),
                         };
                         out.push((parent_id.clone(), indexed));
                     }

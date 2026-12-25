@@ -22,6 +22,7 @@ import { useLocalTransferCount } from "./hooks/useLocalTransferCount";
 import { useLogoutGuard } from "./hooks/useLogoutGuard";
 import { useCloseGuard } from "./hooks/useCloseGuard";
 import { usePreferences } from "./hooks/usePreferences";
+import { KeyHintFormatContext, useReloadGuard, useShortcut } from "../components/shortcuts";
 import { useDriveDisplayModes } from "./hooks/useDriveDisplayModes";
 import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";
@@ -215,6 +216,17 @@ function WorkspaceApp({
     [accountPort, trashPort, notifyStorageChanged],
   );
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
+  useReloadGuard();
+  // LC-46: Ctrl+, opens the settings at every width; with no explicit origin (body focused)
+  // the focus returns to the sidebar's settings button after closing.
+  useShortcut("app.settings", "mod+,", () => {
+    if (!settingsPort || prefs.settingsOpen) return;
+    const active = document.activeElement;
+    const origin = active instanceof HTMLElement && active !== document.body
+      ? active
+      : document.querySelector<HTMLElement>(".mp-sidebar [data-settings-trigger], .mp-sidebar [data-tool-id='settings']");
+    prefs.openSettings(origin);
+  }, { enabled: Boolean(settingsPort), preventDefault: true });
   const displayModes = useDriveDisplayModes({ sessionId, drivePort });
 
   const trash = useTrashUndo({
@@ -371,6 +383,7 @@ function WorkspaceApp({
   }
 
   return (
+    <KeyHintFormatContext.Provider value={zhCN.shell.components.keyHint}>
     <FolderPickerContext.Provider value={folderPicker}>
     <AppShell
       wallpaperSrc={prefs.wallpaperSrc}
@@ -590,11 +603,13 @@ function WorkspaceApp({
           summary={transfers.queueSummary} cloudPort={canRemoveCloud ? cloudPort : undefined}
           transferPort={transferPort} canRemoveCloud={canRemoveCloud}
           onDeletePending={transfers.revokePendingDownload}
+          onError={publishError}
           onChanged={() => setContentRevision((n) => n + 1)}
           onOpenCreate={appActions.handleBubbleOpenCreate}
           onOpenFull={appActions.handleBubbleOpenFull} onOpenFailed={appActions.handleBubbleOpenFailed} />
       ) : null}
     </AppShell>
     </FolderPickerContext.Provider>
+    </KeyHintFormatContext.Provider>
   );
 }

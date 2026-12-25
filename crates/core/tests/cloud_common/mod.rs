@@ -17,7 +17,7 @@ use mypikpak_core::{
         ARCHIVE_EXTRACT_OPERATION, ARCHIVE_LIST_OPERATION, ARCHIVE_STATUS_OPERATION,
         CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION,
         CLOUD_STATUS_OPERATION, CloudCreateInput, CloudCreateLine, CloudEvent, CloudService,
-        CloudSnapshot, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
+        CloudSnapshot, CloudSubscription, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
         ports::{
             ArchiveListRequest, ArchivePage, ArchiveRemote, CloudClearRequest, CloudClock,
             CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope, CloudPage,

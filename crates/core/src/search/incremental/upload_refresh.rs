@@ -79,10 +79,14 @@ impl ObservedDriveRemote {
         })
         .await
         .unwrap_or_default();
-        if rows.len() < wanted {
+        let need_l3 = rows.len() < wanted;
+        let parents: BTreeSet<Option<String>> = rows.into_iter().map(|row| row.parent_id).collect();
+        if need_l3 || parents.len() > UPLOAD_REFRESH_KEYS_MAX {
             self.search.mark_dirty_and_trigger_l3(account);
         }
-        let parents: BTreeSet<Option<String>> = rows.into_iter().map(|row| row.parent_id).collect();
+        if parents.len() > UPLOAD_REFRESH_KEYS_MAX {
+            return;
+        }
         for parent in parents {
             self.schedule_refresh(account, parent.map(EntryId).as_ref(), true);
         }
@@ -95,39 +99,57 @@ impl ObservedDriveRemote {
         unopened_too: bool,
     ) {
         let key: RefreshKey = (account.clone(), folder.map(|id| id.0.clone()));
-        let mut registry = crate::shared::sync::lock(&self.upload_refresh);
-        if let Some(entry) = registry.entries.get_mut(&key) {
-            entry.unopened_too |= unopened_too;
-            // A window is already armed (or a run owns the key): a completion
-            // during a run marks it dirty for exactly one more run.
-            if entry.running {
-                entry.dirty = true;
+        let mut evicted_account = None;
+        let mut overflow = false;
+        let seq = {
+            let mut registry = crate::shared::sync::lock(&self.upload_refresh);
+            if let Some(entry) = registry.entries.get_mut(&key) {
+                entry.unopened_too |= unopened_too;
+                // A window is already armed (or a run owns the key): a completion
+                // during a run marks it dirty for exactly one more run.
+                if entry.running {
+                    entry.dirty = true;
+                }
+                return;
             }
+            if registry.entries.len() >= UPLOAD_REFRESH_KEYS_MAX {
+                let victim = registry
+                    .entries
+                    .iter()
+                    .filter(|(_, entry)| !entry.running)
+                    .min_by_key(|(_, entry)| entry.seq)
+                    .map(|(key, _)| key.clone());
+                if let Some(victim) = victim {
+                    registry.entries.remove(&victim);
+                    evicted_account = Some(victim.0);
+                } else {
+                    overflow = true;
+                }
+            }
+            if overflow {
+                0
+            } else {
+                registry.seq = registry.seq.wrapping_add(1);
+                let seq = registry.seq;
+                registry.entries.insert(
+                    key.clone(),
+                    RefreshEntry {
+                        seq,
+                        running: false,
+                        dirty: false,
+                        unopened_too,
+                    },
+                );
+                seq
+            }
+        };
+        if let Some(evicted) = evicted_account {
+            self.search.mark_dirty_and_trigger_l3(&evicted);
+        }
+        if overflow {
+            self.search.mark_dirty_and_trigger_l3(account);
             return;
         }
-        if registry.entries.len() >= UPLOAD_REFRESH_KEYS_MAX {
-            let victim = registry
-                .entries
-                .iter()
-                .filter(|(_, entry)| !entry.running)
-                .min_by_key(|(_, entry)| entry.seq)
-                .map(|(key, _)| key.clone());
-            if let Some(victim) = victim {
-                registry.entries.remove(&victim);
-            }
-        }
-        registry.seq = registry.seq.wrapping_add(1);
-        let seq = registry.seq;
-        registry.entries.insert(
-            key.clone(),
-            RefreshEntry {
-                seq,
-                running: false,
-                dirty: false,
-                unopened_too,
-            },
-        );
-        drop(registry);
 
         let inner = Arc::clone(&self.inner);
         let search = Arc::clone(&self.search);
@@ -194,16 +216,15 @@ async fn refresh_folder(
     crate::shared::sync::lock(&search.state)
         .reconcile_cooldowns
         .remove(&(account.clone(), parent.map(str::to_owned)));
-    let epoch = match scope_epochs.current(account, parent) {
-        Some(epoch) => epoch,
-        // Nobody opened the folder, so a first epoch supersedes nobody.
-        None if unopened_too => scope_epochs.bump(account, parent).await,
-        None => {
-            // The folder was never opened through the observed remote in this
-            // process: there is no live listing to gain the new row.
-            search.diag_line("upload_refresh outcome=no_scope");
-            return false;
-        }
+    let epoch = if unopened_too {
+        scope_epochs.current_or_initialize(account, parent).await
+    } else if let Some(epoch) = scope_epochs.current(account, parent) {
+        epoch
+    } else {
+        // The folder was never opened through the observed remote in this
+        // process: there is no live listing to gain the new row.
+        search.diag_line("upload_refresh outcome=no_scope");
+        return false;
     };
     let query = DriveListQuery {
         parent_id: parent.map(|id| EntryId(id.to_owned())),

@@ -3,23 +3,23 @@
 use std::sync::Arc;
 
 use mypikpak_domain::{cloud::TarTaskSnapshot, error::DomainError};
-use tokio::sync::mpsc;
 
 use crate::ledger::OperationKind;
 
-use crate::cloud::runtime::{runtime_locked, send_snapshot};
+use crate::cloud::runtime::{emit_snapshot, runtime_locked};
 use crate::cloud::service::CloudService;
+use crate::cloud::subscription::{CloudSnapshotQueue, CloudSubscription};
 
 use crate::cloud::tar::status::tar_state;
 
-use crate::cloud::state::{POLL_INTERVAL_MS, SUBSCRIPTION_BUFFER};
+use crate::cloud::state::POLL_INTERVAL_MS;
 use crate::cloud::views::{CLOUD_LIST_OPERATION, CloudEvent, TAR_STATUS_OPERATION};
 
 impl CloudService {
     pub async fn subscribe(
         self: &Arc<Self>,
         expected: &str,
-    ) -> Result<mpsc::Receiver<CloudEvent>, DomainError> {
+    ) -> Result<CloudSubscription, DomainError> {
         let epoch = self.require_cloud(expected, CLOUD_LIST_OPERATION)?;
         let account = self.account(expected, epoch)?;
         let recovered = if self
@@ -48,23 +48,26 @@ impl CloudService {
         } else {
             Vec::new()
         };
-        let (sender, receiver) = mpsc::channel(SUBSCRIPTION_BUFFER);
+        let (subscriber, receiver) = CloudSnapshotQueue::new();
         {
             let mut inner = crate::shared::sync::lock(&self.inner);
             let runtime = runtime_locked(&mut inner, expected, epoch);
             let has_recovered = !recovered.is_empty();
             if has_recovered {
                 runtime.tar_tasks = recovered;
-                runtime.revision += 1;
+                runtime.subscribers.push(subscriber);
+                emit_snapshot(runtime);
+            } else {
+                // Every new subscriber owns the current runtime snapshot before
+                // registration and before any provider read, so subscribe
+                // callers always receive a first frame even if refresh fails
+                // or changes session.
+                let snapshot = runtime.snapshot();
+                if !subscriber.enqueue_snapshot(CloudEvent::Snapshot(snapshot)) {
+                    return Err(DomainError::OutcomeUnknown);
+                }
+                runtime.subscribers.push(subscriber);
             }
-            // Every new subscriber owns the current runtime snapshot before
-            // registration and before any provider read, so subscribe callers
-            // always receive a first frame even if refresh fails or changes session.
-            let snapshot = runtime.snapshot();
-            if sender.try_send(CloudEvent::Snapshot(snapshot)).is_err() {
-                return Err(DomainError::OutcomeUnknown);
-            }
-            runtime.subscribers.push(sender);
         }
         if !crate::shared::sync::lock(&self.inner)
             .runtime
@@ -126,9 +129,7 @@ impl CloudService {
             if enabled {
                 runtime.next_tick_ms = self.clock.now_ms().saturating_add(POLL_INTERVAL_MS);
             }
-            runtime.revision += 1;
-            let snapshot = runtime.snapshot();
-            send_snapshot(runtime, snapshot);
+            emit_snapshot(runtime);
         }
         if enabled {
             self.maybe_start_loop(expected);

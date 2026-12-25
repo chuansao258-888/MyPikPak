@@ -15,6 +15,7 @@ pub struct LibraryService {
     /// SCRX R2: wakes the background subtitle worker on new work.
     pub(super) subtitle_wake: Arc<tokio::sync::Notify>,
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
+    pub(super) photo_jobs: OnceLock<Arc<super::photos::PhotoJobs>>,
     sync: OnceLock<Arc<super::LibrarySyncQueue>>,
 }
 
@@ -28,6 +29,7 @@ impl LibraryService {
             import_lock: Default::default(),
             subtitle_wake: Default::default(),
             tasks: crate::shared::tasks::TaskRegistry::default(),
+            photo_jobs: OnceLock::new(),
             sync: OnceLock::new(),
         }
     }
@@ -208,8 +210,10 @@ impl LibraryService {
         code: Option<&str>,
         now: i64,
     ) -> Result<(), DomainError> {
+        let code = validated_manual_code(code)?;
         let (epoch, account) = self.account_epoch(expected)?;
-        self.store.set_manual_code(&account, folder, code, now)?;
+        self.store
+            .set_manual_code(&account, folder, code.as_deref(), now)?;
         self.refence(expected, epoch, &account)
     }
     pub fn sync_now(&self, expected: &str) -> Result<super::SyncStats, DomainError> {
@@ -218,4 +222,22 @@ impl LibraryService {
         self.refence(expected, epoch, &account)?;
         Ok(result)
     }
+}
+
+/// LC-40: trims a manual code, maps an empty value back to the automatic code,
+/// and refuses over-long, separator/control-only or alphanumeric-less input.
+fn validated_manual_code(code: Option<&str>) -> Result<Option<String>, DomainError> {
+    let Some(trimmed) = code.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if trimmed.chars().count() > crate::limits::LIBRARY_MANUAL_CODE_MAX_CHARS
+        || trimmed.chars().any(char::is_control)
+        || trimmed.contains(['/', '\\'])
+        || !trimmed
+            .chars()
+            .any(|character| character.is_ascii_alphanumeric())
+    {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(Some(trimmed.to_owned()))
 }

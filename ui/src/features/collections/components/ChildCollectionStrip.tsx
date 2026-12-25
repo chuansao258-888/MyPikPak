@@ -1,11 +1,10 @@
 import { Button, Icon } from "../../../components";
 import { Thumb } from "../../../components/Thumb";
 import type { CollectionNode } from "../../../domain/collections";
-import { zhCN } from "../../../locales/zh-CN";
-
-const t = zhCN.collections;
+import { collectionsCopy } from "../../../locales/zh-CN/collections";
 
 interface Props {
+  hostedInLibrary?: boolean;
   children: CollectionNode[];
   allNodes?: CollectionNode[];
   previews?: ReadonlyMap<string, readonly string[]>;
@@ -17,7 +16,8 @@ interface Props {
   onClearSelection?: () => void;
 }
 
-export function ChildCollectionStrip({ children, allNodes = children, previews, onOpen, selectedIds = [], onSelect, onContext, onClearSelection }: Props) {
+export function ChildCollectionStrip({ hostedInLibrary = false, children, allNodes = children, previews, onOpen, selectedIds = [], onSelect, onContext, onClearSelection }: Props) {
+  const t = collectionsCopy(hostedInLibrary);
   if (!children.length) return null;
   return <section className="mp-child-collection-strip" aria-label={t.childCollections}>
     <h2>{t.childCollections}</h2>

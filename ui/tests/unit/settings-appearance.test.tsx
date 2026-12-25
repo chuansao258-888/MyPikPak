@@ -121,7 +121,8 @@ describe("Settings appearance section", () => {
     expect(onLive).toHaveBeenLastCalledWith(expect.objectContaining({ transparency: 100 }));
 
     fireEvent.pointerUp(slider, { target: { value: "100" } });
-    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
+    await waitFor(() => expect(slider).not.toHaveAttribute("aria-busy", "true"));
+    expect(screen.queryByText("已保存")).toBeNull();
     unmount();
 
     // Reload with the same synthetic port and verify persisted value
@@ -151,7 +152,8 @@ describe("Settings appearance section", () => {
     fireEvent.change(slider, { target: { value: "8" } });
     expect(onLive).toHaveBeenLastCalledWith(expect.objectContaining({ sidebarBlur: 8 }));
     fireEvent.pointerUp(slider, { target: { value: "8" } });
-    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
+    await waitFor(() => expect(slider).not.toHaveAttribute("aria-busy", "true"));
+    expect(screen.queryByText("已保存")).toBeNull();
     expect(slider).toHaveValue("8");
   });
 });

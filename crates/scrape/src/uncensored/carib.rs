@@ -106,8 +106,11 @@ pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError
         .next()
         .and_then(|m| m.attr("content"))
         .filter(|s| crate::http::allowed(Site::Carib, s))
-        .unwrap_or_default()
-        .to_owned();
+        .map(str::to_owned)
+        .or_else(|| {
+            normalize_id(code).map(|id| format!("https://{HOST}/moviepages/{id}/images/l_l.jpg"))
+        })
+        .unwrap_or_default();
     let cover = if fanart.is_empty() {
         CoverSource::NoOfficialCover
     } else {

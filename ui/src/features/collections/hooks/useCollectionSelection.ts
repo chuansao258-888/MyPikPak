@@ -1,5 +1,4 @@
-import { useCallback, useMemo, useState, type RefObject } from "react";
-import { useBlankContextMenu } from "../../../components/useBlankClickClear";
+import { useCallback, useMemo, useState } from "react";
 import type { CollectionContextMenu } from "../components/CollectionEntryMenu";
 
 export interface CollectionCardContext {
@@ -10,31 +9,18 @@ export interface CollectionCardContext {
   y: number;
 }
 
-export interface CollectionBlankContext {
-  anchor: HTMLElement;
-  x: number;
-  y: number;
-}
-
 interface Options {
-  contentRef: RefObject<HTMLElement | null>;
-  blankMenuEnabled: boolean;
   setActiveId: (id: string | null) => void;
 }
 
 // reuse-ignore: moved page state and menus; it has no range rule of its own
-export function useCollectionSelection({ contentRef, blankMenuEnabled, setActiveId }: Options) {
+export function useCollectionSelection({ setActiveId }: Options) {
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   // CONS-R14/LUB-CR-10: 合集总览 and 子合集 cards share one select-then-open model.
   const [selectedCollections, setSelectedCollections] = useState<string[]>([]);
   const [collectionContext, setCollectionContext] = useState<CollectionCardContext | null>(null);
   const [context, setContext] = useState<CollectionContextMenu | null>(null);
-  const [blankContext, setBlankContext] = useState<CollectionBlankContext | null>(null);
-  useBlankContextMenu(contentRef, blankMenuEnabled, (anchor, x, y) => {
-    setContext(null);
-    setBlankContext({ anchor, x, y });
-  });
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const clearCollectionSelection = useCallback(() => {
     setSelectedCollections([]);
@@ -66,8 +52,6 @@ export function useCollectionSelection({ contentRef, blankMenuEnabled, setActive
     setCollectionContext,
     context,
     setContext,
-    blankContext,
-    setBlankContext,
     selectedSet,
     clearCollectionSelection,
     openCollectionCard,

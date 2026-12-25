@@ -4,9 +4,9 @@ import type { PendingOverlay } from "../../../domain/pendingOverlay";
 
 /** Locally mirrored resolve outcome (feature isolation rule 3). */
 export type ShareResolveOutcome =
-  | { status: "ok" }
-  | { status: "passcode_required" }
-  | { status: "unavailable"; reason: "expired" | "revoked" | "not_found" };
+  | { status: "ok"; shareCode?: string }
+  | { status: "passcode_required"; shareCode?: string }
+  | { status: "unavailable"; shareCode?: string; reason: "expired" | "revoked" | "not_found" };
 
 export type SearchFilter = "starred" | "audio" | "image" | "video" | "folder" | "shared" | "uploaded";
 

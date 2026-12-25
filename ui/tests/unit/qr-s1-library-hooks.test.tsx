@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/re
 import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { useLibrarySelection } from "../../src/features/library/hooks/useLibrarySelection";
-import { useOpenedWork } from "../../src/features/library/hooks/useOpenedWork";
+import { useOpenedWorkHost } from "./support/openedWork";
 import { useLibraryTabScroll } from "../../src/features/library/hooks/useLibraryTabScroll";
 import type { LibrarySegment } from "../../src/features/library/hooks/useLibraryPrefs";
 import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
@@ -102,7 +102,7 @@ describe("QR-S1 library hooks", () => {
       setPageError,
       refreshSummary,
     };
-    const { result } = renderHook(() => useOpenedWork(options));
+    const { result } = renderHook(() => useOpenedWorkHost(options));
     await waitFor(() => expect(result.current.collectionDetail?.cover?.entryId).toBe("cover-1"));
     expect(result.current.openedDetail?.cover?.entryId).toBe("cover-1");
 
@@ -133,7 +133,7 @@ describe("QR-S1 library hooks", () => {
     } as unknown as LibraryPort;
     function Host() {
       const [works, setWorks] = useState<LibraryWork[]>([work("w1", { manualCode: "OLD-1" })]);
-      const hook = useOpenedWork({
+      const hook = useOpenedWorkHost({
         libraryPort,
         sessionId: "session-code",
         selectedWork: "w1",
@@ -148,7 +148,7 @@ describe("QR-S1 library hooks", () => {
     const { result } = renderHook(() => Host());
     await waitFor(() => expect(result.current.hook.detail?.manualCode).toBe("OLD-1"));
 
-    let saving!: Promise<void>;
+    let saving!: Promise<"ok" | "invalid" | "failed">;
     act(() => { saving = result.current.hook.saveCode("NEW-1"); });
     expect(result.current.works[0]?.manualCode).toBe("NEW-1");
     expect(result.current.hook.detail?.manualCode).toBe("NEW-1");

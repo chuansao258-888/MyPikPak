@@ -349,10 +349,10 @@ for (const width of [1440, 980]) {
       window.dispatchEvent(new CustomEvent("mypikpak:collection-recent", { detail: "演示账号 A" }));
     }, sharedLongText);
     await page.getByRole("option").first().click({ button: "right" });
-    const trigger = page.getByRole("menuitem", { name: "加入合集", exact: true });
+    const trigger = page.getByRole("menuitem", { name: "加入片单", exact: true });
     await expect(trigger).toBeVisible();
     await trigger.hover();
-    const submenu = page.getByRole("menu", { name: "最近使用的合集" });
+    const submenu = page.getByRole("menu", { name: "最近使用的片单" });
     await expect(submenu).toBeVisible();
     const submenuLabel = submenu.locator("button span").filter({ hasText: sharedLongText.slice(0, 10) }).first();
     await expect(submenuLabel).toHaveAttribute("title", sharedLongText);

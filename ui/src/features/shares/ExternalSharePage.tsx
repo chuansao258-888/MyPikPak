@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, LoadingState, PageHeader } from "../../components";
+import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { formatByteSize } from "../../domain/format";
 import { newRequestId } from "../../domain/id";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
@@ -157,15 +158,28 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
     }
   };
 
-  return <div className="mp-external-share">
+  const canSave = resolved?.status === "ok" && Boolean(listFolders && port.save);
+  const cannotSaveNow = !selected.length || pending || Boolean(batch);
+  const page = useRef<HTMLDivElement>(null);
+  const pageMenu = usePagePanel({
+    page, menuLabel: copy.external.blankMenuLabel, onBack,
+    commands: [
+      { id: "back", icon: "chevron-left", label: copy.external.backToFiles, onSelect: onBack },
+      refreshCommand({ label: copy.refresh, disabled: pending || (!resolved && !error), onSelect: () => setResolveVersion((n) => n + 1) }),
+      selectAllCommand({ ids: items.map((item) => item.id), selectedIds: selected, onChange: setSelected, label: zhCN.shell.components.selectAllLabel }),
+      canSave && { id: "save", icon: "download", label: copy.external.saveToDrive, disabled: cannotSaveNow, onSelect: (origin) => setPicker({ origin }) },
+    ],
+  });
+
+  return <div className="mp-external-share mp-page" ref={page}>
     <Button variant="ghost" className="mp-share-back" onClick={onBack}><Icon name="chevron-left" size={16} />{copy.external.backToFiles}</Button>
     <PageHeader
       className="mp-share-page-header"
       title={copy.external.title}
       meta={copy.external.meta}
-      rightSlot={resolved?.status === "ok" && listFolders && port.save ? (
+      rightSlot={canSave ? (
         <Button variant="primary" size="sm" className="mp-external-save"
-          disabled={!selected.length || pending || Boolean(batch)}
+          disabled={cannotSaveNow}
           onClick={(event) => setPicker({ origin: event.currentTarget })}>{copy.external.saveToDrive}</Button>
       ) : null}
     />
@@ -188,7 +202,9 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       </li>)}
     </ul> : null}
     <ShareFeedback error={error} onReload={() => { onContentRevision(); onBack(); }} />
-    {!resolved && error?.retry === "manual" ? <Button variant="secondary" onClick={() => setResolveVersion((n) => n + 1)}>{copy.external.retryRead}</Button> : null}
+    {!resolved && error?.retry === "manual" ? <div>
+      <Button variant="secondary" onClick={() => setResolveVersion((n) => n + 1)}>{copy.external.retryRead}</Button>
+    </div> : null}
     {picker && listFolders ? <FolderPickerDialog open mode="copy" sourceIds={selected} sessionId={sessionId}
       labels={copy.external.picker} listFolders={listFolders} originElement={picker.origin}
       onClose={() => setPicker(null)}
@@ -201,5 +217,6 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
         ? (failed) => void save(failed.map((item) => item.entryId), batch.target, batch.results) : undefined}
       onReconcile={batch.receipt && !pending ? () => void reconcile() : undefined}
       onClose={() => { if (!batch.results.some((item) => item.outcome === "unknown")) setBatch(null); else onBack(); }} /> : null}
+    {pageMenu}
   </div>;
 }

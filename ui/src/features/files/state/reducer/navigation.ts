@@ -1,6 +1,7 @@
 import type { BreadcrumbItem, CollectionViewMode } from "../../../../components";
 import { beginAppendRequest } from "../../../../domain/requestScope";
 import type { DriveQueryOptions, FilesState, RequestScope } from "../types";
+import { listingContinuation } from "./helpers";
 import { facetTitle } from "./state";
 
 export function beginDirectoryNavigation(
@@ -49,7 +50,7 @@ export function changeDriveQuery(state: FilesState, patch: Partial<DriveQueryOpt
 
 export function beginRetryInitial(state: FilesState, resetCollection = false): FilesState {
   if (!resetCollection && (state.loadStatus === "ready" || state.loadStatus === "empty")) {
-    return beginLocalRefresh({ ...state, inFlight: null }, { localOnly: false, reconcileInPlace: true });
+    return beginLocalRefresh({ ...state, inFlight: null }, { localOnly: false, reconcileInPlace: state.paginationStatus !== "reload_required" });
   }
   const nextEpoch = state.requestEpoch + 1;
   const scope: RequestScope = {
@@ -164,7 +165,7 @@ export function beginLoadMore(state: FilesState, retry = false): FilesState {
     epoch,
     cursor,
     kind: "append",
-    localOnly: current.localRefreshItems !== undefined || cursor.startsWith("lf1:"),
+    localOnly: current.localRefreshItems !== undefined || listingContinuation(cursor) === "local",
     query: current.query,
   }));
 }

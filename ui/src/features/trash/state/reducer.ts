@@ -192,15 +192,14 @@ export function settleTrashRequest(
   if (scope.kind === "initial") {
     const deduped = dedupeTrashEntries([], parsed.items);
     const surviving = new Set(deduped.map((item) => item.id));
-    const silent = scope.silent === true;
     return {
       state: {
         ...state,
         inFlight: null,
         items: deduped,
-        selectedIds: silent ? state.selectedIds.filter((id) => surviving.has(id)) : [],
+        selectedIds: state.selectedIds.filter((id) => surviving.has(id)),
         selectionAnchorId:
-          silent && state.selectionAnchorId !== null && surviving.has(state.selectionAnchorId)
+          state.selectionAnchorId !== null && surviving.has(state.selectionAnchorId)
             ? state.selectionAnchorId
             : null,
         seenCursors: [],

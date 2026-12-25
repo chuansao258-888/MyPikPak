@@ -4,7 +4,7 @@ import { TrashPage, type TrashPort } from "../../src/features/trash";
 import type { TrashEntry } from "../../src/features/trash";
 
 const entry = (id: string, name: string): TrashEntry => ({
-  id, name, kind: "file", category: "doc", sizeBytes: null, deletedAt: null,
+  id, name, kind: "file", category: "doc", sizeBytes: null, purgeAt: null,
   originalParentId: null, originalPathLabel: "根目录", retentionLabel: null,
 });
 
@@ -66,7 +66,7 @@ it("TRH-B01 re-entry keeps rows and replaces them with page 1", async () => {
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   expect(list.mock.calls[1]?.[0]).toMatchObject({ rediscover: true });
   expect(screen.getByRole("option", { name: /旧文件A/ })).toBeVisible();
-  expect(screen.queryByText("正在读取目录")).toBeNull();
+  expect(screen.queryByText("正在读取回收站")).toBeNull();
 
   // The answer replaces the rows in place.
   releaseRefresh({

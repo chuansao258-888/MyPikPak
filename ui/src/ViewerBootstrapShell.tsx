@@ -11,7 +11,7 @@ import {
   type ViewerHostAction,
 } from "./features/viewer";
 import { subscribeViewerLifecycleEvents } from "./ipc/viewerWindowControls";
-import { useShortcut } from "./components/shortcuts";
+import { useReloadGuard, useShortcut } from "./components/shortcuts";
 import { zhCN } from "./locales/zh-CN";
 
 /** VWR-B17a-3: an opaque `mypikpak-thumb` token, never a URL (VWR-B10). */
@@ -67,6 +67,7 @@ export function ViewerBootstrapShell({
       }
     | { status: "closed"; code: string }
   >({ status: "loading" });
+  useReloadGuard();
   const [attempt, setAttempt] = useState(initialAttempt);
   // VWR-B22b-R2: the close suppression is attempt-scoped — only this attempt's
   // ready/announce is suppressed; `viewer:reset`/`viewer:reopen` clear it so a

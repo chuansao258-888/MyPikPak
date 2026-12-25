@@ -73,5 +73,6 @@ export const search = {
   contextMenuLabel: "条目操作",
   open: "打开",
   openLocation: "打开所在文件夹",
+  blankMenuLabel: "搜索结果空白处操作",
   sortFallbackNotice: "结果较多，已按修改时间排列",
 } as const;

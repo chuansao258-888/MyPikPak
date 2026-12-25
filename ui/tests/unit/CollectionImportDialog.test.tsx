@@ -83,8 +83,8 @@ describe("CollectionImportDialog COL-4-R5/R9", () => {
     const row = await screen.findByRole("option", { name: /已归档/ });
     expect(row).toHaveAttribute("aria-selected", "true");
     expect(row).toHaveAttribute("aria-disabled", "true");
-    expect(within(row).getByText("已在合集中")).toBeVisible();
-    const memberStatus = within(row).getByRole("button", { name: "已归档 已在合集中" });
+    expect(within(row).getByText("已在片单中")).toBeVisible();
+    const memberStatus = within(row).getByRole("button", { name: "已归档 已在片单中" });
     expect(memberStatus).toBeDisabled();
     expect(memberStatus).not.toHaveAttribute("aria-pressed");
   });
@@ -213,7 +213,7 @@ describe("CollectionImportDialog COL-4-R5/R9", () => {
     fireEvent.click(await screen.findByRole("option", { name: /文件/ }));
     fireEvent.click(screen.getByRole("button", { name: "导入 1 项" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(await screen.findByText("合集已不存在")).toBeInTheDocument();
+    expect(await screen.findByText("片单已不存在")).toBeInTheDocument();
   });
 
   it("searches cloud drive inside import dialog and keeps selections across search and browse", async () => {

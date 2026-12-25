@@ -3,19 +3,23 @@
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  padding-bottom: var(--space-92);
   box-sizing: border-box;
   color: var(--color-ink-primary);
 }
 
-/* FB-18 (2026-12-19): the summary keeps the Files filter-row → content gap
-   (12 px; 9 px compact) below the header's filter row. */
+/* Room for the bar with 移到回收站 under the last group. Without groups there is no bar, and the
+   loading, empty and error state keeps the whole height of the page (UI-46). */
+.mp-duplicates-page:has(.mp-duplicates-list) {
+  padding-bottom: var(--space-92);
+}
+
+/* FB-18 (2026-12-19): the distance to the filter row above comes from PageHeader (UI-39). */
 .mp-duplicates-canvas {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
   min-width: 0;
-  margin-top: var(--space-12);
 }
 
 .mp-duplicates-header-actions {
@@ -326,7 +330,7 @@
 }
 
 @media (max-width: 980px) {
-  .mp-duplicates-page {
+  .mp-duplicates-page:has(.mp-duplicates-list) {
     padding-bottom: var(--space-120);
   }
   .mp-duplicate-row {

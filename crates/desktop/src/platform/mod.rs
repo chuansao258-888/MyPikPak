@@ -3,6 +3,8 @@ pub(crate) mod clipboard_listener;
 pub mod clock;
 pub mod credentials;
 pub mod diag;
+#[cfg(windows)]
+pub(crate) mod file_dialog;
 pub mod login_item;
 pub mod magnet_protocol;
 pub mod mpv;

@@ -1,7 +1,7 @@
 /* M8a Playback History redesign (HIST-UX). */
 
 .mp-history-chips {
-  margin: 0 0 0 var(--space-4);
+  margin: 0;
 }
 
 /* TOP-R6: the old `.mp-history-clear-all-btn` ghost styling was removed with the
@@ -10,7 +10,6 @@
 .mp-history-list-panel {
   display: block;
   --list-columns: 88px minmax(0, 1fr) auto;
-  margin-top: var(--space-12);
   padding: 0;
   overflow: clip;
   border: 1px solid var(--surface-row-separator);
@@ -191,20 +190,7 @@
 }
 
 .mp-history-error {
-  margin-top: var(--space-12);
-}
-
-.mp-history-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.mp-history-loading-label {
-  margin: 0;
-  color: var(--color-ink-secondary);
-  font-size: var(--font-size-14);
+  margin-bottom: var(--space-12);
 }
 
 .mp-history-clear-dialog {

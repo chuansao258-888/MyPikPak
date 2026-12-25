@@ -61,9 +61,9 @@ export interface SharedFile {
 }
 
 export type ResolveShare =
-  | { status: "ok"; snapshot: { titleLabel: string | null; items: SharedFile[] } }
-  | { status: "passcode_required" }
-  | { status: "unavailable"; reason: "expired" | "revoked" | "not_found" };
+  | { status: "ok"; shareCode?: string; snapshot: { titleLabel: string | null; items: SharedFile[] } }
+  | { status: "passcode_required"; shareCode?: string }
+  | { status: "unavailable"; shareCode?: string; reason: "expired" | "revoked" | "not_found" };
 
 export interface SharePort {
   create?(input: WriteInput & { entryIds: string[]; expiration: ShareExpiration; requirePassword: boolean }): Promise<ShareDetail & { clipboardCopied: boolean }>;

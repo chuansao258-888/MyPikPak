@@ -98,8 +98,11 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
   }, [drivePort, siblingNames]);
   const [request, setRequest] = useState<BatchRenameOpenRequest | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [busyNotice, setBusyNotice] = useState(false);
   const [progress, setProgress] = useState<BatchRenameProgress | null>(null);
   const [summary, setSummary] = useState<BatchRenameSummary | null>(null);
+  const summaryRef = useRef(summary);
+  summaryRef.current = summary;
   const [failedTargets, setFailedTargets] = useState<BatchRenameFailedTarget[] | null>(null);
   const [canUndo, setCanUndo] = useState(false);
 
@@ -115,8 +118,14 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
   const undoRef = useRef<{ sessionId: string; items: BatchRunItem[] } | null>(null);
   const stopRef = useRef(false);
   const runToken = useRef(0);
+  // The token of the run or undo pre-check under way. A session change moves runToken on,
+  // so a task of the old session no longer counts as busy.
+  const taskRef = useRef<number | null>(null);
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   // BRN-07: any session/account change discards undo and the running batch.
   useEffect(() => {
@@ -130,11 +139,19 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
     setFailedTargets(null);
     setRequest(null);
     setDialogOpen(false);
+    setBusyNotice(false);
     setProgress(null);
   }, [sessionId]);
 
   const open = useCallback((next: BatchRenameOpenRequest) => {
     if (!portRef.current || !sessionRef.current || next.entries.length === 0) return;
+    // BRN-06/BRN-07: one task at a time. Opening never ends the one under way; it shows it.
+    const busy = taskRef.current !== null && taskRef.current === runToken.current;
+    setBusyNotice(busy);
+    if (busy) {
+      setDialogOpen(true);
+      return;
+    }
     setSummary(null);
     setFailedTargets(null);
     setProgress(null);
@@ -145,12 +162,33 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
   const closeDialog = useCallback(() => {
     // BRN-06: closing the dialog never stops the running task.
     setDialogOpen(false);
+    setBusyNotice(false);
     setFailedTargets(null);
   }, []);
 
   const stop = useCallback(() => {
     stopRef.current = true;
     setProgress((current) => (current && current.running ? { ...current, stopped: true } : current));
+  }, []);
+
+  const beginTask = useCallback((kind: BatchRenameRunKind, total: number) => {
+    const token = ++runToken.current;
+    taskRef.current = token;
+    stopRef.current = false;
+    setSummary(null);
+    setFailedTargets(null);
+    setProgress({ kind, index: 0, total, currentName: null, running: true, stopped: false });
+    return token;
+  }, []);
+
+  /** Ends the task under way with its result; the progress dialog closes with it. */
+  const endTask = useCallback((progressAtEnd: BatchRenameProgress | null, result: BatchRenameSummary | null) => {
+    taskRef.current = null;
+    stopRef.current = false;
+    setProgress(progressAtEnd);
+    setSummary(result);
+    setDialogOpen(false);
+    setBusyNotice(false);
   }, []);
 
   const run = useCallback(async (
@@ -162,15 +200,14 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
     const activePort = portRef.current;
     const sid = sessionRef.current;
     const owner = requestRef.current;
-    if (!activePort || !sid || !owner) return;
-    const token = ++runToken.current;
-    stopRef.current = false;
+    if (!activePort || !sid || !owner) {
+      endTask(null, null);
+      return;
+    }
+    const total = items.length;
+    const token = beginTask(kind, total);
     const results: BatchRenameResultItem[] = [...seedResults];
     const undoItems: BatchRunItem[] = [...carryUndo];
-    const total = items.length;
-    setSummary(null);
-    setFailedTargets(null);
-    setProgress({ kind, index: items.length > 0 ? 1 : 0, total, currentName: items[0]?.originalName ?? null, running: true, stopped: false });
 
     let stopped = false;
     let completed = 0;
@@ -216,11 +253,10 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
       setProgress({ kind, index: Math.min(total, completed), total, currentName: null, running: true, stopped: false });
     }
     if (token !== runToken.current) return;
-    const stoppedNow = stopped || stopRef.current;
-    stopRef.current = false;
-    setProgress({ kind, index: results.length, total, currentName: null, running: false, stopped: stoppedNow });
-    setSummary({ kind, results });
-    setDialogOpen(false);
+    endTask(
+      { kind, index: results.length, total, currentName: null, running: false, stopped: stopped || stopRef.current },
+      { id: token, kind, results },
+    );
     if (kind === "rename") {
       undoRef.current = undoItems.length > 0 ? { sessionId: sid, items: undoItems } : null;
       setCanUndo(undoItems.length > 0);
@@ -229,17 +265,19 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
       owner.onFinished?.();
       contentRevisionRef.current?.();
     }
-  }, []);
+  }, [beginTask, endTask]);
 
   const startRename = useCallback((items: BatchRunItem[]) => {
     void run(items, "rename", [], []);
   }, [run]);
 
   const startUndo = useCallback(() => {
+    if (!summary || summaryRef.current?.id !== summary.id) return;
     const undo = undoRef.current;
     const activePort = portRef.current;
     const sid = sessionRef.current;
     if (!undo || !activePort || !sid || undo.sessionId !== sid) return;
+    const token = beginTask("undo", undo.items.length);
     void (async () => {
       // BRN-PR-07: pre-check every target; undo cannot be undone.
       undoRef.current = null;
@@ -257,6 +295,7 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
         siblings = null;
       }
       for (const item of undo.items) {
+        if (stopRef.current || token !== runToken.current) break;
         let currentName: string;
         try {
           currentName = (await activePort.getEntry({ expectedSessionId: sid, entryId: item.entryId })).name;
@@ -284,9 +323,17 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
         // Undo renames back to the original name; the run item carries both.
         targets.push(item);
       }
+      if (!mounted.current || runToken.current !== token || sessionRef.current !== sid) return;
+      if (stopRef.current) {
+        // Stopped before the first write: no name has changed, so the undo stays on offer.
+        undoRef.current = undo;
+        setCanUndo(true);
+        endTask(null, summary);
+        return;
+      }
       await run(targets, "undo", results, []);
     })();
-  }, [run]);
+  }, [beginTask, endTask, run, summary]);
 
   const retryFailed = useCallback(() => {
     const current = summary;
@@ -304,6 +351,7 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
     const activePort = portRef.current;
     const sid = sessionRef.current;
     if (!activePort || !sid) return;
+    const token = beginTask("undo", retryItems.length);
     void (async () => {
       const eligible: BatchRunItem[] = [];
       const skipped: BatchRenameResultItem[] = [];
@@ -313,6 +361,7 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
           .map((row) => [row.entryId, row]));
       } catch { rows = null; }
       for (const item of retryItems) {
+        if (stopRef.current || token !== runToken.current) break;
         try {
           const currentName = (await activePort.getEntry({ expectedSessionId: sid, entryId: item.entryId })).name;
           if (currentName !== item.newName) {
@@ -328,9 +377,14 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
           skipped.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoNameUnreadable });
         }
       }
+      if (token !== runToken.current) return;
+      if (stopRef.current) {
+        endTask(null, current);
+        return;
+      }
       await run(eligible, "undo", [...skippedBeforeRetry, ...skipped], []);
     })();
-  }, [summary, run]);
+  }, [beginTask, endTask, summary, run]);
 
   const showFailed = useCallback(() => {
     const current = summary;
@@ -344,14 +398,16 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
   }, [summary]);
 
   const dismissSummary = useCallback(() => {
+    if (!summary || summaryRef.current !== summary) return;
     setSummary(null);
     setFailedTargets(null);
-  }, []);
+  }, [summary]);
 
   return {
     port,
     request,
     dialogOpen,
+    busyNotice,
     progress,
     summary,
     failedTargets,

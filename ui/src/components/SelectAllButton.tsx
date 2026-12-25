@@ -1,4 +1,5 @@
 import { HeaderActionButton } from "./HeaderActionButton";
+import { PAGE_KEYS, useKeyHint } from "./shortcuts";
 
 export interface SelectAllButtonProps {
   /** All currently loaded selectable ids, in filtered display order (incl. virtualized offscreen). */
@@ -26,8 +27,11 @@ export function areAllSelected(ids: readonly string[], selectedIds: readonly str
  */
 export function SelectAllButton({ ids, selectedIds, onChange, disabled = false, label }: SelectAllButtonProps) {
   const allSelected = areAllSelected(ids, selectedIds);
+  const keyHint = useKeyHint();
   return (
     <HeaderActionButton
+      // KBD-5: Ctrl+A selects; it never clears, so 取消全选 names no key.
+      {...(allSelected ? null : keyHint(label(false), PAGE_KEYS.selectAll))}
       disabled={disabled || ids.length === 0}
       onClick={() => onChange(allSelected ? [] : [...ids])}
     >

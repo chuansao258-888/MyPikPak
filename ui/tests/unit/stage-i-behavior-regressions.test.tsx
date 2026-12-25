@@ -168,7 +168,7 @@ describe("§2.7 App-owned trash undo", () => {
   it("clears the App target when the trash page raises its own T2", async () => {
     const entry: TrashEntry = {
       id: "trashed", name: "旧文件", kind: "file", category: "doc", sizeBytes: 1,
-      deletedAt: "2026-11-20T00:00:00Z", originalParentId: null, originalPathLabel: "我的云盘", retentionLabel: null,
+      purgeAt: "2026-11-20T00:00:00Z", originalParentId: null, originalPathLabel: "我的云盘", retentionLabel: null,
     };
     const restore = vi.fn()
       .mockResolvedValueOnce({ status: "restored", results: succeeded(["travel"]), targetLabel: "根目录" })
@@ -195,7 +195,7 @@ describe("§2.7 App-owned trash undo", () => {
   it("removes a stale partial undo action after a cross-page T2 consumes the App target", async () => {
     const entry: TrashEntry = {
       id: "trashed", name: "旧文件", kind: "file", category: "doc", sizeBytes: 1,
-      deletedAt: "2026-11-20T00:00:00Z", originalParentId: null, originalPathLabel: "我的云盘", retentionLabel: null,
+      purgeAt: "2026-11-20T00:00:00Z", originalParentId: null, originalPathLabel: "我的云盘", retentionLabel: null,
     };
     const moveToTrash = vi.fn(async ({ entryIds }: { entryIds: string[] }) => [
       { entryId: entryIds[0]!, name: entryIds[0]!, outcome: "succeeded" as const },

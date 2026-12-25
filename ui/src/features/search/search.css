@@ -100,8 +100,3 @@
 .mp-share-code { width: min(620px, calc(100vw - 32px)); }
 /* W4 (CONS-R16): the footer min-height lives in components/styles/components/dialog.css. */
 .mp-share-code .mp-dialog-body { display: flex; flex-direction: column; gap: var(--space-12); }
-
-.mp-page-canvas > .mp-loading-state {
-  flex: 1 1 auto;
-  transform: translateY(var(--empty-optical-offset));
-}

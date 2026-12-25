@@ -101,6 +101,8 @@ async fn get(http: &dyn ScrapeHttp, url: String) -> Result<HttpResponse, DomainE
         url,
         json: None,
         no_redirect: false,
+        retry: true,
+        max_bytes: None,
     })
     .await
 }

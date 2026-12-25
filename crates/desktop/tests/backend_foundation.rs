@@ -3312,10 +3312,13 @@ const MUTATING_COMMANDS: &[&str] = &[
     // library
     "library_root_remove",
     "library_roots_import",
+    "library_actor_photos_cancel",
+    "library_actor_photos_start",
     "library_scrape_cancel",
     "library_scrape_choose",
     "library_scrape_commit",
     "library_scrape_preview",
+    "library_scrape_retry",
     "library_set_manual_code",
     "library_subtitle_enqueue",
     "library_sync_now",
@@ -3443,6 +3446,7 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     // UI log bridge: writes a log line only, no app state mutation.
     "diagnostics_log_ui",
     // library
+    "library_actor_photo_urls",
     "library_entities_page",
     "library_facets",
     "library_roots_contains",

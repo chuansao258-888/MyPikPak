@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LOADING_COPY } from "../../domain/format";
 import { Spinner } from "../Spinner";
+import { PageState } from "./PageState";
 import "../styles/components/states.css";
 
 export const LOADING_STATE_DELAY_MS = 150;
@@ -10,6 +11,10 @@ export interface LoadingStateProps {
   delayMs?: number;
   variant?: "spinner" | "skeleton";
   label?: string;
+  /** Shows the label under the spinner; without it the label is read out only. */
+  showLabel?: boolean;
+  /** Beside rows that stay (the next page is on its way). Otherwise the state takes the middle of the page. */
+  inline?: boolean;
   rows?: number;
   className?: string;
 }
@@ -20,6 +25,8 @@ export function LoadingState({
   delayMs = LOADING_STATE_DELAY_MS,
   variant = "spinner",
   label = LOADING_COPY,
+  showLabel = false,
+  inline = false,
   rows = 3,
   className = "",
 }: LoadingStateProps) {
@@ -70,9 +77,11 @@ export function LoadingState({
       </div>
     );
   }
-  return (
+  const state = (
     <div ref={hostRef} className={classes} aria-busy="true">
       {onScreen ? <Spinner label={label} /> : null}
+      {showLabel ? <p className="mp-loading-state-label">{label}</p> : null}
     </div>
   );
+  return inline ? state : <PageState>{state}</PageState>;
 }

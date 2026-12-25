@@ -95,7 +95,7 @@ pub struct TrashEntryDto {
     category: EntryCategory,
     #[specta(type = Option<Number>)]
     size_bytes: Option<u64>,
-    deleted_at: Option<String>,
+    purge_at: Option<String>,
     original_parent_id: Option<String>,
     original_path_label: String,
     retention_label: Option<String>,
@@ -111,7 +111,7 @@ impl TryFrom<TrashEntry> for TrashEntryDto {
             kind: entry.kind,
             category: entry.category,
             size_bytes: entry.size_bytes.map(safe_integer).transpose()?,
-            deleted_at: entry.deleted_at,
+            purge_at: entry.purge_at,
             original_parent_id: entry.original_parent_id.map(|id| id.0),
             original_path_label: entry.original_path_label,
             retention_label: entry.retention_label,
@@ -268,5 +268,33 @@ impl TryFrom<EmptyResult> for TrashEmptyResultDto {
             deleted_total_count: safe_integer(value.deleted_total_count)?,
             new_scope_epoch: safe_integer(value.new_scope_epoch)?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mypikpak_domain::drive::{EntryCategory, EntryId, EntryKind};
+
+    #[test]
+    fn lc42_trash_row_exposes_purge_at_not_deleted_at() {
+        let entry = TrashEntry {
+            id: EntryId("t1".into()),
+            name: "file.bin".into(),
+            kind: EntryKind::File,
+            category: EntryCategory::Other,
+            size_bytes: None,
+            purge_at: Some("2027-01-09T00:00:00+08:00".into()),
+            original_parent_id: None,
+            original_path_label: "全部文件".into(),
+            retention_label: None,
+        };
+        let dto = TrashEntryDto::try_from(entry).unwrap();
+        let json = serde_json::to_value(dto).unwrap();
+        assert_eq!(
+            json.get("purgeAt").and_then(|v| v.as_str()),
+            Some("2027-01-09T00:00:00+08:00")
+        );
+        assert!(json.get("deletedAt").is_none());
     }
 }
