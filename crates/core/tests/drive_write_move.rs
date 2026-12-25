@@ -268,3 +268,49 @@ async fn copy_timeout_reconciles_target_candidates() {
         other => panic!("expected unresolved copy reconcile, got {other:?}"),
     }
 }
+
+/// LIB-B44: a move captures with the light head read; the live ancestors of
+/// the target are read only when a folder moves.
+#[tokio::test]
+async fn lib_b44_move_reads_light_head_and_ancestors_only_for_folders() {
+    let f = Fixture::new();
+    let id = f.login("A").await;
+    f.spy.set_detail(
+        "file",
+        detail("file", "a.pdf", EntryKind::File, false, Some("root")),
+    );
+    f.spy.set_detail(
+        "folder",
+        detail("folder", "folder", EntryKind::Folder, false, Some("root")),
+    );
+    f.spy.set_detail(
+        "dest",
+        detail("dest", "dest", EntryKind::Folder, false, Some("root")),
+    );
+
+    let before = f.spy.provider_calls().len();
+    f.spy
+        .queue_batch(Ok(vec![ok("file", "a.pdf", MutationOutcome::Succeeded)]));
+    f.drive
+        .move_entries(&id, "mv-file", vec![eid("file")], Some(eid("dest")))
+        .await
+        .unwrap();
+    assert_eq!(
+        f.spy.provider_calls()[before..],
+        ["head", "head", "move"],
+        "a file move uses the light read for itself and its target"
+    );
+
+    let before = f.spy.provider_calls().len();
+    f.spy
+        .queue_batch(Ok(vec![ok("folder", "folder", MutationOutcome::Succeeded)]));
+    f.drive
+        .move_entries(&id, "mv-folder", vec![eid("folder")], Some(eid("dest")))
+        .await
+        .unwrap();
+    assert_eq!(
+        f.spy.provider_calls()[before..],
+        ["head", "get", "move"],
+        "a folder move reads the live ancestors of its target"
+    );
+}

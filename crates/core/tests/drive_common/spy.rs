@@ -178,6 +178,31 @@ impl DriveRemote for Spy {
                 .ok_or(DriveNotFound)
         })
     }
+    fn entry_head<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> DriveFuture<'a, DriveEntryHead> {
+        Box::pin(async move {
+            self.calls.lock().unwrap().push("head");
+            let detail = self
+                .details
+                .lock()
+                .unwrap()
+                .get(&id.0)
+                .cloned()
+                .ok_or(DriveNotFound)?;
+            Ok(DriveEntryHead {
+                id: detail.entry.id,
+                parent_id: detail
+                    .location_path
+                    .last()
+                    .and_then(|ancestor| ancestor.id.clone()),
+                name: detail.entry.name,
+                kind: detail.entry.kind,
+            })
+        })
+    }
     fn local_ancestors<'a>(
         &'a self,
         _: &'a AccountScope,

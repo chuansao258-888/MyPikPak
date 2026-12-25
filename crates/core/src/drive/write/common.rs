@@ -125,6 +125,29 @@ pub(super) async fn capture_entries(
     captures
 }
 
+/// LIB-B44: the same capture with the light read (one request per entry).
+// reuse-ignore: light-read capture loop calling entry_head; DriveEntryHead is its DTO
+pub(super) async fn capture_heads(
+    remote: &dyn DriveRemote,
+    account: &AccountScope,
+    ids: &[EntryId],
+) -> HashMap<EntryId, Capture> {
+    let mut captures = HashMap::new();
+    for id in ids {
+        if let Ok(head) = remote.entry_head(account, id).await {
+            captures.insert(
+                id.clone(),
+                Capture {
+                    parent: head.parent_id,
+                    name: head.name,
+                    kind: head.kind,
+                },
+            );
+        }
+    }
+    captures
+}
+
 pub(super) async fn walk_list(
     remote: &dyn DriveRemote,
     account: &AccountScope,

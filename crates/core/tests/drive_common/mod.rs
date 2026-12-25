@@ -20,8 +20,9 @@ pub use mypikpak_core::{
 };
 pub use mypikpak_domain::{
     drive::{
-        BatchItemResult, DriveAncestor, DriveEntry, DriveEntryDetail, DrivePage, EntryCategory,
-        EntryId, EntryKind, FolderCreateOutcome, MutationOutcome, MutationReceiptId, RenameOutcome,
+        BatchItemResult, DriveAncestor, DriveEntry, DriveEntryDetail, DriveEntryHead, DrivePage,
+        EntryCategory, EntryId, EntryKind, FolderCreateOutcome, MutationOutcome, MutationReceiptId,
+        RenameOutcome,
     },
     error::DomainError::{self, *},
     session::{AccountScope, AttemptId},

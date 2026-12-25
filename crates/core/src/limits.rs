@@ -53,6 +53,18 @@ pub const VERIFY_BATCH_SIZE: usize = 8;
 /// L10: a patch burst is coalesced before one parents sync runs.
 pub const PARENTS_SYNC_DEBOUNCE_MS: u64 = 2_000;
 pub const SUBTITLE_MAX_ATTEMPTS: u32 = 3;
+/// LIB-B34/B37/B38/B39 organize limits.
+pub const LIBRARY_ORGANIZE_MAX_PICKED: usize = 100;
+pub const LIBRARY_ORGANIZE_MAX_DEPTH: usize = 3;
+pub const LIBRARY_ORGANIZE_MAX_FAILURES: u32 = 5;
+pub const LIBRARY_ORGANIZE_PAGE_SIZE: u32 = 100;
+pub const LIBRARY_ORGANIZE_PAGE_MAX: u32 = 200;
+pub const LIBRARY_ORGANIZE_NAME_FIT_SCORE: f32 = 0.35;
+pub const LIBRARY_ORGANIZE_NAME_BETTER_MARGIN: f32 = 0.2;
+/// LIB-B45: the default waits of 1st, 2nd and later refusals in a row (ms).
+pub const LIBRARY_ORGANIZE_RATE_LIMIT_WAIT_MS: [u64; 3] = [60_000, 120_000, 300_000];
+/// LIB-B45: the fifth refusal in a row stops the run.
+pub const LIBRARY_ORGANIZE_RATE_LIMIT_MAX_REFUSALS: u32 = 5;
 
 // playback
 pub const AUTO_SUBTITLE_CACHE_BYTES: usize = 8 * 1024 * 1024;

@@ -90,7 +90,9 @@ impl IpcError {
                 mapped.code = "invalid_response";
                 mapped.message_key = "ipc.invalid_response";
             }
-            DomainError::RateLimited => mapped.message_key = "ipc.rate_limited",
+            DomainError::RateLimited | DomainError::RateLimitedFor(_) => {
+                mapped.message_key = "ipc.rate_limited"
+            }
             _ => {}
         }
         mapped
@@ -253,7 +255,9 @@ impl From<DomainError> for IpcError {
                 Manual,
             ),
             DomainError::FileFailed => ("file_failed", "transfer.file_failed", Manual),
-            DomainError::RateLimited => ("rate_limited", "transfer.rate_limited", Manual),
+            DomainError::RateLimited | DomainError::RateLimitedFor(_) => {
+                ("rate_limited", "transfer.rate_limited", Manual)
+            }
             DomainError::TransferNotFound => ("transfer_not_found", "transfer.not_found", None),
             DomainError::TransferSourceExpired => {
                 ("transfer_source_expired", "transfer.source_expired", Manual)

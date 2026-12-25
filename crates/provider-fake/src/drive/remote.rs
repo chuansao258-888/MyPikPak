@@ -4,8 +4,8 @@ use mypikpak_core::drive::{DriveFuture, DriveRemote};
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::{
     drive::{
-        BatchItemResult, DriveEntryDetail, DriveFacetQuery, DriveListQuery, DrivePage, EntryId,
-        FolderCreateOutcome, RenameOutcome,
+        BatchItemResult, DriveEntryDetail, DriveEntryHead, DriveFacetQuery, DriveListQuery,
+        DrivePage, EntryId, FolderCreateOutcome, RenameOutcome,
     },
     session::AccountScope,
 };
@@ -39,6 +39,31 @@ impl DriveRemote for FakeDrive {
     ) -> DriveFuture<'a, DriveEntryDetail> {
         self.calls.fetch_add(1, Relaxed);
         Box::pin(async move { self.detail(account, id) })
+    }
+
+    fn entry_head<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> DriveFuture<'a, DriveEntryHead> {
+        self.calls.fetch_add(1, Relaxed);
+        Box::pin(async move {
+            let entry = self
+                .entry(account, id.0.as_str())
+                .ok_or(DomainError::DriveNotFound)?;
+            self.fail_once(DriveScenario::DetailsFailOnce)?;
+            let parent_id = mypikpak_core::sync::lock(&self.tree)
+                .get(account)
+                .and_then(|nodes| nodes.get(id.0.as_str()))
+                .and_then(|node| node.parent.clone())
+                .map(EntryId);
+            Ok(DriveEntryHead {
+                id: entry.id,
+                parent_id,
+                name: entry.name,
+                kind: entry.kind,
+            })
+        })
     }
 
     fn create_folder<'a>(

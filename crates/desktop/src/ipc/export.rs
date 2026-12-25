@@ -70,6 +70,13 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::library::photos::library_actor_photo_urls::<tauri::Wry>,
             crate::commands::library::scrape::library_subtitle_enqueue::<tauri::Wry>,
             crate::commands::library::scrape::library_subtitle_status::<tauri::Wry>,
+            crate::commands::library::organize::library_organize_plan::<tauri::Wry>,
+            crate::commands::library::organize::library_organize_plan_page::<tauri::Wry>,
+            crate::commands::library::organize::library_organize_start::<tauri::Wry>,
+            crate::commands::library::organize::library_organize_status::<tauri::Wry>,
+            crate::commands::library::organize::library_organize_stop::<tauri::Wry>,
+            crate::commands::library::organize::library_organize_resume::<tauri::Wry>,
+            crate::commands::library::organize::library_organize_undo::<tauri::Wry>,
             crate::commands::library::works::library_set_manual_code::<tauri::Wry>,
             crate::commands::pins::drive_pin_entry::<tauri::Wry>,
             crate::commands::pins::drive_unpin_entry::<tauri::Wry>,
@@ -206,6 +213,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         .typ::<crate::ipc::dto::library::LibraryScrapeStageEventDto>()
         .typ::<crate::ipc::dto::library::LibraryActorPhotoProgressDto>()
         .typ::<crate::ipc::dto::library::LibraryWriteProgressDto>()
+        .typ::<crate::ipc::dto::library::LibraryOrganizeProgressDto>()
         .typ::<crate::ipc::dto::library::LibraryChangedDto>()
         .typ::<crate::commands::cloud::popup::ClipPopupPayloadDto>()
         .typ::<crate::ipc::dto::CloseRequestedEventDto>()

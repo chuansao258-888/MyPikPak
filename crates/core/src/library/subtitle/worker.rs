@@ -34,6 +34,9 @@ pub struct SubtitleWorker {
     staging: Arc<dyn StagingPort>,
     session: String,
     account: String,
+    /// LIB-B38: the library write lock is taken per job, so an organize group
+    /// holds it only while that group moves.
+    writes: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl SubtitleWorker {
@@ -44,6 +47,7 @@ impl SubtitleWorker {
         staging: Arc<dyn StagingPort>,
         session: String,
         account: String,
+        writes: Arc<tokio::sync::Mutex<()>>,
     ) -> Self {
         Self {
             store,
@@ -52,6 +56,7 @@ impl SubtitleWorker {
             staging,
             session,
             account,
+            writes,
         }
     }
 
@@ -66,6 +71,8 @@ impl SubtitleWorker {
     }
 
     /// Process the oldest pending job. `Ok(false)` when the queue is empty.
+    /// LIB-B38 ruling: the library write lock is taken only around the second
+    /// listing and the upload, never over a site look-up or a pause.
     pub async fn process_next(&self) -> Result<bool, DomainError> {
         let store = Arc::clone(&self.store);
         let account = self.account.clone();
@@ -142,33 +149,38 @@ impl SubtitleWorker {
         pick: PickedSubtitle,
     ) -> Result<bool, DomainError> {
         let name = pick.file_name(video_name);
-        // SCRX-CR-7: re-list right before the upload — a previous attempt may
-        // have settled after this cycle's first listing.
-        let entries = match self.cloud.list(&self.session, target).await {
-            Ok(entries) => entries,
-            Err(error) => {
-                self.fail(job, error).await?;
+        let upload = {
+            let write = self.writes.lock().await;
+            // SCRX-CR-7: re-list right before the upload — a previous attempt
+            // may have settled after this cycle's first listing.
+            let entries = match self.cloud.list(&self.session, target).await {
+                Ok(entries) => entries,
+                Err(error) => {
+                    drop(write);
+                    self.fail(job, error).await?;
+                    return Ok(true);
+                }
+            };
+            // SCRX R3: the final name is the upload name; an existing copy is done.
+            if entries
+                .iter()
+                .any(|entry| !entry.folder && entry.name.eq_ignore_ascii_case(&name))
+            {
+                drop(write);
+                self.done(job, Some(&pick.source), Some(&pick.lang)).await?;
                 return Ok(true);
             }
+            upload_one(
+                self.staging.as_ref(),
+                self.cloud.as_ref(),
+                &self.account,
+                &self.session,
+                target,
+                &name,
+                pick.bytes,
+            )
+            .await
         };
-        // SCRX R3: the final name is the upload name; an existing copy is done.
-        if entries
-            .iter()
-            .any(|entry| !entry.folder && entry.name.eq_ignore_ascii_case(&name))
-        {
-            self.done(job, Some(&pick.source), Some(&pick.lang)).await?;
-            return Ok(true);
-        }
-        let upload = upload_one(
-            self.staging.as_ref(),
-            self.cloud.as_ref(),
-            &self.account,
-            &self.session,
-            target,
-            &name,
-            pick.bytes,
-        )
-        .await;
         match upload {
             Ok(_) => {
                 self.done(job, Some(&pick.source), Some(&pick.lang)).await?;

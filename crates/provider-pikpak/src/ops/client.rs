@@ -271,6 +271,10 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 return if success {
                     Ok(response)
                 } else {
+                    let retry_after = response
+                        .body
+                        .get(RETRY_AFTER_MS_FIELD)
+                        .and_then(Value::as_u64);
                     let wire = wire::error::parse(response.status, &response.body);
                     // LIB-R1-3: the failed read's own server code joins the
                     // `[api]` line so a 4xx that collapses into InvalidInput
@@ -278,6 +282,10 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                     diag.server_code = wire.code.clone();
                     diag.server_error_code = wire.error_code;
                     let error = classify::map_signal(&signal, false, classify::ErrorPolicy::Api);
+                    let error = match (error, retry_after) {
+                        (DomainError::RateLimited, Some(ms)) => DomainError::RateLimitedFor(ms),
+                        (error, _) => error,
+                    };
                     Err((error, Some(wire)))
                 };
             }
@@ -338,6 +346,16 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             request.method, request.path, response.status, detail,
         ));
         let error = classify::map_signal(&signal, true, classify::ErrorPolicy::Api);
+        let error = match (
+            error,
+            response
+                .body
+                .get(RETRY_AFTER_MS_FIELD)
+                .and_then(Value::as_u64),
+        ) {
+            (DomainError::RateLimited, Some(ms)) => DomainError::RateLimitedFor(ms),
+            (error, _) => error,
+        };
         Err(WriteFailure {
             error,
             status: Some(response.status),

@@ -74,7 +74,8 @@ pub(crate) async fn wait_for_task<T: ApiTransport, S: Sleeper>(
                     Err(
                         DomainError::NetworkFailed
                         | DomainError::DriveNotFound
-                        | DomainError::RateLimited,
+                        | DomainError::RateLimited
+                        | DomainError::RateLimitedFor(_),
                     ) => {}
                     Err(_) => {
                         state.outcome = Some(TaskOutcome::TimedOut);
