@@ -3020,7 +3020,7 @@
       "kind": "rust-enum",
       "name": "ReadKind",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 45,
+      "line": 46,
       "signature": "pub(super) enum ReadKind",
       "doc": ""
     },
@@ -3028,7 +3028,7 @@
       "kind": "rust-enum",
       "name": "ReadBatch",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 51,
+      "line": 52,
       "signature": "pub(super) enum ReadBatch",
       "doc": ""
     },
@@ -3036,7 +3036,7 @@
       "kind": "rust-struct",
       "name": "Admitted",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 56,
+      "line": 57,
       "signature": "pub(super) struct Admitted",
       "doc": ""
     },
@@ -3044,7 +3044,7 @@
       "kind": "rust-struct",
       "name": "AttemptWork",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 62,
+      "line": 63,
       "signature": "pub(super) struct AttemptWork",
       "doc": ""
     },
@@ -3052,7 +3052,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 85,
+      "line": 86,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -3060,7 +3060,7 @@
       "kind": "rust-fn",
       "name": "pending",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 98,
+      "line": 99,
       "signature": "fn pending(&self) -> bool",
       "doc": ""
     },
@@ -3068,7 +3068,7 @@
       "kind": "rust-struct",
       "name": "Job",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 109,
+      "line": 110,
       "signature": "pub(super) struct Job",
       "doc": ""
     },
@@ -3076,7 +3076,7 @@
       "kind": "rust-fn",
       "name": "new_placed",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 136,
+      "line": 137,
       "signature": "pub(super) fn new_placed( session: &str, epoch: u64, id: &str, folders: &[String], placement: ScrapePlacement, sink: Sink, ) -> (Self, watch::Receiver<()>, UnboundedReceiver<()>)",
       "doc": ""
     },
@@ -3084,7 +3084,7 @@
       "kind": "rust-fn",
       "name": "remove_queued",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 182,
+      "line": 183,
       "signature": "fn remove_queued(&mut self, folder: &str)",
       "doc": ""
     },
@@ -3092,7 +3092,7 @@
       "kind": "rust-fn",
       "name": "join",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 187,
+      "line": 188,
       "signature": "pub(super) fn join( &mut self, folders: &[String], placement: ScrapePlacement, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3100,7 +3100,7 @@
       "kind": "rust-fn",
       "name": "take_read_batch",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 278,
+      "line": 279,
       "signature": "pub(super) fn take_read_batch(&mut self) -> Option<ReadBatch>",
       "doc": ""
     },
@@ -3108,7 +3108,7 @@
       "kind": "rust-fn",
       "name": "complete_read",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 325,
+      "line": 326,
       "signature": "pub(super) fn complete_read( &mut self, folder: &str, attempt: u32, route: Option<Site>, work: Result<FolderLookup, DomainError>, kind: ReadKind, )",
       "doc": ""
     },
@@ -3116,7 +3116,7 @@
       "kind": "rust-fn",
       "name": "admit_next",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 347,
+      "line": 348,
       "signature": "pub(super) fn admit_next(&mut self, busy: &[Option<Site>]) -> Option<Admitted>",
       "doc": ""
     },
@@ -3124,7 +3124,7 @@
       "kind": "rust-fn",
       "name": "admit_queue",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 359,
+      "line": 360,
       "signature": "fn admit_queue( queue: &mut VecDeque<Attempt>, rows: &mut HashMap<String, Row>, busy: &[Option<Site>], ) -> AdmitStep",
       "doc": ""
     },
@@ -3132,7 +3132,7 @@
       "kind": "rust-fn",
       "name": "active_row",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 403,
+      "line": 404,
       "signature": "fn active_row(&mut self, folder: &str, attempt: u32) -> Option<&mut Row>",
       "doc": ""
     },
@@ -3140,7 +3140,7 @@
       "kind": "rust-fn",
       "name": "stage",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 409,
+      "line": 410,
       "signature": "pub(super) fn stage( &mut self, folder: &str, attempt: u32, stage: ScrapeStage, detail: Option<ScrapeDetail>, )",
       "doc": ""
     },
@@ -3148,7 +3148,7 @@
       "kind": "rust-fn",
       "name": "finish",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 439,
+      "line": 440,
       "signature": "pub(super) fn finish( &mut self, folder: &str, attempt: u32, outcome: ScrapeOutcome, refused_by: Option<ScrapeSourceKind>, )",
       "doc": ""
     },
@@ -3156,7 +3156,7 @@
       "kind": "rust-fn",
       "name": "publish",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 449,
+      "line": 450,
       "signature": "fn publish( &mut self, folder: &str, attempt: u32, outcome: ScrapeOutcome, refused_by: Option<ScrapeSourceKind>, chosen: bool, )",
       "doc": ""
     },
@@ -3164,7 +3164,7 @@
       "kind": "rust-fn",
       "name": "retry",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 478,
+      "line": 479,
       "signature": "pub(super) fn retry(&mut self, folders: &[String]) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3172,7 +3172,7 @@
       "kind": "rust-fn",
       "name": "choose",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 521,
+      "line": 522,
       "signature": "pub(super) fn choose(&mut self, folder: &str, candidate: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3180,7 +3180,7 @@
       "kind": "rust-fn",
       "name": "status",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 552,
+      "line": 553,
       "signature": "pub(super) fn status(&self) -> ScrapeStatus",
       "doc": ""
     },
@@ -3188,7 +3188,7 @@
       "kind": "rust-fn",
       "name": "results",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 576,
+      "line": 577,
       "signature": "pub(super) fn results( &self, cursor: Option<&str>, limit: u32, ) -> Result<ScrapeResultsPage, DomainError>",
       "doc": ""
     },
@@ -3196,7 +3196,7 @@
       "kind": "rust-struct",
       "name": "Started",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 625,
+      "line": 626,
       "signature": "pub(in crate::library) struct Started",
       "doc": ""
     },
@@ -3204,7 +3204,7 @@
       "kind": "rust-struct",
       "name": "Jobs",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 633,
+      "line": 634,
       "signature": "pub(in crate::library) struct Jobs(Mutex<State>)",
       "doc": ""
     },
@@ -3212,7 +3212,7 @@
       "kind": "rust-fn",
       "name": "join",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 658,
+      "line": 659,
       "signature": "pub(super) fn join( &self, session: &str, epoch: u64, new_id: &str, request_id: Option<&str>, folders: &[String], placement: ScrapePlacement, sink: Sink, ) -> Result<(String, Option<Started>), DomainError>",
       "doc": ""
     },
@@ -3220,7 +3220,7 @@
       "kind": "rust-fn",
       "name": "access",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 724,
+      "line": 725,
       "signature": "pub(super) fn access<T>( &self, session: &str, epoch: u64, id: Option<&str>, f: impl FnOnce(&mut Job) -> Result<T, DomainError>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -3228,7 +3228,7 @@
       "kind": "rust-fn",
       "name": "matched",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 741,
+      "line": 742,
       "signature": "pub(in crate::library) fn matched( &self, session: &str, epoch: u64, id: &str, folders: &[String], ) -> Result<Vec<ScrapeCandidate>, DomainError>",
       "doc": ""
     },
@@ -3236,7 +3236,7 @@
       "kind": "rust-fn",
       "name": "take",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 766,
+      "line": 767,
       "signature": "pub(in crate::library) fn take(&self, session: &str, epoch: u64, id: &str, folder: &str)",
       "doc": ""
     },
@@ -3244,7 +3244,7 @@
       "kind": "rust-fn",
       "name": "drop_job",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 788,
+      "line": 789,
       "signature": "pub(super) fn drop_job(&self, session: &str, id: &str)",
       "doc": ""
     },
@@ -3252,7 +3252,7 @@
       "kind": "rust-fn",
       "name": "drop_session",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 799,
+      "line": 800,
       "signature": "pub(super) fn drop_session(&self, epoch: u64)",
       "doc": ""
     },

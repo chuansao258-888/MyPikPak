@@ -42,6 +42,7 @@ pub(super) struct Attempt {
     pub(super) number: u32,
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum ReadKind {
     Front,
     Back,
