@@ -30,7 +30,7 @@ use crate::{
             CloudReconcileOutcomeDto, CloudReconcileResultDto, CloudRemoveInput,
             CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput, CloudTasksSnapshotInput,
             LineCheckDto, TarCreateInputDto, TarCreateResultDto, TarStatusInputDto,
-            TarTaskSnapshotDto, TorrentPickDto,
+            TarTaskSnapshotDto, TarUnpackInputDto, TorrentPickDto,
         },
         error::IpcError,
     },

@@ -224,10 +224,13 @@ impl Desk {
         .unwrap()
     }
 
-    /// The name the local index shows for `id`, read like the page reads it:
-    /// page 1 answers from the index and never asks the provider.
+    /// The name the page shows for `id`, read like the page reads it: page 1
+    /// from the index, then the continuation. Every page 1 supersedes a refresh
+    /// that is still listing, and the continuation takes its place. Without a
+    /// refresh the 30 s cooldown of `open` holds and it answers from the index.
     async fn shown_name(&self, parent: &str, id: &str) -> String {
-        let page = self.list(parent, Value::Null).await;
+        let first = self.list(parent, Value::Null).await;
+        let page = self.list(parent, first["nextCursor"].clone()).await;
         page["items"]
             .as_array()
             .unwrap()
