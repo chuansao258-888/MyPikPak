@@ -117,7 +117,9 @@ pub(in crate::transfers) fn spawn_command_loop(
                             engine.handle_job_file_retry(&id, epoch).await;
                         }
                         EngineCommand::UploadFolderListDue { account, target, epoch } => {
-                            if engine.current.as_ref().is_some_and(|current| current.epoch == epoch) {
+                            if !engine.session_stale()
+                                && engine.current.as_ref().is_some_and(|current| current.epoch == epoch)
+                            {
                                 engine.notify_target_throttled(&account, target.as_ref());
                             }
                         }

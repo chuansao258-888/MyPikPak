@@ -228,6 +228,7 @@ impl Engine {
                 self.scheduler.enqueue(id);
             }
         }
+        self.seed_restored_drops();
         let cancelled: Vec<_> = self
             .folder_jobs
             .values()

@@ -66,7 +66,10 @@ impl Engine {
                 self.stop_job(&job_id, "target_parent_deleted").await;
                 return;
             }
-            Err(_) => return,
+            Err(_) => {
+                self.maybe_notify_drop(&job_id);
+                return;
+            }
         };
         let account = job.record.account.clone();
         let written = self

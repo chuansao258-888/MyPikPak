@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use mypikpak_domain::{
     settings::{NotificationKind, TerminalEvent, TerminalSource},
     transfers::UploadFolderJobState,
@@ -6,6 +8,23 @@ use mypikpak_domain::{
 use crate::transfers::engine::core::Engine;
 
 impl Engine {
+    /// LUPB4-1: a drop whose jobs had already ended before restart is not reported again.
+    pub(super) fn seed_restored_drops(&mut self) {
+        let mut ended_by_request: HashMap<String, bool> = HashMap::new();
+        for job in self.folder_jobs.values() {
+            let ended = job.record.state == UploadFolderJobState::Done
+                || job.record.reason.as_deref() == Some("target_parent_deleted");
+            *ended_by_request
+                .entry(job.record.request_id.clone())
+                .or_insert(true) &= ended;
+        }
+        for (request_id, all_ended) in ended_by_request {
+            if all_ended {
+                self.drop_notified.insert(request_id);
+            }
+        }
+    }
+
     pub(super) fn reset_drop_wait_notice(&mut self, job_id: &str) {
         if let Some(job) = self.folder_jobs.get(job_id) {
             self.drop_wait_notified.remove(&job.record.request_id);
@@ -39,6 +58,7 @@ impl Engine {
         let active = self.active_folder_jobs();
         let mut terminal = true;
         let mut waiting = true;
+        let mut any_ended = false;
         let mut failed = self.removed_drop_failures.contains(&request_id);
         for job in self
             .folder_jobs
@@ -46,8 +66,10 @@ impl Engine {
             .filter(|job| job.record.request_id == request_id)
         {
             let cannot_resume = job.record.reason.as_deref() == Some("target_parent_deleted");
+            let done = job.record.state == UploadFolderJobState::Done;
+            any_ended |= done || cannot_resume;
             failed |= cannot_resume || job.files_failed > 0;
-            let ended = job.record.state == UploadFolderJobState::Done
+            let ended = done
                 || cannot_resume
                 || job.open_tasks == 0 && job.record.reason.as_deref() == Some("cancelled");
             terminal &= ended;
@@ -62,6 +84,9 @@ impl Engine {
             self.drop_notified.insert(request_id.clone());
             self.drop_wait_notified.remove(&request_id);
             self.removed_drop_failures.remove(&request_id);
+            if !any_ended {
+                return;
+            }
         }
         self.terminal_revision += 1;
         let event = TerminalEvent {

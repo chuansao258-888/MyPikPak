@@ -307,7 +307,7 @@ pub trait TransferStore: Send + Sync {
     }
 
     // reuse-ignore: default batch port for non-SQL stores; SQL uses one transaction across all folder tasks
-    fn recover_upload_folder_tasks(
+    fn reset_upload_folder_tasks(
         &self,
         account: &str,
     ) -> Result<Vec<(String, UploadTaskRecord)>, StorageError> {

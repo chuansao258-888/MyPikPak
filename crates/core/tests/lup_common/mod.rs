@@ -87,6 +87,8 @@ pub struct JobSource {
             tokio::sync::oneshot::Receiver<()>,
         )>,
     >,
+    /// LUPB4-2: overrides the file count returned by `count_folder`.
+    pub count_override: Mutex<Option<u64>>,
 }
 
 impl JobSource {
@@ -203,6 +205,7 @@ impl SourceGrants for JobSource {
     fn count_folder<'a>(&'a self, root: &'a PrivatePath) -> TransferFuture<'a, FolderCount> {
         let folder = self.folder_by_root(&root.0);
         let gate = self.count_gate.lock().unwrap().take();
+        let count_override = *self.count_override.lock().unwrap();
         Box::pin(async move {
             if let Some((entered, release)) = gate {
                 let _ = entered.send(());
@@ -211,7 +214,7 @@ impl SourceGrants for JobSource {
             }
             let folder = folder.ok_or(DomainError::SourceUnreadable)?;
             Ok(FolderCount {
-                files: folder.files.len() as u64,
+                files: count_override.unwrap_or(folder.files.len() as u64),
                 bytes: folder.files.iter().map(|file| file.size).sum(),
                 empty_dirs: 0,
             })
@@ -712,6 +715,8 @@ pub struct JobDrive {
             tokio::sync::oneshot::Receiver<()>,
         )>,
     >,
+    /// LUPB4-2: the next `create_folder` call fails once with this error.
+    pub fail_create: Mutex<Option<DomainError>>,
 }
 
 impl JobDrive {
@@ -820,6 +825,9 @@ impl DriveRemote for JobDrive {
             if let Some((entered, release)) = gate {
                 let _ = entered.send(());
                 let _ = release.await;
+            }
+            if let Some(error) = self.fail_create.lock().unwrap().take() {
+                return Err(error);
             }
             if let Some(parent) = parent
                 && self.deleted.lock().unwrap().contains(&parent.0)

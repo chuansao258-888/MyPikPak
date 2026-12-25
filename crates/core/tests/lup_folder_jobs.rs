@@ -1719,3 +1719,331 @@ async fn lupb3_retry_saves_a_result_that_could_not_be_stored() {
     // One failed, one landed, and only the failed one again.
     assert_eq!(fx.peer.puts.load(Relaxed), 3);
 }
+
+/// LUPB4-1: cancelling a drop before completion emits no terminal event.
+#[tokio::test(start_paused = true)]
+async fn lupb4_1_cancel_before_end_emits_no_terminal_event() {
+    let fx = LupFixture::new().await;
+    let (_baseline, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    let (entered, release) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    fx.control(FolderControlAction::Cancel, &[]).await;
+    let _ = release.send(());
+    fx.wait_folders(|view| view.jobs.is_empty()).await;
+    assert!(
+        terminal.try_recv().is_err(),
+        "cancelled drop emits no terminal event"
+    );
+}
+
+/// LUPB4-1: a finished drop restored after restart is not reported again on remove.
+#[tokio::test(start_paused = true)]
+async fn lupb4_1_reopened_finished_drop_remove_emits_no_terminal_event() {
+    let mut fx = LupFixture::new().await;
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    fx.reopen();
+    let (_baseline, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    let view = fx.folders().await;
+    assert_eq!(job_of(&view, 0).state, UploadFolderJobViewState::Done);
+    fx.control(FolderControlAction::Remove, &[]).await;
+    fx.wait_folders(|view| view.jobs.is_empty()).await;
+    assert!(
+        terminal.try_recv().is_err(),
+        "removing a restored finished drop emits no terminal event"
+    );
+}
+
+/// LUPB4-1: a drop with one done job and one cancelled job emits completed once.
+#[tokio::test(start_paused = true)]
+async fn lupb4_1_two_jobs_one_done_and_one_cancelled_emits_completed_once() {
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    let (_baseline, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    fx.source.add_folder("g2", "docs", flat_files(2));
+    let (entered, release) = fx.peer.gate_put(3);
+    fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    entered.await.unwrap();
+    let view = fx
+        .wait_folders(|view| {
+            view.jobs
+                .iter()
+                .any(|job| job.name == "pics" && job.state == UploadFolderJobViewState::Done)
+                && view
+                    .jobs
+                    .iter()
+                    .any(|job| job.name == "docs" && job.state != UploadFolderJobViewState::Done)
+        })
+        .await;
+    assert!(
+        terminal.try_recv().is_err(),
+        "drop has not ended while the second job is still running"
+    );
+    let docs_id = view
+        .jobs
+        .iter()
+        .find(|job| job.name == "docs")
+        .unwrap()
+        .job_id
+        .clone();
+    fx.control(FolderControlAction::Cancel, &[&docs_id]).await;
+    let _ = release.send(());
+    fx.wait_folders(|view| view.jobs.len() == 1).await;
+    let event = terminal.try_recv().unwrap();
+    assert_eq!(event.task_id, "req-1");
+    assert_eq!(event.kind, NotificationKind::TaskCompleted);
+    assert!(terminal.try_recv().is_err(), "completed emitted once");
+}
+
+/// LUPB4-2: resuming `folder_too_large` re-arms the waiting-drop notice when it exceeds the limit again.
+#[tokio::test(start_paused = true)]
+async fn lupb4_2_folder_too_large_resume_notifies_again() {
+    let fx = LupFixture::new().await;
+    let (_baseline, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    let limit = mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES as u64;
+    let (signal, entered) = tokio::sync::oneshot::channel();
+    let (release, wait) = tokio::sync::oneshot::channel();
+    *fx.source.portion_gate.lock().unwrap() = Some((signal, wait));
+    fx.source.add_folder("g1", "pics", flat_files(1));
+    fx.source.set_count_done("g1", false);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    fx.service
+        .folder_scan_progress("g1".into(), limit + 1, 6, true);
+    let stopped = fx
+        .wait_folders(|view| {
+            job_of(view, 0).state == UploadFolderJobViewState::Stopped
+                && job_of(view, 0).reason.as_deref() == Some("folder_too_large")
+        })
+        .await;
+    let _ = release.send(());
+    let first = terminal.try_recv().unwrap();
+    assert_eq!(first.task_id, "req-1");
+    assert_eq!(first.kind, NotificationKind::TaskFailed);
+    assert!(terminal.try_recv().is_err());
+
+    let job_id = job_of(&stopped, 0).job_id.clone();
+    *fx.source.count_override.lock().unwrap() = Some(limit + 1);
+    fx.control(FolderControlAction::Resume, &[&job_id]).await;
+    let second = tokio::time::timeout(std::time::Duration::from_secs(5), terminal.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(second.task_id, "req-1");
+    assert_eq!(second.kind, NotificationKind::TaskFailed);
+    assert!(second.revision > first.revision);
+    assert!(terminal.try_recv().is_err());
+}
+
+/// LUPB4-2: resuming `target_deleted` whose recreate fails notifies again.
+#[tokio::test(start_paused = true)]
+async fn lupb4_2_target_deleted_failed_recreate_notifies_again() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    let (_baseline, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    fx.drive.add("old", "cloud", None);
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    fx.peer.target_gone.store(true, Relaxed);
+    fx.service
+        .enqueue_upload(
+            &fx.sid,
+            mypikpak_core::transfers::UploadInput {
+                request_id: "req-1".into(),
+                grants: vec![mypikpak_domain::transfers::SourceGrantId("g1".into())],
+                target: Some(mypikpak_domain::drive::EntryId("old".into())),
+            },
+        )
+        .await
+        .unwrap();
+    let stopped = fx
+        .wait_folders(|view| job_of(view, 0).reason.as_deref() == Some("target_deleted"))
+        .await;
+    let first = terminal.try_recv().unwrap();
+    assert_eq!(first.task_id, "req-1");
+    assert_eq!(first.kind, NotificationKind::TaskFailed);
+    assert!(terminal.try_recv().is_err());
+
+    let job_id = job_of(&stopped, 0).job_id.clone();
+    *fx.drive.fail_create.lock().unwrap() = Some(DomainError::NetworkFailed);
+    fx.control(FolderControlAction::Resume, &[&job_id]).await;
+    let second = tokio::time::timeout(std::time::Duration::from_secs(5), terminal.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(second.task_id, "req-1");
+    assert_eq!(second.kind, NotificationKind::TaskFailed);
+    assert!(second.revision > first.revision);
+    assert!(terminal.try_recv().is_err());
+    let view = fx.folders().await;
+    assert_eq!(job_of(&view, 0).state, UploadFolderJobViewState::Stopped);
+    assert_eq!(job_of(&view, 0).reason.as_deref(), Some("target_deleted"));
+}
+
+/// LUPB4-3: with a clock starting at 0, a job ending within 10 s notifies on
+/// its first file and once more after its last file when the throttle expires.
+#[tokio::test(start_paused = true)]
+async fn lupb4_3_clock_at_zero_notifies_and_lists_after_last_file() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let clock = TestClock::manual_at(0);
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    let (second, release_second) = fx.peer.gate_put(2);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    second.await.unwrap();
+    assert_eq!(fx.notifies.load(Relaxed), 1, "first file notifies at t=0");
+    clock.advance(2_000);
+    release_second.send(()).unwrap();
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    assert_eq!(
+        fx.notifies.load(Relaxed),
+        1,
+        "within 10 s the end list waits for the remaining throttle"
+    );
+    clock.advance(8_000);
+    tokio::time::sleep(std::time::Duration::from_secs(9)).await;
+    assert_eq!(
+        fx.notifies.load(Relaxed),
+        2,
+        "the end list fires after the last file"
+    );
+    clock.advance(11_000);
+    tokio::time::sleep(std::time::Duration::from_secs(11)).await;
+    assert_eq!(fx.notifies.load(Relaxed), 2);
+    assert_eq!(fx.peer.lists.load(Relaxed), 2);
+}
+
+/// LUPB4-5: `RetryFailed` skips `target_deleted`, `target_parent_deleted` and `cancelled`.
+#[tokio::test(start_paused = true)]
+async fn lupb4_5_retry_failed_skips_target_deleted_parent_deleted_and_cancelled() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.drive.add("parent-1", "root", None);
+    fx.drive.add("target-1", "cloud", Some("parent-1"));
+    let files = flat_files(3);
+    refuse(&fx, [files[0].clone()]);
+    fx.source.add_folder("g1", "pics", files);
+    let (first_put, release_first) = fx.peer.gate_put(1);
+    fx.service
+        .enqueue_upload(
+            &fx.sid,
+            mypikpak_core::transfers::UploadInput {
+                request_id: "req-1".into(),
+                grants: vec![mypikpak_domain::transfers::SourceGrantId("g1".into())],
+                target: Some(mypikpak_domain::drive::EntryId("target-1".into())),
+            },
+        )
+        .await
+        .unwrap();
+    first_put.await.unwrap();
+    fx.peer.target_gone.store(true, Relaxed);
+    fx.drive.deleted.lock().unwrap().insert("target-1".into());
+    release_first.send(()).unwrap();
+    let stopped = fx
+        .wait_folders(|view| {
+            job_of(view, 0).state == UploadFolderJobViewState::Stopped
+                && job_of(view, 0).reason.as_deref() == Some("target_deleted")
+        })
+        .await;
+    let job_id = job_of(&stopped, 0).job_id.clone();
+    assert_eq!(job_of(&stopped, 0).files_failed, 1);
+
+    let probes_before = fx.peer.probes.load(Relaxed);
+    fx.control(FolderControlAction::RetryFailed, &[&job_id])
+        .await;
+    fx.control(FolderControlAction::RetryFailed, &[]).await;
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let view = fx.folders().await;
+    assert_eq!(job_of(&view, 0).state, UploadFolderJobViewState::Stopped);
+    assert_eq!(job_of(&view, 0).reason.as_deref(), Some("target_deleted"));
+    assert_eq!(job_of(&view, 0).files_failed, 1);
+    assert_eq!(fx.peer.probes.load(Relaxed), probes_before);
+    assert!(
+        fx.store
+            .load_upload_folder_pending("synthetic-a", &job_id, 150)
+            .unwrap()
+            .is_empty()
+    );
+
+    // Move the same job to `target_parent_deleted` and verify `RetryFailed` leaves it untouched.
+    fx.drive.deleted.lock().unwrap().insert("parent-1".into());
+    fx.peer.target_gone.store(false, Relaxed);
+    fx.control(FolderControlAction::Resume, &[&job_id]).await;
+    fx.wait_folders(|view| job_of(view, 0).reason.as_deref() == Some("target_parent_deleted"))
+        .await;
+    let probes_before = fx.peer.probes.load(Relaxed);
+    fx.control(FolderControlAction::RetryFailed, &[&job_id])
+        .await;
+    fx.control(FolderControlAction::RetryFailed, &[]).await;
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let view = fx.folders().await;
+    assert_eq!(job_of(&view, 0).state, UploadFolderJobViewState::Stopped);
+    assert_eq!(
+        job_of(&view, 0).reason.as_deref(),
+        Some("target_parent_deleted")
+    );
+    assert_eq!(job_of(&view, 0).files_failed, 1);
+    assert_eq!(fx.peer.probes.load(Relaxed), probes_before);
+    assert!(
+        fx.store
+            .load_upload_folder_pending("synthetic-a", &job_id, 150)
+            .unwrap()
+            .is_empty()
+    );
+
+    // A `cancelled` job with a failed file and a draining running file also ignores `RetryFailed`.
+    let fx2 = LupFixture::new().await;
+    fx2.service.set_max_concurrent(1).await.unwrap();
+    let files = flat_files(2);
+    refuse(&fx2, [files[0].clone()]);
+    fx2.source.add_folder("g1", "pics", files);
+    let (second_put, release_second) = fx2.peer.gate_put(2);
+    fx2.admit("req-2", &["g1"]).await.unwrap();
+    second_put.await.unwrap();
+    let view = fx2.folders().await;
+    let job_id = job_of(&view, 0).job_id.clone();
+    assert_eq!(job_of(&view, 0).files_failed, 1);
+    fx2.control(FolderControlAction::Cancel, &[&job_id]).await;
+    let probes_before = fx2.peer.probes.load(Relaxed);
+    fx2.control(FolderControlAction::RetryFailed, &[&job_id])
+        .await;
+    fx2.control(FolderControlAction::RetryFailed, &[]).await;
+    let saved = fx2.store.load_upload_folder_jobs("synthetic-a").unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].reason.as_deref(), Some("cancelled"));
+    assert_eq!(fx2.peer.probes.load(Relaxed), probes_before);
+    assert!(
+        fx2.store
+            .load_upload_folder_pending("synthetic-a", &job_id, 150)
+            .unwrap()
+            .is_empty()
+    );
+    let _ = release_second.send(());
+    fx2.wait_folders(|view| view.jobs.is_empty()).await;
+}
+
+/// LUPB4-4: a list that waits for its 10 s is dropped when the user signs out.
+#[tokio::test(start_paused = true)]
+async fn lupb4_4_a_waiting_list_ends_with_the_session() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    let listed = fx.notifies.load(Relaxed);
+    assert_eq!(listed, 1, "the end waits for its 10 s");
+    fx.fixture.logout(&fx.sid).await;
+    clock.advance(10_000);
+    tokio::time::sleep(std::time::Duration::from_secs(11)).await;
+    assert_eq!(fx.notifies.load(Relaxed), listed);
+}
