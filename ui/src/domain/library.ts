@@ -151,7 +151,99 @@ export interface LibraryScrapePort {
   onWriteProgress(handler: (event: WriteProgress) => void): Promise<() => void>;
 }
 
-export interface LibraryPort extends LibraryScrapePort {
+/** LIB-B34..B47: organizing cloud folders by number. Wire codes stay strings;
+ *  the locale file owns a text for every code and a general fallback. */
+export type OrganizeDecision = "pair" | "own_folder" | "move_only" | "left_out";
+export type OrganizeEntryKind = "unit" | "video" | "picture" | "subtitle";
+export interface OrganizeKey { family: string; number: string }
+export interface OrganizeEntry { entryId: string; parentId: string; name: string; kind: OrganizeEntryKind; sizeBytes?: number | null }
+export interface OrganizeMismatch { unitName: string; looseName: string; better?: OrganizeKey | null }
+export interface OrganizeRow {
+  rowId: string;
+  key: OrganizeKey;
+  decision: OrganizeDecision;
+  reason?: string | null;
+  ticked: boolean;
+  shape?: OrganizeDecision | null;
+  unitId?: string | null;
+  targetFolderName?: string | null;
+  entries: OrganizeEntry[];
+  mismatch?: OrganizeMismatch | null;
+}
+export interface OrganizeNotice { folderId: string; name: string; reason: string }
+export interface OrganizeMetadataNote { folderId: string; name: string }
+export interface OrganizePlan {
+  planId: string;
+  destinationId: string;
+  allTogether: boolean;
+  total: number;
+  ready: number;
+  leftOut: number;
+  rows: OrganizeRow[];
+  nextCursor: string | null;
+  notices: OrganizeNotice[];
+  metadataKept: OrganizeMetadataNote[];
+}
+export interface OrganizePlanPage { rows: OrganizeRow[]; nextCursor: string | null }
+/** LIB-B54: the largest plan page the service allows; the page and the preview share it. */
+export const ORGANIZE_PLAN_PAGE_LIMIT = 200;
+export type OrganizeRunStatus = "planned" | "running" | "stopped" | "done" | "failed" | "undoing" | "undone";
+export interface OrganizeRun {
+  runId: string;
+  planId: string;
+  status: OrganizeRunStatus;
+  destinationId: string;
+  allTogether: boolean;
+  createdAt: number;
+  startedAt: number;
+  updatedAt: number;
+  finishedAt?: number | null;
+  errorCode?: string | null;
+  /** LIB-B45: when a rate-limited run or undo goes on again (ms epoch). */
+  resumeAt?: number | null;
+}
+/** LIB-B52: every count of a run counts groups (numbers), never files. */
+export interface OrganizeCounts { total: number; done: number; moved: number; skipped: number; failed: number }
+export type OrganizeIssueOutcome = "failed" | "skipped";
+/** LIB-B53: one group that did not end as moved, named by its number. */
+export interface OrganizeIssue { groupKey: string; name: string; outcome: OrganizeIssueOutcome; reason: string }
+export interface OrganizeUndoLeft { entryId: string; name: string; reason: string }
+export interface OrganizeUndoResult { restored: number; trashedFolders: number; left: OrganizeUndoLeft[]; leftTotal: number }
+/** LIB-B53: a small status without the journal; the lists are capped at 200. */
+export interface OrganizeStatus {
+  run: OrganizeRun | null;
+  counts: OrganizeCounts;
+  currentName: string | null;
+  canUndo: boolean;
+  issues: OrganizeIssue[];
+  issuesTotal: number;
+  undo: OrganizeUndoResult;
+}
+export interface OrganizeProgress {
+  sessionId: string;
+  runId: string;
+  seq: number;
+  status: OrganizeRunStatus;
+  total: number;
+  done: number;
+  moved: number;
+  skipped: number;
+  failed: number;
+  errorCode?: string | null;
+}
+
+export interface LibraryOrganizePort {
+  organizePlan(input: Session & { folderIds: string[]; destinationId: string; allTogether: boolean }): Promise<OrganizePlan>;
+  organizePlanPage(input: Session & { planId: string; cursor?: string | null; limit: number }): Promise<OrganizePlanPage>;
+  organizeStart(input: Session & { planId: string; selectedRowIds?: string[] | null }): Promise<{ runId: string }>;
+  organizeStatus(input: Session): Promise<OrganizeStatus>;
+  organizeStop(input: Session & { runId?: string | null }): Promise<void>;
+  organizeResume(input: Session): Promise<{ runId: string }>;
+  organizeUndo(input: Session): Promise<{ runId: string }>;
+  onOrganizeProgress(handler: (event: OrganizeProgress) => void): Promise<() => void>;
+}
+
+export interface LibraryPort extends LibraryScrapePort, LibraryOrganizePort {
   rootsList(input: { expectedSessionId: string }): Promise<LibraryRoot[]>;
   rootsImport(input: { expectedSessionId: string; folderIds: string[]; contentKind: "jav" }): Promise<{ added: number; merged: number; alreadyIn: number }>;
   rootsMergeCount(input: { expectedSessionId: string; folderIds: string[] }): Promise<number>;

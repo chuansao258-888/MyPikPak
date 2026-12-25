@@ -41,6 +41,10 @@ export interface PreviewSwitches {
   actorPhotos?: "closed" | "failed";
   /** LIB-B29/B33 preview: per-work lookup outcome delay so early detail & background popover are observable. */
   scrapeStepDelayMs?: number;
+  /** LIB-B34..B47 preview: per-group organize delay, group count and the run's special state. */
+  organizeStepDelayMs?: number;
+  organizeGroups?: number;
+  organizeMode?: "failed" | "rate-limited" | "undo-left" | "start-fail" | "notice";
 }
 
 function positiveMs(params: URLSearchParams, name: string): number | undefined {
@@ -68,6 +72,11 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   const actorPhotosRaw = params.get("actorPhotos");
   const actorPhotos = actorPhotosRaw === "closed" || actorPhotosRaw === "failed" ? actorPhotosRaw : undefined;
   const scrapeStepDelayMs = positiveMs(params, "scrapeStepDelayMs");
+  const organizeStepDelayMs = positiveMs(params, "organizeStepDelayMs");
+  const organizeGroups = Math.trunc(Number(params.get("organizeGroups") ?? "0"));
+  const organizeModeRaw = params.get("organizeMode");
+  const organizeMode = organizeModeRaw === "failed" || organizeModeRaw === "rate-limited" || organizeModeRaw === "undo-left" || organizeModeRaw === "start-fail" || organizeModeRaw === "notice"
+    ? organizeModeRaw : undefined;
   const switches: PreviewSwitches = {};
   if (libraryDelayMs !== undefined) switches.libraryDelayMs = libraryDelayMs;
   if (libraryWorks > 0) switches.libraryWorks = libraryWorks;
@@ -94,6 +103,9 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   if (actorPhotoDelayMs !== undefined) switches.actorPhotoDelayMs = actorPhotoDelayMs;
   if (actorPhotos !== undefined) switches.actorPhotos = actorPhotos;
   if (scrapeStepDelayMs !== undefined) switches.scrapeStepDelayMs = scrapeStepDelayMs;
+  if (organizeStepDelayMs !== undefined) switches.organizeStepDelayMs = organizeStepDelayMs;
+  if (organizeGroups > 0) switches.organizeGroups = organizeGroups;
+  if (organizeMode !== undefined) switches.organizeMode = organizeMode;
   return switches;
 }
 

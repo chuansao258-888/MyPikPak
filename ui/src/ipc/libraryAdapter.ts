@@ -4,11 +4,14 @@ import { commands } from "./commands";
 import {
   type LibraryActorPhotoProgressDto,
   type LibraryChangedDto,
+  type LibraryOrganizeProgressDto_Serialize,
+  type LibraryOrganizeRowDto_Serialize,
+  type LibraryOrganizeRunDto_Serialize,
   type LibraryScrapeProgressDto_Serialize,
   type LibraryScrapeStageEventDto_Serialize,
   type LibraryWriteProgressDto_Serialize,
 } from "./generated/bindings";
-import type { LibraryActorPhotoProgress, LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork } from "../domain/library";
+import type { LibraryActorPhotoProgress, LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork, OrganizeDecision, OrganizeEntryKind, OrganizeIssueOutcome, OrganizeProgress, OrganizeRow, OrganizeRun, OrganizeRunStatus } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
   unscraped: "unscraped",
@@ -23,6 +26,19 @@ const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
 
 function parseState(state: string): LibraryWork["state"] {
   return STATE_BY_WIRE[state] ?? "unscraped";
+}
+
+function organizeRow(row: LibraryOrganizeRowDto_Serialize): OrganizeRow {
+  return {
+    ...row,
+    decision: row.decision as OrganizeDecision,
+    shape: row.shape as OrganizeDecision | null,
+    entries: row.entries.map((entry) => ({ ...entry, kind: entry.kind as OrganizeEntryKind })),
+  };
+}
+
+function organizeRun(run: LibraryOrganizeRunDto_Serialize): OrganizeRun {
+  return { ...run, status: run.status as OrganizeRunStatus };
 }
 
 export function createLibraryAdapter(): { libraryPort: LibraryPort } {
@@ -94,6 +110,34 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     tagsEdit: (input) => callIpc("library_tags_edit", () => commands.libraryTagsEdit(input)),
     tagRename: (input) => callIpc("library_tag_rename", () => commands.libraryTagRename(input)),
     tagDelete: (input) => callIpc("library_tag_delete", () => commands.libraryTagDelete(input)),
+    organizePlan: (input) => callIpc("library_organize_plan", () => commands.libraryOrganizePlan(input))
+      .then((plan) => ({ ...plan, rows: plan.rows.map(organizeRow) })),
+    organizePlanPage: (input) => callIpc("library_organize_plan_page", () => commands.libraryOrganizePlanPage({
+      expectedSessionId: input.expectedSessionId,
+      planId: input.planId,
+      cursor: input.cursor ?? null,
+      limit: input.limit,
+    })).then((page) => ({ ...page, rows: page.rows.map(organizeRow) })),
+    organizeStart: (input) => callIpc("library_organize_start", () => commands.libraryOrganizeStart({
+      expectedSessionId: input.expectedSessionId,
+      planId: input.planId,
+      selectedRowIds: input.selectedRowIds ?? null,
+    })),
+    organizeStatus: (input) => callIpc("library_organize_status", () => commands.libraryOrganizeStatus(input))
+      .then((status) => ({
+        ...status,
+        run: status.run ? organizeRun(status.run) : null,
+        issues: status.issues.map((issue) => ({ ...issue, outcome: issue.outcome as OrganizeIssueOutcome })),
+      })),
+    organizeStop: (input) => callIpc("library_organize_stop", () => commands.libraryOrganizeStop({
+      expectedSessionId: input.expectedSessionId,
+      runId: input.runId ?? null,
+    })).then(() => undefined),
+    organizeResume: (input) => callIpc("library_organize_resume", () => commands.libraryOrganizeResume(input)),
+    organizeUndo: (input) => callIpc("library_organize_undo", () => commands.libraryOrganizeUndo(input)),
+    onOrganizeProgress: (handler) => getCurrentWebviewWindow().listen<LibraryOrganizeProgressDto_Serialize>(
+      "library://organize-progress", ({ payload }) => handler({ ...payload, status: payload.status as OrganizeRunStatus } as OrganizeProgress),
+    ),
     syncNow: (input) => callIpc("library_sync_now", () => commands.librarySyncNow(input)).then(() => undefined),
     setManualCode: (input) => callIpc("library_set_manual_code", () => commands.librarySetManualCode(input)).then(() => undefined),
   };

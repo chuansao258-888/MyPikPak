@@ -18,6 +18,7 @@ import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
 import { buildCardDetails } from "../../src/features/library/domain/cardDetails";
 import { PosterCard } from "../../src/components/works/PosterCard";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";
+import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";
 import type { WorkDetail, WorkSummary } from "../../src/components/works/types";
 import type {
   LibraryChanged, LibraryEntity, LibraryImportSnapshot, LibraryPort, LibraryWork, LibraryWorkDetail,
@@ -46,6 +47,7 @@ const actor = (id: number, name: string, count = 5): LibraryEntity => ({
 function makePort(overrides: Partial<LibraryPort> = {}): LibraryPort {
   return {
     ...syntheticScrape(() => [], (session) => session),
+    ...syntheticOrganize((session) => session),
     rootsList: vi.fn(async () => []),
     rootsImport: vi.fn(async () => ({ added: 1, merged: 0, alreadyIn: 0 })),
     rootsMergeCount: vi.fn(async () => 0),

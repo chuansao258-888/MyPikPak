@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";
+import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";
 import { LibraryPage } from "../../src/features/library/LibraryPage";
 import { importFoldersToLibrary } from "../../src/app/WorkspacePages/libraryImport";
 import type { LibraryPort, LibraryRoot, LibraryWork } from "../../src/domain/library";
@@ -35,6 +36,7 @@ const driveFolder = (id: string, name: string): DriveEntry => ({
 function makePort(overrides: Partial<LibraryPort> = {}): LibraryPort {
   return {
     ...syntheticScrape(() => [], (s) => s),
+    ...syntheticOrganize((s) => s),
     rootsList: vi.fn(async () => [] as LibraryRoot[]),
     rootsImport: vi.fn(async () => ({ added: 1, merged: 0, alreadyIn: 0 })),
     rootsMergeCount: vi.fn(async () => 0),
