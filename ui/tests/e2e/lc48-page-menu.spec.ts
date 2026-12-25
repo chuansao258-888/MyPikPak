@@ -161,6 +161,9 @@ for (const width of [1440, 980] as const) {
     await openNav(page, "传输");
     const rows = page.locator(".mp-task-list [role=option]");
     await expect(rows.first()).toBeVisible();
+    // The demo transfer would end by itself and leave the list while its rows are compared.
+    await page.getByRole("button", { name: "全部暂停", exact: true }).click();
+    await expect(page.locator('.mp-task-list [data-state="running"]')).toHaveCount(0);
     const menu = page.getByRole("menu", { name: "传输操作" });
     const labels = async () => (await menu.getByRole("menuitem").allTextContents()).map((text) => text.trim());
     const count = await rows.count();
