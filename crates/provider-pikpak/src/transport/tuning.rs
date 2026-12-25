@@ -176,6 +176,75 @@ pub(crate) const UPLOAD_POLL_TOTAL_MS: u64 = 600_000;
 pub(crate) const MIN_CHUNK_BYTES: usize = 256 * 1024;
 pub(crate) const OSS_PART_CAP: u64 = 10_000;
 
+// --- Large-upload diagnostics limits (LUP-B01..B04, BE-R10) ----------------
+
+/// LUP-B04: per-file `[upload]` lines emit while at most this many uploads are open.
+pub(crate) const UPLOAD_PER_FILE_LOG_MAX_OPEN: usize = 200;
+/// LUP-B04: a stage taking at least this long always emits a per-file line.
+pub(crate) const UPLOAD_SLOW_STAGE_MS: u64 = 2_000;
+/// LUP-B02: max accepted characters for a `ratelimit-*` header name or value.
+pub(crate) const UPLOAD_QUOTA_FIELD_MAX_CHARS: usize = 64;
+/// LUP-B02: fixed cap on tracked distinct `ratelimit-*` header names.
+pub(crate) const UPLOAD_QUOTA_HEADER_CAP: usize = 32;
+/// LUP-B02: byte length of the desktop quota event prefix
+/// (`"op=upload.quota code=ok headers="`).
+pub(crate) const UPLOAD_QUOTA_EVENT_PREFIX_BYTES: usize = 32;
+/// LUP-B02: max byte length of a rendered quota payload so the full desktop
+/// quota line never exceeds `DIAG_MAX_MESSAGE_BYTES`.
+pub(crate) const UPLOAD_QUOTA_LINE_MAX_BYTES: usize =
+    mypikpak_domain::limits::DIAG_MAX_MESSAGE_BYTES - UPLOAD_QUOTA_EVENT_PREFIX_BYTES;
+/// LUP-B02: minimum spacing between unchanged quota lines.
+pub(crate) const UPLOAD_QUOTA_INTERVAL: Duration = Duration::from_secs(60);
+/// LUP-B03: maximum individual refusal lines emitted per minute.
+pub(crate) const UPLOAD_REFUSAL_MAX_PER_MIN: usize = 10;
+/// LUP-B03: sliding window for the refusal line rate limit.
+pub(crate) const UPLOAD_REFUSAL_WINDOW: Duration = Duration::from_secs(60);
+/// Bounded ring capacity for quota and refusal diagnostic lines.
+pub(crate) const UPLOAD_DIAG_RING_CAP: usize = 64;
+/// Number of tracked upload stages (`probe`, `put`, `part`, `complete`, `poll`, `receipt`).
+pub(crate) const UPLOAD_STAGE_COUNT: usize = 6;
+/// Fixed upper bounds (ms, inclusive) for per-stage latency histograms (LUP-B01).
+pub(crate) const UPLOAD_LATENCY_BUCKET_BOUNDS_MS: [u64; 38] = [
+    1,
+    2,
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    40,
+    50,
+    60,
+    75,
+    90,
+    100,
+    120,
+    150,
+    180,
+    200,
+    250,
+    300,
+    400,
+    500,
+    650,
+    800,
+    1_000,
+    1_500,
+    2_000,
+    3_000,
+    5_000,
+    8_000,
+    12_000,
+    20_000,
+    30_000,
+    60_000,
+    120_000,
+    300_000,
+    600_000,
+    u64::MAX,
+];
+
 // --- Retry policies (BE-R2) ------------------------------------------------
 
 /// Thumbnail content retries: initial attempt + 2 retries, 200/600 ms.

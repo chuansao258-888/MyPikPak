@@ -173,12 +173,13 @@ pub(crate) fn string_ids(ids: &[EntryId]) -> Vec<String> {
     ids.iter().map(|id| id.0.clone()).collect()
 }
 
-/// LIB-R1-3: a failed PikPak write keeps its definite/ambiguous error plus the
-/// HTTP status and server code the shared diagnostics already redacted.
+/// LIB-R1-3 / LUP-B03: a failed PikPak write keeps its definite/ambiguous error
+/// plus the HTTP status, server code, and `Retry-After` hint.
 pub(crate) struct WriteFailure {
     pub(crate) error: DomainError,
     pub(crate) status: Option<u16>,
     pub(crate) server_code: Option<String>,
+    pub(crate) retry_after_ms: Option<u64>,
 }
 
 pub struct Client<T: ApiTransport, S: Sleeper = TokioSleeper> {
@@ -317,6 +318,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 error: DomainError::MutationUnknown,
                 status: None,
                 server_code: None,
+                retry_after_ms: None,
             })?;
         let signal = classify::signal_from_body(response.status, &response.body);
         if classify::is_success(&signal) {
@@ -340,6 +342,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             error,
             status: Some(response.status),
             server_code: wire.code,
+            retry_after_ms: wire.retry_after_ms,
         })
     }
 
