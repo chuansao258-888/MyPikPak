@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, FolderPickerDialog, Icon, IconButton, InlineNotice, Textarea } from "../../../components";
+import { Button, Dialog, FolderPickerDialog, Icon, IconButton, InlineNotice, SpaceNotice, SpaceShortfallHint, Textarea } from "../../../components";
 import { useAutoGrowTextarea } from "../../../components/useAutoGrowTextarea";
 import { Truncate } from "../../../components/Truncate";
 import type { PickerFolder } from "../../../components";
 import { newRequestId } from "../../../domain/id";
+import { driveSpaceCode, knownTotalBytes, type DriveSpaceCode } from "../../../domain/driveSpace";
 import { folderPickerLabels } from "../../../domain/folderPickerLabels";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type {
@@ -104,6 +105,8 @@ export function CloudCreateDialog({
   const [clipboardNotice, setClipboardNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<CloudPortError | null>(null);
+  /** SPC-B03: a refusal stopped the run; the links that were not created stay. */
+  const [refusal, setRefusal] = useState<{ code: DriveSpaceCode; done: number; remaining: number } | null>(null);
   const [admission, setAdmission] = useState<CloudAdmissionItem[] | null>(null);
   const [reconciling, setReconciling] = useState<string | null>(null);
   const [pickingTorrent, setPickingTorrent] = useState(false);
@@ -269,6 +272,7 @@ export function CloudCreateDialog({
     if (locked || submittable.length === 0) return;
     setBusy(true);
     setError(null);
+    setRefusal(null);
     const id = requestId.current ?? newRequestId();
     requestId.current = id;
     const lines: CloudCreateLineInput[] = submittable.map((row) => row.kind === "torrent"
@@ -283,6 +287,20 @@ export function CloudCreateDialog({
         targetFolderId: target.id,
         lines,
       });
+      const code = items.map((item) => driveSpaceCode(item.errorCode)).find((found) => found !== null);
+      if (code) {
+        // SPC-B03/B04: the created tasks are reported, everything else stays in
+        // the field with the same target so the user can send it again.
+        const created = new Set(items.filter((item) => item.outcome === "confirmed").map((item) => item.index));
+        const keep = submittable.filter((row) => !created.has(row.index));
+        setText(keep.map((row) => row.text ?? "").filter((line) => line.length > 0).join("\n"));
+        setGrants((previous) => previous.filter((grant) => keep.some((row) => row.grantId === grant.grantId)));
+        requestId.current = null;
+        operationIds.current.clear();
+        setRefusal({ code, done: created.size, remaining: keep.length });
+        onCreated(items);
+        return;
+      }
       setAdmission(items);
       onCreated(items);
     } catch (raw) {
@@ -335,6 +353,7 @@ export function CloudCreateDialog({
 
   const unknownCount = admission?.filter((item) => item.outcome === "outcome_unknown").length ?? 0;
   const confirmed = admission?.filter((item) => item.outcome === "confirmed") ?? [];
+  const errorCode = driveSpaceCode(error);
 
   const pickerLabels = folderPickerLabels(zhCN.files, {
     title: labels.chooseTarget,
@@ -433,7 +452,20 @@ export function CloudCreateDialog({
           {checking ? labels.checking : labels.validSummary(submittable.length, duplicated, invalid)}
         </p>
         {checkError ? <InlineNotice tone="error" message={resolveMessage(checkError.messageKey)} /> : null}
-        {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
+        <SpaceShortfallHint
+          needBytes={knownTotalBytes(submittable.map((row) => checkFor(row.index)?.sizeBytes ?? null))}
+          labels={zhCN.driveSpace}
+        />
+        {refusal ? (
+          <SpaceNotice code={refusal.code} labels={zhCN.driveSpace} fullWidth
+            undone={zhCN.driveSpace.undone.links(refusal.done, refusal.remaining)} />
+        ) : null}
+        {error ? (
+          errorCode
+            ? <SpaceNotice code={errorCode} labels={zhCN.driveSpace} fullWidth
+              undone={zhCN.driveSpace.undone.links(0, submittable.length)} />
+            : <InlineNotice tone="error" message={resolveMessage(error.messageKey)} />
+        ) : null}
         {admission ? (
           <div className="mp-cloud-results" role="region" aria-label={labels.resultsTitle}>
             <h3>{labels.resultsTitle}</h3>

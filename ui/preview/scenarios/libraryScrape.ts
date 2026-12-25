@@ -25,7 +25,7 @@ export function syntheticScrape(works: (s: string) => LibraryWork[], account: (s
   const subtitles = new Map<string, "pending" | "done">();
   let active = "";
   let sequence = 0;
-  const incomplete: LibraryWriteOp = { opId: "unfinished", folderId: "lib-work-40", step: "upload", error: "quota_exceeded" };
+  const incomplete: LibraryWriteOp = { opId: "unfinished", folderId: "lib-work-40", step: "upload", error: "drive_space_full" };
   function finish(sessionId: string, jobId: string, folderId: string, opId: string) {
     const work = works(sessionId).find((item) => item.folderId === folderId);
     if (work) work.state = "scraped";

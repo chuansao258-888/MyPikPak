@@ -356,7 +356,7 @@
       "kind": "rust-enum",
       "name": "ParseResult",
       "path": "crates/core/src/cloud/links/mod.rs",
-      "line": 17,
+      "line": 19,
       "signature": "pub(super) enum ParseResult",
       "doc": ""
     },
@@ -364,7 +364,7 @@
       "kind": "rust-fn",
       "name": "clipboard_target",
       "path": "crates/core/src/cloud/links/mod.rs",
-      "line": 25,
+      "line": 27,
       "signature": "pub(crate) fn clipboard_target(text: &str) -> Option<(&'static str, String, String)>",
       "doc": "Parses one clipboard candidate through the same CLD-LINK classifier used"
     },
@@ -372,7 +372,7 @@
       "kind": "rust-fn",
       "name": "thunder_target",
       "path": "crates/core/src/cloud/links/mod.rs",
-      "line": 50,
+      "line": 52,
       "signature": "pub(crate) fn thunder_target(text: &str) -> Result<Option<String>, ()>",
       "doc": ""
     },
@@ -380,7 +380,7 @@
       "kind": "rust-fn",
       "name": "classify",
       "path": "crates/core/src/cloud/links/mod.rs",
-      "line": 60,
+      "line": 62,
       "signature": "pub(super) fn classify(text: &str) -> ParseResult",
       "doc": ""
     },
@@ -388,7 +388,7 @@
       "kind": "rust-fn",
       "name": "url_host",
       "path": "crates/core/src/cloud/links/mod.rs",
-      "line": 138,
+      "line": 143,
       "signature": "pub(crate) fn url_host(text: &str) -> Option<&str>",
       "doc": ""
     },
@@ -396,7 +396,7 @@
       "kind": "rust-fn",
       "name": "sanitize_hint",
       "path": "crates/core/src/cloud/links/mod.rs",
-      "line": 168,
+      "line": 173,
       "signature": "pub(super) fn sanitize_hint(value: &str) -> String",
       "doc": ""
     },
@@ -404,7 +404,7 @@
       "kind": "rust-fn",
       "name": "sanitize_display",
       "path": "crates/core/src/cloud/links/mod.rs",
-      "line": 180,
+      "line": 185,
       "signature": "pub(super) fn sanitize_display(value: &str, max_chars: usize) -> String",
       "doc": "R3/CLD-PV: one display-string cleaner for hints and third-party preview"
     },
@@ -428,7 +428,7 @@
       "kind": "rust-fn",
       "name": "persist_tar_terminal",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 229,
+      "line": 224,
       "signature": "pub(in crate::cloud) async fn persist_tar_terminal( &self, account: &AccountScope, operation_id: &OperationId, state: TarTaskState, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -436,7 +436,7 @@
       "kind": "rust-fn",
       "name": "completed_lookup",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 264,
+      "line": 259,
       "signature": "pub(in crate::cloud) async fn completed_lookup( &self, expected: &str, epoch: u64, account: &AccountScope, wanted: &[CloudTaskView], ) -> HashMap<CloudTaskId, CloudTaskRecord>",
       "doc": ""
     },
@@ -444,7 +444,7 @@
       "kind": "rust-fn",
       "name": "publish",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 315,
+      "line": 310,
       "signature": "pub(in crate::cloud) fn publish( &self, expected: &str, epoch: u64, generation: u64, result: Result<Collected, DomainError>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -452,7 +452,7 @@
       "kind": "rust-fn",
       "name": "spawn_loop",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 404,
+      "line": 399,
       "signature": "pub(in crate::cloud) fn spawn_loop(self: &Arc<Self>, expected: String)",
       "doc": ""
     },
@@ -460,7 +460,7 @@
       "kind": "rust-fn",
       "name": "stop_poll_loop",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 492,
+      "line": 487,
       "signature": "fn stop_poll_loop(&self, expected: &str)",
       "doc": ""
     },
@@ -668,7 +668,7 @@
       "kind": "rust-trait",
       "name": "ArchiveRemote",
       "path": "crates/core/src/cloud/ports.rs",
-      "line": 232,
+      "line": 235,
       "signature": "pub trait ArchiveRemote: Send + Sync",
       "doc": ""
     },
@@ -708,7 +708,7 @@
       "kind": "rust-fn",
       "name": "precheck_lines",
       "path": "crates/core/src/cloud/precheck.rs",
-      "line": 44,
+      "line": 46,
       "signature": "pub fn precheck_lines(links: &[LinkInput], torrents: &[TorrentInput]) -> Vec<LineCheck>",
       "doc": "Classifies every line without any network or provider call. Raw text is only"
     },
@@ -1138,6 +1138,14 @@
     },
     {
       "kind": "rust-fn",
+      "name": "status_error_code",
+      "path": "crates/core/src/cloud/tar/mod.rs",
+      "line": 45,
+      "signature": "pub(in crate::cloud) fn status_error_code(raw: Option<&str>) -> Option<String>",
+      "doc": "SPC-B02: the one place a read-back tar status decides which error code"
+    },
+    {
+      "kind": "rust-fn",
       "name": "get_tar_status",
       "path": "crates/core/src/cloud/tar/status.rs",
       "line": 20,
@@ -1148,7 +1156,7 @@
       "kind": "rust-fn",
       "name": "tar_state",
       "path": "crates/core/src/cloud/tar/status.rs",
-      "line": 87,
+      "line": 82,
       "signature": "pub(in crate::cloud) fn tar_state(status: SubmissionStatus) -> TarTaskState",
       "doc": ""
     },
@@ -1204,7 +1212,7 @@
       "kind": "rust-fn",
       "name": "replayed_admission",
       "path": "crates/core/src/cloud/tasks/submit.rs",
-      "line": 132,
+      "line": 138,
       "signature": "pub(in crate::cloud) fn replayed_admission(existing: Submission) -> CloudAdmission",
       "doc": ""
     },
@@ -1212,7 +1220,7 @@
       "kind": "rust-fn",
       "name": "validate_create",
       "path": "crates/core/src/cloud/tasks/submit.rs",
-      "line": 153,
+      "line": 159,
       "signature": "pub(in crate::cloud) fn validate_create(input: &CloudCreateInput) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -1220,7 +1228,7 @@
       "kind": "rust-fn",
       "name": "line_digest",
       "path": "crates/core/src/cloud/tasks/submit.rs",
-      "line": 193,
+      "line": 199,
       "signature": "pub(in crate::cloud) fn line_digest(line: &CloudCreateLine, target: Option<&str>) -> String",
       "doc": ""
     },
@@ -4180,7 +4188,7 @@
       "kind": "rust-fn",
       "name": "finish_existing",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 185,
+      "line": 192,
       "signature": "async fn finish_existing(&self, job: &SubtitleJob) -> Result<(), DomainError>",
       "doc": "SCRX-S1 / SCRX-CR-6: an existing subtitle finishes the job; keep the"
     },
@@ -4188,7 +4196,7 @@
       "kind": "rust-fn",
       "name": "done",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 190,
+      "line": 197,
       "signature": "async fn done( &self, job: &SubtitleJob, source: Option<&str>, lang: Option<&str>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4196,15 +4204,23 @@
       "kind": "rust-fn",
       "name": "none",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 207,
+      "line": 214,
       "signature": "async fn none(&self, job: &SubtitleJob) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "fail_now",
+      "path": "crates/core/src/library/subtitle/worker.rs",
+      "line": 227,
+      "signature": "async fn fail_now(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError>",
+      "doc": "SPC-B01: mark the row failed at once, with no back-off or retry."
+    },
+    {
+      "kind": "rust-fn",
       "name": "fail",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 219,
+      "line": 241,
       "signature": "async fn fail(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4212,7 +4228,7 @@
       "kind": "rust-fn",
       "name": "set",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 253,
+      "line": 275,
       "signature": "async fn set( &self, folder: &str, state: SubtitleJobState, source: Option<&str>, lang: Option<&str>, attempts: u32, error_code: Option<&str>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4220,7 +4236,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 288,
+      "line": 310,
       "signature": "pub async fn run(self: Arc<Self>, mut cancel: watch::Receiver<()>, wake: Arc<Notify>)",
       "doc": "Desktop entry point: recover, drain, then wait for new work or cancel."
     },
@@ -4228,7 +4244,7 @@
       "kind": "rust-fn",
       "name": "settle",
       "path": "crates/core/src/library/subtitle/worker.rs",
-      "line": 298,
+      "line": 320,
       "signature": "async fn settle(&self)",
       "doc": ""
     },
@@ -4397,7 +4413,7 @@
       "name": "run",
       "path": "crates/core/src/library/write/mod.rs",
       "line": 47,
-      "signature": "async fn run(&self, mut op: WriteOp) -> Result<(), DomainError>",
+      "signature": "async fn run(&self, op: &mut WriteOp) -> Result<(), DomainError>",
       "doc": ""
     },
     {
@@ -15058,9 +15074,25 @@
     },
     {
       "kind": "rust-fn",
+      "name": "quota_error",
+      "path": "crates/core/src/transfers/state.rs",
+      "line": 159,
+      "signature": "pub fn quota_error(code: Option<&str>) -> Option<DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_quota_code",
+      "path": "crates/core/src/transfers/state.rs",
+      "line": 170,
+      "signature": "pub fn is_quota_code(code: Option<&str>) -> bool",
+      "doc": "SPC-B03: the row codes that end a multi-request job. The server wrote"
+    },
+    {
+      "kind": "rust-fn",
       "name": "transient_upload_error",
       "path": "crates/core/src/transfers/state.rs",
-      "line": 155,
+      "line": 176,
       "signature": "pub(in crate::transfers) fn transient_upload_error(error: &DomainError) -> bool",
       "doc": "TRF-U05: errors the upload worker may retry with backoff. A drive timeout"
     },
@@ -15068,7 +15100,7 @@
       "kind": "rust-fn",
       "name": "transient_upload_code",
       "path": "crates/core/src/transfers/state.rs",
-      "line": 163,
+      "line": 184,
       "signature": "pub(in crate::transfers) fn transient_upload_code(code: Option<&str>) -> bool",
       "doc": "The row-level error codes the automatic re-queue accepts."
     },
@@ -15076,7 +15108,7 @@
       "kind": "rust-fn",
       "name": "storage_error",
       "path": "crates/core/src/transfers/state.rs",
-      "line": 170,
+      "line": 191,
       "signature": "pub(in crate::transfers) fn storage_error(error: StorageError) -> DomainError",
       "doc": ""
     },
@@ -15084,7 +15116,7 @@
       "kind": "rust-fn",
       "name": "valid_key",
       "path": "crates/core/src/transfers/state.rs",
-      "line": 176,
+      "line": 197,
       "signature": "pub(in crate::transfers) fn valid_key(value: &str) -> bool",
       "doc": ""
     },
@@ -24913,6 +24945,14 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "is_quota_refusal",
+      "path": "crates/domain/src/error.rs",
+      "line": 90,
+      "signature": "pub fn is_quota_refusal(self) -> bool",
+      "doc": ""
+    },
+    {
       "kind": "rust-struct",
       "name": "ErrorSignal",
       "path": "crates/domain/src/http.rs",
@@ -27476,8 +27516,8 @@
       "kind": "ts-component",
       "name": "BatchConfirmDialog",
       "path": "ui/src/components/BatchConfirmDialog.tsx",
-      "line": 33,
-      "signature": "export function BatchConfirmDialog({ open, title, cancelLabel, confirmLabel, removeLabel, countText, sizeUnknownText, items, danger = false, originElement, onClose, onConfirm, }: BatchConfirmDialogProps)",
+      "line": 36,
+      "signature": "export function BatchConfirmDialog({ open, title, cancelLabel, confirmLabel, removeLabel, countText, sizeUnknownText, items, danger = false, originElement, spaceLabels, onClose, onConfirm, }: BatchConfirmDialogProps)",
       "doc": "Batch confirm (Figma 1136:111614): per-item × removal with live recompute of count and"
     },
     {
@@ -27879,6 +27919,30 @@
       "line": 56,
       "signature": "export function SortMenu<T extends string = string>({ label, value, options, groups, compact, onChange, compactTrigger, menuExtra, popoverClassName = \"mp-sort-popover\", }: SortMenuProps<T>)",
       "doc": "Shared sort control (LIB-B28): triggered text/icon button plus a DriveMenu of"
+    },
+    {
+      "kind": "ts-component",
+      "name": "SpaceNoticeContext",
+      "path": "ui/src/components/SpaceNotice.tsx",
+      "line": 29,
+      "signature": "export const SpaceNoticeContext = createContext<SpaceNoticeContextValue | null>(null)",
+      "doc": ""
+    },
+    {
+      "kind": "ts-component",
+      "name": "SpaceNotice",
+      "path": "ui/src/components/SpaceNotice.tsx",
+      "line": 51,
+      "signature": "export function SpaceNotice<C extends string>({ code, labels, undone, size = \"md\", fullWidth = false, className, onDismiss, dismissLabel, }: SpaceNoticeProps<C>)",
+      "doc": "reuse-ignore: SPC-B04 entry point; InlineNotice stays as its rendering primitive"
+    },
+    {
+      "kind": "ts-component",
+      "name": "SpaceShortfallHint",
+      "path": "ui/src/components/SpaceNotice.tsx",
+      "line": 98,
+      "signature": "export function SpaceShortfallHint({ needBytes, labels, className }: SpaceShortfallHintProps)",
+      "doc": "reuse-ignore: SPC-B05 render-only wrapper around the pure domain shortfall helper"
     },
     {
       "kind": "ts-component",
@@ -28300,7 +28364,7 @@
       "kind": "ts-function",
       "name": "isSubmittableLine",
       "path": "ui/src/domain/cloud.ts",
-      "line": 57,
+      "line": 59,
       "signature": "export function isSubmittableLine(status: LineStatus): boolean",
       "doc": ""
     },
@@ -28308,7 +28372,7 @@
       "kind": "ts-type",
       "name": "TorrentPick",
       "path": "ui/src/domain/cloud.ts",
-      "line": 61,
+      "line": 63,
       "signature": "export interface TorrentPick",
       "doc": ""
     },
@@ -28316,7 +28380,7 @@
       "kind": "ts-type",
       "name": "ClipboardMagnet",
       "path": "ui/src/domain/cloud.ts",
-      "line": 67,
+      "line": 69,
       "signature": "export interface ClipboardMagnet",
       "doc": ""
     },
@@ -28324,7 +28388,7 @@
       "kind": "ts-type",
       "name": "CloudCreateLineInput",
       "path": "ui/src/domain/cloud.ts",
-      "line": 74,
+      "line": 76,
       "signature": "export interface CloudCreateLineInput",
       "doc": ""
     },
@@ -28332,7 +28396,7 @@
       "kind": "ts-type",
       "name": "CloudAdmissionOutcome",
       "path": "ui/src/domain/cloud.ts",
-      "line": 82,
+      "line": 84,
       "signature": "export type CloudAdmissionOutcome = \"confirmed\" | \"failed\" | \"outcome_unknown\"",
       "doc": ""
     },
@@ -28340,7 +28404,7 @@
       "kind": "ts-type",
       "name": "CloudAdmissionItem",
       "path": "ui/src/domain/cloud.ts",
-      "line": 84,
+      "line": 86,
       "signature": "export interface CloudAdmissionItem",
       "doc": ""
     },
@@ -28348,7 +28412,7 @@
       "kind": "ts-type",
       "name": "CloudResourceStatus",
       "path": "ui/src/domain/cloud.ts",
-      "line": 98,
+      "line": 100,
       "signature": "export type CloudResourceStatus = \"ok\" | \"limited\" | \"error\" | \"unknown\"",
       "doc": "CLD-PV-3: CLD-09's pre-submit verdict; `unknown` never blocks."
     },
@@ -28356,7 +28420,7 @@
       "kind": "ts-type",
       "name": "CloudLinkPreviewItem",
       "path": "ui/src/domain/cloud.ts",
-      "line": 101,
+      "line": 103,
       "signature": "export interface CloudLinkPreviewItem",
       "doc": "CLD-PV-2: sanitized third-party preview; the cover is a local `data:` URL."
     },
@@ -28364,7 +28428,7 @@
       "kind": "ts-type",
       "name": "CloudLinkPreview",
       "path": "ui/src/domain/cloud.ts",
-      "line": 109,
+      "line": 111,
       "signature": "export interface CloudLinkPreview",
       "doc": ""
     },
@@ -28372,7 +28436,7 @@
       "kind": "ts-type",
       "name": "CloudReconcileOutcome",
       "path": "ui/src/domain/cloud.ts",
-      "line": 114,
+      "line": 116,
       "signature": "export type CloudReconcileOutcome = \"confirmed\" | \"failed\" | \"unknown\"",
       "doc": ""
     },
@@ -28380,7 +28444,7 @@
       "kind": "ts-type",
       "name": "CloudReconcileResult",
       "path": "ui/src/domain/cloud.ts",
-      "line": 116,
+      "line": 118,
       "signature": "export interface CloudReconcileResult",
       "doc": ""
     },
@@ -28388,7 +28452,7 @@
       "kind": "ts-type",
       "name": "PendingSubmission",
       "path": "ui/src/domain/cloud.ts",
-      "line": 122,
+      "line": 124,
       "signature": "export interface PendingSubmission",
       "doc": ""
     },
@@ -28396,7 +28460,7 @@
       "kind": "ts-type",
       "name": "CloudPage",
       "path": "ui/src/domain/cloud.ts",
-      "line": 127,
+      "line": 129,
       "signature": "export interface CloudPage",
       "doc": ""
     },
@@ -28404,7 +28468,7 @@
       "kind": "ts-type",
       "name": "CloudSnapshot",
       "path": "ui/src/domain/cloud.ts",
-      "line": 133,
+      "line": 135,
       "signature": "export interface CloudSnapshot",
       "doc": ""
     },
@@ -28412,7 +28476,7 @@
       "kind": "ts-type",
       "name": "TarPackInput",
       "path": "ui/src/domain/cloud.ts",
-      "line": 149,
+      "line": 151,
       "signature": "export interface TarPackInput",
       "doc": ""
     },
@@ -28420,7 +28484,7 @@
       "kind": "ts-type",
       "name": "TarUnpackInput",
       "path": "ui/src/domain/cloud.ts",
-      "line": 151,
+      "line": 153,
       "signature": "export type TarUnpackInput = Omit<TarPackInput, \"fileName\">",
       "doc": "LC-56: the server names the folder."
     },
@@ -28428,7 +28492,7 @@
       "kind": "ts-type",
       "name": "TarPackResult",
       "path": "ui/src/domain/cloud.ts",
-      "line": 153,
+      "line": 155,
       "signature": "export interface TarPackResult",
       "doc": "LC-54: `convertedIds` are done, `stoppedId` ended the run, and every other entry was not sent."
     },
@@ -28436,7 +28500,7 @@
       "kind": "ts-const",
       "name": "isTarName",
       "path": "ui/src/domain/cloud.ts",
-      "line": 163,
+      "line": 165,
       "signature": "export const isTarName = (name: string): boolean =>",
       "doc": ""
     },
@@ -28444,7 +28508,7 @@
       "kind": "ts-const",
       "name": "withoutTarSuffix",
       "path": "ui/src/domain/cloud.ts",
-      "line": 164,
+      "line": 166,
       "signature": "export const withoutTarSuffix = (name: string): string =>",
       "doc": ""
     },
@@ -28452,7 +28516,7 @@
       "kind": "ts-type",
       "name": "TarTaskState",
       "path": "ui/src/domain/cloud.ts",
-      "line": 166,
+      "line": 168,
       "signature": "export type TarTaskState = \"pending\" | \"running\" | \"confirmed\" | \"failed\" | \"outcome_unknown\"",
       "doc": ""
     },
@@ -28460,7 +28524,7 @@
       "kind": "ts-type",
       "name": "TarTaskSnapshot",
       "path": "ui/src/domain/cloud.ts",
-      "line": 167,
+      "line": 169,
       "signature": "export interface TarTaskSnapshot",
       "doc": ""
     },
@@ -28468,7 +28532,7 @@
       "kind": "ts-type",
       "name": "CloudTarget",
       "path": "ui/src/domain/cloud.ts",
-      "line": 169,
+      "line": 171,
       "signature": "export interface CloudTarget",
       "doc": ""
     },
@@ -28476,7 +28540,7 @@
       "kind": "ts-type",
       "name": "ArchiveEntry",
       "path": "ui/src/domain/cloud.ts",
-      "line": 174,
+      "line": 176,
       "signature": "export interface ArchiveEntry",
       "doc": ""
     },
@@ -28484,7 +28548,7 @@
       "kind": "ts-type",
       "name": "ArchivePage",
       "path": "ui/src/domain/cloud.ts",
-      "line": 181,
+      "line": 183,
       "signature": "export interface ArchivePage",
       "doc": ""
     },
@@ -28492,7 +28556,7 @@
       "kind": "ts-type",
       "name": "ArchiveExtractState",
       "path": "ui/src/domain/cloud.ts",
-      "line": 190,
+      "line": 192,
       "signature": "export type ArchiveExtractState = | \"extracting\" | \"completed\" | \"failed\" | \"failed_wrong_password\" | \"failed_corrupted\" | \"outcome_unknown\"",
       "doc": ""
     },
@@ -28500,7 +28564,7 @@
       "kind": "ts-type",
       "name": "ExtractStartResult",
       "path": "ui/src/domain/cloud.ts",
-      "line": 198,
+      "line": 200,
       "signature": "export interface ExtractStartResult",
       "doc": ""
     },
@@ -28508,7 +28572,7 @@
       "kind": "ts-type",
       "name": "ExtractStatus",
       "path": "ui/src/domain/cloud.ts",
-      "line": 204,
+      "line": 206,
       "signature": "export interface ExtractStatus",
       "doc": ""
     },
@@ -28516,7 +28580,7 @@
       "kind": "ts-function",
       "name": "archiveEntryName",
       "path": "ui/src/domain/cloud.ts",
-      "line": 212,
+      "line": 216,
       "signature": "export function archiveEntryName(path: string): string",
       "doc": ""
     },
@@ -28524,7 +28588,7 @@
       "kind": "ts-function",
       "name": "archiveEntryDepth",
       "path": "ui/src/domain/cloud.ts",
-      "line": 217,
+      "line": 221,
       "signature": "export function archiveEntryDepth(path: string): number",
       "doc": ""
     },
@@ -28532,7 +28596,7 @@
       "kind": "ts-function",
       "name": "isZipFileName",
       "path": "ui/src/domain/cloud.ts",
-      "line": 221,
+      "line": 225,
       "signature": "export function isZipFileName(name: string): boolean",
       "doc": ""
     },
@@ -28711,6 +28775,78 @@
       "line": 44,
       "signature": "export interface OpenedArchive",
       "doc": "An archive opened from a listing. LC-58: `folder` is the open folder, unless that is the root or unknown."
+    },
+    {
+      "kind": "ts-const",
+      "name": "DRIVE_SPACE_CODES",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 4,
+      "signature": "export const DRIVE_SPACE_CODES = [",
+      "doc": "SPC-B01/B04: the only place the page names a quota refusal code."
+    },
+    {
+      "kind": "ts-type",
+      "name": "DriveSpaceCode",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 10,
+      "signature": "export type DriveSpaceCode = (typeof DRIVE_SPACE_CODES)[number]",
+      "doc": ""
+    },
+    {
+      "kind": "ts-const",
+      "name": "DRIVE_SPACE_MESSAGE_KEYS",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 13,
+      "signature": "export const DRIVE_SPACE_MESSAGE_KEYS: Record<DriveSpaceCode, string> =",
+      "doc": "SPC-B04: the message key of each refusal, for the shared error tables."
+    },
+    {
+      "kind": "ts-type",
+      "name": "SpaceQuota",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 19,
+      "signature": "export interface SpaceQuota",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "driveSpaceCode",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 30,
+      "signature": "export function driveSpaceCode(raw: unknown): DriveSpaceCode | null",
+      "doc": "The quota refusal a port failure or a task row carries, else null."
+    },
+    {
+      "kind": "ts-function",
+      "name": "isSpaceFull",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 36,
+      "signature": "export function isSpaceFull(raw: unknown): boolean",
+      "doc": "True only for the refusal that says the drive itself has no room left."
+    },
+    {
+      "kind": "ts-type",
+      "name": "SpaceShortfall",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 40,
+      "signature": "export interface SpaceShortfall",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "spaceShortfall",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 50,
+      "signature": "export function spaceShortfall( needBytes: number | null | undefined, quota: SpaceQuota | null | undefined, ): SpaceShortfall | null",
+      "doc": "reuse-ignore: SPC-B05 pure shortfall calculation; SpaceShortfallHint only renders its result"
+    },
+    {
+      "kind": "ts-function",
+      "name": "knownTotalBytes",
+      "path": "ui/src/domain/driveSpace.ts",
+      "line": 62,
+      "signature": "export function knownTotalBytes(sizes: readonly (number | null | undefined)[]): number | null",
+      "doc": "SPC-B05: the sum of the chosen sizes, or null while any of them is unknown."
     },
     {
       "kind": "ts-function",

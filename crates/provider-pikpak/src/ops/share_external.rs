@@ -10,7 +10,7 @@ use mypikpak_domain::{
 };
 use serde_json::json;
 
-use crate::ops::client::request;
+use crate::ops::client::{WRITE_BATCH_IDS_MAX, definite_error_code, failed_item, request};
 use crate::ops::task_wait::{TaskOutcome, wait_for_task};
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::FileWire;
@@ -254,23 +254,6 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .iter()
             .map(|item| (item.id.clone(), item.name.clone()))
             .collect();
-        let body = json!({
-            "share_id": share_id,
-            "pass_code_token": pass_code_token,
-            "file_ids": ids,
-            "folder_id": target.map(|id| id.0.clone()).unwrap_or_default(),
-        });
-        let response = self
-            .client
-            .send_write(request(
-                "POST",
-                "/drive/v1/share/restore",
-                vec![],
-                Some(body),
-            ))
-            .await?;
-        let restore =
-            decode_share_restore(&response.body).map_err(|_| DomainError::MutationUnknown)?;
         // PV-18: names are blank unless the first page already listed them.
         let name_of = |id: &str| {
             names
@@ -279,17 +262,110 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 .map(|(_, name)| name.clone())
                 .unwrap_or_default()
         };
-        let outcome = match restore.task_id() {
-            Some(task_id) => match wait_for_task(&self.client, task_id).await {
-                TaskOutcome::Completed => MutationOutcome::Succeeded,
-                TaskOutcome::Failed | TaskOutcome::TimedOut => MutationOutcome::Unknown,
-            },
-            None => MutationOutcome::Unknown,
+        let named_failed = |entry: &EntryId, code: &str| {
+            let mut item = failed_item(entry, code);
+            item.name = name_of(&entry.0);
+            item
         };
-        Ok(ids
-            .iter()
-            .map(|id| save_item(id, name_of(id), outcome))
-            .collect())
+        let entries: Vec<EntryId> = ids.iter().map(|id| EntryId(id.clone())).collect();
+        let mut results = Vec::with_capacity(ids.len());
+        let mut chunks = entries.chunks(WRITE_BATCH_IDS_MAX);
+        while let Some(chunk) = chunks.next() {
+            let body = json!({
+                "share_id": share_id,
+                "pass_code_token": pass_code_token,
+                "file_ids": chunk.iter().map(|entry| entry.0.clone()).collect::<Vec<_>>(),
+                "folder_id": target.map(|id| id.0.clone()).unwrap_or_default(),
+            });
+            let response = match self
+                .client
+                .send_write(request(
+                    "POST",
+                    "/drive/v1/share/restore",
+                    vec![],
+                    Some(body),
+                ))
+                .await
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    // PV-16: an ambiguous answer keeps the earlier portions and
+                    // marks the rest unsent; a first-chunk error is returned.
+                    if results.is_empty() {
+                        return Err(error);
+                    }
+                    results.extend(
+                        chunk
+                            .iter()
+                            .map(|entry| named_failed(entry, definite_error_code(error))),
+                    );
+                    for rest in chunks.by_ref() {
+                        results.extend(rest.iter().map(|entry| named_failed(entry, "not_sent")));
+                    }
+                    break;
+                }
+            };
+            let restore = match decode_share_restore(&response.body) {
+                Ok(restore) => restore,
+                Err(_) => {
+                    if results.is_empty() {
+                        return Err(DomainError::MutationUnknown);
+                    }
+                    results.extend(chunk.iter().map(|entry| {
+                        save_item(&entry.0, name_of(&entry.0), MutationOutcome::Unknown)
+                    }));
+                    for rest in chunks.by_ref() {
+                        results.extend(rest.iter().map(|entry| named_failed(entry, "not_sent")));
+                    }
+                    break;
+                }
+            };
+            // SPC-B02/B03: a quota refusal proves none of this portion was
+            // saved, so the portion is a definite failure with the reason and
+            // the later portions are never sent.
+            match restore.task_id() {
+                Some(task_id) => match wait_for_task(&self.client, task_id).await {
+                    TaskOutcome::Completed => {
+                        results.extend(chunk.iter().map(|entry| {
+                            save_item(&entry.0, name_of(&entry.0), MutationOutcome::Succeeded)
+                        }));
+                        continue;
+                    }
+                    TaskOutcome::Failed { error: Some(error) } => {
+                        results.extend(
+                            chunk
+                                .iter()
+                                .map(|entry| named_failed(entry, definite_error_code(error))),
+                        );
+                        for rest in chunks.by_ref() {
+                            results
+                                .extend(rest.iter().map(|entry| named_failed(entry, "not_sent")));
+                        }
+                        break;
+                    }
+                    TaskOutcome::Failed { error: None } | TaskOutcome::TimedOut => {
+                        results.extend(chunk.iter().map(|entry| {
+                            save_item(&entry.0, name_of(&entry.0), MutationOutcome::Unknown)
+                        }));
+                        for rest in chunks.by_ref() {
+                            results
+                                .extend(rest.iter().map(|entry| named_failed(entry, "not_sent")));
+                        }
+                        break;
+                    }
+                },
+                None => {
+                    results.extend(chunk.iter().map(|entry| {
+                        save_item(&entry.0, name_of(&entry.0), MutationOutcome::Unknown)
+                    }));
+                    for rest in chunks.by_ref() {
+                        results.extend(rest.iter().map(|entry| named_failed(entry, "not_sent")));
+                    }
+                    break;
+                }
+            }
+        }
+        Ok(results)
     }
 }
 

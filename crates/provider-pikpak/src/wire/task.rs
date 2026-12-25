@@ -63,6 +63,14 @@ pub struct TaskWire {
     /// Carries the raw `params.url` (secret-bearing, PV-12): never printed.
     #[serde(default)]
     pub params: Option<Value>,
+    /// SPC-B02: the reason code fields of a failed task. The prose `message` is
+    /// deliberately absent — a sentence never becomes a reason.
+    #[serde(default)]
+    pub error: Option<Value>,
+    #[serde(default)]
+    pub error_code: Option<Value>,
+    #[serde(default)]
+    pub code: Option<Value>,
 }
 
 impl std::fmt::Debug for TaskWire {
@@ -135,6 +143,19 @@ impl TaskWire {
             .and_then(|params| params.get("thumbnail_link"))
             .and_then(Value::as_str)
             .filter(|link| link.starts_with("https://") || link.starts_with("http://"))
+    }
+
+    /// SPC-B02: the task's own code fields in reading order. Only a code field
+    /// is offered; nothing is searched inside server prose.
+    pub fn reason_codes(&self) -> impl Iterator<Item = &str> {
+        [
+            self.error.as_ref(),
+            self.error_code.as_ref(),
+            self.code.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
     }
 }
 

@@ -141,6 +141,39 @@ fn collect_reasons(value: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// SPC-B01: the one table of quota refusals, and the only place these server
+/// code names appear. Each of them proves the server wrote nothing, so the
+/// answer is definite even when the status is 403, 429 or 5xx.
+/// `UploadLimitExceeded` is this app's own limit and never comes from here.
+// reuse-ignore: SPC-B01 server-code table entry point; distinct from the page code map
+pub fn quota_refusal(code: &str) -> Option<DomainError> {
+    match code {
+        "file_space_not_enough" => Some(DomainError::DriveSpaceFull),
+        "monthly_upload_size_exceeded"
+        | "monthly_cloud_download_size_exceeded"
+        | "monthly_download_size_exceeded"
+        | "daily_download_size_exceeded" => Some(DomainError::TrafficQuotaReached),
+        _ if code.starts_with("task_daily_create_limit") => Some(DomainError::DailyTaskLimit),
+        _ => None,
+    }
+}
+
+/// The quota refusal of one signal: its `code`, its `error`, then an exact
+/// match among the collected reason fields. A sentence is never searched.
+pub fn signal_quota_refusal(signal: &ErrorSignal) -> Option<DomainError> {
+    signal
+        .code
+        .as_deref()
+        .and_then(quota_refusal)
+        .or_else(|| signal.error.as_deref().and_then(quota_refusal))
+        .or_else(|| {
+            signal
+                .details
+                .iter()
+                .find_map(|detail| quota_refusal(detail))
+        })
+}
+
 /// Whether the signal classifies as a 2xx success.
 pub fn is_success(signal: &ErrorSignal) -> bool {
     matches!(
@@ -216,6 +249,13 @@ pub fn is_rejection_status(status: u16) -> bool {
 /// Maps the shared HTTP class to a [`DomainError`] (the one provider mapper).
 // reuse-ignore: BE-R1 provider HttpClass -> DomainError mapper (plan F8); reuses the domain class
 pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> DomainError {
+    // SPC-B01: a quota code proves nothing was written, so it is read before the
+    // status and before the ambiguous-write rule below.
+    if policy == ErrorPolicy::Api
+        && let Some(error) = signal_quota_refusal(signal)
+    {
+        return error;
+    }
     // PV-17: a write answered 408/5xx may have applied; the ambiguity wins over
     // any body code (HEAD checked this before map_error).
     if policy == ErrorPolicy::Api
@@ -252,7 +292,6 @@ pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> Dom
             HttpClass::PermissionDenied => DomainError::PermissionDenied,
             HttpClass::ProxyAuthRequired | HttpClass::Captcha | HttpClass::InvalidInput => {
                 match signal.code.as_deref() {
-                    Some("file_space_not_enough") => DomainError::UploadLimitExceeded,
                     Some("file_restore_own") => DomainError::ShareRestoreOwn,
                     Some("cannot_pack_empty_folder") => DomainError::TarFolderEmpty,
                     _ => DomainError::InvalidInput,

@@ -1,3 +1,5 @@
+import { driveSpace } from "./driveSpace";
+
 export const files = {
   share: "分享",
   title: "全部文件",
@@ -112,6 +114,7 @@ export const files = {
   unpackedToast: (count: number) => `已解包 ${count} 项`,
   /** LC-54: why an entry of a batch failed, by the stable code of the result. */
   batchFailureReasons: {
+    ...driveSpace.sentences,
     tar_folder_empty: "空文件夹不能打包",
     tar_pack_failed: "打包失败，请稍后重试",
     tar_unpack_refused: "只能解包由「打包为 tar」生成的文件",

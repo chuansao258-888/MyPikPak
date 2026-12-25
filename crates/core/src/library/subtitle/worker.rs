@@ -172,12 +172,19 @@ impl SubtitleWorker {
         match upload {
             Ok(_) => {
                 self.done(job, Some(&pick.source), Some(&pick.lang)).await?;
+                Ok(true)
+            }
+            // SPC-B01/B03: a quota refusal is not retried by itself and ends
+            // the job; the works still pending keep their rows.
+            Err(error) if error.is_quota_refusal() => {
+                self.fail_now(job, error).await?;
+                Ok(false)
             }
             Err(error) => {
                 self.fail(job, error).await?;
+                Ok(true)
             }
         }
-        Ok(true)
     }
 
     /// SCRX-S1 / SCRX-CR-6: an existing subtitle finishes the job; keep the
@@ -212,6 +219,21 @@ impl SubtitleWorker {
             None,
             job.attempts,
             None,
+        )
+        .await
+    }
+
+    /// SPC-B01: mark the row failed at once, with no back-off or retry.
+    async fn fail_now(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError> {
+        let attempts = job.attempts.saturating_add(1);
+        let code = crate::transfers::stable_code(error);
+        self.set(
+            &job.folder_id,
+            SubtitleJobState::Failed,
+            None,
+            None,
+            attempts,
+            Some(code),
         )
         .await
     }

@@ -119,7 +119,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             error_code: None,
             description: None
         }),
-        DomainError::UploadLimitExceeded
+        DomainError::DriveSpaceFull
     );
     assert!(
         !format!(

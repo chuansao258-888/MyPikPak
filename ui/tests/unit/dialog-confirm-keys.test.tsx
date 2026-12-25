@@ -213,7 +213,7 @@ const CASES: DialogCase[] = [
     ui: (onClose) => <UploadConflictDialog open name="同名.pdf" count={1} onCancel={onClose} onKeepBoth={noop} onSkip={noop} /> },
   // Dialogs that only inform or hold several actions of equal rank: nothing to confirm.
   { name: "AccountDialog", focus: "body", informs: true,
-    ui: (onClose) => <AccountDialog open sessionId="s" accountLabel="测试账号" port={{} as AccountPort} onClose={onClose} onRequestLogout={noop}
+    ui: (onClose) => <AccountDialog open sessionId="s" accountLabel="测试账号" port={{} as AccountPort} onClose={onClose} onViewQuota={noop} onRequestLogout={noop}
       summaryState={{ summary: null, loading: false, error: null, reload: async () => undefined } as never} /> },
   { name: "DriveDetails", focus: "body", informs: true,
     ui: (onClose) => <DriveDetails result={null} initialEntry={drive as never} previewUrl={null} close={onClose} retry={noop} navigate={noop} /> },

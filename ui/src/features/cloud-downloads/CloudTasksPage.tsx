@@ -13,6 +13,7 @@ import {
   PagedListFooter,
   PageHeader,
   ProgressBar,
+  SpaceNotice,
   type IconName,
 } from "../../components";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -30,6 +31,7 @@ import type {
 } from "./state/types";
 import { cloudProgress, isCloudTaskActive } from "./state/types";
 import { formatByteSize } from "../../domain/format";
+import { driveSpaceCode } from "../../domain/driveSpace";
 import { entryVisual } from "../../domain/entryVisual";
 import { useCloudTasks } from "./hooks/useCloudTasks";
 import { useEmptyListFill } from "./hooks/useEmptyListFill";
@@ -301,7 +303,9 @@ export function CloudTasksPage({
             : undefined} />
       ) : (
         <div ref={windowed.ref} style={windowed.style} className={`mp-cloud-task-list mp-glass-panel${visible.length > 60 ? " mp-cloud-task-list--windowed" : ""}`} role="list" aria-label={labels.collectionAriaLabel}>
-          {visible.slice(windowed.start, windowed.end).map((task) => (
+          {visible.slice(windowed.start, windowed.end).map((task) => {
+            const spaceCode = driveSpaceCode(task.errorCode);
+            return (
             <div key={task.taskId} role="listitem" className="mp-cloud-task" data-state={task.state}
               data-task-id={task.taskId}
               onContextMenu={isRemovable(task) ? (event) => {
@@ -322,7 +326,9 @@ export function CloudTasksPage({
                     label={labels.progressLabel(task.fileName)}
                   />
                 ) : task.errorCode ? (
-                  <span className="mp-cloud-task-error">{labels.errorText(task.errorCode)}</span>
+                  spaceCode
+                    ? <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} size="sm" />
+                    : <span className="mp-cloud-task-error">{labels.errorText(task.errorCode)}</span>
                 ) : null}
               </span>
               <span className="mp-cloud-task-status">
@@ -342,7 +348,8 @@ export function CloudTasksPage({
                 ) : null}
               </span>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       {removeMenu ? <DriveMenu className="mp-context-menu" label={labels.removeMenuLabel} anchor={removeMenu.anchor}

@@ -257,7 +257,7 @@ describe("L06/L07/L25/L26 clipboard popup", () => {
 
   it("h0_l26_failure_banner_carries_the_backend_reason", async () => {
     render(<ClipPopupView payload={popupPayload([HIT])} sessionId="s1"
-      {...targetProps} port={{ createTasks: vi.fn(async () => [admission({ outcome: "failed", errorCode: "quota_exceeded" })]) }}
+      {...targetProps} port={{ createTasks: vi.fn(async () => [admission({ outcome: "failed", errorCode: "drive_space_full" })]) }}
       onClose={vi.fn()} closeDelayMs={60_000} />);
     fireEvent.click(screen.getByRole("button", { name: "云下载" }));
     expect(await screen.findByText("云盘空间不足")).toBeTruthy();

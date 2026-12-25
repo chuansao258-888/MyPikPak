@@ -227,6 +227,9 @@ pub struct ExtractStatus {
     pub total_count: u32,
     /// ARC-03 terminal `file_id`: result folder created next to the archive.
     pub result_folder_id: Option<String>,
+    /// SPC-B02: the stable code of a quota refusal that ended the task; every
+    /// other failure keeps `None` and the state's own wording.
+    pub error_code: Option<String>,
 }
 
 pub trait ArchiveRemote: Send + Sync {

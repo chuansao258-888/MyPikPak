@@ -44,27 +44,27 @@ impl Runner<'_> {
             error_code: op.error_code.clone(),
         });
     }
-    async fn run(&self, mut op: WriteOp) -> Result<(), DomainError> {
+    async fn run(&self, op: &mut WriteOp) -> Result<(), DomainError> {
         op.error_code = None;
         loop {
-            self.emit(&op);
-            let result = self.advance(&mut op).await;
+            self.emit(op);
+            let result = self.advance(op).await;
             match result {
                 Ok(WriteOpStep::Done) => {
                     op.step = WriteOpStep::Done;
-                    self.emit(&op);
+                    self.emit(op);
                     return Ok(());
                 }
                 Ok(step) => {
                     op.step = step;
-                    self.save(&mut op).await?;
+                    self.save(op).await?;
                 }
                 Err(e) => {
                     op.error_code
                         .get_or_insert_with(|| crate::transfers::stable_code(e).to_owned());
-                    self.save(&mut op).await?;
-                    self.emit(&op);
-                    self.cleanup_after_failure(&op).await;
+                    self.save(op).await?;
+                    self.emit(op);
+                    self.cleanup_after_failure(op).await;
                     return Err(e);
                 }
             }
@@ -87,7 +87,7 @@ impl LibraryService {
     ) -> Result<(), DomainError> {
         let _lock = self.writes.lock().await;
         let (epoch, account) = self.account_epoch(expected)?;
-        let op = self
+        let mut op = self
             .store
             .get_write_op(&account, id)?
             .ok_or(DomainError::OperationNotFound)?;
@@ -102,7 +102,7 @@ impl LibraryService {
             ports,
             job: id,
         }
-        .run(op)
+        .run(&mut op)
         .await
     }
     pub async fn commit(
@@ -188,15 +188,21 @@ impl LibraryService {
         let mut ids = vec![];
         let mut succeeded = vec![];
         let mut error = None;
-        for op in ops {
+        for mut op in ops {
             ids.push(op.op_id.clone());
             let op_id = op.op_id.clone();
-            let result = runner.run(op).await;
+            let result = runner.run(&mut op).await;
             if result.is_ok() {
                 succeeded.push(op_id);
             }
+            // SPC-B03: the job stops at the first quota refusal; the rows already
+            // written and the ones still pending both stay visible.
+            let refused = crate::transfers::is_quota_code(op.error_code.as_deref());
             error = error.or(result.err());
             runner.fence()?;
+            if refused {
+                break;
+            }
         }
         // SCRX R1: queue subtitles only for works whose metadata write landed,
         // using the final folder (Organize may have moved a loose video).

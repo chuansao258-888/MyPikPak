@@ -204,7 +204,11 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             TaskOutcome::Completed => Ok(EmptyOutcome {
                 deleted_total_count: None,
             }),
-            TaskOutcome::Failed | TaskOutcome::TimedOut => Err(DomainError::MutationUnknown),
+            // SPC-B02: a quota refusal is definite — nothing was emptied.
+            TaskOutcome::Failed { error: Some(error) } => Err(error),
+            TaskOutcome::Failed { error: None } | TaskOutcome::TimedOut => {
+                Err(DomainError::MutationUnknown)
+            }
         }
     }
 }

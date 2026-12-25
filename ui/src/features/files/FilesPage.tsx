@@ -632,6 +632,8 @@ export function FilesPage({
         reconciling={batchOps.reconciling} onCloseBatchStart={batchOps.cancelReconcile}
         onReconcileBatch={batchOps.reconcileBatch}
         onCloseBatch={batchOps.closeBatch}
+        spaceRefusal={batchOps.spaceRefusal}
+        onCloseSpaceRefusal={batchOps.clearSpaceRefusal}
       />
       {batchOps.finishedTar ? (
         <TarFinishedToast key={batchOps.finishedTar.key} batch={batchOps.finishedTar} onView={nav.navigateToFolder} onClose={() => batchOps.setFinishedTar(null)} />

@@ -9,6 +9,7 @@ import { applyBatchStateChange, runningTarActions } from "../state/selectors";
 import { buildRestoreRecord, mergeRestoreRecord, type RestorableEntry } from "../state/restoreRecords";
 import { reconcileTarResults, tarRunResults, unpackedPatch } from "../state/tarResults";
 import { markPendingUnknown } from "../../../domain/pendingOverlay";
+import { driveSpaceCode, type DriveSpaceCode } from "../../../domain/driveSpace";
 import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
 export type TrashUndoResult = { status: "restored"; count: number } | { status: "failed" | "stale" };
@@ -48,6 +49,8 @@ export function useBatchOperations({
   const batchRef = useRef<BatchPanelState | null>(null);
   const batchKey = useRef(0);
   const [checkingBatch, setCheckingBatch] = useState<BatchPanelState | null>(null);
+  /** SPC-B04: a whole request refused by the quota keeps its sentence on the page. */
+  const [spaceRefusal, setSpaceRefusal] = useState<DriveSpaceCode | null>(null);
   const checkingRef = useRef<BatchPanelState | null>(null);
   const setBatch = useCallback((value: BatchPanelState | null | ((shown: BatchPanelState | null) => BatchPanelState | null)) => {
     // Promise handlers must see replacements even before React commits the new card.
@@ -99,6 +102,9 @@ export function useBatchOperations({
       onSessionChangedRef.current(parsed, sessionId);
       return;
     }
+    const space = driveSpaceCode(parsed);
+    setSpaceRefusal(space);
+    if (space) return;
     const reportError = showError ?? showToast;
     reportError(resolveMessage(parsed.messageKey));
   }, [onSessionChangedRef, sessionId, showError, showToast]);
@@ -110,6 +116,7 @@ export function useBatchOperations({
       const flightKey = `${kind}:${starred}:${targetFolderId ?? ""}:${[...entryIds].sort().join(",")}`;
       if (entryIds.length === 0 || inFlight.current.has(flightKey)) return;
       inFlight.current.add(flightKey);
+      setSpaceRefusal(null);
       const { parentId: currentParentId, facet: currentFacet } = stateRef.current;
       const input = { entryIds, expectedSessionId: sessionId, requestId: newRequestId() };
       const entries = new Map(stateRef.current.items.map((item) => [item.id, item]));
@@ -353,6 +360,7 @@ export function useBatchOperations({
 
   return {
     picker, setPicker, confirm, setConfirm, batch, closeBatch, finishedTar, setFinishedTar,
+    spaceRefusal, clearSpaceRefusal: () => setSpaceRefusal(null),
     canReconcile: Boolean(reconcile), reconciling: batch !== null && checkingBatch === batch, cancelReconcile,
     finishBatch, handleWriteError, retryFailedBatch, reconcileBatch,
     openTrashConfirm, openTrashConfirmForEntries, openPicker, openPickerForEntries,

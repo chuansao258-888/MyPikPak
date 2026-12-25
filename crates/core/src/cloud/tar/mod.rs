@@ -26,6 +26,10 @@ fn ledger_key(action: TarAction) -> &'static str {
 fn failure_code(action: TarAction, error: DomainError) -> &'static str {
     match (action, error) {
         (_, DomainError::TarFolderEmpty) => "tar_folder_empty",
+        // SPC-B01: a quota refusal keeps the code every page reads.
+        (_, DomainError::DriveSpaceFull) => "drive_space_full",
+        (_, DomainError::TrafficQuotaReached) => "traffic_quota_reached",
+        (_, DomainError::DailyTaskLimit) => "daily_task_limit",
         // The server unpacks only what it packed itself.
         (TarAction::Unpack, DomainError::InvalidInput | DomainError::PermissionDenied) => {
             "tar_unpack_refused"
@@ -33,4 +37,19 @@ fn failure_code(action: TarAction, error: DomainError) -> &'static str {
         (TarAction::Pack, _) => "tar_pack_failed",
         (TarAction::Unpack, _) => "tar_unpack_failed",
     }
+}
+
+/// SPC-B02: the one place a read-back tar status decides which error code
+/// crosses to the page. A quota refusal keeps its own code; any other provider
+/// code collapses to the generic pack failure, and no code stays no code.
+pub(in crate::cloud) fn status_error_code(raw: Option<&str>) -> Option<String> {
+    let code = raw?;
+    Some(
+        if code == "tar_rejected" || crate::transfers::is_quota_code(Some(code)) {
+            code
+        } else {
+            "tar_pack_failed"
+        }
+        .to_owned(),
+    )
 }

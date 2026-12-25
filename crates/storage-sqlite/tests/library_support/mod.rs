@@ -281,7 +281,7 @@ impl CloudWritePort for Host {
             c.requests.push(request.into());
             if std::mem::take(&mut c.quota) {
                 c.outcome = Some(UploadOutcome::Failed {
-                    code: "quota_exceeded".into(),
+                    code: "drive_space_full".into(),
                 });
                 return Ok(());
             }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FolderPickerDialogProps, IconName } from "../../../components";
+import { driveSpaceCode, type DriveSpaceCode } from "../../../domain/driveSpace";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type {
   ArchiveExtractState,
@@ -55,6 +56,8 @@ export function useExtractJob({
   const [job, setJob] = useState<ExtractJob | null>(null);
   const [watching, setWatching] = useState(true);
   const [pollingFailed, setPollingFailed] = useState(false);
+  /** SPC-B02/B04: the quota refusal that ended this extraction. */
+  const [spaceRefusal, setSpaceRefusal] = useState<DriveSpaceCode | null>(null);
 
   useEffect(() => {
     if (!job || job.state !== "extracting" || !watching) return;
@@ -64,6 +67,7 @@ export function useExtractJob({
         (next: ExtractStatus) => {
           if (!active) return;
           setPollingFailed(false);
+          setSpaceRefusal(driveSpaceCode(next.errorCode));
           setJob((prev) => prev && {
             ...prev,
             state: next.state,
@@ -115,6 +119,7 @@ export function useExtractJob({
     if (!target || busy) return;
     setBusy(true);
     setNotice(null);
+    setSpaceRefusal(null);
     try {
       let operationId = extractOperation.current;
       if (!operationId) {
@@ -167,7 +172,9 @@ export function useExtractJob({
           });
         }
       }
-      setNotice({ tone: "error", message: resolveMessage(failure.messageKey) });
+      const space = driveSpaceCode(failure);
+      setSpaceRefusal(space);
+      if (!space) setNotice({ tone: "error", message: resolveMessage(failure.messageKey) });
     } finally {
       setBusy(false);
     }
@@ -180,6 +187,7 @@ export function useExtractJob({
     try {
       const next = await port.getStatus({ expectedSessionId: sessionId, operationId: job.operationId });
       setPollingFailed(false);
+      setSpaceRefusal(driveSpaceCode(next.errorCode));
       setJob((prev) => prev && {
         ...prev,
         state: next.state,
@@ -249,6 +257,7 @@ export function useExtractJob({
     watching,
     setWatching,
     pollingFailed,
+    spaceRefusal,
     startConfirm,
     confirmExtract,
     checkStatus,
