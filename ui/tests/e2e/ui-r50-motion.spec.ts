@@ -65,5 +65,8 @@ test("UI-R61 A2 the scrollbar of a page never runs behind the floating toolbar",
   for (const name of ["全部文件", "传输", "我的分享", "已加星标"]) {
     await nav.getByRole("button", { name, exact: true }).click();
     await expect.poll(clearance, name).toBeGreaterThanOrEqual(-1);
+    // Not lower than needed either: a fixed title row lies between, everything else starts at the toolbar.
+    const title = await page.locator(".mp-scroll-wrap--pinned .mp-pinned-header-slot").count();
+    expect(await clearance(), name).toBeLessThanOrEqual(title ? 80 : 1);
   }
 });

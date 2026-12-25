@@ -163,6 +163,8 @@ test("LIST context menu opened over a selection bar remains the topmost hit targ
   await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
   const submenu = page.getByRole("menu", { name: "最近使用的片单" });
   await expect(submenu.getByRole("menuitem", { name: "选择片单…" })).toBeVisible();
+  // While a second click may come the bar is no hit target at all (UI-54), and the check would prove nothing.
+  await expect(page.locator(":root[data-second-click]")).toHaveCount(0);
   const result = await submenu.evaluate((node) => {
     const submenu = node as HTMLElement;
     const bar = document.querySelector<HTMLElement>(".mp-selection-bar[data-open='true']")!.getBoundingClientRect();

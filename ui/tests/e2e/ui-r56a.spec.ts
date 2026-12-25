@@ -49,7 +49,7 @@ test("compact breadcrumb collapses middle ancestors into an ellipsis menu", asyn
   await expect(trigger.locator('[data-icon="ellipsis"]')).toBeVisible();
 });
 
-test("cloud textarea has no resize grip, uses the shared scrollbar, and grows only to six lines", async ({ page }) => {
+test("cloud textarea has no resize grip, uses the scrollbar of text fields, and grows only to six lines", async ({ page }) => {
   await signIn(page, "m5b", 1440, 900);
   await page.getByRole("button", { name: "云下载", exact: true }).click();
   const textarea = page.getByRole("dialog", { name: "粘贴链接或打开种子" }).getByRole("textbox");

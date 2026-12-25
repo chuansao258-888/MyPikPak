@@ -154,7 +154,14 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await page.getByRole("button", { name: "列表视图" }).click();
     await page.getByRole("option").first().click();
-    const box = (await page.locator('.mp-selection-bar[data-open="true"]').boundingBox())!;
+    const bar = page.locator('.mp-selection-bar[data-open="true"]');
+    const box = (await bar.boundingBox())!;
+    // The button next to the middle: the bar unfolds from there.
+    const button = await bar.evaluate((node) => {
+      const middle = node.getBoundingClientRect().left + node.getBoundingClientRect().width / 2;
+      const centres = [...node.querySelectorAll("button:enabled")].map((item) => item.getBoundingClientRect()).map((rect) => rect.left + rect.width / 2);
+      return centres.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0]!;
+    });
     await page.keyboard.press("Escape");
     await expect(page.locator('.mp-selection-bar[data-open="true"]')).toHaveCount(0);
     // The entry in the middle of the place where the bar opens.
@@ -169,8 +176,17 @@ for (const width of [1440, 980]) {
     expect(entry).not.toBeNull();
     await page.mouse.dblclick(x, y, { delay: 60 });
     await expect(page.locator("body")).toHaveAttribute("data-double-clicked", entry!);
-    // The bar takes the pointer again as soon as a second click can no longer belong to the first.
-    await page.getByRole("option").first().click();
-    await page.locator('.mp-selection-bar[data-open="true"]').getByRole("button").first().hover();
+    // A pointer that moves to a button of the bar is no second click: the button works at once.
+    await page.reload();
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await page.evaluate(() => document.addEventListener("click", (event) => {
+      document.body.dataset.clicked = (event.target as Element).closest(".mp-selection-bar") ? "bar" : "other";
+    }, true));
+    const first = (await page.getByRole("option").first().boundingBox())!;
+    await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+    await page.mouse.move(button, y);
+    await expect(page.locator(":root[data-second-click]")).toHaveCount(0, { timeout: 200 });
+    await page.mouse.click(button, y);
+    await expect(page.locator("body")).toHaveAttribute("data-clicked", "bar");
   });
 }

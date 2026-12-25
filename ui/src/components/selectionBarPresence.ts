@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { awaitSecondClick } from "./secondClick";
 
 // FB-06 (user 2026-12-19): the selection bar shares the bottom-centre slot with the app toast.
 // Bars publish their open state here so feedback timing never queries the DOM.
@@ -47,4 +48,5 @@ export function useSelectionBarPresence(open: boolean): void {
     publishSelectionBar(token, open);
     return () => { publishSelectionBar(token, false); };
   }, [open]);
+  useLayoutEffect(() => open ? awaitSecondClick() : undefined, [open]);
 }
