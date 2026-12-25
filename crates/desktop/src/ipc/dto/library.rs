@@ -509,12 +509,19 @@ use mypikpak_domain::library::{
     CoverSource, ScrapeCandidate, ScrapeOutcome, ScrapeProgressEvent, ScrapeSourceKind, WriteOp,
     WriteOpStep, WriteProgressEvent,
 };
+#[derive(Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryScrapePlacementDto {
+    Front,
+    Back,
+}
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryScrapePreviewInput {
     pub expected_session_id: String,
     pub request_id: String,
     pub folder_ids: Vec<String>,
+    pub placement: LibraryScrapePlacementDto,
 }
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

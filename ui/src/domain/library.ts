@@ -60,13 +60,44 @@ export type ScrapeOutcome =
   | { kind: "ambiguous"; value: ScrapeCandidate[] }
   | { kind: "not_found" }
   | { kind: "failed"; value: string };
+export interface ScrapeDetail {
+  title: string;
+  code: string;
+  performers: string[];
+  releaseDate: string;
+}
+export type ScrapeStage = "metadata" | "cover";
+export interface ScrapeStageEvent {
+  sessionId: string;
+  jobId: string;
+  folderId: string;
+  attempt?: number;
+  stage: ScrapeStage;
+  detail?: ScrapeDetail | null;
+}
 export interface ScrapeProgress {
   sessionId: string;
   jobId: string;
   folderId: string;
+  attempt?: number;
   outcome: ScrapeOutcome;
   /** LC-60: the site that turned the lookup down. */
   refusedBy?: ScrapeSource | null;
+}
+export type ScrapeEvent = ScrapeProgress | ScrapeStageEvent;
+export function isScrapeStageEvent(event: ScrapeEvent): event is ScrapeStageEvent {
+  return "stage" in event && event.stage !== undefined;
+}
+export interface ScrapeStatus {
+  jobId: string;
+  total: number;
+  done: number;
+  matched: number;
+  waiting: number;
+}
+export interface ScrapeResultsPage {
+  rows: ScrapeProgress[];
+  nextCursor: string | null;
 }
 export interface LibraryWriteOp {
   opId: string;
@@ -100,8 +131,11 @@ export interface LibraryActorPhotoStartResult { jobId: string; total: number }
 export interface LibraryActorPhotoUrl { entityId: number; url: string }
 type Session = { expectedSessionId: string };
 type Job = Session & { jobId: string };
+export type ScrapePlacement = "front" | "back";
 export interface LibraryScrapePort {
-  scrapePreview(input: Session & { requestId: string; folderIds: string[] }): Promise<{ jobId: string }>;
+  scrapePreview(input: Session & { requestId: string; folderIds: string[]; placement: ScrapePlacement }): Promise<{ jobId: string }>;
+  scrapeStatus(input: Session & { jobId?: string | null }): Promise<ScrapeStatus>;
+  scrapeResults(input: Job & { cursor?: string | null; limit: number }): Promise<ScrapeResultsPage>;
   scrapeRetry(input: Job & { folderIds: string[] }): Promise<void>;
   scrapeChoose(input: Job & { folderId: string; candidateId: string }): Promise<void>;
   scrapeCancel(input: Job): Promise<void>;
@@ -113,7 +147,7 @@ export interface LibraryScrapePort {
   writeOpsList(input: Session): Promise<LibraryWriteOp[]>;
   writeRetry(input: Session & { opId: string }): Promise<void>;
   writeDiscard(input: Session & { opId: string }): Promise<void>;
-  onScrapeProgress(handler: (event: ScrapeProgress) => void): Promise<() => void>;
+  onScrapeProgress(handler: (event: ScrapeEvent) => void): Promise<() => void>;
   onWriteProgress(handler: (event: WriteProgress) => void): Promise<() => void>;
 }
 

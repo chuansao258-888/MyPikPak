@@ -1,8 +1,14 @@
 import { callIpc } from "./client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands } from "./commands";
-import { type LibraryActorPhotoProgressDto, type LibraryChangedDto, type LibraryScrapeProgressDto_Serialize, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
-import type { LibraryActorPhotoProgress, LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork, ScrapeProgress } from "../domain/library";
+import {
+  type LibraryActorPhotoProgressDto,
+  type LibraryChangedDto,
+  type LibraryScrapeProgressDto_Serialize,
+  type LibraryScrapeStageEventDto_Serialize,
+  type LibraryWriteProgressDto_Serialize,
+} from "./generated/bindings";
+import type { LibraryActorPhotoProgress, LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
   unscraped: "unscraped",
@@ -19,18 +25,19 @@ function parseState(state: string): LibraryWork["state"] {
   return STATE_BY_WIRE[state] ?? "unscraped";
 }
 
-type ScrapeStagePayload = {
-  sessionId: string;
-  jobId: string;
-  folderId: string;
-  attempt: number;
-  stage: "metadata" | "cover";
-  detail: { title: string; code: string; performers: string[]; releaseDate: string } | null;
-};
-
 export function createLibraryAdapter(): { libraryPort: LibraryPort } {
   const libraryPort: LibraryPort = {
     scrapePreview: (input) => callIpc("library_scrape_preview", () => commands.libraryScrapePreview(input)),
+    scrapeStatus: (input) => callIpc("library_scrape_status", () => commands.libraryScrapeStatus({
+      expectedSessionId: input.expectedSessionId,
+      jobId: input.jobId ?? null,
+    })),
+    scrapeResults: (input) => callIpc("library_scrape_results", () => commands.libraryScrapeResults({
+      expectedSessionId: input.expectedSessionId,
+      jobId: input.jobId,
+      cursor: input.cursor ?? null,
+      limit: input.limit,
+    })),
     scrapeRetry: (input) => callIpc("library_scrape_retry", () => commands.libraryScrapeRetry(input)).then(() => undefined),
     scrapeChoose: (input) => callIpc("library_scrape_choose", () => commands.libraryScrapeChoose(input)).then(() => undefined),
     scrapeCancel: (input) => callIpc("library_scrape_cancel", () => commands.libraryScrapeCancel(input)).then(() => undefined),
@@ -45,8 +52,8 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
       const progress = getCurrentWebviewWindow().listen<LibraryScrapeProgressDto_Serialize>(
         "library://scrape-progress", ({ payload }) => handler(payload),
       );
-      const stage = getCurrentWebviewWindow().listen<ScrapeStagePayload>(
-        "library://scrape-stage", ({ payload }) => handler(payload as unknown as ScrapeProgress),
+      const stage = getCurrentWebviewWindow().listen<LibraryScrapeStageEventDto_Serialize>(
+        "library://scrape-stage", ({ payload }) => handler(payload),
       );
       return Promise.all([progress, stage]).then(([offProgress, offStage]) => () => {
         offProgress();

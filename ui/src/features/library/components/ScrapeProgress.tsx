@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon, IconButton, InlineNotice, SpaceNotice, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, IconButton, InlineNotice, ProgressBar, SpaceNotice, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { useFloatingPlacement } from "../../../components/floating";
 import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
@@ -11,7 +12,8 @@ const text = zhCN.library.scrape;
 /** LIB2-3: the Library header entry for scrape progress. The popover lists every
  *  work of the batch / incomplete writes with its state; failed and interrupted
  *  writes can be retried or discarded here instead of reopening the panel (LIB2-4),
- *  individually or as a whole batch (H0-L01). */
+ *  individually or as a whole batch (H0-L01). LIB-B33: while a look-up runs in
+ *  the background it shows how far it is and offers 查看结果 / 停止. */
 export function ScrapeProgress({ job, disabled = false, compact: headerCompact, open: openProp, onOpenChange }: {
   job: ScrapeJob;
   disabled?: boolean;
@@ -26,6 +28,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
     if (openProp === undefined) setInternalOpen(value);
     onOpenChange?.(value);
   };
+  const [confirmStop, setConfirmStop] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
   const setButtonRef = useCallback((node: HTMLButtonElement | null) => {
@@ -64,6 +67,24 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
   const retryPreview = (folderId: string) => {
     void job.retryPreview([folderId]);
   };
+  const lookup = job.lookup;
+  const askStop = () => {
+    if (lookup.dropCount > 0) {
+      setConfirmStop(true);
+      return;
+    }
+    close(false);
+    void job.stopPreview();
+  };
+  const viewResults = () => {
+    close(false);
+    void job.openResults();
+  };
+  const confirmStopNow = () => {
+    setConfirmStop(false);
+    close(false);
+    void job.stopPreview();
+  };
 
   return <>
     {compact ? (
@@ -84,11 +105,23 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
       <div ref={panelRef} role="dialog" aria-label={text.progressPanel} tabIndex={-1}
         className="mp-glass mp-glass-menu mp-scrape-progress-popover"
         style={floating.style}>
-        <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>
+        {lookup.visible && <section className="mp-scrape-progress-lookup">
+          <strong className="mp-scrape-progress-title">
+            {lookup.running ? text.lookupTitle(lookup.done, lookup.total) : text.lookupDoneTitle(lookup.done, lookup.total)}
+          </strong>
+          <ProgressBar value={lookup.total > 0 ? lookup.done / lookup.total : null} label={text.lookupPanel} />
+          <span className="mp-scrape-progress-meta">{text.lookupMatched(lookup.matched)}</span>
+          <span className="mp-scrape-progress-meta">{text.lookupBackgroundHint}</span>
+          <div className="mp-scrape-progress-footer">
+            <Button size="sm" variant="secondary" disabled={disabled} onClick={askStop}>{text.stop}</Button>
+            <Button size="sm" variant="primary" disabled={disabled} onClick={viewResults}>{text.viewResults}</Button>
+          </div>
+        </section>}
+        {!lookup.visible && <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>}
         {job.progressError && !spaceCode && <InlineNotice tone="error" message={job.progressError} />}
         {spaceCode && <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth
           undone={zhCN.driveSpace.undone.works(job.ops.length)} />}
-        <ul className="mp-scrape-progress-list">
+        {job.progressRows.length > 0 && <ul className="mp-scrape-progress-list">
           {job.progressRows.map((row) => <li key={row.folderId} data-state={row.state}>
             <span className="mp-scrape-progress-name mp-text-truncate" title={row.title}>{row.title}</span>
             <span className="mp-scrape-progress-state">{text.states[row.state]}</span>
@@ -98,7 +131,8 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
             </>}
             {row.previewRetry && <Button size="sm" pending={job.busy} onClick={() => retryPreview(row.folderId)}>{text.retry}</Button>}
           </li>)}
-        </ul>
+        </ul>}
+        {job.progressHidden > 0 && <p className="mp-scrape-more" role="status">{text.moreWorks(job.progressHidden)}</p>}
         {job.ops.length > 0 && <div className="mp-scrape-progress-footer">
           <Button size="sm" pending={job.busy} onClick={() => void job.retryAllOps()}>{text.retryAll}</Button>
           <Button size="sm" variant="ghost" pending={job.busy} onClick={() => void job.discardAllOps()}>{text.discardAll}</Button>
@@ -106,5 +140,10 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
       </div>,
       document.body,
     )}
+    <ConfirmDialog open={confirmStop} tier="destructive"
+      title={text.stopConfirmTitle}
+      body={text.stopConfirmBody(lookup.dropCount)}
+      confirmLabel={text.stop} cancelLabel={text.cancel}
+      onConfirm={confirmStopNow} onClose={() => setConfirmStop(false)} />
   </>;
 }

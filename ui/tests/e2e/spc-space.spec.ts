@@ -70,6 +70,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByRole("dialog", { name: "传输配额详情" })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog", { name: "传输配额详情" })).toHaveCount(0);
+      await expect(page.getByText("云盘空间不足，1 项未保存")).toHaveCount(1);
     });
   });
 }

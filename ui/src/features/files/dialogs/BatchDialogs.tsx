@@ -167,7 +167,7 @@ export function BatchDialogs({
       ) : null}
       {batch && batchSpaceCode ? (
         <SpaceNotice
-          key={batch.key}
+          key={`space-${batch.key}`}
           code={batchSpaceCode}
           labels={zhCN.driveSpace}
           fullWidth

@@ -37,6 +37,7 @@ it("spc_b04_library_incomplete_write_row_shows_the_space_notice", async () => {
 it("spc_b04_library_progress_popover_shows_the_space_notice", async () => {
   const job = {
     ...jobWith("drive_space_full"),
+    lookup: { visible: false, running: false, done: 0, total: 0, matched: 0, dropCount: 0 },
     progressVisible: true,
     progressLabel: "写入未完成 1",
     progressFailed: true,
@@ -89,6 +90,7 @@ it("spc_b06_library_write_row_rereads_space_once_after_a_refusal", async () => {
 it("spc2_8_library_progress_popover_hides_the_generic_error_when_the_space_notice_shows", async () => {
   const job = {
     ...jobWith("drive_space_full"),
+    lookup: { visible: false, running: false, done: 0, total: 0, matched: 0, dropCount: 0 },
     progressVisible: true,
     progressLabel: "写入未完成 1",
     progressFailed: true,

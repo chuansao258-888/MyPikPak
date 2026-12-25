@@ -251,7 +251,11 @@ it("spc2_2_cloud_dialog_keeps_unknown_results_across_a_new_submit", async () => 
   fireEvent.click(screen.getByRole("button", { name: "添加 3 个任务" }));
   expect(await screen.findByText("云盘空间不足，已提交 0 个，2 个未提交")).toBeVisible();
   const original = createTasks.mock.calls[0]![0].lines[0]!.operationId;
-  fireEvent.click(screen.getByRole("button", { name: "添加 2 个任务" }));
+  const again = screen.getByRole("button", { name: "添加 2 个任务" });
+  // The lines that stayed are checked anew; the button rests until then.
+  await waitFor(() => expect(precheck).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(again).toBeEnabled());
+  fireEvent.click(again);
   await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(2));
   const results = await screen.findByRole("region", { name: "提交结果" });
   expect(within(results).getByText("https://example.com/unknown")).toBeVisible();

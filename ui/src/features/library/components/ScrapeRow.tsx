@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Button, Checkbox, Icon, Select } from "../../../components";
+import { Button, Checkbox, Icon, Select, Spinner } from "../../../components";
 import type { LibraryWriteOp, ScrapeCandidate } from "../../../domain/library";
 import { DRIVE_SPACE_MESSAGE_KEYS } from "../../../domain/driveSpace";
 import { libraryWorkLabel } from "../domain/workLabel";
@@ -48,50 +48,74 @@ function additions(hit: ScrapeCandidate, overwriteCover: boolean) {
 }
 
 export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
-  const { work, outcome, step } = row;
+  const { work, outcome, step, detail } = row;
   const id = useId();
-  const code = work.manualCode ?? work.code;
+  const code = detail?.code || work.manualCode || work.code || null;
+  const title = detail?.title || work.title || null;
   const hit = outcome?.kind === "matched" ? outcome.value : null;
   const choices = outcome?.kind === "ambiguous" ? outcome.value : null;
   const timedOut = outcome?.kind === "failed" && outcome.value === "timeout";
+  const settled = Boolean(outcome);
+  const pendingDetail = !settled && !detail && !row.stage;
   const status = step ? text.steps[step]
-    : !outcome ? (row.stage === "cover" ? text.stage.cover : text.stage.metadata)
+    : !outcome ? (pendingDetail ? text.waiting : text.searching)
     : timedOut ? text.timeout
     : hit?.cover === "no_official_cover" ? text.noCover : text[outcome.kind];
   const selectable = job.eligible(row);
   // L18: a missing official cover is a warning state, not a success match, and
   // the badge carries an icon so the meaning never rides on colour alone.
   const noCover = !step && hit?.cover === "no_official_cover";
-  const statusKey = noCover ? "no-cover" : step ?? outcome?.kind;
+  const statusKey = noCover ? "no-cover" : step ?? outcome?.kind ?? (pendingDetail ? "waiting" : "searching");
   // LC-45: a clean JavDB cover shows its source in the preview before writing.
   const javDbCover = !step && hit?.cover === "jav_db_clean";
+  const label = code && title ? `${code} · ${title}` : title || libraryWorkLabel(work);
+  const detailLine = detail
+    ? [detail.performers.filter(Boolean).join("、"), detail.releaseDate].filter(Boolean).join(" · ")
+    : "";
+  const stageLine = !settled && !step
+    ? row.stage === "cover"
+      ? (detail ? text.stage.coverMatching : text.stage.cover)
+      : row.stage === "metadata" || !detail
+        ? text.stage.metadata
+        : text.stage.coverMatching
+    : "";
+  const matchingCover = !settled && (row.stage === "cover" || Boolean(detail));
   return <li className="mp-scrape-row">
-    <div className="mp-scrape-summary">
-      <Checkbox checked={selectable && row.checked} disabled={!selectable || job.busy}
-        label={code && work.title ? `${code} · ${work.title}` : libraryWorkLabel(work)}
-        onChange={(checked) => job.check(checked, work.folderId)} />
-      <span className="mp-scrape-badge" data-status={statusKey}>
-        {noCover ? <Icon name="alert" size={12} /> : null}
-        {status}
-      </span>
-      {javDbCover && <span className="mp-scrape-badge" data-status="source" data-cover-source="jav_db_clean">{text.javDbCover}</span>}
+    <div className="mp-scrape-poster" aria-hidden={matchingCover ? undefined : true}>
+      {matchingCover
+        ? <Spinner size="sm" label={text.stage.coverMatching} />
+        : <Icon name="folder" size={20} />}
     </div>
-    {hit && !step && <small>{additions(hit, job.overwrite)}</small>}
-    {choices && <div inert={row.choosing || job.busy}>
-      <label className="mp-sr-only" htmlFor={id}>{text.choose}</label>
-      <Select id={id} value="" onChange={(value) => {
-        const choice = choices.find((item) => item.candidateId === value);
-        if (choice) void job.chooseCandidate(row, choice);
-      }}>
-      <option value="" disabled>{text.choose}</option>
-      {choices.map((choice) => <option key={choice.candidateId} value={choice.candidateId}>
-        {choice.title || choice.candidateId}
-      </option>)}
-      </Select>
-    </div>}
-    {outcome?.kind === "failed" && <div className="mp-scrape-row-failed">
-      {!timedOut && <small>{row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value)}</small>}
-      <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview([work.folderId])}>{text.retry}</Button>
-    </div>}
+    <div className="mp-scrape-body">
+      <div className="mp-scrape-summary">
+        <Checkbox checked={selectable && row.checked} disabled={!selectable || job.busy}
+          label={label}
+          onChange={(checked) => job.check(checked, work.folderId)} />
+        <span className="mp-scrape-badge" data-status={statusKey}>
+          {noCover ? <Icon name="alert" size={12} /> : null}
+          {status}
+        </span>
+        {javDbCover && <span className="mp-scrape-badge" data-status="source" data-cover-source="jav_db_clean">{text.javDbCover}</span>}
+      </div>
+      {detailLine && <p className="mp-scrape-detail mp-text-truncate" title={detailLine}>{detailLine}</p>}
+      {stageLine && <p className="mp-scrape-detail mp-scrape-stage mp-text-truncate" title={stageLine}>{stageLine}</p>}
+      {hit && !step && <small>{additions(hit, job.overwrite)}</small>}
+      {choices && <div inert={row.choosing || job.busy}>
+        <label className="mp-sr-only" htmlFor={id}>{text.choose}</label>
+        <Select id={id} value="" onChange={(value) => {
+          const choice = choices.find((item) => item.candidateId === value);
+          if (choice) void job.chooseCandidate(row, choice);
+        }}>
+        <option value="" disabled>{text.choose}</option>
+        {choices.map((choice) => <option key={choice.candidateId} value={choice.candidateId}>
+          {choice.title || choice.candidateId}
+        </option>)}
+        </Select>
+      </div>}
+      {outcome?.kind === "failed" && <div className="mp-scrape-row-failed">
+        {!timedOut && <small>{row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value)}</small>}
+        <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview([work.folderId])}>{text.retry}</Button>
+      </div>}
+    </div>
   </li>;
 }

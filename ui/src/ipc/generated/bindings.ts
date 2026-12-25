@@ -2112,10 +2112,13 @@ export type LibraryScrapeDetailDto = {
 	releaseDate: string,
 };
 
+export type LibraryScrapePlacementDto = "front" | "back";
+
 export type LibraryScrapePreviewInput = {
 	expectedSessionId: string,
 	requestId: string,
 	folderIds: string[],
+	placement: LibraryScrapePlacementDto,
 };
 
 export type LibraryScrapeProgressDto = LibraryScrapeProgressDto_Serialize | LibraryScrapeProgressDto_Deserialize;

@@ -203,7 +203,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
           onClick={(event) => setPicker({ origin: event.currentTarget })}>{copy.external.saveToDrive}</Button>
       ) : null}
     />
-    {selected.length > 0 ? <SpaceShortfallHint needBytes={chosenBytes} labels={zhCN.driveSpace} /> : null}
+    {selected.length > 0 ? <SpaceShortfallHint className="mp-external-shortfall" needBytes={chosenBytes} labels={zhCN.driveSpace} /> : null}
     {!resolved && !error ? <LoadingState label={copy.external.loading} /> : null}
     {resolved?.status === "passcode_required" ? <form className="mp-external-passcode" onSubmit={(event) => {
       event.preventDefault(); void unlock();
@@ -233,7 +233,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       onClose={() => setPicker(null)}
       onConfirm={(target) => void save(selected, target.id)} /> : null}
     {batchCode ? (
-      <SpaceNotice key={batch?.key} code={batchCode} labels={zhCN.driveSpace} fullWidth
+      <SpaceNotice key={`space-${batch?.key}`} code={batchCode} labels={zhCN.driveSpace} fullWidth
         undone={zhCN.driveSpace.undone.saved(unsaved)} />
     ) : null}
     {batch ? <BatchResultNotice key={batch.key} results={batch.results} {...batchResultLabels}

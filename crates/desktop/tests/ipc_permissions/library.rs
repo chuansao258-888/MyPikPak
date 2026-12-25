@@ -78,7 +78,7 @@ fn library_commands_are_workspace_only_and_session_fenced() {
             ),
             (
                 "library_scrape_preview",
-                json!({"expectedSessionId": "stale", "requestId": "r", "folderIds": ["f"]}),
+                json!({"expectedSessionId": "stale", "requestId": "r", "folderIds": ["f"], "placement": "back"}),
             ),
             (
                 "library_actor_photos_start",
