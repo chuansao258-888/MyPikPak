@@ -92,6 +92,7 @@ impl ObservedDriveRemote {
         }
     }
 
+    // reuse-ignore: arms the refresh window of one folder; mark_dirty_and_trigger_l3 is the fallback it calls when no window is free
     fn schedule_refresh(
         &self,
         account: &AccountScope,

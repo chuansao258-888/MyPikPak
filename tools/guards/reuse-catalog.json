@@ -9564,7 +9564,7 @@
       "kind": "rust-fn",
       "name": "schedule_refresh",
       "path": "crates/core/src/search/incremental/upload_refresh.rs",
-      "line": 95,
+      "line": 96,
       "signature": "fn schedule_refresh( &self, account: &AccountScope, folder: Option<&EntryId>, unopened_too: bool, )",
       "doc": ""
     },

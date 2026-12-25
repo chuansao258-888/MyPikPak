@@ -1,5 +1,5 @@
 import type { CollectionEntry } from "../../../components";
-import { formatByteSize } from "../../../domain/format";
+import { formatByteSize, formatDetailTime } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import type { TrashEntry } from "./types";
 
@@ -35,9 +35,7 @@ export function formatTrashPurgeAt(purgeAt: string | null, now: Date): string {
 export function formatTrashPurgeTitle(purgeAt: string | null): string {
   const timestamp = purgeTimestamp(purgeAt);
   if (timestamp === null) return zhCN.unknownMeta;
-  const date = new Date(timestamp);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return zhCN.trash.purgeTitle(`${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`);
+  return zhCN.trash.purgeTitle(formatDetailTime(timestamp, { dateOnly: true }));
 }
 
 /** UXC-G: only list cells use the "—" placeholder plus its hover hint. */
