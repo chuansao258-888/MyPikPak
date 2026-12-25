@@ -6,7 +6,7 @@ mod rename;
 mod star;
 
 pub use common::WRITE_BATCH_MAX;
-pub use reconcile::ReconcileOutcome;
+pub use reconcile::{ReconcileOutcome, batch_rate_limit};
 
 pub(super) use common::Capture;
 pub(super) use create::create_folder;

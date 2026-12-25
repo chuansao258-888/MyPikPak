@@ -92,6 +92,7 @@ impl LibraryService {
             ports.staging,
             expected.to_owned(),
             account,
+            Arc::clone(&self.writes),
         ));
         let (cancel, receiver) = watch::channel(());
         let wake = self.subtitle_wake.clone();

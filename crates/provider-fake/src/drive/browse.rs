@@ -15,7 +15,7 @@ use super::scenarios::DriveScenario;
 use super::state::FakeDrive;
 
 impl FakeDrive {
-    fn entry(&self, account: &str, id: &str) -> Option<DriveEntry> {
+    pub(super) fn entry(&self, account: &str, id: &str) -> Option<DriveEntry> {
         sync::lock(&self.tree)
             .get(account)
             .and_then(|nodes| nodes.get(id))

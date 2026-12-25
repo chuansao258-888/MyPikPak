@@ -2,8 +2,9 @@ use super::CodeKind;
 use mypikpak_domain::{
     error::DomainError,
     library::{
-        EntityPage, EntitySort, FacetFilter, FacetValue, LibraryRoot, LibraryWork, TagDeleteResult,
-        TagEditResult, TagRenameResult, WorkDetail, WorkSort,
+        EntityPage, EntitySort, FacetFilter, FacetValue, LibraryRoot, LibraryWork,
+        OrganizeChildren, OrganizeIndexEntry, OrganizeJournalEntry, OrganizeRun, OrganizeRunStatus,
+        TagDeleteResult, TagEditResult, TagRenameResult, WorkDetail, WorkSort,
     },
 };
 
@@ -364,6 +365,137 @@ pub trait LibraryStore: Send + Sync {
     ) -> Result<Vec<ActorPhotoRef>, DomainError>;
     /// APH-R9: remove rows whose actor no longer exists with `work_count > 0`.
     fn prune_actor_photos(&self, account: &str) -> Result<(), DomainError>;
+
+    /// LIB-B37: the one active search-index generation of the account.
+    fn organize_read_generation(&self, _account: &str) -> Result<Option<i64>, DomainError> {
+        Ok(None)
+    }
+    /// LIB-B37: children of one folder in the active generation plus whether
+    /// that folder was indexed completely.
+    fn organize_children(
+        &self,
+        _account: &str,
+        _generation: i64,
+        _parent_id: &str,
+    ) -> Result<OrganizeChildren, DomainError> {
+        Ok(OrganizeChildren {
+            complete: false,
+            entries: Vec::new(),
+        })
+    }
+    /// LIB-B34/B37: one folder path from the folder itself up to the root.
+    fn organize_read_path(
+        &self,
+        _account: &str,
+        _generation: i64,
+        _id: &str,
+    ) -> Result<Vec<OrganizeIndexEntry>, DomainError> {
+        Ok(Vec::new())
+    }
+    /// LIB-B34/B37: index rows by id within one generation.
+    fn organize_read_nodes(
+        &self,
+        _account: &str,
+        _generation: i64,
+        _ids: &[String],
+    ) -> Result<Vec<OrganizeIndexEntry>, DomainError> {
+        Ok(Vec::new())
+    }
+    /// LIB-B41: folders among these that already carry library metadata.
+    fn organize_read_metadata_folders(
+        &self,
+        _account: &str,
+        _folder_ids: &[String],
+    ) -> Result<Vec<String>, DomainError> {
+        Ok(Vec::new())
+    }
+    /// LIB-B38: current active-generation rows for the run's entries.
+    fn organize_current_entries(
+        &self,
+        _account: &str,
+        _ids: &[String],
+    ) -> Result<Vec<OrganizeIndexEntry>, DomainError> {
+        Ok(Vec::new())
+    }
+    fn organize_insert_run(
+        &self,
+        _account: &str,
+        _run: &OrganizeRun,
+        _entries: &[OrganizeJournalEntry],
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    fn organize_save_run(
+        &self,
+        _account: &str,
+        _run_id: &str,
+        _status: OrganizeRunStatus,
+        _error_code: Option<&str>,
+        _finished_at: Option<i64>,
+        _updated_at: i64,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    /// LIB-B45: record that a rate-limited run or undo goes on at `resume_at`.
+    // reuse-ignore: store port recording the rate-limit wait; OrganizeRun is the run record
+    fn organize_set_wait(
+        &self,
+        _account: &str,
+        _run_id: &str,
+        _error_code: Option<&str>,
+        _resume_at: Option<i64>,
+        _updated_at: i64,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    /// ORG-12(d): drop finished runs and their journal except `keep_run_id`.
+    fn organize_prune_finished_runs(
+        &self,
+        _account: &str,
+        _keep_run_id: &str,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    fn organize_get_run(
+        &self,
+        _account: &str,
+        _run_id: &str,
+    ) -> Result<Option<OrganizeRun>, DomainError> {
+        Ok(None)
+    }
+    fn organize_get_run_for_plan(
+        &self,
+        _account: &str,
+        _plan_id: &str,
+    ) -> Result<Option<OrganizeRun>, DomainError> {
+        Ok(None)
+    }
+    fn organize_list_runs(&self, _account: &str) -> Result<Vec<OrganizeRun>, DomainError> {
+        Ok(Vec::new())
+    }
+    fn organize_list_entries(
+        &self,
+        _account: &str,
+        _run_id: &str,
+    ) -> Result<Vec<OrganizeJournalEntry>, DomainError> {
+        Ok(Vec::new())
+    }
+    fn organize_save_entry(
+        &self,
+        _account: &str,
+        _entry: &OrganizeJournalEntry,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    /// LIB-B44: one transaction for the Pending rows of a batch request.
+    // reuse-ignore: batched store port; organize_save_entry is the single-row port
+    fn organize_save_entries(
+        &self,
+        _account: &str,
+        _entries: &[OrganizeJournalEntry],
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 use mypikpak_domain::library::{NfoMetadata, WriteOp};
 #[derive(Clone)]

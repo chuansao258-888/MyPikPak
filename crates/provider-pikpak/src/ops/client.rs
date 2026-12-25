@@ -7,6 +7,7 @@ use mypikpak_core::sync::lock;
 use mypikpak_domain::{
     drive::{BatchItemResult, DriveFacet, EntryId, MutationOutcome},
     error::DomainError,
+    http::ErrorSignal,
     time::{format_rfc3339_ms_with_offset, parse_rfc3339_utc_ms},
 };
 use serde::Serialize;
@@ -185,6 +186,29 @@ pub(crate) struct WriteFailure {
     pub(crate) retry_after_ms: Option<u64>,
 }
 
+/// A slowdown that names its wait keeps the wait.
+fn with_retry_hint(error: DomainError, retry_after_ms: Option<u64>) -> DomainError {
+    match (error, retry_after_ms) {
+        (DomainError::RateLimited, Some(ms)) => DomainError::RateLimitedFor(ms),
+        (error, _) => error,
+    }
+}
+
+/// The error of a failed read. LIB-R1-3: its own server code joins the `[api]`
+/// line, so a 4xx that collapses into InvalidInput still says why (e.g.
+/// file_not_found, quota_scope_invalid).
+fn failed_read(
+    response: &ApiResponse,
+    signal: &ErrorSignal,
+    diag: &mut ReadDiag,
+) -> (DomainError, Option<WireError>) {
+    let wire = wire::error::parse(response.status, &response.body);
+    diag.server_code = wire.code.clone();
+    diag.server_error_code = wire.error_code;
+    let error = classify::map_signal(signal, false, classify::ErrorPolicy::Api);
+    (with_retry_hint(error, wire.retry_after_ms), Some(wire))
+}
+
 pub struct Client<T: ApiTransport, S: Sleeper = TokioSleeper> {
     transport: T,
     sleeper: S,
@@ -281,14 +305,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 return if success {
                     Ok(response)
                 } else {
-                    let wire = wire::error::parse(response.status, &response.body);
-                    // LIB-R1-3: the failed read's own server code joins the
-                    // `[api]` line so a 4xx that collapses into InvalidInput
-                    // still says why (e.g. file_not_found, quota_scope_invalid).
-                    diag.server_code = wire.code.clone();
-                    diag.server_error_code = wire.error_code;
-                    let error = classify::map_signal(&signal, false, classify::ErrorPolicy::Api);
-                    Err((error, Some(wire)))
+                    Err(failed_read(&response, &signal, &mut diag))
                 };
             }
             let retry_after = response
@@ -300,6 +317,26 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
         }
         Err((DomainError::NetworkFailed, None))
+    }
+
+    /// LIB-B45: one send. The wait for a task repeats it at its own interval.
+    pub(crate) async fn read_task_poll(
+        &self,
+        request: ApiRequest,
+    ) -> Result<ApiResponse, DomainError> {
+        let mut diag = ReadDiag::new(&request);
+        diag.attempts = 1;
+        let response = self
+            .transport
+            .send(request)
+            .await
+            .map_err(|_| DomainError::NetworkFailed)?;
+        diag.status = Some(response.status);
+        if classify::is_success_status(response.status, 200..300) {
+            return Ok(response);
+        }
+        let signal = classify::signal_from_body(response.status, &response.body);
+        Err(failed_read(&response, &signal, &mut diag).0)
     }
 
     /// PV-09: a write is sent exactly once. PV-17: a transport failure, 408
@@ -354,6 +391,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         ));
         let error = quota
             .unwrap_or_else(|| classify::map_signal(&signal, true, classify::ErrorPolicy::Api));
+        let error = with_retry_hint(error, wire.retry_after_ms);
         Err(WriteFailure {
             error,
             status: Some(response.status),
@@ -549,6 +587,20 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 // task; only a single-id batch may be reported Failed.
                 TaskOutcome::Failed { error: None } if chunk.len() == 1 => {
                     vec![failed_item(&chunk[0], crate::ops::cloud::TASK_ERROR_CODE)]
+                }
+                TaskOutcome::RateLimited(hint) => {
+                    let code = hint.map_or_else(
+                        || "rate_limited".to_owned(),
+                        |ms| format!("rate_limited:{ms}"),
+                    );
+                    chunk
+                        .iter()
+                        .map(|id| {
+                            let mut item = unknown_item(id);
+                            item.code = Some(code.clone());
+                            item
+                        })
+                        .collect()
                 }
                 TaskOutcome::Failed { .. } | TaskOutcome::TimedOut => {
                     chunk.iter().map(unknown_item).collect()

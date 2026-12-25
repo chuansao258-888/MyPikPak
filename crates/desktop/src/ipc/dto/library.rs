@@ -1,7 +1,9 @@
+mod organize;
 use mypikpak_domain::library::{
     EntityPage, EntityRef, FacetFilter, FacetValue, LibraryRoot, LibraryWork, TagCount,
     TagDeleteResult, TagEditResult, TagRenameResult, WorkDetail,
 };
+pub use organize::*;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use specta_typescript::Number;

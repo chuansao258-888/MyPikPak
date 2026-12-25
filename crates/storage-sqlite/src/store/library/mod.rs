@@ -42,6 +42,7 @@ mod entity_pages;
 mod facets;
 #[cfg(test)]
 mod h0_perf;
+mod organize;
 mod photos;
 mod roots;
 mod subtitle_jobs;
@@ -371,5 +372,132 @@ impl LibraryStore for super::SqliteTransferStore {
     }
     fn prune_actor_photos(&self, account: &str) -> Result<(), DomainError> {
         photos::prune_actor_photos(self, account)
+    }
+    fn organize_read_generation(&self, account: &str) -> Result<Option<i64>, DomainError> {
+        organize::read_generation(self, account)
+    }
+    fn organize_children(
+        &self,
+        account: &str,
+        generation: i64,
+        parent_id: &str,
+    ) -> Result<mypikpak_domain::library::OrganizeChildren, DomainError> {
+        organize::children(self, account, generation, parent_id)
+    }
+    fn organize_read_path(
+        &self,
+        account: &str,
+        generation: i64,
+        id: &str,
+    ) -> Result<Vec<mypikpak_domain::library::OrganizeIndexEntry>, DomainError> {
+        organize::read_path(self, account, generation, id)
+    }
+    fn organize_read_nodes(
+        &self,
+        account: &str,
+        generation: i64,
+        ids: &[String],
+    ) -> Result<Vec<mypikpak_domain::library::OrganizeIndexEntry>, DomainError> {
+        organize::read_nodes(self, account, generation, ids)
+    }
+    fn organize_read_metadata_folders(
+        &self,
+        account: &str,
+        folder_ids: &[String],
+    ) -> Result<Vec<String>, DomainError> {
+        organize::read_metadata_folders(self, account, folder_ids)
+    }
+    fn organize_current_entries(
+        &self,
+        account: &str,
+        ids: &[String],
+    ) -> Result<Vec<mypikpak_domain::library::OrganizeIndexEntry>, DomainError> {
+        organize::current_entries(self, account, ids)
+    }
+    fn organize_insert_run(
+        &self,
+        account: &str,
+        run: &mypikpak_domain::library::OrganizeRun,
+        entries: &[mypikpak_domain::library::OrganizeJournalEntry],
+    ) -> Result<(), DomainError> {
+        organize::insert_run(self, account, run, entries)
+    }
+    fn organize_save_run(
+        &self,
+        account: &str,
+        run_id: &str,
+        status: mypikpak_domain::library::OrganizeRunStatus,
+        error_code: Option<&str>,
+        finished_at: Option<i64>,
+        updated_at: i64,
+    ) -> Result<(), DomainError> {
+        organize::save_run(
+            self,
+            account,
+            run_id,
+            status,
+            error_code,
+            finished_at,
+            updated_at,
+        )
+    }
+    fn organize_set_wait(
+        &self,
+        account: &str,
+        run_id: &str,
+        error_code: Option<&str>,
+        resume_at: Option<i64>,
+        updated_at: i64,
+    ) -> Result<(), DomainError> {
+        organize::set_wait(self, account, run_id, error_code, resume_at, updated_at)
+    }
+    fn organize_prune_finished_runs(
+        &self,
+        account: &str,
+        keep_run_id: &str,
+    ) -> Result<(), DomainError> {
+        organize::prune_finished_runs(self, account, keep_run_id)
+    }
+    fn organize_get_run(
+        &self,
+        account: &str,
+        run_id: &str,
+    ) -> Result<Option<mypikpak_domain::library::OrganizeRun>, DomainError> {
+        organize::get_run(self, account, run_id)
+    }
+    fn organize_get_run_for_plan(
+        &self,
+        account: &str,
+        plan_id: &str,
+    ) -> Result<Option<mypikpak_domain::library::OrganizeRun>, DomainError> {
+        organize::get_run_for_plan(self, account, plan_id)
+    }
+    fn organize_list_runs(
+        &self,
+        account: &str,
+    ) -> Result<Vec<mypikpak_domain::library::OrganizeRun>, DomainError> {
+        organize::list_runs(self, account)
+    }
+    fn organize_list_entries(
+        &self,
+        account: &str,
+        run_id: &str,
+    ) -> Result<Vec<mypikpak_domain::library::OrganizeJournalEntry>, DomainError> {
+        organize::list_entries(self, account, run_id)
+    }
+    fn organize_save_entry(
+        &self,
+        account: &str,
+        entry: &mypikpak_domain::library::OrganizeJournalEntry,
+    ) -> Result<(), DomainError> {
+        organize::save_entry(self, account, entry)
+    }
+    // reuse-ignore: store port adapter for batched journal save; save_entry is single-row
+    fn organize_save_entries(
+        &self,
+        account: &str,
+        entries: &[mypikpak_domain::library::OrganizeJournalEntry],
+    ) -> Result<(), DomainError> {
+        organize::save_entries(self, account, entries)
     }
 }

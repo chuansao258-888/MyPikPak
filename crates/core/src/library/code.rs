@@ -72,6 +72,206 @@ pub fn extract_code(folder_name: &str, video_names: &[String]) -> Option<Extract
         .or_else(|| video_names.first().and_then(|name| extract_bare(name)))
 }
 
+/// Every distinct identifier in a name, in order of appearance (LIB-B35). The
+/// extraction rules are the ones of `extract_code`; no second parser exists.
+// reuse-ignore: code scanner over extract_code rules; title_text is display-name normalization
+pub fn scan_codes(input: &str) -> Vec<ExtractedCode> {
+    fn record(found: &mut Vec<(usize, ExtractedCode)>, pos: usize, code: ExtractedCode) {
+        if !found
+            .iter()
+            .any(|(_, existing)| existing.value == code.value && existing.kind == code.kind)
+        {
+            found.push((pos, code));
+        }
+    }
+    let upper = input.to_ascii_uppercase();
+    let bytes = upper.as_bytes();
+    let mut found: Vec<(usize, ExtractedCode)> = Vec::new();
+    let mut offset = 0usize;
+    while offset < upper.len() {
+        let Some(ch) = upper[offset..].chars().next() else {
+            break;
+        };
+        let len = ch.len_utf8();
+        if (offset > 0 && bytes[offset - 1].is_ascii_alphanumeric()) || !ch.is_ascii_alphanumeric()
+        {
+            offset += len;
+            continue;
+        }
+        if let Some((end, code)) = match_at(&upper, offset) {
+            record(&mut found, offset, code);
+            offset = end;
+        } else {
+            offset += len;
+        }
+    }
+    let mut tokens: Vec<(usize, &str)> = Vec::new();
+    let mut index = 0usize;
+    while index < upper.len() {
+        let byte = bytes[index];
+        if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
+            let start = index;
+            while index < upper.len() {
+                let current = bytes[index];
+                if current.is_ascii_alphanumeric() || current == b'-' || current == b'_' {
+                    index += 1;
+                } else {
+                    break;
+                }
+            }
+            let token = upper[start..index].trim_matches(|c| c == '-' || c == '_');
+            if !token.is_empty() {
+                tokens.push((start, token));
+                if let Some(code) = extract_from(token) {
+                    record(&mut found, start, code);
+                }
+            }
+        } else {
+            index += 1;
+        }
+    }
+    // ORG-3/LIB-B35: the bare fallback only applies when no rule found a
+    // number in the whole name, so a site prefix never adds a second number.
+    if found.is_empty() {
+        for (start, token) in tokens {
+            if let Some(code) = extract_bare(token) {
+                record(&mut found, start, code);
+            }
+        }
+    }
+    found.sort_by_key(|(pos, code)| (*pos, code.value.len()));
+    let mut codes: Vec<ExtractedCode> = Vec::new();
+    for (_, code) in found {
+        if !codes
+            .iter()
+            .any(|existing| existing.value == code.value && existing.kind == code.kind)
+        {
+            codes.push(code);
+        }
+    }
+    codes
+}
+
+/// True when a name spells a range of identifiers (LIB-B35): two numbers around
+/// a range mark, or the same family twice around a separator.
+// reuse-ignore: range shape detector for the organize classifier; title_text strips words for matching
+pub fn is_range_name(input: &str) -> bool {
+    let upper = input.to_ascii_uppercase();
+    for marker in ["~", "～", "〜", "–", "—", "..", " TO ", "到", "至"] {
+        if let Some(pos) = upper.find(marker)
+            && range_end_ok(&upper[..pos])
+            && range_end_ok(&upper[pos + marker.len()..])
+        {
+            return true;
+        }
+    }
+    let cut = |c: char| {
+        c.is_whitespace() || matches!(c, '.' | ',' | '(' | ')' | '[' | ']' | '~' | '～' | '〜')
+    };
+    for (idx, ch) in upper.char_indices() {
+        if ch != '-' && ch != '_' {
+            continue;
+        }
+        let left =
+            upper[..idx].trim_end_matches(|c: char| c.is_whitespace() || c == '-' || c == '_');
+        let right = upper[idx + ch.len_utf8()..]
+            .trim_start_matches(|c: char| c.is_whitespace() || c == '-' || c == '_');
+        if left.is_empty() || right.is_empty() {
+            continue;
+        }
+        let Some(left_tail) = left.rsplit(cut).next() else {
+            continue;
+        };
+        let Some(right_head) = right.split(cut).next() else {
+            continue;
+        };
+        let Some(first) = extract_from(left_tail) else {
+            continue;
+        };
+        if let Some(second) = extract_from(right_head) {
+            if family_tag(&first) == family_tag(&second) {
+                return true;
+            }
+            continue;
+        }
+        // ORG-1: a digits-only right end is a range end only after a Tokyo-Hot
+        // code and only with at least three digits (n0001-0010; not HEYZO-1234-567).
+        if first.kind == CodeKind::TokyoHot
+            && right_head.len() >= 3
+            && right_head.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// ORG-8: a range end is a code or a run of at least three digits.
+fn range_end_ok(part: &str) -> bool {
+    if extract_from(part).is_some() {
+        return true;
+    }
+    part.as_bytes()
+        .windows(3)
+        .any(|window| window.iter().all(|byte| byte.is_ascii_digit()))
+}
+
+// reuse-ignore: internal comparator tag for is_range_name; family_number produces store/group keys
+fn family_tag(code: &ExtractedCode) -> String {
+    let letters: String = code
+        .value
+        .chars()
+        .take_while(char::is_ascii_alphabetic)
+        .collect();
+    format!("{:?}:{letters}", code.kind)
+}
+
+/// Splits a video name into its work stem and optional part number, using the
+/// release marks of `extract_censored` (`cd1`, `part2`, ...). The extension is
+/// left out for both values.
+// reuse-ignore: release-mark split for organizer grouping; title_text strips display noise
+pub fn video_stem_and_part(name: &str) -> (String, Option<u32>) {
+    let trimmed = name.trim();
+    let stem = match trimmed.rfind('.') {
+        Some(dot) if dot > 0 => &trimmed[..dot],
+        _ => trimmed,
+    };
+    let stem = stem.trim();
+    let strip_separators = |value: &str| {
+        value
+            .trim_end_matches(|c: char| matches!(c, ' ' | '.' | '-' | '_' | '\t'))
+            .to_owned()
+    };
+    let bytes = stem.as_bytes();
+    let mut index = stem.len();
+    while index > 0 && bytes[index - 1].is_ascii_digit() {
+        index -= 1;
+    }
+    if index == stem.len() {
+        return (strip_separators(stem), None);
+    }
+    let digits = &stem[index..];
+    let mut before = index;
+    while before > 0 && matches!(bytes[before - 1], b' ' | b'.' | b'-' | b'_' | b'\t') {
+        before -= 1;
+    }
+    let word_end = before;
+    while before > 0 && bytes[before - 1].is_ascii_alphabetic() {
+        before -= 1;
+    }
+    let word = stem[before..word_end].to_ascii_uppercase();
+    if !matches!(word.as_str(), "CD" | "PART" | "DISC" | "EP" | "VOL")
+        || digits.is_empty()
+        || digits.len() > 3
+    {
+        return (strip_separators(stem), None);
+    }
+    let Ok(number) = digits.parse::<u32>() else {
+        return (strip_separators(stem), None);
+    };
+    (strip_separators(&stem[..before]), Some(number))
+}
+
 /// Canonical `LABEL-NNN` form for a manual code typed without a separator
 /// (SC-B4); `None` means the input must be stored exactly as typed.
 pub fn normalize_bare_code(input: &str) -> Option<String> {

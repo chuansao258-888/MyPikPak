@@ -23,6 +23,7 @@ fn network_failure(error: DomainError) -> bool {
             | DomainError::DriveTimeout
             | DomainError::DriveInvalidResponse
             | DomainError::RateLimited
+            | DomainError::RateLimitedFor(_)
     )
 }
 

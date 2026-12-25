@@ -206,9 +206,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             }),
             // SPC-B02: a quota refusal is definite — nothing was emptied.
             TaskOutcome::Failed { error: Some(error) } => Err(error),
-            TaskOutcome::Failed { error: None } | TaskOutcome::TimedOut => {
-                Err(DomainError::MutationUnknown)
-            }
+            TaskOutcome::Failed { error: None }
+            | TaskOutcome::TimedOut
+            | TaskOutcome::RateLimited(_) => Err(DomainError::MutationUnknown),
         }
     }
 }

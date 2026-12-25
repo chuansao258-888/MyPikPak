@@ -268,3 +268,135 @@ async fn copy_timeout_reconciles_target_candidates() {
         other => panic!("expected unresolved copy reconcile, got {other:?}"),
     }
 }
+
+/// LIB-B44: a move captures with the light head read; the live ancestors of
+/// the target are read only when a folder moves.
+#[tokio::test]
+async fn lib_b44_move_reads_light_head_and_ancestors_only_for_folders() {
+    let f = Fixture::new();
+    let id = f.login("A").await;
+    f.spy.set_detail(
+        "file",
+        detail("file", "a.pdf", EntryKind::File, false, Some("root")),
+    );
+    f.spy.set_detail(
+        "folder",
+        detail("folder", "folder", EntryKind::Folder, false, Some("root")),
+    );
+    f.spy.set_detail(
+        "dest",
+        detail("dest", "dest", EntryKind::Folder, false, Some("root")),
+    );
+
+    let before = f.spy.provider_calls().len();
+    f.spy
+        .queue_batch(Ok(vec![ok("file", "a.pdf", MutationOutcome::Succeeded)]));
+    f.drive
+        .move_entries(&id, "mv-file", vec![eid("file")], Some(eid("dest")))
+        .await
+        .unwrap();
+    assert_eq!(
+        f.spy.provider_calls()[before..],
+        ["head", "head", "move"],
+        "a file move uses the light read for itself and its target"
+    );
+
+    let before = f.spy.provider_calls().len();
+    f.spy
+        .queue_batch(Ok(vec![ok("folder", "folder", MutationOutcome::Succeeded)]));
+    f.drive
+        .move_entries(&id, "mv-folder", vec![eid("folder")], Some(eid("dest")))
+        .await
+        .unwrap();
+    assert_eq!(
+        f.spy.provider_calls()[before..],
+        ["head", "get", "move"],
+        "a folder move reads the live ancestors of its target"
+    );
+}
+
+/// ORG4-1: a rate limit during move reconciliation stops reading further ids
+/// at once, keeps unknown items with the poll rate-limit code, and resolves on
+/// a later pass.
+#[tokio::test]
+async fn org4_1_move_reconcile_stops_on_rate_limit_and_marks_remaining_unknown() {
+    let f = Fixture::new();
+    let id = f.login("A").await;
+    f.spy.set_detail(
+        "dest",
+        detail("dest", "dest", EntryKind::Folder, false, None),
+    );
+    let mut ids = Vec::new();
+    for i in 0..10 {
+        let entry_id = format!("f{i}");
+        f.spy.set_detail(
+            &entry_id,
+            detail(
+                &entry_id,
+                &format!("{entry_id}.jpg"),
+                EntryKind::File,
+                false,
+                Some("src"),
+            ),
+        );
+        ids.push(eid(&entry_id));
+    }
+    f.spy.queue_batch(Err(MutationUnknown));
+    assert_eq!(
+        f.drive
+            .move_entries(&id, "mv-rl", ids, Some(eid("dest")))
+            .await,
+        Err(MutationUnknown)
+    );
+    let receipt = f.drive.pending_receipt(&id, "mv-rl").await.unwrap();
+
+    f.spy.queue_get_error(RateLimitedFor(7_500));
+    let before = f.spy.provider_calls().len();
+    match f.drive.reconcile_mutation(&id, &receipt).await {
+        Ok(ReconcileOutcome::Unresolved { results }) => {
+            assert_eq!(
+                f.spy.provider_calls()[before..],
+                ["get"],
+                "stops reading after the first rate-limited id"
+            );
+            assert_eq!(results.len(), 10);
+            assert!(
+                results
+                    .iter()
+                    .all(|item| item.outcome == MutationOutcome::Unknown
+                        && item.code.as_deref() == Some("rate_limited:7500"))
+            );
+            assert_eq!(
+                mypikpak_core::drive::batch_rate_limit(&results),
+                Some(RateLimitedFor(7_500))
+            );
+        }
+        other => panic!("expected unresolved rate-limited move reconcile, got {other:?}"),
+    }
+
+    for i in 0..10 {
+        let entry_id = format!("f{i}");
+        f.spy.set_detail(
+            &entry_id,
+            detail(
+                &entry_id,
+                &format!("{entry_id}.jpg"),
+                EntryKind::File,
+                false,
+                Some("dest"),
+            ),
+        );
+    }
+    match f.drive.reconcile_mutation(&id, &receipt).await {
+        Ok(ReconcileOutcome::Resolved { results }) => {
+            assert_eq!(results.len(), 10);
+            assert!(
+                results
+                    .iter()
+                    .all(|item| item.outcome == MutationOutcome::Succeeded && item.code.is_none())
+            );
+            assert_eq!(mypikpak_core::drive::batch_rate_limit(&results), None);
+        }
+        other => panic!("expected resolved move reconcile after wait, got {other:?}"),
+    }
+}

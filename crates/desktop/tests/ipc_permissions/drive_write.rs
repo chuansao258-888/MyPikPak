@@ -337,7 +337,8 @@ fn drive_list_folders_move_fences_and_batch_partial_failures() {
                 json!({"code":"invalid_input","messageKey":"drive.move_into_subtree","retry":"none","operationId":"drive.entry.move"})
             );
         }
-        assert_eq!(normal.calls(), 2);
+        // LIB-B44: the list, one light read of the folder and the ancestors of the target.
+        assert_eq!(normal.calls(), 3);
         // Copying into the current parent numbers the duplicate instead of overwriting.
         let copied = invoke(
             &workspace,

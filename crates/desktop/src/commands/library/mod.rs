@@ -1,4 +1,5 @@
 pub mod entities;
+pub mod organize;
 pub mod photos;
 pub mod roots;
 pub mod scrape;
