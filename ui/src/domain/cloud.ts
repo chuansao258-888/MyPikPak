@@ -52,6 +52,8 @@ export interface LineCheck {
   status: LineStatus;
   kind: CloudTaskKind | null;
   displayHint: string;
+  /** SPC-B05: the size the link itself states, else null. */
+  sizeBytes: number | null;
 }
 
 export function isSubmittableLine(status: LineStatus): boolean {
@@ -207,6 +209,8 @@ export interface ExtractStatus {
   totalCount: number;
   extractId: string | null;
   resultFolderId?: string | null;
+  /** SPC-B02: the quota refusal that ended the task, else null. */
+  errorCode?: string | null;
 }
 
 export function archiveEntryName(path: string): string {

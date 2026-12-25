@@ -54,6 +54,7 @@ fn bef_overhead() {
         code: Some("too_many_requests".into()),
         error_code: None,
         description: Some("rate limited".into()),
+        retry_after_ms: None,
     };
     let mut best_map_error = Duration::MAX;
     for _ in 0..5 {

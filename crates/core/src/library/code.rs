@@ -1,7 +1,7 @@
 /// Which family a normalized identifier belongs to (SCRX-U1 / R6). The
 /// censored branch keeps LIB-B03 normalization; D2Pass and Carib codes keep
 /// their original separator so official-site URLs stay valid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CodeKind {
     Censored,
     Heyzo,
@@ -12,7 +12,7 @@ pub enum CodeKind {
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum D2PassVariant {
     OnePondo,
     TenMusume,

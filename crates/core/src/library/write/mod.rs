@@ -44,27 +44,27 @@ impl Runner<'_> {
             error_code: op.error_code.clone(),
         });
     }
-    async fn run(&self, mut op: WriteOp) -> Result<(), DomainError> {
+    async fn run(&self, op: &mut WriteOp) -> Result<(), DomainError> {
         op.error_code = None;
         loop {
-            self.emit(&op);
-            let result = self.advance(&mut op).await;
+            self.emit(op);
+            let result = self.advance(op).await;
             match result {
                 Ok(WriteOpStep::Done) => {
                     op.step = WriteOpStep::Done;
-                    self.emit(&op);
+                    self.emit(op);
                     return Ok(());
                 }
                 Ok(step) => {
                     op.step = step;
-                    self.save(&mut op).await?;
+                    self.save(op).await?;
                 }
                 Err(e) => {
                     op.error_code
                         .get_or_insert_with(|| crate::transfers::stable_code(e).to_owned());
-                    self.save(&mut op).await?;
-                    self.emit(&op);
-                    self.cleanup_after_failure(&op).await;
+                    self.save(op).await?;
+                    self.emit(op);
+                    self.cleanup_after_failure(op).await;
                     return Err(e);
                 }
             }
@@ -87,7 +87,7 @@ impl LibraryService {
     ) -> Result<(), DomainError> {
         let _lock = self.writes.lock().await;
         let (epoch, account) = self.account_epoch(expected)?;
-        let op = self
+        let mut op = self
             .store
             .get_write_op(&account, id)?
             .ok_or(DomainError::OperationNotFound)?;
@@ -102,7 +102,7 @@ impl LibraryService {
             ports,
             job: id,
         }
-        .run(op)
+        .run(&mut op)
         .await
     }
     pub async fn commit(
@@ -117,7 +117,7 @@ impl LibraryService {
         let _lock = self.writes.lock().await;
         let (epoch, account) = self.account_epoch(expected)?;
         if folders.is_empty()
-            || folders.len() > 500
+            || folders.len() > crate::limits::LIBRARY_SCRAPE_JOB_MAX_FOLDERS
             || folders
                 .iter()
                 .collect::<std::collections::HashSet<_>>()
@@ -133,7 +133,7 @@ impl LibraryService {
         }) {
             return Err(DomainError::RequestConflict);
         }
-        let candidates = self.jobs.take(expected, job, folders)?;
+        let candidates = self.jobs.matched(expected, epoch, job, folders)?;
         let runner = Runner {
             service: self,
             session: expected,
@@ -142,7 +142,7 @@ impl LibraryService {
             ports,
             job,
         };
-        let mut ops = vec![];
+        let mut prepared = vec![];
         for (folder, mut candidate) in folders.iter().zip(candidates) {
             let (root_id, video_id) = self.store.write_target(&runner.account, folder)?;
             let mut current = self.store.work_metadata(&runner.account, folder)?;
@@ -150,6 +150,7 @@ impl LibraryService {
                 return Err(DomainError::SourceChanged);
             }
             let removed = self.store.list_removed_values(&runner.account, folder)?;
+            runner.fence()?;
             super::merge::additive(&mut current, &candidate.metadata, &removed);
             current.fanart = candidate.metadata.fanart;
             current.actor_thumbs.retain(|_, url| {
@@ -157,7 +158,7 @@ impl LibraryService {
             });
             candidate.metadata = current;
             let id_seed = format!("{job}:{epoch}:{folder}:{}", self.store.now_ms());
-            let op = WriteOp {
+            prepared.push(WriteOp {
                 op_id: crate::shared::ids::new_id(id_seed.as_bytes()),
                 folder_id: folder.clone(),
                 attempt: 0,
@@ -175,7 +176,10 @@ impl LibraryService {
                     failed_pictures: vec![],
                     records_replaced: false,
                 },
-            };
+            });
+        }
+        let mut ops = vec![];
+        for op in prepared {
             let store = Arc::clone(&self.store);
             let op_for_write = op.clone();
             self.session
@@ -183,24 +187,35 @@ impl LibraryService {
                     store.upsert_write_op(a, &op_for_write)
                 })
                 .await?;
+            // The journal can recover this row if the cloud write fails later.
+            self.jobs.take(expected, epoch, job, &op.folder_id);
             ops.push(op);
         }
         let mut ids = vec![];
         let mut succeeded = vec![];
         let mut error = None;
-        for op in ops {
+        let mut stopped = false;
+        for mut op in ops {
             ids.push(op.op_id.clone());
             let op_id = op.op_id.clone();
-            let result = runner.run(op).await;
+            let result = runner.run(&mut op).await;
             if result.is_ok() {
                 succeeded.push(op_id);
             }
+            // SPC-B03: the job stops at the first quota refusal; the rows already
+            // written and the ones still pending both stay visible.
+            let refused = crate::transfers::is_quota_code(op.error_code.as_deref());
             error = error.or(result.err());
             runner.fence()?;
+            if refused {
+                stopped = true;
+                break;
+            }
         }
         // SCRX R1: queue subtitles only for works whose metadata write landed,
         // using the final folder (Organize may have moved a loose video).
-        if with_subtitles && !succeeded.is_empty() {
+        // SPC-B03: a quota refusal stopped the run; no subtitle may start.
+        if with_subtitles && !succeeded.is_empty() && !stopped {
             let mut subtitled = vec![];
             for op_id in &succeeded {
                 if let Some(op) = self.store.get_write_op(&runner.account, op_id)? {

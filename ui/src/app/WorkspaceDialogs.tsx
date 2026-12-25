@@ -6,6 +6,7 @@ import { GLOBAL_DISPLAY_KEY, type DriveDisplayModesController, type DriveEntry, 
 import { ShareCreateDialog, type SharePort } from "../features/shares";
 import type { SettingsPort } from "../features/settings";
 import type { AccountPort, AccountSummaryState } from "../features/account";
+import { QuotaDialog } from "../features/account";
 import { folderPickerLabels } from "../domain/folderPickerLabels";
 import { zhCN } from "../locales/zh-CN";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
@@ -14,6 +15,7 @@ import type { useCloseGuard } from "./hooks/useCloseGuard";
 import type { usePreferences } from "./hooks/usePreferences";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
+import type { useQuotaDialog } from "./hooks/useQuotaDialog";
 
 // FE-P2-04: dialogs that are not needed for first paint load on demand.
 // ShareCreateDialog stays eager because a synchronous unit test asserts its
@@ -54,6 +56,7 @@ export interface WorkspaceDialogsProps {
   cloud: ReturnType<typeof useCloudFeed>;
   logoutGuard: ReturnType<typeof useLogoutGuard>;
   closeGuard: ReturnType<typeof useCloseGuard>;
+  quota: ReturnType<typeof useQuotaDialog>;
   onFindDuplicates?: () => void;
 }
 
@@ -79,6 +82,7 @@ export function WorkspaceDialogs({
   cloud,
   logoutGuard,
   closeGuard,
+  quota,
   onFindDuplicates,
 }: WorkspaceDialogsProps) {
   const { draft } = upload;
@@ -256,10 +260,24 @@ export function WorkspaceDialogs({
             preferences.setAccountOpen(false);
             onFindDuplicates();
           } : undefined}
+          onViewQuota={quota.openQuota}
           onRequestLogout={(origin) => {
             preferences.setAccountOpen(false);
             logoutGuard.requestLogout(origin);
           }}
+        />
+      ) : null}
+      {quota.quotaRequest ? (
+        <QuotaDialog
+          open
+          quota={accountSummaryState.summary?.quota ?? null}
+          originElement={quota.quotaRequest.origin}
+          onClose={quota.closeQuota}
+          onFindDuplicates={onFindDuplicates ? () => {
+            quota.closeQuota();
+            preferences.setAccountOpen(false);
+            onFindDuplicates();
+          } : undefined}
         />
       ) : null}
     </>

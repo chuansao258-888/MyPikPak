@@ -171,13 +171,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             Err(error)
                 if credentials_expired(&error) || matches!(error, ObjectError::NoSuchUpload) =>
             {
-                stage.done(&diag::object_tag(&error), "retry");
+                stage.object_error(&error, &diag::object_tag(&error), "retry");
                 let mut state = session.lock().await;
                 self.burn_session(&key, &mut state).await;
                 return Err(DomainError::CheckpointRejected);
             }
             Err(error) => {
-                stage.done(&diag::object_tag(&error), "retry");
+                stage.object_error(&error, &diag::object_tag(&error), "retry");
                 return Err(DomainError::NetworkFailed);
             }
         };
@@ -235,11 +235,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         // `NoSuchUpload` after the send proves the merge already finished —
         // settle by the task instead of burning the session.
         let mut sends = 0_usize;
+        let mut slept = crate::ops::upload::stats::SleptGuard::default();
         let resends = std::iter::once(0_u64).chain(upload_session::COMPLETE_RESEND_MS);
         let mut transport_error = None;
         for (index, wait_ms) in resends.enumerate() {
             if index > 0 {
                 self.client.sleeper().sleep(wait_ms).await;
+                slept.add(wait_ms);
             }
             let stage = diag::UploadStage::new("complete", index as u32 + 1);
             match self
@@ -266,7 +268,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                     break;
                 }
                 Err(error) => {
-                    stage.done(&diag::object_tag(&error), "retry");
+                    stage.object_error(&error, &diag::object_tag(&error), "retry");
                     // Only the fate-unknown answers are re-sent; a definite
                     // OSS rejection says the merge was refused, not lost.
                     if !matches!(error, ObjectError::NoResponse)

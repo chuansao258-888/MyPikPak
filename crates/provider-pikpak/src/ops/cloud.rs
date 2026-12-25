@@ -28,9 +28,10 @@ use mypikpak_domain::{
 };
 use serde_json::json;
 
-use crate::ops::client::{Client, add_query, request};
+use crate::ops::client::{Client, add_query, definite_error_code, request};
 use crate::ops::operation_map::OperationTaskMap;
 use crate::ops::tar::{self, TarOperationMap};
+use crate::ops::task_wait;
 use crate::transport::{ApiHost, ApiRequest, ApiTransport, TokioSleeper};
 use crate::wire::{TaskPhase, TaskWire, decode_task, decode_task_page};
 
@@ -109,7 +110,14 @@ fn progress_permille(wire: &TaskWire) -> u32 {
 fn record_of(wire: TaskWire) -> Option<CloudTaskRecord> {
     let task_id = wire.id()?.to_owned();
     let error_code = match wire.phase {
-        Some(TaskPhase::Error) => Some(TASK_ERROR_CODE.to_owned()),
+        // SPC-B02: a quota refusal keeps its own stable code so the row can say
+        // why the task ended; any other reason stays the generic task error.
+        Some(TaskPhase::Error) => Some(
+            task_wait::task_failure(&wire)
+                .map(definite_error_code)
+                .unwrap_or(TASK_ERROR_CODE)
+                .to_owned(),
+        ),
         Some(TaskPhase::Unknow) | Some(TaskPhase::Unknown) | None => {
             Some(PHASE_UNKNOWN_CODE.to_owned())
         }

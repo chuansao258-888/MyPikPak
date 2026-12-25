@@ -206,7 +206,7 @@ fn map_signal_pv04_pv17_table() {
         (
             400,
             json!({"error": "file_space_not_enough"}),
-            DomainError::UploadLimitExceeded,
+            DomainError::DriveSpaceFull,
         ),
         (
             400,
@@ -233,7 +233,7 @@ fn map_signal_pv04_pv17_table() {
         (
             400,
             json!({"error": "file_space_not_enough"}),
-            DomainError::UploadLimitExceeded,
+            DomainError::DriveSpaceFull,
         ),
         (
             400,

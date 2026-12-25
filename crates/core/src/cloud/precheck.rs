@@ -37,6 +37,8 @@ pub struct LineCheck {
     pub status: LineStatus,
     pub kind: Option<CloudTaskKind>,
     pub display_hint: String,
+    /// SPC-B05: the size the link itself states, when it states one.
+    pub size_bytes: Option<u64>,
 }
 
 /// Classifies every line without any network or provider call. Raw text is only
@@ -53,6 +55,7 @@ pub fn precheck_lines(links: &[LinkInput], torrents: &[TorrentInput]) -> Vec<Lin
             status: LineStatus::TorrentPath,
             kind: Some(CloudTaskKind::Torrent),
             display_hint: sanitize_hint(&torrent.display_name),
+            size_bytes: None,
         });
     }
     checks
@@ -80,6 +83,7 @@ fn check_line(line: &LinkInput, seen: &mut HashSet<String>) -> LineCheck {
                 },
                 kind: Some(parsed.kind),
                 display_hint: parsed.hint,
+                size_bytes: parsed.size,
             }
         }
     }
@@ -91,6 +95,7 @@ fn empty(index: u32, status: LineStatus) -> LineCheck {
         status,
         kind: None,
         display_hint: String::new(),
+        size_bytes: None,
     }
 }
 

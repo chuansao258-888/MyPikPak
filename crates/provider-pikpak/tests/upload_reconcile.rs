@@ -312,7 +312,7 @@ async fn complete_failure_is_outcome_unknown() {
         ObjectError::Status(403),
     ] {
         let object = ObjectFake::new();
-        object.fail_complete(error);
+        object.fail_complete(error.clone());
         let h = harness_with_object(vec![probe_resumable_body("task-1")], object);
         let tgt = target("");
         probe(&h, "op-1", &tgt, SIZE).await.unwrap();

@@ -54,6 +54,7 @@ it("passes failed archive extract state through startExtract and getStatus", asy
     totalCount: 1,
     extractId: "ext-1",
     resultFolderId: "extract-folder-1",
+    errorCode: null,
   });
   await expect(archivePort?.getStatus(statusInput)).resolves.toEqual({
     state: "completed",
@@ -61,5 +62,6 @@ it("passes failed archive extract state through startExtract and getStatus", asy
     totalCount: 1,
     extractId: "ext-1",
     resultFolderId: "extract-folder-1",
+    errorCode: null,
   });
 });

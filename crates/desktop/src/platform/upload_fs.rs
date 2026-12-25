@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::UNIX_EPOCH,
 };
@@ -89,12 +89,16 @@ pub fn gcid_bytes(bytes: &[u8]) -> String {
     gcid.finish()
 }
 
+static SCAN_SEQ: AtomicU64 = AtomicU64::new(1);
+
 #[derive(Clone)]
 pub(crate) struct Selection {
     root: PrivatePath,
     candidate: UploadCandidate,
     files: Vec<ResolvedUpload>,
     empty: u32,
+    scan_batch_id: u64,
+    scan_ms: u64,
 }
 
 #[derive(Default)]
@@ -191,7 +195,13 @@ pub(crate) async fn scan_paths(
         if paths.len() > MAX_FOLDER_FILES {
             return Err(DomainError::UploadLimitExceeded);
         }
-        paths.into_iter().map(|path| scan(path, folder)).collect()
+        let started = crate::platform::clock::monotonic_now();
+        let mut selections: Vec<Selection> = paths
+            .into_iter()
+            .map(|path| scan(path, folder))
+            .collect::<Result<_, _>>()?;
+        stamp_scan_duration(&mut selections, started);
+        Ok(selections)
     })
     .await
 }
@@ -204,6 +214,7 @@ pub(crate) async fn scan_dropped_paths(paths: Vec<PathBuf>) -> Result<Vec<Select
         if paths.len() > MAX_FOLDER_FILES {
             return Err(DomainError::UploadLimitExceeded);
         }
+        let started = crate::platform::clock::monotonic_now();
         let mut selections = Vec::with_capacity(paths.len());
         let mut total_files = 0_usize;
         for path in paths {
@@ -215,9 +226,19 @@ pub(crate) async fn scan_dropped_paths(paths: Vec<PathBuf>) -> Result<Vec<Select
             }
             selections.push(selection);
         }
+        stamp_scan_duration(&mut selections, started);
         Ok(selections)
     })
     .await
+}
+
+fn stamp_scan_duration(selections: &mut [Selection], started: std::time::Instant) {
+    let scan_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let batch_id = SCAN_SEQ.fetch_add(1, Ordering::Relaxed);
+    for selection in selections {
+        selection.scan_batch_id = batch_id;
+        selection.scan_ms = scan_ms;
+    }
 }
 
 fn native_name(path: &Path) -> Result<String, DomainError> {
@@ -294,6 +315,8 @@ fn scan(path: PathBuf, folder: bool) -> Result<Selection, DomainError> {
         },
         files,
         empty,
+        scan_batch_id: 0,
+        scan_ms: 0,
     })
 }
 
@@ -447,6 +470,24 @@ impl SourceGrants for NativeSources {
         }
         let record = grants.by_id.get(id).ok_or(DomainError::SourceUnreadable)?;
         Ok((record.candidate.clone(), record.files.clone(), record.empty))
+    }
+
+    fn scan_ms(&self, session: &str, ids: &[SourceGrantId]) -> u64 {
+        let grants = mypikpak_core::sync::lock(&self.grants);
+        if grants.session.as_deref() != Some(session) {
+            return 0;
+        }
+        let mut seen_batches = std::collections::HashSet::new();
+        let mut total = 0_u64;
+        for id in ids {
+            if let Some(record) = grants.by_id.get(id)
+                && record.scan_batch_id != 0
+                && seen_batches.insert(record.scan_batch_id)
+            {
+                total = total.saturating_add(record.scan_ms);
+            }
+        }
+        total
     }
 
     fn consume(&self, session: &str, ids: &[SourceGrantId]) {

@@ -238,7 +238,12 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
-  const libraryPort = createSyntheticLibrary(accountFor, { works: options.libraryWorks, actorPhotoDelayMs: options.actorPhotoDelayMs, actorPhotos: options.actorPhotos });
+  const libraryPort = createSyntheticLibrary(accountFor, {
+    works: options.libraryWorks,
+    actorPhotoDelayMs: options.actorPhotoDelayMs,
+    actorPhotos: options.actorPhotos,
+    scrapeStepDelayMs: options.scrapeStepDelayMs,
+  });
   wrapFirstCall(libraryPort, "rootsList", { delayMs: options.libraryDelayMs, messageKey: "drive.load_failed" });
   wrapFirstCall(libraryPort, "rootsContains", { delayMs: options.libraryMembersFailMs, fail: options.libraryMembersFailMs !== undefined });
   wrapFirstCall(libraryPort, "worksPage", {

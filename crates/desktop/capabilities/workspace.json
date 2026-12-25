@@ -57,6 +57,8 @@
     "allow-library-scrape-choose",
     "allow-library-scrape-preview",
     "allow-library-scrape-retry",
+    "allow-library-scrape-status",
+    "allow-library-scrape-results",
     "allow-library-actor-photos-start",
     "allow-library-actor-photos-cancel",
     "allow-library-actor-photo-urls",

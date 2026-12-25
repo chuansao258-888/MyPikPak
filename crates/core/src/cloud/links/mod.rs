@@ -12,6 +12,8 @@ pub(super) struct ParsedLink {
     pub kind: CloudTaskKind,
     pub hint: String,
     pub dedup_key: String,
+    /// SPC-B05: only a link that states its own size has one before submission.
+    pub size: Option<u64>,
 }
 
 pub(super) enum ParseResult {
@@ -67,6 +69,7 @@ pub(super) fn classify(text: &str) -> ParseResult {
             kind: CloudTaskKind::Magnet,
             hint: "磁力链接".into(),
             dedup_key: format!("magnet\u{1f}{}", text.to_ascii_lowercase()),
+            size: None,
         });
     }
     if let Some(ed2k) = ed2k::parse(text) {
@@ -80,6 +83,7 @@ pub(super) fn classify(text: &str) -> ParseResult {
                     human_size(parsed.size)
                 ),
                 dedup_key: format!("ed2k\u{1f}{}", parsed.hash.to_ascii_lowercase()),
+                size: Some(parsed.size),
             }),
             None => ParseResult::Invalid,
         };
@@ -113,6 +117,7 @@ pub(super) fn classify(text: &str) -> ParseResult {
             kind: CloudTaskKind::Url,
             hint: sanitize_hint(host),
             dedup_key: format!("url\u{1f}{lower}"),
+            size: None,
         });
     }
     if text.contains("://") {

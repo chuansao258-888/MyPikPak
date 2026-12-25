@@ -92,6 +92,9 @@ pub struct LineCheckDto {
     pub status: LineStatusDto,
     pub kind: Option<CloudTaskKindDto>,
     pub display_hint: String,
+    /// SPC-B05: the size the link itself states, when it states one.
+    #[specta(type = Option<Number>)]
+    pub size_bytes: Option<u64>,
 }
 
 impl From<mypikpak_core::cloud::LineCheck> for LineCheckDto {
@@ -110,6 +113,7 @@ impl From<mypikpak_core::cloud::LineCheck> for LineCheckDto {
             },
             kind: check.kind.map(CloudTaskKindDto::from),
             display_hint: check.display_hint,
+            size_bytes: check.size_bytes,
         }
     }
 }

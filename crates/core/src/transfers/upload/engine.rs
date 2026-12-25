@@ -81,6 +81,9 @@ impl Engine {
             self.tasks.insert(id, runtime);
             self.emit(TransferUpdate::Task(view));
         }
+        // Publish upload open counts before `pump()` launches workers so LUP-B04
+        // sees the batch size on the very first stage line.
+        self.update_counts();
         self.pump().await;
         Ok(())
     }
@@ -303,6 +306,10 @@ impl Engine {
                             | "rate_limited"
                             // TRF-U06 (I-06): transient codes are retryable.
                             | "drive_timeout"
+                            // SPC-B01: user-retryable quota refusals, never auto-retried.
+                            | "drive_space_full"
+                            | "traffic_quota_reached"
+                            | "daily_task_limit"
                     )
                 ) =>
             {
@@ -325,6 +332,9 @@ impl Engine {
         }
         let state = next.state;
         self.save_upload(next).await?;
+        if action == Retry && user_requeue {
+            super::diag::record_upload_retry();
+        }
         let Some(runtime) = self.tasks.get_mut(id) else {
             return Ok(false);
         };
@@ -388,9 +398,11 @@ impl Engine {
             .get(id)
             .and_then(|runtime| runtime.upload.clone())
             .ok_or(DomainError::TransferNotFound)?;
+        let prev_bytes = next.bytes;
         next.bytes = checkpoint.next_offset;
         next.needs_reprobe = false;
         self.save_upload(next).await?;
+        super::diag::record_upload_bytes(checkpoint.next_offset.saturating_sub(prev_bytes));
         let Some(runtime) = self.tasks.get_mut(id) else {
             return Err(DomainError::TransferNotFound);
         };
@@ -477,6 +489,7 @@ impl Engine {
             self.scheduler.release_slot();
             return;
         };
+        let prev_bytes = next.bytes;
         match outcome {
             WorkerOutcome::Completed(receipt) => {
                 next.state = if runtime.cancel_pending {
@@ -523,16 +536,20 @@ impl Engine {
         // Completed view goes out; cancel-pending settles are Removed, not
         // Completed, and only emit upload_settled.
         let completed = matches!(next.state, TransferState::Completed)
-            .then(|| (next.account.clone(), next.target.clone()));
+            .then(|| (next.account.clone(), next.target.clone(), next.bytes));
         if let Err(error) = self.save_upload(next).await {
             self.fail_runtime(id, error).await;
             self.pump().await;
             return;
         }
-        if let Some((account, target)) = completed
-            && let Some(assembly) = self.upload.as_ref()
-        {
-            assembly.completion.notify(&account, target.as_ref());
+        if let Some((account, target, final_bytes)) = completed {
+            super::diag::record_upload_bytes(final_bytes.saturating_sub(prev_bytes));
+            super::diag::record_upload_done();
+            if let Some(assembly) = self.upload.as_ref() {
+                assembly.completion.notify(&account, target.as_ref());
+            }
+        } else if state == TransferState::Failed {
+            super::diag::record_upload_failed();
         }
         let clear_multipart = self.tasks.get(id).is_some_and(|runtime| {
             matches!(
@@ -600,10 +617,11 @@ impl Engine {
     ) -> Result<(), DomainError> {
         // TRF-U03: this is the sum of the remote-acknowledged part sizes; it
         // is never widened by a runtime value such as hashing progress.
-        let total_transferred = {
+        let (prev_bytes, total_transferred) = {
             let runtime = self.tasks.get(id).ok_or(DomainError::TransferNotFound)?;
             let max_bytes = runtime.task.total_bytes.unwrap_or(u64::MAX);
-            total_transferred_bytes.min(max_bytes)
+            let prev = runtime.upload.as_ref().map_or(0, |upload| upload.bytes);
+            (prev, total_transferred_bytes.min(max_bytes))
         };
         store_call(&self.store, {
             let id = id.clone();
@@ -612,6 +630,7 @@ impl Engine {
             }
         })
         .await?;
+        super::diag::record_upload_bytes(total_transferred.saturating_sub(prev_bytes));
         let runtime = self
             .tasks
             .get_mut(id)

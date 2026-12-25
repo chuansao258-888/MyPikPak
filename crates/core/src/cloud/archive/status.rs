@@ -45,6 +45,7 @@ impl CloudService {
                 completed_count: 0,
                 total_count: 0,
                 result_folder_id: None,
+                error_code: None,
             },
             Err(error) => return Err(error),
         };
@@ -98,6 +99,7 @@ impl CloudService {
             total_count: status.total_count,
             extract_id,
             result_folder_id: status.result_folder_id,
+            error_code: status.error_code,
             refresh_archive_id,
         })
     }

@@ -70,6 +70,8 @@ export const commands = {
 	libraryScrapeChoose: (input: LibraryScrapeChooseInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_choose", { input }, options),
 	libraryScrapePreview: (input: LibraryScrapePreviewInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryPreviewDto>("library_scrape_preview", { input }, options),
 	libraryScrapeRetry: (input: LibraryScrapeRetryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_retry", { input }, options),
+	libraryScrapeStatus: (input: LibraryScrapeStatusInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryScrapeStatusDto>("library_scrape_status", { input }, options),
+	libraryScrapeResults: (input: LibraryScrapeResultsInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryScrapeResultsDto_Serialize>("library_scrape_results", { input }, options),
 	libraryActorPhotosStart: (input: LibraryActorPhotosStartInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryActorPhotosStartDto>("library_actor_photos_start", { input }, options),
 	libraryActorPhotosCancel: (input: LibraryActorPhotosCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_actor_photos_cancel", { input }, options),
 	libraryActorPhotoUrls: (input: LibraryActorPhotoUrlsInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryActorPhotoUrlDto[]>("library_actor_photo_urls", { input }, options),
@@ -357,6 +359,8 @@ export type ArchiveExtractStatusDto_Deserialize = {
 	totalCount: number,
 	extractId?: string | null,
 	resultFolderId?: string | null,
+	/**  SPC-B02: the stable code of the quota refusal that ended the task. */
+	errorCode?: string | null,
 };
 
 export type ArchiveExtractStatusDto_Serialize = {
@@ -365,6 +369,8 @@ export type ArchiveExtractStatusDto_Serialize = {
 	totalCount: number,
 	extractId: string | null,
 	resultFolderId: string | null,
+	/**  SPC-B02: the stable code of the quota refusal that ended the task. */
+	errorCode: string | null,
 };
 
 export type ArchiveIssueDto = {
@@ -2099,15 +2105,26 @@ export type LibraryScrapeCommitInput_Serialize = {
 	withSubtitles: boolean,
 };
 
+export type LibraryScrapeDetailDto = {
+	title: string,
+	code: string,
+	performers: string[],
+	releaseDate: string,
+};
+
+export type LibraryScrapePlacementDto = "front" | "back";
+
 export type LibraryScrapePreviewInput = {
 	expectedSessionId: string,
 	requestId: string,
 	folderIds: string[],
+	placement: LibraryScrapePlacementDto,
 };
 
 export type LibraryScrapeProgressDto = LibraryScrapeProgressDto_Serialize | LibraryScrapeProgressDto_Deserialize;
 
 export type LibraryScrapeProgressDto_Deserialize = {
+	attempt: number,
 	sessionId: string,
 	jobId: string,
 	folderId: string,
@@ -2117,6 +2134,7 @@ export type LibraryScrapeProgressDto_Deserialize = {
 };
 
 export type LibraryScrapeProgressDto_Serialize = {
+	attempt: number,
 	sessionId: string,
 	jobId: string,
 	folderId: string,
@@ -2125,10 +2143,80 @@ export type LibraryScrapeProgressDto_Serialize = {
 	refusedBy: ScrapeSourceKind | null,
 };
 
+export type LibraryScrapeResultsDto = LibraryScrapeResultsDto_Serialize | LibraryScrapeResultsDto_Deserialize;
+
+export type LibraryScrapeResultsDto_Deserialize = {
+	rows: LibraryScrapeProgressDto_Deserialize[],
+	nextCursor?: string | null,
+};
+
+export type LibraryScrapeResultsDto_Serialize = {
+	rows: LibraryScrapeProgressDto_Serialize[],
+	nextCursor: string | null,
+};
+
+export type LibraryScrapeResultsInput = LibraryScrapeResultsInput_Serialize | LibraryScrapeResultsInput_Deserialize;
+
+export type LibraryScrapeResultsInput_Deserialize = {
+	expectedSessionId: string,
+	jobId: string,
+	cursor?: string | null,
+	limit: number,
+};
+
+export type LibraryScrapeResultsInput_Serialize = {
+	expectedSessionId: string,
+	jobId: string,
+	cursor: string | null,
+	limit: number,
+};
+
 export type LibraryScrapeRetryInput = {
 	expectedSessionId: string,
 	jobId: string,
 	folderIds: string[],
+};
+
+export type LibraryScrapeStageDto = "metadata" | "cover";
+
+export type LibraryScrapeStageEventDto = LibraryScrapeStageEventDto_Serialize | LibraryScrapeStageEventDto_Deserialize;
+
+export type LibraryScrapeStageEventDto_Deserialize = {
+	sessionId: string,
+	jobId: string,
+	folderId: string,
+	attempt: number,
+	stage: LibraryScrapeStageDto,
+	detail?: LibraryScrapeDetailDto | null,
+};
+
+export type LibraryScrapeStageEventDto_Serialize = {
+	sessionId: string,
+	jobId: string,
+	folderId: string,
+	attempt: number,
+	stage: LibraryScrapeStageDto,
+	detail: LibraryScrapeDetailDto | null,
+};
+
+export type LibraryScrapeStatusDto = {
+	jobId: string,
+	total: number,
+	done: number,
+	matched: number,
+	waiting: number,
+};
+
+export type LibraryScrapeStatusInput = LibraryScrapeStatusInput_Serialize | LibraryScrapeStatusInput_Deserialize;
+
+export type LibraryScrapeStatusInput_Deserialize = {
+	expectedSessionId: string,
+	jobId?: string | null,
+};
+
+export type LibraryScrapeStatusInput_Serialize = {
+	expectedSessionId: string,
+	jobId: string | null,
 };
 
 export type LibrarySessionInput = {
@@ -2404,6 +2492,8 @@ export type LineCheckDto_Deserialize = {
 	status: LineStatusDto,
 	kind?: CloudTaskKindDto | null,
 	displayHint: string,
+	/**  SPC-B05: the size the link itself states, when it states one. */
+	sizeBytes?: number | null,
 };
 
 export type LineCheckDto_Serialize = {
@@ -2411,6 +2501,8 @@ export type LineCheckDto_Serialize = {
 	status: LineStatusDto,
 	kind: CloudTaskKindDto | null,
 	displayHint: string,
+	/**  SPC-B05: the size the link itself states, when it states one. */
+	sizeBytes: number | null,
 };
 
 export type LineStatusDto = "valid_url" | "valid_magnet" | "torrent_path" | "empty" | "duplicate" | "invalid_format" | "unsupported";

@@ -1,6 +1,9 @@
-use super::super::ports::*;
+use super::{super::ports::*, budget::ItemBudget};
 use mypikpak_domain::error::DomainError;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Weak},
+    time::Duration,
+};
 use tokio::{
     sync::Mutex,
     time::{sleep_until, timeout},
@@ -15,7 +18,11 @@ pub trait Diagnostics: Send + Sync {
 pub struct ThrottledHttp {
     inner: Arc<dyn ScrapeHttp>,
     diag: Arc<dyn Diagnostics>,
-    lanes: [Mutex<tokio::time::Instant>; ThrottledHttp::LANE_COUNT],
+    lanes: [Mutex<Lane>; ThrottledHttp::LANE_COUNT],
+}
+struct Lane {
+    next: tokio::time::Instant,
+    owner: Option<Weak<()>>,
 }
 impl ThrottledHttp {
     /// FB-05: one lane per site plus a dedicated DMM static-image CDN lane, so
@@ -49,18 +56,39 @@ impl ThrottledHttp {
         Self {
             inner,
             diag,
-            lanes: std::array::from_fn(|_| Mutex::new(crate::shared::clock::monotonic_now())),
+            lanes: std::array::from_fn(|_| {
+                Mutex::new(Lane {
+                    next: crate::shared::clock::monotonic_now(),
+                    owner: None,
+                })
+            }),
         }
     }
-}
-impl ScrapeHttp for ThrottledHttp {
-    fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+    // reuse-ignore: the one lane implementation; budget accounting is optional for other callers.
+    pub(super) fn send_with_budget<'a>(
+        &'a self,
+        request: HttpRequest,
+        budget: Option<&'a ItemBudget>,
+    ) -> LibraryFuture<'a, HttpResponse> {
         Box::pin(async move {
             let site = request.site;
             let spacing = Duration::from_millis(Self::spacing_ms(site, &request.url));
-            let mut next = self.lanes[Self::lane_index(site, &request.url)]
+            let wait = budget.map(ItemBudget::pause);
+            let mut lane = self.lanes[Self::lane_index(site, &request.url)]
                 .lock()
                 .await;
+            let owner = budget.map(ItemBudget::owner);
+            if let Some(owner) = &owner
+                && !lane
+                    .owner
+                    .as_ref()
+                    .is_some_and(|previous| previous.ptr_eq(owner))
+            {
+                // Spacing or backoff left by the previous work belongs to that work.
+                sleep_until(lane.next).await;
+            }
+            drop(wait);
+            lane.owner = owner;
             let outcome: Arc<std::sync::Mutex<Option<Result<HttpResponse, DomainError>>>> =
                 Arc::new(std::sync::Mutex::new(None));
             let inner = Arc::clone(&self.inner);
@@ -68,7 +96,7 @@ impl ScrapeHttp for ThrottledHttp {
             let slot = Arc::clone(&outcome);
             let spec = crate::shared::tasks::PollSpec::new(0);
             crate::shared::tasks::run_poller_with_state(
-                &mut *next,
+                &mut lane.next,
                 spec,
                 move |next: &mut tokio::time::Instant, state| {
                     let inner = Arc::clone(&inner);
@@ -146,6 +174,12 @@ impl ScrapeHttp for ThrottledHttp {
                 None => Err(DomainError::RateLimited),
             }
         })
+    }
+}
+
+impl ScrapeHttp for ThrottledHttp {
+    fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+        self.send_with_budget(request, None)
     }
 }
 

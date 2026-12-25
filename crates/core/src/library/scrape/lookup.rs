@@ -1,0 +1,145 @@
+use super::{
+    super::{CodeKind, ports::*},
+    memory::AnswerMemory,
+};
+use mypikpak_domain::{error::DomainError, library::ScrapeCandidate};
+
+#[derive(Clone, Copy)]
+pub struct ScrapeLookup<'a> {
+    pub http: &'a dyn ScrapeHttp,
+    pub code: &'a str,
+    pub kind: Option<CodeKind>,
+    pub observer: &'a dyn ScrapeObserver,
+    pub(super) memory: Option<&'a AnswerMemory>,
+    pub(super) reuse_memory: bool,
+    pub(super) primary: bool,
+}
+
+pub(super) struct IgnoreLookup;
+impl ScrapeObserver for IgnoreLookup {}
+
+impl<'a> ScrapeLookup<'a> {
+    pub(super) fn plain(http: &'a dyn ScrapeHttp, code: &'a str, kind: Option<CodeKind>) -> Self {
+        Self {
+            http,
+            code,
+            kind,
+            observer: &IgnoreLookup,
+            memory: None,
+            reuse_memory: true,
+            primary: true,
+        }
+    }
+
+    pub(super) fn check(&self) -> Result<(), DomainError> {
+        if self.code.is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        Ok(())
+    }
+
+    pub(super) fn secondary(self) -> Self {
+        Self {
+            primary: false,
+            ..self
+        }
+    }
+
+    pub(super) async fn site(
+        self,
+        source: &dyn ScrapeSource,
+        site: Option<Site>,
+    ) -> Result<Vec<ScrapeCandidate>, DomainError> {
+        self.site_with_fill(source, site, None).await
+    }
+
+    // reuse-ignore: this site cache wraps ScrapeSource; the NFO port reads drive files.
+    async fn site_with_fill(
+        self,
+        source: &dyn ScrapeSource,
+        site: Option<Site>,
+        fill_site: Option<Site>,
+    ) -> Result<Vec<ScrapeCandidate>, DomainError> {
+        let cache_key = self.cache_key(site);
+        let result = if let Some(((memory, site), kind)) = cache_key
+            && self.reuse_memory
+            && let Some(answer) = memory.get(self.code, kind, site)
+            && answer
+                .fill
+                .as_ref()
+                .is_none_or(|(site, _)| Some(*site) == fill_site)
+        {
+            let mut hit = answer.hit;
+            if !hit.metadata.title.is_empty() {
+                self.observer.first_detail(&hit);
+            }
+            if let Some((_, fill)) = answer.fill {
+                super::super::merge::fill(&mut hit.metadata, &fill.metadata);
+            }
+            Ok(vec![hit])
+        } else {
+            let result = source.lookup_observed(self).await;
+            if let (Some(((memory, site), kind)), Ok(hits)) = (cache_key, &result) {
+                memory.remember(self.code, kind, site, hits);
+            }
+            result
+        };
+        if self.primary {
+            self.observer.primary_done();
+        }
+        result
+    }
+
+    fn cache_key(self, site: Option<Site>) -> Option<((&'a AnswerMemory, Site), CodeKind)> {
+        self.memory.zip(site).zip(self.kind)
+    }
+}
+
+type Source<'a> = (&'a dyn ScrapeSource, Option<Site>);
+
+// reuse-ignore: this asks two sites in turn; remember only stores what they answered.
+pub(super) async fn with_fallback(
+    lookup: ScrapeLookup<'_>,
+    primary: Source<'_>,
+    fallback: Option<Source<'_>>,
+) -> Result<Vec<ScrapeCandidate>, DomainError> {
+    let mut hits = lookup
+        .site_with_fill(primary.0, primary.1, fallback.and_then(|(_, site)| site))
+        .await?;
+    let Some((fallback, site)) = fallback else {
+        return Ok(hits);
+    };
+    let lookup = lookup.secondary();
+    if hits.is_empty() {
+        return lookup.site(fallback, site).await;
+    }
+    if let [hit] = hits.as_mut_slice()
+        && super::memory::incomplete(&hit.metadata)
+    {
+        match lookup.site(fallback, site).await {
+            Ok(other) => {
+                if let [extra] = other.as_slice() {
+                    let key = lookup.cache_key(primary.1);
+                    let raw = key.map(|_| hit.clone());
+                    super::super::merge::fill(&mut hit.metadata, &extra.metadata);
+                    if let (Some(((memory, primary_site), kind)), Some(raw), Some(fill_site)) =
+                        (key, raw, site)
+                        && !super::memory::incomplete(&hit.metadata)
+                    {
+                        // Preserve the two site answers so a hit can replay the same fill.
+                        memory.remember_fill(
+                            lookup.code,
+                            kind,
+                            primary_site,
+                            raw,
+                            (fill_site, extra.clone()),
+                        );
+                    }
+                }
+            }
+            Err(DomainError::RateLimited) => return Err(DomainError::RateLimited),
+            Err(_) => {}
+        }
+    }
+    Ok(hits)
+}

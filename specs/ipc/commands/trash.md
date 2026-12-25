@@ -27,3 +27,6 @@ Permanent deletion and emptying use a single-use confirmation token. `trash_issu
 | outcome_unknown | trash.mutation_unknown | reconcile |
 | request_conflict | ipc.request_conflict | none |
 | operation_not_found | drive.operation_not_found | none |
+| drive_space_full | drive.space_full | manual |
+| traffic_quota_reached | drive.traffic_quota | manual |
+| daily_task_limit | drive.daily_limit | manual |

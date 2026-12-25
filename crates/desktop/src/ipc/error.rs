@@ -303,6 +303,11 @@ impl From<DomainError> for IpcError {
                 "upload.outcome_unknown",
                 RetryPolicy::Reconcile,
             ),
+            DomainError::DriveSpaceFull => ("drive_space_full", "drive.space_full", Manual),
+            DomainError::TrafficQuotaReached => {
+                ("traffic_quota_reached", "drive.traffic_quota", Manual)
+            }
+            DomainError::DailyTaskLimit => ("daily_task_limit", "drive.daily_limit", Manual),
             DomainError::UploadLimitExceeded => {
                 ("upload_limit_exceeded", "upload.limit_exceeded", None)
             }
@@ -429,6 +434,9 @@ impl IpcError {
             "source_unreadable" => DomainError::SourceUnreadable,
             "checkpoint_rejected" => DomainError::CheckpointRejected,
             "outcome_unknown" => DomainError::OutcomeUnknown,
+            "drive_space_full" => DomainError::DriveSpaceFull,
+            "traffic_quota_reached" => DomainError::TrafficQuotaReached,
+            "daily_task_limit" => DomainError::DailyTaskLimit,
             "upload_limit_exceeded" => DomainError::UploadLimitExceeded,
             _ => {
                 return Self {
@@ -465,5 +473,47 @@ mod tests {
         assert_eq!(error.message_key, "share.restore_own");
         assert_eq!(error.retry, RetryPolicy::None);
         assert_eq!(error.operation_id.as_deref(), Some("share.save"));
+    }
+
+    /// SPC-B01/B04: one code, one message key and a manual retry for each
+    /// refusal, on every wrapper the pages call.
+    #[test]
+    fn spc_b01_ipc_codes_message_keys_and_manual_retry() {
+        for (error, code, key) in [
+            (
+                DomainError::DriveSpaceFull,
+                "drive_space_full",
+                "drive.space_full",
+            ),
+            (
+                DomainError::TrafficQuotaReached,
+                "traffic_quota_reached",
+                "drive.traffic_quota",
+            ),
+            (
+                DomainError::DailyTaskLimit,
+                "daily_task_limit",
+                "drive.daily_limit",
+            ),
+        ] {
+            let plain = IpcError::from(error);
+            assert_eq!((plain.code, plain.message_key), (code, key));
+            assert_eq!(plain.retry, RetryPolicy::Manual);
+            for mapped in [
+                IpcError::write(error, "drive.copy", "drive.copy_failed"),
+                IpcError::cloud(error, "cloud.create"),
+                IpcError::share(error, "share.save", "share.mutation_failed"),
+                IpcError::transfer(error, "transfer.task"),
+                IpcError::drive(error, DriveContext::Initial, "drive.list"),
+                IpcError::trash(error, DriveContext::Initial, "trash.list"),
+            ] {
+                assert_eq!((mapped.code, mapped.message_key), (code, key));
+                assert_eq!(mapped.retry, RetryPolicy::Manual);
+            }
+            let persisted = IpcError::from_stable_code(code);
+            assert_eq!(persisted.code, code);
+            assert_eq!(persisted.message_key, key);
+            assert_eq!(persisted.retry, RetryPolicy::Manual);
+        }
     }
 }

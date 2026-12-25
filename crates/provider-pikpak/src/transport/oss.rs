@@ -386,13 +386,38 @@ impl OssObjectStorage {
             .await
             .map_err(|_| ObjectError::NoResponse)
             .and_then(|response| {
+                // LUP-B02: collect validated `ratelimit-*` headers from OSS
+                // upload responses (PUT, multipart, and refused answers).
+                crate::ops::upload::stats::observe_quota_headers(
+                    response
+                        .headers
+                        .iter()
+                        .map(|(name, value)| (name.as_str(), value.as_str())),
+                );
                 if !super::classify::is_rejection_status(response.status) {
                     Ok(response)
                 } else {
-                    Err(match xml_tag_value(&response.body, "Code").as_deref() {
+                    let xml_code = xml_tag_value(&response.body, "Code");
+                    Err(match xml_code.as_deref() {
                         Some("InvalidPartOrder") => ObjectError::InvalidPartOrder,
                         Some("NoSuchUpload") => ObjectError::NoSuchUpload,
-                        _ => ObjectError::Status(response.status),
+                        _ => {
+                            let retry_after_ms = header_value(&response.headers, "retry-after")
+                                .and_then(|value| {
+                                    crate::http_port::retry_after_ms(
+                                        value,
+                                        crate::platform::clock::now(),
+                                    )
+                                });
+                            match crate::ops::upload::RefusalMeta::from_response(
+                                response.status,
+                                xml_code.as_deref(),
+                                retry_after_ms,
+                            ) {
+                                Some(meta) => ObjectError::Refused(meta),
+                                None => ObjectError::Status(response.status),
+                            }
+                        }
                     })
                 }
             })

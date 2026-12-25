@@ -1,11 +1,13 @@
 use super::*;
 use crate::ipc::command::{run_blocking, timed_command};
 use crate::ipc::dto::library::*;
-use mypikpak_core::library::{ScrapeStage, ScrapeStageEvent, write::WritePorts};
+use mypikpak_core::library::{ScrapeJobEvent, ScrapePlacement, write::WritePorts};
 use tauri::Emitter;
 use tokio::sync::mpsc::unbounded_channel;
 
 const SCRAPE_PREVIEW_OPERATION: &str = "library_scrape_preview";
+const SCRAPE_STATUS_OPERATION: &str = "library_scrape_status";
+const SCRAPE_RESULTS_OPERATION: &str = "library_scrape_results";
 const SCRAPE_RETRY_OPERATION: &str = "library_scrape_retry";
 const SCRAPE_CHOOSE_OPERATION: &str = "library_scrape_choose";
 const SCRAPE_CANCEL_OPERATION: &str = "library_scrape_cancel";
@@ -44,34 +46,6 @@ pub(super) fn writes<R: Runtime>(
     Ok(runtime.ports(tx))
 }
 
-#[derive(Clone, Copy, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-enum LibraryScrapeStageDto {
-    Metadata,
-    Cover,
-}
-#[derive(Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LibraryScrapeStageEventDto {
-    session_id: String,
-    job_id: String,
-    folder_id: String,
-    stage: LibraryScrapeStageDto,
-}
-impl From<ScrapeStageEvent> for LibraryScrapeStageEventDto {
-    fn from(e: ScrapeStageEvent) -> Self {
-        Self {
-            session_id: e.session_id,
-            job_id: e.job_id,
-            folder_id: e.folder_id,
-            stage: match e.stage {
-                ScrapeStage::Metadata => LibraryScrapeStageDto::Metadata,
-                ScrapeStage::Cover => LibraryScrapeStageDto::Cover,
-            },
-        }
-    }
-}
-
 #[tauri::command]
 #[specta::specta]
 pub async fn library_scrape_preview<R: Runtime>(
@@ -93,75 +67,98 @@ pub async fn library_scrape_preview<R: Runtime>(
                 .scrape
                 .as_ref()
                 .ok_or(DomainError::UnsupportedCapability)?;
-            let mut slot = mypikpak_core::sync::lock(&state.preview_job);
-            if let Some((session, request, job)) = slot.as_ref()
-                && session == &s
-                && request == &input.request_id
-                && svc.preview_is_open(&s, job)
-            {
+            let placement = match input.placement {
+                LibraryScrapePlacementDto::Front => ScrapePlacement::Front,
+                LibraryScrapePlacementDto::Back => ScrapePlacement::Back,
+            };
+            let (tx, mut rx) = unbounded_channel();
+            let started = {
+                let mut slot = mypikpak_core::sync::lock(&state.preview_job);
+                let started = svc.preview_ordered_placed(
+                    &s,
+                    &input.request_id,
+                    input.folder_ids.clone(),
+                    placement,
+                    runtime.queue.clone(),
+                    tx,
+                )?;
+                if started.created {
+                    *slot = Some((s.clone(), input.request_id.clone(), started.job_id.clone()));
+                }
+                started
+            };
+            if !started.created {
                 return Ok(LibraryPreviewDto {
-                    job_id: job.clone(),
+                    job_id: started.job_id,
                 });
             }
-            let (tx, mut rx) = unbounded_channel();
-            let (stage_tx, mut stage_rx) = unbounded_channel();
-            let job_id = svc.preview_with_stage(
-                &s,
-                input.folder_ids.clone(),
-                runtime.queue.clone(),
-                tx,
-                stage_tx,
-            )?;
-            *slot = Some((s.clone(), input.request_id.clone(), job_id.clone()));
-            let session = s.clone();
-            let job = job_id.clone();
             let account = state.session.committed_account(&s)?;
             let scope = state.tasks.account_scope(&account);
-            let emitter = window.clone();
-            let worker = svc.clone();
+            let job_id = started.job_id;
             state
                 .tasks
                 .spawn("library.preview_progress", scope, async move {
-                    let mut progress_open = true;
-                    let mut stage_open = true;
-                    while progress_open || stage_open {
-                        tokio::select! {
-                            event = rx.recv(), if progress_open => match event {
-                                Some(event) => {
-                                    if emitter
-                                        .emit_to(
-                                            emitter.label(),
-                                            "library://scrape-progress",
-                                            LibraryScrapeProgressDto::from(event),
-                                        )
-                                        .is_err()
-                                    {
-                                        worker.cancel(&session, &job);
-                                        break;
-                                    }
-                                }
-                                None => progress_open = false,
-                            },
-                            stage = stage_rx.recv(), if stage_open => match stage {
-                                Some(stage) => {
-                                    if emitter
-                                        .emit_to(
-                                            emitter.label(),
-                                            "library://scrape-stage",
-                                            LibraryScrapeStageEventDto::from(stage),
-                                        )
-                                        .is_err()
-                                    {
-                                        worker.cancel(&session, &job);
-                                        break;
-                                    }
-                                }
-                                None => stage_open = false,
-                            },
+                    while let Some(event) = rx.recv().await {
+                        let sent = match event {
+                            ScrapeJobEvent::Stage(event) => window.emit_to(
+                                window.label(),
+                                "library://scrape-stage",
+                                LibraryScrapeStageEventDto::from(event),
+                            ),
+                            ScrapeJobEvent::Outcome(event) => window.emit_to(
+                                window.label(),
+                                "library://scrape-progress",
+                                LibraryScrapeProgressDto::from(event),
+                            ),
+                        };
+                        if sent.is_err() {
+                            return;
                         }
                     }
                 });
             Ok(LibraryPreviewDto { job_id })
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn library_scrape_status<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibraryScrapeStatusInput,
+) -> Result<LibraryScrapeStatusDto, IpcError> {
+    let s = &input.expected_session_id;
+    let svc = service(&window, &state, s)?;
+    timed_command(
+        &state,
+        SCRAPE_STATUS_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async {
+            svc.preview_status(s, input.job_id.as_deref())
+                .map(Into::into)
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn library_scrape_results<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibraryScrapeResultsInput,
+) -> Result<LibraryScrapeResultsDto, IpcError> {
+    let s = &input.expected_session_id;
+    let svc = service(&window, &state, s)?;
+    timed_command(
+        &state,
+        SCRAPE_RESULTS_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async {
+            svc.preview_results(s, &input.job_id, input.cursor.as_deref(), input.limit)
+                .map(Into::into)
         },
     )
     .await

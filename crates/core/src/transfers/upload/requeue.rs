@@ -38,6 +38,7 @@ impl Engine {
             crate::shared::tasks::TaskScope::Global,
             async move {
                 crate::shared::retry::sleep_ms(delay).await;
+                super::diag::record_upload_wait_ms(delay);
                 let _ = tx.send(EngineCommand::UploadAutoRetry { id, attempt, epoch });
             },
         );
@@ -259,6 +260,7 @@ impl Engine {
             self.pump().await;
             return;
         }
+        super::diag::record_upload_retry();
         let Some(runtime) = self.tasks.get_mut(id) else {
             return;
         };

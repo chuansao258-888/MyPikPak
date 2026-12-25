@@ -5,8 +5,15 @@ for (const width of [1440, 980] as const) {
   test(`UI-70 clears the old toast and puts a later toast above the card at ${width}`, async ({ page }) => {
     await signInAt(page, width, "m5c-tar", "&tarName=server");
     await page.clock.pauseAt(new Date("2026-11-22T20:00:00+08:00"));
+    /** The bar takes clicks once no second click can come (secondClick.ts), and the clock stands still here. */
+    const choose = async (name: RegExp) => {
+      const row = page.getByRole("option", { name });
+      await expect.poll(async () => { await page.clock.runFor(200); return row.count(); }).toBeGreaterThan(0);
+      await row.click();
+      await page.clock.runFor(600);
+    };
     const packTravel = async () => {
-      await page.getByRole("option", { name: /旅行照片/ }).click();
+      await choose(/旅行照片/);
       await page.getByRole("button", { name: "打包为 tar" }).click();
       await page.getByRole("dialog", { name: "打包为 tar" }).getByRole("button", { name: "打包" }).click();
       await page.clock.runFor(300);
@@ -15,7 +22,7 @@ for (const width of [1440, 980] as const) {
     const card = page.locator(".mp-batch-result");
     await packTravel();
     await expect(toast).toContainText("打包完成");
-    await page.getByRole("option", { name: /旅行照片\.tar/ }).click();
+    await choose(/旅行照片\.tar/);
     await page.getByRole("button", { name: "解包为文件夹" }).click();
     await page.clock.runFor(300);
     await expect(toast).toContainText("已解包 1 项");

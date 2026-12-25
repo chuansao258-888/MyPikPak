@@ -95,6 +95,8 @@ impl Engine {
             if current.attempt != attempt || current.operation != operation {
                 return Err(DomainError::RequestConflict);
             }
+            let prev_bytes = current.bytes;
+            let mut confirmed_bytes = None;
             match outcome {
                 UploadResult::Confirmed(receipt) => {
                     current.state = TransferState::Completed;
@@ -102,6 +104,7 @@ impl Engine {
                     current.bytes = current.fingerprint.size_bytes;
                     current.error = None;
                     current.needs_reprobe = false;
+                    confirmed_bytes = Some(current.bytes);
                 }
                 UploadResult::Failed { retryable } => {
                     current.error = Some(
@@ -117,6 +120,11 @@ impl Engine {
                 UploadResult::Unknown | UploadResult::Absent => return Ok(current),
             }
             self.save_upload(current).await?;
+            if let Some(final_bytes) = confirmed_bytes {
+                super::diag::record_upload_bytes(final_bytes.saturating_sub(prev_bytes));
+                super::diag::record_upload_done();
+            }
+            self.update_counts();
             let Some(runtime) = self.tasks.get_mut(id) else {
                 return Err(DomainError::TransferNotFound);
             };

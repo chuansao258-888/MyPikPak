@@ -1,4 +1,5 @@
 import { shareErrors } from "./shares";
+import { driveSpaceSentences } from "./driveSpace";
 
 export const brandName = "MyPikPak" as const;
 export const unknownMeta = "未知" as const;
@@ -129,6 +130,9 @@ export const errors: Record<string, string> = {
   "transfer.restarted": "应用重启后，下载已暂停。",
   "drive.move_into_subtree": "不能移动或复制到所选文件夹自身或其子文件夹。",
   "drive.mutation_unknown": "操作结果未知，请重新核对后再操作。",
+  "drive.space_full": driveSpaceSentences.spaceFull,
+  "drive.traffic_quota": driveSpaceSentences.trafficQuota,
+  "drive.daily_limit": driveSpaceSentences.dailyLimit,
   "drive.mutation_failed": "操作失败，未产生变更，请重试。",
   "drive.operation_not_found": "该操作记录已不存在，请刷新后重试。",
   "trash.confirmation_invalidated": "回收站内容已发生变化，请重新确认后再操作。",

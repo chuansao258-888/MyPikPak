@@ -266,12 +266,15 @@ impl std::fmt::Debug for ObjectCredentials {
     }
 }
 
-/// PV-23/PV-25: object-storage failure categories. `Status` means a
-/// response was received (the write did not take effect); `NoResponse`
-/// means the request left without an answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// PV-23/PV-25: object-storage failure categories. `Status` and `Refused` mean
+/// a response was received (the write did not take effect); `Refused` carries
+/// the response's [`RefusalMeta`](crate::ops::upload::RefusalMeta) on the error
+/// itself (LUP-B03 / LUP-B22); `NoResponse` means the request left without an
+/// answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ObjectError {
     Status(u16),
+    Refused(crate::ops::upload::RefusalMeta),
     InvalidPartOrder,
     NoSuchUpload,
     NoResponse,

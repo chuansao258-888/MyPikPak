@@ -122,10 +122,24 @@ impl super::core::Engine {
             .store(self.scheduler.queued_count(), Ordering::Relaxed);
         self.active_count
             .store(self.scheduler.active_count(), Ordering::Relaxed);
-        let has_running = self
-            .tasks
-            .values()
-            .any(|runtime| runtime.task.state == TransferState::Running);
+        let mut has_running = false;
+        let mut upload_queued = 0_usize;
+        let mut upload_active = 0_usize;
+        for runtime in self.tasks.values() {
+            if runtime.task.state == TransferState::Running {
+                has_running = true;
+            }
+            if runtime.upload.is_some() {
+                match runtime.task.state {
+                    TransferState::Queued => upload_queued = upload_queued.saturating_add(1),
+                    TransferState::Running | TransferState::Pausing => {
+                        upload_active = upload_active.saturating_add(1);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        crate::transfers::upload::diag::set_upload_open_counts(upload_queued, upload_active);
         self.power.set_active(has_running);
     }
 }
