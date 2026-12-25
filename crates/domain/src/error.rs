@@ -20,6 +20,8 @@ pub enum DomainError {
     SessionChanged,
     StaleSession,
     RequestConflict,
+    UndoUnfinished,
+    OrganizeTooManyFailures,
     LaunchFailed,
     AuthDenied,
     AuthExpired,

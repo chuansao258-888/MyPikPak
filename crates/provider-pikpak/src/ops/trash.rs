@@ -204,7 +204,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             TaskOutcome::Completed => Ok(EmptyOutcome {
                 deleted_total_count: None,
             }),
-            TaskOutcome::Failed | TaskOutcome::TimedOut => Err(DomainError::MutationUnknown),
+            TaskOutcome::Failed | TaskOutcome::TimedOut | TaskOutcome::RateLimited(_) => {
+                Err(DomainError::MutationUnknown)
+            }
         }
     }
 }

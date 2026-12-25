@@ -30,6 +30,7 @@ pub type DriveFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>
 #[derive(Clone, Debug, Default)]
 pub struct MoveHints {
     pub captures: Vec<DriveEntryHead>,
+    pub user_write_version: Option<u64>,
     pub target_head: Option<DriveEntryHead>,
 }
 

@@ -1,14 +1,19 @@
+mod batch;
 mod folder;
 mod group;
+mod heads;
 mod journal;
+mod recovery;
+mod summary;
 mod task;
 
+pub(super) use batch::{MoveBatch, add_batch};
 pub(super) use folder::FolderOutcome;
-pub(super) use group::{
-    EntryRead, GroupEnd, Streak, TargetHead, group_end_for_error, in_parent, target_head,
-};
-pub(in crate::library::organize) use journal::{load_runs, new_request_id};
-use journal::{plan_entries, save_entries, save_entry, save_run, set_wait};
+pub(super) use group::{GroupEnd, Streak, group_end_for_error};
+pub(super) use heads::{HeadState, TargetHead, in_parent, target_head};
+use journal::load_runs;
+pub(in crate::library::organize) use journal::new_request_id;
+use journal::{journal_entries, journal_entry, journal_run, journal_wait, plan_entries};
 pub(super) use task::{Direction, run_task};
 
 use std::sync::Arc;
@@ -16,8 +21,8 @@ use std::sync::Arc;
 use mypikpak_domain::{
     error::DomainError,
     library::{
-        OrganizeEntryOutcome, OrganizeJournalEntry, OrganizeProgressEvent, OrganizeRun,
-        OrganizeRunStatus, OrganizeStatusView,
+        OrganizeJournalEntry, OrganizeProgressEvent, OrganizeRun, OrganizeRunStatus,
+        OrganizeStatusView,
     },
 };
 use tokio::sync::mpsc::UnboundedSender;
@@ -42,7 +47,7 @@ impl Runner {
     }
 
     pub(super) async fn save_entry(&self, entry: &OrganizeJournalEntry) -> Result<(), DomainError> {
-        save_entry(&self.store, &self.account, entry).await
+        journal_entry(&self.store, &self.account, entry).await
     }
 
     // reuse-ignore: batched journal save; save_entry persists one journal row
@@ -50,7 +55,7 @@ impl Runner {
         &self,
         entries: &[OrganizeJournalEntry],
     ) -> Result<(), DomainError> {
-        save_entries(&self.store, &self.account, entries).await
+        journal_entries(&self.store, &self.account, entries).await
     }
 
     pub(super) async fn save_run(
@@ -59,7 +64,7 @@ impl Runner {
         error_code: Option<&str>,
         finished_at: Option<i64>,
     ) -> Result<(), DomainError> {
-        save_run(
+        journal_run(
             &self.store,
             &self.account,
             &self.run.run_id,
@@ -77,7 +82,7 @@ impl Runner {
         resume_at: Option<i64>,
         updated_at: i64,
     ) -> Result<(), DomainError> {
-        set_wait(
+        journal_wait(
             &self.store,
             &self.account,
             &self.run.run_id,
@@ -124,70 +129,17 @@ impl Progress {
             return;
         };
         self.seq = self.seq.saturating_add(1);
-        let count = |predicate: &dyn Fn(&OrganizeJournalEntry) -> bool| -> u32 {
-            u32::try_from(entries.iter().filter(|entry| predicate(entry)).count())
-                .unwrap_or(u32::MAX)
-        };
-        let total = if self.undo {
-            count(&|entry| {
-                matches!(
-                    entry.outcome,
-                    OrganizeEntryOutcome::Moved
-                        | OrganizeEntryOutcome::Pending
-                        | OrganizeEntryOutcome::Unknown
-                        | OrganizeEntryOutcome::Undone
-                )
-            })
-        } else {
-            u32::try_from(entries.len()).unwrap_or(u32::MAX)
-        };
-        let (done, moved, skipped, failed) = if self.undo {
-            (
-                count(&|entry| entry.outcome == OrganizeEntryOutcome::Undone),
-                0,
-                0,
-                count(&|entry| entry.undo_left_reason.is_some()),
-            )
-        } else {
-            (
-                count(&|entry| {
-                    matches!(
-                        entry.outcome,
-                        OrganizeEntryOutcome::Moved
-                            | OrganizeEntryOutcome::Failed
-                            | OrganizeEntryOutcome::SkippedChanged
-                            | OrganizeEntryOutcome::SkippedUnfinished
-                            | OrganizeEntryOutcome::Left
-                            | OrganizeEntryOutcome::Undone
-                    )
-                }),
-                count(&|entry| entry.outcome == OrganizeEntryOutcome::Moved),
-                count(&|entry| {
-                    matches!(
-                        entry.outcome,
-                        OrganizeEntryOutcome::SkippedChanged
-                            | OrganizeEntryOutcome::SkippedUnfinished
-                            | OrganizeEntryOutcome::Left
-                    )
-                }),
-                count(&|entry| {
-                    matches!(
-                        entry.outcome,
-                        OrganizeEntryOutcome::Failed | OrganizeEntryOutcome::Unknown
-                    )
-                }),
-            )
-        };
+        let counts = summary::summarize_counts(entries, self.undo);
         let _ = tx.send(OrganizeProgressEvent {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
             seq: self.seq,
             status,
-            total,
-            done,
-            moved,
-            skipped,
-            failed,
+            total: counts.total,
+            done: counts.done,
+            moved: counts.moved,
+            skipped: counts.skipped,
+            failed: counts.failed,
             error_code: error_code.map(str::to_owned),
         });
     }
@@ -282,6 +234,18 @@ pub(super) async fn reconcile_request(
 }
 
 impl LibraryService {
+    pub(super) fn latest_run(&self, account: &str) -> Result<Option<OrganizeRun>, DomainError> {
+        Ok(self
+            .store
+            .organize_list_runs(account)?
+            .into_iter()
+            .max_by(|left, right| {
+                left.created_at
+                    .cmp(&right.created_at)
+                    .then_with(|| left.run_id.cmp(&right.run_id))
+            }))
+    }
+
     // reuse-ignore: saves run status and spawns the task before run_task; not the group driver
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn save_and_spawn_run(
@@ -298,7 +262,7 @@ impl LibraryService {
         loaded: Option<(OrganizeRun, Vec<OrganizeJournalEntry>)>,
     ) -> Result<String, DomainError> {
         let now = self.store.now_ms();
-        let saved = save_run(&self.store, account, run_id, status, None, None, now).await;
+        let saved = journal_run(&self.store, account, run_id, status, None, None, now).await;
         if let Err(error) = saved {
             self.organize_state.clear_active(expected, run_id);
             return Err(error);
@@ -356,10 +320,18 @@ impl LibraryService {
         {
             return Ok(existing.run_id);
         }
+        let latest = self.latest_run(&account)?;
+        if latest
+            .as_ref()
+            .is_some_and(|run| run.status == OrganizeRunStatus::Undoing)
+        {
+            return Err(DomainError::UndoUnfinished);
+        }
         if self.organize_state.active_run(expected).is_some() {
             return Err(DomainError::RequestConflict);
         }
         let now = self.store.now_ms();
+        let created_at = latest.map_or(now, |run| now.max(run.created_at.saturating_add(1)));
         let run_id = crate::shared::ids::new_id(
             format!("organize-run:{expected}:{epoch}:{plan_id}:{now}").as_bytes(),
         );
@@ -370,7 +342,7 @@ impl LibraryService {
             status: OrganizeRunStatus::Running,
             destination_id: plan.destination_id.clone(),
             all_together: plan.all_together,
-            created_at: now,
+            created_at,
             started_at: now,
             updated_at: now,
             finished_at: None,
@@ -458,29 +430,20 @@ impl LibraryService {
         let (epoch, account) = self.account_epoch(expected)?;
         let cloud = self.organize_state.cloud()?;
         let _gate = self.organize_state.start_gate().await;
+        let Some(run) = self.latest_run(&account)?.filter(|run| {
+            matches!(
+                run.status,
+                OrganizeRunStatus::Planned
+                    | OrganizeRunStatus::Running
+                    | OrganizeRunStatus::Stopped
+                    | OrganizeRunStatus::Failed
+            )
+        }) else {
+            return Err(DomainError::OperationNotFound);
+        };
         if self.organize_state.active_run(expected).is_some() {
             return Err(DomainError::RequestConflict);
         }
-        let runs = load_runs(&self.store, &account).await?;
-        let unfinished = runs
-            .into_iter()
-            .filter(|run| {
-                matches!(
-                    run.status,
-                    OrganizeRunStatus::Planned
-                        | OrganizeRunStatus::Running
-                        | OrganizeRunStatus::Stopped
-                        | OrganizeRunStatus::Failed
-                )
-            })
-            .max_by(|left, right| {
-                left.updated_at
-                    .cmp(&right.updated_at)
-                    .then_with(|| left.run_id.cmp(&right.run_id))
-            });
-        let Some(run) = unfinished else {
-            return Err(DomainError::OperationNotFound);
-        };
         let run_id = run.run_id.clone();
         let active = self.organize_state.claim_active(expected, &run_id)?;
         self.save_and_spawn_run(
@@ -559,36 +522,37 @@ impl LibraryService {
         expected: &str,
     ) -> Result<Option<OrganizeStatusView>, DomainError> {
         let (epoch, account) = self.account_epoch(expected)?;
-        let runs = self.store.organize_list_runs(&account)?;
-        let unfinished = runs
-            .iter()
-            .filter(|run| {
-                matches!(
-                    run.status,
-                    OrganizeRunStatus::Planned
-                        | OrganizeRunStatus::Running
-                        | OrganizeRunStatus::Stopped
-                        | OrganizeRunStatus::Undoing
-                        | OrganizeRunStatus::Failed
-                )
-            })
-            .max_by(|left, right| {
-                left.updated_at
-                    .cmp(&right.updated_at)
-                    .then_with(|| left.run_id.cmp(&right.run_id))
-            });
-        let chosen = unfinished.cloned().or_else(|| {
-            runs.into_iter().max_by(|left, right| {
-                left.updated_at
-                    .cmp(&right.updated_at)
-                    .then_with(|| left.run_id.cmp(&right.run_id))
-            })
-        });
+        let chosen = self.latest_run(&account)?;
         let view = match chosen {
-            Some(run) => {
+            Some(mut run) => {
+                let is_active = self.organize_state.active_run(expected).as_deref()
+                    == Some(run.run_id.as_str());
+                if !is_active {
+                    if run.status == OrganizeRunStatus::Running {
+                        run.status = OrganizeRunStatus::Stopped;
+                        run.resume_at = None;
+                        run.error_code
+                            .get_or_insert_with(|| "interrupted".to_owned());
+                    } else if run.status == OrganizeRunStatus::Undoing {
+                        run.resume_at = None;
+                        run.error_code
+                            .get_or_insert_with(|| "interrupted".to_owned());
+                    }
+                }
                 let entries = self.store.organize_list_entries(&account, &run.run_id)?;
                 let undo = super::undo::undo_result(&entries);
-                Some(OrganizeStatusView { run, entries, undo })
+                let summary = summary::summarize_status(&run, &entries, is_active, &|ids| {
+                    self.store.organize_current_entries(&account, ids)
+                })?;
+                Some(OrganizeStatusView {
+                    run,
+                    counts: summary.counts,
+                    current_name: summary.current_name,
+                    can_undo: summary.can_undo,
+                    issues: summary.issues,
+                    issues_total: summary.issues_total,
+                    undo,
+                })
             }
             None => None,
         };

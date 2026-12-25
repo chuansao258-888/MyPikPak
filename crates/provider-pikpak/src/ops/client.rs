@@ -245,17 +245,35 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         &self,
         request: ApiRequest,
     ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
+        self.read_with_attempts(request, MAX_READ_ATTEMPTS).await
+    }
+
+    pub(crate) async fn read_task_poll(
+        &self,
+        request: ApiRequest,
+    ) -> Result<ApiResponse, DomainError> {
+        self.read_with_attempts(request, 1)
+            .await
+            .map_err(|(error, _)| error)
+    }
+
+    // reuse-ignore: read transport classification and diagnostics are shared with one-shot task polling
+    async fn read_with_attempts(
+        &self,
+        request: ApiRequest,
+        attempts: u8,
+    ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
         // DIAG-2: one redacted timing line per read (guard records on drop).
         let mut diag = ReadDiag::new(&request);
         let mut delay = RETRY_INITIAL_DELAY_MS;
-        for attempt in 0..MAX_READ_ATTEMPTS {
+        for attempt in 0..attempts {
             diag.attempts = attempt + 1;
             let response = match self.transport.send(request.clone()).await {
                 Ok(response) => {
                     diag.status = Some(response.status);
                     response
                 }
-                Err(_) if attempt + 1 < MAX_READ_ATTEMPTS => {
+                Err(_) if attempt + 1 < attempts => {
                     diag.timed(self.sleeper.sleep(jittered_delay(delay, attempt)))
                         .await;
                     delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
@@ -264,7 +282,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 Err(_) => return Err((DomainError::NetworkFailed, None)),
             };
             let retryable = classify::read_repeats(response.status);
-            if !retryable || attempt + 1 == MAX_READ_ATTEMPTS {
+            if !retryable || attempt + 1 == attempts {
                 let signal = classify::signal_from_body(response.status, &response.body);
                 let success = classify::is_success_status(response.status, 200..300);
                 return if success {
@@ -540,6 +558,20 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 // task; only a single-id batch may be reported Failed.
                 TaskOutcome::Failed if chunk.len() == 1 => {
                     vec![failed_item(&chunk[0], "task_error")]
+                }
+                TaskOutcome::RateLimited(hint) => {
+                    let code = hint.map_or_else(
+                        || "rate_limited".to_owned(),
+                        |ms| format!("rate_limited:{ms}"),
+                    );
+                    chunk
+                        .iter()
+                        .map(|id| {
+                            let mut item = unknown_item(id);
+                            item.code = Some(code.clone());
+                            item
+                        })
+                        .collect()
                 }
                 TaskOutcome::Failed | TaskOutcome::TimedOut => {
                     chunk.iter().map(unknown_item).collect()

@@ -53,12 +53,20 @@ pub(in crate::drive) async fn move_entries(
     let ids = normalize_ids(entry_ids)?;
     validate_target(&target)?;
     let _write = service.write_gate.lock().await;
+    if hints
+        .as_ref()
+        .and_then(|hints| hints.user_write_version)
+        .is_some_and(|version| version != service.user_write_version())
+    {
+        return Err(DomainError::ConfirmationInvalidated);
+    }
     let digest = batch_digest("move", &ids, target.as_ref(), None);
     let (epoch, account, replay) = begin_batch(service, expected_session_id, request_id, &digest)?;
     if let Some(results) = replay {
         return Ok(results);
     }
     refuse_known_subtree(remote, &account, &ids, target.as_ref()).await?;
+    let hints_were_absent = hints.is_none();
     let (captures, hinted_target) = match hints {
         Some(hints) => {
             let mut captures: HashMap<EntryId, Capture> = HashMap::new();
@@ -126,6 +134,9 @@ pub(in crate::drive) async fn move_entries(
         .session
         .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
     let result = remote.move_entries(&account, &ids, target.as_ref()).await;
+    if hints_were_absent {
+        service.note_user_write();
+    }
     let (results, timed_out) = match result {
         Ok(results) => (results, false),
         Err(DomainError::MutationUnknown) => (unknown_items(&ids, &captures), true),

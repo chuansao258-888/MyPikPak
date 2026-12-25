@@ -124,6 +124,8 @@ pub fn stable_code(error: DomainError) -> &'static str {
         DomainError::PermissionDenied => "permission_denied",
         DomainError::InvalidInput => "invalid_input",
         DomainError::SessionChanged => "session_changed",
+        DomainError::OrganizeTooManyFailures => "too_many_failures",
+        DomainError::UndoUnfinished => "undo_unfinished",
         DomainError::RequestConflict => "request_conflict",
         DomainError::NetworkFailed => "network_failed",
         DomainError::ScrapeSourceUnavailable => "scrape_source_unavailable",

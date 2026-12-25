@@ -151,6 +151,7 @@ pub(in crate::library::organize) async fn run_task(
     let groups = direction.ordered_groups(&all);
     let mut failures: u32 = 0;
     let mut refusals: u32 = 0;
+    let mut deferred = false;
     let mut stopped: Option<String> = None;
     for indices in groups {
         loop {
@@ -183,9 +184,21 @@ pub(in crate::library::organize) async fn run_task(
                     }
                 }
             };
+            let outcome = match outcome {
+                Err(error) if super::is_rate_limited(&error) => {
+                    Ok(GroupEnd::RateLimited(super::rate_limit_hint(&error)))
+                }
+                outcome => outcome,
+            };
             match outcome {
+                Ok(GroupEnd::Recheck) => continue,
                 Ok(GroupEnd::Continue) => {
                     refusals = 0;
+                    break;
+                }
+                Ok(GroupEnd::Defer) => {
+                    refusals = 0;
+                    deferred = true;
                     break;
                 }
                 Ok(GroupEnd::Stop(code)) => {
@@ -204,19 +217,27 @@ pub(in crate::library::organize) async fn run_task(
                     }
                     let delay_ms = hint.unwrap_or_else(|| default_wait_ms(refusals));
                     let updated_at = runner.now();
-                    let _ = runner
+                    if runner
                         .set_wait(
                             Some("rate_limited"),
                             Some(updated_at.saturating_add(delay_ms as i64)),
                             updated_at,
                         )
-                        .await;
+                        .await
+                        .is_err()
+                    {
+                        stopped = Some("storage_failed".to_owned());
+                        break;
+                    }
                     progress.emit(direction.running(), &all, Some("rate_limited"));
                     if wait_or_stop(&active, delay_ms).await {
                         stopped = Some("stopped".to_owned());
                         break;
                     }
-                    let _ = runner.set_wait(None, None, runner.now()).await;
+                    if runner.set_wait(None, None, runner.now()).await.is_err() {
+                        stopped = Some("storage_failed".to_owned());
+                        break;
+                    }
                 }
                 Err(error) => {
                     stopped = Some(crate::transfers::stable_code(error).to_owned());
@@ -231,6 +252,13 @@ pub(in crate::library::organize) async fn run_task(
     }
     let end = match stopped {
         Some(error_code) => Some((direction.stopped(), error_code)),
+        None if deferred => Some((
+            direction.stopped(),
+            crate::transfers::stable_code(
+                mypikpak_domain::error::DomainError::DriveInvalidResponse,
+            )
+            .to_owned(),
+        )),
         None if direction.fails_on_unfinished()
             && all.iter().any(|entry| !terminal(entry.outcome)) =>
         {
@@ -240,16 +268,28 @@ pub(in crate::library::organize) async fn run_task(
     };
     match end {
         Some((status, error_code)) => {
-            let _ = runner.save_run(status, Some(&error_code), None).await;
+            let saved = runner.save_run(status, Some(&error_code), None).await;
             service.organize_state.clear_active(&session, &run_id);
-            progress.emit(status, &all, Some(&error_code));
+            progress.emit(
+                status,
+                &all,
+                Some(if saved.is_ok() {
+                    &error_code
+                } else {
+                    "storage_failed"
+                }),
+            );
         }
         None => {
             let now = runner.now();
             let status = direction.finished();
-            let _ = runner.save_run(status, None, Some(now)).await;
+            let saved = runner.save_run(status, None, Some(now)).await;
             service.organize_state.clear_active(&session, &run_id);
-            progress.emit(status, &all, None);
+            if saved.is_ok() {
+                progress.emit(status, &all, None);
+            } else {
+                progress.emit(direction.stopped(), &all, Some("storage_failed"));
+            }
         }
     }
 }
@@ -273,6 +313,8 @@ mod tests {
             made_folder: None,
             is_folder_create: false,
             updated_at: 0,
+            left_reason: None,
+            undo_request: false,
             undo_left_reason: None,
         }
     }

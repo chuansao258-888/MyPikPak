@@ -253,9 +253,6 @@ fn lib_b36_every_group_has_one_row() {
             loose.push(entry(&format!("o{index}"), &name, kind, Some(1)));
         }
         let decision = decide_group(&units, &loose, all_together);
-        // Exactly one row: one decision variant belongs to every group.
-        let rows = [decision.decision];
-        assert_eq!(rows.len(), 1);
         let videos = loose
             .iter()
             .filter(|entry| entry.kind == OrganizeEntryKind::Video)
@@ -266,6 +263,27 @@ fn lib_b36_every_group_has_one_row() {
                 .filter(|entry| entry.kind == OrganizeEntryKind::Video)
                 .map(|entry| entry.name.clone())
                 .collect::<Vec<_>>(),
+        );
+        let eligible_video = videos == 1 || (videos > 1 && parts);
+        let moves_only = units.len() == 1 && loose.is_empty() && all_together;
+        let rows = [
+            (OrganizeDecision::Pair, units.len() == 1 && eligible_video),
+            (
+                OrganizeDecision::OwnFolder,
+                units.is_empty() && eligible_video,
+            ),
+            (OrganizeDecision::MoveOnly, moves_only),
+            (
+                OrganizeDecision::LeftOut,
+                units.len() >= 2 || (videos > 1 && !parts) || (videos == 0 && !moves_only),
+            ),
+        ];
+        assert_eq!(
+            rows.iter()
+                .filter(|(_, applies)| *applies)
+                .map(|(row, _)| *row)
+                .collect::<Vec<_>>(),
+            vec![decision.decision]
         );
         match decision.decision {
             OrganizeDecision::Pair => {

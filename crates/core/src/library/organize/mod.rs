@@ -3,6 +3,7 @@ mod plan;
 mod run;
 mod undo;
 
+pub use crate::limits::LIBRARY_ORGANIZE_STATUS_ITEMS_MAX;
 pub use classify::{
     GroupDecision, NameFit, NameNumbers, NameShape, better_match, classify_file_name,
     classify_folder_name, compare_pair_names, decide_group, decide_shape, family_number, file_kind,
@@ -77,6 +78,18 @@ pub trait OrganizeCloud: Send + Sync {
         name: &'a str,
     ) -> OrganizeFuture<'a, OrganizeMutationOutcome>;
     // reuse-ignore: organizer batch move port; DriveRemote::move_entries is the drive port
+    fn user_write_version(&self) -> Option<u64> {
+        None
+    }
+
+    fn rename_folder<'a>(
+        &'a self,
+        session: &'a str,
+        request_id: &'a str,
+        id: &'a str,
+        name: &'a str,
+    ) -> OrganizeFuture<'a, OrganizeMutationOutcome>;
+
     fn move_entries<'a>(
         &'a self,
         session: &'a str,
@@ -84,6 +97,7 @@ pub trait OrganizeCloud: Send + Sync {
         entries: &'a [OrganizeCloudEntry],
         target: &'a str,
         target_head: Option<&'a OrganizeCloudEntry>,
+        user_write_version: Option<u64>,
     ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>>;
     fn trash_entry<'a>(
         &'a self,

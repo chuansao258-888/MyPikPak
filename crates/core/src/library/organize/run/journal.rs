@@ -16,7 +16,7 @@ pub(in crate::library::organize) fn new_request_id(run_id: &str, seq: u32, now: 
     format!("org:{run_id}:{seq}:{tag}")
 }
 
-pub(super) async fn save_entry(
+pub(super) async fn journal_entry(
     store: &Arc<dyn LibraryStore>,
     account: &str,
     entry: &OrganizeJournalEntry,
@@ -27,8 +27,8 @@ pub(super) async fn save_entry(
     crate::shared::store_call::store_call(move || store.organize_save_entry(&account, &entry)).await
 }
 
-// reuse-ignore: batched journal save; save_entry persists one journal row
-pub(super) async fn save_entries(
+// reuse-ignore: batched journal save; journal_entry persists one journal row
+pub(super) async fn journal_entries(
     store: &Arc<dyn LibraryStore>,
     account: &str,
     entries: &[OrganizeJournalEntry],
@@ -40,7 +40,7 @@ pub(super) async fn save_entries(
         .await
 }
 
-pub(super) async fn save_run(
+pub(super) async fn journal_run(
     store: &Arc<dyn LibraryStore>,
     account: &str,
     run_id: &str,
@@ -66,7 +66,7 @@ pub(super) async fn save_run(
     .await
 }
 
-pub(super) async fn set_wait(
+pub(super) async fn journal_wait(
     store: &Arc<dyn LibraryStore>,
     account: &str,
     run_id: &str,
@@ -169,11 +169,11 @@ pub(super) fn plan_entries(
             Ok(value)
         };
         let push_move = |entries: &mut Vec<OrganizeJournalEntry>,
-                             seq: &mut u32,
-                             entry_id: &str,
-                             name: &str,
-                             parent_before: &str,
-                             intended_parent: &str|
+                         seq: &mut u32,
+                         entry_id: &str,
+                         name: &str,
+                         parent_before: &str,
+                         intended_parent: &str|
          -> Result<(), DomainError> {
             // ORG-9/A9: an entry whose parent already is the intended one is
             // not a move and never enters the journal as one.
@@ -193,6 +193,8 @@ pub(super) fn plan_entries(
                 made_folder: None,
                 is_folder_create: false,
                 updated_at: now,
+                left_reason: None,
+                undo_request: false,
                 undo_left_reason: None,
             });
             Ok(())
@@ -247,6 +249,8 @@ pub(super) fn plan_entries(
                     made_folder: None,
                     is_folder_create: true,
                     updated_at: now,
+                    left_reason: None,
+                    undo_request: false,
                     undo_left_reason: None,
                 });
                 for entry in row
@@ -267,6 +271,8 @@ pub(super) fn plan_entries(
                         made_folder: None,
                         is_folder_create: false,
                         updated_at: now,
+                        left_reason: None,
+                        undo_request: false,
                         undo_left_reason: None,
                     });
                 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use mypikpak_core::{
-    drive::{DriveService, MoveHints, ReconcileOutcome},
+    drive::{DriveService, MoveHints, ReconcileOutcome, batch_rate_limit},
     library::organize::{
         OrganizeCloud, OrganizeCloudEntry, OrganizeEntryResult, OrganizeFuture,
         OrganizeMutationOutcome,
@@ -80,6 +80,10 @@ fn entry_head(entry: &OrganizeCloudEntry) -> DriveEntryHead {
 }
 
 impl OrganizeCloud for CloudOrganize {
+    fn user_write_version(&self) -> Option<u64> {
+        Some(self.drive.user_write_version())
+    }
+
     // reuse-ignore: OrganizeCloud adapter over DriveService; CloudWritePort::create_folder is the scrape write port
     fn create_folder<'a>(
         &'a self,
@@ -111,6 +115,38 @@ impl OrganizeCloud for CloudOrganize {
     }
 
     // reuse-ignore: OrganizeCloud adapter batch move over DriveService::move_entries_with_hints
+    fn rename_folder<'a>(
+        &'a self,
+        session: &'a str,
+        request_id: &'a str,
+        id: &'a str,
+        name: &'a str,
+    ) -> OrganizeFuture<'a, OrganizeMutationOutcome> {
+        Box::pin(async move {
+            match self
+                .drive
+                .rename_organize_folder(
+                    session,
+                    request_id,
+                    EntryId(id.to_owned()),
+                    name.to_owned(),
+                )
+                .await
+            {
+                Ok(mypikpak_domain::drive::RenameOutcome::Renamed(entry)) => {
+                    Ok(OrganizeMutationOutcome::Succeeded {
+                        entry_id: Some(entry.id.0),
+                        final_name: Some(entry.name),
+                    })
+                }
+                Ok(mypikpak_domain::drive::RenameOutcome::NameConflict { .. }) => {
+                    Ok(OrganizeMutationOutcome::Failed)
+                }
+                Err(error) => Err(error),
+            }
+        })
+    }
+
     fn move_entries<'a>(
         &'a self,
         session: &'a str,
@@ -118,6 +154,7 @@ impl OrganizeCloud for CloudOrganize {
         entries: &'a [OrganizeCloudEntry],
         target: &'a str,
         target_head: Option<&'a OrganizeCloudEntry>,
+        user_write_version: Option<u64>,
     ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>> {
         Box::pin(async move {
             let ids: Vec<EntryId> = entries
@@ -125,6 +162,7 @@ impl OrganizeCloud for CloudOrganize {
                 .map(|entry| EntryId(entry.entry_id.clone()))
                 .collect();
             let hints = MoveHints {
+                user_write_version,
                 captures: entries.iter().map(entry_head).collect(),
                 target_head: target_head.map(entry_head),
             };
@@ -139,7 +177,12 @@ impl OrganizeCloud for CloudOrganize {
                 )
                 .await
             {
-                Ok(results) => Ok(results.into_iter().map(entry_result).collect()),
+                Ok(results) => {
+                    if let Some(error) = batch_rate_limit(&results) {
+                        return Err(error);
+                    }
+                    Ok(results.into_iter().map(entry_result).collect())
+                }
                 Err(DomainError::MutationUnknown) => Ok(entries
                     .iter()
                     .map(|entry| OrganizeEntryResult {
@@ -197,15 +240,18 @@ impl OrganizeCloud for CloudOrganize {
         receipt: &'a str,
     ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>> {
         Box::pin(async move {
-            self.drive
+            let outcome = self
+                .drive
                 .reconcile_mutation(session, &MutationReceiptId(receipt.to_owned()))
-                .await
-                .map(|outcome| match outcome {
-                    ReconcileOutcome::Resolved { results }
-                    | ReconcileOutcome::Unresolved { results } => {
-                        results.into_iter().map(entry_result).collect()
-                    }
-                })
+                .await?;
+            let results = match outcome {
+                ReconcileOutcome::Resolved { results }
+                | ReconcileOutcome::Unresolved { results } => results,
+            };
+            if let Some(error) = batch_rate_limit(&results) {
+                return Err(error);
+            }
+            Ok(results.into_iter().map(entry_result).collect())
         })
     }
 

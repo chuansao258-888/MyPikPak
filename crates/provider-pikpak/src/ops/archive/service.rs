@@ -52,6 +52,7 @@ pub struct PikPakArchive<T: ApiTransport> {
     client: Client<T, TokioSleeper>,
     chains: Mutex<ChainCache>,
     operations: Mutex<ArchiveTaskMap>,
+    diag: Box<dyn Fn(String) + Send + Sync>,
 }
 
 impl<T: ApiTransport> PikPakArchive<T> {
@@ -60,7 +61,15 @@ impl<T: ApiTransport> PikPakArchive<T> {
             client: Client::new(transport),
             chains: Mutex::new(ChainCache::default()),
             operations: Mutex::new(ArchiveTaskMap::default()),
+            diag: Box::new(crate::diag::record),
         }
+    }
+}
+
+impl<T: ApiTransport> PikPakArchive<T> {
+    pub fn with_diag(mut self, sink: impl Fn(String) + Send + Sync + 'static) -> Self {
+        self.diag = Box::new(sink);
+        self
     }
 }
 
@@ -251,6 +260,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
             return Err(DomainError::InvalidInput);
         }
         let target = DecompressTarget {
+            diag: self.diag.as_ref(),
             archive_id: &req.archive_file_id,
             meta,
             password,
@@ -360,6 +370,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
             }
             (ArchiveMeta::Decompress(meta), None) => {
                 let target = DecompressTarget {
+                    diag: self.diag.as_ref(),
                     archive_id: &req.archive_file_id,
                     meta: &meta,
                     password,

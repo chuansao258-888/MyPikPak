@@ -31,6 +31,8 @@ CREATE TABLE library_organize_entries(
   made_folder TEXT,
   is_folder_create INTEGER NOT NULL CHECK (is_folder_create IN (0,1)),
   updated_at INTEGER NOT NULL,
+  left_reason TEXT,
+  undo_request INTEGER NOT NULL DEFAULT 0 CHECK (undo_request IN (0,1)),
   undo_left_reason TEXT,
   PRIMARY KEY(account_scope, run_id, entry_id)
 ) WITHOUT ROWID;

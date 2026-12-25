@@ -16,4 +16,4 @@ pub use ports::{
     RENAME_OPERATION, STAR_OPERATION, ThumbnailContentRemote,
 };
 pub use service::DriveService;
-pub use write::{ReconcileOutcome, WRITE_BATCH_MAX};
+pub use write::{ReconcileOutcome, WRITE_BATCH_MAX, batch_rate_limit};

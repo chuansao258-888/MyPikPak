@@ -223,6 +223,10 @@ impl From<DomainError> for IpcError {
             DomainError::InvalidCursor => ("invalid_cursor", "drive.invalid_cursor", None),
             DomainError::SessionChanged => ("session_changed", "session.changed", None),
             DomainError::StaleSession => ("stale_session", "session.stale", None),
+            DomainError::OrganizeTooManyFailures => {
+                ("too_many_failures", "ipc.storage_failed", None)
+            }
+            DomainError::UndoUnfinished => ("undo_unfinished", "ipc.request_conflict", None),
             DomainError::RequestConflict => ("request_conflict", "ipc.request_conflict", None),
             DomainError::LaunchFailed => ("launch_failed", "auth.launch_failed", Manual),
             DomainError::AuthDenied => ("auth_denied", "auth.rejected", Manual),
@@ -418,6 +422,7 @@ impl IpcError {
             "permission_denied" => DomainError::PermissionDenied,
             "invalid_input" => DomainError::InvalidInput,
             "session_changed" => DomainError::SessionChanged,
+            "undo_unfinished" => DomainError::UndoUnfinished,
             "request_conflict" => DomainError::RequestConflict,
             "network_failed" => DomainError::NetworkFailed,
             "storage_failed" => DomainError::StorageFailed,

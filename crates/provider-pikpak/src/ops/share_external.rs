@@ -282,7 +282,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         let outcome = match restore.task_id() {
             Some(task_id) => match wait_for_task(&self.client, task_id).await {
                 TaskOutcome::Completed => MutationOutcome::Succeeded,
-                TaskOutcome::Failed | TaskOutcome::TimedOut => MutationOutcome::Unknown,
+                TaskOutcome::Failed | TaskOutcome::TimedOut | TaskOutcome::RateLimited(_) => {
+                    MutationOutcome::Unknown
+                }
             },
             None => MutationOutcome::Unknown,
         };

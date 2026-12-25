@@ -69,6 +69,8 @@ pub const LIBRARY_ORGANIZE_RATE_LIMIT_MAX_REFUSALS: u32 = 5;
 pub const LIBRARY_ORGANIZE_MOVE_BATCH: usize = 100;
 /// LIB-B44: a group with more loose entries lists the parent instead of heads.
 pub const LIBRARY_ORGANIZE_LIST_THRESHOLD: usize = 20;
+/// LIB-B53: maximum issues and undo-left items returned in organize status.
+pub const LIBRARY_ORGANIZE_STATUS_ITEMS_MAX: usize = 200;
 
 // playback
 pub const AUTO_SUBTITLE_CACHE_BYTES: usize = 8 * 1024 * 1024;
@@ -247,3 +249,5 @@ pub const DISCOVERY_MAX_ITEMS: usize = 100_000;
 pub const DISCOVERY_MAX_PAGES: usize = 64;
 pub const MAX_TOKENS: usize = 128;
 pub const TRASH_BATCH_MAX: usize = 128;
+
+pub const LIBRARY_ORGANIZE_FOLDER_ID_PREFIX: usize = 8;
