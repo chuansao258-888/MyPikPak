@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { FeedbackProvider } from "../../src/components/feedback";
+import { FeedbackToastHost } from "../../src/components/Toast";
 import type { TarPackResult, TarTaskSnapshot } from "../../src/domain/cloud";
 import { FilesPage, type DriveEntry, type DrivePort, type FilesPageProps } from "../../src/features/files";
 
@@ -114,6 +116,56 @@ describe("LC-56 解包为文件夹", () => {
     expect(notice()).toHaveTextContent("失败 1 项工作资料.TAR");
   });
 
+  it("R17-F4 a new batch card works during the old exit and dismisses the toast", async () => {
+    const unpackTar = vi.fn()
+      .mockResolvedValueOnce(run({ state: "failed", stoppedId: "a" }))
+      .mockResolvedValueOnce(run({ operationId: "u-2", state: "outcome_unknown", stoppedId: "b" }));
+    const getTarStatus = vi.fn(() => new Promise<TarTaskSnapshot>(() => undefined));
+    function Harness() {
+      const [showToast, setShowToast] = useState(false);
+      return <>
+        {page({ unpackTar, getTarStatus })}
+        <button type="button" onClick={() => setShowToast(true)}>Show toast</button>
+        <FeedbackToastHost item={showToast ? { key: 1, message: "打包完成" } : null}
+          onDone={() => setShowToast(false)} />
+      </>;
+    }
+    render(<Harness />);
+    await select("旅行照片");
+    fireEvent.click(barAction()!);
+    await waitFor(() => expect(notice()).toHaveTextContent("失败 1 项旅行照片.tar"));
+    const oldCard = notice()!;
+    let finishExit!: () => void;
+    const finished = new Promise<void>((resolve) => { finishExit = resolve; });
+    const animate = vi.fn(() => ({ finished, cancel: vi.fn() }));
+    Object.defineProperty(oldCard, "animate", { value: animate });
+    fireEvent.click(within(oldCard).getByRole("button", { name: "关闭" }));
+    expect(animate).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Show toast" }));
+    expect(screen.getByText("打包完成")).toBeVisible();
+
+    await select("工作资料");
+    fireEvent.click(barAction()!);
+    await waitFor(() => expect(notice()).toHaveTextContent("结果未知 1 项工作资料.TAR"));
+    const newCard = notice()!;
+    expect(newCard).not.toBe(oldCard);
+    expect(oldCard).not.toBeInTheDocument();
+    expect(newCard).toBeVisible();
+    expect(screen.queryByText("打包完成")).toBeNull();
+    fireEvent.click(within(newCard).getByRole("button", { name: "重新核对" }));
+    expect(getTarStatus).toHaveBeenCalledExactlyOnceWith({ operationId: "u-2", expectedSessionId: "s" });
+    let finishNewExit!: () => void;
+    const newExit = new Promise<void>((resolve) => { finishNewExit = resolve; });
+    const animateNewCard = vi.fn(() => ({ finished: newExit, cancel: vi.fn() }));
+    Object.defineProperty(newCard, "animate", { value: animateNewCard });
+    fireEvent.click(within(newCard).getByRole("button", { name: "关闭" }));
+    expect(animateNewCard).toHaveBeenCalledOnce();
+    await act(async () => { finishExit(); });
+    expect(newCard).toBeVisible();
+    await act(async () => { finishNewExit(); });
+    expect(notice()).toBeNull();
+  });
+
   it("A4 a nonterminal unpack reply counts as unknown", async () => {
     const getTarStatus = vi.fn();
     render(<FeedbackProvider>{page({ getTarStatus, unpackTar: vi.fn().mockResolvedValue(run({ state: "running" })) })}</FeedbackProvider>);
@@ -124,7 +176,7 @@ describe("LC-56 解包为文件夹", () => {
     expect(screen.queryByText("已解包 0 项")).toBeNull();
   });
 
-  it("A15 an unpacking folder only opens once the server answers", async () => {
+  it("R17-F3 A15 an unpacking folder only opens once the server answers", async () => {
     let answer!: (result: TarPackResult) => void;
     const unpackTar = vi.fn(() => new Promise<TarPackResult>((resolve) => { answer = resolve; }));
     const listDirectory = vi.fn().mockResolvedValue({ items: rows, nextCursor: null });
@@ -133,8 +185,16 @@ describe("LC-56 解包为文件夹", () => {
     fireEvent.click(barAction()!);
     fireEvent.doubleClick(option("旅行照片"));
     expect(listDirectory).toHaveBeenCalledOnce();
+    fireEvent.contextMenu(option("旅行照片"), { clientX: 20, clientY: 20 });
+    const menu = screen.getByRole("menu", { name: "条目操作" });
+    expect(within(menu).queryByRole("menuitem", { name: "打开" })).toBeNull();
+    fireEvent.keyDown(menu, { key: "Escape" });
     await act(async () => { answer(run({ convertedIds: ["a"] })); });
-    fireEvent.doubleClick(option("旅行照片"));
+    fireEvent.contextMenu(option("旅行照片"), { clientX: 20, clientY: 20 });
+    const settledMenu = screen.getByRole("menu", { name: "条目操作" });
+    expect(within(settledMenu).getByRole("menuitem", { name: "打开" })).toBeVisible();
+    fireEvent.keyDown(settledMenu, { key: "Escape" });
+    await act(async () => { fireEvent.doubleClick(option("旅行照片")); });
     expect(listDirectory).toHaveBeenLastCalledWith(expect.objectContaining({ parentId: "a" }));
   });
 

@@ -46,6 +46,7 @@ export function useBatchOperations({
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [batch, setShownBatch] = useState<BatchPanelState | null>(null);
   const batchRef = useRef<BatchPanelState | null>(null);
+  const batchKey = useRef(0);
   const [checkingBatch, setCheckingBatch] = useState<BatchPanelState | null>(null);
   const checkingRef = useRef<BatchPanelState | null>(null);
   const setBatch = useCallback((value: BatchPanelState | null | ((shown: BatchPanelState | null) => BatchPanelState | null)) => {
@@ -75,16 +76,18 @@ export function useBatchOperations({
           return applyBatchStateChange(prev, kind, effective, targetFolderId, starred);
         });
       }
+      // Each result gets its own card so it cannot inherit an old exit.
+      const panel = { key: ++batchKey.current, kind, targetFolderId, currentParentId, starred, results, receipt };
       if (succeededCount === results.length) {
         setBatch((shown) => kind === "pack" && shown?.kind !== "pack" ? shown : null);
-        if (kind === "pack" || kind === "unpack") setFinishedTar({ kind, targetFolderId, currentParentId, starred, results, receipt });
+        if (kind === "pack" || kind === "unpack") setFinishedTar(panel);
         if (kind === "move" || kind === "copy") {
           showToast(kind === "move" ? zhCN.files.movedToast(succeededCount) : zhCN.files.copiedToast(succeededCount),
             "check", { label: zhCN.files.viewAction, onClick: () => navigateToFolder(targetFolderId) });
         }
       } else {
         if (kind === "trash" && succeededIds.length > 0) onTrashSucceeded?.(succeededIds, { toast: false });
-        setBatch({ kind, targetFolderId, currentParentId, starred, results, receipt: receipt ?? unknown.find((item) => item.operationId)?.operationId ?? null });
+        setBatch({ ...panel, receipt: receipt ?? unknown.find((item) => item.operationId)?.operationId ?? null });
       }
     },
     [announce, mountedRef, navigateToFolder, onTrashSucceeded, sessionId, setBatch, showToast, stateRef, updateFiles],

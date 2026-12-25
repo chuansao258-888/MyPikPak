@@ -182,6 +182,18 @@ describe("FE-NAV-02 DownloadConfirmDialog route gate", () => {
   });
 });
 
+it("R17-F2 makes the Files page inert only while hidden", () => {
+  const state = workspaceContentState({ activePage: "files" });
+  const view = render(<WorkspacePagesContent {...state} inFilesGroup />);
+  const files = view.container.querySelector(".mp-files-keepalive");
+  expect(files).toBeVisible();
+  expect(files).not.toHaveAttribute("inert");
+  view.rerender(<WorkspacePagesContent {...state} props={{ ...state.props, activePage: "search" }} />);
+  expect(files).not.toBeVisible();
+  expect(files).toHaveAttribute("inert");
+  expect(files).toHaveAttribute("aria-hidden", "true");
+});
+
 describe("FE-NAV-03 upload target folder", () => {
   it("reports the folder FilesPage navigates into", async () => {
     const onCurrentFolderChange = vi.fn();

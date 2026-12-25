@@ -376,7 +376,7 @@ describe("KBD-2 / KBD-3 on the shared dialog", () => {
     expect(startRename).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ entryId: "a", newName: "自己取的名.txt" })]);
   });
 
-  it("A8 Enter on a batch rename checkbox leaves the rule and submission untouched", async () => {
+  it.each(["Control", "Meta"])("R17-F5 A8 %s+Enter confirms from a batch rename checkbox", async (modifier) => {
     const user = userEvent.setup();
     const startRename = vi.fn();
     render(<BatchRenameDialog sessionId="s" port={null} controller={renameController(noop, { startRename })} />);
@@ -389,6 +389,9 @@ describe("KBD-2 / KBD-3 on the shared dialog", () => {
     await user.keyboard("{Enter}");
     expect((choice as HTMLInputElement).checked).toBe(wasChecked);
     expect(startRename).not.toHaveBeenCalled();
+    await user.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
+    expect((choice as HTMLInputElement).checked).toBe(wasChecked);
+    expect(startRename).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ entryId: "a" })]);
   });
 
   it("Q12 Esc in the name cell of 批量重命名 ends the cell and keeps the dialog", async () => {

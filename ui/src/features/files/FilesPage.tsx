@@ -340,7 +340,7 @@ export function FilesPage({
   const contextAllSelectedPinned = contextSelectedEntries.length > 0
     && contextSelectedEntries.every((entry) => localPins?.pinnedIds.has(entry.id));
   const singleContextEntry = contextSelectedIds.length <= 1;
-  const contextOpenAction = Boolean(openContext && singleContextEntry
+  const contextOpenAction = Boolean(openContext && singleContextEntry && !tarActions.has(openContext.entry.id)
     && (openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)));
   const contextDetailsAction = Boolean(drivePort.getEntry && contextSelectedIds.length === 1);
   const contextFirstGroupCount = Number(contextOpenAction) + Number(contextDetailsAction);
@@ -506,7 +506,7 @@ export function FilesPage({
         <DriveMenu className="mp-context-menu" label={zhCN.files.contextEntryLabel} anchor={openContext.anchor} dismissOnAnchorClick
           point={{ x: openContext.x, y: openContext.y }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
-          {(openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)) && singleContextEntry ? (
+          {contextOpenAction ? (
             <MenuItem onClick={() => {
               const { entry, anchor } = openContext; nav.setContext(null);
               if (entry.kind === "folder") nav.focusAfterNavigation.current = true; else anchor.focus({ preventScroll: true });

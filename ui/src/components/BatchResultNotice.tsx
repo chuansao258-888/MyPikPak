@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { flushSync } from "react-dom";
 import { Button } from "./Button";
 import { useOptionalFeedback } from "./feedback";
 import { Icon } from "./Icon";
@@ -123,13 +122,7 @@ export function BatchResultNotice({
       onClose();
       return;
     }
-    exit.finished.then(() => {
-      // Leave in this step: a cancelled exit would show the closed card for one more frame.
-      flushSync(onClose);
-      closing.current = false;
-      // A newer card can take this surface before the previous exit finishes.
-      if (notice.current) exit.cancel();
-    }).catch(() => undefined);
+    exit.finished.then(onClose).catch(() => undefined);
   };
 
   const group = (

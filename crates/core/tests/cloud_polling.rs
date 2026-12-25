@@ -512,8 +512,9 @@ async fn r5_evicted_rows_do_not_count_and_removing_a_retained_row_reduces_the_co
         assert_eq!(settled.completed_count as usize, retained);
     }
 
+    // The newest batch stands first, so the last row of the first batch has left.
     for (id, count) in [
-        ("t0".to_owned(), finished_limit),
+        ("t15".to_owned(), finished_limit),
         (format!("t{finished_limit}"), finished_limit - 1),
     ] {
         fixture

@@ -139,10 +139,14 @@ export function rollbackOptimisticFilesOperation(state: FilesState, operationIds
   const operations = state.pendingOverlay.filter((operation) =>
     wanted.has(operation.id) && samePendingCollection(operation.collection, collection));
   if (operations.length === 0) return { ...state, pendingOverlay };
-  const restore = operations.filter((operation) => operation.kind !== "add");
-  const added = new Set(operations.filter((operation) => operation.kind === "add").map((operation) => operation.entry.id));
-  let items = state.items.filter((item) => !added.has(item.id) && !restore.some((operation) => operation.entry.id === item.id));
-  for (const operation of [...restore].sort((left, right) => left.index - right.index)) {
+  const earliest = new Map<string, (typeof operations)[number]>();
+  for (const operation of operations) {
+    // Later operations can already include changes from the first one.
+    if (!earliest.has(operation.entry.id)) earliest.set(operation.entry.id, operation);
+  }
+  const items = state.items.filter((item) => !earliest.has(item.id));
+  const restore = [...earliest.values()].filter((operation) => operation.kind !== "add");
+  for (const operation of restore.sort((left, right) => left.index - right.index)) {
     items.splice(Math.min(Math.max(operation.index, 0), items.length), 0, operation.entry);
   }
   return {

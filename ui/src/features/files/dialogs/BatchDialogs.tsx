@@ -16,6 +16,7 @@ export type BatchKind = "move" | "copy" | "trash" | "star" | "name" | "pack" | "
 const NO_RETRY: readonly BatchKind[] = ["name", "pack", "unpack"];
 
 export interface BatchPanelState {
+  key: number;
   kind: BatchKind;
   targetFolderId: string | null;
   currentParentId: string | null;
@@ -137,6 +138,7 @@ export function BatchDialogs({
 
       {batch ? (
         <BatchResultNotice
+          key={batch.key}
           results={batchNoticeItems(batch.results).map((item) => ({ ...item, reason: zhCN.files.batchFailureReasons[item.code ?? ""] }))}
           {...batchResultLabels}
           action={batch.kind === "trash" && batch.results.some((item) => item.outcome === "succeeded") && hasUndoTrash && canUndoTrash ? {

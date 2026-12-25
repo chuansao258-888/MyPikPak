@@ -27484,7 +27484,7 @@
       "kind": "ts-component",
       "name": "BatchResultNotice",
       "path": "ui/src/components/BatchResultNotice.tsx",
-      "line": 42,
+      "line": 41,
       "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, reconciling = false, onCloseStart, onClose, }: BatchResultNoticeProps)",
       "doc": "Per-item batch outcome notice (Figma 167): succeeded/failed/unknown groups."
     },

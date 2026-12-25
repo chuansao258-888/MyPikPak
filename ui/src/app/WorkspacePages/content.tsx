@@ -110,7 +110,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
         </ContentErrorBoundary>
       ) : null}
       <KeepAliveActiveContext.Provider value={inFilesGroup}>
-      <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
+      <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }} aria-hidden={!inFilesGroup || undefined} inert={!inFilesGroup}>
           <ContentErrorBoundary key={`${sessionId}:files`}><FilesPage
             onImportToLibrary={libraryPort && !isRestoring ? (ids) => { void importFoldersToLibrary(ids); } : undefined}
             onAddToCollections={openCollectionPicker}

@@ -76,11 +76,12 @@ export function handleDialogKeyCapture(
   const press = heldPress(event.key);
   const opening = press !== null && press === openingPress[event.key];
   const typing = isMultiLine(event.target) || (event.key === " " && event.target instanceof HTMLInputElement);
-  if (closing || opening || (event.repeat && !typing) || (ignoreChoiceEnter && event.key === "Enter" && isChoice(event.target))) {
+  const confirmShortcut = event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey;
+  if (closing || opening || (event.repeat && !typing) || (ignoreChoiceEnter && !confirmShortcut && event.key === "Enter" && isChoice(event.target))) {
     consume(event);
     return;
   }
-  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey) {
+  if (confirmShortcut) {
     consume(event);
     confirmButton(panel)?.click();
   }

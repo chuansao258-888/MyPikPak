@@ -22,6 +22,22 @@ describe("BRW-B13 pending overlay", () => {
     expect(failed.pendingOverlay.map((item) => item.id)).toEqual([]);
   });
 
+  it("R17-F1 restores one row at the earliest rolled-back snapshot", () => {
+    const initial = ready([entry("a"), entry("b"), entry("c")]);
+    const starred = beginOptimisticFilesOperation(initial, "star:b", {
+      id: "star:b", kind: "patch", entry: initial.items[1]!, patch: { starred: true },
+    });
+    const trashed = beginOptimisticFilesOperation(starred, "trash:b", {
+      id: "trash:b", kind: "remove", entry: starred.items[1]!, snapshotIndex: 2,
+    });
+    const laterOnly = rollbackOptimisticFilesOperation(trashed, ["trash:b"]);
+    expect(laterOnly.items).toEqual([initial.items[0], initial.items[2], starred.items[1]]);
+    expect(laterOnly.pendingOverlay).toEqual(starred.pendingOverlay);
+    const both = rollbackOptimisticFilesOperation(trashed, ["trash:b", "star:b"]);
+    expect(both.items).toEqual(initial.items);
+    expect(both.pendingOverlay).toEqual([]);
+  });
+
   it("does not add a patch for an absent row or an add from another parent", () => {
     const initial = ready([entry("a"), entry("b")]);
     const patched = beginOptimisticFilesOperation(initial, "patch:missing", {
