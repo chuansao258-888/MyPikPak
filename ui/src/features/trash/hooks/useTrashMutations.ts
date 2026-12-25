@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { newRequestId } from "../../../domain/id";
 import { watchLoadMoreSentinel } from "../../../components/loadMoreSentinel";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
@@ -74,6 +74,7 @@ export function useTrashMutations({
   setBatch,
   handleLoadMore,
 }: TrashMutationsArgs) {
+  const batchKey = useRef(0);
   const resolveWriteError = useCallback((error: unknown): DrivePortError => {
     const parsed = parseTrashPortError(error);
     if (parsed.code === "session_changed") {
@@ -96,7 +97,7 @@ export function useTrashMutations({
       outcome: "unknown",
       operationId: parsed.operationId ?? null,
     }));
-    setBatch({ kind: action.kind, results, receipt: parsed.operationId ?? null });
+    setBatch({ key: ++batchKey.current, kind: action.kind, results, receipt: parsed.operationId ?? null });
   }, [showError, viewState.trash.items]);
 
   const refreshAfterMutation = useCallback(() => {
@@ -144,7 +145,7 @@ export function useTrashMutations({
             return;
           }
           const receipt = unknown[0]?.operationId ?? null;
-          setBatch({ kind: "restore", results: outcome.results, receipt });
+          setBatch({ key: ++batchKey.current, kind: "restore", results: outcome.results, receipt });
         },
         (error: unknown) => {
           if (!mountedRef.current) return;
@@ -239,7 +240,7 @@ export function useTrashMutations({
             return;
           }
           const receipt = unknown[0]?.operationId ?? null;
-          setBatch({ kind: "delete", results: outcome.results, receipt });
+          setBatch({ key: ++batchKey.current, kind: "delete", results: outcome.results, receipt });
         },
         (error: unknown) => {
           if (!mountedRef.current) return;
@@ -321,7 +322,7 @@ export function useTrashMutations({
           if (outcome.status === "resolved") {
             const succeeded = outcome.results.filter((item) => item.outcome === "succeeded").length;
             const failed = outcome.results.some((item) => item.outcome === "failed");
-            setBatch(failed ? { kind: batch.kind, results: outcome.results, receipt: null } : null);
+            setBatch(failed ? { key: batch.key, kind: batch.kind, results: outcome.results, receipt: null } : null);
             refreshAfterMutation();
             onContentRevisionRef.current?.();
             if (batch.kind === "empty") {
@@ -335,7 +336,7 @@ export function useTrashMutations({
             }
           } else {
             const receiptNow = outcome.results.find((item) => item.operationId)?.operationId ?? receipt;
-            setBatch({ kind: batch.kind, results: outcome.results.length ? outcome.results : batch.results, receipt: receiptNow });
+            setBatch({ key: batch.key, kind: batch.kind, results: outcome.results.length ? outcome.results : batch.results, receipt: receiptNow });
           }
         },
         (error: unknown) => {

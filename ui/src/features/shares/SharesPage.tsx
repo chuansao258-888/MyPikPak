@@ -66,7 +66,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [error, setError] = useState<DrivePortError | null>(null);
-  const [batch, setBatch] = useState<BatchItemResult[]>([]);
+  const [batch, setBatch] = useState<{ key: number; results: BatchItemResult[] } | null>(null);
   const [batchError, setBatchError] = useState<DrivePortError | null>(null);
   const [revision, setRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -83,6 +83,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     else setNotice({ tone: "error", message });
   }, [feedback]);
   const busy = useRef(false);
+  const batchKey = useRef(0);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   // AUD-R08: rows from the previous scope cannot be actioned, so drop its selection with them.
   const prevScope = useRef({ sessionId, filter });
@@ -203,7 +204,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       if (rolledBack.length) setRemoved((previous) => { const next = new Set(previous); rolledBack.forEach((id) => next.delete(id)); return next; });
       if (succeeded.size) publishSuccess(shareTexts.revokeSuccess);
       setBatchError(null);
-      if (results.some((item) => item.outcome !== "succeeded")) setBatch(results);
+      if (results.some((item) => item.outcome !== "succeeded")) setBatch({ key: ++batchKey.current, results });
       reload();
     } catch (failure) {
       const parsed = shareError(failure, sessionId, onSessionChanged);
@@ -227,17 +228,17 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     } finally { busy.current = false; setPending(false); }
   };
 
-  const receipt = batch.find((item) => item.outcome === "unknown" && item.operationId)?.operationId;
+  const receipt = batch?.results.find((item) => item.outcome === "unknown" && item.operationId)?.operationId;
   const reconcile = async () => {
-    if (!receipt || busy.current) return;
+    if (!receipt || !batch || busy.current) return;
     busy.current = true;
     setPending(true);
     setBatchError(null);
     try {
       const outcome = await port.reconcile({ expectedSessionId: sessionId, mutationReceiptId: receipt });
-      removeSucceeded(outcome.results.filter((item) => batch.some((old) =>
+      removeSucceeded(outcome.results.filter((item) => batch.results.some((old) =>
         old.entryId === item.entryId && old.outcome === "unknown")));
-      setBatch(outcome.results.every((item) => item.outcome === "succeeded") ? [] : outcome.results);
+      setBatch(outcome.results.every((item) => item.outcome === "succeeded") ? null : { key: batch.key, results: outcome.results });
       reload();
     } catch (failure) {
       setBatchError(shareError(failure, sessionId, onSessionChanged));
@@ -557,12 +558,12 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       onClose={() => setConfirmation(null)}
     /> : null}
     {notice ? <InlineNotice tone={notice.tone} message={notice.message} /> : null}
-    {batch.length ? <BatchResultNotice results={batch}
+    {batch ? <BatchResultNotice key={batch.key} results={batch.results}
       groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel} groupSkippedLabel={zhCN.shell.components.batchSkipped}
       groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
-      reconcileLabel={zhCN.files.reconcileLabel} closeLabel={shares.detail.close} onClose={() => { setBatch([]); setBatchError(null); }}
+      reconcileLabel={zhCN.files.reconcileLabel} closeLabel={shares.detail.close} onClose={() => { setBatch(null); setBatchError(null); }}
       onReconcile={receipt && !pending ? () => void reconcile() : undefined} /> : null}
-    <ShareFeedback error={batchError} onReload={() => { reload(); setBatchError(null); setBatch([]); }} />
+    <ShareFeedback error={batchError} onReload={() => { reload(); setBatchError(null); setBatch(null); }} />
     {rowMenu ? (
       // CONS-R4/R6: the row menu reuses the bottom-bar descriptors (same names, same order,
       // same functions; 取消分享 stays permission-filtered like the bar button).

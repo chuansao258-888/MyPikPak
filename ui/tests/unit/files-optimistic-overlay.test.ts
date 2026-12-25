@@ -38,6 +38,19 @@ describe("BRW-B13 pending overlay", () => {
     expect(both.pendingOverlay).toEqual([]);
   });
 
+  it("F8 rolls back an add and a remove of that row to nothing, and the remove alone brings it back", () => {
+    const initial = ready([entry("a")]);
+    const added = beginOptimisticFilesOperation(initial, "add:new", { id: "add:new", kind: "add", entry: entry("new") });
+    expect(added.items.map((item) => item.id)).toEqual(["a", "new"]);
+    const removed = beginOptimisticFilesOperation(added, "remove:new", { id: "remove:new", kind: "remove", entry: entry("new") });
+    expect(removed.items.map((item) => item.id)).toEqual(["a"]);
+    const onlyRemove = rollbackOptimisticFilesOperation(removed, ["remove:new"]);
+    expect(onlyRemove.items.map((item) => item.id)).toEqual(["a", "new"]);
+    const both = rollbackOptimisticFilesOperation(removed, ["add:new", "remove:new"]);
+    expect(both.items.map((item) => item.id)).toEqual(["a"]);
+    expect(both.pendingOverlay).toEqual([]);
+  });
+
   it("does not add a patch for an absent row or an add from another parent", () => {
     const initial = ready([entry("a"), entry("b")]);
     const patched = beginOptimisticFilesOperation(initial, "patch:missing", {

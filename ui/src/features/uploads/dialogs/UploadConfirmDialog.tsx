@@ -83,6 +83,7 @@ export function UploadAdmissionNotice({ result, onClose }: { result: UploadAdmis
   const items = result.items.filter((item) => !item.emptyDirectory);
   return (
     <BatchResultNotice
+      key={result.requestId}
       results={items.map((item, index) => ({
         entryId: item.uploadId ?? `rejected:${index}`,
         name: item.errorCode

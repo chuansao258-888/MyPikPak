@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchResultNotice, FeedbackProvider } from "../../src/components";
-import { TOAST_VISIBLE_MS } from "../../src/components/Toast";
+import { FeedbackToastHost, TOAST_VISIBLE_MS } from "../../src/components/Toast";
 import { UploadAdmissionNotice } from "../../src/features/uploads";
 import { zhCN } from "../../src/locales/zh-CN";
 
@@ -198,5 +198,47 @@ describe("LC-17 BatchResultNotice", () => {
     expect(card).not.toBeNull();
     expect(card!.querySelector(".mp-notice-icon")).toBeNull();
     expect(card!.querySelectorAll(".mp-batch-group h3 svg")).toHaveLength(2);
+  });
+
+  it("F8 a card in a hidden kept page leaves the toast of the visible page, and a visible card dismisses it", () => {
+    const onDone = vi.fn();
+    const toast = { key: 1, message: "打包完成" };
+    const card = (key: string) => <BatchResultNotice key={key} {...baseLabels}
+      results={[{ entryId: "a", name: "A", outcome: "failed" }]} onClose={vi.fn()} />;
+    const view = render(<div><FeedbackToastHost item={toast} onDone={onDone} /></div>);
+    expect(screen.getByText("打包完成")).toBeVisible();
+    view.rerender(<div>
+      <FeedbackToastHost item={toast} onDone={onDone} />
+      <div className="mp-files-keepalive" style={{ display: "none" }} inert={true}>{card("hidden")}</div>
+    </div>);
+    expect(screen.getByText("打包完成")).toBeVisible();
+    expect(onDone).not.toHaveBeenCalled();
+    view.rerender(<div>
+      <FeedbackToastHost item={toast} onDone={onDone} />
+      <div className="mp-files-keepalive">{card("visible")}</div>
+    </div>);
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it("F8 unmounting a card during its exit cancels the exit and never calls onClose", async () => {
+    const onClose = vi.fn();
+    const view = render(
+      <BatchResultNotice {...baseLabels}
+        results={[{ entryId: "a", name: "A", outcome: "failed" }]} onClose={onClose} />,
+    );
+    const card = view.container.querySelector<HTMLElement>(".mp-batch-result")!;
+    let rejectExit!: (reason?: unknown) => void;
+    let resolveExit!: () => void;
+    const finished = new Promise<void>((resolve, reject) => { resolveExit = resolve; rejectExit = reject; });
+    const cancel = vi.fn(() => rejectExit(new Error("cancelled")));
+    Object.defineProperty(card, "animate", { value: vi.fn(() => ({ finished, cancel })) });
+    fireEvent.click(within(card).getByRole("button", { name: "关闭" }));
+    expect(cancel).not.toHaveBeenCalled();
+    view.unmount();
+    expect(cancel).toHaveBeenCalledOnce();
+    resolveExit();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

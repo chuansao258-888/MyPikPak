@@ -691,6 +691,7 @@ mod tests {
     async fn r13_server_lookup_and_download_errors_survive_web_misses() {
         use crate::platform::server_subtitle::SubtitleLinkReader;
         use mypikpak_core::playback::PinFuture;
+        #[cfg(any(debug_assertions, feature = "dev-fake"))]
         use mypikpak_provider_fake::playback::{FakePlayback, PlaybackScenario, SYNTHETIC_GCID};
 
         struct FailingLinks;

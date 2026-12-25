@@ -634,7 +634,7 @@ export function FilesPage({
         onCloseBatch={batchOps.closeBatch}
       />
       {batchOps.finishedTar ? (
-        <TarFinishedToast batch={batchOps.finishedTar} onView={nav.navigateToFolder} onClose={() => batchOps.setFinishedTar(null)} />
+        <TarFinishedToast key={batchOps.finishedTar.key} batch={batchOps.finishedTar} onView={nav.navigateToFolder} onClose={() => batchOps.setFinishedTar(null)} />
       ) : null}
     </div>
   );

@@ -148,6 +148,7 @@ export interface ConfirmState {
 }
 
 export interface BatchPanelState {
+  key: number;
   kind: TrashActionKind;
   results: BatchItemResult[];
   receipt: string | null;

@@ -57,6 +57,7 @@ export function BatchResultNotice({
   const feedback = useOptionalFeedback();
   const notice = useRef<HTMLDivElement>(null);
   const motion = useRef<Animation | null>(null);
+  const exitAnim = useRef<Animation | null>(null);
   const closing = useRef(false);
   const actionRef = useRef(action);
   actionRef.current = action;
@@ -106,6 +107,8 @@ export function BatchResultNotice({
     return () => motion.current?.cancel();
   }, [useToast]);
 
+  useEffect(() => () => exitAnim.current?.cancel(), []);
+
   if (useToast) return null;
 
   const requestClose = () => {
@@ -118,6 +121,7 @@ export function BatchResultNotice({
         : [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(8px)" }],
       { duration: isReducedMotionActive() ? DURATION.reduced : DURATION.exit, easing: EASE.exit, fill: "both" },
     );
+    exitAnim.current = exit ?? null;
     if (!exit) {
       onClose();
       return;

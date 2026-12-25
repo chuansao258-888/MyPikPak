@@ -493,6 +493,8 @@ async fn r5_evicted_rows_do_not_count_and_removing_a_retained_row_reduces_the_co
     let _initial = next_snapshot(&mut events).await;
     let finished_limit = 256;
 
+    // The row at the end of a full list is the one that leaves next.
+    let mut oldest = None;
     // Watch small batches so only a few active pages are needed at a time.
     for first in (0..=finished_limit).step_by(16) {
         let end = (first + 16).min(finished_limit + 1);
@@ -510,11 +512,13 @@ async fn r5_evicted_rows_do_not_count_and_removing_a_retained_row_reduces_the_co
         let retained = end.min(finished_limit);
         assert_eq!(settled.finished.len(), retained);
         assert_eq!(settled.completed_count as usize, retained);
+        if end == finished_limit {
+            oldest = settled.finished.last().map(|task| task.task_id.0.clone());
+        }
     }
 
-    // The newest batch stands first, so the last row of the first batch has left.
     for (id, count) in [
-        ("t15".to_owned(), finished_limit),
+        (oldest.expect("a full list"), finished_limit),
         (format!("t{finished_limit}"), finished_limit - 1),
     ] {
         fixture

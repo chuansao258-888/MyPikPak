@@ -16,6 +16,36 @@ function Shell({ onClearSearch }: { onClearSearch: () => void }) {
   </div>;
 }
 
+function ToggleShell() {
+  const [page, setPage] = useState("files");
+  return <div className="mp-main-col">
+    <div id="mp-search-toolbar-slot" />
+    <button type="button" onClick={() => setPage("files")}>go-files</button>
+    <button type="button" onClick={() => setPage("search")}>go-search</button>
+    <SearchShell activePage={page} sessionId="s1" searchPort={searchPort} drivePort={{ listDirectory: vi.fn() } as never} canDownload={false}
+      onNavigate={setPage} onClearSearch={() => setPage("files")} onOpenFolder={vi.fn()} onSessionChanged={vi.fn()} />
+  </div>;
+}
+
+it("F7 the hidden search results page is inert and active again on return", async () => {
+  render(<ToggleShell />);
+  const field = screen.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
+  fireEvent.change(field, { target: { value: "海边" } });
+  await act(async () => { fireEvent.keyDown(field, { key: "Enter" }); });
+  const keepalive = document.querySelector<HTMLElement>(".mp-search-keepalive")!;
+  expect(keepalive).toBeVisible();
+  expect(keepalive).not.toHaveAttribute("inert");
+  expect(keepalive).not.toHaveAttribute("aria-hidden");
+  fireEvent.click(screen.getByRole("button", { name: "go-files" }));
+  expect(keepalive).not.toBeVisible();
+  expect(keepalive).toHaveAttribute("inert");
+  expect(keepalive).toHaveAttribute("aria-hidden", "true");
+  fireEvent.click(screen.getByRole("button", { name: "go-search" }));
+  expect(keepalive).toBeVisible();
+  expect(keepalive).not.toHaveAttribute("inert");
+  expect(keepalive).not.toHaveAttribute("aria-hidden");
+});
+
 it.each([{ key: "Backspace" }, { key: "ArrowLeft", altKey: true }])("Q9 %j leaves the results and empties the search", async (init) => {
   const onClearSearch = vi.fn();
   render(<Shell onClearSearch={onClearSearch} />);

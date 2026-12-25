@@ -25,6 +25,7 @@ interface ExternalShareProps {
 }
 
 interface Batch {
+  key: number;
   target: string | null;
   results: BatchItemResult[];
   receipt: string | null;
@@ -43,6 +44,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
   const [resolveVersion, setResolveVersion] = useState(0);
   const running = useRef(false);
   const scope = useRef(0);
+  const batchKey = useRef(0);
   const feedback = useOptionalFeedback();
 
   const publishSaved = (message: string) => {
@@ -115,7 +117,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       if (scope.current !== expected) return;
       const results = [...previous.filter((item) => !itemIds.includes(item.entryId)), ...result.results];
       const receipt = results.find((item) => item.outcome === "unknown" && item.operationId)?.operationId ?? null;
-      setBatch(results.some((item) => item.outcome !== "succeeded") ? { target, results, receipt } : null);
+      setBatch(results.some((item) => item.outcome !== "succeeded") ? { key: ++batchKey.current, target, results, receipt } : null);
       if (result.savedCount > 0) onContentRevision();
       if (results.every((item) => item.outcome === "succeeded")) {
         publishSaved(copy.external.savedFeedback);
@@ -131,7 +133,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
             entryId: item.id, name: item.name, outcome: "unknown" as const, operationId: parsed.operationId,
           })),
         ];
-        setBatch({ target, results, receipt: parsed.operationId });
+        setBatch({ key: ++batchKey.current, target, results, receipt: parsed.operationId });
       } else setError(parsed);
     } finally {
       if (scope.current === expected) { running.current = false; setPending(false); }
@@ -215,7 +217,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       labels={copy.external.picker} listFolders={listFolders} originElement={picker.origin}
       onClose={() => setPicker(null)}
       onConfirm={(target) => void save(selected, target.id)} /> : null}
-    {batch ? <BatchResultNotice results={batch.results}
+    {batch ? <BatchResultNotice key={batch.key} results={batch.results}
       groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel} groupSkippedLabel={zhCN.shell.components.batchSkipped}
       groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
       reconcileLabel={zhCN.files.reconcileLabel} closeLabel={copy.external.close}

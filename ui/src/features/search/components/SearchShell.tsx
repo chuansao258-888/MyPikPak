@@ -158,7 +158,7 @@ export function SearchShell({
     {/* R59-E N2 (SRC-B05): the results page stays mounted (hidden like the
         Files keep-alive box) while a folder opened from it is on screen. */}
     {searchPort && workspace.searchQuery ? (
-      <div className="mp-search-keepalive" style={{ display: activePage === "search" ? undefined : "none" }}>
+      <div className="mp-search-keepalive" style={{ display: activePage === "search" ? undefined : "none" }} aria-hidden={activePage !== "search" || undefined} inert={activePage !== "search"}>
         <SearchResultsPage
           key={`${sessionId}:search`}
           sessionId={sessionId}

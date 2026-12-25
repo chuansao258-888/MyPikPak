@@ -351,6 +351,7 @@ export function TrashPage({
 
       {batch ? (
         <BatchResultNotice
+          key={batch.key}
           results={batchNoticeItems(batch.results)}
           {...batchResultLabels}
           onRetryFailed={batch.kind === "restore" || (batch.kind === "delete" && canDelete) ? retryFailedBatch : undefined}
