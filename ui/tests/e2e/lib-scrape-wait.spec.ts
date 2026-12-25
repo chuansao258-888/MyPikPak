@@ -59,6 +59,32 @@ for (const width of [1440, 980]) {
     expect(runtimeErrors).toEqual([]);
   });
 
+  test(`LIB-B33b a single work joins a running job at ${width}`, async ({ page }) => {
+    const runtimeErrors: string[] = [];
+    page.on("pageerror", (error) => runtimeErrors.push(error.message));
+    await openLibrary(page, width, 5000);
+    await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "刮削预览" });
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('header [role="status"]')).toHaveText(/\/ 6$/);
+    await panel.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+
+    await page.getByRole("button", { name: /^未刮削/ }).click();
+    const card = page.locator(".mp-work-poster-wall .mp-work-poster-card").first();
+    const title = (await card.locator(".mp-work-poster-title").textContent())?.trim() ?? "";
+    await card.locator("button.mp-work-poster").dblclick();
+    await page.getByRole("button", { name: "更多" }).click();
+    await page.getByRole("menuitem", { name: "刮削", exact: true }).click();
+
+    await expect(panel).toBeVisible();
+    const rows = panel.locator(".mp-scrape-row");
+    await expect(rows.first()).toContainText(title);
+    await expect(rows).toHaveCount(6);
+    await expect(panel.locator('header [role="status"]')).toHaveText(/\/ 6$/);
+    expect(runtimeErrors).toEqual([]);
+  });
+
   test(`LIB-B33 stop asks for the waiting results and stops at ${width}`, async ({ page }) => {
     const runtimeErrors: string[] = [];
     page.on("pageerror", (error) => runtimeErrors.push(error.message));

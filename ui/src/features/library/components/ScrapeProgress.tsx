@@ -128,6 +128,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
             {row.previewRetry && <Button size="sm" pending={job.busy} onClick={() => retryPreview(row.folderId)}>{text.retry}</Button>}
           </li>)}
         </ul>}
+        {job.progressHidden > 0 && <p className="mp-scrape-more" role="status">{text.moreWorks(job.progressHidden)}</p>}
         {job.ops.length > 0 && <div className="mp-scrape-progress-footer">
           <Button size="sm" pending={job.busy} onClick={() => void job.retryAllOps()}>{text.retryAll}</Button>
           <Button size="sm" variant="ghost" pending={job.busy} onClick={() => void job.discardAllOps()}>{text.discardAll}</Button>

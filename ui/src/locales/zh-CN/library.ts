@@ -57,6 +57,7 @@ export const library = {
     sources: { dmm: "DMM", jav_db: "JavDB", one_pondo: "1Pondo", ten_musume: "10musume", pacopacomama: "Pacopacomama", carib: "Caribbeancom", tokyo_hot: "Tokyo-Hot" },
     progressPanel: "刮削进度",
     more: (count: number) => `还有 ${formatCount(count)} 项`,
+    moreWorks: (count: number) => `还有 ${formatCount(count)} 部`,
     states: { queued: "排队", fetching: "获取中", writing: "写回中", done: "完成", failed: "失败" },
     withSubtitles: "同时下载字幕",
     findSubtitle: "查找字幕",

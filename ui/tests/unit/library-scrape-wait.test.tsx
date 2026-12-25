@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InlineNotice } from "../../src/components";
 import type {
-  LibraryPort, LibraryWork, ScrapeCandidate, ScrapeEvent, ScrapeProgress, ScrapeResultsPage, ScrapeStatus, WriteProgress,
+  LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeEvent, ScrapeProgress, ScrapeResultsPage, ScrapeStatus, WriteProgress,
 } from "../../src/domain/library";
 import { applyScrapeEvent, useScrapeJob, type PreviewRow } from "../../src/features/library/hooks/useScrapeJob";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
@@ -35,17 +35,21 @@ interface FakePortOptions {
   worksPages?: Array<{ works: LibraryWork[]; nextCursor: string | null; total: number | null }>;
   resultPages?: ScrapeResultsPage[];
   cancel?: () => Promise<void>;
+  ops?: LibraryWriteOp[];
+  preview?: (input: { folderIds: string[]; placement?: string; requestId: string }, callIndex: number) => Promise<{ jobId: string }>;
 }
 
 function makePort(options: FakePortOptions = {}) {
   const emitters: { progress?: (event: ScrapeEvent) => void; writes?: (event: WriteProgress) => void } = {};
   const previewCalls: string[][] = [];
+  const previewInputs: Array<{ folderIds: string[]; placement?: string; requestId: string }> = [];
   const worksPageCalls: Array<{ filter: { state: string | null }; cursor?: string | null }> = [];
   const resultCalls: Array<{ cursor: string | null; limit: number; jobId: string }> = [];
   let worksPages = options.worksPages ?? [{ works: [], nextCursor: null, total: 0 }];
   let resultPages = options.resultPages ?? [];
   let status: ScrapeStatus | null = null;
   let cancelImpl = options.cancel ?? (async () => undefined);
+  let previewIndex = 0;
   const port = {
     onScrapeProgress: async (handler: (event: ScrapeEvent) => void) => {
       emitters.progress = handler;
@@ -55,9 +59,13 @@ function makePort(options: FakePortOptions = {}) {
       emitters.writes = handler;
       return () => { delete emitters.writes; };
     },
-    writeOpsList: vi.fn(async () => []),
-    scrapePreview: vi.fn(async ({ folderIds }: { folderIds: string[] }) => {
-      previewCalls.push([...folderIds]);
+    writeOpsList: vi.fn(async () => options.ops ?? []),
+    scrapePreview: vi.fn(async (input: { folderIds: string[]; placement?: string; requestId?: string }) => {
+      previewCalls.push([...input.folderIds]);
+      const recorded = { folderIds: [...input.folderIds], placement: input.placement, requestId: input.requestId ?? "" };
+      previewInputs.push(recorded);
+      const callIndex = previewIndex++;
+      if (options.preview) return options.preview(recorded, callIndex);
       return { jobId: JOB };
     }),
     scrapeStatus: vi.fn(async () => {
@@ -84,6 +92,7 @@ function makePort(options: FakePortOptions = {}) {
   return {
     port,
     previewCalls,
+    previewInputs,
     worksPageCalls,
     resultCalls,
     emit: (event: ScrapeEvent) => emitters.progress?.(event),
@@ -94,11 +103,13 @@ function makePort(options: FakePortOptions = {}) {
   };
 }
 
-function Harness({ port, works }: { port: LibraryPort; works: LibraryWork[] }) {
+function Harness({ port, works, extra }: { port: LibraryPort; works: LibraryWork[]; extra?: LibraryWork }) {
   const job = useScrapeJob(port, "session", () => Promise.resolve(), works);
   return <>
     <button type="button" onClick={() => void job.startPreview(works)}>start</button>
     <button type="button" onClick={() => void job.startPreview()}>start-all</button>
+    <button type="button" onClick={() => { const last = works[works.length - 1]; if (last) void job.startPreview([last]); }}>start-last</button>
+    {extra && <button type="button" onClick={() => void job.startPreview([extra])}>start-extra</button>}
     {job.open && <ScrapePanel job={job} />}
     <ScrapeProgressView job={job} />
     {!job.open && job.error && <InlineNotice tone="error" message={job.error} />}
@@ -343,6 +354,132 @@ describe("LIB-B33 background job and results", () => {
     fireEvent.click(within(popover).getByRole("button", { name: "停止" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "停止查找？" })).getByRole("button", { name: "停止" }));
     await waitFor(() => expect(h.port.scrapeCancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: JOB }));
+  });
+});
+
+describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
+  it("lib_b33b_single_work_during_a_running_job_joins_front_and_keeps_results", async () => {
+    const works = [work(1), work(2)];
+    const h = makePort();
+    render(<Harness port={h.port} works={works} />);
+    fireEvent.click(screen.getByText("start"));
+    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
+    await waitFor(() => expect(h.previewInputs).toHaveLength(1));
+    expect(h.previewInputs[0]).toMatchObject({
+      placement: "front",
+      folderIds: ["lib-work-1", "lib-work-2"],
+    });
+    act(() => {
+      h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
+      h.emit(progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE }));
+    });
+    await waitFor(() => expect(screen.getAllByText("匹配")).toHaveLength(2));
+
+    fireEvent.click(screen.getByText("start-last"));
+    const firstRows = panel.querySelectorAll(".mp-scrape-row");
+    expect(firstRows[0]).toHaveTextContent("影库示例作品 2");
+    expect(firstRows).toHaveLength(2);
+    expect(screen.getAllByText("匹配")).toHaveLength(1);
+    expect(h.port.scrapeCancel).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.previewInputs).toHaveLength(2));
+    expect(h.previewInputs[1]).toMatchObject({
+      placement: "front",
+      folderIds: ["lib-work-2"],
+    });
+    act(() => {
+      h.emit(progress("lib-work-2", 2, { kind: "matched", value: CANDIDATE }));
+    });
+    await waitFor(() => expect(screen.getAllByText("匹配")).toHaveLength(2));
+    expect(h.port.scrapeCancel).not.toHaveBeenCalled();
+  });
+
+  it("lib_b33b_new_request_shows_rows_and_rolls_back_without_touching_older_rows", async () => {
+    let rejectSecond: (error: Error) => void = () => undefined;
+    const works = [work(1), work(2)];
+    const h = makePort({
+      preview: (_input, callIndex) => callIndex === 0
+        ? Promise.resolve({ jobId: JOB })
+        : new Promise<{ jobId: string }>((_resolve, reject) => { rejectSecond = reject; }),
+    });
+    render(<Harness port={h.port} works={works} extra={work(3)} />);
+    fireEvent.click(screen.getByText("start"));
+    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
+    await waitFor(() => expect(h.previewInputs).toHaveLength(1));
+    act(() => {
+      h.emit({ sessionId: "session", jobId: JOB, folderId: "lib-work-1", attempt: 1, stage: "cover", detail: DETAIL });
+    });
+    expect(await screen.findByText("ABC-123 · 正式标题")).toBeVisible();
+
+    fireEvent.click(screen.getByText("start-extra"));
+    await waitFor(() => expect(h.previewInputs).toHaveLength(2));
+    expect(h.previewInputs[1]).toMatchObject({
+      placement: "front",
+      folderIds: ["lib-work-3"],
+    });
+    expect(panel.querySelectorAll(".mp-scrape-row")[0]).toHaveTextContent("影库示例作品 3");
+    act(() => {
+      h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
+    });
+    await act(async () => {
+      rejectSecond(new Error("refused"));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByText("操作失败，请重试")).toBeVisible());
+    const rows = panel.querySelectorAll(".mp-scrape-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("ABC-123 · 正式标题");
+    expect(rows[0]).toHaveTextContent("匹配");
+    expect(screen.queryByText("影库示例作品 3")).toBeNull();
+    expect(h.port.scrapeCancel).not.toHaveBeenCalled();
+  });
+
+  it("lib_b33b_scrape_all_joins_and_adds_only_missing_at_the_back", async () => {
+    const works = [work(1), work(2)];
+    const h = makePort({
+      worksPages: [{ works: [work(1), work(2), work(3)], nextCursor: null, total: 3 }],
+    });
+    render(<Harness port={h.port} works={works} />);
+    fireEvent.click(screen.getByText("start"));
+    await screen.findByRole("complementary", { name: "刮削预览" });
+    await waitFor(() => expect(h.previewInputs).toHaveLength(1));
+    act(() => {
+      h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
+    });
+    await screen.findByText("匹配");
+
+    fireEvent.click(screen.getByText("start-all"));
+    await waitFor(() => expect(h.previewInputs).toHaveLength(2));
+    expect(h.previewInputs[1]).toMatchObject({
+      placement: "back",
+      folderIds: ["lib-work-3"],
+    });
+    const panel = screen.getByRole("complementary", { name: "刮削预览" });
+    expect(panel.querySelectorAll(".mp-scrape-row")).toHaveLength(3);
+    expect(screen.getByText("匹配")).toBeVisible();
+    expect(h.port.scrapeCancel).not.toHaveBeenCalled();
+  });
+
+  it("lib_b33c_popover_lists_at_most_fifty_works_failed_first", async () => {
+    const ops: LibraryWriteOp[] = Array.from({ length: 2000 }, (_, index) => {
+      const step: LibraryWriteOp["step"] = index >= 1995 ? "failed" : index < 10 ? "upload" : "organize";
+      return {
+        opId: `op-${index}`,
+        folderId: `lib-work-${index + 1}`,
+        step,
+        error: step === "failed" ? "network_failed" : null,
+      };
+    });
+    const h = makePort({ ops });
+    render(<Harness port={h.port} works={[]} />);
+    const trigger = await screen.findByRole("button", { name: /写入未完成/ });
+    fireEvent.click(trigger);
+    const popover = await screen.findByRole("dialog", { name: "刮削进度" });
+    const items = Array.from(popover.querySelectorAll(".mp-scrape-progress-list li"));
+    expect(items).toHaveLength(50);
+    expect(items.slice(0, 5).every((item) => item.getAttribute("data-state") === "failed")).toBe(true);
+    expect(items.slice(5, 15).every((item) => item.getAttribute("data-state") === "writing")).toBe(true);
+    expect(items.slice(15).every((item) => item.getAttribute("data-state") === "queued")).toBe(true);
+    expect(popover).toHaveTextContent("还有 1,950 部");
   });
 });
 

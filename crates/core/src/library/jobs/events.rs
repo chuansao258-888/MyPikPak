@@ -1,5 +1,17 @@
 use mypikpak_domain::library::{ScrapeCandidate, ScrapeProgressEvent};
 
+/// LIB-B33b: named works join the front of a live job, 「刮削全部」 adds to the back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrapePlacement {
+    Front,
+    Back,
+}
+
+pub struct ScrapeJobStart {
+    pub job_id: String,
+    pub created: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrapeStage {
     Metadata,

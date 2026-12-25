@@ -11,7 +11,9 @@ mod library_support;
 #[allow(dead_code, unused_imports)]
 mod session_common;
 use library_support::*;
-use mypikpak_core::library::{LibraryService, LibraryStore, ScrapeStage, cover::cid};
+use mypikpak_core::library::{
+    LibraryService, LibraryStore, ScrapePlacement, ScrapeStage, cover::cid,
+};
 use mypikpak_domain::{error::DomainError, library::*};
 use std::sync::{Arc, atomic::Ordering::SeqCst};
 
@@ -160,8 +162,9 @@ async fn lib_b08_one_job_per_session() {
     let tx = tokio::sync::mpsc::unbounded_channel().0;
     assert_eq!(
         h.service
-            .preview(&h.sid, vec!["w".into()], h.ports.queue.clone(), tx),
-        Err(DomainError::RequestConflict)
+            .preview(&h.sid, vec!["w".into()], h.ports.queue.clone(), tx)
+            .unwrap(),
+        job
     );
     h.service.cancel(&h.sid, &job);
     h.preview().await;
@@ -503,6 +506,267 @@ async fn lib_b33_a_partial_write_keeps_the_rest() {
     assert_eq!(page.rows.len(), 1);
     assert_eq!(page.rows[0].folder_id, "z");
     assert!(matches!(page.rows[0].outcome, ScrapeOutcome::Matched(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33b_a_named_work_is_next_in_a_running_job() {
+    let h = Harness::new().await;
+    h.sql("INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at) VALUES('a','n','r','unscraped',1,'ABC-999',1,1);");
+    h.source.block.store(true, SeqCst);
+    let mut folders = vec!["w".to_owned()];
+    folders.extend((0..500).map(|index| format!("absent-{index}")));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let started = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "start",
+            folders,
+            ScrapePlacement::Back,
+            h.ports.queue.clone(),
+            tx,
+        )
+        .unwrap();
+    assert!(started.created);
+    let job = started.job_id;
+    h.started().await;
+    let open = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "open",
+            vec!["w".into()],
+            ScrapePlacement::Front,
+            h.ports.queue.clone(),
+            tokio::sync::mpsc::unbounded_channel().0,
+        )
+        .unwrap();
+    assert_eq!(open.job_id, job);
+    assert!(!open.created);
+    let joined = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "named",
+            vec!["absent-0".into(), "n".into()],
+            ScrapePlacement::Front,
+            h.ports.queue.clone(),
+            tokio::sync::mpsc::unbounded_channel().0,
+        )
+        .unwrap();
+    assert_eq!(joined.job_id, job);
+    assert!(!joined.created);
+    h.source.block.store(false, SeqCst);
+    h.source.resume.notify_one();
+    let mut events = Vec::new();
+    for _ in 0..3 {
+        events.push(bounded(rx.recv()).await.unwrap());
+    }
+    assert_eq!(events[0].folder_id, "w");
+    assert_eq!(events[0].attempt, 1);
+    assert_eq!(events[1].folder_id, "absent-0");
+    assert_eq!(events[2].folder_id, "n");
+    assert!(matches!(events[2].outcome, ScrapeOutcome::Matched(_)));
+    assert_eq!(h.source.calls.load(SeqCst), 2);
+    h.service.cancel(&h.sid, &job);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33b_a_new_request_keeps_the_results() {
+    let h = Harness::new().await;
+    h.sql("INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at) VALUES('a','n','r','unscraped',1,'ABC-999',1,1);");
+    let (job, mut rx) = h.start();
+    assert_eq!(bounded(rx.recv()).await.unwrap().folder_id, "w");
+    assert_eq!(bounded(rx.recv()).await.unwrap().folder_id, "z");
+    let before = h.source.calls.load(SeqCst);
+    let joined = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "new",
+            vec!["n".into()],
+            ScrapePlacement::Front,
+            h.ports.queue.clone(),
+            tokio::sync::mpsc::unbounded_channel().0,
+        )
+        .unwrap();
+    assert_eq!(joined.job_id, job);
+    assert!(!joined.created);
+    let added = bounded(rx.recv()).await.unwrap();
+    assert_eq!((added.folder_id.as_str(), added.attempt), ("n", 1));
+    let page = h.service.preview_results(&h.sid, &job, None, 10).unwrap();
+    assert_eq!(page.rows.len(), 3);
+    assert!(
+        page.rows
+            .iter()
+            .all(|row| matches!(row.outcome, ScrapeOutcome::Matched(_)))
+    );
+    assert_eq!(h.source.calls.load(SeqCst), before + 1);
+    let redone = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "again",
+            vec!["w".into()],
+            ScrapePlacement::Front,
+            h.ports.queue.clone(),
+            tokio::sync::mpsc::unbounded_channel().0,
+        )
+        .unwrap();
+    assert_eq!(redone.job_id, job);
+    assert!(!redone.created);
+    let again = bounded(rx.recv()).await.unwrap();
+    assert_eq!((again.folder_id.as_str(), again.attempt), ("w", 2));
+    let page = h.service.preview_results(&h.sid, &job, None, 10).unwrap();
+    assert_eq!(page.rows.len(), 3);
+    assert!(page.rows.iter().any(|row| row.folder_id == "w"
+        && row.attempt == 2
+        && matches!(row.outcome, ScrapeOutcome::Matched(_))));
+    h.service.cancel(&h.sid, &job);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33b_scrape_all_adds_only_what_is_missing() {
+    let h = Harness::new().await;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let job = h
+        .service
+        .preview(&h.sid, vec!["w".into()], h.ports.queue.clone(), tx)
+        .unwrap();
+    assert_eq!(bounded(rx.recv()).await.unwrap().folder_id, "w");
+    assert_eq!(h.source.calls.load(SeqCst), 1);
+    let joined = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "all",
+            vec!["w".into(), "z".into()],
+            ScrapePlacement::Back,
+            h.ports.queue.clone(),
+            tokio::sync::mpsc::unbounded_channel().0,
+        )
+        .unwrap();
+    assert_eq!(joined.job_id, job);
+    assert!(!joined.created);
+    let added = bounded(rx.recv()).await.unwrap();
+    assert_eq!((added.folder_id.as_str(), added.attempt), ("z", 1));
+    assert_eq!(h.source.calls.load(SeqCst), 2);
+    let page = h.service.preview_results(&h.sid, &job, None, 10).unwrap();
+    assert_eq!(page.rows.len(), 2);
+    h.service.cancel(&h.sid, &job);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33b_a_request_id_keeps_its_answer() {
+    let h = Harness::new().await;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let first = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "same",
+            vec!["w".into()],
+            ScrapePlacement::Front,
+            h.ports.queue.clone(),
+            tx,
+        )
+        .unwrap();
+    assert!(first.created);
+    assert_eq!(bounded(rx.recv()).await.unwrap().folder_id, "w");
+    assert_eq!(h.source.calls.load(SeqCst), 1);
+    let again = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "same",
+            vec!["w".into()],
+            ScrapePlacement::Front,
+            h.ports.queue.clone(),
+            tokio::sync::mpsc::unbounded_channel().0,
+        )
+        .unwrap();
+    assert_eq!(again.job_id, first.job_id);
+    assert!(!again.created);
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(h.source.calls.load(SeqCst), 1);
+    assert!(rx.try_recv().is_err());
+    h.service.cancel(&h.sid, &first.job_id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33b_retry_is_admitted_next() {
+    let h = Harness::new().await;
+    h.source.miss.store(true, SeqCst);
+    h.fallback.miss.store(true, SeqCst);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let started = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "retry-start",
+            vec!["w".into()],
+            ScrapePlacement::Back,
+            h.ports.queue.clone(),
+            tx,
+        )
+        .unwrap();
+    let job = started.job_id;
+    let first = bounded(rx.recv()).await.unwrap();
+    assert_eq!(first.folder_id, "w");
+    assert!(matches!(first.outcome, ScrapeOutcome::NotFound));
+    h.started().await;
+    let mut sql = String::from(
+        "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at) VALUES",
+    );
+    for index in 0..500 {
+        if index > 0 {
+            sql.push(',');
+        }
+        sql.push_str(&format!(
+            "('a','back-{index}','r','unscraped',1,'ABC-{index:03}',1,1)"
+        ));
+    }
+    sql.push(';');
+    h.sql(&sql);
+    h.source.miss.store(false, SeqCst);
+    h.fallback.miss.store(false, SeqCst);
+    h.source.block.store(true, SeqCst);
+    let folders: Vec<String> = (0..500).map(|index| format!("back-{index}")).collect();
+    let joined = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "retry-all",
+            folders,
+            ScrapePlacement::Back,
+            h.ports.queue.clone(),
+            tokio::sync::mpsc::unbounded_channel().0,
+        )
+        .unwrap();
+    assert_eq!(joined.job_id, job);
+    h.started().await;
+    assert!(h.source.calls.load(SeqCst) >= 2);
+    h.service
+        .retry_preview(&h.sid, &job, vec!["w".into()])
+        .unwrap();
+    h.source.block.store(false, SeqCst);
+    h.source.resume.notify_one();
+    let mut retried = None;
+    let mut later = None;
+    for index in 0..4 {
+        let event = bounded(rx.recv()).await.unwrap();
+        if event.folder_id == "w" && event.attempt == 2 && retried.is_none() {
+            retried = Some(index);
+        }
+        if event.folder_id == "back-1" && later.is_none() {
+            later = Some(index);
+        }
+    }
+    assert_eq!(retried, Some(1));
+    assert_eq!(later, Some(2));
+    h.service.cancel(&h.sid, &job);
 }
 
 #[tokio::test(start_paused = true)]

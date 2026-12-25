@@ -1,7 +1,7 @@
 use super::*;
 use crate::ipc::command::{run_blocking, timed_command};
 use crate::ipc::dto::library::*;
-use mypikpak_core::library::{ScrapeJobEvent, write::WritePorts};
+use mypikpak_core::library::{ScrapeJobEvent, ScrapePlacement, write::WritePorts};
 use tauri::Emitter;
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -67,22 +67,34 @@ pub async fn library_scrape_preview<R: Runtime>(
                 .scrape
                 .as_ref()
                 .ok_or(DomainError::UnsupportedCapability)?;
-            let mut slot = mypikpak_core::sync::lock(&state.preview_job);
-            if let Some((session, request, job)) = slot.as_ref()
-                && session == &s
-                && request == &input.request_id
-                && svc.preview_is_open(&s, job)
-            {
+            let placement = match input.placement {
+                LibraryScrapePlacementDto::Front => ScrapePlacement::Front,
+                LibraryScrapePlacementDto::Back => ScrapePlacement::Back,
+            };
+            let (tx, mut rx) = unbounded_channel();
+            let started = {
+                let mut slot = mypikpak_core::sync::lock(&state.preview_job);
+                let started = svc.preview_ordered_placed(
+                    &s,
+                    &input.request_id,
+                    input.folder_ids.clone(),
+                    placement,
+                    runtime.queue.clone(),
+                    tx,
+                )?;
+                if started.created {
+                    *slot = Some((s.clone(), input.request_id.clone(), started.job_id.clone()));
+                }
+                started
+            };
+            if !started.created {
                 return Ok(LibraryPreviewDto {
-                    job_id: job.clone(),
+                    job_id: started.job_id,
                 });
             }
-            let (tx, mut rx) = unbounded_channel();
             let account = state.session.committed_account(&s)?;
             let scope = state.tasks.account_scope(&account);
-            let job_id =
-                svc.preview_ordered(&s, input.folder_ids.clone(), runtime.queue.clone(), tx)?;
-            *slot = Some((s.clone(), input.request_id.clone(), job_id.clone()));
+            let job_id = started.job_id;
             state
                 .tasks
                 .spawn("library.preview_progress", scope, async move {

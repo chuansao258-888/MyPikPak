@@ -131,8 +131,9 @@ export interface LibraryActorPhotoStartResult { jobId: string; total: number }
 export interface LibraryActorPhotoUrl { entityId: number; url: string }
 type Session = { expectedSessionId: string };
 type Job = Session & { jobId: string };
+export type ScrapePlacement = "front" | "back";
 export interface LibraryScrapePort {
-  scrapePreview(input: Session & { requestId: string; folderIds: string[] }): Promise<{ jobId: string }>;
+  scrapePreview(input: Session & { requestId: string; folderIds: string[]; placement: ScrapePlacement }): Promise<{ jobId: string }>;
   scrapeStatus(input: Session & { jobId?: string | null }): Promise<ScrapeStatus>;
   scrapeResults(input: Job & { cursor?: string | null; limit: number }): Promise<ScrapeResultsPage>;
   scrapeRetry(input: Job & { folderIds: string[] }): Promise<void>;

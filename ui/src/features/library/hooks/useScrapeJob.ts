@@ -11,6 +11,7 @@ import {
   type ScrapeDetail,
   type ScrapeEvent,
   type ScrapeOutcome,
+  type ScrapePlacement,
   type ScrapeProgress,
   type ScrapeSource,
   type ScrapeStage,
@@ -23,6 +24,7 @@ const text = zhCN.library.scrape;
 const MAX_SCRAPE_JOB_FOLDERS = 10_000;
 const WORKS_PAGE_LIMIT = 96;
 const RESULTS_PAGE_LIMIT = 500;
+const MAX_PROGRESS_ROWS = 50;
 
 export interface PreviewRow {
   work: LibraryWork;
@@ -170,6 +172,8 @@ export function useScrapeJob(
   const listVersion = useRef(0);
   const worksRef = useRef(works);
   worksRef.current = works;
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   const hydratedPartialRef = useRef(hydratedPartial);
   hydratedPartialRef.current = hydratedPartial;
   const committedRef = useRef<Set<string>>(new Set());
@@ -381,27 +385,76 @@ export function useScrapeJob(
 
   function startPreview(selection?: LibraryWork[]) {
     if (action.current) return;
-    const previousJobId = clearJobLocally();
+    const placement: ScrapePlacement = selection ? "front" : "back";
     const token = generation.current;
+    const previousJobId = job.current;
+    const previousStatus = serverStatus;
     setBatch(null);
     setOpen(true);
     setError("");
     setOverwrite(false);
+    void refreshOps();
+    let addedIds: string[] = [];
+    const restores = new Map<string, PreviewRow>();
+    const restoredCounted: string[] = [];
+    let reopened = 0;
+    let matchedDown = 0;
+    let statusAdjusted = false;
+    const namedIds = selection ? new Set(selection.map((work) => work.folderId)) : null;
     if (selection) {
-      setRows(selection.map((work) => ({ work, attempt: 1, checked: false })));
+      const currentRows = rowsRef.current;
+      const existingById = new Map(currentRows.map((row) => [row.work.folderId, row]));
+      const namedRows: PreviewRow[] = [];
+      for (const work of selection) {
+        const existing = existingById.get(work.folderId);
+        if (!existing) {
+          addedIds.push(work.folderId);
+          namedRows.push({ work, attempt: 1, checked: false });
+        } else if (existing.outcome) {
+          restores.set(work.folderId, existing);
+          if (countedOutcomesRef.current.has(work.folderId)) {
+            countedOutcomesRef.current.delete(work.folderId);
+            restoredCounted.push(work.folderId);
+          }
+          reopened += 1;
+          if (existing.outcome.kind === "matched") matchedDown += 1;
+          namedRows.push({
+            ...existing,
+            attempt: existing.attempt + 1,
+            outcome: undefined,
+            refusedBy: undefined,
+            stage: undefined,
+            detail: undefined,
+            choosing: false,
+            checked: false,
+          });
+        } else {
+          namedRows.push(existing);
+        }
+      }
+      const nextRows = [...namedRows, ...currentRows.filter((row) => !namedIds!.has(row.work.folderId))];
+      rowsRef.current = nextRows;
+      setRows(nextRows);
+      if (hydratedPartial && previousStatus && reopened > 0) {
+        statusAdjusted = true;
+        setServerStatus((prev) => prev && prev.jobId === previousStatus.jobId ? {
+          ...prev,
+          done: Math.max(0, prev.done - reopened),
+          waiting: prev.waiting + reopened,
+          matched: Math.max(0, prev.matched - matchedDown),
+        } : prev);
+      }
     } else {
       setLoadingList(true);
     }
-    void refreshOps();
     pending.current = pending.current.then(async () => {
-      if (previousJobId) {
-        await port.scrapeCancel({ ...session, jobId: previousJobId }).catch(() => undefined);
-      }
       await ready.current;
       if (token !== generation.current) return;
-      const batchWorks = selection ? [...selection] : [];
-      if (!selection) {
-        // LIB-B33: 「刮削全部未刮削」 gathers every unscraped work without a click in between.
+      let batchWorks: LibraryWork[] = [];
+      if (selection) {
+        batchWorks = [...selection];
+      } else {
+        // LIB-B33/LIB-B33b: 「刮削全部未刮削」 adds what is missing at the back.
         let next: string | null = null;
         do {
           const remainingBudget = MAX_SCRAPE_JOB_FOLDERS - batchWorks.length;
@@ -417,32 +470,75 @@ export function useScrapeJob(
           batchWorks.push(...page.works);
           next = page.nextCursor;
         } while (next && batchWorks.length < MAX_SCRAPE_JOB_FOLDERS);
+        const known = new Set(rowsRef.current.map((row) => row.work.folderId));
+        const missing = batchWorks.filter((work) => !known.has(work.folderId));
+        addedIds = missing.map((work) => work.folderId);
+        if (missing.length) {
+          const addedRows: PreviewRow[] = missing.map((work) => ({ work, attempt: 1, checked: false }));
+          const nextRows = [...rowsRef.current, ...addedRows];
+          rowsRef.current = nextRows;
+          setRows(nextRows);
+        }
         setLoadingList(false);
-        if (!batchWorks.length) return;
-        setRows(batchWorks.map((work) => ({ work, attempt: 1, checked: false })));
+        if (!missing.length) return;
+        batchWorks = missing;
       }
-      if (!batchWorks.length) return;
+      if (!batchWorks.length) {
+        setLoadingList(false);
+        return;
+      }
       early.current = [];
       const result = await port.scrapePreview({
-        ...session, requestId: newRequestId(), folderIds: batchWorks.map((w) => w.folderId),
+        ...session,
+        requestId: newRequestId(),
+        folderIds: batchWorks.map((work) => work.folderId),
+        placement,
       });
       if (token !== generation.current) {
+        early.current = null;
         await port.scrapeCancel({ ...session, jobId: result.jobId }).catch(() => undefined);
         return;
       }
+      const events = early.current ?? [];
+      early.current = null;
+      const previous = job.current;
+      if (previous && previous !== result.jobId) {
+        const keep = new Set<string>(addedIds);
+        if (namedIds) for (const id of namedIds) keep.add(id);
+        const nextRows = rowsRef.current.filter((row) => keep.has(row.work.folderId));
+        rowsRef.current = nextRows;
+        setRows(nextRows);
+      }
       job.current = result.jobId;
       setActiveJobId(result.jobId);
-      const events = early.current;
-      early.current = null;
       events.forEach(receive);
     }).catch(() => {
-      if (token === generation.current) {
+      if (token !== generation.current) {
         early.current = null;
-        setLoadingList(false);
-        setRows([]);
-        setActiveJobId(null);
-        setError(text.error);
+        return;
       }
+      const buffered = early.current ?? [];
+      early.current = null;
+      const addedSet = new Set(addedIds);
+      setRows((items) => {
+        const next = items
+          .map((row) => restores.get(row.work.folderId) ?? row)
+          .filter((row) => !addedSet.has(row.work.folderId));
+        rowsRef.current = next;
+        return next;
+      });
+      for (const id of restoredCounted) countedOutcomesRef.current.add(id);
+      if (statusAdjusted && previousStatus) {
+        setServerStatus((prev) => prev && prev.jobId === previousStatus.jobId ? {
+          ...prev,
+          done: Math.min(prev.total, prev.done + reopened),
+          waiting: Math.max(0, prev.waiting - reopened),
+          matched: prev.matched + matchedDown,
+        } : prev);
+      }
+      setLoadingList(false);
+      setError(text.error);
+      if (job.current === previousJobId && previousJobId) buffered.forEach(receive);
     });
     return pending.current;
   }
@@ -706,7 +802,7 @@ export function useScrapeJob(
       }).length;
   const batchRunning = Boolean(batch) && batchTerminal < batchTotal;
 
-  const progressRows: ProgressRow[] = [];
+  const allProgressRows: ProgressRow[] = [];
   const seen = new Set<string>();
   if (batch) {
     for (const folderId of batch.folderIds) {
@@ -715,13 +811,13 @@ export function useScrapeJob(
       seen.add(folderId);
       if (op) {
         const state = opState(op);
-        progressRows.push({ folderId, title: titleFor(folderId), state, opId: op.opId });
+        allProgressRows.push({ folderId, title: titleFor(folderId), state, opId: op.opId });
       } else if (row && !row.outcome) {
-        progressRows.push({ folderId, title: titleFor(folderId), state: "fetching" });
+        allProgressRows.push({ folderId, title: titleFor(folderId), state: "fetching" });
       } else if (row?.outcome?.kind === "failed") {
-        progressRows.push({ folderId, title: titleFor(folderId), state: "failed", previewRetry: true });
+        allProgressRows.push({ folderId, title: titleFor(folderId), state: "failed", previewRetry: true });
       } else {
-        progressRows.push({ folderId, title: titleFor(folderId), state: batch.ready ? "done" : "queued" });
+        allProgressRows.push({ folderId, title: titleFor(folderId), state: batch.ready ? "done" : "queued" });
       }
     }
   }
@@ -729,8 +825,17 @@ export function useScrapeJob(
     if (seen.has(op.folderId)) continue;
     seen.add(op.folderId);
     const state = opState(op);
-    progressRows.push({ folderId: op.folderId, title: titleFor(op.folderId), state, opId: op.opId });
+    allProgressRows.push({ folderId: op.folderId, title: titleFor(op.folderId), state, opId: op.opId });
   }
+  // LIB-B33c: failed first, then those being written; at most 50 rows.
+  const progressRank = (state: ProgressState) =>
+    state === "failed" ? 0 : state === "writing" || state === "fetching" ? 1 : state === "queued" ? 2 : 3;
+  const progressRows = allProgressRows
+    .map((row, index) => ({ row, index }))
+    .sort((left, right) => progressRank(left.row.state) - progressRank(right.row.state) || left.index - right.index)
+    .slice(0, MAX_PROGRESS_ROWS)
+    .map((entry) => entry.row);
+  const progressHidden = Math.max(0, allProgressRows.length - progressRows.length);
 
   const progressError = batch?.error ?? "";
   const writeVisible = Boolean(progressError) || batchRunning || ops.length > 0;
@@ -767,7 +872,7 @@ export function useScrapeJob(
     commitSelected, retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
     withSubtitles, setWithSubtitles, findSubtitle, refreshSubtitleStatus, subtitleStates,
     lookup, writeProgress,
-    progressRows, progressVisible, progressLabel, progressFailed, progressError,
+    progressRows, progressHidden, progressVisible, progressLabel, progressFailed, progressError,
   };
 }
 export type ScrapeJob = ReturnType<typeof useScrapeJob>;
