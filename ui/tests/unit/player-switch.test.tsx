@@ -257,13 +257,43 @@ describe("PERF-V1 Phase B (VWR-B16) immediate switch cover", () => {
     await h.settleControl(1, openedFor(1, 2));
   });
 
-  it("boundary_click_no_cover", () => {
+  it("boundary_click_no_cover, UI-69 the button of that direction is off", () => {
     const h = harness();
     h.clickPrev();
     expect(cover()).toBeNull();
     expect(screen.queryByRole("status", { name: "正在加载" })).not.toBeInTheDocument();
-    expect(screen.getByText("已是第一项")).toBeInTheDocument();
+    expect(screen.queryByText("已是第一项")).toBeNull();
+    for (const button of screen.getAllByRole("button", { name: "上一项" })) expect(button).toBeDisabled();
     expect(h.controlCalls).toHaveLength(0);
+  });
+
+  it("UI-69 the item the window is going to decides which direction is off", async () => {
+    const h = harness();
+    const isOff = (name: string) => {
+      const buttons = screen.getAllByRole<HTMLButtonElement>("button", { name });
+      expect(buttons).toHaveLength(2); // On the picture and in the bar.
+      expect(buttons[0]!.disabled).toBe(buttons[1]!.disabled);
+      return buttons[0]!.disabled;
+    };
+    expect([isOff("上一项"), isOff("下一项")]).toEqual([true, false]);
+    h.clickFilm("e-5");
+    expect([isOff("上一项"), isOff("下一项")]).toEqual([false, true]);
+    await h.settleControl(0, openedFor(4, 2));
+    expect([isOff("上一项"), isOff("下一项")]).toEqual([false, true]);
+    h.clickNext();
+    expect(h.controlCalls).toHaveLength(1);
+  });
+
+  it("UI-69 a button that turns off under the keyboard focus hands the focus to the picture", async () => {
+    const h = harness();
+    h.clickFilm("e-4");
+    await h.settleControl(0, openedFor(3, 2));
+    const next = screen.getAllByRole("button", { name: "下一项" })[1]!;
+    act(() => next.focus());
+    fireEvent.click(next);
+    expect(next).toBeDisabled();
+    expect(screen.getByRole("main")).toHaveFocus();
+    await h.settleControl(1, openedFor(4, 3));
   });
 
   it("poster_from_filmstrip_peek", async () => {

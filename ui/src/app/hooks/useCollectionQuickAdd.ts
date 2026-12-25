@@ -3,7 +3,7 @@ import { dispatchCollectionMembershipChanged } from "../../components/collection
 import { zhCN } from "../../locales/zh-CN";
 import { usePublishError } from "./usePublishError";
 import type { CollectionsPort } from "../../domain/collections";
-import { readRecentCollections, rememberRecentCollections, type RecentCollection } from "../../components";
+import { readRecentCollections, syncRecentCollections, type RecentCollection } from "../../components";
 
 export function useCollectionQuickAdd(port: CollectionsPort | undefined, sessionId: string, accountKey: string, publishFeedback: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void) {
   const [recent, setRecent] = useState<RecentCollection[]>(() => readRecentCollections(accountKey));
@@ -21,14 +21,15 @@ export function useCollectionQuickAdd(port: CollectionsPort | undefined, session
     try {
       const tree = await port.listTree({ expectedSessionId: sessionId });
       const node = tree.find((item) => item.collectionId === collectionId);
-      if (!node) return;
+      syncRecentCollections(accountKey, tree);
+      if (!node) { publishError(zhCN.shell.app.quickAddListDeleted); return; }
       const memberships = await port.entryMemberships({ expectedSessionId: sessionId, entryIds });
       const already = new Set(memberships.filter((item) => item.collectionIds.includes(collectionId)).map((item) => item.entryId));
       const addedIds = entryIds.filter((id) => !already.has(id));
-      if (!addedIds.length) { rememberRecentCollections(accountKey, tree, [collectionId]); return; }
+      if (!addedIds.length) { syncRecentCollections(accountKey, tree, [collectionId]); return; }
       await port.setMemberships({ expectedSessionId: sessionId, entryIds: addedIds, addCollectionIds: [collectionId], removeCollectionIds: [] });
       dispatchCollectionMembershipChanged();
-      rememberRecentCollections(accountKey, tree, [collectionId]);
+      syncRecentCollections(accountKey, tree, [collectionId]);
       publishFeedback(zhCN.shell.app.quickAdded(node.name, addedIds.length), "check", { label: zhCN.shell.app.undo, onClick: () => {
         void port.setMemberships({ expectedSessionId: sessionId, entryIds: addedIds, addCollectionIds: [], removeCollectionIds: [collectionId] }).then(() => dispatchCollectionMembershipChanged()).catch(() => publishError(zhCN.shell.app.undoFailed));
       } });

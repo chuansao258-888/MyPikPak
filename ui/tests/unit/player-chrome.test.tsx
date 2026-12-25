@@ -586,6 +586,15 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
     expect(within(panel).queryByText("48%")).not.toBeInTheDocument();
   });
 
+  it("UI-69 a single item has no round buttons on the picture and both buttons in the bar are off", () => {
+    const { opened, playbackPort, playerPort } = createChromePorts();
+    opened.film.items.pop();
+    render(<PlayerPage port={playbackPort} playerPort={playerPort} entryId="e-1" sessionId="s1" initialOpened={opened} />);
+    expect(document.querySelector(".mp-viewer-side-nav")).toBeNull();
+    expect(screen.getByRole("button", { name: "上一项" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "下一项" })).toBeDisabled();
+  });
+
   it("UI-5 player icon buttons share light overlay hover/active look with rate and quality", () => {
     const sharedControls = fs.readFileSync(
       path.resolve(import.meta.dirname, "../../src/components/styles/components/shared-controls.css"),

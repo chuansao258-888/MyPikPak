@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Icon, IconButton, MediaStepButton } from "../../components";
 import "./player.css";
 import { zhCN } from "../../locales/zh-CN";
@@ -67,8 +67,6 @@ export function PlayerPage({
     currentKey,
     playerState,
     pendingNav,
-    boundary,
-    setBoundary,
     keepLongEdge,
     actionNotice,
     setActionNotice,
@@ -136,8 +134,7 @@ export function PlayerPage({
     activeMenu !== null ||
     externalDialogOpen ||
     qualityFallbackOpen ||
-    subtitleFailedOpen ||
-    boundary !== null;
+    subtitleFailedOpen;
 
   const {
     controlsHidden,
@@ -165,6 +162,15 @@ export function PlayerPage({
   const items = opened?.film.items ?? [];
   const currentIndex = opened?.film.currentIndex ?? 0;
   const currentItem = items[currentIndex];
+  // UI-69: the item the window is going to decides, so that the buttons are right during a switch as well.
+  const targetIndex = pendingNav ? items.findIndex((item) => item.entryId === pendingNav.targetEntryId) : -1;
+  const position = targetIndex < 0 ? currentIndex : targetIndex;
+  const hasPrev = position > 0;
+  const hasNext = position < items.length - 1;
+  // A button that turns off under the focus sends no blur event; the controls would stay on the picture.
+  useLayoutEffect(() => {
+    if (document.activeElement?.matches(":disabled")) parkFocusOnRoot();
+  }, [hasPrev, hasNext, parkFocusOnRoot]);
   const isAudio = currentItem?.category === "audio";
   const regionLabel = isAudio ? zhCN.player.audioRegionLabel : zhCN.player.regionLabel;
   const displayName = opened?.name ?? currentItem?.name ?? regionLabel;
@@ -274,35 +280,26 @@ export function PlayerPage({
           onCoverHidden={() => playerPort?.notifyCoverHidden?.()}
         />
 
-        <MediaStepButton
-          direction="prev"
-          className={`mp-player-chrome${controlsHidden ? " mp-player-chrome--hidden" : ""}`}
-          aria-label={zhCN.player.prevItem}
-          tabIndex={hiddenTabIndex}
-          inert={controlsHidden || undefined}
-          aria-hidden={controlsHidden || undefined}
-          onPointerEnter={handleControlsPointerEnter}
-          onPointerLeave={handleControlsPointerLeave}
-          onClick={stepPrev}
-        />
-
-        <MediaStepButton
-          direction="next"
-          className={`mp-player-chrome${controlsHidden ? " mp-player-chrome--hidden" : ""}`}
-          aria-label={zhCN.player.nextItem}
-          tabIndex={hiddenTabIndex}
-          inert={controlsHidden || undefined}
-          aria-hidden={controlsHidden || undefined}
-          onPointerEnter={handleControlsPointerEnter}
-          onPointerLeave={handleControlsPointerLeave}
-          onClick={stepNext}
-        />
+        {items.length > 1 ? (["prev", "next"] as const).map((direction) => (
+          <MediaStepButton
+            key={direction}
+            direction={direction}
+            className={`mp-player-chrome${controlsHidden ? " mp-player-chrome--hidden" : ""}`}
+            aria-label={direction === "prev" ? zhCN.player.prevItem : zhCN.player.nextItem}
+            disabled={direction === "prev" ? !hasPrev : !hasNext}
+            tabIndex={hiddenTabIndex}
+            inert={controlsHidden || undefined}
+            aria-hidden={controlsHidden || undefined}
+            onPointerEnter={handleControlsPointerEnter}
+            onPointerLeave={handleControlsPointerLeave}
+            onClick={direction === "prev" ? stepPrev : stepNext}
+          />
+        )) : null}
 
         <PlayerOverlays
           playerState={playerState}
           recoveredNotice={recoveredNotice}
           actionNotice={actionNotice}
-          boundary={boundary}
           qualityFallbackOpen={qualityFallbackOpen}
           subtitleFailedOpen={subtitleFailedOpen}
           externalDialogOpen={externalDialogOpen}
@@ -317,9 +314,6 @@ export function PlayerPage({
           onReconnectStream={() => void reconnectStream()}
           onDismissQualityFallback={() => setQualityFallbackOpen(false)}
           onDismissSubtitleFailed={() => setSubtitleFailedOpen(false)}
-          onDismissBoundary={() => setBoundary(null)}
-          onStepPrev={stepPrev}
-          onStepNext={stepNext}
           onCloseExternalDialog={() => setExternalDialogOpen(false)}
           onConfirmExternalPlayer={(id) => void launchExternal(id)}
         />
@@ -396,6 +390,8 @@ export function PlayerPage({
           settingsTab={settingsTab}
           externalPlayers={externalPlayers}
           hasFullscreen={hasFullscreen}
+          hasPrev={hasPrev}
+          hasNext={hasNext}
           qualityBtnRef={qualityBtnRef}
           rateBtnRef={rateBtnRef}
           subtitleBtnRef={subtitleBtnRef}

@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Button, Checkbox, Dialog, FieldShell, Icon, InlineNotice, Input } from "../../../components";
 import { dispatchCollectionMembershipChanged } from "../../../components/collectionMembershipEvents";
 import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
-import { rememberRecentCollections } from "../../../components";
+import { syncRecentCollections } from "../../../components";
 import { collectionsCopy } from "../../../locales/zh-CN/collections";
 
 interface Props {
@@ -44,10 +44,11 @@ export function CollectionPickerDialog({ hostedInLibrary = false, port, sessionI
         counts[node.collectionId] = count;
         choices[node.collectionId] = count === 0 ? "none" : count === entryIds.length ? "all" : "mixed";
       }
+      syncRecentCollections(accountKey, nodes);
       setTree(nodes); setInitial(choices); setIncludedCounts(counts); setPending(false);
     }).catch(() => { if (live) { setError(t.loadFailedRetry); setPending(false); } });
     return () => { live = false; };
-  }, [port, sessionId, entryIds]);
+  }, [port, sessionId, accountKey, entryIds]);
 
   const save = async () => {
     setPending(true); setError("");
@@ -56,7 +57,7 @@ export function CollectionPickerDialog({ hostedInLibrary = false, port, sessionI
       await port.setMemberships({ expectedSessionId: sessionId, entryIds,
         addCollectionIds: entries.filter(([, value]) => value).map(([id]) => id),
         removeCollectionIds: entries.filter(([, value]) => !value).map(([id]) => id) });
-      rememberRecentCollections(accountKey, tree, entries.filter(([, value]) => value).map(([id]) => id));
+      syncRecentCollections(accountKey, tree, entries.filter(([, value]) => value).map(([id]) => id));
       dispatchCollectionMembershipChanged();
       onSaved?.(entries.some(([, value]) => value) ? entryIds : []); onClose();
     } catch { setError(t.saveFailedRetry); setPending(false); }

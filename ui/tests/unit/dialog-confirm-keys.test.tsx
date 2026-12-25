@@ -175,11 +175,11 @@ const CASES: DialogCase[] = [
     ui: (onClose) => <BatchTagDialog open works={[]} port={{ workDetails: vi.fn(), tagsEdit: vi.fn().mockResolvedValue({ tags: [] }) }} sessionId="s" tagOptions={[]}
       originElement={null} onClose={onClose} onSaved={noop} /> },
   { name: "PlayerOverlays", focus: "confirm",
-    ui: (onClose) => <PlayerOverlays playerState={{} as never} recoveredNotice={false} actionNotice={null} boundary={null}
+    ui: (onClose) => <PlayerOverlays playerState={{} as never} recoveredNotice={false} actionNotice={null}
       qualityFallbackOpen={false} subtitleFailedOpen={false} externalDialogOpen externalPlayers={[{ id: "vlc", name: "VLC" } as never]}
       externalBtnRef={{ current: null }} onRestartFromBeginning={noop} onDismissResumeNotice={noop} onRefreshStream={noop}
-      onReconnectStream={noop} onDismissQualityFallback={noop} onDismissSubtitleFailed={noop} onDismissBoundary={noop}
-      onStepPrev={noop} onStepNext={noop} onCloseExternalDialog={onClose} onConfirmExternalPlayer={noop} /> },
+      onReconnectStream={noop} onDismissQualityFallback={noop} onDismissSubtitleFailed={noop}
+      onCloseExternalDialog={onClose} onConfirmExternalPlayer={noop} /> },
   { name: "ShareCodeDialog", focus: "field",
     ui: (onClose) => <ShareCodeDialog open sessionId="s" resolve={vi.fn()} originElement={null} onClose={onClose} onValid={noop} onSessionChanged={noop} /> },
   { name: "AboutSection", focus: "confirm",

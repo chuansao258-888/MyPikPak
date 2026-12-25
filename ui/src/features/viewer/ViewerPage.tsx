@@ -407,13 +407,16 @@ export function ViewerPage({
               <Button variant="primary" onClick={dismissBoundary}>
                 {zhCN.viewer.backToCurrent}
               </Button>
-              <Button
-                variant="secondary"
-                appearance="overlay"
-                onClick={boundary === "first" ? stepNext : stepPrev}
-              >
-                {boundary === "first" ? zhCN.viewer.nextItem : zhCN.viewer.prevItem}
-              </Button>
+              {/* UI-69: with one single item there is nothing to go to in the other direction either. */}
+              {items.length > 1 ? (
+                <Button
+                  variant="secondary"
+                  appearance="overlay"
+                  onClick={boundary === "first" ? stepNext : stepPrev}
+                >
+                  {boundary === "first" ? zhCN.viewer.nextItem : zhCN.viewer.prevItem}
+                </Button>
+              ) : null}
             </div>
           </div>
         ) : null}

@@ -93,18 +93,16 @@ impl CloudService {
         let mut ended: Vec<CloudTaskView> = Vec::new();
         let mut unresolved = Vec::new();
         let mut lookup = Vec::new();
-        let mut candidates: Vec<CloudTaskView> = previous_active
-            .into_iter()
-            .filter(|task| !fresh.contains_key(&task.task_id))
-            .collect();
-        candidates.extend(
-            previous_unresolved
-                .into_iter()
-                .filter(|task| !fresh.contains_key(&task.task_id)),
-        );
         let mut seen_candidates = HashSet::new();
-        for task in candidates {
+        for task in previous_active.into_iter().chain(previous_unresolved) {
             if !seen_candidates.insert(task.task_id.clone()) {
+                continue;
+            }
+            if let Some(record) = fresh.get(&task.task_id) {
+                // LC-66: the server keeps a failed task in its running list.
+                if !record.state.is_active() {
+                    ended.push(view_of(record.clone()));
+                }
                 continue;
             }
             self.fence(expected, epoch)?;

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LibraryEntityPage, LibraryPort, LibraryWorkPage } from "../../src/domain/library";
 import { flush, libraryDetail, libraryEntity, libraryWork, mountLibrary, openActor, openSegment, openWork } from "./support/libraryPage";
+import { addStylesheets } from "./stylesheet-helpers";
 
 type WorksInput = Parameters<LibraryPort["worksPage"]>[0];
 type EntitiesInput = Parameters<LibraryPort["entitiesPage"]>[0];
@@ -336,4 +337,17 @@ describe("Review UI-B U5 and CONS-R10: 演员, 系列, 厂商, 标签", () => {
     expect(screen.getAllByText("第二").length).toBeGreaterThan(0);
     expect(screen.queryByText(ENTITY_APPEND_ERROR)).toBeNull();
   });
+});
+
+it("UI-68 the panels of 片单 end at the page, the other tabs keep the space for the floating ball", async () => {
+  const removeStyles = addStylesheets("features/collections/collections-works.css", "features/library/library.css");
+  mountLibrary(works, libraryOf({ works, nextCursor: null, total: 2 }));
+  await flush();
+  const page = () => getComputedStyle(document.querySelector(".mp-library-page")!).paddingBottom;
+  expect(page()).toBe("84px");
+  await openSegment("片单");
+  expect(page()).toBe("0px");
+  await openSegment("作品");
+  expect(page()).toBe("84px");
+  removeStyles();
 });

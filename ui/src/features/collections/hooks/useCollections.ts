@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { syncRecentCollections } from "../../../components";
 import { dispatchCollectionMembershipChanged } from "../../../components/collectionMembershipEvents";
 import type { CollectionItem, CollectionNode, CollectionsPort } from "../../../domain/collections";
 
@@ -43,6 +44,7 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
     try {
       const next = await port.listTree({ expectedSessionId: sessionId });
       if (!isNewest()) return;
+      syncRecentCollections(accountLabel ?? sessionId, next);
       setTree(next);
       setExpanded((ids) => ids.filter((id) => next.some((node) => node.collectionId === id)));
       setActiveId((id) => id && !next.some((node) => node.collectionId === id) ? null : id);
@@ -53,7 +55,7 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
     } finally {
       if (isNewest()) setTreeLoading(false);
     }
-  }, [port, sessionId]);
+  }, [port, sessionId, accountLabel]);
   const refreshItems = useCallback(async (includeDescendants = false) => {
     const sequence = ++request.current;
     if (!activeId) { setItemsLoading(false); return; }

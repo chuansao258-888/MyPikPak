@@ -179,16 +179,18 @@ function WorkspaceApp({
     onBeforeLogout: () => onBeforeLogoutRef.current(),
   });
   const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife;
+  const accountKey = session?.accountLabel ?? sessionId ?? "";
   // FE-P2-03: one membership/quick-add state for search results and the Files page,
   // so `collectionsPort.listTree` runs once per mount instead of once per consumer.
   const collectionMemberships = useCollectionMemberships(
     collectionsPort && sessionId ? collectionsPort : undefined,
     sessionId ?? "",
+    accountKey,
   );
   const collectionQuickAdd = useCollectionQuickAdd(
     collectionsPort && !isRestoring ? collectionsPort : undefined,
     sessionId ?? "",
-    session?.accountLabel ?? sessionId ?? "",
+    accountKey,
     feedback.publishFeedback,
   );
   const restoringHint = restoreRetrying ? zhCN.account.restoringSessionRetrying : zhCN.account.restoringSession;

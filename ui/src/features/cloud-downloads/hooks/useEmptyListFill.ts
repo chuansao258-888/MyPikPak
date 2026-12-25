@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { AppendStatus } from "./useCloudTasks";
 
 /** So a long history without a hit does not become an endless run of requests. */
@@ -13,8 +13,11 @@ interface EmptyListFill {
   loadMore: () => Promise<void>;
 }
 
-/** UI-63: a list without rows asks for the next page by itself. Returns true as long as rows may still come. */
-export function useEmptyListFill({ cursor, filter, inFlight, append, loadMore }: EmptyListFill): boolean {
+/**
+ * UI-63: a list without rows asks for the next page by itself. `filling` is true while it does so.
+ * `loadNext` is for a click: it counts as the first page of the next run.
+ */
+export function useEmptyListFill({ cursor, filter, inFlight, append, loadMore }: EmptyListFill) {
   const [pages, setPages] = useState(0);
   const lacksRows = cursor !== null;
   const filling = lacksRows && append !== "error" && (append === "loading" || pages < MAX_PAGES_IN_A_ROW);
@@ -26,5 +29,10 @@ export function useEmptyListFill({ cursor, filter, inFlight, append, loadMore }:
     void loadMore();
   }, [filling, cursor, inFlight, loadMore]);
 
-  return filling;
+  const loadNext = useCallback(() => {
+    setPages(1);
+    void loadMore();
+  }, [loadMore]);
+
+  return { filling, loadNext };
 }

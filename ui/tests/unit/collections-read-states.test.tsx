@@ -7,6 +7,7 @@ import type { CollectionItem, CollectionNode, CollectionsPort } from "../../src/
 import type { CollectionWorksPort } from "../../src/domain/collectionWorks";
 import { createSyntheticCollections } from "../../preview/scenarios/collections";
 import { doc, drivePort, folder } from "./stage-i-behavior-helpers";
+import { addStylesheets } from "./stylesheet-helpers";
 
 const S = "s";
 const EMPTY_LIST = "这个片单还是空的";
@@ -251,4 +252,19 @@ describe("Review UI-B U11: failures of the list tree", () => {
     expect(screen.queryByText(REFRESH_FAILED)).toBeNull();
     expect(document.querySelector(".mp-collections-content .mp-inline-notice")).toBeNull();
   });
+});
+
+it("UI-68 the scrolled content of a list keeps the space for the floating ball, an empty list stays centred", async () => {
+  const removeStyles = addStylesheets("features/collections/collections-works.css", "features/collections/collections.css");
+  const { openList } = await openPage();
+  const content = () => getComputedStyle(document.querySelector(".mp-collections-content")!).paddingBottom;
+  // The overview has cards up to the last row too.
+  expect(content()).toBe("84px");
+  await openList("甲");
+  expect(content()).toBe("84px");
+  // A list hides its overflow: pressed together it would lose its last rows and the panel would not scroll.
+  expect(getComputedStyle(screen.getByRole("option").closest(".mp-collections-content > *")!).flexShrink).toBe("0");
+  await openList("乙");
+  expect(content()).toBe("22px"); // The padding of the panel at the 1024 px of the test window.
+  removeStyles();
 });

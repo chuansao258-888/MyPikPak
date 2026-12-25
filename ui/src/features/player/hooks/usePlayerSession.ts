@@ -65,7 +65,6 @@ export function usePlayerSession({
     playerStateReducer,
     initialPlayerState ?? (initialOpened ? mapOpenedToPlayerState(initialOpened) : createDefaultPlayerState()),
   );
-  const [boundary, setBoundary] = useState<"first" | "last" | null>(null);
   const [keepLongEdge, setKeepLongEdge] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [recoveredNotice, setRecoveredNotice] = useState(false);
@@ -201,7 +200,6 @@ export function usePlayerSession({
     mapOpened: mapOpenedToPlayerState,
     dispatch,
     setOpened,
-    setBoundary,
     handleSessionError,
     phase: playerState.phase,
   });
@@ -424,7 +422,7 @@ export function usePlayerSession({
   const dismissResumeNotice = useCallback(() => dispatch({ type: "dismiss_resume" }), []);
 
   return {
-    opened, currentKey, playerState, pendingNav, boundary, setBoundary, keepLongEdge,
+    opened, currentKey, playerState, pendingNav, keepLongEdge,
     actionNotice, setActionNotice, recoveredNotice, qualityFallbackOpen, setQualityFallbackOpen,
     subtitleFailedOpen, setSubtitleFailedOpen, externalPlayers, sessionClosedCode,
     subtitleStyle, updateSubtitleStyle, isDraggingRef, ...actions,

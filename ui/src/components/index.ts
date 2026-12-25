@@ -55,7 +55,7 @@ export {
 export { FormField, type FormFieldProps } from "./FormField";
 export { Icon, type IconName, type IconProps } from "./Icon";
 export { CollectionRecentSubmenu, type RecentCollection } from "./CollectionRecentSubmenu";
-export { readRecentCollections, rememberRecentCollections, collectionRecentKey } from "./collectionRecent";
+export { readRecentCollections, syncRecentCollections, collectionRecentKey } from "./collectionRecent";
 export { InlineNotice, type InlineNoticeProps, type InlineNoticeTone } from "./InlineNotice";
 export { NoticeCard, type NoticeCardProps, type NoticeCardTone } from "./NoticeCard";
 export { FieldShell, type FieldShellProps } from "./FieldShell";

@@ -125,7 +125,7 @@ export function CloudTasksPage({
     [liveTasks, filter],
   );
   const hasMore = status === "ready" && nextCursor !== null;
-  const filling = useEmptyListFill({ cursor: hasMore && visible.length === 0 ? nextCursor : null, filter, inFlight, append, loadMore });
+  const { filling, loadNext } = useEmptyListFill({ cursor: hasMore && visible.length === 0 ? nextCursor : null, filter, inFlight, append, loadMore });
   const windowed = useWindowedList(visible.length, 80);
   const unresolved = snapshot?.unresolved ?? liveTasks.filter((task) => task.state === "outcome_unknown");
 
@@ -353,9 +353,10 @@ export function CloudTasksPage({
       </DriveMenu> : null}
 
       <PagedListFooter
-        hasMore={hasMore && visible.length > 0}
+        // UI-63: without a row the button comes back when the pages stop loading by themselves; a failed page has its own button.
+        hasMore={hasMore && !filling && (visible.length > 0 || append !== "error")}
         append={append}
-        onLoadMore={() => void loadMore()}
+        onLoadMore={loadNext}
         onReload={() => void loadFirst()}
         reloadPending={status === "loading"}
         labels={labels}

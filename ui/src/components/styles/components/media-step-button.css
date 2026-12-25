@@ -21,8 +21,11 @@
 
 .mp-viewer-side-nav--prev { left: 16px; }
 .mp-viewer-side-nav--next { right: 16px; }
-.mp-viewer-side-nav:hover,
+.mp-viewer-side-nav:hover:not(:disabled),
 .mp-viewer-side-nav:focus-visible { background: var(--color-viewer-glass-strong); }
+/* UI-69: the arrow fades and not the button, whose opacity belongs to the hiding of the player controls. */
+.mp-viewer-side-nav:disabled { cursor: not-allowed; }
+.mp-viewer-side-nav:disabled > svg { opacity: .45; }
 
 @media (forced-colors: active) {
   .mp-viewer-side-nav { border-color: CanvasText; }

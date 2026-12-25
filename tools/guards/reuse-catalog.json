@@ -428,7 +428,7 @@
       "kind": "rust-fn",
       "name": "persist_tar_terminal",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 237,
+      "line": 235,
       "signature": "pub(in crate::cloud) async fn persist_tar_terminal( &self, account: &AccountScope, operation_id: &OperationId, state: TarTaskState, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -436,7 +436,7 @@
       "kind": "rust-fn",
       "name": "completed_lookup",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 272,
+      "line": 270,
       "signature": "pub(in crate::cloud) async fn completed_lookup( &self, expected: &str, epoch: u64, account: &AccountScope, wanted: &[CloudTaskView], ) -> HashMap<CloudTaskId, CloudTaskState>",
       "doc": ""
     },
@@ -444,7 +444,7 @@
       "kind": "rust-fn",
       "name": "publish",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 323,
+      "line": 321,
       "signature": "pub(in crate::cloud) fn publish( &self, expected: &str, epoch: u64, generation: u64, result: Result<Collected, DomainError>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -452,7 +452,7 @@
       "kind": "rust-fn",
       "name": "spawn_loop",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 406,
+      "line": 404,
       "signature": "pub(in crate::cloud) fn spawn_loop(self: &Arc<Self>, expected: String)",
       "doc": ""
     },
@@ -460,7 +460,7 @@
       "kind": "rust-fn",
       "name": "stop_poll_loop",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 494,
+      "line": 492,
       "signature": "fn stop_poll_loop(&self, expected: &str)",
       "doc": ""
     },
@@ -27986,11 +27986,11 @@
     },
     {
       "kind": "ts-function",
-      "name": "rememberRecentCollections",
+      "name": "syncRecentCollections",
       "path": "ui/src/components/collectionRecent.ts",
-      "line": 16,
-      "signature": "export function rememberRecentCollections(accountKey: string, tree: readonly RecentCollectionNode[], ids: string[])",
-      "doc": ""
+      "line": 18,
+      "signature": "export function syncRecentCollections(accountKey: string, tree: readonly RecentCollectionNode[], chosen: readonly string[] = [])",
+      "doc": "LC-65: brings the recent lists in line with a tree that was just read: a deleted list leaves, a renamed one gets"
     },
     {
       "kind": "ts-function",

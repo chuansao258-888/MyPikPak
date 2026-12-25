@@ -34,7 +34,6 @@ export interface FilmControlQueueDeps {
   mapOpened: (opened: OpenedPlayback, prev?: PlayerState) => PlayerState;
   dispatch: Dispatch<PlayerStateAction>;
   setOpened: (opened: OpenedPlayback) => void;
-  setBoundary: (boundary: "first" | "last" | null) => void;
   handleSessionError: (
     err: unknown,
     reqSessionId: string,
@@ -168,25 +167,15 @@ export function useFilmControlQueue(deps: FilmControlQueueDeps) {
         let landingIndex: number;
         let navEntryId: string;
         if (action === "select") {
-          if (!targetEntryId || targetEntryId === current.entryId) {
-            d.setBoundary(null);
-            return;
-          }
+          if (!targetEntryId || targetEntryId === current.entryId) return;
           landingIndex = clampIndex(items.findIndex((item) => item.entryId === targetEntryId), items.length);
           navEntryId = targetEntryId;
         } else {
           landingIndex = currentIndex + (action === "step_next" ? 1 : -1);
-          if (landingIndex < 0) {
-            d.setBoundary("first");
-            return;
-          }
-          if (landingIndex >= items.length) {
-            d.setBoundary("last");
-            return;
-          }
+          // UI-69: the button of this direction is off; there is no wrap-around (VWR-B06).
+          if (landingIndex < 0 || landingIndex >= items.length) return;
           navEntryId = items[landingIndex]?.entryId ?? current.entryId;
         }
-        d.setBoundary(null);
         // PV1-B01: a new presented switch starts fresh; the previous session's
         // start (still awaited here) must not clear the new target's cover.
         awaitingStartRef.current = false;

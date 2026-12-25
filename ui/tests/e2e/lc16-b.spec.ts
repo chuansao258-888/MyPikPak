@@ -25,6 +25,7 @@ for (const width of [1440, 980] as const) {
     const picker = page.getByRole("dialog", { name: "移动到" });
     await picker.getByRole("option", { name: "旅行照片", exact: true }).click();
     await picker.getByRole("button", { name: "移动到此处" }).click();
+    await picker.getByRole("button", { name: "移动到", exact: true }).click();
     await expect(row(page, "配乐参考.zip")).toHaveCount(0);
     await row(page, "旅行照片").dblclick();
     await row(page, "配乐参考.zip").dblclick();
@@ -56,17 +57,17 @@ for (const width of [1440, 980] as const) {
     await row(page, "旅行照片").click();
     await page.getByRole("button", { name: "打包为 tar" }).click();
     await page.getByRole("dialog", { name: "打包为 tar" }).getByRole("button", { name: "打包" }).click();
-    await expect(row(page, "旅行照片").getByText("打包中…", { exact: true })).toBeVisible();
+    await expect(row(page, "旅行照片").getByText("打包中…")).toBeVisible();
     await shoot(page, `lc16-b-pack-running-${width}.png`);
 
     await expect(row(page, "旅行照片.tar")).toBeVisible();
-    await expect(page.getByText("打包中…", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("打包中…")).toHaveCount(0);
     await row(page, "旅行照片.tar").click();
     await page.getByRole("button", { name: "解包为文件夹" }).click();
-    await expect(row(page, "旅行照片.tar").getByText("解包中…", { exact: true })).toBeVisible();
+    await expect(row(page, "旅行照片.tar").getByText("解包中…")).toBeVisible();
     await shoot(page, `lc16-b-unpack-running-${width}.png`);
     await expect(row(page, "旅行照片")).toBeVisible();
-    await expect(page.getByText("解包中…", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("解包中…")).toHaveCount(0);
   });
 
   test(`UI-61 the plate behind the path ends with the path, at ${width}`, async ({ page }) => {

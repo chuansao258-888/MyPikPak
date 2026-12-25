@@ -223,8 +223,13 @@ impl CloudPeer {
             .tasks
             .iter()
             .filter(|task| match request.scope {
-                CloudListScope::Active => task.state.is_active(),
-                CloudListScope::Completed => !task.state.is_active(),
+                // The server lists a failed task with the running ones.
+                CloudListScope::Active => {
+                    task.state.is_active() || task.state == CloudTaskState::Failed
+                }
+                CloudListScope::Completed => {
+                    !task.state.is_active() && task.state != CloudTaskState::Failed
+                }
                 CloudListScope::All => true,
             })
             .cloned()

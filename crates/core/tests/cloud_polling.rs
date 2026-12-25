@@ -13,6 +13,7 @@ use std::{sync::atomic::Ordering::Relaxed, time::Duration};
 use cloud_common::{CloudFixture, input, line, next_snapshot, no_snapshot, task};
 use mypikpak_core::cloud::state::{POLL_INTERVAL_MS, TAR_STATUS_CONCURRENCY};
 use mypikpak_domain::cloud::{CloudTaskKind, CloudTaskState, TarAction, TarPackRequest};
+use mypikpak_domain::settings::NotificationKind;
 
 #[tokio::test]
 async fn idle_polling_makes_zero_requests_after_initial_refresh() {
@@ -301,4 +302,39 @@ async fn focus_does_not_resume_polling_the_user_stopped_manually() {
         after_sub,
         "manual stop outranks window focus"
     );
+}
+
+#[tokio::test]
+async fn lc66_a_task_that_fails_in_the_running_list_ends_once() {
+    let fixture = CloudFixture::new().await;
+    let server_has = |first: CloudTaskState| {
+        fixture.peer.state.lock().unwrap().tasks = vec![
+            task("t1", first, 500, 1024),
+            // Keeps the loop going, so that a poll follows the failure.
+            task("t2", CloudTaskState::Running, 500, 2048),
+        ];
+    };
+    server_has(CloudTaskState::Running);
+    let (_, mut notices) = fixture.service.observe_terminal();
+    let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
+    assert_eq!(next_snapshot(&mut events).await.active.len(), 2);
+
+    server_has(CloudTaskState::Failed);
+    fixture.clock.advance(POLL_INTERVAL_MS);
+    let failed = next_snapshot(&mut events).await;
+    assert_eq!(failed.active.len(), 1);
+    assert_eq!(failed.failed_count, 1);
+    assert_eq!(failed.finished.len(), 1);
+    assert_eq!(failed.finished[0].task_id.0, "t1");
+    assert_eq!(failed.finished[0].state, CloudTaskState::Failed);
+    let notice = notices.try_recv().unwrap();
+    assert_eq!(notice.task_id, "t1");
+    assert_eq!(notice.kind, NotificationKind::TaskFailed);
+
+    fixture.clock.advance(POLL_INTERVAL_MS);
+    let next = next_snapshot(&mut events).await;
+    assert_eq!(next.failed_count, 1, "the next poll adds nothing");
+    assert_eq!(next.finished, failed.finished);
+    assert!(notices.try_recv().is_err());
 }

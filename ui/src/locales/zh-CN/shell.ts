@@ -26,6 +26,7 @@ export const shell = {
     openFailed: "无法打开，请重试。",
     bootstrapFailed: "无法加载应用能力。",
     quickAddFailed: "加入片单失败，请重试",
+    quickAddListDeleted: "该片单已被删除。",
     quickAdded: (name: string, count: number) => `已加入 ${name} 等 ${count} 个片单`,
     undoFailed: "撤销失败，请重试",
     undo: "撤销",

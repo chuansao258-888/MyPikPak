@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { SharesPage } from "../../src/features/shares";
 import type { SharePage } from "../../src/features/shares/state/types";
 import { detail, record, sharePort } from "./share-fixture";
+import { addStylesheets } from "./stylesheet-helpers";
 
 it("displays the aligned action column and no invented counts; a row double-click opens details", async () => {
   const list = vi.fn().mockResolvedValue({ items: [record], counts: null, nextCursor: null });
@@ -37,4 +38,16 @@ it("starts one append per cursor and stops after a repeated cursor", async () =>
   await act(async () => { resolveAppend({ items: [record], counts: null, nextCursor: "second" }); });
   expect(await screen.findByText("已停止加载重复的分享分页。")).toBeVisible();
   expect(list).toHaveBeenCalledTimes(2);
+});
+
+it("UI-66 a notice under the table keeps the distance of the shared notice", async () => {
+  const removeStyles = addStylesheets("components/styles/components/notice-card.css", "features/shares/shares.css");
+  const list = vi.fn().mockResolvedValue({ items: [record], counts: null, nextCursor: "second" });
+  render(<SharesPage sessionId="session" port={sharePort({ list })} contentRevision={0} onSessionChanged={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "加载更多分享" }));
+  const notice = (await screen.findByText("已停止加载重复的分享分页。")).closest(".mp-inline-notice")!;
+  const gap = (element: Element) => getComputedStyle(element).marginBottom;
+  expect(gap(screen.getByRole("table").parentElement!)).toBe(gap(notice));
+  expect(gap(notice)).toBe("12px");
+  removeStyles();
 });

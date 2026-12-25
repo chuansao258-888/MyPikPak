@@ -35,7 +35,8 @@ export type PreviewPlayerScenario =
   | "player-fullscreen"
   | "player-loading"
   | "player-open-fade"
-  | "player-switch";
+  | "player-switch"
+  | "player-single";
 
 export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-landscape-playing",
@@ -59,6 +60,7 @@ export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-loading",
   "player-open-fade",
   "player-switch",
+  "player-single",
 ];
 
 export function isPlayerScenario(value: string | null): value is PreviewPlayerScenario {
@@ -82,7 +84,7 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario, entr
   portrait: boolean;
 } {
   const portrait = scenario === "player-portrait-paused";
-  const items = buildVideoItems(portrait ? 6 : 12, portrait);
+  const items = buildVideoItems(scenario === "player-single" ? 1 : portrait ? 6 : 12, portrait);
   if (entryId) items[0] = { ...items[0]!, entryId };
   let currentIndex = 0;
   let generation = 1;

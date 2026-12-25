@@ -12,6 +12,8 @@ export interface PlayerBottomBarProps {
   settingsTab: PlayerSettingsTab;
   externalPlayers: ExternalPlayer[];
   hasFullscreen: boolean;
+  hasPrev: boolean;
+  hasNext: boolean;
   qualityBtnRef: RefObject<HTMLButtonElement | null>;
   rateBtnRef: RefObject<HTMLButtonElement | null>;
   subtitleBtnRef: RefObject<HTMLButtonElement | null>;
@@ -38,6 +40,8 @@ export function PlayerBottomBar({
   settingsTab,
   externalPlayers,
   hasFullscreen,
+  hasPrev,
+  hasNext,
   qualityBtnRef,
   rateBtnRef,
   subtitleBtnRef,
@@ -114,6 +118,7 @@ export function PlayerBottomBar({
           <div className="mp-player-transport-group">
             <IconButton appearance="overlay" label={zhCN.player.prevItem}
               className="mp-player-icon-btn mp-player-transport-btn"
+              disabled={!hasPrev}
               tabIndex={hiddenTabIndex}
               onClick={onPrev}
             >
@@ -128,6 +133,7 @@ export function PlayerBottomBar({
             </IconButton>
             <IconButton appearance="overlay" label={zhCN.player.nextItem}
               className="mp-player-icon-btn mp-player-transport-btn"
+              disabled={!hasNext}
               tabIndex={hiddenTabIndex}
               onClick={onNext}
             >

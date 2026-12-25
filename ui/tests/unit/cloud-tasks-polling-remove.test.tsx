@@ -233,16 +233,19 @@ it("UI-63 a page without rows loads the next one by itself, and the button only 
   expect(listTasks).toHaveBeenCalledTimes(3);
 });
 
-it("UI-63 it stops after five pages in a row and starts again with another filter", async () => {
+it("UI-63 it stops after five pages in a row, and the button or another filter starts the next five", async () => {
   const listTasks = vi.fn(({ cursor }: { cursor?: string | null }) =>
     Promise.resolve({ tasks: [], nextCursor: String(Number(cursor ?? 0) + 1), pending: [] } satisfies CloudPage));
   renderPage(fakeCloud({ tasks: [], nextCursor: null, pending: [] }, { listTasks }).port, snapshot(1));
   expect(await screen.findByText("暂无进行中的云任务")).toBeVisible();
   expect(listTasks).toHaveBeenCalledTimes(1 + 5);
-  expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(listTasks).toHaveBeenCalledTimes(1 + 5 + 5));
+  expect(await screen.findByText("暂无进行中的云任务")).toBeVisible();
+  expect(screen.getByRole("button", { name: "加载更多" })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "失败" }));
   expect(await screen.findByText("暂无失败的云任务")).toBeVisible();
-  expect(listTasks).toHaveBeenCalledTimes(1 + 5 + 5);
+  expect(listTasks).toHaveBeenCalledTimes(1 + 5 + 5 + 5);
 });
 
 it("UI-63 a next page that fails ends the run and waits for the user", async () => {
@@ -250,7 +253,9 @@ it("UI-63 a next page that fails ends the run and waits for the user", async () 
     .mockRejectedValueOnce({ code: "network_failed", messageKey: "cloud.network_failed", retry: "manual" })
     .mockResolvedValue({ tasks: [task({ taskId: "running", fileName: "进行中.mkv" })], nextCursor: null, pending: [] });
   renderPage(fakeCloud({ tasks: [], nextCursor: null, pending: [] }, { listTasks }).port, snapshot(1));
-  await userEvent.click(await screen.findByRole("button", { name: "重试下一页" }));
+  const retry = await screen.findByRole("button", { name: "重试下一页" });
+  expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+  await userEvent.click(retry);
   expect(await screen.findByText("进行中.mkv")).toBeVisible();
   expect(listTasks).toHaveBeenCalledTimes(3);
 });

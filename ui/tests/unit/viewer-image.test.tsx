@@ -921,6 +921,19 @@ describe("ViewerPage behavior and session/generation fencing (MU-03..MU-11)", ()
     expect(screen.getByRole("button", { name: "上一张" })).toBeInTheDocument();
   });
 
+  it("UI-69 with a single image the end of the film offers no other item", async () => {
+    const { port } = createTestPlaybackPort();
+    const opened = await port.open!({ entryId: "e-1", expectedSessionId: "s-1" });
+    port.open = vi.fn(async () => ({ ...opened, film: { items: opened.film.items.slice(0, 1), currentIndex: 0 } }));
+    render(<ViewerPage port={port} entryId="e-1" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("1 / 1")).toBeInTheDocument());
+    expect(document.querySelector(".mp-viewer-side-nav")).toBeNull();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(await screen.findByText("已是最后一项")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "回到当前媒体" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "上一项" })).not.toBeInTheDocument();
+  });
+
   it("UI-R58-B1: at the first item the 上一张 edge button is hidden and ←/→ keys still step", async () => {
     const { port } = createTestPlaybackPort();
     render(<ViewerPage port={port} entryId="e-1" sessionId="s-1" />);

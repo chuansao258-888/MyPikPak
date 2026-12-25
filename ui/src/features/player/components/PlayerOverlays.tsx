@@ -10,7 +10,6 @@ export interface PlayerOverlaysProps {
   playerState: PlayerState;
   recoveredNotice: boolean;
   actionNotice: string | null;
-  boundary: "first" | "last" | null;
   qualityFallbackOpen: boolean;
   subtitleFailedOpen: boolean;
   externalDialogOpen: boolean;
@@ -22,9 +21,6 @@ export interface PlayerOverlaysProps {
   onReconnectStream: () => void;
   onDismissQualityFallback: () => void;
   onDismissSubtitleFailed: () => void;
-  onDismissBoundary: () => void;
-  onStepPrev: () => void;
-  onStepNext: () => void;
   onCloseExternalDialog: () => void;
   onConfirmExternalPlayer: (playerId: string) => void;
 }
@@ -33,7 +29,6 @@ export function PlayerOverlays({
   playerState,
   recoveredNotice,
   actionNotice,
-  boundary,
   qualityFallbackOpen,
   subtitleFailedOpen,
   externalDialogOpen,
@@ -45,9 +40,6 @@ export function PlayerOverlays({
   onReconnectStream,
   onDismissQualityFallback,
   onDismissSubtitleFailed,
-  onDismissBoundary,
-  onStepPrev,
-  onStepNext,
   onCloseExternalDialog,
   onConfirmExternalPlayer,
 }: PlayerOverlaysProps) {
@@ -197,23 +189,6 @@ export function PlayerOverlays({
             </div>
           )}
         />
-      ) : null}
-
-      {boundary ? (
-        <div className="mp-player-failure-card" role="status">
-          <h2 className="mp-player-failure-title">
-            {boundary === "first" ? zhCN.viewer.boundaryFirstTitle : zhCN.viewer.boundaryLastTitle}
-          </h2>
-          <p className="mp-player-failure-desc">{zhCN.viewer.boundaryDesc}</p>
-          <div className="mp-player-failure-actions">
-            <Button variant="primary" onClick={onDismissBoundary}>
-              {zhCN.viewer.backToCurrent}
-            </Button>
-            <Button variant="secondary" onClick={boundary === "first" ? onStepNext : onStepPrev}>
-              {boundary === "first" ? zhCN.viewer.nextItem : zhCN.viewer.prevItem}
-            </Button>
-          </div>
-        </div>
       ) : null}
 
       <Dialog

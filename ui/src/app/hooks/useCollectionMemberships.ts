@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT } from "../../components/collectionMembershipEvents";
 import { zhCN } from "../../locales/zh-CN";
 import type { CollectionNode, CollectionsPort } from "../../domain/collections";
-import type { CollectionEntry, CollectionMembershipBadge } from "../../components";
+import { syncRecentCollections, type CollectionEntry, type CollectionMembershipBadge } from "../../components";
 
 const MEMBERSHIP_DEBOUNCE_MS = 80;
 const MAX_VISIBLE_ENTRIES = 500;
@@ -41,7 +41,7 @@ function sameBadges(
   return true;
 }
 
-export function useCollectionMemberships(port: CollectionsPort | undefined, sessionId: string) {
+export function useCollectionMemberships(port: CollectionsPort | undefined, sessionId: string, accountKey = sessionId) {
   const sequence = useRef(0);
   const activeSession = useRef(sessionId);
   activeSession.current = sessionId;
@@ -56,6 +56,8 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
   portRef.current = port;
   const sessionRef = useRef(sessionId);
   sessionRef.current = sessionId;
+  const accountKeyRef = useRef(accountKey);
+  accountKeyRef.current = accountKey;
   const [badges, setBadges] = useState<ReadonlyMap<string, CollectionMembershipBadge>>(new Map());
   const badgesRef = useRef<ReadonlyMap<string, CollectionMembershipBadge>>(badges);
 
@@ -63,7 +65,11 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
    *  an empty map in its place would be stored as "in no list". */
   const readTree = useCallback((currentPort: CollectionsPort, session: string) => {
     if (treeRequest.current?.sessionId === session) return treeRequest.current.promise;
-    const request = { sessionId: session, promise: currentPort.listTree({ expectedSessionId: session }).then(paths) };
+    const account = accountKeyRef.current;
+    const request = { sessionId: session, promise: currentPort.listTree({ expectedSessionId: session }).then((tree) => {
+      syncRecentCollections(account, tree);
+      return paths(tree);
+    }) };
     treeRequest.current = request;
     request.promise.catch(() => { if (treeRequest.current === request) treeRequest.current = null; });
     return request.promise;
