@@ -2988,7 +2988,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 47,
+      "line": 50,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -2996,7 +2996,7 @@
       "kind": "rust-fn",
       "name": "pending",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 58,
+      "line": 61,
       "signature": "fn pending(&self) -> bool",
       "doc": ""
     },
@@ -3004,7 +3004,7 @@
       "kind": "rust-struct",
       "name": "Job",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 63,
+      "line": 66,
       "signature": "pub(super) struct Job",
       "doc": ""
     },
@@ -3012,7 +3012,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 75,
+      "line": 78,
       "signature": "pub(super) fn new( session: &str, epoch: u64, id: &str, folders: &[String], sink: Sink, ) -> (Self, watch::Receiver<()>, UnboundedReceiver<Arc<[Attempt]>>)",
       "doc": ""
     },
@@ -3020,7 +3020,7 @@
       "kind": "rust-fn",
       "name": "active_row",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 103,
+      "line": 106,
       "signature": "fn active_row(&mut self, folder: &str, attempt: u32) -> Option<&mut Row>",
       "doc": ""
     },
@@ -3028,7 +3028,7 @@
       "kind": "rust-fn",
       "name": "stage",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 109,
+      "line": 112,
       "signature": "pub(super) fn stage( &mut self, folder: &str, attempt: u32, stage: ScrapeStage, detail: Option<ScrapeDetail>, )",
       "doc": ""
     },
@@ -3036,7 +3036,7 @@
       "kind": "rust-fn",
       "name": "finish",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 139,
+      "line": 142,
       "signature": "pub(super) fn finish( &mut self, folder: &str, attempt: u32, outcome: ScrapeOutcome, refused_by: Option<ScrapeSourceKind>, )",
       "doc": ""
     },
@@ -3044,7 +3044,7 @@
       "kind": "rust-fn",
       "name": "publish",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 149,
+      "line": 152,
       "signature": "fn publish( &mut self, folder: &str, attempt: u32, outcome: ScrapeOutcome, refused_by: Option<ScrapeSourceKind>, chosen: bool, )",
       "doc": ""
     },
@@ -3052,7 +3052,7 @@
       "kind": "rust-fn",
       "name": "retry",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 175,
+      "line": 178,
       "signature": "pub(super) fn retry(&mut self, folders: &[String]) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3060,7 +3060,7 @@
       "kind": "rust-fn",
       "name": "choose",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 210,
+      "line": 213,
       "signature": "pub(super) fn choose(&mut self, folder: &str, candidate: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3068,7 +3068,7 @@
       "kind": "rust-fn",
       "name": "status",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 239,
+      "line": 242,
       "signature": "pub(super) fn status(&self) -> ScrapeStatus",
       "doc": ""
     },
@@ -3076,7 +3076,7 @@
       "kind": "rust-fn",
       "name": "results",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 263,
+      "line": 266,
       "signature": "pub(super) fn results( &self, cursor: Option<&str>, limit: u32, ) -> Result<ScrapeResultsPage, DomainError>",
       "doc": ""
     },
@@ -3084,7 +3084,7 @@
       "kind": "rust-struct",
       "name": "Started",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 311,
+      "line": 314,
       "signature": "pub(in crate::library) struct Started",
       "doc": ""
     },
@@ -3092,7 +3092,7 @@
       "kind": "rust-struct",
       "name": "Jobs",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 319,
+      "line": 322,
       "signature": "pub(in crate::library) struct Jobs(Mutex<State>)",
       "doc": ""
     },
@@ -3100,7 +3100,7 @@
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 322,
+      "line": 325,
       "signature": "pub(super) fn start( &self, session: &str, epoch: u64, id: &str, folders: &[String], sink: Sink, ) -> Result<Started, DomainError>",
       "doc": ""
     },
@@ -3108,7 +3108,7 @@
       "kind": "rust-fn",
       "name": "access",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 362,
+      "line": 365,
       "signature": "pub(super) fn access<T>( &self, session: &str, epoch: u64, id: Option<&str>, f: impl FnOnce(&mut Job) -> Result<T, DomainError>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -3116,7 +3116,7 @@
       "kind": "rust-fn",
       "name": "matched",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 379,
+      "line": 382,
       "signature": "pub(in crate::library) fn matched( &self, session: &str, epoch: u64, id: &str, folders: &[String], ) -> Result<Vec<ScrapeCandidate>, DomainError>",
       "doc": ""
     },
@@ -3124,7 +3124,7 @@
       "kind": "rust-fn",
       "name": "take",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 404,
+      "line": 407,
       "signature": "pub(in crate::library) fn take(&self, session: &str, epoch: u64, id: &str, folder: &str)",
       "doc": ""
     },
@@ -3132,7 +3132,7 @@
       "kind": "rust-fn",
       "name": "drop_job",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 422,
+      "line": 425,
       "signature": "pub(super) fn drop_job(&self, session: &str, id: &str)",
       "doc": ""
     },
@@ -3140,7 +3140,7 @@
       "kind": "rust-fn",
       "name": "drop_session",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 433,
+      "line": 436,
       "signature": "pub(super) fn drop_session(&self, epoch: u64)",
       "doc": ""
     },
@@ -3948,7 +3948,7 @@
       "kind": "rust-struct",
       "name": "ItemBudget",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 10,
+      "line": 9,
       "signature": "pub(in crate::library::scrape) struct ItemBudget",
       "doc": ""
     },
@@ -3956,7 +3956,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 22,
+      "line": 21,
       "signature": "pub(in crate::library::scrape) fn new() -> Self",
       "doc": ""
     },
@@ -3964,7 +3964,7 @@
       "kind": "rust-fn",
       "name": "owner",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 33,
+      "line": 32,
       "signature": "pub(in crate::library::scrape) fn owner(&self) -> Weak<()>",
       "doc": ""
     },
@@ -3972,7 +3972,7 @@
       "kind": "rust-fn",
       "name": "pause",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 37,
+      "line": 36,
       "signature": "pub(in crate::library::scrape) fn pause(&self) -> LaneWait<'_>",
       "doc": ""
     },
@@ -3980,7 +3980,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 47,
+      "line": 46,
       "signature": "pub(in crate::library::scrape) async fn run<T>( &self, work: impl Future<Output = T>, ) -> Option<T>",
       "doc": ""
     },
@@ -3988,7 +3988,7 @@
       "kind": "rust-fn",
       "name": "cover",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 58,
+      "line": 57,
       "signature": "pub(in crate::library::scrape) async fn cover<T>( &self, work: impl Future<Output = T>, ) -> Option<T>",
       "doc": ""
     },
@@ -3996,7 +3996,7 @@
       "kind": "rust-fn",
       "name": "run_until",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 74,
+      "line": 73,
       "signature": "async fn run_until<T>(&self, limit: Duration, work: impl Future<Output = T>) -> Option<T>",
       "doc": ""
     },
@@ -4004,7 +4004,7 @@
       "kind": "rust-struct",
       "name": "LaneWait",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 99,
+      "line": 98,
       "signature": "pub(in crate::library::scrape) struct LaneWait<'a>(&'a ItemBudget)",
       "doc": ""
     },
@@ -4012,7 +4012,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 101,
+      "line": 100,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -4020,7 +4020,7 @@
       "kind": "rust-fn",
       "name": "cover_duration",
       "path": "crates/core/src/library/scrape/budget/elapsed.rs",
-      "line": 110,
+      "line": 109,
       "signature": "pub(in crate::library) fn cover_duration() -> Duration",
       "doc": ""
     },

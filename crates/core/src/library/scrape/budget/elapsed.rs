@@ -5,7 +5,6 @@ use std::{
     task::Poll,
     time::Duration,
 };
-use tokio::time::Instant;
 
 pub(in crate::library::scrape) struct ItemBudget {
     owner: Arc<()>,
@@ -14,7 +13,7 @@ pub(in crate::library::scrape) struct ItemBudget {
 
 struct Elapsed {
     spent: Duration,
-    since: Instant,
+    since: tokio::time::Instant,
     waits: usize,
 }
 

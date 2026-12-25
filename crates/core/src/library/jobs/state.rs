@@ -43,10 +43,13 @@ struct Row {
     written: bool,
 }
 
+/// Number of the look-up a row starts with; 「重试」 counts on from here.
+const FIRST_ATTEMPT: u32 = 1;
+
 impl Default for Row {
     fn default() -> Self {
         Self {
-            attempt: 1,
+            attempt: FIRST_ATTEMPT,
             stage: None,
             outcome: None,
             written: false,
@@ -166,7 +169,7 @@ impl Job {
             return;
         };
         row.outcome = Some(event.clone());
-        if attempt == 1 {
+        if attempt == FIRST_ATTEMPT {
             self.order.push(folder.into());
         }
         self.sink.send(ScrapeJobEvent::Outcome(event), chosen);
