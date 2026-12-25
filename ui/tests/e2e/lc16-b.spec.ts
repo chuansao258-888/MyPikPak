@@ -11,7 +11,9 @@ async function addCloudTask(page: Page, fill: (dialog: ReturnType<Page["getByRol
   await page.getByRole("button", { name: "云下载", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "粘贴链接或打开种子" });
   await fill(dialog);
+  await page.clock.runFor(600);
   await dialog.getByRole("button", { name: "添加 1 个任务", exact: true }).click();
+  await page.clock.runFor(300);
   await expect(dialog.getByRole("region", { name: "提交结果" }).getByText("已创建", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "完成", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -52,7 +54,7 @@ for (const width of [1440, 980] as const) {
     await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
   });
 
-  test(`LC-61 the row says that it is packed or unpacked until the answer, at ${width}`, async ({ page }) => {
+  test(`A11 LC-61 the row says that it is packed or unpacked until the answer, at ${width}`, async ({ page }) => {
     await signInAt(page, width, "m5c-tar", "&tarName=server&tarDelayMs=2500");
     await row(page, "旅行照片").click();
     await page.getByRole("button", { name: "打包为 tar" }).click();
@@ -64,7 +66,7 @@ for (const width of [1440, 980] as const) {
     await expect(page.getByText("打包中…")).toHaveCount(0);
     await row(page, "旅行照片.tar").click();
     await page.getByRole("button", { name: "解包为文件夹" }).click();
-    await expect(row(page, "旅行照片.tar").getByText("解包中…")).toBeVisible();
+    await expect(row(page, "旅行照片").getByText("解包中…")).toBeVisible();
     await shoot(page, `lc16-b-unpack-running-${width}.png`);
     await expect(row(page, "旅行照片")).toBeVisible();
     await expect(page.getByText("解包中…")).toHaveCount(0);
@@ -84,15 +86,23 @@ for (const width of [1440, 980] as const) {
     await shoot(page, `lc16-b-path-plate-${width}.png`);
   });
 
-  test(`UI-64 the tab 完成 shows the finished cloud tasks, newest first, at ${width}`, async ({ page }) => {
+  test(`B1 UI-64 the tab 完成 shows the finished cloud tasks, newest first, at ${width}`, async ({ page }) => {
     await signInAt(page, width, "m5b");
+    const firstFinish = new Date("2026-11-22T20:05:00+08:00");
+    await page.clock.setFixedTime(firstFinish);
+    await page.clock.pauseAt(firstFinish);
     const ball = page.getByRole("button", { name: /^云下载，\d+ 个活动任务$/ });
-    await addCloudTask(page, (dialog) => dialog.getByRole("textbox").fill("https://example.com/a.bin"));
-    await expect(ball).toHaveAccessibleName("云下载，2 个活动任务");
-    await page.clock.setFixedTime(new Date("2026-11-22T20:05:00+08:00"));
     await addCloudTask(page, (dialog) => dialog.getByRole("button", { name: "打开种子文件", exact: true }).click());
     await expect(ball).toHaveAccessibleName("云下载，2 个活动任务");
+    // Finish the seed first, then move the clock back so insertion order disagrees with finish time.
+    await page.clock.runFor(1_200);
+    await expect(ball).toHaveAccessibleName("云下载，1 个活动任务");
+    await page.clock.setFixedTime(new Date("2026-11-22T20:00:00+08:00"));
+    await addCloudTask(page, (dialog) => dialog.getByRole("textbox").fill("https://example.com/a.bin"));
+    await expect(ball).toHaveAccessibleName("云下载，2 个活动任务");
 
+    await page.clock.runFor(1_200);
+    await page.clock.resume();
     await ball.hover();
     const panel = page.getByRole("region", { name: "传输摘要" });
     await panel.getByRole("tab", { name: "完成", exact: true }).click();

@@ -176,3 +176,13 @@ describe("Q4 the picker never confirms a folder whose content was not shown", ()
     expect(cancel).toHaveFocus();
   });
 });
+
+it("A12 shows an empty state when the root cannot be chosen", async () => {
+  render(<Providers>
+    <FolderPickerDialog open mode="move" sessionId="s" labels={labels} allowRoot={false}
+      listFolders={async () => ({ items: [], nextCursor: null })} sourceIds={[]} onClose={vi.fn()} onConfirm={vi.fn()} />
+  </Providers>);
+  expect(await screen.findByText("Empty")).toBeVisible();
+  expect(screen.queryByText("Choose this one")).toBeNull();
+  expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+});

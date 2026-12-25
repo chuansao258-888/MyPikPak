@@ -1,5 +1,5 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { beginLocalRefresh, createInitialFilesState } from "../state/reducer";
+import { createInitialFilesState, refreshListSnapshot } from "../state/reducer";
 import { clearFacetSnapshots, readFacetSnapshot } from "../state/facetSnapshots";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import type { DriveFacet, DrivePortError, FilesState } from "../state/types";
@@ -44,10 +44,7 @@ export function useFacetScope({
     if (snapshot) {
       restoreScrollTop?.(snapshot.scrollTop, snapshot.state.items.length);
       setViewState({
-        files: beginLocalRefresh(
-          { ...snapshot.state, selectedIds: [], selectionAnchorId: null, inFlight: null },
-          { localOnly: false, silent: true },
-        ),
+        files: refreshListSnapshot(createInitialFilesState(sessionId, facet), snapshot.state),
         sessionChangedError: null,
       });
       return;
@@ -71,25 +68,17 @@ export function useFacetScope({
     // BRW-B21a: every sidebar destination paints its snapshot while switching —
     // the drive root included — so a page switch never renders an empty frame.
     const snapshot = readFacetSnapshot(sessionId, facet);
-    if (snapshot) {
-      restoreScrollTop?.(snapshot.scrollTop, snapshot.state.items.length);
-      setViewState({
-        files: beginLocalRefresh(
-          { ...snapshot.state, selectedIds: [], selectionAnchorId: null, inFlight: null },
-          { localOnly: false, silent: true },
-        ),
-        sessionChangedError: null,
-      });
-      return;
-    }
-    restoreScrollTop?.(0, 0);
+    restoreScrollTop?.(snapshot?.scrollTop ?? 0, snapshot?.state.items.length ?? 0);
     const resolved = displayModes?.resolve(folderDisplayKey(null, facet));
-    setViewState({
-      files: createInitialFilesState(sessionId, facet, resolved ? {
-        query: { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst },
-        viewMode: resolved.viewMode,
-      } : undefined),
+    setViewState(({ files }) => ({
+      files: snapshot ? refreshListSnapshot(files, snapshot.state) : {
+        ...createInitialFilesState(sessionId, facet, resolved ? {
+          query: { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst },
+          viewMode: resolved.viewMode,
+        } : undefined),
+        pendingOverlay: files.pendingOverlay,
+      },
       sessionChangedError: null,
-    });
+    }));
   }, [displayModes, facet, lastExecutedScopeRef, lastFacetPropRef, lastSessionPropRef, restoreScrollTop, sessionId, setViewState]);
 }

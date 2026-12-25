@@ -119,7 +119,7 @@ it("prechecks each line, keeps rejected rows and submits only submittable lines"
   expect(screen.queryByText("重试")).toBeNull();
 });
 
-it("keeps lost receipts as outcome_unknown and reconciles only by the original operationId", async () => {
+it("A6 keeps lost receipts as outcome_unknown and reconciles only by the original operationId", async () => {
   let submitted: Parameters<CloudPort["createTasks"]>[0] | null = null;
   const createTasks = vi.fn().mockImplementation((input: Parameters<CloudPort["createTasks"]>[0]) => {
     submitted = input;
@@ -141,7 +141,7 @@ it("keeps lost receipts as outcome_unknown and reconciles only by the original o
     createTasks,
     reconcileSubmission,
   });
-  const { onCreated } = renderDialog(port);
+  const { onCreated, onOpenTasks } = renderDialog(port);
   const user = userEvent.setup();
   typeLines("magnet:?xt=urn:btih:lost");
   expect(await screen.findByText("已识别 1 个链接")).toBeVisible();
@@ -161,7 +161,10 @@ it("keeps lost receipts as outcome_unknown and reconciles only by the original o
   expect(within(results).queryByText(/提交结果待核对。/)).toBeNull();
   expect(createTasks).toHaveBeenCalledTimes(1);
   expect(onCreated).toHaveBeenCalledTimes(2);
-  expect(screen.getByRole("button", { name: "查看云任务" })).toBeVisible();
+  const viewTasks = screen.getByRole("button", { name: "查看云任务" });
+  expect(viewTasks).toBeVisible();
+  await user.click(viewTasks);
+  expect(onOpenTasks).toHaveBeenCalledExactlyOnceWith(["task-9"], "active");
 });
 
 it("reads the clipboard only on demand and adds torrent grants through the native picker", async () => {

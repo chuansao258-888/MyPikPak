@@ -61,7 +61,7 @@ export interface CloudCreateDialogProps {
   onClose: () => void;
   onCreated: (items: CloudAdmissionItem[]) => void;
   /** LC-59: gets the tasks that were just added; without an id the state of one is not known. */
-  onOpenTasks: (taskIds: (string | null)[]) => void;
+  onOpenTasks: (taskIds: (string | null)[], filter?: "active") => void;
   onTargetChange: (target: CloudTarget) => void;
   onSessionChanged: (error: CloudPortError, expectedSessionId: string) => void;
 }
@@ -108,6 +108,7 @@ export function CloudCreateDialog({
   const [reconciling, setReconciling] = useState<string | null>(null);
   const [pickingTorrent, setPickingTorrent] = useState(false);
   const [readingClipboard, setReadingClipboard] = useState(false);
+  const [confirmedByReconcile, setConfirmedByReconcile] = useState(false);
   const [reconcileNotes, setReconcileNotes] = useState<Record<string, string>>({});
   const [choosingTarget, setChoosingTarget] = useState(false);
   const requestId = useRef<string | null>(null);
@@ -319,7 +320,10 @@ export function CloudCreateDialog({
             ? labels.reconcileFailed
             : labels.reconcileUnknown,
       }));
-      if (result.outcome === "confirmed") onCreated(updated);
+      if (result.outcome === "confirmed") {
+        setConfirmedByReconcile(true);
+        onCreated(updated);
+      }
     } catch (raw) {
       const failure = raw as CloudPortError;
       if (failure.code === "session_changed") onSessionChanged(failure, sessionId);
@@ -345,7 +349,11 @@ export function CloudCreateDialog({
         title={<h2 id="cloud-create-title">{labels.createDialogTitle}</h2>} labelledBy="cloud-create-title"
         footer={admission ? <>
           <Button variant="secondary" onClick={onClose}>{labels.done}</Button>
-          {confirmed.length > 0 ? <Button data-dialog-confirm variant="primary" onClick={() => onOpenTasks(confirmed.map((item) => item.taskId))}>{labels.viewTasks}</Button> : null}
+          {confirmed.length > 0 ? <Button data-dialog-confirm variant="primary" onClick={() => {
+            const ids = confirmed.map((item) => item.taskId);
+            if (confirmedByReconcile) onOpenTasks(ids, "active");
+            else onOpenTasks(ids);
+          }}>{labels.viewTasks}</Button> : null}
         </> : <>
           <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
           <Button data-dialog-confirm variant="primary" disabled={checking || submittable.length === 0} pending={busy} onClick={() => void submit()}>

@@ -106,7 +106,8 @@ export function SearchResultsOverlays({
         onConfirmPicker={selection.batchOps.confirmPicker} onCloseConfirm={() => selection.batchOps.setConfirm(null)}
         onSubmitConfirm={selection.batchOps.submitConfirm} onUndoTrash={selection.batchOps.handleUndoBatchTrash}
         onRetryFailedBatch={selection.batchOps.retryFailedBatch} onReconcileBatch={selection.batchOps.reconcileBatch}
-        onCloseBatch={() => selection.batchOps.setBatch(null)}
+        reconciling={selection.batchOps.reconciling} onCloseBatchStart={selection.batchOps.cancelReconcile}
+        onCloseBatch={selection.batchOps.closeBatch}
       />
       {contextMenu.openContext && contextHit ? (
         <SearchContextMenu

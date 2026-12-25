@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { MenuItem } from "../../components/MenuItem";
 import { useWindowedList } from "../../components/useWindowedList";
@@ -49,6 +49,7 @@ export interface CloudTasksPageProps {
   canReconcile: boolean;
   initialFilter?: Filter;
   refreshToken: number;
+  onPageReady?: (page: HTMLElement | null) => void;
   onNewTask: (origin: HTMLElement | null) => void;
   onSessionChanged: (error: CloudPortError, expectedSessionId: string) => void;
   onPublishFeedback?: (message: string, icon?: IconName) => void;
@@ -66,6 +67,7 @@ export function CloudTasksPage({
   initialFilter = "active",
   refreshToken,
   onNewTask,
+  onPageReady,
   onSessionChanged,
   onPublishFeedback,
   prefetchedPage,
@@ -194,6 +196,7 @@ export function CloudTasksPage({
       : { icon: "alert" as const, title: labels.emptyFailedTitle, description: labels.emptyFailedDesc };
 
   const pageRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { onPageReady?.(pageRef.current); }, [onPageReady]);
   const pageMenu = usePagePanel({
     page: pageRef, menuLabel: labels.blankMenuLabel,
     commands: [
@@ -290,7 +293,7 @@ export function CloudTasksPage({
           description={resolveMessage(error?.messageKey ?? "ipc.failed")}
           retryLabel={labels.retryLoad}
           onRetry={() => void loadFirst()} />
-      ) : visible.length === 0 ? (
+      ) : visible.length === 0 && append === "error" ? null : visible.length === 0 ? (
         <EmptyState icon={emptyFor(filter).icon} title={emptyFor(filter).title}
           description={emptyFor(filter).description}
           action={filter === "active" && canCreate

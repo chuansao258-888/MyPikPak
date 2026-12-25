@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "./Button";
 import { useOptionalFeedback } from "./feedback";
 import { Icon } from "./Icon";
+import { BATCH_NOTICE_OPENED } from "./noticeSlot";
 import { NoticeCard, type NoticeCardTone } from "./NoticeCard";
 import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
 
@@ -27,6 +29,8 @@ export interface BatchResultNoticeProps {
   action?: { label: string; onClick: () => void } | null;
   onRetryFailed?: (failed: readonly BatchNoticeItem[]) => void;
   onReconcile?: () => void;
+  reconciling?: boolean;
+  onCloseStart?: () => void;
   onClose: () => void;
 }
 
@@ -47,6 +51,8 @@ export function BatchResultNotice({
   action,
   onRetryFailed,
   onReconcile,
+  reconciling = false,
+  onCloseStart,
   onClose,
 }: BatchResultNoticeProps) {
   const feedback = useOptionalFeedback();
@@ -87,6 +93,14 @@ export function BatchResultNotice({
     };
   }, [useToast, feedback, publishKey, succeededMessage]);
 
+  useLayoutEffect(() => {
+    // A visible card takes over the slot before the next frame is painted.
+    const card = notice.current;
+    if (!useToast && card && !card.closest("[inert]")) {
+      card.ownerDocument.dispatchEvent(new Event(BATCH_NOTICE_OPENED));
+    }
+  }, [useToast]);
+
   useEffect(() => {
     if (useToast) return undefined;
     runSurfaceEnterAnimation(notice.current, motion, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }], "normal");
@@ -98,6 +112,7 @@ export function BatchResultNotice({
   const requestClose = () => {
     if (closing.current) return;
     closing.current = true;
+    onCloseStart?.();
     const exit = notice.current?.animate?.(
       isReducedMotionActive()
         ? [{ opacity: 1 }, { opacity: 0 }]
@@ -108,7 +123,13 @@ export function BatchResultNotice({
       onClose();
       return;
     }
-    exit.finished.then(onClose).catch(() => undefined);
+    exit.finished.then(() => {
+      // Leave in this step: a cancelled exit would show the closed card for one more frame.
+      flushSync(onClose);
+      closing.current = false;
+      // A newer card can take this surface before the previous exit finishes.
+      if (notice.current) exit.cancel();
+    }).catch(() => undefined);
   };
 
   const group = (
@@ -166,7 +187,9 @@ export function BatchResultNotice({
             </Button>
           ) : null}
           {unknown.length > 0 && onReconcile ? (
-            <Button variant="secondary" size="sm" onClick={onReconcile}>
+            <Button variant="secondary" size="sm" disabled={reconciling} onClick={() => {
+              if (!closing.current) onReconcile();
+            }}>
               <Icon name="refresh" size={14} />
               <span>{reconcileLabel}</span>
             </Button>

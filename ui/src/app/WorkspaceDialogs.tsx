@@ -162,9 +162,10 @@ export function WorkspaceDialogs({
           externalGrants={cloud.cloudExternalGrants}
           onClose={() => cloud.setCloudCreateOpen(false)}
           onCreated={() => cloud.setCloudRefreshToken((n) => n + 1)}
-          onOpenTasks={(taskIds) => {
+          onOpenTasks={(taskIds, filter) => {
             cloud.setCloudCreateOpen(false);
-            cloud.openAddedTasks(taskIds);
+            if (filter) cloud.openCloudTasks(filter);
+            else cloud.openAddedTasks(taskIds);
           }}
           onTargetChange={cloud.setCloudTarget}
           onSessionChanged={onSessionChanged}

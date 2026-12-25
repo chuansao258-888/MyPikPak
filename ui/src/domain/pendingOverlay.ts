@@ -14,11 +14,11 @@ export type PendingOperationInput<T extends PendingOverlayEntry = PendingOverlay
   | { id: string; kind: "add"; entry: T; snapshotIndex?: number };
 export type PendingOverlay<T extends PendingOverlayEntry = PendingOverlayEntry> = readonly PendingOperation<T>[];
 export const EMPTY_PENDING_OVERLAY: PendingOverlay = [];
-const same = (a: PendingCollection, b: PendingCollection) => a.parentId === b.parentId && a.facet === b.facet;
+export const samePendingCollection = (a: PendingCollection, b: PendingCollection) => a.parentId === b.parentId && a.facet === b.facet;
 export function applyPendingOverlay<T extends PendingOverlayEntry>(items: readonly T[], overlay: PendingOverlay, collection: PendingCollection): T[] {
   const next = [...items];
   for (const operation of overlay) {
-    if (!same(operation.collection, collection)) continue;
+    if (!samePendingCollection(operation.collection, collection)) continue;
     const index = next.findIndex((item) => item.id === operation.entry.id);
     if (operation.kind === "remove" && index >= 0) next.splice(index, 1);
     else if (operation.kind === "patch" && index >= 0) next[index] = { ...next[index]!, ...operation.patch };
@@ -33,5 +33,5 @@ export function optimisticOverlay<T extends PendingOverlayEntry>(overlay: Pendin
 export const settlePendingOverlay = <T extends PendingOverlayEntry>(overlay: PendingOverlay<T>, ids: readonly string[]): PendingOverlay<T> => overlay.filter((operation) => !new Set(ids).has(operation.id));
 export const markPendingUnknown = <T extends PendingOverlayEntry>(overlay: PendingOverlay<T>, ids: readonly string[]): PendingOverlay<T> => overlay.map((operation) => new Set(ids).has(operation.id) ? { ...operation, status: "unknown" } : operation) as PendingOverlay<T>;
 export function dropResolvedUnknown<T extends PendingOverlayEntry>(overlay: PendingOverlay<T>, items: readonly T[], collection: PendingCollection): PendingOverlay<T> {
-  return overlay.filter((operation) => { if (operation.status !== "unknown" || !same(operation.collection, collection)) return true; const row = items.find((item) => item.id === operation.entry.id); if (operation.kind === "remove") return row !== undefined; if (operation.kind === "add") return row === undefined; return row === undefined || Object.entries(operation.patch).some(([key, value]) => row[key as keyof T] !== value); });
+  return overlay.filter((operation) => { if (operation.status !== "unknown" || !samePendingCollection(operation.collection, collection)) return true; const row = items.find((item) => item.id === operation.entry.id); if (operation.kind === "remove") return row !== undefined; if (operation.kind === "add") return row === undefined; return row === undefined || Object.entries(operation.patch).some(([key, value]) => row[key as keyof T] !== value); });
 }

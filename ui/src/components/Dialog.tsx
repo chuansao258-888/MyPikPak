@@ -9,6 +9,8 @@ export interface DialogProps {
   closeDisabled?: boolean;
   /** A primary action is in flight: outside dismissal is ignored. */
   pending?: boolean;
+  /** Choice controls can keep Enter from submitting a dialog with several independent edits. */
+  ignoreChoiceEnter?: boolean;
   /** The form has unsaved input: outside dismissal keeps the dialog open and nudges it. */
   dirty?: boolean;
   title?: ReactNode;
@@ -95,6 +97,7 @@ export function Dialog({
   labelledBy,
   className = "",
   pending = false,
+  ignoreChoiceEnter = false,
   dirty = false,
   closeLabel,
   title,
@@ -374,7 +377,7 @@ export function Dialog({
         className={`mp-dialog-panel mp-glass ${className}`.trim()}
         {...panelData}
         onKeyDownCapture={(event) => {
-          if (panelRef.current) handleDialogKeyCapture(event, panelRef.current, openingPress.current, closedRef.current);
+          if (panelRef.current) handleDialogKeyCapture(event, panelRef.current, openingPress.current, closedRef.current, ignoreChoiceEnter);
         }}
         onKeyDown={handleKeyDown}
         onClickCapture={(event) => {

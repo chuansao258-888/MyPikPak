@@ -439,10 +439,10 @@ export function FolderPickerDialog({
                 );
               })
             )}
-            {status === "ready" && folders.length === 0 && nextCursor === null && path.length > 1 ? (
+            {status === "ready" && folders.length === 0 && nextCursor === null && (path.length > 1 || !allowRoot) ? (
               <p className="mp-picker-status mp-picker-status--lines">
                 <span>{labels.emptyLabel}</span>
-                {blocked ? null : <span>{labels.emptyHint}</span>}
+                {blocked || rootBlocked ? null : <span>{labels.emptyHint}</span>}
               </p>
             ) : null}
             {appendStatus === "loading" ? <p className="mp-picker-status">{labels.loadingLabel}</p> : null}

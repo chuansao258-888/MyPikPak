@@ -75,6 +75,7 @@ export const tasksFor = (...states: TransferStateName[]) =>
 
 export function renderApp(options: {
   transferPort?: TransferPort;
+  cloudPort?: AppProps["cloudPort"];
   trashPort?: TrashPort;
   uploadPort?: UploadPort;
   drive?: DrivePort;
@@ -86,6 +87,7 @@ export function renderApp(options: {
   const view = render(
     <App windowLabel="workspace" sessionPort={port} sessionControl={control}
       transferPort={options.transferPort}
+      cloudPort={options.cloudPort} canListCloud={Boolean(options.cloudPort)}
       canDownload={Boolean(options.transferPort)}
       trashPort={options.trashPort}
       uploadPort={options.uploadPort}
