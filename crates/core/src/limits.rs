@@ -65,6 +65,10 @@ pub const LIBRARY_ORGANIZE_NAME_BETTER_MARGIN: f32 = 0.2;
 pub const LIBRARY_ORGANIZE_RATE_LIMIT_WAIT_MS: [u64; 3] = [60_000, 120_000, 300_000];
 /// LIB-B45: the fifth refusal in a row stops the run.
 pub const LIBRARY_ORGANIZE_RATE_LIMIT_MAX_REFUSALS: u32 = 5;
+/// LIB-B44: most ids of one batch move request.
+pub const LIBRARY_ORGANIZE_MOVE_BATCH: usize = 100;
+/// LIB-B44: a group with more loose entries lists the parent instead of heads.
+pub const LIBRARY_ORGANIZE_LIST_THRESHOLD: usize = 20;
 
 // playback
 pub const AUTO_SUBTITLE_CACHE_BYTES: usize = 8 * 1024 * 1024;

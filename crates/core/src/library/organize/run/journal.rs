@@ -27,6 +27,19 @@ pub(super) async fn save_entry(
     crate::shared::store_call::store_call(move || store.organize_save_entry(&account, &entry)).await
 }
 
+// reuse-ignore: batched journal save; save_entry persists one journal row
+pub(super) async fn save_entries(
+    store: &Arc<dyn LibraryStore>,
+    account: &str,
+    entries: &[OrganizeJournalEntry],
+) -> Result<(), DomainError> {
+    let store = Arc::clone(store);
+    let account = account.to_owned();
+    let entries = entries.to_vec();
+    crate::shared::store_call::store_call(move || store.organize_save_entries(&account, &entries))
+        .await
+}
+
 pub(super) async fn save_run(
     store: &Arc<dyn LibraryStore>,
     account: &str,

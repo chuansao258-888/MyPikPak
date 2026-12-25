@@ -25,6 +25,14 @@ pub const COPY_OPERATION: &str = "drive.entry.copy";
 
 pub type DriveFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
 
+/// LIB-B44: light heads already read for a batch move, so it captures no
+/// entry twice and reads the target once per group.
+#[derive(Clone, Debug, Default)]
+pub struct MoveHints {
+    pub captures: Vec<DriveEntryHead>,
+    pub target_head: Option<DriveEntryHead>,
+}
+
 /// Privileged thumbnail byte boundary. Implementations keep signed links
 /// inside the provider and return bytes only — EXCEPT
 /// [`ThumbnailContentRemote::known_links`] (THC-S14, PR-5): it hands the grid

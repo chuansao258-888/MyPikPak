@@ -4,9 +4,11 @@ mod journal;
 mod task;
 
 pub(super) use folder::FolderOutcome;
-pub(super) use group::{EntryRead, GroupEnd, Streak, group_end_for_error, in_parent};
+pub(super) use group::{
+    EntryRead, GroupEnd, Streak, TargetHead, group_end_for_error, in_parent, target_head,
+};
 pub(in crate::library::organize) use journal::{load_runs, new_request_id};
-use journal::{plan_entries, save_entry, save_run, set_wait};
+use journal::{plan_entries, save_entries, save_entry, save_run, set_wait};
 pub(super) use task::{Direction, run_task};
 
 use std::sync::Arc;
@@ -20,7 +22,7 @@ use mypikpak_domain::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::{ActiveRun, OrganizeCloud, OrganizeMutationOutcome};
+use super::{ActiveRun, OrganizeCloud, OrganizeEntryResult, OrganizeMutationOutcome};
 use crate::library::{LibraryService, LibraryStore};
 use crate::shared::tasks::TaskScope;
 
@@ -41,6 +43,14 @@ impl Runner {
 
     pub(super) async fn save_entry(&self, entry: &OrganizeJournalEntry) -> Result<(), DomainError> {
         save_entry(&self.store, &self.account, entry).await
+    }
+
+    // reuse-ignore: batched journal save; save_entry persists one journal row
+    pub(super) async fn save_entries(
+        &self,
+        entries: &[OrganizeJournalEntry],
+    ) -> Result<(), DomainError> {
+        save_entries(&self.store, &self.account, entries).await
     }
 
     pub(super) async fn save_run(
@@ -114,10 +124,22 @@ impl Progress {
             return;
         };
         self.seq = self.seq.saturating_add(1);
-        let total = u32::try_from(entries.len()).unwrap_or(u32::MAX);
         let count = |predicate: &dyn Fn(&OrganizeJournalEntry) -> bool| -> u32 {
             u32::try_from(entries.iter().filter(|entry| predicate(entry)).count())
                 .unwrap_or(u32::MAX)
+        };
+        let total = if self.undo {
+            count(&|entry| {
+                matches!(
+                    entry.outcome,
+                    OrganizeEntryOutcome::Moved
+                        | OrganizeEntryOutcome::Pending
+                        | OrganizeEntryOutcome::Unknown
+                        | OrganizeEntryOutcome::Undone
+                )
+            })
+        } else {
+            u32::try_from(entries.len()).unwrap_or(u32::MAX)
         };
         let (done, moved, skipped, failed) = if self.undo {
             (
@@ -222,21 +244,41 @@ pub(super) async fn wait_or_stop(active: &ActiveRun, delay_ms: u64) -> bool {
     }
 }
 
-pub(super) async fn reconcile_request(
+// reuse-ignore: batch receipt reconcile; reconcile_request wraps it for one outcome
+pub(super) async fn reconcile_request_entries(
     cloud: &Arc<dyn OrganizeCloud>,
     session: &str,
     request_id: &str,
-) -> Result<Option<OrganizeMutationOutcome>, DomainError> {
+) -> Result<Option<Vec<OrganizeEntryResult>>, DomainError> {
     let receipt = match cloud.pending_receipt(session, request_id).await {
         Ok(receipt) => receipt,
         Err(DomainError::OperationNotFound) => return Ok(None),
         Err(error) => return Err(error),
     };
     match cloud.reconcile_mutation(session, &receipt).await {
-        Ok(outcome) => Ok(Some(outcome)),
+        Ok(results) => Ok(Some(results)),
         Err(DomainError::OperationNotFound) => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+// reuse-ignore: adapt a one-result reconcile list to a single mutation outcome
+fn single_outcome(results: Vec<OrganizeEntryResult>) -> OrganizeMutationOutcome {
+    let mut results = results.into_iter();
+    match (results.next(), results.next()) {
+        (Some(result), None) => result.outcome,
+        _ => OrganizeMutationOutcome::Unknown,
+    }
+}
+
+pub(super) async fn reconcile_request(
+    cloud: &Arc<dyn OrganizeCloud>,
+    session: &str,
+    request_id: &str,
+) -> Result<Option<OrganizeMutationOutcome>, DomainError> {
+    Ok(reconcile_request_entries(cloud, session, request_id)
+        .await?
+        .map(single_outcome))
 }
 
 impl LibraryService {

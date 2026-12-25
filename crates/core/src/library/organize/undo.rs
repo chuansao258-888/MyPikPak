@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use mypikpak_domain::{
@@ -10,11 +11,41 @@ use mypikpak_domain::{
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::run::{
-    Direction, EntryRead, GroupEnd, Progress, Runner, Streak, group_end_for_error, in_parent,
-    load_runs, new_request_id, reconcile_request,
+    Direction, EntryRead, GroupEnd, Progress, Runner, Streak, TargetHead, group_end_for_error,
+    in_parent, load_runs, new_request_id, reconcile_request, reconcile_request_entries,
+    target_head,
 };
-use super::{ActiveRun, OrganizeCloud, OrganizeMutationOutcome};
+use super::{ActiveRun, OrganizeCloud, OrganizeCloudEntry, OrganizeMutationOutcome};
 use crate::library::LibraryService;
+
+struct UndoMoveBatch {
+    source: String,
+    target: String,
+    items: Vec<(usize, OrganizeCloudEntry)>,
+}
+
+// reuse-ignore: undo batch accumulator; forward accumulates its own MoveBatch type
+fn add_undo_batch(
+    batches: &mut Vec<UndoMoveBatch>,
+    source: String,
+    target: String,
+    idx: usize,
+    head: OrganizeCloudEntry,
+) {
+    if let Some(batch) = batches.iter_mut().find(|batch| {
+        batch.source == source
+            && batch.target == target
+            && batch.items.len() < crate::limits::LIBRARY_ORGANIZE_MOVE_BATCH
+    }) {
+        batch.items.push((idx, head));
+    } else {
+        batches.push(UndoMoveBatch {
+            source,
+            target,
+            items: vec![(idx, head)],
+        });
+    }
+}
 
 pub(super) fn undo_result(entries: &[OrganizeJournalEntry]) -> OrganizeUndoResult {
     let mut result = OrganizeUndoResult::default();
@@ -38,96 +69,109 @@ pub(super) fn undo_result(entries: &[OrganizeJournalEntry]) -> OrganizeUndoResul
 }
 
 impl Runner {
-    // reuse-ignore: undo group runner under the library write lock; forward run is the separate pass
+    // reuse-ignore: undo folder row pass under the write lock; undo_file batches the files
     #[allow(clippy::too_many_arguments)]
-    pub(in crate::library::organize) async fn run_undo_group(
+    async fn undo_folder_entry(
         &self,
         entries: &mut [OrganizeJournalEntry],
-        indices: &[usize],
-        active: &ActiveRun,
+        idx: usize,
         progress: &mut Progress,
         failures: &mut u32,
-    ) -> Result<GroupEnd, DomainError> {
-        for &idx in indices {
-            if let Some(end) = self.stop_or_refence(active) {
-                return Ok(end);
-            }
-            let outcome = entries[idx].outcome;
-            if outcome == OrganizeEntryOutcome::Undone || entries[idx].undo_left_reason.is_some() {
-                continue;
-            }
-            if entries[idx].is_folder_create {
-                if !matches!(
-                    outcome,
-                    OrganizeEntryOutcome::Moved
-                        | OrganizeEntryOutcome::Pending
-                        | OrganizeEntryOutcome::Unknown
-                ) {
-                    continue;
+    ) -> Result<Option<GroupEnd>, DomainError> {
+        let outcome = entries[idx].outcome;
+        if !matches!(
+            outcome,
+            OrganizeEntryOutcome::Moved
+                | OrganizeEntryOutcome::Pending
+                | OrganizeEntryOutcome::Unknown
+        ) {
+            return Ok(None);
+        }
+        let name = entries[idx].name.clone();
+        let mut folder_id = entries[idx].made_folder.clone();
+        if folder_id.is_none()
+            && matches!(
+                outcome,
+                OrganizeEntryOutcome::Pending | OrganizeEntryOutcome::Unknown
+            )
+            && let Some(request_id) = entries[idx].request_id.clone()
+        {
+            let mut try_reuse = false;
+            match reconcile_request(&self.cloud, &self.session, &request_id).await {
+                Ok(Some(OrganizeMutationOutcome::Succeeded {
+                    entry_id: Some(id), ..
+                })) => {
+                    folder_id = Some(id.clone());
+                    entries[idx].made_folder = Some(id);
+                    entries[idx].outcome = OrganizeEntryOutcome::Moved;
+                    entries[idx].updated_at = self.now();
+                    let entry = entries[idx].clone();
+                    self.save_entry(&entry).await?;
                 }
-                let name = entries[idx].name.clone();
-                let mut folder_id = entries[idx].made_folder.clone();
-                if folder_id.is_none()
-                    && matches!(
-                        outcome,
-                        OrganizeEntryOutcome::Pending | OrganizeEntryOutcome::Unknown
+                Ok(Some(OrganizeMutationOutcome::Failed)) => {
+                    // ORG2-6: the folder was never made, so nothing was trashed.
+                    self.settle(
+                        entries,
+                        idx,
+                        OrganizeEntryOutcome::Moved,
+                        Some(OrganizeUndoLeftReason::Gone),
+                        Streak::Hold,
+                        OrganizeRunStatus::Undoing,
+                        progress,
+                        failures,
                     )
-                    && let Some(request_id) = entries[idx].request_id.clone()
-                {
-                    let mut try_reuse = false;
-                    match reconcile_request(&self.cloud, &self.session, &request_id).await {
-                        Ok(Some(OrganizeMutationOutcome::Succeeded {
-                            entry_id: Some(id), ..
-                        })) => {
-                            folder_id = Some(id.clone());
-                            entries[idx].made_folder = Some(id);
-                            entries[idx].outcome = OrganizeEntryOutcome::Moved;
-                            entries[idx].updated_at = self.now();
-                            let entry = entries[idx].clone();
-                            self.save_entry(&entry).await?;
-                        }
-                        Ok(Some(OrganizeMutationOutcome::Failed)) => {
-                            self.settle(
-                                entries,
-                                idx,
-                                OrganizeEntryOutcome::Undone,
-                                None,
-                                Streak::Reset,
-                                OrganizeRunStatus::Undoing,
-                                progress,
-                                failures,
-                            )
-                            .await?;
-                            continue;
-                        }
-                        Ok(_) => try_reuse = true,
-                        Err(error) => {
-                            if let Some(end) = group_end_for_error(&error) {
-                                return Ok(end);
-                            }
-                            try_reuse = true;
-                        }
+                    .await?;
+                    return Ok(None);
+                }
+                Ok(_) => try_reuse = true,
+                Err(error) => {
+                    if let Some(end) = group_end_for_error(&error) {
+                        return Ok(Some(end));
                     }
-                    if try_reuse {
-                        match self.reuse_folder(&name).await {
-                            Ok(Some(id)) => {
-                                folder_id = Some(id.clone());
-                                entries[idx].made_folder = Some(id);
-                                entries[idx].outcome = OrganizeEntryOutcome::Moved;
-                                entries[idx].updated_at = self.now();
-                                let entry = entries[idx].clone();
-                                self.save_entry(&entry).await?;
-                            }
-                            Ok(None) => {}
-                            Err(error) => {
-                                if let Some(end) = group_end_for_error(&error) {
-                                    return Ok(end);
-                                }
-                            }
+                    try_reuse = true;
+                }
+            }
+            if try_reuse {
+                match self.reuse_folder(&name).await {
+                    Ok(Some(id)) => {
+                        folder_id = Some(id.clone());
+                        entries[idx].made_folder = Some(id);
+                        entries[idx].outcome = OrganizeEntryOutcome::Moved;
+                        entries[idx].updated_at = self.now();
+                        let entry = entries[idx].clone();
+                        self.save_entry(&entry).await?;
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        if let Some(end) = group_end_for_error(&error) {
+                            return Ok(Some(end));
                         }
                     }
                 }
-                let Some(folder_id) = folder_id else {
+            }
+        }
+        let Some(folder_id) = folder_id else {
+            // ORG2-6: a folder that cannot be found was not trashed.
+            self.settle(
+                entries,
+                idx,
+                OrganizeEntryOutcome::Moved,
+                Some(OrganizeUndoLeftReason::Gone),
+                Streak::Hold,
+                OrganizeRunStatus::Undoing,
+                progress,
+                failures,
+            )
+            .await?;
+            return Ok(None);
+        };
+        let was_pending = matches!(
+            entries[idx].outcome,
+            OrganizeEntryOutcome::Pending | OrganizeEntryOutcome::Unknown
+        );
+        match self.cloud.list_live(&self.session, &folder_id).await {
+            Err(DomainError::DriveNotFound) => {
+                if was_pending {
                     self.settle(
                         entries,
                         idx,
@@ -139,10 +183,74 @@ impl Runner {
                         failures,
                     )
                     .await?;
-                    continue;
-                };
-                match self.cloud.list_live(&self.session, &folder_id).await {
-                    Err(DomainError::DriveNotFound) => {
+                } else {
+                    // ORG2-6: gone before any trash request: left, not trashed.
+                    self.settle(
+                        entries,
+                        idx,
+                        OrganizeEntryOutcome::Moved,
+                        Some(OrganizeUndoLeftReason::Gone),
+                        Streak::Hold,
+                        OrganizeRunStatus::Undoing,
+                        progress,
+                        failures,
+                    )
+                    .await?;
+                }
+                return Ok(None);
+            }
+            Err(error) => {
+                if let Some(end) = group_end_for_error(&error) {
+                    return Ok(Some(end));
+                }
+                self.settle(
+                    entries,
+                    idx,
+                    OrganizeEntryOutcome::Moved,
+                    Some(OrganizeUndoLeftReason::Failed),
+                    Streak::Count,
+                    OrganizeRunStatus::Undoing,
+                    progress,
+                    failures,
+                )
+                .await?;
+                if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
+                    return Ok(Some(GroupEnd::Stop("too_many_failures".to_owned())));
+                }
+                return Ok(None);
+            }
+            Ok(live) => {
+                if !live.is_empty() {
+                    self.settle(
+                        entries,
+                        idx,
+                        OrganizeEntryOutcome::Moved,
+                        Some(OrganizeUndoLeftReason::NotEmpty),
+                        Streak::Hold,
+                        OrganizeRunStatus::Undoing,
+                        progress,
+                        failures,
+                    )
+                    .await?;
+                    return Ok(None);
+                }
+            }
+        }
+        let request_id = new_request_id(&self.run.run_id, entries[idx].seq, self.now());
+        entries[idx].request_id = Some(request_id.clone());
+        entries[idx].outcome = OrganizeEntryOutcome::Pending;
+        entries[idx].undo_left_reason = None;
+        entries[idx].updated_at = self.now();
+        let pending = entries[idx].clone();
+        self.save_entry(&pending).await?;
+        let response = self
+            .cloud
+            .trash_entry(&self.session, &request_id, &folder_id)
+            .await;
+        match response {
+            Ok(OrganizeMutationOutcome::Unknown) | Err(DomainError::MutationUnknown) => {
+                match reconcile_request(&self.cloud, &self.session, &request_id).await {
+                    Ok(Some(OrganizeMutationOutcome::Succeeded { .. })) => {
                         self.settle(
                             entries,
                             idx,
@@ -154,12 +262,8 @@ impl Runner {
                             failures,
                         )
                         .await?;
-                        continue;
                     }
-                    Err(error) => {
-                        if let Some(end) = group_end_for_error(&error) {
-                            return Ok(end);
-                        }
+                    Ok(Some(OrganizeMutationOutcome::Failed)) => {
                         self.settle(
                             entries,
                             idx,
@@ -172,42 +276,12 @@ impl Runner {
                         )
                         .await?;
                         if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
-                            return Ok(GroupEnd::Stop("too_many_failures".to_owned()));
-                        }
-                        continue;
-                    }
-                    Ok(live) => {
-                        if !live.is_empty() {
-                            self.settle(
-                                entries,
-                                idx,
-                                OrganizeEntryOutcome::Moved,
-                                Some(OrganizeUndoLeftReason::NotEmpty),
-                                Streak::Hold,
-                                OrganizeRunStatus::Undoing,
-                                progress,
-                                failures,
-                            )
-                            .await?;
-                            continue;
+                            return Ok(Some(GroupEnd::Stop("too_many_failures".to_owned())));
                         }
                     }
-                }
-                let request_id = new_request_id(&self.run.run_id, entries[idx].seq, self.now());
-                entries[idx].request_id = Some(request_id.clone());
-                entries[idx].outcome = OrganizeEntryOutcome::Pending;
-                entries[idx].undo_left_reason = None;
-                entries[idx].updated_at = self.now();
-                let pending = entries[idx].clone();
-                self.save_entry(&pending).await?;
-                let response = self
-                    .cloud
-                    .trash_entry(&self.session, &request_id, &folder_id)
-                    .await;
-                match response {
-                    Ok(OrganizeMutationOutcome::Unknown) | Err(DomainError::MutationUnknown) => {
-                        match reconcile_request(&self.cloud, &self.session, &request_id).await {
-                            Ok(Some(OrganizeMutationOutcome::Succeeded { .. })) => {
+                    Ok(Some(OrganizeMutationOutcome::Unknown)) | Ok(None) => {
+                        match self.cloud.list_live(&self.session, &folder_id).await {
+                            Err(DomainError::DriveNotFound) => {
                                 self.settle(
                                     entries,
                                     idx,
@@ -220,28 +294,205 @@ impl Runner {
                                 )
                                 .await?;
                             }
-                            Ok(Some(OrganizeMutationOutcome::Failed)) => {
+                            Err(error) => {
+                                if let Some(end) = group_end_for_error(&error) {
+                                    return Ok(Some(end));
+                                }
+                                return Ok(Some(GroupEnd::Stop("outcome_unknown".to_owned())));
+                            }
+                            Ok(_) => {
+                                return Ok(Some(GroupEnd::Stop("outcome_unknown".to_owned())));
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        if let Some(end) = group_end_for_error(&error) {
+                            return Ok(Some(end));
+                        }
+                        return Ok(Some(GroupEnd::Stop("outcome_unknown".to_owned())));
+                    }
+                }
+            }
+            Ok(OrganizeMutationOutcome::Succeeded { .. }) => {
+                self.settle(
+                    entries,
+                    idx,
+                    OrganizeEntryOutcome::Undone,
+                    None,
+                    Streak::Reset,
+                    OrganizeRunStatus::Undoing,
+                    progress,
+                    failures,
+                )
+                .await?;
+            }
+            Ok(OrganizeMutationOutcome::Failed) => {
+                self.settle(
+                    entries,
+                    idx,
+                    OrganizeEntryOutcome::Moved,
+                    Some(OrganizeUndoLeftReason::Failed),
+                    Streak::Count,
+                    OrganizeRunStatus::Undoing,
+                    progress,
+                    failures,
+                )
+                .await?;
+                if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
+                    return Ok(Some(GroupEnd::Stop("too_many_failures".to_owned())));
+                }
+            }
+            Err(error) => {
+                if let Some(end) = group_end_for_error(&error) {
+                    return Ok(Some(end));
+                }
+                self.settle(
+                    entries,
+                    idx,
+                    OrganizeEntryOutcome::Moved,
+                    Some(OrganizeUndoLeftReason::Failed),
+                    Streak::Count,
+                    OrganizeRunStatus::Undoing,
+                    progress,
+                    failures,
+                )
+                .await?;
+                if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
+                    return Ok(Some(GroupEnd::Stop("too_many_failures".to_owned())));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    // reuse-ignore: undo file batches; forward group runner batches the opposite direction
+    #[allow(clippy::too_many_arguments)]
+    async fn flush_undo_batches(
+        &self,
+        entries: &mut [OrganizeJournalEntry],
+        batches: &mut Vec<UndoMoveBatch>,
+        target_heads: &mut HashMap<String, TargetHead>,
+        active: &ActiveRun,
+        progress: &mut Progress,
+        failures: &mut u32,
+    ) -> Result<Option<GroupEnd>, DomainError> {
+        let taken = std::mem::take(batches);
+        for batch in taken {
+            if let Some(end) = self.stop_or_refence(active) {
+                return Ok(Some(end));
+            }
+            let all_files = batch.items.iter().all(|(_, head)| !head.folder);
+            let target_head_entry =
+                if all_files {
+                    let state =
+                        match target_head(&self.cloud, &self.session, &batch.target, target_heads)
+                            .await
+                        {
+                            Ok(state) => state,
+                            Err(end) => return Ok(Some(end)),
+                        };
+                    match state {
+                        TargetHead::Found(head) => Some(head),
+                        TargetHead::Missing | TargetHead::Unavailable => None,
+                    }
+                } else {
+                    None
+                };
+            let request_id =
+                new_request_id(&self.run.run_id, entries[batch.items[0].0].seq, self.now());
+            let now = self.now();
+            let mut pending_entries = Vec::with_capacity(batch.items.len());
+            for (idx, _) in &batch.items {
+                entries[*idx].request_id = Some(request_id.clone());
+                entries[*idx].outcome = OrganizeEntryOutcome::Pending;
+                entries[*idx].undo_left_reason = None;
+                entries[*idx].updated_at = now;
+                pending_entries.push(entries[*idx].clone());
+            }
+            self.save_entries(&pending_entries).await?;
+            let heads: Vec<OrganizeCloudEntry> =
+                batch.items.iter().map(|(_, head)| head.clone()).collect();
+            let response = self
+                .cloud
+                .move_entries(
+                    &self.session,
+                    &request_id,
+                    &heads,
+                    &batch.target,
+                    target_head_entry.as_ref(),
+                )
+                .await;
+            match response {
+                Ok(results) => {
+                    let mut by_id: HashMap<String, OrganizeMutationOutcome> = results
+                        .into_iter()
+                        .map(|result| (result.entry_id, result.outcome))
+                        .collect();
+                    if by_id
+                        .values()
+                        .any(|outcome| matches!(outcome, OrganizeMutationOutcome::Unknown))
+                    {
+                        match reconcile_request_entries(&self.cloud, &self.session, &request_id)
+                            .await
+                        {
+                            Ok(Some(reconciled)) => {
+                                for result in reconciled {
+                                    by_id.insert(result.entry_id, result.outcome);
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(error) => {
+                                if let Some(end) = group_end_for_error(&error) {
+                                    return Ok(Some(end));
+                                }
+                            }
+                        }
+                    }
+                    let mut any_failed = false;
+                    for (idx, _) in &batch.items {
+                        let outcome = by_id
+                            .get(&entries[*idx].entry_id)
+                            .cloned()
+                            .unwrap_or(OrganizeMutationOutcome::Unknown);
+                        match outcome {
+                            OrganizeMutationOutcome::Succeeded { .. } => {
                                 self.settle(
                                     entries,
-                                    idx,
-                                    OrganizeEntryOutcome::Moved,
-                                    Some(OrganizeUndoLeftReason::Failed),
-                                    Streak::Count,
+                                    *idx,
+                                    OrganizeEntryOutcome::Undone,
+                                    None,
+                                    Streak::Reset,
                                     OrganizeRunStatus::Undoing,
                                     progress,
                                     failures,
                                 )
                                 .await?;
-                                if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
-                                    return Ok(GroupEnd::Stop("too_many_failures".to_owned()));
-                                }
                             }
-                            Ok(Some(OrganizeMutationOutcome::Unknown)) | Ok(None) => {
-                                match self.cloud.list_live(&self.session, &folder_id).await {
-                                    Err(DomainError::DriveNotFound) => {
+                            OrganizeMutationOutcome::Failed => {
+                                self.settle(
+                                    entries,
+                                    *idx,
+                                    OrganizeEntryOutcome::Moved,
+                                    Some(OrganizeUndoLeftReason::Failed),
+                                    Streak::Hold,
+                                    OrganizeRunStatus::Undoing,
+                                    progress,
+                                    failures,
+                                )
+                                .await?;
+                                any_failed = true;
+                            }
+                            OrganizeMutationOutcome::Unknown => {
+                                let entry_id = entries[*idx].entry_id.clone();
+                                let parent_before = entries[*idx].parent_before.clone();
+                                let intended_parent = entries[*idx].intended_parent.clone();
+                                match self.read_entry_or_end(&entry_id).await {
+                                    Ok(EntryRead::Found(current))
+                                        if in_parent(&current, &parent_before) =>
+                                    {
                                         self.settle(
                                             entries,
-                                            idx,
+                                            *idx,
                                             OrganizeEntryOutcome::Undone,
                                             None,
                                             Streak::Reset,
@@ -251,73 +502,113 @@ impl Runner {
                                         )
                                         .await?;
                                     }
-                                    Err(error) => {
-                                        if let Some(end) = group_end_for_error(&error) {
-                                            return Ok(end);
-                                        }
-                                        return Ok(GroupEnd::Stop("outcome_unknown".to_owned()));
+                                    Ok(EntryRead::Found(current))
+                                        if in_parent(&current, &intended_parent) =>
+                                    {
+                                        return Ok(Some(GroupEnd::Stop(
+                                            "outcome_unknown".to_owned(),
+                                        )));
                                     }
-                                    Ok(_) => {
-                                        return Ok(GroupEnd::Stop("outcome_unknown".to_owned()));
+                                    Ok(EntryRead::Gone) => {
+                                        self.settle(
+                                            entries,
+                                            *idx,
+                                            OrganizeEntryOutcome::Moved,
+                                            Some(OrganizeUndoLeftReason::Gone),
+                                            Streak::Hold,
+                                            OrganizeRunStatus::Undoing,
+                                            progress,
+                                            failures,
+                                        )
+                                        .await?;
                                     }
+                                    Ok(EntryRead::Failed) | Ok(EntryRead::Found(_)) => {
+                                        return Ok(Some(GroupEnd::Stop(
+                                            "outcome_unknown".to_owned(),
+                                        )));
+                                    }
+                                    Ok(EntryRead::RateLimited(_)) | Ok(EntryRead::Stop(_)) => {}
+                                    Err(end) => return Ok(Some(end)),
                                 }
                             }
-                            Err(error) => {
-                                if let Some(end) = group_end_for_error(&error) {
-                                    return Ok(end);
-                                }
-                                return Ok(GroupEnd::Stop("outcome_unknown".to_owned()));
-                            }
                         }
                     }
-                    Ok(OrganizeMutationOutcome::Succeeded { .. }) => {
-                        self.settle(
-                            entries,
-                            idx,
-                            OrganizeEntryOutcome::Undone,
-                            None,
-                            Streak::Reset,
-                            OrganizeRunStatus::Undoing,
-                            progress,
-                            failures,
-                        )
-                        .await?;
+                    if any_failed {
+                        *failures = failures.saturating_add(1);
+                        if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
+                            return Ok(Some(GroupEnd::Stop("too_many_failures".to_owned())));
+                        }
                     }
-                    Ok(OrganizeMutationOutcome::Failed) => {
+                }
+                Err(error) => {
+                    if let Some(end) = group_end_for_error(&error) {
+                        return Ok(Some(end));
+                    }
+                    for (idx, _) in &batch.items {
                         self.settle(
                             entries,
-                            idx,
+                            *idx,
                             OrganizeEntryOutcome::Moved,
                             Some(OrganizeUndoLeftReason::Failed),
-                            Streak::Count,
+                            Streak::Hold,
                             OrganizeRunStatus::Undoing,
                             progress,
                             failures,
                         )
                         .await?;
-                        if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
-                            return Ok(GroupEnd::Stop("too_many_failures".to_owned()));
-                        }
                     }
-                    Err(error) => {
-                        if let Some(end) = group_end_for_error(&error) {
-                            return Ok(end);
-                        }
-                        self.settle(
-                            entries,
-                            idx,
-                            OrganizeEntryOutcome::Moved,
-                            Some(OrganizeUndoLeftReason::Failed),
-                            Streak::Count,
-                            OrganizeRunStatus::Undoing,
-                            progress,
-                            failures,
-                        )
-                        .await?;
-                        if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
-                            return Ok(GroupEnd::Stop("too_many_failures".to_owned()));
-                        }
+                    *failures = failures.saturating_add(1);
+                    if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
+                        return Ok(Some(GroupEnd::Stop("too_many_failures".to_owned())));
                     }
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    // reuse-ignore: undo group runner under the library write lock; forward run is the separate pass
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::library::organize) async fn run_undo_group(
+        &self,
+        entries: &mut [OrganizeJournalEntry],
+        indices: &[usize],
+        active: &ActiveRun,
+        progress: &mut Progress,
+        failures: &mut u32,
+    ) -> Result<GroupEnd, DomainError> {
+        let mut batches: Vec<UndoMoveBatch> = Vec::new();
+        let mut target_heads: HashMap<String, TargetHead> = HashMap::new();
+        for &idx in indices {
+            if let Some(end) = self.stop_or_refence(active) {
+                return Ok(end);
+            }
+            let outcome = entries[idx].outcome;
+            if outcome == OrganizeEntryOutcome::Undone || entries[idx].undo_left_reason.is_some() {
+                continue;
+            }
+            if entries[idx].is_folder_create {
+                if let Some(end) = self
+                    .flush_undo_batches(
+                        entries,
+                        &mut batches,
+                        &mut target_heads,
+                        active,
+                        progress,
+                        failures,
+                    )
+                    .await?
+                {
+                    return Ok(end);
+                }
+                if let Some(end) = self.stop_or_refence(active) {
+                    return Ok(end);
+                }
+                if let Some(end) = self
+                    .undo_folder_entry(entries, idx, progress, failures)
+                    .await?
+                {
+                    return Ok(end);
                 }
                 continue;
             }
@@ -395,154 +686,24 @@ impl Runner {
                         .await?;
                         continue;
                     }
+                    add_undo_batch(&mut batches, intended_parent, parent_before, idx, current);
                 }
                 Ok(EntryRead::RateLimited(_)) | Ok(EntryRead::Stop(_)) => {}
                 Err(end) => return Ok(end),
             }
-            let request_id = new_request_id(&self.run.run_id, entries[idx].seq, self.now());
-            entries[idx].request_id = Some(request_id.clone());
-            entries[idx].outcome = OrganizeEntryOutcome::Pending;
-            entries[idx].undo_left_reason = None;
-            entries[idx].updated_at = self.now();
-            let pending = entries[idx].clone();
-            self.save_entry(&pending).await?;
-            let response = self
-                .cloud
-                .move_entry(&self.session, &request_id, &entry_id, &parent_before)
-                .await;
-            match response {
-                Ok(OrganizeMutationOutcome::Unknown) | Err(DomainError::MutationUnknown) => {
-                    match reconcile_request(&self.cloud, &self.session, &request_id).await {
-                        Ok(Some(OrganizeMutationOutcome::Succeeded { .. })) => {
-                            self.settle(
-                                entries,
-                                idx,
-                                OrganizeEntryOutcome::Undone,
-                                None,
-                                Streak::Reset,
-                                OrganizeRunStatus::Undoing,
-                                progress,
-                                failures,
-                            )
-                            .await?;
-                        }
-                        Ok(Some(OrganizeMutationOutcome::Failed)) => {
-                            self.settle(
-                                entries,
-                                idx,
-                                OrganizeEntryOutcome::Moved,
-                                Some(OrganizeUndoLeftReason::Failed),
-                                Streak::Count,
-                                OrganizeRunStatus::Undoing,
-                                progress,
-                                failures,
-                            )
-                            .await?;
-                            if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
-                                return Ok(GroupEnd::Stop("too_many_failures".to_owned()));
-                            }
-                        }
-                        Ok(Some(OrganizeMutationOutcome::Unknown)) | Ok(None) => {
-                            match self.read_entry_or_end(&entry_id).await {
-                                Ok(EntryRead::Found(current))
-                                    if in_parent(&current, &parent_before) =>
-                                {
-                                    self.settle(
-                                        entries,
-                                        idx,
-                                        OrganizeEntryOutcome::Undone,
-                                        None,
-                                        Streak::Reset,
-                                        OrganizeRunStatus::Undoing,
-                                        progress,
-                                        failures,
-                                    )
-                                    .await?;
-                                }
-                                Ok(EntryRead::Found(current))
-                                    if in_parent(&current, &intended_parent) =>
-                                {
-                                    // Still where the run put it: ask again on
-                                    // 「继续撤销」 (B46).
-                                    return Ok(GroupEnd::Stop("outcome_unknown".to_owned()));
-                                }
-                                Ok(EntryRead::Gone) => {
-                                    self.settle(
-                                        entries,
-                                        idx,
-                                        OrganizeEntryOutcome::Moved,
-                                        Some(OrganizeUndoLeftReason::Gone),
-                                        Streak::Hold,
-                                        OrganizeRunStatus::Undoing,
-                                        progress,
-                                        failures,
-                                    )
-                                    .await?;
-                                }
-                                Ok(EntryRead::Failed) | Ok(EntryRead::Found(_)) => {
-                                    return Ok(GroupEnd::Stop("outcome_unknown".to_owned()));
-                                }
-                                Ok(EntryRead::RateLimited(_)) | Ok(EntryRead::Stop(_)) => {}
-                                Err(end) => return Ok(end),
-                            }
-                        }
-                        Err(error) => {
-                            if let Some(end) = group_end_for_error(&error) {
-                                return Ok(end);
-                            }
-                            return Ok(GroupEnd::Stop("outcome_unknown".to_owned()));
-                        }
-                    }
-                }
-                Ok(OrganizeMutationOutcome::Succeeded { .. }) => {
-                    self.settle(
-                        entries,
-                        idx,
-                        OrganizeEntryOutcome::Undone,
-                        None,
-                        Streak::Reset,
-                        OrganizeRunStatus::Undoing,
-                        progress,
-                        failures,
-                    )
-                    .await?;
-                }
-                Ok(OrganizeMutationOutcome::Failed) => {
-                    self.settle(
-                        entries,
-                        idx,
-                        OrganizeEntryOutcome::Moved,
-                        Some(OrganizeUndoLeftReason::Failed),
-                        Streak::Count,
-                        OrganizeRunStatus::Undoing,
-                        progress,
-                        failures,
-                    )
-                    .await?;
-                    if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
-                        return Ok(GroupEnd::Stop("too_many_failures".to_owned()));
-                    }
-                }
-                Err(error) => {
-                    if let Some(end) = group_end_for_error(&error) {
-                        return Ok(end);
-                    }
-                    self.settle(
-                        entries,
-                        idx,
-                        OrganizeEntryOutcome::Moved,
-                        Some(OrganizeUndoLeftReason::Failed),
-                        Streak::Count,
-                        OrganizeRunStatus::Undoing,
-                        progress,
-                        failures,
-                    )
-                    .await?;
-                    if *failures >= crate::limits::LIBRARY_ORGANIZE_MAX_FAILURES {
-                        return Ok(GroupEnd::Stop("too_many_failures".to_owned()));
-                    }
-                }
-            }
+        }
+        if let Some(end) = self
+            .flush_undo_batches(
+                entries,
+                &mut batches,
+                &mut target_heads,
+                active,
+                progress,
+                failures,
+            )
+            .await?
+        {
+            return Ok(end);
         }
         Ok(GroupEnd::Continue)
     }
@@ -590,16 +751,6 @@ impl LibraryService {
             store_entries.organize_list_entries(&account_entries, &run_entries)
         })
         .await?;
-        if !entries.iter().any(|entry| {
-            matches!(
-                entry.outcome,
-                OrganizeEntryOutcome::Moved
-                    | OrganizeEntryOutcome::Pending
-                    | OrganizeEntryOutcome::Unknown
-            ) || entry.made_folder.is_some()
-        }) {
-            return Err(DomainError::OperationNotFound);
-        }
         if self.organize_state.active_run(expected).is_some() {
             return Err(DomainError::RequestConflict);
         }

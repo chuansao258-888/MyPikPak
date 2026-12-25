@@ -11,6 +11,8 @@ use crate::library::organize::{OrganizeCloudEntry, OrganizeMutationOutcome};
 pub(in crate::library::organize) enum FolderOutcome {
     Made(String),
     Failed,
+    NameTaken,
+    DestinationMissing,
     Stopped(DomainError),
     RateLimited(Option<u64>),
 }
@@ -52,6 +54,40 @@ impl Runner {
         }
     }
 
+    // reuse-ignore: permanent folder-create failure classification; ensure_folder is the create flow
+    async fn folder_create_failure(
+        &self,
+        entry: &mut OrganizeJournalEntry,
+    ) -> Result<FolderOutcome, DomainError> {
+        match self
+            .cloud
+            .entry(&self.session, &self.run.destination_id)
+            .await
+        {
+            Ok(Some(_)) => Ok(FolderOutcome::NameTaken),
+            Ok(None) => Ok(FolderOutcome::DestinationMissing),
+            Err(error) if is_rate_limited(&error) => {
+                entry.outcome = OrganizeEntryOutcome::Planned;
+                entry.request_id = None;
+                entry.updated_at = self.now();
+                self.save_entry(entry).await?;
+                Ok(FolderOutcome::RateLimited(rate_limit_hint(&error)))
+            }
+            Err(error) if stops_run_at_once(&error) => {
+                entry.outcome = OrganizeEntryOutcome::Unknown;
+                entry.updated_at = self.now();
+                self.save_entry(entry).await?;
+                Ok(FolderOutcome::Stopped(error))
+            }
+            Err(_) => {
+                entry.outcome = OrganizeEntryOutcome::Failed;
+                entry.updated_at = self.now();
+                self.save_entry(entry).await?;
+                Ok(FolderOutcome::Failed)
+            }
+        }
+    }
+
     // reuse-ignore: journal-backed folder creation for LIB-B39/B44; undo is a separate reverse pass
     pub(super) async fn ensure_folder(
         &self,
@@ -76,10 +112,7 @@ impl Runner {
                     return Ok(FolderOutcome::Made(id));
                 }
                 Ok(Some(OrganizeMutationOutcome::Failed)) => {
-                    entry.outcome = OrganizeEntryOutcome::Failed;
-                    entry.updated_at = self.now();
-                    self.save_entry(entry).await?;
-                    return Ok(FolderOutcome::Failed);
+                    return self.folder_create_failure(entry).await;
                 }
                 Err(error) if is_rate_limited(&error) => {
                     return Ok(FolderOutcome::RateLimited(rate_limit_hint(&error)));
@@ -149,6 +182,14 @@ impl Runner {
                 self.save_entry(entry).await?;
                 return Ok(FolderOutcome::RateLimited(rate_limit_hint(&error)));
             }
+            MutationResult::RequestError(error)
+                if matches!(
+                    error,
+                    DomainError::DriveNotFound | DomainError::DestinationUnavailable
+                ) =>
+            {
+                return Ok(FolderOutcome::DestinationMissing);
+            }
             MutationResult::RequestError(error) if stops_run_at_once(&error) => {
                 entry.outcome = OrganizeEntryOutcome::Unknown;
                 entry.updated_at = self.now();
@@ -173,12 +214,7 @@ impl Runner {
                 Ok(FolderOutcome::Made(id))
             }
             OrganizeMutationOutcome::Succeeded { entry_id: None, .. }
-            | OrganizeMutationOutcome::Failed => {
-                entry.outcome = OrganizeEntryOutcome::Failed;
-                entry.updated_at = self.now();
-                self.save_entry(entry).await?;
-                Ok(FolderOutcome::Failed)
-            }
+            | OrganizeMutationOutcome::Failed => self.folder_create_failure(entry).await,
             OrganizeMutationOutcome::Unknown => {
                 match self.reuse_folder(&entry.name).await {
                     Ok(Some(id)) => {

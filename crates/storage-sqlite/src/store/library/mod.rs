@@ -483,4 +483,12 @@ impl LibraryStore for super::SqliteTransferStore {
     ) -> Result<(), DomainError> {
         organize::save_entry(self, account, entry)
     }
+    // reuse-ignore: store port adapter for batched journal save; save_entry is single-row
+    fn organize_save_entries(
+        &self,
+        account: &str,
+        entries: &[mypikpak_domain::library::OrganizeJournalEntry],
+    ) -> Result<(), DomainError> {
+        organize::save_entries(self, account, entries)
+    }
 }

@@ -478,6 +478,15 @@ pub trait LibraryStore: Send + Sync {
     ) -> Result<(), DomainError> {
         Ok(())
     }
+    /// LIB-B44: one transaction for the Pending rows of a batch request.
+    // reuse-ignore: batched store port; organize_save_entry is the single-row port
+    fn organize_save_entries(
+        &self,
+        _account: &str,
+        _entries: &[OrganizeJournalEntry],
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 use mypikpak_domain::library::{NfoMetadata, WriteOp};
 #[derive(Clone)]

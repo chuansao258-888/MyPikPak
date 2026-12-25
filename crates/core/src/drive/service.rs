@@ -12,7 +12,7 @@ use crate::{
     capability::CapabilityService, session::SessionService, shared::cursor_chain::CursorChains,
 };
 
-use super::{DriveRemote, ledger, write, write::ReconcileOutcome};
+use super::{DriveRemote, MoveHints, ledger, write, write::ReconcileOutcome};
 
 pub struct DriveService {
     pub(super) foreground_gate: Arc<super::ForegroundActivityGate>,
@@ -108,7 +108,37 @@ impl DriveService {
         entry_ids: Vec<EntryId>,
         target: Option<EntryId>,
     ) -> Result<Vec<BatchItemResult>, DomainError> {
-        write::move_entries(self, expected_session_id, request_id, entry_ids, target).await
+        write::move_entries(
+            self,
+            expected_session_id,
+            request_id,
+            entry_ids,
+            target,
+            None,
+        )
+        .await
+    }
+
+    /// LIB-B44: a batch move with the light heads already read by the
+    /// organizer, so the entries and the target are not read again.
+    // reuse-ignore: hinted move variant; move_entries is the public move without hints
+    pub async fn move_entries_with_hints(
+        &self,
+        expected_session_id: &str,
+        request_id: &str,
+        entry_ids: Vec<EntryId>,
+        target: Option<EntryId>,
+        hints: MoveHints,
+    ) -> Result<Vec<BatchItemResult>, DomainError> {
+        write::move_entries(
+            self,
+            expected_session_id,
+            request_id,
+            entry_ids,
+            target,
+            Some(hints),
+        )
+        .await
     }
 
     pub async fn copy_entries(

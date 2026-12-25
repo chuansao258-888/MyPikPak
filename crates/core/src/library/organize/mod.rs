@@ -61,6 +61,12 @@ pub enum OrganizeMutationOutcome {
     Unknown,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrganizeEntryResult {
+    pub entry_id: String,
+    pub outcome: OrganizeMutationOutcome,
+}
+
 /// The host adapter over DriveService and TrashService (LIB-B39/B40).
 pub trait OrganizeCloud: Send + Sync {
     fn create_folder<'a>(
@@ -70,13 +76,15 @@ pub trait OrganizeCloud: Send + Sync {
         parent: &'a str,
         name: &'a str,
     ) -> OrganizeFuture<'a, OrganizeMutationOutcome>;
-    fn move_entry<'a>(
+    // reuse-ignore: organizer batch move port; DriveRemote::move_entries is the drive port
+    fn move_entries<'a>(
         &'a self,
         session: &'a str,
         request_id: &'a str,
-        entry_id: &'a str,
+        entries: &'a [OrganizeCloudEntry],
         target: &'a str,
-    ) -> OrganizeFuture<'a, OrganizeMutationOutcome>;
+        target_head: Option<&'a OrganizeCloudEntry>,
+    ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>>;
     fn trash_entry<'a>(
         &'a self,
         session: &'a str,
@@ -94,7 +102,7 @@ pub trait OrganizeCloud: Send + Sync {
         &'a self,
         session: &'a str,
         receipt: &'a str,
-    ) -> OrganizeFuture<'a, OrganizeMutationOutcome>;
+    ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>>;
     fn entry<'a>(
         &'a self,
         session: &'a str,

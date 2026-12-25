@@ -421,6 +421,24 @@ pub(super) fn save_entry(
     store.call_search(move |conn| save_entry_in(conn, &account, &entry))
 }
 
+// reuse-ignore: SQL transaction for one batch's Pending journal rows; insert_run saves a whole plan
+pub(super) fn save_entries(
+    store: &SqliteTransferStore,
+    account: &str,
+    entries: &[OrganizeJournalEntry],
+) -> Result<(), DomainError> {
+    let account = account.to_owned();
+    let entries = entries.to_vec();
+    store.call_search(move |conn| {
+        let tx = conn.transaction().map_err(db)?;
+        for entry in &entries {
+            save_entry_in(&tx, &account, entry)?;
+        }
+        tx.commit().map_err(db)?;
+        Ok(())
+    })
+}
+
 /// LIB-B37/B39: every new SQL statement has an EXPLAIN QUERY PLAN guard.
 #[cfg(test)]
 mod query_plan_tests {

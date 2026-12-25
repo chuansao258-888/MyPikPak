@@ -19,7 +19,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -27,11 +27,12 @@ use std::{
 use mypikpak_core::capability::{AdapterKind, CapabilityService};
 use mypikpak_core::drive::{
     COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveFuture, DriveRemote, DriveService,
-    FACET_OPERATION, GET_OPERATION, LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION,
+    FACET_OPERATION, GET_OPERATION, LIST_OPERATION, MOVE_OPERATION, MoveHints, RENAME_OPERATION,
     ReconcileOutcome, STAR_OPERATION,
 };
 use mypikpak_core::library::organize::{
-    OrganizeCloud, OrganizeCloudEntry, OrganizeFuture, OrganizeMutationOutcome, OrganizePlanStart,
+    OrganizeCloud, OrganizeCloudEntry, OrganizeEntryResult, OrganizeFuture,
+    OrganizeMutationOutcome, OrganizePlanStart,
 };
 use mypikpak_core::library::ports::{CloudEntry, CloudWritePort, LibraryFuture, StagingPort};
 use mypikpak_core::library::subtitle::{
@@ -100,7 +101,7 @@ struct CloudState {
     requests: usize,
     writes: usize,
     lists: usize,
-    receipts: HashMap<String, OrganizeMutationOutcome>,
+    receipts: HashMap<String, Vec<OrganizeEntryResult>>,
     faults: VecDeque<Fault>,
     trashed: Vec<String>,
 }
@@ -353,9 +354,19 @@ impl OrganizeCloud for FakeCloud {
                     applied,
                     OrganizeMutationOutcome::Succeeded { .. } | OrganizeMutationOutcome::Unknown
                 ) {
-                    state
-                        .receipts
-                        .insert(request_id.to_owned(), applied.clone());
+                    let entry_id = match &applied {
+                        OrganizeMutationOutcome::Succeeded {
+                            entry_id: Some(id), ..
+                        } => id.clone(),
+                        _ => String::new(),
+                    };
+                    state.receipts.insert(
+                        request_id.to_owned(),
+                        vec![OrganizeEntryResult {
+                            entry_id,
+                            outcome: applied.clone(),
+                        }],
+                    );
                 }
                 applied
             };
@@ -368,13 +379,14 @@ impl OrganizeCloud for FakeCloud {
         })
     }
 
-    fn move_entry<'a>(
+    fn move_entries<'a>(
         &'a self,
         _session: &'a str,
         request_id: &'a str,
-        entry_id: &'a str,
+        entries: &'a [OrganizeCloudEntry],
         target: &'a str,
-    ) -> OrganizeFuture<'a, OrganizeMutationOutcome> {
+        _target_head: Option<&'a OrganizeCloudEntry>,
+    ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>> {
         Box::pin(async move {
             let index = self.next_request();
             self.note_write();
@@ -384,19 +396,45 @@ impl OrganizeCloud for FakeCloud {
             if let Some(Fault::Error(error)) = fault {
                 return Err(error);
             }
+            let partial = *lock(&self.crash_after) == Some(index) && entries.len() > 1;
+            let applied_count = if partial {
+                entries.len().div_ceil(2)
+            } else {
+                entries.len()
+            };
             let outcome = {
                 let mut state = lock(&self.state);
-                let applied = Self::apply_move(&mut state, entry_id, target);
-                if matches!(applied, OrganizeMutationOutcome::Succeeded { .. }) {
+                let mut results = Vec::with_capacity(entries.len());
+                for (pos, entry) in entries.iter().enumerate() {
+                    if pos >= applied_count {
+                        continue;
+                    }
+                    let applied = Self::apply_move(&mut state, &entry.entry_id, target);
+                    results.push(OrganizeEntryResult {
+                        entry_id: entry.entry_id.clone(),
+                        outcome: applied,
+                    });
+                }
+                if results.iter().any(|result| {
+                    matches!(result.outcome, OrganizeMutationOutcome::Succeeded { .. })
+                }) {
                     state
                         .receipts
-                        .insert(request_id.to_owned(), applied.clone());
+                        .insert(request_id.to_owned(), results.clone());
                 }
-                applied
+                results
             };
             self.hit_after(index);
             if matches!(fault, Some(Fault::UnknownCarried)) {
-                Ok(OrganizeMutationOutcome::Unknown)
+                Ok(outcome
+                    .into_iter()
+                    .map(|mut result| {
+                        if matches!(result.outcome, OrganizeMutationOutcome::Succeeded { .. }) {
+                            result.outcome = OrganizeMutationOutcome::Unknown;
+                        }
+                        result
+                    })
+                    .collect())
             } else {
                 Ok(outcome)
             }
@@ -417,9 +455,19 @@ impl OrganizeCloud for FakeCloud {
                 let mut state = lock(&self.state);
                 let applied = Self::apply_trash(&mut state, entry_id);
                 if matches!(applied, OrganizeMutationOutcome::Succeeded { .. }) {
-                    state
-                        .receipts
-                        .insert(request_id.to_owned(), applied.clone());
+                    let made_id = match &applied {
+                        OrganizeMutationOutcome::Succeeded {
+                            entry_id: Some(id), ..
+                        } => id.clone(),
+                        _ => String::new(),
+                    };
+                    state.receipts.insert(
+                        request_id.to_owned(),
+                        vec![OrganizeEntryResult {
+                            entry_id: made_id,
+                            outcome: applied.clone(),
+                        }],
+                    );
                 }
                 applied
             };
@@ -446,7 +494,7 @@ impl OrganizeCloud for FakeCloud {
         &'a self,
         _session: &'a str,
         receipt: &'a str,
-    ) -> OrganizeFuture<'a, OrganizeMutationOutcome> {
+    ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>> {
         Box::pin(async move {
             lock(&self.state)
                 .receipts
@@ -485,23 +533,29 @@ impl OrganizeCloud for FakeCloud {
         parent_id: &'a str,
     ) -> OrganizeFuture<'a, Vec<OrganizeCloudEntry>> {
         Box::pin(async move {
-            let mut state = lock(&self.state);
-            if !state.nodes.contains_key(parent_id) {
-                return Err(DomainError::DriveNotFound);
-            }
-            state.lists += 1;
-            Ok(state
-                .nodes
-                .iter()
-                .filter(|(_, node)| node.parent.as_deref() == Some(parent_id))
-                .map(|(id, node)| OrganizeCloudEntry {
-                    entry_id: id.clone(),
-                    parent_id: node.parent.clone(),
-                    name: node.name.clone(),
-                    folder: node.folder,
-                    created_at: node.created_at.clone(),
-                })
-                .collect())
+            let index = self.next_request();
+            self.hit_before(index);
+            let found = {
+                let mut state = lock(&self.state);
+                if !state.nodes.contains_key(parent_id) {
+                    return Err(DomainError::DriveNotFound);
+                }
+                state.lists += 1;
+                state
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| node.parent.as_deref() == Some(parent_id))
+                    .map(|(id, node)| OrganizeCloudEntry {
+                        entry_id: id.clone(),
+                        parent_id: node.parent.clone(),
+                        name: node.name.clone(),
+                        folder: node.folder,
+                        created_at: node.created_at.clone(),
+                    })
+                    .collect::<Vec<OrganizeCloudEntry>>()
+            };
+            self.hit_after(index);
+            Ok(found)
         })
     }
 }
@@ -515,9 +569,29 @@ struct World {
     service: Arc<LibraryService>,
     cloud: Arc<FakeCloud>,
     drive: Option<Arc<DriveService>>,
+    drive_cloud: bool,
     event_tx: UnboundedSender<OrganizeProgressEvent>,
     event_rx: UnboundedReceiver<OrganizeProgressEvent>,
     crash_rx: UnboundedReceiver<()>,
+}
+
+fn build_drive_service(session: &Arc<SessionService>, cloud: &Arc<FakeCloud>) -> Arc<DriveService> {
+    let wired = [
+        (LOGIN_OPERATION, AdapterKind::Fake),
+        (LIST_OPERATION, AdapterKind::Fake),
+        (GET_OPERATION, AdapterKind::Fake),
+        (CREATE_FOLDER_OPERATION, AdapterKind::Fake),
+        (RENAME_OPERATION, AdapterKind::Fake),
+        (STAR_OPERATION, AdapterKind::Fake),
+        (MOVE_OPERATION, AdapterKind::Fake),
+        (COPY_OPERATION, AdapterKind::Fake),
+        (FACET_OPERATION, AdapterKind::Fake),
+    ];
+    let capability = Arc::new(CapabilityService::new(session_common::CATALOG, &wired).unwrap());
+    let remote: Arc<dyn DriveRemote> = Arc::new(TreeRemote {
+        cloud: Arc::clone(cloud),
+    });
+    Arc::new(DriveService::new(capability, session.clone(), Some(remote)))
 }
 
 impl World {
@@ -543,23 +617,7 @@ impl World {
         let library_store: Arc<dyn LibraryStore> = store.clone();
         let service = Arc::new(LibraryService::new(session.clone(), library_store));
         let drive = if drive_cloud {
-            let wired = [
-                (LOGIN_OPERATION, AdapterKind::Fake),
-                (LIST_OPERATION, AdapterKind::Fake),
-                (GET_OPERATION, AdapterKind::Fake),
-                (CREATE_FOLDER_OPERATION, AdapterKind::Fake),
-                (RENAME_OPERATION, AdapterKind::Fake),
-                (STAR_OPERATION, AdapterKind::Fake),
-                (MOVE_OPERATION, AdapterKind::Fake),
-                (COPY_OPERATION, AdapterKind::Fake),
-                (FACET_OPERATION, AdapterKind::Fake),
-            ];
-            let capability =
-                Arc::new(CapabilityService::new(session_common::CATALOG, &wired).unwrap());
-            let remote: Arc<dyn DriveRemote> = Arc::new(TreeRemote {
-                cloud: Arc::clone(&cloud),
-            });
-            let drive = Arc::new(DriveService::new(capability, session.clone(), Some(remote)));
+            let drive = build_drive_service(&session, &cloud);
             service.attach_organize_cloud(Arc::new(DriveCloud {
                 drive: Arc::clone(&drive),
             }));
@@ -577,6 +635,7 @@ impl World {
             service,
             cloud,
             drive,
+            drive_cloud,
             event_tx,
             event_rx,
             crash_rx,
@@ -687,9 +746,17 @@ impl World {
         self.store = concrete.clone();
         let library_store: Arc<dyn LibraryStore> = concrete;
         let service = Arc::new(LibraryService::new(self.session.clone(), library_store));
-        service.attach_organize_cloud(self.cloud.clone());
+        if self.drive_cloud {
+            let drive = build_drive_service(&self.session, &self.cloud);
+            service.attach_organize_cloud(Arc::new(DriveCloud {
+                drive: Arc::clone(&drive),
+            }));
+            self.drive = Some(drive);
+        } else {
+            service.attach_organize_cloud(self.cloud.clone());
+            self.drive = None;
+        }
         self.service = service;
-        self.drive = None;
         self.cloud.clear_receipts();
         self.cloud.freeze_crashes();
         self.cloud.crashed.store(false, Ordering::SeqCst);
@@ -2453,25 +2520,31 @@ impl DriveRemote for TreeRemote {
     }
 }
 
-fn drive_batch_outcome(results: Vec<BatchItemResult>) -> OrganizeMutationOutcome {
-    match results.as_slice() {
-        [item] => match item.outcome {
-            MutationOutcome::Succeeded => OrganizeMutationOutcome::Succeeded {
-                entry_id: Some(item.entry_id.0.clone()),
-                final_name: item.final_name.clone(),
-            },
-            MutationOutcome::Failed => OrganizeMutationOutcome::Failed,
-            MutationOutcome::Unknown => OrganizeMutationOutcome::Unknown,
+fn drive_entry_result(item: BatchItemResult) -> OrganizeEntryResult {
+    let outcome = match item.outcome {
+        MutationOutcome::Succeeded => OrganizeMutationOutcome::Succeeded {
+            entry_id: Some(item.entry_id.0.clone()),
+            final_name: item.final_name.clone(),
         },
-        _ => OrganizeMutationOutcome::Unknown,
+        MutationOutcome::Failed => OrganizeMutationOutcome::Failed,
+        MutationOutcome::Unknown => OrganizeMutationOutcome::Unknown,
+    };
+    OrganizeEntryResult {
+        entry_id: item.entry_id.0,
+        outcome,
     }
 }
 
-fn drive_reconcile_outcome(outcome: ReconcileOutcome) -> OrganizeMutationOutcome {
-    match outcome {
-        ReconcileOutcome::Resolved { results } | ReconcileOutcome::Unresolved { results } => {
-            drive_batch_outcome(results)
-        }
+fn drive_entry_head(entry: &OrganizeCloudEntry) -> DriveEntryHead {
+    DriveEntryHead {
+        id: EntryId(entry.entry_id.clone()),
+        parent_id: entry.parent_id.clone().map(EntryId),
+        name: entry.name.clone(),
+        kind: if entry.folder {
+            EntryKind::Folder
+        } else {
+            EntryKind::File
+        },
     }
 }
 
@@ -2509,26 +2582,42 @@ impl OrganizeCloud for DriveCloud {
         })
     }
 
-    fn move_entry<'a>(
+    fn move_entries<'a>(
         &'a self,
         session: &'a str,
         request_id: &'a str,
-        entry_id: &'a str,
+        entries: &'a [OrganizeCloudEntry],
         target: &'a str,
-    ) -> OrganizeFuture<'a, OrganizeMutationOutcome> {
+        target_head: Option<&'a OrganizeCloudEntry>,
+    ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>> {
         Box::pin(async move {
+            let ids: Vec<EntryId> = entries
+                .iter()
+                .map(|entry| EntryId(entry.entry_id.clone()))
+                .collect();
+            let hints = MoveHints {
+                captures: entries.iter().map(drive_entry_head).collect(),
+                target_head: target_head.map(drive_entry_head),
+            };
             match self
                 .drive
-                .move_entries(
+                .move_entries_with_hints(
                     session,
                     request_id,
-                    vec![EntryId(entry_id.to_owned())],
+                    ids,
                     Some(EntryId(target.to_owned())),
+                    hints,
                 )
                 .await
             {
-                Ok(results) => Ok(drive_batch_outcome(results)),
-                Err(DomainError::MutationUnknown) => Ok(OrganizeMutationOutcome::Unknown),
+                Ok(results) => Ok(results.into_iter().map(drive_entry_result).collect()),
+                Err(DomainError::MutationUnknown) => Ok(entries
+                    .iter()
+                    .map(|entry| OrganizeEntryResult {
+                        entry_id: entry.entry_id.clone(),
+                        outcome: OrganizeMutationOutcome::Unknown,
+                    })
+                    .collect()),
                 Err(error) => Err(error),
             }
         })
@@ -2560,7 +2649,7 @@ impl OrganizeCloud for DriveCloud {
         &'a self,
         session: &'a str,
         receipt: &'a str,
-    ) -> OrganizeFuture<'a, OrganizeMutationOutcome> {
+    ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>> {
         Box::pin(async move {
             self.drive
                 .reconcile_mutation(
@@ -2568,7 +2657,12 @@ impl OrganizeCloud for DriveCloud {
                     &mypikpak_domain::drive::MutationReceiptId(receipt.to_owned()),
                 )
                 .await
-                .map(drive_reconcile_outcome)
+                .map(|outcome| match outcome {
+                    ReconcileOutcome::Resolved { results }
+                    | ReconcileOutcome::Unresolved { results } => {
+                        results.into_iter().map(drive_entry_result).collect()
+                    }
+                })
         })
     }
 
@@ -2699,10 +2793,12 @@ impl SubtitleSourcePort for SubtitleTestSource {
 
 struct SubtitleTestCloud {
     formal: Arc<Mutex<Option<String>>>,
+    listed: Arc<AtomicUsize>,
 }
 
 impl CloudWritePort for SubtitleTestCloud {
     fn list<'a>(&'a self, _: &'a str, _: &'a str) -> LibraryFuture<'a, Vec<CloudEntry>> {
+        self.listed.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Ok(Vec::new()) })
     }
     fn create_folder<'a>(
@@ -2797,6 +2893,7 @@ async fn lib_b38_a_scrape_write_waits_for_one_group() {
     let entered = Arc::new(Notify::new());
     let release = Arc::new(Notify::new());
     let formal = Arc::new(Mutex::new(None));
+    let listed = Arc::new(AtomicUsize::new(0));
     let plan = world.plan(&["box"], "dest", true);
     let gate1 = world.cloud.arm_gate();
     let gate2 = world.cloud.arm_gate();
@@ -2812,6 +2909,7 @@ async fn lib_b38_a_scrape_write_waits_for_one_group() {
                 }),
                 cloud: Arc::new(SubtitleTestCloud {
                     formal: Arc::clone(&formal),
+                    listed: Arc::clone(&listed),
                 }),
                 staging: Arc::new(SubtitleTestStaging {
                     entered: Arc::clone(&entered),
@@ -2826,11 +2924,10 @@ async fn lib_b38_a_scrape_write_waits_for_one_group() {
         tokio::task::yield_now().await;
     }
     // The organizer holds the library write lock for group 1, so the subtitle
-    // upload cannot reach staging yet.
-    assert!(
-        tokio::time::timeout(Duration::from_millis(20), entered.notified())
-            .await
-            .is_err(),
+    // upload has done only its first listing and cannot reach staging yet.
+    assert_eq!(
+        listed.load(Ordering::SeqCst),
+        1,
         "the subtitle upload must wait for the organizer group"
     );
     gate1.release.send(()).unwrap();
@@ -2868,4 +2965,499 @@ async fn lib_b35_nested_library_root_is_a_container() {
         .find(|row| row.key.number == "902")
         .expect("the nested root is opened, not treated as a unit");
     assert_eq!(row.decision, OrganizeDecision::OwnFolder);
+}
+
+async fn pair_world() -> World {
+    let world = World::new().await;
+    world.add_index("dest", Some("root"), "整理后", true, "folder", None);
+    world.cover("dest");
+    world.add_index("box", Some("root"), "未整理", true, "folder", None);
+    world.cover("box");
+    world.add_index(
+        "unit1",
+        Some("box"),
+        "n0101.星降る夜の手紙.朝霧みなと",
+        true,
+        "folder",
+        None,
+    );
+    world.cover("unit1");
+    world.add_index(
+        "v1",
+        Some("box"),
+        "(Tokyo-Hot)(n0101)星降る夜の手紙 朝霧みなと.wmv",
+        false,
+        "video",
+        Some(100),
+    );
+    world
+        .cloud
+        .add_node("root", None, "root", true, Some(PAST_TIME));
+    world
+        .cloud
+        .add_node("dest", Some("root"), "整理后", true, Some(PAST_TIME));
+    world
+        .cloud
+        .add_node("box", Some("root"), "未整理", true, Some(PAST_TIME));
+    world.cloud.add_node(
+        "unit1",
+        Some("box"),
+        "n0101.星降る夜の手紙.朝霧みなと",
+        true,
+        Some(PAST_TIME),
+    );
+    world.cloud.add_node(
+        "v1",
+        Some("box"),
+        "(Tokyo-Hot)(n0101)星降る夜の手紙 朝霧みなと.wmv",
+        false,
+        Some(PAST_TIME),
+    );
+    world
+}
+
+async fn batched_own_world() -> World {
+    let world = World::new().await;
+    world.add_index("dest", Some("root"), "整理后", true, "folder", None);
+    world.cover("dest");
+    world.add_index("box", Some("root"), "未整理", true, "folder", None);
+    world.cover("box");
+    world.add_index(
+        "v2",
+        Some("box"),
+        "(Tokyo-Hot)(n0102)別の作品 別の人.wmv",
+        false,
+        "video",
+        Some(200),
+    );
+    world.add_index("p2", Some("box"), "n0102.jpg", false, "image", Some(10));
+    world
+        .cloud
+        .add_node("root", None, "root", true, Some(PAST_TIME));
+    world
+        .cloud
+        .add_node("dest", Some("root"), "整理后", true, Some(PAST_TIME));
+    world
+        .cloud
+        .add_node("box", Some("root"), "未整理", true, Some(PAST_TIME));
+    world.cloud.add_node(
+        "v2",
+        Some("box"),
+        "(Tokyo-Hot)(n0102)別の作品 別の人.wmv",
+        false,
+        Some(PAST_TIME),
+    );
+    world
+        .cloud
+        .add_node("p2", Some("box"), "n0102.jpg", false, Some(PAST_TIME));
+    world
+}
+
+/// LIB-B38 (made exact): an entry moved by the user into the target folder
+/// before its group runs is 「已改变」, and undo asks for nothing.
+#[tokio::test]
+async fn lib_b38_user_move_into_the_intended_target_is_changed() {
+    let mut world = pair_world().await;
+    let plan = world.plan(&["box"], "dest", true);
+    world.cloud.set_node_parent("v1", "unit1");
+    let run_id = world.start(&plan.plan_id, None).await;
+    assert!(!world.wait_end().await);
+    let entries = world.journal(&run_id);
+    assert!(
+        entries
+            .iter()
+            .all(|entry| entry.outcome == OrganizeEntryOutcome::SkippedChanged),
+        "{entries:?}"
+    );
+    assert_eq!(world.cloud.parent_of("v1").as_deref(), Some("unit1"));
+    assert_eq!(world.cloud.parent_of("unit1").as_deref(), Some("box"));
+    world.cloud.reset_requests();
+    let result = world.undo_to_end().await;
+    assert_eq!(result.restored, 0);
+    assert_eq!(result.trashed_folders, 0);
+    assert_eq!(world.cloud.request_count(), 0);
+    assert_eq!(
+        world.status().unwrap().run.status,
+        OrganizeRunStatus::Undone
+    );
+    assert_eq!(world.cloud.parent_of("v1").as_deref(), Some("unit1"));
+}
+
+/// LIB-B47: a taken name is final for the group; a folder of the user is
+/// never adopted and the run goes on to Done.
+#[tokio::test]
+async fn lib_b47_name_taken_is_final_and_does_not_adopt_the_users_folder() {
+    let mut world = own_folder_world().await;
+    let plan = world.plan(&["box"], "dest", true);
+    let gate = world.cloud.arm_gate();
+    let run_id = world.start(&plan.plan_id, None).await;
+    gate.entered.await.unwrap();
+    world.cloud.add_node(
+        "user-made",
+        Some("dest"),
+        "n0102.別の作品.別の人",
+        true,
+        Some(FUTURE_TIME),
+    );
+    gate.release.send(()).unwrap();
+    assert!(!world.wait_end().await);
+    let status = world.status().unwrap();
+    assert_eq!(status.run.run_id, run_id);
+    assert_eq!(status.run.status, OrganizeRunStatus::Done);
+    assert!(
+        status
+            .entries
+            .iter()
+            .all(|entry| entry.outcome == OrganizeEntryOutcome::Left),
+        "{:?}",
+        status.entries
+    );
+    assert_eq!(world.cloud.parent_of("v2").as_deref(), Some("box"));
+    assert!(world.cloud.children_of("user-made").is_empty());
+    assert!(world.cloud.trashed().is_empty());
+}
+
+/// LIB-B47: a missing destination is final, stops the run with that code,
+/// and undo of a run that moved nothing ends it as Undone.
+#[tokio::test]
+async fn lib_b47_missing_destination_stops_the_run_and_undo_of_nothing_is_undone() {
+    let mut own = own_folder_world().await;
+    let plan = own.plan(&["box"], "dest", true);
+    own.cloud.remove_node("dest");
+    let run_id = own.start(&plan.plan_id, None).await;
+    assert!(!own.wait_end().await);
+    let status = own.status().unwrap();
+    assert_eq!(status.run.run_id, run_id);
+    assert_eq!(status.run.status, OrganizeRunStatus::Stopped);
+    assert_eq!(
+        status.run.error_code.as_deref(),
+        Some("destination_missing")
+    );
+    assert!(
+        status
+            .entries
+            .iter()
+            .all(|entry| entry.outcome == OrganizeEntryOutcome::Left)
+    );
+    own.cloud.reset_requests();
+    let undone = own.undo_to_end().await;
+    assert_eq!(undone.restored, 0);
+    assert_eq!(undone.trashed_folders, 0);
+    assert_eq!(own.cloud.request_count(), 0);
+    assert_eq!(own.status().unwrap().run.status, OrganizeRunStatus::Undone);
+    assert_eq!(own.cloud.parent_of("v2").as_deref(), Some("box"));
+
+    let mut moved = move_only_world().await;
+    let plan = moved.plan(&["box"], "dest", true);
+    moved.cloud.remove_node("dest");
+    let run_id = moved.start(&plan.plan_id, None).await;
+    assert!(!moved.wait_end().await);
+    let status = moved.status().unwrap();
+    assert_eq!(status.run.run_id, run_id);
+    assert_eq!(status.run.status, OrganizeRunStatus::Stopped);
+    assert_eq!(
+        status.run.error_code.as_deref(),
+        Some("destination_missing")
+    );
+    moved.cloud.reset_requests();
+    let undone = moved.undo_to_end().await;
+    assert_eq!(undone.restored, 0);
+    assert_eq!(undone.trashed_folders, 0);
+    assert_eq!(moved.cloud.request_count(), 0);
+    assert_eq!(
+        moved.status().unwrap().run.status,
+        OrganizeRunStatus::Undone
+    );
+}
+
+/// ORG2-3: a Pending move is reconciled before the changed group is skipped;
+/// the in-flight entry stays Moved and can be undone.
+#[tokio::test]
+async fn lib_b38_a_pending_move_is_reconciled_before_a_changed_group_is_skipped() {
+    let mut world = pair_world().await;
+    let plan = world.plan(&["box"], "dest", true);
+    let gate = world.cloud.arm_gate();
+    let run_id = world.start(&plan.plan_id, None).await;
+    gate.entered.await.unwrap();
+    let index = world.cloud.request_count();
+    world.cloud.arm_crash_after(index);
+    gate.release.send(()).unwrap();
+    assert!(world.wait_end().await);
+    let entries = world.journal(&run_id);
+    let pending = entries
+        .iter()
+        .find(|entry| entry.entry_id == "v1")
+        .expect("video row");
+    assert_eq!(pending.outcome, OrganizeEntryOutcome::Pending);
+    assert!(pending.request_id.is_some());
+    {
+        let mut state = lock(&world.cloud.state);
+        state.nodes.get_mut("unit1").unwrap().name = "renamed-set".into();
+    }
+    world.restart();
+    assert_eq!(world.resume().await, run_id);
+    assert!(!world.wait_end().await);
+    let entries = world.journal(&run_id);
+    assert_eq!(
+        entries
+            .iter()
+            .find(|entry| entry.entry_id == "v1")
+            .map(|entry| entry.outcome),
+        Some(OrganizeEntryOutcome::Moved)
+    );
+    assert_eq!(
+        entries
+            .iter()
+            .find(|entry| entry.entry_id == "unit1")
+            .map(|entry| entry.outcome),
+        Some(OrganizeEntryOutcome::SkippedChanged)
+    );
+    assert_eq!(world.cloud.parent_of("v1").as_deref(), Some("unit1"));
+    let result = world.undo_to_end().await;
+    assert_eq!(result.restored, 1);
+    assert_eq!(world.cloud.parent_of("v1").as_deref(), Some("box"));
+}
+
+/// LIB-B44: 1 video + 800 loose pictures lists the parent once, reads the
+/// target once, and moves in batches of up to 100 ids: at most 60 requests.
+#[tokio::test]
+async fn lib_b44_one_video_and_800_pictures_use_one_list_and_batched_moves() {
+    let mut world = World::new_drive().await;
+    world.add_index("dest", Some("root"), "整理后", true, "folder", None);
+    world.cover("dest");
+    world.add_index("box", Some("root"), "未整理", true, "folder", None);
+    world.cover("box");
+    let video = "(Tokyo-Hot)(n0501)星降る夜の手紙 朝霧みなと.wmv";
+    world.add_index("v", Some("box"), video, false, "video", Some(1_000));
+    {
+        let mut conn = Connection::open(&world.path).unwrap();
+        let tx = conn.transaction().unwrap();
+        {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes) VALUES('a',1,?1,'box','n0501.jpg','n0501.jpg','file','image',10)",
+                )
+                .unwrap();
+            for i in 0..800_u32 {
+                stmt.execute([format!("p{i}")]).unwrap();
+            }
+        }
+        tx.commit().unwrap();
+    }
+    {
+        let mut state = lock(&world.cloud.state);
+        state.nodes.insert(
+            "root".into(),
+            Node {
+                parent: None,
+                name: "root".into(),
+                folder: true,
+                created_at: Some(PAST_TIME.into()),
+            },
+        );
+        state.nodes.insert(
+            "dest".into(),
+            Node {
+                parent: Some("root".into()),
+                name: "整理后".into(),
+                folder: true,
+                created_at: Some(PAST_TIME.into()),
+            },
+        );
+        state.nodes.insert(
+            "box".into(),
+            Node {
+                parent: Some("root".into()),
+                name: "未整理".into(),
+                folder: true,
+                created_at: Some(PAST_TIME.into()),
+            },
+        );
+        state.nodes.insert(
+            "v".into(),
+            Node {
+                parent: Some("box".into()),
+                name: video.into(),
+                folder: false,
+                created_at: Some(PAST_TIME.into()),
+            },
+        );
+        for i in 0..800_u32 {
+            state.nodes.insert(
+                format!("p{i}"),
+                Node {
+                    parent: Some("box".into()),
+                    name: "n0501.jpg".into(),
+                    folder: false,
+                    created_at: Some(PAST_TIME.into()),
+                },
+            );
+        }
+    }
+    let plan = world.plan(&["box"], "dest", true);
+    assert_eq!(plan.ready, 1);
+    world.cloud.reset_requests();
+    let run_id = world.start(&plan.plan_id, None).await;
+    assert!(!world.wait_end().await);
+    let status = world.status().unwrap();
+    assert_eq!(status.run.status, OrganizeRunStatus::Done);
+    assert!(
+        world.cloud.request_count() <= 60,
+        "1 + 800 group used {} requests",
+        world.cloud.request_count()
+    );
+    assert_eq!(world.cloud.list_count(), 1);
+    let entries = world.journal(&run_id);
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for entry in entries.iter().filter(|entry| !entry.is_folder_create) {
+        let request_id = entry.request_id.clone().expect("request id");
+        *counts.entry(request_id).or_default() += 1;
+    }
+    assert_eq!(counts.len(), 9, "801 files move in 9 requests of up to 100");
+    assert!(counts.values().all(|count| *count <= 100));
+    let made = world
+        .cloud
+        .children_of("dest")
+        .into_iter()
+        .find(|(_, node)| node.name == "(Tokyo-Hot)(n0501)星降る夜の手紙 朝霧みなと")
+        .map(|(id, _)| id)
+        .expect("made folder");
+    assert_eq!(world.cloud.parent_of("v").as_deref(), Some(made.as_str()));
+    assert_eq!(world.cloud.parent_of("p0").as_deref(), Some(made.as_str()));
+    assert_eq!(
+        world.cloud.parent_of("p799").as_deref(),
+        Some(made.as_str())
+    );
+}
+
+/// LIB-B44: crash sweeps around a batched move, including a partial batch
+/// where some ids moved and some did not.
+#[tokio::test]
+async fn lib_b44_batched_move_crash_sweep_some_ids_moved_some_not() {
+    let mut probe = batched_own_world().await;
+    let plan = probe.plan(&["box"], "dest", true);
+    probe.start(&plan.plan_id, None).await;
+    assert!(!probe.wait_end().await);
+    let total_requests = probe.cloud.request_count();
+    assert!(total_requests >= 3);
+    for index in 1..=total_requests {
+        for after in [false, true] {
+            let mut world = batched_own_world().await;
+            let plan = world.plan(&["box"], "dest", true);
+            if after {
+                world.cloud.arm_crash_after(index);
+            } else {
+                world.cloud.arm_crash_before(index);
+            }
+            let run_id = world.start(&plan.plan_id, None).await;
+            let crashed = world.wait_end().await;
+            assert!(crashed, "batched crash {index} after={after} was reached");
+            world.restart();
+            assert_eq!(world.resume().await, run_id);
+            assert!(
+                !world.wait_end().await,
+                "batched crash {index} after={after} resumed cleanly"
+            );
+            let status = world.status().unwrap();
+            assert_eq!(
+                status.run.status,
+                OrganizeRunStatus::Done,
+                "index={index} after={after}"
+            );
+            let entries = world.journal(&run_id);
+            assert!(
+                entries
+                    .iter()
+                    .all(|entry| entry.outcome == OrganizeEntryOutcome::Moved),
+                "index={index} after={after}: {entries:?}"
+            );
+            let made = world
+                .cloud
+                .children_of("dest")
+                .into_iter()
+                .find(|(_, node)| node.name == "(Tokyo-Hot)(n0102)別の作品 別の人")
+                .map(|(id, _)| id)
+                .expect("made folder");
+            assert_eq!(world.cloud.parent_of("v2").as_deref(), Some(made.as_str()));
+            assert_eq!(world.cloud.parent_of("p2").as_deref(), Some(made.as_str()));
+        }
+    }
+}
+
+/// LIB-B46/ORG2-5: undo progress total counts only the rows the undo acts on.
+#[tokio::test]
+async fn lib_b46_undo_progress_counts_only_actionable_rows() {
+    let mut world = pair_and_own_world().await;
+    let plan = world.plan(&["box"], "dest", true);
+    {
+        let mut state = lock(&world.cloud.state);
+        state.nodes.get_mut("v2").unwrap().name = "renamed.wmv".into();
+    }
+    let run_id = world.start(&plan.plan_id, None).await;
+    assert!(!world.wait_end().await);
+    let entries = world.journal(&run_id);
+    assert!(entries.iter().any(
+        |entry| entry.entry_id == "v2" && entry.outcome == OrganizeEntryOutcome::SkippedChanged
+    ));
+    world.undo().await;
+    let done = next_event_until(&mut world, |event| {
+        event.status == OrganizeRunStatus::Undone
+    })
+    .await;
+    assert_eq!(done.total, 2);
+    assert_eq!(done.done + done.failed, done.total);
+    assert_eq!(world.status().unwrap().undo.restored, 2);
+}
+
+/// LIB-B40/ORG2-6: a made folder that cannot be found is left as gone, not
+/// counted as trashed.
+#[tokio::test]
+async fn lib_b40_missing_made_folder_is_left_gone_not_counted_as_trashed() {
+    let mut world = own_folder_world().await;
+    run_to_done(&mut world, &["box"]).await;
+    let made = world
+        .cloud
+        .children_of("dest")
+        .into_iter()
+        .find(|(_, node)| node.name == "n0102.別の作品.別の人")
+        .map(|(id, _)| id)
+        .expect("made folder");
+    world.cloud.remove_node(&made);
+    let result = world.undo_to_end().await;
+    assert_eq!(result.restored, 1);
+    assert_eq!(result.trashed_folders, 0);
+    assert_eq!(result.left.len(), 1);
+    assert_eq!(
+        result.left[0].reason,
+        mypikpak_domain::library::OrganizeUndoLeftReason::Gone
+    );
+    assert_eq!(world.cloud.parent_of("v2").as_deref(), Some("box"));
+}
+
+/// LIB-B46/LIB-B44: undo moves entries with the same source and target in one
+/// request and settles them from the batch answer.
+#[tokio::test]
+async fn lib_b46_undo_batches_entries_with_the_same_source_and_target() {
+    let mut world = batched_own_world().await;
+    let run_id = run_to_done(&mut world, &["box"]).await;
+    world.cloud.reset_requests();
+    let result = world.undo_to_end().await;
+    assert_eq!(result.restored, 2);
+    assert_eq!(result.trashed_folders, 1);
+    assert!(result.left.is_empty());
+    let entries = world.journal(&run_id);
+    let files: Vec<_> = entries
+        .iter()
+        .filter(|entry| !entry.is_folder_create)
+        .collect();
+    assert_eq!(files.len(), 2);
+    assert!(
+        files
+            .iter()
+            .all(|entry| entry.outcome == OrganizeEntryOutcome::Undone)
+    );
+    assert!(files[0].request_id.is_some());
+    assert_eq!(files[0].request_id, files[1].request_id);
+    assert_eq!(world.cloud.parent_of("v2").as_deref(), Some("box"));
+    assert_eq!(world.cloud.parent_of("p2").as_deref(), Some("box"));
 }
