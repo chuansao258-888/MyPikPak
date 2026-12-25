@@ -21,7 +21,7 @@ async function clearPreviewOpens(page: Page) {
   });
 }
 
-test("search results open video, audio, and image via onOpenMedia; doc opens details and folder navigates", async ({ page }) => {
+test("search results open video, audio, and image via onOpenMedia; a document opens its card and folder navigates", async ({ page }) => {
   await signInWithMedia(page);
 
   // Double click video -> previewPlaybackOpens has right id
@@ -61,15 +61,18 @@ test("search results open video, audio, and image via onOpenMedia; doc opens det
     { entryId: "fixture-image-1", expectedSessionId: "fixture-session-1" },
   ]);
 
-  // Document opens details and no media
+  // LC-41: a file without a preview opens too; the viewer shows its card.
   await clearPreviewOpens(page);
   await submitSearch(page, "拍摄清单");
   const doc = page.getByRole("option", { name: /拍摄清单\.pdf/ });
   await expect(doc).toBeVisible();
+  const docId = await doc.getAttribute("data-entry-id");
+  expect(docId).toMatch(/^fixture-/);
   await doc.dblclick();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  expect(await page.evaluate(() => window.previewPlaybackOpens)).toEqual([]);
-  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => window.previewPlaybackOpens)).toEqual([
+    { entryId: docId, expectedSessionId: "fixture-session-1" },
+  ]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // R58-E ruling: a FOLDER hit opens the folder itself (not its parent), so the folder's own
   // heading is shown and no media playback is requested.

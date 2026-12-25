@@ -49,17 +49,20 @@ test("compact breadcrumb collapses middle ancestors into an ellipsis menu", asyn
   await expect(trigger.locator('[data-icon="ellipsis"]')).toBeVisible();
 });
 
-test("cloud textarea has no resize grip, uses a thin scrollbar, and grows only to six lines", async ({ page }) => {
+test("cloud textarea has no resize grip, uses the shared scrollbar, and grows only to six lines", async ({ page }) => {
   await signIn(page, "m5b", 1440, 900);
   await page.getByRole("button", { name: "云下载", exact: true }).click();
   const textarea = page.getByRole("dialog", { name: "粘贴链接或打开种子" }).getByRole("textbox");
   const initial = await textarea.evaluate((element) => ({
     height: element.getBoundingClientRect().height,
     resize: getComputedStyle(element).resize,
+    // UI-19: with a standard scrollbar-width the browser would draw its own bar with arrows.
     scrollbarWidth: getComputedStyle(element).scrollbarWidth,
+    track: getComputedStyle(element, "::-webkit-scrollbar").width,
   }));
   expect(initial.resize).toBe("none");
-  expect(initial.scrollbarWidth).toBe("thin");
+  expect(initial.scrollbarWidth).toBe("auto");
+  expect(initial.track).toBe("8px");
 
   // The shared auto-grow hook starts at three lines. Cross that minimum.
   await textarea.fill("one\ntwo\nthree\nfour");

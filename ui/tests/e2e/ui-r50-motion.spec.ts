@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function openFiles(page: Page) {
+async function openFiles(page: Page, scenario = "normal") {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/?scenario=normal&chrome=hidden&delayMs=0&driveTest=1");
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0&driveTest=1`);
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
 }
@@ -44,11 +44,26 @@ test("UI-R50-R52 animate filter and sort surfaces without moving the content col
       optionLeft: optionBox.left,
     };
   });
-  // UI-R52/R53: 10px track (6px thumb) after a 10px gap; the scroller bleeds 12px past the column so
+  // UI-R52/R53, UI-19: 10px track after a 10px gap, 6px thumb in its middle (one rule for all lists); the scroller bleeds 12px past the column so
   // selected-card rings and shadows are not clipped.
   expect(metrics.gutter).toBe("10px");
-  expect(metrics.gap).toBe(10);
+  expect(metrics.gap).toBe(12);
   expect(metrics.bleed).toBeGreaterThanOrEqual(12);
   expect(Math.abs(metrics.contentLeft - metrics.chipLeft)).toBeLessThanOrEqual(1);
   expect(Math.abs(metrics.chipLeft - metrics.optionLeft)).toBeLessThanOrEqual(1);
+});
+
+test("UI-R61 A2 the scrollbar of a page never runs behind the floating toolbar", async ({ page }) => {
+  await openFiles(page, "m7a");
+  // Where the track of the visible scrollbar starts, against the lower edge of the toolbar.
+  const clearance = () => page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>(".mp-content-scroll")!;
+    const start = scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller, "::-webkit-scrollbar-track").marginTop);
+    return start - document.querySelector(".mp-toolbar")!.getBoundingClientRect().bottom;
+  });
+  const nav = page.getByRole("navigation", { name: "主导航" });
+  for (const name of ["全部文件", "传输", "我的分享", "已加星标"]) {
+    await nav.getByRole("button", { name, exact: true }).click();
+    await expect.poll(clearance, name).toBeGreaterThanOrEqual(-1);
+  }
 });

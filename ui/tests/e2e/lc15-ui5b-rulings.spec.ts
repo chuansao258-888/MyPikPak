@@ -41,7 +41,7 @@ test("LC-46 narrow rail exposes the settings gear above the account button and C
   expect(Math.abs(settingsBox!.x - accountBox!.x)).toBeLessThanOrEqual(1);
   expect(settingsBox!.y + settingsBox!.height).toBeLessThanOrEqual(accountBox!.y + 1);
   expect(accountBox!.y - (settingsBox!.y + settingsBox!.height)).toBeLessThanOrEqual(12);
-  await expect(settingsButton).toHaveAttribute("title", "设置");
+  await expect(settingsButton).toHaveAttribute("title", "设置（Ctrl+,）");
 
   // By button: opens and returns focus to that button.
   await settingsButton.click();

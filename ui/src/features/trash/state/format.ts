@@ -31,9 +31,10 @@ export function formatTrashPurgeAt(purgeAt: string | null, now: Date): string {
   return zhCN.trash.purgeImminent;
 }
 
-export function formatTrashPurgeTitle(purgeAt: string | null): string | undefined {
+/** An unknown time is a "—" in the row, so its hint says what the dash means (UXC-G). */
+export function formatTrashPurgeTitle(purgeAt: string | null): string {
   const timestamp = purgeTimestamp(purgeAt);
-  if (timestamp === null) return undefined;
+  if (timestamp === null) return zhCN.unknownMeta;
   const date = new Date(timestamp);
   const pad = (value: number) => String(value).padStart(2, "0");
   return zhCN.trash.purgeTitle(`${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`);

@@ -18,7 +18,7 @@ it("LC-42 shows the remaining time before permanent deletion", () => {
 
 it("LC-42 gives the full deletion moment as the title", () => {
   expect(formatTrashPurgeTitle("2027-01-09T10:00:00+08:00")).toBe("将于 2027/01/09 彻底删除");
-  expect(formatTrashPurgeTitle(null)).toBeUndefined();
+  expect(formatTrashPurgeTitle(null)).toBe("未知");
 });
 
 it("LC-42 maps the column value and title onto the shared collection entry", () => {
@@ -27,7 +27,7 @@ it("LC-42 maps the column value and title onto the shared collection entry", () 
   expect(known.modifiedTitle).toBe("将于 2027/01/09 彻底删除");
   const unknown = toTrashCollectionEntry(entry(null), now);
   expect(unknown.modifiedLabel).toBe("—");
-  expect(unknown.modifiedTitle).toBeUndefined();
+  expect(unknown.modifiedTitle).toBe("未知");
 });
 
 it("LC-42 parses purgeAt from the trash wire payload", () => {

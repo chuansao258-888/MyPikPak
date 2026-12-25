@@ -66,7 +66,7 @@ test("uxc_f_network_pages_share_refresh_button", async ({ page }) => {
     for (const style of [trash, cloud]) {
       expect(style).toEqual(shares);
     }
-    expect(shares.title).toBe("刷新");
+    expect(shares.title).toBe("刷新（F5）");
   }
 });
 

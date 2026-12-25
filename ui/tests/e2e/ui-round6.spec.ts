@@ -163,13 +163,12 @@ test("LIST context menu opened over a selection bar remains the topmost hit targ
   await page.getByRole("menuitem", { name: "加入片单", exact: true }).click();
   const submenu = page.getByRole("menu", { name: "最近使用的片单" });
   await expect(submenu.getByRole("menuitem", { name: "选择片单…" })).toBeVisible();
-  const result = await menu.evaluate((node) => {
-    const submenu = node.querySelector<HTMLElement>(".mp-collection-recent-submenu")!;
-    const wrapper = node.querySelector<HTMLElement>(".mp-collection-recent-menu")!;
+  const result = await submenu.evaluate((node) => {
+    const submenu = node as HTMLElement;
     const bar = document.querySelector<HTMLElement>(".mp-selection-bar[data-open='true']")!.getBoundingClientRect();
     // Stage the submenu over the fixed selection bar to verify stacked-surface hit testing
     // independently of the changing menu-height and pointer-position geometry.
-    submenu.style.top = `${bar.top - wrapper.getBoundingClientRect().top + (bar.height - submenu.offsetHeight) / 2}px`;
+    submenu.style.top = `${bar.top + (bar.height - submenu.offsetHeight) / 2}px`; // LC-43: fixed, in the window
     const item = submenu.querySelector<HTMLElement>("button:last-child")!;
     const rect = item.getBoundingClientRect();
     const x = (Math.max(rect.left, bar.left) + Math.min(rect.right, bar.right)) / 2;

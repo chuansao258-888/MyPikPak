@@ -669,6 +669,9 @@ a:focus-visible,
   .mp-work-stills,
   .mp-form-field textarea
 )::-webkit-scrollbar-thumb:active { background-color: var(--scrollbar-thumb-active-bg); }
+/* UI-R61 A2: the track starts below the floating toolbar; under a pinned title row the scroller does so itself. */
+.mp-content-scroll::-webkit-scrollbar-track { margin-top: var(--topbar-height); }
+.mp-scroll-wrap--pinned .mp-content-scroll::-webkit-scrollbar-track { margin-top: 0; }
 
 /* ===== W4 (CONS-R16): Button variant geometry relocated from control-variants.css,
    dialog.css (.mp-dialog-footer .mp-btn*), selection-bar.css (.mp-detail-action) and

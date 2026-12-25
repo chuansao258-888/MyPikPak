@@ -14,7 +14,7 @@ async function clearPreviewOpens(page: Page) {
   });
 }
 
-test("files page opens video and audio via double click, Enter, and context menu; doc does not", async ({ page }) => {
+test("files page opens video and audio via double click, Enter, and context menu; a document opens its card", async ({ page }) => {
   await signInWithMedia(page);
   const list = page.getByRole("listbox", { name: "文件与文件夹列表" });
 
@@ -53,16 +53,18 @@ test("files page opens video and audio via double click, Enter, and context menu
     { entryId: "fixture-audio-1", expectedSessionId: "fixture-session-1" },
   ]);
 
-  // Document does not open media and has no "打开" menu item
+  // LC-41: a file without a preview opens too; the viewer shows its card.
   await clearPreviewOpens(page);
   const doc = list.getByRole("option", { name: /拍摄清单\.pdf/ });
   await doc.scrollIntoViewIfNeeded();
   await doc.dblclick();
+  const opened = [{ entryId: await doc.getAttribute("data-entry-id"), expectedSessionId: "fixture-session-1" }];
+  await expect.poll(() => page.evaluate(() => window.previewPlaybackOpens)).toEqual(opened);
   await doc.click({ button: "right" });
   await expect(page.getByRole("menu", { name: "条目操作" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "打开" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "打开" })).toBeVisible();
   await page.keyboard.press("Escape");
-  expect(await page.evaluate(() => window.previewPlaybackOpens)).toEqual([]);
+  expect(await page.evaluate(() => window.previewPlaybackOpens)).toEqual(opened);
 });
 
 test("recent and starred facets open video and image media", async ({ page }) => {

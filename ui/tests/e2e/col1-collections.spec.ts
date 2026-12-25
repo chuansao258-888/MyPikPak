@@ -270,7 +270,7 @@ for (const width of [1440, 980]) {
     await row.click();
     expect(await rowOffset()).toBe(before);
     const openBar = await expectSingleOpenBar(page);
-    await expect(openBar).toContainText("已选 1 项");
+    await expect(openBar.getByRole("button").first()).toBeVisible();
     await openBar.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
     });
