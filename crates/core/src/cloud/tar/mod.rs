@@ -23,13 +23,12 @@ fn ledger_key(action: TarAction) -> &'static str {
 }
 
 /// The stable code of a definite failure. The page turns it into a sentence.
+// reuse-ignore: adds the codes of the two tar actions to stable_code
 fn failure_code(action: TarAction, error: DomainError) -> &'static str {
     match (action, error) {
         (_, DomainError::TarFolderEmpty) => "tar_folder_empty",
         // SPC-B01: a quota refusal keeps the code every page reads.
-        (_, DomainError::DriveSpaceFull) => "drive_space_full",
-        (_, DomainError::TrafficQuotaReached) => "traffic_quota_reached",
-        (_, DomainError::DailyTaskLimit) => "daily_task_limit",
+        (_, error) if error.is_quota_refusal() => crate::transfers::stable_code(error),
         // The server unpacks only what it packed itself.
         (TarAction::Unpack, DomainError::InvalidInput | DomainError::PermissionDenied) => {
             "tar_unpack_refused"

@@ -1140,7 +1140,7 @@
       "kind": "rust-fn",
       "name": "status_error_code",
       "path": "crates/core/src/cloud/tar/mod.rs",
-      "line": 45,
+      "line": 44,
       "signature": "pub(in crate::cloud) fn status_error_code(raw: Option<&str>) -> Option<String>",
       "doc": "SPC-B02: the one place a read-back tar status decides which error code"
     },
@@ -3292,7 +3292,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 95,
+      "line": 96,
       "signature": "pub(super) async fn run(self, mut stop: watch::Receiver<()>, wake: UnboundedReceiver<()>)",
       "doc": ""
     },
@@ -3300,7 +3300,7 @@
       "kind": "rust-fn",
       "name": "next_ready",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 125,
+      "line": 126,
       "signature": "fn next_ready(&self, busy: &[Option<Site>]) -> Option<(Option<Site>, AttemptWork)>",
       "doc": ""
     },
@@ -3308,7 +3308,7 @@
       "kind": "rust-fn",
       "name": "next_read",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 145,
+      "line": 146,
       "signature": "fn next_read(&self) -> Option<ReadBatch>",
       "doc": ""
     },
@@ -3316,7 +3316,7 @@
       "kind": "rust-fn",
       "name": "read_queue_batch",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 155,
+      "line": 156,
       "signature": "fn read_queue_batch(&self, batch: ReadBatch) -> Pin<Box<dyn Future<Output = ReadDone> + Send>>",
       "doc": ""
     },
@@ -3324,7 +3324,7 @@
       "kind": "rust-fn",
       "name": "attach_read",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 187,
+      "line": 188,
       "signature": "fn attach_read(&self, done: ReadDone)",
       "doc": ""
     },
@@ -3332,7 +3332,7 @@
       "kind": "rust-fn",
       "name": "with_job",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 204,
+      "line": 205,
       "signature": "fn with_job<T>(&self, f: impl FnOnce(&mut Job) -> T) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -3340,7 +3340,7 @@
       "kind": "rust-fn",
       "name": "run_attempt",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 212,
+      "line": 213,
       "signature": "async fn run_attempt( &self, attempt: &Attempt, work: Result<FolderLookup, DomainError>, primary: admission::Primary, memory: Option<&AnswerMemory>, )",
       "doc": ""
     },

@@ -92,6 +92,7 @@ impl Pump for WorkerPump<'_> {
 }
 
 impl Worker {
+    // reuse-ignore: runs one worker until it is stopped, through run_pull; not a second pull loop
     pub(super) async fn run(self, mut stop: watch::Receiver<()>, wake: UnboundedReceiver<()>) {
         let run = async {
             self.queue.sources.covers.begin_run();
