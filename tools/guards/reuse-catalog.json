@@ -3180,7 +3180,7 @@
       "kind": "rust-fn",
       "name": "with_job",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 88,
+      "line": 101,
       "signature": "fn with_job(&self, f: impl FnOnce(&mut Job)) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -3188,7 +3188,7 @@
       "kind": "rust-fn",
       "name": "run_attempt",
       "path": "crates/core/src/library/jobs/worker.rs",
-      "line": 97,
+      "line": 110,
       "signature": "async fn run_attempt( &self, attempt: &Attempt, work: Result<FolderLookup, DomainError>, primary: admission::Primary, memory: Option<&AnswerMemory>, )",
       "doc": ""
     },

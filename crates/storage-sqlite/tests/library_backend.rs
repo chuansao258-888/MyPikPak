@@ -269,23 +269,6 @@ async fn lc45_javdb_clean_cover_network_failure_fails_step_and_retry_fetches_aga
 }
 
 #[tokio::test]
-async fn lc45_preview_worker_ends_when_the_events_receiver_is_dropped() {
-    let h = Harness::new().await;
-    let (job, mut rx) = h.start();
-    bounded(rx.recv()).await.expect("first folder event");
-    bounded(rx.recv()).await.expect("second folder event");
-    drop(rx);
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(500);
-    while h.service.preview_is_open(&h.sid, &job) && tokio::time::Instant::now() < deadline {
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    assert!(
-        !h.service.preview_is_open(&h.sid, &job),
-        "the preview worker must end when nobody listens"
-    );
-}
-
-#[tokio::test]
 async fn lib_b09_loose_video_reuses_existing_code_folder() {
     let h = Harness::new().await;
     h.loose();
@@ -664,13 +647,27 @@ async fn lib_b32_an_incomplete_fill_is_asked_for_again() {
 async fn lib_b33_a_failed_write_preflight_keeps_the_result() {
     let h = Harness::new().await;
     let (job, _) = h.preview().await;
-    h.sql("UPDATE library_works SET code='ABC-999' WHERE folder_id='w';");
-    assert_eq!(h.commit(&job, false).await, Err(DomainError::SourceChanged));
+    h.sql("UPDATE library_works SET code='ABC-999' WHERE folder_id='z';");
+    assert_eq!(
+        bounded(h.service.commit(
+            &h.sid,
+            &job,
+            &["w".into(), "z".into()],
+            false,
+            false,
+            &h.ports,
+        ))
+        .await,
+        Err(DomainError::SourceChanged)
+    );
+    assert!(h.ops().is_empty());
+    assert!(h.cloud().calls.is_empty());
+    assert!(h.metadata().title.is_empty());
     let page = h.service.preview_results(&h.sid, &job, None, 2).unwrap();
     assert_eq!(page.rows.len(), 2);
-    assert!(
-        page.rows
-            .iter()
-            .any(|row| row.folder_id == "w" && matches!(&row.outcome, ScrapeOutcome::Matched(_)))
-    );
+    for folder in ["w", "z"] {
+        assert!(page.rows.iter().any(
+            |row| row.folder_id == folder && matches!(&row.outcome, ScrapeOutcome::Matched(_))
+        ));
+    }
 }

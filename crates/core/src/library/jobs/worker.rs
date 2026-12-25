@@ -70,9 +70,22 @@ impl Worker {
     }
 
     async fn portion(&self, portion: &[Attempt], memory: Option<&AnswerMemory>) {
+        let folders: Vec<String> = portion.iter().map(|a| a.folder.clone()).collect();
+        let store = Arc::clone(&self.store);
+        let account = self.account.clone();
+        let works = crate::shared::store_call::store_call(move || {
+            Ok(folders
+                .into_iter()
+                .map(|folder| FolderLookup::read(store.as_ref(), &account, &folder))
+                .collect::<Vec<_>>())
+        })
+        .await;
+        let works = match works {
+            Ok(works) => works,
+            Err(error) => portion.iter().map(|_| Err(error)).collect(),
+        };
         let mut ready = Vec::with_capacity(portion.len());
-        for attempt in portion {
-            let work = FolderLookup::read(self.store.as_ref(), &self.account, &attempt.folder);
+        for (attempt, work) in portion.iter().zip(works) {
             let route = work
                 .as_ref()
                 .ok()

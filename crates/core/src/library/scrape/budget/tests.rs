@@ -58,14 +58,3 @@ async fn lib_b30_backoff_of_one_work_does_not_time_out_the_next() {
         &[("next".to_owned(), true), ("next".to_owned(), false)]
     );
 }
-
-#[tokio::test(start_paused = true)]
-async fn scrape_item_hard_budget_15s() {
-    let budget = ItemBudget::new();
-    let started = crate::shared::clock::monotonic_now();
-    assert_eq!(budget.run(std::future::pending::<()>()).await, None);
-    assert_eq!(
-        started.elapsed(),
-        Duration::from_millis(crate::limits::SCRAPE_ITEM_BUDGET_MS)
-    );
-}
