@@ -231,6 +231,8 @@ pub struct OrganizeRun {
     pub updated_at: i64,
     pub finished_at: Option<i64>,
     pub error_code: Option<String>,
+    /// LIB-B45: when a rate-limited run or undo goes on again.
+    pub resume_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -248,6 +250,8 @@ pub struct OrganizeJournalEntry {
     pub made_folder: Option<String>,
     pub is_folder_create: bool,
     pub updated_at: i64,
+    /// LIB-B40/B46: what an undo pass left for this entry.
+    pub undo_left_reason: Option<OrganizeUndoLeftReason>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -270,6 +274,8 @@ pub struct OrganizeProgressEvent {
 pub struct OrganizeStatusView {
     pub run: OrganizeRun,
     pub entries: Vec<OrganizeJournalEntry>,
+    /// LIB-B46: counts and entries an undo pass restored, trashed or left.
+    pub undo: OrganizeUndoResult,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -279,6 +285,27 @@ pub enum OrganizeUndoLeftReason {
     Gone,
     Failed,
     NotEmpty,
+}
+
+impl OrganizeUndoLeftReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MovedAgain => "moved_again",
+            Self::Gone => "gone",
+            Self::Failed => "failed",
+            Self::NotEmpty => "not_empty",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "moved_again" => Self::MovedAgain,
+            "gone" => Self::Gone,
+            "failed" => Self::Failed,
+            "not_empty" => Self::NotEmpty,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

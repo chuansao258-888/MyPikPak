@@ -29,6 +29,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering::SeqCst},
 };
+use tokio::sync::Notify;
 
 #[derive(Clone, Copy)]
 enum Behavior {
@@ -675,4 +676,58 @@ async fn subtitle_upload_retry_issues_fresh_request() {
         requests[0], requests[1],
         "each upload attempt must issue a fresh request id"
     );
+}
+
+/// ORG-4 (LIB-B38 ruling): the library write lock stays free while the worker
+/// waits for a subtitle site, so a scrape write gets through.
+#[tokio::test]
+async fn subtitle_look_up_does_not_hold_the_library_write_lock() {
+    struct GatedSource {
+        entered: Notify,
+        release: Notify,
+    }
+    impl SubtitleSourcePort for GatedSource {
+        fn find<'a>(&'a self, _: SubtitleQuery<'a>) -> LibraryFuture<'a, Option<PickedSubtitle>> {
+            Box::pin(async move {
+                self.entered.notify_one();
+                self.release.notified().await;
+                Ok(Some(picked()))
+            })
+        }
+    }
+
+    let harness = harness("w1");
+    harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
+    let source = Arc::new(GatedSource {
+        entered: Notify::new(),
+        release: Notify::new(),
+    });
+    let (cloud, staging, _) = empty_cloud();
+    let writes = Arc::new(tokio::sync::Mutex::new(()));
+    let worker = SubtitleWorker::new(
+        harness.store.clone(),
+        source.clone() as Arc<dyn SubtitleSourcePort>,
+        Arc::new(cloud),
+        Arc::new(staging),
+        "sess".into(),
+        "a".into(),
+        Arc::clone(&writes),
+    );
+    let task = tokio::spawn(async move { worker.drain().await });
+    tokio::time::timeout(std::time::Duration::from_secs(2), source.entered.notified())
+        .await
+        .expect("the subtitle look-up opened");
+    // The look-up is open; a scrape write must take the library lock at once.
+    let guard = tokio::time::timeout(std::time::Duration::from_millis(100), writes.lock())
+        .await
+        .expect("the library write lock is free while a look-up is open");
+    drop(guard);
+    source.release.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(2), task)
+        .await
+        .expect("the subtitle worker finished")
+        .unwrap()
+        .unwrap();
+    let (state, _, _, _) = job_state(&harness.store, "w1");
+    assert_eq!(state, SubtitleJobState::Done);
 }

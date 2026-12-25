@@ -131,6 +131,11 @@ pub async fn library_organize_status<R: Runtime>(
                 .unwrap_or_else(|| LibraryOrganizeStatusDto {
                     run: None,
                     entries: Vec::new(),
+                    undo: LibraryOrganizeUndoDto {
+                        restored: 0,
+                        trashed_folders: 0,
+                        left: Vec::new(),
+                    },
                 })
         })
     })
@@ -189,7 +194,7 @@ pub async fn library_organize_undo<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: LibrarySessionInput,
-) -> Result<LibraryOrganizeUndoDto, IpcError> {
+) -> Result<LibraryOrganizeStartDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
     let events = progress(&window, &state);
     timed_command(
@@ -197,9 +202,10 @@ pub async fn library_organize_undo<R: Runtime>(
         ORGANIZE_UNDO_OPERATION,
         |error: DomainError| IpcError::from(error),
         async move {
-            svc.organize_undo(&input.expected_session_id, Some(events))
-                .await
-                .map(LibraryOrganizeUndoDto::from)
+            let run_id = svc
+                .organize_undo(&input.expected_session_id, Some(events))
+                .await?;
+            Ok(LibraryOrganizeStartDto { run_id })
         },
     )
     .await

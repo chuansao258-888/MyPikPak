@@ -14,7 +14,7 @@ use mypikpak_domain::{
     library::{OrganizeMetadataNote, OrganizePlan, OrganizePlanNotice, OrganizePlanPage},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     future::Future,
     pin::Pin,
     sync::{
@@ -23,7 +23,9 @@ use std::{
     },
 };
 
+use crate::session::SessionService;
 use crate::shared::sync::lock;
+use crate::shared::tasks::{TaskRegistry, TaskScope};
 
 pub type OrganizeFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
 
@@ -107,32 +109,43 @@ pub trait OrganizeCloud: Send + Sync {
 }
 
 pub(super) struct StoredPlan {
-    pub session: String,
     pub epoch: u64,
     pub plan: OrganizePlan,
 }
 
 pub(super) struct ActiveRun {
     pub run_id: String,
-    pub stop: Arc<AtomicBool>,
+    stop: AtomicBool,
+    stop_tx: tokio::sync::watch::Sender<bool>,
 }
 
 impl ActiveRun {
     pub fn request_stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
+        let _ = self.stop_tx.send(true);
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    pub fn watch(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.stop_tx.subscribe()
     }
 }
 
 #[derive(Default)]
 struct OrganizeStateInner {
     plans: HashMap<String, StoredPlan>,
-    active: HashMap<String, ActiveRun>,
+    active: HashMap<String, Arc<ActiveRun>>,
+    watched_epochs: HashSet<u64>,
 }
 
 #[derive(Default)]
 pub struct OrganizeState {
     cloud: OnceLock<Arc<dyn OrganizeCloud>>,
-    inner: Mutex<OrganizeStateInner>,
+    inner: Arc<Mutex<OrganizeStateInner>>,
+    start_gate: tokio::sync::Mutex<()>,
 }
 
 impl OrganizeState {
@@ -147,16 +160,53 @@ impl OrganizeState {
             .ok_or(DomainError::UnsupportedCapability)
     }
 
+    /// ORG-5: one plan per session, the newest replaces the previous one.
     pub(super) fn store_plan(&self, plan: OrganizePlan, session: &str, epoch: u64) {
         let mut state = lock(&self.inner);
-        state.plans.insert(
-            plan.plan_id.clone(),
-            StoredPlan {
-                session: session.to_owned(),
-                epoch,
-                plan,
-            },
-        );
+        state
+            .plans
+            .insert(session.to_owned(), StoredPlan { epoch, plan });
+    }
+
+    /// ORG-5: sign-out (an epoch change or a closed session) clears the plan.
+    pub(super) fn watch_session(
+        &self,
+        session: &str,
+        epoch: u64,
+        session_service: &Arc<SessionService>,
+        tasks: &TaskRegistry,
+    ) {
+        {
+            let mut state = lock(&self.inner);
+            if !state.watched_epochs.insert(epoch) {
+                return;
+            }
+        }
+        let mut changes = session_service.observe_commits();
+        let inner = Arc::clone(&self.inner);
+        let session_id = session.to_owned();
+        let session_service = Arc::clone(session_service);
+        tasks.spawn("library.organize-plans", TaskScope::Global, async move {
+            while let Some(event) = changes.recv().await {
+                drop(event);
+                let same = session_service
+                    .with_committed_account(&session_id, None, |current, _| Ok(current == epoch))
+                    .unwrap_or(false);
+                if !same {
+                    break;
+                }
+            }
+            drop(changes);
+            OrganizeState::clear_plans(&inner, &session_id, epoch);
+        });
+    }
+
+    fn clear_plans(inner: &Mutex<OrganizeStateInner>, session: &str, epoch: u64) {
+        let mut state = lock(inner);
+        state
+            .plans
+            .retain(|stored_session, stored| !(stored_session == session && stored.epoch == epoch));
+        state.watched_epochs.remove(&epoch);
     }
 
     pub(super) fn plan(
@@ -168,23 +218,35 @@ impl OrganizeState {
         let state = lock(&self.inner);
         state
             .plans
-            .get(plan_id)
-            .filter(|stored| stored.session == session && stored.epoch == epoch)
+            .get(session)
+            .filter(|stored| stored.epoch == epoch && stored.plan.plan_id == plan_id)
             .map(|stored| stored.plan.clone())
             .ok_or(DomainError::OperationNotFound)
     }
 
-    pub(super) fn set_active(&self, session: &str, run_id: &str) -> Arc<AtomicBool> {
-        let stop = Arc::new(AtomicBool::new(false));
+    /// A10: serializes the check and the active flag of a start/resume/undo.
+    pub(super) async fn start_gate(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.start_gate.lock().await
+    }
+
+    /// A4/A10: the one critical section that checks and sets the active run.
+    pub(super) fn claim_active(
+        &self,
+        session: &str,
+        run_id: &str,
+    ) -> Result<Arc<ActiveRun>, DomainError> {
         let mut state = lock(&self.inner);
-        state.active.insert(
-            session.to_owned(),
-            ActiveRun {
-                run_id: run_id.to_owned(),
-                stop: Arc::clone(&stop),
-            },
-        );
-        stop
+        if state.active.contains_key(session) {
+            return Err(DomainError::RequestConflict);
+        }
+        let (stop_tx, _) = tokio::sync::watch::channel(false);
+        let active = Arc::new(ActiveRun {
+            run_id: run_id.to_owned(),
+            stop: AtomicBool::new(false),
+            stop_tx,
+        });
+        state.active.insert(session.to_owned(), Arc::clone(&active));
+        Ok(active)
     }
 
     pub(super) fn clear_active(&self, session: &str, run_id: &str) {
@@ -214,5 +276,42 @@ impl OrganizeState {
             return true;
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OrganizeState;
+    use mypikpak_domain::{error::DomainError, library::OrganizePlan};
+
+    fn plan(plan_id: &str) -> OrganizePlan {
+        OrganizePlan {
+            plan_id: plan_id.to_owned(),
+            destination_id: "dest".to_owned(),
+            all_together: false,
+            rows: Vec::new(),
+            notices: Vec::new(),
+            metadata_kept: Vec::new(),
+            total: 0,
+            ready: 0,
+            left_out: 0,
+        }
+    }
+
+    #[test]
+    fn lib_b34_one_plan_per_session_and_sign_out_clears_it() {
+        let state = OrganizeState::default();
+        state.store_plan(plan("p1"), "s1", 1);
+        state.store_plan(plan("p2"), "s1", 1);
+        assert_eq!(
+            state.plan("s1", 1, "p1"),
+            Err(DomainError::OperationNotFound)
+        );
+        assert_eq!(state.plan("s1", 1, "p2").unwrap().plan_id, "p2");
+        OrganizeState::clear_plans(&state.inner, "s1", 1);
+        assert_eq!(
+            state.plan("s1", 1, "p2"),
+            Err(DomainError::OperationNotFound)
+        );
     }
 }

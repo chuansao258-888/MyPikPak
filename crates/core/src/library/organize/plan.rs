@@ -181,7 +181,7 @@ impl LibraryService {
                     continue;
                 }
                 if entry.folder {
-                    match classify_folder_name(&entry.name, false) {
+                    match classify_folder_name(&entry.name, roots.contains(&entry.entry_id)) {
                         NameShape::Unit(key) => {
                             let bucket = buckets.entry(key).or_default();
                             bucket.tainted |= tainted;
@@ -239,7 +239,7 @@ impl LibraryService {
             }
         }
 
-        let all_candidates: Vec<(FamilyNumber, String)> = buckets
+        let all_candidates: Vec<(FamilyNumber, String, bool)> = buckets
             .iter()
             .flat_map(|(key, bucket)| {
                 let unit_key = key.clone();
@@ -247,13 +247,13 @@ impl LibraryService {
                 bucket
                     .units
                     .iter()
-                    .map(move |entry| (unit_key.clone(), entry.name.clone()))
+                    .map(move |entry| (unit_key.clone(), entry.name.clone(), false))
                     .chain(
                         bucket
                             .loose
                             .iter()
                             .filter(|entry| entry.kind == OrganizeEntryKind::Video)
-                            .map(move |entry| (video_key.clone(), entry.name.clone())),
+                            .map(move |entry| (video_key.clone(), entry.name.clone(), true)),
                     )
             })
             .collect();
@@ -319,9 +319,9 @@ impl LibraryService {
                     NameFit::Fit => {}
                     NameFit::OneSideHasNoTitle => {}
                     NameFit::Mismatch => {
-                        let others: Vec<(FamilyNumber, String)> = all_candidates
+                        let others: Vec<(FamilyNumber, String, bool)> = all_candidates
                             .iter()
-                            .filter(|(other, _)| other != &key)
+                            .filter(|(other, _, _)| other != &key)
                             .cloned()
                             .collect();
                         let better = better_match(&unit.name, &video.name, &others);
@@ -376,6 +376,8 @@ impl LibraryService {
         };
         self.refence(expected, epoch, &account)?;
         self.organize_state.store_plan(plan, expected, epoch);
+        self.organize_state
+            .watch_session(expected, epoch, &self.session, &self.tasks);
         Ok(OrganizePlanStart {
             plan_id,
             destination_id: destination_id.to_owned(),

@@ -61,6 +61,10 @@ pub const LIBRARY_ORGANIZE_PAGE_SIZE: u32 = 100;
 pub const LIBRARY_ORGANIZE_PAGE_MAX: u32 = 200;
 pub const LIBRARY_ORGANIZE_NAME_FIT_SCORE: f32 = 0.35;
 pub const LIBRARY_ORGANIZE_NAME_BETTER_MARGIN: f32 = 0.2;
+/// LIB-B45: the default waits of 1st, 2nd and later refusals in a row (ms).
+pub const LIBRARY_ORGANIZE_RATE_LIMIT_WAIT_MS: [u64; 3] = [60_000, 120_000, 300_000];
+/// LIB-B45: the fifth refusal in a row stops the run.
+pub const LIBRARY_ORGANIZE_RATE_LIMIT_MAX_REFUSALS: u32 = 5;
 
 // playback
 pub const AUTO_SUBTITLE_CACHE_BYTES: usize = 8 * 1024 * 1024;

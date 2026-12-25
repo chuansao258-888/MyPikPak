@@ -427,6 +427,26 @@ pub trait LibraryStore: Send + Sync {
     ) -> Result<(), DomainError> {
         Ok(())
     }
+    /// LIB-B45: record that a rate-limited run or undo goes on at `resume_at`.
+    // reuse-ignore: store port recording the rate-limit wait; OrganizeRun is the run record
+    fn organize_set_wait(
+        &self,
+        _account: &str,
+        _run_id: &str,
+        _error_code: Option<&str>,
+        _resume_at: Option<i64>,
+        _updated_at: i64,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    /// ORG-12(d): drop finished runs and their journal except `keep_run_id`.
+    fn organize_prune_finished_runs(
+        &self,
+        _account: &str,
+        _keep_run_id: &str,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
     fn organize_get_run(
         &self,
         _account: &str,

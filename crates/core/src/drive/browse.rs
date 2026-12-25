@@ -1,6 +1,7 @@
 use mypikpak_domain::{
     drive::{
-        DriveEntryDetail, DriveFacetQuery, DriveListQuery, DrivePage, EntryId, FilterCategory,
+        DriveEntryDetail, DriveEntryHead, DriveFacetQuery, DriveListQuery, DrivePage, EntryId,
+        FilterCategory,
     },
     error::DomainError,
 };
@@ -168,6 +169,30 @@ impl DriveService {
                     Ok((epoch, account.clone()))
                 })?;
         let result = remote.get_entry(&account, id).await;
+        self.session
+            .with_committed_account(expected_session_id, Some(epoch), |_, _| result)
+    }
+
+    /// LIB-B44: light read of one entry; one provider request, no ancestors.
+    pub async fn entry_head(
+        &self,
+        expected_session_id: &str,
+        id: &EntryId,
+    ) -> Result<DriveEntryHead, DomainError> {
+        let _fg = self.foreground_gate.enter();
+        let remote = self.remote(GET_OPERATION)?;
+        if expected_session_id.trim().is_empty() || id.0.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) =
+            self.session
+                .with_committed_account(expected_session_id, None, |epoch, account| {
+                    crate::shared::sync::lock(&self.cursors).select_session(expected_session_id);
+                    crate::shared::sync::lock(&self.facet_cursors)
+                        .select_session(expected_session_id);
+                    Ok((epoch, account.clone()))
+                })?;
+        let result = remote.entry_head(&account, id).await;
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| result)
     }

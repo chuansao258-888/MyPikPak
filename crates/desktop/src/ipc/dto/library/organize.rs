@@ -281,6 +281,8 @@ pub struct LibraryOrganizeRunDto {
     #[specta(type = Option<Number>)]
     pub finished_at: Option<i64>,
     pub error_code: Option<String>,
+    #[specta(type = Option<Number>)]
+    pub resume_at: Option<i64>,
 }
 
 impl From<mypikpak_domain::library::OrganizeRun> for LibraryOrganizeRunDto {
@@ -297,6 +299,7 @@ impl From<mypikpak_domain::library::OrganizeRun> for LibraryOrganizeRunDto {
             updated_at: run.updated_at,
             finished_at: run.finished_at,
             error_code: run.error_code,
+            resume_at: run.resume_at,
         }
     }
 }
@@ -316,6 +319,7 @@ pub struct LibraryOrganizeJournalEntryDto {
     pub is_folder_create: bool,
     #[specta(type = Number)]
     pub updated_at: i64,
+    pub undo_left_reason: Option<String>,
 }
 
 impl From<mypikpak_domain::library::OrganizeJournalEntry> for LibraryOrganizeJournalEntryDto {
@@ -333,6 +337,7 @@ impl From<mypikpak_domain::library::OrganizeJournalEntry> for LibraryOrganizeJou
             made_folder: entry.made_folder,
             is_folder_create: entry.is_folder_create,
             updated_at: entry.updated_at,
+            undo_left_reason: entry.undo_left_reason.map(|reason| reason.as_str().into()),
         }
     }
 }
@@ -342,13 +347,16 @@ impl From<mypikpak_domain::library::OrganizeJournalEntry> for LibraryOrganizeJou
 pub struct LibraryOrganizeStatusDto {
     pub run: Option<LibraryOrganizeRunDto>,
     pub entries: Vec<LibraryOrganizeJournalEntryDto>,
+    pub undo: LibraryOrganizeUndoDto,
 }
 
 impl From<mypikpak_domain::library::OrganizeStatusView> for LibraryOrganizeStatusDto {
+    // reuse-ignore: IPC DTO projection of OrganizeStatusView
     fn from(view: mypikpak_domain::library::OrganizeStatusView) -> Self {
         Self {
             run: Some(view.run.into()),
             entries: view.entries.into_iter().map(Into::into).collect(),
+            undo: view.undo.into(),
         }
     }
 }

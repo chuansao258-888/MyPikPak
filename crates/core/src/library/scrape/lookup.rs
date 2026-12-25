@@ -134,7 +134,9 @@ pub(super) async fn with_fallback(
                     }
                 }
             }
-            Err(DomainError::RateLimited) => return Err(DomainError::RateLimited),
+            Err(DomainError::RateLimited) | Err(DomainError::RateLimitedFor(_)) => {
+                return Err(DomainError::RateLimited);
+            }
             Err(_) => {}
         }
     }

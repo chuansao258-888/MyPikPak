@@ -404,7 +404,7 @@ pub fn pair_ticked(fit: NameFit) -> bool {
 pub fn better_match(
     unit_name: &str,
     video_name: &str,
-    candidates: &[(FamilyNumber, String)],
+    candidates: &[(FamilyNumber, String, bool)],
 ) -> Option<FamilyNumber> {
     let unit_title = title_text(unit_name, false);
     let video_title = title_text(video_name, true);
@@ -415,8 +415,8 @@ pub fn better_match(
     let threshold = crate::limits::LIBRARY_ORGANIZE_NAME_FIT_SCORE;
     let margin = crate::limits::LIBRARY_ORGANIZE_NAME_BETTER_MARGIN;
     let mut best: Option<(f32, FamilyNumber)> = None;
-    for (key, name) in candidates {
-        let candidate_title = title_text(name, true);
+    for (key, name, is_video) in candidates {
+        let candidate_title = title_text(name, *is_video);
         if candidate_title.is_empty() {
             continue;
         }

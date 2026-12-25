@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use mypikpak_domain::{
-    drive::{BatchItemResult, EntryId},
+    drive::{BatchItemResult, EntryId, EntryKind},
     error::DomainError,
     session::AccountScope,
 };
@@ -9,8 +9,8 @@ use mypikpak_domain::{
 use crate::drive::{COPY_OPERATION, DriveRemote, DriveService, MOVE_OPERATION, ledger::BatchKind};
 
 use super::common::{
-    batch_digest, begin_batch, capture_entries, list_query, normalize_ids, settle_batch,
-    unknown_items, validate_request_id, validate_target, walk_list,
+    batch_digest, begin_batch, capture_entries, capture_heads, list_query, normalize_ids,
+    settle_batch, unknown_items, validate_request_id, validate_target, walk_list,
 };
 
 /// LC-6: a folder never moves or copies into itself or its own subtree. Local
@@ -56,19 +56,34 @@ pub(in crate::drive) async fn move_entries(
         return Ok(results);
     }
     refuse_known_subtree(remote, &account, &ids, target.as_ref()).await?;
+    let captures = capture_heads(remote, &account, &ids).await;
     if let Some(target_id) = &target {
-        let detail = remote.get_entry(&account, target_id).await?;
-        let ancestors: HashSet<&str> = detail
-            .location_path
-            .iter()
-            .filter_map(|ancestor| ancestor.id.as_ref())
-            .map(|id| id.0.as_str())
-            .collect();
-        if ids.iter().any(|id| ancestors.contains(id.0.as_str())) {
-            return Err(DomainError::MoveIntoSubtree);
+        let all_files = captures.len() == ids.len()
+            && captures
+                .values()
+                .all(|capture| capture.kind == EntryKind::File);
+        if all_files {
+            // LIB-B44: moving files needs only the light read of the target;
+            // a captured parent that is being moved would enter its subtree.
+            let head = remote.entry_head(&account, target_id).await?;
+            if let Some(parent) = &head.parent_id
+                && ids.iter().any(|id| id == parent)
+            {
+                return Err(DomainError::MoveIntoSubtree);
+            }
+        } else {
+            let detail = remote.get_entry(&account, target_id).await?;
+            let ancestors: HashSet<&str> = detail
+                .location_path
+                .iter()
+                .filter_map(|ancestor| ancestor.id.as_ref())
+                .map(|id| id.0.as_str())
+                .collect();
+            if ids.iter().any(|id| ancestors.contains(id.0.as_str())) {
+                return Err(DomainError::MoveIntoSubtree);
+            }
         }
     }
-    let captures = capture_entries(remote, &account, &ids).await;
     service
         .session
         .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;

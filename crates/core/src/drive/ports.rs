@@ -2,8 +2,9 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 use mypikpak_domain::{
     drive::{
-        BatchItemResult, DriveEntryDetail, DriveFacetQuery, DriveListQuery, DrivePage, EntryId,
-        FolderCreateOutcome, FolderDisplayMode, FolderDisplayModeUpdate, RenameOutcome,
+        BatchItemResult, DriveEntryDetail, DriveEntryHead, DriveFacetQuery, DriveListQuery,
+        DrivePage, EntryId, FolderCreateOutcome, FolderDisplayMode, FolderDisplayModeUpdate,
+        RenameOutcome,
     },
     error::DomainError,
     session::AccountScope,
@@ -149,6 +150,27 @@ pub trait DriveRemote: Send + Sync {
         account: &'a AccountScope,
         id: &'a EntryId,
     ) -> DriveFuture<'a, DriveEntryDetail>;
+    /// LIB-B44: one light read of an entry (id, parent, name, kind), one
+    /// request; the default derives it from `get_entry` for wrappers.
+    // reuse-ignore: default light-head adapter derived from get_entry; DriveEntryHead is its DTO
+    fn entry_head<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> DriveFuture<'a, DriveEntryHead> {
+        Box::pin(async move {
+            let detail = self.get_entry(account, id).await?;
+            Ok(DriveEntryHead {
+                id: detail.entry.id,
+                parent_id: detail
+                    .location_path
+                    .last()
+                    .and_then(|ancestor| ancestor.id.clone()),
+                name: detail.entry.name,
+                kind: detail.entry.kind,
+            })
+        })
+    }
     /// LC-6: ids of the folders above `id`, from local data only. `None` means
     /// they are not known locally; an implementation never asks the provider.
     fn local_ancestors<'a>(

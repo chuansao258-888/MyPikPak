@@ -322,10 +322,11 @@ fn lib_b42_a_pair_whose_names_do_not_fit_is_not_ticked_and_offers_a_better_numbe
     assert!(!pair_ticked(NameFit::Mismatch));
 
     let candidates = vec![
-        (key("tokyo_hot:N", "501"), unit_same.to_owned()),
+        (key("tokyo_hot:N", "501"), unit_same.to_owned(), false),
         (
             key("tokyo_hot:N", "700"),
             "n0700.別の作品.別の人".to_owned(),
+            false,
         ),
     ];
     assert_eq!(
@@ -349,4 +350,67 @@ fn lib_b43_a_pair_where_one_side_has_no_title_is_ticked_without_a_mark() {
         "n0504.星降る夜の手紙.朝霧みなと",
         "n0504.wmv"
     )));
+}
+
+/// ORG-1: a digits-only right end is a range end only after a Tokyo-Hot code
+/// with at least three digits; HEYZO-1234-567 stays one code.
+#[test]
+fn lib_b35_range_ends_follow_the_ruling() {
+    assert_eq!(scan_numbers("n0001-0010"), NameNumbers::Range);
+    assert_eq!(
+        classify_folder_name("n0001-0010", false),
+        NameShape::Container
+    );
+    assert_eq!(scan_numbers("n0501-0510"), NameNumbers::Range);
+    assert!(!matches!(scan_numbers("n0501-2"), NameNumbers::Range));
+    assert!(!matches!(
+        scan_numbers("HEYZO-1234-567"),
+        NameNumbers::Range
+    ));
+    assert!(!matches!(scan_numbers("n0501-1080p"), NameNumbers::Range));
+}
+
+/// ORG-8: range markers need a code or at least three digits on both ends.
+#[test]
+fn lib_b35_range_markers_need_number_shaped_ends() {
+    assert!(!matches!(
+        scan_numbers("n0501 Ready To Race 2"),
+        NameNumbers::Range
+    ));
+    assert_eq!(scan_numbers("n0501 ~ n0510"), NameNumbers::Range);
+    assert!(!matches!(scan_numbers("n0501~2"), NameNumbers::Range));
+    assert_eq!(scan_numbers("0501 TO 0510"), NameNumbers::Range);
+}
+
+/// ORG-3: a site prefix does not add a second number; the bare fallback only
+/// applies when no real rule found a number in the whole name.
+#[test]
+fn lib_b35_site_prefix_is_not_a_second_number() {
+    assert_eq!(
+        scan_numbers("hjd2048.com_n0076.title"),
+        NameNumbers::One(key("tokyo_hot:N", "76"))
+    );
+    assert_eq!(
+        scan_numbers("hjd2048.com_n0076"),
+        NameNumbers::One(key("tokyo_hot:N", "76"))
+    );
+    assert_eq!(
+        scan_numbers("stars299"),
+        NameNumbers::One(key("censored:STARS", "299"))
+    );
+}
+
+/// ORG-9: candidate names keep the video flag so a unit title with a short
+/// dotted suffix is not stripped as an extension.
+#[test]
+fn lib_b42_better_match_keeps_unit_suffixes() {
+    let unit = "n0501.Rina";
+    let video = "(Tokyo-Hot)(n0600)rina.wmv";
+    let as_unit = vec![(key("tokyo_hot:N", "501"), unit.to_owned(), false)];
+    assert_eq!(
+        better_match("n0600.other", video, &as_unit),
+        Some(key("tokyo_hot:N", "501"))
+    );
+    let as_video = vec![(key("tokyo_hot:N", "501"), unit.to_owned(), true)];
+    assert_eq!(better_match("n0600.other", video, &as_video), None);
 }

@@ -105,6 +105,7 @@ pub fn scan_codes(input: &str) -> Vec<ExtractedCode> {
             offset += len;
         }
     }
+    let mut tokens: Vec<(usize, &str)> = Vec::new();
     let mut index = 0usize;
     while index < upper.len() {
         let byte = bytes[index];
@@ -119,13 +120,23 @@ pub fn scan_codes(input: &str) -> Vec<ExtractedCode> {
                 }
             }
             let token = upper[start..index].trim_matches(|c| c == '-' || c == '_');
-            if !token.is_empty()
-                && let Some(code) = extract_from(token).or_else(|| extract_bare(token))
-            {
-                record(&mut found, start, code);
+            if !token.is_empty() {
+                tokens.push((start, token));
+                if let Some(code) = extract_from(token) {
+                    record(&mut found, start, code);
+                }
             }
         } else {
             index += 1;
+        }
+    }
+    // ORG-3/LIB-B35: the bare fallback only applies when no rule found a
+    // number in the whole name, so a site prefix never adds a second number.
+    if found.is_empty() {
+        for (start, token) in tokens {
+            if let Some(code) = extract_bare(token) {
+                record(&mut found, start, code);
+            }
         }
     }
     found.sort_by_key(|(pos, code)| (*pos, code.value.len()));
@@ -147,14 +158,11 @@ pub fn scan_codes(input: &str) -> Vec<ExtractedCode> {
 pub fn is_range_name(input: &str) -> bool {
     let upper = input.to_ascii_uppercase();
     for marker in ["~", "～", "〜", "–", "—", "..", " TO ", "到", "至"] {
-        if let Some(pos) = upper.find(marker) {
-            let left = upper[..pos].chars().any(|c| c.is_ascii_digit());
-            let right = upper[pos + marker.len()..]
-                .chars()
-                .any(|c| c.is_ascii_digit());
-            if left && right {
-                return true;
-            }
+        if let Some(pos) = upper.find(marker)
+            && range_end_ok(&upper[..pos])
+            && range_end_ok(&upper[pos + marker.len()..])
+        {
+            return true;
         }
     }
     let cut = |c: char| {
@@ -177,15 +185,35 @@ pub fn is_range_name(input: &str) -> bool {
         let Some(right_head) = right.split(cut).next() else {
             continue;
         };
-        let (Some(first), Some(second)) = (extract_from(left_tail), extract_from(right_head))
-        else {
+        let Some(first) = extract_from(left_tail) else {
             continue;
         };
-        if family_tag(&first) == family_tag(&second) {
+        if let Some(second) = extract_from(right_head) {
+            if family_tag(&first) == family_tag(&second) {
+                return true;
+            }
+            continue;
+        }
+        // ORG-1: a digits-only right end is a range end only after a Tokyo-Hot
+        // code and only with at least three digits (n0001-0010; not HEYZO-1234-567).
+        if first.kind == CodeKind::TokyoHot
+            && right_head.len() >= 3
+            && right_head.bytes().all(|byte| byte.is_ascii_digit())
+        {
             return true;
         }
     }
     false
+}
+
+/// ORG-8: a range end is a code or a run of at least three digits.
+fn range_end_ok(part: &str) -> bool {
+    if extract_from(part).is_some() {
+        return true;
+    }
+    part.as_bytes()
+        .windows(3)
+        .any(|window| window.iter().all(|byte| byte.is_ascii_digit()))
 }
 
 // reuse-ignore: internal comparator tag for is_range_name; family_number produces store/group keys

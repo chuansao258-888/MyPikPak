@@ -4,7 +4,7 @@ use mypikpak_domain::{
     error::DomainError,
     library::{
         OrganizeChildren, OrganizeEntryOutcome, OrganizeIndexEntry, OrganizeJournalEntry,
-        OrganizeRun, OrganizeRunStatus,
+        OrganizeRun, OrganizeRunStatus, OrganizeUndoLeftReason,
     },
 };
 
@@ -20,13 +20,16 @@ const NODES_SQL: &str = "SELECT entry_id,parent_id,display_name,entry_kind,categ
 const METADATA_FOLDERS_SQL: &str = "SELECT folder_id FROM library_works WHERE account_scope=?1 AND visible=1 AND folder_id IN (__IDS__) AND (title IS NOT NULL OR scraped_at IS NOT NULL OR source IS NOT NULL OR nfo_entry_id IS NOT NULL)";
 const CURRENT_ENTRIES_SQL: &str = "SELECT entry_id,parent_id,display_name,entry_kind,category,size_bytes FROM search_index_entries WHERE account_scope=?1 AND generation=(SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active') AND entry_id IN (__IDS__)";
 
-const INSERT_RUN_SQL: &str = "INSERT INTO library_organize_runs(account_scope,run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)";
-const SAVE_RUN_SQL: &str = "UPDATE library_organize_runs SET status=?3,error_code=?4,finished_at=?5,updated_at=?6 WHERE account_scope=?1 AND run_id=?2";
-const GET_RUN_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code FROM library_organize_runs WHERE account_scope=?1 AND run_id=?2";
-const RUN_FOR_PLAN_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code FROM library_organize_runs WHERE account_scope=?1 AND plan_id=?2 ORDER BY created_at DESC,run_id DESC LIMIT 1";
-const LIST_RUNS_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code FROM library_organize_runs WHERE account_scope=?1 ORDER BY updated_at DESC,run_id DESC";
-const SAVE_ENTRY_SQL: &str = "INSERT INTO library_organize_entries(account_scope,run_id,seq,group_key,entry_id,name,parent_before,intended_parent,request_id,outcome,made_folder,is_folder_create,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(account_scope,run_id,entry_id) DO UPDATE SET intended_parent=excluded.intended_parent,request_id=excluded.request_id,outcome=excluded.outcome,made_folder=excluded.made_folder,updated_at=excluded.updated_at";
-const LIST_ENTRIES_SQL: &str = "SELECT run_id,seq,group_key,entry_id,name,parent_before,intended_parent,request_id,outcome,made_folder,is_folder_create,updated_at FROM library_organize_entries WHERE account_scope=?1 AND run_id=?2 ORDER BY seq,entry_id";
+const INSERT_RUN_SQL: &str = "INSERT INTO library_organize_runs(account_scope,run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)";
+const SAVE_RUN_SQL: &str = "UPDATE library_organize_runs SET status=?3,error_code=?4,finished_at=?5,updated_at=?6,resume_at=NULL WHERE account_scope=?1 AND run_id=?2";
+const SET_WAIT_SQL: &str = "UPDATE library_organize_runs SET error_code=?3,resume_at=?4,updated_at=?5 WHERE account_scope=?1 AND run_id=?2";
+const GET_RUN_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at FROM library_organize_runs WHERE account_scope=?1 AND run_id=?2";
+const RUN_FOR_PLAN_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at FROM library_organize_runs WHERE account_scope=?1 AND plan_id=?2 ORDER BY created_at DESC,run_id DESC LIMIT 1";
+const LIST_RUNS_SQL: &str = "SELECT run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at FROM library_organize_runs WHERE account_scope=?1 ORDER BY updated_at DESC,run_id DESC";
+const SAVE_ENTRY_SQL: &str = "INSERT INTO library_organize_entries(account_scope,run_id,seq,group_key,entry_id,name,parent_before,intended_parent,request_id,outcome,made_folder,is_folder_create,updated_at,undo_left_reason) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) ON CONFLICT(account_scope,run_id,entry_id) DO UPDATE SET intended_parent=excluded.intended_parent,request_id=excluded.request_id,outcome=excluded.outcome,made_folder=excluded.made_folder,updated_at=excluded.updated_at,undo_left_reason=excluded.undo_left_reason";
+const LIST_ENTRIES_SQL: &str = "SELECT run_id,seq,group_key,entry_id,name,parent_before,intended_parent,request_id,outcome,made_folder,is_folder_create,updated_at,undo_left_reason FROM library_organize_entries WHERE account_scope=?1 AND run_id=?2 ORDER BY seq,entry_id";
+const DELETE_FINISHED_ENTRIES_SQL: &str = "DELETE FROM library_organize_entries WHERE account_scope=?1 AND run_id IN (SELECT run_id FROM library_organize_runs WHERE account_scope=?1 AND status IN ('done','undone') AND run_id!=?2)";
+const DELETE_FINISHED_RUNS_SQL: &str = "DELETE FROM library_organize_runs WHERE account_scope=?1 AND status IN ('done','undone') AND run_id!=?2";
 
 fn placeholders(count: usize) -> String {
     std::iter::repeat_n("?", count)
@@ -61,6 +64,7 @@ fn parse_run(row: &Row<'_>) -> rusqlite::Result<OrganizeRun> {
         updated_at: row.get(7)?,
         finished_at: row.get(8)?,
         error_code: row.get(9)?,
+        resume_at: row.get(10)?,
     })
 }
 
@@ -80,6 +84,12 @@ fn parse_journal(row: &Row<'_>) -> rusqlite::Result<OrganizeJournalEntry> {
         made_folder: row.get(9)?,
         is_folder_create: row.get::<_, i64>(10)? != 0,
         updated_at: row.get(11)?,
+        undo_left_reason: match row.get::<_, Option<String>>(12)? {
+            Some(value) => {
+                Some(OrganizeUndoLeftReason::parse(&value).ok_or(rusqlite::Error::InvalidQuery)?)
+            }
+            None => None,
+        },
     })
 }
 
@@ -229,7 +239,8 @@ fn save_entry_in(
             entry.outcome.as_str(),
             entry.made_folder,
             if entry.is_folder_create { 1 } else { 0 },
-            entry.updated_at
+            entry.updated_at,
+            entry.undo_left_reason.map(OrganizeUndoLeftReason::as_str)
         ],
     )
     .map_err(db)?;
@@ -261,7 +272,8 @@ pub(super) fn insert_run(
                 run.started_at,
                 run.updated_at,
                 run.finished_at,
-                run.error_code
+                run.error_code,
+                run.resume_at
             ],
         )
         .map_err(db)?;
@@ -300,6 +312,45 @@ pub(super) fn save_run(
         )
         .map(|_| ())
         .map_err(db)
+    })
+}
+
+pub(super) fn set_wait(
+    store: &SqliteTransferStore,
+    account: &str,
+    run_id: &str,
+    error_code: Option<&str>,
+    resume_at: Option<i64>,
+    updated_at: i64,
+) -> Result<(), DomainError> {
+    let account = account.to_owned();
+    let run_id = run_id.to_owned();
+    let error_code = error_code.map(str::to_owned);
+    store.call_search(move |conn| {
+        conn.execute(
+            SET_WAIT_SQL,
+            params![account, run_id, error_code, resume_at, updated_at],
+        )
+        .map(|_| ())
+        .map_err(db)
+    })
+}
+
+pub(super) fn prune_finished_runs(
+    store: &SqliteTransferStore,
+    account: &str,
+    keep_run_id: &str,
+) -> Result<(), DomainError> {
+    let account = account.to_owned();
+    let keep_run_id = keep_run_id.to_owned();
+    store.call_search(move |conn| {
+        let tx = conn.transaction().map_err(db)?;
+        tx.execute(DELETE_FINISHED_ENTRIES_SQL, params![account, keep_run_id])
+            .map_err(db)?;
+        tx.execute(DELETE_FINISHED_RUNS_SQL, params![account, keep_run_id])
+            .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(())
     })
 }
 
@@ -385,6 +436,12 @@ mod query_plan_tests {
             .join(" | ")
     }
 
+    fn pruned_plan_is_keyed(plan: &str) -> bool {
+        (plan.contains("PRIMARY KEY") || plan.contains("USING INDEX"))
+            && !plan.contains("SCAN library_organize_runs (")
+            && !plan.contains("SCAN library_organize_entries (")
+    }
+
     fn db() -> Connection {
         let mut conn = Connection::open_in_memory().unwrap();
         crate::migrations::apply(&mut conn, crate::migrations::MIGRATIONS).unwrap();
@@ -410,7 +467,11 @@ mod query_plan_tests {
         );
         let coverage = plan(&conn, COVERAGE_SQL, &[&"a", &1_i64, &"g1"]);
         assert!(
-            coverage.contains("PRIMARY KEY") || coverage.contains("COVERING INDEX"),
+            coverage.contains("PRIMARY KEY")
+                || coverage.contains("COVERING INDEX")
+                || coverage.contains(
+                    "sqlite_autoindex_search_folder_coverage_1 (account_scope=? AND generation=? AND parent_id=?)"
+                ),
             "coverage check is a key lookup: {coverage}"
         );
     }
@@ -419,10 +480,15 @@ mod query_plan_tests {
     fn lib_b37_organize_path_and_nodes_query_plans_are_key_lookups() {
         let conn = db();
         seed(&conn);
+        let key_lookup = "sqlite_autoindex_search_index_entries_1 (account_scope=? AND generation=? AND entry_id=?)";
         let path = plan(&conn, PATH_SQL, &[&"a", &1_i64, &"g1"]);
         assert!(
-            path.contains("USING PRIMARY KEY"),
-            "path walk probes search_index_entries by primary key: {path}"
+            path.contains("USING PRIMARY KEY") || path.contains(key_lookup),
+            "path walk probes search_index_entries by its key: {path}"
+        );
+        assert!(
+            !path.contains("SCAN search_index_entries"),
+            "path walk must not scan the index: {path}"
         );
         let nodes = plan(
             &conn,
@@ -430,8 +496,12 @@ mod query_plan_tests {
             &[&"a", &1_i64, &"g1"],
         );
         assert!(
-            nodes.contains("USING PRIMARY KEY"),
-            "node lookup by id uses the primary key: {nodes}"
+            nodes.contains("USING PRIMARY KEY") || nodes.contains(key_lookup),
+            "node lookup by id uses the entry key: {nodes}"
+        );
+        assert!(
+            !nodes.contains("SCAN search_index_entries"),
+            "node lookup must not scan the index: {nodes}"
         );
         let current = plan(
             &conn,
@@ -439,8 +509,12 @@ mod query_plan_tests {
             &[&"a", &"g1"],
         );
         assert!(
-            current.contains("USING PRIMARY KEY"),
-            "current-entry read probes by primary key: {current}"
+            current.contains("USING PRIMARY KEY") || current.contains(key_lookup),
+            "current-entry read probes the entry key: {current}"
+        );
+        assert!(
+            !current.contains("SCAN search_index_entries"),
+            "current-entry read must not scan the index: {current}"
         );
     }
 
@@ -454,8 +528,15 @@ mod query_plan_tests {
             &[&"a", &"g1"],
         );
         assert!(
-            meta.contains("USING PRIMARY KEY") || meta.contains("USING COVERING INDEX"),
+            meta.contains("USING PRIMARY KEY")
+                || meta.contains("USING COVERING INDEX")
+                || meta
+                    .contains("sqlite_autoindex_library_works_1 (account_scope=? AND folder_id=?)"),
             "metadata warning is a library_works key lookup: {meta}"
+        );
+        assert!(
+            !meta.contains("SCAN library_works"),
+            "metadata warning must not scan library_works: {meta}"
         );
     }
 
@@ -472,16 +553,31 @@ mod query_plan_tests {
         for line in &plan_lines {
             assert!(
                 line.contains("PRIMARY KEY")
+                    || line.contains("sqlite_autoindex_library_organize_runs_1")
+                    || line.contains("sqlite_autoindex_library_organize_entries_1")
                     || line.contains("idx_library_organize_runs_updated")
                     || line.contains("idx_library_organize_runs_plan")
                     || line.contains("idx_library_organize_entries_seq"),
                 "journal plan is index backed: {line}"
             );
+            assert!(
+                !line.contains("SCAN library_organize_runs")
+                    && !line.contains("SCAN library_organize_entries"),
+                "journal plan must not scan: {line}"
+            );
         }
         assert!(
-            plan_lines[0].contains("PRIMARY KEY"),
+            plan_lines[0].contains("PRIMARY KEY")
+                || plan_lines[0].contains(
+                    "sqlite_autoindex_library_organize_runs_1 (account_scope=? AND run_id=?)"
+                ),
             "get_run: {}",
             plan_lines[0]
+        );
+        assert!(
+            plan_lines[1].contains("idx_library_organize_runs_plan"),
+            "run_for_plan uses the unique plan index: {}",
+            plan_lines[1]
         );
         assert!(
             plan_lines[3].contains("idx_library_organize_entries_seq"),
@@ -514,6 +610,7 @@ mod query_plan_tests {
                 &1_i64,
                 &Option::<i64>::None,
                 &Option::<String>::None,
+                &Option::<i64>::None,
             ],
         );
         assert!(run.contains("library_organize_runs"), "{run}");
@@ -530,8 +627,41 @@ mod query_plan_tests {
             ],
         );
         assert!(
-            save.contains("USING PRIMARY KEY") || save.contains("PRIMARY KEY"),
+            save.contains("USING PRIMARY KEY")
+                || save.contains("PRIMARY KEY")
+                || save.contains(
+                    "sqlite_autoindex_library_organize_runs_1 (account_scope=? AND run_id=?)"
+                ),
             "save run updates one run by key: {save}"
+        );
+        let wait = plan(
+            &conn,
+            SET_WAIT_SQL,
+            &[
+                &"a",
+                &"r1",
+                &Option::<String>::None,
+                &Option::<i64>::None,
+                &2_i64,
+            ],
+        );
+        assert!(
+            wait.contains("PRIMARY KEY")
+                || wait.contains(
+                    "sqlite_autoindex_library_organize_runs_1 (account_scope=? AND run_id=?)"
+                ),
+            "wait update is a key lookup: {wait}"
+        );
+        let prune_entries = plan(&conn, DELETE_FINISHED_ENTRIES_SQL, &[&"a", &"keep"]);
+        assert!(
+            prune_entries.contains("library_organize_entries")
+                && pruned_plan_is_keyed(&prune_entries),
+            "prune entries is keyed: {prune_entries}"
+        );
+        let prune_runs = plan(&conn, DELETE_FINISHED_RUNS_SQL, &[&"a", &"keep"]);
+        assert!(
+            pruned_plan_is_keyed(&prune_runs),
+            "prune runs is keyed: {prune_runs}"
         );
         let entry = plan(
             &conn,
@@ -550,6 +680,7 @@ mod query_plan_tests {
                 &Option::<String>::None,
                 &0_i64,
                 &1_i64,
+                &Option::<String>::None,
             ],
         );
         assert!(

@@ -297,6 +297,7 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                             DomainError::NetworkFailed
                                 | DomainError::DriveNotFound
                                 | DomainError::RateLimited
+                                | DomainError::RateLimitedFor(_)
                                 | DomainError::DriveTimeout
                         ) {
                             state.outcome = Some(PollAnswer::TimedOut);

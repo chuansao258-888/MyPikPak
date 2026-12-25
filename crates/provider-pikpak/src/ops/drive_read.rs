@@ -11,8 +11,8 @@ use mypikpak_core::{
 };
 use mypikpak_domain::{
     drive::{
-        DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage, EntryCategory,
-        EntryId, FolderCreateOutcome, RenameOutcome,
+        DriveEntryDetail, DriveEntryHead, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage,
+        EntryCategory, EntryId, FolderCreateOutcome, RenameOutcome,
     },
     drive_sort::sort_entries,
     error::DomainError,
@@ -592,6 +592,26 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
         id: &'a EntryId,
     ) -> mypikpak_core::drive::DriveFuture<'a, DriveEntryDetail> {
         Box::pin(async move { self.detail_with_ancestors(id).await })
+    }
+    fn entry_head<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        id: &'a EntryId,
+    ) -> mypikpak_core::drive::DriveFuture<'a, DriveEntryHead> {
+        Box::pin(async move {
+            let file = self.client.fetch_file(&id.0).await?;
+            let entry = decode_entry(&file).map_err(|_| DomainError::DriveInvalidResponse)?;
+            Ok(DriveEntryHead {
+                id: entry.id,
+                parent_id: file
+                    .parent_id
+                    .clone()
+                    .filter(|parent| !parent.is_empty())
+                    .map(EntryId),
+                name: entry.name,
+                kind: entry.kind,
+            })
+        })
     }
     fn create_folder<'a>(
         &'a self,

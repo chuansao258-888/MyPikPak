@@ -164,23 +164,16 @@ impl OrganizeCloud for CloudOrganize {
         Box::pin(async move {
             match self
                 .drive
-                .get_entry(session, &EntryId(entry_id.to_owned()))
+                .entry_head(session, &EntryId(entry_id.to_owned()))
                 .await
             {
-                Ok(detail) => {
-                    let parent_id = detail
-                        .location_path
-                        .last()
-                        .and_then(|ancestor| ancestor.id.as_ref())
-                        .map(|id| id.0.clone());
-                    Ok(Some(OrganizeCloudEntry {
-                        entry_id: detail.entry.id.0,
-                        parent_id,
-                        name: detail.entry.name,
-                        folder: detail.entry.kind == EntryKind::Folder,
-                        created_at: detail.created_at.or(detail.entry.created_at),
-                    }))
-                }
+                Ok(head) => Ok(Some(OrganizeCloudEntry {
+                    entry_id: head.id.0,
+                    parent_id: head.parent_id.map(|id| id.0),
+                    name: head.name,
+                    folder: head.kind == EntryKind::Folder,
+                    created_at: None,
+                })),
                 Err(DomainError::DriveNotFound) => Ok(None),
                 Err(error) => Err(error),
             }

@@ -11,10 +11,11 @@ CREATE TABLE library_organize_runs(
   updated_at INTEGER NOT NULL,
   finished_at INTEGER,
   error_code TEXT,
+  resume_at INTEGER,
   PRIMARY KEY(account_scope, run_id)
 ) WITHOUT ROWID;
 CREATE INDEX idx_library_organize_runs_updated ON library_organize_runs(account_scope, updated_at DESC, run_id);
-CREATE INDEX idx_library_organize_runs_plan ON library_organize_runs(account_scope, plan_id);
+CREATE UNIQUE INDEX idx_library_organize_runs_plan ON library_organize_runs(account_scope, plan_id);
 
 CREATE TABLE library_organize_entries(
   account_scope TEXT NOT NULL,
@@ -30,6 +31,7 @@ CREATE TABLE library_organize_entries(
   made_folder TEXT,
   is_folder_create INTEGER NOT NULL CHECK (is_folder_create IN (0,1)),
   updated_at INTEGER NOT NULL,
+  undo_left_reason TEXT,
   PRIMARY KEY(account_scope, run_id, entry_id)
 ) WITHOUT ROWID;
 CREATE INDEX idx_library_organize_entries_seq ON library_organize_entries(account_scope, run_id, seq);

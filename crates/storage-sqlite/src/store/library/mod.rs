@@ -432,6 +432,23 @@ impl LibraryStore for super::SqliteTransferStore {
             updated_at,
         )
     }
+    fn organize_set_wait(
+        &self,
+        account: &str,
+        run_id: &str,
+        error_code: Option<&str>,
+        resume_at: Option<i64>,
+        updated_at: i64,
+    ) -> Result<(), DomainError> {
+        organize::set_wait(self, account, run_id, error_code, resume_at, updated_at)
+    }
+    fn organize_prune_finished_runs(
+        &self,
+        account: &str,
+        keep_run_id: &str,
+    ) -> Result<(), DomainError> {
+        organize::prune_finished_runs(self, account, keep_run_id)
+    }
     fn organize_get_run(
         &self,
         account: &str,
