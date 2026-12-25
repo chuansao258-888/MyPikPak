@@ -211,44 +211,49 @@ pub(crate) struct SubtitleSources {
 }
 
 impl SubtitleSources {
-    async fn server_pick(&self, query: &SubtitleQuery<'_>) -> Option<PickedSubtitle> {
-        let server = self.server.as_ref()?;
-        let gcid = query.content_hash.filter(|gcid| !gcid.is_empty())?;
-        let duration = query.duration_ms.filter(|duration| *duration > 0)?;
-        // SCRX R4: a server error must not block the web sources.
+    async fn server_pick(
+        &self,
+        query: &SubtitleQuery<'_>,
+    ) -> Result<Option<PickedSubtitle>, DomainError> {
+        let (Some(server), Some(gcid), Some(duration)) = (
+            self.server.as_ref(),
+            query.content_hash.filter(|gcid| !gcid.is_empty()),
+            query.duration_ms.filter(|duration| *duration > 0),
+        ) else {
+            return Ok(None);
+        };
         let matches = server
             .remote
             .server_subtitles(query.account, gcid, query.video_name, duration)
-            .await
-            .ok()?;
+            .await?;
         let allowed = |ext: &str| matches!(ext, "srt" | "ass" | "ssa" | "vtt");
-        let found = matches
+        let Some(found) = matches
             .into_iter()
-            .find(|found| allowed(&found.ext.to_ascii_lowercase()))?;
+            .find(|found| allowed(&found.ext.to_ascii_lowercase()))
+        else {
+            return Ok(None);
+        };
         let url = PresignedUrl::new(found.url.clone());
-        let bytes = server
-            .links
-            .read(url.as_str(), SUBTITLE_MAX_BYTES)
-            .await
-            .ok()?;
+        let bytes = server.links.read(url.as_str(), SUBTITLE_MAX_BYTES).await?;
         if bytes.is_empty() || bytes.len() > SUBTITLE_MAX_BYTES {
-            return None;
+            return Ok(None);
         }
         let lang = mypikpak_core::library::subtitle::pick::detect_language(&bytes);
-        Some(PickedSubtitle {
+        Ok(Some(PickedSubtitle {
             source: "server".into(),
             lang: lang.into(),
             ext: found.ext.to_ascii_lowercase(),
             bytes,
-        })
+        }))
     }
 }
 
 impl SubtitleSourcePort for SubtitleSources {
     fn find<'a>(&'a self, query: SubtitleQuery<'a>) -> LibraryFuture<'a, Option<PickedSubtitle>> {
         Box::pin(async move {
-            if let Some(hit) = self.server_pick(&query).await {
-                return Ok(Some(hit));
+            let server = self.server_pick(&query).await;
+            if matches!(server, Ok(Some(_))) {
+                return server;
             }
             // LC-62: a source that fails does not end the search. Its error
             // comes back only without a hit, so that the job tries again.
@@ -260,7 +265,7 @@ impl SubtitleSourcePort for SubtitleSources {
             if matches!(second, Ok(Some(_))) {
                 return second;
             }
-            first.and(second)
+            server.and(first).and(second)
         })
     }
 }
@@ -680,6 +685,54 @@ mod tests {
         .await;
         assert_eq!(found, Err(DomainError::NetworkFailed));
         assert_eq!(http.sent_to("www.subtitlecat.com"), 1);
+    }
+
+    #[tokio::test]
+    async fn r13_server_lookup_and_download_errors_survive_web_misses() {
+        use crate::platform::server_subtitle::SubtitleLinkReader;
+        use mypikpak_core::playback::PinFuture;
+        use mypikpak_provider_fake::playback::{FakePlayback, PlaybackScenario, SYNTHETIC_GCID};
+
+        struct FailingLinks;
+        impl SubtitleLinkReader for FailingLinks {
+            fn read<'a>(
+                &'a self,
+                _url: &'a str,
+                _max_bytes: usize,
+            ) -> PinFuture<'a, Result<Vec<u8>, DomainError>> {
+                Box::pin(async { Err(DomainError::SubtitleUnavailable) })
+            }
+        }
+
+        for (scenario, expected) in [
+            (
+                PlaybackScenario::ServerSubtitleError,
+                DomainError::NetworkFailed,
+            ),
+            (
+                PlaybackScenario::SubtitleAuto,
+                DomainError::SubtitleUnavailable,
+            ),
+        ] {
+            let http = Transport::new(|_| page(404, "", None));
+            let sources = SubtitleSources {
+                http: http.clone(),
+                server: Some(ServerSubtitle {
+                    remote: Arc::new(FakePlayback::new(scenario)),
+                    links: Arc::new(FailingLinks),
+                }),
+            };
+            let query = SubtitleQuery {
+                account: "account",
+                code: "SSIS-001",
+                video_name: "SSIS-001.mp4",
+                content_hash: Some(SYNTHETIC_GCID),
+                duration_ms: Some(7_200_000),
+            };
+            assert_eq!(sources.find(query).await.err(), Some(expected));
+            assert_eq!(http.sent_to("api-shoulei-ssl.xunlei.com"), 1);
+            assert_eq!(http.sent_to("www.subtitlecat.com"), 1);
+        }
     }
 
     fn answer_of_the_sites(request: &HttpRequest) -> HttpResponse {

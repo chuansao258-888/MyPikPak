@@ -13,15 +13,14 @@ use mypikpak_core::{
 };
 use mypikpak_desktop::wiring::SearchAssembly;
 use mypikpak_domain::{
-    cloud::{CloudTaskId, CloudTaskRecord, TarPackReceipt, TarPackRequest},
-    drive::EntryId,
+    cloud::{CloudTaskId, CloudTaskRecord, TarAction, TarPackReceipt, TarPackRequest},
+    drive::{EntryCategory, EntryId, EntryKind},
     session::AccountScope,
 };
 use mypikpak_provider_fake::search::FakeSearchSource;
 
-/// The server side of `files/pack`: the first folder is converted in place, then
-/// the run ends with `answer`. The rename goes through its own drive handle, so
-/// the app only learns about it by listing the folder again.
+/// The fake converts the entry through its own drive handle so the app
+/// only learns about the change by listing the folder again.
 struct PackingCloud {
     inner: FakeCloud,
     server: FakeDrive,
@@ -37,9 +36,20 @@ impl CloudRemote for PackingCloud {
     ) -> CloudFuture<'a, TarPackReceipt> {
         Box::pin(async move {
             let id = EntryId(request.entry_ids[0].clone());
-            DriveRemote::rename_entry(&self.server, account, &id, "converted.tar")
-                .await
-                .unwrap();
+            if request.action == TarAction::Unpack {
+                let mut tree = self.server.tree().lock().unwrap();
+                let entry = &mut tree.get_mut(account).unwrap().get_mut(&id.0).unwrap().entry;
+                assert_eq!(entry.kind, EntryKind::File);
+                assert_eq!(entry.name, "converted.tar");
+                entry.kind = EntryKind::Folder;
+                entry.category = EntryCategory::Folder;
+                entry.name = "converted".into();
+                entry.size_bytes = None;
+            } else {
+                DriveRemote::rename_entry(&self.server, account, &id, "converted.tar")
+                    .await
+                    .unwrap();
+            }
             match self.answer {
                 Some(error) => Err(error),
                 None => {
@@ -110,10 +120,17 @@ struct Desk {
     drive: Arc<FakeDrive>,
 }
 
-async fn desk(answer: Option<DomainError>) -> Desk {
+async fn desk(answer: Option<DomainError>, action: TarAction) -> Desk {
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(SqliteTransferStore::open(&dir.path().join("pack.sqlite")).unwrap());
     let tree = FakeDrive::new_shared_tree();
+    if action == TarAction::Unpack {
+        let mut tree = tree.lock().unwrap();
+        let nodes = tree.get_mut("synthetic-a").unwrap();
+        let archive = &mut nodes.get_mut("travel-doc-1").unwrap().entry;
+        archive.name = "converted.tar".into();
+        archive.category = EntryCategory::Archive;
+    }
     let drive = Arc::new(FakeDrive::with_tree(tree.clone(), DriveScenario::Normal));
     let source = {
         let clock = SearchAssembly::new(None, None, None).clock;
@@ -224,11 +241,11 @@ impl Desk {
         .unwrap()
     }
 
-    /// The name the page shows for `id`, read like the page reads it: page 1
+    /// The entry the page shows for `id`, read like the page reads it: page 1
     /// from the index, then the continuation. Every page 1 supersedes a refresh
     /// that is still listing, and the continuation takes its place. Without a
     /// refresh the 30 s cooldown of `open` holds and it answers from the index.
-    async fn shown_name(&self, parent: &str, id: &str) -> String {
+    async fn shown_entry(&self, parent: &str, id: &str) -> Value {
         let first = self.list(parent, Value::Null).await;
         let page = self.list(parent, first["nextCursor"].clone()).await;
         page["items"]
@@ -236,20 +253,19 @@ impl Desk {
             .unwrap()
             .iter()
             .find(|item| item["id"] == id)
-            .unwrap_or_else(|| panic!("{id} is missing: {page}"))["name"]
-            .as_str()
-            .unwrap()
-            .to_owned()
+            .unwrap_or_else(|| panic!("{id} is missing: {page}"))
+            .clone()
     }
 
-    async fn wait_converted(&self, parent: &str, id: &str, case: &str) {
+    async fn wait_converted(&self, parent: &str, id: &str, name: &str, case: &str) -> Value {
         for _ in 0..300 {
-            if self.shown_name(parent, id).await == "converted.tar" {
-                return;
+            let entry = self.shown_entry(parent, id).await;
+            if entry["name"] == name {
+                return entry;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        panic!("{case}: the listing still shows the folder");
+        panic!("{case}: the listing did not show {name}");
     }
 }
 
@@ -263,7 +279,7 @@ fn lc5_every_pack_answer_refreshes_the_open_folder() {
         (Some(DomainError::NetworkFailed), "failed"),
     ] {
         scenario(async move {
-            let desk = desk(answer).await;
+            let desk = desk(answer, TarAction::Pack).await;
             desk.open("fixture-folder-travel").await;
             let result = desk
                 .pack(
@@ -273,8 +289,13 @@ fn lc5_every_pack_answer_refreshes_the_open_folder() {
                 )
                 .await;
             assert_eq!(result["state"], state);
-            desk.wait_converted("fixture-folder-travel", "travel-folder-sub", state)
-                .await;
+            desk.wait_converted(
+                "fixture-folder-travel",
+                "travel-folder-sub",
+                "converted.tar",
+                state,
+            )
+            .await;
 
             // A replay changed nothing on the server, so nothing is listed again.
             let calls = desk.drive.calls();
@@ -295,29 +316,31 @@ fn lc5_every_pack_answer_refreshes_the_open_folder() {
 /// LC-56: the way back refreshes the open folder the same way, and answers at
 /// once with the ids it converted.
 #[test]
-fn lc56_an_unpack_refreshes_the_open_folder() {
+fn r15_unpack_refreshes_the_open_folder_with_the_converted_entry() {
     scenario(async {
-        let desk = desk(None).await;
-        desk.open("fixture-folder-travel").await;
-        let result = desk
-            .unpack(
-                REQUEST,
-                json!("fixture-folder-travel"),
-                &["travel-folder-sub"],
-            )
-            .await;
+        let desk = desk(None, TarAction::Unpack).await;
+        let parent = "fixture-folder-travel";
+        let id = "travel-doc-1";
+        desk.open(parent).await;
+        let before = desk.shown_entry(parent, id).await;
+        assert_eq!(before["kind"], "file");
+        assert_eq!(before["name"], "converted.tar");
+
+        let result = desk.unpack(REQUEST, json!(parent), &[id]).await;
         assert_eq!(result["state"], "confirmed");
-        assert_eq!(result["convertedIds"], json!(["travel-folder-sub"]));
+        assert_eq!(result["convertedIds"], json!([id]));
         assert_eq!(result["stoppedId"], Value::Null);
-        desk.wait_converted("fixture-folder-travel", "travel-folder-sub", "unpack")
-            .await;
+        let after = desk.wait_converted(parent, id, "converted", "unpack").await;
+        assert_eq!(after["id"], id);
+        assert_eq!(after["kind"], "folder");
+        assert_eq!(after["name"], "converted");
     });
 }
 
 #[test]
 fn lc5_a_pack_without_an_origin_refreshes_the_real_parent_once() {
     scenario(async {
-        let desk = desk(None).await;
+        let desk = desk(None, TarAction::Pack).await;
         let calls = desk.drive.calls();
         desk.pack(REQUEST, Value::Null, &["deep-level-3"]).await;
         // Nobody opened the parent folder: wait on the provider, not on a page.
@@ -330,7 +353,7 @@ fn lc5_a_pack_without_an_origin_refreshes_the_real_parent_once() {
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert_eq!(desk.drive.calls(), calls + 1, "one listing of one parent");
         assert_eq!(
-            desk.shown_name("deep-level-2", "deep-level-3").await,
+            desk.shown_entry("deep-level-2", "deep-level-3").await["name"],
             "converted.tar"
         );
     });

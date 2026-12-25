@@ -80,7 +80,7 @@ impl Runtime {
             || self
                 .tar_tasks
                 .iter()
-                .any(|task| !matches!(task.state, TarTaskState::Confirmed | TarTaskState::Failed))
+                .any(|task| matches!(task.state, TarTaskState::Pending | TarTaskState::Running))
     }
 }
 
@@ -233,6 +233,30 @@ pub(in crate::cloud) fn emit_snapshot(runtime: &mut Runtime) {
 #[cfg(test)]
 mod terminal_tests {
     use super::*;
+
+    #[test]
+    fn r11_only_pending_and_running_tar_tasks_keep_polling_alive() {
+        use mypikpak_domain::transfers::OperationId;
+
+        let mut runtime = Runtime::new("session".into(), 0, 0);
+        assert!(!runtime.has_non_terminal());
+        for (state, should_poll) in [
+            (TarTaskState::Pending, true),
+            (TarTaskState::Running, true),
+            (TarTaskState::OutcomeUnknown, false),
+            (TarTaskState::Confirmed, false),
+            (TarTaskState::Failed, false),
+        ] {
+            runtime.tar_tasks = vec![TarTaskSnapshot {
+                operation_id: OperationId("tar-op".into()),
+                state,
+                file_name: None,
+                origin_label: None,
+                error_code: None,
+            }];
+            assert_eq!(runtime.has_non_terminal(), should_poll, "{state:?}");
+        }
+    }
 
     #[test]
     fn cloud_terminal_emits_only_on_state_transition_and_caps_baseline() {

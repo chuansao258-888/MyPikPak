@@ -248,9 +248,12 @@ fn xunlei_file(path: &str) -> bool {
     };
     hex(first, 2)
         && hex(second, 2)
-        && file
-            .split_once('.')
-            .is_some_and(|(name, ext)| hex(name, 40) && ALLOWED_EXT.contains(&ext))
+        && file.split_once('.').is_some_and(|(name, ext)| {
+            hex(name, 40)
+                && ALLOWED_EXT
+                    .iter()
+                    .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+        })
 }
 
 /// D2Pass JSON detail + its own cover images (R10): same shape for 1pondo,
@@ -328,6 +331,18 @@ impl ScrapeHttp for ReqwestScrapeHttp {
 mod tests {
     use super::allowed;
     use mypikpak_core::library::ports::Site;
+
+    #[test]
+    fn r14_accepts_uppercase_and_mixed_case_xunlei_subtitle_extensions() {
+        for ext in ["SRT", "aSs"] {
+            assert!(allowed(
+                Site::Xunlei,
+                &format!(
+                    "https://subtitle.v.geilijiasu.com/9f/3c/9f3c0123456789abcdef0123456789abcdef0123.{ext}"
+                ),
+            ));
+        }
+    }
 
     #[test]
     fn scrx_allowlist_per_site() {
