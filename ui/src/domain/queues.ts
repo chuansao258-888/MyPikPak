@@ -9,6 +9,8 @@ export interface QueueSummaryItem {
   /** Optional 0..100 progress percentage for active tasks. */
   progressPercent?: number;
   pendingRequestId?: string;
+  /** LUP-B34: true when this row represents one folder upload job rather than a single file. */
+  isFolder?: boolean;
   /** When a row of the tab 完成 ended, if that is known. */
   completedAt?: string | null;
 }

@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { DrivePort, DrivePortError } from "../../features/files";
 import type { NamesTakenLookup } from "../../domain/namesTaken";
-import { parseTransferPortError, type TransferFilter, type TransferTask } from "../../features/transfers";
 import {
+  parseTransferPortError,
+  parseUploadFolderJob,
+  type TransferFilter,
+  type TransferTask,
+  type UploadFolderJob,
+} from "../../features/transfers";
+import {
+  isLargeFolderDrop,
   mergeUploadCandidates,
   type DropPort,
   type UploadAdmission,
@@ -24,6 +31,14 @@ export interface UploadDraft {
   candidates: UploadCandidate[];
   target: UploadTarget;
   requestId?: string;
+  large?: boolean;
+}
+
+export interface FolderScanUpdate {
+  grantId: string;
+  files: number;
+  bytes: number;
+  done: boolean;
 }
 
 interface UseUploadFlowOptions {
@@ -43,6 +58,7 @@ interface UseUploadFlowOptions {
   setQueueKind: Dispatch<SetStateAction<"upload" | "download">>;
   setTransferFilter: Dispatch<SetStateAction<TransferFilter | undefined>>;
   setTransferEpoch: Dispatch<SetStateAction<number>>;
+  onFoldersEnqueued?: (folders: UploadFolderJob[]) => void;
 }
 
 export function useUploadFlow({
@@ -62,6 +78,7 @@ export function useUploadFlow({
   setQueueKind,
   setTransferFilter,
   setTransferEpoch,
+  onFoldersEnqueued,
 }: UseUploadFlowOptions) {
   const [uploadDraft, setUploadDraft] = useState<UploadDraft | null>(null);
   const [uploadAdmission, setUploadAdmission] = useState<UploadAdmission | null>(null);
@@ -75,6 +92,7 @@ export function useUploadFlow({
   } | null>(null);
   const uploadPending = useRef<symbol | null>(null);
   const uploadOpener = useRef<HTMLElement | null>(null);
+  const scanProgressRef = useRef<Map<string, FolderScanUpdate>>(new Map());
 
   const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
   const confirming = draft !== null;
@@ -82,6 +100,7 @@ export function useUploadFlow({
   useEffect(() => {
     uploadPending.current = null;
     uploadOpener.current = null;
+    scanProgressRef.current = new Map();
     setUploadBusy(false);
     setUploadError(null);
     setUploadDraft(null);
@@ -90,6 +109,30 @@ export function useUploadFlow({
     setChoosingUploadTarget(false);
     setUploadTargetOrigin(null);
   }, [sessionId]);
+
+  const applyCachedScans = useCallback((candidates: readonly UploadCandidate[]): UploadCandidate[] => {
+    if (scanProgressRef.current.size === 0) return [...candidates];
+    return candidates.map((item) => {
+      const scan = scanProgressRef.current.get(item.sourceGrantId);
+      if (!scan) return item;
+      return { ...item, fileCount: scan.files, totalBytes: scan.bytes, scanning: !scan.done };
+    });
+  }, []);
+
+  /** LUP-B10: live `folder_scan` counts update the open confirm dialog in place. */
+  const applyFolderScan = useCallback((event: FolderScanUpdate) => {
+    scanProgressRef.current.set(event.grantId, event);
+    setUploadDraft((current) => {
+      if (!current) return current;
+      let changed = false;
+      const candidates = current.candidates.map((item) => {
+        if (item.sourceGrantId !== event.grantId) return item;
+        changed = true;
+        return { ...item, fileCount: event.files, totalBytes: event.bytes, scanning: !event.done };
+      });
+      return changed ? { ...current, candidates } : current;
+    });
+  }, []);
 
   // LC-4: the confirm dialog opens centred (`originElement={null}`), so it cannot return the focus
   // itself. This effect runs after the dialog's own cleanup and gives it to the upload's opener.
@@ -104,6 +147,7 @@ export function useUploadFlow({
 
   /** Ends the upload before anything is sent: the confirm and the conflict dialog close. */
   const closeUpload = useCallback(() => {
+    scanProgressRef.current.clear();
     setUploadConflict(null);
     setUploadDraft(null);
     setUploadError(null);
@@ -148,7 +192,13 @@ export function useUploadFlow({
         target = { id: folderId, name: folder.name };
       }
       if (activeSessionIdRef.current !== sessionId) return;
-      setUploadDraft({ sessionId, target, candidates: mergeUploadCandidates(draft?.candidates ?? [], picked.candidates) });
+      const merged = applyCachedScans(mergeUploadCandidates(draft?.candidates ?? [], picked.candidates));
+      setUploadDraft({
+        sessionId,
+        target,
+        candidates: merged,
+        large: Boolean(draft?.large) || isLargeFolderDrop(merged),
+      });
       setUploadAdmission(null);
     } catch (error) {
       reportUploadError(error, sessionId);
@@ -188,13 +238,19 @@ export function useUploadFlow({
       });
       if (activeSessionIdRef.current !== targetDraft.sessionId) return;
       setUploadAdmission(result);
-      if (result.acceptedCount > 0) {
-        const message = zhCN.uploads.acceptedAnnouncement(result.acceptedCount);
+      const folders = (result.folders ?? [])
+        .map((item) => parseUploadFolderJob(item))
+        .filter((job): job is UploadFolderJob => job !== null);
+      if (folders.length > 0) onFoldersEnqueued?.(folders);
+      const acceptedTotal = result.acceptedCount > 0 ? result.acceptedCount : folders.length;
+      if (acceptedTotal > 0) {
+        const message = zhCN.uploads.acceptedAnnouncement(acceptedTotal);
         announceApp(message);
         publishFeedback?.(message, "check", {
           label: zhCN.shell.app.view,
           onClick: () => { setQueueKind("upload"); setTransferFilter(undefined); setActivePage("transfers"); },
         });
+        scanProgressRef.current.clear();
         setUploadDraft(null);
         setTransferNotice(null);
         setQueueKind("upload");
@@ -210,6 +266,7 @@ export function useUploadFlow({
     activeSessionIdRef,
     announceApp,
     finishUploadAction,
+    onFoldersEnqueued,
     publishFeedback,
     reportUploadError,
     setActivePage,
@@ -227,7 +284,8 @@ export function useUploadFlow({
   }, [enqueueDraft, startUploadAction]);
 
   const confirmUpload = useCallback(async () => {
-    if (!draft || !uploadPort || draft.candidates.every((item) => item.fileCount === 0)) return;
+    const isLarge = Boolean(draft?.large) || (draft ? isLargeFolderDrop(draft.candidates) : false);
+    if (!draft || !uploadPort || draft.candidates.length === 0 || (!isLarge && draft.candidates.every((item) => item.fileCount === 0))) return;
     const token = startUploadAction();
     if (!token) return;
     // FB-23: compare top-level names with the target's local-index children before enqueueing.
@@ -311,9 +369,9 @@ export function useUploadFlow({
     void performEnqueue(conflict.draft, remaining);
   }, [closeUpload, performEnqueue, publishFeedback, uploadConflict]);
 
-  // TRF-DD03: a native drop claims its candidates and enqueues straight into
-  // the current folder (no confirm dialog, official); failures fall back to
-  // the existing upload error surface via setUploadError.
+  // TRF-DD03 + LUP-B10: a small native drop enqueues straight into the current folder
+  // (no confirm dialog, official); a large drop with folders of > 500 files together opens
+  // 「确认上传」 so live `folder_scan` counts and the space warning can be reviewed.
   const dropUpload = useCallback(async (event: UploadDroppedEvent, target: UploadTarget) => {
     if (!sessionId || !uploadPort || !dropPort) return;
     if (event.error) {
@@ -325,15 +383,27 @@ export function useUploadFlow({
     try {
       const taken = await dropPort.takeDroppedSources({ expectedSessionId: sessionId, dropId: event.dropId });
       if (activeSessionIdRef.current !== sessionId || taken.candidates.length === 0) return;
+      const candidates = applyCachedScans(taken.candidates);
+      if (isLargeFolderDrop(candidates)) {
+        uploadOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setUploadDraft({ sessionId, target, candidates, large: true });
+        setUploadAdmission(null);
+        return;
+      }
       const result = await uploadPort.enqueueUpload({
         expectedSessionId: sessionId,
         requestId: newRequestId(),
         targetFolderId: target.id,
-        sourceGrantIds: taken.candidates.map((item) => item.sourceGrantId),
+        sourceGrantIds: candidates.map((item) => item.sourceGrantId),
       });
       if (activeSessionIdRef.current !== sessionId) return;
-      if (result.acceptedCount > 0) {
-        const message = zhCN.uploads.droppedToast(result.acceptedCount);
+      const folders = (result.folders ?? [])
+        .map((item) => parseUploadFolderJob(item))
+        .filter((job): job is UploadFolderJob => job !== null);
+      if (folders.length > 0) onFoldersEnqueued?.(folders);
+      const acceptedTotal = result.acceptedCount > 0 ? result.acceptedCount : folders.length;
+      if (acceptedTotal > 0) {
+        const message = zhCN.uploads.droppedToast(acceptedTotal);
         announceApp(message);
         publishFeedback?.(message, "check", {
           label: zhCN.uploads.drop.view,
@@ -352,8 +422,10 @@ export function useUploadFlow({
   }, [
     activeSessionIdRef,
     announceApp,
+    applyCachedScans,
     dropPort,
     finishUploadAction,
+    onFoldersEnqueued,
     publishFeedback,
     reportUploadError,
     setActivePage,
@@ -383,5 +455,6 @@ export function useUploadFlow({
     confirmUpload,
     resolveUploadConflict,
     dropUpload,
+    applyFolderScan,
   };
 }

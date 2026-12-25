@@ -27,7 +27,7 @@ import { zhCN } from "../../locales/zh-CN";
 import { publishLibraryChanged, setLibraryImportState, useLibraryImportStatus } from "./libraryImportStatus";
 
 export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
-  const { collectionsPort, collectionWorksPort, libraryPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, namesTaken, searchDrive, canListDrive, transferPort, canDownload, canUpload, uploadPort, dropPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, onRevealWorkFolder, onDownloadWork, onAddWorkToCollection, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
+  const { collectionsPort, collectionWorksPort, libraryPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, namesTaken, searchDrive, canListDrive, transferPort, folderJobsPort, canDownload, canUpload, uploadPort, dropPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, onRevealWorkFolder, onDownloadWork, onAddWorkToCollection, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const collectionFolderPageRef = useRef<HTMLDivElement>(null);
   const collectionFolderTailRef = useRef<HTMLDivElement>(null);
@@ -80,6 +80,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             key={`${sessionId}:${queueKind}:${transferEpoch}`}
             sessionId={sessionId}
             transferPort={queue}
+            folderJobsPort={folderJobsPort}
             canDownload={canDownload}
             canUpload={canUpload}
             queueKind={queueKind}
@@ -87,10 +88,14 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             hubTasks={transfers.transferRows}
             hubSnapshotReady={transfers.transferSnapshotReady}
             hubOptimistic={transfers.optimisticOverrides}
+            hubFolderJobs={transfers.folderJobs}
+            hubUploadPace={transfers.uploadPace}
+            hubUploadFolderTotal={transfers.uploadFolderTotal}
             onRetryPending={transfers.retryPendingDownload}
             onRemovePendingRows={transfers.removePendingRows}
             onOptimisticControl={transfers.setHubOptimistic}
             onHubReconcile={transfers.reconcileHubSnapshot}
+            onHubFolderReconcile={transfers.reconcileFolderJobs}
             onQueueChange={(kind) => {
               transfers.setTransferFilter(undefined);
               transfers.setQueueKind(kind);
@@ -100,6 +105,14 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             onReconcileUpload={uploadPort?.reconcileUpload
               ? (id) => uploadPort.reconcileUpload!({ uploadId: id, expectedSessionId: sessionId })
               : undefined}
+            onOpenUploadFolder={(folderId, name) => {
+              if (!folderId) {
+                filesNav.setRootResetSignal((n) => n + 1);
+                onActivePageChange("files");
+                return;
+              }
+              filesNav.handleOpenExtractFolder(folderId, name);
+            }}
             now={now}
             onSessionChanged={onSessionChanged}
             onBackToFiles={() => {

@@ -1,8 +1,8 @@
 import {
   applyTransferEvent,
   createInitialTransfersState,
-  parseTransferEvent,
   parseTransferSnapshot,
+  routeTransferStreamEvent,
   type TransferPort,
   type TransferPortError,
   type TransfersState,
@@ -34,29 +34,30 @@ export function createQueueHub(upstream: TransferPort, sessionId: string): Trans
       expectedSessionId: sessionId,
       onEvent(raw) {
         if (generation !== current) return;
-        const event = parseTransferEvent(raw);
-        if (!event) {
-          report({ code: "transfer_invalid_response", messageKey: "transfer.invalid_response", retry: "manual" });
-          return;
-        }
-        if (event.sessionId !== sessionId) return;
-        if (event.kind === "resync_required") {
-          void upstream.getSnapshot({ expectedSessionId: sessionId }).then((snapshot) => {
-            if (generation !== current) return;
-            const parsed = parseTransferSnapshot(snapshot);
-            if (!parsed || parsed.sessionId !== sessionId || parsed.revision < event.revision) {
-              report({ code: "transfer_sync_failed", messageKey: "transfer.sync_failed", retry: "manual" });
-              return;
-            }
-            state = applyTransferEvent(state, { kind: "snapshot", ...parsed }).state;
-            for (const listener of listeners) listener.onEvent({ kind: "snapshot", ...parsed });
-          }, report);
-          return;
-        }
-        const next = applyTransferEvent(state, event).state;
-        if (next === state) return;
-        state = next;
-        for (const listener of listeners) listener.onEvent(event);
+        routeTransferStreamEvent(raw, sessionId, {
+          onInvalid: report,
+          onFolderEvent: (event) => {
+            for (const listener of listeners) listener.onEvent(event);
+          },
+          onResync: (neededRevision) => {
+            void upstream.getSnapshot({ expectedSessionId: sessionId }).then((snapshot) => {
+              if (generation !== current) return;
+              const parsed = parseTransferSnapshot(snapshot);
+              if (!parsed || parsed.sessionId !== sessionId || parsed.revision < neededRevision) {
+                report({ code: "transfer_sync_failed", messageKey: "transfer.sync_failed", retry: "manual" });
+                return;
+              }
+              state = applyTransferEvent(state, { kind: "snapshot", ...parsed }).state;
+              for (const listener of listeners) listener.onEvent({ kind: "snapshot", ...parsed });
+            }, report);
+          },
+          onTaskEvent: (event) => {
+            const next = applyTransferEvent(state, event).state;
+            if (next === state) return;
+            state = next;
+            for (const listener of listeners) listener.onEvent(event);
+          },
+        });
       },
       onError: report,
     });

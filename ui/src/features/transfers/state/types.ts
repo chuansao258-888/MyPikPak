@@ -1,4 +1,5 @@
 import type { DriveCategory, DrivePortError } from "../../../domain/drive";
+import type { UploadFolderStreamEvent } from "./folderJobs";
 
 export type { DriveCategory } from "../../../domain/drive";
 export type TransferPortError = DrivePortError;
@@ -48,7 +49,8 @@ export type TransferUpdate =
 export type TransferEvent =
   | { kind: "snapshot"; sessionId: string; revision: number; tasks: TransferTask[] }
   | { kind: "delta"; sessionId: string; revision: number; update: TransferUpdate }
-  | { kind: "resync_required"; sessionId: string; revision: number };
+  | { kind: "resync_required"; sessionId: string; revision: number }
+  | UploadFolderStreamEvent;
 
 export interface DestinationDescriptor {
   destinationGrant: string;
@@ -119,7 +121,7 @@ export interface TransferPort {
   reveal(input: { transferId: string; expectedSessionId: string }): Promise<RevealResult>;
 }
 
-export type TransferFilter = "active" | "completed" | "failed";
+export type TransferFilter = "all" | "active" | "completed" | "failed";
 
 export type TransfersLoadStatus = "loading" | "ready" | "error";
 

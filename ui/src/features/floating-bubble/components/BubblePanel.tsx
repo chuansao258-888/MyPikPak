@@ -24,7 +24,7 @@ function categoryIcon(name: string): IconName {
 }
 
 function tileCategory(icon: IconName): string {
-  return icon === "video" || icon === "image" || icon === "audio"
+  return icon === "folder" || icon === "video" || icon === "image" || icon === "audio"
     || icon === "archive" || icon === "doc" ? icon : "other";
 }
 
@@ -100,7 +100,7 @@ export function BubblePanel({
       <ul className="mp-bubble-list mp-bubble-recent">
         {rows.map((item) => {
           const key = rowKey(item.source, item.taskId);
-          const icon = categoryIcon(item.name);
+          const icon = item.isFolder ? "folder" : categoryIcon(item.name);
           const active = ACTIVE_STATES.has(item.state);
           const meta = tab !== "completed" && item.progressPercent !== undefined
             ? `${item.progressPercent}%`

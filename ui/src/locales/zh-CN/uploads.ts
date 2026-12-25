@@ -33,6 +33,16 @@ export const uploads = {
   emptyDirectories: "空文件夹不会在云端创建。",
   removeItem: (name: string) => `移除 ${name}`,
   start: (count: number) => `开始上传 ${count} 个文件`,
+  startImmediate: "开始上传",
+  largeSelection: (folders: number, files: string, size: string, scanning: boolean) =>
+    scanning
+      ? `${folders} 个文件夹 · 已统计 ${files} 个文件 · ${size}（统计中…）`
+      : `${folders} 个文件夹 · ${files} 个文件 · ${size}`,
+  folderMoreSummary: (count: number, first: string, last: string) =>
+    `其余 ${count} 个文件夹（${first} 至 ${last}）`,
+  scanningCounts: "正在统计…",
+  spaceWarning: (uploadSize: string, freeSize: string) =>
+    `本次共 ${uploadSize}，云盘剩余 ${freeSize}，可能放不下全部文件。放不下时会停下并提示你。`,
   cancel: "取消",
   close: "关闭",
   accepted: (count: number) => `已接纳 ${count} 项`,
@@ -40,10 +50,66 @@ export const uploads = {
   rejected: (count: number) => `未接纳 ${count} 项`,
   unknownCount: (count: number) => `待核对 ${count} 项`,
   rejections: "未接纳原因",
+  all: "全部",
   failed: "失败",
   active: "未完成",
   hashing: "正在校验",
   running: "上传中",
+  folderSummaryAria: "上传总览",
+  folderSummaryProgress: "总上传进度",
+  folderListAria: "上传文件夹列表",
+  folderSummaryProgressTitle: (currentFolder: string, totalFolders: string, filesDone: string, filesTotal: string | null) =>
+    filesTotal !== null
+      ? `第 ${currentFolder} / ${totalFolders} 个文件夹 · ${filesDone} / ${filesTotal} 个文件`
+      : `第 ${currentFolder} / ${totalFolders} 个文件夹 · 已上传 ${filesDone} 个文件`,
+  folderSummaryDoneTitle: (totalFolders: string, filesDone: string, filesFailed: string | null) =>
+    filesFailed !== null
+      ? `已完成 · ${totalFolders} 个文件夹 · ${filesDone} 个文件 · ${filesFailed} 个没有上传`
+      : `已完成 · ${totalFolders} 个文件夹 · ${filesDone} 个文件`,
+  clearCompleted: "清除已完成",
+  etaHoursMinutes: (hours: number, minutes: number) => `约剩 ${hours} 小时 ${minutes} 分`,
+  etaMinutes: (minutes: number) => `约剩 ${minutes} 分`,
+  etaSeconds: (seconds: number) => `约剩 ${seconds} 秒`,
+  gateSlowed: (countdown: string) => `服务器要求放慢速度，${countdown} 后自动继续`,
+  gateSlowedNoTimer: "服务器要求放慢速度，稍后自动继续",
+  gateNetwork: "网络中断，恢复后自动继续",
+  gateSpace: (filesDone: string) => `云盘空间不足，已停下。已上传 ${filesDone} 个文件，剩下的还在队列里。`,
+  gateTraffic: (filesDone: string) => `本月上传流量已用完，已停下。已上传 ${filesDone} 个文件，剩下的还在队列里。`,
+  gateDaily: (countdown: string) => `今日上传任务数已达上限，${countdown} 后自动继续`,
+  gateDailyNoTimer: "今日上传任务数已达上限，已停下",
+  folderDoneFiles: (count: string) => `${count} 个文件 · 已完成`,
+  folderFailedFiles: (count: string) => `${count} 个没有上传`,
+  folderWaiting: (filesTotal: string | null) =>
+    filesTotal !== null ? `等待中 · ${filesTotal} 个文件` : "等待中",
+  folderCounting: (filesTotal: string | null) =>
+    filesTotal !== null ? `正在统计 · ${filesTotal} 个文件` : "正在统计…",
+  folderSlowedRow: "已暂停片刻",
+  folderOfflineRow: "等待网络",
+  folderStoppedRow: "已停下",
+  folderPausedRow: "已暂停",
+  folderTargetDeleted: "目标文件夹已被删除",
+  openFolder: "打开文件夹",
+  expandFailures: (name: string) => `查看失败文件 ${name}`,
+  collapseFailures: (name: string) => `收起失败文件 ${name}`,
+  failuresRegionAria: (name: string) => `${name} 失败文件列表`,
+  failuresHeading: (count: string) => `${count} 个文件没有上传`,
+  retryTheseFailures: (count: string) => `重试这 ${count} 个`,
+  failuresLoading: "正在加载失败文件…",
+  failuresLoadFailed: "无法读取失败文件列表。",
+  failuresLoadMore: "加载更多",
+  cancelJob: (name: string) => `取消 ${name}`,
+  pauseJob: (name: string) => `暂停 ${name}`,
+  resumeJob: (name: string) => `继续 ${name}`,
+  failureReason: (reason: string) => ({
+    source_missing: "文件已被移走",
+    source_unreadable: "无法读取",
+    source_changed: "本地文件已变更",
+    network_failed: "网络中断",
+    rate_limited: "服务器限流",
+    storage_failed: "本地存储写入失败",
+    file_failed: "文件上传失败",
+    target_deleted: "目标文件夹已被删除",
+  }[reason] ?? reason),
   empty: "暂无上传任务",
   emptyDescription: "从文件页选择需要上传的文件或文件夹。",
   retryFailed: "重试失败项",

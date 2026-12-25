@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
 import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, InlineNotice, LoadingState, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
@@ -11,17 +11,41 @@ import { TransferDeleteDialog } from "./dialogs/TransferDeleteDialog";
 import { TaskStatus } from "./components/TaskStatus";
 import { transferRowActions, TransferRowButtons } from "./components/transferRowActions";
 import { TransferTotalSpeed } from "./components/TransferTotalSpeed";
+import { UploadFolderSummary } from "./components/UploadFolderSummary";
+import {
+  FolderFailuresPanel,
+  FolderJobButtons,
+  FolderJobStatus,
+  folderJobMenuActions,
+  folderJobMetaText,
+  folderJobTaskRowState,
+  type FolderJobHandlers,
+} from "./components/FolderJobRow";
 import { useTransferControls } from "./hooks/useTransferControls";
 import type { ControlSettlement } from "./hooks/useTransferControls";
 import { useTaskListNavigation } from "./hooks/useTaskListNavigation";
 import { useTransfersSubscription } from "./hooks/useTransfersSubscription";
 import { useVisibleTransfers } from "./hooks/useVisibleTransfers";
+import { useFolderJobsState } from "./hooks/useFolderJobsState";
+import { useFolderFailures } from "./hooks/useFolderFailures";
 import {
   beginTransfersReload,
   replaceTransferSelection,
   selectTransferTask,
   setTransferFilter,
 } from "./state/reducer";
+import {
+  canStillSendFolderJobs,
+  folderRowId,
+  isFolderJobActive,
+  jobIdFromRowId,
+  visibleFolderJobs,
+  type UploadFolderJob,
+  type UploadFolderJobsPort,
+  type UploadFolderTotal,
+  type UploadFolders,
+  type UploadPace,
+} from "./state/folderJobs";
 import type {
   PageNotice,
   TransferFilter,
@@ -35,9 +59,18 @@ const systemNow = () => new Date();
 const EMPTY_HUB_TASKS: TransferTask[] = [];
 const EMPTY_HUB_OPTIMISTIC: ReadonlyMap<string, { state: TransferStateName; since: number }> = new Map();
 
+type VisibleRow =
+  | { kind: "folder"; id: string; job: UploadFolderJob }
+  | { kind: "task"; id: string; task: TransferTask };
+
+type RowMenuTarget =
+  | { kind: "task"; task: TransferTask; anchor: HTMLElement; point?: { x: number; y: number } }
+  | { kind: "folder"; job: UploadFolderJob; anchor: HTMLElement; point?: { x: number; y: number } };
+
 export interface TransfersPageProps {
   sessionId: string;
   transferPort: TransferPort;
+  folderJobsPort?: UploadFolderJobsPort;
   canDownload?: boolean;
   canUpload?: boolean;
   queueKind?: "download" | "upload";
@@ -45,13 +78,18 @@ export interface TransfersPageProps {
   hubTasks?: TransferTask[];
   hubSnapshotReady?: boolean;
   hubOptimistic?: ReadonlyMap<string, { state: TransferStateName; since: number }>;
+  hubFolderJobs?: UploadFolderJob[];
+  hubUploadPace?: UploadPace;
+  hubUploadFolderTotal?: UploadFolderTotal;
   onRetryPending?: (requestId: string) => void;
   onRemovePendingRows?: (tasks: TransferTask[]) => void;
   onOptimisticControl?: (changes: ReadonlyMap<string, TransferStateName>) => ControlSettlement | void;
   onHubReconcile?: (snapshot: { tasks: TransferTask[] }, settledIds?: string[]) => void;
+  onHubFolderReconcile?: (snapshot: UploadFolders) => void;
   onQueueChange?: (kind: "download" | "upload") => void;
   onReselectUpload?: (task: TransferTask) => void;
   onReconcileUpload?: (id: string) => Promise<{ outcome: "confirmed" | "unknown" | "failed" }>;
+  onOpenUploadFolder?: (folderId: string | null, name: string) => void;
   now?: () => Date;
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
   onBackToFiles: () => void;
@@ -60,6 +98,7 @@ export interface TransfersPageProps {
 export function TransfersPage({
   sessionId,
   transferPort,
+  folderJobsPort,
   canDownload = true,
   canUpload = false,
   queueKind = "download",
@@ -67,13 +106,18 @@ export function TransfersPage({
   hubTasks = EMPTY_HUB_TASKS,
   hubSnapshotReady = false,
   hubOptimistic = EMPTY_HUB_OPTIMISTIC,
+  hubFolderJobs,
+  hubUploadPace,
+  hubUploadFolderTotal,
   onRetryPending = () => undefined,
   onRemovePendingRows = () => undefined,
   onOptimisticControl = () => undefined,
   onHubReconcile = () => undefined,
+  onHubFolderReconcile,
   onQueueChange,
   onReselectUpload,
   onReconcileUpload,
+  onOpenUploadFolder,
   now = systemNow,
   onSessionChanged,
   onBackToFiles,
@@ -85,19 +129,47 @@ export function TransfersPage({
   const deleteLabel = upload ? uploadLabels.remove : zhCN.transfers.remove;
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const [deleteSelection, setDeleteSelection] = useState<{ tasks: TransferTask[]; origin: HTMLElement | null } | null>(null);
-  const [rowMenu, setRowMenu] = useState<{ task: TransferTask; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
+  const [rowMenu, setRowMenu] = useState<RowMenuTarget | null>(null);
+  const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
   const page = useRef<HTMLDivElement>(null);
+
+  const {
+    folderJobs,
+    uploadPace,
+    uploadFolderTotal,
+    removingFolderIds,
+    applyFolderEvent,
+    runFolderControl,
+  } = useFolderJobsState({
+    sessionId,
+    upload,
+    folderJobsPort,
+    hubFolderJobs,
+    hubUploadPace,
+    hubUploadFolderTotal,
+    onHubFolderReconcile,
+    onSessionChanged,
+    setNotice,
+  });
 
   const {
     state, setSyncEpoch, mountedRef, portRef, onSessionChangedRef, updateTransfers, applySnapshot,
   } = useTransfersSubscription({
-    sessionId, transferPort, queueKind, initialFilter, hubTasks, hubSnapshotReady, hubOptimistic, onSessionChanged, setNotice,
+    sessionId, transferPort, queueKind, initialFilter, hubTasks, hubSnapshotReady, hubOptimistic,
+    onFolderEvent: applyFolderEvent, onSessionChanged, setNotice,
   });
 
   const {
     busyIds, runControl, executeDelete, handleReveal, reconcile,
   } = useTransferControls({
     sessionId, portRef, mountedRef, onSessionChangedRef, applySnapshot, updateTransfers, tasks: state.tasks, onOptimisticControl, onHubReconcile, setNotice, onReconcileUpload,
+  });
+
+  const failures = useFolderFailures({
+    sessionId,
+    folderJobsPort,
+    folderJobs,
+    onSessionChanged,
   });
 
   const requestDelete = (tasks: TransferTask[], origin: HTMLElement | null) => {
@@ -113,12 +185,112 @@ export function TransfersPage({
 
   const {
     visible, currentTasks, selectedTasks, pauseCandidates, resumeCandidates,
-    retryCandidates, activeCount, completedCount,
+    retryCandidates, activeCount: taskActiveCount, completedCount: taskCompletedCount,
   } = useVisibleTransfers({ state, queueKind, upload, busyIds });
-  const deleteSelected = () => requestDelete(selectedTasks, document.activeElement as HTMLElement);
+
+  const visibleFolders = useMemo(
+    () => (upload ? visibleFolderJobs(folderJobs, state.filter, removingFolderIds) : []),
+    [upload, folderJobs, state.filter, removingFolderIds],
+  );
+
+  // CONS-R1: keep selected folder job ids narrowed to the visible filtered set.
+  useEffect(() => {
+    const visibleFolderSet = new Set(visibleFolders.map((job) => job.jobId));
+    setSelectedFolderIds((prev) => {
+      const next = prev.filter((id) => visibleFolderSet.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [visibleFolders]);
+
+  const selectedFolderIdSet = useMemo(() => new Set(selectedFolderIds), [selectedFolderIds]);
+  const selectedFolderJobs = useMemo(
+    () => visibleFolders.filter((job) => selectedFolderIdSet.has(job.jobId)),
+    [visibleFolders, selectedFolderIdSet],
+  );
+
+  const visibleRows = useMemo<VisibleRow[]>(() => [
+    ...visibleFolders.map((job): VisibleRow => ({ kind: "folder", id: folderRowId(job.jobId), job })),
+    ...visible.map((task): VisibleRow => ({ kind: "task", id: task.transferId, task })),
+  ], [visibleFolders, visible]);
+
+  const visibleIds = useMemo(() => visibleRows.map((row) => row.id), [visibleRows]);
+  const selectedRowIds = useMemo(
+    () => [...selectedFolderIds.map(folderRowId), ...state.selectedIds],
+    [selectedFolderIds, state.selectedIds],
+  );
+  const selectedCount = selectedTasks.length + selectedFolderJobs.length;
+
+  const hasFolderJobs = upload && (folderJobs.length > 0 || uploadPace.state === "closed");
+  const folderActiveCount = upload ? folderJobs.filter((job) => job.state !== "done").length : 0;
+  const folderCompletedCount = upload ? folderJobs.filter((job) => job.state === "done" && job.filesFailed === 0).length : 0;
+  const activeCount = taskActiveCount + folderActiveCount;
+  const completedCount = taskCompletedCount + folderCompletedCount;
+
+  const clearSelection = () => {
+    setSelectedFolderIds([]);
+    updateTransfers((prev) => ({ ...prev, selectedIds: [] }));
+  };
+
+  const selectIds = (ids: string[]) => {
+    const nextFolders: string[] = [];
+    const nextTasks: string[] = [];
+    for (const id of ids) {
+      const jobId = jobIdFromRowId(id);
+      if (jobId !== null) nextFolders.push(jobId);
+      else nextTasks.push(id);
+    }
+    setSelectedFolderIds(nextFolders);
+    updateTransfers((prev) => replaceTransferSelection(prev, nextTasks));
+  };
+
+  const selectFolderRow = (jobId: string, additive: boolean) => {
+    if (!additive) {
+      updateTransfers((prev) => (prev.selectedIds.length ? { ...prev, selectedIds: [] } : prev));
+      setSelectedFolderIds([jobId]);
+      return;
+    }
+    setSelectedFolderIds((prev) =>
+      prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId],
+    );
+  };
+
+  const selectTaskRow = (taskId: string, additive: boolean) => {
+    if (!additive && selectedFolderIds.length > 0) setSelectedFolderIds([]);
+    updateTransfers((prev) => selectTransferTask(prev, taskId, additive));
+  };
+
+  const deleteSelected = () => {
+    if (selectedFolderJobs.length > 0) {
+      const toCancel = selectedFolderJobs.filter((job) => job.state !== "done").map((job) => job.jobId);
+      const toRemove = selectedFolderJobs.filter((job) => job.state === "done").map((job) => job.jobId);
+      if (toCancel.length > 0) runFolderControl(toCancel, "cancel");
+      if (toRemove.length > 0) runFolderControl(toRemove, "remove");
+      setSelectedFolderIds([]);
+    }
+    if (selectedTasks.length > 0) {
+      requestDelete(selectedTasks, document.activeElement as HTMLElement);
+    }
+  };
+
   const selectionActions: SelectionAction[][] = [[{
     id: "delete", icon: <Icon name="trash" />, label: deleteLabel, tone: "danger", onSelect: deleteSelected,
   }]];
+
+  const folderHandlers: FolderJobHandlers = {
+    onOpenFolder: onOpenUploadFolder
+      ? (job) => onOpenUploadFolder(job.targetFolderId, job.name)
+      : undefined,
+    onPause: (jobId) => runFolderControl([jobId], "pause"),
+    onResume: (jobId) => runFolderControl([jobId], "resume"),
+    onCancel: (jobId) => runFolderControl([jobId], "cancel"),
+    onRetryFailed: (jobId) => {
+      failures.collapseFailures(jobId);
+      runFolderControl([jobId], "retry_failed");
+    },
+    onRemove: (jobId) => runFolderControl([jobId], "remove"),
+    onToggleFailures: failures.toggleFailures,
+  };
+
   // CONS-R4: a right click on one of several selected rows acts on them all; every other row menu
   // (right click or the … button) holds the actions of its own row.
   const rowGroups = (task: TransferTask, origin: HTMLElement | null) => transferRowActions(task, { upload, canRun }, {
@@ -130,10 +302,18 @@ export function TransfersPage({
     onDelete: (target) => requestDelete([target], origin),
   });
   const rowMenuGroups = !rowMenu ? []
-    : rowMenu.point && selectedTasks.length > 1 ? selectionActions : rowGroups(rowMenu.task, rowMenu.anchor);
+    : rowMenu.point && selectedCount > 1
+      ? selectionActions
+      : rowMenu.kind === "folder"
+        ? folderJobMenuActions(
+            rowMenu.job,
+            { canRun, pace: uploadPace, failuresOpen: failures.expandedIds.has(rowMenu.job.jobId) },
+            folderHandlers,
+          )
+        : rowGroups(rowMenu.task, rowMenu.anchor);
 
-  const windowed = useWindowedList(visible.length, 56);
-  const { itemRefs, handleArrowNav, registerRef } = useTaskListNavigation(visible, windowed.scrollToIndex);
+  const windowed = useWindowedList(visibleRows.length, 56);
+  const { itemRefs, handleArrowNav, registerRef } = useTaskListNavigation(visibleIds, windowed.scrollToIndex);
 
   const handleFilter = (filter: TransferFilter) => updateTransfers((prev) => setTransferFilter(prev, filter));
   const handleRetryLoad = () => {
@@ -141,44 +321,73 @@ export function TransfersPage({
     setSyncEpoch((n) => n + 1);
   };
 
-  const handleClearKey = useBlankClickClear(page, () => updateTransfers((prev) => ({ ...prev, selectedIds: [] })));
+  const handleClearKey = useBlankClickClear(page, clearSelection);
+  const filterOptions: readonly TransferFilter[] = upload
+    ? ["all", "active", "completed", "failed"]
+    : ["active", "completed"];
+  const filterLabel = (filter: TransferFilter): string => {
+    if (filter === "all") return uploadLabels.all;
+    if (filter === "failed") return uploadLabels.failed;
+    if (upload && filter === "active") return uploadLabels.active;
+    return zhCN.transfers.filter[filter];
+  };
   const filterChips = (
     <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>
-      {(["active", "completed", ...(upload ? ["failed" as const] : [])] as const).map((filter) => (
+      {filterOptions.map((filter) => (
         <FilterChip key={filter} selected={state.filter === filter} className="mp-press"
           onClick={() => handleFilter(filter)}>
-          {filter === "failed" ? uploadLabels.failed : upload && filter === "active"
-            ? uploadLabels.active : zhCN.transfers.filter[filter]}
+          {filterLabel(filter)}
         </FilterChip>
       ))}
     </FilterChips>
   );
-  // TOP-R2b: selecting never removes a page-level button — 全选 / 全部暂停 / 全部继续
-  // and the queue segmented control stay visible; the selection delete action and the
-  // standard summary (no select-all toggle) are appended after them. Measured on the
-  // worst case (upload queue, segmented control, 取消全选 selected) the full-label row
-  // fits one line at 980, so no icon-only collapse is needed.
-  const visibleIds = visible.map((task) => task.transferId);
-  const selectIds = (ids: string[]) => updateTransfers((prev) => replaceTransferSelection(prev, ids));
-  const pauseAll = () => runControl(pauseCandidates.map((task) => task.transferId), "pause");
-  const resumeAll = () => runControl(resumeCandidates.map((task) => task.transferId), "resume");
+
+  const pauseAll = () => {
+    if (upload && folderJobs.some((job) => isFolderJobActive(job))) {
+      runFolderControl([], "pause");
+    }
+    if (pauseCandidates.length > 0) {
+      runControl(pauseCandidates.map((task) => task.transferId), "pause");
+    }
+  };
+  const resumeAll = () => {
+    if (upload && (uploadPace.state === "closed" || folderJobs.some((job) => job.state === "paused" || job.state === "stopped"))) {
+      runFolderControl([], "resume");
+    }
+    if (resumeCandidates.length > 0) {
+      runControl(resumeCandidates.map((task) => task.transferId), "resume");
+    }
+  };
+  const clearCompletedFolders = () => {
+    const cleanDoneIds = folderJobs
+      .filter((job) => job.state === "done" && job.filesFailed === 0)
+      .map((job) => job.jobId);
+    if (cleanDoneIds.length > 0) runFolderControl(cleanDoneIds, "remove");
+  };
+
+  const canPauseAny = pauseCandidates.length > 0 || (upload && canStillSendFolderJobs(folderJobs, uploadPace));
+  const canResumeAny = resumeCandidates.length > 0
+    || (upload && (uploadPace.state === "closed" || folderJobs.some((job) => job.state === "paused" || job.state === "stopped")));
+
   // A refresh reads a new snapshot and keeps the rows; only a failed page starts over with 正在读取.
   const refresh = () => (state.loadStatus === "error" ? handleRetryLoad() : setSyncEpoch((n) => n + 1));
   const pageMenu = usePagePanel({
     page, menuLabel: zhCN.transfers.blankMenuLabel,
     commands: [
       refreshCommand({ label: zhCN.files.refreshLabel, disabled: state.loadStatus === "loading", onSelect: refresh }),
-      selectAllCommand({ ids: visibleIds, selectedIds: state.selectedIds, onChange: selectIds, label: zhCN.shell.components.selectAllLabel }),
-      { id: "pause-all", icon: "pause", label: zhCN.transfers.pauseAll, disabled: pauseCandidates.length === 0, onSelect: pauseAll },
-      canRun && { id: "resume-all", icon: "play", label: zhCN.transfers.resumeAll, disabled: resumeCandidates.length === 0, onSelect: resumeAll },
+      selectAllCommand({ ids: visibleIds, selectedIds: selectedRowIds, onChange: selectIds, label: zhCN.shell.components.selectAllLabel }),
+      { id: "pause-all", icon: "pause", label: zhCN.transfers.pauseAll, disabled: !canPauseAny, onSelect: pauseAll },
+      canRun && { id: "resume-all", icon: "play", label: zhCN.transfers.resumeAll, disabled: !canResumeAny, onSelect: resumeAll },
     ],
-    selection: { count: selectedTasks.length, onDelete: deleteSelected },
+    selection: { count: selectedCount, onDelete: deleteSelected },
   });
   const pageActions = (
-    <SelectAllButton ids={visibleIds} selectedIds={state.selectedIds} label={zhCN.shell.components.selectAllLabel}
-      onChange={selectIds} disabled={visible.length === 0} />
+    <SelectAllButton ids={visibleIds} selectedIds={selectedRowIds} label={zhCN.shell.components.selectAllLabel}
+      onChange={selectIds} disabled={visibleRows.length === 0} />
   );
-  const pauseResumeActions = (
+  // When folder jobs are present, batch pause/resume/clear live in UploadFolderSummary;
+  // single-upload and download views keep them in the title row (TOP-R2b).
+  const pauseResumeActions = hasFolderJobs ? null : (
     <>
       <HeaderActionButton disabled={pauseCandidates.length === 0} onClick={pauseAll}>
         <Icon name="pause" size={14} />
@@ -198,7 +407,7 @@ export function TransfersPage({
         {pageActions}
         {pauseResumeActions}
       </div>
-      {selectedTasks.length > 0 ? (
+      {selectedCount > 0 ? (
         <div className="mp-header-actions">
           <HeaderActionButton tone="danger"
             onClick={deleteSelected}>
@@ -208,13 +417,16 @@ export function TransfersPage({
         </div>
       ) : null}
       {/* SEL-A01 (CONS-R1): the count and every bulk target read the one visible-intersected set. */}
-      <SelectionSummary count={selectedTasks.length}
-        text={zhCN.transfers.selectionCountText(selectedTasks.length)} clearLabel={zhCN.bubble.clearSelection}
-        onClear={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))} />
+      <SelectionSummary count={selectedCount}
+        text={zhCN.transfers.selectionCountText(selectedCount)} clearLabel={zhCN.bubble.clearSelection}
+        onClear={clearSelection} />
     </div>
   );
   // AUD-R07: one Set per render keeps row selection O(1) on thousand-item queues.
   const selectedIdSet = new Set(state.selectedIds);
+  const showLoading = state.loadStatus === "loading" && !hasFolderJobs;
+  const showError = state.loadStatus === "error" && !hasFolderJobs;
+
   return (
     <div ref={page} className="mp-transfers-page mp-page">
       <PageHeader
@@ -231,7 +443,7 @@ export function TransfersPage({
         rightSlot={headerEnd}
         filters={<div className="mp-transfers-filter-row">
           {filterChips}
-          <TransferTotalSpeed tasks={currentTasks} upload={upload} />
+          {!hasFolderJobs ? <TransferTotalSpeed tasks={currentTasks} upload={upload} /> : null}
         </div>}
       />
       {/* CON-R-6 (CONS-R5): the selection bar is rendered AFTER the list in the DOM so
@@ -251,15 +463,28 @@ export function TransfersPage({
         <InlineNotice tone={notice.tone} message={notice.message} />
       )) : null}
 
-      {state.loadStatus === "loading" ? (
+      {hasFolderJobs ? (
+        <UploadFolderSummary
+          jobs={folderJobs}
+          total={uploadFolderTotal}
+          pace={uploadPace}
+          canRun={canRun}
+          now={now}
+          onPauseAll={pauseAll}
+          onResumeAll={resumeAll}
+          onClearCompleted={clearCompletedFolders}
+        />
+      ) : null}
+
+      {showLoading ? (
         <LoadingState label={zhCN.transfers.loadingTitle} />
-      ) : state.loadStatus === "error" ? (
+      ) : showError ? (
         <ErrorState title={zhCN.transfers.loadErrorTitle}
           description={upload && state.error?.messageKey === "transfer.sync_failed"
             ? uploadLabels.syncFailed : resolveMessage(state.error?.messageKey ?? "ipc.failed")}
           retryLabel={zhCN.transfers.retryLoad}
           onRetry={handleRetryLoad} />
-      ) : visible.length === 0 ? (
+      ) : visibleRows.length === 0 ? (
         upload ? (
           <EmptyState icon="doc" title={uploadLabels.empty} description={uploadLabels.emptyDescription}
             action={<Button variant="secondary" onClick={onBackToFiles}>{zhCN.transfers.backToFiles}</Button>} />
@@ -275,45 +500,98 @@ export function TransfersPage({
         )
       ) : (
         <div ref={windowed.ref} style={windowed.style} className="mp-task-list mp-glass-panel" role="listbox" aria-multiselectable="true"
-          aria-label={zhCN.transfers.collectionAriaLabel}
+          aria-label={hasFolderJobs ? uploadLabels.folderListAria : zhCN.transfers.collectionAriaLabel}
           onKeyDown={(event) => {
             handleClearKey(event);
             if (event.key === "Home" || event.key === "End") {
               event.preventDefault();
-              const target = event.key === "End" ? visible.at(-1) : visible[0];
+              const target = event.key === "End" ? visibleRows.at(-1) : visibleRows[0];
               if (target) {
-                const index = event.key === "End" ? visible.length - 1 : 0;
-                const element = itemRefs.current.get(target.transferId);
+                const index = event.key === "End" ? visibleRows.length - 1 : 0;
+                const element = itemRefs.current.get(target.id);
                 if (element) element.focus();
-                else { windowed.scrollToIndex(index); requestAnimationFrame(() => itemRefs.current.get(target.transferId)?.focus()); }
+                else { windowed.scrollToIndex(index); requestAnimationFrame(() => itemRefs.current.get(target.id)?.focus()); }
               }
             }
           }}>
-          {visible.slice(windowed.start, windowed.end).map((task) => (
-            <TaskRow
-              key={task.transferId}
-              taskId={task.transferId}
-              name={task.name}
-              failureReason={task.state === "failed"
-                ? resolveMessage(task.error?.messageKey ?? "transfer.source_failed")
-                : task.error ? resolveMessage(task.error.messageKey) : undefined}
-              category={task.category}
-              metaText={`${formatBytes(task.totalBytes ?? task.transferredBytes)} · ${task.destinationLabel}`}
-              state={task.state}
-              selected={selectedIdSet.has(task.transferId)}
-              selectItemLabel={zhCN.shell.components.selectItem}
-              onSelect={(id, additive) => updateTransfers((prev) => selectTransferTask(prev, id, additive))}
-              onContextMenu={(id, anchor, x, y) => {
-                if (!selectedIdSet.has(id)) updateTransfers((prev) => selectTransferTask(prev, id, false));
-                setRowMenu({ task, anchor, point: { x, y } });
-              }}
-              onArrowNav={handleArrowNav}
-              itemRef={registerRef(task.transferId)}
-              trailing={<TaskStatus task={task} now={now} />}
-              actions={<TransferRowButtons task={task} actions={rowGroups(task, null)[0] ?? []}
-                onMore={(anchor) => setRowMenu({ task, anchor })} />}
-            />
-          ))}
+          {visibleRows.slice(windowed.start, windowed.end).map((row) => {
+            if (row.kind === "folder") {
+              const { job } = row;
+              const failuresOpen = failures.expandedIds.has(job.jobId);
+              const bucket = failures.buckets.get(job.jobId);
+              return (
+                <Fragment key={row.id}>
+                  <TaskRow
+                    taskId={row.id}
+                    name={job.name}
+                    category="folder"
+                    metaText={folderJobMetaText(job)}
+                    state={folderJobTaskRowState(job)}
+                    selected={selectedFolderIdSet.has(job.jobId)}
+                    expanded={failuresOpen}
+                    selectItemLabel={zhCN.shell.components.selectItem}
+                    onSelect={(_id, additive) => selectFolderRow(job.jobId, additive)}
+                    onContextMenu={(_id, anchor, x, y) => {
+                      if (!selectedFolderIdSet.has(job.jobId)) selectFolderRow(job.jobId, false);
+                      setRowMenu({ kind: "folder", job, anchor, point: { x, y } });
+                    }}
+                    onArrowNav={handleArrowNav}
+                    itemRef={registerRef(row.id)}
+                    trailing={<FolderJobStatus job={job} pace={uploadPace} />}
+                    actions={
+                      <FolderJobButtons
+                        job={job}
+                        pace={uploadPace}
+                        canRun={canRun}
+                        failuresOpen={failuresOpen}
+                        onMore={(anchor) => setRowMenu({ kind: "folder", job, anchor })}
+                        handlers={folderHandlers}
+                      />
+                    }
+                  />
+                  {failuresOpen ? (
+                    <FolderFailuresPanel
+                      job={job}
+                      items={bucket?.items ?? []}
+                      nextCursor={bucket?.nextCursor ?? null}
+                      loading={bucket?.loading ?? false}
+                      error={bucket?.error ?? null}
+                      canRun={canRun}
+                      onRetryFailed={folderHandlers.onRetryFailed}
+                      onLoadMore={failures.loadMoreFailures}
+                      onRetryLoad={failures.retryLoadFailures}
+                    />
+                  ) : null}
+                </Fragment>
+              );
+            }
+            const { task } = row;
+            return (
+              <TaskRow
+                key={task.transferId}
+                taskId={task.transferId}
+                name={task.name}
+                failureReason={task.state === "failed"
+                  ? resolveMessage(task.error?.messageKey ?? "transfer.source_failed")
+                  : task.error ? resolveMessage(task.error.messageKey) : undefined}
+                category={task.category}
+                metaText={`${formatBytes(task.totalBytes ?? task.transferredBytes)} · ${task.destinationLabel}`}
+                state={task.state}
+                selected={selectedIdSet.has(task.transferId)}
+                selectItemLabel={zhCN.shell.components.selectItem}
+                onSelect={selectTaskRow}
+                onContextMenu={(id, anchor, x, y) => {
+                  if (!selectedIdSet.has(id)) selectTaskRow(id, false);
+                  setRowMenu({ kind: "task", task, anchor, point: { x, y } });
+                }}
+                onArrowNav={handleArrowNav}
+                itemRef={registerRef(task.transferId)}
+                trailing={<TaskStatus task={task} now={now} />}
+                actions={<TransferRowButtons task={task} actions={rowGroups(task, null)[0] ?? []}
+                  onMore={(anchor) => setRowMenu({ kind: "task", task, anchor })} />}
+              />
+            );
+          })}
         </div>
       )}
       {/* CON-R-2 (CONS-R5): DriveMenu hands back restoreFocus; the page returns it to the
@@ -325,7 +603,7 @@ export function TransfersPage({
       </DriveMenu> : null}
       {pageMenu}
       </div>
-      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectedTasks.length > 0} groups={selectionActions} />
+      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectedCount > 0} groups={selectionActions} />
 
       {upload && canRun && retryCandidates.length > 0 ? (
         <Button variant="primary" onClick={() => runControl(retryCandidates.map((task) => task.transferId), "retry")}>
@@ -333,7 +611,7 @@ export function TransfersPage({
         </Button>
       ) : null}
       <div className="mp-sr-only" aria-live="polite">
-        {state.loadStatus === "ready" ? upload ? zhCN.transfers.liveSummaryUpload(activeCount, completedCount)
+        {state.loadStatus === "ready" || hasFolderJobs ? upload ? zhCN.transfers.liveSummaryUpload(activeCount, completedCount)
           : zhCN.transfers.liveSummary(activeCount, completedCount) : ""}
       </div>
 

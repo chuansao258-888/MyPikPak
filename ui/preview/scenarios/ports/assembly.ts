@@ -1,6 +1,6 @@
 import type { PreviewPortsOptions } from "./types";
 import type { DrivePort, FolderDisplayMode } from "../../../src/features/files";
-import type { TransferPort } from "../../../src/features/transfers";
+import type { TransferPort, UploadFolderJobsPort } from "../../../src/features/transfers";
 import type { DropPort, UploadPort } from "../../../src/features/uploads";
 import type { SessionPort, SessionStartCallbacks } from "../../../src/features/login";
 import { driveFixtures, duplicatePreviewDriveFixtures } from "../../fixtures/drive";
@@ -60,6 +60,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   libraryPort?: LibraryPort;
   duplicatesPort?: DuplicatesPort;
   transferPort: TransferPort;
+  folderJobsPort?: UploadFolderJobsPort;
   canDownload: boolean;
   uploadPort?: UploadPort;
   dropPort?: DropPort;
@@ -218,8 +219,15 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
   const duplicatesPreview = options.scenario === "duplicates";
   const appearancePreview = m7bPreview || duplicatesPreview || options.scenario === "col3-cinema" || showcase;
+  const lupConfirmAccount = options.lupState === "confirm"
+    ? { label: "测试账号", usedBytes: Math.round((1024 - 98.2) * 1024 ** 3), totalBytes: 1024 * 1024 ** 3 }
+    : undefined;
   const account = appearancePreview
-    ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement, showcase ? showcaseAccount : undefined)
+    ? createSyntheticAccountPort(
+        options.scenario === "quota-near-full" ? "near-full" : options.accountMode,
+        options.webManagement,
+        showcase ? showcaseAccount : lupConfirmAccount,
+      )
     : undefined;
   const brnPreview = options.scenario === "brn";
   const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview || brnPreview || Boolean(showcase)
@@ -422,7 +430,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     });
   }
   const uploadPorts = uploadsPreview
-    ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery", Boolean(options.uploadPending))
+    ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery", Boolean(options.uploadPending), options.lupState)
     : undefined;
   if (uploadPorts) wrapFirstCall(uploadPorts.transferPort, "subscribe", transferListSwitch);
   return {

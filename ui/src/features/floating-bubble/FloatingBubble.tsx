@@ -15,6 +15,7 @@ import {
   PANEL_WIDTH,
   TAB_ORDER,
   type BubbleCloudPort,
+  type BubbleFolderJobsPort,
   type BubbleTransferPort,
   type FailedKind,
   type Insets,
@@ -29,6 +30,7 @@ export interface FloatingBubbleProps {
   /** BUB-2c/2d: the ports the bubble acts through; absent means read-only. */
   cloudPort?: BubbleCloudPort;
   transferPort?: BubbleTransferPort;
+  folderJobsPort?: BubbleFolderJobsPort;
   canRemoveCloud?: boolean;
   onOpenCreate: (origin: HTMLElement | null) => void;
   onOpenFull: (tab: Tab) => void;
@@ -66,7 +68,7 @@ interface ConfirmRequest {
 }
 
 export function FloatingBubble({
-  sessionId, summary, cloudPort, transferPort, canRemoveCloud = false,
+  sessionId, summary, cloudPort, transferPort, folderJobsPort, canRemoveCloud = false,
   onOpenCreate, onOpenFull, onOpenFailed, onChanged, onError, onDeletePending,
 }: FloatingBubbleProps) {
   const current = summary && summary.sessionId === sessionId ? summary : null;
@@ -247,7 +249,9 @@ export function FloatingBubble({
           const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
           if (pendingIds.length) onDeletePending?.(pendingIds);
           const downloadIds = rows.filter((row) => row.source === "download" && !row.pendingRequestId).map((row) => row.taskId);
-          const uploadIds = rows.filter((row) => row.source === "upload").map((row) => row.taskId);
+          const uploadIds = rows.filter((row) => row.source === "upload" && !row.isFolder).map((row) => row.taskId);
+          const folderJobIds = rows.filter((row) => row.source === "upload" && row.isFolder)
+            .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
           if (transferPort) {
             if (downloadIds.length > 0) {
               await transferPort.removeRecords({
@@ -260,15 +264,27 @@ export function FloatingBubble({
               });
             }
           }
+          if (folderJobIds.length > 0 && folderJobsPort) {
+            await folderJobsPort.controlUploadFolders({
+              expectedSessionId: sessionId, jobIds: folderJobIds, action: "remove",
+            });
+          }
         } else {
           const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
           if (pendingIds.length) onDeletePending?.(pendingIds);
-          const ids = rows.filter((row) => !row.pendingRequestId).map((row) => row.taskId);
+          const ids = rows.filter((row) => !row.pendingRequestId && !row.isFolder).map((row) => row.taskId);
+          const folderJobIds = rows.filter((row) => row.isFolder)
+            .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
           if (ids.length > 0 && transferPort) {
             await transferPort.removeRecords({
               transferIds: ids,
               deleteLocalFiles: tab === "upload" ? false : deleteLocalFiles,
               expectedSessionId: sessionId,
+            });
+          }
+          if (folderJobIds.length > 0 && folderJobsPort) {
+            await folderJobsPort.controlUploadFolders({
+              expectedSessionId: sessionId, jobIds: folderJobIds, action: "cancel",
             });
           }
         }
@@ -277,7 +293,9 @@ export function FloatingBubble({
         const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
         if (pendingIds.length) onDeletePending?.(pendingIds);
         const downloadIds = rows.filter((row) => row.source === "download" && !row.pendingRequestId).map((row) => row.taskId);
-        const uploadIds = rows.filter((row) => row.source === "upload").map((row) => row.taskId);
+        const uploadIds = rows.filter((row) => row.source === "upload" && !row.isFolder).map((row) => row.taskId);
+        const folderJobIds = rows.filter((row) => row.source === "upload" && row.isFolder)
+          .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
         if (cloudPort && canRemoveCloud) {
           for (const taskId of cloudIds) {
             await cloudPort.removeTask({
@@ -296,6 +314,13 @@ export function FloatingBubble({
               transferIds: uploadIds, deleteLocalFiles: false, expectedSessionId: sessionId,
             });
           }
+        }
+        if (folderJobIds.length > 0 && folderJobsPort) {
+          await folderJobsPort.controlUploadFolders({
+            expectedSessionId: sessionId,
+            jobIds: folderJobIds,
+            action: tab === "completed" ? "remove" : "cancel",
+          });
         }
       }
     } catch (raw) {
@@ -317,7 +342,7 @@ export function FloatingBubble({
       setBusy(false);
       onChanged?.();
     }
-  }, [tab, cloudPort, canRemoveCloud, transferPort, sessionId, onChanged, onError, onDeletePending]);
+  }, [tab, cloudPort, canRemoveCloud, transferPort, folderJobsPort, sessionId, onChanged, onError, onDeletePending]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -469,7 +494,7 @@ export function FloatingBubble({
               download={download}
               completedRows={completedRows}
               busy={busy}
-              canMutate={Boolean(cloudPort || transferPort) && !confirm}
+              canMutate={Boolean(cloudPort || transferPort || folderJobsPort) && !confirm}
               style={{ right: panelRight - (insets.right - MARGIN), bottom: panelBottom - (effectiveBottom - MARGIN), ...(reducedMotion ? { animation: "none" } : {}) }}
               onTabKeyDown={handleTabKeyDown}
               onTabChange={changeTab}

@@ -13,7 +13,7 @@ import type { SearchPort } from "../features/search";
 import type { SharePort } from "../features/shares";
 import type { SettingsPort } from "../features/settings";
 import type { TrashPort } from "../features/trash";
-import type { TransferPort } from "../features/transfers";
+import type { TransferPort, UploadFolderJobsPort } from "../features/transfers";
 import type { DropPort, UploadPort } from "../features/uploads";
 import type { WorkspacePlaybackPort } from "../ipc/playbackAdapter";
 import type { WindowClosePort } from "../domain/windowClose";
@@ -27,6 +27,7 @@ export interface AppProps {
   libraryPort?: LibraryPort;
   duplicatesPort?: DuplicatesPort;
   transferPort?: TransferPort;
+  folderJobsPort?: UploadFolderJobsPort;
   canDownload?: boolean;
   uploadPort?: UploadPort;
   dropPort?: DropPort;

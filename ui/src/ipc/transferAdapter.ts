@@ -1,11 +1,12 @@
 import { Channel } from "@tauri-apps/api/core";
-import type {
-  DestinationDescriptor,
-  TransferEvent,
-  TransferPort,
-  TransferSnapshot,
-  TransferStateName,
-  TransferTask,
+import {
+  parseUploadFolderStreamEvent,
+  type DestinationDescriptor,
+  type TransferEvent,
+  type TransferPort,
+  type TransferSnapshot,
+  type TransferStateName,
+  type TransferTask,
 } from "../features/transfers";
 import { callIpc, hasCapability, ipcError, normalizeIpcError } from "./client";
 import { commands } from "./commands";
@@ -44,7 +45,9 @@ function toSnapshot(dto: TransferSnapshotDto): TransferSnapshot {
   return { sessionId: dto.sessionId, revision: dto.revision, tasks: dto.tasks.map(toTask) };
 }
 
-function toEvent(dto: TransferEventDto): TransferEvent {
+type CoreTransferEvent = Exclude<TransferEvent, { kind: "folders" | "pace" | "folder_scan" }>;
+
+function toEvent(dto: TransferEventDto): CoreTransferEvent {
   if (dto.kind === "snapshot") return { kind: "snapshot", ...toSnapshot(dto) };
   if (dto.kind === "resync_required") {
     return { kind: "resync_required", sessionId: dto.sessionId, revision: dto.revision };
@@ -69,7 +72,7 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
       let revision = -1;
       let neededRevision = -1;
       let fetching = false;
-      const buffer = new Map<number, TransferEvent>();
+      const buffer = new Map<number, CoreTransferEvent>();
 
       const establish = (snapshot: TransferSnapshot) => {
         if (snapshot.sessionId !== expectedSessionId || snapshot.revision <= revision) return;
@@ -116,7 +119,13 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
       };
 
       const channel = new Channel<TransferEventDto>((dto) => {
-        if (!active || dto.sessionId !== expectedSessionId || dto.revision <= revision) return;
+        if (!active) return;
+        const folderEvent = parseUploadFolderStreamEvent(dto as unknown);
+        if (folderEvent) {
+          if (folderEvent.sessionId === expectedSessionId) onEvent(folderEvent);
+          return;
+        }
+        if (dto.sessionId !== expectedSessionId || dto.revision <= revision) return;
         const event = toEvent(dto);
         if (event.kind === "snapshot") {
           establish(event);

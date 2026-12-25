@@ -69,7 +69,7 @@ export function App(props: AppProps) {
 }
 
 function WorkspaceApp({
-  sessionPort, drivePort, transferPort, canDownload = false, uploadPort, dropPort, trashPort, sharePort,
+  sessionPort, drivePort, transferPort, folderJobsPort, canDownload = false, uploadPort, dropPort, trashPort, sharePort,
   cloudPort, canCreateCloud = false, canListCloud = false, canReconcileCloud = false, canRemoveCloud = false,
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
@@ -258,8 +258,11 @@ function WorkspaceApp({
     cloudCreateOpen: cloud.cloudCreateOpen,
     appendCloudGrant: cloud.appendCloudGrant,
   });
+  const folderScanHandlerRef = useRef<(event: { grantId: string; files: number; bytes: number; done: boolean }) => void>(() => undefined);
   const transfers = useTransferHub({
-    sessionId, activeSessionIdRef, transferPort, canDownload, canUpload, cloudPort, canListCloud,
+    sessionId, activeSessionIdRef, transferPort, folderJobsPort,
+    onFolderScan: (event) => folderScanHandlerRef.current(event),
+    canDownload, canUpload, cloudPort, canListCloud,
     cloudSnapshot: cloud.cloudSnapshot.snapshot, askBeforeDownload: prefs.askBeforeDownload,
     setActivePage, setContentRevision, onUploadCompleted: notifyStorageChanged,
     onSessionChanged: sessionLife.handleSessionChanged,
@@ -291,7 +294,9 @@ function WorkspaceApp({
     handleSessionChanged: sessionLife.handleSessionChanged,
     setTransferNotice: transfers.setTransferNotice, setQueueKind: transfers.setQueueKind,
     setTransferFilter: transfers.setTransferFilter, setTransferEpoch: transfers.setTransferEpoch,
+    onFoldersEnqueued: transfers.applyEnqueuedFolders,
   });
+  folderScanHandlerRef.current = upload.applyFolderScan;
   const filesNav = useFilesNavigationRequest({
     sessionId, activeSessionIdRef, activePage, hasSearchOrigin: filesSearchOrigin !== null, drivePort, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
@@ -512,7 +517,7 @@ function WorkspaceApp({
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
           namesTaken={searchPort?.namesTaken}
           searchDrive={searchPort ? (input) => searchPort.query(input) : undefined}
-          canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
+          canListDrive={canListDrive} transferPort={transferPort} folderJobsPort={folderJobsPort} canDownload={canDownload} canUpload={canUpload}
           uploadPort={uploadPort} dropPort={dropPort} trashPort={quotaAwareTrashPort} canListTrash={canListTrash} sharePort={sharePort}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canListCloud={canListCloud}
           canReconcileCloud={canReconcileCloud} canRemoveCloud={canRemoveCloud} archivePort={archivePort}
@@ -603,7 +608,7 @@ function WorkspaceApp({
       {showBubble ? (
         <FloatingBubble key={`${session.sessionId}:bubble`} sessionId={session.sessionId}
           summary={transfers.queueSummary} cloudPort={canRemoveCloud ? cloudPort : undefined}
-          transferPort={transferPort} canRemoveCloud={canRemoveCloud}
+          transferPort={transferPort} folderJobsPort={folderJobsPort} canRemoveCloud={canRemoveCloud}
           onDeletePending={transfers.revokePendingDownload}
           onError={publishError}
           onChanged={() => setContentRevision((n) => n + 1)}

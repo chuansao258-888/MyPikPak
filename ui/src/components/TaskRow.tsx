@@ -13,6 +13,8 @@ export interface TaskRowProps {
   selected: boolean;
   /** Caller-owned accessible name for the selection badge (locale `selectItem`). */
   selectItemLabel?: (name: string) => string;
+  /** Expanded folder row with an inline sub-panel below it (LUP-B30). */
+  expanded?: boolean;
   onSelect: (taskId: string, additive: boolean) => void;
   onContextMenu?: (taskId: string, anchor: HTMLElement, x: number, y: number) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
@@ -33,6 +35,7 @@ export function TaskRow({
   metaText,
   state,
   selected,
+  expanded,
   selectItemLabel,
   onSelect,
   onContextMenu,
@@ -72,6 +75,7 @@ export function TaskRow({
       aria-selected={selected}
       data-task-id={taskId}
       data-state={state}
+      data-expanded={expanded ? "true" : undefined}
       className="mp-task-row"
       onClick={handleClick}
       onKeyDown={handleKeyDown}

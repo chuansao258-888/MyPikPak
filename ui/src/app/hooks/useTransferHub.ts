@@ -6,7 +6,29 @@ import { byNewestEnd } from "../../domain/queues";
 import type { CloudPort } from "../../features/cloud-downloads";
 import type { DriveEntry } from "../../features/files";
 import type { QueueSectionSummary, QueueSummary } from "../../features/floating-bubble";
-import { parseTransferPortError, transferFailureMessageKey, type EnqueueResult, type TransferFilter, type TransferPort, type TransferStateName, type TransferTask } from "../../features/transfers";
+import {
+  EMPTY_UPLOAD_FOLDER_TOTAL,
+  EMPTY_UPLOAD_PACE,
+  computeFolderTotal,
+  folderRowId,
+  isFolderJobActive,
+  isFolderJobFailed,
+  mergeFolderJobs,
+  parseTransferPortError,
+  sortFolderJobs,
+  transferFailureMessageKey,
+  type EnqueueResult,
+  type TransferFilter,
+  type TransferPort,
+  type TransferStateName,
+  type TransferTask,
+  type UploadFolderJob,
+  type UploadFolderJobsPort,
+  type UploadFolderScanEvent,
+  type UploadFolderTotal,
+  type UploadFolders,
+  type UploadPace,
+} from "../../features/transfers";
 import { createQueueHub } from "../../ipc/queueHub";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
@@ -19,6 +41,8 @@ interface UseTransferHubOptions {
   sessionId: string | undefined;
   activeSessionIdRef: MutableRefObject<string | null>;
   transferPort?: TransferPort;
+  folderJobsPort?: UploadFolderJobsPort;
+  onFolderScan?: (event: UploadFolderScanEvent) => void;
   canDownload: boolean;
   canUpload: boolean;
   cloudPort?: CloudPort;
@@ -42,6 +66,8 @@ export function useTransferHub({
   sessionId,
   activeSessionIdRef,
   transferPort,
+  folderJobsPort,
+  onFolderScan,
   canDownload,
   canUpload,
   cloudPort,
@@ -65,6 +91,12 @@ export function useTransferHub({
   const [transferFilter, setTransferFilter] = useState<TransferFilter | undefined>();
   const [transferEpoch, setTransferEpoch] = useState(0);
   const [transferTasks, setTransferTasks] = useState<TransferTask[]>([]);
+  const [folderJobs, setFolderJobs] = useState<UploadFolderJob[]>([]);
+  const folderJobsRef = useRef<UploadFolderJob[]>([]);
+  const [uploadPace, setUploadPace] = useState<UploadPace>(EMPTY_UPLOAD_PACE);
+  const [uploadFolderTotal, setUploadFolderTotal] = useState<UploadFolderTotal>(EMPTY_UPLOAD_FOLDER_TOTAL);
+  const onFolderScanRef = useRef(onFolderScan);
+  onFolderScanRef.current = onFolderScan;
   const [pendingDownloads, setPendingDownloads] = useState<PendingDownload[]>([]);
   const pendingDownloadsRef = useRef<PendingDownload[]>([]);
   const revokedRequestIdsRef = useRef<Set<string>>(new Set());
@@ -106,7 +138,28 @@ export function useTransferHub({
     rollbacksRef.current = new Map();
     enqueueNoticeKeysRef.current = new Map();
     setTransferTasks([]);
+    folderJobsRef.current = [];
+    setFolderJobs([]);
+    setUploadPace(EMPTY_UPLOAD_PACE);
+    setUploadFolderTotal(EMPTY_UPLOAD_FOLDER_TOTAL);
   }, [sessionId]);
+
+  useEffect(() => {
+    if (!folderJobsPort || !sessionId) return;
+    let active = true;
+    void folderJobsPort.getUploadFolders({ expectedSessionId: sessionId }).then(
+      (snapshot) => {
+        if (!active || activeSessionIdRef.current !== sessionId) return;
+        const sorted = sortFolderJobs(snapshot.jobs);
+        folderJobsRef.current = sorted;
+        setFolderJobs(sorted);
+        setUploadPace(snapshot.pace);
+        setUploadFolderTotal(snapshot.total);
+      },
+      () => undefined,
+    );
+    return () => { active = false; };
+  }, [activeSessionIdRef, folderJobsPort, sessionId]);
 
   useEffect(() => {
     if (!queue || !sessionId) {
@@ -116,6 +169,7 @@ export function useTransferHub({
     }
     let tasks = new Map<string, TransferTask>();
     const completed = new Set<string>();
+    const completedFolders = new Set<string>();
     let initialized = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // UPL-FIX I-08 / TRF-U06: upload completion no longer bumps contentRevision
@@ -142,6 +196,27 @@ export function useTransferHub({
       expectedSessionId: sessionId,
       onEvent: (event) => {
         if (activeSessionIdRef.current !== event.sessionId) return;
+        if (event.kind === "folder_scan") {
+          onFolderScanRef.current?.(event);
+          return;
+        }
+        if (event.kind === "pace") {
+          setUploadPace(event.pace);
+          return;
+        }
+        if (event.kind === "folders") {
+          const next = mergeFolderJobs(folderJobsRef.current, event.changed, event.removed);
+          folderJobsRef.current = next;
+          setFolderJobs(next);
+          setUploadFolderTotal(event.total);
+          for (const job of event.changed) {
+            if (job.state === "done" && !completedFolders.has(job.jobId)) {
+              completedFolders.add(job.jobId);
+              scheduleUploadCompleted();
+            }
+          }
+          return;
+        }
         let immediate = true;
         if (event.kind === "snapshot") {
           tasks = new Map(event.tasks.map((task) => [task.transferId, task]));
@@ -208,6 +283,22 @@ export function useTransferHub({
     })), [pendingDownloads, sessionId]);
   const hubTransferTasks = useMemo(() => applyOptimisticTransfers(transferTasks, optimisticOverrides), [transferTasks, optimisticOverrides]);
   const transferRows = useMemo(() => [...hubTransferTasks, ...pendingRows], [hubTransferTasks, pendingRows]);
+
+  const reconcileFolderJobs = useCallback((snapshot: UploadFolders) => {
+    const sorted = sortFolderJobs(snapshot.jobs);
+    folderJobsRef.current = sorted;
+    setFolderJobs(sorted);
+    setUploadPace(snapshot.pace);
+    setUploadFolderTotal(snapshot.total);
+  }, []);
+
+  const applyEnqueuedFolders = useCallback((folders: readonly UploadFolderJob[]) => {
+    if (folders.length === 0) return;
+    const next = mergeFolderJobs(folderJobsRef.current, folders, []);
+    folderJobsRef.current = next;
+    setFolderJobs(next);
+    setUploadFolderTotal((prev) => computeFolderTotal(next, prev));
+  }, []);
 
   const clearHubOptimistic = useCallback((ids: string[]) => {
     const next = clearOptimisticTransfers(optimisticOverridesRef.current, ids);
@@ -289,20 +380,43 @@ export function useTransferHub({
       const scoped = kind === "download" ? [...actualScoped, ...pendingRows] : actualScoped;
       const active = scoped.filter((task) =>
         task.state === "preparing" || task.state === "queued" || task.state === "running" || task.state === "pausing");
+      const taskRecent = active.map((task) => ({
+        taskId: task.transferId,
+        ...(task.pendingRequestId ? { pendingRequestId: task.pendingRequestId } : {}),
+        name: task.name,
+        state: task.state,
+        source: kind,
+        progressPercent: task.totalBytes && task.totalBytes > 0
+          ? Math.min(100, Math.round((task.transferredBytes / task.totalBytes) * 100))
+          : undefined,
+      }));
+      if (kind !== "upload" || folderJobs.length === 0) {
+        return {
+          activeCount: active.length,
+          completedCount: scoped.filter((task) => task.state === "completed").length,
+          failedCount: scoped.filter((task) => task.state === "failed" || task.state === "notAdded").length,
+          recent: taskRecent,
+        };
+      }
+      // LUP-B34: each folder job counts as ONE row in the bubble, never per-file.
+      const activeFolders = folderJobs.filter((job) => isFolderJobActive(job));
+      const completedFolders = folderJobs.filter((job) => job.state === "done" && job.filesFailed === 0);
+      const failedFolders = folderJobs.filter((job) => isFolderJobFailed(job));
+      const folderRecent = activeFolders.map((job) => ({
+        taskId: folderRowId(job.jobId),
+        name: job.name,
+        state: job.state === "running" ? "running" : "queued",
+        source: "upload" as const,
+        isFolder: true,
+        progressPercent: job.filesTotal !== null && job.filesTotal > 0
+          ? Math.min(100, Math.round((job.filesDone / job.filesTotal) * 100))
+          : undefined,
+      }));
       return {
-        activeCount: active.length,
-        completedCount: scoped.filter((task) => task.state === "completed").length,
-        failedCount: scoped.filter((task) => task.state === "failed" || task.state === "notAdded").length,
-        recent: active.map((task) => ({
-          taskId: task.transferId,
-          ...(task.pendingRequestId ? { pendingRequestId: task.pendingRequestId } : {}),
-          name: task.name,
-          state: task.state,
-          source: kind,
-          progressPercent: task.totalBytes && task.totalBytes > 0
-            ? Math.min(100, Math.round((task.transferredBytes / task.totalBytes) * 100))
-            : undefined,
-        })),
+        activeCount: active.length + activeFolders.length,
+        completedCount: scoped.filter((task) => task.state === "completed").length + completedFolders.length,
+        failedCount: scoped.filter((task) => task.state === "failed" || task.state === "notAdded").length + failedFolders.length,
+        recent: [...folderRecent, ...taskRecent],
       };
     };
     const cloud: QueueSectionSummary | undefined = cloudPort && canListCloud && cloudSnapshot ? {
@@ -328,6 +442,16 @@ export function useTransferHub({
     // BUB-2a: the 已完成 tab merges finished and failed rows from all queues.
     // UI-64: reversed first, so rows of the same or no time stand newest first too.
     const completedRows = [
+      ...(canUpload ? folderJobs
+        .filter((job) => job.state === "done" || isFolderJobFailed(job))
+        .map((job) => ({
+          taskId: folderRowId(job.jobId),
+          name: job.name,
+          state: isFolderJobFailed(job) ? "failed" : "completed",
+          source: "upload" as const,
+          isFolder: true,
+          completedAt: job.completedAtMs !== null ? new Date(job.completedAtMs).toISOString() : null,
+        })) : []),
       ...([...hubTransferTasks, ...pendingRows]
         .filter((task) => ["completed", "failed", "notAdded"].includes(task.state))
         .reverse()
@@ -345,7 +469,7 @@ export function useTransferHub({
       })),
     ].sort(byNewestEnd);
     return { sessionId, cloud, upload, download, completedRows };
-  }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, hubTransferTasks, pendingRows]);
+  }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, hubTransferTasks, pendingRows, folderJobs]);
 
   const viewTransfersAction = useCallback(() => ({
     label: zhCN.shell.app.view,
@@ -655,6 +779,11 @@ export function useTransferHub({
     transferTasks,
     transferRows,
     transferSnapshotReady,
+    folderJobs,
+    uploadPace,
+    uploadFolderTotal,
+    reconcileFolderJobs,
+    applyEnqueuedFolders,
     pendingDownloads,
     retryPendingDownload,
     revokePendingDownload,

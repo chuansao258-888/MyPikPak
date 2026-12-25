@@ -184,3 +184,168 @@
   color: var(--color-accent-text);
 }
 
+/* LUP-B30..B32: folder upload summary card, gate banner and inline failure list.
+   Uses existing tokens and never styles shared component surfaces (CONS-R16). */
+.mp-folder-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mp-task-status-text--muted {
+  color: var(--color-ink-secondary);
+}
+
+.mp-folder-summary {
+  padding: var(--space-14) var(--space-16);
+  margin-bottom: var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.mp-folder-summary-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.mp-folder-summary-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.mp-folder-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.mp-folder-summary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font-size: var(--font-size-14);
+  font-weight: 600;
+  color: var(--color-ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-folder-summary-meta {
+  flex: none;
+  font-size: var(--font-size-12);
+  color: var(--color-ink-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mp-folder-summary-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.mp-folder-summary-gate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--surface-row-separator);
+  font-size: var(--font-size-13);
+  line-height: 20px;
+}
+
+.mp-folder-summary-gate-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-folder-summary-gate--quiet { color: var(--color-ink-secondary); }
+.mp-folder-summary-gate--warn { color: var(--color-ink-primary); }
+
+.mp-folder-summary-gate-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.mp-folder-summary-gate-icon--warn { color: var(--color-warning); }
+.mp-folder-summary-gate-icon--quiet { color: var(--color-ink-secondary); }
+
+.mp-folder-failures {
+  border-top: 1px solid var(--surface-row-separator);
+  background: var(--color-slate-04);
+  padding: var(--space-10) var(--space-12) var(--space-12) calc(var(--space-12) + var(--space-18) + var(--space-12) + var(--space-12));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.mp-folder-failures-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.mp-folder-failures-count {
+  font-size: var(--font-size-12);
+  font-weight: 500;
+  color: var(--color-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-folder-failures-status {
+  margin: 0;
+  font-size: var(--font-size-12);
+  color: var(--color-ink-secondary);
+}
+
+.mp-folder-failures-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-folder-failure-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 32px;
+  border-top: 1px solid var(--surface-row-separator);
+  font-size: var(--font-size-13);
+}
+
+.mp-folder-failure-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-ink-muted);
+}
+
+.mp-folder-failure-name { color: var(--color-ink-primary); }
+
+.mp-folder-failure-reason {
+  font-size: var(--font-size-12);
+  color: var(--color-danger-text);
+  white-space: nowrap;
+}
+
+.mp-folder-failures-more {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: var(--space-6);
+}
+
+

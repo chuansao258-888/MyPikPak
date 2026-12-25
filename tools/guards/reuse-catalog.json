@@ -27908,8 +27908,8 @@
       "kind": "ts-component",
       "name": "TaskRow",
       "path": "ui/src/components/TaskRow.tsx",
-      "line": 28,
-      "signature": "export function TaskRow({ taskId, name, failureReason, category, metaText, state, selected, selectItemLabel, onSelect, onContextMenu, onArrowNav, itemRef, trailing, actions, }: TaskRowProps)",
+      "line": 30,
+      "signature": "export function TaskRow({ taskId, name, failureReason, category, metaText, state, selected, expanded, selectItemLabel, onSelect, onContextMenu, onArrowNav, itemRef, trailing, actions, }: TaskRowProps)",
       "doc": "Shared TaskRow (Figma 493:3616, DEC-081): fixed 56 px row, top inset separator,"
     },
     {
@@ -29596,7 +29596,7 @@
       "kind": "ts-function",
       "name": "byNewestEnd",
       "path": "ui/src/domain/queues.ts",
-      "line": 17,
+      "line": 19,
       "signature": "export function byNewestEnd(a: Pick<QueueSummaryItem, \"completedAt\">, b: Pick<QueueSummaryItem, \"completedAt\">): number",
       "doc": "UI-64: the newest end first. A row without a time stands last; equal rows keep their order."
     },
@@ -29604,7 +29604,7 @@
       "kind": "ts-type",
       "name": "QueueSectionSummary",
       "path": "ui/src/domain/queues.ts",
-      "line": 23,
+      "line": 25,
       "signature": "export interface QueueSectionSummary",
       "doc": ""
     },
@@ -29612,7 +29612,7 @@
       "kind": "ts-type",
       "name": "QueueSummary",
       "path": "ui/src/domain/queues.ts",
-      "line": 34,
+      "line": 36,
       "signature": "export interface QueueSummary",
       "doc": ""
     },

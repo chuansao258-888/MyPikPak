@@ -108,6 +108,10 @@ export function WorkspaceDialogs({
           hidden={upload.choosingUploadTarget}
           error={upload.uploadError}
           admission={upload.uploadAdmission}
+          large={draft.large}
+          freeSpaceBytes={accountSummaryState.summary?.quota?.storage
+            ? Math.max(0, accountSummaryState.summary.quota.storage.totalBytes - accountSummaryState.summary.quota.storage.usedBytes)
+            : null}
           chooseTarget={drivePort.listFolders ? (origin) => {
             upload.setUploadTargetOrigin(origin);
             upload.setChoosingUploadTarget(true);
