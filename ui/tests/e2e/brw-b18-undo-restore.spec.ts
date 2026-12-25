@@ -92,7 +92,6 @@ for (const width of [1440, 980]) {
     const restored = page.getByRole("option", { name: new RegExp(name) });
     await expect(restored).toBeVisible();
     await expect(restored).toHaveAttribute("data-restoring", "true");
-    await page.screenshot({ path: path.join(SHOT_DIR, `list-${width}-mid.png`) });
 
     // BRW-B18-R3: while the tint runs, the row's own background is untouched (base token), the
     // overlay carries the tint colour, and selecting the row shows the selected token (polled
@@ -100,6 +99,8 @@ for (const width of [1440, 980]) {
     expect(await backgroundColor(restored)).toBe(baseBg);
     const tintToken = await normalizeColor(restored, await token(restored, "--color-accent-tint-row"));
     expect(await overlayColor(restored)).toBe(tintToken);
+    // After the colours: they are there for 1200 ms only, and a picture can take that long.
+    await page.screenshot({ path: path.join(SHOT_DIR, `list-${width}-mid.png`) });
     // Page kept: no loading state, all three pages still loaded after the page-1-only
     // revalidation settle (BRW-B18-R2), row back at its index, scroll unchanged.
     await expect(scroll(page).locator(".mp-files-loading-placeholder")).toHaveCount(0);
@@ -133,13 +134,14 @@ for (const width of [1440, 980]) {
     const restored = page.getByRole("option", { name: new RegExp(name) });
     await expect(restored).toBeVisible();
     await expect(restored).toHaveAttribute("data-restoring", "true");
-    await page.screenshot({ path: path.join(SHOT_DIR, `grid-${width}-mid.png`) });
 
     // BRW-B18-R3 (grid): base background intact under the tint; the overlay holds the selected
     // card colour; selection styling stays visible during the 1200 ms (polled past the transition).
     expect(await backgroundColor(restored)).toBe(baseBg);
     const tintToken = await normalizeColor(restored, await token(restored, "--surface-card-selected-bg"));
     expect(await overlayColor(restored)).toBe(tintToken);
+    // After the colours: they are there for 1200 ms only, and a picture can take that long.
+    await page.screenshot({ path: path.join(SHOT_DIR, `grid-${width}-mid.png`) });
     await restored.click();
     await expect(restored).toHaveAttribute("aria-selected", "true");
     await expect.poll(() => backgroundColor(restored), { timeout: 3000 }).toBe(tintToken);
