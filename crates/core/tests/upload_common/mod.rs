@@ -20,9 +20,10 @@ use mypikpak_core::{
         TransferUpdate, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly,
         UploadCompletionSlot, UploadInput,
         ports::{
-            InsertOutcome, ResolvedUpload, SegmentCheckpoint, SourceGrants, StorageError,
-            TransferFuture, TransferStore, UploadPart, UploadPlan, UploadRemote,
-            UploadRemoteCleanup, UploadRemoteRef, UploadResult, UploadWrite,
+            FolderAdmission, InsertOutcome, ResolvedUpload, SegmentCheckpoint, SourceGrants,
+            StorageError, TransferFuture, TransferStore, UploadFolderFailure, UploadPart,
+            UploadPlan, UploadRemote, UploadRemoteCleanup, UploadRemoteRef, UploadResult,
+            UploadWrite,
         },
     },
 };
@@ -33,7 +34,8 @@ use mypikpak_domain::{
     transfers::{
         CommitIntent, FinalFile, OperationId, PrivatePath, SourceFingerprint, SourceGrantId,
         StagingFile, TransferId, TransferRequestRecord, TransferState, TransferTask,
-        UploadAdmission, UploadCandidate, UploadCandidateKind, UploadReceipt, UploadTaskRecord,
+        UploadAdmission, UploadCandidate, UploadCandidateKind, UploadFolderJobRecord,
+        UploadFolderJobState, UploadReceipt, UploadTaskRecord,
     },
 };
 use tokio::sync::{mpsc, oneshot};
@@ -55,6 +57,9 @@ pub struct UploadStore {
     fail_cleanup_load: AtomicBool,
     fail_cleanup_mark: AtomicBool,
     fail_upload_save: AtomicBool,
+    /// LUP L1: job rows and the job each task belongs to.
+    jobs: Mutex<HashMap<String, UploadFolderJobRecord>>,
+    job_of: Mutex<HashMap<TransferId, String>>,
 }
 
 impl UploadStore {
@@ -134,13 +139,14 @@ impl TransferStore for UploadStore {
     }
 
     fn load_uploads(&self, account: &str) -> Result<Vec<UploadTaskRecord>, StorageError> {
+        let job_of = self.job_of.lock().unwrap();
         Ok(self
             .uploads
             .lock()
             .unwrap()
             .tasks
             .values()
-            .filter(|task| task.account == account)
+            .filter(|task| task.account == account && !job_of.contains_key(&task.transfer_id))
             .cloned()
             .collect())
     }
@@ -247,6 +253,279 @@ impl TransferStore for UploadStore {
             .collect();
         rows.sort_by(|a, b| a.transfer_id.0.cmp(&b.transfer_id.0));
         Ok(rows)
+    }
+
+    // ---- LUP L1 folder jobs ----
+    fn load_upload_folder_jobs(
+        &self,
+        account: &str,
+    ) -> Result<Vec<UploadFolderJobRecord>, StorageError> {
+        let mut jobs: Vec<_> = self
+            .jobs
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|job| job.account == account)
+            .cloned()
+            .collect();
+        jobs.sort_by_key(|job| job.position);
+        Ok(jobs)
+    }
+
+    fn load_upload_folder_job_tasks(
+        &self,
+        account: &str,
+    ) -> Result<Vec<(String, UploadTaskRecord)>, StorageError> {
+        let job_of = self.job_of.lock().unwrap();
+        let rows = self.uploads.lock().unwrap();
+        Ok(rows
+            .tasks
+            .values()
+            .filter(|task| task.account == account)
+            .filter_map(|task| {
+                let job_id = job_of.get(&task.transfer_id)?;
+                if matches!(
+                    task.state,
+                    TransferState::Failed | TransferState::Removed | TransferState::Completed
+                ) {
+                    return None;
+                }
+                Some((job_id.clone(), task.clone()))
+            })
+            .collect())
+    }
+
+    fn load_upload_folder_failed_tasks(
+        &self,
+        job_id: &str,
+    ) -> Result<Vec<UploadTaskRecord>, StorageError> {
+        let job_of = self.job_of.lock().unwrap();
+        let rows = self.uploads.lock().unwrap();
+        let mut tasks: Vec<_> = rows
+            .tasks
+            .values()
+            .filter(|task| {
+                task.state == TransferState::Failed
+                    && job_of.get(&task.transfer_id).map(String::as_str) == Some(job_id)
+            })
+            .cloned()
+            .collect();
+        tasks.sort_by(|a, b| a.item_key.cmp(&b.item_key));
+        Ok(tasks)
+    }
+
+    fn insert_upload_folder_jobs(
+        &self,
+        header: &TransferRequestRecord,
+        jobs: &[UploadFolderJobRecord],
+        result: &UploadAdmission,
+        tasks: &[UploadTaskRecord],
+    ) -> Result<FolderAdmission, StorageError> {
+        let mut rows = self.uploads.lock().unwrap();
+        let mut job_rows = self.jobs.lock().unwrap();
+        if let Some((existing, _)) = rows
+            .requests
+            .get(&(header.account_scope.clone(), header.request_id.clone()))
+        {
+            let outcome = if existing.request_digest == header.request_digest {
+                InsertOutcome::Replayed(header.clone())
+            } else {
+                InsertOutcome::Conflict
+            };
+            return Ok(FolderAdmission {
+                outcome,
+                inserted: Vec::new(),
+                existing: Vec::new(),
+            });
+        }
+        let mut inserted = Vec::new();
+        let mut existing = Vec::new();
+        for job in jobs {
+            let live = job_rows.values().find(|live| {
+                live.account == job.account
+                    && live.source_root == job.source_root
+                    && live.target == job.target
+                    && live.state != UploadFolderJobState::Done
+            });
+            if let Some(live) = live {
+                existing.push(live.clone());
+                continue;
+            }
+            job_rows.insert(job.job_id.clone(), job.clone());
+            inserted.push(job.clone());
+        }
+        rows.requests.insert(
+            (header.account_scope.clone(), header.request_id.clone()),
+            (header.clone(), result.clone()),
+        );
+        for task in tasks {
+            rows.tasks.insert(task.transfer_id.clone(), task.clone());
+        }
+        Ok(FolderAdmission {
+            outcome: InsertOutcome::Inserted,
+            inserted,
+            existing,
+        })
+    }
+
+    fn replay_upload_folder_jobs(
+        &self,
+        account: &str,
+        request: &str,
+    ) -> Result<Vec<UploadFolderJobRecord>, StorageError> {
+        let mut jobs: Vec<_> = self
+            .jobs
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|job| job.account == account && job.request_id == request)
+            .cloned()
+            .collect();
+        jobs.sort_by_key(|job| job.position);
+        Ok(jobs)
+    }
+
+    fn write_upload_folder_portion(
+        &self,
+        job_id: &str,
+        cursor: Option<&str>,
+        skipped_files: u64,
+        skipped_bytes: u64,
+        tasks: &[UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        let mut job_rows = self.jobs.lock().unwrap();
+        let job = job_rows.get_mut(job_id).ok_or(StorageError::Failed)?;
+        job.cursor = cursor.map(str::to_string);
+        job.files_skipped += skipped_files;
+        job.bytes_done += skipped_bytes;
+        let mut rows = self.uploads.lock().unwrap();
+        let mut job_of = self.job_of.lock().unwrap();
+        for task in tasks {
+            rows.tasks.insert(task.transfer_id.clone(), task.clone());
+            job_of.insert(task.transfer_id.clone(), job_id.to_string());
+        }
+        Ok(())
+    }
+
+    fn complete_upload_folder_file(
+        &self,
+        job_id: &str,
+        id: &TransferId,
+        bytes: u64,
+    ) -> Result<(), StorageError> {
+        let mut job_rows = self.jobs.lock().unwrap();
+        let job = job_rows.get_mut(job_id).ok_or(StorageError::Failed)?;
+        let mut rows = self.uploads.lock().unwrap();
+        let mut job_of = self.job_of.lock().unwrap();
+        if rows.tasks.remove(id).is_none() || job_of.remove(id).is_none() {
+            return Err(StorageError::Failed);
+        }
+        job.files_done += 1;
+        job.bytes_done += bytes;
+        Ok(())
+    }
+
+    fn remove_upload_folder_file(
+        &self,
+        record: &UploadTaskRecord,
+        _previous: TransferState,
+        _attempt: u64,
+        cleanup: Option<&UploadRemoteCleanup>,
+    ) -> Result<(), StorageError> {
+        let mut rows = self.uploads.lock().unwrap();
+        let mut job_of = self.job_of.lock().unwrap();
+        rows.tasks.remove(&record.transfer_id);
+        job_of.remove(&record.transfer_id);
+        if let Some(cleanup) = cleanup {
+            self.cleanups
+                .lock()
+                .unwrap()
+                .insert(cleanup.transfer_id.clone(), cleanup.clone());
+        }
+        Ok(())
+    }
+
+    fn update_upload_folder_job(&self, record: &UploadFolderJobRecord) -> Result<(), StorageError> {
+        let mut jobs = self.jobs.lock().unwrap();
+        if !jobs.contains_key(&record.job_id) {
+            return Err(StorageError::Failed);
+        }
+        jobs.insert(record.job_id.clone(), record.clone());
+        Ok(())
+    }
+
+    fn record_upload_folder_scan(
+        &self,
+        job_id: &str,
+        files_total: u64,
+        bytes_total: u64,
+    ) -> Result<(), StorageError> {
+        let mut jobs = self.jobs.lock().unwrap();
+        let job = jobs.get_mut(job_id).ok_or(StorageError::Failed)?;
+        job.files_total = Some(files_total);
+        job.bytes_total = Some(bytes_total);
+        if job.state == UploadFolderJobState::Counting {
+            job.state = UploadFolderJobState::Running;
+        }
+        Ok(())
+    }
+
+    fn count_upload_folder_failures(&self, job_id: &str) -> Result<u64, StorageError> {
+        Ok(self.load_upload_folder_failed_tasks(job_id)?.len() as u64)
+    }
+
+    fn read_upload_folder_failures(
+        &self,
+        job_id: &str,
+        cursor: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<UploadFolderFailure>, StorageError> {
+        let tasks = self.load_upload_folder_failed_tasks(job_id)?;
+        Ok(tasks
+            .into_iter()
+            .filter(|task| cursor.is_none_or(|cursor| task.item_key.as_str() > cursor))
+            .take(limit as usize)
+            .map(|task| UploadFolderFailure {
+                task_id: task.transfer_id,
+                relative_path: if task.relative_dir.is_empty() {
+                    task.name.clone()
+                } else {
+                    format!("{}/{}", task.relative_dir, task.name)
+                },
+                reason: task.error,
+                item_key: task.item_key,
+            })
+            .collect())
+    }
+
+    fn insert_upload_folder_failures(
+        &self,
+        job_id: &str,
+        tasks: &[UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        let mut rows = self.uploads.lock().unwrap();
+        let mut job_of = self.job_of.lock().unwrap();
+        for task in tasks {
+            rows.tasks.insert(task.transfer_id.clone(), task.clone());
+            job_of.insert(task.transfer_id.clone(), job_id.to_string());
+        }
+        Ok(())
+    }
+
+    fn remove_upload_folder_job(&self, job_id: &str) -> Result<(), StorageError> {
+        self.jobs.lock().unwrap().remove(job_id);
+        let mut job_of = self.job_of.lock().unwrap();
+        let ids: Vec<_> = job_of
+            .iter()
+            .filter(|(_, job)| *job == job_id)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut rows = self.uploads.lock().unwrap();
+        for id in ids {
+            job_of.remove(&id);
+            rows.tasks.remove(&id);
+        }
+        Ok(())
     }
 }
 

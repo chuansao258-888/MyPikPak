@@ -108,12 +108,16 @@ impl UploadWorker {
         let source = self.assembly.source.clone();
         self.check_stop()?;
         self.verify().await?;
-        target_label(
-            &self.assembly.drive,
-            &self.fence.expected,
-            record.target.as_ref(),
-        )
-        .await?;
+        // LUP-B18: a job file sends no per-file target-label read; the job
+        // row already carries the label.
+        if !super::folder_jobs::feeder::is_job_task(&record) {
+            target_label(
+                &self.assembly.drive,
+                &self.fence.expected,
+                record.target.as_ref(),
+            )
+            .await?;
+        }
         self.check_stop()?;
         let cancel = Arc::new(AtomicBool::new(false));
         let reports = self.reports.clone();

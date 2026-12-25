@@ -108,6 +108,116 @@ impl TransferStore for SqliteTransferStore {
         self.write_upload(record, previous, attempt, Some(cleanup))
     }
 
+    fn load_upload_folder_jobs(
+        &self,
+        account: &str,
+    ) -> Result<Vec<mypikpak_domain::transfers::UploadFolderJobRecord>, StorageError> {
+        self.read_upload_folder_jobs(account)
+    }
+
+    fn load_upload_folder_job_tasks(
+        &self,
+        account: &str,
+    ) -> Result<Vec<(String, mypikpak_domain::transfers::UploadTaskRecord)>, StorageError> {
+        self.read_upload_folder_job_tasks(account)
+    }
+
+    fn load_upload_folder_failed_tasks(
+        &self,
+        job_id: &str,
+    ) -> Result<Vec<mypikpak_domain::transfers::UploadTaskRecord>, StorageError> {
+        self.read_upload_folder_failed_tasks(job_id)
+    }
+
+    fn insert_upload_folder_jobs(
+        &self,
+        header: &TransferRequestRecord,
+        jobs: &[mypikpak_domain::transfers::UploadFolderJobRecord],
+        result: &mypikpak_domain::transfers::UploadAdmission,
+        tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
+    ) -> Result<mypikpak_core::transfers::ports::FolderAdmission, StorageError> {
+        self.write_upload_folder_admission(header, jobs, result, tasks)
+    }
+
+    fn replay_upload_folder_jobs(
+        &self,
+        account: &str,
+        request: &str,
+    ) -> Result<Vec<mypikpak_domain::transfers::UploadFolderJobRecord>, StorageError> {
+        self.read_upload_folder_replay(account, request)
+    }
+
+    fn write_upload_folder_portion(
+        &self,
+        job_id: &str,
+        cursor: Option<&str>,
+        skipped_files: u64,
+        skipped_bytes: u64,
+        tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        self.write_upload_folder_portion(job_id, cursor, skipped_files, skipped_bytes, tasks)
+    }
+
+    fn complete_upload_folder_file(
+        &self,
+        job_id: &str,
+        id: &TransferId,
+        bytes: u64,
+    ) -> Result<(), StorageError> {
+        self.complete_upload_folder_file(job_id, id, bytes)
+    }
+
+    fn remove_upload_folder_file(
+        &self,
+        record: &mypikpak_domain::transfers::UploadTaskRecord,
+        previous: TransferState,
+        attempt: u64,
+        cleanup: Option<&UploadRemoteCleanup>,
+    ) -> Result<(), StorageError> {
+        self.remove_upload_folder_file(record, previous, attempt, cleanup)
+    }
+
+    fn update_upload_folder_job(
+        &self,
+        record: &mypikpak_domain::transfers::UploadFolderJobRecord,
+    ) -> Result<(), StorageError> {
+        self.update_upload_folder_job(record)
+    }
+
+    fn record_upload_folder_scan(
+        &self,
+        job_id: &str,
+        files_total: u64,
+        bytes_total: u64,
+    ) -> Result<(), StorageError> {
+        self.record_upload_folder_scan(job_id, files_total, bytes_total)
+    }
+
+    fn count_upload_folder_failures(&self, job_id: &str) -> Result<u64, StorageError> {
+        self.count_upload_folder_failures(job_id)
+    }
+
+    fn read_upload_folder_failures(
+        &self,
+        job_id: &str,
+        cursor: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<mypikpak_core::transfers::ports::UploadFolderFailure>, StorageError> {
+        self.read_upload_folder_failure_page(job_id, cursor, limit)
+    }
+
+    fn insert_upload_folder_failures(
+        &self,
+        job_id: &str,
+        tasks: &[mypikpak_domain::transfers::UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        self.insert_upload_folder_failures(job_id, tasks)
+    }
+
+    fn remove_upload_folder_job(&self, job_id: &str) -> Result<(), StorageError> {
+        self.remove_upload_folder_job(job_id)
+    }
+
     fn find_request(
         &self,
         account: &str,

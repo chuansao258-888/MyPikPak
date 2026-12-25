@@ -56,7 +56,7 @@ upload provider until the relevant P01 operations are verified.
 | Command | Additional input | Result | Capability |
 |---|---|---|---|
 | `transfer_pick_upload_sources` | `mode: "files" \| "folder"` | `{cancelled, candidates}`; each candidate has an opaque grant ID, safe display name, kind, relative directory, file count, empty directory count and total bytes. | `transfer.upload.enqueue` |
-| `transfer_enqueue_upload` | `requestId`, `sourceGrantIds`, required nullable `targetFolderId` | `{requestId, items, acceptedCount, rejectedCount, expandedFileCount, emptyDirectoryCount}`. Each item returns an upload ID, a stable rejection, or an explicit empty directory. | `transfer.upload.enqueue` |
+| `transfer_enqueue_upload` | `requestId`, `sourceGrantIds`, required nullable `targetFolderId` | `{requestId, items, acceptedCount, rejectedCount, expandedFileCount, emptyDirectoryCount, folders}`. Each item returns an upload ID, a stable rejection, or an explicit empty directory; `folders` carries the folder jobs of a large drop (LUP §9, empty for normal uploads). | `transfer.upload.enqueue` |
 | `transfer_reconcile_upload` | `uploadId` | `{uploadId, state, remoteEntryId, outcome}` where outcome is `confirmed`, `unknown`, or `failed`. | `transfer.upload.result` |
 
 The picker stores grants in Rust for the current session. A file or folder
@@ -88,3 +88,53 @@ its file and an unknown answer deletes nothing; a pending or failed task has
 the server task removed (files kept) and then its placeholder deleted
 permanently by that one id. A failed cleanup is logged and retried once at the
 next start, never shown.
+
+# LUP L1 folder jobs (large uploads)
+
+Status: IMPLEMENTED (lane/lup-be, 2026-12-26) — wire contract of
+`docs/plans/large-uploads.md` §9; behaviour rules LUP-B10..B1A.
+
+A drop or pick whose folders hold more than 500 files together becomes one
+job per top folder (counting stops at 501). Only the top paths are granted;
+the background count reports through the existing subscription while the
+confirm dialog is open. One drop takes up to 2 000 folders and 500 000 files.
+
+| Command | Input | Result | Capability |
+|---|---|---|---|
+| `transfer_upload_folders` | `expectedSessionId` | `UploadFolders` = `{jobs, pace, total}` | `transfer.upload.enqueue` (session/local read) |
+| `transfer_upload_folder_control` | `expectedSessionId`, `jobIds` (empty = all), `action: "pause"\|"resume"\|"cancel"\|"retry_failed"\|"remove"` | `UploadFolders` after the same-frame change | `transfer.upload.enqueue` |
+| `transfer_upload_folder_failures` | `expectedSessionId`, `jobId`, required nullable `cursor` | `{items:[{taskId, relativePath, reason}], nextCursor}` — 100 per page, `nextCursor:null` on the last page | local read |
+
+`UploadFolderJob` = `{jobId, position, name, targetFolderId:string|null,
+targetLabel, state:"counting"|"waiting"|"running"|"paused"|"stopped"|"done",
+reason:string|null, filesTotal:number|null, bytesTotal:number|null, filesDone,
+bytesDone, filesFailed, filesSkipped, speedBps, createdAtMs,
+completedAtMs:number|null}`. `filesDone` includes skipped files; `filesFailed`
+is counted from the failed rows, never from a second counter. `reason` codes:
+`target_deleted`, `target_parent_deleted`, `failure_limit:<code>`, `cancelled`,
+`storage_failed`, `source_unreadable`, `upload_limit_exceeded`.
+
+`UploadPace` = `{state:"open"|"closed", reason:"slowed"|"network"|"space"|
+"traffic"|"daily"|null, resumesAtMs:number|null}`. Until lane U2 lands the
+pace is always `open`.
+
+`UploadFolderTotal` = `{foldersTotal, foldersDone, filesTotal:number|null,
+filesDone, filesFailed, bytesTotal:number|null, bytesDone, speedBps,
+secondsLeft:number|null}`; speed comes from the last 5 minutes and
+`secondsLeft` is null before one minute has passed.
+
+The existing `transfer_subscribe` channel gains three events (revisions keep
+increasing by one across all kinds):
+`{kind:"folders", sessionId, revision, changed:UploadFolderJob[], removed:string[], total}`
+(at most one per 500 ms, plus an immediate flush for user control),
+`{kind:"pace", sessionId, revision, pace}` and
+`{kind:"folder_scan", sessionId, revision, grantId, files, bytes, done}`
+while the dialog of a large drop or pick is open. Job files send no `task`,
+`removed` or terminal event and never appear in the snapshot.
+
+A repeated `requestId` answers from `upload_folder_jobs`; the same source
+root and target while a job is not done returns the live job with item error
+`folder_job_exists` (UI: 「已在上传列表中」). `resume` of a `target_deleted`
+job recreates the folder under its recorded parent; when the parent is gone
+too the job stops with `target_parent_deleted` and only cancel is left.
+The source path never leaves Rust.

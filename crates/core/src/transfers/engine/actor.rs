@@ -107,6 +107,38 @@ pub(in crate::transfers) fn spawn_command_loop(
                             engine.handle_upload_reconciled(id, attempt, operation, user_retry, outcome).await;
                         }
                         EngineCommand::SessionObserved => {}
+                        EngineCommand::RegisterUploadFolders { expected, epoch, jobs, reply } => {
+                            let _ = reply.send(engine.register_folder_jobs(&expected, epoch, jobs).await);
+                        }
+                        EngineCommand::UploadFolderPortionReady { job_id, epoch, portion } => {
+                            engine.handle_portion_ready(job_id, epoch, *portion).await;
+                        }
+                        EngineCommand::UploadFolderScanProgress { key, files, bytes, done, error } => {
+                            engine.handle_scan_progress(key, files, bytes, done, error).await;
+                        }
+                        EngineCommand::UploadFolderCheckDone { job_id, epoch, result } => {
+                            engine.handle_check_done(job_id, epoch, *result).await;
+                        }
+                        EngineCommand::UploadFolderRetry { id, epoch } => {
+                            engine.handle_job_file_retry(&id, epoch).await;
+                        }
+                        EngineCommand::ControlUploadFolders { expected, action, job_ids, reply } => {
+                            let result = match engine.ensure_session(&expected).await {
+                                Ok(()) => engine.handle_control_folders(action, job_ids).await
+                                    .map(|()| engine.folders_view()),
+                                Err(error) => Err(error),
+                            };
+                            let _ = reply.send(result);
+                        }
+                        EngineCommand::UploadFoldersSnapshot { expected, reply } => {
+                            let _ = reply.send(engine.folders_snapshot(&expected).await);
+                        }
+                        EngineCommand::UploadFolderFailures { expected, job_id, cursor, reply } => {
+                            let _ = reply.send(engine.folder_failures(&expected, &job_id, cursor).await);
+                        }
+                        EngineCommand::FlushUploadFolders => {
+                            engine.flush_folders();
+                        }
                     }
                 }
                 report = report_rx.recv() => {

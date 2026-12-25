@@ -221,6 +221,32 @@ pub const UPLOAD_PART_MAX_RETRIES: u32 = 5;
 pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000];
 /// LUP-B05: bounded ring capacity for redacted upload admission lines.
 pub const UPLOAD_ADMISSION_DIAG_CAP: usize = 64;
+// LUP L1 folder jobs
+/// LUP-B10: a drop whose folders hold more than this many files together
+/// becomes one job per top folder; the classification count stops at +1.
+pub const UPLOAD_JOB_CLASSIFY_FILES: usize = 500;
+pub const UPLOAD_JOB_MAX_FOLDERS: usize = 2_000;
+pub const UPLOAD_JOB_MAX_FILES: usize = 500_000;
+/// Plan §6: more than 50 000 entries in ONE directory is refused.
+pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000;
+/// LUP-B11: at most 300 job files are tasks at once; under 150 the feeder
+/// reads the next portion of 150.
+pub const UPLOAD_JOB_TASK_CAP: usize = 300;
+pub const UPLOAD_JOB_FEED_LOW: usize = 150;
+pub const UPLOAD_JOB_PORTION: usize = 150;
+/// LUP-B15: a job stops after 100 final failures in a row or 1 000 in all.
+pub const UPLOAD_JOB_FAILURE_STREAK: u32 = 100;
+pub const UPLOAD_JOB_FAILURE_TOTAL: u64 = 1_000;
+/// LUP-B17: the filling folder is listed at most every 10 s while open.
+pub const UPLOAD_JOB_LIST_MIN_INTERVAL_MS: u64 = 10_000;
+/// LUP-B33: folders events coalesce to one update per 500 ms.
+pub const UPLOAD_FOLDERS_FLUSH_MS: u64 = 500;
+/// Wire §9: time left comes from the last 5 min, not before 1 min has passed.
+pub const UPLOAD_FOLDERS_SPEED_WINDOW_MS: u64 = 300_000;
+pub const UPLOAD_FOLDERS_ETA_MIN_MS: u64 = 60_000;
+pub const UPLOAD_FOLDER_FAILURES_PAGE: u32 = 100;
+/// LUP-B18: re-sent files get ordinals beyond every real walk position.
+pub const UPLOAD_JOB_RESEND_ORDINAL_BASE: u64 = 1_000_000_000;
 pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
 
 // trash

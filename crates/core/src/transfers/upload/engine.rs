@@ -124,6 +124,7 @@ impl Engine {
         })
         .await?;
         if state != next.state
+            && !self.job_of_task.contains_key(&next.transfer_id)
             && let Some(assembly) = &self.upload
         {
             use mypikpak_domain::library::UploadOutcome;
@@ -255,6 +256,10 @@ impl Engine {
     ) -> Result<bool, DomainError> {
         use ControlAction::{Cancel, Pause, Resume, Retry};
         use TransferState::{Failed, Paused, Pausing, Queued, Removed, Running};
+        // LUP-B16: job files are controlled through their job, not per file.
+        if self.job_of_task.contains_key(id) {
+            return Ok(false);
+        }
         let Some(mut next) = self
             .tasks
             .get(id)
@@ -369,6 +374,10 @@ impl Engine {
         &mut self,
         id: &TransferId,
     ) -> Result<(), DomainError> {
+        // LUP-B16: a job file is removed through its job.
+        if self.job_of_task.contains_key(id) {
+            return Err(DomainError::InvalidInput);
+        }
         let mut next = self
             .tasks
             .get(id)
@@ -469,23 +478,41 @@ impl Engine {
         self.save_upload(next).await
     }
 
+    /// The shared settle preamble: the upload record plus the runtime flags a
+    /// settle reads. `None` means the task is gone (the caller releases the slot).
+    pub(in crate::transfers) fn settle_context(
+        &self,
+        id: &TransferId,
+    ) -> Option<(UploadTaskRecord, bool, u32, u64)> {
+        let runtime = self.tasks.get(id)?;
+        let upload = runtime.upload.clone()?;
+        Some((
+            upload,
+            runtime.cancel_pending,
+            runtime.auto_retries,
+            runtime.auto_reconciled_attempt,
+        ))
+    }
+
     pub(in crate::transfers) async fn settle_upload(
         &mut self,
         id: &TransferId,
         outcome: WorkerOutcome,
     ) {
-        let Some(runtime) = self.tasks.get(id) else {
-            self.scheduler.release_slot();
+        // LUP L1: a job file settles through the folder-job path (B12/B15).
+        if let Some(job_id) = self.job_of_task.get(id).cloned() {
+            self.settle_job_file(id, job_id, outcome).await;
             return;
-        };
-        let Some(mut next) = runtime.upload.clone() else {
+        }
+        let Some((mut next, cancel_pending, auto_retries, reconciled)) = self.settle_context(id)
+        else {
             self.scheduler.release_slot();
             return;
         };
         let prev_bytes = next.bytes;
         match outcome {
             WorkerOutcome::Completed(receipt) => {
-                next.state = if runtime.cancel_pending {
+                next.state = if cancel_pending {
                     TransferState::Removed
                 } else {
                     TransferState::Completed
@@ -495,14 +522,14 @@ impl Engine {
                 next.needs_reprobe = false;
             }
             WorkerOutcome::Stopped => {
-                next.state = if runtime.cancel_pending {
+                next.state = if cancel_pending {
                     TransferState::Removed
                 } else {
                     TransferState::Paused
                 };
             }
             WorkerOutcome::Failed(error) => {
-                next.state = if runtime.cancel_pending {
+                next.state = if cancel_pending {
                     TransferState::Removed
                 } else {
                     TransferState::Failed
@@ -510,7 +537,7 @@ impl Engine {
                 next.error = Some(stable_code(error).into());
             }
             WorkerOutcome::SourceUnavailable => {
-                next.state = if runtime.cancel_pending {
+                next.state = if cancel_pending {
                     TransferState::Removed
                 } else {
                     TransferState::Paused
@@ -522,7 +549,6 @@ impl Engine {
         // ambiguous one gets its single automatic reconcile first.
         let transient = transient_upload_code(next.error.as_deref());
         let ambiguous = next.error.as_deref() == Some("outcome_unknown");
-        let (auto_retries, reconciled) = (runtime.auto_retries, runtime.auto_reconciled_attempt);
         let (state, failed_attempt) = (next.state, next.attempt);
         // TRF-U06: a Completed settle notifies the completion observer (the
         // slot is a no-op when no session observer is wired) before the

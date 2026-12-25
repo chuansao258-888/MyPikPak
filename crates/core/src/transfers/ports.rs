@@ -263,12 +263,150 @@ pub trait TransferStore: Send + Sync {
     }
     fn set_removal_intent(&self, id: &TransferId) -> Result<(), StorageError>;
     fn clear_intent(&self, id: &TransferId) -> Result<(), StorageError>;
+
+    // ---- LUP L1 folder jobs ----
+    fn load_upload_folder_jobs(
+        &self,
+        _account: &str,
+    ) -> Result<Vec<mypikpak_domain::transfers::UploadFolderJobRecord>, StorageError> {
+        Ok(Vec::new())
+    }
+    /// Open (non-failed, non-removed) job tasks for restart, each with its job
+    /// id. Failed job rows stay in the store and never re-enter the engine
+    /// (LUP-B15).
+    fn load_upload_folder_job_tasks(
+        &self,
+        _account: &str,
+    ) -> Result<Vec<(String, UploadTaskRecord)>, StorageError> {
+        Ok(Vec::new())
+    }
+    fn load_upload_folder_failed_tasks(
+        &self,
+        _job_id: &str,
+    ) -> Result<Vec<UploadTaskRecord>, StorageError> {
+        Ok(Vec::new())
+    }
+    /// One transaction: the request header, the job rows and any normal
+    /// (non-job) tasks of the same drop. A job whose source root and target
+    /// match a live job is not inserted again (LUP-B19); it comes back in
+    /// `existing`.
+    fn insert_upload_folder_jobs(
+        &self,
+        _header: &TransferRequestRecord,
+        _jobs: &[mypikpak_domain::transfers::UploadFolderJobRecord],
+        _result: &UploadAdmission,
+        _tasks: &[UploadTaskRecord],
+    ) -> Result<FolderAdmission, StorageError> {
+        Err(StorageError::Failed)
+    }
+    fn replay_upload_folder_jobs(
+        &self,
+        _account: &str,
+        _request: &str,
+    ) -> Result<Vec<mypikpak_domain::transfers::UploadFolderJobRecord>, StorageError> {
+        Ok(Vec::new())
+    }
+    /// LUP-B11: the tasks of one portion, their ledger rows and the job cursor
+    /// in ONE transaction; skipped files (LUP-B14) advance the same cursor.
+    fn write_upload_folder_portion(
+        &self,
+        _job_id: &str,
+        _cursor: Option<&str>,
+        _skipped_files: u64,
+        _skipped_bytes: u64,
+        _tasks: &[UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// LUP-B12: ONE call, ONE transaction: counts up, task row, ledger row and
+    /// multipart checkpoint of the finished file deleted.
+    fn complete_upload_folder_file(
+        &self,
+        _job_id: &str,
+        _id: &TransferId,
+        _bytes: u64,
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// A cancelled job file leaves no row; its server-side cleanup marker (if
+    /// any) is written in the same transaction (TRF-U01 / LUP-B16).
+    fn remove_upload_folder_file(
+        &self,
+        _record: &UploadTaskRecord,
+        _previous: TransferState,
+        _attempt: u64,
+        _cleanup: Option<&UploadRemoteCleanup>,
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    fn update_upload_folder_job(
+        &self,
+        _record: &mypikpak_domain::transfers::UploadFolderJobRecord,
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// The background count finished (LUP-B10): totals set, `counting` becomes
+    /// `running` unless the job was paused or stopped meanwhile.
+    fn record_upload_folder_scan(
+        &self,
+        _job_id: &str,
+        _files_total: u64,
+        _bytes_total: u64,
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// LUP-B15: the failed-file number comes from the rows, never a counter.
+    fn count_upload_folder_failures(&self, _job_id: &str) -> Result<u64, StorageError> {
+        Ok(0)
+    }
+    fn read_upload_folder_failures(
+        &self,
+        _job_id: &str,
+        _cursor: Option<&str>,
+        _limit: u32,
+    ) -> Result<Vec<UploadFolderFailure>, StorageError> {
+        Ok(Vec::new())
+    }
+    /// LUP-B18: files still missing after the one re-send become failed rows
+    /// without ever running as tasks.
+    fn insert_upload_folder_failures(
+        &self,
+        _job_id: &str,
+        _tasks: &[UploadTaskRecord],
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+    /// Delete the job and every row that belongs to it (tasks, ledger rows,
+    /// multipart checkpoints). Running files are settled by the engine first.
+    fn remove_upload_folder_job(&self, _job_id: &str) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
+}
+
+/// LUP-B19: the jobs a folder admission inserted, plus the live jobs it
+/// refused to duplicate.
+#[derive(Clone, Debug)]
+pub struct FolderAdmission {
+    pub outcome: InsertOutcome,
+    pub inserted: Vec<mypikpak_domain::transfers::UploadFolderJobRecord>,
+    pub existing: Vec<mypikpak_domain::transfers::UploadFolderJobRecord>,
+}
+
+/// One page row of `transfer_upload_folder_failures` (wire contract §9).
+/// `item_key` is the page cursor and never goes on the wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadFolderFailure {
+    pub task_id: TransferId,
+    pub relative_path: String,
+    pub reason: Option<String>,
+    pub item_key: String,
 }
 
 pub use super::upload::{
+    FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile,
     MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants, UploadCheckpoint,
     UploadMultipartCheckpoint, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult,
-    UploadTarget, UploadWrite,
+    UploadTarget, UploadTargetChild, UploadWrite,
 };
 
 #[derive(Clone, Debug)]

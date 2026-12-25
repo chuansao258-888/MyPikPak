@@ -38,6 +38,23 @@ pub(super) fn ambiguous(error: DomainError) -> DomainError {
     }
 }
 
+/// LUP-B18: a folder-job file sends no receipt read. Its receipt is
+/// synthesized from the polled file id and the requested name; the end check
+/// of the job (LUP-B18) compares the landed listing instead. `None` for every
+/// normal upload, which keeps the receipt GET.
+pub(super) fn job_receipt(
+    request: &UploadWrite<'_>,
+    file_id: Option<String>,
+) -> Option<UploadReceipt> {
+    if !mypikpak_domain::transfers::is_upload_job_operation(request.operation) {
+        return None;
+    }
+    Some(UploadReceipt {
+        remote_entry_id: EntryId(file_id?),
+        final_name: request.target.name.clone(),
+    })
+}
+
 /// PV-25 status helper: an object-storage 403 means the session's
 /// temporary credentials are no longer accepted.
 pub(super) fn credentials_expired(error: &ObjectError) -> bool {
@@ -436,13 +453,18 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 drop(state);
                 let answer = upload_session::query_upload_task_once(&self.client, &task_id).await;
                 state = session.lock().await;
-                if let PollAnswer::Completed(file_id) = answer
-                    && let Some(receipt) =
-                        upload_session::read_receipt(&self.client, file_id.as_deref()).await
-                {
-                    state.receipt = Some(receipt.clone());
-                    state.forget_credentials();
-                    return Ok(receipt);
+                if let PollAnswer::Completed(file_id) = answer {
+                    let receipt = match job_receipt(request, file_id.clone()) {
+                        Some(receipt) => Some(receipt),
+                        None => {
+                            upload_session::read_receipt(&self.client, file_id.as_deref()).await
+                        }
+                    };
+                    if let Some(receipt) = receipt {
+                        state.receipt = Some(receipt.clone());
+                        state.forget_credentials();
+                        return Ok(receipt);
+                    }
                 }
             }
             // PV-30: once the PUT is issued its fate is unverifiable.
@@ -484,9 +506,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             }
             match upload_session::wait_upload_task(&self.client, &task_id).await {
                 PollAnswer::Completed(file_id) => {
-                    let Some(receipt) =
-                        upload_session::read_receipt(&self.client, file_id.as_deref()).await
-                    else {
+                    let receipt = match job_receipt(request, file_id.clone()) {
+                        Some(receipt) => Some(receipt),
+                        None => {
+                            upload_session::read_receipt(&self.client, file_id.as_deref()).await
+                        }
+                    };
+                    let Some(receipt) = receipt else {
                         return Err(DomainError::OutcomeUnknown);
                     };
                     state.receipt = Some(receipt.clone());
@@ -608,9 +634,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 .map_err(|_| DomainError::OutcomeUnknown)?;
             match upload_session::wait_upload_task(&self.client, &task_id).await {
                 PollAnswer::Completed(file_id) => {
-                    let Some(receipt) =
-                        upload_session::read_receipt(&self.client, file_id.as_deref()).await
-                    else {
+                    let receipt = match job_receipt(request, file_id.clone()) {
+                        Some(receipt) => Some(receipt),
+                        None => {
+                            upload_session::read_receipt(&self.client, file_id.as_deref()).await
+                        }
+                    };
+                    let Some(receipt) = receipt else {
                         return Err(DomainError::OutcomeUnknown);
                     };
                     let mut state = session.lock().await;
@@ -626,6 +656,21 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
 
     fn supports_parallel_parts(&self) -> bool {
         true
+    }
+
+    /// LUP-B14/B18: the read-only target-directory listing of a folder job.
+    // reuse-ignore: UploadRemote port impl returning UploadTargetChild; name overlap with the DTO only
+    fn list_upload_target<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        target: Option<&'a EntryId>,
+        relative_dir: &'a str,
+    ) -> TransferFuture<'a, Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>> {
+        Box::pin(async move {
+            crate::ops::folder_path::list_target_children(&self.client, target, relative_dir)
+                .await
+                .map_err(ambiguous)
+        })
     }
 
     fn resume_multipart<'a>(

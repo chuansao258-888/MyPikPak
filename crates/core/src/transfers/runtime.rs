@@ -114,6 +114,7 @@ pub(in crate::transfers) struct Subscriber {
     pub(in crate::transfers) resync_pending: bool,
 }
 
+#[derive(Clone)]
 pub(in crate::transfers) struct CurrentSession {
     pub(in crate::transfers) session_id: String,
     pub(in crate::transfers) epoch: u64,

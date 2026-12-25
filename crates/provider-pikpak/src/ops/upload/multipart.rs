@@ -289,8 +289,12 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             // bounded task answer settles it; never a fake failure here.
             return match upload_session::wait_upload_task(&self.client, &task_id).await {
                 PollAnswer::Completed(file_id) => {
-                    let receipt =
-                        upload_session::read_receipt(&self.client, file_id.as_deref()).await;
+                    let receipt = match super::service::job_receipt(request, file_id.clone()) {
+                        Some(receipt) => Some(receipt),
+                        None => {
+                            upload_session::read_receipt(&self.client, file_id.as_deref()).await
+                        }
+                    };
                     match receipt {
                         Some(receipt) => {
                             let mut state = session.lock().await;
@@ -310,9 +314,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         let _ = sends;
         match upload_session::wait_upload_task(&self.client, &task_id).await {
             PollAnswer::Completed(file_id) => {
-                let Some(receipt) =
-                    upload_session::read_receipt(&self.client, file_id.as_deref()).await
-                else {
+                let receipt = match super::service::job_receipt(request, file_id.clone()) {
+                    Some(receipt) => Some(receipt),
+                    None => upload_session::read_receipt(&self.client, file_id.as_deref()).await,
+                };
+                let Some(receipt) = receipt else {
                     return Err(DomainError::OutcomeUnknown);
                 };
                 let mut state = session.lock().await;

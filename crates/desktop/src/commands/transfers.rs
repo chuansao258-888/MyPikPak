@@ -14,9 +14,10 @@ use crate::{
             RevealResultDto, TransferControlInput, TransferEnqueueInput, TransferEventDto,
             TransferPickDirectoryInput, TransferRemoveInput, TransferRevealInput,
             TransferSnapshotDto, TransferSnapshotInput, UploadAdmissionDto, UploadCandidateDto,
-            UploadEnqueueInput, UploadPickInput, UploadPickMode, UploadPickResultDto,
-            UploadReconcileInput, UploadReconcileOutcomeDto, UploadReconcileResultDto,
-            UploadTakeDroppedInput,
+            UploadEnqueueInput, UploadFolderControlInput, UploadFolderFailuresDto,
+            UploadFolderFailuresInput, UploadFoldersDto, UploadFoldersInput, UploadPickInput,
+            UploadPickMode, UploadPickResultDto, UploadReconcileInput, UploadReconcileOutcomeDto,
+            UploadReconcileResultDto, UploadTakeDroppedInput,
         },
         error::IpcError,
     },
@@ -113,9 +114,9 @@ pub async fn transfer_enqueue_upload<R: Runtime>(
         |error| IpcError::transfer(error, OPERATION),
         async {
             require_session(&state, &input.expected_session_id).await?;
-            state
+            let outcome = state
                 .transfer
-                .enqueue_upload(
+                .enqueue_upload_with_folders(
                     &input.expected_session_id,
                     UploadInput {
                         request_id: input.request_id,
@@ -127,8 +128,95 @@ pub async fn transfer_enqueue_upload<R: Runtime>(
                         target: input.target_folder_id.map(EntryId),
                     },
                 )
-                .await?
-                .try_into()
+                .await?;
+            let folders = outcome.folders.into_iter().map(Into::into).collect();
+            Ok(UploadAdmissionDto::try_from(outcome.admission)?.with_folders(folders))
+        },
+    )
+    .await
+}
+
+/// LUP wire §9: the folder-job snapshot and the state of the one pace.
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_upload_folders<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: UploadFoldersInput,
+) -> Result<UploadFoldersDto, IpcError> {
+    require_scope(&window, WindowScope::Workspace)?;
+    const OPERATION: &str = "transfer.upload_folders";
+    timed_command(
+        &state,
+        OPERATION,
+        |error| IpcError::transfer(error, OPERATION),
+        async {
+            require_session(&state, &input.expected_session_id).await?;
+            state
+                .transfer
+                .upload_folders(&input.expected_session_id)
+                .await
+                .map(Into::into)
+        },
+    )
+    .await
+}
+
+/// LUP-B16: pause/resume/cancel/retry_failed/remove on jobs; empty ids = all.
+#[tauri::command]
+#[specta::specta]
+// reuse-ignore: IPC command shell for job control; delegates to the service facade (different layers)
+pub async fn transfer_upload_folder_control<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: UploadFolderControlInput,
+) -> Result<UploadFoldersDto, IpcError> {
+    require_scope(&window, WindowScope::Workspace)?;
+    const OPERATION: &str = "transfer.upload_folder_control";
+    timed_command(
+        &state,
+        OPERATION,
+        |error| IpcError::transfer(error, OPERATION),
+        async {
+            require_session(&state, &input.expected_session_id).await?;
+            state
+                .transfer
+                .control_upload_folders(
+                    &input.expected_session_id,
+                    input.action.into(),
+                    input.job_ids,
+                )
+                .await
+                .map(Into::into)
+        },
+    )
+    .await
+}
+
+/// LUP wire §9: one page of 100 failed files of a job.
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_upload_folder_failures<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: UploadFolderFailuresInput,
+) -> Result<UploadFolderFailuresDto, IpcError> {
+    require_scope(&window, WindowScope::Workspace)?;
+    const OPERATION: &str = "transfer.upload_folder_failures";
+    timed_command(
+        &state,
+        OPERATION,
+        |error| IpcError::transfer(error, OPERATION),
+        async {
+            require_session(&state, &input.expected_session_id).await?;
+            let (items, next_cursor) = state
+                .transfer
+                .upload_folder_failures(&input.expected_session_id, &input.job_id, input.cursor)
+                .await?;
+            Ok(UploadFolderFailuresDto {
+                items: items.into_iter().map(Into::into).collect(),
+                next_cursor,
+            })
         },
     )
     .await
@@ -294,6 +382,21 @@ fn event_dto(event: mypikpak_core::transfers::TransferEvent) -> TransferEventDto
         | TransferEvent::ResyncRequired {
             session_id,
             revision,
+        }
+        | TransferEvent::Folders {
+            session_id,
+            revision,
+            ..
+        }
+        | TransferEvent::Pace {
+            session_id,
+            revision,
+            ..
+        }
+        | TransferEvent::FolderScan {
+            session_id,
+            revision,
+            ..
         } => (session_id.clone(), *revision),
     };
     TransferEventDto::try_from(event).unwrap_or(TransferEventDto::ResyncRequired {

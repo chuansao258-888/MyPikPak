@@ -221,6 +221,16 @@ impl TransferService {
             commands: command_tx.clone(),
             diag,
             spawns: spawns.clone(),
+            folder_jobs: HashMap::new(),
+            job_of_task: HashMap::new(),
+            pace: Arc::new(crate::transfers::upload::pace::AlwaysOpenGate),
+            folders_dirty: std::collections::HashSet::new(),
+            folders_removed: Vec::new(),
+            folders_flush_pending: false,
+            folders_speed_samples: std::collections::VecDeque::new(),
+            feeding_job: None,
+            checking_job: None,
+            scan_pending: HashMap::new(),
         };
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();
@@ -265,6 +275,25 @@ impl TransferService {
         self.remote
             .clone()
             .ok_or(DomainError::UnsupportedCapability)
+    }
+
+    /// Fire-and-forget command (LUP-B10 scan progress): a closed engine
+    /// simply drops it.
+    pub(in crate::transfers) fn send_command(&self, command: EngineCommand) {
+        let _ = self.commands.send(command);
+    }
+
+    /// The store + non-empty-session preamble shared by the local read/control
+    /// commands.
+    pub(in crate::transfers) fn local_session(
+        &self,
+        expected: &str,
+    ) -> Result<String, DomainError> {
+        self.store()?;
+        if expected.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        Ok(expected.to_string())
     }
 
     pub(in crate::transfers) async fn request<T>(

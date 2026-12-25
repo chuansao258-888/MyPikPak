@@ -75,8 +75,46 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (28, migrations::checksum(migrations::MIGRATIONS[27].sql)),
             (29, migrations::checksum(migrations::MIGRATIONS[28].sql)),
             (30, migrations::checksum(migrations::MIGRATIONS[29].sql)),
+            (32, migrations::checksum(migrations::MIGRATIONS[30].sql)),
         ]
     );
+}
+
+/// LUP merge decision: this branch registers 0032 without 0031 (organizing
+/// lane). A database that applied 32 must accept a registry where 31 was
+/// inserted before it, applying only 31 on the next start.
+#[test]
+fn lup_merge_0031_inserts_before_applied_0032() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = Connection::open(dir.path().join("merge.sqlite3")).unwrap();
+    migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+    let mut merged: Vec<migrations::Migration> = migrations::MIGRATIONS[..30]
+        .iter()
+        .map(|m| migrations::Migration {
+            version: m.version,
+            sql: m.sql,
+        })
+        .collect();
+    merged.push(migrations::Migration {
+        version: 31,
+        sql: "CREATE TABLE organizing_placeholder(x);",
+    });
+    merged.push(migrations::Migration {
+        version: 32,
+        sql: migrations::MIGRATIONS[30].sql,
+    });
+    migrations::apply(&mut conn, &merged).unwrap();
+    let versions: Vec<i64> = conn
+        .prepare("SELECT version FROM schema_migrations ORDER BY version")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(versions.last(), Some(&32));
+    assert!(versions.contains(&31));
+    // Idempotent on the merged registry.
+    migrations::apply(&mut conn, &merged).unwrap();
 }
 
 #[test]

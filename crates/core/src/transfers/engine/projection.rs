@@ -13,7 +13,14 @@ use crate::transfers::{
 
 impl super::core::Engine {
     pub(in crate::transfers) fn snapshot(&self) -> TransferSnapshot {
-        let mut tasks: Vec<TransferTaskView> = self.tasks.values().map(Runtime::view).collect();
+        // LUP-B17: job files never appear as task rows; the page reads them
+        // through the folders views.
+        let mut tasks: Vec<TransferTaskView> = self
+            .tasks
+            .values()
+            .filter(|runtime| !self.job_of_task.contains_key(&runtime.task.transfer_id))
+            .map(Runtime::view)
+            .collect();
         tasks.sort_by(|a, b| a.transfer_id.0.cmp(&b.transfer_id.0));
         TransferSnapshot {
             session_id: self
@@ -32,6 +39,7 @@ impl super::core::Engine {
         let baseline = self
             .tasks
             .values()
+            .filter(|runtime| !self.job_of_task.contains_key(&runtime.task.transfer_id))
             .filter_map(|runtime| {
                 let kind = match runtime.task.state {
                     TransferState::Completed => NotificationKind::TaskCompleted,
@@ -56,6 +64,14 @@ impl super::core::Engine {
     }
 
     pub(in crate::transfers) fn emit(&mut self, update: TransferUpdate) {
+        // LUP-B17: a job file sends no task, removed or terminal event.
+        let in_job = match &update {
+            TransferUpdate::Task(view) => self.job_of_task.contains_key(&view.transfer_id),
+            TransferUpdate::Removed(id) => self.job_of_task.contains_key(id),
+        };
+        if in_job {
+            return;
+        }
         if let TransferUpdate::Task(ref view) = update
             && let Some(event) = record_terminal_transition(
                 &mut self.last_notified_terminal,
@@ -74,6 +90,71 @@ impl super::core::Engine {
             return;
         };
         self.revision += 1;
+        let session_id = current.session_id.clone();
+        let revision = self.revision;
+        self.broadcast(TransferEvent::Delta {
+            session_id,
+            revision,
+            update,
+        });
+    }
+
+    /// LUP-B17/B33: the folders event of one flush.
+    // reuse-ignore: LUP folders-event emitter; parallels the task emit but carries job views (shared event vocabulary only)
+    pub(in crate::transfers) fn emit_folders(
+        &mut self,
+        changed: Vec<crate::transfers::views::UploadFolderJobView>,
+        removed: Vec<String>,
+        total: crate::transfers::views::UploadFolderTotalView,
+    ) {
+        if self.session_stale() {
+            self.subscribers.clear();
+            return;
+        }
+        let Some(current) = self.current.as_ref() else {
+            return;
+        };
+        self.revision += 1;
+        self.broadcast(TransferEvent::Folders {
+            session_id: current.session_id.clone(),
+            revision: self.revision,
+            changed,
+            removed,
+            total,
+        });
+    }
+
+    /// LUP-B10: count progress while the confirm dialog of a large drop is open.
+    // reuse-ignore: LUP scan-progress emitter; distinct payload from the task emit (shared event vocabulary only)
+    pub(in crate::transfers) fn emit_folder_scan(
+        &mut self,
+        grant_id: String,
+        files: u64,
+        bytes: u64,
+        done: bool,
+    ) {
+        if self.session_stale() {
+            self.subscribers.clear();
+            return;
+        }
+        let Some(current) = self.current.as_ref() else {
+            return;
+        };
+        self.revision += 1;
+        self.broadcast(TransferEvent::FolderScan {
+            session_id: current.session_id.clone(),
+            revision: self.revision,
+            grant_id,
+            files,
+            bytes,
+            done,
+        });
+    }
+
+    fn broadcast(&mut self, event: TransferEvent) {
+        let Some(current) = self.current.as_ref() else {
+            return;
+        };
         let session_id = current.session_id.clone();
         let revision = self.revision;
         self.subscribers.retain_mut(|subscriber| {
@@ -98,11 +179,7 @@ impl super::core::Engine {
                     })
                     .is_ok();
             }
-            match subscriber.sender.try_send(TransferEvent::Delta {
-                session_id: session_id.clone(),
-                revision,
-                update: update.clone(),
-            }) {
+            match subscriber.sender.try_send(event.clone()) {
                 Ok(()) => true,
                 Err(mpsc::error::TrySendError::Full(_)) => {
                     subscriber.resync_pending = true;

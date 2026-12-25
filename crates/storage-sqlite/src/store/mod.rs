@@ -33,6 +33,7 @@ mod subtitle_choice;
 mod thumbnail_links;
 mod transfers;
 mod upload_cleanup;
+mod upload_folder_jobs;
 mod uploads;
 mod vacuum;
 pub(crate) mod writer_watch;

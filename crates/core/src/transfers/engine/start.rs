@@ -259,6 +259,26 @@ impl super::core::Engine {
     }
 
     pub(in crate::transfers) async fn fail_runtime(&mut self, id: &TransferId, error: DomainError) {
+        // LUP L1: a job file fails through the folder-job settle (B15).
+        if let Some(job_id) = self.job_of_task.get(id).cloned() {
+            let attempt = self
+                .tasks
+                .get(id)
+                .map(|runtime| runtime.attempt)
+                .unwrap_or(0);
+            let worker = crate::shared::sync::lock(&self.workers).remove(&attempt);
+            if let Some(worker) = worker {
+                worker.abort();
+                let _ = worker.await;
+            }
+            self.settle_job_file(
+                id,
+                job_id,
+                crate::transfers::upload::WorkerOutcome::Failed(error),
+            )
+            .await;
+            return;
+        }
         let code = stable_code(error);
         let Some(runtime) = self.tasks.get_mut(id) else {
             self.scheduler.release_slot();
@@ -313,6 +333,18 @@ impl super::core::Engine {
 
     pub(in crate::transfers) async fn pump(&mut self) {
         while !self.session_stale() {
+            // LUP-B20/B22 (lane U2): the one place the pace is asked before
+            // the next upload leaves the queue. A closed gate holds no slot
+            // and no worker; until U2 lands the gate is always open.
+            if let Some(next) = self.scheduler.front()
+                && self
+                    .tasks
+                    .get(next)
+                    .is_some_and(|runtime| runtime.upload.is_some())
+                && !self.pace.pass()
+            {
+                break;
+            }
             let Some(id) = self.scheduler.take_next() else {
                 break;
             };

@@ -26,6 +26,8 @@ pub use power::PowerSignal;
 pub use service::facade::TransferService;
 pub use views::{
     ControlAction, ControlOutcome, Destination, ENQUEUE_OPERATION, EnqueueOutcome,
-    FailedFileDelete, PartialFailure, RemoveOutcome, RevealResult, RevealStatus, TransferEvent,
-    TransferSnapshot, TransferTaskView, TransferUpdate, UploadTaskView,
+    FailedFileDelete, FolderControlAction, PartialFailure, RemoveOutcome, RevealResult,
+    RevealStatus, TransferEvent, TransferSnapshot, TransferTaskView, TransferUpdate,
+    UploadEnqueueOutcome, UploadFolderJobView, UploadFolderJobViewState, UploadFolderTotalView,
+    UploadFoldersView, UploadPaceReason, UploadPaceState, UploadPaceView, UploadTaskView,
 };

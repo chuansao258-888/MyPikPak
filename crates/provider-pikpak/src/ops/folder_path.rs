@@ -88,6 +88,74 @@ pub(crate) async fn ensure_relative_dir<T: ApiTransport, S: Sleeper>(
     Ok(parent)
 }
 
+/// LUP-B14/B18: read-only resolution of `relative_dir` under `base`;
+/// `Ok(None)` when a segment does not exist. Creates nothing.
+pub(crate) async fn resolve_relative_dir<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    base: Option<&EntryId>,
+    relative_dir: &str,
+) -> Result<Option<String>, DomainError> {
+    let mut parent = base.map(|id| id.0.clone()).unwrap_or_default();
+    for segment in relative_dir
+        .split('/')
+        .map(str::trim)
+        .filter(|part| !part.is_empty() && *part != ".")
+    {
+        match find_folder(client, &parent, segment).await? {
+            Some(id) => parent = id,
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(parent))
+}
+
+/// LUP-B14/B18: every child of `base + relative_dir`, read-only. `Ok(None)`
+/// when the directory does not exist yet; every page is read so the
+/// end-of-job comparison sees the whole folder.
+// reuse-ignore: read-only target-directory listing for LUP-B18; expand_entry is download enqueue expansion (different domains)
+pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    base: Option<&EntryId>,
+    relative_dir: &str,
+) -> Result<Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>, DomainError> {
+    use mypikpak_core::transfers::ports::UploadTargetChild;
+    let Some(parent) = resolve_relative_dir(client, base, relative_dir).await? else {
+        return Ok(None);
+    };
+    let filter_json = filters(Some(false), None, None)?;
+    let mut token = None;
+    let mut seen = BTreeSet::new();
+    let mut children = Vec::new();
+    for _ in 0..MAX_FOLDER_PAGES {
+        let (files, next, _) = client
+            .list_files(
+                &parent,
+                FOLDER_PAGE_SIZE,
+                filter_json.clone(),
+                token.as_deref(),
+            )
+            .await?;
+        for file in &files {
+            let entry = decode_entry(file).map_err(|_| DomainError::DriveInvalidResponse)?;
+            children.push(UploadTargetChild {
+                name: entry.name,
+                size: file.size.unwrap_or(0),
+                folder: entry.kind == EntryKind::Folder,
+            });
+        }
+        match next {
+            None => return Ok(Some(children)),
+            Some(next_token) => {
+                if !seen.insert(next_token.clone()) {
+                    return Err(DomainError::DriveInvalidResponse);
+                }
+                token = Some(next_token);
+            }
+        }
+    }
+    Err(DomainError::DrivePaginationLimit)
+}
+
 async fn find_folder<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
     parent: &str,

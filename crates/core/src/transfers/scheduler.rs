@@ -31,6 +31,12 @@ impl Scheduler {
         before != self.queue.len()
     }
 
+    /// The queue head without taking it (the LUP pace asks before an upload
+    /// is taken).
+    pub fn front(&self) -> Option<&TransferId> {
+        self.queue.front()
+    }
+
     pub fn take_next(&mut self) -> Option<TransferId> {
         if self.active >= self.max_active {
             return None;

@@ -114,6 +114,64 @@ pub struct UploadReceipt {
     pub final_name: String,
 }
 
+/// LUP-B11: the operation-id prefix of a folder-job file. It is the one marker
+/// that travels from the engine through the worker to the provider: the worker
+/// skips the per-file target-label read and the provider skips the receipt read
+/// (LUP-B18). Normal uploads keep the `upload-` prefix without `job-`.
+pub const UPLOAD_JOB_OPERATION_PREFIX: &str = "upload-job-";
+
+pub fn is_upload_job_operation(operation: &OperationId) -> bool {
+    operation.0.starts_with(UPLOAD_JOB_OPERATION_PREFIX)
+}
+
+/// LUP L1: one top folder of a large drop. `files_failed` is deliberately not a
+/// field: it is counted from the failed `upload_tasks` rows (LUP-B15).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadFolderJobState {
+    Counting,
+    Running,
+    Paused,
+    Stopped,
+    Done,
+}
+
+impl UploadFolderJobState {
+    /// The feeder may take files from a job in these states (LUP-B11).
+    pub fn feedable(self) -> bool {
+        matches!(self, Self::Counting | Self::Running)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct UploadFolderJobRecord {
+    pub job_id: String,
+    pub account: AccountScope,
+    pub request_id: String,
+    pub position: u32,
+    /// The job row itself is the permission to read this folder after a
+    /// restart (LUP-B13); no live grant is needed.
+    pub source_root: PrivatePath,
+    pub display_name: String,
+    pub target: Option<EntryId>,
+    /// Parent of `target`, kept so 「继续」 can recreate a deleted target
+    /// folder (LUP-B1A). `None` for the root.
+    pub target_parent: Option<EntryId>,
+    pub target_label: String,
+    pub state: UploadFolderJobState,
+    pub reason: Option<String>,
+    /// Last admitted path relative to `source_root`, '/'-separated (LUP-B11).
+    pub cursor: Option<String>,
+    pub files_total: Option<u64>,
+    pub bytes_total: Option<u64>,
+    pub files_done: u64,
+    pub bytes_done: u64,
+    pub files_skipped: u64,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub completed_at: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferState {

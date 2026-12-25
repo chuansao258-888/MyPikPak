@@ -278,9 +278,37 @@ impl AppState {
             .ok_or(DomainError::UnsupportedCapability)?;
         let paths = picker(folder).await?;
         let selections = scan_paths(paths, folder).await?;
-        self.transfer.with_upload_session(expected, epoch, || {
+        let issued = self.transfer.with_upload_session(expected, epoch, || {
             self.upload_sources.issue(expected, selections)
-        })
+        })?;
+        self.spawn_folder_counts(expected, &issued);
+        Ok(issued)
+    }
+
+    /// LUP-B10: the background count of every deferred folder grant, reporting
+    /// through the transfer subscription while the confirm dialog is open.
+    // reuse-ignore: spawns background count tasks; folder_scan_progress is the port reader it reports through (different layers)
+    fn spawn_folder_counts(&self, session: &str, candidates: &[(UploadCandidate, u32)]) {
+        let ids: Vec<mypikpak_domain::transfers::SourceGrantId> = candidates
+            .iter()
+            .map(|(candidate, _)| candidate.source_grant_id.clone())
+            .collect();
+        for (grant_id, deferred) in self.upload_sources.deferred_of(session, &ids) {
+            let transfer = Arc::clone(&self.transfer);
+            let root = deferred.root.clone();
+            let count = Arc::clone(&deferred.count);
+            self.tasks
+                .spawn("upload-folder-count", self.account_scope(), async move {
+                    crate::platform::upload_fs::count_deferred(
+                        root,
+                        count,
+                        Arc::new(move |files, bytes, done| {
+                            transfer.folder_scan_progress(grant_id.clone(), files, bytes, done);
+                        }),
+                    )
+                    .await;
+                });
+        }
     }
 
     /// TRF-DD02: the shared tail for picker and native-drop selections: gate on
@@ -328,7 +356,10 @@ impl AppState {
         let issued = scan_dropped_paths(paths)
             .await
             .and_then(|selections| self.issue_upload_selections(&session.session_id, selections))
-            .and_then(|candidates| self.drop_inbox.put(window, &session.session_id, candidates));
+            .and_then(|candidates| {
+                self.spawn_folder_counts(&session.session_id, &candidates);
+                self.drop_inbox.put(window, &session.session_id, candidates)
+            });
         Some(issued.map_err(|error| IpcError::transfer(error, "transfer.take_dropped_sources")))
     }
 

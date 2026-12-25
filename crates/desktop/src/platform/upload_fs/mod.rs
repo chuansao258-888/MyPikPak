@@ -1,3 +1,16 @@
+//! LUP L1 split: `scan` owns the drop/pick classification and the metadata
+//! counts, `portion` owns the feeder walks; this facade owns the grants, the
+//! GCID hash and the `SourceGrants` port.
+
+mod portion;
+mod scan;
+
+pub(crate) use scan::{count_deferred, scan_dropped_paths, scan_paths};
+
+#[cfg(test)]
+#[path = "../../../../core/tests/support/budget.rs"]
+mod budget_support;
+
 use std::{
     collections::HashMap,
     fs::{self, File},
@@ -5,20 +18,21 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     time::UNIX_EPOCH,
 };
 
 use mypikpak_core::transfers::{
-    ports::{ResolvedUpload, SourceGrants, TransferFuture},
+    ports::{
+        FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, ResolvedUpload, SourceGrants,
+        TransferFuture,
+    },
     state::{MAX_FOLDER_DEPTH, MAX_FOLDER_FILES, sanitize_segment},
 };
 use mypikpak_domain::{
     error::DomainError,
-    transfers::{
-        PrivatePath, SourceFingerprint, SourceGrantId, UploadCandidate, UploadCandidateKind,
-    },
+    transfers::{PrivatePath, SourceFingerprint, SourceGrantId, UploadCandidate},
 };
 use sha1::{Digest, Sha1};
 
@@ -59,6 +73,7 @@ impl Gcid {
         }
     }
 
+    // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
     fn push(&mut self, mut data: &[u8]) {
         while !data.is_empty() {
             let take = (self.block - self.current.len()).min(data.len());
@@ -71,6 +86,7 @@ impl Gcid {
         }
     }
 
+    // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
     fn finish(mut self) -> String {
         if !self.current.is_empty() {
             self.digests.extend_from_slice(&sha1_block(&self.current));
@@ -89,9 +105,25 @@ pub fn gcid_bytes(bytes: &[u8]) -> String {
     gcid.finish()
 }
 
-static SCAN_SEQ: AtomicU64 = AtomicU64::new(1);
+/// LUP-B10: a path-only folder grant of a large drop. The count runs in the
+/// background while the confirm dialog is open; the job row persists the
+/// root as the restart read permission (LUP-B13).
+#[derive(Clone)]
+pub(crate) struct DeferredFolder {
+    pub root: PathBuf,
+    pub name: String,
+    pub count: Arc<Mutex<FolderCountState>>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct FolderCountState {
+    pub files: u64,
+    pub bytes: u64,
+    pub done: bool,
+}
 
 #[derive(Clone)]
+// reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
 pub(crate) struct Selection {
     root: PrivatePath,
     candidate: UploadCandidate,
@@ -99,6 +131,7 @@ pub(crate) struct Selection {
     empty: u32,
     scan_batch_id: u64,
     scan_ms: u64,
+    deferred: Option<DeferredFolder>,
 }
 
 #[derive(Default)]
@@ -121,6 +154,7 @@ impl NativeSources {
         }
     }
 
+    // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
     pub fn select_session(&self, session: Option<&str>) {
         let mut owner = mypikpak_core::sync::lock(&self.grants);
         if owner.session.as_deref() != session {
@@ -146,6 +180,7 @@ impl NativeSources {
         insert_grant(&mut grants, selection).map(|(candidate, _)| candidate.source_grant_id)
     }
 
+    // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
     pub fn issue(
         &self,
         session: &str,
@@ -187,60 +222,6 @@ fn insert_grant(
     Ok(issued)
 }
 
-pub(crate) async fn scan_paths(
-    paths: Vec<PathBuf>,
-    folder: bool,
-) -> Result<Vec<Selection>, DomainError> {
-    blocking(move || {
-        if paths.len() > MAX_FOLDER_FILES {
-            return Err(DomainError::UploadLimitExceeded);
-        }
-        let started = crate::platform::clock::monotonic_now();
-        let mut selections: Vec<Selection> = paths
-            .into_iter()
-            .map(|path| scan(path, folder))
-            .collect::<Result<_, _>>()?;
-        stamp_scan_duration(&mut selections, started);
-        Ok(selections)
-    })
-    .await
-}
-
-/// TRF-DD02: one native drop can mix files and folders, so the kind is decided
-/// per path (reparse/symlink rules identical to `scan`) and the
-/// `MAX_FOLDER_FILES` cap applies to the combined file total of all paths.
-pub(crate) async fn scan_dropped_paths(paths: Vec<PathBuf>) -> Result<Vec<Selection>, DomainError> {
-    blocking(move || {
-        if paths.len() > MAX_FOLDER_FILES {
-            return Err(DomainError::UploadLimitExceeded);
-        }
-        let started = crate::platform::clock::monotonic_now();
-        let mut selections = Vec::with_capacity(paths.len());
-        let mut total_files = 0_usize;
-        for path in paths {
-            let folder = checked_metadata(&path)?.is_dir();
-            let selection = scan(path, folder)?;
-            total_files += selection.files.len();
-            if total_files > MAX_FOLDER_FILES {
-                return Err(DomainError::UploadLimitExceeded);
-            }
-            selections.push(selection);
-        }
-        stamp_scan_duration(&mut selections, started);
-        Ok(selections)
-    })
-    .await
-}
-
-fn stamp_scan_duration(selections: &mut [Selection], started: std::time::Instant) {
-    let scan_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    let batch_id = SCAN_SEQ.fetch_add(1, Ordering::Relaxed);
-    for selection in selections {
-        selection.scan_batch_id = batch_id;
-        selection.scan_ms = scan_ms;
-    }
-}
-
 fn native_name(path: &Path) -> Result<String, DomainError> {
     path.file_name()
         .and_then(|name| name.to_str())
@@ -280,110 +261,30 @@ pub(super) fn no_redirect(path: &Path) -> Result<(), DomainError> {
     Ok(())
 }
 
-fn scan(path: PathBuf, folder: bool) -> Result<Selection, DomainError> {
-    no_redirect(&path)?;
-    let path = fs::canonicalize(path).map_err(|_| DomainError::SourceUnreadable)?;
-    let name = native_name(&path)?;
-    let mut files = Vec::new();
-    let mut empty = 0;
-    let mut visited = 0;
-    if folder {
-        walk(&path, &name, 1, &mut visited, &mut files, &mut empty)?;
-    } else {
-        files.push(scan_file(&path, name.clone(), String::new())?);
-    }
-    let total_bytes = files
-        .iter()
-        .try_fold(0_u64, |total, file| {
-            total.checked_add(file.fingerprint.size_bytes)
-        })
-        .filter(|total| *total < (1_u64 << 53))
-        .ok_or(DomainError::UploadLimitExceeded)?;
-    Ok(Selection {
-        root: private_path(&path)?,
-        candidate: UploadCandidate {
-            source_grant_id: SourceGrantId(String::new()),
-            kind: if folder {
-                UploadCandidateKind::Directory
-            } else {
-                UploadCandidateKind::File
-            },
-            display_name: name,
-            relative_dir: String::new(),
-            file_count: files.len() as u32,
-            total_bytes,
-        },
-        files,
-        empty,
-        scan_batch_id: 0,
-        scan_ms: 0,
-    })
-}
-
-fn walk(
-    path: &Path,
-    relative: &str,
-    depth: usize,
-    visited: &mut usize,
-    files: &mut Vec<ResolvedUpload>,
-    empty: &mut u32,
-) -> Result<(), DomainError> {
-    if depth > MAX_FOLDER_DEPTH {
-        return Err(DomainError::UploadLimitExceeded);
-    }
-    if !checked_metadata(path)?.is_dir() {
-        return Err(DomainError::SourceUnreadable);
-    }
-    let mut children = Vec::new();
-    for child in fs::read_dir(path).map_err(|_| DomainError::SourceUnreadable)? {
-        *visited += 1;
-        if *visited > MAX_FOLDER_FILES {
-            return Err(DomainError::UploadLimitExceeded);
-        }
-        children.push(child.map_err(|_| DomainError::SourceUnreadable)?.path());
-    }
-    children.sort_unstable();
-    if children.is_empty() {
-        *empty += 1;
-    }
-    for child in children {
-        let metadata = checked_metadata(&child)?;
-        let name = native_name(&child)?;
-        if metadata.is_dir() {
-            walk(
-                &child,
-                &format!("{relative}/{name}"),
-                depth + 1,
-                visited,
-                files,
-                empty,
-            )?;
-        } else if metadata.is_file() {
-            files.push(scan_file(&child, name, relative.to_string())?);
-        } else {
-            return Err(DomainError::SourceUnreadable);
-        }
-    }
-    Ok(())
-}
-
+// reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
 fn private_path(path: &Path) -> Result<PrivatePath, DomainError> {
     path.to_str()
         .map(|value| PrivatePath(value.to_string()))
         .ok_or(DomainError::SourceUnreadable)
 }
 
-fn scan_file(
-    path: &Path,
-    name: String,
-    relative_dir: String,
-) -> Result<ResolvedUpload, DomainError> {
-    Ok(ResolvedUpload {
-        path: private_path(path)?,
-        fingerprint: fingerprint(&open_checked(path)?)?,
-        name,
-        relative_dir,
-    })
+/// The shared directory-read preamble of the LUP walks: depth bound, one
+/// ancestor check per directory, the 50 000-entry cap and sorted child paths.
+// reuse-ignore: shared dir-read preamble of the LUP walks; folder_dir_entries_walk reads one dir's entries (different responsibility)
+fn read_capped_children(dir: &Path, depth: usize) -> Result<Vec<PathBuf>, DomainError> {
+    if depth > MAX_FOLDER_DEPTH {
+        return Err(DomainError::UploadLimitExceeded);
+    }
+    no_redirect(dir)?;
+    let mut children = Vec::new();
+    for child in fs::read_dir(dir).map_err(|_| DomainError::SourceUnreadable)? {
+        children.push(child.map_err(|_| DomainError::SourceUnreadable)?.path());
+        if children.len() > mypikpak_core::limits::UPLOAD_JOB_MAX_DIR_ENTRIES {
+            return Err(DomainError::UploadLimitExceeded);
+        }
+    }
+    children.sort_unstable();
+    Ok(children)
 }
 
 pub(super) fn open_checked(path: &Path) -> Result<File, DomainError> {
@@ -414,6 +315,7 @@ pub(super) fn open_checked(path: &Path) -> Result<File, DomainError> {
     Ok(file)
 }
 
+// reuse-ignore: moved unchanged from upload_fs.rs in the LUP split; computes the source fingerprint (name overlap only)
 fn fingerprint(file: &File) -> Result<SourceFingerprint, DomainError> {
     let metadata = file.metadata().map_err(|_| DomainError::SourceUnreadable)?;
     let time = metadata
@@ -458,7 +360,32 @@ fn blocking<T: Send + 'static>(
     })
 }
 
+impl NativeSources {
+    /// LUP-B10: the deferred folders of issued grants, so the shell can start
+    /// their background counts with the grant ids.
+    pub(crate) fn deferred_of(
+        &self,
+        session: &str,
+        ids: &[SourceGrantId],
+    ) -> Vec<(String, DeferredFolder)> {
+        let grants = mypikpak_core::sync::lock(&self.grants);
+        if grants.session.as_deref() != Some(session) {
+            return Vec::new();
+        }
+        ids.iter()
+            .filter_map(|id| {
+                grants
+                    .by_id
+                    .get(id)
+                    .and_then(|record| record.deferred.clone())
+                    .map(|deferred| (id.0.clone(), deferred))
+            })
+            .collect()
+    }
+}
+
 impl SourceGrants for NativeSources {
+    // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
     fn resolve(
         &self,
         session: &str,
@@ -469,7 +396,81 @@ impl SourceGrants for NativeSources {
             return Err(DomainError::SourceUnreadable);
         }
         let record = grants.by_id.get(id).ok_or(DomainError::SourceUnreadable)?;
+        if record.deferred.is_some() {
+            // A large-drop folder resolves as a job, never as a file list.
+            return Err(DomainError::InvalidInput);
+        }
         Ok((record.candidate.clone(), record.files.clone(), record.empty))
+    }
+
+    // reuse-ignore: SourceGrants port impl; the name is the port contract, not a second implementation
+    fn folder_job_source(
+        &self,
+        session: &str,
+        grant: &SourceGrantId,
+    ) -> Result<Option<FolderJobSource>, DomainError> {
+        let grants = mypikpak_core::sync::lock(&self.grants);
+        if grants.session.as_deref() != Some(session) {
+            return Err(DomainError::SourceUnreadable);
+        }
+        let record = grants
+            .by_id
+            .get(grant)
+            .ok_or(DomainError::SourceUnreadable)?;
+        let Some(deferred) = &record.deferred else {
+            return Ok(None);
+        };
+        Ok(Some(FolderJobSource {
+            root: private_path(&deferred.root)?,
+            name: deferred.name.clone(),
+        }))
+    }
+
+    // reuse-ignore: SourceGrants port impl; the name is the port contract, not a second implementation
+    fn folder_scan_progress(
+        &self,
+        session: &str,
+        grant: &SourceGrantId,
+    ) -> Option<(u64, u64, bool)> {
+        let grants = mypikpak_core::sync::lock(&self.grants);
+        if grants.session.as_deref() != Some(session) {
+            return None;
+        }
+        let deferred = grants.by_id.get(grant)?.deferred.as_ref()?;
+        let count = mypikpak_core::sync::lock(&deferred.count);
+        Some((count.files, count.bytes, count.done))
+    }
+
+    fn count_folder<'a>(&'a self, root: &'a PrivatePath) -> TransferFuture<'a, FolderCount> {
+        let root = root.clone();
+        blocking(move || scan::count_folder_tree(Path::new(&root.0)))
+    }
+
+    // reuse-ignore: SourceGrants port impl; the name is the port contract, not a second implementation
+    fn folder_portion<'a>(
+        &'a self,
+        root: &'a PrivatePath,
+        cursor: Option<&'a str>,
+        limit: usize,
+    ) -> TransferFuture<'a, FolderPortion> {
+        let root = root.clone();
+        let cursor = cursor.map(str::to_string);
+        blocking(move || portion::folder_portion_walk(Path::new(&root.0), cursor.as_deref(), limit))
+    }
+
+    fn folder_dirs<'a>(&'a self, root: &'a PrivatePath) -> TransferFuture<'a, Vec<String>> {
+        let root = root.clone();
+        blocking(move || portion::folder_dirs_walk(Path::new(&root.0)))
+    }
+
+    fn folder_dir_entries<'a>(
+        &'a self,
+        root: &'a PrivatePath,
+        dir: &'a str,
+    ) -> TransferFuture<'a, Vec<FolderDirEntry>> {
+        let root = root.clone();
+        let dir = dir.to_string();
+        blocking(move || portion::folder_dir_entries_walk(Path::new(&root.0), &dir))
     }
 
     fn scan_ms(&self, session: &str, ids: &[SourceGrantId]) -> u64 {
@@ -490,6 +491,7 @@ impl SourceGrants for NativeSources {
         total
     }
 
+    // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
     fn consume(&self, session: &str, ids: &[SourceGrantId]) {
         let mut grants = mypikpak_core::sync::lock(&self.grants);
         if grants.session.as_deref() == Some(session) {
@@ -552,6 +554,7 @@ impl SourceGrants for NativeSources {
         })
     }
 
+    // reuse-ignore: moved unchanged from upload_fs.rs in the LUP split (name overlap only)
     fn read<'a>(
         &'a self,
         path: &'a PrivatePath,
@@ -577,9 +580,12 @@ impl SourceGrants for NativeSources {
 
 #[cfg(test)]
 mod tests {
+    use super::budget_support;
     use super::*;
+    use mypikpak_domain::transfers::UploadCandidateKind;
     use std::io::Write;
     use std::sync::Mutex;
+    use std::time::Duration;
 
     fn hex_upper(bytes: &[u8]) -> String {
         bytes.iter().map(|byte| format!("{byte:02X}")).collect()
@@ -648,10 +654,12 @@ mod tests {
         assert_eq!(selections[1].candidate.file_count, 1);
     }
 
+    /// LUP-B10 replaces the old 5 000-file refusal: a drop whose folders hold
+    /// more than 500 files together is granted as path-only folders (one job
+    /// per top folder) without listing a single file into the grant.
     #[tokio::test]
-    async fn upl_dd02_scan_dropped_paths_over_cap_is_limit_exceeded() {
+    async fn lup_b10_large_drop_is_granted_as_path_only_folders() {
         let dir = tempfile::tempdir().unwrap();
-        // Two folders just under the cap each; the combined file total crosses it.
         let per = MAX_FOLDER_FILES / 2 + 1;
         for name in ["a", "b"] {
             let folder = dir.path().join(name);
@@ -660,8 +668,117 @@ mod tests {
                 fs::write(folder.join(format!("f{index}.bin")), []).unwrap();
             }
         }
-        let result = scan_dropped_paths(vec![dir.path().join("a"), dir.path().join("b")]).await;
-        assert!(matches!(result, Err(DomainError::UploadLimitExceeded)));
+        fs::write(dir.path().join("loose.bin"), b"x").unwrap();
+        let selections = scan_dropped_paths(vec![
+            dir.path().join("a"),
+            dir.path().join("loose.bin"),
+            dir.path().join("b"),
+        ])
+        .await
+        .unwrap();
+        assert_eq!(selections.len(), 3);
+        for index in [0, 2] {
+            let selection = &selections[index];
+            assert!(selection.deferred.is_some());
+            assert!(selection.files.is_empty());
+            assert_eq!(selection.candidate.file_count, 0);
+            assert!(matches!(
+                selection.candidate.kind,
+                UploadCandidateKind::Directory
+            ));
+        }
+        // The loose file still scans as today.
+        assert!(selections[1].deferred.is_none());
+        assert_eq!(selections[1].files.len(), 1);
+        // The background count fills the totals without opening files.
+        let deferred = selections[0].deferred.clone().unwrap();
+        count_deferred(
+            deferred.root.clone(),
+            deferred.count.clone(),
+            Arc::new(|_, _, _| {}),
+        )
+        .await;
+        let count = mypikpak_core::sync::lock(&deferred.count);
+        assert!(count.done);
+        assert_eq!(count.files, per as u64);
+    }
+
+    #[tokio::test]
+    async fn lup_b11_portion_walks_in_path_order_from_the_cursor() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("pics");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(root.join("sub")).unwrap();
+        for name in ["b.bin", "a.bin", "sub/c.bin", "sub/a.bin"] {
+            fs::write(root.join(name), b"123456").unwrap();
+        }
+        let private = private_path(&root).unwrap();
+        let sources = NativeSources::default();
+        use mypikpak_core::transfers::ports::SourceGrants as _;
+        let first = sources.folder_portion(&private, None, 2).await.unwrap();
+        let names: Vec<_> = first.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["a.bin", "b.bin"]);
+        assert!(!first.exhausted);
+        assert_eq!(first.files[0].ordinal, 0);
+        let cursor = "b.bin".to_string();
+        let second = sources
+            .folder_portion(&private, Some(&cursor), 2)
+            .await
+            .unwrap();
+        let paths: Vec<_> = second
+            .files
+            .iter()
+            .map(|f| format!("{}/{}", f.relative_dir, f.name))
+            .collect();
+        assert_eq!(paths, ["sub/a.bin", "sub/c.bin"]);
+        assert!(second.exhausted);
+        assert_eq!(second.files[0].fingerprint.size_bytes, 6);
+        // The end-check walks see the same directories and entries.
+        let dirs = sources.folder_dirs(&private).await.unwrap();
+        assert_eq!(dirs, vec!["".to_string(), "sub".to_string()]);
+        let entries = sources.folder_dir_entries(&private, "sub").await.unwrap();
+        let names: Vec<_> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["a.bin", "c.bin"]);
+    }
+
+    /// Plan §5: 300 folders × 800 files. The drop grants within 300 ms
+    /// (top paths only) and the background count of all 240 000 files stays
+    /// under 20 s. Builds real files; runs in the perf workflow only.
+    #[tokio::test]
+    #[ignore = "perf: LUP, creates 240k temporary files"]
+    async fn perf_lup_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut roots = Vec::new();
+        for folder in 0..300 {
+            let root = dir.path().join(format!("folder-{folder:03}"));
+            fs::create_dir(&root).unwrap();
+            for file in 0..800 {
+                fs::write(root.join(format!("img-{file:04}.jpg")), []).unwrap();
+            }
+            roots.push(root);
+        }
+        let started = std::time::Instant::now();
+        let selections = scan_dropped_paths(roots.clone()).await.unwrap();
+        let grant_elapsed = started.elapsed();
+        eprintln!("perf_lup_scan grant elapsed={grant_elapsed:?}");
+        assert_eq!(selections.len(), 300);
+        assert!(selections.iter().all(|s| s.deferred.is_some()));
+        assert!(
+            grant_elapsed < budget_support::budget(Duration::from_millis(300)),
+            "drop to dialog budget"
+        );
+        let started = std::time::Instant::now();
+        let mut files = 0_u64;
+        for root in &roots {
+            files += scan::count_folder_tree(root).unwrap().files;
+        }
+        let count_elapsed = started.elapsed();
+        eprintln!("perf_lup_scan count elapsed={count_elapsed:?}");
+        assert_eq!(files, 240_000);
+        assert!(
+            count_elapsed < budget_support::budget(Duration::from_secs(20)),
+            "240k-file count budget"
+        );
     }
 
     #[tokio::test]
