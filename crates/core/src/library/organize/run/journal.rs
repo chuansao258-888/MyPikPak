@@ -168,7 +168,7 @@ pub(super) fn plan_entries(
             *seq = seq.checked_add(1).ok_or(DomainError::StorageFailed)?;
             Ok(value)
         };
-        let mut push_move = |entries: &mut Vec<OrganizeJournalEntry>,
+        let push_move = |entries: &mut Vec<OrganizeJournalEntry>,
                              seq: &mut u32,
                              entry_id: &str,
                              name: &str,

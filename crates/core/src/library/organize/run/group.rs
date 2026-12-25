@@ -33,7 +33,7 @@ pub(in crate::library::organize) fn group_end_for_error(error: &DomainError) -> 
         Some(GroupEnd::RateLimited(rate_limit_hint(error)))
     } else if stops_run_at_once(error) {
         Some(GroupEnd::Stop(
-            crate::transfers::stable_code(error).to_owned(),
+            crate::transfers::stable_code(*error).to_owned(),
         ))
     } else {
         None
