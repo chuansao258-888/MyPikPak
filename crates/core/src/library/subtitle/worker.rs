@@ -34,6 +34,9 @@ pub struct SubtitleWorker {
     staging: Arc<dyn StagingPort>,
     session: String,
     account: String,
+    /// LIB-B38: the library write lock is taken per job, so an organize group
+    /// holds it only while that group moves.
+    writes: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl SubtitleWorker {
@@ -44,6 +47,7 @@ impl SubtitleWorker {
         staging: Arc<dyn StagingPort>,
         session: String,
         account: String,
+        writes: Arc<tokio::sync::Mutex<()>>,
     ) -> Self {
         Self {
             store,
@@ -52,6 +56,7 @@ impl SubtitleWorker {
             staging,
             session,
             account,
+            writes,
         }
     }
 
@@ -67,6 +72,7 @@ impl SubtitleWorker {
 
     /// Process the oldest pending job. `Ok(false)` when the queue is empty.
     pub async fn process_next(&self) -> Result<bool, DomainError> {
+        let _write = self.writes.lock().await;
         let store = Arc::clone(&self.store);
         let account = self.account.clone();
         let Some(job) =

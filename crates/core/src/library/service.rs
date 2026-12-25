@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 pub struct LibraryService {
     pub(super) jobs: super::jobs::Jobs,
-    pub(super) writes: tokio::sync::Mutex<()>,
+    pub(super) writes: Arc<tokio::sync::Mutex<()>>,
     pub(super) import_lock: tokio::sync::Mutex<()>,
     pub(super) session: Arc<SessionService>,
     pub(super) store: Arc<dyn LibraryStore>,
@@ -16,6 +16,7 @@ pub struct LibraryService {
     pub(super) subtitle_wake: Arc<tokio::sync::Notify>,
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
     pub(super) photo_jobs: OnceLock<Arc<super::photos::PhotoJobs>>,
+    pub(super) organize_state: super::organize::OrganizeState,
     sync: OnceLock<Arc<super::LibrarySyncQueue>>,
 }
 
@@ -25,16 +26,20 @@ impl LibraryService {
             session,
             store,
             jobs: Default::default(),
-            writes: Default::default(),
+            writes: Arc::new(tokio::sync::Mutex::new(())),
             import_lock: Default::default(),
             subtitle_wake: Default::default(),
             tasks: crate::shared::tasks::TaskRegistry::default(),
             photo_jobs: OnceLock::new(),
+            organize_state: Default::default(),
             sync: OnceLock::new(),
         }
     }
     pub fn attach_sync_queue(&self, queue: Arc<super::LibrarySyncQueue>) {
         let _ = self.sync.set(queue);
+    }
+    pub fn attach_organize_cloud(&self, cloud: Arc<dyn super::organize::OrganizeCloud>) {
+        self.organize_state.attach_cloud(cloud);
     }
     pub(super) fn account_epoch(&self, expected: &str) -> Result<(u64, String), DomainError> {
         self.session

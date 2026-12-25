@@ -1,3 +1,4 @@
+pub(crate) mod organize;
 use super::AppState;
 use crate::platform::{scrape_staging::Staging, token::confirmation_token};
 use mypikpak_core::sync::lock;

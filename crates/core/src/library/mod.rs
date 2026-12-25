@@ -14,6 +14,7 @@ mod discover;
 pub mod merge;
 pub mod nfo;
 pub mod nfo_read;
+pub mod organize;
 pub mod photos;
 pub mod ports;
 mod service;

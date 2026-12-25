@@ -244,6 +244,7 @@ fn worker(
         Arc::new(staging),
         "sess".into(),
         "a".into(),
+        Arc::new(tokio::sync::Mutex::new(())),
     )
 }
 
