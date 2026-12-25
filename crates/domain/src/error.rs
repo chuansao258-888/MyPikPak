@@ -67,6 +67,7 @@ pub enum DomainError {
     CloudPollingUnavailable,
     PaginationLimit,
     TarNameInvalid,
+    TarFolderEmpty,
     TarOperationNotFound,
     TarOperationNamespaceMismatch,
     SearchCursorExpired,

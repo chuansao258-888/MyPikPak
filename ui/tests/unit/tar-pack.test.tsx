@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { expect, it, vi } from "vitest";
 import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
+
+import type { TarPackResult, TarTaskSnapshot } from "../../src/domain/cloud";
 import type { CloudPort, CloudSnapshot } from "../../src/features/cloud-downloads/state/types";
 import { FilesPage, type DriveChangeEvent, type DriveEntry, type DrivePort } from "../../src/features/files";
 import { TarPackDialog } from "../../src/features/files/dialogs/TarPackDialog";
@@ -12,6 +14,21 @@ const file: DriveEntry = { id: "file", name: "报告.pdf", kind: "file", categor
 const entry = folder("one", "旅行照片");
 const port: DrivePort = { listDirectory: async () => ({ items: [entry], nextCursor: null }) };
 const SERVER_NAME_HINT = "文件夹会在原位置变成一个 .tar 文件，文件名由服务器决定。";
+
+const accepted = (operationId: string): TarPackResult =>
+  ({ operationId, state: "pending", replayed: false, errorCode: null, convertedIds: ["one"], stoppedId: null });
+const task = (operationId: string, state: TarTaskSnapshot["state"], errorCode: string | null = null): TarTaskSnapshot =>
+  ({ operationId, state, fileName: null, originLabel: null, errorCode });
+
+/** Packs the one listed folder, from the row to the button of the dialog. */
+async function packTheRow() {
+  const row = await screen.findByRole("option", { name: /旅行照片/ });
+  if (row.getAttribute("aria-selected") !== "true") fireEvent.click(row);
+  fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "打包为 tar" })).getByRole("button", { name: "打包" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "打包为 tar" })).toBeNull());
+}
+const batchNotice = () => document.querySelector<HTMLElement>(".mp-batch-result");
 
 const barAction = (name: string) => document.querySelector<HTMLElement>(".mp-selection-bar")!.querySelector(`button[aria-label="${name}"]`);
 
@@ -54,8 +71,8 @@ it("LC-5 treats a folder named My Pack below the root as an ordinary folder", as
 });
 
 it("LC-5 release path: says what happens, is busy in the same frame, then shows the converted entry", async () => {
-  let answer!: (value: { operationId: string; state: "pending"; replayed: boolean; errorCode: null }) => void;
-  const createTarPack = vi.fn(() => new Promise<{ operationId: string; state: "pending"; replayed: boolean; errorCode: null }>((resolve) => { answer = resolve; }));
+  let answer!: (value: TarPackResult) => void;
+  const createTarPack = vi.fn(() => new Promise<TarPackResult>((resolve) => { answer = resolve; }));
   let receive!: (event: DriveChangeEvent) => void;
   let converted = false;
   const listDirectory = vi.fn<DrivePort["listDirectory"]>(async () => ({
@@ -76,7 +93,7 @@ it("LC-5 release path: says what happens, is busy in the same frame, then shows 
   expect(createTarPack).toHaveBeenCalledOnce();
   expect(createTarPack).toHaveBeenCalledWith(expect.objectContaining({ entryIds: ["one"], originFolderId: null, fileName: "", expectedSessionId: "s" }));
 
-  await act(async () => { answer({ operationId: "tar-1", state: "pending", replayed: false, errorCode: null }); });
+  await act(async () => { answer(accepted("tar-1")); });
   expect(screen.queryByRole("dialog", { name: "打包为 tar" })).toBeNull();
   // The host reconciles the parent after the answer and publishes the change (BRW-B12): one local
   // read, no request of the page's own, and the row is the server's .tar file.
@@ -103,7 +120,7 @@ it("LC-5 release path: a refused request keeps the card open with the reason", a
 });
 
 it("validates the tar dialog and submits a frozen selection", async () => {
-  const createTarPack = vi.fn().mockResolvedValue({ operationId: "tar-1", state: "pending", replayed: false, errorCode: null });
+  const createTarPack = vi.fn().mockResolvedValue(accepted("tar-1"));
   render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={createTarPack} />);
   const row = await screen.findByRole("option");
   fireEvent.click(row);
@@ -126,16 +143,22 @@ it("uses the server-owned name hint on the real adapter path while preserving fa
   expect(submit).toHaveBeenCalledWith("");
 });
 
-it("hides tar affordance without the complete adapter capability and projects task states", async () => {
-  const view = render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} />);
+it("UI-56 hides tar without the capability, shows no task panel, and a late failure becomes the batch notice", async () => {
+  const createTarPack = vi.fn().mockResolvedValue(accepted("b"));
+  const page = (tarTasks: TarTaskSnapshot[], pack?: typeof createTarPack) => (
+    <FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={pack} tarTasks={tarTasks} />);
+  const view = render(page([]));
   const row = await screen.findByRole("option");
   fireEvent.click(row);
   expect(screen.queryByRole("button", { name: "打包为 tar" })).toBeNull();
-  view.rerender(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={vi.fn()}
-    tarTasks={[{ operationId: "a", state: "running", fileName: "已选项目.tar", originLabel: null, errorCode: null }, { operationId: "b", state: "failed", fileName: "失败.tar", originLabel: null, errorCode: "tar_pack_failed" }]} />);
-  expect(screen.getByText("打包中 · 云端处理")).toBeInTheDocument();
-  expect(screen.getByText("打包失败")).toBeInTheDocument();
-  expect(screen.getAllByRole("progressbar").length).toBeGreaterThan(0);
+  view.rerender(page([task("a", "failed", "tar_pack_failed")], createTarPack));
+  await packTheRow();
+  view.rerender(page([task("b", "running"), task("a", "failed", "tar_pack_failed")], createTarPack));
+  // Neither the run that is still open nor an operation of another place has a surface of its own.
+  expect(document.querySelector(".mp-tar-tasks")).toBeNull();
+  expect(batchNotice()).toBeNull();
+  view.rerender(page([task("b", "failed", "tar_pack_failed")], createTarPack));
+  expect(batchNotice()).toHaveTextContent("失败 1 项旅行照片打包失败，请稍后重试");
 });
 
 it("keeps the tar dialog open on a submit failure with the typed name and lets the user retry", async () => {
@@ -162,14 +185,16 @@ it("keeps the tar dialog open on a submit failure with the typed name and lets t
   await waitFor(() => expect(createTarPack).toHaveBeenCalledTimes(2));
 });
 
-it("reconciles an outcome_unknown tar row, disables while in flight, rejects mismatched ids, publishes errors, and fires completion toast once", async () => {
-  let resolveFirst!: (value: { operationId: string; state: "confirmed" | "outcome_unknown"; fileName: string | null; originLabel: string | null; errorCode: string | null }) => void;
+it("UI-56 reconciles a pack without an answer in the batch notice, rejects mismatched ids, publishes errors, and fires completion toast once", async () => {
+  let resolveFirst!: (value: TarTaskSnapshot) => void;
   let rejectSecond!: (reason?: unknown) => void;
   const getTarStatus = vi.fn()
     .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
     .mockImplementationOnce(() => new Promise((_, reject) => { rejectSecond = reject; }))
-    .mockResolvedValueOnce({ operationId: "tar-op-1", state: "confirmed", fileName: "资料.tar", originLabel: null, errorCode: null });
+    .mockResolvedValueOnce(task("tar-op-1", "confirmed"));
   const onPublishFeedback = vi.fn();
+  const unanswered = (operationId: string): TarPackResult =>
+    ({ operationId, state: "outcome_unknown", replayed: false, errorCode: null, convertedIds: [], stoppedId: "one" });
 
   const firstView = render(
     <FilesPage
@@ -178,47 +203,43 @@ it("reconciles an outcome_unknown tar row, disables while in flight, rejects mis
       rootResetSignal={0}
       onSessionChanged={vi.fn()}
       onPublishFeedback={onPublishFeedback}
-      createTarPack={vi.fn()}
+      createTarPack={vi.fn().mockResolvedValue(unanswered("tar-op-1"))}
       getTarStatus={getTarStatus}
-      tarTasks={[{ operationId: "tar-op-1", state: "outcome_unknown", fileName: "资料.tar", originLabel: null, errorCode: null }]}
+      tarTasks={[task("tar-op-1", "outcome_unknown")]}
     />,
   );
+  await packTheRow();
+  const reconcile = () => fireEvent.click(within(batchNotice()!).getByRole("button", { name: "重新核对" }));
+  reconcile();
+  expect(getTarStatus).toHaveBeenLastCalledWith({ operationId: "tar-op-1", expectedSessionId: "s" });
 
-  const reconcileBtn = screen.getByRole("button", { name: "重新核对" });
-  fireEvent.click(reconcileBtn);
-  expect(reconcileBtn).toBeDisabled();
-
-  // Mismatched operationId must not override the row.
+  // Mismatched operationId must not settle the entry.
   await act(async () => {
-    resolveFirst({ operationId: "foreign-op", state: "confirmed", fileName: "wrong.tar", originLabel: null, errorCode: null });
+    resolveFirst(task("foreign-op", "confirmed"));
   });
-  await waitFor(() => expect(reconcileBtn).not.toBeDisabled());
-  expect(screen.getByText("等待核对状态")).toBeInTheDocument();
+  expect(batchNotice()).toHaveTextContent("结果未知 1 项旅行照片");
+  expect(onPublishFeedback).not.toHaveBeenCalled();
 
-  // Error publishes through existing feedback path and re-enables button.
-  fireEvent.click(reconcileBtn);
-  expect(reconcileBtn).toBeDisabled();
+  // Error publishes through existing feedback path and keeps the notice.
+  reconcile();
+  expect(getTarStatus).toHaveBeenCalledTimes(2);
   await act(async () => {
     rejectSecond(new Error("network failure"));
   });
-  await waitFor(() => expect(reconcileBtn).not.toBeDisabled());
+  expect(batchNotice()).toHaveTextContent("结果未知 1 项旅行照片");
   expect(onPublishFeedback).toHaveBeenCalledWith(expect.any(String), "alert", undefined);
 
-  // Matching confirmed snapshot updates the row in FilesPage.
-  fireEvent.click(reconcileBtn);
-  await waitFor(() => expect(screen.getByText("打包完成")).toBeInTheDocument());
+  // The matching answer ends the pack; without the toast host of the app the notice itself says so.
+  reconcile();
+  expect(await screen.findByText("打包完成")).toBeVisible();
+  expect(screen.getByRole("button", { name: "查看" })).toBeVisible();
+  expect(batchNotice()).not.toHaveTextContent("结果未知");
   firstView.unmount();
 
-  // In App, reconciling to confirmed applies the override and fires the completion toast once.
+  // In App, reconciling to confirmed fires the completion toast once.
   let projection!: Parameters<NonNullable<AppProps["sessionControl"]>["attach"]>[0];
   let emitSnapshot!: (snapshot: CloudSnapshot) => void;
-  const appGetTarStatus = vi.fn().mockResolvedValue({
-    operationId: "tar-app-1",
-    state: "confirmed",
-    fileName: "归档.tar",
-    originLabel: null,
-    errorCode: null,
-  });
+  const appGetTarStatus = vi.fn().mockResolvedValue(task("tar-app-1", "confirmed"));
   const cloudPort: CloudPort = {
     listTasks: vi.fn().mockResolvedValue({ active: [], unresolved: [], nextCursor: null }),
     createTasks: vi.fn(),
@@ -228,7 +249,7 @@ it("reconciles an outcome_unknown tar row, disables while in flight, rejects mis
     reconcileSubmission: vi.fn(),
     setPolling: vi.fn(),
     removeTask: vi.fn(),
-    createTarPack: vi.fn(),
+    createTarPack: vi.fn().mockResolvedValue(unanswered("tar-app-1")),
     getTarStatus: appGetTarStatus,
     subscribe: vi.fn(({ onEvent }) => {
       emitSnapshot = onEvent;
@@ -243,7 +264,7 @@ it("reconciles an outcome_unknown tar row, disables while in flight, rejects mis
         failedCount: 0,
         transferredBytes: 0,
         totalBytes: 0,
-        tarTasks: [{ operationId: "tar-app-1", state: "outcome_unknown", fileName: "归档.tar", originLabel: null, errorCode: null }],
+        tarTasks: [task("tar-app-1", "outcome_unknown")],
       });
       return () => {};
     }),
@@ -275,10 +296,11 @@ it("reconciles an outcome_unknown tar row, disables while in flight, rejects mis
     });
   });
 
-  const appReconcileBtn = await screen.findByRole("button", { name: "重新核对" });
-  fireEvent.click(appReconcileBtn);
+  await packTheRow();
+  reconcile();
   await waitFor(() => expect(appGetTarStatus).toHaveBeenCalledWith({ operationId: "tar-app-1", expectedSessionId: "s-app" }));
-  await waitFor(() => expect(screen.getAllByText("打包完成")).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText("打包完成")).toHaveLength(1));
+  expect(batchNotice()).toBeNull();
 
   // Re-emitting snapshot does not fire a duplicate completion toast.
   act(() => {
@@ -293,7 +315,7 @@ it("reconciles an outcome_unknown tar row, disables while in flight, rejects mis
       failedCount: 0,
       transferredBytes: 0,
       totalBytes: 0,
-      tarTasks: [{ operationId: "tar-app-1", state: "confirmed", fileName: "归档.tar", originLabel: null, errorCode: null }],
+      tarTasks: [task("tar-app-1", "confirmed")],
     });
   });
   expect(screen.getAllByRole("status").filter((el) => el.textContent?.includes("打包完成"))).toHaveLength(1);

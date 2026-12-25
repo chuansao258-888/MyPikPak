@@ -282,6 +282,14 @@
       "implementedInModule": "M5c"
     },
     {
+      "operationId": "cloud.tar.unpack",
+      "capabilityFamily": "PK-TAR",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_REPRODUCED",
+      "status": "CONFIRMED",
+      "implementedInModule": "M5c"
+    },
+    {
       "operationId": "cloud.tar.status",
       "capabilityFamily": "PK-TAR",
       "surface": "HTTP",

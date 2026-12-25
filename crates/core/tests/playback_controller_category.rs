@@ -11,7 +11,7 @@ use std::sync::atomic::Ordering;
 
 use mypikpak_domain::{
     error::DomainError,
-    playback::{EntryId, PlaybackAction, PlaybackPhase},
+    playback::{EntryId, MediaCategory, PlaybackAction, PlaybackPhase},
 };
 use playback_common::{Harness, restart_state};
 
@@ -35,6 +35,31 @@ async fn image_session_never_calls_the_controller() {
     assert_eq!(h.ports.release.load(Ordering::Relaxed), 0);
     assert_eq!(h.ports.play.load(Ordering::Relaxed), 0);
     assert_eq!(h.ports.pause.load(Ordering::Relaxed), 0);
+}
+
+/// LC-57: the window of a file without a preview shows a card. It asks for no
+/// stream, no neighbours and no resume position.
+#[tokio::test]
+async fn lc57_a_file_without_a_preview_opens_and_asks_for_nothing() {
+    let h = Harness::new().await;
+    for id in ["n1", "n2"] {
+        let mut entry = h.ports.entries.lock().unwrap()[0].clone();
+        entry.entry_id = EntryId(id.into());
+        entry.entry_name = format!("{id}.tar");
+        entry.category = MediaCategory::NoPreview;
+        h.ports.entries.lock().unwrap().push(entry);
+    }
+    let opened = h.open("viewer-1", "n1").await.unwrap();
+
+    assert_eq!(opened.film.items.len(), 1);
+    assert_eq!(opened.film.items[0].category, MediaCategory::NoPreview);
+    assert_eq!(opened.state.phase, PlaybackPhase::Playing);
+    assert_eq!(opened.resume_from_ms, None);
+    assert!(opened.variants.is_empty());
+    assert_eq!(h.ports.resolve.load(Ordering::Relaxed), 0);
+    assert_eq!(h.ports.refresh.load(Ordering::Relaxed), 0);
+    assert_eq!(h.ports.sibling_calls.load(Ordering::Relaxed), 0);
+    assert_eq!(h.ports.start.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]

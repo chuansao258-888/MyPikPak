@@ -36,6 +36,7 @@ pub enum ViewerHostActionNameDto {
     Rename,
     MoveToTrash,
     OpenDefaultApp,
+    UnpackTar,
     KeepLongEdge,
 }
 

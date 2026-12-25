@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { IconName } from "../../components";
-import type { TarTaskSnapshot } from "../../domain/cloud";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useCloudSnapshot, useCloudTarget, type CloudPort, type CloudPrefillGrant } from "../../features/cloud-downloads";
-import { zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
 
 interface UseCloudFeedOptions {
@@ -10,9 +7,7 @@ interface UseCloudFeedOptions {
   accountKey: string | null;
   cloudPort?: CloudPort;
   canListCloud: boolean;
-  publishFeedback: (message: string, icon?: IconName, action?: { label: string; onClick: () => void }, onDone?: () => void) => void;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
-  setContentRevision: Dispatch<SetStateAction<number>>;
   /** ACC-Q01: called once per cloud-download task that turns completed. */
   onCloudCompleted?: () => void;
 }
@@ -22,9 +17,7 @@ export function useCloudFeed({
   accountKey,
   cloudPort,
   canListCloud,
-  publishFeedback,
   setActivePage,
-  setContentRevision,
   onCloudCompleted,
 }: UseCloudFeedOptions) {
   const [cloudCreateOpen, setCloudCreateOpen] = useState(false);
@@ -39,9 +32,6 @@ export function useCloudFeed({
   const [cloudPageEpoch, setCloudPageEpoch] = useState(0);
 
   const cloudSnapshot = useCloudSnapshot(canListCloud ? cloudPort : undefined, sessionId ?? null);
-  const [dismissedTarIds, setDismissedTarIds] = useState<Set<string>>(() => new Set());
-  const [tarOverrides, setTarOverrides] = useState<Record<string, TarTaskSnapshot>>({});
-  const completedTarIds = useRef<Set<string>>(new Set());
 
   // ACC-Q01: the snapshot only counts completed tasks, so a rising completedCount
   // is the completion edge. The first observation only baselines the count.
@@ -68,36 +58,6 @@ export function useCloudFeed({
     if (!cloudCreateOpen) setCloudExternalGrants([]);
   }, [cloudCreateOpen]);
 
-  const mergedTarTasks = useMemo(
-    () => (cloudSnapshot.snapshot?.tarTasks ?? []).map((task) => {
-      const override = tarOverrides[task.operationId];
-      return override && override.operationId === task.operationId ? override : task;
-    }),
-    [cloudSnapshot.snapshot?.tarTasks, tarOverrides],
-  );
-
-  useEffect(() => {
-    if (!sessionId) return;
-    for (const task of mergedTarTasks) {
-      if (task.state !== "confirmed" || completedTarIds.current.has(task.operationId)) continue;
-      completedTarIds.current.add(task.operationId);
-      const dismiss = () => setDismissedTarIds((previous) => new Set(previous).add(task.operationId));
-      publishFeedback(zhCN.files.tarCompleted, "check", {
-        label: zhCN.files.viewAction,
-        onClick: () => {
-          dismiss();
-          setContentRevision((value) => value + 1);
-        },
-      }, dismiss);
-    }
-  }, [mergedTarTasks, publishFeedback, sessionId, setContentRevision]);
-
-  useEffect(() => {
-    completedTarIds.current = new Set();
-    setDismissedTarIds(new Set());
-    setTarOverrides({});
-  }, [sessionId]);
-
   const openCloudTasks = useCallback((filter: "active" | "completed" | "failed" = "active") => {
     if (!cloudPort || !canListCloud) return false;
     setCloudInitialFilter(filter);
@@ -121,11 +81,6 @@ export function useCloudFeed({
     setCloudCreateOpen(true);
   }, []);
 
-  const visibleTarTasks = useMemo(
-    () => mergedTarTasks.filter((task) => !dismissedTarIds.has(task.operationId)),
-    [dismissedTarIds, mergedTarTasks],
-  );
-
   return {
     cloudSnapshot,
     cloudCreateOpen,
@@ -140,11 +95,8 @@ export function useCloudFeed({
     setCloudRefreshToken,
     cloudInitialFilter,
     cloudPageEpoch,
-    mergedTarTasks,
-    visibleTarTasks,
+    tarTasks: cloudSnapshot.snapshot?.tarTasks,
     openCloudTasks,
     openCloudCreate,
-    setTarOverrides,
-    setDismissedTarIds,
   };
 }

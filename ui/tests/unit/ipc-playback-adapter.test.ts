@@ -106,6 +106,7 @@ describe("playbackAdapter & bindings contract", () => {
       rename: false,
       trash: false,
       openDefaultApp: false,
+      unpackTar: false,
       keepLongEdge: true,
     });
     expect(boot.opened.film.items[0]).toMatchObject({ width: 1920, height: 1080 });

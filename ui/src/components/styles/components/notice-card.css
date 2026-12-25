@@ -125,6 +125,12 @@
   overflow: hidden;
 }
 
+.mp-batch-reason {
+  display: block;
+  white-space: normal;
+  font-size: var(--font-size-12);
+}
+
 .mp-batch-group--ok svg {
   color: var(--color-ok-icon);
 }

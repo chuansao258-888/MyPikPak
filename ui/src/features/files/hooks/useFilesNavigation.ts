@@ -233,11 +233,7 @@ export function useFilesNavigation({
       onOpenArchive?.({ id: entry.id, name: entry.name });
       return;
     }
-    if (onOpenMedia) {
-      onOpenMedia({ id: entry.id, name: entry.name, category: entry.category });
-      return;
-    }
-    onOpenArchive?.({ id: entry.id, name: entry.name });
+    onOpenMedia?.({ id: entry.id, name: entry.name, category: entry.category });
   }, [enterFolder, onOpenArchive, onOpenMedia, stateRef]);
 
   const handleSelectEntry = useCallback((entryId: string, modifiers: { additive: boolean; range: boolean }) => {

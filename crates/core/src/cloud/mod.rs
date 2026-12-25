@@ -31,5 +31,6 @@ pub use views::{
     CLOUD_REMOVE_OPERATION, CLOUD_RESOURCE_STATUS_OPERATION, CLOUD_STATUS_OPERATION,
     CloudCreateInput, CloudCreateLine, CloudEvent, CloudListing, CloudReconcile, CloudSnapshot,
     CloudTaskView, ExtractInput, ExtractStart, ExtractStatusView, PendingSubmission,
-    ReconcileOutcome, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION, TarCreateInput, TarCreateResult,
+    ReconcileOutcome, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION, TAR_UNPACK_OPERATION,
+    TarCreateInput, TarCreateResult,
 };

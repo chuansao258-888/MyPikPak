@@ -16,6 +16,7 @@ export type ViewerHostAction =
   | "rename"
   | "trash"
   | "openDefaultApp"
+  | "unpackTar"
   | "keepLongEdge";
 
 export type ViewerLoadStatus = "loading" | "ready" | "failed" | "unsupported";
@@ -38,7 +39,8 @@ export interface PlaybackSessionKey {
 export interface FilmItem {
   entryId: string;
   name: string;
-  category: "image" | "video" | "audio" | "text";
+  /** `noPreview` (LC-57): the window shows a card and requests nothing. */
+  category: "image" | "video" | "audio" | "text" | "noPreview";
   width?: number | null;
   height?: number | null;
   sizeBytes?: number | null;

@@ -5,6 +5,7 @@ import {
   type Box, type Measurement, contentPanel, contentSolid, elevatedGlass, emptyIcon,
   expectSurface, glass, measure, open, record, screenshotDir, settle, signIn, tolerance, wallpaper,
 } from "./fe01-geometry-helpers";
+import { narrowBreadcrumbRow } from "./helpers/breadcrumb";
 
 test.use({ locale: "zh-CN", timezoneId: "Asia/Singapore", deviceScaleFactor: 1 });
 
@@ -274,6 +275,7 @@ test("the path menu and empty directory use the same light-glass filter", async 
   for (const name of [/2026 夏季归档/, /海岸与灯塔/, /精选原片/]) {
     await page.getByRole("option", { name }).dblclick();
   }
+  await narrowBreadcrumbRow(page);
   await page.getByRole("button", { name: "展开上级目录" }).click();
   await expectSurface(page.getByRole("menu"), elevatedGlass);
   await page.getByRole("menuitem", { name: "全部文件" }).click();

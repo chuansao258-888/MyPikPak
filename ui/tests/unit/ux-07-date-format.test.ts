@@ -15,6 +15,12 @@ describe("ux_07_date_format_rules", () => {
     [null, "—"],
   ])("formats list timestamp %s as %s", (ms, expected) => expect(formatListTime(ms, now)).toBe(expected));
 
+  it("UI-57 a time of the same day is 今天, also when it is later than the page's now", () => {
+    expect(formatListTime(new Date(2026, 10, 22, 14, 21).getTime(), now)).toBe("今天 14:21");
+    expect(formatListTime(new Date(2026, 10, 22, 23, 59).getTime(), now)).toBe("今天 23:59");
+    expect(formatListTime(new Date(2026, 10, 23, 0, 0).getTime(), now)).toBe("2026/11/23");
+  });
+
   it("formats detail time and exposes the shared loading copy", () => {
     expect(formatDetailTime(new Date(2026, 10, 20, 16, 0).getTime())).toBe("2026/11/20 16:00");
     expect(formatDetailTime(null)).toBe("—");

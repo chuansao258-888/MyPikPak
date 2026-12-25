@@ -13,7 +13,7 @@ mod common;
 use common::{Fake, resp, timed};
 use mypikpak_core::cloud::ports::CloudRemote;
 use mypikpak_domain::{
-    cloud::{TarPackReceipt, TarPackRequest, TarTaskSnapshot, TarTaskState},
+    cloud::{TarAction, TarPackReceipt, TarPackRequest, TarStop, TarTaskSnapshot, TarTaskState},
     error::DomainError,
     transfers::OperationId,
 };
@@ -56,7 +56,21 @@ async fn pack(
     operation: &str,
     ids: &[&str],
 ) -> Result<TarPackReceipt, DomainError> {
+    let receipt = convert(cloud, TarAction::Pack, operation, ids).await?;
+    match receipt.stopped {
+        Some(stop) => Err(stop.error),
+        None => Ok(receipt),
+    }
+}
+
+async fn convert(
+    cloud: &PikPakCloud<Fake>,
+    action: TarAction,
+    operation: &str,
+    ids: &[&str],
+) -> Result<TarPackReceipt, DomainError> {
     let request = TarPackRequest {
+        action,
         entry_ids: ids.iter().map(|id| (*id).to_owned()).collect(),
         origin_folder_id: Some("origin-1".into()),
         file_name: "requested-name.tar".into(),
@@ -97,6 +111,49 @@ async fn empty_folder_rejection_is_invalid_input_and_untracked() {
     let snapshot = status(&cloud, "op").await;
     assert_eq!(snapshot.state, TarTaskState::OutcomeUnknown);
     assert_eq!(fake.count(), 1);
+}
+
+/// LC-54: the live answer for a folder without any file. The run says which
+/// entry it was, so the notice can name the folder.
+#[tokio::test]
+async fn lc54_an_empty_folder_is_its_own_error_and_names_the_entry() {
+    let (fake, cloud) = build(vec![packed(), rejected(400, "cannot_pack_empty_folder")]);
+    let receipt = convert(&cloud, TarAction::Pack, "op", &["d1", "empty", "d3"])
+        .await
+        .unwrap();
+    assert_eq!(
+        receipt.stopped,
+        Some(TarStop {
+            converted: 1,
+            error: DomainError::TarFolderEmpty,
+        })
+    );
+    assert_eq!(fake.count(), 2);
+}
+
+/// LC-56: the way back. Same order, same id, its own path.
+#[tokio::test]
+async fn lc56_unpack_posts_each_id_in_order_and_reads_folders_back() {
+    let (fake, cloud) = build(vec![
+        packed(),
+        packed(),
+        folder_detail("t1"),
+        tar_detail("t2", "b.tar"),
+        folder_detail("t1"),
+        folder_detail("t2"),
+    ]);
+    let receipt = convert(&cloud, TarAction::Unpack, "op", &["t1", "t2"])
+        .await
+        .unwrap();
+    assert_eq!(receipt.stopped, None);
+    for (sent, id) in fake.requests().iter().zip(["t1", "t2"]) {
+        assert_eq!(sent.method, "POST");
+        assert_eq!(sent.path, "/drive/v1/files/unpack");
+        assert_eq!(sent.body, Some(json!({ "folderId": id })));
+    }
+    // A file that is still a tar is not unpacked yet.
+    assert_eq!(status(&cloud, "op").await.state, TarTaskState::Running);
+    assert_eq!(status(&cloud, "op").await.state, TarTaskState::Confirmed);
 }
 
 #[tokio::test]

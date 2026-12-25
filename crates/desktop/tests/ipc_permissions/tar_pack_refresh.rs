@@ -202,6 +202,17 @@ impl Desk {
         assert!(self.drive.calls() > calls, "the folder was listed");
     }
 
+    async fn unpack(&self, request_id: &str, origin: Value, ids: &[&str]) -> Value {
+        invoke(
+            &self.workspace,
+            "cloud_unpack_tar",
+            json!({"input": {"expectedSessionId": self.sid, "requestId": request_id,
+                "entryIds": ids, "originFolderId": origin}}),
+        )
+        .await
+        .unwrap()
+    }
+
     async fn pack(&self, request_id: &str, origin: Value, ids: &[&str]) -> Value {
         invoke(
             &self.workspace,
@@ -276,6 +287,28 @@ fn lc5_every_pack_answer_refreshes_the_open_folder() {
             assert_eq!(desk.drive.calls(), calls, "{state}");
         });
     }
+}
+
+/// LC-56: the way back refreshes the open folder the same way, and answers at
+/// once with the ids it converted.
+#[test]
+fn lc56_an_unpack_refreshes_the_open_folder() {
+    scenario(async {
+        let desk = desk(None).await;
+        desk.open("fixture-folder-travel").await;
+        let result = desk
+            .unpack(
+                REQUEST,
+                json!("fixture-folder-travel"),
+                &["travel-folder-sub"],
+            )
+            .await;
+        assert_eq!(result["state"], "confirmed");
+        assert_eq!(result["convertedIds"], json!(["travel-folder-sub"]));
+        assert_eq!(result["stoppedId"], Value::Null);
+        desk.wait_converted("fixture-folder-travel", "travel-folder-sub", "unpack")
+            .await;
+    });
 }
 
 #[test]

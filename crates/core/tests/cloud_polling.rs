@@ -12,7 +12,7 @@ use std::{sync::atomic::Ordering::Relaxed, time::Duration};
 
 use cloud_common::{CloudFixture, input, line, next_snapshot, no_snapshot, task};
 use mypikpak_core::cloud::state::{POLL_INTERVAL_MS, TAR_STATUS_CONCURRENCY};
-use mypikpak_domain::cloud::{CloudTaskKind, CloudTaskState, TarPackRequest};
+use mypikpak_domain::cloud::{CloudTaskKind, CloudTaskState, TarAction, TarPackRequest};
 
 #[tokio::test]
 async fn idle_polling_makes_zero_requests_after_initial_refresh() {
@@ -131,6 +131,7 @@ async fn tar_status_reads_use_bounded_concurrency_in_same_tick() {
                 mypikpak_core::cloud::TarCreateInput {
                     request_id: req_id,
                     request: TarPackRequest {
+                        action: TarAction::Pack,
                         entry_ids: vec![format!("e-{i}")],
                         origin_folder_id: None,
                         file_name: format!("pack-{i}.tar"),

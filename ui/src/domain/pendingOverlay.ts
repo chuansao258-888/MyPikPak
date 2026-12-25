@@ -4,11 +4,11 @@ export interface PendingCollection { parentId: string | null; facet: "recent" | 
 type Base<T extends PendingOverlayEntry> = { id: string; entry: T; collection: PendingCollection; index: number; status?: "pending" | "unknown" };
 export type PendingOperation<T extends PendingOverlayEntry = PendingOverlayEntry> =
   | (Base<T> & { kind: "remove" })
-  | (Base<T> & { kind: "patch"; patch: Partial<Pick<T, "name" | "starred">> })
+  | (Base<T> & { kind: "patch"; patch: Partial<Omit<T, "id">> })
   | (Base<T> & { kind: "add" });
 export type PendingOperationInput<T extends PendingOverlayEntry = PendingOverlayEntry> =
   | { id: string; kind: "remove"; entry: T; snapshotIndex?: number }
-  | { id: string; kind: "patch"; entry: T; patch: Partial<Pick<T, "name" | "starred">>; snapshotIndex?: number }
+  | { id: string; kind: "patch"; entry: T; patch: Partial<Omit<T, "id">>; snapshotIndex?: number }
   | { id: string; kind: "add"; entry: T; snapshotIndex?: number };
 export type PendingOverlay<T extends PendingOverlayEntry = PendingOverlayEntry> = readonly PendingOperation<T>[];
 export const EMPTY_PENDING_OVERLAY: PendingOverlay = [];

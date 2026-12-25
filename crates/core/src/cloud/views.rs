@@ -18,6 +18,7 @@ pub const ARCHIVE_LIST_OPERATION: &str = "archive.list";
 pub const ARCHIVE_EXTRACT_OPERATION: &str = "archive.extract";
 pub const ARCHIVE_STATUS_OPERATION: &str = "archive.status";
 pub const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
+pub const TAR_UNPACK_OPERATION: &str = "cloud.tar.unpack";
 pub const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
 
 #[derive(Clone, Debug)]
@@ -31,6 +32,10 @@ pub struct TarCreateResult {
     pub state: TarTaskState,
     pub replayed: bool,
     pub error_code: Option<String>,
+    /// LC-54: what the notice names. `converted_ids` are done, `stopped_id` is
+    /// the entry that ended the run, and every other entry was not sent.
+    pub converted_ids: Vec<String>,
+    pub stopped_id: Option<String>,
 }
 
 #[derive(Clone, Debug)]

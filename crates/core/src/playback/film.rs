@@ -55,6 +55,7 @@ fn to_drive_category(category: MediaCategory) -> EntryCategory {
         MediaCategory::Image => EntryCategory::Image,
         MediaCategory::Audio => EntryCategory::Audio,
         MediaCategory::Text => EntryCategory::Doc,
+        MediaCategory::NoPreview => EntryCategory::Other,
     }
 }
 
@@ -101,7 +102,9 @@ pub(super) fn initial_film_from_local(
     current: &MediaEntryRef,
     sort_config: (SortField, SortDirection, bool),
 ) -> (Vec<MediaEntryRef>, FilmQueue) {
-    let Some(source) = local_film_source else {
+    // LC-57: a file without a preview has no previous and next.
+    let Some(source) = local_film_source.filter(|_| current.category != MediaCategory::NoPreview)
+    else {
         return (Vec::new(), single_item_queue(current));
     };
     let Some(local) = source.folder_film(account, current.parent_id.as_ref(), current.category)
@@ -150,6 +153,10 @@ pub(super) async fn stream_into_record(
     sort_config: (SortField, SortDirection, bool),
     local_seed: Vec<MediaEntryRef>,
 ) {
+    if initial_entry.category == MediaCategory::NoPreview {
+        record.mark_siblings_loaded();
+        return;
+    }
     let mut remote_items: Vec<MediaEntryRef> = Vec::new();
     let mut seen_cursors = HashSet::new();
     let mut cursor: Option<String> = None;

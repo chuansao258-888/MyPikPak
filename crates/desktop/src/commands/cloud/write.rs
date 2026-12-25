@@ -12,38 +12,81 @@ pub async fn cloud_create_tar_pack<R: Runtime>(
         &state,
         TAR_CREATE_OPERATION,
         |error| IpcError::cloud(error, TAR_CREATE_OPERATION),
-        async {
-            require_session(&state, &input.expected_session_id).await?;
-            let origin = input.origin_folder_id.clone().map(EntryId);
-            let entry_ids: Vec<_> = input.entry_ids.iter().cloned().map(EntryId).collect();
-            let result = state
-                .cloud
-                .create_tar_pack(
-                    &input.expected_session_id,
-                    TarCreateInput {
-                        request_id: input.request_id,
-                        request: mypikpak_domain::cloud::TarPackRequest {
-                            entry_ids: input.entry_ids,
-                            origin_folder_id: input.origin_folder_id,
-                            file_name: input.file_name,
-                        },
-                    },
-                )
-                .await?;
-            // LC-5: the folders are converted one by one, so a run that failed or
-            // got no answer may have converted some. A replay sent nothing.
-            if !result.replayed
-                && let Some(observed) = &state.upload_observer
-                && let Ok(account) = session_account(&state, &input.expected_session_id).await
-            {
-                observed
-                    .entries_converted(&account, origin.as_ref(), &entry_ids)
-                    .await;
-            }
-            TarCreateResultDto::try_from(result)
-        },
+        convert_tar(
+            &state,
+            &input.expected_session_id,
+            TarCreateInput {
+                request_id: input.request_id,
+                request: TarPackRequest {
+                    action: TarAction::Pack,
+                    entry_ids: input.entry_ids,
+                    origin_folder_id: input.origin_folder_id,
+                    file_name: input.file_name,
+                },
+            },
+        ),
     )
     .await
+}
+
+/// LC-56: the way back of a pack. The server names the folder.
+// reuse-ignore: the IPC command of an unpack; it reaches CloudService::create_tar_pack through convert_tar
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_unpack_tar<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: TarUnpackInputDto,
+) -> Result<TarCreateResultDto, IpcError> {
+    require_scope(&window, WindowScope::Workspace)?;
+    timed_command(
+        &state,
+        TAR_UNPACK_OPERATION,
+        |error| IpcError::cloud(error, TAR_UNPACK_OPERATION),
+        convert_tar(
+            &state,
+            &input.expected_session_id,
+            TarCreateInput {
+                request_id: input.request_id,
+                request: TarPackRequest {
+                    action: TarAction::Unpack,
+                    entry_ids: input.entry_ids,
+                    origin_folder_id: input.origin_folder_id,
+                    file_name: String::new(),
+                },
+            },
+        ),
+    )
+    .await
+}
+
+// reuse-ignore: the shared body of both tar commands; it calls CloudService::create_tar_pack and refreshes the folder
+async fn convert_tar(
+    state: &AppState,
+    session_id: &str,
+    input: TarCreateInput,
+) -> Result<TarCreateResultDto, DomainError> {
+    require_session(state, session_id).await?;
+    let origin = input.request.origin_folder_id.clone().map(EntryId);
+    let entry_ids: Vec<_> = input
+        .request
+        .entry_ids
+        .iter()
+        .cloned()
+        .map(EntryId)
+        .collect();
+    let result = state.cloud.create_tar_pack(session_id, input).await?;
+    // LC-5: the entries are converted one by one, so a run that failed or got no
+    // answer may have converted some. A replay sent nothing.
+    if !result.replayed
+        && let Some(observed) = &state.upload_observer
+        && let Ok(account) = session_account(state, session_id).await
+    {
+        observed
+            .entries_converted(&account, origin.as_ref(), &entry_ids)
+            .await;
+    }
+    TarCreateResultDto::try_from(result)
 }
 
 #[tauri::command]

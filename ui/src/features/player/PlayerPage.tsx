@@ -4,6 +4,7 @@ import "./player.css";
 import { zhCN } from "../../locales/zh-CN";
 import {
   Filmstrip,
+  hostActionNotice,
   ViewerClosedCard,
   ViewerMoreMenu,
   ViewerWindowTopBar,
@@ -213,12 +214,8 @@ export function PlayerPage({
 
   const handleMoreSelect = useCallback(
     async (action: ViewerHostAction) => {
-      const res = await triggerHostAction(action);
-      if (res.accepted && res.route === "workspace") {
-        setActionNotice(action === "download" ? zhCN.viewer.downloadQueued : zhCN.viewer.hostActionAccepted);
-      } else if (!res.accepted) {
-        setActionNotice(zhCN.viewer.hostActionFailed);
-      }
+      const notice = hostActionNotice(action, await triggerHostAction(action));
+      if (notice) setActionNotice(notice);
     },
     [triggerHostAction, setActionNotice],
   );

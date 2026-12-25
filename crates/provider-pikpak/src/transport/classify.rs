@@ -254,6 +254,7 @@ pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> Dom
                 match signal.code.as_deref() {
                     Some("file_space_not_enough") => DomainError::UploadLimitExceeded,
                     Some("file_restore_own") => DomainError::ShareRestoreOwn,
+                    Some("cannot_pack_empty_folder") => DomainError::TarFolderEmpty,
                     _ => DomainError::InvalidInput,
                 }
             }

@@ -156,7 +156,7 @@ describe("canOpenMediaEntry and FilesPage media open (M8-R92)", () => {
     expect(onOpenArchive).toHaveBeenCalledOnce();
   });
 
-  it("does not open media when onOpenMedia is absent", async () => {
+  it("LC-55 opens nothing when onOpenMedia is absent", async () => {
     const originalWidth = window.innerWidth;
     window.innerWidth = 1440;
     onTestFinished(() => { window.innerWidth = originalWidth; });
@@ -178,6 +178,21 @@ describe("canOpenMediaEntry and FilesPage media open (M8-R92)", () => {
 
     const video = await screen.findByRole("option", { name: /海边日记\.mp4/ });
     await user.dblClick(video);
-    expect(onOpenArchive).toHaveBeenCalledWith({ id: "vid-1", name: "海边日记.mp4" });
+    // LC-55: only an archive that the server can list opens the archive view.
+    expect(onOpenArchive).not.toHaveBeenCalled();
+  });
+
+  it("LC-55 a .tar opens like any file without a preview, never the archive view", async () => {
+    const user = userEvent.setup();
+    const onOpenMedia = vi.fn();
+    const onOpenArchive = vi.fn();
+    const tar: DriveEntry = { id: "tar-1", name: "旅行照片.tar", kind: "file", category: "archive", sizeBytes: 10, modifiedAt: null, starred: false };
+    render(
+      <FilesPage sessionId="s1" drivePort={{ listDirectory: async () => ({ items: [tar], nextCursor: null }) }} rootResetSignal={0}
+        onSessionChanged={vi.fn()} onOpenMedia={onOpenMedia} onOpenArchive={onOpenArchive} />,
+    );
+    await user.dblClick(await screen.findByRole("option", { name: /旅行照片\.tar/ }));
+    expect(onOpenMedia).toHaveBeenCalledExactlyOnceWith({ id: "tar-1", name: "旅行照片.tar", category: "archive" });
+    expect(onOpenArchive).not.toHaveBeenCalled();
   });
 });

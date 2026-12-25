@@ -16,7 +16,7 @@ use mypikpak_core::{
     ledger::{OperationKind, Submission, SubmissionStatus},
 };
 use mypikpak_domain::{
-    cloud::{TarPackRequest, TarTaskSnapshot, TarTaskState},
+    cloud::{TarAction, TarPackRequest, TarStop, TarTaskSnapshot, TarTaskState},
     error::DomainError,
     transfers::OperationId,
 };
@@ -25,6 +25,7 @@ fn request(id: &str) -> TarCreateInput {
     TarCreateInput {
         request_id: id.into(),
         request: TarPackRequest {
+            action: TarAction::Pack,
             entry_ids: vec!["entry-a".into()],
             origin_folder_id: Some("folder-a".into()),
             file_name: "chosen".into(),
@@ -96,6 +97,7 @@ async fn tar_create_accepts_an_empty_name_as_named_by_the_server() {
     assert_eq!(
         fixture.peer.state.lock().unwrap().tar_requests,
         vec![TarPackRequest {
+            action: TarAction::Pack,
             entry_ids: vec!["entry-a".into()],
             origin_folder_id: Some("folder-a".into()),
             file_name: String::new(),
@@ -182,6 +184,87 @@ async fn tar_create_replays_conflicts_and_preserves_unknown_receipts() {
         fixture.row(&unknown.operation_id.0).unwrap().status,
         SubmissionStatus::OutcomeUnknown
     );
+}
+
+/// LC-54 and LC-56: one path for both directions. A stopped run says which
+/// entry stopped it and what was done before, with a code per reason.
+#[tokio::test]
+async fn lc54_lc56_a_stopped_run_names_the_entry_and_the_reason() {
+    use DomainError::{InvalidInput, NetworkFailed, OutcomeUnknown, TarFolderEmpty};
+    for (action, error, state, code) in [
+        (
+            TarAction::Pack,
+            TarFolderEmpty,
+            TarTaskState::Failed,
+            Some("tar_folder_empty"),
+        ),
+        (
+            TarAction::Pack,
+            NetworkFailed,
+            TarTaskState::Failed,
+            Some("tar_pack_failed"),
+        ),
+        (
+            TarAction::Unpack,
+            InvalidInput,
+            TarTaskState::Failed,
+            Some("tar_unpack_refused"),
+        ),
+        (
+            TarAction::Unpack,
+            NetworkFailed,
+            TarTaskState::Failed,
+            Some("tar_unpack_failed"),
+        ),
+        (
+            TarAction::Unpack,
+            OutcomeUnknown,
+            TarTaskState::OutcomeUnknown,
+            None,
+        ),
+    ] {
+        let fixture = CloudFixture::new().await;
+        fixture.peer.state.lock().unwrap().tar_stop = Some(TarStop {
+            converted: 1,
+            error,
+        });
+        let mut input = request("123e4567-e89b-42d3-a456-426614174130");
+        input.request.action = action;
+        input.request.file_name = String::new();
+        input.request.entry_ids = vec!["c".into(), "a".into(), "b".into()];
+        let result = fixture
+            .service
+            .create_tar_pack(&fixture.sid, input)
+            .await
+            .unwrap();
+        assert_eq!(result.state, state, "{action:?} {error:?}");
+        assert_eq!(result.error_code.as_deref(), code, "{action:?} {error:?}");
+        assert_eq!(result.converted_ids, ["a"]);
+        assert_eq!(result.stopped_id.as_deref(), Some("b"));
+    }
+}
+
+/// LC-56: an unpack is over with the last answer. No task is left to follow.
+#[tokio::test]
+async fn lc56_an_unpack_is_confirmed_at_once() {
+    let fixture = CloudFixture::new().await;
+    let mut input = request("123e4567-e89b-42d3-a456-426614174131");
+    input.request.action = TarAction::Unpack;
+    input.request.file_name = String::new();
+    let result = fixture
+        .service
+        .create_tar_pack(&fixture.sid, input)
+        .await
+        .unwrap();
+    assert_eq!(result.state, TarTaskState::Confirmed);
+    assert_eq!(result.converted_ids, ["entry-a"]);
+    assert_eq!(result.stopped_id, None);
+    let row = fixture.row(&result.operation_id.0).unwrap();
+    assert_eq!(row.status, SubmissionStatus::Confirmed);
+    assert_eq!(row.key, "tar:unpack");
+    let mut events = fixture.subscribe().await;
+    assert!(next_snapshot(&mut events).await.tar_tasks.is_empty());
+    assert_eq!(fixture.peer.tar_statuses.load(Relaxed), 0);
 }
 
 #[tokio::test]

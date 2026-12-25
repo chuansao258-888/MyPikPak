@@ -131,7 +131,7 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
   if (
     inFiles
     && (
-      prev.cloud.visibleTarTasks !== next.cloud.visibleTarTasks
+      prev.cloud.tarTasks !== next.cloud.tarTasks
       || prev.cloud.openCloudCreate !== next.cloud.openCloudCreate
       || prev.upload.pickUpload !== next.upload.pickUpload
     )

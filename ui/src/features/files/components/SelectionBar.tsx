@@ -20,6 +20,8 @@ export interface SelectionBarProps {
   onRequestDetails: (entryId: string, anchor: HTMLElement) => void;
   onDownload?: (entries: DriveEntry[]) => void;
   onOpenTarDialog: (origin: HTMLElement | null) => void;
+  /** LC-56: set when every selected item is a `.tar` file. */
+  onUnpackTar?: () => void;
   onOpenPicker: (mode: "move" | "copy", origin: HTMLElement | null) => void;
   onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => void;
   onBatchRename?: () => void;
@@ -34,7 +36,7 @@ function activeElement(): HTMLElement | null {
 export function createSelectionActionGroups({
   allSelectedPinned, onTogglePin, onAddToCollections, drivePort, selectedIds, selectedEntries,
   allSelectedStarred, hasMoveToTrash, hasCreateTarPack, onShare, onRunStar, onRequestDetails,
-  onDownload, onOpenTarDialog, onOpenPicker, onOpenRename, onBatchRename, onOpenTrashConfirm,
+  onDownload, onOpenTarDialog, onUnpackTar, onOpenPicker, onOpenRename, onBatchRename, onOpenTrashConfirm,
   onFindDuplicates,
 }: SelectionBarProps): SelectionAction[][] {
   const group1: SelectionAction[] = [];
@@ -47,6 +49,7 @@ export function createSelectionActionGroups({
   if (onFindDuplicates) group2.push({ id: "duplicates", icon: <Icon name="search" />, label: zhCN.files.findDuplicates, onSelect: onFindDuplicates });
   if (onDownload) group2.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(selectedEntries) });
   if (hasCreateTarPack) group2.push({ id: "archive", icon: <Icon name="archive" />, label: zhCN.files.tarPack, onSelect: () => onOpenTarDialog(activeElement()) });
+  if (onUnpackTar) group2.push({ id: "unpack", icon: <Icon name="folder-open" />, label: zhCN.files.unpackTar, onSelect: onUnpackTar });
   if (drivePort.listFolders && drivePort.moveEntries) group2.push({ id: "move", icon: <Icon name="move" />, label: zhCN.files.moveTo, onSelect: () => onOpenPicker("move", activeElement()) });
   if (drivePort.listFolders && drivePort.copyEntries) group2.push({ id: "copy", icon: <Icon name="copy" />, label: zhCN.files.copyTo, onSelect: () => onOpenPicker("copy", activeElement()) });
   if (drivePort.renameEntry && selectedIds.length === 1) group2.push({ id: "rename", icon: <Icon name="pencil" />, label: zhCN.files.rename, onSelect: () => onOpenRename(selectedEntries[0], activeElement()) });

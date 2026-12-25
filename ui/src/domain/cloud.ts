@@ -143,7 +143,21 @@ export interface CloudSnapshot {
 }
 
 export interface TarPackInput { entryIds: string[]; originFolderId: string | null; fileName: string; expectedSessionId: string; requestId: string; }
-export interface TarPackResult { operationId: string; state: TarTaskState; replayed: boolean; errorCode: string | null; }
+/** LC-56: the server names the folder. */
+export type TarUnpackInput = Omit<TarPackInput, "fileName">;
+/** LC-54: `convertedIds` are done, `stoppedId` ended the run, and every other entry was not sent. */
+export interface TarPackResult {
+  operationId: string;
+  state: TarTaskState;
+  replayed: boolean;
+  errorCode: string | null;
+  convertedIds: string[];
+  stoppedId: string | null;
+}
+
+const TAR_SUFFIX = /\.tar$/i;
+export const isTarName = (name: string): boolean => TAR_SUFFIX.test(name);
+export const withoutTarSuffix = (name: string): string => name.replace(TAR_SUFFIX, "");
 
 export type TarTaskState = "pending" | "running" | "confirmed" | "failed" | "outcome_unknown";
 export interface TarTaskSnapshot { operationId: string; state: TarTaskState; fileName: string | null; originLabel: string | null; errorCode: string | null; }

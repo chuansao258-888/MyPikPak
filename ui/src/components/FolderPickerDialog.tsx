@@ -287,6 +287,8 @@ export function FolderPickerDialog({
   // no ancestors: a source row cannot be entered.
   const isInSource = (folder: PickerFolder) =>
     sourceSet.has(folder.id) || Boolean(folder.ancestorIds?.some((id) => sourceSet.has(id)));
+  // LC-53: during a search only a chosen hit is a target; the open folder is out of sight.
+  const noHitChosen = searching && selected === null;
   const effectiveTarget = selected ?? current;
   const targetId = effectiveTarget.id;
   const isSourceParent =
@@ -295,10 +297,10 @@ export function FolderPickerDialog({
   const breadcrumbBlocked = path.some(
     (crumb) => crumb.id !== null && sourceSet.has(crumb.id),
   );
-  const blocked = isSourceParent || targetIsSource || breadcrumbBlocked;
+  const blocked = !noHitChosen && (isSourceParent || targetIsSource || breadcrumbBlocked);
   const rootBlocked = targetId === null && !allowRoot;
   // Nobody confirms a folder whose content was not shown yet; a chosen search hit was shown.
-  const targetShown = status === "ready" || (searching && selected !== null);
+  const targetShown = searching ? selected !== null : status === "ready";
   const confirmDisabled = blocked || rootBlocked || !targetShown;
   const blockedLabel = labels.blockedTargetLabel ?? pickerContext?.labels.blockedTargetLabel ?? "";
   const searchPlaceholder = labels.searchPlaceholder ?? pickerContext?.labels.searchPlaceholder ?? "";
@@ -341,7 +343,11 @@ export function FolderPickerDialog({
               autoComplete="off"
               enterKeyHint="search"
               spellCheck={false}
-              onChange={(event) => setSearchText(event.currentTarget.value)}
+              onChange={(event) => {
+                setSearchText(event.currentTarget.value);
+                // Another text shows other rows, so the earlier choice would be out of sight.
+                setSelected(null);
+              }}
             />
           </FieldShell>
         </div>
@@ -359,6 +365,7 @@ export function FolderPickerDialog({
                 <div key={folder.id} className="mp-picker-row" title={fullPathOf(folder)}>
                   <ListItem
                     label={folder.name}
+                    description={blockedRow ? blockedLabel : undefined}
                     disabled={blockedRow}
                     selected={selected?.id === folder.id}
                     onClick={() => setSelected({ id: folder.id, name: folder.name })}

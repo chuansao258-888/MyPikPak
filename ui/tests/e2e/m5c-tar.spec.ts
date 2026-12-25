@@ -7,20 +7,20 @@ const SHOTS = path.resolve(import.meta.dirname, "../../dist/playwright/lc15");
 const row = (page: Page, name: string) => page.getByRole("option", { name });
 const tarAction = (page: Page) => page.getByRole("button", { name: "打包为 tar" });
 
-test("tar pack progresses to completion and shows a failure row", async ({ page }) => {
+test("tar pack ends in a toast, and a failure in the batch notice", async ({ page }) => {
   await openM4(page, "m5c-tar");
   // LC-5: only a folder can be packed.
-  await row(page, "空归档夹").click();
+  await row(page, "旅行照片").click();
   await tarAction(page).click();
   const dialog = page.getByRole("dialog", { name: "打包为 tar" });
   await dialog.getByRole("button", { name: "打包" }).click();
-  await expect(page.getByText("打包中 · 云端处理")).toBeVisible();
+  await expect(page.getByText("打包完成")).toBeVisible();
   await expect(page.getByRole("button", { name: "查看" })).toBeVisible();
   await row(page, "异常测试目录").click();
   await tarAction(page).click();
   await page.getByRole("dialog", { name: "打包为 tar" }).getByRole("textbox").fill("失败.tar");
   await page.getByRole("dialog", { name: "打包为 tar" }).getByRole("button", { name: "打包" }).click();
-  await expect(page.getByText("打包失败")).toBeVisible();
+  await expect(page.getByText("打包失败，请稍后重试")).toBeVisible();
 });
 
 for (const viewport of VIEWPORTS) {

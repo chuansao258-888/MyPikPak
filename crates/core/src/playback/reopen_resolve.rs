@@ -134,7 +134,10 @@ impl PlaybackService {
         if let Some(resolved) = self.remote.resolve_open(account, &entry.entry_id).await? {
             return Ok((resolved.descriptor, resolved.initial_grant));
         }
-        let descriptor = if entry.category == MediaCategory::Text {
+        let descriptor = if matches!(
+            entry.category,
+            MediaCategory::Text | MediaCategory::NoPreview
+        ) {
             MediaDescriptor {
                 duration_ms: 0,
                 variants: Vec::new(),

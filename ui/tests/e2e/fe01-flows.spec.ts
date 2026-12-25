@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { narrowBreadcrumbRow } from "./helpers/breadcrumb";
 
 const SCREENSHOT_DIR = path.resolve(import.meta.dirname, "../../../.local/fe01-screenshots");
 
@@ -299,6 +300,7 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
   await expect(page.getByRole("option", { name: /导出样张/ })).toBeVisible();
 
   await page.setViewportSize({ width: 980, height: 700 });
+  await narrowBreadcrumbRow(page);
   const overflowBtn = page.getByRole("button", { name: "展开上级目录" });
   await overflowBtn.focus();
   await page.keyboard.press("Enter");

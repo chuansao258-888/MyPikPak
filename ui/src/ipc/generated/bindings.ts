@@ -167,6 +167,8 @@ export const commands = {
 	cloudPrecheckLinks: (input: CloudPrecheckInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LineCheckDto_Serialize[]>("cloud_precheck_links", { input }, options),
 	cloudCreateTasks: (input: CloudCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudAdmissionDto_Serialize[]>("cloud_create_tasks", { input }, options),
 	cloudCreateTarPack: (input: TarCreateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TarCreateResultDto_Serialize>("cloud_create_tar_pack", { input }, options),
+	/**  LC-56: the way back of a pack. The server names the folder. */
+	cloudUnpackTar: (input: TarUnpackInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TarCreateResultDto_Serialize>("cloud_unpack_tar", { input }, options),
 	cloudGetTarStatus: (input: TarStatusInputDto, options?: InvokeOptions) => __TAURI_INVOKE<TarTaskSnapshotDto_Serialize>("cloud_get_tar_status", { input }, options),
 	cloudReconcileSubmission: (input: CloudReconcileInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudReconcileResultDto_Serialize>("cloud_reconcile_submission", { input }, options),
 	cloudListTasks: (input: CloudListInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudListingDto_Serialize>("cloud_list_tasks", { input }, options),
@@ -2471,7 +2473,7 @@ export type LogoutFailureDto_Serialize = {
 	revision: number,
 };
 
-export type MediaCategory = "video" | "image" | "audio" | "text";
+export type MediaCategory = "video" | "image" | "audio" | "text" | "noPreview";
 
 export type MediaEntryRef = MediaEntryRef_Serialize | MediaEntryRef_Deserialize;
 
@@ -3808,6 +3810,8 @@ export type TarCreateResultDto_Deserialize = {
 	state: TarTaskStateDto,
 	replayed: boolean,
 	errorCode?: string | null,
+	convertedIds: string[],
+	stoppedId?: string | null,
 };
 
 export type TarCreateResultDto_Serialize = {
@@ -3815,6 +3819,8 @@ export type TarCreateResultDto_Serialize = {
 	state: TarTaskStateDto,
 	replayed: boolean,
 	errorCode: string | null,
+	convertedIds: string[],
+	stoppedId: string | null,
 };
 
 export type TarStatusInputDto = {
@@ -3841,6 +3847,22 @@ export type TarTaskSnapshotDto_Serialize = {
 };
 
 export type TarTaskStateDto = "pending" | "running" | "confirmed" | "failed" | "outcome_unknown";
+
+export type TarUnpackInputDto = TarUnpackInputDto_Serialize | TarUnpackInputDto_Deserialize;
+
+export type TarUnpackInputDto_Deserialize = {
+	entryIds: string[],
+	originFolderId?: string | null,
+	expectedSessionId: string,
+	requestId: string,
+};
+
+export type TarUnpackInputDto_Serialize = {
+	entryIds: string[],
+	originFolderId: string | null,
+	expectedSessionId: string,
+	requestId: string,
+};
 
 export type TextRangeDto = {
 	start: number,
@@ -4255,9 +4277,9 @@ export type VariantLabel = "原画" | "720p" | "480p";
 
 export type ViewType = "grid" | "list";
 
-export type ViewerHostAction = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | { keepLongEdge: boolean };
+export type ViewerHostAction = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | "unpackTar" | { keepLongEdge: boolean };
 
-export type ViewerHostActionNameDto = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | "keepLongEdge";
+export type ViewerHostActionNameDto = "share" | "star" | "showDetails" | "downloadToDevice" | "move" | "copy" | "rename" | "moveToTrash" | "openDefaultApp" | "unpackTar" | "keepLongEdge";
 
 export type WallpaperSelection = { kind: "default" } | { kind: "builtin"; id: string } | { kind: "custom"; token: string; display_name: string };
 

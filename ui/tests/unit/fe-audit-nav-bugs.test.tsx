@@ -133,7 +133,7 @@ function workspaceContentState(overrides: {
       handleEnqueued: vi.fn(),
       handleDownload: vi.fn(),
     },
-    cloud: { visibleTarTasks: [], setTarOverrides: vi.fn(), setDismissedTarIds: vi.fn() },
+    cloud: { tarTasks: [] },
     upload: {},
     batchRename: { summary: undefined },
     onBatchRename: vi.fn(),

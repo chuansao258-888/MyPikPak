@@ -141,6 +141,16 @@ export function useViewerSession({
       const targetEntryId = activeEntryIdRef.current;
       const currentItems = openedRef.current?.film.items ?? [];
       const currentItem = currentItems.find((item) => item.entryId === targetEntryId);
+      // LC-57: nothing to ask the server for, the card is the whole content.
+      if (currentItem?.category === "noPreview") {
+        revokeThumbPreview();
+        revokeCurrentImage();
+        setImage(null);
+        setLoadErrorCode(null);
+        setRecovered(false);
+        setLoadStatus("unsupported");
+        return;
+      }
       const cacheKey = targetEntryId ? imageCacheKey(targetEntryId, currentItem?.modifiedAt) : "";
       const cached = cacheKey ? imageCacheRef.current?.get(cacheKey) : undefined;
       if (cached) {

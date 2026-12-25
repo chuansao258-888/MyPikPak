@@ -31,6 +31,7 @@ impl CloudFixture {
                 (CLOUD_STATUS_OPERATION, AdapterKind::Fake),
                 (CLOUD_REMOVE_OPERATION, AdapterKind::Fake),
                 (TAR_CREATE_OPERATION, AdapterKind::Fake),
+                (TAR_UNPACK_OPERATION, AdapterKind::Fake),
                 (TAR_STATUS_OPERATION, AdapterKind::Fake),
             ]);
         }

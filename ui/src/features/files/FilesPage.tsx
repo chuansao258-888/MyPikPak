@@ -10,8 +10,9 @@ import { DriveSort } from "./DriveSort";
 import { NameDialog } from "./dialogs/NameDialog";
 import { TarPackDialog } from "./dialogs/TarPackDialog";
 import { BatchDialogs } from "./dialogs/BatchDialogs";
+import { TarFinishedToast } from "./dialogs/TarFinishedToast";
 import { createSelectionActionGroups, SelectionBar } from "./components/SelectionBar";
-import { TarTaskPanel } from "./components/TarTaskPanel";
+
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
 import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
@@ -32,14 +33,14 @@ import { useTarPack } from "./hooks/useTarPack";
 import { beginDirectoryNavigation, facetTitle, patchFilesEntry } from "./state/reducer";
 import { selectFilesEntry } from "./state/selection";
 import {
-  canOpenMediaEntry, canPackSelectionAsTar, duplicateScopeOfSelection, getAvailableFilters, getFilesPageTitle,
+  canOpenMediaEntry, canPackSelectionAsTar, canUnpackSelection, duplicateScopeOfSelection, getAvailableFilters, getFilesPageTitle,
   getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen,
 } from "./state/selectors";
 import type { DriveDisplayModesController } from "./state/displayModeMemory";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
 import type { NamesTakenLookup } from "../../domain/namesTaken";
-import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
+import type { TarPackInput, TarPackResult, TarTaskSnapshot, TarUnpackInput } from "../../domain/cloud";
 import type { DuplicateScope } from "../../domain/duplicates";
 import { DURATION, EASE, runInterruptibleAnimation } from "../../components/motion";
 
@@ -93,9 +94,8 @@ export interface FilesPageProps {
   tarTasks?: TarTaskSnapshot[];
   createTarPack?: (input: TarPackInput) => Promise<TarPackResult>;
   tarNameManagedByServer?: boolean;
+  unpackTar?: (input: TarUnpackInput) => Promise<TarPackResult>;
   getTarStatus?: (input: { operationId: string; expectedSessionId: string }) => Promise<TarTaskSnapshot>;
-  onTarStatusResolved?: (operationId: string, snapshot: TarTaskSnapshot) => void;
-  onRemoveTarTask?: (operationId: string) => void;
   /** M7-D02/BRW-B16: recent/starred facet tab; the facet list loads through listFacet, folders opened inside it through the normal folder path. */
   facet?: DriveFacet | null;
   /** R59-E N2 / BRW-B17: the folder view was opened from the search results page; title-row back returns there only at originFolderId. */
@@ -121,7 +121,7 @@ export function FilesPage({
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed, onCurrentFolderChange,
-  tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
+  tarTasks = [], createTarPack, tarNameManagedByServer = false, unpackTar, getTarStatus,
   facet = null, backToSearch, displayModes, onBatchRename, onFindDuplicates,
   dropPort, onUploadDrop,
 }: FilesPageProps) {
@@ -231,7 +231,7 @@ export function FilesPage({
 
   const batchOps = useBatchOperations({
     sessionId, drivePort, stateRef, mountedRef, onSessionChangedRef, updateFiles,
-    selectedEntries, allSelectedStarred, moveToTrash, reconcileTrashMutation,
+    selectedEntries, allSelectedStarred, moveToTrash, reconcileTrashMutation, unpackTar, getTarStatus,
     onTrashSucceeded, onUndoTrash, announce, showToast, showError, navigateToFolder: nav.navigateToFolder,
   });
   const nameDlg = useNameDialog({
@@ -239,8 +239,8 @@ export function FilesPage({
     finishBatch: batchOps.finishBatch, handleWriteError: batchOps.handleWriteError, namesTaken,
   });
   const tar = useTarPack({
-    sessionId, stateRef, mountedRef, tarTasks, createTarPack, getTarStatus,
-    onTarStatusResolved, handleWriteError: batchOps.handleWriteError,
+    sessionId, stateRef, mountedRef, tarTasks, createTarPack,
+    finishBatch: batchOps.finishBatch, handleWriteError: batchOps.handleWriteError,
   });
 
   const lastHostToken = useRef(0);
@@ -259,6 +259,8 @@ export function FilesPage({
       batchOps.openTrashConfirmForEntries([entry], null);
     } else if (action === "star") {
       batchOps.runStarForEntries([entry]);
+    } else if (action === "unpackTar") {
+      batchOps.unpackEntries([entry]);
     }
     onHostActionConsumed?.();
   }, [hostActionRequest, onHostActionConsumed, nav, nameDlg, batchOps, page.current]);
@@ -317,8 +319,9 @@ export function FilesPage({
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const duplicateScope = duplicateScopeOfSelection(selectedEntries);
   const canPackTar = Boolean(createTarPack) && canPackSelectionAsTar(selectedEntries, state.selectedIds, state.parentId);
+  const canUnpackTar = Boolean(unpackTar) && canUnpackSelection(selectedEntries, state.selectedIds);
   const selectionBarOpen = isSelectionBarOpen({
-    selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack: canPackTar, moveToTrash,
+    selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, tarAction: canPackTar || canUnpackTar, moveToTrash,
   });
   const { openContext, detail } = nav;
   const contextSelectedIds = openContext && state.selectedIds.includes(openContext.entry.id)
@@ -337,7 +340,7 @@ export function FilesPage({
     + Number(Boolean(openBatchRename && contextSelectedIds.length >= 2))
     + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
     + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload)) + Number(Boolean(onShare))
-    + Number(canPackTar) + Number(Boolean(onFindDuplicates && duplicateScope))
+    + Number(canPackTar || canUnpackTar) + Number(Boolean(onFindDuplicates && duplicateScope))
     + Number(Boolean(openContext?.entry.kind === "folder" && onFindDuplicates));
   const selectionBarProps = {
     open: selectionBarOpen || Boolean((localPins || onAddToCollections || (onFindDuplicates && duplicateScope)) && selectedEntries.length),
@@ -347,12 +350,15 @@ export function FilesPage({
     selectedEntries, items: state.items, allSelectedStarred, hasMoveToTrash: Boolean(moveToTrash),
     hasCreateTarPack: canPackTar, onShare, onRunStar: batchOps.runStar,
     onRequestDetails: nav.requestDetails, onDownload: onDownload ? onDownloadSelection : undefined, onOpenTarDialog: tar.openTarDialog,
+    onUnpackTar: canUnpackTar ? () => batchOps.unpackEntries(selectedEntries) : undefined,
     onOpenPicker: batchOps.openPicker,
     onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => nameDlg.openNameDialog("rename", entry, origin),
     onBatchRename: openBatchRename, onOpenTrashConfirm: batchOps.openTrashConfirm,
   };
   const selectionActionGroups = createSelectionActionGroups(selectionBarProps);
   const selectionActionById = new Map(selectionActionGroups.flat().map((action) => [action.id, action]));
+  // A selection is all folders or all `.tar` files, so at most one of the two is there.
+  const tarMenuAction = selectionActionById.get("archive") ?? selectionActionById.get("unpack");
 
   // CONS-R5: the keyboard contract lives on the list (FileList → listShortcuts). Ctrl/Cmd+A mirrors
   // the 全选 button's scope (CONS-R1); Delete = the page's primary removal, the same function as the
@@ -487,11 +493,6 @@ export function FilesPage({
         : null}
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <SelectionBar {...selectionBarProps} actionGroups={selectionActionGroups} />
-      <TarTaskPanel
-        visibleTarTasks={tar.visibleTarTasks} reconcilingTarIds={tar.reconcilingTarIds}
-        canReconcile={Boolean(getTarStatus)} onReconcileTarTask={(operationId) => { void tar.reconcileTarTask(operationId); }}
-        onRemoveTarTask={onRemoveTarTask}
-      />
       {openContext ? (
         <DriveMenu className="mp-context-menu" label={zhCN.files.contextEntryLabel} anchor={openContext.anchor} dismissOnAnchorClick
           point={{ x: openContext.x, y: openContext.y }}
@@ -556,7 +557,7 @@ export function FilesPage({
               onDownloadSelection(contextSelectedEntries);
             }}><Icon name="download" size={16} />{zhCN.files.download}</MenuItem>
           ) : null}
-          {selectionActionById.get("archive") ? <SelectionActionMenuItems groups={[[selectionActionById.get("archive")!]]}
+          {tarMenuAction ? <SelectionActionMenuItems groups={[[tarMenuAction]]}
             onSelect={(action) => { openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); action.onSelect(); }} /> : null}
           {onShare ? <MenuItem onClick={() => {
             nav.setContext(null);
@@ -621,6 +622,9 @@ export function FilesPage({
         onUndoTrash={batchOps.handleUndoBatchTrash} onRetryFailedBatch={batchOps.retryFailedBatch}
         onReconcileBatch={batchOps.reconcileBatch} onCloseBatch={() => batchOps.setBatch(null)}
       />
+      {batchOps.finishedTar ? (
+        <TarFinishedToast batch={batchOps.finishedTar} onView={nav.navigateToFolder} onClose={() => batchOps.setFinishedTar(null)} />
+      ) : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ export {
   keyToken,
   type EventDisposition,
 } from "./state/sessionHelpers";
+export { hostActionNotice } from "./state/hostActionNotice";
 export { ViewerPage, type ViewerPageProps } from "./ViewerPage";
 export { TextReaderPage, type TextReaderPageProps } from "./TextReaderPage";
 export { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";

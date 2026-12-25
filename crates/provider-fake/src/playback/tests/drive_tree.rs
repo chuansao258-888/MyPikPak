@@ -58,15 +58,25 @@ async fn drive_entries_are_playable_in_the_fake() {
         }
     }
 
-    for non_media in ["fixture-doc-1", "fixture-folder-travel"] {
+    // LC-57: a document opens without a preview, a folder has no viewer.
+    for (non_media, expected) in [
+        ("fixture-doc-1", Ok(MediaCategory::NoPreview)),
+        ("fixture-folder-travel", Err(DomainError::DriveNotFound)),
+    ] {
         let entry_id = EntryId(non_media.to_owned());
         assert_eq!(
-            playback.resolve(ACCOUNT_A, &entry_id).await,
-            Err(DomainError::DriveNotFound)
+            playback
+                .resolve(ACCOUNT_A, &entry_id)
+                .await
+                .map(|media| (media.duration_ms, media.variants.len())),
+            expected.map(|_| (0, 0))
         );
         assert_eq!(
-            playback.entry(ACCOUNT_A, &entry_id).await,
-            Err(DomainError::DriveNotFound)
+            playback
+                .entry(ACCOUNT_A, &entry_id)
+                .await
+                .map(|entry| entry.category),
+            expected
         );
     }
 }

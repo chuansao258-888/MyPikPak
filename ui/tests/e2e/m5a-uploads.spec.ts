@@ -41,7 +41,7 @@ test("keyboard, 620px confirmation, draft retention, changed target and cancella
   await dialog.getByRole("button", { name: "添加文件", exact: true }).click();
   await expect(dialog.getByText(/已选择 3 项 \/ 展开 3 个文件/)).toBeVisible();
   await dialog.getByRole("button", { name: "添加文件夹" }).click();
-  await expect(dialog.getByText("同名文件自动编号，已有文件不会被覆盖。 空文件夹不会在云端创建。")).toBeVisible();
+  await expect(dialog.getByText("遇到同名文件会先询问，已有文件不会被覆盖。 空文件夹不会在云端创建。")).toBeVisible();
   await dialog.getByRole("button", { name: "移除 展位平面图.png" }).click();
   await expect(dialog.getByText(/已选择 3 项 \/ 展开 3 个文件/)).toBeVisible();
   await dialog.getByRole("button", { name: "更改" }).click();

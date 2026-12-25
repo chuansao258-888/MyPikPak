@@ -3396,6 +3396,7 @@ const MUTATING_COMMANDS: &[&str] = &[
     "cloud_remove_task",
     "cloud_set_polling",
     "cloud_take_pending_magnet",
+    "cloud_unpack_tar",
     // share
     "share_copy_link",
     "share_create",

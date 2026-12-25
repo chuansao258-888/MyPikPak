@@ -125,6 +125,14 @@ it("Upload target picker receives its visible change trigger as the dialog origi
   expect(chooseTarget).toHaveBeenCalledExactlyOnceWith(change);
 });
 
+it("UI-59 the upload card says that the app asks about a file of the same name", () => {
+  render(<UploadConfirmDialog
+    candidates={[{ sourceGrantId: "source", displayName: "photo.jpg", relativeDir: "", kind: "file", fileCount: 1, emptyDirectoryCount: 0, totalBytes: 1 }]}
+    target={{ id: null, name: "根目录" }} onPick={vi.fn()} onRemove={vi.fn()}
+    onClose={vi.fn()} onConfirm={vi.fn()} busy={false} hidden={false} error={null} admission={null} />);
+  expect(screen.getByText("遇到同名文件会先询问，已有文件不会被覆盖。")).toBeVisible();
+});
+
 it("Dialog restores fallback for disconnected, hidden, zero-size and offscreen origins", () => {
   mockPanelAndElements(() => ({}));
   const main = document.createElement("main");

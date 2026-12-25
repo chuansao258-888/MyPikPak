@@ -33,7 +33,6 @@ const NON_BLANK_SELECTOR = [
   ".mp-floating-bubble",
   ".mp-toast",
   ".mp-batch-result",
-  ".mp-tar-panel",
   '[role="menu"]',
   '[role="dialog"]',
   '[role="alertdialog"]',

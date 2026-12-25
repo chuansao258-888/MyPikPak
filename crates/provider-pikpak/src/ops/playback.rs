@@ -11,7 +11,7 @@ use mypikpak_core::{
     share::TokenSource,
 };
 use mypikpak_domain::{
-    drive::{EntryCategory, EntryId},
+    drive::EntryId,
     error::DomainError,
     playback::{MediaCategory, MediaEntryRef, ServerSubtitleMatch, StreamGrant, VariantLabel},
     time::parse_rfc3339_utc_ms,
@@ -163,7 +163,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         file: &FileWire,
         drive: &mypikpak_domain::drive::DriveEntry,
     ) -> Result<MediaEntryRef, DomainError> {
-        let category = to_media_category(drive.category, &drive.name)
+        let category = MediaCategory::of_entry(drive.category, &drive.name)
             .ok_or(DomainError::UnsupportedCapability)?;
         let item = MediaEntryRef {
             width: drive.width,
@@ -257,6 +257,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakPlayback<T, S> {
         let (file, drive) = Self::decode_file_entry(&value)?;
         let item = Self::metadata_from_decoded(&file, &drive)?;
         match item.category {
+            // LC-57: the window shows a card only, so no link is kept for it.
+            MediaCategory::NoPreview => Ok(Some(ResolvedOpen {
+                entry: item,
+                descriptor: MediaDescriptor {
+                    duration_ms: 0,
+                    variants: Vec::new(),
+                },
+                initial_grant: None,
+            })),
             MediaCategory::Image | MediaCategory::Text => {
                 let descriptor = MediaDescriptor {
                     duration_ms: 0,
@@ -405,8 +414,8 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
                 .iter()
                 .filter_map(|file| {
                     let entry = decode_entry(file).ok()?;
-                    (Some(wanted) == to_media_category(entry.category, &entry.name)).then(|| {
-                        MediaEntryRef {
+                    (Some(wanted) == MediaCategory::of_entry(entry.category, &entry.name)).then(
+                        || MediaEntryRef {
                             width: entry.width,
                             height: entry.height,
                             entry_id: entry.id,
@@ -419,8 +428,8 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
                                 .map(EntryId),
                             size_bytes: entry.size_bytes,
                             modified_at: entry.modified_at,
-                        }
-                    })
+                        },
+                    )
                 })
                 .collect();
             Ok(SiblingsPage {
@@ -441,25 +450,4 @@ impl<T: ApiTransport, S: Sleeper> SiblingSource for PikPakPlayback<T, S> {
     ) -> PinFuture<'a, Result<SiblingsPage, DomainError>> {
         FilmSource::siblings(self, account, parent, category, cursor)
     }
-}
-
-fn to_media_category(category: EntryCategory, name: &str) -> Option<MediaCategory> {
-    match category {
-        EntryCategory::Video => Some(MediaCategory::Video),
-        EntryCategory::Image => Some(MediaCategory::Image),
-        EntryCategory::Audio => Some(MediaCategory::Audio),
-        EntryCategory::Doc | EntryCategory::Other if is_text_like_name(name) => {
-            Some(MediaCategory::Text)
-        }
-        _ => None,
-    }
-}
-
-pub(crate) fn is_text_like_name(name: &str) -> bool {
-    const EXTENSIONS: &[&str] = &[
-        "txt", "md", "log", "json", "csv", "xml", "yaml", "yml", "ini", "srt", "ass", "vtt", "nfo",
-        "js", "ts", "py", "rs", "go", "java", "c", "cpp", "h", "sh", "ps1", "bat", "html", "css",
-    ];
-    name.rsplit_once('.')
-        .is_some_and(|(_, ext)| EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }

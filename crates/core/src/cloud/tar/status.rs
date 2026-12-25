@@ -1,7 +1,7 @@
 //! Tar status reads and terminal-state persistence.
 
 use mypikpak_domain::{
-    cloud::{TarTaskSnapshot, TarTaskState},
+    cloud::{TarAction, TarTaskSnapshot, TarTaskState},
     error::DomainError,
     transfers::OperationId,
 };
@@ -13,6 +13,8 @@ use crate::cloud::state::display_label;
 use crate::cloud::service::CloudService;
 
 use crate::cloud::views::TAR_STATUS_OPERATION;
+
+use super::ledger_key;
 
 impl CloudService {
     pub async fn get_tar_status(
@@ -31,7 +33,10 @@ impl CloudService {
         })
         .await?
         .ok_or(DomainError::TarOperationNotFound)?;
-        if row.kind != OperationKind::Cloud || row.key != "tar:pack" {
+        let is_tar = [TarAction::Pack, TarAction::Unpack]
+            .iter()
+            .any(|action| row.key == ledger_key(*action));
+        if row.kind != OperationKind::Cloud || !is_tar {
             return Err(DomainError::TarOperationNamespaceMismatch);
         }
         // An explicit read must never overtake a create while its receipt is

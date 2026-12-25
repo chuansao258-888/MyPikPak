@@ -9,10 +9,7 @@ use crate::{
 use mypikpak_core::playback::{PlayHistoryRemote, ports::PinFuture};
 use mypikpak_domain::error::DomainError;
 
-use mypikpak_domain::{
-    drive::EntryCategory,
-    playback::{MediaCategory, MediaEntryRef, ServerPlayEvent, ServerPlayPage},
-};
+use mypikpak_domain::playback::{MediaCategory, MediaEntryRef, ServerPlayEvent, ServerPlayPage};
 use serde_json::Value;
 
 use crate::wire::{FileWire, decode_entry};
@@ -35,12 +32,8 @@ pub(crate) fn event(value: &Value) -> Option<ServerPlayEvent> {
         let wire: FileWire = serde_json::from_value(resource.clone()).ok()?;
         let decoded = decode_entry(&wire).ok()?;
         let parent_id = wire.parent_id.clone().map(mypikpak_domain::drive::EntryId);
-        let category = match decoded.category {
-            EntryCategory::Video => MediaCategory::Video,
-            EntryCategory::Image => MediaCategory::Image,
-            EntryCategory::Audio => MediaCategory::Audio,
-            _ => MediaCategory::Text,
-        };
+        let category = MediaCategory::of_entry(decoded.category, &decoded.name)
+            .unwrap_or(MediaCategory::NoPreview);
         Some((
             wire,
             MediaEntryRef {

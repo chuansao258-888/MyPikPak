@@ -329,6 +329,7 @@ impl From<DomainError> for IpcError {
             ),
             DomainError::PaginationLimit => ("pagination_limit", "cloud.pagination_limit", None),
             DomainError::TarNameInvalid => ("tar_name_invalid", "cloud.tar_name_invalid", None),
+            DomainError::TarFolderEmpty => ("tar_folder_empty", "cloud.tar_folder_empty", None),
             DomainError::TarOperationNotFound => (
                 "tar_operation_not_found",
                 "cloud.tar_operation_not_found",

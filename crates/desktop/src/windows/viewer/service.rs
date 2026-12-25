@@ -42,7 +42,7 @@ impl ViewerKind {
     pub fn from_category(category: MediaCategory) -> Self {
         match category {
             MediaCategory::Video | MediaCategory::Audio => Self::Player,
-            MediaCategory::Image | MediaCategory::Text => Self::Media,
+            MediaCategory::Image | MediaCategory::Text | MediaCategory::NoPreview => Self::Media,
         }
     }
 

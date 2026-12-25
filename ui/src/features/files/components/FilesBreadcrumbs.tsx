@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ActionButton, Icon, IconButton, MenuItem, useDismissOnOutsideClick, type BreadcrumbItem } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
+import { usePathFolded } from "../hooks/usePathFolded";
 
 export function FilesBreadcrumbs({ segments, label, onNavigate }: {
   segments: readonly BreadcrumbItem[];
@@ -12,8 +13,13 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
-  const hidden = segments.length > 3 ? segments.slice(0, -2) : [];
-  const visible = hidden.length > 0 ? segments.slice(-2) : segments;
+  const { row, list, folded } = usePathFolded(segments);
+  const hidden = folded ? segments.slice(0, -2) : [];
+  const visible = folded ? segments.slice(-2) : segments;
+
+  useEffect(() => {
+    if (!folded) setOpen(false);
+  }, [folded]);
 
   useEffect(() => {
     if (open) {
@@ -42,7 +48,7 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
     else if (event.key === "Tab") setOpen(false);
   };
 
-  return <nav className="mp-breadcrumb-row" aria-label={label}>
+  return <nav ref={row} className="mp-breadcrumb-row" aria-label={label}>
     {hidden.length > 0 ? <div className="mp-crumb-overflow-wrap">
       <IconButton label={zhCN.files.collapsedAncestorsLabel} className="mp-crumb-btn" aria-haspopup="menu"
         aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={(event) => {
@@ -60,7 +66,7 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
         </MenuItem>)}
       </div> : null}
     </div> : null}
-    <ol className="mp-crumb-list">
+    <ol ref={list} className="mp-crumb-list">
       {visible.map((segment, index) => <li key={segment.id ?? "__root__"} className="mp-crumb-item">
         {index > 0 ? <span aria-hidden="true">/</span> : null}
         {index === visible.length - 1 ? <span className="mp-crumb-current mp-text-truncate" aria-current="location" title={segment.name}>{segment.name}</span> : (

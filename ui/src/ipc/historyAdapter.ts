@@ -18,7 +18,7 @@ function mapHistoryEntry(dto: HistoryEntryDto): HistoryEntry {
     entryId: dto.entryId,
     eventId: dto.eventId,
     name: dto.entryName,
-    category: dto.category === "text" ? "image" : dto.category,
+    category: dto.category === "text" || dto.category === "noPreview" ? "image" : dto.category,
     status: dto.status,
     updatedAt: dto.updatedTime || new Date(dto.updatedAt).toISOString(),
     positionMs: dto.positionMs,

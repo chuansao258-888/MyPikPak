@@ -400,7 +400,10 @@ impl PlaybackService {
         }
         let entry =
             before_deadline(deadline.as_mut(), self.film_source.entry(account, entry_id)).await??;
-        let descriptor = if entry.category == MediaCategory::Text {
+        let descriptor = if matches!(
+            entry.category,
+            MediaCategory::Text | MediaCategory::NoPreview
+        ) {
             MediaDescriptor {
                 duration_ms: 0,
                 variants: Vec::new(),

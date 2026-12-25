@@ -50,7 +50,7 @@ export function RuleList({
         ))}
       </div>
       {rules.length === 0 ? (
-        <EmptyState icon="list" title={t.noRules} description="" />
+        <EmptyState icon="list" title={t.noRules} description={t.noRulesHint} />
       ) : (
         <ol className="mp-batch-rule-list">
           {rules.map((rule, index) => {

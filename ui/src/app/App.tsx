@@ -241,7 +241,7 @@ function WorkspaceApp({
   const cloud = useCloudFeed({
     sessionId, accountKey: session?.accountLabel || sessionId || null,
     cloudPort, canListCloud: canListCloud && !isRestoring,
-    publishFeedback: feedback.publishFeedback, setActivePage, setContentRevision,
+    setActivePage,
     // FB-24: a completed cloud task may land as server-renamed `name(1)`; refresh the listing.
     onCloudCompleted: () => { notifyStorageChanged(); setContentRevision((n) => n + 1); },
   });

@@ -9,10 +9,10 @@ import type {
   LineStatus,
   TorrentPick,
 } from "../features/cloud-downloads";
-import type { CloudLinkPreview } from "../domain/cloud";
+import type { CloudLinkPreview, TarPackResult } from "../domain/cloud";
 import { callIpc, hasCapability, normalizeIpcError } from "./client";
 import { commands } from "./commands";
-import { type CapabilitySnapshotDto, type CloudLinkPreviewDto_Serialize as CloudLinkPreviewDto, type CloudSnapshotDto_Deserialize as CloudSnapshotDto, type CloudTaskDto_Deserialize as CloudTaskDto, type LineCheckDto_Deserialize as LineCheckDto } from "./generated/bindings";
+import { type CapabilitySnapshotDto, type CloudLinkPreviewDto_Serialize as CloudLinkPreviewDto, type CloudSnapshotDto_Deserialize as CloudSnapshotDto, type CloudTaskDto_Deserialize as CloudTaskDto, type LineCheckDto_Deserialize as LineCheckDto, type TarCreateResultDto_Deserialize as TarCreateResultDto } from "./generated/bindings";
 
 const LINE_STATUSES: readonly LineStatus[] = [
   "valid_url", "valid_magnet", "torrent_path", "empty", "duplicate", "invalid_format", "unsupported",
@@ -66,6 +66,10 @@ function toPage(dto: {
     nextCursor: dto.nextCursor,
     pending: dto.pending,
   };
+}
+
+function toTarResult(dto: TarCreateResultDto): TarPackResult {
+  return { ...dto, errorCode: dto.errorCode ?? null, stoppedId: dto.stoppedId ?? null };
 }
 
 export function mapLinkPreview(dto: CloudLinkPreviewDto): CloudLinkPreview {
@@ -136,7 +140,8 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
         thumbnailPreviewUrl: item.thumbnailPreviewUrl ?? null,
       })),
     ),
-    createTarPack: canCreateTar ? (input) => callIpc("cloud_create_tar_pack", () => commands.cloudCreateTarPack(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, replayed: dto.replayed, errorCode: dto.errorCode ?? null })) : undefined,
+    createTarPack: canCreateTar ? (input) => callIpc("cloud_create_tar_pack", () => commands.cloudCreateTarPack(input)).then(toTarResult) : undefined,
+    unpackTar: hasCapability(capabilities, "cloud.tar.unpack") ? (input) => callIpc("cloud_unpack_tar", () => commands.cloudUnpackTar(input)).then(toTarResult) : undefined,
     getTarStatus: canReadTar ? (input) => callIpc("cloud_get_tar_status", () => commands.cloudGetTarStatus(input)).then((dto) => ({ operationId: dto.operationId, state: dto.state, fileName: dto.fileName ?? null, originLabel: dto.originLabel ?? null, errorCode: dto.errorCode ?? null })) : undefined,
 
     reconcileSubmission: (input) => callIpc("cloud_reconcile_submission", () => commands.cloudReconcileSubmission(input)).then(

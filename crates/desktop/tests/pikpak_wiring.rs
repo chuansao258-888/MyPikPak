@@ -22,3 +22,6 @@ mod background_and_ports;
 
 #[path = "pikpak_wiring/real_assembly.rs"]
 mod real_assembly;
+
+#[path = "pikpak_wiring/viewer_categories.rs"]
+mod viewer_categories;

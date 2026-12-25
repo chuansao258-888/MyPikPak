@@ -126,6 +126,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::cloud::read::cloud_precheck_links::<tauri::Wry>,
             crate::commands::cloud::write::cloud_create_tasks::<tauri::Wry>,
             crate::commands::cloud::write::cloud_create_tar_pack::<tauri::Wry>,
+            crate::commands::cloud::write::cloud_unpack_tar::<tauri::Wry>,
             crate::commands::cloud::read::cloud_get_tar_status::<tauri::Wry>,
             crate::commands::cloud::write::cloud_reconcile_submission::<tauri::Wry>,
             crate::commands::cloud::transfer::cloud_list_tasks::<tauri::Wry>,

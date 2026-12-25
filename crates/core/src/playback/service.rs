@@ -28,7 +28,7 @@ pub const SUBTITLE_FETCH_OPERATION: &str = "media.subtitle.fetch";
 /// M8-R51: the media controller serves video and audio only; image sessions
 /// never start, drive, or release a controller.
 pub(super) fn uses_controller(category: MediaCategory) -> bool {
-    matches!(category, MediaCategory::Video | MediaCategory::Audio)
+    category.has_streams()
 }
 
 pub(super) fn require_non_empty(value: &str) -> Result<(), DomainError> {

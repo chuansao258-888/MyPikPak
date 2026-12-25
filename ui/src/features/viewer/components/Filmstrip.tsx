@@ -185,7 +185,7 @@ export const Filmstrip = memo(function Filmstrip({
 
     for (const idx of indicesToLoad) {
       const target = items[idx];
-      if (!target) continue;
+      if (!target || target.category === "noPreview") continue;
       if (cache.has(target.entryId)) {
         const cached = cache.get(target.entryId);
         if (cached) {

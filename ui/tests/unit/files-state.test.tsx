@@ -15,6 +15,7 @@ import {
   type DriveListOutput,
   type DrivePort,
 } from "../../src/features/files";
+import { breadcrumbWidths } from "./breadcrumb-helpers";
 
 function makeDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -386,6 +387,8 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
   });
 
   it("supports keyboard breadcrumb overflow navigation and focus return on Esc", async () => {
+    const widths = breadcrumbWidths({ row: 300, path: 400 });
+    onTestFinished(widths.restore);
     const user = userEvent.setup();
     const drivePort: DrivePort = {
       async listDirectory(input) {

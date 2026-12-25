@@ -27,6 +27,7 @@ pub struct PeerState {
     pub tar_status_error: Option<DomainError>,
     /// LC-5: pack requests in call order.
     pub tar_requests: Vec<TarPackRequest>,
+    pub tar_stop: Option<TarStop>,
     /// BUB-2c: (task_id, delete_files) in call order.
     pub remove_records: Vec<(String, bool)>,
     /// BUB-2d: (phases, delete_files) in call order.
@@ -133,6 +134,7 @@ impl CloudPeer {
             });
         Ok(TarPackReceipt {
             remote_task_id: None,
+            stopped: state.tar_stop,
         })
     }
 

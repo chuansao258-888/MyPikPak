@@ -4,12 +4,14 @@ import {
   patchFilesEntry,
   removeFilesEntries,
 } from "./reducer";
+import { unpackedPatch } from "./tarResults";
 import type { BatchItemResult, DriveFacet, DriveFilter, DrivePort, DriveEntry, FilesState, PaginationStatus } from "./types";
+import { isTarName, isZipFileName } from "../../../domain/cloud";
 import type { DuplicateScope } from "../../../domain/duplicates";
 
 export function applyBatchStateChange(
   prev: FilesState,
-  kind: "move" | "copy" | "trash" | "star" | "name",
+  kind: "move" | "copy" | "trash" | "star" | "name" | "pack" | "unpack",
   results: BatchItemResult[],
   targetFolderId: string | null,
   starred: boolean,
@@ -28,6 +30,14 @@ export function applyBatchStateChange(
       return targetFolderId === prev.parentId && succeededIds.length > 0 ? beginRetryInitial(prev) : prev;
     case "trash":
       return removeFilesEntries(prev, succeededIds);
+    case "pack":
+      // The server names the archive, so the refresh of the folder brings the row.
+      return prev;
+    case "unpack":
+      // The refresh may be here first, with the name that the server chose.
+      return prev.items
+        .filter((item) => succeededIds.includes(item.id) && isTarFile(item))
+        .reduce((next, item) => patchFilesEntry(next, item.id, unpackedPatch(item)), prev);
     case "star": {
       if (prev.facet === "starred" && prev.parentId === null && !starred) {
         // M7-D02: un-starring removes the item from the starred facet list at once.
@@ -107,6 +117,13 @@ export function canPackSelectionAsTar(entries: DriveEntry[], selectedIds: readon
     && entries.every((entry) => entry.kind === "folder" && !(parentId === null && entry.name === SYSTEM_PACK_FOLDER));
 }
 
+const isTarFile = (entry: DriveEntry): boolean => entry.kind === "file" && isTarName(entry.name);
+
+/** LC-56: 解包为文件夹 is the way back of a pack, so every selected item has to be a `.tar` file. */
+export function canUnpackSelection(entries: DriveEntry[], selectedIds: readonly string[]): boolean {
+  return entries.length > 0 && entries.length === selectedIds.length && entries.every(isTarFile);
+}
+
 /**
  * LC-10: the selected-files scope compares files only, so a folder in it would be ignored silently.
  * One selected folder searches that folder; a run with a folder in it has no matching scope.
@@ -149,15 +166,15 @@ export function isSelectionBarOpen(options: {
   drivePort: DrivePort;
   onShare?: unknown;
   onDownload?: unknown;
-  createTarPack?: unknown;
+  tarAction?: unknown;
   moveToTrash?: unknown;
 }): boolean {
-  const { selectedCount, drivePort, onShare, onDownload, createTarPack, moveToTrash } = options;
+  const { selectedCount, drivePort, onShare, onDownload, tarAction, moveToTrash } = options;
   return Boolean(
     selectedCount > 0 &&
     (onShare ||
       onDownload ||
-      createTarPack ||
+      tarAction ||
       drivePort.setStarred ||
       moveToTrash ||
       (drivePort.listFolders && (drivePort.moveEntries || drivePort.copyEntries)) ||
@@ -193,9 +210,7 @@ export function resolveEntryOpenAction(
   entry: { kind: string; category: string; name?: string },
 ): EntryOpenAction {
   if (entry.kind === "folder") return "folder";
-  const name = (entry.name ?? "").toLowerCase();
-  if (name.endsWith(".zip")) return "archive";
-  return "viewer";
+  return isZipFileName(entry.name ?? "") ? "archive" : "viewer";
 }
 
 export function canOpenMediaEntry(

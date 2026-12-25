@@ -10,7 +10,10 @@ import { batchResultLabels, zhCN } from "../../../locales/zh-CN";
 import { parseDrivePortError } from "../state/reducer";
 import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError } from "../state/types";
 
-export type BatchKind = "move" | "copy" | "trash" | "star" | "name";
+export type BatchKind = "move" | "copy" | "trash" | "star" | "name" | "pack" | "unpack";
+
+/** Kinds whose failed items have no 仅重试失败项: the name needs a change, or the reason stays the same. */
+const NO_RETRY: readonly BatchKind[] = ["name", "pack", "unpack"];
 
 export interface BatchPanelState {
   kind: BatchKind;
@@ -130,13 +133,13 @@ export function BatchDialogs({
 
       {batch ? (
         <BatchResultNotice
-          results={batchNoticeItems(batch.results)}
+          results={batchNoticeItems(batch.results).map((item) => ({ ...item, reason: zhCN.files.batchFailureReasons[item.code ?? ""] }))}
           {...batchResultLabels}
           action={batch.kind === "trash" && batch.results.some((item) => item.outcome === "succeeded") && hasUndoTrash && canUndoTrash ? {
             label: zhCN.files.undoTrashedAction,
             onClick: onUndoTrash,
           } : null}
-          onRetryFailed={batch.kind === "name" ? undefined : onRetryFailedBatch}
+          onRetryFailed={NO_RETRY.includes(batch.kind) ? undefined : onRetryFailedBatch}
           onReconcile={batch.receipt && canReconcile ? onReconcileBatch : undefined}
           onClose={onCloseBatch}
         />

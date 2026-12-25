@@ -1140,7 +1140,7 @@
       "kind": "rust-fn",
       "name": "create_tar_pack",
       "path": "crates/core/src/cloud/tar/create.rs",
-      "line": 31,
+      "line": 30,
       "signature": "pub async fn create_tar_pack( self: &Arc<Self>, expected: &str, input: TarCreateInput, ) -> Result<TarCreateResult, DomainError>",
       "doc": "Tar is deliberately kept in the cloud ledger namespace but out of cloud-task counters."
     },
@@ -1148,7 +1148,7 @@
       "kind": "rust-fn",
       "name": "get_tar_status",
       "path": "crates/core/src/cloud/tar/status.rs",
-      "line": 18,
+      "line": 20,
       "signature": "pub async fn get_tar_status( &self, expected: &str, operation_id: &OperationId, ) -> Result<TarTaskSnapshot, DomainError>",
       "doc": ""
     },
@@ -1156,7 +1156,7 @@
       "kind": "rust-fn",
       "name": "tar_state",
       "path": "crates/core/src/cloud/tar/status.rs",
-      "line": 84,
+      "line": 89,
       "signature": "pub(in crate::cloud) fn tar_state(status: SubmissionStatus) -> TarTaskState",
       "doc": ""
     },
@@ -1330,9 +1330,17 @@
     },
     {
       "kind": "rust-const",
-      "name": "TAR_STATUS_OPERATION",
+      "name": "TAR_UNPACK_OPERATION",
       "path": "crates/core/src/cloud/views.rs",
       "line": 21,
+      "signature": "pub const TAR_UNPACK_OPERATION: &str = \"cloud.tar.unpack\"",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "TAR_STATUS_OPERATION",
+      "path": "crates/core/src/cloud/views.rs",
+      "line": 22,
       "signature": "pub const TAR_STATUS_OPERATION: &str = \"cloud.tar.status\"",
       "doc": ""
     },
@@ -1340,7 +1348,7 @@
       "kind": "rust-struct",
       "name": "TarCreateInput",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 24,
+      "line": 25,
       "signature": "pub struct TarCreateInput",
       "doc": ""
     },
@@ -1348,7 +1356,7 @@
       "kind": "rust-struct",
       "name": "TarCreateResult",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 29,
+      "line": 30,
       "signature": "pub struct TarCreateResult",
       "doc": ""
     },
@@ -1356,7 +1364,7 @@
       "kind": "rust-struct",
       "name": "CloudCreateLine",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 37,
+      "line": 42,
       "signature": "pub struct CloudCreateLine",
       "doc": ""
     },
@@ -1364,7 +1372,7 @@
       "kind": "rust-struct",
       "name": "CloudCreateInput",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 46,
+      "line": 51,
       "signature": "pub struct CloudCreateInput",
       "doc": ""
     },
@@ -1372,7 +1380,7 @@
       "kind": "rust-struct",
       "name": "CloudTaskView",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 53,
+      "line": 58,
       "signature": "pub struct CloudTaskView",
       "doc": ""
     },
@@ -1380,7 +1388,7 @@
       "kind": "rust-struct",
       "name": "PendingSubmission",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 64,
+      "line": 69,
       "signature": "pub struct PendingSubmission",
       "doc": ""
     },
@@ -1388,7 +1396,7 @@
       "kind": "rust-struct",
       "name": "CloudSnapshot",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 70,
+      "line": 75,
       "signature": "pub struct CloudSnapshot",
       "doc": ""
     },
@@ -1396,7 +1404,7 @@
       "kind": "rust-enum",
       "name": "CloudEvent",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 85,
+      "line": 90,
       "signature": "pub enum CloudEvent",
       "doc": ""
     },
@@ -1404,7 +1412,7 @@
       "kind": "rust-struct",
       "name": "CloudListing",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 90,
+      "line": 95,
       "signature": "pub struct CloudListing",
       "doc": ""
     },
@@ -1412,7 +1420,7 @@
       "kind": "rust-enum",
       "name": "ReconcileOutcome",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 97,
+      "line": 102,
       "signature": "pub enum ReconcileOutcome",
       "doc": ""
     },
@@ -1420,7 +1428,7 @@
       "kind": "rust-struct",
       "name": "CloudReconcile",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 104,
+      "line": 109,
       "signature": "pub struct CloudReconcile",
       "doc": ""
     },
@@ -1428,7 +1436,7 @@
       "kind": "rust-struct",
       "name": "ArchiveListInput",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 110,
+      "line": 115,
       "signature": "pub struct ArchiveListInput",
       "doc": ""
     },
@@ -1436,7 +1444,7 @@
       "kind": "rust-struct",
       "name": "ArchiveListing",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 118,
+      "line": 123,
       "signature": "pub struct ArchiveListing",
       "doc": ""
     },
@@ -1444,7 +1452,7 @@
       "kind": "rust-struct",
       "name": "ArchiveIssueInput",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 127,
+      "line": 132,
       "signature": "pub struct ArchiveIssueInput",
       "doc": ""
     },
@@ -1452,7 +1460,7 @@
       "kind": "rust-struct",
       "name": "ExtractInput",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 134,
+      "line": 139,
       "signature": "pub struct ExtractInput",
       "doc": ""
     },
@@ -1460,7 +1468,7 @@
       "kind": "rust-struct",
       "name": "ExtractStart",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 143,
+      "line": 148,
       "signature": "pub struct ExtractStart",
       "doc": ""
     },
@@ -1468,7 +1476,7 @@
       "kind": "rust-struct",
       "name": "ExtractStatusView",
       "path": "crates/core/src/cloud/views.rs",
-      "line": 150,
+      "line": 155,
       "signature": "pub struct ExtractStatusView",
       "doc": ""
     },
@@ -6172,7 +6180,7 @@
       "kind": "rust-fn",
       "name": "sort_media_entries",
       "path": "crates/core/src/playback/film.rs",
-      "line": 61,
+      "line": 62,
       "signature": "pub(super) fn sort_media_entries( items: Vec<MediaEntryRef>, sort_config: (SortField, SortDirection, bool), ) -> Vec<MediaEntryRef>",
       "doc": ""
     },
@@ -6180,7 +6188,7 @@
       "kind": "rust-fn",
       "name": "initial_film_from_local",
       "path": "crates/core/src/playback/film.rs",
-      "line": 98,
+      "line": 99,
       "signature": "pub(super) fn initial_film_from_local( local_film_source: Option<&dyn LocalFilmSource>, account: &str, current: &MediaEntryRef, sort_config: (SortField, SortDirection, bool), ) -> (Vec<MediaEntryRef>, FilmQueue)",
       "doc": ""
     },
@@ -6188,7 +6196,7 @@
       "kind": "rust-fn",
       "name": "stream_into_record",
       "path": "crates/core/src/playback/film.rs",
-      "line": 144,
+      "line": 147,
       "signature": "pub(super) async fn stream_into_record( sibling_source: Arc<dyn SiblingSource>, session: Arc<SessionService>, record: Arc<SessionRecord>, prefetch: NeighborPrefetch, initial_entry: MediaEntryRef, sort_config: (SortField, SortDirection, bool), local_seed: Vec<MediaEntryRef>, )",
       "doc": "PERF-F05 / R59-D: streams sibling pages in the background after `open` returns,"
     },
@@ -6196,7 +6204,7 @@
       "kind": "rust-fn",
       "name": "select_entry",
       "path": "crates/core/src/playback/film.rs",
-      "line": 311,
+      "line": 318,
       "signature": "pub(super) fn select_entry( film: &FilmQueue, target: &mypikpak_domain::playback::EntryId, ) -> Option<FilmQueue>",
       "doc": ""
     },
@@ -6204,7 +6212,7 @@
       "kind": "rust-fn",
       "name": "step_queue",
       "path": "crates/core/src/playback/film.rs",
-      "line": 322,
+      "line": 329,
       "signature": "pub(super) fn step_queue(film: &FilmQueue, delta: i64) -> Option<(FilmQueue, MediaEntryRef)>",
       "doc": "Advances to the sibling at the given offset, without wrapping (M8-R12)."
     },
@@ -6988,7 +6996,7 @@
       "kind": "rust-fn",
       "name": "commit_window",
       "path": "crates/core/src/playback/open.rs",
-      "line": 419,
+      "line": 422,
       "signature": "fn commit_window( &self, window: &str, owner: &SessionOwner, film: FilmQueue, descriptor: &MediaDescriptor, variant_id: Option<String>, cached_grant: Option<StreamGrant>, active_grant: Option<StreamGrant>, resume_from_ms: Option<u64>, volume_preference: (u8, bool), ) -> (SessionKey, Arc<SessionReco…",
       "doc": ""
     },
@@ -20733,22 +20741,22 @@
       "name": "TAR_OPERATIONS",
       "path": "crates/desktop/src/wiring/assemblies.rs",
       "line": 61,
-      "signature": "pub(super) const TAR_OPERATIONS: &[&str] = &[TAR_CREATE_OPERATION, TAR_STATUS_OPERATION]",
+      "signature": "pub(super) const TAR_OPERATIONS: &[&str] = &[ TAR_CREATE_OPERATION, TAR_UNPACK_OPERATION, TAR_STATUS_OPERATION, ]",
       "doc": ""
     },
     {
       "kind": "rust-const",
       "name": "CLOUD_AND_TAR_OPERATIONS",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 62,
-      "signature": "pub(super) const CLOUD_AND_TAR_OPERATIONS: &[&str] = &[ CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_STATUS_OPERATION, CLOUD_REMOVE_OPERATION, CLOUD_RESOURCE_STATUS_OPERATION, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION, ]",
+      "line": 66,
+      "signature": "pub(super) const CLOUD_AND_TAR_OPERATIONS: &[&str] = &[ CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_STATUS_OPERATION, CLOUD_REMOVE_OPERATION, CLOUD_RESOURCE_STATUS_OPERATION, TAR_CREATE_OPERATION, TAR_UNPACK_OPERATION, TAR_STATUS_OPERATION, ]",
       "doc": ""
     },
     {
       "kind": "rust-const",
       "name": "ARCHIVE_OPERATIONS",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 71,
+      "line": 76,
       "signature": "pub(super) const ARCHIVE_OPERATIONS: &[&str] = &[ ARCHIVE_LIST_OPERATION, ARCHIVE_EXTRACT_OPERATION, ARCHIVE_STATUS_OPERATION, ]",
       "doc": ""
     },
@@ -20756,7 +20764,7 @@
       "kind": "rust-fn",
       "name": "gate_port",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 80,
+      "line": 85,
       "signature": "pub(super) fn gate_port<T>( capability: &CapabilityService, adapter_kind: AdapterKind, port: Option<T>, operations: &[&str], ) -> Option<T>",
       "doc": "PV-46: second gate for background paths (restore, recovery, polling, search"
     },
@@ -20764,7 +20772,7 @@
       "kind": "rust-struct",
       "name": "SearchAssembly",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 103,
+      "line": 108,
       "signature": "pub struct SearchAssembly",
       "doc": ""
     },
@@ -20772,7 +20780,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 114,
+      "line": 119,
       "signature": "pub fn new( source: Option<Arc<dyn SearchIndexSource>>, store: Option<Arc<dyn SearchIndexStore>>, remote: Option<Arc<dyn SearchRemote>>, ) -> Self",
       "doc": "Test/assembly constructor: adapts the host clock (wall-clock UTC epoch"
     },
@@ -20780,7 +20788,7 @@
       "kind": "rust-fn",
       "name": "with_duplicates_store",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 128,
+      "line": 133,
       "signature": "pub fn with_duplicates_store( mut self, store: Option<Arc<dyn mypikpak_core::duplicates::DuplicatesStore>>, ) -> Self",
       "doc": ""
     },
@@ -20788,7 +20796,7 @@
       "kind": "rust-fn",
       "name": "disabled",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 136,
+      "line": 141,
       "signature": "pub(super) fn disabled() -> Self",
       "doc": ""
     },
@@ -20796,7 +20804,7 @@
       "kind": "rust-struct",
       "name": "SearchClockAdapter",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 147,
+      "line": 152,
       "signature": "pub(super) struct SearchClockAdapter(pub(super) Arc<dyn Clock>)",
       "doc": ""
     },
@@ -20804,7 +20812,7 @@
       "kind": "rust-fn",
       "name": "now_ms",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 150,
+      "line": 155,
       "signature": "fn now_ms(&self) -> i64",
       "doc": ""
     },
@@ -20812,7 +20820,7 @@
       "kind": "rust-fn",
       "name": "monotonic_ms",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 154,
+      "line": 159,
       "signature": "fn monotonic_ms(&self) -> i64",
       "doc": ""
     },
@@ -20820,7 +20828,7 @@
       "kind": "rust-fn",
       "name": "sleep",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 158,
+      "line": 163,
       "signature": "fn sleep(&self, ms: u32) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>>",
       "doc": ""
     },
@@ -20828,7 +20836,7 @@
       "kind": "rust-struct",
       "name": "TransferAssembly",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 167,
+      "line": 172,
       "signature": "pub struct TransferAssembly",
       "doc": ""
     },
@@ -20836,7 +20844,7 @@
       "kind": "rust-struct",
       "name": "DesktopUploads",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 179,
+      "line": 184,
       "signature": "pub struct DesktopUploads",
       "doc": ""
     },
@@ -20844,7 +20852,7 @@
       "kind": "rust-fn",
       "name": "disabled",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 186,
+      "line": 191,
       "signature": "pub(super) fn disabled() -> Self",
       "doc": ""
     },
@@ -20852,7 +20860,7 @@
       "kind": "rust-struct",
       "name": "CloudClockAdapter",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 199,
+      "line": 204,
       "signature": "pub(super) struct CloudClockAdapter(pub(super) Arc<dyn Clock>)",
       "doc": ""
     },
@@ -20860,7 +20868,7 @@
       "kind": "rust-fn",
       "name": "now_ms",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 202,
+      "line": 207,
       "signature": "fn now_ms(&self) -> u64",
       "doc": ""
     },
@@ -20868,7 +20876,7 @@
       "kind": "rust-fn",
       "name": "sleep_until",
       "path": "crates/desktop/src/wiring/assemblies.rs",
-      "line": 206,
+      "line": 211,
       "signature": "fn sleep_until<'a>(&'a self, deadline_ms: u64) -> CloudFuture<'a, ()>",
       "doc": ""
     },
@@ -22292,7 +22300,7 @@
       "kind": "rust-fn",
       "name": "request",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 262,
+      "line": 263,
       "signature": "fn request<'a>( &'a self, action: &'a ViewerHostAction, entry: &'a MediaEntryRef, session: &'a SessionKey, ) -> PinFuture<'a, Result<bool, DomainError>>",
       "doc": ""
     },
@@ -22300,7 +22308,7 @@
       "kind": "rust-fn",
       "name": "run_event_pump",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 275,
+      "line": 276,
       "signature": "pub async fn run_event_pump( svc: Arc<PlaybackService>, mut rx: mpsc::UnboundedReceiver<mypikpak_domain::playback::PlaybackEvent>, )",
       "doc": ""
     },
@@ -22308,7 +22316,7 @@
       "kind": "rust-fn",
       "name": "build_playback_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 294,
+      "line": 295,
       "signature": "pub fn build_playback_services( capability: Arc<CapabilityService>, session: Arc<SessionService>, token_source: TokenSource, viewer_windows: Arc<dyn ViewerWindows>, mut assembly: PlaybackAssembly, display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>, local_index: Option<Arc<dyn…",
       "doc": ""
     },
@@ -22316,7 +22324,7 @@
       "kind": "rust-fn",
       "name": "default_viewer_windows",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 428,
+      "line": 429,
       "signature": "pub fn default_viewer_windows( viewer_windows: Option<Arc<dyn ViewerWindows>>, ) -> Arc<dyn ViewerWindows>",
       "doc": ""
     },
@@ -22324,7 +22332,7 @@
       "kind": "rust-fn",
       "name": "folder_film",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 437,
+      "line": 438,
       "signature": "fn folder_film( &self, account: &str, parent_id: Option<&mypikpak_domain::drive::EntryId>, category: mypikpak_domain::playback::MediaCategory, ) -> Option<mypikpak_core::playback::ports::LocalFolderFilm>",
       "doc": ""
     },
@@ -22332,7 +22340,7 @@
       "kind": "rust-fn",
       "name": "sync_playback_login_session",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 492,
+      "line": 480,
       "signature": "pub async fn sync_playback_login_session(&self, active_login_session: Option<&str>)",
       "doc": "Single cleanup entry point for logout and login-session changes (M8-R40)."
     },
@@ -22340,7 +22348,7 @@
       "kind": "rust-fn",
       "name": "with_playback_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 509,
+      "line": 497,
       "signature": "pub fn with_playback_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, playback: PlaybackAssembly, ) -> Result<Self, mypikpak_core::capability::…",
       "doc": ""
     },
@@ -22348,7 +22356,7 @@
       "kind": "rust-fn",
       "name": "with_playback_and_search_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 561,
+      "line": 549,
       "signature": "pub fn with_playback_and_search_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, search: super::assemblies::SearchAssembly, playback: PlaybackA…",
       "doc": "Test/assembly constructor: playback ports plus a real search store, so"
     },
@@ -22356,7 +22364,7 @@
       "kind": "rust-fn",
       "name": "with_playback_and_host_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 611,
+      "line": 599,
       "signature": "pub fn with_playback_and_host_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, share: Option<Arc<dyn mypikpak_core::share::ShareRemote>>, trash…",
       "doc": ""
     },
@@ -24361,10 +24369,18 @@
       "doc": ""
     },
     {
+      "kind": "rust-enum",
+      "name": "TarAction",
+      "path": "crates/domain/src/cloud.rs",
+      "line": 74,
+      "signature": "pub enum TarAction",
+      "doc": "The two in-place tar conversions of DRV-11. Both keep the entry id."
+    },
+    {
       "kind": "rust-struct",
       "name": "TarPackRequest",
       "path": "crates/domain/src/cloud.rs",
-      "line": 73,
+      "line": 82,
       "signature": "pub struct TarPackRequest",
       "doc": ""
     },
@@ -24372,7 +24388,7 @@
       "kind": "rust-enum",
       "name": "TarTaskState",
       "path": "crates/domain/src/cloud.rs",
-      "line": 80,
+      "line": 90,
       "signature": "pub enum TarTaskState",
       "doc": ""
     },
@@ -24380,7 +24396,7 @@
       "kind": "rust-struct",
       "name": "TarTaskSnapshot",
       "path": "crates/domain/src/cloud.rs",
-      "line": 89,
+      "line": 99,
       "signature": "pub struct TarTaskSnapshot",
       "doc": ""
     },
@@ -24388,15 +24404,23 @@
       "kind": "rust-struct",
       "name": "TarPackReceipt",
       "path": "crates/domain/src/cloud.rs",
-      "line": 98,
+      "line": 108,
       "signature": "pub struct TarPackReceipt",
       "doc": ""
     },
     {
       "kind": "rust-struct",
+      "name": "TarStop",
+      "path": "crates/domain/src/cloud.rs",
+      "line": 117,
+      "signature": "pub struct TarStop",
+      "doc": "Where a run ended: the entries before `converted` are done, the one at"
+    },
+    {
+      "kind": "rust-struct",
       "name": "ArchiveEntry",
       "path": "crates/domain/src/cloud.rs",
-      "line": 104,
+      "line": 124,
       "signature": "pub struct ArchiveEntry",
       "doc": "An entry inside an archive; `path` is always relative and normalized."
     },
@@ -24404,7 +24428,7 @@
       "kind": "rust-struct",
       "name": "SecretPassword",
       "path": "crates/domain/src/cloud.rs",
-      "line": 112,
+      "line": 132,
       "signature": "pub struct SecretPassword(String)",
       "doc": "Archive password that only lives on the call stack."
     },
@@ -24412,7 +24436,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/domain/src/cloud.rs",
-      "line": 115,
+      "line": 135,
       "signature": "pub fn new(value: String) -> Self",
       "doc": ""
     },
@@ -24420,7 +24444,7 @@
       "kind": "rust-fn",
       "name": "expose",
       "path": "crates/domain/src/cloud.rs",
-      "line": 120,
+      "line": 140,
       "signature": "pub fn expose(&self) -> &str",
       "doc": "Only provider boundaries may read the raw value."
     },
@@ -24428,7 +24452,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/cloud.rs",
-      "line": 126,
+      "line": 146,
       "signature": "fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
@@ -24436,7 +24460,7 @@
       "kind": "rust-enum",
       "name": "ArchiveExtractState",
       "path": "crates/domain/src/cloud.rs",
-      "line": 132,
+      "line": 152,
       "signature": "pub enum ArchiveExtractState",
       "doc": ""
     },
@@ -24444,7 +24468,7 @@
       "kind": "rust-struct",
       "name": "ArchiveExtractTask",
       "path": "crates/domain/src/cloud.rs",
-      "line": 142,
+      "line": 162,
       "signature": "pub struct ArchiveExtractTask",
       "doc": ""
     },
@@ -25676,7 +25700,7 @@
       "kind": "rust-struct",
       "name": "SessionKey",
       "path": "crates/domain/src/playback.rs",
-      "line": 15,
+      "line": 16,
       "signature": "pub struct SessionKey",
       "doc": ""
     },
@@ -25684,7 +25708,7 @@
       "kind": "rust-struct",
       "name": "MediaEntryRef",
       "path": "crates/domain/src/playback.rs",
-      "line": 23,
+      "line": 24,
       "signature": "pub struct MediaEntryRef",
       "doc": ""
     },
@@ -25692,15 +25716,39 @@
       "kind": "rust-enum",
       "name": "MediaCategory",
       "path": "crates/domain/src/playback.rs",
-      "line": 41,
+      "line": 42,
       "signature": "pub enum MediaCategory",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "of_entry",
+      "path": "crates/domain/src/playback.rs",
+      "line": 57,
+      "signature": "pub fn of_entry(category: EntryCategory, name: &str) -> Option<Self>",
+      "doc": "LC-57: the one rule for how the viewer shows a listed entry. Every"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "has_streams",
+      "path": "crates/domain/src/playback.rs",
+      "line": 74,
+      "signature": "pub fn has_streams(self) -> bool",
+      "doc": "Video and audio have streams to choose from. Every other file opens"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_text_like_name",
+      "path": "crates/domain/src/playback.rs",
+      "line": 80,
+      "signature": "pub fn is_text_like_name(name: &str) -> bool",
+      "doc": "A file whose text the viewer can show, by its extension."
     },
     {
       "kind": "rust-struct",
       "name": "MediaVariant",
       "path": "crates/domain/src/playback.rs",
-      "line": 50,
+      "line": 91,
       "signature": "pub struct MediaVariant",
       "doc": ""
     },
@@ -25708,7 +25756,7 @@
       "kind": "rust-enum",
       "name": "VariantLabel",
       "path": "crates/domain/src/playback.rs",
-      "line": 58,
+      "line": 99,
       "signature": "pub enum VariantLabel",
       "doc": ""
     },
@@ -25716,7 +25764,7 @@
       "kind": "rust-enum",
       "name": "PlaybackRate",
       "path": "crates/domain/src/playback.rs",
-      "line": 69,
+      "line": 110,
       "signature": "pub enum PlaybackRate",
       "doc": ""
     },
@@ -25724,7 +25772,7 @@
       "kind": "rust-const",
       "name": "ALL",
       "path": "crates/domain/src/playback.rs",
-      "line": 80,
+      "line": 121,
       "signature": "pub const ALL: [Self; 6] = [ Self::R0_5, Self::R1_0, Self::R1_25, Self::R1_5, Self::R2_0, Self::R3_0, ]",
       "doc": ""
     },
@@ -25732,7 +25780,7 @@
       "kind": "rust-fn",
       "name": "millis",
       "path": "crates/domain/src/playback.rs",
-      "line": 89,
+      "line": 130,
       "signature": "pub const fn millis(self) -> u32",
       "doc": ""
     },
@@ -25740,7 +25788,7 @@
       "kind": "rust-enum",
       "name": "TrackKind",
       "path": "crates/domain/src/playback.rs",
-      "line": 103,
+      "line": 144,
       "signature": "pub enum TrackKind",
       "doc": ""
     },
@@ -25748,7 +25796,7 @@
       "kind": "rust-struct",
       "name": "MediaTrack",
       "path": "crates/domain/src/playback.rs",
-      "line": 110,
+      "line": 151,
       "signature": "pub struct MediaTrack",
       "doc": ""
     },
@@ -25756,7 +25804,7 @@
       "kind": "rust-enum",
       "name": "SubtitleMenuSource",
       "path": "crates/domain/src/playback.rs",
-      "line": 124,
+      "line": 165,
       "signature": "pub enum SubtitleMenuSource",
       "doc": ""
     },
@@ -25764,7 +25812,7 @@
       "kind": "rust-enum",
       "name": "SubtitleOrigin",
       "path": "crates/domain/src/playback.rs",
-      "line": 133,
+      "line": 174,
       "signature": "pub enum SubtitleOrigin",
       "doc": ""
     },
@@ -25772,7 +25820,7 @@
       "kind": "rust-struct",
       "name": "SubtitleMenuItem",
       "path": "crates/domain/src/playback.rs",
-      "line": 141,
+      "line": 182,
       "signature": "pub struct SubtitleMenuItem",
       "doc": ""
     },
@@ -25780,7 +25828,7 @@
       "kind": "rust-struct",
       "name": "SubtitleMenuGroup",
       "path": "crates/domain/src/playback.rs",
-      "line": 151,
+      "line": 192,
       "signature": "pub struct SubtitleMenuGroup",
       "doc": ""
     },
@@ -25788,7 +25836,7 @@
       "kind": "rust-struct",
       "name": "SubtitleCandidates",
       "path": "crates/domain/src/playback.rs",
-      "line": 157,
+      "line": 198,
       "signature": "pub struct SubtitleCandidates",
       "doc": ""
     },
@@ -25796,7 +25844,7 @@
       "kind": "rust-enum",
       "name": "SubtitleFormat",
       "path": "crates/domain/src/playback.rs",
-      "line": 164,
+      "line": 205,
       "signature": "pub enum SubtitleFormat",
       "doc": ""
     },
@@ -25804,7 +25852,7 @@
       "kind": "rust-fn",
       "name": "from_extension",
       "path": "crates/domain/src/playback.rs",
-      "line": 174,
+      "line": 215,
       "signature": "pub fn from_extension(extension: &str) -> Option<Self>",
       "doc": "MED-02: a subtitle is recognised by its extension only; server MIME"
     },
@@ -25812,7 +25860,7 @@
       "kind": "rust-fn",
       "name": "extension",
       "path": "crates/domain/src/playback.rs",
-      "line": 180,
+      "line": 221,
       "signature": "pub const fn extension(self) -> &'static str",
       "doc": ""
     },
@@ -25820,7 +25868,7 @@
       "kind": "rust-struct",
       "name": "ServerSubtitleMatch",
       "path": "crates/domain/src/playback.rs",
-      "line": 197,
+      "line": 238,
       "signature": "pub struct ServerSubtitleMatch",
       "doc": "One hit of the server subtitle library (MED-01), field names as on the"
     },
@@ -25828,7 +25876,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/playback.rs",
-      "line": 211,
+      "line": 252,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -25836,7 +25884,7 @@
       "kind": "rust-struct",
       "name": "ServerSubtitleInfo",
       "path": "crates/domain/src/playback.rs",
-      "line": 222,
+      "line": 263,
       "signature": "pub struct ServerSubtitleInfo",
       "doc": "What the viewer may see of a server match: a session-bound handle plus the"
     },
@@ -25844,7 +25892,7 @@
       "kind": "rust-struct",
       "name": "PickedSubtitleInfo",
       "path": "crates/domain/src/playback.rs",
-      "line": 230,
+      "line": 271,
       "signature": "pub struct PickedSubtitleInfo",
       "doc": ""
     },
@@ -25852,7 +25900,7 @@
       "kind": "rust-struct",
       "name": "ExternalPlayer",
       "path": "crates/domain/src/playback.rs",
-      "line": 238,
+      "line": 279,
       "signature": "pub struct ExternalPlayer",
       "doc": ""
     },
@@ -25860,7 +25908,7 @@
       "kind": "rust-enum",
       "name": "PlaybackPhase",
       "path": "crates/domain/src/playback.rs",
-      "line": 245,
+      "line": 286,
       "signature": "pub enum PlaybackPhase",
       "doc": ""
     },
@@ -25868,7 +25916,7 @@
       "kind": "rust-struct",
       "name": "PlaybackState",
       "path": "crates/domain/src/playback.rs",
-      "line": 257,
+      "line": 298,
       "signature": "pub struct PlaybackState",
       "doc": ""
     },
@@ -25876,7 +25924,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/domain/src/playback.rs",
-      "line": 271,
+      "line": 312,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -25884,7 +25932,7 @@
       "kind": "rust-enum",
       "name": "PlaybackFailure",
       "path": "crates/domain/src/playback.rs",
-      "line": 289,
+      "line": 330,
       "signature": "pub enum PlaybackFailure",
       "doc": ""
     },
@@ -25892,7 +25940,7 @@
       "kind": "rust-struct",
       "name": "PlaybackEvent",
       "path": "crates/domain/src/playback.rs",
-      "line": 301,
+      "line": 342,
       "signature": "pub struct PlaybackEvent",
       "doc": ""
     },
@@ -25900,7 +25948,7 @@
       "kind": "rust-enum",
       "name": "PlaybackEventKind",
       "path": "crates/domain/src/playback.rs",
-      "line": 314,
+      "line": 355,
       "signature": "pub enum PlaybackEventKind",
       "doc": ""
     },
@@ -25908,7 +25956,7 @@
       "kind": "rust-enum",
       "name": "SubtitleAutoKind",
       "path": "crates/domain/src/playback.rs",
-      "line": 337,
+      "line": 378,
       "signature": "pub enum SubtitleAutoKind",
       "doc": ""
     },
@@ -25916,7 +25964,7 @@
       "kind": "rust-struct",
       "name": "FilmQueue",
       "path": "crates/domain/src/playback.rs",
-      "line": 346,
+      "line": 387,
       "signature": "pub struct FilmQueue",
       "doc": ""
     },
@@ -25924,7 +25972,7 @@
       "kind": "rust-struct",
       "name": "HistoryEntry",
       "path": "crates/domain/src/playback.rs",
-      "line": 355,
+      "line": 396,
       "signature": "pub struct HistoryEntry",
       "doc": ""
     },
@@ -25932,7 +25980,7 @@
       "kind": "rust-struct",
       "name": "HistoryCursor",
       "path": "crates/domain/src/playback.rs",
-      "line": 366,
+      "line": 407,
       "signature": "pub struct HistoryCursor",
       "doc": ""
     },
@@ -25940,7 +25988,7 @@
       "kind": "rust-struct",
       "name": "HistoryPage",
       "path": "crates/domain/src/playback.rs",
-      "line": 372,
+      "line": 413,
       "signature": "pub struct HistoryPage",
       "doc": ""
     },
@@ -25948,7 +25996,7 @@
       "kind": "rust-enum",
       "name": "HistoryStatus",
       "path": "crates/domain/src/playback.rs",
-      "line": 379,
+      "line": 420,
       "signature": "pub enum HistoryStatus",
       "doc": ""
     },
@@ -25956,7 +26004,7 @@
       "kind": "rust-enum",
       "name": "HistoryFilter",
       "path": "crates/domain/src/playback.rs",
-      "line": 385,
+      "line": 426,
       "signature": "pub enum HistoryFilter",
       "doc": ""
     },
@@ -25964,7 +26012,7 @@
       "kind": "rust-struct",
       "name": "ServerPlayEvent",
       "path": "crates/domain/src/playback.rs",
-      "line": 396,
+      "line": 437,
       "signature": "pub struct ServerPlayEvent",
       "doc": "One server-owned TYPE_PLAY event. Missing file metadata means the original"
     },
@@ -25972,7 +26020,7 @@
       "kind": "rust-struct",
       "name": "ServerPlayPage",
       "path": "crates/domain/src/playback.rs",
-      "line": 408,
+      "line": 449,
       "signature": "pub struct ServerPlayPage",
       "doc": ""
     },
@@ -25980,7 +26028,7 @@
       "kind": "rust-enum",
       "name": "HistoryClearScope",
       "path": "crates/domain/src/playback.rs",
-      "line": 415,
+      "line": 456,
       "signature": "pub enum HistoryClearScope",
       "doc": ""
     },
@@ -25988,7 +26036,7 @@
       "kind": "rust-struct",
       "name": "HistoryClearToken",
       "path": "crates/domain/src/playback.rs",
-      "line": 421,
+      "line": 462,
       "signature": "pub struct HistoryClearToken(String)",
       "doc": ""
     },
@@ -25996,7 +26044,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/domain/src/playback.rs",
-      "line": 423,
+      "line": 464,
       "signature": "pub fn new(value: String) -> Self",
       "doc": ""
     },
@@ -26004,7 +26052,7 @@
       "kind": "rust-fn",
       "name": "expose",
       "path": "crates/domain/src/playback.rs",
-      "line": 426,
+      "line": 467,
       "signature": "pub fn expose(&self) -> &str",
       "doc": ""
     },
@@ -26012,7 +26060,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/playback.rs",
-      "line": 431,
+      "line": 472,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -26020,7 +26068,7 @@
       "kind": "rust-enum",
       "name": "HistoryWriteVerdict",
       "path": "crates/domain/src/playback.rs",
-      "line": 438,
+      "line": 479,
       "signature": "pub enum HistoryWriteVerdict",
       "doc": ""
     },
@@ -26028,7 +26076,7 @@
       "kind": "rust-enum",
       "name": "ProgressReason",
       "path": "crates/domain/src/playback.rs",
-      "line": 445,
+      "line": 486,
       "signature": "pub enum ProgressReason",
       "doc": ""
     },
@@ -26036,7 +26084,7 @@
       "kind": "rust-enum",
       "name": "PlaybackAction",
       "path": "crates/domain/src/playback.rs",
-      "line": 455,
+      "line": 496,
       "signature": "pub enum PlaybackAction",
       "doc": ""
     },
@@ -26044,7 +26092,7 @@
       "kind": "rust-enum",
       "name": "ViewerHostAction",
       "path": "crates/domain/src/playback.rs",
-      "line": 467,
+      "line": 508,
       "signature": "pub enum ViewerHostAction",
       "doc": ""
     },
@@ -26052,7 +26100,7 @@
       "kind": "rust-struct",
       "name": "StreamGrant",
       "path": "crates/domain/src/playback.rs",
-      "line": 481,
+      "line": 524,
       "signature": "pub struct StreamGrant(String)",
       "doc": ""
     },
@@ -26060,7 +26108,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/domain/src/playback.rs",
-      "line": 483,
+      "line": 526,
       "signature": "pub fn new(value: String) -> Self",
       "doc": ""
     },
@@ -26068,7 +26116,7 @@
       "kind": "rust-fn",
       "name": "expose",
       "path": "crates/domain/src/playback.rs",
-      "line": 486,
+      "line": 529,
       "signature": "pub fn expose(&self) -> &str",
       "doc": ""
     },
@@ -26076,7 +26124,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/playback.rs",
-      "line": 491,
+      "line": 534,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
     },
@@ -27404,7 +27452,7 @@
       "kind": "ts-component",
       "name": "BatchResultNotice",
       "path": "ui/src/components/BatchResultNotice.tsx",
-      "line": 36,
+      "line": 38,
       "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, onClose, }: BatchResultNoticeProps)",
       "doc": "Per-item batch outcome notice (Figma 167): succeeded/failed/unknown groups."
     },
@@ -27580,8 +27628,8 @@
       "kind": "ts-component",
       "name": "ListItem",
       "path": "ui/src/components/ListItem.tsx",
-      "line": 20,
-      "signature": "export function ListItem({ label, icon, disabled = false, selected = false, trailing, onClick, onOpen, onFocus }: ListItemProps)",
+      "line": 22,
+      "signature": "export function ListItem({ label, description, icon, disabled = false, selected = false, trailing, onClick, onOpen, onFocus }: ListItemProps)",
       "doc": "Shared picker row (Figma 660:3839 List Item / Shared, 54 px row)."
     },
     {
@@ -28338,17 +28386,41 @@
     },
     {
       "kind": "ts-type",
+      "name": "TarUnpackInput",
+      "path": "ui/src/domain/cloud.ts",
+      "line": 147,
+      "signature": "export type TarUnpackInput = Omit<TarPackInput, \"fileName\">",
+      "doc": "LC-56: the server names the folder."
+    },
+    {
+      "kind": "ts-type",
       "name": "TarPackResult",
       "path": "ui/src/domain/cloud.ts",
-      "line": 146,
+      "line": 149,
       "signature": "export interface TarPackResult",
+      "doc": "LC-54: `convertedIds` are done, `stoppedId` ended the run, and every other entry was not sent."
+    },
+    {
+      "kind": "ts-const",
+      "name": "isTarName",
+      "path": "ui/src/domain/cloud.ts",
+      "line": 159,
+      "signature": "export const isTarName = (name: string): boolean =>",
+      "doc": ""
+    },
+    {
+      "kind": "ts-const",
+      "name": "withoutTarSuffix",
+      "path": "ui/src/domain/cloud.ts",
+      "line": 160,
+      "signature": "export const withoutTarSuffix = (name: string): string =>",
       "doc": ""
     },
     {
       "kind": "ts-type",
       "name": "TarTaskState",
       "path": "ui/src/domain/cloud.ts",
-      "line": 148,
+      "line": 162,
       "signature": "export type TarTaskState = \"pending\" | \"running\" | \"confirmed\" | \"failed\" | \"outcome_unknown\"",
       "doc": ""
     },
@@ -28356,7 +28428,7 @@
       "kind": "ts-type",
       "name": "TarTaskSnapshot",
       "path": "ui/src/domain/cloud.ts",
-      "line": 149,
+      "line": 163,
       "signature": "export interface TarTaskSnapshot",
       "doc": ""
     },
@@ -28364,7 +28436,7 @@
       "kind": "ts-type",
       "name": "CloudTarget",
       "path": "ui/src/domain/cloud.ts",
-      "line": 151,
+      "line": 165,
       "signature": "export interface CloudTarget",
       "doc": ""
     },
@@ -28372,7 +28444,7 @@
       "kind": "ts-type",
       "name": "ArchiveEntry",
       "path": "ui/src/domain/cloud.ts",
-      "line": 156,
+      "line": 170,
       "signature": "export interface ArchiveEntry",
       "doc": ""
     },
@@ -28380,7 +28452,7 @@
       "kind": "ts-type",
       "name": "ArchivePage",
       "path": "ui/src/domain/cloud.ts",
-      "line": 163,
+      "line": 177,
       "signature": "export interface ArchivePage",
       "doc": ""
     },
@@ -28388,7 +28460,7 @@
       "kind": "ts-type",
       "name": "ArchiveExtractState",
       "path": "ui/src/domain/cloud.ts",
-      "line": 172,
+      "line": 186,
       "signature": "export type ArchiveExtractState = | \"extracting\" | \"completed\" | \"failed\" | \"failed_wrong_password\" | \"failed_corrupted\" | \"outcome_unknown\"",
       "doc": ""
     },
@@ -28396,7 +28468,7 @@
       "kind": "ts-type",
       "name": "ExtractStartResult",
       "path": "ui/src/domain/cloud.ts",
-      "line": 180,
+      "line": 194,
       "signature": "export interface ExtractStartResult",
       "doc": ""
     },
@@ -28404,7 +28476,7 @@
       "kind": "ts-type",
       "name": "ExtractStatus",
       "path": "ui/src/domain/cloud.ts",
-      "line": 186,
+      "line": 200,
       "signature": "export interface ExtractStatus",
       "doc": ""
     },
@@ -28412,7 +28484,7 @@
       "kind": "ts-function",
       "name": "archiveEntryName",
       "path": "ui/src/domain/cloud.ts",
-      "line": 194,
+      "line": 208,
       "signature": "export function archiveEntryName(path: string): string",
       "doc": ""
     },
@@ -28420,7 +28492,7 @@
       "kind": "ts-function",
       "name": "archiveEntryDepth",
       "path": "ui/src/domain/cloud.ts",
-      "line": 199,
+      "line": 213,
       "signature": "export function archiveEntryDepth(path: string): number",
       "doc": ""
     },
@@ -28428,7 +28500,7 @@
       "kind": "ts-function",
       "name": "isZipFileName",
       "path": "ui/src/domain/cloud.ts",
-      "line": 203,
+      "line": 217,
       "signature": "export function isZipFileName(name: string): boolean",
       "doc": ""
     },
@@ -28572,15 +28644,15 @@
       "kind": "ts-type",
       "name": "MutationOutcome",
       "path": "ui/src/domain/drive.ts",
-      "line": 20,
-      "signature": "export type MutationOutcome = \"succeeded\" | \"failed\" | \"unknown\"",
-      "doc": ""
+      "line": 21,
+      "signature": "export type MutationOutcome = \"succeeded\" | \"failed\" | \"skipped\" | \"unknown\"",
+      "doc": "`skipped`: an earlier entry ended the run, so this one was not sent (LC-54)."
     },
     {
       "kind": "ts-type",
       "name": "BatchItemResult",
       "path": "ui/src/domain/drive.ts",
-      "line": 22,
+      "line": 23,
       "signature": "export interface BatchItemResult",
       "doc": ""
     },
@@ -28588,7 +28660,7 @@
       "kind": "ts-type",
       "name": "ReconcileResult",
       "path": "ui/src/domain/drive.ts",
-      "line": 31,
+      "line": 32,
       "signature": "export type ReconcileResult = | { status: \"resolved\"",
       "doc": ""
     },
@@ -28596,7 +28668,7 @@
       "kind": "ts-type",
       "name": "DrivePortError",
       "path": "ui/src/domain/drive.ts",
-      "line": 35,
+      "line": 36,
       "signature": "export interface DrivePortError",
       "doc": ""
     },
@@ -28836,7 +28908,7 @@
       "kind": "ts-type",
       "name": "FormatDetailTimeOptions",
       "path": "ui/src/domain/format.ts",
-      "line": 115,
+      "line": 116,
       "signature": "export interface FormatDetailTimeOptions",
       "doc": ""
     },
@@ -28844,7 +28916,7 @@
       "kind": "ts-function",
       "name": "formatDetailTime",
       "path": "ui/src/domain/format.ts",
-      "line": 125,
+      "line": 126,
       "signature": "export function formatDetailTime(ms: number | null, options?: FormatDetailTimeOptions): string",
       "doc": "Format a detail timestamp as a local absolute date and time."
     },
@@ -28852,7 +28924,7 @@
       "kind": "ts-function",
       "name": "formatCount",
       "path": "ui/src/domain/format.ts",
-      "line": 147,
+      "line": 148,
       "signature": "export function formatCount(value: number): string",
       "doc": "Display counts with locale grouping (for example 1,234)."
     },

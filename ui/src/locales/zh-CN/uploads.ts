@@ -19,7 +19,7 @@ export const uploads = {
   sources: "待上传来源",
   selection: (items: number, files: number, size: string) => `已选择 ${items} 项 / 展开 ${files} 个文件 / 共 ${size}`,
   fileCount: (count: number) => `${count} 个文件`,
-  conflicts: "同名文件自动编号，已有文件不会被覆盖。",
+  conflicts: "遇到同名文件会先询问，已有文件不会被覆盖。",
   conflict: {
     dialogTitle: "存在同名文件",
     title: (name: string) => `发现已上传的同名文件 ${name}，您希望如何处理？`,

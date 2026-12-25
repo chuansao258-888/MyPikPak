@@ -105,7 +105,8 @@ export function formatListTime(ms: number | null, now: number): string {
   const current = new Date(now);
   const dayDelta = Math.floor(Date.UTC(current.getFullYear(), current.getMonth(), current.getDate()) / 86_400_000)
     - Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
-  if (ms > now || dayDelta < 0) return absoluteDate(date);
+  // UI-57: a file made after the page took its `now` is still a file of today.
+  if (dayDelta < 0) return absoluteDate(date);
   if (dayDelta === 0) return `${RELATIVE_DAY.format(0, "day")} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
   if (dayDelta === 1) return RELATIVE_DAY.format(-1, "day");
   if (dayDelta < 7) return WEEKDAY_SHORT.format(date);

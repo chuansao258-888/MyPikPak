@@ -150,15 +150,11 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             onHostActionConsumed={onHostActionConsumed}
             navigateRequest={filesNav.filesNavigate as { token: number; path: Breadcrumb[]; selectEntryId?: string } | null}
             onNavigateConsumed={() => filesNav.setFilesNavigate(null)}
-            tarTasks={cloud.visibleTarTasks}
+            tarTasks={cloud.tarTasks}
             createTarPack={cloudPort?.createTarPack && cloudPort?.getTarStatus && canListCloud && !isRestoring ? cloudPort.createTarPack : undefined}
             tarNameManagedByServer={tarNameManagedByServer}
+            unpackTar={canListCloud && !isRestoring ? cloudPort?.unpackTar : undefined}
             getTarStatus={cloudPort?.getTarStatus}
-            onTarStatusResolved={(operationId, snapshot) => {
-              if (snapshot.operationId !== operationId) return;
-              cloud.setTarOverrides((previous) => ({ ...previous, [operationId]: snapshot }));
-            }}
-            onRemoveTarTask={(operationId) => cloud.setDismissedTarIds((previous) => new Set(previous).add(operationId))}
             onBatchRename={onBatchRename}
             onFindDuplicates={duplicatesPort && !isRestoring ? onOpenDuplicates : undefined}
             onCurrentFolderChange={onCurrentFolderChange}

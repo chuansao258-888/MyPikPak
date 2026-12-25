@@ -69,8 +69,18 @@ pub struct CloudTaskRecord {
     pub error_code: Option<String>,
 }
 
+/// The two in-place tar conversions of DRV-11. Both keep the entry id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TarAction {
+    /// Folder to `.tar` file.
+    Pack,
+    /// `.tar` file to folder.
+    Unpack,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TarPackRequest {
+    pub action: TarAction,
     pub entry_ids: Vec<String>,
     pub origin_folder_id: Option<String>,
     pub file_name: String,
@@ -94,9 +104,19 @@ pub struct TarTaskSnapshot {
     pub error_code: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TarPackReceipt {
     pub remote_task_id: Option<String>,
+    /// LC-54: set when the run ended early, `None` when every entry was sent.
+    pub stopped: Option<TarStop>,
+}
+
+/// Where a run ended: the entries before `converted` are done, the one at
+/// `converted` got `error`, and the ones after it were never sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TarStop {
+    pub converted: usize,
+    pub error: DomainError,
 }
 
 /// An entry inside an archive; `path` is always relative and normalized.

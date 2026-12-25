@@ -7,6 +7,8 @@ export interface ViewerUnsupportedCardProps {
   sizeBytes: number | null;
   onDownload: () => void;
   onOpenDefaultApp: () => void;
+  /** LC-55: set for a `.tar`, the only file that can become a folder again. */
+  onUnpack?: () => void;
 }
 
 export function ViewerUnsupportedCard({
@@ -14,6 +16,7 @@ export function ViewerUnsupportedCard({
   sizeBytes,
   onDownload,
   onOpenDefaultApp,
+  onUnpack,
 }: ViewerUnsupportedCardProps) {
   return (
     <NoticeCard
@@ -36,6 +39,11 @@ export function ViewerUnsupportedCard({
           <Button variant="secondary" appearance="overlay" onClick={onOpenDefaultApp}>
             {zhCN.viewer.unsupportedOpenDefaultApp}
           </Button>
+          {onUnpack ? (
+            <Button variant="secondary" appearance="overlay" onClick={onUnpack}>
+              {zhCN.files.unpackTar}
+            </Button>
+          ) : null}
         </div>
       )}
     />

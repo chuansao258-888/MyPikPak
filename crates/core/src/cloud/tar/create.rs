@@ -1,9 +1,9 @@
-//! Tar pack creation with a durable commit gate.
+//! Tar packing and unpacking with a durable commit gate.
 
 use std::sync::Arc;
 
 use mypikpak_domain::{
-    cloud::{TarPackReceipt, TarPackRequest, TarTaskSnapshot, TarTaskState},
+    cloud::{TarAction, TarPackRequest, TarStop, TarTaskSnapshot, TarTaskState},
     error::DomainError,
     transfers::OperationId,
 };
@@ -17,11 +17,10 @@ use crate::cloud::{
 
 use crate::cloud::service::CloudService;
 
-use crate::cloud::tar::status::tar_state;
+use crate::cloud::tar::{capability, failure_code, ledger_key, status::tar_state};
 
 use crate::cloud::views::{
-    CLOUD_LIST_OPERATION, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION, TarCreateInput,
-    TarCreateResult,
+    CLOUD_LIST_OPERATION, TAR_STATUS_OPERATION, TarCreateInput, TarCreateResult,
 };
 
 impl CloudService {
@@ -55,7 +54,8 @@ impl CloudService {
         } else {
             tar_file_name(&input.request.file_name).ok_or(DomainError::TarNameInvalid)?
         };
-        let epoch = self.require_cloud(expected, TAR_CREATE_OPERATION)?;
+        let action = input.request.action;
+        let epoch = self.require_cloud(expected, capability(action))?;
         self.capability.require_enabled(TAR_STATUS_OPERATION)?;
         self.capability.require_enabled(CLOUD_LIST_OPERATION)?;
         let ledger = self.ledger()?;
@@ -71,7 +71,7 @@ impl CloudService {
             operation_id: operation_id.clone(),
             kind: OperationKind::Cloud,
             request_id: input.request_id,
-            key: "tar:pack".into(),
+            key: ledger_key(action).into(),
             digest: digest(&[
                 "tar:1",
                 input.request.origin_folder_id.as_deref().unwrap_or(""),
@@ -103,12 +103,16 @@ impl CloudService {
                     state: tar_state(existing.status),
                     replayed: true,
                     error_code: None,
+                    converted_ids: Vec::new(),
+                    stopped_id: None,
                 });
             }
             IssueOutcome::Inserted => row,
         };
         self.fence(expected, epoch)?;
-        {
+        // Only a pack is a task to follow: the poll reads the name the server
+        // chose. An unpack is over when the last answer is there.
+        if action == TarAction::Pack {
             let mut inner = crate::shared::sync::lock(&self.inner);
             let runtime = runtime_locked(&mut inner, expected, epoch);
             runtime.tar_tasks.push(TarTaskSnapshot {
@@ -121,69 +125,74 @@ impl CloudService {
             emit_snapshot(runtime);
         }
         let request = TarPackRequest {
+            action,
             entry_ids: ids,
             origin_folder_id: input.request.origin_folder_id,
             file_name,
         };
-        let result = match remote
+        let stop = match remote
             .create_tar_pack(&account, &request, &operation_id)
             .await
         {
-            Ok(TarPackReceipt { .. }) => Ok(TarCreateResult {
-                operation_id,
-                state: TarTaskState::Pending,
-                replayed: false,
-                error_code: None,
+            Ok(receipt) => receipt.stopped,
+            Err(error) => Some(TarStop {
+                converted: 0,
+                error,
             }),
-            Err(DomainError::OutcomeUnknown) => {
-                self.fence(expected, epoch)?;
-                let mut next = row;
-                next.status = SubmissionStatus::OutcomeUnknown;
-                next.updated_at = self.clock.now_ms();
-                self.commit_row(&ledger, next, SubmissionStatus::Pending, 0)
-                    .await?;
-                Ok(TarCreateResult {
-                    operation_id,
-                    state: TarTaskState::OutcomeUnknown,
-                    replayed: false,
-                    error_code: None,
-                })
-            }
-            Err(_) => {
-                self.fence(expected, epoch)?;
-                let mut next = row;
-                next.status = SubmissionStatus::Failed;
-                next.updated_at = self.clock.now_ms();
-                self.commit_row(&ledger, next, SubmissionStatus::Pending, 0)
-                    .await?;
-                let mut inner = crate::shared::sync::lock(&self.inner);
-                if let Some(runtime) = inner
-                    .runtime
-                    .as_mut()
-                    .filter(|runtime| runtime.session_id == expected && runtime.epoch == epoch)
-                {
-                    if let Some(task) = runtime
-                        .tar_tasks
-                        .iter_mut()
-                        .find(|task| task.operation_id == operation_id)
-                    {
-                        task.state = TarTaskState::Failed;
-                        task.error_code = Some("tar_pack_failed".into());
-                    }
-                    emit_snapshot(runtime);
-                }
-                return Ok(TarCreateResult {
-                    operation_id,
-                    state: TarTaskState::Failed,
-                    replayed: false,
-                    error_code: Some("tar_pack_failed".into()),
-                });
-            }
         };
-        if result.is_ok() && self.has_subscribers(expected) {
+        let mut converted_ids = request.entry_ids;
+        let stopped_id = stop.and_then(|stop| {
+            let mut rest = converted_ids.split_off(stop.converted.min(converted_ids.len()));
+            (!rest.is_empty()).then(|| rest.swap_remove(0))
+        });
+        let (state, status) = match stop.map(|stop| stop.error) {
+            None if action == TarAction::Pack => (TarTaskState::Pending, SubmissionStatus::Pending),
+            None => (TarTaskState::Confirmed, SubmissionStatus::Confirmed),
+            Some(DomainError::OutcomeUnknown) => (
+                TarTaskState::OutcomeUnknown,
+                SubmissionStatus::OutcomeUnknown,
+            ),
+            Some(_) => (TarTaskState::Failed, SubmissionStatus::Failed),
+        };
+        let error_code = stop
+            .filter(|_| state == TarTaskState::Failed)
+            .map(|stop| failure_code(action, stop.error).to_owned());
+        if status != SubmissionStatus::Pending {
+            self.fence(expected, epoch)?;
+            let mut next = row;
+            next.status = status;
+            next.updated_at = self.clock.now_ms();
+            self.commit_row(&ledger, next, SubmissionStatus::Pending, 0)
+                .await?;
+        }
+        if state == TarTaskState::Failed {
+            let mut inner = crate::shared::sync::lock(&self.inner);
+            if let Some(runtime) = inner
+                .runtime
+                .as_mut()
+                .filter(|runtime| runtime.session_id == expected && runtime.epoch == epoch)
+            {
+                if let Some(task) = runtime
+                    .tar_tasks
+                    .iter_mut()
+                    .find(|task| task.operation_id == operation_id)
+                {
+                    task.state = TarTaskState::Failed;
+                    task.error_code = error_code.clone();
+                }
+                emit_snapshot(runtime);
+            }
+        } else if action == TarAction::Pack && self.has_subscribers(expected) {
             let _ = self.refresh(expected).await;
             self.maybe_start_loop(expected);
         }
-        result
+        Ok(TarCreateResult {
+            operation_id,
+            state,
+            replayed: false,
+            error_code,
+            converted_ids,
+            stopped_id,
+        })
     }
 }

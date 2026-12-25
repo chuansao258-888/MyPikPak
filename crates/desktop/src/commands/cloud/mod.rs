@@ -4,14 +4,17 @@ use mypikpak_core::cloud::{
     CLOUD_CREATE_OPERATION as CREATE_OPERATION, CLOUD_LIST_OPERATION as LIST_OPERATION,
     CLOUD_REMOVE_OPERATION as REMOVE_OPERATION, CLOUD_STATUS_OPERATION as RECONCILE_OPERATION,
     CloudCreateInput as CoreCloudCreateInput, CloudCreateLine, CloudEvent, ReconcileOutcome,
-    TAR_CREATE_OPERATION, TAR_STATUS_OPERATION, TarCreateInput,
+    TAR_CREATE_OPERATION, TAR_STATUS_OPERATION, TAR_UNPACK_OPERATION, TarCreateInput,
     precheck::{LinkInput, MAX_PRECHECK_LINES, TorrentInput, precheck_lines},
     state::MAX_CLOUD_LINES,
 };
 use mypikpak_core::share::SHARE_RESOLVE_OPERATION;
 use mypikpak_core::thumbnails::ThumbnailCancelToken;
 use mypikpak_domain::{
-    cloud::CloudTaskKind, drive::EntryId, error::DomainError, transfers::OperationId,
+    cloud::{CloudTaskKind, TarAction, TarPackRequest},
+    drive::EntryId,
+    error::DomainError,
+    transfers::OperationId,
 };
 use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 

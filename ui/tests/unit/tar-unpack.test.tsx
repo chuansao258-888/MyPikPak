@@ -1,0 +1,100 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { FeedbackProvider } from "../../src/components/feedback";
+import type { TarPackResult } from "../../src/domain/cloud";
+import { FilesPage, type DriveEntry, type DrivePort, type FilesPageProps } from "../../src/features/files";
+
+const row = (id: string, name: string, kind: DriveEntry["kind"] = "file"): DriveEntry =>
+  ({ id, name, kind, category: kind === "folder" ? "folder" : "archive", sizeBytes: kind === "folder" ? null : 64, modifiedAt: null, starred: false });
+const rows = [row("a", "旅行照片.tar"), row("b", "工作资料.TAR"), row("zip", "配乐参考.zip"), row("dir", "备份.tar", "folder")];
+const drivePort: DrivePort = { listDirectory: async () => ({ items: rows, nextCursor: null }), setStarred: vi.fn() };
+const run = (result: Partial<TarPackResult>): TarPackResult =>
+  ({ operationId: "u-1", state: "confirmed", replayed: false, errorCode: null, convertedIds: [], stoppedId: null, ...result });
+
+const page = (props: Partial<FilesPageProps>) => (
+  <FilesPage sessionId="s" drivePort={drivePort} rootResetSignal={0} onSessionChanged={vi.fn()} {...props} />);
+const option = (name: string) => screen.getByRole("option", { name: new RegExp(name) });
+const barAction = () => within(document.querySelector<HTMLElement>(".mp-selection-bar")!).queryByRole("button", { name: "解包为文件夹" });
+const notice = () => document.querySelector<HTMLElement>(".mp-batch-result");
+
+async function select(...names: string[]) {
+  await screen.findAllByRole("option");
+  names.forEach((name, index) => fireEvent.click(option(name), { ctrlKey: index > 0 }));
+}
+
+describe("LC-56 解包为文件夹", () => {
+  it("LC-56 is offered in the bar and the menu only when every selected item is a .tar file", async () => {
+    render(page({ unpackTar: vi.fn() }));
+    const offered = async (...names: string[]) => {
+      await select(...names);
+      const bar = barAction() !== null;
+      fireEvent.contextMenu(option(names[0]!), { clientX: 20, clientY: 20 });
+      const menu = await screen.findByRole("menu", { name: "条目操作" });
+      const inMenu = within(menu).queryByRole("menuitem", { name: "解包为文件夹" }) !== null;
+      fireEvent.keyDown(menu, { key: "Escape" });
+      return [bar, inMenu];
+    };
+    expect(await offered("旅行照片")).toEqual([true, true]);
+    expect(await offered("旅行照片", "工作资料")).toEqual([true, true]);
+    expect(await offered("旅行照片", "配乐参考")).toEqual([false, false]);
+    expect(await offered("备份")).toEqual([false, false]);
+  });
+
+  it("LC-56 the rows are folders before the server answers, and one request carries every id", async () => {
+    let answer!: (result: TarPackResult) => void;
+    const unpackTar = vi.fn(() => new Promise<TarPackResult>((resolve) => { answer = resolve; }));
+    render(<FeedbackProvider>{page({ unpackTar })}</FeedbackProvider>);
+    await select("旅行照片", "工作资料");
+    const action = barAction()!;
+    fireEvent.click(action);
+    fireEvent.click(action);
+    expect(screen.queryByRole("option", { name: /旅行照片\.tar/ })).toBeNull();
+    expect(option("旅行照片")).toHaveAttribute("aria-selected", "true");
+    expect(option("工作资料")).not.toHaveTextContent(".TAR");
+    expect(unpackTar).toHaveBeenCalledExactlyOnceWith(
+      { entryIds: ["a", "b"], originFolderId: null, expectedSessionId: "s", requestId: expect.any(String) });
+    await act(async () => { answer(run({ convertedIds: ["a", "b"] })); });
+    expect(option("旅行照片")).not.toHaveTextContent(".tar");
+    expect(screen.getByText("已解包 2 项")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "查看" })).toBeNull();
+    expect(notice()).toBeNull();
+  });
+
+  it("LC-56 LC-54 a refused archive rolls back with everything after it, and the notice names it with the reason", async () => {
+    const unpackTar = vi.fn().mockResolvedValue(run({ state: "failed", errorCode: "tar_unpack_refused", stoppedId: "a" }));
+    render(page({ unpackTar }));
+    await select("旅行照片", "工作资料");
+    fireEvent.click(barAction()!);
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(notice()).toHaveTextContent("失败 1 项旅行照片.tar只能解包由「打包为 tar」生成的文件跳过 1 项工作资料.TAR");
+    expect(within(notice()!).queryByRole("button", { name: "仅重试失败项" })).toBeNull();
+    expect(option("旅行照片\\.tar")).toBeInTheDocument();
+    expect(option("工作资料\\.TAR")).toBeInTheDocument();
+    fireEvent.click(within(notice()!).getByRole("button", { name: "关闭" }));
+    await waitFor(() => expect(notice()).toBeNull());
+  });
+
+  it("LC-56 the viewer card can unpack a file of another folder: the host finds its parent, the list stays as it is", async () => {
+    const unpackTar = vi.fn().mockResolvedValue(run({ state: "failed", errorCode: "tar_unpack_failed", stoppedId: "far" }));
+    const view = render(page({ unpackTar }));
+    await screen.findAllByRole("option");
+    view.rerender(page({ unpackTar, hostActionRequest: { token: 1, action: "unpackTar", entry: row("far", "远处.tar") } }));
+    await waitFor(() => expect(notice()).toHaveTextContent("远处.tar解包失败，请稍后重试"));
+    expect(unpackTar).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ entryIds: ["far"], originFolderId: null }));
+    expect(screen.getAllByRole("option")).toHaveLength(rows.length);
+  });
+});
+
+it("LC-54 an empty folder stops a pack: the notice names it with the server's reason", async () => {
+  const folders = [row("one", "旅行照片", "folder"), row("two", "空归档夹", "folder")];
+  const createTarPack = vi.fn().mockResolvedValue(
+    run({ state: "failed", errorCode: "tar_folder_empty", convertedIds: ["one"], stoppedId: "two" }));
+  render(page({ createTarPack, tarNameManagedByServer: true, drivePort: { listDirectory: async () => ({ items: folders, nextCursor: null }) } }));
+  await select("旅行照片", "空归档夹");
+  fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "打包为 tar" })).getByRole("button", { name: "打包" }));
+  await waitFor(() => expect(notice()).not.toBeNull());
+  expect(notice()).toHaveTextContent("成功 1 项旅行照片失败 1 项空归档夹空文件夹不能打包");
+  expect(within(notice()!).queryByRole("button", { name: "仅重试失败项" })).toBeNull();
+  expect(within(notice()!).getByRole("button", { name: "关闭" })).toBeVisible();
+});

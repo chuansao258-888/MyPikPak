@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { narrowBreadcrumbRow } from "./helpers/breadcrumb";
 
 const LONG_FOLDER_NAME = "这是一个用于验证单行省略号和完整标题提示的超长文件夹名称并且继续延伸以确保页面标题也会按可用宽度正确截断";
 
@@ -44,6 +45,7 @@ test("compact breadcrumb collapses middle ancestors into an ellipsis menu", asyn
   for (const name of [/2026 夏季归档/, /海岸与灯塔/, /精选原片/]) {
     await page.getByRole("option", { name }).dblclick();
   }
+  await narrowBreadcrumbRow(page);
   const trigger = page.getByRole("button", { name: "展开上级目录" });
   await expect(trigger).toBeVisible();
   await expect(trigger.locator('[data-icon="ellipsis"]')).toBeVisible();

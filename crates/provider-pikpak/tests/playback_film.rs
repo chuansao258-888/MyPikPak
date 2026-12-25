@@ -75,8 +75,8 @@ async fn entry_image_and_audio_are_supported() {
     }
 }
 #[tokio::test]
-async fn entry_non_media_is_unsupported() {
-    let body = json!({"id":"media-1","name":"x","kind":"drive#file","mime_type":"application/pdf"});
+async fn entry_folder_is_unsupported() {
+    let body = json!({"id":"media-1","name":"x","kind":"drive#folder"});
     let script = Script::new(vec![media_step_body("media-1", vec![], body)]);
     let p = PikPakPlayback::with_sleeper_and_token_source(
         script.clone(),
@@ -88,6 +88,45 @@ async fn entry_non_media_is_unsupported() {
         Err(DomainError::UnsupportedCapability)
     );
     script.done();
+}
+
+/// LC-57: the server answers of a real `.pdf` and of a folder packed as tar.
+/// The viewer opens both, but keeps no link and asks for nothing more.
+#[tokio::test]
+async fn lc57_a_pdf_and_a_tar_open_without_a_preview() {
+    for (name, mime) in [
+        ("report.pdf", "application/pdf"),
+        ("folder.tar", "application/x-tar"),
+        ("firmware.bin", "application/octet-stream"),
+    ] {
+        let body = json!({
+            "id": "media-1", "name": name, "kind": "drive#file", "mime_type": mime,
+            "size": "2048", "parent_id": "p", "medias": [],
+            "links": {"application/octet-stream": {"url": "https://file.invalid/x"}},
+            "web_content_link": "https://file.invalid/x"
+        });
+        let script = Script::new(vec![media_step_body(
+            "media-1",
+            vec![("usage", "ALL")],
+            body,
+        )]);
+        let p = PikPakPlayback::with_sleeper_and_token_source(
+            script.clone(),
+            ZeroSleeper,
+            Arc::new(|| Some("handle".into())),
+        );
+        let open = p
+            .resolve_open("a", &EntryId("media-1".into()))
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"))
+            .expect("the entry");
+        assert_eq!(open.entry.category, MediaCategory::NoPreview, "{name}");
+        assert_eq!(open.entry.entry_name, name);
+        assert_eq!(open.descriptor.duration_ms, 0);
+        assert!(open.descriptor.variants.is_empty());
+        assert!(open.initial_grant.is_none(), "{name} keeps no link");
+        script.done();
+    }
 }
 #[tokio::test]
 async fn siblings_pages_same_parent_and_category() {

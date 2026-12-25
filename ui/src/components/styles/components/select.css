@@ -32,7 +32,7 @@
   place-items: center;
   width: 19px;
   height: 19px;
-  margin: 0 var(--space-5) 0 var(--space-4);
+  margin: 0 0 0 var(--space-4);
   border: 1px solid var(--color-ink-muted);
   border-radius: var(--radius-5);
   background: var(--surface-secondary-btn-bg);
@@ -47,6 +47,8 @@
 .mp-checkbox-dash { width: 10px; height: 2px; border-radius: var(--radius-2); background: currentColor; }
 /* CHK-1: a class, not :has(), so DOM mutations do not trigger broad style invalidation. */
 .mp-checkbox--bare { align-items: center; }
+/* No text beside it, so the box keeps the 28 px of its input. */
+.mp-checkbox--bare .mp-checkbox-box { margin-right: var(--space-5); }
 .mp-checkbox--disabled .mp-checkbox-box { opacity: .55; }
 .mp-checkbox-text { display: grid; gap: var(--space-4); font-size: var(--font-size-14); }
 .mp-checkbox-label { color: inherit; }

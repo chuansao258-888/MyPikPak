@@ -18,6 +18,7 @@ use mypikpak_core::{
         CLOUD_CREATE_OPERATION, CLOUD_LIST_OPERATION, CLOUD_REMOVE_OPERATION,
         CLOUD_STATUS_OPERATION, CloudCreateInput, CloudCreateLine, CloudEvent, CloudService,
         CloudSnapshot, CloudSubscription, TAR_CREATE_OPERATION, TAR_STATUS_OPERATION,
+        TAR_UNPACK_OPERATION,
         ports::{
             ArchiveListRequest, ArchivePage, ArchiveRemote, CloudClearRequest, CloudClock,
             CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope, CloudPage,
@@ -34,7 +35,7 @@ use mypikpak_core::{
 use mypikpak_domain::{
     cloud::{
         ArchiveEntry, ArchiveExtractState, CloudTaskId, CloudTaskKind, CloudTaskPreview,
-        CloudTaskRecord, CloudTaskState, SecretPassword, TarPackReceipt, TarPackRequest,
+        CloudTaskRecord, CloudTaskState, SecretPassword, TarPackReceipt, TarPackRequest, TarStop,
         TarTaskSnapshot, TarTaskState,
     },
     error::DomainError,

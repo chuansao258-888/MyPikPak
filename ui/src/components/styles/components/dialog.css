@@ -285,12 +285,30 @@
 }
 
 .mp-list-item--disabled {
-  opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* The reason under a grey name keeps its contrast. */
+.mp-list-item--disabled > :not(.mp-list-item-text),
+.mp-list-item--disabled .mp-list-item-label {
+  opacity: 0.5;
 }
 
 .mp-list-item--disabled:hover {
   background: transparent;
+}
+
+.mp-list-item-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mp-list-item-text > small {
+  font-size: var(--font-size-12);
+  line-height: 16px;
+  color: var(--color-ink-secondary);
 }
 
 .mp-list-item-label {

@@ -9,6 +9,7 @@ import type {
 } from "../../src/features/cloud-downloads";
 import type { TarTaskSnapshot } from "../../src/domain/cloud";
 import { rawFixtures } from "../fixtures/sources";
+import type { SyntheticTarRun } from "./tar";
 
 interface FixtureTask {
   account: string;
@@ -54,8 +55,7 @@ export function createSyntheticCloud(
   snapshotOptions: { netSnapshots?: boolean; netSnapshotFail?: boolean; netSnapshotDelayMs?: number } = {},
   linkPreviewMode = "",
   failCreate = false,
-  /** LC-5: the server turns the folders into .tar files under the same ids and names them; returns the first name. */
-  convertToTar?: (expectedSessionId: string, entryIds: string[]) => string | null,
+  convertTar?: (action: "pack" | "unpack", expectedSessionId: string, entryIds: string[]) => SyntheticTarRun,
 ): CloudPort {
   let session: string | null = null;
   let revision = 0;
@@ -132,6 +132,7 @@ export function createSyntheticCloud(
     for (const send of subscribers) send(value);
   };
 
+  const answerTime = () => new Promise((resolve) => window.setTimeout(resolve, 250));
   const settle = (taskId: string) => {
     window.setTimeout(() => {
       tasks = tasks.map((task) => task.taskId === taskId
@@ -143,19 +144,21 @@ export function createSyntheticCloud(
   const port: CloudPort = {
     async createTarPack({ expectedSessionId, entryIds, fileName }) {
       activate(expectedSessionId);
+      await answerTime();
       const operationId = `preview-tar-${++sequence}`;
-      const failed = fileName.includes("失败");
-      tarTasks = [{ operationId, state: failed ? "failed" : "running", fileName: fileName || null, originLabel: null,
-        errorCode: failed ? "tar_pack_failed" : null }, ...tarTasks];
+      const run = convertTar && !fileName.includes("失败") ? convertTar("pack", expectedSessionId, entryIds)
+        : { convertedIds: [], stoppedId: entryIds[0] ?? null, errorCode: "tar_pack_failed" };
+      tarTasks = [{ operationId, state: run.stoppedId ? "failed" : "confirmed", fileName: fileName || null, originLabel: null,
+        errorCode: run.errorCode }, ...tarTasks];
       emit();
-      if (!failed) window.setTimeout(() => {
-        const serverName = convertToTar?.(expectedSessionId, entryIds) ?? null;
-        tarTasks = tarTasks.map((task) => task.operationId === operationId
-          ? { ...task, state: "confirmed", fileName: task.fileName ?? serverName } : task);
-        emit();
-      }, 250);
-      return { operationId, state: failed ? "failed" : "pending", replayed: false, errorCode: failed ? "tar_pack_failed" : null };
+      return { operationId, state: run.stoppedId ? "failed" : "pending", replayed: false, ...run };
     },
+    unpackTar: convertTar ? async ({ expectedSessionId, entryIds }) => {
+      activate(expectedSessionId);
+      await answerTime();
+      const run = convertTar("unpack", expectedSessionId, entryIds);
+      return { operationId: `preview-tar-${++sequence}`, state: run.stoppedId ? "failed" : "confirmed", replayed: false, ...run };
+    } : undefined,
     async getTarStatus({ expectedSessionId, operationId }) {
       activate(expectedSessionId);
       return tarTasks.find((task) => task.operationId === operationId) ?? { operationId, state: "outcome_unknown", fileName: null, originLabel: null, errorCode: null };

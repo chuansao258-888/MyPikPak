@@ -11,7 +11,8 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 | `cloud_detect_clipboard_magnet` | `expectedSessionId` | `null` or `{kind, grantId, fingerprint, displayName}`; `kind` is `magnet`, `ed2k`, `thunder`, or `ftp` | `cloud.task.create` |
 | `cloud_precheck_links` | `lines:[{index,text}]`, `torrents:[{index,grantId}]` | `LineCheck[]` | `cloud.task.create` |
 | `cloud_create_tasks` | `requestId`, required nullable `targetFolderId`, `lines` | `CloudAdmission[]` | `cloud.task.create` |
-| `cloud_create_tar_pack` | `requestId`, `entryIds`, nullable `originFolderId`, `fileName` | `{operationId, state, replayed, errorCode}` | `cloud.tar.create` |
+| `cloud_create_tar_pack` | `requestId`, `entryIds`, nullable `originFolderId`, `fileName` | `{operationId, state, replayed, errorCode, convertedIds, stoppedId}` | `cloud.tar.create` |
+| `cloud_unpack_tar` | `requestId`, `entryIds`, nullable `originFolderId` | `{operationId, state, replayed, errorCode, convertedIds, stoppedId}` | `cloud.tar.unpack` |
 | `cloud_get_tar_status` | `operationId` | `{operationId, state, fileName, originLabel, errorCode}` | `cloud.tar.status` |
 | `cloud_reconcile_submission` | `operationId` | `{operationId, outcome, taskId}` | `cloud.task.status` |
 | `cloud_list_tasks` | optional `cursor` | `{tasks, nextCursor, pending}` | `cloud.task.list` |
@@ -72,6 +73,10 @@ Line outcomes are reported in input order and never share a transaction; one fai
 ## Tar packing
 
 `cloud_create_tar_pack` creates a single ledger-backed tar operation. `requestId` is a UUID v4; the same request and intent replays its original `operationId` without a second provider submission. `fileName` is normalized by the host (including a missing `.tar` suffix) before it is persisted. An empty `fileName` means that the server names the archive; the status then carries a null `fileName`. After every answer that is not a replay the parent folders of the entries are listed again. The operation is initially `pending`; a successful submission does not mean the archive is complete.
+
+`cloud_unpack_tar` turns `.tar` files made by a pack back into folders. It shares the ledger, the request rules and the folder refresh with `cloud_create_tar_pack`. The answer is final: `confirmed`, `failed` or `outcome_unknown`; no task follows.
+
+Both commands send one request per entry, in the order of the IDs, and stop at the first entry that is not converted. `convertedIds` are done, `stoppedId` is the entry that ended the run, and every other entry was not sent. `errorCode` of a failure is `tar_folder_empty` (a folder without any file), `tar_unpack_refused` (the server refuses the file), `tar_pack_failed` or `tar_unpack_failed`. A replay carries empty lists.
 
 `cloud_get_tar_status` accepts only the original operation ID for the active account. It reads status without resubmitting and returns one of `pending`, `running`, `confirmed`, `failed`, or `outcome_unknown`. Provider names and labels are sanitized before crossing IPC; error codes are limited to `tar_rejected` and `tar_pack_failed`.
 

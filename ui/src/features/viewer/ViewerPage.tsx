@@ -3,6 +3,7 @@ import { Button, Icon, IconButton, MediaStepButton, NoticeCard } from "../../com
 import { Thumb } from "../../components/Thumb";
 import { isReducedMotionActive } from "../../components/motion";
 import { useShortcut } from "../../components/shortcuts";
+import { isTarName } from "../../domain/cloud";
 import { zhCN } from "../../locales/zh-CN";
 import { Filmstrip } from "./components/Filmstrip";
 import { ViewerClosedCard } from "./components/ViewerClosedCard";
@@ -10,6 +11,7 @@ import { ViewerMoreMenu } from "./components/ViewerMoreMenu";
 import { ViewerUnsupportedCard } from "./components/ViewerUnsupportedCard";
 import { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";
 import { useViewerSession } from "./hooks/useViewerSession";
+import { hostActionNotice } from "./state/hostActionNotice";
 import { fitPlaceholder, getEffectiveScale } from "./state/transform";
 import type { OpenedPlayback, PlaybackPort, ViewerHostAction } from "./state/types";
 
@@ -167,16 +169,15 @@ export function ViewerPage({
       }
       try {
         const res = await triggerHostAction(action);
-        if (res.accepted && res.route === "workspace") {
-          setActionNotice(action === "download" ? zhCN.viewer.downloadQueued : zhCN.viewer.hostActionAccepted);
-        } else if (!res.accepted) {
-          setActionNotice(zhCN.viewer.hostActionFailed);
-        }
+        const notice = hostActionNotice(action, res);
+        // The shown archive is about to be a folder. The files page tells the rest.
+        if (res.accepted && action === "unpackTar") void closeViewer();
+        else if (notice) setActionNotice(notice);
       } finally {
         if (action === "download") setDownloading(false);
       }
     },
-    [downloading, triggerHostAction, setActionNotice],
+    [closeViewer, downloading, triggerHostAction, setActionNotice],
   );
 
   useShortcut("viewer.prev", "ArrowLeft", (context) => {
@@ -390,6 +391,9 @@ export function ViewerPage({
             sizeBytes={currentItem?.sizeBytes ?? null}
             onDownload={() => void handleMoreSelect("download")}
             onOpenDefaultApp={() => void handleMoreSelect("openDefaultApp")}
+            onUnpack={isTarName(displayName) && mergedCapabilities?.unpackTar !== false
+              ? () => void handleMoreSelect("unpackTar")
+              : undefined}
           />
         ) : null}
 

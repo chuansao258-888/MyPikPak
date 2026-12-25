@@ -17,7 +17,8 @@ export interface DriveEntry {
   previewChildren?: DrivePreviewChild[];
 }
 
-export type MutationOutcome = "succeeded" | "failed" | "unknown";
+/** `skipped`: an earlier entry ended the run, so this one was not sent (LC-54). */
+export type MutationOutcome = "succeeded" | "failed" | "skipped" | "unknown";
 
 export interface BatchItemResult {
   entryId: string;

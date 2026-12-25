@@ -20,7 +20,7 @@ export function setFilesViewMode(state: FilesState, viewMode: CollectionViewMode
 export function patchFilesEntry(
   state: FilesState,
   entryId: string,
-  patch: Partial<Pick<DriveEntry, "name" | "starred">>,
+  patch: Partial<Omit<DriveEntry, "id">>,
 ): FilesState {
   if (!state.items.some((item) => item.id === entryId)) {
     return state;

@@ -41,7 +41,7 @@ pub use cloud::{
     CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput, CloudTaskDto, CloudTaskKindDto,
     CloudTaskStateDto, CloudTasksSnapshotInput, CloudTorrentInput, LineCheckDto, LineStatusDto,
     LinkPreviewDto, PendingSubmissionDto, ResourceStatusDto, TarCreateInputDto, TarCreateResultDto,
-    TarStatusInputDto, TarTaskSnapshotDto, TarTaskStateDto, TorrentPickDto,
+    TarStatusInputDto, TarTaskSnapshotDto, TarTaskStateDto, TarUnpackInputDto, TorrentPickDto,
 };
 pub use common::{
     BatchItemResultDto, BatchResultsDto, ReconcileInputDto, ReconcileResultDto, batch_results,

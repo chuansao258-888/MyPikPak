@@ -10,6 +10,8 @@ export interface BatchNoticeItem {
   name: string;
   outcome: "succeeded" | "failed" | "skipped" | "unknown";
   code?: string | null;
+  /** LC-54: one short sentence under the name. */
+  reason?: string;
 }
 
 export interface BatchResultNoticeProps {
@@ -123,7 +125,10 @@ export function BatchResultNotice({
         </h3>
         <ul>
           {items.map((item) => (
-            <li key={item.entryId} className="mp-text-truncate" title={item.name}>{item.name}</li>
+            <li key={item.entryId} className="mp-text-truncate" title={item.name}>
+              {item.name}
+              {item.reason ? <small className="mp-batch-reason">{item.reason}</small> : null}
+            </li>
           ))}
         </ul>
       </section>

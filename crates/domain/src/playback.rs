@@ -9,6 +9,7 @@ pub struct PlaybackId(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(transparent)]
 pub struct WindowLabel(pub String);
+use crate::drive::EntryCategory;
 pub use crate::drive::EntryId;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,6 +44,46 @@ pub enum MediaCategory {
     Image,
     Audio,
     Text,
+    // LC-57: the viewer opens such a file with the card 此格式暂不支持预览 only.
+    // It has no stream, thumbnail, subtitle, resume position or neighbours.
+    // (Plain comment: a doc comment makes the TS generator split the line.)
+    NoPreview,
+}
+
+impl MediaCategory {
+    /// LC-57: the one rule for how the viewer shows a listed entry. Every
+    /// provider and the local film use it, so they cannot disagree on a file.
+    /// `None` is a folder, the only entry that never opens a viewer.
+    pub fn of_entry(category: EntryCategory, name: &str) -> Option<Self> {
+        match category {
+            EntryCategory::Folder => None,
+            EntryCategory::Video => Some(Self::Video),
+            EntryCategory::Image => Some(Self::Image),
+            EntryCategory::Audio => Some(Self::Audio),
+            EntryCategory::Doc | EntryCategory::Other if is_text_like_name(name) => {
+                Some(Self::Text)
+            }
+            EntryCategory::Doc | EntryCategory::Archive | EntryCategory::Other => {
+                Some(Self::NoPreview)
+            }
+        }
+    }
+
+    /// Video and audio have streams to choose from. Every other file opens
+    /// without a stream request.
+    pub fn has_streams(self) -> bool {
+        matches!(self, Self::Video | Self::Audio)
+    }
+}
+
+/// A file whose text the viewer can show, by its extension.
+pub fn is_text_like_name(name: &str) -> bool {
+    const EXTENSIONS: &[&str] = &[
+        "txt", "md", "log", "json", "csv", "xml", "yaml", "yml", "ini", "srt", "ass", "vtt", "nfo",
+        "js", "ts", "py", "rs", "go", "java", "c", "cpp", "h", "sh", "ps1", "bat", "html", "css",
+    ];
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -474,6 +515,8 @@ pub enum ViewerHostAction {
     Rename,
     MoveToTrash,
     OpenDefaultApp,
+    // LC-55: turns the shown `.tar` back into a folder.
+    UnpackTar,
     KeepLongEdge(bool),
 }
 

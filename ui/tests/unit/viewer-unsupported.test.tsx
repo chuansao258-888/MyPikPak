@@ -129,3 +129,32 @@ describe("ViewerPage unsupported preview state (R58-D)", () => {
     await waitFor(() => expect(screen.getByText(/大小未知/)).toBeInTheDocument());
   });
 });
+
+describe("LC-57 LC-55 a file without a preview", () => {
+  const openFile = (name: string) => createUnsupportedPort({
+    open: vi.fn(async (): Promise<OpenedPlayback> => ({
+      playbackId: "pb-1", windowId: "viewer", generation: 1, entryId: "file-1", name, state: "ready",
+      film: { items: [{ entryId: "file-1", name, category: "noPreview", sizeBytes: 4096 }], currentIndex: 0 },
+    })),
+  });
+
+  it("LC-57 shows the card without one image or thumbnail request", async () => {
+    const { port } = openFile("拍摄清单.pdf");
+    render(<ViewerPage port={port} entryId="file-1" sessionId="s-1" />);
+    await waitFor(() => expect(screen.getByText("此格式暂不支持预览")).toBeInTheDocument());
+    const card = within(screen.getByRole("alert"));
+    expect(card.getByRole("button", { name: /^下载$/ })).toBeInTheDocument();
+    expect(card.getByRole("button", { name: "用默认应用打开" })).toBeInTheDocument();
+    expect(card.queryByRole("button", { name: "解包为文件夹" })).toBeNull();
+    expect(port.readImage).not.toHaveBeenCalled();
+    expect(port.readThumbnail).not.toHaveBeenCalled();
+  });
+
+  it("LC-55 the card of a .tar unpacks it in the workspace and closes the window", async () => {
+    const { port, hostActions } = openFile("旅行照片.tar");
+    render(<ViewerPage port={port} entryId="file-1" sessionId="s-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "解包为文件夹" }));
+    await waitFor(() => expect(port.close).toHaveBeenCalled());
+    expect(hostActions).toEqual(["unpackTar"]);
+  });
+});

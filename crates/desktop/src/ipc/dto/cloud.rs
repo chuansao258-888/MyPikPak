@@ -395,6 +395,14 @@ pub struct TarCreateInputDto {
 }
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TarUnpackInputDto {
+    pub entry_ids: Vec<String>,
+    pub origin_folder_id: Option<String>,
+    pub expected_session_id: String,
+    pub request_id: String,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TarStatusInputDto {
     pub operation_id: String,
     pub expected_session_id: String,
@@ -444,6 +452,8 @@ pub struct TarCreateResultDto {
     pub state: TarTaskStateDto,
     pub replayed: bool,
     pub error_code: Option<String>,
+    pub converted_ids: Vec<String>,
+    pub stopped_id: Option<String>,
 }
 impl TryFrom<mypikpak_core::cloud::TarCreateResult> for TarCreateResultDto {
     type Error = DomainError;
@@ -460,6 +470,8 @@ impl TryFrom<mypikpak_core::cloud::TarCreateResult> for TarCreateResultDto {
             state: snapshot.state,
             replayed: value.replayed,
             error_code: snapshot.error_code,
+            converted_ids: value.converted_ids,
+            stopped_id: value.stopped_id,
         })
     }
 }

@@ -212,6 +212,7 @@ const ALL_VIEWER_HOST_ACTIONS: readonly ViewerHostAction[] = [
   "rename",
   "trash",
   "openDefaultApp",
+  "unpackTar",
   "keepLongEdge",
 ];
 

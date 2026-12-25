@@ -343,9 +343,7 @@ impl CloudRemote for FakeCloud {
                     origin_label: request.origin_folder_id.clone(),
                     error_code: None,
                 });
-            Ok(TarPackReceipt {
-                remote_task_id: None,
-            })
+            Ok(TarPackReceipt::default())
         })
     }
     fn get_tar_status<'a>(

@@ -326,9 +326,10 @@ impl<T: ApiTransport> CloudRemote for PikPakCloud<T> {
         operation: &'a OperationId,
     ) -> CloudFuture<'a, TarPackReceipt> {
         Box::pin(async move {
-            let run = tar::pack(&self.client, request).await;
+            let run = tar::convert(&self.client, request).await;
             if run.traceable {
-                lock(&self.tar_operations).insert(operation.0.clone(), request.entry_ids.clone());
+                let target = (request.action, request.entry_ids.clone());
+                lock(&self.tar_operations).insert(operation.0.clone(), target);
             }
             run.result
         })
@@ -341,11 +342,9 @@ impl<T: ApiTransport> CloudRemote for PikPakCloud<T> {
     ) -> CloudFuture<'a, TarTaskSnapshot> {
         Box::pin(async move {
             // The guard is dropped before the read-back awaits.
-            let known = lock(&self.tar_operations)
-                .get(&operation.0)
-                .map(<[String]>::to_vec);
+            let known = lock(&self.tar_operations).get(&operation.0).cloned();
             Ok(match known {
-                Some(entry_ids) => tar::status(&self.client, operation, &entry_ids).await,
+                Some(target) => tar::status(&self.client, operation, &target).await,
                 None => tar::untracked(operation),
             })
         })

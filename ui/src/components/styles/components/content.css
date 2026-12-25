@@ -390,7 +390,7 @@
 .mp-crumb-measure .mp-crumb-item,
 .mp-crumb-measure .mp-crumb-current {
   flex: none;
-  max-width: 240px;
+  max-width: none;
 }
 
 .mp-crumb-overflow-wrap {

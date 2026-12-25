@@ -249,6 +249,7 @@ fn host_action_message_key(action: &ViewerHostAction) -> &'static str {
         ViewerHostAction::Rename => "playback.host_action.rename",
         ViewerHostAction::MoveToTrash => "playback.host_action.trash",
         ViewerHostAction::OpenDefaultApp => "playback.host_action.open_default_app",
+        ViewerHostAction::UnpackTar => "playback.host_action.unpack_tar",
         ViewerHostAction::KeepLongEdge(_) => "playback.host_action.keep_long_edge",
     }
 }
@@ -440,7 +441,7 @@ impl mypikpak_core::playback::ports::LocalFilmSource for SearchIndexLocalFilmSou
         parent_id: Option<&mypikpak_domain::drive::EntryId>,
         category: mypikpak_domain::playback::MediaCategory,
     ) -> Option<mypikpak_core::playback::ports::LocalFolderFilm> {
-        use mypikpak_domain::drive::{EntryCategory, EntryId, EntryKind};
+        use mypikpak_domain::drive::{EntryId, EntryKind};
         use mypikpak_domain::playback::MediaCategory;
         let parent = parent_id.map(|id| id.0.as_str());
         let coverage = self.0.folder_coverage(account, parent).ok()?;
@@ -451,21 +452,8 @@ impl mypikpak_core::playback::ports::LocalFilmSource for SearchIndexLocalFilmSou
         let items = rows
             .into_iter()
             .filter(|row| row.entry_kind == EntryKind::File)
-            .filter(|row| match category {
-                MediaCategory::Video => row.category == EntryCategory::Video,
-                MediaCategory::Image => row.category == EntryCategory::Image,
-                MediaCategory::Audio => row.category == EntryCategory::Audio,
-                MediaCategory::Text => {
-                    matches!(row.category, EntryCategory::Doc | EntryCategory::Other)
-                        && row.display_name.rsplit_once('.').is_some_and(|(_, ext)| {
-                            [
-                                "txt", "md", "log", "json", "csv", "xml", "yaml", "yml", "ini",
-                                "srt", "ass", "vtt", "nfo", "js", "ts", "py", "rs", "go", "java",
-                                "c", "cpp", "h", "sh", "ps1", "bat", "html", "css",
-                            ]
-                            .contains(&ext.to_ascii_lowercase().as_str())
-                        })
-                }
+            .filter(|row| {
+                MediaCategory::of_entry(row.category, &row.display_name) == Some(category)
             })
             .map(|row| MediaEntryRef {
                 width: row.width,

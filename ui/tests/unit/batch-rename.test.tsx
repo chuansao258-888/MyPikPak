@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { useBatchRename } from "../../src/app/hooks/useBatchRename";
@@ -166,6 +168,15 @@ it("brn_05_index_unavailable_warns", async () => {
   fireEvent.click(screen.getByRole("button", { name: "添加" }));
   fireEvent.change(screen.getByLabelText("文本"), { target: { value: "-x" } });
   await waitFor(() => expect(screen.getByRole("button", { name: /重命名/ })).toBeEnabled());
+});
+
+it("UI-55 the empty rule list has a title and a hint, and the check box the gap of the other controls", () => {
+  render(<BatchRenameDialog sessionId="s" port={null} controller={controller({ request: request([file("a", "a.txt")]) })} />);
+  expect(screen.getByText("尚未添加规则")).toBeVisible();
+  expect(screen.getByText("添加后会立即在右侧预览。")).toBeVisible();
+  // The gap of the row is the whole distance: a margin of the box would come on top of it.
+  const css = fs.readFileSync(path.resolve(__dirname, "../../src/components/styles/components/select.css"), "utf8");
+  expect(css).toMatch(/\.mp-checkbox-box \{[^}]*margin: 0 0 0 var\(--space-4\);/);
 });
 
 it("brn_09_keyboard_and_status_text", async () => {

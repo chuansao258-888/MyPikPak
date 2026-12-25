@@ -13,7 +13,7 @@ use mypikpak_core::playback::ports::{
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId},
     error::DomainError,
-    playback::StreamGrant,
+    playback::{StreamGrant, is_text_like_name},
 };
 use serde_json::Value;
 
@@ -436,7 +436,7 @@ fn thumbnail_link(body: &Value, purpose: Purpose) -> Result<ContentLink, DomainE
 fn text_link(body: &Value) -> Result<ContentLink, DomainError> {
     let wire = decode_file(body).map_err(|_| DomainError::DriveInvalidResponse)?;
     let entry = decode_entry(&wire).map_err(|_| DomainError::DriveInvalidResponse)?;
-    if !super::playback::is_text_like_name(&entry.name) {
+    if !is_text_like_name(&entry.name) {
         return Err(DomainError::InvalidInput);
     }
     let link = links::parse_download(body).map_err(|_| DomainError::DriveInvalidResponse)?;

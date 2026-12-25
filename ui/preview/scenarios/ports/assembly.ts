@@ -17,6 +17,7 @@ import { createSyntheticTransferPort } from "../transfers";
 import type { TrashPort } from "../../../src/features/trash";
 import { attachSyntheticWrites } from "../writes";
 import { createSyntheticCloud } from "../cloud";
+import { createSyntheticTar } from "../tar";
 import { createSyntheticArchive } from "../archive";
 import { createSyntheticSearch } from "../search";
 import type { SearchPort } from "../../../src/features/search";
@@ -119,7 +120,13 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   if (options.scenario === "long-title") {
     for (const row of records) {
       if (row.entry.id === "fixture-folder-travel") row.entry.name = "旅行照片非常长的文件夹名称".repeat(18);
+      // UI-58: a path that fits in the row at 1440 and does not at 980.
+      else if (/^deep-level-[2-5]$/.test(row.entry.id)) row.entry.name += "（二次拍摄的完整素材）";
     }
+  }
+  if (options.scenario === "m5c-tar") {
+    // LC-56: an archive from elsewhere, which the server does not unpack.
+    records.push({ account: "synthetic-a", parent: null, entry: { id: "fixture-foreign-tar", name: "外来归档.tar", kind: "file", category: "archive", sizeBytes: 2_097_152, modifiedAt: "2026-11-21T09:00:00+08:00", starred: false } });
   }
   if (options.facetDrill) {
     // BRW-B16 e2e: folders opened from the facet lists sit low in each list (old modifiedAt)
@@ -363,18 +370,16 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       messageKey: "trash.load_failed",
     });
   }
+  const convertTar = createSyntheticTar(records, (accountScope, parents) => {
+    for (const send of changeSubscribers) send({ accountScope, parents, facets: [] });
+  });
   const cloudPort = m5bPreview || m7bPreview
     ? createSyntheticCloud(accountFor, options.bubbleRows ?? 0, {
         netSnapshots: options.netSnapshots,
         netSnapshotFail: options.netSnapshotFail,
         netSnapshotDelayMs: options.netSnapshotDelayMs,
-      }, options.linkPreview ?? "", options.clipCreateFail === true, (expectedSessionId, entryIds) => {
-        const account = accountFor(expectedSessionId);
-        const converted = records.filter((row) => row.account === account && entryIds.includes(row.entry.id));
-        for (const row of converted) Object.assign(row.entry, { name: `${row.entry.name}.tar`, kind: "file", category: "archive", sizeBytes: 64 * 1024 * 1024 });
-        for (const send of changeSubscribers) send({ accountScope: account, parents: [...new Set(converted.map((row) => row.parent))], facets: [] });
-        return converted[0]?.entry.name ?? null;
-      }) : undefined;
+      }, options.linkPreview ?? "", options.clipCreateFail === true, (action, expectedSessionId, entryIds) =>
+        convertTar(action, accountFor(expectedSessionId), entryIds)) : undefined;
   if (cloudPort) wrapFirstCall(cloudPort, "removeTask", { delayMs: options.cloudRemoveDelayMs });
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
     || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k"

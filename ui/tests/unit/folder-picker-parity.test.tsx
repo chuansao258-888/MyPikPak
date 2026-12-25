@@ -156,3 +156,38 @@ it("LC-6 blocks a search hit below a source by its ancestor ids, never by names"
     view.unmount();
   }
 });
+
+it("LC-53 a grey hit says why, and a search without a chosen hit confirms nothing", async () => {
+  const hits: PickerFolder[] = [
+    { id: "child", name: "Own child", ancestorIds: ["source"] },
+    { id: "free", name: "Free folder", ancestorIds: ["other"] },
+  ];
+  const listFolders = vi.fn<FolderPickerDialogProps["listFolders"]>(async () => ({ items: [{ id: "row", name: "Listed" }], nextCursor: null }));
+  const onConfirm = vi.fn();
+  render(
+    <Providers searchFolders={async () => hits}>
+      <FolderPickerDialog open mode="move" sessionId="s" labels={labels} listFolders={listFolders}
+        sourceIds={["source"]} sourceParentId="top" onConfirm={onConfirm} onClose={vi.fn()} />
+    </Providers>,
+  );
+  const confirm = screen.getByRole("button", { name: "Confirm" });
+  fireEvent.click(await screen.findByRole("option", { name: "Listed" }));
+  expect(confirm).toBeEnabled();
+  const field = screen.getByRole("textbox", { name: "搜索文件夹" });
+  fireEvent.change(field, { target: { value: "folder" } });
+  // Neither the open folder nor the row chosen before the search is a target now.
+  expect(confirm).toBeDisabled();
+  const grey = await screen.findByRole("option", { name: "Own child" });
+  expect(grey).toHaveTextContent(BLOCKED);
+  expect(screen.getByRole("option", { name: "Free folder" })).not.toHaveTextContent(BLOCKED);
+  fireEvent.click(grey);
+  fireEvent.click(confirm);
+  expect(onConfirm).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("option", { name: "Free folder" }));
+  expect(confirm).toBeEnabled();
+  // The header still names the open folder, and an empty field makes it the target again.
+  expect(document.querySelector(".mp-dialog-location")).toHaveTextContent("Root");
+  fireEvent.change(field, { target: { value: "" } });
+  fireEvent.click(confirm);
+  expect(onConfirm).toHaveBeenCalledExactlyOnceWith({ id: null, name: "Root" });
+});

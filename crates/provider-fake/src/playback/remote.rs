@@ -13,7 +13,6 @@ use mypikpak_core::playback::{
 };
 use mypikpak_core::sync;
 use mypikpak_domain::{
-    drive::EntryCategory,
     error::DomainError,
     playback::{
         EntryId, MediaCategory, MediaEntryRef, MediaVariant, PlaybackEvent, PlaybackEventKind,
@@ -61,15 +60,7 @@ pub struct FakePlayback {
 }
 
 fn node_to_media_entry(node: &Node) -> Option<MediaEntryRef> {
-    let category = match node.entry.category {
-        EntryCategory::Video => MediaCategory::Video,
-        EntryCategory::Image => MediaCategory::Image,
-        EntryCategory::Audio => MediaCategory::Audio,
-        EntryCategory::Doc | EntryCategory::Other if is_text_like_name(&node.entry.name) => {
-            MediaCategory::Text
-        }
-        _ => return None,
-    };
+    let category = MediaCategory::of_entry(node.entry.category, &node.entry.name)?;
     Some(MediaEntryRef {
         width: node.entry.width,
         height: node.entry.height,
@@ -219,13 +210,13 @@ impl FakePlayback {
         let all_unselectable = self.scenario == PlaybackScenario::VariantAllUnselectable;
         MediaDescriptor {
             // M8-R22: images carry no duration, so they never become resumable.
-            duration_ms: match entry.category {
-                MediaCategory::Image | MediaCategory::Text => 0,
-                _ => DEMO_DURATION_MS,
+            duration_ms: match entry.category.has_streams() {
+                false => 0,
+                true => DEMO_DURATION_MS,
             },
-            variants: match entry.category {
-                MediaCategory::Image | MediaCategory::Text => Vec::new(),
-                _ => vec![
+            variants: match entry.category.has_streams() {
+                false => Vec::new(),
+                true => vec![
                     MediaVariant {
                         variant_id: "original".into(),
                         label: VariantLabel::Original,
@@ -553,13 +544,4 @@ impl MediaContent for FakePlayback {
             })
         })
     }
-}
-
-fn is_text_like_name(name: &str) -> bool {
-    const EXTENSIONS: &[&str] = &[
-        "txt", "md", "log", "json", "csv", "xml", "yaml", "yml", "ini", "srt", "ass", "vtt", "nfo",
-        "js", "ts", "py", "rs", "go", "java", "c", "cpp", "h", "sh", "ps1", "bat", "html", "css",
-    ];
-    name.rsplit_once('.')
-        .is_some_and(|(_, ext)| EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }

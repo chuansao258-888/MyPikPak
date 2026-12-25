@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../../domain/cloud";
 import { newRequestId } from "../../../domain/id";
 import { isSessionChangedError } from "../../../domain/portError";
 import { resolveMessage } from "../../../locales/zh-CN";
 import { parseDrivePortError } from "../state/parse";
+import { getSelectedEntries } from "../state/selectors";
+import { tarRunResults, type TarEntry } from "../state/tarResults";
 import type { FilesState } from "../state/types";
+import type { FinishBatch } from "./useBatchOperations";
 
 interface UseTarPackOptions {
   sessionId: string;
@@ -12,10 +15,11 @@ interface UseTarPackOptions {
   mountedRef: MutableRefObject<boolean>;
   tarTasks: TarTaskSnapshot[];
   createTarPack?: (input: TarPackInput) => Promise<TarPackResult>;
-  getTarStatus?: (input: { operationId: string; expectedSessionId: string }) => Promise<TarTaskSnapshot>;
-  onTarStatusResolved?: (operationId: string, snapshot: TarTaskSnapshot) => void;
+  finishBatch: FinishBatch;
   handleWriteError: (error: unknown) => void;
 }
+
+interface TarRequest { entries: TarEntry[]; originFolderId: string | null }
 
 export function useTarPack({
   sessionId,
@@ -23,66 +27,39 @@ export function useTarPack({
   mountedRef,
   tarTasks,
   createTarPack,
-  getTarStatus,
-  onTarStatusResolved,
+  finishBatch,
   handleWriteError,
 }: UseTarPackOptions) {
-  const [tarDialog, setTarDialog] = useState<{ entryIds: string[]; originFolderId: string | null; origin: HTMLElement | null } | null>(null);
+  const [tarDialog, setTarDialog] = useState<(TarRequest & { origin: HTMLElement | null }) | null>(null);
   const [tarBusy, setTarBusy] = useState(false);
   const [tarError, setTarError] = useState<string | null>(null);
-  const [reconcilingTarIds, setReconcilingTarIds] = useState<Set<string>>(() => new Set());
-  const [localTarOverrides, setLocalTarOverrides] = useState<Record<string, TarTaskSnapshot>>({});
+  // UI-56: accepted runs wait here for the cloud feed; their end is a toast or the batch notice.
+  const runs = useRef<(TarRequest & { result: TarPackResult })[]>([]);
+  const tarTasksRef = useRef(tarTasks);
+  tarTasksRef.current = tarTasks;
 
   useEffect(() => {
-    setReconcilingTarIds(new Set());
-    setLocalTarOverrides({});
+    runs.current = [];
     setTarError(null);
   }, [sessionId]);
 
-  const visibleTarTasks = useMemo(
-    () => tarTasks.map((task) => {
-      const override = localTarOverrides[task.operationId];
-      return override && override.operationId === task.operationId ? override : task;
-    }),
-    [tarTasks, localTarOverrides],
-  );
-
-  const reconcileTarTask = useCallback(
-    async (operationId: string) => {
-      if (!getTarStatus || reconcilingTarIds.has(operationId)) return;
-      setReconcilingTarIds((previous) => new Set(previous).add(operationId));
-      try {
-        const snapshot = await getTarStatus({ operationId, expectedSessionId: sessionId });
-        if (!mountedRef.current || snapshot.operationId !== operationId) return;
-        if (onTarStatusResolved) {
-          onTarStatusResolved(operationId, snapshot);
-        } else {
-          setLocalTarOverrides((previous) => ({ ...previous, [operationId]: snapshot }));
-        }
-      } catch (error) {
-        if (!mountedRef.current) return;
-        handleWriteError(error);
-      } finally {
-        if (mountedRef.current) {
-          setReconcilingTarIds((previous) => {
-            if (!previous.has(operationId)) return previous;
-            const next = new Set(previous);
-            next.delete(operationId);
-            return next;
-          });
-        }
-      }
-    },
-    [getTarStatus, handleWriteError, mountedRef, onTarStatusResolved, reconcilingTarIds, sessionId],
-  );
+  const settleRuns = useCallback(() => {
+    runs.current = runs.current.filter(({ entries, originFolderId, result }) => {
+      const task = tarTasksRef.current.find((item) => item.operationId === result.operationId);
+      const results = tarRunResults(entries, result, task);
+      if (results) finishBatch("pack", results, originFolderId, originFolderId, false, null);
+      return results === null;
+    });
+  }, [finishBatch]);
+  useEffect(settleRuns, [settleRuns, tarTasks]);
 
   const openTarDialog = useCallback((origin: HTMLElement | null) => {
     if (!createTarPack) return;
-    const current = stateRef.current;
-    const entryIds = [...current.selectedIds];
-    if (entryIds.length) {
+    const { items, selectedIds, parentId } = stateRef.current;
+    const entries = getSelectedEntries(items, selectedIds);
+    if (entries.length) {
       setTarError(null);
-      setTarDialog({ entryIds, originFolderId: current.parentId, origin });
+      setTarDialog({ entries, originFolderId: parentId, origin });
     }
   }, [createTarPack, stateRef]);
 
@@ -94,14 +71,17 @@ export function useTarPack({
     setTarError(null);
     setTarBusy(true);
     try {
-      await createTarPack({
-        entryIds: request.entryIds,
+      const result = await createTarPack({
+        entryIds: request.entries.map((entry) => entry.id),
         originFolderId: request.originFolderId,
         fileName,
         expectedSessionId: sessionId,
         requestId: newRequestId(),
       });
-      if (mountedRef.current) setTarDialog(null);
+      if (!mountedRef.current) return;
+      setTarDialog(null);
+      runs.current.push({ ...request, result });
+      settleRuns();
     } catch (error) {
       if (isSessionChangedError(error)) {
         handleWriteError(error);
@@ -111,18 +91,7 @@ export function useTarPack({
     } finally {
       if (mountedRef.current) setTarBusy(false);
     }
-  }, [createTarPack, handleWriteError, mountedRef, sessionId, tarBusy, tarDialog]);
+  }, [createTarPack, handleWriteError, mountedRef, sessionId, settleRuns, tarBusy, tarDialog]);
 
-  return {
-    tarDialog,
-    setTarDialog,
-    tarBusy,
-    tarError,
-    clearTarError,
-    reconcilingTarIds,
-    visibleTarTasks,
-    reconcileTarTask,
-    openTarDialog,
-    submitTar,
-  };
+  return { tarDialog, setTarDialog, tarBusy, tarError, clearTarError, openTarDialog, submitTar };
 }
