@@ -134,7 +134,7 @@ async fn lup_b13_paused_job_stays_paused_across_restart() {
 
 #[tokio::test(start_paused = true)]
 async fn lup_b14_preexisting_same_name_and_size_is_skipped_and_counted() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     let files = flat_files(6);
     // Three of them already exist in the target with the same size.
     fx.peer.seed_dir(
@@ -158,7 +158,7 @@ async fn lup_b14_preexisting_same_name_and_size_is_skipped_and_counted() {
 
 #[tokio::test(start_paused = true)]
 async fn lup_b15_failed_files_counted_from_rows_and_queued_while_retrying() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(4));
     // A definite (non-transient) failure is final immediately.
     *fx.peer.fail_whole.lock().unwrap() = Some(mypikpak_domain::error::DomainError::FileFailed);
@@ -186,7 +186,7 @@ async fn lup_b15_failed_files_counted_from_rows_and_queued_while_retrying() {
 
 #[tokio::test(start_paused = true)]
 async fn lup_b15_failure_streak_stops_the_job() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(120));
     // Every PUT fails definitively: the streak reaches 100 and stops the job.
     // Use a persistent failure by re-arming on each take is not possible with
@@ -223,7 +223,7 @@ async fn lup_b15_failure_streak_stops_the_job() {
 
 #[tokio::test(start_paused = true)]
 async fn lup_b16_pause_lets_running_files_end_and_cancel_removes_waiting() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(400));
     fx.admit("req-1", &["g1"]).await.unwrap();
     let view = fx.control(FolderControlAction::Pause, &[]).await;
@@ -240,7 +240,7 @@ async fn lup_b16_pause_lets_running_files_end_and_cancel_removes_waiting() {
 
 #[tokio::test(start_paused = true)]
 async fn lup_b17_job_files_send_no_task_events_only_folders() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     let mut events = fx.service.subscribe(&fx.sid).await.unwrap();
     fx.source.add_folder("g1", "pics", flat_files(20));
     fx.admit("req-1", &["g1"]).await.unwrap();
@@ -261,7 +261,7 @@ async fn lup_b17_job_files_send_no_task_events_only_folders() {
 
 #[tokio::test(start_paused = true)]
 async fn lup_b18_800_files_stay_within_the_request_budget() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(800));
     fx.admit("req-1", &["g1"]).await.unwrap();
     let view = fx
@@ -276,7 +276,7 @@ async fn lup_b18_800_files_stay_within_the_request_budget() {
 
 #[tokio::test(start_paused = true)]
 async fn lup_b18_missing_file_is_resent_once_then_counts_as_failed() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     let files = flat_files(5);
     // Two names never land on the server.
     fx.peer
@@ -314,7 +314,7 @@ async fn lup_b18_missing_file_is_resent_once_then_counts_as_failed() {
 
 #[tokio::test(start_paused = true)]
 async fn lup_b19_same_root_and_target_reuses_the_job_and_replay_answers_from_jobs() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     fx.source.add_folder("g1", "pics", flat_files(3));
     let first = fx.admit("req-1", &["g1"]).await.unwrap();
     assert_eq!(first.items.len(), 1);
@@ -335,7 +335,7 @@ async fn lup_b19_same_root_and_target_reuses_the_job_and_replay_answers_from_job
 
 #[tokio::test(start_paused = true)]
 async fn lup_b1a_deleted_target_stops_the_job_and_resume_recreates_it() {
-    let mut fx = LupFixture::new().await;
+    let fx = LupFixture::new().await;
     fx.drive.add("target-1", "cloud", None);
     fx.source.add_folder("g1", "pics", flat_files(40));
     fx.service

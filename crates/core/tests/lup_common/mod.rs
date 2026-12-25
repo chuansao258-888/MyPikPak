@@ -666,7 +666,7 @@ struct CountingObserver(Arc<AtomicUsize>);
 impl mypikpak_core::transfers::UploadCompletionObserver for CountingObserver {
     // reuse-ignore: test observer counts completion notifies (F9)
     fn upload_completed(&self, _: &AccountScope, _: Option<&EntryId>) {
-        self.0.fetch_add(1, Ordering::Relaxed);
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

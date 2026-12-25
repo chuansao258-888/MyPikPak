@@ -149,16 +149,19 @@ pub(super) fn fail_and_remove_upload_row(
             return Err(StorageError::Failed);
         }
     }
-    affected(tx.execute(
-        "DELETE FROM upload_tasks
+    affected(
+        tx.execute(
+            "DELETE FROM upload_tasks
          WHERE account_scope=?1 AND upload_id=?2 AND state=?3 AND attempt_id=?4",
-        params![
-            record.account,
-            record.transfer_id.0,
-            state_str(previous),
-            signed(attempt)?
-        ],
-    )?)?;
+            params![
+                record.account,
+                record.transfer_id.0,
+                state_str(previous),
+                signed(attempt)?
+            ],
+        )
+        .map_err(|_| StorageError::Failed)?,
+    )?;
     tx.execute(
         "DELETE FROM cloud_operation_ledger WHERE account_scope=?1 AND operation_id=?2",
         params![record.account, record.operation.0],

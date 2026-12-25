@@ -338,21 +338,24 @@ impl SqliteTransferStore {
                 }
                 insert_upload_task_row(&tx, &request_id, task, Some(&job_id))?;
             }
-            affected(tx.execute(
-                "UPDATE upload_folder_jobs
+            affected(
+                tx.execute(
+                    "UPDATE upload_folder_jobs
                  SET cursor=?3, files_skipped=files_skipped+?4, bytes_done=bytes_done+?5,
                      resent=CASE WHEN ?6 THEN 1 ELSE resent END, updated_at=?7
                  WHERE account_scope=?1 AND job_id=?2",
-                params![
-                    account,
-                    job_id,
-                    cursor,
-                    signed(skipped_files)?,
-                    signed(skipped_bytes)?,
-                    mark_resent,
-                    signed(now_ms())?
-                ],
-            )?)?;
+                    params![
+                        account,
+                        job_id,
+                        cursor,
+                        signed(skipped_files)?,
+                        signed(skipped_bytes)?,
+                        mark_resent,
+                        signed(now_ms())?
+                    ],
+                )
+                .map_err(|_| StorageError::Failed)?,
+            )?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }
@@ -380,18 +383,18 @@ impl SqliteTransferStore {
             affected(tx.execute(
                 "DELETE FROM upload_tasks WHERE account_scope=?1 AND upload_id=?2 AND folder_job_id=?3",
                 params![account, id, job_id],
-            )?)?;
+            ).map_err(|_| StorageError::Failed)?)?;
             affected(tx.execute(
                 "DELETE FROM cloud_operation_ledger WHERE account_scope=?1 AND operation_id=?2",
                 params![account, operation_id],
-            )?)?;
+            ).map_err(|_| StorageError::Failed)?)?;
             delete_upload_multipart_tx(&tx, &id)?;
             affected(tx.execute(
                 "UPDATE upload_folder_jobs
                  SET files_done=files_done+1, bytes_done=bytes_done+?3, updated_at=?4
                  WHERE account_scope=?1 AND job_id=?2",
                 params![account, job_id, signed(bytes)?, signed(now_ms())?],
-            )?)?;
+            ).map_err(|_| StorageError::Failed)?)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }
@@ -424,19 +427,22 @@ impl SqliteTransferStore {
         let (account, job_id) = (account.to_string(), job_id.to_string());
         let reason = reason.map(str::to_string);
         self.call(move |conn| {
-            affected(conn.execute(
-                "UPDATE upload_folder_jobs
+            affected(
+                conn.execute(
+                    "UPDATE upload_folder_jobs
                  SET state=?3, reason=?4, completed_at=?5, updated_at=?6
                  WHERE account_scope=?1 AND job_id=?2",
-                params![
-                    account,
-                    job_id,
-                    job_state_str(state),
-                    reason,
-                    completed_at.map(signed).transpose()?,
-                    signed(now_ms())?
-                ],
-            )?)
+                    params![
+                        account,
+                        job_id,
+                        job_state_str(state),
+                        reason,
+                        completed_at.map(signed).transpose()?,
+                        signed(now_ms())?
+                    ],
+                )
+                .map_err(|_| StorageError::Failed)?,
+            )
         })
     }
 
@@ -450,11 +456,14 @@ impl SqliteTransferStore {
         let target = target.map(|id| id.0.clone());
         self.call(move |conn| {
             let tx = immediate_tx(conn)?;
-            affected(tx.execute(
-                "UPDATE upload_folder_jobs SET target_folder_id=?3, updated_at=?4
+            affected(
+                tx.execute(
+                    "UPDATE upload_folder_jobs SET target_folder_id=?3, updated_at=?4
                  WHERE account_scope=?1 AND job_id=?2",
-                params![account, job_id, target, signed(now_ms())?],
-            )?)?;
+                    params![account, job_id, target, signed(now_ms())?],
+                )
+                .map_err(|_| StorageError::Failed)?,
+            )?;
             tx.execute(
                 "UPDATE upload_tasks SET target_folder_id=?3
                  WHERE account_scope=?1 AND folder_job_id=?2",
@@ -514,20 +523,23 @@ impl SqliteTransferStore {
     ) -> Result<(), StorageError> {
         let (account, job_id) = (account.to_string(), job_id.to_string());
         self.call(move |conn| {
-            affected(conn.execute(
-                "UPDATE upload_folder_jobs
+            affected(
+                conn.execute(
+                    "UPDATE upload_folder_jobs
                  SET files_total=?3, bytes_total=?4,
                      state = CASE WHEN state='counting' THEN 'running' ELSE state END,
                      updated_at=?5
                  WHERE account_scope=?1 AND job_id=?2",
-                params![
-                    account,
-                    job_id,
-                    signed(files_total)?,
-                    signed(bytes_total)?,
-                    signed(now_ms())?
-                ],
-            )?)
+                    params![
+                        account,
+                        job_id,
+                        signed(files_total)?,
+                        signed(bytes_total)?,
+                        signed(now_ms())?
+                    ],
+                )
+                .map_err(|_| StorageError::Failed)?,
+            )
         })
     }
 
@@ -648,19 +660,22 @@ impl SqliteTransferStore {
             }
             // F4a: the failed rows and the corrected counts move in this one
             // transaction; the caller excludes files that were never counted.
-            affected(tx.execute(
-                "UPDATE upload_folder_jobs
+            affected(
+                tx.execute(
+                    "UPDATE upload_folder_jobs
                  SET files_done=MAX(files_done-?3, 0), bytes_done=MAX(bytes_done-?4, 0),
                      updated_at=?5
                  WHERE account_scope=?1 AND job_id=?2",
-                params![
-                    account,
-                    job_id,
-                    signed(tasks.len() as u64)?,
-                    signed(failed_bytes)?,
-                    signed(now_ms())?
-                ],
-            )?)?;
+                    params![
+                        account,
+                        job_id,
+                        signed(tasks.len() as u64)?,
+                        signed(failed_bytes)?,
+                        signed(now_ms())?
+                    ],
+                )
+                .map_err(|_| StorageError::Failed)?,
+            )?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }
@@ -699,10 +714,13 @@ impl SqliteTransferStore {
                 )
                 .map_err(|_| StorageError::Failed)?;
             }
-            affected(tx.execute(
-                "DELETE FROM upload_folder_jobs WHERE account_scope=?1 AND job_id=?2",
-                params![account, job_id],
-            )?)?;
+            affected(
+                tx.execute(
+                    "DELETE FROM upload_folder_jobs WHERE account_scope=?1 AND job_id=?2",
+                    params![account, job_id],
+                )
+                .map_err(|_| StorageError::Failed)?,
+            )?;
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }
