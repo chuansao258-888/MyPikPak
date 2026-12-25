@@ -71,11 +71,13 @@ export const uploads = {
   etaMinutes: (minutes: number) => `约剩 ${minutes} 分`,
   etaSeconds: (seconds: number) => `约剩 ${seconds} 秒`,
   gateSlowed: (countdown: string) => `服务器要求放慢速度，${countdown} 后自动继续`,
+  gateSlowedResuming: "服务器要求放慢速度，即将继续",
   gateSlowedNoTimer: "服务器要求放慢速度，稍后自动继续",
   gateNetwork: "网络中断，恢复后自动继续",
   gateSpace: (filesDone: string) => `云盘空间不足，已停下。已上传 ${filesDone} 个文件，剩下的还在队列里。`,
   gateTraffic: (filesDone: string) => `本月上传流量已用完，已停下。已上传 ${filesDone} 个文件，剩下的还在队列里。`,
   gateDaily: (countdown: string) => `今日上传任务数已达上限，${countdown} 后自动继续`,
+  gateDailyResuming: "今日上传任务数已达上限，即将继续",
   gateDailyNoTimer: "今日上传任务数已达上限，已停下",
   folderDoneFiles: (count: string) => `${count} 个文件 · 已完成`,
   folderFailedFiles: (count: string) => `${count} 个没有上传`,
@@ -100,16 +102,40 @@ export const uploads = {
   cancelJob: (name: string) => `取消 ${name}`,
   pauseJob: (name: string) => `暂停 ${name}`,
   resumeJob: (name: string) => `继续 ${name}`,
-  failureReason: (reason: string) => ({
-    source_missing: "文件已被移走",
-    source_unreadable: "无法读取",
-    source_changed: "本地文件已变更",
-    network_failed: "网络中断",
-    rate_limited: "服务器限流",
-    storage_failed: "本地存储写入失败",
-    file_failed: "文件上传失败",
-    target_deleted: "目标文件夹已被删除",
-  }[reason] ?? reason),
+  failureReason: (reason: string): string => {
+    const code = reason.startsWith("failure_limit:") ? reason.slice("failure_limit:".length) : reason;
+    return ({
+      source_missing: "文件已被移走",
+      source_unreadable: "无法读取",
+      source_changed: "本地文件已变更",
+      network_failed: "网络中断",
+      rate_limited: "服务器限流",
+      storage_failed: "本机数据库写入失败",
+      file_failed: "文件上传失败",
+      target_deleted: "目标文件夹已被删除",
+      target_parent_deleted: "目标文件夹和它的上级都已被删除",
+      cancelled: "已取消",
+    }[code] ?? "文件上传失败");
+  },
+  jobReason: (reason: string | null): string => {
+    if (!reason) return "上传失败";
+    const code = reason.startsWith("failure_limit:") ? reason.slice("failure_limit:".length) : reason;
+    return ({
+      space: "云盘空间不足",
+      traffic: "本月上传流量已用完",
+      daily: "今日上传任务数已达上限",
+      target_deleted: "目标文件夹已被删除",
+      target_parent_deleted: "目标文件夹和它的上级都已被删除",
+      source_missing: "文件已被移走",
+      source_unreadable: "无法读取",
+      source_changed: "本地文件已变更",
+      network_failed: "网络中断",
+      rate_limited: "服务器限流",
+      storage_failed: "本机数据库写入失败",
+      cancelled: "已取消",
+      file_failed: "上传失败",
+    }[code] ?? "上传失败");
+  },
   empty: "暂无上传任务",
   emptyDescription: "从文件页选择需要上传的文件或文件夹。",
   retryFailed: "重试失败项",
@@ -127,6 +153,8 @@ export const uploads = {
   drop: {
     title: (folderName: string) => `松开以上传到「${folderName}」`,
     view: "查看",
+    busyConflict: "请先处理当前的同名文件提示，再拖入新的内容",
+    busyStarting: "正在加入上传队列，请稍后再拖入",
   },
   errorKey: (code: string) => ({
     upload_limit_exceeded: "upload.limit_exceeded",

@@ -9,15 +9,17 @@ import type { QueueSectionSummary, QueueSummary } from "../../features/floating-
 import {
   EMPTY_UPLOAD_FOLDER_TOTAL,
   EMPTY_UPLOAD_PACE,
-  computeFolderTotal,
+  applyFolderEnqueued,
+  applyFolderSnapshot,
+  applyFolderStreamEvent,
+  createFolderSyncState,
   folderRowId,
   isFolderJobActive,
   isFolderJobFailed,
-  mergeFolderJobs,
   parseTransferPortError,
-  sortFolderJobs,
   transferFailureMessageKey,
   type EnqueueResult,
+  type FolderSyncState,
   type TransferFilter,
   type TransferPort,
   type TransferStateName,
@@ -36,6 +38,9 @@ import { applyOptimisticTransfers, clearOptimisticTransfers, setOptimisticTransf
 import { clearPendingDownload, findPendingDownload, markPendingDownload, revokeRequestId, upsertPendingDownload, type PendingDownload } from "./pendingDownloads";
 
 type EnqueueAck = () => (() => void) | void;
+
+const BUBBLE_FOLDER_LIMIT = 50;
+const MAX_FOLDER_RESYNC_RETRIES = 2;
 
 interface UseTransferHubOptions {
   sessionId: string | undefined;
@@ -92,11 +97,20 @@ export function useTransferHub({
   const [transferEpoch, setTransferEpoch] = useState(0);
   const [transferTasks, setTransferTasks] = useState<TransferTask[]>([]);
   const [folderJobs, setFolderJobs] = useState<UploadFolderJob[]>([]);
-  const folderJobsRef = useRef<UploadFolderJob[]>([]);
   const [uploadPace, setUploadPace] = useState<UploadPace>(EMPTY_UPLOAD_PACE);
   const [uploadFolderTotal, setUploadFolderTotal] = useState<UploadFolderTotal>(EMPTY_UPLOAD_FOLDER_TOTAL);
+  const [folderRevision, setFolderRevision] = useState(-1);
+  const folderSyncRef = useRef<FolderSyncState>(createFolderSyncState());
+  const folderResyncInFlightRef = useRef(false);
+  const folderResyncPendingRef = useRef(false);
+  const folderResyncAttemptsRef = useRef(0);
+  const completedFoldersRef = useRef<Set<string>>(new Set());
+  const folderJobsInitializedRef = useRef(false);
   const onFolderScanRef = useRef(onFolderScan);
   onFolderScanRef.current = onFolderScan;
+  const onUploadCompletedRef = useRef(onUploadCompleted);
+  onUploadCompletedRef.current = onUploadCompleted;
+  const uploadCompletedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [pendingDownloads, setPendingDownloads] = useState<PendingDownload[]>([]);
   const pendingDownloadsRef = useRef<PendingDownload[]>([]);
   const revokedRequestIdsRef = useRef<Set<string>>(new Set());
@@ -117,8 +131,79 @@ export function useTransferHub({
     setPendingDownloads(next);
   }, []);
 
+  const scheduleUploadCompleted = useCallback(() => {
+    if (uploadCompletedTimerRef.current !== undefined) return;
+    uploadCompletedTimerRef.current = setTimeout(() => {
+      uploadCompletedTimerRef.current = undefined;
+      onUploadCompletedRef.current?.();
+    }, 1000);
+  }, []);
+
+  const commitFolderSync = useCallback((next: FolderSyncState) => {
+    folderSyncRef.current = next;
+    setFolderJobs(next.jobs);
+    setUploadPace(next.pace);
+    setUploadFolderTotal(next.total);
+    setFolderRevision(next.revision);
+  }, []);
+
+  // F13: clear id when a job leaves `done` so re-completion after retry triggers quota refresh.
+  const syncCompletedFolders = useCallback((jobs: readonly UploadFolderJob[], notify: boolean) => {
+    const doneIds = new Set<string>();
+    for (const job of jobs) {
+      if (job.state === "done") {
+        doneIds.add(job.jobId);
+        if (!completedFoldersRef.current.has(job.jobId)) {
+          completedFoldersRef.current.add(job.jobId);
+          if (notify) scheduleUploadCompleted();
+        }
+      } else {
+        completedFoldersRef.current.delete(job.jobId);
+      }
+    }
+    for (const id of [...completedFoldersRef.current]) {
+      if (!doneIds.has(id)) completedFoldersRef.current.delete(id);
+    }
+  }, [scheduleUploadCompleted]);
+
+  const resyncFoldersRef = useRef<() => void>(() => undefined);
+  const resyncFolders = useCallback(() => {
+    if (!folderJobsPort || !sessionId) return;
+    if (folderResyncInFlightRef.current) {
+      folderResyncPendingRef.current = true;
+      return;
+    }
+    folderResyncInFlightRef.current = true;
+    folderResyncPendingRef.current = false;
+    const expected = sessionId;
+    void folderJobsPort.getUploadFolders({ expectedSessionId: expected }).then(
+      (snapshot) => {
+        if (activeSessionIdRef.current !== expected) return;
+        const result = applyFolderSnapshot(folderSyncRef.current, snapshot);
+        if (result.applied) {
+          folderResyncAttemptsRef.current = 0;
+          commitFolderSync(result.state);
+          syncCompletedFolders(result.state.jobs, folderJobsInitializedRef.current);
+          folderJobsInitializedRef.current = true;
+        } else if (result.needsResync && folderResyncAttemptsRef.current < MAX_FOLDER_RESYNC_RETRIES) {
+          folderResyncAttemptsRef.current += 1;
+          folderResyncPendingRef.current = true;
+        }
+      },
+      () => undefined,
+    ).finally(() => {
+      if (activeSessionIdRef.current !== expected) return;
+      folderResyncInFlightRef.current = false;
+      if (folderResyncPendingRef.current) {
+        folderResyncPendingRef.current = false;
+        resyncFoldersRef.current();
+      }
+    });
+  }, [activeSessionIdRef, commitFolderSync, folderJobsPort, sessionId, syncCompletedFolders]);
+  resyncFoldersRef.current = resyncFolders;
+
   const queue = useMemo(() => transferPort && sessionId
-    ? createQueueHub(transferPort, sessionId) : transferPort, [transferPort, sessionId]);
+    ? createQueueHub(transferPort, sessionId, () => resyncFoldersRef.current()) : transferPort, [transferPort, sessionId]);
 
   useEffect(() => {
     setQueueKind("download");
@@ -138,28 +223,26 @@ export function useTransferHub({
     rollbacksRef.current = new Map();
     enqueueNoticeKeysRef.current = new Map();
     setTransferTasks([]);
-    folderJobsRef.current = [];
+    folderSyncRef.current = createFolderSyncState();
+    folderResyncInFlightRef.current = false;
+    folderResyncPendingRef.current = false;
+    folderResyncAttemptsRef.current = 0;
+    completedFoldersRef.current = new Set();
+    folderJobsInitializedRef.current = false;
+    if (uploadCompletedTimerRef.current !== undefined) {
+      clearTimeout(uploadCompletedTimerRef.current);
+      uploadCompletedTimerRef.current = undefined;
+    }
     setFolderJobs([]);
     setUploadPace(EMPTY_UPLOAD_PACE);
     setUploadFolderTotal(EMPTY_UPLOAD_FOLDER_TOTAL);
+    setFolderRevision(-1);
   }, [sessionId]);
 
   useEffect(() => {
     if (!folderJobsPort || !sessionId) return;
-    let active = true;
-    void folderJobsPort.getUploadFolders({ expectedSessionId: sessionId }).then(
-      (snapshot) => {
-        if (!active || activeSessionIdRef.current !== sessionId) return;
-        const sorted = sortFolderJobs(snapshot.jobs);
-        folderJobsRef.current = sorted;
-        setFolderJobs(sorted);
-        setUploadPace(snapshot.pace);
-        setUploadFolderTotal(snapshot.total);
-      },
-      () => undefined,
-    );
-    return () => { active = false; };
-  }, [activeSessionIdRef, folderJobsPort, sessionId]);
+    resyncFolders();
+  }, [folderJobsPort, sessionId, resyncFolders]);
 
   useEffect(() => {
     if (!queue || !sessionId) {
@@ -169,20 +252,8 @@ export function useTransferHub({
     }
     let tasks = new Map<string, TransferTask>();
     const completed = new Set<string>();
-    const completedFolders = new Set<string>();
     let initialized = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // UPL-FIX I-08 / TRF-U06: upload completion no longer bumps contentRevision
-    // (the core refresh publishes a DriveChange instead); the quota callback is
-    // coalesced to at most one call per second (trailing).
-    let uploadCompletedTimer: ReturnType<typeof setTimeout> | undefined;
-    const scheduleUploadCompleted = () => {
-      if (uploadCompletedTimer !== undefined) return;
-      uploadCompletedTimer = setTimeout(() => {
-        uploadCompletedTimer = undefined;
-        onUploadCompleted?.();
-      }, 1000);
-    };
     const flush = () => {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
@@ -200,21 +271,27 @@ export function useTransferHub({
           onFolderScanRef.current?.(event);
           return;
         }
-        if (event.kind === "pace") {
-          setUploadPace(event.pace);
-          return;
-        }
-        if (event.kind === "folders") {
-          const next = mergeFolderJobs(folderJobsRef.current, event.changed, event.removed);
-          folderJobsRef.current = next;
-          setFolderJobs(next);
-          setUploadFolderTotal(event.total);
-          for (const job of event.changed) {
-            if (job.state === "done" && !completedFolders.has(job.jobId)) {
-              completedFolders.add(job.jobId);
-              scheduleUploadCompleted();
+        if (event.kind === "pace" || event.kind === "folders") {
+          const result = applyFolderStreamEvent(folderSyncRef.current, event);
+          folderSyncRef.current = result.state;
+          if (result.applied) {
+            commitFolderSync(result.state);
+            if (event.kind === "folders") {
+              folderJobsInitializedRef.current = true;
+              for (const id of event.removed) completedFoldersRef.current.delete(id);
+              for (const job of event.changed) {
+                if (job.state === "done") {
+                  if (!completedFoldersRef.current.has(job.jobId)) {
+                    completedFoldersRef.current.add(job.jobId);
+                    scheduleUploadCompleted();
+                  }
+                } else {
+                  completedFoldersRef.current.delete(job.jobId);
+                }
+              }
             }
           }
+          if (result.needsResync) resyncFoldersRef.current();
           return;
         }
         let immediate = true;
@@ -249,10 +326,13 @@ export function useTransferHub({
     });
     return () => {
       if (timer !== undefined) clearTimeout(timer);
-      if (uploadCompletedTimer !== undefined) clearTimeout(uploadCompletedTimer);
+      if (uploadCompletedTimerRef.current !== undefined) {
+        clearTimeout(uploadCompletedTimerRef.current);
+        uploadCompletedTimerRef.current = undefined;
+      }
       unsubscribe();
     };
-  }, [activeSessionIdRef, queue, sessionId, onUploadCompleted]);
+  }, [activeSessionIdRef, commitFolderSync, queue, scheduleUploadCompleted, sessionId]);
 
   const pendingRows = useMemo<TransferTask[]>(() => pendingDownloads
     .filter((pending) => pending.sessionId === sessionId && !pending.revoked)
@@ -285,20 +365,19 @@ export function useTransferHub({
   const transferRows = useMemo(() => [...hubTransferTasks, ...pendingRows], [hubTransferTasks, pendingRows]);
 
   const reconcileFolderJobs = useCallback((snapshot: UploadFolders) => {
-    const sorted = sortFolderJobs(snapshot.jobs);
-    folderJobsRef.current = sorted;
-    setFolderJobs(sorted);
-    setUploadPace(snapshot.pace);
-    setUploadFolderTotal(snapshot.total);
-  }, []);
+    const result = applyFolderSnapshot(folderSyncRef.current, snapshot);
+    if (!result.applied) return;
+    commitFolderSync(result.state);
+    syncCompletedFolders(result.state.jobs, folderJobsInitializedRef.current);
+    folderJobsInitializedRef.current = true;
+  }, [commitFolderSync, syncCompletedFolders]);
 
   const applyEnqueuedFolders = useCallback((folders: readonly UploadFolderJob[]) => {
     if (folders.length === 0) return;
-    const next = mergeFolderJobs(folderJobsRef.current, folders, []);
-    folderJobsRef.current = next;
-    setFolderJobs(next);
-    setUploadFolderTotal((prev) => computeFolderTotal(next, prev));
-  }, []);
+    const next = applyFolderEnqueued(folderSyncRef.current, folders);
+    if (next === folderSyncRef.current) return;
+    commitFolderSync(next);
+  }, [commitFolderSync]);
 
   const clearHubOptimistic = useCallback((ids: string[]) => {
     const next = clearOptimisticTransfers(optimisticOverridesRef.current, ids);
@@ -398,11 +477,13 @@ export function useTransferHub({
           recent: taskRecent,
         };
       }
-      // LUP-B34: each folder job counts as ONE row in the bubble, never per-file.
+      // LUP-B34 + F9: each folder job counts as ONE row; list at most 50 in LUP-B35 order.
       const activeFolders = folderJobs.filter((job) => isFolderJobActive(job));
       const completedFolders = folderJobs.filter((job) => job.state === "done" && job.filesFailed === 0);
       const failedFolders = folderJobs.filter((job) => isFolderJobFailed(job));
-      const folderRecent = activeFolders.map((job) => ({
+      const visibleActiveFolders = activeFolders.slice(0, BUBBLE_FOLDER_LIMIT);
+      const hiddenFolderCount = Math.max(0, activeFolders.length - visibleActiveFolders.length);
+      const folderRecent = visibleActiveFolders.map((job) => ({
         taskId: folderRowId(job.jobId),
         name: job.name,
         state: job.state === "running" ? "running" : "queued",
@@ -417,6 +498,7 @@ export function useTransferHub({
         completedCount: scoped.filter((task) => task.state === "completed").length + completedFolders.length,
         failedCount: scoped.filter((task) => task.state === "failed" || task.state === "notAdded").length + failedFolders.length,
         recent: [...folderRecent, ...taskRecent],
+        ...(hiddenFolderCount > 0 ? { hiddenFolderCount } : {}),
       };
     };
     const cloud: QueueSectionSummary | undefined = cloudPort && canListCloud && cloudSnapshot ? {
@@ -439,19 +521,21 @@ export function useTransferHub({
     } : undefined;
     const upload = canUpload ? sectionFor("upload") : undefined;
     const download = transferPort && canDownload ? sectionFor("download") : undefined;
-    // BUB-2a: the 已完成 tab merges finished and failed rows from all queues.
-    // UI-64: reversed first, so rows of the same or no time stand newest first too.
+    // BUB-2a + F9: merge finished/failed rows; cap folder jobs at 50 in LUP-B35 order.
+    const finishedFolders = canUpload
+      ? folderJobs.filter((job) => job.state === "done" || isFolderJobFailed(job))
+      : [];
+    const visibleFinishedFolders = finishedFolders.slice(0, BUBBLE_FOLDER_LIMIT);
+    const completedHiddenFolderCount = Math.max(0, finishedFolders.length - visibleFinishedFolders.length);
     const completedRows = [
-      ...(canUpload ? folderJobs
-        .filter((job) => job.state === "done" || isFolderJobFailed(job))
-        .map((job) => ({
-          taskId: folderRowId(job.jobId),
-          name: job.name,
-          state: isFolderJobFailed(job) ? "failed" : "completed",
-          source: "upload" as const,
-          isFolder: true,
-          completedAt: job.completedAtMs !== null ? new Date(job.completedAtMs).toISOString() : null,
-        })) : []),
+      ...visibleFinishedFolders.map((job) => ({
+        taskId: folderRowId(job.jobId),
+        name: job.name,
+        state: isFolderJobFailed(job) ? "failed" : "completed",
+        source: "upload" as const,
+        isFolder: true,
+        completedAt: job.completedAtMs !== null ? new Date(job.completedAtMs).toISOString() : null,
+      })),
       ...([...hubTransferTasks, ...pendingRows]
         .filter((task) => ["completed", "failed", "notAdded"].includes(task.state))
         .reverse()
@@ -468,7 +552,14 @@ export function useTransferHub({
         taskId: task.taskId, name: task.fileName, state: task.state, source: "cloud" as const, completedAt: task.completedAt,
       })),
     ].sort(byNewestEnd);
-    return { sessionId, cloud, upload, download, completedRows };
+    return {
+      sessionId,
+      cloud,
+      upload,
+      download,
+      completedRows,
+      ...(completedHiddenFolderCount > 0 ? { completedHiddenFolderCount } : {}),
+    };
   }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, hubTransferTasks, pendingRows, folderJobs]);
 
   const viewTransfersAction = useCallback(() => ({
@@ -780,6 +871,7 @@ export function useTransferHub({
     transferRows,
     transferSnapshotReady,
     folderJobs,
+    folderRevision,
     uploadPace,
     uploadFolderTotal,
     reconcileFolderJobs,

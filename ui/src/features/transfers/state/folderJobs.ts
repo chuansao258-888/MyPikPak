@@ -52,6 +52,7 @@ export interface UploadFolderTotal {
 }
 
 export interface UploadFolders {
+  revision: number;
   jobs: UploadFolderJob[];
   pace: UploadPace;
   total: UploadFolderTotal;
@@ -78,7 +79,7 @@ export type UploadFolderControlAction =
 export interface UploadFoldersChangedEvent {
   kind: "folders";
   sessionId: string;
-  revision?: number;
+  revision: number;
   changed: UploadFolderJob[];
   removed: string[];
   total: UploadFolderTotal;
@@ -87,7 +88,7 @@ export interface UploadFoldersChangedEvent {
 export interface UploadPaceEvent {
   kind: "pace";
   sessionId: string;
-  revision?: number;
+  revision: number;
   pace: UploadPace;
 }
 
@@ -112,7 +113,7 @@ export interface UploadFolderJobsPort {
     expectedSessionId: string;
     jobIds: string[];
     action: UploadFolderControlAction;
-  }): Promise<UploadFolders | null>;
+  }): Promise<UploadFolders>;
   listUploadFolderFailures(input: {
     expectedSessionId: string;
     jobId: string;
@@ -260,7 +261,7 @@ export function parseUploadFolderTotal(raw: unknown): UploadFolderTotal | null {
 }
 
 export function parseUploadFolders(raw: unknown): UploadFolders | null {
-  if (!isRecord(raw) || !Array.isArray(raw.jobs)) return null;
+  if (!isRecord(raw) || !isNonNegativeInt(raw.revision) || !Array.isArray(raw.jobs)) return null;
   const pace = parseUploadPace(raw.pace);
   const total = parseUploadFolderTotal(raw.total);
   if (!pace || !total) return null;
@@ -272,7 +273,7 @@ export function parseUploadFolders(raw: unknown): UploadFolders | null {
     seen.add(job.jobId);
     jobs.push(job);
   }
-  return { jobs, pace, total };
+  return { revision: raw.revision, jobs, pace, total };
 }
 
 export function parseUploadFolderFailure(raw: unknown): UploadFolderFailure | null {
@@ -307,7 +308,7 @@ export function parseUploadFolderStreamEvent(raw: unknown): UploadFolderStreamEv
   if (!isRecord(raw) || typeof raw.sessionId !== "string") return null;
   const revision = isNonNegativeInt(raw.revision) ? raw.revision : undefined;
   if (raw.kind === "folders") {
-    if (!Array.isArray(raw.changed) || !Array.isArray(raw.removed)) return null;
+    if (revision === undefined || !Array.isArray(raw.changed) || !Array.isArray(raw.removed)) return null;
     const total = parseUploadFolderTotal(raw.total);
     if (!total) return null;
     const changed: UploadFolderJob[] = [];
@@ -324,19 +325,20 @@ export function parseUploadFolderStreamEvent(raw: unknown): UploadFolderStreamEv
     return {
       kind: "folders",
       sessionId: raw.sessionId,
-      ...(revision !== undefined ? { revision } : {}),
+      revision,
       changed,
       removed,
       total,
     };
   }
   if (raw.kind === "pace") {
+    if (revision === undefined) return null;
     const pace = parseUploadPace(isRecord(raw.pace) ? raw.pace : raw);
     if (!pace) return null;
     return {
       kind: "pace",
       sessionId: raw.sessionId,
-      ...(revision !== undefined ? { revision } : {}),
+      revision,
       pace,
     };
   }
@@ -366,8 +368,136 @@ export function isFolderStreamEvent(event: TransferEvent): event is UploadFolder
   return event.kind === "folders" || event.kind === "pace" || event.kind === "folder_scan";
 }
 
+function folderJobSortRank(job: UploadFolderJob): number {
+  if (job.state === "running") return 0;
+  if ((job.state === "done" && job.filesFailed > 0) || (job.state === "stopped" && isFolderJobFailed(job))) {
+    return 1;
+  }
+  if (job.state !== "done") return 2;
+  return 3;
+}
+
+/**
+ * LUP-B35: order in 「全部」 — sending now; ended with failed files;
+ * the rest that has not ended by place in the queue; finished cleanly, newest first.
+ */
 export function sortFolderJobs(jobs: readonly UploadFolderJob[]): UploadFolderJob[] {
-  return [...jobs].sort((a, b) => a.position - b.position || a.createdAtMs - b.createdAtMs);
+  return [...jobs].sort((a, b) => {
+    const rankA = folderJobSortRank(a);
+    const rankDiff = rankA - folderJobSortRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    if (rankA === 3) {
+      const aTime = a.completedAtMs ?? a.createdAtMs;
+      const bTime = b.completedAtMs ?? b.createdAtMs;
+      if (aTime !== bTime) return bTime - aTime;
+      if (a.position !== b.position) return b.position - a.position;
+    } else {
+      if (a.position !== b.position) return a.position - b.position;
+      if (a.createdAtMs !== b.createdAtMs) return a.createdAtMs - b.createdAtMs;
+    }
+    return a.jobId < b.jobId ? -1 : a.jobId > b.jobId ? 1 : 0;
+  });
+}
+
+export interface FolderSyncState {
+  revision: number;
+  minRevision: number;
+  jobs: UploadFolderJob[];
+  pace: UploadPace;
+  total: UploadFolderTotal;
+}
+
+export function createFolderSyncState(initial?: {
+  revision?: number;
+  jobs?: readonly UploadFolderJob[];
+  pace?: UploadPace;
+  total?: UploadFolderTotal;
+}): FolderSyncState {
+  const jobs = initial?.jobs ? sortFolderJobs(initial.jobs) : [];
+  const rev = initial?.revision ?? -1;
+  return {
+    revision: rev,
+    minRevision: rev,
+    jobs,
+    pace: initial?.pace ?? EMPTY_UPLOAD_PACE,
+    total: initial?.total ?? (jobs.length > 0 ? computeFolderTotal(jobs) : EMPTY_UPLOAD_FOLDER_TOTAL),
+  };
+}
+
+/** LUP-B36: drop any snapshot older than the last applied or seen revision. */
+export function applyFolderSnapshot(
+  state: FolderSyncState,
+  snapshot: UploadFolders,
+): { state: FolderSyncState; applied: boolean; needsResync: boolean } {
+  const floor = Math.max(state.revision, state.minRevision);
+  if (snapshot.revision < floor) {
+    return { state, applied: false, needsResync: state.revision < state.minRevision };
+  }
+  return {
+    state: {
+      revision: snapshot.revision,
+      minRevision: snapshot.revision,
+      jobs: sortFolderJobs(snapshot.jobs),
+      pace: snapshot.pace,
+      total: snapshot.total,
+    },
+    applied: true,
+    needsResync: false,
+  };
+}
+
+/** LUP-B36: apply contiguous stream events; request a snapshot on any revision gap. */
+export function applyFolderStreamEvent(
+  state: FolderSyncState,
+  event: UploadFoldersChangedEvent | UploadPaceEvent,
+): { state: FolderSyncState; applied: boolean; needsResync: boolean } {
+  if (state.revision >= 0 && event.revision <= state.revision) {
+    return { state, applied: false, needsResync: false };
+  }
+  if (state.revision >= 0 && event.revision !== state.revision + 1) {
+    return {
+      state: { ...state, minRevision: Math.max(state.minRevision, event.revision) },
+      applied: false,
+      needsResync: true,
+    };
+  }
+  if (state.revision < 0 && event.revision <= state.minRevision) {
+    return { state, applied: false, needsResync: state.minRevision > 0 };
+  }
+  const nextJobs = event.kind === "folders"
+    ? mergeFolderJobs(state.jobs, event.changed, event.removed)
+    : state.jobs;
+  const nextTotal = event.kind === "folders" ? event.total : state.total;
+  const nextPace = event.kind === "pace" ? event.pace : state.pace;
+  const nextRevision = state.revision >= 0 || event.revision === 0 ? event.revision : -1;
+  return {
+    state: {
+      revision: nextRevision,
+      minRevision: Math.max(state.minRevision, event.revision),
+      jobs: nextJobs,
+      pace: nextPace,
+      total: nextTotal,
+    },
+    applied: true,
+    needsResync: nextRevision < 0,
+  };
+}
+
+/** Optimistically insert newly enqueued jobs without clobbering fresher stream state. */
+export function applyFolderEnqueued(
+  state: FolderSyncState,
+  folders: readonly UploadFolderJob[],
+): FolderSyncState {
+  if (folders.length === 0) return state;
+  const existing = new Set(state.jobs.map((job) => job.jobId));
+  const fresh = folders.filter((job) => !existing.has(job.jobId));
+  if (fresh.length === 0) return state;
+  const jobs = sortFolderJobs([...state.jobs, ...fresh]);
+  return {
+    ...state,
+    jobs,
+    total: computeFolderTotal(jobs, state.total),
+  };
 }
 
 export function mergeFolderJobs(
@@ -436,10 +566,40 @@ export function canStillSendFolderJobs(
 
 export function isFolderJobFailed(job: Pick<UploadFolderJob, "state" | "filesFailed" | "reason">): boolean {
   if (job.filesFailed > 0) return true;
-  if (job.state === "stopped" && job.reason !== null && job.reason !== "space" && job.reason !== "traffic" && job.reason !== "daily") {
+  if (
+    job.state === "stopped" &&
+    job.reason !== null &&
+    job.reason !== "space" &&
+    job.reason !== "traffic" &&
+    job.reason !== "daily" &&
+    job.reason !== "cancelled"
+  ) {
     return true;
   }
   return false;
+}
+
+/** LUP-B1A / F6: jobs stopped with a recoverable reason (target_deleted, storage_failed, gate) may resume. */
+export function canResumeFolderJob(
+  job: Pick<UploadFolderJob, "state" | "reason">,
+  pace: UploadPace,
+): boolean {
+  if (isFolderJobHardStopped(pace)) return false;
+  if (job.state === "paused") return true;
+  if (job.state !== "stopped") return false;
+  return (
+    job.reason === null ||
+    job.reason === "space" ||
+    job.reason === "traffic" ||
+    job.reason === "daily" ||
+    job.reason === "target_deleted" ||
+    job.reason === "storage_failed"
+  );
+}
+
+/** Section 9: stopped jobs whose reason leaves cancel as the only action. */
+export function isFolderJobCancelOnly(job: Pick<UploadFolderJob, "state" | "reason">): boolean {
+  return job.state === "stopped" && (job.reason === "target_parent_deleted" || job.reason === "cancelled");
 }
 
 export function matchesFolderJobFilter(job: UploadFolderJob, filter: TransferFilter): boolean {

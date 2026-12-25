@@ -29612,7 +29612,7 @@
       "kind": "ts-type",
       "name": "QueueSummary",
       "path": "ui/src/domain/queues.ts",
-      "line": 36,
+      "line": 38,
       "signature": "export interface QueueSummary",
       "doc": ""
     },

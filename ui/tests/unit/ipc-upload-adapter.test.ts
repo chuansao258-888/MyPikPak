@@ -51,6 +51,7 @@ const sampleJob = {
 };
 
 const sampleSnapshot = {
+  revision: 3,
   jobs: [sampleJob],
   pace: { state: "open", reason: null, resumesAtMs: null },
   total: {
@@ -134,6 +135,18 @@ describe("lup_upload_adapter_contract", () => {
     invoke.mockResolvedValueOnce({ jobs: "not-an-array" });
     await expect(folderJobsPort!.getUploadFolders({ expectedSessionId: "s1" }))
       .rejects.toMatchObject({ code: "transfer_invalid_response" });
+
+    // LUP-B36: missing revision on snapshot or null control answer is rejected.
+    invoke.mockResolvedValueOnce({ jobs: [], pace: sampleSnapshot.pace, total: sampleSnapshot.total });
+    await expect(folderJobsPort!.getUploadFolders({ expectedSessionId: "s1" }))
+      .rejects.toMatchObject({ code: "transfer_invalid_response" });
+
+    invoke.mockResolvedValueOnce(null);
+    await expect(folderJobsPort!.controlUploadFolders({
+      expectedSessionId: "s1",
+      jobIds: [],
+      action: "pause",
+    })).rejects.toMatchObject({ code: "transfer_invalid_response" });
 
     invoke.mockResolvedValueOnce({ items: [{ taskId: "" }] });
     await expect(folderJobsPort!.listUploadFolderFailures({

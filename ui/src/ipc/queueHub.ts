@@ -14,7 +14,11 @@ type Listener = Parameters<TransferPort["subscribe"]>[0];
  * One window-level `transfer_subscribe` connection shared by the transfer page
  * and the floating bubble; the port shape is unchanged, so the hub is a drop-in.
  */
-export function createQueueHub(upstream: TransferPort, sessionId: string): TransferPort {
+export function createQueueHub(
+  upstream: TransferPort,
+  sessionId: string,
+  onResyncRequired?: () => void,
+): TransferPort {
   const listeners = new Set<Listener>();
   let state: TransfersState = createInitialTransfersState(sessionId);
   let stop: (() => void) | undefined;
@@ -40,6 +44,7 @@ export function createQueueHub(upstream: TransferPort, sessionId: string): Trans
             for (const listener of listeners) listener.onEvent(event);
           },
           onResync: (neededRevision) => {
+            onResyncRequired?.();
             void upstream.getSnapshot({ expectedSessionId: sessionId }).then((snapshot) => {
               if (generation !== current) return;
               const parsed = parseTransferSnapshot(snapshot);

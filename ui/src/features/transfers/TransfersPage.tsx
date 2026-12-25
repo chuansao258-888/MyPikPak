@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
 import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, InlineNotice, LoadingState, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
@@ -79,6 +79,7 @@ export interface TransfersPageProps {
   hubSnapshotReady?: boolean;
   hubOptimistic?: ReadonlyMap<string, { state: TransferStateName; since: number }>;
   hubFolderJobs?: UploadFolderJob[];
+  hubFolderRevision?: number;
   hubUploadPace?: UploadPace;
   hubUploadFolderTotal?: UploadFolderTotal;
   onRetryPending?: (requestId: string) => void;
@@ -107,6 +108,7 @@ export function TransfersPage({
   hubSnapshotReady = false,
   hubOptimistic = EMPTY_HUB_OPTIMISTIC,
   hubFolderJobs,
+  hubFolderRevision,
   hubUploadPace,
   hubUploadFolderTotal,
   onRetryPending = () => undefined,
@@ -139,12 +141,14 @@ export function TransfersPage({
     uploadFolderTotal,
     removingFolderIds,
     applyFolderEvent,
+    handleResyncRequired,
     runFolderControl,
   } = useFolderJobsState({
     sessionId,
     upload,
     folderJobsPort,
     hubFolderJobs,
+    hubFolderRevision,
     hubUploadPace,
     hubUploadFolderTotal,
     onHubFolderReconcile,
@@ -156,7 +160,7 @@ export function TransfersPage({
     state, setSyncEpoch, mountedRef, portRef, onSessionChangedRef, updateTransfers, applySnapshot,
   } = useTransfersSubscription({
     sessionId, transferPort, queueKind, initialFilter, hubTasks, hubSnapshotReady, hubOptimistic,
-    onFolderEvent: applyFolderEvent, onSessionChanged, setNotice,
+    onFolderEvent: applyFolderEvent, onResyncFolders: handleResyncRequired, onSessionChanged, setNotice,
   });
 
   const {
@@ -307,13 +311,29 @@ export function TransfersPage({
       : rowMenu.kind === "folder"
         ? folderJobMenuActions(
             rowMenu.job,
-            { canRun, pace: uploadPace, failuresOpen: failures.expandedIds.has(rowMenu.job.jobId) },
+            { canRun, pace: uploadPace, failuresOpen: failures.expandedJobId === rowMenu.job.jobId },
             folderHandlers,
           )
         : rowGroups(rowMenu.task, rowMenu.anchor);
 
-  const windowed = useWindowedList(visibleRows.length, 56);
-  const { itemRefs, handleArrowNav, registerRef } = useTaskListNavigation(visibleIds, windowed.scrollToIndex);
+  const [expandedPanelHeight, setExpandedPanelHeight] = useState(0);
+  useEffect(() => {
+    setExpandedPanelHeight(0);
+  }, [failures.expandedJobId]);
+
+  const expandedIndex = useMemo(() => {
+    if (!failures.expandedJobId) return -1;
+    return visibleRows.findIndex((row) => row.kind === "folder" && row.job.jobId === failures.expandedJobId);
+  }, [visibleRows, failures.expandedJobId]);
+
+  const windowed = useWindowedList(
+    visibleRows.length,
+    56,
+    expandedIndex >= 0 ? { index: expandedIndex, height: expandedPanelHeight } : undefined,
+  );
+  const {
+    itemRefs, handleArrowNav, registerRef, handleFocusCapture, rememberFocus, focusNearest,
+  } = useTaskListNavigation(visibleIds, windowed.scrollToIndex);
 
   const handleFilter = (filter: TransferFilter) => updateTransfers((prev) => setTransferFilter(prev, filter));
   const handleRetryLoad = () => {
@@ -426,6 +446,83 @@ export function TransfersPage({
   const selectedIdSet = new Set(state.selectedIds);
   const showLoading = state.loadStatus === "loading" && !hasFolderJobs;
   const showError = state.loadStatus === "error" && !hasFolderJobs;
+  const listAriaLabel = hasFolderJobs ? uploadLabels.folderListAria : zhCN.transfers.collectionAriaLabel;
+  const expandedInSlice = expandedIndex >= windowed.start && expandedIndex < windowed.end;
+  const expandedRow = expandedInSlice ? visibleRows[expandedIndex] : undefined;
+  const expandedJob = expandedRow?.kind === "folder" ? expandedRow.job : null;
+  const expandedBucket = expandedJob ? failures.buckets.get(expandedJob.jobId) : undefined;
+
+  const renderVisibleRow = (row: VisibleRow) => {
+    if (row.kind === "folder") {
+      const { job } = row;
+      const failuresOpen = failures.expandedJobId === job.jobId;
+      return (
+        <TaskRow
+          key={row.id}
+          taskId={row.id}
+          name={job.name}
+          category="folder"
+          metaText={folderJobMetaText(job)}
+          state={folderJobTaskRowState(job)}
+          selected={selectedFolderIdSet.has(job.jobId)}
+          expanded={failuresOpen}
+          selectItemLabel={zhCN.shell.components.selectItem}
+          onSelect={(_id, additive) => selectFolderRow(job.jobId, additive)}
+          onContextMenu={(_id, anchor, x, y) => {
+            rememberFocus(row.id);
+            if (!selectedFolderIdSet.has(job.jobId)) selectFolderRow(job.jobId, false);
+            setRowMenu({ kind: "folder", job, anchor, point: { x, y } });
+          }}
+          onArrowNav={handleArrowNav}
+          itemRef={registerRef(row.id)}
+          trailing={<FolderJobStatus job={job} pace={uploadPace} />}
+          actions={
+            <FolderJobButtons
+              job={job}
+              pace={uploadPace}
+              canRun={canRun}
+              failuresOpen={failuresOpen}
+              onMore={(anchor) => {
+                rememberFocus(row.id);
+                setRowMenu({ kind: "folder", job, anchor });
+              }}
+              handlers={folderHandlers}
+            />
+          }
+        />
+      );
+    }
+    const { task } = row;
+    return (
+      <TaskRow
+        key={task.transferId}
+        taskId={task.transferId}
+        name={task.name}
+        failureReason={task.state === "failed"
+          ? resolveMessage(task.error?.messageKey ?? "transfer.source_failed")
+          : task.error ? resolveMessage(task.error.messageKey) : undefined}
+        category={task.category}
+        metaText={`${formatBytes(task.totalBytes ?? task.transferredBytes)} · ${task.destinationLabel}`}
+        state={task.state}
+        selected={selectedIdSet.has(task.transferId)}
+        selectItemLabel={zhCN.shell.components.selectItem}
+        onSelect={selectTaskRow}
+        onContextMenu={(id, anchor, x, y) => {
+          rememberFocus(id);
+          if (!selectedIdSet.has(id)) selectTaskRow(id, false);
+          setRowMenu({ kind: "task", task, anchor, point: { x, y } });
+        }}
+        onArrowNav={handleArrowNav}
+        itemRef={registerRef(task.transferId)}
+        trailing={<TaskStatus task={task} now={now} />}
+        actions={<TransferRowButtons task={task} actions={rowGroups(task, null)[0] ?? []}
+          onMore={(anchor) => {
+            rememberFocus(task.transferId);
+            setRowMenu({ kind: "task", task, anchor });
+          }} />}
+      />
+    );
+  };
 
   return (
     <div ref={page} className="mp-transfers-page mp-page">
@@ -499,8 +596,14 @@ export function TransfersPage({
             description={zhCN.transfers.emptyCompletedDesc} />
         )
       ) : (
-        <div ref={windowed.ref} style={windowed.style} className="mp-task-list mp-glass-panel" role="listbox" aria-multiselectable="true"
-          aria-label={hasFolderJobs ? uploadLabels.folderListAria : zhCN.transfers.collectionAriaLabel}
+        <div
+          ref={windowed.ref}
+          style={windowed.style}
+          className="mp-task-list mp-glass-panel"
+          role={expandedJob ? undefined : "listbox"}
+          aria-multiselectable={expandedJob ? undefined : "true"}
+          aria-label={expandedJob ? undefined : listAriaLabel}
+          onFocusCapture={handleFocusCapture}
           onKeyDown={(event) => {
             handleClearKey(event);
             if (event.key === "Home" || event.key === "End") {
@@ -513,92 +616,47 @@ export function TransfersPage({
                 else { windowed.scrollToIndex(index); requestAnimationFrame(() => itemRefs.current.get(target.id)?.focus()); }
               }
             }
-          }}>
-          {visibleRows.slice(windowed.start, windowed.end).map((row) => {
-            if (row.kind === "folder") {
-              const { job } = row;
-              const failuresOpen = failures.expandedIds.has(job.jobId);
-              const bucket = failures.buckets.get(job.jobId);
-              return (
-                <Fragment key={row.id}>
-                  <TaskRow
-                    taskId={row.id}
-                    name={job.name}
-                    category="folder"
-                    metaText={folderJobMetaText(job)}
-                    state={folderJobTaskRowState(job)}
-                    selected={selectedFolderIdSet.has(job.jobId)}
-                    expanded={failuresOpen}
-                    selectItemLabel={zhCN.shell.components.selectItem}
-                    onSelect={(_id, additive) => selectFolderRow(job.jobId, additive)}
-                    onContextMenu={(_id, anchor, x, y) => {
-                      if (!selectedFolderIdSet.has(job.jobId)) selectFolderRow(job.jobId, false);
-                      setRowMenu({ kind: "folder", job, anchor, point: { x, y } });
-                    }}
-                    onArrowNav={handleArrowNav}
-                    itemRef={registerRef(row.id)}
-                    trailing={<FolderJobStatus job={job} pace={uploadPace} />}
-                    actions={
-                      <FolderJobButtons
-                        job={job}
-                        pace={uploadPace}
-                        canRun={canRun}
-                        failuresOpen={failuresOpen}
-                        onMore={(anchor) => setRowMenu({ kind: "folder", job, anchor })}
-                        handlers={folderHandlers}
-                      />
-                    }
-                  />
-                  {failuresOpen ? (
-                    <FolderFailuresPanel
-                      job={job}
-                      items={bucket?.items ?? []}
-                      nextCursor={bucket?.nextCursor ?? null}
-                      loading={bucket?.loading ?? false}
-                      error={bucket?.error ?? null}
-                      canRun={canRun}
-                      onRetryFailed={folderHandlers.onRetryFailed}
-                      onLoadMore={failures.loadMoreFailures}
-                      onRetryLoad={failures.retryLoadFailures}
-                    />
-                  ) : null}
-                </Fragment>
-              );
-            }
-            const { task } = row;
-            return (
-              <TaskRow
-                key={task.transferId}
-                taskId={task.transferId}
-                name={task.name}
-                failureReason={task.state === "failed"
-                  ? resolveMessage(task.error?.messageKey ?? "transfer.source_failed")
-                  : task.error ? resolveMessage(task.error.messageKey) : undefined}
-                category={task.category}
-                metaText={`${formatBytes(task.totalBytes ?? task.transferredBytes)} · ${task.destinationLabel}`}
-                state={task.state}
-                selected={selectedIdSet.has(task.transferId)}
-                selectItemLabel={zhCN.shell.components.selectItem}
-                onSelect={selectTaskRow}
-                onContextMenu={(id, anchor, x, y) => {
-                  if (!selectedIdSet.has(id)) selectTaskRow(id, false);
-                  setRowMenu({ kind: "task", task, anchor, point: { x, y } });
-                }}
-                onArrowNav={handleArrowNav}
-                itemRef={registerRef(task.transferId)}
-                trailing={<TaskStatus task={task} now={now} />}
-                actions={<TransferRowButtons task={task} actions={rowGroups(task, null)[0] ?? []}
-                  onMore={(anchor) => setRowMenu({ kind: "task", task, anchor })} />}
+          }}
+        >
+          {/* F14: keep role="region" outside role="listbox" with identical layout when expanded. */}
+          {expandedJob ? (
+            <>
+              <div role="listbox" aria-multiselectable="true" aria-label={listAriaLabel}>
+                {visibleRows.slice(windowed.start, expandedIndex + 1).map(renderVisibleRow)}
+              </div>
+              <FolderFailuresPanel
+                job={expandedJob}
+                items={expandedBucket?.items ?? []}
+                nextCursor={expandedBucket?.nextCursor ?? null}
+                loading={expandedBucket?.loading ?? false}
+                error={expandedBucket?.error ?? null}
+                canRun={canRun}
+                onRetryFailed={folderHandlers.onRetryFailed}
+                onLoadMore={failures.loadMoreFailures}
+                onRetryLoad={failures.retryLoadFailures}
+                onHeightChange={setExpandedPanelHeight}
               />
-            );
-          })}
+              {expandedIndex + 1 < windowed.end ? (
+                <div role="listbox" aria-multiselectable="true" aria-label={listAriaLabel}>
+                  {visibleRows.slice(expandedIndex + 1, windowed.end).map(renderVisibleRow)}
+                </div>
+              ) : null}
+            </>
+          ) : (
+            visibleRows.slice(windowed.start, windowed.end).map(renderVisibleRow)
+          )}
         </div>
       )}
-      {/* CON-R-2 (CONS-R5): DriveMenu hands back restoreFocus; the page returns it to the
-          anchor row — same contract as the files/trash pages. */}
+      {/* CON-R-2 (CONS-R5) / F8: return focus to the anchor, or to the nearest surviving row if removed. */}
       {rowMenu ? <DriveMenu className="mp-context-menu" label={zhCN.transfers.menuLabel} anchor={rowMenu.anchor}
         placement={rowMenu.point ? "bottom-start" : "bottom-end"} point={rowMenu.point}
-        onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
+        onClose={(restore) => {
+          if (restore) {
+            if (rowMenu.anchor.isConnected) rowMenu.anchor.focus({ preventScroll: true });
+            else focusNearest();
+          }
+          setRowMenu(null);
+        }}>
         <SelectionActionMenuItems groups={rowMenuGroups} onSelect={(action) => { setRowMenu(null); action.onSelect(); }} />
       </DriveMenu> : null}
       {pageMenu}

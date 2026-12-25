@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../src/app";
 import type { AppProps } from "../../src/app/App";
+import { rowOffsetInWindowedList, windowedSliceForBounds } from "../../src/components/useWindowedList";
 import {
   EMPTY_UPLOAD_PACE,
   TransfersPage,
   computeFolderTotal,
   parseUploadFolderStreamEvent,
+  sortFolderJobs,
   type TransferEvent,
   type UploadFolderFailure,
   type UploadFolderJob,
@@ -17,8 +20,15 @@ import {
   type UploadFolders,
   type UploadPace,
 } from "../../src/features/transfers";
-import type { DropPort, UploadCandidate, UploadDragPhase, UploadDroppedEvent, UploadPort } from "../../src/features/uploads";
-import { UploadConfirmDialog } from "../../src/features/uploads";
+import {
+  UploadConfirmDialog,
+  isLargeFolderDrop,
+  type DropPort,
+  type UploadCandidate,
+  type UploadDragPhase,
+  type UploadDroppedEvent,
+  type UploadPort,
+} from "../../src/features/uploads";
 import { deferred, port, snapshot, task } from "./transfer-fixture";
 
 afterEach(() => {
@@ -45,6 +55,18 @@ function makeJob(partial: Partial<UploadFolderJob> & Pick<UploadFolderJob, "jobI
     createdAtMs: 1_766_700_000_000 + partial.position * 1000,
     completedAtMs: null,
     ...partial,
+  };
+}
+
+function makeFolders(
+  jobs: UploadFolderJob[],
+  options: { revision?: number; pace?: UploadPace; total?: UploadFolders["total"] } = {},
+): UploadFolders {
+  return {
+    revision: options.revision ?? 0,
+    jobs,
+    pace: options.pace ?? EMPTY_UPLOAD_PACE,
+    total: options.total ?? computeFolderTotal(jobs),
   };
 }
 
@@ -169,11 +191,7 @@ describe("LUP-U3 large folder uploads", () => {
       dropPort: drop.dropPort,
       transferPort: transfer,
       uploadPort: { pickUploadSources: vi.fn(), enqueueUpload },
-      folderJobsPort: makeFolderPort({
-        jobs: [],
-        pace: EMPTY_UPLOAD_PACE,
-        total: computeFolderTotal([]),
-      }),
+      folderJobsPort: makeFolderPort(makeFolders([])),
     });
 
     await screen.findByRole("heading", { name: "全部文件" });
@@ -271,7 +289,7 @@ describe("LUP-U3 large folder uploads", () => {
       reason: i === 0 ? "source_missing" : "source_unreadable",
     }));
     const folderPort = makeFolderPort(
-      { jobs, pace: EMPTY_UPLOAD_PACE, total: computeFolderTotal(jobs) },
+      makeFolders(jobs),
       { "job-fail": failureItems },
     );
     const onOpenUploadFolder = vi.fn();
@@ -289,12 +307,12 @@ describe("LUP-U3 large folder uploads", () => {
       />,
     );
 
-    // Folder jobs appear ABOVE single uploads.
+    // Folder jobs appear ABOVE single uploads in LUP-B35 order (running -> failed -> done).
     await screen.findByText("示例套图 010");
     const options = screen.getAllByRole("option");
-    expect(options[0]).toHaveTextContent("示例套图 010");
+    expect(options[0]).toHaveTextContent("示例套图 012");
     expect(options[1]).toHaveTextContent("示例套图 011");
-    expect(options[2]).toHaveTextContent("示例套图 012");
+    expect(options[2]).toHaveTextContent("示例套图 010");
     expect(options[3]).toHaveTextContent("单文件.jpg");
 
     // Finished row offers 「打开文件夹」.
@@ -344,15 +362,13 @@ describe("LUP-U3 large folder uploads", () => {
     const jobs: UploadFolderJob[] = [
       makeJob({ jobId: "j1", position: 1, name: "套图 1", state: "running", filesTotal: 800, filesDone: 200, speedBps: Math.round(6.2 * MB) }),
     ];
-    const folderPort = makeFolderPort({
-      jobs,
-      pace: EMPTY_UPLOAD_PACE,
+    const folderPort = makeFolderPort(makeFolders(jobs, {
       total: {
         foldersTotal: 300, foldersDone: 11, filesTotal: 240_000, filesDone: 9_640, filesFailed: 0,
         bytesTotal: Math.round(125 * GB), bytesDone: Math.round(5 * GB),
         speedBps: Math.round(6.2 * MB), secondsLeft: null,
       },
-    });
+    }));
 
     const { rerender } = render(
       <TransfersPage
@@ -437,7 +453,7 @@ describe("LUP-U3 large folder uploads", () => {
 
     const jobs = [makeJob({ jobId: "j1", position: 1, name: "示例套图 012", state: "running", filesTotal: 790, filesDone: 356 })];
     const slowedPace: UploadPace = { state: "closed", reason: "slowed", resumesAtMs: nowMs + 118_000 };
-    const folderPort = makeFolderPort({ jobs, pace: slowedPace, total: computeFolderTotal(jobs) });
+    const folderPort = makeFolderPort(makeFolders(jobs, { pace: slowedPace }));
 
     const { rerender } = render(
       <TransfersPage
@@ -556,6 +572,7 @@ describe("LUP-U3 large folder uploads", () => {
       emitEvent({
         kind: "folders",
         sessionId: "session-1",
+        revision: 1,
         changed: twoThousand,
         removed: [],
         total: computeFolderTotal(twoThousand),
@@ -573,6 +590,7 @@ describe("LUP-U3 large folder uploads", () => {
       emitEvent({
         kind: "folders",
         sessionId: "session-1",
+        revision: 2,
         changed: [{ ...twoThousand[0]!, filesDone: 450, speedBps: Math.round(5 * MB) }],
         removed: [],
         total: computeFolderTotal([{ ...twoThousand[0]!, filesDone: 450, speedBps: Math.round(5 * MB) }, ...twoThousand.slice(1)]),
@@ -595,7 +613,7 @@ describe("LUP-U3 large folder uploads", () => {
     mountApp({
       transferPort: transfer,
       uploadPort: { pickUploadSources: vi.fn(), enqueueUpload: vi.fn() },
-      folderJobsPort: makeFolderPort({ jobs, pace: EMPTY_UPLOAD_PACE, total: computeFolderTotal(jobs) }),
+      folderJobsPort: makeFolderPort(makeFolders(jobs)),
     });
 
     // Two active jobs (1 600 files total) count as 2 in the floating bubble badge, never 1 600.
@@ -617,8 +635,8 @@ describe("LUP-U3 large folder uploads", () => {
     const jobs = [
       makeJob({ jobId: "j1", position: 1, name: "套图回滚", state: "running", filesTotal: 800, filesDone: 100, speedBps: Math.round(4 * MB) }),
     ];
-    const pendingControl = deferred<UploadFolders | null>();
-    const folderPort = makeFolderPort({ jobs, pace: EMPTY_UPLOAD_PACE, total: computeFolderTotal(jobs) });
+    const pendingControl = deferred<UploadFolders>();
+    const folderPort = makeFolderPort(makeFolders(jobs));
     vi.mocked(folderPort.controlUploadFolders).mockReturnValueOnce(pendingControl.promise);
 
     render(
@@ -653,18 +671,21 @@ describe("LUP-U3 large folder uploads", () => {
     expect(parseUploadFolderStreamEvent({
       kind: "folders",
       sessionId: "s1",
+      revision: 1,
       changed: [job],
       removed: ["j2"],
       total: computeFolderTotal([job]),
-    })).toMatchObject({ kind: "folders", sessionId: "s1", removed: ["j2"] });
+    })).toMatchObject({ kind: "folders", sessionId: "s1", revision: 1, removed: ["j2"] });
 
     expect(parseUploadFolderStreamEvent({
       kind: "pace",
       sessionId: "s1",
+      revision: 2,
       pace: { state: "closed", reason: "slowed", resumesAtMs: 12345 },
     })).toEqual({
       kind: "pace",
       sessionId: "s1",
+      revision: 2,
       pace: { state: "closed", reason: "slowed", resumesAtMs: 12345 },
     });
 
@@ -684,8 +705,824 @@ describe("LUP-U3 large folder uploads", () => {
       done: false,
     });
 
-    // Malformed payloads are rejected cleanly.
-    expect(parseUploadFolderStreamEvent({ kind: "pace", sessionId: "s1", pace: { state: "bogus" } })).toBeNull();
+    // Malformed payloads (including missing revision on folders/pace) are rejected cleanly.
+    expect(parseUploadFolderStreamEvent({ kind: "folders", sessionId: "s1", changed: [], removed: [], total: computeFolderTotal([]) })).toBeNull();
+    expect(parseUploadFolderStreamEvent({ kind: "pace", sessionId: "s1", pace: { state: "open", reason: null, resumesAtMs: null } })).toBeNull();
+    expect(parseUploadFolderStreamEvent({ kind: "pace", sessionId: "s1", revision: 1, pace: { state: "bogus" } })).toBeNull();
     expect(parseUploadFolderStreamEvent({ kind: "folder_scan", sessionId: "s1", grantId: "", files: -1, bytes: 0, done: false })).toBeNull();
+  });
+
+  it("lup_b35_all_filter_order_stable_and_2000_jobs_within_budget", () => {
+    const mixed: UploadFolderJob[] = [
+      makeJob({ jobId: "done-old", position: 1, name: "完成旧", state: "done", completedAtMs: 1_000 }),
+      makeJob({ jobId: "wait-2", position: 4, name: "等待2", state: "waiting" }),
+      makeJob({ jobId: "done-new", position: 2, name: "完成新", state: "done", completedAtMs: 3_000 }),
+      makeJob({ jobId: "failed-done", position: 3, name: "失败完", state: "done", filesFailed: 2, completedAtMs: 2_000 }),
+      makeJob({ jobId: "paused-1", position: 5, name: "暂停1", state: "paused" }),
+      makeJob({ jobId: "running-1", position: 6, name: "上传中", state: "running", filesDone: 10 }),
+      makeJob({ jobId: "wait-1", position: 2, name: "等待1", state: "waiting" }),
+      makeJob({ jobId: "stopped-fail", position: 7, name: "目标删", state: "stopped", reason: "target_deleted" }),
+    ];
+
+    const ordered = sortFolderJobs(mixed).map((j) => j.jobId);
+    expect(ordered).toEqual([
+      "running-1",
+      "failed-done",
+      "stopped-fail",
+      "wait-1",
+      "wait-2",
+      "paused-1",
+      "done-new",
+      "done-old",
+    ]);
+
+    // Stability: progress change while still running does not move any row.
+    const progressed = mixed.map((j) => j.jobId === "running-1" ? { ...j, filesDone: 700, speedBps: 9_000_000 } : j);
+    expect(sortFolderJobs(progressed).map((j) => j.jobId)).toEqual(ordered);
+
+    // 2 000 jobs time budget (best of 5 after warm run, same pattern as OPT-P01).
+    const twoThousand: UploadFolderJob[] = Array.from({ length: 2_000 }, (_, idx) => {
+      if (idx === 1_234) return makeJob({ jobId: `j-${idx}`, position: idx + 1, name: `R${idx}`, state: "running" });
+      if (idx === 500) return makeJob({ jobId: `j-${idx}`, position: idx + 1, name: `F${idx}`, state: "done", filesFailed: 4, completedAtMs: 500_000 });
+      if (idx < 800) return makeJob({ jobId: `j-${idx}`, position: idx + 1, name: `D${idx}`, state: "done", completedAtMs: 1_000_000 + idx });
+      return makeJob({ jobId: `j-${idx}`, position: idx + 1, name: `W${idx}`, state: "waiting" });
+    });
+    const warm = sortFolderJobs(twoThousand);
+    expect(warm[0]!.jobId).toBe("j-1234");
+    expect(warm[1]!.jobId).toBe("j-500");
+    expect(warm[2]!.jobId).toBe("j-800");
+    expect(warm[warm.length - 1]!.jobId).toBe("j-0");
+
+    let best = Infinity;
+    for (let run = 0; run < 5; run += 1) {
+      const started = performance.now();
+      sortFolderJobs(twoThousand);
+      best = Math.min(best, performance.now() - started);
+    }
+    expect(best).toBeLessThan(16);
+  });
+
+  it("lup_b36_f1_stale_snapshot_and_control_answer_never_overwrite_newer_stream_state", async () => {
+    const transferPort = port();
+    let emitEvent!: (event: TransferEvent) => void;
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      emitEvent = onEvent;
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+
+    const jobX = makeJob({ jobId: "job-x", position: 1, name: "已取消目录 X", state: "running" });
+    const jobY = makeJob({ jobId: "job-y", position: 2, name: "仍在排队目录 Y", state: "waiting" });
+    const initialSnapshot = deferred<UploadFolders>();
+    const resyncSnapshot = deferred<UploadFolders>();
+    const controlAnswer = deferred<UploadFolders>();
+
+    const folderPort: UploadFolderJobsPort = {
+      getUploadFolders: vi.fn()
+        .mockReturnValueOnce(initialSnapshot.promise)
+        .mockReturnValueOnce(resyncSnapshot.promise),
+      controlUploadFolders: vi.fn().mockReturnValueOnce(controlAnswer.promise),
+      listUploadFolderFailures: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    };
+
+    render(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        folderJobsPort={folderPort}
+        queueKind="upload"
+        canUpload
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    // Sequence (F1): stream event rev 5 removes job X BEFORE initial snapshot rev 4 resolves.
+    act(() => {
+      emitEvent({
+        kind: "folders",
+        sessionId: "session-1",
+        revision: 5,
+        changed: [],
+        removed: ["job-x"],
+        total: computeFolderTotal([jobY]),
+      });
+    });
+    // Initial snapshot rev 4 arrives late: MUST be dropped so job X does not resurrect.
+    await act(async () => {
+      initialSnapshot.resolve(makeFolders([jobX, jobY], { revision: 4 }));
+    });
+    expect(screen.queryByText("已取消目录 X")).toBeNull();
+
+    // Resync snapshot rev 5 resolves with job Y only.
+    await act(async () => {
+      resyncSnapshot.resolve(makeFolders([jobY], { revision: 5 }));
+    });
+    expect(screen.getByText("仍在排队目录 Y")).toBeVisible();
+    expect(screen.queryByText("已取消目录 X")).toBeNull();
+
+    // Control answer rev 5 resolves AFTER a newer pace rev 6 closed the gate: gate MUST stay closed.
+    fireEvent.click(screen.getByRole("button", { name: "暂停 仍在排队目录 Y" }));
+    act(() => {
+      emitEvent({
+        kind: "pace",
+        sessionId: "session-1",
+        revision: 6,
+        pace: { state: "closed", reason: "slowed", resumesAtMs: Date.now() + 90_000 },
+      });
+    });
+    await act(async () => {
+      controlAnswer.resolve(makeFolders([{ ...jobY, state: "paused" }], { revision: 5, pace: EMPTY_UPLOAD_PACE }));
+    });
+    expect(screen.getByText(/服务器要求放慢速度/)).toBeVisible();
+  });
+
+  it("lup_b36_f7_revision_gap_and_resync_required_refetch_folder_snapshot", async () => {
+    const transfer = port();
+    let emitEvent!: (event: TransferEvent) => void;
+    vi.mocked(transfer.subscribe).mockImplementation(({ onEvent }) => {
+      emitEvent = onEvent;
+      onEvent({ kind: "snapshot", ...snapshot(1) });
+      return vi.fn();
+    });
+    vi.mocked(transfer.getSnapshot).mockResolvedValue(snapshot(2));
+
+    const jobA = makeJob({ jobId: "job-a", position: 1, name: "目录 A", state: "running" });
+    const jobB = makeJob({ jobId: "job-b", position: 2, name: "目录 B", state: "waiting" });
+    const jobC = makeJob({ jobId: "job-c", position: 3, name: "目录 C", state: "waiting" });
+    const folderPort: UploadFolderJobsPort = {
+      getUploadFolders: vi.fn()
+        .mockResolvedValueOnce(makeFolders([jobA], { revision: 1 }))
+        .mockResolvedValueOnce(makeFolders([jobB], { revision: 4 }))
+        .mockResolvedValueOnce(makeFolders([jobC], { revision: 5 })),
+      controlUploadFolders: vi.fn().mockResolvedValue(makeFolders([], { revision: 5 })),
+      listUploadFolderFailures: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    };
+
+    mountApp({
+      transferPort: transfer,
+      uploadPort: { pickUploadSources: vi.fn(), enqueueUpload: vi.fn() },
+      folderJobsPort: folderPort,
+    });
+    await waitFor(() => expect(folderPort.getUploadFolders).toHaveBeenCalledTimes(1));
+
+    // Gap: revision jumps from 1 -> 4 (missed 2, 3) => triggers one folder snapshot fetch.
+    act(() => {
+      emitEvent({
+        kind: "folders",
+        sessionId: session.sessionId,
+        revision: 4,
+        changed: [jobB],
+        removed: ["job-a"],
+        total: computeFolderTotal([jobB]),
+      });
+    });
+    await waitFor(() => expect(folderPort.getUploadFolders).toHaveBeenCalledTimes(2));
+
+    // F7: resync_required through createQueueHub also refreshes folder state.
+    act(() => {
+      emitEvent({ kind: "resync_required", sessionId: session.sessionId, revision: 2 });
+    });
+    await waitFor(() => expect(folderPort.getUploadFolders).toHaveBeenCalledTimes(3));
+  });
+
+  it("lup_f2_windowed_math_preserves_total_height_and_only_one_failure_panel_opens", async () => {
+    const count = 300;
+    const rowHeight = 56;
+    const expandedIndex = 150;
+    const panelHeight = 3_300;
+    const expectedTotal = count * rowHeight + panelHeight;
+
+    for (const top of [0, 3_000, 150 * 56, 150 * 56 + 1_500, 150 * 56 + panelHeight + 500, expectedTotal - 800]) {
+      const slice = windowedSliceForBounds(top, 800, count, rowHeight, expandedIndex, panelHeight);
+      const inSlice = expandedIndex >= slice.start && expandedIndex < slice.end;
+      const renderedHeight = slice.paddingTop + (slice.end - slice.start) * rowHeight + (inSlice ? panelHeight : 0) + slice.paddingBottom;
+      expect(renderedHeight).toBe(expectedTotal);
+    }
+
+    // While scrolled into the middle of the panel, row 150 stays inside the rendered slice.
+    const midPanelSlice = windowedSliceForBounds(150 * 56 + 1_500, 800, count, rowHeight, expandedIndex, panelHeight);
+    expect(midPanelSlice.start).toBeLessThanOrEqual(expandedIndex);
+    expect(midPanelSlice.end).toBeGreaterThan(expandedIndex);
+
+    // scrollToIndex offsets past the expanded row include panelHeight.
+    expect(rowOffsetInWindowedList(150, rowHeight, expandedIndex, panelHeight)).toBe(150 * 56);
+    expect(rowOffsetInWindowedList(151, rowHeight, expandedIndex, panelHeight)).toBe(151 * 56 + panelHeight);
+    expect(rowOffsetInWindowedList(299, rowHeight, expandedIndex, panelHeight)).toBe(299 * 56 + panelHeight);
+
+    // At most one failure list is open at a time in the UI.
+    const user = userEvent.setup();
+    const transferPort = port();
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const jobs = [
+      makeJob({ jobId: "f1", position: 1, name: "失败目录一", state: "done", filesFailed: 2 }),
+      makeJob({ jobId: "f2", position: 2, name: "失败目录二", state: "done", filesFailed: 2 }),
+    ];
+    const folderPort = makeFolderPort(makeFolders(jobs), {
+      f1: [{ taskId: "a1", relativePath: "a.jpg", reason: "source_missing" }],
+      f2: [{ taskId: "b1", relativePath: "b.jpg", reason: "source_unreadable" }],
+    });
+
+    render(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        folderJobsPort={folderPort}
+        queueKind="upload"
+        canUpload
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    await screen.findByText("失败目录一");
+    await user.click(screen.getByRole("button", { name: "查看失败文件 失败目录一" }));
+    expect(await screen.findByRole("region", { name: "失败目录一 失败文件列表" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "查看失败文件 失败目录二" }));
+    expect(await screen.findByRole("region", { name: "失败目录二 失败文件列表" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "失败目录一 失败文件列表" })).toBeNull();
+  });
+
+  it("lup_f3_strict_mode_toggle_fetches_failure_page_once", async () => {
+    const user = userEvent.setup();
+    const transferPort = port();
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const jobs = [makeJob({ jobId: "f1", position: 1, name: "严格模式目录", state: "done", filesFailed: 2 })];
+    const folderPort = makeFolderPort(makeFolders(jobs), {
+      f1: [{ taskId: "t1", relativePath: "a.jpg", reason: "source_missing" }],
+    });
+
+    render(
+      <StrictMode>
+        <TransfersPage
+          sessionId="session-1"
+          transferPort={transferPort}
+          folderJobsPort={folderPort}
+          queueKind="upload"
+          canUpload
+          onBackToFiles={vi.fn()}
+          onSessionChanged={vi.fn()}
+        />
+      </StrictMode>,
+    );
+
+    await screen.findByText("严格模式目录");
+    await user.click(screen.getByRole("button", { name: "查看失败文件 严格模式目录" }));
+    await screen.findByText("a.jpg");
+    expect(folderPort.listUploadFolderFailures).toHaveBeenCalledTimes(1);
+  });
+
+  it("lup_f4_failure_list_dedupes_resets_on_count_change_and_guards_retry_while_loading", async () => {
+    const user = userEvent.setup();
+    const transferPort = port();
+    let emitEvent!: (event: TransferEvent) => void;
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      emitEvent = onEvent;
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const job = makeJob({ jobId: "f1", position: 1, name: "变更失败目录", state: "done", filesFailed: 3 });
+    const listUploadFolderFailures = vi.fn()
+      // Page 0: t1, t2 with nextCursor "2"
+      .mockResolvedValueOnce({
+        items: [
+          { taskId: "t1", relativePath: "a.jpg", reason: "source_missing" },
+          { taskId: "t2", relativePath: "b.jpg", reason: "source_missing" },
+        ],
+        nextCursor: "2",
+      })
+      // Page 1 (shifted): overlaps t2 and adds t3 -> must dedupe t2.
+      .mockResolvedValueOnce({
+        items: [
+          { taskId: "t2", relativePath: "b.jpg", reason: "source_missing" },
+          { taskId: "t3", relativePath: "c.jpg", reason: "source_unreadable" },
+        ],
+        nextCursor: null,
+      })
+      // Reload after filesFailed changes to 4 -> error so retry button appears, then deferred retry.
+      .mockRejectedValueOnce({ code: "network_failed", messageKey: "upload.network_failed", retry: "manual" });
+
+    const pendingRetry = deferred<{ items: UploadFolderFailure[]; nextCursor: string | null }>();
+    listUploadFolderFailures.mockReturnValueOnce(pendingRetry.promise);
+
+    const folderPort: UploadFolderJobsPort = {
+      getUploadFolders: vi.fn().mockResolvedValue(makeFolders([job], { revision: 1 })),
+      controlUploadFolders: vi.fn().mockResolvedValue(makeFolders([job], { revision: 1 })),
+      listUploadFolderFailures,
+    };
+
+    render(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        folderJobsPort={folderPort}
+        queueKind="upload"
+        canUpload
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    await screen.findByText("变更失败目录");
+    await user.click(screen.getByRole("button", { name: "查看失败文件 变更失败目录" }));
+    const panel = await screen.findByRole("region", { name: "变更失败目录 失败文件列表" });
+    await waitFor(() => expect(within(panel).getAllByRole("listitem")).toHaveLength(2));
+
+    await user.click(within(panel).getByRole("button", { name: "加载更多" }));
+    // Deduplicated: 3 unique items, not 4.
+    await waitFor(() => expect(within(panel).getAllByRole("listitem")).toHaveLength(3));
+
+    // When filesFailed changes (3 -> 4), bucket invalidates and reloads page 0 automatically.
+    act(() => {
+      emitEvent({
+        kind: "folders",
+        sessionId: "session-1",
+        revision: 2,
+        changed: [{ ...job, filesFailed: 4 }],
+        removed: [],
+        total: computeFolderTotal([{ ...job, filesFailed: 4 }]),
+      });
+    });
+    const retryBtn = await within(panel).findByRole("button", { name: "重试" });
+    // Click retry twice rapidly while request is loading: only ONE request fires.
+    fireEvent.click(retryBtn);
+    fireEvent.click(retryBtn);
+    expect(listUploadFolderFailures).toHaveBeenCalledTimes(4);
+
+    await act(async () => {
+      pendingRetry.resolve({
+        items: [{ taskId: "t4", relativePath: "d.jpg", reason: "network_failed" }],
+        nextCursor: null,
+      });
+    });
+    await waitFor(() => expect(within(panel).getByText("d.jpg")).toBeVisible());
+  });
+
+  it("lup_f5_drop_merges_into_open_confirm_dialog_and_refuses_during_conflict_or_busy", async () => {
+    const drop = dropHarness();
+    const transfer = port();
+    vi.mocked(transfer.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+
+    const pickedFile: UploadCandidate = {
+      sourceGrantId: "pick-1", kind: "file", displayName: "已选文件.pdf",
+      relativeDir: "", fileCount: 1, emptyDirectoryCount: 0, totalBytes: 1024,
+    };
+    const droppedFolder: UploadCandidate = {
+      sourceGrantId: "drop-folder-1", kind: "directory", displayName: "拖入大套图",
+      relativeDir: "", fileCount: 600, emptyDirectoryCount: 0, totalBytes: 100 * MB,
+    };
+    const pickUploadSources = vi.fn().mockResolvedValue({ cancelled: false, candidates: [pickedFile] });
+    const pendingEnqueue = deferred<Awaited<ReturnType<UploadPort["enqueueUpload"]>>>();
+    const enqueueUpload = vi.fn().mockReturnValue(pendingEnqueue.promise);
+    drop.takeDroppedSources
+      .mockResolvedValueOnce({ cancelled: false, candidates: [droppedFolder] });
+
+    mountApp({
+      dropPort: drop.dropPort,
+      transferPort: transfer,
+      uploadPort: { pickUploadSources, enqueueUpload },
+      folderJobsPort: makeFolderPort(makeFolders([])),
+    });
+
+    await screen.findByRole("heading", { name: "全部文件" });
+    // Open confirm dialog via pick.
+    fireEvent.click(screen.getByRole("button", { name: "上传" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "上传文件" }));
+    const dialog = await screen.findByRole("dialog", { name: "确认上传" });
+    expect(within(dialog).getByText("已选文件.pdf")).toBeVisible();
+
+    // (a) Drop while confirm dialog is open -> merges into existing draft without losing 已选文件.pdf.
+    drop.dropped({ dropId: "drop-merge" });
+    expect(await within(dialog).findByText("拖入大套图")).toBeVisible();
+    expect(within(dialog).getByText("已选文件.pdf")).toBeVisible();
+
+    // (c) Start enqueue (in flight), then drop again -> refused with notice instead of silence.
+    fireEvent.click(within(dialog).getByRole("button", { name: "开始上传" }));
+    await waitFor(() => expect(enqueueUpload).toHaveBeenCalledTimes(1));
+    drop.dropped({ dropId: "drop-while-busy" });
+    expect(drop.takeDroppedSources).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(document.querySelector(".mp-toast-text")).toHaveTextContent(/正在加入上传队列/);
+    });
+
+    await act(async () => {
+      pendingEnqueue.resolve({
+        requestId: "r1", items: [], folders: [], acceptedCount: 1, rejectedCount: 0,
+        expandedFileCount: 601, emptyDirectoryCount: 0,
+      });
+    });
+  });
+
+  it("lup_f5_drop_during_conflict_dialog_is_refused_with_notice", async () => {
+    const drop = dropHarness();
+    const transfer = port();
+    vi.mocked(transfer.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+
+    const pickedFile: UploadCandidate = {
+      sourceGrantId: "pick-conflict", kind: "file", displayName: "同名.pdf",
+      relativeDir: "", fileCount: 1, emptyDirectoryCount: 0, totalBytes: 2048,
+    };
+    const pickUploadSources = vi.fn().mockResolvedValue({ cancelled: false, candidates: [pickedFile] });
+    const enqueueUpload = vi.fn();
+
+    let publish!: Parameters<NonNullable<AppProps["sessionControl"]>["attach"]>[0];
+    render(
+      <App
+        sessionPort={{ startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() }}
+        sessionControl={{ attach: (cb) => { publish = cb; return () => undefined; }, retryLogout: vi.fn() }}
+        windowLabel="workspace"
+        uploadPort={{ pickUploadSources, enqueueUpload }}
+        dropPort={drop.dropPort}
+        folderJobsPort={makeFolderPort(makeFolders([]))}
+        transferPort={transfer}
+        drivePort={{
+          listDirectory: vi.fn().mockResolvedValue({
+            items: [{ id: "e1", name: "同名.pdf", kind: "file", category: "doc", sizeBytes: 10, modifiedAt: null, starred: false }],
+            nextCursor: null,
+          }),
+          listFolders: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+        }}
+      />,
+    );
+    act(() => publish({ phase: "authenticated", session }));
+    await screen.findByRole("heading", { name: "全部文件" });
+
+    fireEvent.click(screen.getByRole("button", { name: "上传" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "上传文件" }));
+    const confirmDialog = await screen.findByRole("dialog", { name: "确认上传" });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: /开始上传/ }));
+
+    // Conflict dialog opens.
+    await screen.findByRole("dialog", { name: "存在同名文件" });
+    drop.dropped({ dropId: "drop-during-conflict" });
+    expect(drop.takeDroppedSources).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(document.querySelector(".mp-toast-text")).toHaveTextContent(/请先处理当前的同名文件提示/);
+    });
+  });
+
+  it("lup_f6_and_job_reasons_offer_correct_copy_and_actions_and_never_leak_codes", async () => {
+    const user = userEvent.setup();
+    const transferPort = port();
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+
+    const jobs: UploadFolderJob[] = [
+      makeJob({ jobId: "j-target", position: 1, name: "目标删目录", state: "stopped", reason: "target_deleted" }),
+      makeJob({ jobId: "j-parent", position: 2, name: "上级删目录", state: "stopped", reason: "target_parent_deleted" }),
+      makeJob({ jobId: "j-storage", position: 3, name: "库写败目录", state: "stopped", reason: "storage_failed" }),
+      makeJob({ jobId: "j-cancelled", position: 4, name: "取消目录", state: "stopped", reason: "cancelled" }),
+      makeJob({ jobId: "j-unknown", position: 5, name: "未知因目录", state: "stopped", reason: "brand_new_code_42" }),
+    ];
+    const folderPort = makeFolderPort(makeFolders(jobs));
+
+    render(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        folderJobsPort={folderPort}
+        queueKind="upload"
+        canUpload
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    // F6: target_deleted offers 「继续」 (button + menu) and 「取消」.
+    const targetRow = await screen.findByRole("option", { name: /目标删目录/ });
+    expect(targetRow).toHaveTextContent("目标文件夹已被删除");
+    await user.click(within(targetRow).getByRole("button", { name: "继续 目标删目录" }));
+    expect(folderPort.controlUploadFolders).toHaveBeenCalledWith({
+      expectedSessionId: "session-1",
+      jobIds: ["j-target"],
+      action: "resume",
+    });
+
+    // target_parent_deleted: exact copy, ONLY 取消 (no 继续, no 重试).
+    const parentRow = screen.getByRole("option", { name: /上级删目录/ });
+    expect(parentRow).toHaveTextContent("目标文件夹和它的上级都已被删除");
+    expect(within(parentRow).getByRole("button", { name: "取消 上级删目录" })).toBeVisible();
+    expect(within(parentRow).queryByRole("button", { name: /继续|重试/ })).toBeNull();
+    fireEvent.contextMenu(parentRow);
+    const parentMenu = await screen.findByRole("menu");
+    expect(within(parentMenu).getByRole("menuitem", { name: "取消" })).toBeVisible();
+    expect(within(parentMenu).queryByRole("menuitem", { name: /继续|重试/ })).toBeNull();
+    fireEvent.keyDown(parentMenu, { key: "Escape" });
+
+    // storage_failed: 「本机数据库写入失败」, offers 「继续」.
+    const storageRow = screen.getByRole("option", { name: /库写败目录/ });
+    expect(storageRow).toHaveTextContent("本机数据库写入失败");
+    expect(within(storageRow).getByRole("button", { name: "继续 库写败目录" })).toBeVisible();
+
+    // cancelled: 「已取消」, only 取消.
+    const cancelRow = screen.getByRole("option", { name: /取消目录/ });
+    expect(cancelRow).toHaveTextContent("已取消");
+    expect(within(cancelRow).queryByRole("button", { name: /继续|重试/ })).toBeNull();
+
+    // Unknown reason: shows general Chinese copy, NEVER the raw code.
+    const unknownRow = screen.getByRole("option", { name: /未知因目录/ });
+    expect(unknownRow).toHaveTextContent("上传失败");
+    expect(unknownRow).not.toHaveTextContent("brand_new_code_42");
+  });
+
+  it("lup_f8_focus_moves_to_nearest_surviving_row_when_focused_row_is_removed", async () => {
+    const transferPort = port();
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const jobs: UploadFolderJob[] = [
+      makeJob({ jobId: "j1", position: 1, name: "目录一", state: "waiting" }),
+      makeJob({ jobId: "j2", position: 2, name: "目录二", state: "waiting" }),
+      makeJob({ jobId: "j3", position: 3, name: "目录三", state: "waiting" }),
+    ];
+    const folderPort = makeFolderPort(makeFolders(jobs));
+    vi.mocked(folderPort.controlUploadFolders).mockResolvedValueOnce(
+      makeFolders([jobs[0]!, jobs[2]!], { revision: 1 }),
+    );
+
+    render(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        folderJobsPort={folderPort}
+        queueKind="upload"
+        canUpload
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    const row2 = await screen.findByRole("option", { name: /目录二/ });
+    row2.focus();
+    expect(row2).toHaveFocus();
+    fireEvent.click(within(row2).getByRole("button", { name: "取消 目录二" }));
+
+    await waitFor(() => {
+      const row3 = screen.getByRole("option", { name: /目录三/ });
+      expect(row3).toHaveFocus();
+    });
+  });
+
+  it("lup_f9_bubble_lists_at_most_50_folder_jobs_in_b35_order_with_more_line", async () => {
+    const transfer = port();
+    vi.mocked(transfer.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const jobs: UploadFolderJob[] = Array.from({ length: 65 }, (_, idx) =>
+      makeJob({
+        jobId: `j-${idx + 1}`,
+        position: idx + 1,
+        name: `套图 ${String(idx + 1).padStart(3, "0")}`,
+        state: idx === 59 ? "running" : "waiting",
+        filesTotal: 800,
+        filesDone: idx === 59 ? 200 : 0,
+      }),
+    );
+
+    mountApp({
+      transferPort: transfer,
+      uploadPort: { pickUploadSources: vi.fn(), enqueueUpload: vi.fn() },
+      folderJobsPort: makeFolderPort(makeFolders(jobs, { revision: 1 })),
+    });
+
+    const ball = await screen.findByRole("button", { name: "云下载，65 个活动任务" });
+    fireEvent.pointerEnter(ball, { pointerType: "mouse" });
+    const panel = await screen.findByRole("region", { name: "传输摘要" });
+
+    // 50 folder rows + 1 "还有 15 个文件夹" line = 51 list items; running job (060) is first per LUP-B35.
+    const items = within(panel).getAllByRole("listitem");
+    expect(items).toHaveLength(51);
+    expect(items[0]).toHaveTextContent("套图 060");
+    expect(items[50]).toHaveTextContent("还有 15 个文件夹");
+  });
+
+  it("lup_f10_quick_second_click_sends_last_wish_after_first_request_settles", async () => {
+    const transferPort = port();
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const running = makeJob({ jobId: "j1", position: 1, name: "双击目录", state: "running" });
+    const firstPause = deferred<UploadFolders>();
+    const secondResume = deferred<UploadFolders>();
+    const folderPort: UploadFolderJobsPort = {
+      getUploadFolders: vi.fn().mockResolvedValue(makeFolders([running], { revision: 1 })),
+      controlUploadFolders: vi.fn()
+        .mockReturnValueOnce(firstPause.promise)
+        .mockReturnValueOnce(secondResume.promise),
+      listUploadFolderFailures: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    };
+
+    render(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        folderJobsPort={folderPort}
+        queueKind="upload"
+        canUpload
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "暂停 双击目录" }));
+    expect(folderPort.controlUploadFolders).toHaveBeenCalledTimes(1);
+
+    // Quick second click while pause is still in flight -> optimistic flips, queued to run next.
+    fireEvent.click(screen.getByRole("button", { name: "继续 双击目录" }));
+    expect(folderPort.controlUploadFolders).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "暂停 双击目录" })).toBeVisible();
+
+    // First request settles -> queued resume automatically fires.
+    await act(async () => {
+      firstPause.resolve(makeFolders([{ ...running, state: "paused" }], { revision: 2 }));
+    });
+    await waitFor(() => expect(folderPort.controlUploadFolders).toHaveBeenCalledTimes(2));
+    expect(folderPort.controlUploadFolders).toHaveBeenNthCalledWith(2, {
+      expectedSessionId: "session-1",
+      jobIds: ["j1"],
+      action: "resume",
+    });
+
+    await act(async () => {
+      secondResume.resolve(makeFolders([running], { revision: 3 }));
+    });
+    expect(screen.getByRole("button", { name: "暂停 双击目录" })).toBeVisible();
+  });
+
+  it("lup_f11_countdown_at_zero_shows_resuming_soon", () => {
+    const nowMs = 1_766_700_000_000;
+    const now = () => new Date(nowMs);
+    const transferPort = port();
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const jobs = [makeJob({ jobId: "j1", position: 1, name: "倒计时目录", state: "running" })];
+
+    const { rerender } = render(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        hubFolderJobs={jobs}
+        hubUploadPace={{ state: "closed", reason: "slowed", resumesAtMs: nowMs }}
+        hubUploadFolderTotal={computeFolderTotal(jobs)}
+        queueKind="upload"
+        canUpload
+        now={now}
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("服务器要求放慢速度，即将继续")).toBeVisible();
+    expect(screen.queryByText(/0:00/)).toBeNull();
+
+    rerender(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        hubFolderJobs={jobs}
+        hubUploadPace={{ state: "closed", reason: "daily", resumesAtMs: nowMs - 2_000 }}
+        hubUploadFolderTotal={computeFolderTotal(jobs)}
+        queueKind="upload"
+        canUpload
+        now={now}
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("今日上传任务数已达上限，即将继续")).toBeVisible();
+  });
+
+  it("lup_f13_recompletion_after_retry_triggers_quota_refresh_again", async () => {
+    vi.useFakeTimers();
+    const transfer = port();
+    let emitEvent!: (event: TransferEvent) => void;
+    vi.mocked(transfer.subscribe).mockImplementation(({ onEvent }) => {
+      emitEvent = onEvent;
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+
+    const getSecuritySummary = vi.fn().mockResolvedValue({
+      accountLabel: session.accountLabel,
+      tierLabel: "高级会员",
+      passwordSet: true,
+      phoneMasked: null,
+      emailMasked: null,
+      facebookLabel: null,
+      integrations: { mcp: null, thirdParty: null, accessTokens: null },
+      quota: { storage: { usedBytes: 100 * GB, totalBytes: 1024 * GB }, transfer: null },
+      summaryAvailable: true,
+    });
+
+    let publish!: Parameters<NonNullable<AppProps["sessionControl"]>["attach"]>[0];
+    render(
+      <App
+        sessionPort={{ startLogin: vi.fn(), submitLoginCode: vi.fn(), cancelLogin: vi.fn(), logout: vi.fn() }}
+        sessionControl={{ attach: (cb) => { publish = cb; return () => undefined; }, retryLogout: vi.fn() }}
+        windowLabel="workspace"
+        uploadPort={{ pickUploadSources: vi.fn(), enqueueUpload: vi.fn() }}
+        folderJobsPort={makeFolderPort(makeFolders([], { revision: 0 }))}
+        transferPort={transfer}
+        accountPort={{ getSecuritySummary }}
+        drivePort={{ listDirectory: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) }}
+      />,
+    );
+    act(() => publish({ phase: "authenticated", session }));
+    await act(async () => { await Promise.resolve(); });
+    const baselineCalls = getSecuritySummary.mock.calls.length;
+
+    const jobDone1 = makeJob({ jobId: "j-retry", position: 1, name: "重试目录", state: "done", filesFailed: 2 });
+    const jobWaiting = { ...jobDone1, state: "waiting" as const, filesFailed: 0 };
+    const jobDone2 = { ...jobDone1, state: "done" as const, filesFailed: 0 };
+
+    // First completion triggers quota refresh (1000 ms coalesce + 1500 ms storage debounce).
+    act(() => {
+      emitEvent({ kind: "folders", sessionId: session.sessionId, revision: 1, changed: [jobDone1], removed: [], total: computeFolderTotal([jobDone1]) });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    const afterFirst = getSecuritySummary.mock.calls.length;
+    expect(afterFirst).toBeGreaterThan(baselineCalls);
+
+    // Job leaves `done` on retry, then finishes again -> triggers quota refresh a SECOND time.
+    act(() => {
+      emitEvent({ kind: "folders", sessionId: session.sessionId, revision: 2, changed: [jobWaiting], removed: [], total: computeFolderTotal([jobWaiting]) });
+      emitEvent({ kind: "folders", sessionId: session.sessionId, revision: 3, changed: [jobDone2], removed: [], total: computeFolderTotal([jobDone2]) });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    expect(getSecuritySummary.mock.calls.length).toBeGreaterThan(afterFirst);
+  });
+
+  it("lup_f14_expanded_failure_panel_is_not_nested_inside_listbox", async () => {
+    const user = userEvent.setup();
+    const transferPort = port();
+    vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const jobs = [
+      makeJob({ jobId: "j1", position: 1, name: "失败目录", state: "done", filesFailed: 1 }),
+      makeJob({ jobId: "j2", position: 2, name: "排队目录", state: "waiting" }),
+    ];
+    const folderPort = makeFolderPort(makeFolders(jobs), {
+      j1: [{ taskId: "t1", relativePath: "x.jpg", reason: "source_missing" }],
+    });
+
+    render(
+      <TransfersPage
+        sessionId="session-1"
+        transferPort={transferPort}
+        folderJobsPort={folderPort}
+        queueKind="upload"
+        canUpload
+        onBackToFiles={vi.fn()}
+        onSessionChanged={vi.fn()}
+      />,
+    );
+
+    await screen.findByText("失败目录");
+    await user.click(screen.getByRole("button", { name: "查看失败文件 失败目录" }));
+    const panel = await screen.findByRole("region", { name: "失败目录 失败文件列表" });
+    expect(panel.closest('[role="listbox"]')).toBeNull();
+    for (const option of screen.getAllByRole("option")) {
+      expect(option.closest('[role="listbox"]')).not.toBeNull();
+    }
+  });
+
+  it("lup_f15_only_files_inside_folders_count_for_500_threshold", () => {
+    const looseFiles: UploadCandidate[] = Array.from({ length: 200 }, (_, i) => ({
+      sourceGrantId: `file-${i}`, kind: "file", displayName: `f${i}.jpg`,
+      relativeDir: "", fileCount: 1, emptyDirectoryCount: 0, totalBytes: 100,
+    }));
+    const folder400: UploadCandidate = {
+      sourceGrantId: "dir-400", kind: "directory", displayName: "套图400",
+      relativeDir: "", fileCount: 400, emptyDirectoryCount: 0, totalBytes: 40_000,
+    };
+    const folder101: UploadCandidate = {
+      sourceGrantId: "dir-101", kind: "directory", displayName: "套图101",
+      relativeDir: "", fileCount: 101, emptyDirectoryCount: 0, totalBytes: 10_100,
+    };
+    // 400 inside folder + 200 loose files = 600 total, but only 400 inside folders -> NOT large.
+    expect(isLargeFolderDrop([folder400, ...looseFiles])).toBe(false);
+    // 400 + 101 = 501 inside folders -> large.
+    expect(isLargeFolderDrop([folder400, folder101])).toBe(true);
   });
 });

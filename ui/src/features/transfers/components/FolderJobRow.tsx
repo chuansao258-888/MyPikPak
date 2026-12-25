@@ -1,9 +1,12 @@
+import { useLayoutEffect, useRef } from "react";
 import { ActionButton, Button, Icon, IconButton, InlineNotice, ProgressBar, type IconName, type SelectionAction } from "../../../components";
 import { formatCount } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
 import {
+  canResumeFolderJob,
   isFolderJobActive,
+  isFolderJobCancelOnly,
   isFolderJobFailed,
   isFolderJobHardStopped,
   type UploadFolderFailure,
@@ -56,7 +59,7 @@ export function FolderJobStatus({ job, pace }: { job: UploadFolderJob; pace: Upl
   if (isFolderJobFailed(job)) {
     const text = job.filesFailed > 0
       ? labels.folderFailedFiles(formatCount(job.filesFailed))
-      : labels.failureReason(job.reason ?? "file_failed");
+      : labels.jobReason(job.reason);
     return (
       <span className="mp-task-status">
         <span className="mp-task-status-text mp-task-status-text--error mp-folder-num">
@@ -107,7 +110,7 @@ export function FolderJobStatus({ job, pace }: { job: UploadFolderJob; pace: Upl
     rightText = ratioText;
     muted = true;
   } else if (job.state === "stopped") {
-    leftText = job.reason === "target_deleted" ? labels.folderTargetDeleted : labels.folderStoppedRow;
+    leftText = job.reason === "cancelled" ? labels.jobReason("cancelled") : labels.folderStoppedRow;
     rightText = ratioText;
     muted = true;
   } else if (job.state === "paused") {
@@ -161,29 +164,13 @@ export function folderJobMenuActions(
       tone: "danger",
       onSelect: () => handlers.onRemove(job.jobId),
     });
-  } else if (isFolderJobFailed(job)) {
-    if (options.canRun && job.filesFailed > 0) {
-      primary.push({
-        id: "retry",
-        icon: <Icon name="retry" />,
-        label: zhCN.transfers.retry,
-        onSelect: () => handlers.onRetryFailed(job.jobId),
-      });
-    }
-    if (job.filesFailed > 0) {
-      primary.push({
-        id: "toggle-failures",
-        icon: <Icon name={options.failuresOpen ? "chevron-up" : "chevron-down"} />,
-        label: options.failuresOpen ? labels.collapseFailures(job.name) : labels.expandFailures(job.name),
-        onSelect: () => handlers.onToggleFailures(job.jobId),
-      });
-    }
+  } else if (isFolderJobCancelOnly(job)) {
     danger.push({
-      id: "remove",
-      icon: <Icon name="trash" />,
-      label: labels.remove,
+      id: "cancel",
+      icon: <Icon name="x" />,
+      label: labels.cancel,
       tone: "danger",
-      onSelect: () => handlers.onRemove(job.jobId),
+      onSelect: () => handlers.onCancel(job.jobId),
     });
   } else if (isFolderJobActive(job)) {
     if (!isFolderJobHardStopped(options.pace)) {
@@ -201,8 +188,8 @@ export function folderJobMenuActions(
       tone: "danger",
       onSelect: () => handlers.onCancel(job.jobId),
     });
-  } else {
-    if (options.canRun && !isFolderJobHardStopped(options.pace)) {
+  } else if (canResumeFolderJob(job, options.pace)) {
+    if (options.canRun) {
       primary.push({
         id: "resume",
         icon: <Icon name="play" />,
@@ -210,6 +197,54 @@ export function folderJobMenuActions(
         onSelect: () => handlers.onResume(job.jobId),
       });
     }
+    if (job.filesFailed > 0) {
+      primary.push({
+        id: "toggle-failures",
+        icon: <Icon name={options.failuresOpen ? "chevron-up" : "chevron-down"} />,
+        label: options.failuresOpen ? labels.collapseFailures(job.name) : labels.expandFailures(job.name),
+        onSelect: () => handlers.onToggleFailures(job.jobId),
+      });
+    }
+    danger.push({
+      id: "cancel",
+      icon: <Icon name="x" />,
+      label: labels.cancel,
+      tone: "danger",
+      onSelect: () => handlers.onCancel(job.jobId),
+    });
+  } else if (isFolderJobFailed(job)) {
+    if (options.canRun && job.filesFailed > 0) {
+      primary.push({
+        id: "retry",
+        icon: <Icon name="retry" />,
+        label: zhCN.transfers.retry,
+        onSelect: () => handlers.onRetryFailed(job.jobId),
+      });
+    }
+    if (job.filesFailed > 0) {
+      primary.push({
+        id: "toggle-failures",
+        icon: <Icon name={options.failuresOpen ? "chevron-up" : "chevron-down"} />,
+        label: options.failuresOpen ? labels.collapseFailures(job.name) : labels.expandFailures(job.name),
+        onSelect: () => handlers.onToggleFailures(job.jobId),
+      });
+    }
+    danger.push(job.state === "done"
+      ? {
+          id: "remove",
+          icon: <Icon name="trash" />,
+          label: labels.remove,
+          tone: "danger",
+          onSelect: () => handlers.onRemove(job.jobId),
+        }
+      : {
+          id: "cancel",
+          icon: <Icon name="x" />,
+          label: labels.cancel,
+          tone: "danger",
+          onSelect: () => handlers.onCancel(job.jobId),
+        });
+  } else {
     danger.push({
       id: "cancel",
       icon: <Icon name="x" />,
@@ -261,6 +296,77 @@ export function FolderJobButtons({
     );
   }
 
+  if (isFolderJobCancelOnly(job)) {
+    return (
+      <IconButton
+        size="sm"
+        tone="danger"
+        label={labels.cancelJob(job.name)}
+        onClick={() => handlers.onCancel(job.jobId)}
+      >
+        <Icon name="x" size={16} />
+      </IconButton>
+    );
+  }
+
+  if (isFolderJobActive(job)) {
+    return (
+      <>
+        {!isFolderJobHardStopped(pace) ? (
+          <IconButton
+            size="sm"
+            label={labels.pauseJob(job.name)}
+            onClick={() => handlers.onPause(job.jobId)}
+          >
+            <Icon name="pause" size={16} />
+          </IconButton>
+        ) : null}
+        <IconButton
+          size="sm"
+          tone="danger"
+          label={labels.cancelJob(job.name)}
+          onClick={() => handlers.onCancel(job.jobId)}
+        >
+          <Icon name="x" size={16} />
+        </IconButton>
+      </>
+    );
+  }
+
+  if (canResumeFolderJob(job, pace)) {
+    return (
+      <>
+        {canRun ? (
+          <IconButton
+            size="sm"
+            label={labels.resumeJob(job.name)}
+            onClick={() => handlers.onResume(job.jobId)}
+          >
+            <Icon name="play" size={16} />
+          </IconButton>
+        ) : null}
+        {job.filesFailed > 0 ? (
+          <IconButton
+            size="sm"
+            label={failuresOpen ? labels.collapseFailures(job.name) : labels.expandFailures(job.name)}
+            aria-expanded={failuresOpen}
+            onClick={() => handlers.onToggleFailures(job.jobId)}
+          >
+            <Icon name={failuresOpen ? "chevron-up" : "chevron-down"} size={16} />
+          </IconButton>
+        ) : null}
+        <IconButton
+          size="sm"
+          tone="danger"
+          label={labels.cancelJob(job.name)}
+          onClick={() => handlers.onCancel(job.jobId)}
+        >
+          <Icon name="x" size={16} />
+        </IconButton>
+      </>
+    );
+  }
+
   if (isFolderJobFailed(job)) {
     return (
       <>
@@ -298,50 +404,15 @@ export function FolderJobButtons({
     );
   }
 
-  if (isFolderJobActive(job)) {
-    return (
-      <>
-        {!isFolderJobHardStopped(pace) ? (
-          <IconButton
-            size="sm"
-            label={labels.pauseJob(job.name)}
-            onClick={() => handlers.onPause(job.jobId)}
-          >
-            <Icon name="pause" size={16} />
-          </IconButton>
-        ) : null}
-        <IconButton
-          size="sm"
-          tone="danger"
-          label={labels.cancelJob(job.name)}
-          onClick={() => handlers.onCancel(job.jobId)}
-        >
-          <Icon name="x" size={16} />
-        </IconButton>
-      </>
-    );
-  }
-
   return (
-    <>
-      {canRun && !isFolderJobHardStopped(pace) ? (
-        <IconButton
-          size="sm"
-          label={labels.resumeJob(job.name)}
-          onClick={() => handlers.onResume(job.jobId)}
-        >
-          <Icon name="play" size={16} />
-        </IconButton>
-      ) : null}
-      <IconButton
-        size="sm"
-        tone="danger"
-        label={labels.cancelJob(job.name)}
-        onClick={() => handlers.onCancel(job.jobId)}
-      >
-        <Icon name="x" size={16} />
-      </IconButton>
-    </>
+    <IconButton
+      size="sm"
+      tone="danger"
+      label={labels.cancelJob(job.name)}
+      onClick={() => handlers.onCancel(job.jobId)}
+    >
+      <Icon name="x" size={16} />
+    </IconButton>
   );
 }
 
@@ -355,6 +426,7 @@ export interface FolderFailuresPanelProps {
   onRetryFailed: (jobId: string) => void;
   onLoadMore: (jobId: string) => void;
   onRetryLoad: (jobId: string) => void;
+  onHeightChange?: (height: number) => void;
 }
 
 /**
@@ -373,10 +445,29 @@ export function FolderFailuresPanel({
   onRetryFailed,
   onLoadMore,
   onRetryLoad,
+  onHeightChange,
 }: FolderFailuresPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onHeightChangeRef = useRef(onHeightChange);
+  onHeightChangeRef.current = onHeightChange;
+
+  useLayoutEffect(() => {
+    const el = panelRef.current;
+    if (!el || !onHeightChangeRef.current) return;
+    const report = () => {
+      const measured = Math.round(el.getBoundingClientRect().height || el.offsetHeight || 0);
+      onHeightChangeRef.current?.(measured);
+    };
+    report();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [job.jobId, items.length, loading, error, nextCursor]);
+
   const countText = formatCount(job.filesFailed);
   return (
-    <div className="mp-folder-failures" role="region" aria-label={labels.failuresRegionAria(job.name)}>
+    <div ref={panelRef} className="mp-folder-failures" role="region" aria-label={labels.failuresRegionAria(job.name)}>
       <div className="mp-folder-failures-head">
         <span className="mp-folder-failures-count">{labels.failuresHeading(countText)}</span>
         {canRun ? (

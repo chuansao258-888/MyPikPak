@@ -98,7 +98,6 @@ export function createUploadAdapter(capabilities: CapabilitySnapshotDto): {
       callIpc("transfer_upload_folder_control", () =>
         invokePendingFolderCommand("transfer_upload_folder_control", input),
       ).then((raw) => {
-        if (raw === null || raw === undefined) return null;
         const parsed = parseUploadFolders(raw);
         if (!parsed) throw invalidResponse("transfer_upload_folder_control");
         return parsed;

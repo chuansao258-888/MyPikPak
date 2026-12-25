@@ -89,6 +89,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             hubSnapshotReady={transfers.transferSnapshotReady}
             hubOptimistic={transfers.optimisticOverrides}
             hubFolderJobs={transfers.folderJobs}
+            hubFolderRevision={transfers.folderRevision}
             hubUploadPace={transfers.uploadPace}
             hubUploadFolderTotal={transfers.uploadFolderTotal}
             onRetryPending={transfers.retryPendingDownload}

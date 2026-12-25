@@ -51,13 +51,13 @@ export interface UploadTarget {
 
 export const LARGE_DROP_FILE_THRESHOLD = 500;
 
-/** LUP-B10: a drop with folders holding more than 500 files together opens 「确认上传」. */
+/** LUP-B10 / F15: only files inside folders count toward the 500-file threshold. */
 export function isLargeFolderDrop(candidates: readonly UploadCandidate[]): boolean {
-  const hasFolder = candidates.some((item) => item.kind === "directory");
-  if (!hasFolder) return false;
-  if (candidates.some((item) => item.scanning)) return true;
-  const totalFiles = candidates.reduce((sum, item) => sum + item.fileCount, 0);
-  return totalFiles > LARGE_DROP_FILE_THRESHOLD;
+  const folders = candidates.filter((item) => item.kind === "directory");
+  if (folders.length === 0) return false;
+  if (folders.some((item) => item.scanning)) return true;
+  const folderFiles = folders.reduce((sum, item) => sum + item.fileCount, 0);
+  return folderFiles > LARGE_DROP_FILE_THRESHOLD;
 }
 
 export function mergeUploadCandidates(current: readonly UploadCandidate[], added: readonly UploadCandidate[]) {

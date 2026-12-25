@@ -23,6 +23,21 @@ const EMPTY_BUCKET: FolderFailureBucket = {
   error: null,
 };
 
+function appendUniqueFailures(
+  existing: readonly UploadFolderFailure[],
+  incoming: readonly UploadFolderFailure[],
+): UploadFolderFailure[] {
+  const seen = new Set(existing.map((item) => item.taskId));
+  const merged = [...existing];
+  for (const item of incoming) {
+    if (!seen.has(item.taskId)) {
+      seen.add(item.taskId);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
 export function useFolderFailures({
   sessionId,
   folderJobsPort,
@@ -34,9 +49,16 @@ export function useFolderFailures({
   folderJobs: readonly UploadFolderJob[];
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
 }) {
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  // F2: at most one failure list is open at a time.
+  const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [buckets, setBuckets] = useState<Map<string, FolderFailureBucket>>(() => new Map());
   const mountedRef = useRef(true);
+  const expandedJobIdRef = useRef<string | null>(null);
+  expandedJobIdRef.current = expandedJobId;
+  const bucketsRef = useRef(buckets);
+  bucketsRef.current = buckets;
+  const reqGenRef = useRef<Map<string, number>>(new Map());
+  const prevFailedCountsRef = useRef<Map<string, number>>(new Map());
   const portRef = useRef(folderJobsPort);
   portRef.current = folderJobsPort;
   const onSessionChangedRef = useRef(onSessionChanged);
@@ -48,27 +70,18 @@ export function useFolderFailures({
   }, []);
 
   useEffect(() => {
-    setExpandedIds(new Set());
+    reqGenRef.current = new Map();
+    prevFailedCountsRef.current = new Map();
+    expandedJobIdRef.current = null;
+    setExpandedJobId(null);
     setBuckets(new Map());
   }, [sessionId]);
-
-  // Collapse a job's failure list once it no longer has failures (e.g. after retry).
-  useEffect(() => {
-    const failedIds = new Set(folderJobs.filter((job) => job.filesFailed > 0).map((job) => job.jobId));
-    setExpandedIds((prev) => {
-      let changed = false;
-      const next = new Set<string>();
-      for (const id of prev) {
-        if (failedIds.has(id)) next.add(id);
-        else changed = true;
-      }
-      return changed ? next : prev;
-    });
-  }, [folderJobs]);
 
   const fetchPage = useCallback((jobId: string, cursor: string | null) => {
     const port = portRef.current;
     if (!port) return;
+    const gen = (reqGenRef.current.get(jobId) ?? 0) + 1;
+    reqGenRef.current.set(jobId, gen);
     setBuckets((prev) => {
       const next = new Map(prev);
       const current = next.get(jobId) ?? EMPTY_BUCKET;
@@ -82,12 +95,14 @@ export function useFolderFailures({
     });
     void port.listUploadFolderFailures({ expectedSessionId: sessionId, jobId, cursor }).then(
       (page) => {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || reqGenRef.current.get(jobId) !== gen) return;
         setBuckets((prev) => {
           const next = new Map(prev);
           const current = next.get(jobId) ?? EMPTY_BUCKET;
           next.set(jobId, {
-            items: cursor === null ? page.items : [...current.items, ...page.items],
+            items: cursor === null
+              ? appendUniqueFailures([], page.items)
+              : appendUniqueFailures(current.items, page.items),
             nextCursor: page.nextCursor,
             loading: false,
             error: null,
@@ -96,7 +111,7 @@ export function useFolderFailures({
         });
       },
       (raw: unknown) => {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || reqGenRef.current.get(jobId) !== gen) return;
         const parsed = parseTransferPortError(raw);
         if (isSessionChangedError(parsed)) {
           onSessionChangedRef.current(parsed, sessionId);
@@ -116,40 +131,78 @@ export function useFolderFailures({
     );
   }, [sessionId]);
 
-  const toggleFailures = useCallback((jobId: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(jobId)) {
-        next.delete(jobId);
-        return next;
+  // F4: collapse when a job has no failures left; invalidate cached buckets when filesFailed changes.
+  useEffect(() => {
+    const nextCounts = new Map<string, number>();
+    for (const job of folderJobs) nextCounts.set(job.jobId, job.filesFailed);
+
+    const changedIds: string[] = [];
+    for (const [id, prevCount] of prevFailedCountsRef.current) {
+      if (nextCounts.get(id) !== prevCount) changedIds.push(id);
+    }
+    for (const [id, nextCount] of nextCounts) {
+      if (prevFailedCountsRef.current.has(id) && prevFailedCountsRef.current.get(id) !== nextCount) {
+        if (!changedIds.includes(id)) changedIds.push(id);
       }
-      next.add(jobId);
-      fetchPage(jobId, null);
-      return next;
-    });
+    }
+    prevFailedCountsRef.current = nextCounts;
+
+    const currentOpen = expandedJobIdRef.current;
+    if (currentOpen !== null && (nextCounts.get(currentOpen) ?? 0) <= 0) {
+      expandedJobIdRef.current = null;
+      setExpandedJobId(null);
+    }
+
+    if (changedIds.length > 0) {
+      for (const id of changedIds) {
+        reqGenRef.current.set(id, (reqGenRef.current.get(id) ?? 0) + 1);
+      }
+      setBuckets((prev) => {
+        let mutated = false;
+        const next = new Map(prev);
+        for (const id of changedIds) {
+          if (next.delete(id)) mutated = true;
+        }
+        return mutated ? next : prev;
+      });
+      if (currentOpen !== null && changedIds.includes(currentOpen) && (nextCounts.get(currentOpen) ?? 0) > 0) {
+        fetchPage(currentOpen, null);
+      }
+    }
+  }, [folderJobs, fetchPage]);
+
+  // F3: read current expansion outside the state updater so StrictMode never double-fetches.
+  const toggleFailures = useCallback((jobId: string) => {
+    if (expandedJobIdRef.current === jobId) {
+      expandedJobIdRef.current = null;
+      setExpandedJobId(null);
+      return;
+    }
+    expandedJobIdRef.current = jobId;
+    setExpandedJobId(jobId);
+    fetchPage(jobId, null);
   }, [fetchPage]);
 
   const collapseFailures = useCallback((jobId: string) => {
-    setExpandedIds((prev) => {
-      if (!prev.has(jobId)) return prev;
-      const next = new Set(prev);
-      next.delete(jobId);
-      return next;
-    });
+    if (expandedJobIdRef.current !== jobId) return;
+    expandedJobIdRef.current = null;
+    setExpandedJobId(null);
   }, []);
 
   const loadMoreFailures = useCallback((jobId: string) => {
-    const bucket = buckets.get(jobId);
+    const bucket = bucketsRef.current.get(jobId);
     if (!bucket || bucket.loading || bucket.nextCursor === null) return;
     fetchPage(jobId, bucket.nextCursor);
-  }, [buckets, fetchPage]);
+  }, [fetchPage]);
 
+  // F4: guard retry with loading so a page-0 reset cannot interleave with an in-flight read.
   const retryLoadFailures = useCallback((jobId: string) => {
+    if (bucketsRef.current.get(jobId)?.loading) return;
     fetchPage(jobId, null);
   }, [fetchPage]);
 
   return {
-    expandedIds,
+    expandedJobId,
     buckets,
     toggleFailures,
     collapseFailures,

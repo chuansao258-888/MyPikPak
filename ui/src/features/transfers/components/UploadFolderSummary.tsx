@@ -122,8 +122,12 @@ export function UploadFolderSummary({
   const showResumeAll = !showPauseAll && canRun && !isFolderJobHardStopped(pace)
     && jobs.some((job) => job.state === "paused");
 
-  const countdown = pace.resumesAtMs !== null
-    ? formatMediaDuration(Math.max(0, Math.ceil((pace.resumesAtMs - nowMs) / 1000)) * 1000, { hours: false })
+  // F11: at <= 0 s show 「即将继续」 instead of sitting at 0:00.
+  const remainingSeconds = pace.resumesAtMs !== null
+    ? Math.ceil((pace.resumesAtMs - nowMs) / 1000)
+    : null;
+  const countdown = remainingSeconds !== null && remainingSeconds > 0
+    ? formatMediaDuration(remainingSeconds * 1000, { hours: false })
     : null;
 
   const gate = (() => {
@@ -133,7 +137,11 @@ export function UploadFolderSummary({
         return {
           tone: "quiet" as const,
           icon: "clock" as const,
-          text: countdown ? labels.gateSlowed(countdown) : labels.gateSlowedNoTimer,
+          text: countdown
+            ? labels.gateSlowed(countdown)
+            : remainingSeconds !== null
+              ? labels.gateSlowedResuming
+              : labels.gateSlowedNoTimer,
           canResume: false,
         };
       case "network":
@@ -161,7 +169,11 @@ export function UploadFolderSummary({
         return {
           tone: "warn" as const,
           icon: "alert" as const,
-          text: countdown ? labels.gateDaily(countdown) : labels.gateDailyNoTimer,
+          text: countdown
+            ? labels.gateDaily(countdown)
+            : remainingSeconds !== null
+              ? labels.gateDailyResuming
+              : labels.gateDailyNoTimer,
           canResume: canRun,
         };
     }

@@ -3,12 +3,14 @@ import type { Dispatch, SetStateAction } from "react";
 import { isSessionChangedError } from "../../../domain/portError";
 import { resolveMessage } from "../../../locales/zh-CN";
 import {
-  EMPTY_UPLOAD_FOLDER_TOTAL,
   EMPTY_UPLOAD_PACE,
+  applyFolderSnapshot,
+  applyFolderStreamEvent,
   computeFolderTotal,
+  createFolderSyncState,
   isFolderJobActive,
-  mergeFolderJobs,
   sortFolderJobs,
+  type FolderSyncState,
   type UploadFolderControlAction,
   type UploadFolderJob,
   type UploadFolderJobsPort,
@@ -20,6 +22,8 @@ import {
 import { parseTransferPortError } from "../state/reducer";
 import type { PageNotice, TransferPortError } from "../state/types";
 
+const MAX_RESYNC_RETRIES = 2;
+
 interface FolderJobOptimisticPatch {
   state?: UploadFolderJob["state"];
   speedBps?: number;
@@ -28,11 +32,21 @@ interface FolderJobOptimisticPatch {
   token: number;
 }
 
+interface PendingControlIntent {
+  key: string;
+  lockKeys: string[];
+  jobIds: string[];
+  action: UploadFolderControlAction;
+  token: number;
+  affectedIds: string[];
+}
+
 export interface UseFolderJobsStateParams {
   sessionId: string;
   upload: boolean;
   folderJobsPort?: UploadFolderJobsPort;
   hubFolderJobs?: readonly UploadFolderJob[];
+  hubFolderRevision?: number;
   hubUploadPace?: UploadPace;
   hubUploadFolderTotal?: UploadFolderTotal;
   onHubFolderReconcile?: (snapshot: UploadFolders) => void;
@@ -46,32 +60,50 @@ export function useFolderJobsState({
   upload,
   folderJobsPort,
   hubFolderJobs,
+  hubFolderRevision,
   hubUploadPace,
   hubUploadFolderTotal,
   onHubFolderReconcile,
   onSessionChanged,
   setNotice,
 }: UseFolderJobsStateParams) {
-  const [rawJobs, setRawJobs] = useState<UploadFolderJob[]>(() =>
-    hubFolderJobs ? sortFolderJobs(hubFolderJobs) : [],
-  );
-  const [rawPace, setRawPace] = useState<UploadPace>(() => hubUploadPace ?? EMPTY_UPLOAD_PACE);
-  const [rawTotal, setRawTotal] = useState<UploadFolderTotal>(() =>
-    hubUploadFolderTotal ?? (hubFolderJobs?.length ? computeFolderTotal(hubFolderJobs) : EMPTY_UPLOAD_FOLDER_TOTAL),
-  );
+  const initialSync = createFolderSyncState({
+    revision: hubFolderRevision,
+    jobs: hubFolderJobs,
+    pace: hubUploadPace,
+    total: hubUploadFolderTotal,
+  });
+  const [rawJobs, setRawJobs] = useState<UploadFolderJob[]>(() => initialSync.jobs);
+  const [rawPace, setRawPace] = useState<UploadPace>(() => initialSync.pace);
+  const [rawTotal, setRawTotal] = useState<UploadFolderTotal>(() => initialSync.total);
   const [patches, setPatches] = useState<Map<string, FolderJobOptimisticPatch>>(() => new Map());
   const [removingIds, setRemovingIds] = useState<Map<string, number>>(() => new Map());
   const [paceOverride, setPaceOverride] = useState<{ pace: UploadPace; token: number } | null>(null);
 
   const mountedRef = useRef(true);
+  const sessionEpochRef = useRef(0);
+  const syncRef = useRef<FolderSyncState>(initialSync);
+  const resyncInFlightRef = useRef(false);
+  const resyncPendingRef = useRef(false);
+  const resyncAttemptsRef = useRef(0);
   const tokenSeqRef = useRef(0);
   const inFlightRef = useRef(new Set<string>());
+  const pendingIntentsRef = useRef(new Map<string, PendingControlIntent>());
   const portRef = useRef(folderJobsPort);
   portRef.current = folderJobsPort;
+  const hubManagedRef = useRef(hubFolderJobs !== undefined);
+  hubManagedRef.current = hubFolderJobs !== undefined;
   const onSessionChangedRef = useRef(onSessionChanged);
   onSessionChangedRef.current = onSessionChanged;
   const onHubReconcileRef = useRef(onHubFolderReconcile);
   onHubReconcileRef.current = onHubFolderReconcile;
+
+  const commitSync = useCallback((next: FolderSyncState) => {
+    syncRef.current = next;
+    setRawJobs(next.jobs);
+    setRawPace(next.pace);
+    setRawTotal(next.total);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -79,58 +111,108 @@ export function useFolderJobsState({
   }, []);
 
   useEffect(() => {
+    sessionEpochRef.current += 1;
+    resyncInFlightRef.current = false;
+    resyncPendingRef.current = false;
+    resyncAttemptsRef.current = 0;
+    pendingIntentsRef.current = new Map();
+    inFlightRef.current = new Set();
     setPatches(new Map());
     setRemovingIds(new Map());
     setPaceOverride(null);
-    inFlightRef.current = new Set();
-  }, [sessionId]);
+    if (!hubManagedRef.current) {
+      commitSync(createFolderSyncState());
+    }
+  }, [sessionId, commitSync]);
 
   useEffect(() => {
-    if (hubFolderJobs !== undefined) setRawJobs(sortFolderJobs(hubFolderJobs));
-  }, [hubFolderJobs]);
+    if (hubFolderJobs === undefined) return;
+    if (hubFolderRevision !== undefined && hubFolderRevision >= 0 && hubFolderRevision < syncRef.current.revision) {
+      return;
+    }
+    const sorted = sortFolderJobs(hubFolderJobs);
+    const nextRev = hubFolderRevision !== undefined && hubFolderRevision >= 0
+      ? Math.max(syncRef.current.revision, hubFolderRevision)
+      : syncRef.current.revision;
+    const nextPace = hubUploadPace ?? syncRef.current.pace;
+    const nextTotal = hubUploadFolderTotal
+      ?? (sorted.length > 0 ? computeFolderTotal(sorted, syncRef.current.total) : syncRef.current.total);
+    commitSync({
+      revision: nextRev,
+      minRevision: Math.max(syncRef.current.minRevision, nextRev),
+      jobs: sorted,
+      pace: nextPace,
+      total: nextTotal,
+    });
+  }, [hubFolderJobs, hubFolderRevision, hubUploadPace, hubUploadFolderTotal, commitSync]);
 
-  useEffect(() => {
-    if (hubUploadPace !== undefined) setRawPace(hubUploadPace);
-  }, [hubUploadPace]);
+  const resyncFoldersRef = useRef<() => void>(() => undefined);
 
-  useEffect(() => {
-    if (hubUploadFolderTotal !== undefined) setRawTotal(hubUploadFolderTotal);
-  }, [hubUploadFolderTotal]);
+  const applyAuthoritative = useCallback((snapshot: UploadFolders): boolean => {
+    onHubReconcileRef.current?.(snapshot);
+    const result = applyFolderSnapshot(syncRef.current, snapshot);
+    if (result.applied) {
+      resyncAttemptsRef.current = 0;
+      commitSync(result.state);
+      return true;
+    }
+    if (result.needsResync && !hubManagedRef.current && resyncAttemptsRef.current < MAX_RESYNC_RETRIES) {
+      resyncAttemptsRef.current += 1;
+      resyncFoldersRef.current();
+    }
+    return false;
+  }, [commitSync]);
 
-  const applyAuthoritative = useCallback((snapshot: UploadFolders) => {
-    const sorted = sortFolderJobs(snapshot.jobs);
-    setRawJobs(sorted);
-    setRawPace(snapshot.pace);
-    setRawTotal(snapshot.total);
-    onHubReconcileRef.current?.({ ...snapshot, jobs: sorted });
-  }, []);
+  const resyncFolders = useCallback(() => {
+    const port = portRef.current;
+    if (!port) return;
+    if (resyncInFlightRef.current) {
+      resyncPendingRef.current = true;
+      return;
+    }
+    resyncInFlightRef.current = true;
+    resyncPendingRef.current = false;
+    const capturedEpoch = sessionEpochRef.current;
+    void port.getUploadFolders({ expectedSessionId: sessionId }).then(
+      (snapshot) => {
+        if (!mountedRef.current || sessionEpochRef.current !== capturedEpoch) return;
+        applyAuthoritative(snapshot);
+      },
+      (raw: unknown) => {
+        if (!mountedRef.current || sessionEpochRef.current !== capturedEpoch) return;
+        const parsed = parseTransferPortError(raw);
+        if (isSessionChangedError(parsed)) onSessionChangedRef.current(parsed, sessionId);
+      },
+    ).finally(() => {
+      if (!mountedRef.current || sessionEpochRef.current !== capturedEpoch) return;
+      resyncInFlightRef.current = false;
+      if (resyncPendingRef.current) {
+        resyncPendingRef.current = false;
+        resyncFoldersRef.current();
+      }
+    });
+  }, [sessionId, applyAuthoritative]);
+  resyncFoldersRef.current = resyncFolders;
 
   // Load initial snapshot when rendered standalone (or before the hub has fetched).
   useEffect(() => {
     if (!upload || !folderJobsPort || hubFolderJobs !== undefined) return;
-    let active = true;
-    void folderJobsPort.getUploadFolders({ expectedSessionId: sessionId }).then(
-      (snapshot) => {
-        if (active && mountedRef.current) applyAuthoritative(snapshot);
-      },
-      (raw: unknown) => {
-        if (!active || !mountedRef.current) return;
-        const parsed = parseTransferPortError(raw);
-        if (isSessionChangedError(parsed)) onSessionChangedRef.current(parsed, sessionId);
-      },
-    );
-    return () => { active = false; };
-  }, [upload, folderJobsPort, hubFolderJobs, sessionId, applyAuthoritative]);
+    resyncFolders();
+  }, [upload, folderJobsPort, hubFolderJobs, sessionId, resyncFolders]);
 
   const applyFolderEvent = useCallback((event: UploadFolderStreamEvent) => {
     if (event.sessionId !== sessionId) return;
-    if (event.kind === "folders") {
-      setRawJobs((prev) => mergeFolderJobs(prev, event.changed, event.removed));
-      setRawTotal(event.total);
-    } else if (event.kind === "pace") {
-      setRawPace(event.pace);
-    }
-  }, [sessionId]);
+    if (event.kind !== "folders" && event.kind !== "pace") return;
+    const result = applyFolderStreamEvent(syncRef.current, event);
+    syncRef.current = result.state;
+    if (result.applied) commitSync(result.state);
+    if (result.needsResync && !hubManagedRef.current) resyncFoldersRef.current();
+  }, [sessionId, commitSync]);
+
+  const handleResyncRequired = useCallback(() => {
+    if (!upload || hubManagedRef.current) return;
+    resyncFoldersRef.current();
+  }, [upload]);
 
   const jobs = useMemo<UploadFolderJob[]>(() => {
     if (patches.size === 0 && removingIds.size === 0) return rawJobs;
@@ -163,17 +245,36 @@ export function useFolderJobsState({
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
 
-  const runFolderControl = useCallback((
+  const clearOptimisticIntent = useCallback((intent: PendingControlIntent) => {
+    if (!mountedRef.current) return;
+    if (intent.affectedIds.length > 0) {
+      setPatches((prev) => {
+        let changed = false;
+        const next = new Map(prev);
+        for (const id of intent.affectedIds) {
+          if (next.get(id)?.token === intent.token) { next.delete(id); changed = true; }
+        }
+        return changed ? next : prev;
+      });
+      setRemovingIds((prev) => {
+        let changed = false;
+        const next = new Map(prev);
+        for (const id of intent.affectedIds) {
+          if (next.get(id) === intent.token) { next.delete(id); changed = true; }
+        }
+        return changed ? next : prev;
+      });
+    }
+    if (intent.jobIds.length === 0 && intent.action === "resume") {
+      setPaceOverride((prev) => (prev?.token === intent.token ? null : prev));
+    }
+  }, []);
+
+  const applyOptimisticIntent = useCallback((
     jobIds: string[],
     action: UploadFolderControlAction,
-  ) => {
-    const port = portRef.current;
-    if (!port) return;
-    const lockKeys = jobIds.length === 0 ? ["__all__"] : jobIds;
-    if (lockKeys.some((key) => inFlightRef.current.has(key))) return;
-    for (const key of lockKeys) inFlightRef.current.add(key);
-
-    const token = ++tokenSeqRef.current;
+    token: number,
+  ): string[] => {
     const current = jobsRef.current;
     const targetJobs = jobIds.length === 0
       ? current
@@ -183,7 +284,9 @@ export function useFolderJobsState({
     // UX-01: same-frame optimistic state update before the port replies.
     if (action === "cancel" || action === "remove") {
       const toHide = jobIds.length === 0
-        ? targetJobs.filter((job) => action === "cancel" ? job.state !== "done" : job.state === "done").map((job) => job.jobId)
+        ? targetJobs.filter((job) =>
+            action === "cancel" ? job.state !== "done" : job.state === "done" && job.filesFailed === 0,
+          ).map((job) => job.jobId)
         : targetJobs.map((job) => job.jobId);
       affectedIds.push(...toHide);
       if (toHide.length > 0) {
@@ -191,6 +294,14 @@ export function useFolderJobsState({
           const next = new Map(prev);
           for (const id of toHide) next.set(id, token);
           return next;
+        });
+        setPatches((prev) => {
+          let changed = false;
+          const next = new Map(prev);
+          for (const id of toHide) {
+            if (next.delete(id)) changed = true;
+          }
+          return changed ? next : prev;
         });
       }
     } else if (action === "pause") {
@@ -227,70 +338,101 @@ export function useFolderJobsState({
         setPatches((prev) => new Map([...prev, ...nextPatches]));
       }
     }
+    return affectedIds;
+  }, []);
 
-    const clearOptimistic = () => {
-      if (!mountedRef.current) return;
-      if (affectedIds.length > 0) {
-        setPatches((prev) => {
-          let changed = false;
-          const next = new Map(prev);
-          for (const id of affectedIds) {
-            if (next.get(id)?.token === token) { next.delete(id); changed = true; }
-          }
-          return changed ? next : prev;
-        });
-        setRemovingIds((prev) => {
-          let changed = false;
-          const next = new Map(prev);
-          for (const id of affectedIds) {
-            if (next.get(id) === token) { next.delete(id); changed = true; }
-          }
-          return changed ? next : prev;
-        });
-      }
-      if (jobIds.length === 0 && action === "resume") {
-        setPaceOverride((prev) => (prev?.token === token ? null : prev));
-      }
-    };
+  const isLocked = (lockKeys: readonly string[], isAll: boolean): boolean =>
+    inFlightRef.current.has("__all__")
+    || (isAll && inFlightRef.current.size > 0)
+    || lockKeys.some((key) => inFlightRef.current.has(key));
+
+  const dispatchRef = useRef<(intent: PendingControlIntent) => void>(() => undefined);
+
+  const drainPending = useCallback(() => {
+    for (const [key, queued] of [...pendingIntentsRef.current.entries()]) {
+      if (isLocked(queued.lockKeys, queued.jobIds.length === 0)) continue;
+      pendingIntentsRef.current.delete(key);
+      dispatchRef.current(queued);
+    }
+  }, []);
+
+  const dispatchControl = useCallback((intent: PendingControlIntent) => {
+    const port = portRef.current;
+    if (!port) return;
+    for (const key of intent.lockKeys) inFlightRef.current.add(key);
+    const capturedEpoch = sessionEpochRef.current;
 
     const release = () => {
-      for (const key of lockKeys) inFlightRef.current.delete(key);
+      for (const key of intent.lockKeys) inFlightRef.current.delete(key);
     };
 
-    const refresh = () => {
-      void port.getUploadFolders({ expectedSessionId: sessionId }).then(
-        (snapshot) => {
-          if (mountedRef.current) applyAuthoritative(snapshot);
-        },
-        () => undefined,
-      );
-    };
-
-    void port.controlUploadFolders({ expectedSessionId: sessionId, jobIds, action }).then(
+    void port.controlUploadFolders({
+      expectedSessionId: sessionId,
+      jobIds: intent.jobIds,
+      action: intent.action,
+    }).then(
       (snapshot) => {
         release();
-        if (snapshot && mountedRef.current) applyAuthoritative(snapshot);
-        clearOptimistic();
-        if (!snapshot) refresh();
+        if (!mountedRef.current || sessionEpochRef.current !== capturedEpoch) return;
+        applyAuthoritative(snapshot);
+        clearOptimisticIntent(intent);
+        drainPending();
       },
       (raw: unknown) => {
         release();
-        clearOptimistic();
+        if (!mountedRef.current || sessionEpochRef.current !== capturedEpoch) return;
+        clearOptimisticIntent(intent);
         const failure = parseTransferPortError(raw);
         if (isSessionChangedError(failure)) {
-          if (mountedRef.current) onSessionChangedRef.current(failure, sessionId);
+          pendingIntentsRef.current.clear();
+          onSessionChangedRef.current(failure, sessionId);
+          return;
+        }
+        // F10: if the user already queued a newer wish for this target, let it run.
+        if (pendingIntentsRef.current.has(intent.key)) {
+          drainPending();
           return;
         }
         const retryAction = failure.retry === "manual"
-          ? () => runFolderControl(jobIds, action)
+          ? () => runFolderControlRef.current(intent.jobIds, intent.action)
           : undefined;
-        if (mountedRef.current) {
-          setNotice({ tone: "error", message: resolveMessage(failure.messageKey), retry: retryAction });
-        }
-        refresh();
+        setNotice({ tone: "error", message: resolveMessage(failure.messageKey), retry: retryAction });
+        resyncFoldersRef.current();
+        drainPending();
       },
     );
-  }, [sessionId, applyAuthoritative, setNotice]);
+  }, [sessionId, applyAuthoritative, clearOptimisticIntent, drainPending, setNotice]);
+  dispatchRef.current = dispatchControl;
+
+  const runFolderControlRef = useRef<(jobIds: string[], action: UploadFolderControlAction) => void>(() => undefined);
+
+  // F10: last wish wins — a click while in flight updates optimistically and sends next.
+  const runFolderControl = useCallback((
+    jobIds: string[],
+    action: UploadFolderControlAction,
+  ) => {
+    if (!portRef.current) return;
+    const isAll = jobIds.length === 0;
+    const lockKeys = isAll ? ["__all__"] : jobIds;
+    const key = isAll ? "__all__" : [...jobIds].sort().join(",");
+
+    const superseded = pendingIntentsRef.current.get(key);
+    if (superseded) {
+      pendingIntentsRef.current.delete(key);
+      clearOptimisticIntent(superseded);
+    }
+
+    const token = ++tokenSeqRef.current;
+    const affectedIds = applyOptimisticIntent(jobIds, action, token);
+    const intent: PendingControlIntent = { key, lockKeys, jobIds, action, token, affectedIds };
+
+    if (isLocked(lockKeys, isAll)) {
+      pendingIntentsRef.current.set(key, intent);
+      return;
+    }
+    dispatchControl(intent);
+  }, [applyOptimisticIntent, clearOptimisticIntent, dispatchControl]);
+  runFolderControlRef.current = runFolderControl;
 
   return {
     folderJobs: jobs,
@@ -298,6 +440,7 @@ export function useFolderJobsState({
     uploadFolderTotal: total,
     removingFolderIds: removingIds,
     applyFolderEvent,
+    handleResyncRequired,
     runFolderControl,
   };
 }

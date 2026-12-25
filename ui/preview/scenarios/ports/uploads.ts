@@ -78,6 +78,43 @@ function buildLupSeed(lupState: PreviewLupState | undefined): {
     return { jobs: [], pace: EMPTY_UPLOAD_PACE, total: EMPTY_UPLOAD_FOLDER_TOTAL, failures };
   }
 
+  if (lupState === "scale-failures") {
+    const midJobId = "lup-scale-fail-0151";
+    failures.set(
+      midJobId,
+      Array.from({ length: 105 }, (_, i) => ({
+        taskId: `scale-fail-${i + 1}`,
+        relativePath: `img_${String(i + 1).padStart(4, "0")}.jpg`,
+        reason: i % 2 === 0 ? "source_missing" : "source_unreadable",
+      })),
+    );
+    const jobs: UploadFolderJob[] = Array.from({ length: 300 }, (_, idx) => {
+      const n = String(idx + 1).padStart(4, "0");
+      const running = idx === 0;
+      const failed = idx >= 1 && idx <= 199;
+      const failCount = idx === 150 ? 105 : failed ? 2 : 0;
+      return makeJob({
+        jobId: `lup-scale-fail-${n}`,
+        position: idx + 1,
+        name: `示例套图 ${n}`,
+        state: running ? "running" : failed ? "done" : "waiting",
+        filesTotal: 800,
+        bytesTotal: Math.round(420 * MB),
+        filesDone: running ? 356 : failed ? 800 - failCount : 0,
+        bytesDone: running ? Math.round(187 * MB) : failed ? Math.round(418 * MB) : 0,
+        filesFailed: failCount,
+        speedBps: running ? Math.round(6.2 * MB) : 0,
+        completedAtMs: failed ? 1_766_700_000_000 + idx * 1000 : null,
+      });
+    });
+    return {
+      jobs,
+      pace: EMPTY_UPLOAD_PACE,
+      total: computeFolderTotal(jobs),
+      failures,
+    };
+  }
+
   if (lupState === "scale") {
     const jobs: UploadFolderJob[] = Array.from({ length: 2000 }, (_, idx) => {
       const n = String(idx + 1).padStart(4, "0");
@@ -311,6 +348,7 @@ export function syntheticUploads(
   const subscribers = new Set<(event: TransferEvent) => void>();
 
   let folderJobs: UploadFolderJob[] = [];
+  let folderRevision = 0;
   let uploadPace: UploadPace = EMPTY_UPLOAD_PACE;
   let uploadFolderTotal: UploadFolderTotal = EMPTY_UPLOAD_FOLDER_TOTAL;
   let folderFailures = new Map<string, UploadFolderFailure[]>();
@@ -318,6 +356,7 @@ export function syntheticUploads(
   function resetFolderState() {
     const seeded = buildLupSeed(lupState);
     folderJobs = seeded.jobs.map((job) => ({ ...job }));
+    folderRevision = 0;
     uploadPace = { ...seeded.pace };
     uploadFolderTotal = { ...seeded.total };
     folderFailures = seeded.failures;
@@ -341,12 +380,14 @@ export function syntheticUploads(
     for (const send of subscribers) send({ kind: "snapshot", ...snapshot(id) });
   };
   const emitFolders = (id: string, changed: UploadFolderJob[], removed: string[] = []) => {
+    folderRevision += 1;
     for (const send of subscribers) {
-      send({ kind: "folders", sessionId: id, changed, removed, total: uploadFolderTotal });
+      send({ kind: "folders", sessionId: id, revision: folderRevision, changed, removed, total: uploadFolderTotal });
     }
   };
   const emitPace = (id: string) => {
-    for (const send of subscribers) send({ kind: "pace", sessionId: id, pace: uploadPace });
+    folderRevision += 1;
+    for (const send of subscribers) send({ kind: "pace", sessionId: id, revision: folderRevision, pace: uploadPace });
   };
   const candidate = (id: string, name: string, size: number): UploadCandidate => ({
     sourceGrantId: id, kind: "file", displayName: name, relativeDir: "", fileCount: 1,
@@ -354,6 +395,7 @@ export function syntheticUploads(
   });
 
   const folderSnapshot = (): UploadFolders => ({
+    revision: folderRevision,
     jobs: folderJobs.map((job) => ({ ...job })),
     pace: { ...uploadPace },
     total: { ...uploadFolderTotal },
@@ -388,9 +430,10 @@ export function syntheticUploads(
       if (replay) return replay;
       const uniqueIds = [...new Set(sourceGrantIds)];
       const sources = uniqueIds.flatMap((id) => grants.get(id) ?? []);
-      const totalFiles = sources.reduce((sum, item) => sum + item.fileCount, 0);
-      const isFolderBatch = sources.some((item) => item.kind === "directory")
-        && (totalFiles > 500 || sources.some((item) => item.scanning));
+      const folderSources = sources.filter((item) => item.kind === "directory");
+      const folderFiles = folderSources.reduce((sum, item) => sum + item.fileCount, 0);
+      const isFolderBatch = folderSources.length > 0
+        && (folderFiles > 500 || folderSources.some((item) => item.scanning));
 
       if (isFolderBatch) {
         const created: UploadFolderJob[] = sources.map((source, idx) => makeJob({
@@ -414,7 +457,7 @@ export function syntheticUploads(
           folders: created,
           acceptedCount: created.length,
           rejectedCount: 0,
-          expandedFileCount: totalFiles,
+          expandedFileCount: folderFiles,
           emptyDirectoryCount: 0,
         };
         requests.set(requestId, result);

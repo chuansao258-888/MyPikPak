@@ -25,6 +25,7 @@ export interface TransfersSubscriptionParams {
   hubOptimistic: HubOptimisticMap;
   initialFilter?: TransferFilter;
   onFolderEvent?: (event: UploadFolderStreamEvent) => void;
+  onResyncFolders?: () => void;
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
   setNotice: Dispatch<SetStateAction<PageNotice | null>>;
 }
@@ -38,6 +39,7 @@ export function useTransfersSubscription({
   hubOptimistic,
   initialFilter,
   onFolderEvent,
+  onResyncFolders,
   onSessionChanged,
   setNotice,
 }: TransfersSubscriptionParams) {
@@ -59,6 +61,8 @@ export function useTransfersSubscription({
   onSessionChangedRef.current = onSessionChanged;
   const onFolderEventRef = useRef(onFolderEvent);
   onFolderEventRef.current = onFolderEvent;
+  const onResyncFoldersRef = useRef(onResyncFolders);
+  onResyncFoldersRef.current = onResyncFolders;
 
   const updateTransfers = useCallback((updater: (prev: TransfersState) => TransfersState) => {
     setState((prev) => updater(prev));
@@ -118,6 +122,7 @@ export function useTransfersSubscription({
           onInvalid: report,
           onFolderEvent: (event) => onFolderEventRef.current?.(event),
           onResync: () => {
+            onResyncFoldersRef.current?.();
             void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then(
               (result) => { if (!disposed) applySnapshot(result); },
               report,

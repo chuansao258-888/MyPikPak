@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-type LupState = "confirm" | "running" | "slowed" | "offline" | "full" | "failures" | "done" | "scale";
+type LupState = "confirm" | "running" | "slowed" | "offline" | "full" | "failures" | "done" | "scale" | "scale-failures";
 
 async function openLupState(page: Page, lupState: LupState, width: number) {
   await page.setViewportSize({ width, height: width < 1000 ? 720 : 900 });
@@ -94,11 +94,98 @@ for (const width of [1440, 980]) {
     await expect(page.getByRole("option", { name: /示例套图 300/ }).getByRole("button", { name: "打开文件夹" })).toBeVisible();
   });
 
-  test(`lup_b33 scale virtualization at ${width}px: 2000 jobs render windowed slice`, async ({ page }) => {
+  test(`lup_b33_b35 scale virtualization and order at ${width}px: 2000 jobs render windowed slice with running first`, async ({ page }) => {
     await openLupState(page, "scale", width);
-    await expect(page.getByRole("option", { name: /示例套图 0001/ })).toBeVisible();
+    // LUP-B35: running job (0101) leads 「全部」, followed by waiting (0102); done rows sit at the end.
+    const firstOption = page.getByRole("option").first();
+    await expect(firstOption).toContainText("示例套图 0101");
+    await expect(page.getByRole("option").nth(1)).toContainText("示例套图 0102");
     const rendered = await page.getByRole("option").count();
     expect(rendered).toBeGreaterThan(0);
     expect(rendered).toBeLessThan(80);
+  });
+
+  test(`lup_f2_b30 300 jobs with expanded failure list in middle at ${width}px: nothing jumps or overlaps`, async ({ page }) => {
+    await openLupState(page, "scale-failures", width);
+    await expect(page.getByRole("option").first()).toContainText("示例套图 0001");
+
+    const scroller = page.locator(".mp-content-scroll");
+    const list = page.locator(".mp-task-list");
+
+    // Scroll to the failed job in the middle (index 150 -> 示例套图 0151) and open its 100-item failure list.
+    await scroller.evaluate((el) => {
+      el.scrollTop = 150 * 56;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    const midRow = page.getByRole("option", { name: /示例套图 0151/ });
+    await expect(midRow).toBeVisible();
+    await midRow.getByRole("button", { name: "查看失败文件 示例套图 0151" }).click();
+
+    const panel = page.getByRole("region", { name: "示例套图 0151 失败文件列表" });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("listitem")).toHaveCount(100);
+
+    // F14: the failure panel is never nested inside a listbox.
+    expect(await panel.evaluate((el) => el.closest('[role="listbox"]') === null)).toBe(true);
+
+    // Geometry check: row 150 sits directly above the panel without overlap.
+    const midBox = await midRow.boundingBox();
+    const panelBox = await panel.boundingBox();
+    expect(midBox).not.toBeNull();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.y).toBeGreaterThanOrEqual(midBox!.y + midBox!.height - 1);
+    expect(panelBox!.height).toBeGreaterThan(2000);
+
+    const heightWithPanelOpen = await list.evaluate((el) => el.getBoundingClientRect().height);
+
+    // Scroll into the middle of the open panel: panel stays mounted and total height stays steady.
+    await scroller.evaluate((el, offset) => {
+      el.scrollTop = offset;
+      el.dispatchEvent(new Event("scroll"));
+    }, 150 * 56 + 1200);
+    await expect(panel).toBeVisible();
+    const heightMidPanel = await list.evaluate((el) => el.getBoundingClientRect().height);
+    expect(Math.abs(heightMidPanel - heightWithPanelOpen)).toBeLessThanOrEqual(4);
+
+    // Scroll to the bottom edge of the panel: row 151 sits cleanly below the panel with no overlap.
+    await scroller.evaluate((el, offset) => {
+      el.scrollTop = offset;
+      el.dispatchEvent(new Event("scroll"));
+    }, 150 * 56 + Math.round(panelBox!.height) - 200);
+    const nextRow = page.getByRole("option", { name: /示例套图 0152/ });
+    await expect(nextRow).toBeVisible();
+    const panelBoxAfter = await panel.boundingBox();
+    const nextRowBox = await nextRow.boundingBox();
+    expect(panelBoxAfter).not.toBeNull();
+    expect(nextRowBox).not.toBeNull();
+    expect(nextRowBox!.y).toBeGreaterThanOrEqual(panelBoxAfter!.y + panelBoxAfter!.height - 1);
+
+    // Scroll far past the panel so row 150 leaves the slice: total height must NOT collapse (no jump).
+    await scroller.evaluate((el, offset) => {
+      el.scrollTop = offset;
+      el.dispatchEvent(new Event("scroll"));
+    }, 240 * 56 + Math.round(panelBox!.height));
+    await expect(page.getByRole("option", { name: /示例套图 0241/ })).toBeVisible();
+    const heightPastPanel = await list.evaluate((el) => el.getBoundingClientRect().height);
+    expect(Math.abs(heightPastPanel - heightWithPanelOpen)).toBeLessThanOrEqual(4);
+
+    // Verify no overlapping rows among the currently rendered options.
+    const boxes = await page.getByRole("option").evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom };
+      }),
+    );
+    expect(boxes.length).toBeGreaterThan(2);
+    for (let i = 1; i < boxes.length; i += 1) {
+      expect(boxes[i]!.top).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 1);
+    }
+
+    // End / Home land on the last and first rows accurately even with the panel open.
+    await page.getByRole("option", { name: /示例套图 0241/ }).focus();
+    await page.keyboard.press("End");
+    await expect(page.getByRole("option", { name: /示例套图 0300/ })).toBeVisible();
+    await page.keyboard.press("Home");
+    await expect(page.getByRole("option", { name: /示例套图 0001/ })).toBeVisible();
   });
 }

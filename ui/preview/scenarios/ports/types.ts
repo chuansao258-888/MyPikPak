@@ -118,7 +118,7 @@ export interface PreviewPortsOptions extends PreviewSwitches {
   /** Lc15 r5 screenshots: synthetic uploads stay active (running) instead of completing at once. */
   uploadPending?: boolean;
   /** LUP-U3 preview states: seed folder jobs / large drop dialog for visual & e2e checks. */
-  lupState?: "confirm" | "running" | "slowed" | "offline" | "full" | "failures" | "done" | "scale";
+  lupState?: "confirm" | "running" | "slowed" | "offline" | "full" | "failures" | "done" | "scale" | "scale-failures";
   /** STU-B04 preview harness: serve a persisted first page, then delay/fail the refresh. */
   netSnapshots?: boolean;
   netSnapshotFail?: boolean;

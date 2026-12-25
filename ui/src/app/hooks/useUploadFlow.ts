@@ -96,6 +96,10 @@ export function useUploadFlow({
 
   const draft = uploadDraft?.sessionId === sessionId ? uploadDraft : null;
   const confirming = draft !== null;
+  const draftRef = useRef<UploadDraft | null>(draft);
+  draftRef.current = draft;
+  const uploadConflictRef = useRef(uploadConflict);
+  uploadConflictRef.current = uploadConflict;
 
   useEffect(() => {
     uploadPending.current = null;
@@ -369,21 +373,43 @@ export function useUploadFlow({
     void performEnqueue(conflict.draft, remaining);
   }, [closeUpload, performEnqueue, publishFeedback, uploadConflict]);
 
-  // TRF-DD03 + LUP-B10: a small native drop enqueues straight into the current folder
-  // (no confirm dialog, official); a large drop with folders of > 500 files together opens
-  // 「确认上传」 so live `folder_scan` counts and the space warning can be reviewed.
+  // TRF-DD03 + LUP-B10 + F5: a drop during an open confirm dialog merges into the draft;
+  // during a conflict dialog or running start it is refused with a notice.
   const dropUpload = useCallback(async (event: UploadDroppedEvent, target: UploadTarget) => {
     if (!sessionId || !uploadPort || !dropPort) return;
     if (event.error) {
       reportUploadError(event.error, sessionId);
       return;
     }
+    if (uploadConflictRef.current) {
+      const message = zhCN.uploads.drop.busyConflict;
+      announceApp(message);
+      publishFeedback?.(message, "info");
+      return;
+    }
     const token = startUploadAction();
-    if (!token) return;
+    if (!token) {
+      const message = zhCN.uploads.drop.busyStarting;
+      announceApp(message);
+      publishFeedback?.(message, "info");
+      return;
+    }
     try {
       const taken = await dropPort.takeDroppedSources({ expectedSessionId: sessionId, dropId: event.dropId });
       if (activeSessionIdRef.current !== sessionId || taken.candidates.length === 0) return;
       const candidates = applyCachedScans(taken.candidates);
+      const existingDraft = draftRef.current;
+      if (existingDraft && existingDraft.sessionId === sessionId) {
+        const merged = mergeUploadCandidates(existingDraft.candidates, candidates);
+        setUploadDraft({
+          ...existingDraft,
+          candidates: merged,
+          requestId: undefined,
+          large: Boolean(existingDraft.large) || isLargeFolderDrop(merged),
+        });
+        setUploadAdmission(null);
+        return;
+      }
       if (isLargeFolderDrop(candidates)) {
         uploadOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setUploadDraft({ sessionId, target, candidates, large: true });

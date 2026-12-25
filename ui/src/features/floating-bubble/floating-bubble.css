@@ -342,3 +342,11 @@
   font-size: var(--font-size-meta);
   font-variant-numeric: tabular-nums;
 }
+
+.mp-bubble-more-folders {
+  padding: var(--space-6) var(--space-8);
+  text-align: center;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-meta);
+  font-variant-numeric: tabular-nums;
+}

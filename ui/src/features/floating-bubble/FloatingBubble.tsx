@@ -122,6 +122,8 @@ export function FloatingBubble({
   const upload = stripSection(rawUpload, "upload");
   const download = stripSection(rawDownload, "download");
   const completedRows = rawCompletedRows.filter((item) => !hiddenKeys.has(rowKey(item.source, item.taskId)));
+  const uploadHiddenFolders = upload?.hiddenFolderCount ?? 0;
+  const completedHiddenFolders = current?.completedHiddenFolderCount ?? 0;
   const activeTotal = (cloud?.activeCount ?? 0) + (upload?.activeCount ?? 0) + (download?.activeCount ?? 0);
   const box = activeTotal > 0 ? 64 : BALL;
   const ballRef = useRef<HTMLButtonElement>(null);
@@ -264,9 +266,11 @@ export function FloatingBubble({
               });
             }
           }
-          if (folderJobIds.length > 0 && folderJobsPort) {
+          if ((completedHiddenFolders > 0 || folderJobIds.length > 0) && folderJobsPort) {
             await folderJobsPort.controlUploadFolders({
-              expectedSessionId: sessionId, jobIds: folderJobIds, action: "remove",
+              expectedSessionId: sessionId,
+              jobIds: completedHiddenFolders > 0 ? [] : folderJobIds,
+              action: "remove",
             });
           }
         } else {
@@ -282,9 +286,11 @@ export function FloatingBubble({
               expectedSessionId: sessionId,
             });
           }
-          if (folderJobIds.length > 0 && folderJobsPort) {
+          if (((tab === "upload" && uploadHiddenFolders > 0) || folderJobIds.length > 0) && folderJobsPort) {
             await folderJobsPort.controlUploadFolders({
-              expectedSessionId: sessionId, jobIds: folderJobIds, action: "cancel",
+              expectedSessionId: sessionId,
+              jobIds: tab === "upload" && uploadHiddenFolders > 0 ? [] : folderJobIds,
+              action: "cancel",
             });
           }
         }
@@ -342,7 +348,7 @@ export function FloatingBubble({
       setBusy(false);
       onChanged?.();
     }
-  }, [tab, cloudPort, canRemoveCloud, transferPort, folderJobsPort, sessionId, onChanged, onError, onDeletePending]);
+  }, [tab, cloudPort, canRemoveCloud, transferPort, folderJobsPort, sessionId, onChanged, onError, onDeletePending, completedHiddenFolders, uploadHiddenFolders]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -493,6 +499,7 @@ export function FloatingBubble({
               upload={upload}
               download={download}
               completedRows={completedRows}
+              completedHiddenFolderCount={completedHiddenFolders}
               busy={busy}
               canMutate={Boolean(cloudPort || transferPort || folderJobsPort) && !confirm}
               style={{ right: panelRight - (insets.right - MARGIN), bottom: panelBottom - (effectiveBottom - MARGIN), ...(reducedMotion ? { animation: "none" } : {}) }}

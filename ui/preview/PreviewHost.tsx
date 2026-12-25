@@ -140,7 +140,7 @@ function parseInitialParams() {
   const lupState: PreviewPortsOptions["lupState"] =
     lupStateRaw === "confirm" || lupStateRaw === "running" || lupStateRaw === "slowed"
     || lupStateRaw === "offline" || lupStateRaw === "full" || lupStateRaw === "failures"
-    || lupStateRaw === "done" || lupStateRaw === "scale"
+    || lupStateRaw === "done" || lupStateRaw === "scale" || lupStateRaw === "scale-failures"
       ? lupStateRaw
       : undefined;
   return { scenario, delayMs, facetListDelayMs, facetSnapshotImmediate, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
