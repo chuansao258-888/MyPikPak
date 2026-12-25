@@ -12,9 +12,13 @@ use std::{
 use mypikpak_domain::error::DomainError;
 
 const LOG_FILE_NAME: &str = "mypikpak.log";
+pub(super) const UPLOAD_LOG_FILE_NAME: &str = "uploads.log";
 const DEBUG_MARKER_FILE: &str = ".debug_enabled";
 const DEBUG_CHOICE_MARKER_FILE: &str = ".debug_choice";
-use crate::limits::{DIAG_MAX_BACKUP_FILES, DIAG_MAX_LOG_BYTES, DIAG_MAX_MESSAGE_BYTES};
+use crate::limits::{
+    DIAG_MAX_BACKUP_FILES, DIAG_MAX_LOG_BYTES, DIAG_MAX_MESSAGE_BYTES, UPLOAD_LOG_MAX_BACKUP_FILES,
+    UPLOAD_LOG_MAX_BYTES,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogLevel {
@@ -37,6 +41,7 @@ impl LogLevel {
 
 struct RollingFile {
     dir: PathBuf,
+    file_name: &'static str,
     max_bytes: u64,
     max_backups: usize,
     file: Option<File>,
@@ -44,9 +49,9 @@ struct RollingFile {
 }
 
 impl RollingFile {
-    fn open(dir: PathBuf, max_bytes: u64, max_backups: usize) -> Self {
+    fn open(dir: PathBuf, file_name: &'static str, max_bytes: u64, max_backups: usize) -> Self {
         let _ = fs::create_dir_all(&dir);
-        let path = dir.join(LOG_FILE_NAME);
+        let path = dir.join(file_name);
         let current_size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let file = OpenOptions::new()
             .create(true)
@@ -55,9 +60,25 @@ impl RollingFile {
             .ok();
         Self {
             dir,
+            file_name,
             max_bytes,
             max_backups,
             file,
+            current_size,
+        }
+    }
+
+    /// Opens lazily on the first written line so `uploads.log` stays untouched
+    /// while no upload runs (LUP-B01 / LUP-B06).
+    fn lazy(dir: PathBuf, file_name: &'static str, max_bytes: u64, max_backups: usize) -> Self {
+        let path = dir.join(file_name);
+        let current_size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        Self {
+            dir,
+            file_name,
+            max_bytes,
+            max_backups,
+            file: None,
             current_size,
         }
     }
@@ -69,7 +90,7 @@ impl RollingFile {
         }
         if self.file.is_none() {
             let _ = fs::create_dir_all(&self.dir);
-            let path = self.dir.join(LOG_FILE_NAME);
+            let path = self.dir.join(self.file_name);
             self.file = OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -87,36 +108,42 @@ impl RollingFile {
 
     fn rotate(&mut self) {
         self.file = None;
+        let name = self.file_name;
         if self.max_backups == 0 {
-            let _ = fs::remove_file(self.dir.join(LOG_FILE_NAME));
+            let _ = fs::remove_file(self.dir.join(name));
         } else {
-            let oldest = self
-                .dir
-                .join(format!("{LOG_FILE_NAME}.{}", self.max_backups));
+            let oldest = self.dir.join(format!("{name}.{}", self.max_backups));
             let _ = fs::remove_file(&oldest);
             for index in (1..self.max_backups).rev() {
-                let from = self.dir.join(format!("{LOG_FILE_NAME}.{index}"));
-                let to = self.dir.join(format!("{LOG_FILE_NAME}.{}", index + 1));
+                let from = self.dir.join(format!("{name}.{index}"));
+                let to = self.dir.join(format!("{name}.{}", index + 1));
                 if from.exists() {
                     let _ = fs::rename(&from, &to);
                 }
             }
-            let current = self.dir.join(LOG_FILE_NAME);
+            let current = self.dir.join(name);
             if current.exists() {
-                let _ = fs::rename(&current, self.dir.join(format!("{LOG_FILE_NAME}.1")));
+                let _ = fs::rename(&current, self.dir.join(format!("{name}.1")));
             }
         }
-        let path = self.dir.join(LOG_FILE_NAME);
+        let path = self.dir.join(name);
         self.file = OpenOptions::new()
             .create(true)
             .append(true)
             .open(&path)
             .ok();
-        self.current_size = 0;
+        self.current_size = self
+            .file
+            .as_ref()
+            .and_then(|file| file.metadata().ok())
+            .map(|meta| meta.len())
+            .or_else(|| fs::metadata(&path).ok().map(|meta| meta.len()))
+            .unwrap_or(0);
     }
 }
 
 static LOGGER: OnceLock<Mutex<RollingFile>> = OnceLock::new();
+static UPLOAD_LOGGER: OnceLock<Mutex<RollingFile>> = OnceLock::new();
 static LOGS_DIR: OnceLock<PathBuf> = OnceLock::new();
 static DEBUG_ENABLED: AtomicBool = AtomicBool::new(false);
 static PANIC_HOOK_ONCE: Once = Once::new();
@@ -128,9 +155,16 @@ pub fn init_file_logger(data_dir: &Path) {
     DEBUG_ENABLED.store(debug_on, Ordering::Relaxed);
     let _ = LOGS_DIR.set(dir.clone());
     let _ = LOGGER.set(Mutex::new(RollingFile::open(
-        dir,
+        dir.clone(),
+        LOG_FILE_NAME,
         DIAG_MAX_LOG_BYTES,
         DIAG_MAX_BACKUP_FILES,
+    )));
+    let _ = UPLOAD_LOGGER.set(Mutex::new(RollingFile::lazy(
+        dir,
+        UPLOAD_LOG_FILE_NAME,
+        UPLOAD_LOG_MAX_BYTES,
+        UPLOAD_LOG_MAX_BACKUP_FILES,
     )));
     install_panic_hook();
 }
@@ -221,17 +255,38 @@ pub fn log_line(level: LogLevel, target: &str, message: &str) {
     write_line(level, target, &clean_message);
 }
 
-/// BE-R6: writes a line that [`log_event`](super::log_event) already redacted
-/// through [`sanitize_log_text`]; never sanitizes a second time.
-pub(crate) fn write_event_line(level: LogLevel, target: &str, clean_message: &str) {
+/// Target rolling file for structured diagnostic events (BE-R6 / LUP-B06).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LogSink {
+    Main,
+    Upload,
+}
+
+/// BE-R6: writes a line that [`log_event`](super::log_event) or
+/// [`log_upload_event`](super::log_upload_event) already redacted through
+/// [`sanitize_log_text`]; never sanitizes a second time.
+pub(crate) fn write_event_line(sink: LogSink, level: LogLevel, target: &str, clean_message: &str) {
     if level == LogLevel::Debug && !is_debug_enabled() {
         return;
     }
-    write_line(level, target, clean_message);
+    let target_logger = match sink {
+        LogSink::Main => &LOGGER,
+        LogSink::Upload => &UPLOAD_LOGGER,
+    };
+    write_line_to(target_logger, level, target, clean_message);
 }
 
 fn write_line(level: LogLevel, target: &str, clean_message: &str) {
-    let Some(logger) = LOGGER.get() else {
+    write_line_to(&LOGGER, level, target, clean_message);
+}
+
+fn write_line_to(
+    sink: &OnceLock<Mutex<RollingFile>>,
+    level: LogLevel,
+    target: &str,
+    clean_message: &str,
+) {
+    let Some(logger) = sink.get() else {
         return;
     };
     let timestamp = utc_timestamp_now();
@@ -602,7 +657,7 @@ mod tests {
     #[test]
     fn rolling_file_rotates_and_caps_backups() {
         let temp = tempfile::tempdir().unwrap();
-        let mut rolling = RollingFile::open(temp.path().to_path_buf(), 64, 2);
+        let mut rolling = RollingFile::open(temp.path().to_path_buf(), LOG_FILE_NAME, 64, 2);
         for index in 0..10 {
             rolling.write_line(&format!("line-{index:02}-padding-for-rotation-test\n"));
         }
@@ -610,6 +665,70 @@ mod tests {
         assert!(temp.path().join(format!("{LOG_FILE_NAME}.1")).exists());
         assert!(temp.path().join(format!("{LOG_FILE_NAME}.2")).exists());
         assert!(!temp.path().join(format!("{LOG_FILE_NAME}.3")).exists());
+    }
+
+    #[test]
+    fn lup_b06_uploads_rolling_file_is_lazy_and_rotates_with_two_backups() {
+        assert_eq!(UPLOAD_LOG_MAX_BYTES, 2 * 1024 * 1024);
+        assert_eq!(UPLOAD_LOG_MAX_BACKUP_FILES, 2);
+        let temp = tempfile::tempdir().unwrap();
+        let mut rolling = RollingFile::lazy(
+            temp.path().to_path_buf(),
+            UPLOAD_LOG_FILE_NAME,
+            64,
+            UPLOAD_LOG_MAX_BACKUP_FILES,
+        );
+        assert!(
+            !temp.path().join(UPLOAD_LOG_FILE_NAME).exists(),
+            "uploads.log must not be created while no upload writes"
+        );
+        for index in 0..10 {
+            rolling.write_line(&format!(
+                "2026-12-26T00:00:00.000Z [INFO] [upload] line-{index:02}-padding\n"
+            ));
+        }
+        assert!(temp.path().join("uploads.log").exists());
+        assert!(temp.path().join("uploads.log.1").exists());
+        assert!(temp.path().join("uploads.log.2").exists());
+        assert!(!temp.path().join("uploads.log.3").exists());
+    }
+
+    #[test]
+    fn rolling_file_keeps_real_size_when_rename_fails_and_retries_next_write() {
+        let temp = tempfile::tempdir().unwrap();
+        let active_path = temp.path().join(UPLOAD_LOG_FILE_NAME);
+        let backup_path = temp.path().join(format!("{UPLOAD_LOG_FILE_NAME}.1"));
+        let mut rolling = RollingFile::open(temp.path().to_path_buf(), UPLOAD_LOG_FILE_NAME, 40, 1);
+
+        let first = "12345678901234567890123456789\n"; // 30 bytes
+        assert_eq!(first.len(), 30);
+        rolling.write_line(first);
+        assert_eq!(rolling.current_size, 30);
+
+        // Block rotation target with a non-empty directory so fs::rename fails.
+        fs::create_dir_all(backup_path.join("blocker")).unwrap();
+
+        let second = "abcdefghijklmnopqrs\n"; // 20 bytes -> 30 + 20 > 40 triggers rotate
+        assert_eq!(second.len(), 20);
+        rolling.write_line(second);
+        let real_size_after_failed_rotate = fs::metadata(&active_path).unwrap().len();
+        assert_eq!(real_size_after_failed_rotate, 50);
+        assert_eq!(
+            rolling.current_size, real_size_after_failed_rotate,
+            "counter must reflect the real file size after a failed rename"
+        );
+
+        // Unblock the backup path; a short next write (10 B) still triggers rotation
+        // because current_size stayed at 50 (> 40), not 20.
+        fs::remove_dir_all(&backup_path).unwrap();
+        let third = "123456789\n"; // 10 bytes
+        assert_eq!(third.len(), 10);
+        rolling.write_line(third);
+
+        assert!(backup_path.is_file(), "next write must retry rotation");
+        assert_eq!(fs::metadata(&backup_path).unwrap().len(), 50);
+        assert_eq!(fs::metadata(&active_path).unwrap().len(), 10);
+        assert_eq!(rolling.current_size, 10);
     }
 
     #[test]

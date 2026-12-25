@@ -81,13 +81,10 @@ struct Row {
     prepared: Option<Prepared>,
 }
 
-/// Number of the look-up a row starts with; 「重试」 counts on from here.
-const FIRST_ATTEMPT: u32 = 1;
-
 impl Default for Row {
     fn default() -> Self {
         Self {
-            attempt: FIRST_ATTEMPT,
+            attempt: crate::limits::SCRAPE_FIRST_ATTEMPT,
             stage: None,
             outcome: None,
             written: false,
@@ -155,7 +152,7 @@ impl Job {
         for folder in folders {
             queue.push_back(Attempt {
                 folder: folder.clone(),
-                number: FIRST_ATTEMPT,
+                number: crate::limits::SCRAPE_FIRST_ATTEMPT,
             });
         }
         (
@@ -209,7 +206,7 @@ impl Job {
                     self.rows.insert(folder.clone(), Row::default());
                     self.back.push_back(Attempt {
                         folder: folder.clone(),
-                        number: FIRST_ATTEMPT,
+                        number: crate::limits::SCRAPE_FIRST_ATTEMPT,
                     });
                     changed = true;
                 }
@@ -246,7 +243,7 @@ impl Job {
                             self.rows.insert(folder.clone(), Row::default());
                             self.front.push_front(Attempt {
                                 folder,
-                                number: FIRST_ATTEMPT,
+                                number: crate::limits::SCRAPE_FIRST_ATTEMPT,
                             });
                             changed = true;
                         }
@@ -472,7 +469,7 @@ impl Job {
         row.open = false;
         row.prepared = None;
         row.stage = None;
-        if attempt == FIRST_ATTEMPT {
+        if attempt == crate::limits::SCRAPE_FIRST_ATTEMPT {
             self.order.push(folder.into());
         }
         self.sink.send(ScrapeJobEvent::Outcome(event), chosen);

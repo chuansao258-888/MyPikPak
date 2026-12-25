@@ -39,6 +39,11 @@ pub trait SourceGrants: Send + Sync {
         session: &str,
         grant: &SourceGrantId,
     ) -> Result<(UploadCandidate, Vec<ResolvedUpload>, u32), DomainError>;
+    /// LUP-B05: scan duration (ms) recorded by the host when these grants were
+    /// scanned before admission. Synthetic sources keep the default `0`.
+    fn scan_ms(&self, _session: &str, _grants: &[SourceGrantId]) -> u64 {
+        0
+    }
     fn consume(&self, session: &str, grants: &[SourceGrantId]);
     fn fingerprint<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, SourceFingerprint>;
     fn hash<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, String>;

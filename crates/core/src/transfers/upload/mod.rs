@@ -1,5 +1,6 @@
 mod admission;
 mod cleanup;
+pub(in crate::transfers) mod diag;
 mod engine;
 mod hashing;
 mod multipart;
@@ -9,6 +10,11 @@ mod recovery;
 mod requeue;
 mod runner;
 
+pub use diag::{
+    UploadAdmissionMetrics, UploadCountersSnapshot, drain_upload_admission_diag,
+    join_bounded_tokens, select_bounded_items, set_upload_open_counts_for_test,
+    upload_counters_snapshot,
+};
 pub use multipart::part_parallelism;
 pub use ports::{
     MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants,

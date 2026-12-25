@@ -455,12 +455,16 @@ impl crate::shared::retry::Sleeper for StopSleeper {
                 self.interrupted.store(true, Ordering::SeqCst);
                 return;
             }
+            let started = crate::shared::clock::monotonic_now();
             tokio::select! {
                 _ = crate::shared::retry::sleep_for(Duration::from_millis(wait)) => {}
                 _ = stop.recv() => {
                     self.interrupted.store(true, Ordering::SeqCst);
                 }
             }
+            super::diag::record_upload_wait_ms(
+                u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            );
         })
     }
 }
