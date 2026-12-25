@@ -129,7 +129,8 @@ describe("L16/L17/L18 scrape panel", () => {
     expect(panel.parentElement?.querySelector(".mp-scrape-scrim")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull());
-    expect(port.scrapeCancel).toHaveBeenCalled();
+    // LIB-B33 replaces the old "closing cancels" assertion: the job stays on the service.
+    expect(port.scrapeCancel).not.toHaveBeenCalled();
   });
 
   it("h0_l18_no_cover_badge_is_a_warning_state", async () => {

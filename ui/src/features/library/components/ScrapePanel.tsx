@@ -1,11 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button, Checkbox, Icon, IconButton, InlineNotice, OverlayScrim } from "../../../components";
+import { useRowPitch } from "../../../components/useRowPitch";
+import { useVirtualRows } from "../../../components/useVirtualRows";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { reason, ScrapeRow } from "./ScrapeRow";
 
 const text = zhCN.library.scrape;
+const SCRAPE_ROW_HEIGHT = 118;
 
 /** L17: rows whose bottom edge falls below the list's visible area. */
 export function hiddenRowCount(rows: ReadonlyArray<{ top: number; bottom: number }>, viewport: { bottom: number }): number {
@@ -37,7 +40,18 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
   const failures = job.rows.filter((row) => row.outcome?.kind === "failed" || row.outcome?.kind === "not_found");
   const dock = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(0);
+  const rowHeight = useRowPitch({ listRef: list, cardSelector: ".mp-scrape-row", initial: SCRAPE_ROW_HEIGHT });
+  const { startIndex, endIndex, visibleEndIndex, spacerStyle } = useVirtualRows({
+    itemCount: job.rows.length,
+    viewMode: "list",
+    containerRef: scroll,
+    listBodyRef: list,
+    rowHeight,
+    scrollSelector: ".mp-scrape-scroll",
+    overscanViewport: true,
+  });
 
   // L16/N4: the drawer opens under the whole pinned block (title row + filter
   // row), and its scrim covers the content column from there to the panel
@@ -77,40 +91,27 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
 
   // L17: keep "还有 N 项" truthful while the list scrolls or the panel resizes.
   useEffect(() => {
-    const box = scroll.current;
-    if (!box) return;
-    const measure = () => {
-      const viewport = box.getBoundingClientRect();
-      const rows = Array.from(box.querySelectorAll("li")).map((row) => row.getBoundingClientRect());
-      setHidden(hiddenRowCount(rows, { bottom: viewport.bottom }));
-    };
-    measure();
-    box.addEventListener("scroll", measure, { passive: true });
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
-    observer?.observe(box);
-    return () => {
-      box.removeEventListener("scroll", measure);
-      observer?.disconnect();
-    };
-  }, [job.rows]);
+    setHidden(job.rows.length === 0 ? 0 : Math.max(0, job.rows.length - 1 - visibleEndIndex));
+  }, [job.rows.length, visibleEndIndex]);
 
+  const renderedRows = endIndex >= startIndex ? job.rows.slice(startIndex, endIndex + 1) : [];
   return <div className="mp-scrape-dock" ref={dock}>
     <div className="mp-scrape-dock-layer">
-      <OverlayScrim mode="column" className="mp-scrape-scrim" onDismiss={() => job.cancelPreview()} />
+      <OverlayScrim mode="column" className="mp-scrape-scrim" onDismiss={() => job.closePanel()} />
     </div>
     <aside className="mp-scrape-panel mp-glass-menu" aria-label={text.panel} onKeyDown={(event) => {
-      if (event.key === "Escape" && !event.defaultPrevented) job.cancelPreview();
+      if (event.key === "Escape" && !event.defaultPrevented) job.closePanel();
     }}>
       <header>
         <h2>{text.panel}</h2>
-        <span role="status">{text.progress(ready, job.rows.length)}</span>
+        <span role="status">{text.progress(job.lookup.done, job.lookup.total)}</span>
         {job.rows.length > 0 && <Checkbox label={text.selectAll} disabled={!eligible || job.busy}
           checked={eligible > 0 && job.selected.length === eligible} onChange={(checked) => job.check(checked)} />}
-        <IconButton size="sm" label={text.close} onClick={job.cancelPreview}><Icon name="x" size={16} /></IconButton>
+        <IconButton size="sm" label={text.close} onClick={job.closePanel}><Icon name="x" size={16} /></IconButton>
       </header>
       <div className="mp-scrape-scroll" ref={scroll}>
         <IncompleteWrites job={job} />
-        <ul>{job.rows.map((row) => <ScrapeRow key={row.work.folderId} job={job} row={row} />)}</ul>
+        <ul ref={list as unknown as RefObject<HTMLUListElement>} style={spacerStyle}>{renderedRows.map((row) => <ScrapeRow key={row.work.folderId} job={job} row={row} />)}</ul>
         {failures.length > 0 && ready === job.rows.length &&
           <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview(failures.map((row) => row.work.folderId))}>{text.retryAll}</Button>}
       </div>
@@ -120,8 +121,8 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
         {job.rows.length > 0 && <><Checkbox label={text.overwrite} checked={job.overwrite} disabled={job.busy} onChange={job.setOverwrite} />
         <span>{text.selected(job.selected.length)}</span></>}
         <div>
-          {job.cursor && <Button size="sm" pending={job.busy} disabled={ready !== job.rows.length} onClick={() => void job.startPreview(undefined, job.cursor)}>{text.next}</Button>}
-          <Button size="sm" onClick={job.cancelPreview}>{job.busy ? text.close : text.cancel}</Button>
+          {job.cursor && <Button size="sm" pending={job.busy} disabled={ready !== job.rows.length} onClick={() => void job.startPreview()}>{text.next}</Button>}
+          <Button size="sm" onClick={job.closePanel}>{job.busy ? text.close : text.cancel}</Button>
           {job.rows.length > 0 && <Checkbox label={text.withSubtitles} checked={job.withSubtitles} disabled={job.busy} onChange={job.setWithSubtitles} />}
           {job.rows.length > 0 && <Button size="sm" variant="primary" pending={job.busy} disabled={!job.selected.length} onClick={() => void job.commitSelected()}>
             {job.busy ? text.writing : text.commit}

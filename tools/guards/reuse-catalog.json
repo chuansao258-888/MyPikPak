@@ -29802,17 +29802,73 @@
     },
     {
       "kind": "ts-type",
-      "name": "ScrapeProgress",
+      "name": "ScrapeDetail",
       "path": "ui/src/domain/library.ts",
       "line": 63,
+      "signature": "export interface ScrapeDetail",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "ScrapeStage",
+      "path": "ui/src/domain/library.ts",
+      "line": 69,
+      "signature": "export type ScrapeStage = \"metadata\" | \"cover\"",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "ScrapeStageEvent",
+      "path": "ui/src/domain/library.ts",
+      "line": 70,
+      "signature": "export interface ScrapeStageEvent",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "ScrapeProgress",
+      "path": "ui/src/domain/library.ts",
+      "line": 78,
       "signature": "export interface ScrapeProgress",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "ScrapeEvent",
+      "path": "ui/src/domain/library.ts",
+      "line": 87,
+      "signature": "export type ScrapeEvent = ScrapeProgress | ScrapeStageEvent",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "isScrapeStageEvent",
+      "path": "ui/src/domain/library.ts",
+      "line": 88,
+      "signature": "export function isScrapeStageEvent(event: ScrapeEvent): event is ScrapeStageEvent",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "ScrapeStatus",
+      "path": "ui/src/domain/library.ts",
+      "line": 91,
+      "signature": "export interface ScrapeStatus",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "ScrapeResultsPage",
+      "path": "ui/src/domain/library.ts",
+      "line": 98,
+      "signature": "export interface ScrapeResultsPage",
       "doc": ""
     },
     {
       "kind": "ts-type",
       "name": "LibraryWriteOp",
       "path": "ui/src/domain/library.ts",
-      "line": 71,
+      "line": 102,
       "signature": "export interface LibraryWriteOp",
       "doc": ""
     },
@@ -29820,7 +29876,7 @@
       "kind": "ts-type",
       "name": "WriteProgress",
       "path": "ui/src/domain/library.ts",
-      "line": 77,
+      "line": 108,
       "signature": "export type WriteProgress = LibraryWriteOp & { sessionId: string",
       "doc": ""
     },
@@ -29828,7 +29884,7 @@
       "kind": "ts-type",
       "name": "LibrarySubtitleStatus",
       "path": "ui/src/domain/library.ts",
-      "line": 79,
+      "line": 110,
       "signature": "export interface LibrarySubtitleStatus",
       "doc": "SCRX R14: the background subtitle job state of one work folder."
     },
@@ -29836,7 +29892,7 @@
       "kind": "ts-type",
       "name": "LibraryActorPhotoState",
       "path": "ui/src/domain/library.ts",
-      "line": 86,
+      "line": 117,
       "signature": "export type LibraryActorPhotoState = \"running\" | \"done\" | \"stopped\" | \"failed\"",
       "doc": ""
     },
@@ -29844,7 +29900,7 @@
       "kind": "ts-type",
       "name": "LibraryActorPhotoChange",
       "path": "ui/src/domain/library.ts",
-      "line": 87,
+      "line": 118,
       "signature": "export interface LibraryActorPhotoChange",
       "doc": ""
     },
@@ -29852,7 +29908,7 @@
       "kind": "ts-type",
       "name": "LibraryActorPhotoProgress",
       "path": "ui/src/domain/library.ts",
-      "line": 88,
+      "line": 119,
       "signature": "export interface LibraryActorPhotoProgress",
       "doc": ""
     },
@@ -29860,7 +29916,7 @@
       "kind": "ts-type",
       "name": "LibraryActorPhotoStartResult",
       "path": "ui/src/domain/library.ts",
-      "line": 99,
+      "line": 130,
       "signature": "export interface LibraryActorPhotoStartResult",
       "doc": ""
     },
@@ -29868,7 +29924,7 @@
       "kind": "ts-type",
       "name": "LibraryActorPhotoUrl",
       "path": "ui/src/domain/library.ts",
-      "line": 100,
+      "line": 131,
       "signature": "export interface LibraryActorPhotoUrl",
       "doc": ""
     },
@@ -29876,7 +29932,7 @@
       "kind": "ts-type",
       "name": "LibraryScrapePort",
       "path": "ui/src/domain/library.ts",
-      "line": 103,
+      "line": 134,
       "signature": "export interface LibraryScrapePort",
       "doc": ""
     },
@@ -29884,7 +29940,7 @@
       "kind": "ts-type",
       "name": "LibraryPort",
       "path": "ui/src/domain/library.ts",
-      "line": 120,
+      "line": 153,
       "signature": "export interface LibraryPort extends LibraryScrapePort",
       "doc": ""
     },
@@ -29892,7 +29948,7 @@
       "kind": "ts-type",
       "name": "LibraryChanged",
       "path": "ui/src/domain/library.ts",
-      "line": 143,
+      "line": 176,
       "signature": "export interface LibraryChanged",
       "doc": ""
     },
@@ -29900,7 +29956,7 @@
       "kind": "ts-type",
       "name": "LibraryImportState",
       "path": "ui/src/domain/library.ts",
-      "line": 145,
+      "line": 178,
       "signature": "export type LibraryImportState = \"idle\" | \"indexing\" | \"failed\"",
       "doc": ""
     },
@@ -29908,7 +29964,7 @@
       "kind": "ts-type",
       "name": "LibraryImportSnapshot",
       "path": "ui/src/domain/library.ts",
-      "line": 146,
+      "line": 179,
       "signature": "export interface LibraryImportSnapshot",
       "doc": ""
     },
@@ -29916,7 +29972,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_ROOTS_CHANGED",
       "path": "ui/src/domain/library.ts",
-      "line": 147,
+      "line": 180,
       "signature": "export const LIBRARY_ROOTS_CHANGED = \"mypikpak:library-roots-changed\"",
       "doc": ""
     },
@@ -29924,7 +29980,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_ROOTS_OPTIMISTIC",
       "path": "ui/src/domain/library.ts",
-      "line": 148,
+      "line": 181,
       "signature": "export const LIBRARY_ROOTS_OPTIMISTIC = \"mypikpak:library-roots-optimistic\"",
       "doc": ""
     },
@@ -29932,7 +29988,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_IMPORT_FAILED",
       "path": "ui/src/domain/library.ts",
-      "line": 149,
+      "line": 182,
       "signature": "export const LIBRARY_IMPORT_FAILED = \"mypikpak:library-import-failed\"",
       "doc": ""
     },
@@ -29940,7 +29996,7 @@
       "kind": "ts-function",
       "name": "foldLibraryName",
       "path": "ui/src/domain/library.ts",
-      "line": 151,
+      "line": 184,
       "signature": "export function foldLibraryName(value: string): string",
       "doc": ""
     },
@@ -29948,7 +30004,7 @@
       "kind": "ts-function",
       "name": "entityFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 156,
+      "line": 189,
       "signature": "export function entityFilter(kind: LibraryEntityKind, entityId: number): Partial<LibraryFacetFilter>",
       "doc": "LIB-B06: clicking an entity prefilters the works wall by that dimension."
     },
@@ -29956,7 +30012,7 @@
       "kind": "ts-function",
       "name": "applyEntityToFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 168,
+      "line": 201,
       "signature": "export function applyEntityToFilter(filter: LibraryFacetFilter, kind: LibraryEntityKind, entityId: number): LibraryFacetFilter",
       "doc": ""
     },
@@ -29964,7 +30020,7 @@
       "kind": "ts-type",
       "name": "LibraryEntitySegment",
       "path": "ui/src/domain/library.ts",
-      "line": 174,
+      "line": 207,
       "signature": "export type LibraryEntitySegment = \"actors\" | \"series\" | \"studios\" | \"tags\"",
       "doc": "LUR2-4/R6: the segment an entity page highlights; 导演 has no segment and"
     },
@@ -29972,7 +30028,7 @@
       "kind": "ts-function",
       "name": "entitySegment",
       "path": "ui/src/domain/library.ts",
-      "line": 175,
+      "line": 208,
       "signature": "export function entitySegment(kind: LibraryEntityKind): LibraryEntitySegment | null",
       "doc": ""
     },
@@ -29980,7 +30036,7 @@
       "kind": "ts-function",
       "name": "entityInFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 187,
+      "line": 220,
       "signature": "export function entityInFilter(filter: LibraryFacetFilter, entity: Pick<LibraryEntity, \"kind\" | \"entityId\">): boolean",
       "doc": ""
     },

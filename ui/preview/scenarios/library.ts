@@ -40,6 +40,7 @@ export interface SyntheticLibraryOptions {
   works?: number;
   actorPhotoDelayMs?: number;
   actorPhotos?: "closed" | "failed";
+  scrapeStepDelayMs?: number;
 }
 
 const actorAvatar = (index: number) => index % 4 === 3 ? null : `lib-avatar-${index + 1}`;
@@ -200,7 +201,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
   }
 
   return {
-    ...syntheticScrape((session) => visible(session), key),
+    ...syntheticScrape((session) => visible(session), key, options.scrapeStepDelayMs),
     async rootsList({ expectedSessionId }) { return [...(roots.get(key(expectedSessionId)) ?? [])]; },
     async rootsImport({ expectedSessionId, folderIds, contentKind }) {
       const account = key(expectedSessionId); const values = roots.get(account) ?? [];

@@ -1,5 +1,5 @@
 import type {
-  LibraryScrapePort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeOutcome, ScrapeProgress, WriteProgress,
+  LibraryScrapePort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeEvent, ScrapeOutcome, ScrapeProgress, WriteProgress,
 } from "../../src/domain/library";
 
 function outcome(index: number): ScrapeOutcome {
@@ -17,15 +17,42 @@ function outcome(index: number): ScrapeOutcome {
   }
 }
 
-export function syntheticScrape(works: (s: string) => LibraryWork[], account: (s: string) => string): LibraryScrapePort {
-  const previews = new Set<(e: ScrapeProgress) => void>();
+interface SyntheticRow {
+  attempt: number;
+  outcome: ScrapeProgress | null;
+  written: boolean;
+}
+
+export function syntheticScrape(
+  works: (s: string) => LibraryWork[],
+  account: (s: string) => string,
+  stepDelayMs = 30,
+): LibraryScrapePort {
+  const previews = new Set<(e: ScrapeEvent) => void>();
   const writes = new Set<(e: WriteProgress) => void>();
   const discarded = new Set<string>();
-  const results = new Map<string, ScrapeOutcome>();
+  const rows = new Map<string, SyntheticRow>();
+  const order: string[] = [];
+  const timers = new Set<ReturnType<typeof setTimeout>>();
   const subtitles = new Map<string, "pending" | "done">();
   let active = "";
+  let activeSession = "";
   let sequence = 0;
   const incomplete: LibraryWriteOp = { opId: "unfinished", folderId: "lib-work-40", step: "upload", error: "quota_exceeded" };
+
+  function clearTimers() {
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
+  }
+
+  function schedule(fn: () => void, ms: number) {
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      fn();
+    }, ms);
+    timers.add(timer);
+  }
+
   function finish(sessionId: string, jobId: string, folderId: string, opId: string) {
     const work = works(sessionId).find((item) => item.folderId === folderId);
     if (work) work.state = "scraped";
@@ -33,6 +60,25 @@ export function syntheticScrape(works: (s: string) => LibraryWork[], account: (s
       writes.forEach((emit) => emit({ sessionId, jobId, folderId, opId, step, error: null }));
     }
   }
+
+  function emitDetail(sessionId: string, jobId: string, folderId: string, attempt: number, work: LibraryWork | undefined) {
+    const code = work?.manualCode ?? work?.code ?? "";
+    const title = work?.title ?? work?.folderName ?? "示例作品";
+    previews.forEach((emit) => emit({
+      sessionId,
+      jobId,
+      folderId,
+      attempt,
+      stage: "cover",
+      detail: {
+        title,
+        code,
+        performers: ["桜井みお"],
+        releaseDate: work?.releaseDate ?? "2025-01-15",
+      },
+    }));
+  }
+
   return {
     async onScrapeProgress(handler) {
       previews.add(handler);
@@ -43,57 +89,149 @@ export function syntheticScrape(works: (s: string) => LibraryWork[], account: (s
       return () => writes.delete(handler);
     },
     async scrapePreview({ expectedSessionId: sessionId, folderIds }) {
+      clearTimers();
       const jobId = String(++sequence);
       active = jobId;
-      results.clear();
+      activeSession = sessionId;
+      rows.clear();
+      order.length = 0;
+      for (const folderId of folderIds) {
+        rows.set(folderId, { attempt: 1, outcome: null, written: false });
+      }
       const byId = new Map(works(sessionId).map((w) => [w.folderId, w]));
+      const step = Math.max(10, stepDelayMs);
+      const detailDelay = step > 100 ? 40 : Math.max(5, Math.floor(step / 2));
       let coded = 0;
       folderIds.forEach((folderId, index) => {
         const work = byId.get(folderId);
-        const result: ScrapeOutcome = work?.manualCode || work?.code
+        const hasCode = Boolean(work?.manualCode || work?.code);
+        const result: ScrapeOutcome = hasCode
           ? outcome(coded++) : { kind: "failed", value: "invalid_input" };
-        setTimeout(() => {
-          if (active !== jobId) return;
-          results.set(folderId, result);
-          previews.forEach((emit) => emit({ sessionId, jobId, folderId, outcome: result }));
-        }, 30 * (index + 1));
+        if (hasCode) {
+          schedule(() => {
+            const current = rows.get(folderId);
+            if (active !== jobId || !current || current.attempt !== 1 || current.outcome || current.written) return;
+            emitDetail(sessionId, jobId, folderId, 1, work);
+          }, detailDelay * (index + 1));
+        }
+        schedule(() => {
+          const current = rows.get(folderId);
+          if (active !== jobId || !current || current.attempt !== 1 || current.written) return;
+          const event: ScrapeProgress = { sessionId, jobId, folderId, attempt: 1, outcome: result, refusedBy: null };
+          current.outcome = event;
+          if (!order.includes(folderId)) order.push(folderId);
+          previews.forEach((emit) => emit(event));
+        }, step * (index + 1));
       });
       return { jobId };
+    },
+    async scrapeStatus({ expectedSessionId, jobId }) {
+      if (!active || activeSession !== expectedSessionId || (jobId && jobId !== active)) {
+        throw { code: "operation_not_found" };
+      }
+      let done = 0;
+      let matched = 0;
+      let waiting = 0;
+      for (const row of rows.values()) {
+        if (!row.written && !row.outcome) {
+          waiting += 1;
+        } else {
+          done += 1;
+          if (row.outcome?.outcome.kind === "matched") matched += 1;
+        }
+      }
+      return { jobId: active, total: rows.size, done, matched, waiting };
+    },
+    async scrapeResults({ expectedSessionId, jobId, cursor, limit }) {
+      if (!active || activeSession !== expectedSessionId || jobId !== active) {
+        throw { code: "operation_not_found" };
+      }
+      if (limit < 1 || limit > 500) throw { code: "invalid_input" };
+      let start = 0;
+      if (cursor) {
+        const sep = cursor.lastIndexOf(":");
+        if (sep < 0 || cursor.slice(0, sep) !== jobId) throw { code: "invalid_input" };
+        const parsed = Number(cursor.slice(sep + 1));
+        if (!Number.isInteger(parsed) || parsed < 0 || parsed > order.length) throw { code: "invalid_input" };
+        start = parsed;
+      }
+      const page: ScrapeProgress[] = [];
+      let nextCursor: string | null = null;
+      for (let index = start; index < order.length; index += 1) {
+        const event = rows.get(order[index]!)?.outcome;
+        if (!event) continue;
+        if (page.length === limit) {
+          nextCursor = `${jobId}:${index}`;
+          break;
+        }
+        page.push(event);
+      }
+      return { rows: page, nextCursor };
     },
     async scrapeRetry({ expectedSessionId: sessionId, jobId, folderIds }) {
       if (jobId !== active || !folderIds.length) throw new Error("invalid_input");
       const byId = new Map(works(sessionId).map((w) => [w.folderId, w]));
+      const step = Math.max(10, stepDelayMs);
       folderIds.forEach((folderId, index) => {
+        const row = rows.get(folderId);
+        if (!row) return;
+        const attempt = row.attempt + 1;
+        row.attempt = attempt;
+        row.outcome = null;
         const work = byId.get(folderId);
         const result: ScrapeOutcome = work?.manualCode || work?.code
           ? outcome(0) : { kind: "failed", value: "invalid_input" };
-        setTimeout(() => {
-          if (active !== jobId) return;
-          results.set(folderId, result);
-          previews.forEach((emit) => emit({ sessionId, jobId, folderId, outcome: result }));
-        }, 30 * (index + 1));
+        schedule(() => {
+          const current = rows.get(folderId);
+          if (active !== jobId || !current || current.attempt !== attempt || current.written) return;
+          const event: ScrapeProgress = { sessionId, jobId, folderId, attempt, outcome: result, refusedBy: null };
+          current.outcome = event;
+          if (!order.includes(folderId)) order.push(folderId);
+          previews.forEach((emit) => emit(event));
+        }, step * (index + 1));
       });
     },
-    async scrapeChoose({ jobId, folderId, candidateId }) {
-      const current = results.get(folderId);
+    async scrapeChoose({ expectedSessionId: sessionId, jobId, folderId, candidateId }) {
+      const row = rows.get(folderId);
+      const current = row?.outcome?.outcome;
       const value = current?.kind === "ambiguous" && current.value.find((item) => item.candidateId === candidateId);
-      if (!value || jobId !== active) throw new Error("invalid_input");
-      results.set(folderId, { kind: "matched", value });
+      if (!row || !value || jobId !== active) throw new Error("invalid_input");
+      const attempt = row.attempt + 1;
+      row.attempt = attempt;
+      const event: ScrapeProgress = { sessionId, jobId, folderId, attempt, outcome: { kind: "matched", value }, refusedBy: null };
+      row.outcome = event;
+      previews.forEach((emit) => emit(event));
     },
     async scrapeCancel({ jobId }) {
       if (active === jobId) {
+        clearTimers();
         active = "";
-        results.clear();
+        activeSession = "";
+        rows.clear();
+        order.length = 0;
       }
     },
     async scrapeCommit({ expectedSessionId, jobId, folderIds }) {
-      if (active !== jobId || folderIds.some((id) => results.get(id)?.kind !== "matched")) throw new Error("invalid_input");
+      if (active !== jobId || folderIds.some((id) => rows.get(id)?.outcome?.outcome.kind !== "matched")) {
+        throw new Error("invalid_input");
+      }
       const opIds = folderIds.map((id) => {
         const op = String(++sequence);
-        results.delete(id);
+        const row = rows.get(id);
+        if (row) {
+          row.outcome = null;
+          row.written = true;
+        }
         finish(expectedSessionId, jobId, id, op);
         return op;
       });
+      if ([...rows.values()].every((row) => row.written)) {
+        clearTimers();
+        active = "";
+        activeSession = "";
+        rows.clear();
+        order.length = 0;
+      }
       return { opIds };
     },
     async subtitleEnqueue({ expectedSessionId, folderIds }) {
