@@ -158,6 +158,7 @@ impl Sources {
         http: &ThrottledHttp,
         work: FolderPreview<'_>,
         memory: Option<&AnswerMemory>,
+        reuse_memory: bool,
         primary: Primary,
         on_stage: &(dyn Fn(ScrapeStage, Option<&ScrapeCandidate>) + Send + Sync),
     ) -> Result<ScrapeOutcome, DomainError> {
@@ -172,6 +173,7 @@ impl Sources {
         let request = ScrapeLookup {
             observer: &observer,
             memory,
+            reuse_memory,
             ..ScrapeLookup::plain(&http, &work.lookup.code, Some(work.lookup.effective_kind()))
         };
         budget

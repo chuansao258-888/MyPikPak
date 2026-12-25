@@ -144,6 +144,22 @@ async fn lib_b08_cancel_stops_queue() {
     assert!(bounded(rx.recv()).await.is_none());
     assert_eq!(h.source.calls.load(SeqCst), 1);
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn lib_b33_stop_answers_while_a_look_up_is_open() {
+    let h = Harness::new().await;
+    h.source.block.store(true, SeqCst);
+    let (job, mut rx) = h.start();
+    h.started().await;
+    h.service.cancel(&h.sid, &job);
+    bounded(async {
+        while h.source.lookups_dropped.load(SeqCst) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    assert!(bounded(rx.recv()).await.is_none());
+}
+
 #[tokio::test]
 async fn lib_b08_session_switch_drops_job_and_events() {
     let h = Harness::new().await;
@@ -890,6 +906,44 @@ async fn lib_b32_retry_asks_the_site_even_after_metadata_was_cached() {
     assert_eq!(row.attempt, 2);
     assert!(matches!(row.outcome, ScrapeOutcome::Matched(_)));
     assert_eq!(h.source.requests.load(SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn lib_b33b_a_new_look_up_of_a_finished_work_asks_the_site() {
+    let h = Harness::new().await;
+    h.source.cacheable_source.store(true, SeqCst);
+    h.source.cover.store(true, SeqCst);
+    let (job, mut rx) = h.start();
+    let first = bounded(rx.recv()).await.unwrap();
+    let second = bounded(rx.recv()).await.unwrap();
+    assert_eq!(first.folder_id, "w");
+    assert_eq!(second.folder_id, "z");
+    assert!(matches!(first.outcome, ScrapeOutcome::Matched(_)));
+    assert!(matches!(second.outcome, ScrapeOutcome::Matched(_)));
+    assert_eq!(h.source.requests.load(SeqCst), 2);
+    let again = h
+        .service
+        .preview_placed(
+            &h.sid,
+            "again",
+            vec!["w".into()],
+            ScrapePlacement::Front,
+            h.ports.queue.clone(),
+            tokio::sync::mpsc::unbounded_channel().0,
+        )
+        .unwrap();
+    assert_eq!(again.job_id, job);
+    assert!(!again.created);
+    let redone = bounded(rx.recv()).await.unwrap();
+    assert_eq!((redone.folder_id.as_str(), redone.attempt), ("w", 2));
+    assert!(matches!(redone.outcome, ScrapeOutcome::Matched(_)));
+    assert_eq!(h.source.requests.load(SeqCst), 3);
+    h.service.cancel(&h.sid, &job);
+    let (next, mut next_rx) = h.start();
+    bounded(next_rx.recv()).await.unwrap();
+    bounded(next_rx.recv()).await.unwrap();
+    assert_eq!(h.source.requests.load(SeqCst), 3);
+    h.service.cancel(&h.sid, &next);
 }
 
 #[tokio::test(start_paused = true)]

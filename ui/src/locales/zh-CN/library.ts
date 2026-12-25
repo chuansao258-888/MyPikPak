@@ -25,7 +25,7 @@ export const library = {
     start: "刮削", again: "重新刮削", all: "刮削全部未刮削", panel: "刮削预览",
     selected: (count: number) => `已选 ${formatCount(count)} 部`,
     progress: (ready: number, total: number) => `${formatCount(ready)} / ${formatCount(total)}`,
-    next: "下一批", loading: "正在查找…", choose: "选择候选作品", selectAll: "全选",
+    loading: "正在查找…", choose: "选择候选作品", selectAll: "全选",
     searching: "查找中", waiting: "等待中",
     matched: "匹配", ambiguous: "待选", not_found: "未找到匹配", failed: "失败", noCover: "无官方封面", javDbCover: "JavDB 封面",
     stage: { metadata: "正在查询元数据 1/2", cover: "正在匹配封面 2/2", coverMatching: "正在匹配封面" }, timeout: "超时",

@@ -321,6 +321,33 @@ describe("LIB-B33 background job and results", () => {
     expect(Number.parseFloat(list.style.paddingBottom)).toBeGreaterThan(0);
   });
 
+  it("lib_b33_background_events_find_their_row_without_scanning", async () => {
+    const works = [work(1), work(2), work(3)];
+    const h = makePort();
+    await startSelected(h, works);
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    type FindIndex = (predicate: (value: unknown, index: number, obj: unknown[]) => unknown, thisArg?: unknown) => number;
+    const original = Array.prototype.findIndex as FindIndex;
+    let rowScans = 0;
+    Array.prototype.findIndex = function (this: unknown[], predicate: (value: unknown, index: number, obj: unknown[]) => unknown, thisArg?: unknown) {
+      const first = this[0];
+      if (first && typeof first === "object" && "work" in first) rowScans += 1;
+      return original.call(this, predicate, thisArg);
+    } as unknown as typeof Array.prototype.findIndex;
+    try {
+      act(() => {
+        h.emit({ sessionId: "session", jobId: JOB, folderId: "lib-work-2", attempt: 1, stage: "metadata" });
+        h.emit({ sessionId: "session", jobId: JOB, folderId: "lib-work-2", attempt: 1, stage: "cover", detail: DETAIL });
+        h.emit(progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE }));
+        h.emit(progress("lib-work-1", 1, { kind: "not_found" }));
+      });
+    } finally {
+      Array.prototype.findIndex = original as typeof Array.prototype.findIndex;
+    }
+    expect(rowScans).toBe(0);
+    expect(await screen.findByRole("button", { name: "正在查找" })).toBeVisible();
+  });
+
   it("lib_b33_stop_asks_nothing_when_no_result_is_waiting", async () => {
     const works = [work(1), work(2)];
     const h = makePort();

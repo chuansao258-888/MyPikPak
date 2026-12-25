@@ -233,9 +233,17 @@ impl Worker {
                     folder,
                     lookup,
                 };
+                let reuse_memory = attempt.number == crate::limits::SCRAPE_FIRST_ATTEMPT;
                 self.queue
                     .sources
-                    .preview_admitted(self.queue.http.as_ref(), work, memory, primary, &on_stage)
+                    .preview_admitted(
+                        self.queue.http.as_ref(),
+                        work,
+                        memory,
+                        reuse_memory,
+                        primary,
+                        &on_stage,
+                    )
                     .await
             }
             Err(error) => Err(error),

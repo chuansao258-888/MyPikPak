@@ -24,46 +24,6 @@ struct Open<F> {
     work: Pin<Box<F>>,
 }
 
-// reuse-ignore: this admits works per site; run_until measures the active time of one work.
-#[cfg(test)]
-pub(crate) async fn run<T, F>(
-    pending: impl IntoIterator<Item = (Option<Site>, T)>,
-    start: impl Fn(T, Primary) -> F,
-) where
-    F: Future<Output = ()>,
-{
-    let mut pending: Vec<_> = pending.into_iter().collect();
-    let mut open: Vec<Open<F>> = Vec::with_capacity(crate::limits::LIBRARY_SCRAPE_OPEN_WORKS);
-    poll_fn(|cx| {
-        loop {
-            open.retain_mut(|work| work.work.as_mut().poll(cx).is_pending());
-            if open.len() == crate::limits::LIBRARY_SCRAPE_OPEN_WORKS {
-                return Poll::Pending;
-            }
-            let ready = pending.iter().position(|(route, _)| {
-                !open
-                    .iter()
-                    .any(|work| work.route == *route && !work.primary.0.load(Relaxed))
-            });
-            let Some(index) = ready else {
-                return if open.is_empty() {
-                    Poll::Ready(())
-                } else {
-                    Poll::Pending
-                };
-            };
-            let (route, work) = pending.remove(index);
-            let primary = Primary::default();
-            open.push(Open {
-                route,
-                work: Box::pin(start(work, primary.clone())),
-                primary,
-            });
-        }
-    })
-    .await
-}
-
 // reuse-ignore: scrape admission drives its own read/wake pump; transfer engine's pump is unrelated.
 pub(crate) trait Pump {
     /// Polls queue wake-ups and store reads; true when anything changed.
@@ -85,11 +45,11 @@ where
     let mut open: Vec<Open<F>> = Vec::with_capacity(max);
     poll_fn(|cx| {
         loop {
-            let mut active = false;
+            let mut ended = false;
             open.retain_mut(|work| {
                 let pending = work.work.as_mut().poll(cx).is_pending();
-                if pending {
-                    active = true;
+                if !pending {
+                    ended = true;
                 }
                 pending
             });
@@ -115,7 +75,7 @@ where
             if pump.closed() && open.is_empty() {
                 return Poll::Ready(());
             }
-            if !active && !changed && !admitted {
+            if !ended && !changed && !admitted {
                 return Poll::Pending;
             }
         }

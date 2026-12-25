@@ -42,8 +42,15 @@ pub struct Source {
     pub refuses: AtomicBool,
     pub block: AtomicBool,
     pub avatar: AtomicBool,
+    pub lookups_dropped: AtomicUsize,
     pub resume: Notify,
     started: Notify,
+}
+struct LookupDrop<'a>(&'a AtomicUsize);
+impl Drop for LookupDrop<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, SeqCst);
+    }
 }
 impl ScrapeSource for Source {
     fn lookup<'a>(
@@ -52,6 +59,7 @@ impl ScrapeSource for Source {
         code: &'a str,
     ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
         Box::pin(async move {
+            let _dropped = LookupDrop(&self.lookups_dropped);
             self.calls.fetch_add(1, SeqCst);
             self.started.notify_one();
             if self.cacheable_source.load(SeqCst) {

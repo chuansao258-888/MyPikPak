@@ -174,6 +174,11 @@ export function useScrapeJob(
   worksRef.current = works;
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  const rowIndex = useRef(new Map<string, number>());
+  function indexRows(next: PreviewRow[]) {
+    rowIndex.current = new Map(next.map((row, index) => [row.work.folderId, index]));
+    return next;
+  }
   const hydratedPartialRef = useRef(hydratedPartial);
   hydratedPartialRef.current = hydratedPartial;
   const committedRef = useRef<Set<string>>(new Set());
@@ -204,8 +209,12 @@ export function useScrapeJob(
     if (committedRef.current.has(event.folderId)) return;
 
     setRows((items) => {
-      const index = items.findIndex((row) => row.work.folderId === event.folderId);
+      const cached = rowIndex.current.get(event.folderId);
+      const index = cached !== undefined && items[cached]?.work.folderId === event.folderId
+        ? cached
+        : items.findIndex((row) => row.work.folderId === event.folderId);
       if (index >= 0) {
+        rowIndex.current.set(event.folderId, index);
         const current = items[index]!;
         const updated = applyScrapeEvent(current, event);
         if (updated === current) return items;
@@ -216,6 +225,7 @@ export function useScrapeJob(
       if (!hydratedPartialRef.current) return items;
       const work = worksRef.current.find((item) => item.folderId === event.folderId) ?? fallbackWork(event.folderId, event);
       const base: PreviewRow = { work, attempt: event.attempt ?? 1, checked: false };
+      rowIndex.current.set(event.folderId, items.length);
       return [...items, applyScrapeEvent(base, event)];
     });
 
@@ -261,6 +271,7 @@ export function useScrapeJob(
     setServerStatus(null);
     setHydratedPartial(false);
     setLoadingList(false);
+    rowIndex.current = new Map();
     setRows([]);
     return previousJobId;
   }
@@ -296,7 +307,7 @@ export function useScrapeJob(
         committedRef.current = snapshot.committed;
         countedOutcomesRef.current = snapshot.counted;
         setActiveJobId(snapshot.jobId);
-        setRows(snapshot.rows);
+        setRows(indexRows(snapshot.rows));
         setServerStatus(snapshot.serverStatus);
         setHydratedPartial(snapshot.hydratedPartial);
         setError(text.error);
@@ -330,7 +341,7 @@ export function useScrapeJob(
         cursor = page.nextCursor;
       } while (cursor);
       for (const item of fetched) countedOutcomesRef.current.add(item.folderId);
-      setRows((items) => mergeResultsIntoRows(items, fetched, worksRef.current, committedRef.current));
+      setRows((items) => indexRows(mergeResultsIntoRows(items, fetched, worksRef.current, committedRef.current)));
       setHydratedPartial(true);
     } catch {
       if (token === generation.current && job.current === jobId) {
@@ -434,7 +445,7 @@ export function useScrapeJob(
       }
       const nextRows = [...namedRows, ...currentRows.filter((row) => !namedIds!.has(row.work.folderId))];
       rowsRef.current = nextRows;
-      setRows(nextRows);
+      setRows(indexRows(nextRows));
       if (hydratedPartial && previousStatus && reopened > 0) {
         statusAdjusted = true;
         setServerStatus((prev) => prev && prev.jobId === previousStatus.jobId ? {
@@ -477,7 +488,7 @@ export function useScrapeJob(
           const addedRows: PreviewRow[] = missing.map((work) => ({ work, attempt: 1, checked: false }));
           const nextRows = [...rowsRef.current, ...addedRows];
           rowsRef.current = nextRows;
-          setRows(nextRows);
+          setRows(indexRows(nextRows));
         }
         setLoadingList(false);
         if (!missing.length) return;
@@ -507,7 +518,7 @@ export function useScrapeJob(
         if (namedIds) for (const id of namedIds) keep.add(id);
         const nextRows = rowsRef.current.filter((row) => keep.has(row.work.folderId));
         rowsRef.current = nextRows;
-        setRows(nextRows);
+        setRows(indexRows(nextRows));
       }
       job.current = result.jobId;
       setActiveJobId(result.jobId);
@@ -525,7 +536,7 @@ export function useScrapeJob(
           .map((row) => restores.get(row.work.folderId) ?? row)
           .filter((row) => !addedSet.has(row.work.folderId));
         rowsRef.current = next;
-        return next;
+        return indexRows(next);
       });
       for (const id of restoredCounted) countedOutcomesRef.current.add(id);
       if (statusAdjusted && previousStatus) {
@@ -676,7 +687,7 @@ export function useScrapeJob(
     const finishesJob = remaining.length === 0 && (!hydratedPartial || (serverStatus?.waiting ?? 0) === 0);
 
     setOpen(false);
-    setRows(remaining);
+    setRows(indexRows(remaining));
     for (const id of folderIds) committedRef.current.add(id);
     if (finishesJob) {
       job.current = null;
@@ -707,7 +718,7 @@ export function useScrapeJob(
           setRows((current) => {
             const present = new Set(current.map((row) => row.work.folderId));
             const restored = snapshotRows.filter((row) => committedSet.has(row.work.folderId) && !present.has(row.work.folderId));
-            return [...restored, ...current];
+            return indexRows([...restored, ...current]);
           });
           if (snapshotStatus) setServerStatus(snapshotStatus);
           setBatch({ folderIds, error: text.error, ready: false });
@@ -867,7 +878,7 @@ export function useScrapeJob(
   };
 
   return {
-    open, rows, ops, works, busy, loadingList, error, cursor: null as string | null, overwrite, setOverwrite, check, eligible, selected,
+    open, rows, ops, works, busy, loadingList, error, overwrite, setOverwrite, check, eligible, selected,
     startPreview, retryPreview, chooseCandidate, closePanel, openResults, stopPreview, cancelPreview: closePanel,
     commitSelected, retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
     withSubtitles, setWithSubtitles, findSubtitle, refreshSubtitleStatus, subtitleStates,

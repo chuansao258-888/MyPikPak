@@ -121,7 +121,6 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
         {job.rows.length > 0 && <><Checkbox label={text.overwrite} checked={job.overwrite} disabled={job.busy} onChange={job.setOverwrite} />
         <span>{text.selected(job.selected.length)}</span></>}
         <div>
-          {job.cursor && <Button size="sm" pending={job.busy} disabled={ready !== job.rows.length} onClick={() => void job.startPreview()}>{text.next}</Button>}
           <Button size="sm" onClick={job.closePanel}>{job.busy ? text.close : text.cancel}</Button>
           {job.rows.length > 0 && <Checkbox label={text.withSubtitles} checked={job.withSubtitles} disabled={job.busy} onChange={job.setWithSubtitles} />}
           {job.rows.length > 0 && <Button size="sm" variant="primary" pending={job.busy} disabled={!job.selected.length} onClick={() => void job.commitSelected()}>

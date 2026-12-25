@@ -783,6 +783,7 @@ impl Jobs {
         }
         if job.rows.values().all(|row| row.written) {
             state.job = None;
+            state.requests.retain(|_, job_id| job_id.as_str() != id);
         }
     }
 
@@ -794,6 +795,7 @@ impl Jobs {
             .is_some_and(|job| job.session == session && job.id == id)
         {
             state.job = None;
+            state.requests.retain(|_, job_id| job_id.as_str() != id);
         }
     }
 

@@ -3244,7 +3244,7 @@
       "kind": "rust-fn",
       "name": "drop_job",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 789,
+      "line": 790,
       "signature": "pub(super) fn drop_job(&self, session: &str, id: &str)",
       "doc": ""
     },
@@ -3252,7 +3252,7 @@
       "kind": "rust-fn",
       "name": "drop_session",
       "path": "crates/core/src/library/jobs/state.rs",
-      "line": 800,
+      "line": 802,
       "signature": "pub(super) fn drop_session(&self, epoch: u64)",
       "doc": ""
     },
@@ -4084,7 +4084,7 @@
       "kind": "rust-trait",
       "name": "Pump",
       "path": "crates/core/src/library/scrape/admission/schedule.rs",
-      "line": 68,
+      "line": 28,
       "signature": "pub(crate) trait Pump",
       "doc": ""
     },
@@ -4092,7 +4092,7 @@
       "kind": "rust-fn",
       "name": "run_pull",
       "path": "crates/core/src/library/scrape/admission/schedule.rs",
-      "line": 78,
+      "line": 38,
       "signature": "pub(crate) async fn run_pull<T, F, P, I>(pump: &mut I, mut next: P, start: impl Fn(T, Primary) -> F) where F: Future<Output = ()>, P: FnMut(&[Option<Site>]) -> Option<(Option<Site>, T)>, I: Pump,",
       "doc": ""
     },
@@ -4188,7 +4188,7 @@
       "kind": "rust-struct",
       "name": "IgnoreLookup",
       "path": "crates/core/src/library/scrape/lookup.rs",
-      "line": 17,
+      "line": 18,
       "signature": "pub(super) struct IgnoreLookup",
       "doc": ""
     },
@@ -4196,7 +4196,7 @@
       "kind": "rust-fn",
       "name": "plain",
       "path": "crates/core/src/library/scrape/lookup.rs",
-      "line": 21,
+      "line": 22,
       "signature": "pub(super) fn plain(http: &'a dyn ScrapeHttp, code: &'a str, kind: Option<CodeKind>) -> Self",
       "doc": ""
     },
@@ -4204,7 +4204,7 @@
       "kind": "rust-fn",
       "name": "check",
       "path": "crates/core/src/library/scrape/lookup.rs",
-      "line": 32,
+      "line": 34,
       "signature": "pub(super) fn check(&self) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4212,7 +4212,7 @@
       "kind": "rust-fn",
       "name": "secondary",
       "path": "crates/core/src/library/scrape/lookup.rs",
-      "line": 39,
+      "line": 41,
       "signature": "pub(super) fn secondary(self) -> Self",
       "doc": ""
     },
@@ -4220,7 +4220,7 @@
       "kind": "rust-fn",
       "name": "site",
       "path": "crates/core/src/library/scrape/lookup.rs",
-      "line": 46,
+      "line": 48,
       "signature": "pub(super) async fn site( self, source: &dyn ScrapeSource, site: Option<Site>, ) -> Result<Vec<ScrapeCandidate>, DomainError>",
       "doc": ""
     },
@@ -4228,7 +4228,7 @@
       "kind": "rust-fn",
       "name": "site_with_fill",
       "path": "crates/core/src/library/scrape/lookup.rs",
-      "line": 55,
+      "line": 57,
       "signature": "async fn site_with_fill( self, source: &dyn ScrapeSource, site: Option<Site>, fill_site: Option<Site>, ) -> Result<Vec<ScrapeCandidate>, DomainError>",
       "doc": ""
     },
@@ -4236,7 +4236,7 @@
       "kind": "rust-fn",
       "name": "cache_key",
       "path": "crates/core/src/library/scrape/lookup.rs",
-      "line": 90,
+      "line": 93,
       "signature": "fn cache_key(self, site: Option<Site>) -> Option<((&'a AnswerMemory, Site), CodeKind)>",
       "doc": ""
     },
@@ -4244,7 +4244,7 @@
       "kind": "rust-fn",
       "name": "with_fallback",
       "path": "crates/core/src/library/scrape/lookup.rs",
-      "line": 98,
+      "line": 101,
       "signature": "pub(super) async fn with_fallback( lookup: ScrapeLookup<'_>, primary: Source<'_>, fallback: Option<Source<'_>>, ) -> Result<Vec<ScrapeCandidate>, DomainError>",
       "doc": ""
     },
@@ -4437,14 +4437,14 @@
       "name": "preview_admitted",
       "path": "crates/core/src/library/scrape/queue.rs",
       "line": 156,
-      "signature": "pub(crate) async fn preview_admitted( &self, http: &ThrottledHttp, work: FolderPreview<'_>, memory: Option<&AnswerMemory>, primary: Primary, on_stage: &(dyn Fn(ScrapeStage, Option<&ScrapeCandidate>) + Send + Sync), ) -> Result<ScrapeOutcome, DomainError>",
+      "signature": "pub(crate) async fn preview_admitted( &self, http: &ThrottledHttp, work: FolderPreview<'_>, memory: Option<&AnswerMemory>, reuse_memory: bool, primary: Primary, on_stage: &(dyn Fn(ScrapeStage, Option<&ScrapeCandidate>) + Send + Sync), ) -> Result<ScrapeOutcome, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "finish",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 183,
+      "line": 185,
       "signature": "async fn finish( &self, work: &FolderPreview<'_>, request: ScrapeLookup<'_>, stage: Option<&StageObserver<'_>>, ) -> Result<ScrapeOutcome, DomainError>",
       "doc": ""
     },
