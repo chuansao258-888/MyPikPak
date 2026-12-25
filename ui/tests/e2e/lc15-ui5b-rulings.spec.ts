@@ -146,3 +146,31 @@ for (const width of [1440, 980] as const) {
     }
   });
 }
+
+for (const width of [1440, 980]) {
+  test(`UI-54 both clicks of a double click reach the entry under the opening selection bar at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 980 ? 720 : 900 });
+    await page.goto("/?scenario=m7a&chrome=hidden&delayMs=0&driveTest=1");
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await page.getByRole("button", { name: "列表视图" }).click();
+    await page.getByRole("option").first().click();
+    const box = (await page.locator('.mp-selection-bar[data-open="true"]').boundingBox())!;
+    await page.keyboard.press("Escape");
+    await expect(page.locator('.mp-selection-bar[data-open="true"]')).toHaveCount(0);
+    // The entry in the middle of the place where the bar opens.
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const entry = await page.evaluate(async ([left, top]) => {
+      const entryAt = () => document.elementFromPoint(left!, top!)?.closest("[role=option]")?.getAttribute("data-entry-id") ?? null;
+      document.addEventListener("dblclick", (event) => {
+        document.body.dataset.doubleClicked = (event.target as Element).closest("[role=option]")?.getAttribute("data-entry-id") ?? "none";
+      }, true);
+      return entryAt();
+    }, [x, y]);
+    expect(entry).not.toBeNull();
+    await page.mouse.dblclick(x, y, { delay: 60 });
+    await expect(page.locator("body")).toHaveAttribute("data-double-clicked", entry!);
+    // The bar takes the pointer again as soon as a second click can no longer belong to the first.
+    await page.getByRole("option").first().click();
+    await page.locator('.mp-selection-bar[data-open="true"]').getByRole("button").first().hover();
+  });
+}

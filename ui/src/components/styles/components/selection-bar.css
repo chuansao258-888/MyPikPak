@@ -66,6 +66,13 @@
   transition: clip-path var(--motion-duration-normal) var(--motion-ease-standard), translate var(--motion-duration-normal) var(--motion-ease-standard), opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
+/* UI-54: the first click of a double click opens the bar and lifts the notice, often to the place of the
+   pointer. Until the time for a second click is over the pointer reaches what lies below them. */
+@keyframes mp-pointer-through { from, to { pointer-events: none; } }
+@keyframes mp-pointer-through-lifted { from, to { pointer-events: none; } }
+.mp-selection-bar[data-open="true"], .mp-toast, .mp-notice-slot { animation: mp-pointer-through var(--motion-delay-double-click); }
+body:has(.mp-selection-bar[data-open="true"]) :is(.mp-toast, .mp-notice-slot) { animation-name: mp-pointer-through-lifted; }
+
 .mp-selection-bar > button { opacity: 0; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-selection-bar[data-open="true"] > button { opacity: 1; transition-delay: var(--motion-delay-selection-bar); }
 

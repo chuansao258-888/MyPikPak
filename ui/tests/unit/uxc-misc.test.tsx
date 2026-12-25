@@ -31,16 +31,16 @@ it("uxc_g_trash_unknown_cells_use_dash_with_unknown_tooltip", () => {
   };
   const unknownEntry = toTrashCollectionEntry(unknown, now, { dashUnknown: true });
   expect(unknownEntry.sizeLabel).toBe("—");
-  // LC-42: an unknown purge time always stays a dash without a hover hint.
+  // LC-42, UI-53: an unknown purge time is always a dash, and its hint says what the dash means.
   expect(unknownEntry.modifiedLabel).toBe("—");
   expect(unknownEntry.sizeTitle).toBe("未知");
-  expect(unknownEntry.modifiedTitle).toBeUndefined();
+  expect(unknownEntry.modifiedTitle).toBe("未知");
 
   const gridEntry = toTrashCollectionEntry(unknown, now);
   expect(gridEntry.sizeLabel).toBe("未知");
   expect(gridEntry.modifiedLabel).toBe("—");
   expect(gridEntry.sizeTitle).toBeUndefined();
-  expect(gridEntry.modifiedTitle).toBeUndefined();
+  expect(gridEntry.modifiedTitle).toBe("未知");
 
   const known = toTrashCollectionEntry({
     ...unknown, sizeBytes: 1024, purgeAt: "2026-11-23T09:12:00+08:00",

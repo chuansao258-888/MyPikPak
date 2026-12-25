@@ -142,6 +142,8 @@
   --motion-duration-player-spin: 900ms;
   --motion-duration-player-pulse: 1.4s;
   --motion-delay-selection-bar: 40ms;
+  /* The double-click time of Windows (UI-54). */
+  --motion-delay-double-click: 500ms;
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-exit: cubic-bezier(0.3, 0, 1, 1);
   --motion-press-scale: 0.97;
