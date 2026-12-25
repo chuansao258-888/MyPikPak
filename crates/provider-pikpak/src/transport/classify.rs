@@ -222,6 +222,7 @@ pub fn is_client_status(status: u16) -> bool {
 pub fn object_status_code(error: &crate::transport::ObjectError) -> Option<u16> {
     match error {
         crate::transport::ObjectError::Status(status) => Some(*status),
+        crate::transport::ObjectError::Refused(meta) => Some(meta.status),
         _ => None,
     }
 }
@@ -244,6 +245,12 @@ pub fn is_success_status(status: u16, window: std::ops::Range<u16>) -> bool {
 /// Whether a response status is a rejection (outside the 2xx window).
 pub fn is_rejection_status(status: u16) -> bool {
     !(200..300).contains(&status)
+}
+
+/// LUP-B03: HTTP statuses treated as a server refusal of an upload step
+/// (429 rate limit, 403 permission/STS refusal, or any 5xx).
+pub fn is_upload_refusal_status(status: u16) -> bool {
+    status == 429 || status == 403 || (500..=599).contains(&status)
 }
 
 /// Maps the shared HTTP class to a [`DomainError`] (the one provider mapper).

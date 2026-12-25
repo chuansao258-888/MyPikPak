@@ -505,7 +505,9 @@ async fn http_status_and_lost_responses_map_to_object_errors() {
     let storage = storage_with(port.clone());
     assert_eq!(
         storage.abort(&credentials(), "synthetic-upload-id").await,
-        Err(ObjectError::Status(403))
+        Err(ObjectError::Refused(
+            mypikpak_provider_pikpak::upload_diag::RefusalMeta::new(403, None, None)
+        ))
     );
     assert_eq!(
         storage.abort(&credentials(), "synthetic-upload-id").await,

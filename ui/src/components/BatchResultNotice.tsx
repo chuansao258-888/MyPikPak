@@ -107,7 +107,12 @@ export function BatchResultNotice({
     return () => motion.current?.cancel();
   }, [useToast]);
 
-  useEffect(() => () => exitAnim.current?.cancel(), []);
+  // F9: an exit that already ended may not close the card that came after this one.
+  useLayoutEffect(() => () => {
+    const exit = exitAnim.current;
+    exitAnim.current = null;
+    exit?.cancel();
+  }, []);
 
   if (useToast) return null;
 
@@ -126,7 +131,7 @@ export function BatchResultNotice({
       onClose();
       return;
     }
-    exit.finished.then(onClose).catch(() => undefined);
+    exit.finished.then(() => { if (exitAnim.current === exit) onClose(); }).catch(() => undefined);
   };
 
   const group = (

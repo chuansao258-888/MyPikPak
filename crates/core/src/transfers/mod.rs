@@ -16,8 +16,10 @@ mod upload;
 pub(crate) use state::sanitize_segment;
 pub use state::{is_quota_code, quota_error, stable_code};
 pub use upload::{
-    UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCompletionObserver,
-    UploadCompletionSlot, UploadInput, part_parallelism,
+    UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAdmissionMetrics, UploadAssembly,
+    UploadCompletionObserver, UploadCompletionSlot, UploadCountersSnapshot, UploadInput,
+    drain_upload_admission_diag, join_bounded_tokens, part_parallelism, select_bounded_items,
+    set_upload_open_counts_for_test, upload_counters_snapshot,
 };
 
 pub use power::PowerSignal;

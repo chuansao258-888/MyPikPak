@@ -241,4 +241,21 @@ describe("LC-17 BatchResultNotice", () => {
     await Promise.resolve();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("F9 an exit that ended right before the unmount does not close the next card", async () => {
+    const onClose = vi.fn();
+    const view = render(<BatchResultNotice key="first" {...baseLabels}
+      results={[{ entryId: "a", name: "A", outcome: "failed" }]} onClose={onClose} />);
+    const card = view.container.querySelector<HTMLElement>(".mp-batch-result")!;
+    let resolveExit!: () => void;
+    const finished = new Promise<void>((resolve) => { resolveExit = resolve; });
+    Object.defineProperty(card, "animate", { value: vi.fn(() => ({ finished, cancel: vi.fn() })) });
+    fireEvent.click(within(card).getByRole("button", { name: "关闭" }));
+    resolveExit();
+    view.rerender(<BatchResultNotice key="second" {...baseLabels}
+      results={[{ entryId: "b", name: "B", outcome: "failed" }]} onClose={onClose} />);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

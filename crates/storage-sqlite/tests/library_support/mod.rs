@@ -25,6 +25,9 @@ pub async fn bounded<T>(f: impl Future<Output = T>) -> T {
 #[derive(Default)]
 pub struct Source {
     pub calls: AtomicUsize,
+    pub requests: AtomicUsize,
+    pub cacheable_source: AtomicBool,
+    pub cover_fails: AtomicBool,
     pub cover: AtomicBool,
     pub javdb_clean: AtomicBool,
     pub image_error: Mutex<Option<DomainError>>,
@@ -45,12 +48,23 @@ pub struct Source {
 impl ScrapeSource for Source {
     fn lookup<'a>(
         &'a self,
-        _: &'a dyn ScrapeHttp,
+        http: &'a dyn ScrapeHttp,
         code: &'a str,
     ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
         Box::pin(async move {
             self.calls.fetch_add(1, SeqCst);
             self.started.notify_one();
+            if self.cacheable_source.load(SeqCst) {
+                http.send(HttpRequest {
+                    site: Site::Dmm,
+                    url: "https://api.video.dmm.co.jp/graphql".into(),
+                    json: None,
+                    no_redirect: true,
+                    retry: false,
+                    max_bytes: None,
+                })
+                .await?;
+            }
             if self.block.load(SeqCst) {
                 self.resume.notified().await;
             }
@@ -117,13 +131,24 @@ impl ScrapeSource for Source {
             Ok(v)
         })
     }
+    fn answer_site(&self, _: CodeKind) -> Option<Site> {
+        self.cacheable_source.load(SeqCst).then_some(Site::Dmm)
+    }
     fn refusing_source(&self) -> Option<ScrapeSourceKind> {
         self.refuses.load(SeqCst).then_some(ScrapeSourceKind::JavDb)
     }
 }
 impl ScrapeHttp for Source {
     fn send(&self, _: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
-        panic!("unexpected network")
+        assert!(self.cacheable_source.load(SeqCst));
+        self.requests.fetch_add(1, SeqCst);
+        Box::pin(async {
+            Ok(HttpResponse {
+                status: 200,
+                body: vec![],
+                location: None,
+            })
+        })
     }
 }
 impl Diagnostics for Source {
@@ -136,7 +161,12 @@ impl CoverResolver for Source {
         _: &'a dyn LibraryStore,
         _: &'a mut ScrapeCandidate,
     ) -> LibraryFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async {
+            if self.cover_fails.load(SeqCst) {
+                return Err(NetworkFailed);
+            }
+            Ok(())
+        })
     }
     fn image<'a>(&'a self, _: &'a dyn ScrapeHttp, url: &'a str) -> LibraryFuture<'a, Vec<u8>> {
         assert!(

@@ -127,6 +127,10 @@ impl JavDb {
     }
 }
 impl ScrapeSource for JavDb {
+    fn answer_site(&self, _: mypikpak_core::library::CodeKind) -> Option<Site> {
+        Some(Site::JavDb)
+    }
+
     fn lookup<'a>(
         &'a self,
         http: &'a dyn ScrapeHttp,

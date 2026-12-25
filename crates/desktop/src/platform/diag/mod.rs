@@ -10,7 +10,7 @@ mod timeline;
 #[cfg(test)]
 pub(crate) use event::capture_events;
 pub(crate) use event::diag_event;
-pub use event::{DiagEvent, log_event};
+pub use event::{DiagEvent, log_event, log_upload_event};
 pub use export::{
     ExportMeta, export_bundle, export_bundle_to, write_export_bundle, write_export_bundle_with,
 };

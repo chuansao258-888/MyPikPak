@@ -58,6 +58,8 @@ fn main() {
             "library_scrape_choose",
             "library_scrape_preview",
             "library_scrape_retry",
+            "library_scrape_status",
+            "library_scrape_results",
             "library_actor_photos_start",
             "library_actor_photos_cancel",
             "library_actor_photo_urls",

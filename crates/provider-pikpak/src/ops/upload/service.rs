@@ -218,10 +218,12 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         remote_file_id: Option<&str>,
     ) -> Result<serde_json::Value, DomainError> {
         let body = upload_session::probe_request(parent_id, request, remote_file_id);
+        let mut slept = crate::ops::upload::stats::SleptGuard::default();
         let resends = std::iter::once(0_u64).chain(upload_session::CREATE_RESEND_MS);
         for (index, wait_ms) in resends.enumerate() {
             if index > 0 {
                 self.client.sleeper().sleep(wait_ms).await;
+                slept.add(wait_ms);
                 if let Some(receipt) = self
                     .confirm_existing_child(
                         parent_id,
@@ -250,12 +252,18 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                 }
                 Err(failure) if failure.error == DomainError::MutationUnknown => {
                     if index + 1 < 1 + upload_session::CREATE_RESEND_MS.len() {
-                        stage.retryable(&DomainError::MutationUnknown);
+                        stage.retryable_with(
+                            &DomainError::MutationUnknown,
+                            failure.status,
+                            failure.server_code.as_deref(),
+                            failure.retry_after_ms,
+                        );
                     } else {
                         stage.failed_with(
                             &DomainError::MutationUnknown,
                             failure.status,
                             failure.server_code.as_deref(),
+                            failure.retry_after_ms,
                         );
                     }
                 }
@@ -264,6 +272,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                         &failure.error,
                         failure.status,
                         failure.server_code.as_deref(),
+                        failure.retry_after_ms,
                     );
                     return Err(ambiguous(failure.error));
                 }
@@ -443,7 +452,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 // TRF-U05 (g): a 403 means the STS died — burn the session so
                 // core re-probes with fresh credentials (same as parts).
                 Err(error) if credentials_expired(&error) => {
-                    stage.retryable(&DomainError::CheckpointRejected);
+                    stage.object_error(
+                        &error,
+                        &diag::error_tag(&DomainError::CheckpointRejected),
+                        "retry",
+                    );
                     state.put_attempted = false;
                     self.burn_session(&key, &mut state).await;
                     return Err(DomainError::CheckpointRejected);
@@ -454,12 +467,12 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                     if classify::object_status_code(&error)
                         .is_some_and(classify::is_client_status) =>
                 {
-                    stage.done(&diag::object_tag(&error), "fail");
+                    stage.object_error(&error, &diag::object_tag(&error), "fail");
                     state.put_attempted = false;
                     return Err(DomainError::FileFailed);
                 }
                 Err(error) => {
-                    stage.done(&diag::object_tag(&error), "retry");
+                    stage.object_error(&error, &diag::object_tag(&error), "retry");
                     return Err(DomainError::NetworkFailed);
                 }
                 Ok(()) => {

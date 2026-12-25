@@ -276,7 +276,8 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
             status: 401,
             code: None,
             error_code: None,
-            description: None
+            description: None,
+            retry_after_ms: None,
         }),
         DomainError::AuthExpired
     );
@@ -285,7 +286,8 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
             status: 403,
             code: None,
             error_code: None,
-            description: None
+            description: None,
+            retry_after_ms: None,
         }),
         DomainError::PermissionDenied
     );
@@ -294,7 +296,8 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
             status: 404,
             code: None,
             error_code: None,
-            description: None
+            description: None,
+            retry_after_ms: None,
         }),
         DomainError::DriveNotFound
     );
@@ -303,7 +306,8 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
             status: 509,
             code: None,
             error_code: None,
-            description: None
+            description: None,
+            retry_after_ms: None,
         }),
         DomainError::NetworkFailed
     );
@@ -312,7 +316,8 @@ fn maps_all_stable_error_classes_and_redacts_secrets() {
             status: 400,
             code: Some("file_space_not_enough".into()),
             error_code: None,
-            description: None
+            description: None,
+            retry_after_ms: None,
         }),
         DomainError::DriveSpaceFull
     );
