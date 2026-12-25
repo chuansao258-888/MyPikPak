@@ -1,7 +1,4 @@
-use mypikpak_domain::{
-    cloud::{CloudTaskRecord, CloudTaskState},
-    error::DomainError,
-};
+use mypikpak_domain::{cloud::CloudTaskRecord, error::DomainError};
 
 use crate::cloud::views::CloudTaskView;
 
@@ -122,16 +119,6 @@ pub fn view_of(record: CloudTaskRecord) -> CloudTaskView {
         progress_permille: record.progress_permille.min(1000),
         error_code: record.error_code,
         completed_at_ms: None,
-    }
-}
-
-pub fn count_resolved(state: &CloudTaskState, completed: &mut u32, failed: &mut u32) {
-    match state {
-        CloudTaskState::Completed => *completed = completed.saturating_add(1),
-        CloudTaskState::Failed | CloudTaskState::Removed => {
-            *failed = failed.saturating_add(1);
-        }
-        _ => {}
     }
 }
 

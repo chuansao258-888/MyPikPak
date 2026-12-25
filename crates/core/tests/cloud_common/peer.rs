@@ -10,6 +10,7 @@ pub struct PeerState {
     pub reconcile: Option<CloudTaskResult>,
     pub duplicate_cursor: bool,
     pub list_error: Option<DomainError>,
+    pub get_error: Option<DomainError>,
     pub remove_error: Option<DomainError>,
     pub archive_entries: Vec<ArchiveEntry>,
     pub archive_name: String,
@@ -254,9 +255,11 @@ impl CloudPeer {
 
     fn task(&self, task: &CloudTaskId) -> Result<CloudTaskRecord, DomainError> {
         self.gets.fetch_add(1, Relaxed);
-        self.state
-            .lock()
-            .unwrap()
+        let state = self.state.lock().unwrap();
+        if let Some(error) = state.get_error {
+            return Err(error);
+        }
+        state
             .tasks
             .iter()
             .find(|record| record.task_id == *task)

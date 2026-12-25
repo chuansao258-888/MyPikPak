@@ -22,8 +22,7 @@ use crate::cloud::runtime::{Collected, emit_snapshot};
 use crate::cloud::service::CloudService;
 
 use crate::cloud::state::{
-    MAX_LIST_PAGES, POLL_INTERVAL_MS, TAR_STATUS_CONCURRENCY, count_resolved, display_label,
-    stable_code, view_of,
+    MAX_LIST_PAGES, POLL_INTERVAL_MS, TAR_STATUS_CONCURRENCY, display_label, stable_code, view_of,
 };
 use crate::cloud::views::{CloudTaskView, TAR_STATUS_OPERATION};
 
@@ -87,8 +86,6 @@ impl CloudService {
             .into_iter()
             .map(|record| (record.task_id.clone(), record))
             .collect();
-        let mut resolved_completed = 0;
-        let mut resolved_failed = 0;
         let mut newly_terminal = Vec::new();
         let mut ended: Vec<CloudTaskView> = Vec::new();
         let mut unresolved = Vec::new();
@@ -111,7 +108,10 @@ impl CloudService {
             match probed {
                 Ok(record) if record.state.is_active() => {
                     unresolved.push(task);
-                    let _ = record;
+                }
+                Ok(record) if record.state == CloudTaskState::OutcomeUnknown => {
+                    // Keep watching until the provider gives a definite result.
+                    unresolved.push(view_of(record));
                 }
                 Ok(record) => ended.push(view_of(record)),
                 Err(DomainError::TaskNotFound) => lookup.push(task),
@@ -123,15 +123,12 @@ impl CloudService {
             }
         }
         if !lookup.is_empty() {
-            let found = self
+            let mut found = self
                 .completed_lookup(expected, epoch, &account, &lookup)
                 .await;
             for task in lookup {
-                match found.get(&task.task_id) {
-                    Some(state) => ended.push(CloudTaskView {
-                        state: *state,
-                        ..task
-                    }),
+                match found.remove(&task.task_id) {
+                    Some(record) => ended.push(view_of(record)),
                     None => {
                         let mut task = task;
                         task.state = CloudTaskState::OutcomeUnknown;
@@ -143,7 +140,6 @@ impl CloudService {
         }
         let mut finished = Vec::new();
         for mut task in ended {
-            count_resolved(&task.state, &mut resolved_completed, &mut resolved_failed);
             let kind = match task.state {
                 CloudTaskState::Completed => NotificationKind::TaskCompleted,
                 CloudTaskState::Failed => NotificationKind::TaskFailed,
@@ -225,8 +221,6 @@ impl CloudService {
             active,
             unresolved,
             finished,
-            resolved_completed,
-            resolved_failed,
             tar_tasks,
             newly_terminal,
         })
@@ -273,7 +267,7 @@ impl CloudService {
         epoch: u64,
         account: &AccountScope,
         wanted: &[CloudTaskView],
-    ) -> HashMap<CloudTaskId, CloudTaskState> {
+    ) -> HashMap<CloudTaskId, CloudTaskRecord> {
         let Ok(remote) = self.cloud_remote() else {
             return HashMap::new();
         };
@@ -302,7 +296,7 @@ impl CloudService {
             }
             for record in page.tasks {
                 if wanted.iter().any(|task| task.task_id == record.task_id) {
-                    found.insert(record.task_id.clone(), record.state);
+                    found.insert(record.task_id.clone(), record);
                 }
             }
             match page.next_cursor {
@@ -373,14 +367,20 @@ impl CloudService {
                     );
                     finished.truncate(MAX_CLOUD_FINISHED);
                     runtime.finished = finished;
-                    runtime.tar_tasks = collected.tar_tasks;
+                    // A pack can be added or rejected while a poll waits for status.
+                    let mut polled_tar: HashMap<_, _> = collected
+                        .tar_tasks
+                        .into_iter()
+                        .map(|task| (task.operation_id.clone(), task))
+                        .collect();
+                    for task in &mut runtime.tar_tasks {
+                        if !matches!(task.state, TarTaskState::Confirmed | TarTaskState::Failed)
+                            && let Some(polled) = polled_tar.remove(&task.operation_id)
+                        {
+                            *task = polled;
+                        }
+                    }
                     pending_terminal = collected.newly_terminal;
-                    runtime.completed_count = runtime
-                        .completed_count
-                        .saturating_add(collected.resolved_completed);
-                    runtime.failed_count = runtime
-                        .failed_count
-                        .saturating_add(collected.resolved_failed);
                 }
                 Err(error) => {
                     if error == DomainError::SessionChanged {

@@ -201,6 +201,10 @@ impl CloudService {
             runtime_locked(&mut inner, expected, epoch).generation
         };
         let result = self.collect(expected, epoch).await;
-        self.publish(expected, epoch, generation, result)
+        // Sign-out must wait for both the snapshot and its notices.
+        self.session
+            .with_committed_session(expected, Some(epoch), |_, _| {
+                self.publish(expected, epoch, generation, result)
+            })
     }
 }

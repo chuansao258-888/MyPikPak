@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use mypikpak_domain::{
-    cloud::{TarTaskSnapshot, TarTaskState},
+    cloud::{CloudTaskState, TarTaskSnapshot, TarTaskState},
     settings::{NotificationKind, TerminalEvent, TerminalSource},
 };
 use tokio::sync::mpsc;
@@ -23,8 +23,6 @@ pub(in crate::cloud) struct Runtime {
     pub(in crate::cloud) active: Vec<CloudTaskView>,
     pub(in crate::cloud) unresolved: Vec<CloudTaskView>,
     pub(in crate::cloud) finished: Vec<CloudTaskView>,
-    pub(in crate::cloud) completed_count: u32,
-    pub(in crate::cloud) failed_count: u32,
     pub(in crate::cloud) transferred_bytes: u64,
     pub(in crate::cloud) total_bytes: u64,
     pub(in crate::cloud) tar_tasks: Vec<TarTaskSnapshot>,
@@ -45,8 +43,6 @@ impl Runtime {
             active: Vec::new(),
             unresolved: Vec::new(),
             finished: Vec::new(),
-            completed_count: 0,
-            failed_count: 0,
             transferred_bytes: 0,
             total_bytes: 0,
             tar_tasks: Vec::new(),
@@ -57,6 +53,14 @@ impl Runtime {
     }
 
     pub(in crate::cloud) fn snapshot(&self) -> CloudSnapshot {
+        let (completed_count, failed_count) =
+            self.finished
+                .iter()
+                .fold((0, 0), |(completed, failed), task| match task.state {
+                    CloudTaskState::Completed => (completed + 1, failed),
+                    CloudTaskState::Failed => (completed, failed + 1),
+                    _ => (completed, failed),
+                });
         CloudSnapshot {
             session_id: self.session_id.clone(),
             revision: self.revision,
@@ -65,8 +69,8 @@ impl Runtime {
             active: self.active.clone(),
             unresolved: self.unresolved.clone(),
             finished: self.finished.clone(),
-            completed_count: self.completed_count,
-            failed_count: self.failed_count,
+            completed_count,
+            failed_count,
             transferred_bytes: self.transferred_bytes,
             total_bytes: self.total_bytes,
             tar_tasks: self.tar_tasks.clone(),
@@ -163,8 +167,6 @@ pub(in crate::cloud) struct Collected {
     pub(in crate::cloud) active: Vec<CloudTaskView>,
     pub(in crate::cloud) unresolved: Vec<CloudTaskView>,
     pub(in crate::cloud) finished: Vec<CloudTaskView>,
-    pub(in crate::cloud) resolved_completed: u32,
-    pub(in crate::cloud) resolved_failed: u32,
     pub(in crate::cloud) tar_tasks: Vec<TarTaskSnapshot>,
     pub(in crate::cloud) newly_terminal: Vec<(String, NotificationKind)>,
 }

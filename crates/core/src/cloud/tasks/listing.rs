@@ -87,6 +87,8 @@ impl CloudService {
         let epoch = self.require_cloud(expected, CLOUD_REMOVE_OPERATION)?;
         let remote = self.cloud_remote()?;
         let account = self.account(expected, epoch)?;
+        // Keep the provider change and local update in the same order as polls.
+        let _refresh = self.refresh_lock.lock().await;
         self.fence(expected, epoch)?;
         // BUB-2c: `delete_files` is the user's explicit「同时删除云盘文件」
         // choice; the default (false) keeps the record-only behaviour.
@@ -98,18 +100,7 @@ impl CloudService {
         if let Some(runtime) = crate::cloud::runtime::session_runtime(&mut inner, expected) {
             runtime.active.retain(|task| &task.task_id != task_id);
             runtime.unresolved.retain(|task| &task.task_id != task_id);
-            let ended = runtime
-                .finished
-                .iter()
-                .position(|task| &task.task_id == task_id)
-                .map(|index| runtime.finished.remove(index).state);
-            match ended {
-                Some(CloudTaskState::Completed) => {
-                    runtime.completed_count = runtime.completed_count.saturating_sub(1);
-                }
-                Some(_) => runtime.failed_count = runtime.failed_count.saturating_sub(1),
-                None => {}
-            }
+            runtime.finished.retain(|task| &task.task_id != task_id);
             emit_snapshot(runtime);
         }
         Ok(())
@@ -125,6 +116,8 @@ impl CloudService {
         let epoch = self.require_cloud(expected, CLOUD_REMOVE_OPERATION)?;
         let remote = self.cloud_remote()?;
         let account = self.account(expected, epoch)?;
+        // Keep the provider change and local update in the same order as polls.
+        let _refresh = self.refresh_lock.lock().await;
         self.fence(expected, epoch)?;
         let cleared = remote
             .clear_tasks(
@@ -139,18 +132,15 @@ impl CloudService {
         let mut inner = crate::shared::sync::lock(&self.inner);
         if let Some(runtime) = crate::cloud::runtime::session_runtime(&mut inner, expected) {
             match scope {
-                // The active phase list carries PHASE_TYPE_ERROR, so the
-                // failed tally is the active scope's to reset (CLD-07).
+                // The active scope also clears failed tasks (CLD-07).
                 CloudClearScope::Active => {
                     runtime.active.clear();
                     runtime.unresolved.clear();
-                    runtime.failed_count = 0;
                     runtime
                         .finished
                         .retain(|task| task.state == CloudTaskState::Completed);
                 }
                 CloudClearScope::Completed => {
-                    runtime.completed_count = 0;
                     runtime
                         .finished
                         .retain(|task| task.state != CloudTaskState::Completed);
@@ -159,8 +149,6 @@ impl CloudService {
                     runtime.active.clear();
                     runtime.unresolved.clear();
                     runtime.finished.clear();
-                    runtime.completed_count = 0;
-                    runtime.failed_count = 0;
                 }
             }
             emit_snapshot(runtime);

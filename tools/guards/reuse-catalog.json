@@ -420,7 +420,7 @@
       "kind": "rust-fn",
       "name": "collect",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 31,
+      "line": 30,
       "signature": "pub(in crate::cloud) async fn collect( &self, expected: &str, epoch: u64, ) -> Result<Collected, DomainError>",
       "doc": ""
     },
@@ -428,7 +428,7 @@
       "kind": "rust-fn",
       "name": "persist_tar_terminal",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 235,
+      "line": 229,
       "signature": "pub(in crate::cloud) async fn persist_tar_terminal( &self, account: &AccountScope, operation_id: &OperationId, state: TarTaskState, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -436,15 +436,15 @@
       "kind": "rust-fn",
       "name": "completed_lookup",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 270,
-      "signature": "pub(in crate::cloud) async fn completed_lookup( &self, expected: &str, epoch: u64, account: &AccountScope, wanted: &[CloudTaskView], ) -> HashMap<CloudTaskId, CloudTaskState>",
+      "line": 264,
+      "signature": "pub(in crate::cloud) async fn completed_lookup( &self, expected: &str, epoch: u64, account: &AccountScope, wanted: &[CloudTaskView], ) -> HashMap<CloudTaskId, CloudTaskRecord>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "publish",
       "path": "crates/core/src/cloud/polling/collect.rs",
-      "line": 321,
+      "line": 315,
       "signature": "pub(in crate::cloud) fn publish( &self, expected: &str, epoch: u64, generation: u64, result: Result<Collected, DomainError>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -804,7 +804,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 37,
+      "line": 35,
       "signature": "pub(in crate::cloud) fn new(session_id: String, epoch: u64, generation: u64) -> Self",
       "doc": ""
     },
@@ -812,7 +812,7 @@
       "kind": "rust-fn",
       "name": "snapshot",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 59,
+      "line": 55,
       "signature": "pub(in crate::cloud) fn snapshot(&self) -> CloudSnapshot",
       "doc": ""
     },
@@ -820,7 +820,7 @@
       "kind": "rust-fn",
       "name": "has_non_terminal",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 76,
+      "line": 80,
       "signature": "pub(in crate::cloud) fn has_non_terminal(&self) -> bool",
       "doc": ""
     },
@@ -828,7 +828,7 @@
       "kind": "rust-struct",
       "name": "TerminalStateRing",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 88,
+      "line": 92,
       "signature": "pub(in crate::cloud) struct TerminalStateRing",
       "doc": ""
     },
@@ -836,7 +836,7 @@
       "kind": "rust-fn",
       "name": "get",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 94,
+      "line": 98,
       "signature": "fn get(&self, task_id: &str) -> Option<&NotificationKind>",
       "doc": ""
     },
@@ -844,7 +844,7 @@
       "kind": "rust-fn",
       "name": "insert",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 98,
+      "line": 102,
       "signature": "fn insert(&mut self, task_id: String, kind: NotificationKind)",
       "doc": ""
     },
@@ -852,7 +852,7 @@
       "kind": "rust-fn",
       "name": "remove",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 119,
+      "line": 123,
       "signature": "pub(in crate::cloud) fn remove(&mut self, task_id: &str)",
       "doc": ""
     },
@@ -860,7 +860,7 @@
       "kind": "rust-struct",
       "name": "Inner",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 131,
+      "line": 135,
       "signature": "pub(in crate::cloud) struct Inner",
       "doc": ""
     },
@@ -868,7 +868,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 148,
+      "line": 152,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -876,7 +876,7 @@
       "kind": "rust-struct",
       "name": "Collected",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 162,
+      "line": 166,
       "signature": "pub(in crate::cloud) struct Collected",
       "doc": ""
     },
@@ -884,7 +884,7 @@
       "kind": "rust-fn",
       "name": "emit_terminal",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 172,
+      "line": 174,
       "signature": "pub(in crate::cloud) fn emit_terminal(inner: &mut Inner, task_id: String, kind: NotificationKind)",
       "doc": ""
     },
@@ -892,7 +892,7 @@
       "kind": "rust-fn",
       "name": "runtime_locked",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 193,
+      "line": 195,
       "signature": "pub(in crate::cloud) fn runtime_locked<'a>( inner: &'a mut Inner, expected: &str, epoch: u64, ) -> &'a mut Runtime",
       "doc": ""
     },
@@ -900,7 +900,7 @@
       "kind": "rust-fn",
       "name": "session_runtime",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 213,
+      "line": 215,
       "signature": "pub(in crate::cloud) fn session_runtime<'a>( inner: &'a mut Inner, expected: &str, ) -> Option<&'a mut Runtime>",
       "doc": ""
     },
@@ -908,7 +908,7 @@
       "kind": "rust-fn",
       "name": "emit_snapshot",
       "path": "crates/core/src/cloud/runtime.rs",
-      "line": 225,
+      "line": 227,
       "signature": "pub(in crate::cloud) fn emit_snapshot(runtime: &mut Runtime)",
       "doc": "LC-38: the one place that raises the revision, so a publication without a"
     },
@@ -1020,7 +1020,7 @@
       "kind": "rust-const",
       "name": "SUBSCRIPTION_BUFFER",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 14,
+      "line": 11,
       "signature": "pub const SUBSCRIPTION_BUFFER: usize = 4",
       "doc": ""
     },
@@ -1028,7 +1028,7 @@
       "kind": "rust-fn",
       "name": "valid_request_id",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 17,
+      "line": 14,
       "signature": "pub fn valid_request_id(value: &str) -> bool",
       "doc": ""
     },
@@ -1036,7 +1036,7 @@
       "kind": "rust-fn",
       "name": "tar_file_name",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 31,
+      "line": 28,
       "signature": "pub fn tar_file_name(value: &str) -> Option<String>",
       "doc": ""
     },
@@ -1044,7 +1044,7 @@
       "kind": "rust-fn",
       "name": "display_label",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 51,
+      "line": 48,
       "signature": "pub fn display_label(value: &str) -> Option<String>",
       "doc": ""
     },
@@ -1052,7 +1052,7 @@
       "kind": "rust-fn",
       "name": "valid_token",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 70,
+      "line": 67,
       "signature": "pub fn valid_token(value: &str) -> bool",
       "doc": ""
     },
@@ -1060,7 +1060,7 @@
       "kind": "rust-fn",
       "name": "digest",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 74,
+      "line": 71,
       "signature": "pub fn digest(parts: &[&str]) -> String",
       "doc": ""
     },
@@ -1068,7 +1068,7 @@
       "kind": "rust-fn",
       "name": "safe_entry_path",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 88,
+      "line": 85,
       "signature": "pub fn safe_entry_path(path: &str) -> Option<String>",
       "doc": "Rejects absolute, parent-traversing and control-character archive paths."
     },
@@ -1076,23 +1076,15 @@
       "kind": "rust-fn",
       "name": "view_of",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 115,
+      "line": 112,
       "signature": "pub fn view_of(record: CloudTaskRecord) -> CloudTaskView",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "count_resolved",
-      "path": "crates/core/src/cloud/state.rs",
-      "line": 128,
-      "signature": "pub fn count_resolved(state: &CloudTaskState, completed: &mut u32, failed: &mut u32)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "stable_code",
       "path": "crates/core/src/cloud/state.rs",
-      "line": 138,
+      "line": 125,
       "signature": "pub fn stable_code(error: DomainError) -> &'static str",
       "doc": ""
     },
@@ -1188,7 +1180,7 @@
       "kind": "rust-fn",
       "name": "clear_tasks",
       "path": "crates/core/src/cloud/tasks/listing.rs",
-      "line": 119,
+      "line": 110,
       "signature": "pub async fn clear_tasks( &self, expected: &str, scope: CloudClearScope, delete_files: bool, ) -> Result<u32, DomainError>",
       "doc": "BUB-2d: CLD-07 bulk clear, then the same-fenced local projection drops."
     },

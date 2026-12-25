@@ -400,3 +400,71 @@ async fn validation_precedes_reconcile_provider_calls() {
     );
     assert_eq!(fixture.peer.counters().3, 0);
 }
+
+#[tokio::test]
+async fn r6_unknown_detail_remains_unresolved_until_it_completes() {
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Running, 200, 1000)];
+    let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
+    let initial = next_snapshot(&mut events).await;
+    assert_eq!(initial.active.len(), 1);
+    let (_, mut terminal) = fixture.service.observe_terminal();
+
+    fixture.peer.state.lock().unwrap().tasks[0].state = CloudTaskState::OutcomeUnknown;
+    fixture.service.refresh(&fixture.sid).await.unwrap();
+    let unknown = next_snapshot(&mut events).await;
+    assert!(unknown.active.is_empty());
+    assert!(unknown.finished.is_empty());
+    assert_eq!(unknown.unresolved.len(), 1);
+    assert_eq!(unknown.unresolved[0].task_id.0, "t1");
+    assert_eq!(unknown.unresolved[0].state, CloudTaskState::OutcomeUnknown);
+    assert!(terminal.try_recv().is_err());
+
+    fixture.peer.state.lock().unwrap().tasks[0].state = CloudTaskState::Completed;
+    fixture.service.refresh(&fixture.sid).await.unwrap();
+    let settled = next_snapshot(&mut events).await;
+    assert!(settled.unresolved.is_empty());
+    assert_eq!(settled.finished.len(), 1);
+    assert_eq!(settled.finished[0].state, CloudTaskState::Completed);
+    assert_eq!(terminal.try_recv().unwrap().task_id, "t1");
+    assert!(terminal.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn r7_completed_page_supplies_the_full_finished_record() {
+    let fixture = CloudFixture::new().await;
+    fixture.peer.state.lock().unwrap().tasks = vec![task("t1", CloudTaskState::Running, 200, 1000)];
+    let mut events = fixture.subscribe().await;
+    let _boot = next_snapshot(&mut events).await;
+    let _initial = next_snapshot(&mut events).await;
+
+    fixture.peer.state.lock().unwrap().tasks.clear();
+    fixture.service.refresh(&fixture.sid).await.unwrap();
+    let missing = next_snapshot(&mut events).await;
+    assert_eq!(
+        missing.unresolved[0].error_code.as_deref(),
+        Some("task_not_found")
+    );
+
+    {
+        let mut state = fixture.peer.state.lock().unwrap();
+        state.get_error = Some(DomainError::TaskNotFound);
+        let mut completed = task("t1", CloudTaskState::Completed, 1000, 2000);
+        completed.file_name = "finished.bin".into();
+        completed.kind = CloudTaskKind::Magnet;
+        state.tasks = vec![completed];
+    }
+    fixture.service.refresh(&fixture.sid).await.unwrap();
+    let settled = next_snapshot(&mut events).await;
+    assert!(settled.unresolved.is_empty());
+    assert_eq!(settled.finished.len(), 1);
+    let finished = &settled.finished[0];
+    assert_eq!(finished.task_id.0, "t1");
+    assert_eq!(finished.kind, CloudTaskKind::Magnet);
+    assert_eq!(finished.state, CloudTaskState::Completed);
+    assert_eq!(finished.file_name, "finished.bin");
+    assert_eq!(finished.size_bytes, Some(2000));
+    assert_eq!(finished.progress_permille, 1000);
+    assert_eq!(finished.error_code, None);
+}
