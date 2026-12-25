@@ -2,12 +2,11 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../../domain/cloud";
 import { newRequestId } from "../../../domain/id";
 import { isSessionChangedError } from "../../../domain/portError";
-import { resolveMessage } from "../../../locales/zh-CN";
 import { parseDrivePortError } from "../state/parse";
 import { beginOptimisticFilesOperation, settleOptimisticFilesOperation } from "../state/reducer";
 import { getSelectedEntries } from "../state/selectors";
 import { tarRunResults } from "../state/tarResults";
-import type { DriveEntry, FilesState } from "../state/types";
+import type { DriveEntry, DrivePortError, FilesState } from "../state/types";
 import type { FinishBatch } from "./useBatchOperations";
 
 interface UseTarPackOptions {
@@ -35,7 +34,7 @@ export function useTarPack({
 }: UseTarPackOptions) {
   const [tarDialog, setTarDialog] = useState<(TarRequest & { origin: HTMLElement | null }) | null>(null);
   const [tarBusy, setTarBusy] = useState(false);
-  const [tarError, setTarError] = useState<string | null>(null);
+  const [tarError, setTarError] = useState<DrivePortError | null>(null);
   // UI-56: accepted runs wait here for the cloud feed; their end is a toast or the batch notice.
   const runs = useRef<(TarRequest & { requestId: string; result: TarPackResult })[]>([]);
   const tarTasksRef = useRef(tarTasks);
@@ -104,7 +103,8 @@ export function useTarPack({
         handleWriteError(error);
         return;
       }
-      if (mountedRef.current) setTarError(resolveMessage(parseDrivePortError(error).messageKey));
+      const parsed = parseDrivePortError(error);
+      if (mountedRef.current) setTarError(parsed);
     } finally {
       if (mountedRef.current) setTarBusy(false);
     }

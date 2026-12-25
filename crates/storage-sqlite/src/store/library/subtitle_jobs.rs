@@ -26,6 +26,7 @@ const CLAIM_SQL: &str =
 const ROW_SQL: &str = "SELECT folder_id,state,source,lang,attempts,error_code FROM library_subtitle_jobs WHERE account_scope=?1 AND folder_id=?2";
 // SCRX-CR-6: a NULL source/lang keeps the recorded value instead of wiping it.
 const SET_SQL: &str = "UPDATE library_subtitle_jobs SET state=?3,source=COALESCE(?4,source),lang=COALESCE(?5,lang),attempts=?6,error_code=?7,updated_at=?8 WHERE account_scope=?1 AND folder_id=?2";
+const FAIL_QUOTA_SQL: &str = "UPDATE library_subtitle_jobs SET state='failed',error_code=?3,attempts=CASE WHEN folder_id=?2 THEN attempts+1 ELSE attempts END,updated_at=?4 WHERE account_scope=?1 AND (folder_id=?2 OR state='pending')";
 
 fn read_job(row: &rusqlite::Row<'_>) -> rusqlite::Result<SubtitleJob> {
     let state: String = row.get(1)?;
@@ -129,6 +130,21 @@ pub(super) fn set(
             params![a, f, state, source, lang, attempts, error, now],
         )
         .map_err(db)?;
+        Ok(())
+    })
+}
+
+pub(super) fn fail_quota(
+    store: &SqliteTransferStore,
+    account: &str,
+    folder: &str,
+    error_code: &str,
+    now: i64,
+) -> Result<(), DomainError> {
+    let (a, f, code) = (account.to_owned(), folder.to_owned(), error_code.to_owned());
+    store.call_search(move |conn| {
+        conn.execute(FAIL_QUOTA_SQL, params![a, f, code, now])
+            .map_err(db)?;
         Ok(())
     })
 }

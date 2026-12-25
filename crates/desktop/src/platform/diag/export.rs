@@ -182,17 +182,26 @@ fn copy_redacted_logs(logs: &Path, destination: &Path) -> Result<(), DomainError
 }
 
 fn is_rotation_log_name(name: &str) -> bool {
-    if name == LOG_PREFIX {
+    is_log_family_name(name, LOG_PREFIX, crate::limits::DIAG_MAX_BACKUP_FILES)
+        || is_log_family_name(
+            name,
+            super::file_log::UPLOAD_LOG_FILE_NAME,
+            crate::limits::UPLOAD_LOG_MAX_BACKUP_FILES,
+        )
+}
+
+fn is_log_family_name(name: &str, prefix: &str, max_backups: usize) -> bool {
+    if name == prefix {
         return true;
     }
-    name.strip_prefix(LOG_PREFIX)
+    name.strip_prefix(prefix)
         .and_then(|rest| rest.strip_prefix('.'))
         .is_some_and(|suffix| {
             !suffix.is_empty()
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
-                    .parse::<u32>()
-                    .is_ok_and(|index| (1..=4).contains(&index))
+                    .parse::<usize>()
+                    .is_ok_and(|index| (1..=max_backups).contains(&index))
         })
 }
 

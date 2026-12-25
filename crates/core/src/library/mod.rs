@@ -5,8 +5,8 @@ pub use crate::limits::{
     SCRAPE_DMM_FALLBACK_PROBES, SCRAPE_ITEM_BUDGET_MS,
 };
 pub use jobs::{
-    PreviewQueue, ScrapeDetail, ScrapeJobEvent, ScrapeResultsPage, ScrapeStage, ScrapeStageEvent,
-    ScrapeStatus,
+    PreviewQueue, ScrapeDetail, ScrapeJobEvent, ScrapeJobStart, ScrapePlacement, ScrapeResultsPage,
+    ScrapeStage, ScrapeStageEvent, ScrapeStatus,
 };
 mod code;
 pub mod cover;

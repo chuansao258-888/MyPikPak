@@ -163,6 +163,9 @@ pub(crate) fn definite_error_code(error: DomainError) -> &'static str {
         DomainError::DriveNotFound => "drive_not_found",
         DomainError::InvalidInput => "invalid_input",
         DomainError::NetworkFailed => "network_failed",
+        DomainError::DriveSpaceFull => "drive_space_full",
+        DomainError::TrafficQuotaReached => "traffic_quota_reached",
+        DomainError::DailyTaskLimit => "daily_task_limit",
         DomainError::UploadLimitExceeded => "upload_limit_exceeded",
         DomainError::MutationUnknown => "ambiguous",
         _ => "definite_failure",
@@ -173,12 +176,36 @@ pub(crate) fn string_ids(ids: &[EntryId]) -> Vec<String> {
     ids.iter().map(|id| id.0.clone()).collect()
 }
 
-/// LIB-R1-3: a failed PikPak write keeps its definite/ambiguous error plus the
-/// HTTP status and server code the shared diagnostics already redacted.
+/// LIB-R1-3 / LUP-B03: a failed PikPak write keeps its definite/ambiguous error
+/// plus the HTTP status, server code, and `Retry-After` hint.
 pub(crate) struct WriteFailure {
     pub(crate) error: DomainError,
     pub(crate) status: Option<u16>,
     pub(crate) server_code: Option<String>,
+    pub(crate) retry_after_ms: Option<u64>,
+}
+
+/// A slowdown that names its wait keeps the wait.
+fn with_retry_hint(error: DomainError, retry_after_ms: Option<u64>) -> DomainError {
+    match (error, retry_after_ms) {
+        (DomainError::RateLimited, Some(ms)) => DomainError::RateLimitedFor(ms),
+        (error, _) => error,
+    }
+}
+
+/// The error of a failed read. LIB-R1-3: its own server code joins the `[api]`
+/// line, so a 4xx that collapses into InvalidInput still says why (e.g.
+/// file_not_found, quota_scope_invalid).
+fn failed_read(
+    response: &ApiResponse,
+    signal: &classify::ErrorSignal,
+    diag: &mut ReadDiag,
+) -> (DomainError, Option<WireError>) {
+    let wire = wire::error::parse(response.status, &response.body);
+    diag.server_code = wire.code.clone();
+    diag.server_error_code = wire.error_code;
+    let error = classify::map_signal(signal, false, classify::ErrorPolicy::Api);
+    (with_retry_hint(error, wire.retry_after_ms), Some(wire))
 }
 
 pub struct Client<T: ApiTransport, S: Sleeper = TokioSleeper> {
@@ -245,35 +272,17 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         &self,
         request: ApiRequest,
     ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
-        self.read_with_attempts(request, MAX_READ_ATTEMPTS).await
-    }
-
-    pub(crate) async fn read_task_poll(
-        &self,
-        request: ApiRequest,
-    ) -> Result<ApiResponse, DomainError> {
-        self.read_with_attempts(request, 1)
-            .await
-            .map_err(|(error, _)| error)
-    }
-
-    // reuse-ignore: read transport classification and diagnostics are shared with one-shot task polling
-    async fn read_with_attempts(
-        &self,
-        request: ApiRequest,
-        attempts: u8,
-    ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
         // DIAG-2: one redacted timing line per read (guard records on drop).
         let mut diag = ReadDiag::new(&request);
         let mut delay = RETRY_INITIAL_DELAY_MS;
-        for attempt in 0..attempts {
+        for attempt in 0..MAX_READ_ATTEMPTS {
             diag.attempts = attempt + 1;
             let response = match self.transport.send(request.clone()).await {
                 Ok(response) => {
                     diag.status = Some(response.status);
                     response
                 }
-                Err(_) if attempt + 1 < attempts => {
+                Err(_) if attempt + 1 < MAX_READ_ATTEMPTS => {
                     diag.timed(self.sleeper.sleep(jittered_delay(delay, attempt)))
                         .await;
                     delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
@@ -281,29 +290,21 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 }
                 Err(_) => return Err((DomainError::NetworkFailed, None)),
             };
-            let retryable = classify::read_repeats(response.status);
-            if !retryable || attempt + 1 == attempts {
+            // SPC-B01: a quota refusal is never repeated by itself, even when
+            // the status alone would retry (429, 5xx).
+            let retryable = classify::read_repeats(response.status)
+                && classify::signal_quota_refusal(&classify::signal_from_body(
+                    response.status,
+                    &response.body,
+                ))
+                .is_none();
+            if !retryable || attempt + 1 == MAX_READ_ATTEMPTS {
                 let signal = classify::signal_from_body(response.status, &response.body);
                 let success = classify::is_success_status(response.status, 200..300);
                 return if success {
                     Ok(response)
                 } else {
-                    let retry_after = response
-                        .body
-                        .get(RETRY_AFTER_MS_FIELD)
-                        .and_then(Value::as_u64);
-                    let wire = wire::error::parse(response.status, &response.body);
-                    // LIB-R1-3: the failed read's own server code joins the
-                    // `[api]` line so a 4xx that collapses into InvalidInput
-                    // still says why (e.g. file_not_found, quota_scope_invalid).
-                    diag.server_code = wire.code.clone();
-                    diag.server_error_code = wire.error_code;
-                    let error = classify::map_signal(&signal, false, classify::ErrorPolicy::Api);
-                    let error = match (error, retry_after) {
-                        (DomainError::RateLimited, Some(ms)) => DomainError::RateLimitedFor(ms),
-                        (error, _) => error,
-                    };
-                    Err((error, Some(wire)))
+                    Err(failed_read(&response, &signal, &mut diag))
                 };
             }
             let retry_after = response
@@ -315,6 +316,26 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
         }
         Err((DomainError::NetworkFailed, None))
+    }
+
+    /// LIB-B45: one send. The wait for a task repeats it at its own interval.
+    pub(crate) async fn read_task_poll(
+        &self,
+        request: ApiRequest,
+    ) -> Result<ApiResponse, DomainError> {
+        let mut diag = ReadDiag::new(&request);
+        diag.attempts = 1;
+        let response = self
+            .transport
+            .send(request)
+            .await
+            .map_err(|_| DomainError::NetworkFailed)?;
+        diag.status = Some(response.status);
+        if classify::is_success_status(response.status, 200..300) {
+            return Ok(response);
+        }
+        let signal = classify::signal_from_body(response.status, &response.body);
+        Err(failed_read(&response, &signal, &mut diag).0)
     }
 
     /// PV-09: a write is sent exactly once. PV-17: a transport failure, 408
@@ -343,9 +364,15 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 error: DomainError::MutationUnknown,
                 status: None,
                 server_code: None,
+                retry_after_ms: None,
             })?;
         let signal = classify::signal_from_body(response.status, &response.body);
-        if classify::is_success(&signal) {
+        let success = classify::is_success(&signal);
+        // SPC-F2: a 2xx write quota refusal is read here; a `phase` task is not one.
+        let quota = (success && response.body.get("phase").is_none())
+            .then(|| classify::signal_quota_refusal(&signal))
+            .flatten();
+        if success && quota.is_none() {
             return Ok(response);
         }
         let wire = wire::error::parse(response.status, &response.body);
@@ -361,21 +388,14 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             "api method={} path={} status={}{}",
             request.method, request.path, response.status, detail,
         ));
-        let error = classify::map_signal(&signal, true, classify::ErrorPolicy::Api);
-        let error = match (
-            error,
-            response
-                .body
-                .get(RETRY_AFTER_MS_FIELD)
-                .and_then(Value::as_u64),
-        ) {
-            (DomainError::RateLimited, Some(ms)) => DomainError::RateLimitedFor(ms),
-            (error, _) => error,
-        };
+        let error = quota
+            .unwrap_or_else(|| classify::map_signal(&signal, true, classify::ErrorPolicy::Api));
+        let error = with_retry_hint(error, wire.retry_after_ms);
         Err(WriteFailure {
             error,
             status: Some(response.status),
             server_code: wire.code,
+            retry_after_ms: wire.retry_after_ms,
         })
     }
 
@@ -501,9 +521,10 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         while let Some(chunk) = chunks.next() {
             let (chunk_results, stop) = match send_chunk(chunk).await {
                 Ok(chunk_results) => {
-                    let ambiguous = chunk_results
-                        .iter()
-                        .any(|item| item.outcome == MutationOutcome::Unknown);
+                    let ambiguous = chunk_results.iter().any(|item| {
+                        item.outcome == MutationOutcome::Unknown
+                            || mypikpak_core::transfers::is_quota_code(item.code.as_deref())
+                    });
                     (chunk_results, ambiguous)
                 }
                 Err(DomainError::MutationUnknown) => {
@@ -554,10 +575,17 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             };
             Ok(match wait_for_task(self, id).await {
                 TaskOutcome::Completed => chunk.iter().map(succeeded_item).collect(),
+                // SPC-B01/B03: a quota refusal proves nothing of the chunk was
+                // written, so every item is a definite failure and `run_batch`
+                // leaves the remaining chunks unsent.
+                TaskOutcome::Failed { error: Some(error) } => chunk
+                    .iter()
+                    .map(|id| failed_item(id, definite_error_code(error)))
+                    .collect(),
                 // PV-15: the server gives no per-item results for a failed
                 // task; only a single-id batch may be reported Failed.
-                TaskOutcome::Failed if chunk.len() == 1 => {
-                    vec![failed_item(&chunk[0], "task_error")]
+                TaskOutcome::Failed { error: None } if chunk.len() == 1 => {
+                    vec![failed_item(&chunk[0], crate::ops::cloud::TASK_ERROR_CODE)]
                 }
                 TaskOutcome::RateLimited(hint) => {
                     let code = hint.map_or_else(
@@ -573,7 +601,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                         })
                         .collect()
                 }
-                TaskOutcome::Failed | TaskOutcome::TimedOut => {
+                TaskOutcome::Failed { .. } | TaskOutcome::TimedOut => {
                     chunk.iter().map(unknown_item).collect()
                 }
             })

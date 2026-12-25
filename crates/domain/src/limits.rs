@@ -148,3 +148,6 @@ pub const ACTOR_PHOTO_WORKS_PER_ACTOR: usize = 3;
 pub const ACTOR_PHOTO_MAX_FAILURES: u8 = 3;
 /// At most 4 progress events per second.
 pub const ACTOR_PHOTO_EVENT_INTERVAL_MS: u64 = 250;
+
+/// Per-message byte cap before a diagnostic log line is truncated.
+pub const DIAG_MAX_MESSAGE_BYTES: usize = 512;

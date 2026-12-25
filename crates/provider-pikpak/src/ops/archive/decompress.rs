@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 
 use crate::ops::archive::route::DecompressMeta;
 use crate::ops::archive::scan::{WALK_DEPTH_CAP, is_safe_member_name};
-use crate::ops::client::{Client, add_query, request};
-use crate::transport::{ApiTransport, Sleeper};
+use crate::ops::client::{Client, add_query, definite_error_code, request};
+use crate::transport::{ApiTransport, Sleeper, classify};
 use crate::wire::flex::number_opt;
 use crate::wire::{TaskPhase, decode_task};
 
@@ -215,6 +215,10 @@ pub(crate) async fn submit<T: ApiTransport, S: Sleeper>(
         .await
         .map_err(ambiguous_as_unknown)?;
     let status = response.body.get("status").and_then(Value::as_str);
+    // SPC-F2: the decompress status field is a structured refusal slot too.
+    if let Some(error) = status.and_then(classify::quota_refusal) {
+        return Err(error);
+    }
     if let Some(error) = status_error(status) {
         return Err(error);
     }
@@ -263,6 +267,10 @@ pub(crate) async fn progress<T: ApiTransport, S: Sleeper>(
             ArchiveExtractState::OutcomeUnknown
         }
     };
+    // SPC-B02: a quota refusal in the task's own code field is a definite end.
+    let refusal = (state == ArchiveExtractState::Failed)
+        .then(|| crate::ops::task_wait::task_failure(&wire))
+        .flatten();
     let result_folder_id = (state == ArchiveExtractState::Completed)
         .then(|| wire.file_id.filter(|id| !id.trim().is_empty()))
         .flatten();
@@ -271,5 +279,6 @@ pub(crate) async fn progress<T: ApiTransport, S: Sleeper>(
         completed_count: 0,
         total_count: 0,
         result_folder_id,
+        error_code: refusal.map(|error| definite_error_code(error).to_owned()),
     })
 }

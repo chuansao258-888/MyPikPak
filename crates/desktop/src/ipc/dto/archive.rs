@@ -143,4 +143,6 @@ pub struct ArchiveExtractStatusDto {
     pub total_count: u32,
     pub extract_id: Option<String>,
     pub result_folder_id: Option<String>,
+    /// SPC-B02: the stable code of the quota refusal that ended the task.
+    pub error_code: Option<String>,
 }

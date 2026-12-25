@@ -23,9 +23,12 @@ fn ledger_key(action: TarAction) -> &'static str {
 }
 
 /// The stable code of a definite failure. The page turns it into a sentence.
+// reuse-ignore: adds the codes of the two tar actions to stable_code
 fn failure_code(action: TarAction, error: DomainError) -> &'static str {
     match (action, error) {
         (_, DomainError::TarFolderEmpty) => "tar_folder_empty",
+        // SPC-B01: a quota refusal keeps the code every page reads.
+        (_, error) if error.is_quota_refusal() => crate::transfers::stable_code(error),
         // The server unpacks only what it packed itself.
         (TarAction::Unpack, DomainError::InvalidInput | DomainError::PermissionDenied) => {
             "tar_unpack_refused"
@@ -33,4 +36,19 @@ fn failure_code(action: TarAction, error: DomainError) -> &'static str {
         (TarAction::Pack, _) => "tar_pack_failed",
         (TarAction::Unpack, _) => "tar_unpack_failed",
     }
+}
+
+/// SPC-B02: the one place a read-back tar status decides which error code
+/// crosses to the page. A quota refusal keeps its own code; any other provider
+/// code collapses to the generic pack failure, and no code stays no code.
+pub(in crate::cloud) fn status_error_code(raw: Option<&str>) -> Option<String> {
+    let code = raw?;
+    Some(
+        if code == "tar_rejected" || crate::transfers::is_quota_code(Some(code)) {
+            code
+        } else {
+            "tar_pack_failed"
+        }
+        .to_owned(),
+    )
 }

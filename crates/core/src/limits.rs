@@ -242,6 +242,8 @@ pub const UPLOAD_CLEANUP_MAX_STARTS: u32 = 5;
 pub const UPLOAD_AUTO_RETRY_DELAY_MS: [u64; 3] = [5_000, 15_000, 45_000];
 pub const UPLOAD_PART_MAX_RETRIES: u32 = 5;
 pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000];
+/// LUP-B05: bounded ring capacity for redacted upload admission lines.
+pub const UPLOAD_ADMISSION_DIAG_CAP: usize = 64;
 pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
 
 // trash

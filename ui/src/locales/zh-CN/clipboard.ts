@@ -1,3 +1,5 @@
+import { driveSpace } from "./driveSpace";
+
 export const clipboard = {
   shareDetected: "检测到分享链接",
   transfer: "转存",
@@ -66,8 +68,7 @@ export const clipboard = {
   popupFailedWithReason: (reason: string) => `添加失败：${reason}`,
   /** L26: backend admission codes surfaced in the failure banner. */
   popupFailureReasons: {
-    quota_exceeded: "云盘空间不足",
-    drive_quota_exceeded: "云盘空间不足",
+    ...driveSpace.sentences,
     invalid_input: "链接无法识别",
     network_failed: "网络连接失败",
     outcome_unknown: "结果待核对",

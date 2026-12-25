@@ -147,9 +147,30 @@ pub fn stable_code(error: DomainError) -> &'static str {
         DomainError::SourceUnreadable => "source_unreadable",
         DomainError::CheckpointRejected => "checkpoint_rejected",
         DomainError::OutcomeUnknown => "outcome_unknown",
+        DomainError::DriveSpaceFull => "drive_space_full",
+        DomainError::TrafficQuotaReached => "traffic_quota_reached",
+        DomainError::DailyTaskLimit => "daily_task_limit",
         DomainError::UploadLimitExceeded => "upload_limit_exceeded",
         _ => "ipc_failed",
     }
+}
+
+/// SPC-B01/B03: the typed refusal behind a stable page code. The server wrote
+/// nothing and would refuse the next request the same way.
+// reuse-ignore: SPC-B02 maps page codes back to typed refusals; not the server-code table
+pub fn quota_error(code: Option<&str>) -> Option<DomainError> {
+    match code {
+        Some("drive_space_full") => Some(DomainError::DriveSpaceFull),
+        Some("traffic_quota_reached") => Some(DomainError::TrafficQuotaReached),
+        Some("daily_task_limit") => Some(DomainError::DailyTaskLimit),
+        _ => None,
+    }
+}
+
+/// SPC-B03: the row codes that end a multi-request job. The server wrote
+/// nothing and would refuse the next request the same way.
+pub fn is_quota_code(code: Option<&str>) -> bool {
+    quota_error(code).is_some()
 }
 
 /// TRF-U05: errors the upload worker may retry with backoff. A drive timeout

@@ -30,6 +30,10 @@ pub fn set_retry_hint(body: &mut Value, retry_after: Option<u64>) {
         if let Some(retry_after) = retry_after {
             object.insert(RETRY_AFTER_MS_FIELD.into(), Value::from(retry_after));
         }
+    } else if let Some(retry_after) = retry_after
+        && body.is_null()
+    {
+        *body = serde_json::json!({ RETRY_AFTER_MS_FIELD: retry_after });
     }
 }
 
@@ -136,6 +140,14 @@ impl HttpPort for ReqwestHttpPort {
                 TransportError
             })?;
             let status = response.status().as_u16();
+            observe_upload_ratelimit_headers(
+                &request.method,
+                &request.url,
+                status,
+                response.headers().iter().filter_map(|(name, value)| {
+                    value.to_str().ok().map(|text| (name.as_str(), text))
+                }),
+            );
             let content_type = response
                 .headers()
                 .get(reqwest::header::CONTENT_TYPE)
@@ -185,6 +197,34 @@ fn parse_response_body<B: AsRef<[u8]>, E>(bytes: Result<B, E>) -> Result<Value, 
     Ok(serde_json::from_slice(bytes.as_ref()).unwrap_or(Value::Null))
 }
 
+fn is_upload_create_request(method: &str, url: &str) -> bool {
+    let path = url.split('?').next().unwrap_or(url);
+    method.eq_ignore_ascii_case("POST") && path.ends_with("/drive/v1/files")
+}
+
+fn is_upload_related_path(url: &str) -> bool {
+    let path = url.split('?').next().unwrap_or(url);
+    path.contains("/drive/v1/files") || path.contains("/drive/v1/tasks")
+}
+
+/// LUP-B02: collects validated `ratelimit-*` headers for upload create calls
+/// and refused upload answers without mutating `HttpResponse` or its JSON body.
+pub(crate) fn observe_upload_ratelimit_headers<'a>(
+    method: &str,
+    url: &str,
+    status: u16,
+    headers: impl IntoIterator<Item = (&'a str, &'a str)>,
+) {
+    let should_collect = is_upload_create_request(method, url)
+        || (crate::transport::classify::is_upload_refusal_status(status)
+            && (is_upload_related_path(url)
+                || mypikpak_core::transfers::upload_counters_snapshot().open() > 0));
+    if !should_collect {
+        return;
+    }
+    crate::ops::upload::stats::observe_quota_headers(headers);
+}
+
 #[cfg(test)]
 mod body_tests {
     use super::*;
@@ -196,5 +236,58 @@ mod body_tests {
             parse_response_body(Ok::<_, ()>(b"not json".to_vec())),
             Ok(Value::Null)
         );
+    }
+
+    #[test]
+    fn lup_b02_http_port_collects_ratelimit_headers_for_create_and_refusals() {
+        crate::ops::upload::stats::reset_for_test();
+        // Unrelated GET 200 is ignored.
+        observe_upload_ratelimit_headers(
+            "GET",
+            "https://api-drive.example.invalid/drive/v1/files?parent_id=root",
+            200,
+            [("ratelimit-quota-day-upload", "9999")],
+        );
+        assert!(crate::ops::upload::stats::drain_quota_lines().is_empty());
+
+        // Create POST /drive/v1/files collects validated ratelimit-* headers.
+        observe_upload_ratelimit_headers(
+            "POST",
+            "https://api-drive.example.invalid/drive/v1/files",
+            200,
+            [
+                ("RateLimit-Quota-Day-Upload", "1000"),
+                ("RateLimit-Remaining-Day-Upload", "998"),
+                ("X-Private-Example", "not-for-the-log"),
+            ],
+        );
+        let lines = crate::ops::upload::stats::drain_quota_lines();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].contains("ratelimit-quota-day-upload=1000"),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[0].contains("min_rest=998"), "{}", lines[0]);
+        assert!(!lines[0].contains("not-for-the-log"), "{}", lines[0]);
+
+        // Refused 429 on upload task path collects ratelimit-* headers too.
+        observe_upload_ratelimit_headers(
+            "GET",
+            "https://api-drive.example.invalid/drive/v1/tasks/t-1",
+            429,
+            [
+                ("ratelimit-quota-day-upload", "500"),
+                ("ratelimit-remaining-day-upload", "0"),
+            ],
+        );
+        let refused = crate::ops::upload::stats::drain_quota_lines();
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(
+            refused[0].contains("ratelimit-quota-day-upload=500"),
+            "{}",
+            refused[0]
+        );
+        assert!(refused[0].contains("min_rest=0"), "{}", refused[0]);
     }
 }

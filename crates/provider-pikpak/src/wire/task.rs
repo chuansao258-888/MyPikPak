@@ -63,6 +63,18 @@ pub struct TaskWire {
     /// Carries the raw `params.url` (secret-bearing, PV-12): never printed.
     #[serde(default)]
     pub params: Option<Value>,
+    /// SPC-B02: the reason code fields of a failed task. The prose `message` is
+    /// deliberately absent — a sentence never becomes a reason.
+    #[serde(default)]
+    pub error: Option<Value>,
+    #[serde(default)]
+    pub error_code: Option<Value>,
+    #[serde(default)]
+    pub code: Option<Value>,
+    #[serde(default)]
+    pub details: Option<Value>,
+    #[serde(default)]
+    pub error_details: Option<Value>,
 }
 
 impl std::fmt::Debug for TaskWire {
@@ -135,6 +147,71 @@ impl TaskWire {
             .and_then(|params| params.get("thumbnail_link"))
             .and_then(Value::as_str)
             .filter(|link| link.starts_with("https://") || link.starts_with("http://"))
+    }
+
+    /// SPC-B02: the task's own code fields in reading order. Only a code field
+    /// is offered; nothing is searched inside server prose.
+    pub fn reason_codes(&self) -> Vec<&str> {
+        let mut out = Vec::new();
+        if let Some(error) = &self.error {
+            match error {
+                Value::String(text) => out.push(text.as_str()),
+                Value::Object(map) => {
+                    for key in ["code", "error", "error_code", "reason"] {
+                        if let Some(text) = map.get(key).and_then(Value::as_str) {
+                            out.push(text);
+                        }
+                    }
+                    for text in crate::wire::detail_code_fields(&[
+                        map.get("details"),
+                        map.get("error_details"),
+                    ]) {
+                        out.push(text);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for value in [&self.error_code, &self.code] {
+            if let Some(text) = value.as_ref().and_then(Value::as_str) {
+                out.push(text);
+            }
+        }
+        for text in
+            crate::wire::detail_code_fields(&[self.details.as_ref(), self.error_details.as_ref()])
+        {
+            out.push(text);
+        }
+        out
+    }
+
+    /// SPC-B02: the shapes of the code fields, for the unrecognized-code log.
+    pub fn reason_field_kinds(&self) -> Vec<&'static str> {
+        fn kind(value: &Value) -> &'static str {
+            match value {
+                Value::String(_) => "str",
+                Value::Number(_) => "num",
+                Value::Object(_) => "obj",
+                Value::Array(_) => "arr",
+                Value::Bool(_) => "bool",
+                Value::Null => "null",
+            }
+        }
+        let mut out = Vec::new();
+        for value in [&self.error, &self.error_code, &self.code]
+            .into_iter()
+            .flatten()
+        {
+            if !value.is_null() {
+                out.push(kind(value));
+            }
+        }
+        for value in [&self.details, &self.error_details].into_iter().flatten() {
+            if !value.is_null() {
+                out.push(kind(value));
+            }
+        }
+        out
     }
 }
 

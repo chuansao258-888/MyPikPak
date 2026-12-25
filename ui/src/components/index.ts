@@ -58,6 +58,15 @@ export { CollectionRecentSubmenu, type RecentCollection } from "./CollectionRece
 export { readRecentCollections, syncRecentCollections, collectionRecentKey } from "./collectionRecent";
 export { InlineNotice, type InlineNoticeProps, type InlineNoticeTone } from "./InlineNotice";
 export { NoticeCard, type NoticeCardProps, type NoticeCardTone } from "./NoticeCard";
+export {
+  SpaceNotice,
+  SpaceNoticeContext,
+  SpaceShortfallHint,
+  type DriveSpaceLabels,
+  type SpaceNoticeContextValue,
+  type SpaceNoticeProps,
+  type SpaceShortfallHintProps,
+} from "./SpaceNotice";
 export { FieldShell, type FieldShellProps } from "./FieldShell";
 export { OverlayScrim, type OverlayScrimProps } from "./OverlayScrim";
 export { StickyPageHeader, type StickyPageHeaderProps } from "./StickyPageHeader";

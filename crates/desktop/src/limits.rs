@@ -19,8 +19,14 @@ pub const CLIPBOARD_READY_TIMEOUT: Duration = Duration::from_secs(2);
 pub const DIAG_MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 /// Number of rotated log backups kept on disk.
 pub const DIAG_MAX_BACKUP_FILES: usize = 4;
+/// Rotation threshold of `uploads.log` in bytes (LUP-B06: 2 MB).
+pub const UPLOAD_LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
+/// Number of rotated `uploads.log` backups kept on disk (LUP-B06: 2 old ones).
+pub const UPLOAD_LOG_MAX_BACKUP_FILES: usize = 2;
+/// Cadence of periodic upload summaries while uploads run (LUP-B01: 60 s).
+pub(crate) const UPLOAD_SUMMARY_INTERVAL: Duration = Duration::from_secs(60);
 /// Per-message byte cap before a log line is truncated.
-pub const DIAG_MAX_MESSAGE_BYTES: usize = 512;
+pub use mypikpak_domain::limits::DIAG_MAX_MESSAGE_BYTES;
 /// A UI mark within this window of the click belongs to the current open.
 #[cfg(debug_assertions)]
 pub const TIMELINE_CLICK_FRESH_WINDOW: Duration = Duration::from_secs(2);
@@ -217,5 +223,5 @@ pub(crate) const STREAM_CHUNK_RETRY_POLICY: RetryPolicy = RetryPolicy {
     honor_retry_after: false,
 };
 
-/// LIB-B40 undo: live listing of one made folder is bounded.
-pub const ORGANIZE_LIVE_LIST_MAX_PAGES: usize = 100;
+/// A live list of one cloud folder for a library write or an undo ends here.
+pub const LIBRARY_LIVE_LIST_MAX_PAGES: usize = 100;

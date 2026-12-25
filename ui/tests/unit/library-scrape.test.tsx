@@ -64,11 +64,13 @@ it("ambiguous-cannot-commit-until-chosen", async () => {
   })));
 });
 
-it("cancel-stops-preview", async () => {
+it("lib_b33_close_panel_does_not_cancel_the_lookup", async () => {
+  // LIB-B33 replaces the old cancel-stops-preview: closing the panel keeps the service job alive.
   const { cancel } = await mount();
   fireEvent.click(screen.getByText("取消"));
   expect(screen.queryByText("写入云盘")).toBeNull();
-  await waitFor(() => expect(cancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: "1" }));
+  await act(async () => { await Promise.resolve(); });
+  expect(cancel).not.toHaveBeenCalled();
 });
 
 it("session-mismatch-drops-events", async () => {

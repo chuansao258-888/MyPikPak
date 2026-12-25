@@ -1,5 +1,5 @@
 use super::state::{Job, Sink};
-use crate::library::{ScrapeJobEvent, ScrapeStage};
+use crate::library::{ScrapeJobEvent, ScrapePlacement, ScrapeStage};
 use mypikpak_domain::library::*;
 
 #[test]
@@ -71,6 +71,34 @@ fn lib_b31_choose_and_retry_start_distinct_attempts() {
     };
     assert_eq!((chosen.folder_id.as_str(), chosen.attempt), ("choice", 2));
     assert!(matches!(chosen.outcome, ScrapeOutcome::Matched(hit) if *hit == candidate));
+}
+
+#[test]
+fn lib_b33b_a_finished_job_forgets_its_request_id() {
+    use super::state::Jobs;
+    let jobs = Jobs::default();
+    let join = |id: &str, request: Option<&str>| {
+        jobs.join(
+            "session",
+            1,
+            id,
+            request,
+            &["folder".into()],
+            ScrapePlacement::Back,
+            Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
+        )
+        .unwrap()
+    };
+    assert_eq!(join("first", Some("req")).0, "first");
+    jobs.drop_job("session", "first");
+    let (id, started) = join("second", Some("req"));
+    assert_eq!(id, "second");
+    assert!(started.is_some());
+    jobs.take("session", 1, "second", "folder");
+    let (id, started) = join("third", Some("req"));
+    assert_eq!(id, "third");
+    assert!(started.is_some());
+    jobs.drop_session(1);
 }
 
 #[test]

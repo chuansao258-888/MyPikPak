@@ -43,6 +43,7 @@ pub use ops::media_content::PikPakMediaContent;
 pub use ops::share::{GET_SHARE_PAGE_CAP, LocalOffset};
 pub use ops::share_external::RESOLVE_PAGE_CAP;
 pub use ops::upload::PikPakUpload;
+pub use ops::upload::stats as upload_diag;
 pub use ops::upload_session::{UPLOAD_PARTS_MAX, WHOLE_UPLOAD_MAX_BYTES, upload_plan};
 pub use ops::{Client, PikPakDrive, TaskOutcome, WRITE_BATCH_IDS_MAX};
 pub use ops::{GRANT_MAP_CAP, PikPakAccount, PikPakPlayback};

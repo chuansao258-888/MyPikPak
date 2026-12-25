@@ -77,6 +77,7 @@ function dialogsProps(page: WorkspaceDialogsProps["activePage"]): WorkspaceDialo
     cloud: { cloudCreateOpen: false } as WorkspaceDialogsProps["cloud"],
     logoutGuard: { logoutConfirm: null } as WorkspaceDialogsProps["logoutGuard"],
     closeGuard: { closeConfirm: null } as WorkspaceDialogsProps["closeGuard"],
+    quota: { quotaRequest: null, openQuota: vi.fn(), closeQuota: vi.fn() },
   } as unknown as WorkspaceDialogsProps;
 }
 

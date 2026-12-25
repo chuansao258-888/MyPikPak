@@ -61,7 +61,7 @@ async fn whole_put_failure_before_response_is_retryable_by_core() {
     // no task poll may start.
     for error in [ObjectError::NoResponse, ObjectError::Status(503)] {
         let object = ObjectFake::new();
-        object.fail_put(error);
+        object.fail_put(error.clone());
         let h = harness_with_object(vec![probe_resumable_body("task-1")], object);
         let tgt = target("");
         probe(&h, "op-1", &tgt, 3).await.unwrap();

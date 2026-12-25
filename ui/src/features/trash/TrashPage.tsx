@@ -14,6 +14,7 @@ import {
   SelectionActionBar,
   SelectionActionMenuItems,
   SelectionSummary,
+  SpaceNotice,
   PageHeader,
   SelectAllButton,
   TrashHeaderTools,
@@ -23,7 +24,8 @@ import { DriveMenu } from "../../components/DriveMenu";
 import { refreshCommand, selectAllCommand, usePagePanel, viewCommand } from "../../components/page";
 import { IconButton } from "../../components/IconButton";
 import { batchResultLabels, resolveMessage, trashFileListLabels, zhCN } from "../../locales/zh-CN";
-import { batchNoticeItems } from "../../domain/batchNotice";
+import { batchNoticeItemsWithReasons } from "../../domain/batchNotice";
+import { driveSpaceCode } from "../../domain/driveSpace";
 import { toTrashCollectionEntry } from "./state/format";
 import { beginTrashLoadMore } from "./state/reducer";
 import type { DrivePortError } from "../../domain/drive";
@@ -98,7 +100,7 @@ export function TrashPage({
   }, [feedback]);
   const {
     viewState, state, page, tail, missingParent, setMissingParent, repick, setRepick,
-    confirm, setConfirm, batch, setBatch, mountedRef, trashPortRef, onSessionChangedRef,
+    confirm, setConfirm, batch, setBatch, spaceRefusal, setSpaceRefusal, mountedRef, trashPortRef, onSessionChangedRef,
     onContentRevisionRef, lastActionRef, lastRestoreTargetRef, canRestore, canDelete,
     canEmpty, updateTrash, showToast, showError, clearError,
   } = useTrashViewState({
@@ -120,7 +122,7 @@ export function TrashPage({
     sessionId, active, viewState, state, confirm, batch, canDelete, canEmpty, page, tail,
     trashPortRef, mountedRef, onSessionChangedRef, onContentRevisionRef, lastActionRef,
     lastRestoreTargetRef, updateTrash, showToast, showError, clearError, setMissingParent, setConfirm, setBatch,
-    handleLoadMore,
+    setSpaceRefusal, handleLoadMore,
   });
 
   const collectionItems = useMemo(
@@ -171,6 +173,9 @@ export function TrashPage({
   // CONS-R5: Delete = 永久删除, the same confirm as the bottom bar (CONS-R6). Trash has no rename.
   const onDeleteKey = canDelete
     ? () => { if (state.selectedIds.length > 0) startPermanentDelete(state.selectedIds, null); } : undefined;
+  const batchSpaceCode = batch
+    ? batch.results.map((item) => driveSpaceCode(item.code)).find((code) => code !== null) ?? null
+    : null;
   const pageMenu = usePagePanel({
     page, active: active && canList, menuLabel: zhCN.trash.blankMenuLabel,
     commands: [
@@ -222,6 +227,10 @@ export function TrashPage({
       />
 
       <FeedbackRegion id="trash" />
+
+      {spaceRefusal ? (
+        <SpaceNotice code={spaceRefusal} labels={zhCN.driveSpace} fullWidth />
+      ) : null}
 
       {canList ? (
         <>
@@ -349,10 +358,18 @@ export function TrashPage({
         />
       ) : null}
 
+      {batch && batchSpaceCode ? (
+        <SpaceNotice
+          key={`space-${batch.key}`}
+          code={batchSpaceCode}
+          labels={zhCN.driveSpace}
+          fullWidth
+        />
+      ) : null}
       {batch ? (
         <BatchResultNotice
           key={batch.key}
-          results={batchNoticeItems(batch.results)}
+          results={batchNoticeItemsWithReasons(batch.results, zhCN.files.batchFailureReasons)}
           {...batchResultLabels}
           onRetryFailed={batch.kind === "restore" || (batch.kind === "delete" && canDelete) ? retryFailedBatch : undefined}
           onReconcile={batch.receipt ? reconcileBatch : undefined}

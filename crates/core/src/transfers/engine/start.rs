@@ -270,6 +270,7 @@ impl super::core::Engine {
             worker.abort();
             let _ = worker.await;
         }
+        let is_upload = runtime.upload.is_some();
         let persisted = if let Some(mut next) = runtime.upload.clone() {
             next.state = TransferState::Failed;
             next.error = Some(code.into());
@@ -284,6 +285,9 @@ impl super::core::Engine {
             })
             .await
         };
+        if is_upload {
+            crate::transfers::upload::diag::record_upload_failed();
+        }
         let Some(runtime) = self.tasks.get_mut(id) else {
             self.scheduler.release_slot();
             self.update_counts();

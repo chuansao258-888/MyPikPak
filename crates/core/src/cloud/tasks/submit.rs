@@ -115,6 +115,12 @@ impl CloudService {
                         error: Some(error),
                         preview: CloudTaskPreview::default(),
                     });
+                    // SPC-B03: the refusal proves nothing was written and the
+                    // next line would meet the same one, so the rest is left
+                    // unsent for the user to send again.
+                    if error.is_quota_refusal() {
+                        break;
+                    }
                 }
             }
         }

@@ -90,7 +90,15 @@ impl LibraryService {
         queue: Arc<PreviewQueue>,
         events: UnboundedSender<ScrapeProgressEvent>,
     ) -> Result<String, DomainError> {
-        self.start_preview(expected, folders, queue, Sink::Progress(events))
+        self.start_preview(
+            expected,
+            None,
+            folders,
+            ScrapePlacement::Back,
+            queue,
+            Sink::Progress(events),
+        )
+        .map(|started| started.job_id)
     }
 
     pub fn preview_ordered(
@@ -100,29 +108,88 @@ impl LibraryService {
         queue: Arc<PreviewQueue>,
         events: UnboundedSender<ScrapeJobEvent>,
     ) -> Result<String, DomainError> {
-        self.start_preview(expected, folders, queue, Sink::Ordered(events))
+        self.start_preview(
+            expected,
+            None,
+            folders,
+            ScrapePlacement::Back,
+            queue,
+            Sink::Ordered(events),
+        )
+        .map(|started| started.job_id)
+    }
+
+    pub fn preview_placed(
+        self: &Arc<Self>,
+        expected: &str,
+        request_id: &str,
+        folders: Vec<String>,
+        placement: ScrapePlacement,
+        queue: Arc<PreviewQueue>,
+        events: UnboundedSender<ScrapeProgressEvent>,
+    ) -> Result<ScrapeJobStart, DomainError> {
+        self.start_preview(
+            expected,
+            Some(request_id),
+            folders,
+            placement,
+            queue,
+            Sink::Progress(events),
+        )
+    }
+
+    pub fn preview_ordered_placed(
+        self: &Arc<Self>,
+        expected: &str,
+        request_id: &str,
+        folders: Vec<String>,
+        placement: ScrapePlacement,
+        queue: Arc<PreviewQueue>,
+        events: UnboundedSender<ScrapeJobEvent>,
+    ) -> Result<ScrapeJobStart, DomainError> {
+        self.start_preview(
+            expected,
+            Some(request_id),
+            folders,
+            placement,
+            queue,
+            Sink::Ordered(events),
+        )
     }
 
     // reuse-ignore: scrape sessions own a different job and result lifetime from actor photos.
     fn start_preview(
         self: &Arc<Self>,
         expected: &str,
+        request_id: Option<&str>,
         folders: Vec<String>,
+        placement: ScrapePlacement,
         queue: Arc<PreviewQueue>,
         sink: Sink,
-    ) -> Result<String, DomainError> {
+    ) -> Result<ScrapeJobStart, DomainError> {
         validate_preview_folders(&folders)?;
+        if request_id.is_some_and(|id| id.trim().is_empty() || id.len() > 128) {
+            return Err(DomainError::InvalidInput);
+        }
         let mut changes = self.session.observe_commits();
         let now = self.store.now_ms();
-        let (epoch, account, id, started) =
+        let (epoch, account, job_id, started) =
             self.session
                 .with_committed_account(expected, None, |epoch, account| {
                     let seed = format!("preview:{expected}:{epoch}:{now}");
                     let id = crate::shared::ids::new_id(seed.as_bytes());
-                    let started = self.jobs.start(expected, epoch, &id, &folders, sink)?;
-                    Ok((epoch, account.clone(), id, started))
+                    let (job_id, started) = self
+                        .jobs
+                        .join(expected, epoch, &id, request_id, &folders, placement, sink)?;
+                    Ok((epoch, account.clone(), job_id, started))
                 })?;
-        if let Some(mut stop) = started.watch_session {
+        let Some(mut started) = started else {
+            return Ok(ScrapeJobStart {
+                job_id,
+                created: false,
+            });
+        };
+        if let Some(mut stop) = started.watch_session.take() {
             let service = Arc::downgrade(self);
             let session = expected.to_owned();
             self.tasks.spawn("library.preview-watch", TaskScope::Global, async move {
@@ -144,7 +211,7 @@ impl LibraryService {
         let worker = Worker {
             service: Arc::downgrade(self),
             session: expected.to_owned(),
-            job: id.clone(),
+            job: job_id.clone(),
             epoch,
             account,
             store: self.store.clone(),
@@ -154,9 +221,12 @@ impl LibraryService {
         self.tasks.spawn(
             "library.preview-folders",
             TaskScope::Global,
-            worker.run(folders, started.stop, started.queued),
+            worker.run(started.stop, started.wake),
         );
-        Ok(id)
+        Ok(ScrapeJobStart {
+            job_id,
+            created: true,
+        })
     }
 }
 

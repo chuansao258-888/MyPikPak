@@ -2,8 +2,8 @@ use mypikpak_core::retry::{PollSpec, PollState, PollTick, run_poller_with_state}
 use mypikpak_domain::error::DomainError;
 
 use crate::ops::client::Client;
-use crate::transport::{ApiTransport, Sleeper};
-use crate::wire::{TaskPhase, decode_task};
+use crate::transport::{ApiTransport, Sleeper, classify};
+use crate::wire::{TaskPhase, TaskWire, decode_task};
 
 const POLL_INITIAL_DELAY_MS: u64 = crate::transport::tuning::POLL_INITIAL_DELAY_MS;
 const POLL_MAX_DELAY_MS: u64 = crate::transport::tuning::POLL_MAX_DELAY_MS;
@@ -12,11 +12,40 @@ const POLL_TOTAL_BUDGET_MS: u64 = crate::transport::tuning::POLL_TOTAL_BUDGET_MS
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskOutcome {
     Completed,
-    Failed,
+    /// SPC-B02: `Some` is the quota refusal the task's own code field named —
+    /// nothing was written, so every caller may settle definitely. `None` is
+    /// any other server failure and keeps the caller's own outcome.
+    Failed {
+        error: Option<DomainError>,
+    },
     /// PV-08: the 60 s budget expired before a terminal phase; the caller
     /// must treat the mutation as unknown and reconcile, never replay.
     TimedOut,
     RateLimited(Option<u64>),
+}
+
+/// SPC-B02: the quota refusal of a failed task, read only from its code fields.
+/// An unrecognized reason keeps the generic task error and logs its shape alone
+/// (never the server text).
+pub(crate) fn task_failure(wire: &TaskWire) -> Option<DomainError> {
+    let codes = wire.reason_codes();
+    let refusal = codes.iter().copied().find_map(classify::quota_refusal);
+    if refusal.is_none() {
+        let fields = codes.len();
+        let kinds = wire.reason_field_kinds();
+        if fields > 0 || !kinds.is_empty() {
+            let kinds = if kinds.is_empty() {
+                "none".to_owned()
+            } else {
+                kinds.join(",")
+            };
+            crate::diag::record(format!(
+                "op=cloud.task code={} reason=unrecognized fields={fields} kinds={kinds}",
+                crate::ops::cloud::TASK_ERROR_CODE
+            ));
+        }
+    }
+    refusal
 }
 
 struct TaskWaitState<'a, T: ApiTransport, S: Sleeper> {
@@ -63,13 +92,16 @@ pub(crate) async fn wait_for_task<T: ApiTransport, S: Sleeper>(
                 let mut limited = None;
                 match client.read_task_poll(request).await {
                     Ok(response) => {
-                        let phase = decode_task(&response.body).ok().and_then(|t| t.phase);
+                        let task = decode_task(&response.body).ok();
+                        let phase = task.as_ref().and_then(|t| t.phase);
                         if phase == Some(TaskPhase::Complete) {
                             state.outcome = Some(TaskOutcome::Completed);
                             return PollTick::Stop;
                         }
                         if phase == Some(TaskPhase::Error) {
-                            state.outcome = Some(TaskOutcome::Failed);
+                            state.outcome = Some(TaskOutcome::Failed {
+                                error: task.as_ref().and_then(task_failure),
+                            });
                             return PollTick::Stop;
                         }
                     }

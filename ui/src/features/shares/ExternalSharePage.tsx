@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, LoadingState, PageHeader } from "../../components";
+import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, LoadingState, PageHeader, SpaceNotice, SpaceShortfallHint } from "../../components";
 import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
+import { driveSpaceCode, knownTotalBytes } from "../../domain/driveSpace";
 import { formatByteSize } from "../../domain/format";
 import { newRequestId } from "../../domain/id";
-import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import { batchResultLabels, resolveMessage, zhCN } from "../../locales/zh-CN";
 import { shares as copy } from "../../locales/zh-CN/shares";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
@@ -116,6 +117,8 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
         shareCode, passcode: acceptedPasscode, itemIds, targetFolderId: target });
       if (scope.current !== expected) return;
       const results = [...previous.filter((item) => !itemIds.includes(item.entryId)), ...result.results];
+      const succeededIds = new Set(result.results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId));
+      if (succeededIds.size > 0) setSelected((current) => current.filter((id) => !succeededIds.has(id)));
       const receipt = results.find((item) => item.outcome === "unknown" && item.operationId)?.operationId ?? null;
       setBatch(results.some((item) => item.outcome !== "succeeded") ? { key: ++batchKey.current, target, results, receipt } : null);
       if (result.savedCount > 0) onContentRevision();
@@ -151,6 +154,8 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       if (scope.current !== expected) return;
       const observed = new Map(outcome.results.map((item) => [item.entryId, item]));
       const results = batch.results.map((item) => observed.get(item.entryId) ?? item);
+      const reconciled = new Set(outcome.results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId));
+      if (reconciled.size > 0) setSelected((current) => current.filter((id) => !reconciled.has(id)));
       const unresolved = results.some((item) => item.outcome === "unknown");
       const hasFailures = results.some((item) => item.outcome === "failed");
       setBatch(unresolved || hasFailures ? { ...batch, results, receipt: unresolved ? batch.receipt : null } : null);
@@ -168,6 +173,13 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
 
   const canSave = resolved?.status === "ok" && Boolean(listFolders && port.save);
   const cannotSaveNow = !selected.length || pending || Boolean(batch);
+  const refusalCode = driveSpaceCode(error);
+  const batchCode = batch
+    ? batch.results.map((item) => driveSpaceCode(item.code)).find((code) => code !== null) ?? null
+    : null;
+  const unsaved = batch?.results.filter((item) => item.outcome !== "succeeded").length ?? 0;
+  const chosenBytes = knownTotalBytes(items.filter((item) => selected.includes(item.id))
+    .map((item) => item.kind === "folder" ? null : item.sizeBytes));
   const page = useRef<HTMLDivElement>(null);
   const pageMenu = usePagePanel({
     page, menuLabel: copy.external.blankMenuLabel, onBack,
@@ -191,6 +203,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
           onClick={(event) => setPicker({ origin: event.currentTarget })}>{copy.external.saveToDrive}</Button>
       ) : null}
     />
+    {selected.length > 0 ? <SpaceShortfallHint className="mp-external-shortfall" needBytes={chosenBytes} labels={zhCN.driveSpace} /> : null}
     {!resolved && !error ? <LoadingState label={copy.external.loading} /> : null}
     {resolved?.status === "passcode_required" ? <form className="mp-external-passcode" onSubmit={(event) => {
       event.preventDefault(); void unlock();
@@ -209,7 +222,9 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
         </Button>
       </li>)}
     </ul> : null}
-    <ShareFeedback error={error} onReload={() => { onContentRevision(); onBack(); }} />
+    {refusalCode ? <SpaceNotice code={refusalCode} labels={zhCN.driveSpace} fullWidth
+      undone={selected.length > 0 ? zhCN.driveSpace.undone.saved(selected.length) : undefined} /> : null}
+    {!refusalCode ? <ShareFeedback error={error} onReload={() => { onContentRevision(); onBack(); }} /> : null}
     {!resolved && error?.retry === "manual" ? <div>
       <Button variant="secondary" onClick={() => setResolveVersion((n) => n + 1)}>{copy.external.retryRead}</Button>
     </div> : null}
@@ -217,10 +232,12 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       labels={copy.external.picker} listFolders={listFolders} originElement={picker.origin}
       onClose={() => setPicker(null)}
       onConfirm={(target) => void save(selected, target.id)} /> : null}
-    {batch ? <BatchResultNotice key={batch.key} results={batch.results}
-      groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel} groupSkippedLabel={zhCN.shell.components.batchSkipped}
-      groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
-      reconcileLabel={zhCN.files.reconcileLabel} closeLabel={copy.external.close}
+    {batchCode ? (
+      <SpaceNotice key={`space-${batch?.key}`} code={batchCode} labels={zhCN.driveSpace} fullWidth
+        undone={zhCN.driveSpace.undone.saved(unsaved)} />
+    ) : null}
+    {batch ? <BatchResultNotice key={batch.key} results={batch.results} {...batchResultLabels}
+      closeLabel={copy.external.close}
       onRetryFailed={!pending && !batch.receipt && !batch.results.some((item) => item.outcome === "unknown")
         ? (failed) => void save(failed.map((item) => item.entryId), batch.target, batch.results) : undefined}
       onReconcile={batch.receipt && !pending ? () => void reconcile() : undefined}

@@ -10,8 +10,8 @@ use mypikpak_core::{
 };
 use mypikpak_domain::{
     drive::{
-        BatchItemResult, DriveEntryHead, DriveListQuery, EntryId, EntryKind, FolderCreateOutcome,
-        MutationOutcome, MutationReceiptId,
+        BatchItemResult, DriveEntryHead, EntryId, EntryKind, FolderCreateOutcome, MutationOutcome,
+        MutationReceiptId,
     },
     error::DomainError,
 };
@@ -286,33 +286,17 @@ impl OrganizeCloud for CloudOrganize {
         parent_id: &'a str,
     ) -> OrganizeFuture<'a, Vec<OrganizeCloudEntry>> {
         Box::pin(async move {
-            let mut entries = Vec::new();
-            let mut cursor = None;
-            for _ in 0..crate::limits::ORGANIZE_LIVE_LIST_MAX_PAGES {
-                let page = self
-                    .drive
-                    .list_directory_raw(
-                        session,
-                        DriveListQuery {
-                            parent_id: Some(EntryId(parent_id.to_owned())),
-                            cursor,
-                            ..Default::default()
-                        },
-                    )
-                    .await?;
-                entries.extend(page.items.into_iter().map(|item| OrganizeCloudEntry {
+            let rows = super::whole_folder(&self.drive, session, parent_id).await?;
+            Ok(rows
+                .into_iter()
+                .map(|item| OrganizeCloudEntry {
                     entry_id: item.id.0,
                     parent_id: Some(parent_id.to_owned()),
                     name: item.name,
                     folder: item.kind == EntryKind::Folder,
                     created_at: item.created_at,
-                }));
-                cursor = page.next_cursor;
-                if cursor.is_none() {
-                    return Ok(entries);
-                }
-            }
-            Err(DomainError::DrivePaginationLimit)
+                })
+                .collect())
         })
     }
 }

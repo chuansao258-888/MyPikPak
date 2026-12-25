@@ -610,7 +610,8 @@ function LibrarySession({
                   displayTitle={openedFolder.name}
                   subtitleCount={openedWork.subtitleCount}
                   subtitleNames={subtitleNames}
-                  subtitleStatus={job.subtitleStates[openedWork.folderId]}
+                  subtitleStatus={job.subtitleStates[openedWork.folderId]?.state}
+                  subtitleErrorCode={job.subtitleStates[openedWork.folderId]?.error ?? null}
                   onRetrySubtitle={() => void job.findSubtitle([openedWork.folderId])}
                   thumbnailUrls={thumbs.thumbnailUrls}
                   photoUrls={actorPhotos.photoUrls}

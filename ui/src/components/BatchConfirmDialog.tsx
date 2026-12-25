@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { SpaceShortfallHint, useSpaceShortfall, type SpaceShortfallLabels } from "./SpaceNotice";
 import { formatByteSize } from "../domain/format";
 
 export interface BatchConfirmItem {
@@ -21,6 +22,8 @@ export interface BatchConfirmDialogProps {
   danger?: boolean;
   /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
   originElement?: HTMLElement | null;
+  /** SPC-B05: copy adds bytes, so its confirm carries the one shortfall line. */
+  spaceLabels?: SpaceShortfallLabels;
   onClose: () => void;
   onConfirm: (remaining: readonly BatchConfirmItem[]) => void;
 }
@@ -41,6 +44,7 @@ export function BatchConfirmDialog({
   items,
   danger = false,
   originElement,
+  spaceLabels,
   onClose,
   onConfirm,
 }: BatchConfirmDialogProps) {
@@ -52,7 +56,7 @@ export function BatchConfirmDialog({
     }
   }, [open, items]);
 
-  const summary = useMemo(() => {
+  const totals = useMemo(() => {
     let knownTotal = 0;
     let unknown = 0;
     for (const item of remaining) {
@@ -69,15 +73,23 @@ export function BatchConfirmDialog({
     if (unknown > 0) {
       parts.push(sizeUnknownText(unknown));
     }
-    return parts.join(" · ");
+    return { summary: parts.join(" · "), knownTotal, unknown };
   }, [remaining, countText, sizeUnknownText]);
+
+  // SPC-B05: only a fully known sum can be compared with the free space.
+  const shortfall = useSpaceShortfall(
+    spaceLabels && totals.unknown === 0 ? totals.knownTotal : null,
+  );
 
   return (
     <ConfirmDialog
       open={open}
       tier={danger ? "destructive" : "light"}
       title={title}
-      summary={summary}
+      summary={totals.summary}
+      body={spaceLabels && shortfall
+        ? <SpaceShortfallHint needBytes={totals.knownTotal} labels={spaceLabels} />
+        : undefined}
       className={danger && items.length === 1 ? "mp-batch-confirm mp-batch-confirm--single-trash" : "mp-batch-confirm"}
       dismissOnMask
       originElement={originElement}

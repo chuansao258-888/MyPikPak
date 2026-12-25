@@ -1,2 +1,2 @@
 mod schedule;
-pub(crate) use schedule::{Primary, run};
+pub(crate) use schedule::{Primary, Pump, run_pull};

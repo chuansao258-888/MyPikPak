@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { FilesPage, type BatchItemResult, type DriveEntry, type DrivePort } from "../../src/features/files";
 
@@ -25,6 +25,7 @@ it("retries only failures with a fresh request and retains an unresolved receipt
   expect(setStarred.mock.calls[0]?.[0].requestId).not.toBe(setStarred.mock.calls[1]?.[0].requestId);
   fireEvent.click(screen.getByRole("button", { name: "重新核对" }));
   expect(reconcileMutation).toHaveBeenCalledExactlyOnceWith({ mutationReceiptId: "s:1", expectedSessionId: "s" });
-  expect(await screen.findByText("结果未知 1 项")).toBeVisible();
+  // The answer has a card of its own, so the text of the earlier card leaves the page meanwhile.
+  await waitFor(() => expect(screen.getByText("结果未知 1 项")).toBeVisible());
   expect(setStarred).toHaveBeenCalledTimes(2);
 });

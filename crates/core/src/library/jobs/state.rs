@@ -1,10 +1,15 @@
 use super::events::*;
 use crate::{
-    library::scrape::memory::AnswerMemory, limits::LIBRARY_SCRAPE_MAX_FOLDERS, shared::sync::lock,
+    library::{
+        ports::Site,
+        scrape::{memory::AnswerMemory, queue::FolderLookup},
+    },
+    limits::{LIBRARY_SCRAPE_JOB_MAX_FOLDERS, LIBRARY_SCRAPE_MAX_FOLDERS},
+    shared::sync::lock,
 };
 use mypikpak_domain::{error::DomainError, library::*};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
 };
 use tokio::sync::{
@@ -31,9 +36,41 @@ impl Sink {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Attempt {
     pub(super) folder: String,
     pub(super) number: u32,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ReadKind {
+    Front,
+    Back,
+}
+
+// reuse-ignore: describes what the scrape queue asks the blocking pool to read; no transfer reuse.
+pub(super) enum ReadBatch {
+    Front(Attempt),
+    Back(Vec<Attempt>),
+}
+
+pub(super) struct Admitted {
+    pub(super) route: Option<Site>,
+    pub(super) attempt: Attempt,
+    pub(super) work: Result<FolderLookup, DomainError>,
+}
+
+pub(super) struct AttemptWork {
+    pub(super) attempt: Attempt,
+    pub(super) work: Result<FolderLookup, DomainError>,
+}
+
+enum Prepared {
+    Reading,
+    Ready {
+        route: Option<Site>,
+        work: Result<FolderLookup, DomainError>,
+    },
 }
 
 struct Row {
@@ -41,6 +78,8 @@ struct Row {
     stage: Option<ScrapeStage>,
     outcome: Option<ScrapeProgressEvent>,
     written: bool,
+    open: bool,
+    prepared: Option<Prepared>,
 }
 
 impl Default for Row {
@@ -50,6 +89,8 @@ impl Default for Row {
             stage: None,
             outcome: None,
             written: false,
+            open: false,
+            prepared: None,
         }
     }
 }
@@ -60,44 +101,304 @@ impl Row {
     }
 }
 
+enum AdmitStep {
+    Admitted(Admitted),
+    Blocked,
+    Done,
+}
+
 pub(super) struct Job {
     session: String,
     pub(super) epoch: u64,
     id: String,
     _cancel: watch::Sender<()>,
-    retries: UnboundedSender<Arc<[Attempt]>>,
+    wake: UnboundedSender<()>,
     sink: Sink,
     rows: HashMap<String, Row>,
     order: Vec<String>,
+    front: VecDeque<Attempt>,
+    back: VecDeque<Attempt>,
+    front_reading: bool,
+    back_reading: bool,
 }
 
 impl Job {
+    #[cfg(test)]
     pub(super) fn new(
         session: &str,
         epoch: u64,
         id: &str,
         folders: &[String],
         sink: Sink,
-    ) -> (Self, watch::Receiver<()>, UnboundedReceiver<Arc<[Attempt]>>) {
+    ) -> (Self, watch::Receiver<()>, UnboundedReceiver<()>) {
+        Self::new_placed(session, epoch, id, folders, ScrapePlacement::Back, sink)
+    }
+
+    pub(super) fn new_placed(
+        session: &str,
+        epoch: u64,
+        id: &str,
+        folders: &[String],
+        placement: ScrapePlacement,
+        sink: Sink,
+    ) -> (Self, watch::Receiver<()>, UnboundedReceiver<()>) {
         let (cancel, stop) = watch::channel(());
-        let (retries, queued) = unbounded_channel();
+        let (wake, waking) = unbounded_channel::<()>();
+        let mut front: VecDeque<Attempt> = VecDeque::new();
+        let mut back: VecDeque<Attempt> = VecDeque::new();
+        let queue = match placement {
+            ScrapePlacement::Front => &mut front,
+            ScrapePlacement::Back => &mut back,
+        };
+        for folder in folders {
+            queue.push_back(Attempt {
+                folder: folder.clone(),
+                number: crate::limits::SCRAPE_FIRST_ATTEMPT,
+            });
+        }
         (
             Self {
                 session: session.into(),
                 epoch,
                 id: id.into(),
                 _cancel: cancel,
-                retries,
+                wake,
                 sink,
                 rows: folders
                     .iter()
                     .map(|folder| (folder.clone(), Row::default()))
                     .collect(),
                 order: Vec::with_capacity(folders.len()),
+                front,
+                back,
+                front_reading: false,
+                back_reading: false,
             },
             stop,
-            queued,
+            waking,
         )
+    }
+
+    // reuse-ignore: the scrape job owns its two-ended queue; the transfer scheduler has a different one.
+    fn remove_queued(&mut self, folder: &str) {
+        self.front.retain(|entry| entry.folder != folder);
+        self.back.retain(|entry| entry.folder != folder);
+    }
+
+    pub(super) fn join(
+        &mut self,
+        folders: &[String],
+        placement: ScrapePlacement,
+    ) -> Result<(), DomainError> {
+        let added = folders
+            .iter()
+            .filter(|folder| !self.rows.contains_key(*folder))
+            .count();
+        if self.rows.len() + added > LIBRARY_SCRAPE_JOB_MAX_FOLDERS {
+            return Err(DomainError::InvalidInput);
+        }
+        let mut changed = false;
+        match placement {
+            ScrapePlacement::Back => {
+                for folder in folders {
+                    if self.rows.contains_key(folder) {
+                        continue;
+                    }
+                    self.rows.insert(folder.clone(), Row::default());
+                    self.back.push_back(Attempt {
+                        folder: folder.clone(),
+                        number: crate::limits::SCRAPE_FIRST_ATTEMPT,
+                    });
+                    changed = true;
+                }
+            }
+            ScrapePlacement::Front => {
+                enum FrontAction {
+                    Add(String),
+                    Restart(String, u32),
+                    Move(String, u32),
+                    Skip,
+                }
+                let mut actions = Vec::with_capacity(folders.len());
+                for folder in folders {
+                    let action = match self.rows.get(folder) {
+                        None => FrontAction::Add(folder.clone()),
+                        Some(row) if row.open => FrontAction::Skip,
+                        Some(row) if row.pending() => {
+                            FrontAction::Move(folder.clone(), row.attempt)
+                        }
+                        Some(row) => {
+                            let number = row
+                                .attempt
+                                .checked_add(1)
+                                .ok_or(DomainError::InvalidInput)?;
+                            FrontAction::Restart(folder.clone(), number)
+                        }
+                    };
+                    actions.push(action);
+                }
+                for action in actions.into_iter().rev() {
+                    match action {
+                        FrontAction::Skip => {}
+                        FrontAction::Add(folder) => {
+                            self.rows.insert(folder.clone(), Row::default());
+                            self.front.push_front(Attempt {
+                                folder,
+                                number: crate::limits::SCRAPE_FIRST_ATTEMPT,
+                            });
+                            changed = true;
+                        }
+                        FrontAction::Move(folder, number) => {
+                            self.remove_queued(&folder);
+                            self.front.push_front(Attempt { folder, number });
+                            changed = true;
+                        }
+                        FrontAction::Restart(folder, number) => {
+                            self.remove_queued(&folder);
+                            if let Some(row) = self.rows.get_mut(&folder) {
+                                row.attempt = number;
+                                row.stage = None;
+                                row.outcome = None;
+                                row.written = false;
+                                row.open = false;
+                                row.prepared = None;
+                            }
+                            self.front.push_front(Attempt { folder, number });
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        if changed {
+            let _ = self.wake.send(());
+        }
+        Ok(())
+    }
+
+    pub(super) fn take_read_batch(&mut self) -> Option<ReadBatch> {
+        if !self.front_reading {
+            let found = self.front.iter().find_map(|attempt| {
+                let row = self.rows.get(&attempt.folder)?;
+                (row.attempt == attempt.number
+                    && row.pending()
+                    && !row.open
+                    && row.prepared.is_none())
+                .then(|| attempt.clone())
+            });
+            if let Some(attempt) = found {
+                if let Some(row) = self.rows.get_mut(&attempt.folder) {
+                    row.prepared = Some(Prepared::Reading);
+                }
+                self.front_reading = true;
+                return Some(ReadBatch::Front(attempt));
+            }
+        }
+        if !self.back_reading {
+            let mut chosen = Vec::new();
+            for attempt in self.back.iter() {
+                if chosen.len() == LIBRARY_SCRAPE_MAX_FOLDERS {
+                    break;
+                }
+                let valid = self.rows.get(&attempt.folder).is_some_and(|row| {
+                    row.attempt == attempt.number
+                        && row.pending()
+                        && !row.open
+                        && row.prepared.is_none()
+                });
+                if valid {
+                    chosen.push(attempt.clone());
+                }
+            }
+            if !chosen.is_empty() {
+                for attempt in &chosen {
+                    if let Some(row) = self.rows.get_mut(&attempt.folder) {
+                        row.prepared = Some(Prepared::Reading);
+                    }
+                }
+                self.back_reading = true;
+                return Some(ReadBatch::Back(chosen));
+            }
+        }
+        None
+    }
+
+    pub(super) fn complete_read(
+        &mut self,
+        folder: &str,
+        attempt: u32,
+        route: Option<Site>,
+        work: Result<FolderLookup, DomainError>,
+        kind: ReadKind,
+    ) {
+        match kind {
+            ReadKind::Front => self.front_reading = false,
+            ReadKind::Back => self.back_reading = false,
+        }
+        if let Some(row) = self.rows.get_mut(folder)
+            && row.attempt == attempt
+            && row.pending()
+            && !row.open
+            && matches!(row.prepared, Some(Prepared::Reading))
+        {
+            row.prepared = Some(Prepared::Ready { route, work });
+        }
+    }
+
+    pub(super) fn admit_next(&mut self, busy: &[Option<Site>]) -> Option<Admitted> {
+        match Self::admit_queue(&mut self.front, &mut self.rows, busy) {
+            AdmitStep::Admitted(admitted) => Some(admitted),
+            AdmitStep::Blocked => None,
+            AdmitStep::Done => match Self::admit_queue(&mut self.back, &mut self.rows, busy) {
+                AdmitStep::Admitted(admitted) => Some(admitted),
+                _ => None,
+            },
+        }
+    }
+
+    // reuse-ignore: admits the next ready queue entry for its free site lane.
+    fn admit_queue(
+        queue: &mut VecDeque<Attempt>,
+        rows: &mut HashMap<String, Row>,
+        busy: &[Option<Site>],
+    ) -> AdmitStep {
+        let mut index = 0;
+        while index < queue.len() {
+            let attempt = queue[index].clone();
+            let valid = match rows.get(&attempt.folder) {
+                Some(row) => row.attempt == attempt.number && row.pending() && !row.open,
+                None => false,
+            };
+            if !valid {
+                queue.remove(index);
+                continue;
+            }
+            let route = match rows
+                .get(&attempt.folder)
+                .and_then(|row| row.prepared.as_ref())
+            {
+                Some(Prepared::Ready { route, .. }) => *route,
+                _ => return AdmitStep::Blocked,
+            };
+            if busy.iter().any(|busy_route| *busy_route == route) {
+                index += 1;
+                continue;
+            }
+            let Some(row) = rows.get_mut(&attempt.folder) else {
+                return AdmitStep::Blocked;
+            };
+            let Some(Prepared::Ready { route, work }) = row.prepared.take() else {
+                return AdmitStep::Blocked;
+            };
+            row.open = true;
+            queue.remove(index);
+            return AdmitStep::Admitted(Admitted {
+                route,
+                attempt,
+                work,
+            });
+        }
+        AdmitStep::Done
     }
 
     fn active_row(&mut self, folder: &str, attempt: u32) -> Option<&mut Row> {
@@ -166,6 +467,9 @@ impl Job {
             return;
         };
         row.outcome = Some(event.clone());
+        row.open = false;
+        row.prepared = None;
+        row.stage = None;
         if attempt == crate::limits::SCRAPE_FIRST_ATTEMPT {
             self.order.push(folder.into());
         }
@@ -193,17 +497,25 @@ impl Job {
                 })
             })
             .collect::<Result<_, _>>()?;
-        let attempts: Arc<[Attempt]> = attempts.into();
-        self.retries
-            .send(attempts.clone())
-            .map_err(|_| DomainError::OperationNotFound)?;
-        for attempt in attempts.iter() {
+        for attempt in &attempts {
+            self.remove_queued(&attempt.folder);
+        }
+        for attempt in &attempts {
             if let Some(row) = self.rows.get_mut(&attempt.folder) {
                 row.attempt = attempt.number;
                 row.stage = None;
                 row.outcome = None;
+                row.written = false;
+                row.open = false;
+                row.prepared = None;
             }
         }
+        for attempt in attempts.iter().rev() {
+            self.front.push_front(attempt.clone());
+        }
+        self.wake
+            .send(())
+            .map_err(|_| DomainError::OperationNotFound)?;
         Ok(())
     }
 
@@ -226,6 +538,8 @@ impl Job {
         row.attempt = attempt;
         row.outcome = None;
         row.stage = None;
+        row.open = false;
+        row.prepared = None;
         self.publish(
             folder,
             attempt,
@@ -306,11 +620,12 @@ struct SessionMemory {
 struct State {
     job: Option<Job>,
     memory: Option<SessionMemory>,
+    requests: HashMap<(u64, String), String>,
 }
 
 pub(in crate::library) struct Started {
     pub(super) stop: watch::Receiver<()>,
-    pub(super) queued: UnboundedReceiver<Arc<[Attempt]>>,
+    pub(super) wake: UnboundedReceiver<()>,
     pub(super) memory: Arc<AnswerMemory>,
     pub(super) watch_session: Option<watch::Receiver<()>>,
 }
@@ -319,6 +634,7 @@ pub(in crate::library) struct Started {
 pub(in crate::library) struct Jobs(Mutex<State>);
 
 impl Jobs {
+    #[cfg(test)]
     pub(super) fn start(
         &self,
         session: &str,
@@ -327,13 +643,52 @@ impl Jobs {
         folders: &[String],
         sink: Sink,
     ) -> Result<Started, DomainError> {
+        let (_, started) = self.join(
+            session,
+            epoch,
+            id,
+            None,
+            folders,
+            ScrapePlacement::Back,
+            sink,
+        )?;
+        started.ok_or(DomainError::RequestConflict)
+    }
+
+    // reuse-ignore: joins the session-bound scrape job queue; start_preview owns the worker lifecycle.
+    pub(super) fn join(
+        &self,
+        session: &str,
+        epoch: u64,
+        new_id: &str,
+        request_id: Option<&str>,
+        folders: &[String],
+        placement: ScrapePlacement,
+        sink: Sink,
+    ) -> Result<(String, Option<Started>), DomainError> {
         let mut state = lock(&self.0);
-        if state
-            .job
-            .as_ref()
-            .is_some_and(|job| job.session == session && job.epoch == epoch)
+        if let Some(id) = request_id
+            && let Some(job_id) = state.requests.get(&(epoch, id.to_owned())).cloned()
         {
-            return Err(DomainError::RequestConflict);
+            return Ok((job_id, None));
+        }
+        let existing = if let Some(job) = state
+            .job
+            .as_mut()
+            .filter(|job| job.session == session && job.epoch == epoch)
+        {
+            job.join(folders, placement)?;
+            Some(job.id.clone())
+        } else {
+            None
+        };
+        if let Some(id) = existing {
+            if let Some(request) = request_id {
+                state
+                    .requests
+                    .insert((epoch, request.to_owned()), id.clone());
+            }
+            return Ok((id, None));
         }
         let (memory, watch_session) =
             match state.memory.as_ref().filter(|memory| memory.epoch == epoch) {
@@ -349,14 +704,22 @@ impl Jobs {
                     (answers, Some(rx))
                 }
             };
-        let (job, stop, queued) = Job::new(session, epoch, id, folders, sink);
+        let (job, stop, wake) = Job::new_placed(session, epoch, new_id, folders, placement, sink);
         state.job = Some(job);
-        Ok(Started {
-            stop,
-            queued,
-            memory,
-            watch_session,
-        })
+        if let Some(request) = request_id {
+            state
+                .requests
+                .insert((epoch, request.to_owned()), new_id.to_owned());
+        }
+        Ok((
+            new_id.to_owned(),
+            Some(Started {
+                stop,
+                wake,
+                memory,
+                watch_session,
+            }),
+        ))
     }
 
     pub(super) fn access<T>(
@@ -410,12 +773,17 @@ impl Jobs {
         else {
             return;
         };
+        job.remove_queued(folder);
         if let Some(row) = job.rows.get_mut(folder) {
             row.outcome = None;
             row.written = true;
+            row.open = false;
+            row.prepared = None;
+            row.stage = None;
         }
         if job.rows.values().all(|row| row.written) {
             state.job = None;
+            state.requests.retain(|_, job_id| job_id.as_str() != id);
         }
     }
 
@@ -427,6 +795,7 @@ impl Jobs {
             .is_some_and(|job| job.session == session && job.id == id)
         {
             state.job = None;
+            state.requests.retain(|_, job_id| job_id.as_str() != id);
         }
     }
 
@@ -442,5 +811,8 @@ impl Jobs {
         {
             state.memory = None;
         }
+        state
+            .requests
+            .retain(|(request_epoch, _), _| *request_epoch != epoch);
     }
 }

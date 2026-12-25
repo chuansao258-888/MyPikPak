@@ -259,8 +259,10 @@ impl Runner<'_> {
                 final_name,
             } if final_name == name => entry_id,
             UploadOutcome::Failed { code } => {
+                let error =
+                    crate::transfers::quota_error(Some(&code)).unwrap_or(DomainError::FileFailed);
                 op.error_code = Some(code);
-                return Err(DomainError::FileFailed);
+                return Err(error);
             }
             UploadOutcome::Cancelled => return Err(DomainError::Cancelled),
             UploadOutcome::Pending => return Err(DomainError::OutcomeUnknown),
