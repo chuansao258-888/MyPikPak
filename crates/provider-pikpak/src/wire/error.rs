@@ -9,6 +9,7 @@ pub struct WireError {
     pub code: Option<String>,
     pub error_code: Option<i64>,
     pub description: Option<String>,
+    pub retry_after_ms: Option<u64>,
 }
 
 impl std::fmt::Debug for WireError {
@@ -18,6 +19,7 @@ impl std::fmt::Debug for WireError {
             .field("code", &self.code)
             .field("error_code", &self.error_code)
             .field("description", &"[REDACTED]")
+            .field("retry_after_ms", &self.retry_after_ms)
             .finish()
     }
 }
@@ -49,11 +51,15 @@ pub fn parse(status: u16, body: &Value) -> WireError {
         })
         .or_else(|| body.get("message").and_then(Value::as_str))
         .map(str::to_owned);
+    let retry_after_ms = body
+        .get(crate::http_port::RETRY_AFTER_MS_FIELD)
+        .and_then(Value::as_u64);
     WireError {
         status,
         code,
         error_code,
         description,
+        retry_after_ms,
     }
 }
 

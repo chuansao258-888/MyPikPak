@@ -15466,6 +15466,22 @@
     },
     {
       "kind": "rust-fn",
+      "name": "select_bounded_items",
+      "path": "crates/core/src/transfers/upload/diag.rs",
+      "line": 140,
+      "signature": "pub fn select_bounded_items<T>( base_len: usize, max_bytes: usize, items: Vec<T>, item_len: impl Fn(&T) -> usize, ) -> (Vec<T>, usize)",
+      "doc": "LUP-B01 / LUP-B02: keeps the longest subset of items whose serialized bytes"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "join_bounded_tokens",
+      "path": "crates/core/src/transfers/upload/diag.rs",
+      "line": 173,
+      "signature": "pub fn join_bounded_tokens<S: AsRef<str>>( leading: Option<&str>, items: Vec<S>, max_bytes: usize, ) -> String",
+      "doc": "LUP-B02: renders an optional leading token (such as `min_rest=<n>`) followed"
+    },
+    {
+      "kind": "rust-fn",
       "name": "from_upload",
       "path": "crates/core/src/transfers/upload/engine.rs",
       "line": 22,
@@ -15532,7 +15548,7 @@
       "kind": "rust-fn",
       "name": "remove_upload",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 368,
+      "line": 371,
       "signature": "pub(in crate::transfers) async fn remove_upload( &mut self, id: &TransferId, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -15540,7 +15556,7 @@
       "kind": "rust-fn",
       "name": "checkpoint_upload",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 384,
+      "line": 387,
       "signature": "pub(in crate::transfers) async fn checkpoint_upload( &mut self, id: &TransferId, checkpoint: UploadCheckpoint, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -15548,7 +15564,7 @@
       "kind": "rust-fn",
       "name": "record_upload_create_intent",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 427,
+      "line": 430,
       "signature": "pub(in crate::transfers) async fn record_upload_create_intent( &mut self, id: &TransferId, ) -> Result<(), DomainError>",
       "doc": "TRF-U01: durably mark the create as issued before the write goes out."
     },
@@ -15556,7 +15572,7 @@
       "kind": "rust-fn",
       "name": "save_upload_remote_refs",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 446,
+      "line": 449,
       "signature": "pub(in crate::transfers) async fn save_upload_remote_refs( &mut self, id: &TransferId, remote: UploadRemoteRef, ) -> Result<(), DomainError>",
       "doc": "TRF-U01: persist the references a probe returned, right after it lands."
     },
@@ -15564,7 +15580,7 @@
       "kind": "rust-fn",
       "name": "settle_upload",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 472,
+      "line": 475,
       "signature": "pub(in crate::transfers) async fn settle_upload( &mut self, id: &TransferId, outcome: WorkerOutcome, )",
       "doc": ""
     },
@@ -15572,7 +15588,7 @@
       "kind": "rust-fn",
       "name": "save_upload_multipart_session",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 588,
+      "line": 591,
       "signature": "pub(in crate::transfers) async fn save_upload_multipart_session( &mut self, id: &TransferId, upload_id: String, remote_file_id: String, part_bytes: usize, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -15580,7 +15596,7 @@
       "kind": "rust-fn",
       "name": "record_upload_multipart_part",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 604,
+      "line": 607,
       "signature": "pub(in crate::transfers) async fn record_upload_multipart_part( &mut self, id: &TransferId, part_number: u32, etag: String, total_transferred_bytes: u64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -15588,7 +15604,7 @@
       "kind": "rust-fn",
       "name": "clear_upload_multipart_checkpoint",
       "path": "crates/core/src/transfers/upload/engine.rs",
-      "line": 657,
+      "line": 660,
       "signature": "pub(in crate::transfers) async fn clear_upload_multipart_checkpoint( &mut self, id: &TransferId, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -15980,7 +15996,7 @@
       "kind": "rust-fn",
       "name": "handle_upload_auto_reconcile",
       "path": "crates/core/src/transfers/upload/requeue.rs",
-      "line": 147,
+      "line": 146,
       "signature": "pub(in crate::transfers) async fn handle_upload_auto_reconcile( &mut self, id: &TransferId, attempt: u64, epoch: u64, )",
       "doc": ""
     },
@@ -15988,7 +16004,7 @@
       "kind": "rust-fn",
       "name": "handle_upload_reconciled",
       "path": "crates/core/src/transfers/upload/requeue.rs",
-      "line": 177,
+      "line": 176,
       "signature": "pub(in crate::transfers) async fn handle_upload_reconciled( &mut self, id: TransferId, attempt: u64, operation: OperationId, user_retry: bool, outcome: UploadResult, )",
       "doc": ""
     },
@@ -15996,7 +16012,7 @@
       "kind": "rust-fn",
       "name": "requeue_failed_row",
       "path": "crates/core/src/transfers/upload/requeue.rs",
-      "line": 236,
+      "line": 235,
       "signature": "async fn requeue_failed_row(&mut self, id: &TransferId, reset_budget: bool)",
       "doc": "The `Queued` transition of a Retry without re-entering the"
     },
@@ -17220,7 +17236,7 @@
       "kind": "rust-fn",
       "name": "init_file_logger",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 145,
+      "line": 151,
       "signature": "pub fn init_file_logger(data_dir: &Path)",
       "doc": ""
     },
@@ -17228,7 +17244,7 @@
       "kind": "rust-fn",
       "name": "resolve_debug_enabled",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 194,
+      "line": 200,
       "signature": "pub fn resolve_debug_enabled(log_dir: &Path, version: &str) -> bool",
       "doc": "DIAG-X3: a beta build defaults detailed debug logging on until the user"
     },
@@ -17236,7 +17252,7 @@
       "kind": "rust-fn",
       "name": "is_debug_enabled",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 216,
+      "line": 222,
       "signature": "pub fn is_debug_enabled() -> bool",
       "doc": ""
     },
@@ -17244,7 +17260,7 @@
       "kind": "rust-fn",
       "name": "set_debug_enabled",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 220,
+      "line": 226,
       "signature": "pub fn set_debug_enabled(enabled: bool) -> bool",
       "doc": ""
     },
@@ -17252,7 +17268,7 @@
       "kind": "rust-fn",
       "name": "logs_dir",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 240,
+      "line": 246,
       "signature": "pub fn logs_dir() -> Option<PathBuf>",
       "doc": ""
     },
@@ -17260,7 +17276,7 @@
       "kind": "rust-fn",
       "name": "log_line",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 244,
+      "line": 250,
       "signature": "pub fn log_line(level: LogLevel, target: &str, message: &str)",
       "doc": ""
     },
@@ -17268,7 +17284,7 @@
       "kind": "rust-enum",
       "name": "LogSink",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 254,
+      "line": 260,
       "signature": "pub(crate) enum LogSink",
       "doc": "Target rolling file for structured diagnostic events (BE-R6 / LUP-B06)."
     },
@@ -17276,7 +17292,7 @@
       "kind": "rust-fn",
       "name": "write_event_line",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 262,
+      "line": 268,
       "signature": "pub(crate) fn write_event_line(sink: LogSink, level: LogLevel, target: &str, clean_message: &str)",
       "doc": "BE-R6: writes a line that [`log_event`](super::log_event) or"
     },
@@ -17284,7 +17300,7 @@
       "kind": "rust-fn",
       "name": "open_logs_dir",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 295,
+      "line": 301,
       "signature": "pub fn open_logs_dir() -> Result<(), DomainError>",
       "doc": ""
     },
@@ -17292,7 +17308,7 @@
       "kind": "rust-fn",
       "name": "open_folder_in_os",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 302,
+      "line": 308,
       "signature": "pub(super) fn open_folder_in_os(dir: &Path) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -17300,7 +17316,7 @@
       "kind": "rust-fn",
       "name": "open_folder_in_os",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 337,
+      "line": 343,
       "signature": "pub(super) fn open_folder_in_os(_dir: &Path) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -17308,7 +17324,7 @@
       "kind": "rust-fn",
       "name": "sanitize_log_text",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 378,
+      "line": 384,
       "signature": "pub fn sanitize_log_text(raw: &str) -> String",
       "doc": "Redacts user-profile paths, query strings, emails, bearer tokens, colon"
     },
@@ -17316,7 +17332,7 @@
       "kind": "rust-fn",
       "name": "utc_now_stamp_and_iso",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 600,
+      "line": 606,
       "signature": "pub(super) fn utc_now_stamp_and_iso() -> (String, String)",
       "doc": "LC-39: the folder stamp follows local time; `about.txt` keeps the UTC ISO"
     },
@@ -22138,9 +22154,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "flush_upload_diag_on_exit",
+      "path": "crates/desktop/src/wiring/mod.rs",
+      "line": 303,
+      "signature": "pub(crate) fn flush_upload_diag_on_exit()",
+      "doc": "LUP-B01 / LUP-B06: pumps upload diagnostics once on application exit so the"
+    },
+    {
+      "kind": "rust-fn",
       "name": "diag_set_debug_enabled",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 301,
+      "line": 307,
       "signature": "pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool",
       "doc": ""
     },
@@ -22148,7 +22172,7 @@
       "kind": "rust-fn",
       "name": "diag_logs_dir_label",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 305,
+      "line": 311,
       "signature": "pub(crate) fn diag_logs_dir_label() -> String",
       "doc": ""
     },
@@ -22156,7 +22180,7 @@
       "kind": "rust-fn",
       "name": "diag_open_logs_dir",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 311,
+      "line": 317,
       "signature": "pub(crate) fn diag_open_logs_dir() -> Result<(), mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -22164,7 +22188,7 @@
       "kind": "rust-fn",
       "name": "diag_export_bundle",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 315,
+      "line": 321,
       "signature": "pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -22172,7 +22196,7 @@
       "kind": "rust-fn",
       "name": "qr_svg",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 321,
+      "line": 327,
       "signature": "pub(crate) fn qr_svg(value: &str) -> Result<String, ()>",
       "doc": "Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so"
     },
@@ -22180,7 +22204,7 @@
       "kind": "rust-fn",
       "name": "registry",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 330,
+      "line": 336,
       "signature": "pub(crate) fn registry() -> &'static mypikpak_core::tasks::TaskRegistry",
       "doc": "The desktop-wide registry bound to Tauri's runtime handle, so spawning is"
     },
@@ -22188,7 +22212,7 @@
       "kind": "rust-fn",
       "name": "tauri_context",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 348,
+      "line": 354,
       "signature": "pub(crate) fn tauri_context() -> tauri::Context<tauri::Wry>",
       "doc": ""
     },
@@ -23324,7 +23348,7 @@
       "kind": "rust-fn",
       "name": "shutdown_state",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 636,
+      "line": 637,
       "signature": "pub(crate) async fn shutdown_state(state: &AppState)",
       "doc": "Shuts down every task registered on the shared host registry (desktop and"
     },
@@ -23332,7 +23356,7 @@
       "kind": "rust-fn",
       "name": "shutdown_on_exit",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 642,
+      "line": 644,
       "signature": "pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>)",
       "doc": "Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every"
     },
@@ -23340,7 +23364,7 @@
       "kind": "rust-fn",
       "name": "prune_wallpapers",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 648,
+      "line": 652,
       "signature": "pub async fn prune_wallpapers( settings: &mypikpak_core::settings::SettingsService, wallpaper: &Arc<crate::platform::wallpaper::WindowsWallpaperStore>, )",
       "doc": ""
     },
@@ -23348,7 +23372,7 @@
       "kind": "rust-fn",
       "name": "open_transfer_store",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 659,
+      "line": 663,
       "signature": "pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores>",
       "doc": ""
     },
@@ -24452,7 +24476,7 @@
       "kind": "rust-struct",
       "name": "UploadSummary",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 24,
+      "line": 30,
       "signature": "pub(crate) struct UploadSummary",
       "doc": "Rendered upload summary payload for one 60 s window or end-of-run flush."
     },
@@ -24460,7 +24484,7 @@
       "kind": "rust-struct",
       "name": "UploadDiagTracker",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 38,
+      "line": 44,
       "signature": "pub(crate) struct UploadDiagTracker",
       "doc": ""
     },
@@ -24468,7 +24492,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 50,
+      "line": 56,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -24476,7 +24500,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 56,
+      "line": 62,
       "signature": "pub(crate) fn new(summary_interval: Duration) -> Self",
       "doc": ""
     },
@@ -24484,15 +24508,31 @@
       "kind": "rust-fn",
       "name": "tick",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 69,
+      "line": 75,
       "signature": "pub(crate) fn tick( &mut self, now: Instant, counters: UploadCountersSnapshot, provider_active: bool, take_provider: impl FnOnce() -> UploadWindowSnapshot, ) -> Option<UploadSummary>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "flush_on_exit",
+      "path": "crates/desktop/src/wiring/upload_diag.rs",
+      "line": 87,
+      "signature": "pub(crate) fn flush_on_exit( &mut self, now: Instant, counters: UploadCountersSnapshot, provider_active: bool, take_provider: impl FnOnce() -> UploadWindowSnapshot, ) -> Option<UploadSummary>",
+      "doc": "LUP-B01: flushes any active or un-emitted upload window as `code=final`"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "tick_inner",
+      "path": "crates/desktop/src/wiring/upload_diag.rs",
+      "line": 97,
+      "signature": "fn tick_inner( &mut self, now: Instant, counters: UploadCountersSnapshot, provider_active: bool, force_final: bool, take_provider: impl FnOnce() -> UploadWindowSnapshot, ) -> Option<UploadSummary>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "build_summary",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 117,
+      "line": 146,
       "signature": "fn build_summary( &self, is_final: bool, elapsed_ms: u64, counters: UploadCountersSnapshot, provider: UploadWindowSnapshot, ) -> UploadSummary",
       "doc": ""
     },
@@ -24500,7 +24540,7 @@
       "kind": "rust-fn",
       "name": "record_baseline",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 144,
+      "line": 173,
       "signature": "fn record_baseline(&mut self, counters: UploadCountersSnapshot)",
       "doc": ""
     },
@@ -24508,23 +24548,23 @@
       "kind": "rust-fn",
       "name": "pump",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 161,
+      "line": 190,
       "signature": "pub(crate) fn pump()",
       "doc": "Called every 2 s by `wiring::start_diag_pump`. Always runs regardless of"
     },
     {
       "kind": "rust-fn",
-      "name": "pump_at",
+      "name": "pump_on_exit",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 165,
-      "signature": "pub(crate) fn pump_at(now: Instant, mut emit: impl FnMut(LogLevel, &str, &DiagEvent<'_>))",
-      "doc": ""
+      "line": 200,
+      "signature": "pub(crate) fn pump_on_exit()",
+      "doc": "Called once on application exit so the last upload window and `code=final`"
     },
     {
       "kind": "rust-fn",
       "name": "emit_summary",
       "path": "crates/desktop/src/wiring/upload_diag.rs",
-      "line": 243,
+      "line": 314,
       "signature": "pub(crate) fn emit_summary( summary: &UploadSummary, emit: &mut impl FnMut(LogLevel, &str, &DiagEvent<'_>), )",
       "doc": ""
     },
@@ -25959,6 +25999,14 @@
       "line": 150,
       "signature": "pub const ACTOR_PHOTO_EVENT_INTERVAL_MS: u64 = 250",
       "doc": "At most 4 progress events per second."
+    },
+    {
+      "kind": "rust-const",
+      "name": "DIAG_MAX_MESSAGE_BYTES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 153,
+      "signature": "pub const DIAG_MAX_MESSAGE_BYTES: usize = 512",
+      "doc": "Per-message byte cap before a diagnostic log line is truncated."
     },
     {
       "kind": "rust-struct",

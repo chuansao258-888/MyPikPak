@@ -298,6 +298,12 @@ pub fn pump_upload_diag() {
     upload_diag::pump();
 }
 
+/// LUP-B01 / LUP-B06: pumps upload diagnostics once on application exit so the
+/// last window and `code=final` are written before teardown finishes.
+pub(crate) fn flush_upload_diag_on_exit() {
+    upload_diag::pump_on_exit();
+}
+
 pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool {
     crate::platform::diag::set_debug_enabled(enabled)
 }

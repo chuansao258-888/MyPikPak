@@ -46,7 +46,8 @@ fn numeric_error_codes_are_not_special_cased() {
                 status: 400,
                 code: None,
                 error_code: Some(error_code),
-                description: None
+                description: None,
+                retry_after_ms: None,
             }),
             DomainError::InvalidInput,
             "error_code {error_code}"
@@ -61,7 +62,8 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             status: 401,
             code: None,
             error_code: None,
-            description: Some("secret".into())
+            description: Some("secret".into()),
+            retry_after_ms: None,
         }),
         DomainError::AuthExpired
     );
@@ -70,7 +72,8 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             status: 403,
             code: None,
             error_code: None,
-            description: None
+            description: None,
+            retry_after_ms: None,
         }),
         DomainError::PermissionDenied
     );
@@ -79,7 +82,8 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             status: 404,
             code: Some("file_not_found".into()),
             error_code: None,
-            description: None
+            description: None,
+            retry_after_ms: None,
         }),
         DomainError::DriveNotFound
     );
@@ -89,6 +93,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             code: None,
             error_code: None,
             description: Some("Entry is already in recycler".into()),
+            retry_after_ms: None,
         }),
         DomainError::DriveNotFound
     );
@@ -98,6 +103,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             code: None,
             error_code: None,
             description: None,
+            retry_after_ms: None,
         }),
         DomainError::RateLimited
     );
@@ -107,7 +113,8 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
                 status,
                 code: None,
                 error_code: None,
-                description: None
+                description: None,
+                retry_after_ms: None,
             }),
             DomainError::NetworkFailed
         );
@@ -117,7 +124,8 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             status: 400,
             code: Some("file_space_not_enough".into()),
             error_code: None,
-            description: None
+            description: None,
+            retry_after_ms: None,
         }),
         DomainError::UploadLimitExceeded
     );
@@ -128,7 +136,8 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
                 status: 400,
                 code: None,
                 error_code: None,
-                description: Some("secret".into())
+                description: Some("secret".into()),
+                retry_after_ms: None,
             }
         )
         .contains("secret")

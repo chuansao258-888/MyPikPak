@@ -189,6 +189,7 @@ pub fn is_client_status(status: u16) -> bool {
 pub fn object_status_code(error: &crate::transport::ObjectError) -> Option<u16> {
     match error {
         crate::transport::ObjectError::Status(status) => Some(*status),
+        crate::transport::ObjectError::Refused(meta) => Some(meta.status),
         _ => None,
     }
 }

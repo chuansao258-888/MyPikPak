@@ -325,10 +325,6 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             return Ok(response);
         }
         let wire = wire::error::parse(response.status, &response.body);
-        let retry_after_ms = response
-            .body
-            .get(RETRY_AFTER_MS_FIELD)
-            .and_then(Value::as_u64);
         let mut detail = wire
             .code
             .as_deref()
@@ -346,7 +342,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             error,
             status: Some(response.status),
             server_code: wire.code,
-            retry_after_ms,
+            retry_after_ms: wire.retry_after_ms,
         })
     }
 

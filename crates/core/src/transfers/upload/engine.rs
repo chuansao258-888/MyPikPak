@@ -328,6 +328,9 @@ impl Engine {
         }
         let state = next.state;
         self.save_upload(next).await?;
+        if action == Retry && user_requeue {
+            super::diag::record_upload_retry();
+        }
         let Some(runtime) = self.tasks.get_mut(id) else {
             return Ok(false);
         };

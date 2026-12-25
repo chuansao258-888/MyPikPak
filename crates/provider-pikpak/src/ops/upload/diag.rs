@@ -13,9 +13,9 @@ use mypikpak_core::transfers::{state::stable_code, upload_counters_snapshot};
 use mypikpak_domain::error::DomainError;
 
 use crate::api_diag;
-use crate::ops::upload::stats::{self, StageOutcome};
+use crate::ops::upload::stats::{self, RefusalMeta, StageOutcome};
+use crate::transport::ObjectError;
 use crate::transport::tuning::{UPLOAD_PER_FILE_LOG_MAX_OPEN, UPLOAD_SLOW_STAGE_MS};
-use crate::transport::{ObjectError, classify};
 
 /// LUP-B04: decide at the source whether to emit a per-file `[upload]` line.
 /// Emits only while at most 200 uploads are open, or when the step failed, or
@@ -49,23 +49,16 @@ impl UploadStage {
             "fail" => StageOutcome::Fail,
             _ => StageOutcome::Retry,
         };
-        self.finish(status, outcome, stage_outcome, None, None, None);
+        self.finish(status, outcome, stage_outcome, None);
     }
 
     pub(crate) fn ok(self) {
-        self.finish("ok", "ok", StageOutcome::Ok, None, None, None);
+        self.finish("ok", "ok", StageOutcome::Ok, None);
     }
 
     /// Normal poll tick waiting for server processing (not an error retry).
     pub(crate) fn poll_pending(self) {
-        self.finish(
-            "pending",
-            "retry",
-            StageOutcome::PollPending,
-            None,
-            None,
-            None,
-        );
+        self.finish("pending", "retry", StageOutcome::PollPending, None);
     }
 
     pub(crate) fn retryable_with(
@@ -75,14 +68,9 @@ impl UploadStage {
         server_code: Option<&str>,
         retry_after_ms: Option<u64>,
     ) {
-        self.finish(
-            &error_tag(error),
-            "retry",
-            StageOutcome::Retry,
-            status,
-            server_code,
-            retry_after_ms,
-        );
+        let refusal =
+            status.and_then(|st| RefusalMeta::from_response(st, server_code, retry_after_ms));
+        self.finish(&error_tag(error), "retry", StageOutcome::Retry, refusal);
     }
 
     /// LIB-R1-3: a failed API write names the HTTP status and PikPak's own
@@ -96,14 +84,14 @@ impl UploadStage {
         server_code: Option<&str>,
         retry_after_ms: Option<u64>,
     ) {
+        let refusal =
+            status.and_then(|st| RefusalMeta::from_response(st, server_code, retry_after_ms));
         self.finish_detailed(
             &error_tag(error),
             "fail",
             StageOutcome::Fail,
-            status,
-            server_code,
-            retry_after_ms,
-            true,
+            refusal,
+            Some((status, server_code)),
         );
     }
 
@@ -111,50 +99,35 @@ impl UploadStage {
         self,
         status_label: &str,
         outcome: &'static str,
-        http_status: Option<u16>,
-        server_code: Option<&str>,
-        retry_after_ms: Option<u64>,
+        refusal: Option<RefusalMeta>,
     ) {
         let stage_outcome = match outcome {
             "ok" => StageOutcome::Ok,
             "fail" => StageOutcome::Fail,
             _ => StageOutcome::Retry,
         };
-        self.finish(
-            status_label,
-            outcome,
-            stage_outcome,
-            http_status,
-            server_code,
-            retry_after_ms,
-        );
+        self.finish(status_label, outcome, stage_outcome, refusal);
     }
 
-    /// Records an OSS object-storage error, pulling any stashed XML `<Code>`
-    /// and `Retry-After` header for LUP-B03 refusal reporting.
+    /// Records an OSS object-storage error using the [`RefusalMeta`] carried
+    /// directly on [`ObjectError`] (LUP-B03).
     pub(crate) fn object_error(
         self,
         error: &ObjectError,
         status_label: &str,
         outcome: &'static str,
     ) {
-        let http_status = classify::object_status_code(error);
-        let (server_code, retry_after_ms) = http_status
-            .map(stats::take_oss_refusal_meta)
-            .unwrap_or((None, None));
+        let refusal = match error {
+            ObjectError::Refused(meta) => Some(meta.clone()),
+            ObjectError::Status(status) => RefusalMeta::from_response(*status, None, None),
+            _ => None,
+        };
         let stage_outcome = if outcome == "fail" {
             StageOutcome::Fail
         } else {
             StageOutcome::Retry
         };
-        self.finish(
-            status_label,
-            outcome,
-            stage_outcome,
-            http_status,
-            server_code.as_deref(),
-            retry_after_ms,
-        );
+        self.finish(status_label, outcome, stage_outcome, refusal);
     }
 
     fn finish(
@@ -162,39 +135,24 @@ impl UploadStage {
         status_label: &str,
         outcome: &'static str,
         stage_outcome: StageOutcome,
-        http_status: Option<u16>,
-        server_code: Option<&str>,
-        retry_after_ms: Option<u64>,
+        refusal: Option<RefusalMeta>,
     ) {
-        self.finish_detailed(
-            status_label,
-            outcome,
-            stage_outcome,
-            http_status,
-            server_code,
-            retry_after_ms,
-            false,
-        );
+        self.finish_detailed(status_label, outcome, stage_outcome, refusal, None);
     }
 
     // reuse-ignore: provider-side UploadStage completion recorder (LUP-B01/B03/B04); desktop upload_diag::tick drives the 60 s summary cadence
-    #[allow(clippy::too_many_arguments)]
     fn finish_detailed(
         self,
         status_label: &str,
         outcome: &'static str,
         stage_outcome: StageOutcome,
-        http_status: Option<u16>,
-        server_code: Option<&str>,
-        retry_after_ms: Option<u64>,
-        include_http_fields: bool,
+        refusal: Option<RefusalMeta>,
+        http_fields: Option<(Option<u16>, Option<&str>)>,
     ) {
         let elapsed_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
         stats::record_stage(self.stage, elapsed_ms, stage_outcome);
-        if let Some(code) = http_status
-            && classify::is_upload_refusal_status(code)
-        {
-            stats::record_refusal(self.stage, code, server_code, retry_after_ms);
+        if let Some(meta) = refusal {
+            stats::record_refusal(self.stage, &meta);
         }
         let open = upload_counters_snapshot().open();
         let failed = stage_outcome == StageOutcome::Fail;
@@ -205,7 +163,7 @@ impl UploadStage {
             "[upload] stage={} status={} attempt={} elapsed_ms={} outcome={}",
             self.stage, status_label, self.attempt, elapsed_ms, outcome
         );
-        if include_http_fields {
+        if let Some((http_status, server_code)) = http_fields {
             if let Some(status) = http_status {
                 line.push_str(&format!(" http={status}"));
             }
@@ -232,6 +190,7 @@ pub(crate) fn error_tag(error: &DomainError) -> String {
 pub(crate) fn object_tag(error: &ObjectError) -> String {
     match error {
         ObjectError::Status(status) => status.to_string(),
+        ObjectError::Refused(meta) => meta.status.to_string(),
         ObjectError::NoSuchUpload => "no_such_upload".to_owned(),
         ObjectError::InvalidPartOrder => "invalid_part_order".to_owned(),
         ObjectError::NoResponse => "no_response".to_owned(),

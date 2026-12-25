@@ -132,7 +132,13 @@ impl RollingFile {
             .append(true)
             .open(&path)
             .ok();
-        self.current_size = 0;
+        self.current_size = self
+            .file
+            .as_ref()
+            .and_then(|file| file.metadata().ok())
+            .map(|meta| meta.len())
+            .or_else(|| fs::metadata(&path).ok().map(|meta| meta.len()))
+            .unwrap_or(0);
     }
 }
 
@@ -685,6 +691,44 @@ mod tests {
         assert!(temp.path().join("uploads.log.1").exists());
         assert!(temp.path().join("uploads.log.2").exists());
         assert!(!temp.path().join("uploads.log.3").exists());
+    }
+
+    #[test]
+    fn rolling_file_keeps_real_size_when_rename_fails_and_retries_next_write() {
+        let temp = tempfile::tempdir().unwrap();
+        let active_path = temp.path().join(UPLOAD_LOG_FILE_NAME);
+        let backup_path = temp.path().join(format!("{UPLOAD_LOG_FILE_NAME}.1"));
+        let mut rolling = RollingFile::open(temp.path().to_path_buf(), UPLOAD_LOG_FILE_NAME, 40, 1);
+
+        let first = "12345678901234567890123456789\n"; // 30 bytes
+        assert_eq!(first.len(), 30);
+        rolling.write_line(first);
+        assert_eq!(rolling.current_size, 30);
+
+        // Block rotation target with a non-empty directory so fs::rename fails.
+        fs::create_dir_all(backup_path.join("blocker")).unwrap();
+
+        let second = "abcdefghijklmnopqrs\n"; // 20 bytes -> 30 + 20 > 40 triggers rotate
+        assert_eq!(second.len(), 20);
+        rolling.write_line(second);
+        let real_size_after_failed_rotate = fs::metadata(&active_path).unwrap().len();
+        assert_eq!(real_size_after_failed_rotate, 50);
+        assert_eq!(
+            rolling.current_size, real_size_after_failed_rotate,
+            "counter must reflect the real file size after a failed rename"
+        );
+
+        // Unblock the backup path; a short next write (10 B) still triggers rotation
+        // because current_size stayed at 50 (> 40), not 20.
+        fs::remove_dir_all(&backup_path).unwrap();
+        let third = "123456789\n"; // 10 bytes
+        assert_eq!(third.len(), 10);
+        rolling.write_line(third);
+
+        assert!(backup_path.is_file(), "next write must retry rotation");
+        assert_eq!(fs::metadata(&backup_path).unwrap().len(), 50);
+        assert_eq!(fs::metadata(&active_path).unwrap().len(), 10);
+        assert_eq!(rolling.current_size, 10);
     }
 
     #[test]
