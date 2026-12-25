@@ -262,12 +262,12 @@ pub(crate) async fn progress<T: ApiTransport, S: Sleeper>(
             ArchiveExtractState::OutcomeUnknown
         }
     };
-    let result_folder_id = (state == ArchiveExtractState::Completed)
-        .then(|| wire.file_id.filter(|id| !id.trim().is_empty()))
-        .flatten();
     // SPC-B02: a quota refusal in the task's own code field is a definite end.
     let refusal = (state == ArchiveExtractState::Failed)
         .then(|| crate::ops::task_wait::task_failure(&wire))
+        .flatten();
+    let result_folder_id = (state == ArchiveExtractState::Completed)
+        .then(|| wire.file_id.filter(|id| !id.trim().is_empty()))
         .flatten();
     Ok(ExtractStatus {
         state,

@@ -359,9 +359,7 @@ export type ArchiveExtractStatusDto_Deserialize = {
 	totalCount: number,
 	extractId?: string | null,
 	resultFolderId?: string | null,
-	/**
-	 *  SPC-B02: the stable code of the quota refusal that ended the task.
-	 */
+	/**  SPC-B02: the stable code of the quota refusal that ended the task. */
 	errorCode?: string | null,
 };
 
@@ -371,9 +369,7 @@ export type ArchiveExtractStatusDto_Serialize = {
 	totalCount: number,
 	extractId: string | null,
 	resultFolderId: string | null,
-	/**
-	 *  SPC-B02: the stable code of the quota refusal that ended the task.
-	 */
+	/**  SPC-B02: the stable code of the quota refusal that ended the task. */
 	errorCode: string | null,
 };
 
@@ -2493,9 +2489,7 @@ export type LineCheckDto_Deserialize = {
 	status: LineStatusDto,
 	kind?: CloudTaskKindDto | null,
 	displayHint: string,
-	/**
-	 *  SPC-B05: the size the link itself states, when it states one.
-	 */
+	/**  SPC-B05: the size the link itself states, when it states one. */
 	sizeBytes?: number | null,
 };
 
@@ -2504,9 +2498,7 @@ export type LineCheckDto_Serialize = {
 	status: LineStatusDto,
 	kind: CloudTaskKindDto | null,
 	displayHint: string,
-	/**
-	 *  SPC-B05: the size the link itself states, when it states one.
-	 */
+	/**  SPC-B05: the size the link itself states, when it states one. */
 	sizeBytes: number | null,
 };
 
