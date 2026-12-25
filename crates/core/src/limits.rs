@@ -168,6 +168,8 @@ pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500;
 /// FB-05: hard wall-clock cap for scraping one library item.
 #[allow(dead_code)]
 pub const SCRAPE_ITEM_BUDGET_MS: u64 = 15_000;
+/// Number of the look-up a row of a scrape job starts with (LIB-B31).
+pub const SCRAPE_FIRST_ATTEMPT: u32 = 1;
 /// FB-05: per-item wall-clock cap for cover probe fallbacks.
 #[allow(dead_code)]
 pub const SCRAPE_COVER_PROBE_BUDGET_MS: u64 = 6_000;
