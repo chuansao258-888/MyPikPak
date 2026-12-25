@@ -156,6 +156,22 @@ describe("canOpenMediaEntry and FilesPage media open (M8-R92)", () => {
     expect(onOpenArchive).toHaveBeenCalledOnce();
   });
 
+  it("LC-58 an archive opens with the folder that holds it, and without one in the root", async () => {
+    const user = userEvent.setup();
+    const onOpenArchive = vi.fn();
+    const zip = (id: string): DriveEntry => ({ id, name: `${id}.zip`, kind: "file", category: "archive", sizeBytes: 10, modifiedAt: null, starred: false });
+    const folder: DriveEntry = { id: "folder-9", name: "旅行照片", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
+    render(
+      <FilesPage sessionId="s1" rootResetSignal={0} onSessionChanged={vi.fn()} onOpenArchive={onOpenArchive}
+        drivePort={{ listDirectory: async ({ parentId }) => ({ items: parentId === null ? [folder, zip("root")] : [zip("inner")], nextCursor: null }) }} />,
+    );
+    await user.dblClick(await screen.findByRole("option", { name: /root\.zip/ }));
+    expect(onOpenArchive).toHaveBeenLastCalledWith({ id: "root", name: "root.zip", folder: undefined });
+    await user.dblClick(screen.getByRole("option", { name: /旅行照片/ }));
+    await user.dblClick(await screen.findByRole("option", { name: /inner\.zip/ }));
+    expect(onOpenArchive).toHaveBeenLastCalledWith({ id: "inner", name: "inner.zip", folder: { id: "folder-9", name: "旅行照片" } });
+  });
+
   it("LC-55 opens nothing when onOpenMedia is absent", async () => {
     const originalWidth = window.innerWidth;
     window.innerWidth = 1440;

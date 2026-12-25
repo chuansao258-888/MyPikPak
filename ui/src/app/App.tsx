@@ -40,7 +40,7 @@ import { useDuplicatesFlow } from "./hooks/useDuplicatesFlow";
 import { StorageQuotaCard } from "./StorageQuotaCard";
 import { useClipboardWorkflow } from "./hooks/useClipboardWorkflow";
 import { useWorkspaceEntryActions } from "./hooks/useWorkspaceEntryActions";
-import { useAppNavigationActions } from "./hooks/useAppNavigationActions";
+import { useAppNavigationActions, type ArchiveRequest } from "./hooks/useAppNavigationActions";
 import { openDriveEntry } from "./openDriveEntry";
 import type { AppProps } from "./types";
 import { WorkspaceToolbarActions } from "./WorkspaceToolbarActions";
@@ -92,7 +92,7 @@ function WorkspaceApp({
   const registerSidebarSearchClear = useCallback((clear: () => void) => {
     clearSearchForSidebarNavigationRef.current = clear;
   }, []);
-  const [archiveRequest, setArchiveRequest] = useState<{ fileId: string; name: string; returnPage: AppRoute } | null>(null);
+  const [archiveRequest, setArchiveRequest] = useState<ArchiveRequest | null>(null);
   // COL-R09: one app-owned collection picker request shared by Files and search results.
   const [collectionPickerRequest, setCollectionPickerRequest] = useState<{ sessionId: string; entryIds: string[] } | null>(null);
   const canUpload = Boolean(uploadPort && transferPort);
@@ -591,7 +591,7 @@ function WorkspaceApp({
           target={cloud.cloudTarget} onTargetChange={cloud.setCloudTarget}
           listFolders={drivePort.listFolders}
           onOpenAdvanced={clipboard.openClipboardMagnetAdvanced}
-          onOpenTasks={() => { clipboard.setMagnetHit(null); cloud.openCloudTasks("active"); }}
+          onOpenTasks={(taskIds) => { clipboard.setMagnetHit(null); cloud.openAddedTasks(taskIds); }}
           onClose={() => clipboard.setMagnetHit(null)} />
       ) : clipboard.clipboardHit ? (
         <ClipboardShareDialog hit={clipboard.clipboardHit} sessionId={session.sessionId}

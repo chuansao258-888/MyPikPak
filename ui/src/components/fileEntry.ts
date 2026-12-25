@@ -100,7 +100,7 @@ export function fileEntryOptionProps({
   onClick: (event: MouseEvent<HTMLDivElement>) => void;
   onDoubleClick: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
-}): ComponentProps<"div"> & { "data-entry-id": string; "data-restoring"?: string } {
+}): ComponentProps<"div"> & { "data-entry-id": string; "data-restoring"?: string; "data-pending"?: string } {
   return {
     ref: setRootRef,
     tabIndex: tabStop ? 0 : -1,
@@ -109,6 +109,7 @@ export function fileEntryOptionProps({
     "aria-setsize": ariaSetSize,
     "data-entry-id": entry.id,
     "data-restoring": restoring ? "true" : undefined,
+    "data-pending": entry.pending ? "true" : undefined,
     className,
     draggable: onItemDragStart ? true : undefined,
     onDragStart: onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined,

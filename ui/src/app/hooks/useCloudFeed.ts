@@ -66,6 +66,16 @@ export function useCloudFeed({
     return true;
   }, [canListCloud, cloudPort, setActivePage]);
 
+  // LC-59: the service has read the list again after the submit, so a new task that is
+  // in neither list has already ended, and 进行中 would open without it.
+  const snapshot = cloudSnapshot.snapshot;
+  const openAddedTasks = useCallback((taskIds: (string | null)[]) => {
+    const running = snapshot && !snapshot.unavailable
+      ? [...snapshot.active, ...snapshot.unresolved].map((task) => task.taskId) : null;
+    const allEnded = running !== null && taskIds.length > 0 && taskIds.every((id) => id !== null && !running.includes(id));
+    return openCloudTasks(allEnded ? "completed" : "active");
+  }, [openCloudTasks, snapshot]);
+
   const openCloudCreate = useCallback((origin: HTMLElement | null) => {
     setCloudCreateOrigin(origin);
     setCloudCreateOpen(true);
@@ -97,6 +107,7 @@ export function useCloudFeed({
     cloudPageEpoch,
     tarTasks: cloudSnapshot.snapshot?.tarTasks,
     openCloudTasks,
+    openAddedTasks,
     openCloudCreate,
   };
 }

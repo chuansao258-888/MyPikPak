@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PosterCard } from "../../src/components/works/PosterCard";
 import { zhCN } from "../../src/locales/zh-CN";
@@ -7,6 +7,7 @@ import { MetadataSection } from "../../src/features/library/components/MetadataS
 import { SubtitleBadge, isSubtitleFile } from "../../src/features/library/components/SubtitleBadge";
 import type { LibraryWorkDetail } from "../../src/domain/library";
 import type { DriveEntry } from "../../src/domain/drive";
+import { addStylesheets } from "./stylesheet-helpers";
 
 const entry: DriveEntry = { id: "one", name: "ABP-123 作品", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
 
@@ -50,5 +51,18 @@ describe("LIB2-5 subtitle surfaces", () => {
     expect(isSubtitleFile("Movie.ssa")).toBe(true);
     expect(isSubtitleFile("Movie.VTT")).toBe(true);
     expect(isSubtitleFile("Movie.srt.txt")).toBe(false);
+  });
+
+  it("UI-67 the failed download and its retry stand on one baseline", () => {
+    const removeStyles = addStylesheets("features/library/library-entities.css");
+    render(<MetadataSection detail={detail} subtitleCount={0} subtitleNames={[]} subtitleStatus="failed" onRetrySubtitle={vi.fn()}
+      thumbnailUrls={new Map()} tagOptions={[]} port={{ tagsEdit: vi.fn() }} sessionId="session"
+      onOpenEntity={vi.fn()} onOpenTag={vi.fn()} />);
+    const message = screen.getByText("字幕下载失败");
+    const row = message.parentElement!;
+    expect(row).toContainElement(screen.getByRole("button", { name: "重试" }));
+    expect(getComputedStyle(row).alignItems).toBe("baseline");
+    expect(getComputedStyle(message).marginBottom).toMatch(/^0(px)?$/);
+    removeStyles();
   });
 });

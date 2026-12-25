@@ -14,7 +14,10 @@ pub type CloudFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>
 
 /// Core-side clock port; desktop supplies the wall clock, tests a manual clock.
 pub trait CloudClock: Send + Sync {
+    /// Monotonic; deadlines and intervals only.
     fn now_ms(&self) -> u64;
+    /// Wall clock, for a time that the page shows or compares.
+    fn unix_ms(&self) -> u64;
     fn sleep_until<'a>(&'a self, deadline_ms: u64) -> CloudFuture<'a, ()>;
 }
 

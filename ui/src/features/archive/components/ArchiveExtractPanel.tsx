@@ -20,7 +20,7 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
   onOpenFolder: (folderId: string) => void;
   backToFiles: () => void;
 }) {
-  const targetFolderId = job.targetFolderId;
+  const openableFolderId = job.targetFolderId ?? job.resultFolderId;
   return (
     <section className="mp-archive-extract mp-glass-panel" aria-label={labels.extractPanelTitle}>
       <div className={`mp-archive-extract-icon mp-archive-extract-icon--${job.state}`}>
@@ -48,12 +48,8 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
             {labels.reconcile}
           </Button>
         ) : null}
-        {job.state === "completed" && targetFolderId !== null ? (
-          <Button variant="primary" size="sm" onClick={() => onOpenFolder(targetFolderId)}>
-            {labels.viewResult}
-          </Button>
-        ) : job.state === "completed" && job.resultFolderId !== null ? (
-          <Button variant="primary" size="sm" onClick={() => onOpenFolder(job.resultFolderId!)}>
+        {job.state === "completed" && openableFolderId !== null ? (
+          <Button variant="primary" size="sm" onClick={() => onOpenFolder(openableFolderId)}>
             {labels.openFolderAction}
           </Button>
         ) : null}

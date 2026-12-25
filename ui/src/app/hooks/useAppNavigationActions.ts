@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
+import type { OpenedArchive } from "../../domain/drive";
 import type { DriveEntry } from "../../features/files";
 import type { TransferPort } from "../../features/transfers";
 import type { CloudPort } from "../../features/cloud-downloads";
@@ -10,6 +11,7 @@ import type { useTransferHub } from "./useTransferHub";
 
 type CloudFlow = ReturnType<typeof useCloudFeed>;
 type TransferFlow = ReturnType<typeof useTransferHub>;
+export type ArchiveRequest = OpenedArchive & { returnPage: AppRoute };
 
 export function useAppNavigationActions({
   activePage,
@@ -36,8 +38,8 @@ export function useAppNavigationActions({
   setTrashRevision: Dispatch<SetStateAction<number>>;
   clearTrashRestoreNotice: () => void;
   archivePort?: ArchivePort;
-  setArchiveRequest: Dispatch<SetStateAction<{ fileId: string; name: string; returnPage: AppRoute } | null>>;
-  archiveRequest: { fileId: string; name: string; returnPage: AppRoute } | null;
+  setArchiveRequest: Dispatch<SetStateAction<ArchiveRequest | null>>;
+  archiveRequest: ArchiveRequest | null;
   setContentRevision: Dispatch<SetStateAction<number>>;
   activeSessionIdRef: { current: string | null };
   setShareRequest: Dispatch<SetStateAction<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>>;
@@ -73,9 +75,9 @@ export function useAppNavigationActions({
     if ((kind === "upload" && (!canUpload || !transferPort)) || (kind === "download" && !transferPort)) return;
     transfers.openTransfersQueue(kind, "failed");
   }, [cloud, setActivePage, canUpload, transferPort, transfers]);
-  const handleOpenArchive = useCallback((entry: { id: string; name: string }) => {
+  const handleOpenArchive = useCallback((entry: OpenedArchive) => {
     if (!archivePort || !isZipFileName(entry.name)) return;
-    setArchiveRequest({ fileId: entry.id, name: entry.name, returnPage: activePage === "archive" ? "files" : activePage });
+    setArchiveRequest({ ...entry, returnPage: activePage === "archive" ? "files" : activePage });
     setActivePage("archive");
   }, [archivePort, activePage, setActivePage, setArchiveRequest]);
   const handleCloseArchive = useCallback(() => {

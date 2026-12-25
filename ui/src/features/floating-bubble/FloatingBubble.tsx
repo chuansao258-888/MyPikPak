@@ -474,10 +474,11 @@ export function FloatingBubble({
               onTabKeyDown={handleTabKeyDown}
               onTabChange={changeTab}
               tabRefs={tabRefs}
-              onOpenFull={onOpenFull}
+              // UI-65: the page opens under the panel, so the panel makes way. The next hover shows it again.
+              onOpenFull={(next) => { setOpen(false); onOpenFull(next); }}
               onOpenCreate={onOpenCreate}
               onClose={() => closePanel(true)}
-              onOpenFailed={onOpenFailed}
+              onOpenFailed={(kind) => { setOpen(false); onOpenFailed(kind); }}
               onRequestRemove={(row) => setConfirm({ mode: "delete", rows: [row] })}
               onRequestClear={() => setConfirm({ mode: "clear", rows: tabRows })}
               confirmOverlay={confirm ? (

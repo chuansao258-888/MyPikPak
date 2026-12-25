@@ -86,6 +86,40 @@ async fn library_preview_retries_only_failed_rows_and_commits_both_matches() {
     );
 }
 
+/// LC-60: the row names the site that turned the lookup down, and only then.
+#[tokio::test]
+async fn lc60_a_refused_lookup_names_its_source() {
+    let h = Harness::new().await;
+    h.source.miss_second.store(true, SeqCst);
+    h.fallback.refuses.store(true, SeqCst);
+    let (_, mut rx) = h.start();
+    let matched = bounded(rx.recv()).await.unwrap();
+    assert!(matches!(matched.outcome, ScrapeOutcome::Matched(_)));
+    assert_eq!(matched.refused_by, None);
+    let refused = bounded(rx.recv()).await.unwrap();
+    assert!(
+        matches!(&refused.outcome, ScrapeOutcome::Failed(code) if code == "scrape_source_unavailable")
+    );
+    assert_eq!(refused.refused_by, Some(ScrapeSourceKind::JavDb));
+}
+
+/// LC-63: the preview lists a cover as an addition only while the folder has none.
+#[tokio::test]
+async fn lc63_a_preview_adds_a_cover_only_to_a_folder_without_one() {
+    let h = Harness::new().await;
+    h.source.cover.store(true, SeqCst);
+    let cover = |outcome| match outcome {
+        ScrapeOutcome::Matched(hit) => hit.diff.additions.fanart,
+        _ => panic!("the work matches"),
+    };
+    let (job, outcome) = h.preview().await;
+    assert!(!cover(outcome).is_empty());
+    h.service.cancel(&h.sid, &job);
+    h.sql("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,modified_at) VALUES('a',1,'c','w','Fanart.jpg','fanart.jpg','file','image',100,1);");
+    let (_, outcome) = h.preview().await;
+    assert!(cover(outcome).is_empty());
+}
+
 #[tokio::test]
 async fn lib_b08_ambiguous_requires_choice() {
     let h = Harness::new().await;

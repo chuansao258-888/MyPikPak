@@ -27,6 +27,7 @@ function toTask(dto: CloudTaskDto): CloudTask {
     sizeBytes: dto.sizeBytes ?? null,
     progressPermille: dto.progressPermille,
     errorCode: dto.errorCode ?? null,
+    ...(dto.completedAt ? { completedAt: dto.completedAt } : {}),
   };
 }
 
@@ -38,6 +39,7 @@ function toSnapshot(dto: CloudSnapshotDto): CloudSnapshot {
     unavailable: dto.unavailable,
     active: dto.active.map(toTask),
     unresolved: dto.unresolved.map(toTask),
+    finished: dto.finished.map(toTask),
     completedCount: dto.completedCount,
     failedCount: dto.failedCount,
     transferredBytes: dto.transferredBytes,

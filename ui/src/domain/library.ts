@@ -54,6 +54,7 @@ export interface ScrapeCandidate {
   directors: number;
   fields: string[];
 }
+export type ScrapeSource = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot";
 export type ScrapeOutcome =
   | { kind: "matched"; value: ScrapeCandidate }
   | { kind: "ambiguous"; value: ScrapeCandidate[] }
@@ -64,6 +65,8 @@ export interface ScrapeProgress {
   jobId: string;
   folderId: string;
   outcome: ScrapeOutcome;
+  /** LC-60: the site that turned the lookup down. */
+  refusedBy?: ScrapeSource | null;
 }
 export interface LibraryWriteOp {
   opId: string;

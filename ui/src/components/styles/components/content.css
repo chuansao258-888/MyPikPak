@@ -299,7 +299,6 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-6);
   min-width: 0;
   flex-wrap: nowrap;
   font-size: var(--font-size-13);
@@ -307,10 +306,18 @@
   color: var(--color-ink-location);
 }
 
+/* UI-61: as wide as the path. The row around it keeps the whole width, which UI-58 measures. */
+.mp-crumb-path {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
 /* UI-17: the page title and breadcrumb keep a light readability plate so their contrast
    stays >= 4.5:1 over every wallpaper at brightness 60/120 and transparency 0/100. */
 .mp-page-title,
-.mp-breadcrumb-row {
+.mp-crumb-path {
   background: var(--surface-read-plate);
   border-radius: var(--radius-8);
   box-shadow: 0 0 0 var(--space-4) var(--surface-read-plate);

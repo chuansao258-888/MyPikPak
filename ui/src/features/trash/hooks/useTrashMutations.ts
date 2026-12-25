@@ -171,9 +171,12 @@ export function useTrashMutations({
         (ticket) => {
           if (!mountedRef.current) return;
           if (ticket.scope.kind === "delete_selected") {
+            const { targetIds } = ticket.scope;
+            const [only] = targetIds.length === 1 ? state.items.filter((item) => item.id === targetIds[0]) : [];
             setConfirm({
               mode: "delete_selected",
-              count: ticket.scope.targetIds.length,
+              count: targetIds.length,
+              name: only?.name ?? null,
               confirmationToken: ticket.confirmationToken,
               selection,
               origin,
@@ -182,6 +185,7 @@ export function useTrashMutations({
             setConfirm({
               mode: "empty_all",
               count: ticket.scope.discoveredTotalCount,
+              name: null,
               confirmationToken: ticket.confirmationToken,
               selection,
               origin,
@@ -200,7 +204,7 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, viewState.trash.selectedIds]);
+  }, [sessionId, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, viewState.trash.selectedIds, state.items]);
 
   const startPermanentDelete = useCallback((entryIds: string[], origin: HTMLElement | null = null) => {
     if (!canDelete || entryIds.length === 0) return;

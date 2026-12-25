@@ -36,12 +36,14 @@ export function reason(code: string | null, step?: LibraryWriteOp["step"]) {
   }
 }
 
-function additions(hit: ScrapeCandidate) {
+/** LC-63: a write also adds the cover when the folder has none or 覆盖已有封面 is on. */
+function additions(hit: ScrapeCandidate, overwriteCover: boolean) {
+  const fields = overwriteCover && hit.cover !== "no_official_cover" ? new Set([...hit.fields, "cover"]) : hit.fields;
   return [
     hit.tags && text.tags(hit.tags),
     hit.actors && text.actors(hit.actors),
     hit.directors && text.directors(hit.directors),
-    ...hit.fields.map((field) => text.fields[field as keyof typeof text.fields]).filter(Boolean).map((name) => `+${name}`),
+    ...[...fields].map((field) => text.fields[field as keyof typeof text.fields]).filter(Boolean).map((name) => `+${name}`),
   ].filter(Boolean).join("，");
 }
 
@@ -74,7 +76,7 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
       </span>
       {javDbCover && <span className="mp-scrape-badge" data-status="source" data-cover-source="jav_db_clean">{text.javDbCover}</span>}
     </div>
-    {hit && !step && <small>{additions(hit)}</small>}
+    {hit && !step && <small>{additions(hit, job.overwrite)}</small>}
     {choices && <div inert={row.choosing || job.busy}>
       <label className="mp-sr-only" htmlFor={id}>{text.choose}</label>
       <Select id={id} value="" onChange={(value) => {
@@ -88,7 +90,7 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
       </Select>
     </div>}
     {outcome?.kind === "failed" && <div className="mp-scrape-row-failed">
-      {!timedOut && <small>{reason(outcome.value)}</small>}
+      {!timedOut && <small>{row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value)}</small>}
       <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview([work.folderId])}>{text.retry}</Button>
     </div>}
   </li>;

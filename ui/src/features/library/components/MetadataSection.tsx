@@ -170,7 +170,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
       </>}
       {subtitleStatus === "failed" && <>
         <dt>{text.facts.subtitle}</dt>
-        <dd className="mp-lib-subtitle">
+        <dd className="mp-lib-subtitle mp-lib-subtitle--failed">
           <span className="mp-lib-meta-error" role="status">{text.subtitleFailed}</span>
           {onRetrySubtitle && <ActionButton intent="link" className="mp-lib-meta-link" onClick={onRetrySubtitle}>{zhCN.library.scrape.retry}</ActionButton>}
         </dd>

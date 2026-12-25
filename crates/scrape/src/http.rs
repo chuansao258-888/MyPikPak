@@ -1,3 +1,4 @@
+use crate::subtitle::xunlei::ALLOWED_EXT;
 use mypikpak_core::library::ports::*;
 use mypikpak_domain::{
     error::DomainError,
@@ -223,13 +224,7 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
         },
         Site::Xunlei => match host {
             "api-shoulei-ssl.xunlei.com" => path == "/oracle/subtitle" && only("name="),
-            "subtitle.v.geilijiasu.com" => {
-                path.starts_with("/00/00/")
-                    && [".srt", ".ass", ".ssa", ".vtt"]
-                        .iter()
-                        .any(|ext| path.ends_with(ext))
-                    && none_query
-            }
+            "subtitle.v.geilijiasu.com" => xunlei_file(path) && none_query,
             _ => false,
         },
         Site::SubtitleCat => {
@@ -240,6 +235,22 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
                         && none_query))
         }
     }
+}
+
+/// LC-62: a subtitle lies at `/<2 hex>/<2 hex>/<40 hex>.<ext>`.
+fn xunlei_file(path: &str) -> bool {
+    fn hex(text: &str, len: usize) -> bool {
+        text.len() == len && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+    }
+    let parts: Vec<&str> = path.split('/').collect();
+    let ["", first, second, file] = parts.as_slice() else {
+        return false;
+    };
+    hex(first, 2)
+        && hex(second, 2)
+        && file
+            .split_once('.')
+            .is_some_and(|(name, ext)| hex(name, 40) && ALLOWED_EXT.contains(&ext))
 }
 
 /// D2Pass JSON detail + its own cover images (R10): same shape for 1pondo,
@@ -374,7 +385,22 @@ mod tests {
             ),
             (
                 Site::Xunlei,
-                "https://subtitle.v.geilijiasu.com/00/00/abc.srt",
+                "https://subtitle.v.geilijiasu.com/9f/3c/9f3c0123456789abcdef0123456789abcdef0123.srt",
+                true,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/9F/3C/9F3C0123456789ABCDEF0123456789ABCDEF0123.ass",
+                true,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/9f/3c/9f3c0123456789abcdef0123456789abcdef0123.ssa",
+                true,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/9f/3c/9f3c0123456789abcdef0123456789abcdef0123.vtt",
                 true,
             ),
             (
@@ -436,7 +462,32 @@ mod tests {
             ),
             (
                 Site::Xunlei,
-                "http://subtitle.v.geilijiasu.com/00/00/abc.srt",
+                "http://subtitle.v.geilijiasu.com/9f/3c/9f3c0123456789abcdef0123456789abcdef0123.srt",
+                false,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/00/00/abc.srt",
+                false,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/9f/3c/9f3c0123456789abcdef0123456789abcdef0123.exe",
+                false,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/9f/3c/9f3c0123456789abcdef0123456789abcdef0123.srt?x=1",
+                false,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/9f/3c/3c/9f3c0123456789abcdef0123456789abcdef0123.srt",
+                false,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/9f/zz/9f3c0123456789abcdef0123456789abcdef0123.srt",
                 false,
             ),
             (

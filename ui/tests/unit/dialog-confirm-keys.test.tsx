@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BatchConfirmDialog, Button, Dialog, FolderPickerDialog, FormField } from "../../src/components";
 import { ConfirmDialog } from "../../src/components/ConfirmDialog";
+import { ListItem } from "../../src/components/ListItem";
 import { CollectionImportDialog } from "../../src/components/import/CollectionImportDialog";
 import { AccountDialog, type AccountPort } from "../../src/features/account";
 import { QuotaDialog } from "../../src/features/account/dialogs/QuotaDialog";
@@ -88,7 +89,7 @@ function renameController(onClose: () => void, overrides: Partial<BatchRenameCon
 
 const pickerLabels = {
   title: "选择文件夹", confirmLabel: "移动到这里", rootLabel: "全部文件", cancelLabel: "取消", backLabel: "返回",
-  currentLocationLabel: (name: string) => name, loadingLabel: "加载中", emptyLabel: "空", retryLabel: "重试", reloadLabel: "重新加载",
+  currentLocationLabel: (name: string) => name, loadingLabel: "加载中", emptyLabel: "空", emptyHint: "可选", retryLabel: "重试", reloadLabel: "重新加载",
 };
 
 const settingsPort = createSyntheticSettingsPort();
@@ -200,7 +201,7 @@ const CASES: DialogCase[] = [
   { name: "TransferDeleteDialog", focus: "confirm",
     ui: (onClose) => <TransferDeleteDialog tasks={[transferTask()]} onExecute={noop} onClose={onClose} /> },
   { name: "TrashConfirmDialog 永久删除", focus: "confirm",
-    ui: (onClose) => <TrashConfirmDialog confirm={{ mode: "delete_selected", count: 2, origin: null } as never} onSubmit={noop} onClose={onClose} /> },
+    ui: (onClose) => <TrashConfirmDialog confirm={{ mode: "delete_selected", count: 2, name: null, origin: null } as never} onSubmit={noop} onClose={onClose} /> },
   { name: "TrashConfirmDialog 清空回收站", focus: "confirm",
     ui: (onClose) => <TrashConfirmDialog confirm={{ mode: "empty", count: 9, origin: null } as never} onSubmit={noop} onClose={onClose} /> },
   { name: "UploadConfirmDialog", focus: "confirm",
@@ -482,6 +483,49 @@ describe("KBD-2 / KBD-3 on the shared dialog", () => {
     await user.keyboard(" ");
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(onConfirm).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Enter}");
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["checkbox", "radio"])("LC-64 Enter on a %s confirms like in a one-line field, and a disabled button stays silent", async (type) => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const own = <input type={type} aria-label="片单 A" defaultChecked />;
+    const { rerender } = render(shared({ onConfirm, own }));
+    act(() => screen.getByLabelText("片单 A").focus());
+    await user.keyboard("{Enter}");
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText("片单 A")).toBeChecked();
+    rerender(shared({ onConfirm, own, disabled: true }));
+    await user.keyboard("{Enter}");
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
+  it("LC-64 a list row and a select keep their own Enter", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const onOpen = vi.fn();
+    render(shared({ onConfirm, own: <>
+      <ListItem label="子文件夹" onOpen={onOpen} />
+      <select aria-label="排序"><option>名称</option></select>
+    </> }));
+    act(() => screen.getByRole("option", { name: "子文件夹" }).focus());
+    await user.keyboard("{Enter}");
+    expect(onOpen).toHaveBeenCalledOnce();
+    act(() => screen.getByLabelText("排序").focus());
+    await user.keyboard("{Enter}");
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("LC-64 加入片单: Enter after a click on a list saves the choice", async () => {
+    const user = userEvent.setup();
+    const setMemberships = vi.fn().mockResolvedValue(undefined);
+    render(<CollectionPickerDialog sessionId="s" entryIds={["e"]} onClose={noop}
+      port={{ listTree: async () => [{ id: "list", name: "旅行", parentId: null, position: 0 }], entryMemberships: async () => [], create: vi.fn(), setMemberships } as never} />);
+    await user.click(await screen.findByRole("checkbox", { name: /旅行/ }));
+    expect(screen.getByRole("checkbox", { name: /旅行/ })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(setMemberships).toHaveBeenCalledOnce());
   });
 
   it("a held Space never presses the button either", () => {

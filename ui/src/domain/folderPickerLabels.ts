@@ -6,6 +6,7 @@ export interface FolderPickerLabelSource {
   pickerCurrentLocationLabel: (name: string) => string;
   pickerLoadingLabel: string;
   pickerEmptyLabel: string;
+  pickerEmptyHint: string;
   pickerRetryLabel: string;
   pickerReloadLabel: string;
   cancelLabel: string;
@@ -18,6 +19,7 @@ export interface FolderPickerLabelSet {
   currentLocationLabel: (name: string) => string;
   loadingLabel: string;
   emptyLabel: string;
+  emptyHint: string;
   retryLabel: string;
   reloadLabel: string;
   confirmLabel: string;
@@ -35,6 +37,7 @@ export function folderPickerLabels(
     currentLocationLabel: source.pickerCurrentLocationLabel,
     loadingLabel: source.pickerLoadingLabel,
     emptyLabel: source.pickerEmptyLabel,
+    emptyHint: source.pickerEmptyHint,
     retryLabel: source.pickerRetryLabel,
     reloadLabel: source.pickerReloadLabel,
     confirmLabel: options.confirmLabel,

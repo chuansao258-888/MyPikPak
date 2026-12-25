@@ -185,6 +185,67 @@ it("keeps the tar dialog open on a submit failure with the typed name and lets t
   await waitFor(() => expect(createTarPack).toHaveBeenCalledTimes(2));
 });
 
+it("LC-61 the row says 打包中… from the click to the end of the run, and is not packed again meanwhile", async () => {
+  let answer!: (value: TarPackResult) => void;
+  const createTarPack = vi.fn(() => new Promise<TarPackResult>((resolve) => { answer = resolve; }));
+  const page = (tarTasks: TarTaskSnapshot[]) => (
+    <FilesPage sessionId="s" rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={createTarPack} tarTasks={tarTasks}
+      drivePort={{ listDirectory: async () => ({ items: [entry, folder("two", "工作资料")], nextCursor: null }) }} />);
+  const view = render(page([]));
+  const row = await screen.findByRole("option", { name: /旅行照片/ });
+  const pack = () => {
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "打包为 tar" })).getByRole("button", { name: "打包" }));
+  };
+  const signed = () => {
+    expect(row).toHaveTextContent("打包中…");
+    expect(row).toHaveAttribute("data-pending", "true");
+    expect(barAction("打包为 tar")).toBeNull();
+  };
+  const clear = () => {
+    expect(row).not.toHaveTextContent("打包中…");
+    expect(row).not.toHaveAttribute("data-pending");
+    expect(barAction("打包为 tar")).not.toBeNull();
+  };
+  pack();
+  signed(); // UX-01: before the backend answers
+  await act(async () => { answer(accepted("tar-1")); });
+  signed();
+  view.rerender(page([task("tar-1", "running")]));
+  signed();
+  // Another folder can be packed meanwhile, but not together with the one that still runs.
+  fireEvent.click(screen.getByRole("option", { name: /工作资料/ }));
+  expect(barAction("打包为 tar")).not.toBeNull();
+  fireEvent.click(row, { ctrlKey: true });
+  expect(barAction("打包为 tar")).toBeNull();
+  fireEvent.click(row);
+  view.rerender(page([task("tar-1", "confirmed")]));
+  clear();
+
+  pack();
+  await act(async () => { answer({ ...accepted("tar-2"), state: "failed", errorCode: "tar_folder_empty", convertedIds: [], stoppedId: "one" }); });
+  clear();
+  expect(batchNotice()).toHaveTextContent("失败 1 项旅行照片空文件夹不能打包");
+  pack();
+  await act(async () => { answer({ ...accepted("tar-3"), state: "outcome_unknown", convertedIds: [], stoppedId: "one" }); });
+  clear();
+  expect(batchNotice()).toHaveTextContent("结果未知 1 项旅行照片");
+});
+
+it("LC-61 a refused pack takes the sign away while the card stays open", async () => {
+  const createTarPack = vi.fn().mockRejectedValue({ code: "cloud.provider_failed", messageKey: "cloud.provider_failed", retry: "manual" });
+  render(<FilesPage sessionId="s" drivePort={port} rootResetSignal={0} onSessionChanged={vi.fn()} createTarPack={createTarPack} tarNameManagedByServer />);
+  const row = await screen.findByRole("option");
+  fireEvent.click(row);
+  fireEvent.click(screen.getByRole("button", { name: "打包为 tar" }));
+  const dialog = screen.getByRole("dialog", { name: "打包为 tar" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "打包" }));
+  expect(row).toHaveTextContent("打包中…");
+  expect(await within(dialog).findByText("云端下载服务暂时不可用，请稍后重试。")).toBeVisible();
+  expect(row).not.toHaveTextContent("打包中…");
+});
+
 it("UI-56 reconciles a pack without an answer in the batch notice, rejects mismatched ids, publishes errors, and fires completion toast once", async () => {
   let resolveFirst!: (value: TarTaskSnapshot) => void;
   let rejectSecond!: (reason?: unknown) => void;

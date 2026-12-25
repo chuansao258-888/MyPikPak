@@ -247,7 +247,7 @@ impl LibraryService {
                                 });
                             }
                         };
-                        let outcome = tokio::select! {
+                        let result = tokio::select! {
                             biased;
                             _ = stop.changed() => return,
                             _ = events.closed() => {
@@ -256,10 +256,17 @@ impl LibraryService {
                                 }
                                 return;
                             },
-                            result = queue.sources.preview_with_stage(queue.http.as_ref(), store.as_ref(), &account, &folder, &on_stage) => {
-                                result.unwrap_or_else(|e| ScrapeOutcome::Failed(crate::transfers::stable_code(e).into()))
-                            }
+                            result = queue.sources.preview_with_stage(queue.http.as_ref(), store.as_ref(), &account, &folder, &on_stage) => result,
                         };
+                        let refused_by = match &result {
+                            Err(DomainError::ScrapeSourceUnavailable) => {
+                                queue.sources.refusing_source()
+                            }
+                            _ => None,
+                        };
+                        let outcome = result.unwrap_or_else(|e| {
+                            ScrapeOutcome::Failed(crate::transfers::stable_code(e).into())
+                        });
                         let Some(service) = service.upgrade() else {
                             return;
                         };
@@ -275,6 +282,7 @@ impl LibraryService {
                                             job_id: job.clone(),
                                             folder_id: folder,
                                             outcome,
+                                            refused_by,
                                         })
                                         .map_err(|_| DomainError::Cancelled)
                                 })

@@ -208,6 +208,10 @@ impl CloudClock for CloudClockAdapter {
         self.0.now_ms()
     }
 
+    fn unix_ms(&self) -> u64 {
+        self.0.unix_ms()
+    }
+
     fn sleep_until<'a>(&'a self, deadline_ms: u64) -> CloudFuture<'a, ()> {
         self.0.sleep_until(deadline_ms)
     }

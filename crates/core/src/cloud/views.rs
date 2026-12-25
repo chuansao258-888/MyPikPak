@@ -63,6 +63,9 @@ pub struct CloudTaskView {
     pub size_bytes: Option<u64>,
     pub progress_permille: u32,
     pub error_code: Option<String>,
+    /// UI-64: wall clock of the poll that saw the task end; only set in
+    /// [`CloudSnapshot::finished`].
+    pub completed_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,6 +82,8 @@ pub struct CloudSnapshot {
     pub unavailable: bool,
     pub active: Vec<CloudTaskView>,
     pub unresolved: Vec<CloudTaskView>,
+    /// Tasks that ended while this session watched them, newest first.
+    pub finished: Vec<CloudTaskView>,
     pub completed_count: u32,
     pub failed_count: u32,
     pub transferred_bytes: u64,

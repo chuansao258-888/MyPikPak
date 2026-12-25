@@ -114,7 +114,8 @@ it("prechecks each line, keeps rejected rows and submits only submittable lines"
   expect(within(results).getByText(/失败/)).toBeVisible();
   expect(onCreated).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole("button", { name: "查看云任务" }));
-  expect(onOpenTasks).toHaveBeenCalledTimes(1);
+  // LC-59: only the tasks that exist decide which list opens.
+  expect(onOpenTasks).toHaveBeenCalledExactlyOnceWith(["task-1"]);
   expect(screen.queryByText("重试")).toBeNull();
 });
 

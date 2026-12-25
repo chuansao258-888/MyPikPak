@@ -28,6 +28,8 @@ export interface PreviewSwitches {
   libraryMembersFailMs?: number;
   /** The first removal of a cloud task takes this long. */
   cloudRemoveDelayMs?: number;
+  /** The first pack and the first unpack take this much longer, so the sign on the row stays in view. */
+  tarDelayMs?: number;
   duplicatesDelayMs?: number;
   duplicatesFail?: boolean;
   archiveDelayMs?: number;
@@ -57,6 +59,7 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   const settingsSaveDelayMs = positiveMs(params, "settingsSaveDelayMs");
   const libraryMembersFailMs = positiveMs(params, "libraryMembersFailMs");
   const cloudRemoveDelayMs = positiveMs(params, "cloudRemoveDelayMs");
+  const tarDelayMs = positiveMs(params, "tarDelayMs");
   const duplicatesDelayMs = positiveMs(params, "duplicatesDelayMs");
   const archiveDelayMs = positiveMs(params, "archiveDelayMs");
   const actorPhotoDelayMs = positiveMs(params, "actorPhotoDelayMs");
@@ -78,6 +81,7 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   if (settingsSaveDelayMs !== undefined) switches.settingsSaveDelayMs = settingsSaveDelayMs;
   if (libraryMembersFailMs !== undefined) switches.libraryMembersFailMs = libraryMembersFailMs;
   if (cloudRemoveDelayMs !== undefined) switches.cloudRemoveDelayMs = cloudRemoveDelayMs;
+  if (tarDelayMs !== undefined) switches.tarDelayMs = tarDelayMs;
   if (duplicatesDelayMs !== undefined) switches.duplicatesDelayMs = duplicatesDelayMs;
   if (params.get("duplicatesFail") === "1") switches.duplicatesFail = true;
   if (archiveDelayMs !== undefined) switches.archiveDelayMs = archiveDelayMs;

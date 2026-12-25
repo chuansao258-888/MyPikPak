@@ -4,7 +4,7 @@ use mypikpak_core::library::subtitle::pick::{self, Candidate};
 use mypikpak_domain::error::DomainError;
 
 /// SCRX S4: only these extensions may be written back to the cloud.
-const ALLOWED_EXT: [&str; 4] = ["srt", "ass", "ssa", "vtt"];
+pub(crate) const ALLOWED_EXT: [&str; 4] = ["srt", "ass", "ssa", "vtt"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct XunleiItem {

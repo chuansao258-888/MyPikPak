@@ -76,6 +76,7 @@ it("ui_r69_trash_confirm_dialog_keeps_mode_class_and_uses_alert_layout", () => {
   const confirm: ConfirmState = {
     mode: "empty_all",
     count: 7,
+    name: null,
     confirmationToken: "token",
     selection: "empty_all",
     origin: null,

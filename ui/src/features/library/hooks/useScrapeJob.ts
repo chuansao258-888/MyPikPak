@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { newRequestId } from "../../../domain/id";
 import type {
-  LibraryPort, LibrarySubtitleStatus, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeOutcome, ScrapeProgress, WriteProgress,
+  LibraryPort, LibrarySubtitleStatus, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeOutcome, ScrapeProgress, ScrapeSource, WriteProgress,
 } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -10,6 +10,7 @@ const text = zhCN.library.scrape;
 export interface PreviewRow {
   work: LibraryWork;
   outcome?: ScrapeOutcome;
+  refusedBy?: ScrapeSource | null;
   checked: boolean;
   choosing?: boolean;
   step?: LibraryWriteOp["step"];
@@ -84,7 +85,7 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
       early.current.push(event);
     } else if (event.jobId === job.current) {
       if (stage) patch(event.folderId, { stage });
-      else patch(event.folderId, { outcome: event.outcome, checked: event.outcome.kind === "matched", stage: undefined });
+      else patch(event.folderId, { outcome: event.outcome, refusedBy: event.refusedBy, checked: event.outcome.kind === "matched", stage: undefined });
     }
   }
 
@@ -398,7 +399,9 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
   // H0-L01: the label follows the state — a dead batch of failed / interrupted
   // writes says 写入未完成 N instead of a permanent 刮削中 n/n.
   const progressLabel = previewActive
-    ? text.progressPreview(checking, rows.length)
+    ? checking < rows.length
+      ? text.progressPreview(checking, rows.length)
+      : text.previewDone(rows.length, rows.filter((row) => row.outcome?.kind === "failed").length)
     : batchRunning
       ? text.progressWrite(batchTerminal, batchTotal)
       : text.writeIncomplete(ops.length);

@@ -5,7 +5,7 @@ import { newRequestId } from "../../../domain/id";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { BatchKind, BatchPanelState, ConfirmState, PickerState } from "../dialogs/BatchDialogs";
 import { beginOptimisticFilesOperation, beginRetryInitial, parseDrivePortError, recordTrashedEntries, rollbackOptimisticFilesOperation, settleOptimisticFilesOperation } from "../state/reducer";
-import { applyBatchStateChange } from "../state/selectors";
+import { applyBatchStateChange, runningTarActions } from "../state/selectors";
 import { buildRestoreRecord, mergeRestoreRecord, type RestorableEntry } from "../state/restoreRecords";
 import { reconcileTarResults, tarRunResults, unpackedPatch } from "../state/tarResults";
 import { markPendingUnknown } from "../../../domain/pendingOverlay";
@@ -127,7 +127,7 @@ export function useBatchOperations({
           // opened inside the facet keeps the row (patch), like any other folder.
           if (kind === "star" && next.facet === "starred" && next.parentId === null && !starred) return beginOptimisticFilesOperation(next, id, { id, kind: "remove", entry, snapshotIndex });
           if (kind === "star") return beginOptimisticFilesOperation(next, id, { id, kind: "patch", entry, patch: { starred }, snapshotIndex });
-          if (kind === "unpack") return beginOptimisticFilesOperation(next, id, { id, kind: "patch", entry, patch: unpackedPatch(entry), snapshotIndex });
+          if (kind === "unpack") return beginOptimisticFilesOperation(next, id, { id, kind: "patch", entry, patch: unpackedPatch(entry), snapshotIndex, action: "unpack" });
           if (kind === "move" && targetFolderId === currentParentId) return next;
           if (kind === "copy") return next;
           return beginOptimisticFilesOperation(next, id, { id, kind: "remove", entry, snapshotIndex });
@@ -276,7 +276,9 @@ export function useBatchOperations({
   }, [confirm, runBatch]);
 
   const unpackEntries = useCallback((entries: readonly DriveEntry[]) => {
-    const { items, parentId } = stateRef.current;
+    const { items, parentId, pendingOverlay } = stateRef.current;
+    const running = runningTarActions(pendingOverlay);
+    if (entries.some((entry) => running.has(entry.id))) return;
     // The viewer card can name a file of another folder; without an origin the host finds it by its id.
     const listed = entries.every((entry) => items.some((item) => item.id === entry.id));
     runBatch("unpack", entries.map((entry) => entry.id), listed ? parentId : null, false, undefined, entries);

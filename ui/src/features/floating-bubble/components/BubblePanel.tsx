@@ -147,7 +147,6 @@ export function BubblePanel({
 
   const clearable = activeRows.length > 0
     || (tab === "completed" && ((cloud?.completedCount ?? 0) + (cloud?.failedCount ?? 0) > 0));
-  const footerCount = tab === "completed" ? activeRows.length + failedTotal : activeRows.length;
 
   return (
     <section
@@ -243,7 +242,7 @@ export function BubblePanel({
         )}
         {activeRows.length > 0 || (canMutate && clearable) ? (
           <footer className="mp-bubble-actions">
-            <span className="mp-bubble-actions-count">{labels.summaryCount(footerCount)}</span>
+            <span className="mp-bubble-actions-count">{labels.summaryCount(activeRows.length)}</span>
             {canMutate && clearable ? (
               <Button variant="ghost" size="sm" className="mp-bubble-clear" disabled={busy} onClick={onRequestClear}>
                 {labels.clearAction}

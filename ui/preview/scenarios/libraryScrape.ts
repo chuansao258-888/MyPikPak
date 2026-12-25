@@ -5,13 +5,13 @@ import type {
 function outcome(index: number): ScrapeOutcome {
   const candidate: ScrapeCandidate = {
     candidateId: "one", title: "示例作品 · 通常版", cover: "dmm_official_hd",
-    tags: 3, actors: 1, directors: 0, fields: [],
+    tags: 3, actors: 1, directors: 0, fields: ["cover"],
   };
   switch (index % 6) {
     case 1: return { kind: "ambiguous", value: [candidate, { ...candidate, candidateId: "two", title: "示例作品 · 特别版" }] };
     case 2: return { kind: "not_found" };
     case 3: return { kind: "failed", value: "network_failed" };
-    case 4: return { kind: "matched", value: { ...candidate, cover: "no_official_cover" } };
+    case 4: return { kind: "matched", value: { ...candidate, cover: "no_official_cover", fields: [] } };
     case 5: return { kind: "matched", value: { ...candidate, cover: "jav_db_clean" } };
     default: return { kind: "matched", value: candidate };
   }

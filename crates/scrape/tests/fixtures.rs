@@ -118,8 +118,10 @@ async fn lc22_javdb_access_failures_have_a_distinct_error() {
             (200, br#"<div class="movie-list"><a class="box" href="/v/fixture"><span class="video-title"><strong>HEYZO-0001</strong></span></a></div>"#.to_vec()),
             (status, Vec::new()),
         ]);
-        let error = javdb().lookup(&http, "HEYZO-0001").await.err().unwrap();
+        let source = javdb();
+        let error = source.lookup(&http, "HEYZO-0001").await.err().unwrap();
         assert_eq!(error, DomainError::ScrapeSourceUnavailable);
+        assert_eq!(source.refusing_source(), Some(ScrapeSourceKind::JavDb));
     }
 }
 

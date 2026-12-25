@@ -105,6 +105,9 @@
 
 /* LIB2-5 work-page subtitle row. */
 .mp-lib-subtitle { color: var(--color-ink-secondary); }
+/* UI-67: the message and 重试 are one line. The margin of the message is for the notice under the list. */
+.mp-lib-meta .mp-lib-subtitle--failed { align-items: baseline; }
+.mp-lib-subtitle--failed .mp-lib-meta-error { margin: 0; }
 .mp-lib-subtitle-files { display: inline-flex; flex-wrap: wrap; gap: var(--space-4) var(--space-10); min-width: 0; }
 .mp-lib-subtitle-files > span { overflow: hidden; max-width: 22ch; white-space: nowrap; }
 

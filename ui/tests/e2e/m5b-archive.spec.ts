@@ -86,7 +86,7 @@ test("encrypted archive unlocks with the transient password and extracts to the 
   const panel = page.getByRole("region", { name: "解压进度" });
   await expect(panel.getByText("解压任务 · 处理中", { exact: true })).toBeVisible();
   await expect(panel.getByText("解压完成", { exact: true })).toBeVisible({ timeout: 10_000 });
-  await panel.getByRole("button", { name: "查看处理结果", exact: true }).click();
+  await panel.getByRole("button", { name: "打开文件夹", exact: true }).click();
   await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: /海湾清晨\.jpg/ })).toBeVisible();
 });

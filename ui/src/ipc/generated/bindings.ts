@@ -811,6 +811,8 @@ export type CloudSnapshotDto_Deserialize = {
 	unavailable: boolean,
 	active: CloudTaskDto_Deserialize[],
 	unresolved: CloudTaskDto_Deserialize[],
+	/**  Tasks that ended while this session watched them, newest first. */
+	finished: CloudTaskDto_Deserialize[],
 	completedCount: number,
 	failedCount: number,
 	transferredBytes: number,
@@ -825,6 +827,8 @@ export type CloudSnapshotDto_Serialize = {
 	unavailable: boolean,
 	active: CloudTaskDto_Serialize[],
 	unresolved: CloudTaskDto_Serialize[],
+	/**  Tasks that ended while this session watched them, newest first. */
+	finished: CloudTaskDto_Serialize[],
 	completedCount: number,
 	failedCount: number,
 	transferredBytes: number,
@@ -846,6 +850,8 @@ export type CloudTaskDto_Deserialize = {
 	sizeBytes?: number | null,
 	progressPermille: number,
 	errorCode?: string | null,
+	/**  UI-64: only the `finished` tasks of a snapshot have one. */
+	completedAt?: string | null,
 };
 
 export type CloudTaskDto_Serialize = {
@@ -856,6 +862,8 @@ export type CloudTaskDto_Serialize = {
 	sizeBytes: number | null,
 	progressPermille: number,
 	errorCode: string | null,
+	/**  UI-64: only the `finished` tasks of a snapshot have one. */
+	completedAt: string | null,
 };
 
 export type CloudTaskKindDto = "url" | "magnet" | "torrent";
@@ -2097,11 +2105,24 @@ export type LibraryScrapePreviewInput = {
 	folderIds: string[],
 };
 
-export type LibraryScrapeProgressDto = {
+export type LibraryScrapeProgressDto = LibraryScrapeProgressDto_Serialize | LibraryScrapeProgressDto_Deserialize;
+
+export type LibraryScrapeProgressDto_Deserialize = {
 	sessionId: string,
 	jobId: string,
 	folderId: string,
 	outcome: LibraryOutcomeDto,
+	/**  LC-60: the source that refused, when that is why the lookup failed. */
+	refusedBy?: ScrapeSourceKind | null,
+};
+
+export type LibraryScrapeProgressDto_Serialize = {
+	sessionId: string,
+	jobId: string,
+	folderId: string,
+	outcome: LibraryOutcomeDto,
+	/**  LC-60: the source that refused, when that is why the lookup failed. */
+	refusedBy: ScrapeSourceKind | null,
 };
 
 export type LibraryScrapeRetryInput = {
@@ -3100,6 +3121,8 @@ export type RevealResultDto = {
 };
 
 export type RevealStatusDto = "revealed" | "missing_or_replaced";
+
+export type ScrapeSourceKind = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot";
 
 export type SearchCoverageDto = SearchCoverageDto_Serialize | SearchCoverageDto_Deserialize;
 

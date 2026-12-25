@@ -42,6 +42,8 @@ export interface CollectionEntry {
   previewChildren?: readonly CollectionPreviewChild[];
   collectionMembership?: CollectionMembershipBadge;
   changeHighlighted?: boolean;
+  /** LC-61: an action on this entry still runs; the labels say which one. */
+  pending?: boolean;
 }
 
 export interface FileCardProps extends FileEntryCommonProps {

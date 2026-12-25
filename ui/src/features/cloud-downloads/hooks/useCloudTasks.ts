@@ -45,6 +45,7 @@ export function useCloudTasks({
   const {
     nextCursor,
     appendStatus,
+    inFlight,
     runFirst,
     loadMore: loadMorePage,
     hydrate,
@@ -152,5 +153,5 @@ export function useCloudTasks({
     }
   }, [snapshot?.revision, snapshot, status, loadFirst]);
 
-  return { tasks, setTasks, pending, setPending, nextCursor, status, append: appendStatus, error, notice, setNotice, handleFailure, loadFirst, loadMore };
+  return { tasks, setTasks, pending, setPending, nextCursor, status, append: appendStatus, inFlight, error, notice, setNotice, handleFailure, loadFirst, loadMore };
 }

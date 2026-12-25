@@ -1,5 +1,5 @@
 use super::super::error::IpcError;
-use super::common::{required_nullable, safe_integer};
+use super::common::{required_nullable, rfc3339_utc, safe_integer};
 use mypikpak_domain::error::DomainError;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -253,6 +253,8 @@ pub struct CloudTaskDto {
     pub size_bytes: Option<u64>,
     pub progress_permille: u32,
     pub error_code: Option<String>,
+    /// UI-64: only the `finished` tasks of a snapshot have one.
+    pub completed_at: Option<String>,
 }
 
 impl TryFrom<mypikpak_core::cloud::CloudTaskView> for CloudTaskDto {
@@ -276,6 +278,7 @@ impl TryFrom<mypikpak_core::cloud::CloudTaskView> for CloudTaskDto {
             size_bytes: view.size_bytes.map(safe_integer).transpose()?,
             progress_permille: view.progress_permille,
             error_code: view.error_code,
+            completed_at: view.completed_at_ms.map(rfc3339_utc).transpose()?,
         })
     }
 }
@@ -343,6 +346,8 @@ pub struct CloudSnapshotDto {
     pub unavailable: bool,
     pub active: Vec<CloudTaskDto>,
     pub unresolved: Vec<CloudTaskDto>,
+    /// Tasks that ended while this session watched them, newest first.
+    pub finished: Vec<CloudTaskDto>,
     pub completed_count: u32,
     pub failed_count: u32,
     #[specta(type = Number)]
@@ -368,6 +373,11 @@ impl TryFrom<mypikpak_core::cloud::CloudSnapshot> for CloudSnapshotDto {
                 .collect::<Result<_, _>>()?,
             unresolved: snapshot
                 .unresolved
+                .into_iter()
+                .map(CloudTaskDto::try_from)
+                .collect::<Result<_, _>>()?,
+            finished: snapshot
+                .finished
                 .into_iter()
                 .map(CloudTaskDto::try_from)
                 .collect::<Result<_, _>>()?,

@@ -218,3 +218,39 @@ it("G6 names the number of loaded tasks only beside rows", async () => {
   expect(screen.getByRole("listitem")).toHaveTextContent("已完成.mp4");
   expect(screen.getByText("已加载 1 项")).toBeVisible();
 });
+
+it("UI-63 a page without rows loads the next one by itself, and the button only stands under rows", async () => {
+  const pages: Record<string, CloudPage> = {
+    first: { tasks: [], nextCursor: "2", pending: [] },
+    2: { tasks: [task({ taskId: "done", fileName: "已完成.mp4", state: "completed" })], nextCursor: "3", pending: [] },
+    3: { tasks: [task({ taskId: "running", fileName: "进行中.mkv" })], nextCursor: "4", pending: [] },
+  };
+  const listTasks = vi.fn(({ cursor }: { cursor?: string | null }) => Promise.resolve(pages[cursor ?? "first"]!));
+  renderPage(fakeCloud(pages.first!, { listTasks }).port, snapshot(1));
+  expect(await screen.findByText("进行中.mkv")).toBeVisible();
+  expect(listTasks.mock.calls.map(([input]) => input.cursor)).toEqual([null, "2", "3"]);
+  expect(screen.getByRole("button", { name: "加载更多" })).toBeVisible();
+  expect(listTasks).toHaveBeenCalledTimes(3);
+});
+
+it("UI-63 it stops after five pages in a row and starts again with another filter", async () => {
+  const listTasks = vi.fn(({ cursor }: { cursor?: string | null }) =>
+    Promise.resolve({ tasks: [], nextCursor: String(Number(cursor ?? 0) + 1), pending: [] } satisfies CloudPage));
+  renderPage(fakeCloud({ tasks: [], nextCursor: null, pending: [] }, { listTasks }).port, snapshot(1));
+  expect(await screen.findByText("暂无进行中的云任务")).toBeVisible();
+  expect(listTasks).toHaveBeenCalledTimes(1 + 5);
+  expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "失败" }));
+  expect(await screen.findByText("暂无失败的云任务")).toBeVisible();
+  expect(listTasks).toHaveBeenCalledTimes(1 + 5 + 5);
+});
+
+it("UI-63 a next page that fails ends the run and waits for the user", async () => {
+  const listTasks = vi.fn().mockResolvedValueOnce({ tasks: [], nextCursor: "2", pending: [] })
+    .mockRejectedValueOnce({ code: "network_failed", messageKey: "cloud.network_failed", retry: "manual" })
+    .mockResolvedValue({ tasks: [task({ taskId: "running", fileName: "进行中.mkv" })], nextCursor: null, pending: [] });
+  renderPage(fakeCloud({ tasks: [], nextCursor: null, pending: [] }, { listTasks }).port, snapshot(1));
+  await userEvent.click(await screen.findByRole("button", { name: "重试下一页" }));
+  expect(await screen.findByText("进行中.mkv")).toBeVisible();
+  expect(listTasks).toHaveBeenCalledTimes(3);
+});

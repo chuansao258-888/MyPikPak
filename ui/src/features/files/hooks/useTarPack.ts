@@ -4,9 +4,10 @@ import { newRequestId } from "../../../domain/id";
 import { isSessionChangedError } from "../../../domain/portError";
 import { resolveMessage } from "../../../locales/zh-CN";
 import { parseDrivePortError } from "../state/parse";
+import { beginOptimisticFilesOperation, settleOptimisticFilesOperation } from "../state/reducer";
 import { getSelectedEntries } from "../state/selectors";
-import { tarRunResults, type TarEntry } from "../state/tarResults";
-import type { FilesState } from "../state/types";
+import { tarRunResults } from "../state/tarResults";
+import type { DriveEntry, FilesState } from "../state/types";
 import type { FinishBatch } from "./useBatchOperations";
 
 interface UseTarPackOptions {
@@ -15,11 +16,12 @@ interface UseTarPackOptions {
   mountedRef: MutableRefObject<boolean>;
   tarTasks: TarTaskSnapshot[];
   createTarPack?: (input: TarPackInput) => Promise<TarPackResult>;
+  updateFiles: (updater: (prev: FilesState) => FilesState) => void;
   finishBatch: FinishBatch;
   handleWriteError: (error: unknown) => void;
 }
 
-interface TarRequest { entries: TarEntry[]; originFolderId: string | null }
+interface TarRequest { entries: DriveEntry[]; originFolderId: string | null }
 
 export function useTarPack({
   sessionId,
@@ -27,6 +29,7 @@ export function useTarPack({
   mountedRef,
   tarTasks,
   createTarPack,
+  updateFiles,
   finishBatch,
   handleWriteError,
 }: UseTarPackOptions) {
@@ -34,7 +37,7 @@ export function useTarPack({
   const [tarBusy, setTarBusy] = useState(false);
   const [tarError, setTarError] = useState<string | null>(null);
   // UI-56: accepted runs wait here for the cloud feed; their end is a toast or the batch notice.
-  const runs = useRef<(TarRequest & { result: TarPackResult })[]>([]);
+  const runs = useRef<(TarRequest & { requestId: string; result: TarPackResult })[]>([]);
   const tarTasksRef = useRef(tarTasks);
   tarTasksRef.current = tarTasks;
 
@@ -43,14 +46,25 @@ export function useTarPack({
     setTarError(null);
   }, [sessionId]);
 
+  /** LC-61: every folder carries the sign 打包中… from the click to the end of the run. */
+  const markRows = useCallback((entries: DriveEntry[], requestId: string, running: boolean) => {
+    const idOf = (entry: DriveEntry) => `${requestId}:${entry.id}`;
+    updateFiles((prev) => running
+      ? entries.reduce((next, entry) => beginOptimisticFilesOperation(next, idOf(entry),
+          { id: idOf(entry), kind: "patch", entry, patch: {}, action: "pack" }), prev)
+      : settleOptimisticFilesOperation(prev, entries.map(idOf)));
+  }, [updateFiles]);
+
   const settleRuns = useCallback(() => {
-    runs.current = runs.current.filter(({ entries, originFolderId, result }) => {
+    runs.current = runs.current.filter(({ entries, originFolderId, requestId, result }) => {
       const task = tarTasksRef.current.find((item) => item.operationId === result.operationId);
       const results = tarRunResults(entries, result, task);
-      if (results) finishBatch("pack", results, originFolderId, originFolderId, false, null);
-      return results === null;
+      if (!results) return true;
+      markRows(entries, requestId, false);
+      finishBatch("pack", results, originFolderId, originFolderId, false, null);
+      return false;
     });
-  }, [finishBatch]);
+  }, [finishBatch, markRows]);
   useEffect(settleRuns, [settleRuns, tarTasks]);
 
   const openTarDialog = useCallback((origin: HTMLElement | null) => {
@@ -68,21 +82,24 @@ export function useTarPack({
   const submitTar = useCallback(async (fileName: string) => {
     const request = tarDialog;
     if (!request || !createTarPack || tarBusy) return;
+    const requestId = newRequestId();
     setTarError(null);
     setTarBusy(true);
+    markRows(request.entries, requestId, true);
     try {
       const result = await createTarPack({
         entryIds: request.entries.map((entry) => entry.id),
         originFolderId: request.originFolderId,
         fileName,
         expectedSessionId: sessionId,
-        requestId: newRequestId(),
+        requestId,
       });
       if (!mountedRef.current) return;
       setTarDialog(null);
-      runs.current.push({ ...request, result });
+      runs.current.push({ ...request, requestId, result });
       settleRuns();
     } catch (error) {
+      markRows(request.entries, requestId, false);
       if (isSessionChangedError(error)) {
         handleWriteError(error);
         return;
@@ -91,7 +108,7 @@ export function useTarPack({
     } finally {
       if (mountedRef.current) setTarBusy(false);
     }
-  }, [createTarPack, handleWriteError, mountedRef, sessionId, settleRuns, tarBusy, tarDialog]);
+  }, [createTarPack, handleWriteError, markRows, mountedRef, sessionId, settleRuns, tarBusy, tarDialog]);
 
   return { tarDialog, setTarDialog, tarBusy, tarError, clearTarError, openTarDialog, submitTar };
 }

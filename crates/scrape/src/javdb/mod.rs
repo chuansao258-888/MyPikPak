@@ -4,7 +4,10 @@ pub mod door;
 pub mod mark;
 pub mod search;
 use mypikpak_core::library::ports::*;
-use mypikpak_domain::{error::DomainError, library::ScrapeCandidate};
+use mypikpak_domain::{
+    error::DomainError,
+    library::{ScrapeCandidate, ScrapeSourceKind},
+};
 use std::sync::Arc;
 
 /// LC-45: the only cover address form accepted from a JavDB page:
@@ -142,5 +145,8 @@ impl ScrapeSource for JavDb {
             }
             Ok(hits)
         })
+    }
+    fn refusing_source(&self) -> Option<ScrapeSourceKind> {
+        Some(ScrapeSourceKind::JavDb)
     }
 }

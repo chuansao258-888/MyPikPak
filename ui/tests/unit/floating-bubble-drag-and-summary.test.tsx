@@ -53,7 +53,13 @@ it("summarizes the three queues, opens full pages and the aggregated failure jum
   expect(ball()).toHaveAccessibleName("云下载，3 个活动任务");
   expect(ball()).toHaveAttribute("data-badge", "true");
   act(() => { ball().focus(); });
-  const panel = await screen.findByRole("region", { name: "传输摘要" });
+  let panel = await screen.findByRole("region", { name: "传输摘要" });
+  // UI-65: an action that opens a page closes the panel; the next hover opens it again.
+  const hoverAgain = () => {
+    expect(screen.queryByRole("region", { name: "传输摘要" })).toBeNull();
+    fireEvent.pointerEnter(anchor());
+    panel = screen.getByRole("region", { name: "传输摘要" });
+  };
   // BUB-3-01: download has no active work, upload has one, so opening selects 上传.
   expect(within(panel).getByRole("tab", { name: "上传" })).toHaveAttribute("aria-selected", "true");
   expect(within(panel).getByText("1 个进行中")).toBeVisible();
@@ -72,9 +78,11 @@ it("summarizes the three queues, opens full pages and the aggregated failure jum
   const alert = within(panel).getByRole("button", { name: /4 项任务失败/ });
   fireEvent.click(alert);
   expect(onOpenFailed).toHaveBeenCalledWith("download");
+  hoverAgain();
   await user.click(within(panel).getByRole("tab", { name: "云端" }));
   await user.click(within(panel).getByRole("button", { name: "完整传输" }));
   expect(onOpenFull).toHaveBeenCalledWith("cloud");
+  hoverAgain();
   await user.click(within(panel).getByRole("button", { name: "收起" }));
   expect(screen.queryByRole("region", { name: "传输摘要" })).toBeNull();
   expect(ball()).toHaveFocus();

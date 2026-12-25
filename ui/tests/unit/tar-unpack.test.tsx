@@ -60,6 +60,34 @@ describe("LC-56 解包为文件夹", () => {
     expect(notice()).toBeNull();
   });
 
+  it("LC-61 the rows say 解包中… until the answer and are not unpacked again meanwhile", async () => {
+    let answer!: (result: TarPackResult) => void;
+    const unpackTar = vi.fn(() => new Promise<TarPackResult>((resolve) => { answer = resolve; }));
+    const createTarPack = vi.fn();
+    const view = render(page({ unpackTar, createTarPack }));
+    const pending = () => screen.getAllByRole("option").filter((item) => item.dataset.pending === "true" && item.textContent!.includes("解包中…"));
+    await select("旅行照片", "工作资料");
+    fireEvent.click(barAction()!);
+    expect(pending()).toHaveLength(2);
+    // The rows already look like folders, but neither way is offered while the server works.
+    expect(barAction()).toBeNull();
+    expect(screen.queryByRole("button", { name: "打包为 tar" })).toBeNull();
+    view.rerender(page({ unpackTar, createTarPack, hostActionRequest: { token: 1, action: "unpackTar", entry: row("a", "旅行照片.tar") } }));
+    expect(unpackTar).toHaveBeenCalledOnce();
+    await act(async () => { answer(run({ convertedIds: ["a", "b"] })); });
+    expect(pending()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "打包为 tar" })).toBeVisible();
+  });
+
+  it("LC-61 an unknown outcome ends the sign 解包中… as well", async () => {
+    render(page({ unpackTar: vi.fn().mockResolvedValue(run({ state: "outcome_unknown", stoppedId: "a" })) }));
+    await select("旅行照片");
+    fireEvent.click(barAction()!);
+    expect(option("旅行照片")).toHaveTextContent("解包中…");
+    await waitFor(() => expect(notice()).toHaveTextContent("结果未知 1 项"));
+    expect(option("旅行照片")).not.toHaveTextContent("解包中…");
+  });
+
   it("LC-56 LC-54 a refused archive rolls back with everything after it, and the notice names it with the reason", async () => {
     const unpackTar = vi.fn().mockResolvedValue(run({ state: "failed", errorCode: "tar_unpack_refused", stoppedId: "a" }));
     render(page({ unpackTar }));

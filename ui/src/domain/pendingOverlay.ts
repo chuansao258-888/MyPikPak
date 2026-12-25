@@ -1,14 +1,16 @@
 /** Shared B13 local-intent projection. Both file listings and search hits satisfy this shape. */
 export interface PendingOverlayEntry { id: string; name: string; kind: "folder" | "file"; starred: boolean }
 export interface PendingCollection { parentId: string | null; facet: "recent" | "starred" | null }
-type Base<T extends PendingOverlayEntry> = { id: string; entry: T; collection: PendingCollection; index: number; status?: "pending" | "unknown" };
+type Base<T extends PendingOverlayEntry> = { id: string; entry: T; collection: PendingCollection; index: number; status?: "pending" | "unknown"; action?: TarAction };
+/** LC-61: the action whose sign the row carries until it ends. */
+export type TarAction = "pack" | "unpack";
 export type PendingOperation<T extends PendingOverlayEntry = PendingOverlayEntry> =
   | (Base<T> & { kind: "remove" })
   | (Base<T> & { kind: "patch"; patch: Partial<Omit<T, "id">> })
   | (Base<T> & { kind: "add" });
 export type PendingOperationInput<T extends PendingOverlayEntry = PendingOverlayEntry> =
   | { id: string; kind: "remove"; entry: T; snapshotIndex?: number }
-  | { id: string; kind: "patch"; entry: T; patch: Partial<Omit<T, "id">>; snapshotIndex?: number }
+  | { id: string; kind: "patch"; entry: T; patch: Partial<Omit<T, "id">>; snapshotIndex?: number; action?: TarAction }
   | { id: string; kind: "add"; entry: T; snapshotIndex?: number };
 export type PendingOverlay<T extends PendingOverlayEntry = PendingOverlayEntry> = readonly PendingOperation<T>[];
 export const EMPTY_PENDING_OVERLAY: PendingOverlay = [];

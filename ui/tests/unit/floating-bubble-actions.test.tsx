@@ -291,6 +291,21 @@ describe("BUB-3-03 destructive confirmations", () => {
   });
 });
 
+describe("UI-65 an action that opens a page", () => {
+  it.each([
+    ["完整传输", "下载", (opened: ReturnType<typeof mount>) => expect(opened.onOpenFull).toHaveBeenCalledExactlyOnceWith("download")],
+    [/项任务失败/, "完成", (opened: ReturnType<typeof mount>) => expect(opened.onOpenFailed).toHaveBeenCalledExactlyOnceWith("download")],
+  ] as const)("UI-65 %s closes the panel, and the next hover opens it again", (name, from, opensThePage) => {
+    const opened = mount(summary({ download: section({ activeCount: 1, failedCount: 1, recent: activeRows("download", 1) }) }));
+    fireEvent.click(tab(opened.panel, from));
+    fireEvent.click(within(opened.panel).getByRole("button", { name }));
+    opensThePage(opened);
+    expect(screen.queryByRole("region", { name: "传输摘要" })).toBeNull();
+    fireEvent.pointerEnter(opened.ball.closest(".mp-bubble-anchor")!);
+    expect(screen.getByRole("region", { name: "传输摘要" })).toBeVisible();
+  });
+});
+
 describe("LC-38 UX-01 optimistic removal in the bubble panel", () => {
   it("LC-38 removes a cloud row and closes the card in the same frame, then restores it on failure", async () => {
     const pending = deferred<boolean>();

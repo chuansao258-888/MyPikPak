@@ -380,7 +380,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         netSnapshotDelayMs: options.netSnapshotDelayMs,
       }, options.linkPreview ?? "", options.clipCreateFail === true, (action, expectedSessionId, entryIds) =>
         convertTar(action, accountFor(expectedSessionId), entryIds)) : undefined;
-  if (cloudPort) wrapFirstCall(cloudPort, "removeTask", { delayMs: options.cloudRemoveDelayMs });
+  if (cloudPort) {
+    wrapFirstCall(cloudPort, "removeTask", { delayMs: options.cloudRemoveDelayMs });
+    wrapFirstCall(cloudPort, "createTarPack", { delayMs: options.tarDelayMs });
+    wrapFirstCall(cloudPort, "unpackTar", { delayMs: options.tarDelayMs });
+  }
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
     || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k"
     || options.clipboardMagnet === "pending" || options.clipboardMagnet === "long"

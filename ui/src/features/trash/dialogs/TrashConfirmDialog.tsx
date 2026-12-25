@@ -16,7 +16,7 @@ export function TrashConfirmDialog({ confirm, onSubmit, onClose }: TrashConfirmD
       tier="destructive"
       className={`mp-confirm-dialog--${confirm.mode}`}
       title={deleting ? zhCN.trash.permanentDeleteConfirmTitle : zhCN.trash.emptyConfirmTitle}
-      body={deleting ? zhCN.trash.permanentDeleteConfirmBody(confirm.count) : zhCN.trash.emptyConfirmBody(confirm.count)}
+      body={deleting ? zhCN.trash.permanentDeleteConfirmBody(confirm.count, confirm.name) : zhCN.trash.emptyConfirmBody(confirm.count)}
       confirmLabel={deleting ? zhCN.trash.confirmPermanentDeleteLabel : zhCN.trash.confirmEmptyLabel}
       cancelLabel={zhCN.files.cancelLabel}
       originElement={confirm.origin}

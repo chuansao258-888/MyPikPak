@@ -65,7 +65,7 @@ describe("CONS-R13 destructive confirm button style", () => {
   });
 
   it("CONS-R13 TrashConfirmDialog permanent-empty confirm is danger-tint secondary", () => {
-    const confirm: ConfirmState = { mode: "empty_all", count: 7, confirmationToken: "t", selection: "empty_all", origin: null };
+    const confirm: ConfirmState = { mode: "empty_all", count: 7, name: null, confirmationToken: "t", selection: "empty_all", origin: null };
     render(<TrashConfirmDialog confirm={confirm} onSubmit={vi.fn()} onClose={vi.fn()} />);
     const [dismiss, btn] = footerButtons();
     assertPlainDismiss(dismiss, "TrashConfirmDialog");

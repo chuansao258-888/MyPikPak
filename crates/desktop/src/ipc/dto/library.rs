@@ -506,8 +506,8 @@ impl From<FacetValue> for LibraryFacetValueDto {
 
 use mypikpak_core::library::photos::{ActorPhotoChange, ActorPhotoProgress};
 use mypikpak_domain::library::{
-    CoverSource, ScrapeCandidate, ScrapeOutcome, ScrapeProgressEvent, WriteOp, WriteOpStep,
-    WriteProgressEvent,
+    CoverSource, ScrapeCandidate, ScrapeOutcome, ScrapeProgressEvent, ScrapeSourceKind, WriteOp,
+    WriteOpStep, WriteProgressEvent,
 };
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -735,6 +735,8 @@ impl From<ScrapeCandidate> for LibraryCandidateDto {
             ("studio", !m.studio.is_empty()),
             ("label", !m.label.is_empty()),
             ("series", !m.series.is_empty()),
+            // LC-63: a folder that has a cover already gets none added.
+            ("cover", !m.fanart.is_empty()),
         ]
         .into_iter()
         .filter(|(_, added)| *added)
@@ -766,6 +768,8 @@ pub struct LibraryScrapeProgressDto {
     job_id: String,
     folder_id: String,
     outcome: LibraryOutcomeDto,
+    /// LC-60: the source that refused, when that is why the lookup failed.
+    refused_by: Option<ScrapeSourceKind>,
 }
 impl From<ScrapeProgressEvent> for LibraryScrapeProgressDto {
     fn from(e: ScrapeProgressEvent) -> Self {
@@ -782,6 +786,7 @@ impl From<ScrapeProgressEvent> for LibraryScrapeProgressDto {
             job_id: e.job_id,
             folder_id: e.folder_id,
             outcome,
+            refused_by: e.refused_by,
         }
     }
 }
@@ -829,9 +834,7 @@ impl From<WriteProgressEvent> for LibraryWriteProgressDto {
 #[cfg(test)]
 mod scrape_tests {
     use super::*;
-    use mypikpak_domain::library::{
-        NfoMetadata, ScrapeDiff, ScrapeSourceKind, WriteOpPayload, WriteProgressEvent,
-    };
+    use mypikpak_domain::library::{NfoMetadata, ScrapeDiff, WriteOpPayload};
 
     fn candidate() -> ScrapeCandidate {
         ScrapeCandidate {
@@ -871,6 +874,38 @@ mod scrape_tests {
         assert_eq!(json["actors"], 0);
         assert!(!json.to_string().contains(url));
         assert!(!json.to_string().contains("existing"));
+    }
+
+    #[test]
+    fn lc63_a_new_cover_is_named_like_a_field_without_its_address() {
+        let mut with_cover = candidate();
+        with_cover.diff.additions.title = "title".into();
+        with_cover.diff.additions.fanart = "https://example.invalid/cover".into();
+        let json = serde_json::to_value(LibraryCandidateDto::from(with_cover)).unwrap();
+        assert_eq!(json["fields"], serde_json::json!(["title", "cover"]));
+        assert!(!json.to_string().contains("example.invalid"));
+        let without = serde_json::to_value(LibraryCandidateDto::from(candidate())).unwrap();
+        assert_eq!(without["fields"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn lc60_a_refusal_carries_the_source_to_the_page() {
+        let event = |refused_by| ScrapeProgressEvent {
+            session_id: "session".into(),
+            job_id: "job".into(),
+            folder_id: "folder".into(),
+            outcome: ScrapeOutcome::Failed("scrape_source_unavailable".into()),
+            refused_by,
+        };
+        for (source, wire) in [
+            (Some(ScrapeSourceKind::JavDb), serde_json::json!("jav_db")),
+            (None, serde_json::Value::Null),
+        ] {
+            let dto = LibraryScrapeProgressDto::from(event(source));
+            let json = serde_json::to_value(dto).unwrap();
+            assert_eq!(json["refusedBy"], wire);
+            assert_eq!(json["outcome"]["value"], "scrape_source_unavailable");
+        }
     }
 
     /// LIB-R1-3: the storage error code reaches the wire on both the op list and

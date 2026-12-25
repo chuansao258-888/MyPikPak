@@ -87,6 +87,11 @@ async fn with_item_budget<T>(
 }
 
 impl Sources {
+    pub fn refusing_source(&self) -> Option<ScrapeSourceKind> {
+        self.primary
+            .refusing_source()
+            .or_else(|| self.fallback.as_ref()?.refusing_source())
+    }
     pub async fn lookup(
         &self,
         http: &dyn ScrapeHttp,
@@ -272,6 +277,10 @@ impl ScrapeSource for ScrapeRouter {
                 .await
         })
     }
+    /// Every route asks JavDB last.
+    fn refusing_source(&self) -> Option<ScrapeSourceKind> {
+        self.javdb.refusing_source()
+    }
 }
 
 #[cfg(test)]
@@ -333,6 +342,9 @@ mod tests {
                     diff: ScrapeDiff::default(),
                 }])
             })
+        }
+        fn refusing_source(&self) -> Option<ScrapeSourceKind> {
+            (self.id == "javdb").then_some(ScrapeSourceKind::JavDb)
         }
     }
 
@@ -416,6 +428,13 @@ mod tests {
         let r = rig();
         r.javdb.hits();
         assert_eq!(first_id(&r, "FC2-PPV-1234567").await, "javdb");
+    }
+
+    #[test]
+    fn lc60_the_router_names_the_source_that_can_refuse() {
+        let router = rig().router;
+        assert_eq!(router.refusing_source(), Some(ScrapeSourceKind::JavDb));
+        assert_eq!(router.dmm.refusing_source(), None);
     }
 
     #[tokio::test]

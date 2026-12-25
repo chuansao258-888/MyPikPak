@@ -7,11 +7,14 @@ import { heldPress } from "./shortcuts/keyPress";
  *
  * A field that names its own Enter with `enterKeyHint` (search, add) keeps it: it is not the field
  * the dialog wants filled in, and Enter there never confirms the dialog.
+ *
+ * LC-64: a check box or a radio button has no Enter of its own, so Enter there confirms too.
  */
 const CONFIRM_SELECTOR = "[data-dialog-confirm]";
 const DECLINE_SELECTOR = ".mp-detail-close, [data-dialog-cancel], .mp-dialog-footer button";
 const FIELD_SELECTOR = "input, textarea";
 const ONE_LINE_TYPES = new Set(["text", "password", "email", "number", "tel", "url"]);
+const CHOICE_TYPES = new Set(["checkbox", "radio"]);
 
 const isMultiLine = (target: EventTarget | null) => target instanceof HTMLTextAreaElement;
 
@@ -19,6 +22,9 @@ const ownsEnter = (field: HTMLInputElement | HTMLTextAreaElement) => field.hasAt
 
 const isOneLineField = (target: EventTarget | null): target is HTMLInputElement =>
   target instanceof HTMLInputElement && ONE_LINE_TYPES.has(target.type) && !ownsEnter(target);
+
+const isChoice = (target: EventTarget | null) =>
+  target instanceof HTMLInputElement && CHOICE_TYPES.has(target.type);
 
 function isFieldToFill(element: Element): element is HTMLInputElement | HTMLTextAreaElement {
   return (isOneLineField(element) || (element instanceof HTMLTextAreaElement && !ownsEnter(element)))
@@ -78,10 +84,10 @@ export function handleDialogKeyCapture(
   }
 }
 
-/** After the control with the focus: Enter on the panel or in a one-line field confirms, or does nothing. */
+/** After the control with the focus: Enter on the panel, in a one-line field or on a choice confirms, or does nothing. */
 export function handleDialogEnter(event: KeyboardEvent, panel: HTMLElement): void {
   if (event.defaultPrevented || event.shiftKey || event.altKey || !belongsToPanel(event, panel)) return;
-  if (event.target !== panel && !isOneLineField(event.target)) return;
+  if (event.target !== panel && !isOneLineField(event.target) && !isChoice(event.target)) return;
   consume(event);
   confirmButton(panel)?.click();
 }

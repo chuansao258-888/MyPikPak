@@ -250,12 +250,17 @@ impl SubtitleSourcePort for SubtitleSources {
             if let Some(hit) = self.server_pick(&query).await {
                 return Ok(Some(hit));
             }
-            if let Some(hit) =
-                xunlei::find(self.http.as_ref(), query.code, query.duration_ms).await?
-            {
-                return Ok(Some(hit));
+            // LC-62: a source that fails does not end the search. Its error
+            // comes back only without a hit, so that the job tries again.
+            let first = xunlei::find(self.http.as_ref(), query.code, query.duration_ms).await;
+            if matches!(first, Ok(Some(_))) {
+                return first;
             }
-            subtitlecat::find(self.http.as_ref(), query.code).await
+            let second = subtitlecat::find(self.http.as_ref(), query.code).await;
+            if matches!(second, Ok(Some(_))) {
+                return second;
+            }
+            first.and(second)
         })
     }
 }
@@ -622,6 +627,59 @@ mod tests {
         assert_eq!(second.err(), Some(DomainError::ScrapeSourceUnavailable));
         assert!(door.is_closed());
         assert_eq!(http.sent_to("javdb.com"), 1);
+    }
+
+    /// The first web source is down in both tests of LC-62.
+    async fn find_subtitle(
+        answer: Answer,
+    ) -> (Arc<Transport>, Result<Option<String>, DomainError>) {
+        let http = Transport::new(answer);
+        let sources = SubtitleSources {
+            http: http.clone(),
+            server: None,
+        };
+        let query = SubtitleQuery {
+            account: "account",
+            code: "SSIS-001",
+            video_name: "SSIS-001.mp4",
+            content_hash: None,
+            duration_ms: Some(7_200_000),
+        };
+        let found = sources.find(query).await;
+        (http, found.map(|hit| hit.map(|hit| hit.source)))
+    }
+
+    #[tokio::test]
+    async fn lc62_a_source_that_fails_does_not_end_the_search() {
+        let (http, found) = find_subtitle(|request| match request.url.as_str() {
+            url if request.site == Site::Xunlei => page(503, url, None),
+            url if url.contains("/index.php") => page(
+                200,
+                r#"<a href="subs/252/SSIS-001.html">SSIS-001</a>"#,
+                None,
+            ),
+            url if url.ends_with(".html") => page(
+                200,
+                r#"<a id="download_zh-CN" href="/subs/252/SSIS-001-zh-CN.srt">Download</a>"#,
+                None,
+            ),
+            _ => page(200, "1", None),
+        })
+        .await;
+        assert_eq!(found, Ok(Some("subtitlecat".to_owned())));
+        assert_eq!(http.sent_to("api-shoulei-ssl.xunlei.com"), 1);
+        assert_eq!(http.sent_to("www.subtitlecat.com"), 3);
+    }
+
+    #[tokio::test]
+    async fn lc62_without_a_hit_the_error_of_the_first_source_comes_back() {
+        let (http, found) = find_subtitle(|request| match request.site {
+            Site::Xunlei => page(503, "", None),
+            _ => page(404, "", None),
+        })
+        .await;
+        assert_eq!(found, Err(DomainError::NetworkFailed));
+        assert_eq!(http.sent_to("www.subtitlecat.com"), 1);
     }
 
     fn answer_of_the_sites(request: &HttpRequest) -> HttpResponse {

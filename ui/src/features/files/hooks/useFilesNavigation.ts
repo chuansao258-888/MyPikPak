@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import type { BreadcrumbItem, CollectionEntry, CollectionViewMode } from "../../../components";
+import type { OpenedArchive } from "../../../domain/drive";
 import { queryPageHeading } from "../../../components/PinnedHeaderSlot";
 import { zhCN } from "../../../locales/zh-CN";
 import type { DetailResult } from "../DriveDetails";
@@ -35,7 +36,7 @@ interface UseFilesNavigationOptions {
   onNavigateConsumed?: () => void;
   /** BRW-B16: queue the facet snapshot's scroll for the facet-list restore (owned by useDirectoryListing). */
   restoreFacetScroll?: (top: number, rows: number) => void;
-  onOpenArchive?: (entry: { id: string; name: string }) => void;
+  onOpenArchive?: (entry: OpenedArchive) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   displayModes?: DriveDisplayModesController;
   searchOrigin?: { folderId: string | null; onClear: () => void };
@@ -230,7 +231,9 @@ export function useFilesNavigation({
       return;
     }
     if (action === "archive") {
-      onOpenArchive?.({ id: entry.id, name: entry.name });
+      const { breadcrumbs, parentId } = stateRef.current;
+      const folder = parentId === null ? undefined : breadcrumbs.at(-1);
+      onOpenArchive?.({ id: entry.id, name: entry.name, folder: folder?.id ? { id: folder.id, name: folder.name } : undefined });
       return;
     }
     onOpenMedia?.({ id: entry.id, name: entry.name, category: entry.category });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { useOptionalFeedback } from "../../components/feedback";
 import type { CloudSnapshot } from "../../domain/cloud";
 import type { DrivePortError } from "../../domain/drive";
+import { byNewestEnd } from "../../domain/queues";
 import type { CloudPort } from "../../features/cloud-downloads";
 import type { DriveEntry } from "../../features/files";
 import type { QueueSectionSummary, QueueSummary } from "../../features/floating-bubble";
@@ -325,10 +326,11 @@ export function useTransferHub({
     const upload = canUpload ? sectionFor("upload") : undefined;
     const download = transferPort && canDownload ? sectionFor("download") : undefined;
     // BUB-2a: the 已完成 tab merges finished and failed rows from all queues.
-    const finishedState = (state: string) => state === "completed" || state === "failed";
+    // UI-64: reversed first, so rows of the same or no time stand newest first too.
     const completedRows = [
       ...([...hubTransferTasks, ...pendingRows]
-        .filter((task) => finishedState(task.state) || task.state === "notAdded")
+        .filter((task) => ["completed", "failed", "notAdded"].includes(task.state))
+        .reverse()
         .map((task) => ({
           taskId: task.transferId,
           ...(task.pendingRequestId ? { pendingRequestId: task.pendingRequestId } : {}),
@@ -336,12 +338,12 @@ export function useTransferHub({
           state: task.state,
           source: (task.queueKind ?? "download") === "upload"
             ? "upload" as const : "download" as const,
+          completedAt: task.completedAt,
         }))),
-      ...((cloudSnapshot?.active ?? []).filter((task) => finishedState(task.state))
-        .map((task) => ({
-          taskId: task.taskId, name: task.fileName, state: task.state, source: "cloud" as const,
-        }))),
-    ];
+      ...(cloudSnapshot?.finished ?? []).map((task) => ({
+        taskId: task.taskId, name: task.fileName, state: task.state, source: "cloud" as const, completedAt: task.completedAt,
+      })),
+    ].sort(byNewestEnd);
     return { sessionId, cloud, upload, download, completedRows };
   }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, hubTransferTasks, pendingRows]);
 

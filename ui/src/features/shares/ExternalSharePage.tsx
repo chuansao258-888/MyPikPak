@@ -51,6 +51,12 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
     else feedback?.publish({ kind: "success", tone: "success", message, action });
   };
 
+  const showResolved = (value: ResolveShare) => {
+    setResolved(value);
+    // UI-66: with one single item there is nothing to choose.
+    if (value.status === "ok" && value.snapshot.items.length === 1) setSelected([value.snapshot.items[0]!.id]);
+  };
+
   useEffect(() => {
     const expected = ++scope.current;
     setResolved(null);
@@ -64,7 +70,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
     running.current = false;
     void port.resolve?.({ shareCode, passcode: initialPasscode, expectedSessionId: sessionId }).then((value) => {
       if (scope.current === expected) {
-        setResolved(value);
+        showResolved(value);
         if (value.status === "ok" && initialPasscode) setAcceptedPasscode(initialPasscode);
       }
     }, (failure) => {
@@ -82,7 +88,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
     try {
       const value = await port.resolve({ shareCode, passcode, expectedSessionId: sessionId });
       if (scope.current !== expected) return;
-      setResolved(value);
+      showResolved(value);
       if (value.status === "ok") setAcceptedPasscode(passcode);
       if (value.status === "passcode_required") setPasscodeError(copy.external.passcodeRequired);
     } catch (failure) {

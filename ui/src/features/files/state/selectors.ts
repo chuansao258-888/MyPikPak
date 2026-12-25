@@ -8,6 +8,7 @@ import { unpackedPatch } from "./tarResults";
 import type { BatchItemResult, DriveFacet, DriveFilter, DrivePort, DriveEntry, FilesState, PaginationStatus } from "./types";
 import { isTarName, isZipFileName } from "../../../domain/cloud";
 import type { DuplicateScope } from "../../../domain/duplicates";
+import type { TarAction } from "../../../domain/pendingOverlay";
 
 export function applyBatchStateChange(
   prev: FilesState,
@@ -116,6 +117,11 @@ export function canPackSelectionAsTar(entries: DriveEntry[], selectedIds: readon
     && entries.length === selectedIds.length
     && entries.every((entry) => entry.kind === "folder" && !(parentId === null && entry.name === SYSTEM_PACK_FOLDER));
 }
+
+/** LC-61: the entries whose pack or unpack still runs, in whatever list it began. An unknown outcome ends it too. */
+// reuse-ignore: it reads which rows are in a run; TarAction is only the type of its values
+export const runningTarActions = (overlay: FilesState["pendingOverlay"]): ReadonlyMap<string, TarAction> =>
+  new Map(overlay.flatMap(({ entry, action, status }) => action && status !== "unknown" ? [[entry.id, action] as const] : []));
 
 const isTarFile = (entry: DriveEntry): boolean => entry.kind === "file" && isTarName(entry.name);
 

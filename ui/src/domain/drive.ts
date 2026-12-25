@@ -39,3 +39,10 @@ export interface DrivePortError {
   retry: "none" | "manual" | "reconcile";
   operationId?: string;
 }
+
+/** An archive opened from a listing. LC-58: `folder` is the open folder, unless that is the root or unknown. */
+export interface OpenedArchive {
+  id: string;
+  name: string;
+  folder?: { id: string; name: string };
+}

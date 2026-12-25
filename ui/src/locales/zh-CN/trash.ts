@@ -28,8 +28,8 @@ export const trash = {
     `这些项目原本所在的「${pathLabel}」已不存在，请重新选择恢复位置。`,
   repickRestoreLabel: "重新选择位置",
   permanentDeleteConfirmTitle: "永久删除",
-  permanentDeleteConfirmBody: (count: number) =>
-    `将永久删除选中的 ${count} 项，此操作不可撤销。`,
+  permanentDeleteConfirmBody: (count: number, name: string | null) =>
+    `将永久删除${name === null ? `选中的 ${count} 项` : `「${name}」`}，此操作不可撤销。`,
   confirmPermanentDeleteLabel: "永久删除",
   emptyConfirmTitle: "清空回收站",
   emptyConfirmBody: (count: number) =>

@@ -49,30 +49,32 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
   };
 
   return <nav ref={row} className="mp-breadcrumb-row" aria-label={label}>
-    {hidden.length > 0 ? <div className="mp-crumb-overflow-wrap">
-      <IconButton label={zhCN.files.collapsedAncestorsLabel} className="mp-crumb-btn" aria-haspopup="menu"
-        aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={(event) => {
-          trigger.current = event.currentTarget;
-          setOpen((value) => !value);
-        }}>
-        <Icon name="ellipsis" size={16} />
-      </IconButton>
-      <span aria-hidden="true">/</span>
-      {open ? <div ref={menu} id={menuId} role="menu" aria-label={zhCN.files.collapsedMenuLabel} className="mp-crumb-popover mp-glass mp-glass-menu"
-        onKeyDown={handleMenuKeyDown}>
-        {hidden.map((segment) => <MenuItem key={segment.id ?? "__root__"} className="mp-crumb-menu-item"
-          onClick={() => { setOpen(false); onNavigate(segment); }}>
-          <Icon name="folder" size={16} /><span className="mp-text-truncate" title={segment.name}>{segment.name}</span>
-        </MenuItem>)}
+    <div className="mp-crumb-path">
+      {hidden.length > 0 ? <div className="mp-crumb-overflow-wrap">
+        <IconButton label={zhCN.files.collapsedAncestorsLabel} className="mp-crumb-btn" aria-haspopup="menu"
+          aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={(event) => {
+            trigger.current = event.currentTarget;
+            setOpen((value) => !value);
+          }}>
+          <Icon name="ellipsis" size={16} />
+        </IconButton>
+        <span aria-hidden="true">/</span>
+        {open ? <div ref={menu} id={menuId} role="menu" aria-label={zhCN.files.collapsedMenuLabel} className="mp-crumb-popover mp-glass mp-glass-menu"
+          onKeyDown={handleMenuKeyDown}>
+          {hidden.map((segment) => <MenuItem key={segment.id ?? "__root__"} className="mp-crumb-menu-item"
+            onClick={() => { setOpen(false); onNavigate(segment); }}>
+            <Icon name="folder" size={16} /><span className="mp-text-truncate" title={segment.name}>{segment.name}</span>
+          </MenuItem>)}
+        </div> : null}
       </div> : null}
-    </div> : null}
-    <ol ref={list} className="mp-crumb-list">
-      {visible.map((segment, index) => <li key={segment.id ?? "__root__"} className="mp-crumb-item">
-        {index > 0 ? <span aria-hidden="true">/</span> : null}
-        {index === visible.length - 1 ? <span className="mp-crumb-current mp-text-truncate" aria-current="location" title={segment.name}>{segment.name}</span> : (
-          <ActionButton intent="link" className="mp-crumb-btn mp-text-truncate" title={segment.name} onClick={() => onNavigate(segment)}>{segment.name}</ActionButton>
-        )}
-      </li>)}
-    </ol>
+      <ol ref={list} className="mp-crumb-list">
+        {visible.map((segment, index) => <li key={segment.id ?? "__root__"} className="mp-crumb-item">
+          {index > 0 ? <span aria-hidden="true">/</span> : null}
+          {index === visible.length - 1 ? <span className="mp-crumb-current mp-text-truncate" aria-current="location" title={segment.name}>{segment.name}</span> : (
+            <ActionButton intent="link" className="mp-crumb-btn mp-text-truncate" title={segment.name} onClick={() => onNavigate(segment)}>{segment.name}</ActionButton>
+          )}
+        </li>)}
+      </ol>
+    </div>
   </nav>;
 }

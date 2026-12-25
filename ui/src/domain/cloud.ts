@@ -21,6 +21,8 @@ export interface CloudTask {
   sizeBytes: number | null;
   progressPermille: number;
   errorCode: string | null;
+  /** UI-64: when it ended; only a `finished` task of a snapshot has it. */
+  completedAt?: string | null;
 }
 
 export function isCloudTaskActive(state: CloudTaskState): boolean {
@@ -135,6 +137,8 @@ export interface CloudSnapshot {
   unavailable: boolean;
   active: CloudTask[];
   unresolved: CloudTask[];
+  /** Tasks that ended while this session watched them, newest first. */
+  finished?: CloudTask[];
   completedCount: number;
   failedCount: number;
   transferredBytes: number;

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FilesBreadcrumbs } from "../../src/features/files/components/FilesBreadcrumbs";
 import { breadcrumbWidths } from "./breadcrumb-helpers";
+import { addStylesheets } from "./stylesheet-helpers";
 
 const path = (...names: string[]) => names.map((name, index) => ({ id: index === 0 ? null : name, name }));
 const bar = (segments: ReturnType<typeof path>, onNavigate = vi.fn()) =>
@@ -38,4 +39,20 @@ it("UI-58 a path that is too wide folds at any depth above two, and the row deci
   expect(fold()).not.toBeNull();
   view.rerender(bar(path("全部文件", "一")));
   expect(crumbs()).toEqual(["全部文件", "/一"]);
+});
+
+it.each([[599, "folded"], [600, "whole"]])("UI-61 the readability plate is as wide as the path, not as its row (row of %i px, %s)", (row, state) => {
+  widths = breadcrumbWidths({ row, path: 600 });
+  const removeStyles = addStylesheets("components/styles/components/content.css");
+  render(bar(path("全部文件", "一", "二")));
+  const nav = screen.getByRole("navigation");
+  const plate = nav.firstElementChild!;
+  expect(getComputedStyle(nav).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(getComputedStyle(plate).backgroundColor).toBe("rgba(255, 255, 255, 0.9)");
+  // Nothing of the path stands beside the plate, and nothing widens it to the row.
+  expect(nav.children).toHaveLength(1);
+  expect(plate.contains(fold())).toBe(state === "folded");
+  expect(plate).toContainElement(screen.getByRole("list"));
+  expect(getComputedStyle(plate).flexGrow || "0").toBe("0");
+  removeStyles();
 });

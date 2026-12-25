@@ -32,6 +32,8 @@ export interface ArchivePreviewPageProps {
   sessionId: string;
   archiveFileId: string;
   archiveName: string;
+  /** LC-58: where the archive lies, unless that is the root of the drive or unknown. */
+  folder?: { id: string; name: string };
   port: ArchivePort;
   canExtract: boolean;
   listFolders?: FolderPickerDialogProps["listFolders"];
@@ -45,6 +47,7 @@ export function ArchivePreviewPage({
   sessionId,
   archiveFileId,
   archiveName,
+  folder,
   port,
   canExtract,
   listFolders,
@@ -78,7 +81,7 @@ export function ArchivePreviewPage({
     choosing, setChoosing, target, setTarget, confirmOpen, setConfirmOpen, busy, job, setJob, watching, setWatching,
     pollingFailed, startConfirm, confirmExtract, checkStatus, stopWatching, extractSummary, jobTerminal, jobReconcilable,
   } = useExtractJob({
-    port, sessionId, archiveFileId, archiveName, handleFailure, setNotice, showToast, selected, password, meta, listFolders,
+    port, sessionId, archiveFileId, archiveName, handleFailure, setNotice, showToast, selected, password, meta, folder, listFolders,
     openWithPassword, extractOperation,
   });
 
@@ -180,6 +183,7 @@ export function ArchivePreviewPage({
           selected={selected}
           target={target}
           busy={busy}
+          onChangeTarget={target.id !== null && listFolders ? () => setChoosing(true) : undefined}
           setConfirmOpen={setConfirmOpen}
           confirmExtract={confirmExtract}
         />

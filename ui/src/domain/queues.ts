@@ -9,6 +9,15 @@ export interface QueueSummaryItem {
   /** Optional 0..100 progress percentage for active tasks. */
   progressPercent?: number;
   pendingRequestId?: string;
+  /** When a row of the tab 完成 ended, if that is known. */
+  completedAt?: string | null;
+}
+
+/** UI-64: the newest end first. A row without a time stands last; equal rows keep their order. */
+export function byNewestEnd(a: Pick<QueueSummaryItem, "completedAt">, b: Pick<QueueSummaryItem, "completedAt">): number {
+  const left = a.completedAt ?? "";
+  const right = b.completedAt ?? "";
+  return left === right ? 0 : left < right ? 1 : -1;
 }
 
 export interface QueueSectionSummary {

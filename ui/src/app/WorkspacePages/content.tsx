@@ -274,10 +274,11 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
         <ContentErrorBoundary key={`${sessionId}:archive`}>
         <Suspense fallback={<PageShell title={archiveRequest.name} />}>
         <ArchivePreviewPage
-          key={`${sessionId}:${archiveRequest.fileId}`}
+          key={`${sessionId}:${archiveRequest.id}`}
           sessionId={sessionId}
-          archiveFileId={archiveRequest.fileId}
+          archiveFileId={archiveRequest.id}
           archiveName={archiveRequest.name}
+          folder={archiveRequest.folder}
           port={archivePort}
           canExtract={canExtractArchive}
           listFolders={drivePort.listFolders}

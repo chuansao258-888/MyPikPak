@@ -19,6 +19,8 @@ pub const POPUP_DEDUP_WINDOW_MS: i64 = 43_200_000;
 pub const CLOUD_LINK_MAX_CHARS: usize = 16_384;
 pub const MAX_ARCHIVE_PATH_CHARS: usize = 1024;
 pub const MAX_ARCHIVE_PATHS: usize = 4096;
+/// UI-64: every snapshot carries the finished tasks, so the list stays short.
+pub const MAX_CLOUD_FINISHED: usize = 256;
 pub const MAX_CLOUD_LINES: usize = 64;
 pub const MAX_CLOUD_TERMINAL_BASELINE: usize = 4096;
 pub const MAX_LIST_PAGES: usize = 8;

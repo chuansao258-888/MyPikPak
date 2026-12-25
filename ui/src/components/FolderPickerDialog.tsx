@@ -27,6 +27,8 @@ export interface FolderPickerLabels {
   currentLocationLabel: (name: string) => string;
   loadingLabel: string;
   emptyLabel: string;
+  /** Second line under `emptyLabel`, for a folder that can be the target. */
+  emptyHint: string;
   retryLabel: string;
   reloadLabel: string;
   confirmLabel: string;
@@ -437,8 +439,11 @@ export function FolderPickerDialog({
                 );
               })
             )}
-            {status === "ready" && folders.length === 0 && path.length > 1 ? (
-              <p className="mp-picker-status">{labels.emptyLabel}</p>
+            {status === "ready" && folders.length === 0 && nextCursor === null && path.length > 1 ? (
+              <p className="mp-picker-status mp-picker-status--lines">
+                <span>{labels.emptyLabel}</span>
+                {blocked ? null : <span>{labels.emptyHint}</span>}
+              </p>
             ) : null}
             {appendStatus === "loading" ? <p className="mp-picker-status">{labels.loadingLabel}</p> : null}
             {appendStatus === "error" ? (

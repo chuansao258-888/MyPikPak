@@ -117,6 +117,7 @@ export function createSyntheticCloud(
       unavailable: false,
       active,
       unresolved,
+      finished: tasks.filter((task) => task.completedAt),
       completedCount: tasks.filter((task) => task.state === "completed").length,
       failedCount: tasks.filter((task) => task.state === "failed").length,
       transferredBytes,
@@ -136,7 +137,7 @@ export function createSyntheticCloud(
   const settle = (taskId: string) => {
     window.setTimeout(() => {
       tasks = tasks.map((task) => task.taskId === taskId
-        ? { ...task, state: "completed", progressPermille: 1000 } : task);
+        ? { ...task, state: "completed", progressPermille: 1000, completedAt: new Date().toISOString() } : task);
       emit();
     }, 1200);
   };

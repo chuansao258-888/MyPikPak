@@ -85,6 +85,7 @@ export const duplicates = {
     currentLocationLabel: (name: string) => `当前位置：${name}`,
     loadingLabel: "正在读取文件夹…",
     emptyLabel: "没有子文件夹",
+    emptyHint: "可以直接选择当前位置。",
     retryLabel: "重试",
     reloadLabel: "重新读取",
     confirmLabel: "选择文件夹",

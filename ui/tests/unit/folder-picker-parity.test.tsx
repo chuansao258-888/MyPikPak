@@ -7,10 +7,12 @@ import {
   type FolderPickerDialogProps,
   type PickerFolder,
 } from "../../src/components/FolderPickerDialog";
+import { folderPickerLabels } from "../../src/domain/folderPickerLabels";
+import { zhCN } from "../../src/locales/zh-CN";
 
 const labels = {
   title: "Picker", rootLabel: "Root", backLabel: "Back", currentLocationLabel: (name: string) => name,
-  loadingLabel: "Loading", emptyLabel: "Empty", retryLabel: "Retry", reloadLabel: "Reload",
+  loadingLabel: "Loading", emptyLabel: "Empty", emptyHint: "Choose this one", retryLabel: "Retry", reloadLabel: "Reload",
   confirmLabel: "Confirm", cancelLabel: "Cancel",
 };
 
@@ -190,4 +192,23 @@ it("LC-53 a grey hit says why, and a search without a chosen hit confirms nothin
   fireEvent.change(field, { target: { value: "" } });
   fireEvent.click(confirm);
   expect(onConfirm).toHaveBeenCalledExactlyOnceWith({ id: null, name: "Root" });
+});
+
+it("UI-60 a folder without folders says so, and that it can be the target unless it is blocked", async () => {
+  const listFolders = vi.fn<FolderPickerDialogProps["listFolders"]>(async ({ parentId }) =>
+    ({ items: parentId === null ? [{ id: "music", name: "配乐" }, { id: "parent", name: "旅行" }] : [], nextCursor: null }));
+  render(<FolderPickerDialog open mode="move" sessionId="s" listFolders={listFolders} sourceIds={["a"]} sourceParentId="parent"
+    labels={{ ...folderPickerLabels(zhCN.files, { title: "移动到", confirmLabel: "移动到此处" }), blockedTargetLabel: BLOCKED }}
+    onConfirm={vi.fn()} onClose={vi.fn()} />);
+  fireEvent.doubleClick(await screen.findByRole("option", { name: "配乐" }));
+  expect(await screen.findByText("没有子文件夹")).toBeVisible();
+  expect(screen.getByText("可以直接选择当前位置。")).toBeVisible();
+  expect(screen.queryByText("此文件夹为空")).toBeNull();
+  expect(screen.getByRole("button", { name: "移动到此处" })).toBeEnabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "返回上级" }));
+  fireEvent.doubleClick(await screen.findByRole("option", { name: "旅行" }));
+  expect(await screen.findByText("没有子文件夹")).toBeVisible();
+  expect(screen.getByText(BLOCKED)).toBeVisible();
+  expect(screen.queryByText("可以直接选择当前位置。")).toBeNull();
 });

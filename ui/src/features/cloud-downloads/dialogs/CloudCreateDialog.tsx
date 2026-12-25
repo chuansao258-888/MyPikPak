@@ -60,7 +60,8 @@ export interface CloudCreateDialogProps {
   externalGrants?: CloudPrefillGrant[];
   onClose: () => void;
   onCreated: (items: CloudAdmissionItem[]) => void;
-  onOpenTasks: () => void;
+  /** LC-59: gets the tasks that were just added; without an id the state of one is not known. */
+  onOpenTasks: (taskIds: (string | null)[]) => void;
   onTargetChange: (target: CloudTarget) => void;
   onSessionChanged: (error: CloudPortError, expectedSessionId: string) => void;
 }
@@ -329,7 +330,7 @@ export function CloudCreateDialog({
   }
 
   const unknownCount = admission?.filter((item) => item.outcome === "outcome_unknown").length ?? 0;
-  const confirmedCount = admission?.filter((item) => item.outcome === "confirmed").length ?? 0;
+  const confirmed = admission?.filter((item) => item.outcome === "confirmed") ?? [];
 
   const pickerLabels = folderPickerLabels(zhCN.files, {
     title: labels.chooseTarget,
@@ -344,7 +345,7 @@ export function CloudCreateDialog({
         title={<h2 id="cloud-create-title">{labels.createDialogTitle}</h2>} labelledBy="cloud-create-title"
         footer={admission ? <>
           <Button variant="secondary" onClick={onClose}>{labels.done}</Button>
-          {confirmedCount > 0 ? <Button data-dialog-confirm variant="primary" onClick={onOpenTasks}>{labels.viewTasks}</Button> : null}
+          {confirmed.length > 0 ? <Button data-dialog-confirm variant="primary" onClick={() => onOpenTasks(confirmed.map((item) => item.taskId))}>{labels.viewTasks}</Button> : null}
         </> : <>
           <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
           <Button data-dialog-confirm variant="primary" disabled={checking || submittable.length === 0} pending={busy} onClick={() => void submit()}>

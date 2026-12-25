@@ -1,5 +1,6 @@
 import type { DriveCategory } from "../../../domain/drive";
 import { parsePortError } from "../../../domain/portError";
+import { byNewestEnd } from "../../../domain/queues";
 import type {
   TransferEvent,
   TransferFilter,
@@ -304,13 +305,8 @@ export function visibleTransferTasks(state: TransfersState): TransferTask[] {
     return state.filter === "completed" ? task.state === "completed" : task.state !== "completed";
   }).reverse();
   if (state.filter !== "completed") return current;
-  // Stable sort over the reversed list: completedAt descending, a missing time sorts
-  // last; equal keys keep reverse creation order.
-  return current.sort((a, b) => {
-    const left = a.completedAt ?? "";
-    const right = b.completedAt ?? "";
-    return left === right ? 0 : left < right ? 1 : -1;
-  });
+  // Over the reversed list, so equal times keep reverse creation order.
+  return current.sort(byNewestEnd);
 }
 
 export function selectTransferTask(state: TransfersState, transferId: string, additive: boolean): TransfersState {

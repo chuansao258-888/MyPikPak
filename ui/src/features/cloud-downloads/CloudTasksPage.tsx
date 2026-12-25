@@ -32,6 +32,7 @@ import { cloudProgress, isCloudTaskActive } from "./state/types";
 import { formatByteSize } from "../../domain/format";
 import { entryVisual } from "../../domain/entryVisual";
 import { useCloudTasks } from "./hooks/useCloudTasks";
+import { useEmptyListFill } from "./hooks/useEmptyListFill";
 import { useOptionalFeedback } from "../../components";
 
 const labels = zhCN.cloud;
@@ -70,7 +71,7 @@ export function CloudTasksPage({
   prefetchedPage,
 }: CloudTasksPageProps) {
   const {
-    tasks, setTasks, pending, setPending, nextCursor, status, append, error,
+    tasks, setTasks, pending, setPending, nextCursor, status, append, inFlight, error,
     notice, setNotice, handleFailure, loadFirst, loadMore,
   } = useCloudTasks({ sessionId, port, snapshot, refreshToken, onSessionChanged, initialPage: prefetchedPage });
   const feedback = useOptionalFeedback();
@@ -123,6 +124,8 @@ export function CloudTasksPage({
           : task.state === "failed"),
     [liveTasks, filter],
   );
+  const hasMore = status === "ready" && nextCursor !== null;
+  const filling = useEmptyListFill({ cursor: hasMore && visible.length === 0 ? nextCursor : null, filter, inFlight, append, loadMore });
   const windowed = useWindowedList(visible.length, 80);
   const unresolved = snapshot?.unresolved ?? liveTasks.filter((task) => task.state === "outcome_unknown");
 
@@ -280,7 +283,7 @@ export function CloudTasksPage({
         ))}
       </FilterChips>
 
-      {status === "hydrating" ? null : status === "loading" ? (
+      {status === "hydrating" ? null : status === "loading" || filling ? (
         <LoadingState label={labels.loadingTitle} />
       ) : status === "error" ? (
         <ErrorState title={labels.loadErrorTitle}
@@ -350,7 +353,7 @@ export function CloudTasksPage({
       </DriveMenu> : null}
 
       <PagedListFooter
-        hasMore={status === "ready" && nextCursor !== null}
+        hasMore={hasMore && visible.length > 0}
         append={append}
         onLoadMore={() => void loadMore()}
         onReload={() => void loadFirst()}

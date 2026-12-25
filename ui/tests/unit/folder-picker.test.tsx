@@ -5,7 +5,7 @@ import { FolderPickerContext, FolderPickerDialog, type FolderPickerDialogProps }
 
 const labels = {
   title: "Picker", rootLabel: "Root", backLabel: "Back", currentLocationLabel: (name: string) => name,
-  loadingLabel: "Loading", emptyLabel: "Empty", retryLabel: "Retry", reloadLabel: "Reload",
+  loadingLabel: "Loading", emptyLabel: "Empty", emptyHint: "Choose this one", retryLabel: "Retry", reloadLabel: "Reload",
   confirmLabel: "Confirm", cancelLabel: "Cancel",
 };
 

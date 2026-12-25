@@ -128,7 +128,8 @@
 .mp-share-back { align-self: flex-start; }
 .mp-external-save { width: 104px; white-space: nowrap; }
 .mp-external-passcode { max-width: 340px; display: grid; gap: var(--space-8); }
-.mp-external-items { list-style: none; margin: var(--space-16) 0 0; padding: 0; }
+/* The notices stand under the list, at the distance that a notice keeps from what follows it. */
+.mp-external-items { list-style: none; margin: var(--space-16) 0 var(--space-12); padding: 0; }
 .mp-external-items li { position: relative; }
 .mp-external-items li + li::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: var(--surface-row-separator); }
 .mp-external-item { width: 100%; }

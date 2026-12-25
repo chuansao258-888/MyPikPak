@@ -175,6 +175,21 @@ describe("CLIP-2c clipboard magnet detection", () => {
     );
   });
 
+  it("LC-59 查看云下载 hands over the task that was just added", async () => {
+    const createTasks = vi.fn().mockResolvedValue([{
+      index: 0, operationId: "op-1", taskId: "cloud-task-9", errorCode: null, outcome: "confirmed",
+    }]);
+    const onOpenTasks = vi.fn();
+    render(
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks }}
+        target={{ id: null, name: "根目录" }} onTargetChange={vi.fn()}
+        onOpenAdvanced={vi.fn()} onOpenTasks={onOpenTasks} onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
+    fireEvent.click(await screen.findByRole("button", { name: "查看云下载" }));
+    expect(onOpenTasks).toHaveBeenCalledExactlyOnceWith(["cloud-task-9"]);
+  });
+
   it("CLIP-3c a second click replays one submission, not two tasks", async () => {
     const createTasks = vi.fn().mockResolvedValue([{
       index: 0, operationId: "op-1", taskId: "t-1", errorCode: null, outcome: "confirmed",

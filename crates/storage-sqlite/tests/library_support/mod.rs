@@ -35,6 +35,8 @@ pub struct Source {
     pub ambiguous: AtomicBool,
     pub miss: AtomicBool,
     pub miss_second: AtomicBool,
+    /// The site turns every lookup down, as a closed JavDB does.
+    pub refuses: AtomicBool,
     pub block: AtomicBool,
     pub avatar: AtomicBool,
     pub resume: Notify,
@@ -51,6 +53,9 @@ impl ScrapeSource for Source {
             self.started.notify_one();
             if self.block.load(SeqCst) {
                 self.resume.notified().await;
+            }
+            if self.refuses.load(SeqCst) {
+                return Err(DomainError::ScrapeSourceUnavailable);
             }
             if self.miss.load(SeqCst) || code == "ABC-456" && self.miss_second.load(SeqCst) {
                 return Ok(vec![]);
@@ -111,6 +116,9 @@ impl ScrapeSource for Source {
             }
             Ok(v)
         })
+    }
+    fn refusing_source(&self) -> Option<ScrapeSourceKind> {
+        self.refuses.load(SeqCst).then_some(ScrapeSourceKind::JavDb)
     }
 }
 impl ScrapeHttp for Source {

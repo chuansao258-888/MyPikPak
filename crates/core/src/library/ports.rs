@@ -368,7 +368,7 @@ pub type LibraryFuture<'a, T> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, DomainError>> + Send + 'a>>;
 use crate::playback::TextBytes;
 use mypikpak_domain::{
-    library::{ScrapeCandidate, UploadOutcome},
+    library::{ScrapeCandidate, ScrapeSourceKind, UploadOutcome},
     transfers::SourceGrantId,
 };
 
@@ -442,6 +442,11 @@ pub trait ScrapeSource: Send + Sync {
         _kind: Option<CodeKind>,
     ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
         self.lookup(http, code)
+    }
+    /// LC-60: the source behind a `ScrapeSourceUnavailable` of this lookup. The
+    /// other sources fail like a network and never refuse, so they give none.
+    fn refusing_source(&self) -> Option<ScrapeSourceKind> {
+        None
     }
 }
 pub trait CoverResolver: Send + Sync {

@@ -161,6 +161,10 @@ impl CloudClock for MonotonicClock {
         <Self as Clock>::now_ms(self)
     }
 
+    fn unix_ms(&self) -> u64 {
+        <Self as Clock>::unix_ms(self)
+    }
+
     fn sleep_until<'a>(&'a self, deadline_ms: u64) -> CloudFuture<'a, ()> {
         let wait = deadline_ms.saturating_sub(<Self as Clock>::now_ms(self));
         Box::pin(async move {

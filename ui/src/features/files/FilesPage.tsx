@@ -34,11 +34,12 @@ import { beginDirectoryNavigation, facetTitle, patchFilesEntry } from "./state/r
 import { selectFilesEntry } from "./state/selection";
 import {
   canOpenMediaEntry, canPackSelectionAsTar, canUnpackSelection, duplicateScopeOfSelection, getAvailableFilters, getFilesPageTitle,
-  getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen,
+  getSelectedEntries, hasWriteCapabilities, isSelectionBarOpen, runningTarActions,
 } from "./state/selectors";
 import type { DriveDisplayModesController } from "./state/displayModeMemory";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
+import type { OpenedArchive } from "../../domain/drive";
 import type { NamesTakenLookup } from "../../domain/namesTaken";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot, TarUnpackInput } from "../../domain/cloud";
 import type { DuplicateScope } from "../../domain/duplicates";
@@ -83,7 +84,7 @@ export interface FilesPageProps {
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onDownload?: (entries: DriveEntry[], onEnqueued?: () => void) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
-  onOpenArchive?: (entry: { id: string; name: string }) => void;
+  onOpenArchive?: (entry: OpenedArchive) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
   onHostActionConsumed?: () => void;
@@ -239,7 +240,7 @@ export function FilesPage({
     finishBatch: batchOps.finishBatch, handleWriteError: batchOps.handleWriteError, namesTaken,
   });
   const tar = useTarPack({
-    sessionId, stateRef, mountedRef, tarTasks, createTarPack,
+    sessionId, stateRef, mountedRef, tarTasks, createTarPack, updateFiles,
     finishBatch: batchOps.finishBatch, handleWriteError: batchOps.handleWriteError,
   });
 
@@ -266,21 +267,28 @@ export function FilesPage({
   }, [hostActionRequest, onHostActionConsumed, nav, nameDlg, batchOps, page.current]);
 
   const entryCache = useRef<{ epoch: number; now: typeof now; time: Date; entries: WeakMap<DriveEntry, CollectionEntry> } | null>(null);
+  const tarActions = useMemo(() => runningTarActions(state.pendingOverlay), [state.pendingOverlay]);
   const collectionItems = useMemo(() => {
     if (!entryCache.current || entryCache.current.epoch !== state.collectionEpoch || entryCache.current.now !== now) {
       entryCache.current = { epoch: state.collectionEpoch, now, time: now(), entries: new WeakMap() };
     }
     const cache = entryCache.current;
     return [...state.items].sort((a, b) => Number(localPins?.pinnedIds.has(b.id) ?? false) - Number(localPins?.pinnedIds.has(a.id) ?? false)).map((item) => {
+      const tarAction = tarActions.get(item.id);
+      const marks = {
+        pinned: localPins?.pinnedIds.has(item.id), changeHighlighted: highlightedEntryIds.includes(item.id),
+        // The time is the one value that a row and a card show at every width.
+        ...(tarAction ? { pending: true, modifiedLabel: zhCN.files.tarRunning[tarAction] } : undefined),
+      };
       const cached = cache.entries.get(item);
-      if (cached && !folderPreviews.has(item.id)) return { ...cached, pinned: localPins?.pinnedIds.has(item.id), changeHighlighted: highlightedEntryIds.includes(item.id) };
+      if (cached && !folderPreviews.has(item.id)) return { ...cached, ...marks };
       const entry = toCollectionEntry(item, cache.time);
       const previews = folderPreviews.get(item.id);
-      if (previews && !entry.previewChildren) return { ...entry, previewChildren: previews, pinned: localPins?.pinnedIds.has(item.id), changeHighlighted: highlightedEntryIds.includes(item.id) };
+      if (previews && !entry.previewChildren) return { ...entry, previewChildren: previews, ...marks };
       cache.entries.set(item, entry);
-      return { ...entry, pinned: localPins?.pinnedIds.has(item.id), changeHighlighted: highlightedEntryIds.includes(item.id) };
+      return { ...entry, ...marks };
     });
-  }, [state.items, state.collectionEpoch, now, folderPreviews, localPins?.pinnedIds, highlightedEntryIds]);
+  }, [state.items, state.collectionEpoch, now, folderPreviews, localPins?.pinnedIds, highlightedEntryIds, tarActions]);
   // SEL-R3: the header 全选 scope is every loaded selectable id in display order (pinned first).
   const selectionScopeIds = useMemo(() => collectionItems.map((item) => item.id), [collectionItems]);
   const allSelectedPinned = selectedEntries.length > 0 && selectedEntries.every((entry) => localPins?.pinnedIds.has(entry.id));
@@ -318,8 +326,9 @@ export function FilesPage({
   });
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const duplicateScope = duplicateScopeOfSelection(selectedEntries);
-  const canPackTar = Boolean(createTarPack) && canPackSelectionAsTar(selectedEntries, state.selectedIds, state.parentId);
-  const canUnpackTar = Boolean(unpackTar) && canUnpackSelection(selectedEntries, state.selectedIds);
+  const tarBusy = selectedEntries.some((entry) => tarActions.has(entry.id));
+  const canPackTar = Boolean(createTarPack) && !tarBusy && canPackSelectionAsTar(selectedEntries, state.selectedIds, state.parentId);
+  const canUnpackTar = Boolean(unpackTar) && !tarBusy && canUnpackSelection(selectedEntries, state.selectedIds);
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, tarAction: canPackTar || canUnpackTar, moveToTrash,
   });

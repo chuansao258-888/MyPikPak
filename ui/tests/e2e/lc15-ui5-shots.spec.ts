@@ -160,7 +160,7 @@ for (const width of [1440, 980] as const) {
     await page.getByRole("button", { name: "取消选择", exact: true }).click();
     await expect(page.locator(".mp-lib-header .mp-selection-header")).toHaveCount(0);
     await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
-    await expect(page.getByRole("button", { name: /获取中 \d+\/6|写入未完成/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /获取中 \d+\/6|预览 6 部|写入未完成/ })).toBeVisible();
     await page.screenshot({ path: path.join(SHOTS_DIR, `library-header-scrape-${width}.png`) });
     await page.keyboard.press("Escape");
 

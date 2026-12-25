@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use mypikpak_domain::{cloud::CloudTaskId, error::DomainError};
+use mypikpak_domain::{
+    cloud::{CloudTaskId, CloudTaskState},
+    error::DomainError,
+};
 
 use crate::cloud::{
     ports::{CloudClearRequest, CloudClearScope, CloudListRequest, CloudListScope, CloudPage},
@@ -95,6 +98,18 @@ impl CloudService {
         if let Some(runtime) = crate::cloud::runtime::session_runtime(&mut inner, expected) {
             runtime.active.retain(|task| &task.task_id != task_id);
             runtime.unresolved.retain(|task| &task.task_id != task_id);
+            let ended = runtime
+                .finished
+                .iter()
+                .position(|task| &task.task_id == task_id)
+                .map(|index| runtime.finished.remove(index).state);
+            match ended {
+                Some(CloudTaskState::Completed) => {
+                    runtime.completed_count = runtime.completed_count.saturating_sub(1);
+                }
+                Some(_) => runtime.failed_count = runtime.failed_count.saturating_sub(1),
+                None => {}
+            }
             emit_snapshot(runtime);
         }
         Ok(())
@@ -130,13 +145,20 @@ impl CloudService {
                     runtime.active.clear();
                     runtime.unresolved.clear();
                     runtime.failed_count = 0;
+                    runtime
+                        .finished
+                        .retain(|task| task.state == CloudTaskState::Completed);
                 }
                 CloudClearScope::Completed => {
                     runtime.completed_count = 0;
+                    runtime
+                        .finished
+                        .retain(|task| task.state != CloudTaskState::Completed);
                 }
                 CloudClearScope::All => {
                     runtime.active.clear();
                     runtime.unresolved.clear();
+                    runtime.finished.clear();
                     runtime.completed_count = 0;
                     runtime.failed_count = 0;
                 }

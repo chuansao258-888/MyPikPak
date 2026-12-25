@@ -1,7 +1,7 @@
 import { callIpc } from "./client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands } from "./commands";
-import { type LibraryActorPhotoProgressDto, type LibraryChangedDto, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
+import { type LibraryActorPhotoProgressDto, type LibraryChangedDto, type LibraryScrapeProgressDto_Serialize, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
 import type { LibraryActorPhotoProgress, LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork, ScrapeProgress } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
@@ -33,7 +33,7 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     writeRetry: (input) => callIpc("library_write_retry", () => commands.libraryWriteRetry(input)).then(() => undefined),
     writeDiscard: (input) => callIpc("library_write_discard", () => commands.libraryWriteDiscard(input)).then(() => undefined),
     onScrapeProgress: (handler) => {
-      const progress = getCurrentWebviewWindow().listen<LibraryScrapeProgressDto>(
+      const progress = getCurrentWebviewWindow().listen<LibraryScrapeProgressDto_Serialize>(
         "library://scrape-progress", ({ payload }) => handler(payload),
       );
       const stage = getCurrentWebviewWindow().listen<{ sessionId: string; jobId: string; folderId: string; stage: "metadata" | "cover" }>(

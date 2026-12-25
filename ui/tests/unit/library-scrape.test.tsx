@@ -43,7 +43,7 @@ it("lib_b08_panel_states", async () => {
 
 it("lib_b21_panel_shows_only_additions", async () => {
   await mount(1);
-  expect(screen.getByText("+3 个标签，+1 位演员")).toBeTruthy();
+  expect(screen.getByText("+3 个标签，+1 位演员，+封面")).toBeTruthy();
   expect(screen.queryByText(/通常版/)).toBeNull();
 });
 

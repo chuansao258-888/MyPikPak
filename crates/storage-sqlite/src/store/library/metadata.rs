@@ -68,6 +68,8 @@ AND NOT EXISTS(SELECT 1 FROM library_write_ops op WHERE op.account_scope=w.accou
 ORDER BY w.folder_id,lower(e.display_name)='movie.nfo' DESC,e.entry_id";
 const VIDEO_SQL: &str = "SELECT display_name FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE account_scope=?1 AND g.state='active' AND parent_id=?2 AND category='video'";
 
+const COVER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE account_scope=?1 AND g.state='active' AND parent_id=?2 AND entry_kind='file' AND lower(display_name)='fanart.jpg')";
+
 pub(super) fn load(
     c: &Connection,
     account: &str,
@@ -100,7 +102,14 @@ pub(super) fn work_metadata(
     folder: &str,
 ) -> Result<NfoMetadata, DomainError> {
     let [a, f] = [account, folder].map(str::to_owned);
-    store.call_search_read(move |c| load(c, &a, &f))
+    store.call_search_read(move |c| {
+        let mut m = load(c, &a, &f)?;
+        // LC-63: with it the preview knows whether a write adds a cover.
+        if c.query_row(COVER_SQL, [&a, &f], |r| r.get(0)).map_err(db)? {
+            m.fanart = "fanart.jpg".into();
+        }
+        Ok(m)
+    })
 }
 
 const KIND_SQL: &str =

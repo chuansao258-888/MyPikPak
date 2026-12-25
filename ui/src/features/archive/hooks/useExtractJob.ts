@@ -35,6 +35,7 @@ export function useExtractJob({
   selected,
   password,
   meta,
+  folder,
   listFolders,
   openWithPassword,
   extractOperation,
@@ -43,6 +44,7 @@ export function useExtractJob({
   selected: Set<string>;
   password: string | null;
   meta: { encrypted: boolean; usesDefaultDestination: boolean };
+  folder?: { id: string; name: string };
   listFolders?: FolderPickerDialogProps["listFolders"];
   openWithPassword: () => void;
 }) {
@@ -94,9 +96,11 @@ export function useExtractJob({
       openWithPassword();
       return;
     }
-    if (meta.usesDefaultDestination) {
+    // LC-58: only a place that nobody knows is asked for before the panel opens.
+    const place = meta.usesDefaultDestination ? { id: null, name: labels.defaultDestination } : folder;
+    if (place) {
       extractOperation.current = null;
-      setTarget({ id: null, name: labels.defaultDestination });
+      setTarget(place);
       setConfirmOpen(true);
       return;
     }
@@ -212,9 +216,7 @@ export function useExtractJob({
         return {
           icon: "check" as const,
           title: labels.completedTitle,
-          body: job.targetFolderId === null
-            ? labels.completedTargetBody(archiveBaseName(archiveName))
-            : labels.completedBody,
+          body: labels.completedTargetBody(job.targetFolderId === null ? archiveBaseName(archiveName) : job.targetName),
         };
       case "failed":
         return { icon: "alert" as const, title: labels.failedTitle, body: labels.failedBody };

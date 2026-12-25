@@ -157,6 +157,8 @@ pub struct ScrapeProgressEvent {
     pub job_id: String,
     pub folder_id: String,
     pub outcome: ScrapeOutcome,
+    /// LC-60: the source that refused, for an outcome `scrape_source_unavailable`.
+    pub refused_by: Option<ScrapeSourceKind>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]

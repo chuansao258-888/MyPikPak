@@ -4,6 +4,7 @@ import { type CloudPort } from "../../features/cloud-downloads";
 import { type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError, type TrashUndoResult } from "../../features/files";
 import type { HistoryEntry, HistoryPort } from "../../features/history";
 import { type SharePort } from "../../features/shares";
+import type { OpenedArchive } from "../../domain/drive";
 import type { NamesTakenLookup } from "../../domain/namesTaken";
 import { type TransferPort } from "../../features/transfers";
 import type { TrashPort } from "../../features/trash";
@@ -81,7 +82,7 @@ export interface WorkspacePagesProps {
   canUndoTrash: boolean;
   /** BRW-B18a: a completed trash restore; every listing handles it with one silent revalidation. */
   trashRestore: { key: number; restoredIds: string[] } | null;
-  archiveRequest: { fileId: string; name: string } | null;
+  archiveRequest: OpenedArchive | null;
   transfers: ReturnType<typeof useTransferHub>;
   cloud: ReturnType<typeof useCloudFeed>;
   upload: ReturnType<typeof useUploadFlow>;
@@ -103,7 +104,7 @@ export interface WorkspacePagesProps {
   onShare: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onTrashSucceeded: (entryIds: string[], options: { toast: boolean }) => void;
   onUndoTrash: () => Promise<TrashUndoResult>;
-  onOpenArchive: (entry: { id: string; name: string }) => void;
+  onOpenArchive: (entry: OpenedArchive) => void;
   onCloseArchive: () => void;
   /** BRN-01/BRN-06: App-owned batch rename executor plus its source entry callback. */
   batchRename: BatchRenameController;

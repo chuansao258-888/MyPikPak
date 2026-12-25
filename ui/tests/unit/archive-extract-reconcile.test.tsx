@@ -78,8 +78,60 @@ it("confirms PikPak's default destination without opening the folder picker", as
   }));
   expect(await screen.findByText("解压完成", {}, { timeout: 3000 })).toBeVisible();
   expect(screen.getByText("已解压到「归档包」。")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "查看处理结果" })).toBeNull();
+  // Without the id of the new folder there is nothing to open, and the server chose the place: no 更改 either.
+  expect(screen.queryByRole("button", { name: "更改" })).toBeNull();
   expect(screen.queryByRole("button", { name: "打开文件夹" })).toBeNull();
+});
+
+/** The route that names its own target (ARC-B); `folder` is what the opening list knows of the place. */
+function openOwnTarget(folder?: { id: string; name: string }) {
+  const port = basePort({
+    startExtract: vi.fn().mockResolvedValue({ operationId: "op-7", extractId: "job-7", state: "extracting" }),
+    getStatus: vi.fn().mockResolvedValue({ state: "completed", completedCount: 2, totalCount: 2, extractId: "job-7" }),
+  });
+  const onOpenFolder = vi.fn();
+  render(
+    <ArchivePreviewPage sessionId={sessionId} archiveFileId="fixture-archive-1" archiveName="归档包.zip" folder={folder}
+      port={port} canExtract listFolders={listFolders} onBack={vi.fn()} onOpenFolder={onOpenFolder}
+      onSessionChanged={vi.fn()} />,
+  );
+  return { port, onOpenFolder };
+}
+
+it("LC-58 the folder of the archive is the target at once, and both routes end with the same words", async () => {
+  const { port, onOpenFolder } = openOwnTarget({ id: "folder-9", name: "旅行照片" });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "解压" }));
+  const panel = screen.getByRole("region", { name: "在线解压" });
+  expect(within(panel).getByText("将解压到「旅行照片」。")).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "选择解压位置" })).toBeNull();
+  await user.click(within(panel).getByRole("button", { name: "确认解压" }));
+  expect(port.issueOperationId).toHaveBeenCalledWith(expect.objectContaining({ targetFolderId: "folder-9" }));
+  expect(port.startExtract).toHaveBeenCalledWith(expect.objectContaining({ targetFolderId: "folder-9" }));
+  expect(await screen.findByText("已解压到「旅行照片」。", {}, { timeout: 3000 })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "打开文件夹" }));
+  expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith("folder-9");
+});
+
+it("LC-58 更改 opens the picker and its choice replaces the target", async () => {
+  const { port } = openOwnTarget({ id: "folder-9", name: "旅行照片" });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "解压" }));
+  await user.click(screen.getByRole("button", { name: "更改" }));
+  const picker = await screen.findByRole("dialog", { name: "选择解压位置" });
+  await user.click(await within(picker).findByRole("option", { name: "解压输出" }));
+  await user.click(within(picker).getByRole("button", { name: "解压到此处" }));
+  expect(await screen.findByText("将解压到「解压输出」。")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "确认解压" }));
+  expect(port.startExtract).toHaveBeenCalledWith(expect.objectContaining({ targetFolderId: "target-1" }));
+});
+
+it("LC-58 only an archive in the root or from an unknown place asks for the target first", async () => {
+  openOwnTarget();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "解压" }));
+  expect(await screen.findByRole("dialog", { name: "选择解压位置" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "在线解压" })).toBeNull();
 });
 
 it("LC-30(b) completed default extraction offers 打开文件夹 when resultFolderId is present", async () => {

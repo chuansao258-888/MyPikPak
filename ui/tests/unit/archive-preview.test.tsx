@@ -148,7 +148,7 @@ it("keeps the password transient, unlocks on retry and extracts with the issued 
   expect(await screen.findByText("解压任务 · 处理中")).toBeVisible();
   expect(await screen.findByText("解压完成", {}, { timeout: 3000 })).toBeVisible();
   expect(getStatus).toHaveBeenCalledWith({ expectedSessionId: sessionId, operationId: "op-42" });
-  await user.click(screen.getByRole("button", { name: "查看处理结果" }));
+  await user.click(screen.getByRole("button", { name: "打开文件夹" }));
   expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith("target-1");
   await user.click(screen.getAllByRole("button", { name: "返回文件" })[0]!);
   expect(onBack).toHaveBeenCalledTimes(1);

@@ -33,7 +33,8 @@ export interface ClipboardMagnetDialogProps {
   /** CLIP-3c: 「高级添加」hands the grant to CloudCreateDialog instead. */
   onOpenAdvanced: () => void;
   /** CLIP-3c: 「查看云下载」. */
-  onOpenTasks: () => void;
+  /** LC-59: gets the task that was just added; without an id its state is not known. */
+  onOpenTasks: (taskIds: (string | null)[]) => void;
   onClose: () => void;
   originElement?: HTMLElement | null;
 }
@@ -136,7 +137,8 @@ export function ClipboardMagnetDialog({
         <div className="mp-clipboard-dialog-actions mp-clipboard-card-actions">
           {added ? (
             <>
-              <Button data-dialog-confirm variant="primary" className="mp-clipboard-view-tasks" onClick={onOpenTasks}>
+              <Button data-dialog-confirm variant="primary" className="mp-clipboard-view-tasks"
+                onClick={() => onOpenTasks([admission?.taskId ?? null])}>
                 {labels.viewCloudTasks}
               </Button>
               <Button variant="secondary" className="mp-clipboard-magnet-done" onClick={onClose}>

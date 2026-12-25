@@ -261,4 +261,48 @@ describe("LIB2-3 scrape progress entry", () => {
     await waitFor(() => expect(within(panel).getAllByText("匹配", { exact: true })).toHaveLength(4));
     expect(panel.querySelectorAll('.mp-scrape-row input[type="checkbox"]:checked')).toHaveLength(3);
   });
+
+  /** A preview of `works` whose answers the test gives one by one. */
+  function openPreview(works: LibraryWork[]) {
+    let emit: (event: ScrapeProgress) => void = () => {};
+    const { port } = makePort();
+    Object.assign(port, {
+      onScrapeProgress: async (handler: typeof emit) => { emit = handler; return () => {}; },
+      scrapePreview: async () => ({ jobId: "job" }),
+      scrapeRetry: async () => {},
+    });
+    render(<Harness port={port} works={works} />);
+    fireEvent.click(screen.getByText("start"));
+    return async (index: number, answer: Pick<ScrapeProgress, "outcome" | "refusedBy">) => {
+      await screen.findByText(new RegExp(`/ ${works.length}$`));
+      await act(async () => { emit({ sessionId: "session", jobId: "job", folderId: works[index]!.folderId, ...answer }); });
+    };
+  }
+
+  it("LC-60 a refused lookup names the site, and the head button ends with the last answer", async () => {
+    const answer = openPreview([work(1), work(2)]);
+    await answer(0, { outcome: { kind: "matched", value: CANDIDATE }, refusedBy: null });
+    expect(await screen.findByRole("button", { name: "获取中 1/2" })).toBeVisible();
+    await answer(1, { outcome: { kind: "failed", value: "scrape_source_unavailable" }, refusedBy: "jav_db" });
+    expect(screen.getByText("JavDB 暂时不可用")).toBeVisible();
+    expect(screen.queryByText("来源暂时不可用")).toBeNull();
+    expect(screen.getByRole("button", { name: "预览 2 部 · 1 部失败" })).toBeVisible();
+    // A retry asks again, so the button counts again; without a failure it only gives the number.
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(screen.getByRole("button", { name: "获取中 1/2" })).toBeVisible();
+    await answer(1, { outcome: { kind: "matched", value: CANDIDATE }, refusedBy: null });
+    expect(screen.getByRole("button", { name: "预览 2 部" })).toBeVisible();
+  });
+
+  it("LC-63 the line of changes names the cover that the write will add", async () => {
+    const answer = openPreview([work(1), work(2), work(3)]);
+    const line = (index: number) => document.querySelectorAll(".mp-scrape-row")[index]!.querySelector("small")!.textContent;
+    await answer(0, { outcome: { kind: "matched", value: { ...CANDIDATE, fields: ["title", "cover"] } } });
+    await answer(1, { outcome: { kind: "matched", value: { ...CANDIDATE, fields: ["title"] } } });
+    await answer(2, { outcome: { kind: "matched", value: { ...CANDIDATE, cover: "no_official_cover", fields: ["title"] } } });
+    expect([0, 1, 2].map(line)).toEqual(["+1 个标签，+1 位演员，+标题，+封面", "+1 个标签，+1 位演员，+标题", "+1 个标签，+1 位演员，+标题"]);
+    // With 覆盖已有封面 the write brings the found cover into every folder, once.
+    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面" }));
+    expect([0, 1, 2].map(line)).toEqual(["+1 个标签，+1 位演员，+标题，+封面", "+1 个标签，+1 位演员，+标题，+封面", "+1 个标签，+1 位演员，+标题"]);
+  });
 });

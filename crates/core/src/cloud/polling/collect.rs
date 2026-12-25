@@ -8,11 +8,13 @@ use mypikpak_domain::{
     cloud::{CloudTaskId, CloudTaskRecord, CloudTaskState, TarTaskSnapshot, TarTaskState},
     error::DomainError,
     session::AccountScope,
+    settings::NotificationKind,
     transfers::OperationId,
 };
 use tokio::{sync::Semaphore, task::JoinSet};
 
 use crate::ledger::{OperationKind, SubmissionStatus};
+use crate::limits::MAX_CLOUD_FINISHED;
 
 use crate::cloud::ports::{CloudListRequest, CloudListScope};
 
@@ -88,6 +90,7 @@ impl CloudService {
         let mut resolved_completed = 0;
         let mut resolved_failed = 0;
         let mut newly_terminal = Vec::new();
+        let mut ended: Vec<CloudTaskView> = Vec::new();
         let mut unresolved = Vec::new();
         let mut lookup = Vec::new();
         let mut candidates: Vec<CloudTaskView> = previous_active
@@ -112,20 +115,7 @@ impl CloudService {
                     unresolved.push(task);
                     let _ = record;
                 }
-                Ok(record) => {
-                    count_resolved(&record.state, &mut resolved_completed, &mut resolved_failed);
-                    match record.state {
-                        CloudTaskState::Completed => newly_terminal.push((
-                            task.task_id.0.clone(),
-                            mypikpak_domain::settings::NotificationKind::TaskCompleted,
-                        )),
-                        CloudTaskState::Failed => newly_terminal.push((
-                            task.task_id.0.clone(),
-                            mypikpak_domain::settings::NotificationKind::TaskFailed,
-                        )),
-                        _ => {}
-                    }
-                }
+                Ok(record) => ended.push(view_of(record)),
                 Err(DomainError::TaskNotFound) => lookup.push(task),
                 Err(error) => {
                     let mut task = task;
@@ -140,20 +130,10 @@ impl CloudService {
                 .await;
             for task in lookup {
                 match found.get(&task.task_id) {
-                    Some(state) => {
-                        count_resolved(state, &mut resolved_completed, &mut resolved_failed);
-                        match state {
-                            CloudTaskState::Completed => newly_terminal.push((
-                                task.task_id.0.clone(),
-                                mypikpak_domain::settings::NotificationKind::TaskCompleted,
-                            )),
-                            CloudTaskState::Failed => newly_terminal.push((
-                                task.task_id.0.clone(),
-                                mypikpak_domain::settings::NotificationKind::TaskFailed,
-                            )),
-                            _ => {}
-                        }
-                    }
+                    Some(state) => ended.push(CloudTaskView {
+                        state: *state,
+                        ..task
+                    }),
                     None => {
                         let mut task = task;
                         task.state = CloudTaskState::OutcomeUnknown;
@@ -162,6 +142,18 @@ impl CloudService {
                     }
                 }
             }
+        }
+        let mut finished = Vec::new();
+        for mut task in ended {
+            count_resolved(&task.state, &mut resolved_completed, &mut resolved_failed);
+            let kind = match task.state {
+                CloudTaskState::Completed => NotificationKind::TaskCompleted,
+                CloudTaskState::Failed => NotificationKind::TaskFailed,
+                _ => continue,
+            };
+            newly_terminal.push((task.task_id.0.clone(), kind));
+            task.completed_at_ms = Some(self.clock.unix_ms());
+            finished.push(task);
         }
         let mut active: Vec<CloudTaskView> = fresh
             .values()
@@ -234,6 +226,7 @@ impl CloudService {
         Ok(Collected {
             active,
             unresolved,
+            finished,
             resolved_completed,
             resolved_failed,
             tar_tasks,
@@ -372,6 +365,16 @@ impl CloudService {
                         .sum();
                     runtime.active = collected.active;
                     runtime.unresolved = collected.unresolved;
+                    // A retried task runs again and leaves the finished ones.
+                    let mut finished = collected.finished;
+                    finished.extend(
+                        runtime
+                            .finished
+                            .drain(..)
+                            .filter(|task| !active_ids.contains(&task.task_id.0)),
+                    );
+                    finished.truncate(MAX_CLOUD_FINISHED);
+                    runtime.finished = finished;
                     runtime.tar_tasks = collected.tar_tasks;
                     pending_terminal = collected.newly_terminal;
                     runtime.completed_count = runtime

@@ -140,6 +140,8 @@ export interface MissingParentNotice {
 export interface ConfirmState {
   mode: "delete_selected" | "empty_all";
   count: number;
+  /** UI-62: the name, when it is one item. */
+  name: string | null;
   confirmationToken: string;
   selection: string;
   origin: HTMLElement | null;
