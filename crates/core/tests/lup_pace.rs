@@ -177,6 +177,45 @@ fn lup_b24_only_failures_in_a_row_on_different_files_close_the_gate() {
     assert_eq!(view.resumes_at_ms, None, "the page shows no time");
 }
 
+/// LUP-B29: a file the server always fails on cannot hold back the others, and
+/// a server in trouble is not asked file after file.
+#[test]
+fn lup_b29_a_server_error_on_different_files_counts_as_a_refusal() {
+    let clock = TestClock::manual();
+    let pace = open_gate(&clock);
+    for index in 1..=4 {
+        assert!(pace.admit(&file(index)));
+    }
+    for _ in 0..20 {
+        pace.report(&file(1), UploadAnswer::Broken);
+    }
+    pace.report(&file(2), UploadAnswer::Broken);
+    // An answer of another request says nothing; a stored file does.
+    pace.report(&file(2), UploadAnswer::Answered);
+    assert_eq!(pace.view().state, UploadPaceState::Open);
+    pace.report(&file(3), UploadAnswer::Stored);
+    pace.report(&file(1), UploadAnswer::Broken);
+    pace.report(&file(2), UploadAnswer::Broken);
+    assert_eq!(pace.view().state, UploadPaceState::Open);
+    pace.report(&file(4), UploadAnswer::Broken);
+    assert_eq!(pace.view().reason, Some(UploadPaceReason::Slowed));
+    for index in 1..=4 {
+        assert!(pace.end(&file(index), false), "no retry is used");
+    }
+    // The next closing waits twice as long.
+    clock.advance(UPLOAD_PACE_CLOSED_MS);
+    for index in 1..=3 {
+        assert!(pace.admit(&file(index)), "one after the other");
+        pace.report(&file(index), UploadAnswer::Broken);
+        pace.end(&file(index), false);
+    }
+    assert!(!pace.admit(&file(4)));
+    clock.advance(2 * UPLOAD_PACE_CLOSED_MS - 1);
+    assert!(!pace.admit(&file(4)));
+    clock.advance(1);
+    assert!(pace.admit(&file(4)));
+}
+
 #[tokio::test]
 async fn lup_b28_a_wait_for_a_pass_ends_at_once() {
     let clock = TestClock::manual();
@@ -437,6 +476,39 @@ async fn lup_b24_eight_hours_without_a_network_leave_no_failed_file() {
     let tasks = fx.service.snapshot(&fx.sid).await.unwrap().tasks;
     assert_eq!(tasks.len(), 1, "only the single upload has a row");
     assert_eq!(tasks[0].state, TransferState::Completed);
+}
+
+/// LUP-B29: the folder that cannot be read is the first of the drop; the other
+/// one is sent all the same, and only the bad one stops.
+#[tokio::test(start_paused = true)]
+async fn lup_b29_a_folder_that_never_lists_stops_alone() {
+    let fx = LupFixture::paced().await;
+    fx.source.add_folder("g1", "bad", flat_files(4));
+    fx.source.add_folder("g2", "good", flat_files(200));
+    fx.peer.unreadable.lock().unwrap().insert("bad".into());
+    fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    let mut view = fx.folders().await;
+    for _ in 0..20 {
+        fx.fixture.clock.advance(UPLOAD_PACE_NETWORK_TEST_MS);
+        settle().await;
+        view = fx.folders().await;
+        if view
+            .jobs
+            .iter()
+            .all(|job| job.reason.is_some() || job.state == UploadFolderJobViewState::Done)
+        {
+            break;
+        }
+    }
+    let of = |name: &str| view.jobs.iter().find(|job| job.name == name).unwrap();
+    assert_eq!(of("good").state, UploadFolderJobViewState::Done);
+    assert_eq!((of("good").files_done, of("good").files_failed), (200, 0));
+    assert!(of("bad").reason.is_some(), "it stopped with its reason");
+    assert_eq!(of("bad").files_done, 0);
+    assert!(
+        fx.peer.lists.load(Relaxed) <= 12,
+        "the bad folder is not asked again and again"
+    );
 }
 
 #[tokio::test(start_paused = true)]

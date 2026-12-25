@@ -95,12 +95,10 @@ impl Engine {
             return;
         };
         if let Some(error) = result.error {
-            // LUP-B24, as in handle_portion_ready.
-            if !self.pace.hold(&error) {
-                self.stop_job(&job_id, &error).await;
-            }
+            self.job_list_failed(&job_id, &error).await;
             return;
         }
+        self.job_list_read(&job_id);
         if !result.resend.is_empty() {
             let marked = self
                 .write_folder_store({

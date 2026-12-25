@@ -312,14 +312,19 @@ impl Engine {
         Some((job.record.state.feedable(), job.record.clone()))
     }
 
+    /// The first job in the order of the drop. LUP-B29: a job whose list has
+    /// failed comes after the others, and not while one file tests the gate:
+    /// its next failure would close the gate before that file is through.
     pub(super) fn next_folder_job(
         &self,
         eligible: impl Fn(&FolderJobRuntime) -> bool,
     ) -> Option<UploadFolderJobRecord> {
+        let testing = self.pace.testing();
         self.folder_jobs
             .values()
             .filter(|job| job.record.state.feedable() && eligible(job))
-            .min_by_key(|job| job.record.position)
+            .filter(|job| job.list_failures.0 == 0 || !testing)
+            .min_by_key(|job| (job.list_failures.0, job.record.position))
             .map(|job| job.record.clone())
     }
 
@@ -379,6 +384,31 @@ impl Engine {
         );
     }
 
+    /// LUP-B24/B29: a cut network or a refused list is no reason to stop, the
+    /// job waits at the gate. When files of others went through since its last
+    /// failure, the fault is in this folder, and it stops alone.
+    pub(super) async fn job_list_failed(&mut self, job_id: &str, error: &str) {
+        let opened = self.pace.opened();
+        let own = error != "rate_limited"
+            && self.folder_jobs.get_mut(job_id).is_some_and(|job| {
+                let (count, last) = job.list_failures;
+                if count == 0 || last != opened {
+                    job.list_failures = (count + 1, opened);
+                }
+                job.list_failures.0 > crate::limits::UPLOAD_JOB_LIST_FAILURES_MAX
+            });
+        if own || !self.pace.hold(error) {
+            self.job_list_read(job_id);
+            self.stop_job(job_id, error).await;
+        }
+    }
+
+    pub(super) fn job_list_read(&mut self, job_id: &str) {
+        if let Some(job) = self.folder_jobs.get_mut(job_id) {
+            job.list_failures = (0, 0);
+        }
+    }
+
     /// The portion arrives: ONE store transaction, then the tasks enter the
     /// scheduler without any per-file event (LUP-B17).
     // reuse-ignore: applies a prepared portion; parallels handle_check_done for the compare (distinct responsibilities)
@@ -396,12 +426,10 @@ impl Engine {
             return;
         }
         if let Some(error) = portion.error {
-            // LUP-B24: a cut network or a refused list is no reason to stop.
-            if !self.pace.hold(&error) {
-                self.stop_job(&job_id, &error).await;
-            }
+            self.job_list_failed(&job_id, &error).await;
             return;
         }
+        self.job_list_read(&job_id);
         let Some(current) = self.current.clone() else {
             return;
         };

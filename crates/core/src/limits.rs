@@ -265,6 +265,12 @@ pub const UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS: u64 = 600_000;
 /// time to the next test.
 pub const UPLOAD_PACE_NETWORK_FAILURES: usize = 3;
 pub const UPLOAD_PACE_NETWORK_TEST_MS: u64 = 30_000;
+/// LUP-B29: a server error on this many different files with none stored in
+/// between is taken as a refusal.
+pub const UPLOAD_PACE_BROKEN_FILES: usize = 3;
+/// LUP-B29: a job whose own list fails this often, each time after files of
+/// others went through, stops alone.
+pub const UPLOAD_JOB_LIST_FAILURES_MAX: u32 = 3;
 /// LUP-B25: one file as a test of the daily number every 60 min.
 pub const UPLOAD_PACE_DAILY_TEST_MS: u64 = 3_600_000;
 pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;

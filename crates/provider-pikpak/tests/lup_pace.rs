@@ -167,7 +167,7 @@ async fn lup_b22_a_refused_poll_closes_the_gate_and_is_not_repeated() {
 }
 
 #[tokio::test]
-async fn lup_b22_a_5xx_of_the_api_does_not_close_the_gate() {
+async fn lup_b29_only_a_5xx_on_three_files_closes_the_gate() {
     let h = harness_with_api(
         Fake::make(vec![
             Ok(resp(503, json!({"error": "unavailable"}))),
@@ -179,6 +179,15 @@ async fn lup_b22_a_5xx_of_the_api_does_not_close_the_gate() {
     let pace = gated(&h);
     probe(&h, "op-1", &target(""), 3).await.unwrap();
     assert_eq!(pace.view().state, UploadPaceState::Open);
+    // Stored bytes clear the count; three other files in a row fill it again.
+    pace.report(&operation(), UploadAnswer::Stored);
+    for name in ["op-2", "op-3", "op-4"] {
+        assert_eq!(pace.view().state, UploadPaceState::Open);
+        let other = OperationId(name.into());
+        assert!(pace.admit(&other));
+        pace.report(&other, UploadAnswer::Broken);
+    }
+    assert_eq!(pace.view().reason, Some(UploadPaceReason::Slowed));
 }
 
 #[tokio::test]

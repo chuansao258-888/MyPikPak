@@ -288,8 +288,7 @@ pub fn is_upload_refusal_status(status: u16) -> bool {
 }
 
 /// LUP-B22: what the upload gate has to know of one API answer. No status
-/// means that no answer came. A 5xx is an answer: only 429 and the quota codes
-/// (SPC-B01) speak about the pace.
+/// means that no answer came.
 // reuse-ignore: makes the core type UploadAnswer out of a classified API answer (BE-R1)
 pub(crate) fn upload_answer(
     error: DomainError,
@@ -300,6 +299,7 @@ pub(crate) fn upload_answer(
         (quota @ UploadAnswer::Quota(_), _) => quota,
         (_, None) => UploadAnswer::NoResponse,
         (_, Some(status)) if is_rate_limited(status) => UploadAnswer::Slowed { retry_after_ms },
+        (_, Some(500..=599)) => UploadAnswer::Broken,
         _ => UploadAnswer::Answered,
     }
 }
@@ -317,10 +317,12 @@ pub(crate) fn object_answer(error: &crate::transport::ObjectError) -> UploadAnsw
         ObjectError::Refused(meta) => meta.retry_after_ms,
         _ => None,
     };
-    if object_status_code(error).is_some_and(|status| status == 503 || is_rate_limited(status)) {
-        UploadAnswer::Slowed { retry_after_ms }
-    } else {
-        UploadAnswer::Answered
+    match object_status_code(error) {
+        Some(status) if status == 503 || is_rate_limited(status) => {
+            UploadAnswer::Slowed { retry_after_ms }
+        }
+        Some(500..=599) => UploadAnswer::Broken,
+        _ => UploadAnswer::Answered,
     }
 }
 

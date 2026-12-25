@@ -411,6 +411,8 @@ pub struct JobPeer {
     /// No request of a paced peer gets an answer; `lost` counts them.
     pub offline: AtomicBool,
     pub lost: AtomicUsize,
+    /// LUP-B29: folders whose list the server never answers properly.
+    pub unreadable: Mutex<HashSet<String>>,
 }
 
 impl Default for JobPeer {
@@ -437,6 +439,7 @@ impl Default for JobPeer {
             refusals: Mutex::default(),
             offline: AtomicBool::new(false),
             lost: AtomicUsize::new(0),
+            unreadable: Mutex::default(),
         }
     }
 }
@@ -749,6 +752,9 @@ impl UploadRemote for JobPeer {
         Box::pin(async move {
             let call = self.lists.fetch_add(1, Relaxed) + 1;
             self.reach()?;
+            if self.unreadable.lock().unwrap().contains(relative_dir) {
+                return Err(DomainError::NetworkFailed);
+            }
             let listing = self.tree.lock().unwrap().get(relative_dir).map(|children| {
                 children
                     .iter()

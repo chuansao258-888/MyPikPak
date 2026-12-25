@@ -36,6 +36,11 @@ pub(in crate::transfers) struct FolderJobRuntime {
     /// (LUP-B15).
     pub files_failed: u64,
     pub failure_streak: u32,
+    /// LUP-B29: own list failures in a row, and [`UploadPace::opened`] at the
+    /// last one.
+    ///
+    /// [`UploadPace::opened`]: crate::transfers::UploadPace::opened
+    pub list_failures: (u32, u64),
     /// The portion walk reached the end of the folder. A restart re-walks
     /// once from the cursor to learn this again.
     pub walk_done: bool,
@@ -60,6 +65,7 @@ impl FolderJobRuntime {
             record,
             files_failed,
             failure_streak: 0,
+            list_failures: (0, 0),
             walk_done: false,
             source_finished: false,
             recreating_target: false,

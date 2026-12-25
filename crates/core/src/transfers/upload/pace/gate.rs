@@ -25,9 +25,9 @@ use tokio::sync::watch;
 
 use crate::{
     limits::{
-        UPLOAD_PACE_CLOSED_MAX_MS, UPLOAD_PACE_CLOSED_MS, UPLOAD_PACE_DAILY_TEST_MS,
-        UPLOAD_PACE_DISTANCE_MAX_MS, UPLOAD_PACE_DISTANCE_MIN_MS, UPLOAD_PACE_DISTANCE_MS,
-        UPLOAD_PACE_NETWORK_FAILURES, UPLOAD_PACE_NETWORK_TEST_MS,
+        UPLOAD_PACE_BROKEN_FILES, UPLOAD_PACE_CLOSED_MAX_MS, UPLOAD_PACE_CLOSED_MS,
+        UPLOAD_PACE_DAILY_TEST_MS, UPLOAD_PACE_DISTANCE_MAX_MS, UPLOAD_PACE_DISTANCE_MIN_MS,
+        UPLOAD_PACE_DISTANCE_MS, UPLOAD_PACE_NETWORK_FAILURES, UPLOAD_PACE_NETWORK_TEST_MS,
         UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS, UPLOAD_PACE_QUOTA_FREE_PART,
         UPLOAD_PACE_RETRY_AFTER_MAX_MS, UPLOAD_PACE_SHRINK_FILES,
     },
@@ -54,6 +54,8 @@ pub enum UploadAnswer {
     Slowed { retry_after_ms: Option<u64> },
     /// Drive full, monthly quota or daily number (SPC-B01).
     Quota(DomainError),
+    /// The server failed by itself (5xx).
+    Broken,
     /// No answer came.
     NoResponse,
 }
@@ -140,6 +142,11 @@ struct State {
     /// Failures of the network in a row, and the files they came from.
     lost: usize,
     lost_files: HashSet<OperationId>,
+    /// Files the server answered with an error of its own since the last one
+    /// that went through.
+    broken_files: HashSet<OperationId>,
+    /// How often a file has opened the gate.
+    opened: u64,
 }
 
 impl Default for State {
@@ -159,6 +166,8 @@ impl Default for State {
             wake_ms: None,
             lost: 0,
             lost_files: HashSet::new(),
+            broken_files: HashSet::new(),
+            opened: 0,
         }
     }
 }
@@ -193,6 +202,7 @@ impl State {
         }
         self.gate = Gate::Open;
         self.refusals = 0;
+        self.opened = self.opened.wrapping_add(1);
         true
     }
 
@@ -203,6 +213,7 @@ impl State {
         self.good_files = 0;
         self.lost = 0;
         self.lost_files.clear();
+        self.broken_files.clear();
         self.wake_ms = stop.until_ms;
         self.gate = Gate::Closed(stop);
     }
@@ -284,6 +295,15 @@ impl State {
         }
         self.close_network(clock);
         true
+    }
+
+    /// LUP-B29: a server in trouble is left alone like one that refuses. One
+    /// file alone never closes the gate, the fault may be its own.
+    fn stumble(&mut self, clock: &dyn Clock, file: &OperationId) -> bool {
+        self.lost = 0;
+        self.lost_files.clear();
+        self.broken_files.insert(file.clone());
+        self.broken_files.len() >= UPLOAD_PACE_BROKEN_FILES && self.refuse(clock, false, None)
     }
 
     fn close_network(&mut self, clock: &dyn Clock) {
@@ -382,6 +402,7 @@ impl UploadPace {
         let mut moved = false;
         if done && !run.cut {
             moved = state.open();
+            state.broken_files.clear();
             state.count_good_file();
         } else if let Gate::First { file: first, .. } = &mut state.gate
             && first.as_ref() == Some(file)
@@ -456,6 +477,17 @@ impl UploadPace {
         drop(guard);
         self.notify();
         true
+    }
+
+    /// How often a file has opened the gate: two equal numbers mean that
+    /// nothing went through in between.
+    pub(in crate::transfers) fn opened(&self) -> u64 {
+        lock(&self.state).opened
+    }
+
+    /// One file is on its way alone, and its answer decides.
+    pub(in crate::transfers) fn testing(&self) -> bool {
+        matches!(lock(&self.state).gate, Gate::First { file: Some(_), .. })
     }
 
     pub(in crate::transfers) fn closed(&self) -> bool {
@@ -555,12 +587,18 @@ impl UploadPace {
         let run = guard.runs.get(file).map(|run| run.cut);
         let cut = run == Some(true);
         let moved = match answer {
-            UploadAnswer::Answered | UploadAnswer::Stored if cut => false,
+            UploadAnswer::Answered | UploadAnswer::Stored | UploadAnswer::Broken if cut => false,
             UploadAnswer::Answered | UploadAnswer::Stored => {
                 guard.lost = 0;
                 guard.lost_files.clear();
-                answer == UploadAnswer::Stored && guard.open()
+                if answer == UploadAnswer::Stored {
+                    guard.broken_files.clear();
+                    guard.open()
+                } else {
+                    false
+                }
             }
+            UploadAnswer::Broken => run == Some(false) && guard.stumble(clock, file),
             UploadAnswer::Slowed { retry_after_ms } => guard.refuse(clock, cut, retry_after_ms),
             UploadAnswer::Quota(error) => guard.exhaust(clock, error),
             // Without a run there are no other files to compare with.
