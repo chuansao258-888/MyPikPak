@@ -1,5 +1,6 @@
 import { foldLibraryName, type LibraryActorPhotoProgress, type LibraryEntity, type LibraryEntityRef, type LibraryFacetFilter, type LibraryPort, type LibraryRoot, type LibraryWork, type LibraryWorkDetail } from "../../src/domain/library";
 import { syntheticScrape } from "./libraryScrape";
+import { syntheticOrganize, type SyntheticOrganizeMode } from "./libraryOrganize";
 
 const ACTORS = ["桜井みお", "白石ゆな", "七瀬りん", "水野あかり", "橘まどか", "早川しずく", "如月ひな", "藤宮さや", "篠原えま", "小野寺るい", "神崎あおい", "星野まい"];
 const SERIES = ["夏の記憶", "放課後シリーズ", "ドキュメント密着", "温泉旅行記", "一日彼女", "初体験"];
@@ -41,6 +42,9 @@ export interface SyntheticLibraryOptions {
   actorPhotoDelayMs?: number;
   actorPhotos?: "closed" | "failed";
   scrapeStepDelayMs?: number;
+  organizeStepDelayMs?: number;
+  organizeGroups?: number;
+  organizeMode?: SyntheticOrganizeMode;
 }
 
 const actorAvatar = (index: number) => index % 4 === 3 ? null : `lib-avatar-${index + 1}`;
@@ -202,6 +206,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
 
   return {
     ...syntheticScrape((session) => visible(session), key, options.scrapeStepDelayMs),
+    ...syntheticOrganize(key, options),
     async rootsList({ expectedSessionId }) { return [...(roots.get(key(expectedSessionId)) ?? [])]; },
     async rootsImport({ expectedSessionId, folderIds, contentKind }) {
       const account = key(expectedSessionId); const values = roots.get(account) ?? [];

@@ -83,7 +83,7 @@ export const commands = {
 	libraryOrganizeStatus: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizeStatusDto_Serialize>("library_organize_status", { input }, options),
 	libraryOrganizeStop: (input: LibraryOrganizeStopInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_organize_stop", { input }, options),
 	libraryOrganizeResume: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizeStartDto>("library_organize_resume", { input }, options),
-	libraryOrganizeUndo: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizeUndoDto>("library_organize_undo", { input }, options),
+	libraryOrganizeUndo: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryOrganizeStartDto>("library_organize_undo", { input }, options),
 	librarySetManualCode: (input: LibrarySetManualCodeInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_set_manual_code", { input }, options),
 	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
 	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
@@ -2037,6 +2037,14 @@ export type LibraryFacetsInput_Serialize = {
 	limit: number,
 };
 
+export type LibraryOrganizeCountsDto = {
+	total: number,
+	done: number,
+	moved: number,
+	skipped: number,
+	failed: number,
+};
+
 export type LibraryOrganizeEntryDto = LibraryOrganizeEntryDto_Serialize | LibraryOrganizeEntryDto_Deserialize;
 
 export type LibraryOrganizeEntryDto_Deserialize = {
@@ -2055,34 +2063,11 @@ export type LibraryOrganizeEntryDto_Serialize = {
 	sizeBytes: number | null,
 };
 
-export type LibraryOrganizeJournalEntryDto = LibraryOrganizeJournalEntryDto_Serialize | LibraryOrganizeJournalEntryDto_Deserialize;
-
-export type LibraryOrganizeJournalEntryDto_Deserialize = {
-	seq: number,
+export type LibraryOrganizeIssueDto = {
 	groupKey: string,
-	entryId: string,
 	name: string,
-	parentBefore: string,
-	intendedParent: string,
-	requestId?: string | null,
 	outcome: string,
-	madeFolder?: string | null,
-	isFolderCreate: boolean,
-	updatedAt: number,
-};
-
-export type LibraryOrganizeJournalEntryDto_Serialize = {
-	seq: number,
-	groupKey: string,
-	entryId: string,
-	name: string,
-	parentBefore: string,
-	intendedParent: string,
-	requestId: string | null,
-	outcome: string,
-	madeFolder: string | null,
-	isFolderCreate: boolean,
-	updatedAt: number,
+	reason: string,
 };
 
 export type LibraryOrganizeKeyDto = {
@@ -2247,6 +2232,7 @@ export type LibraryOrganizeRunDto_Deserialize = {
 	updatedAt: number,
 	finishedAt?: number | null,
 	errorCode?: string | null,
+	resumeAt?: number | null,
 };
 
 export type LibraryOrganizeRunDto_Serialize = {
@@ -2260,6 +2246,7 @@ export type LibraryOrganizeRunDto_Serialize = {
 	updatedAt: number,
 	finishedAt: number | null,
 	errorCode: string | null,
+	resumeAt: number | null,
 };
 
 export type LibraryOrganizeStartDto = {
@@ -2284,12 +2271,22 @@ export type LibraryOrganizeStatusDto = LibraryOrganizeStatusDto_Serialize | Libr
 
 export type LibraryOrganizeStatusDto_Deserialize = {
 	run?: LibraryOrganizeRunDto_Deserialize | null,
-	entries: LibraryOrganizeJournalEntryDto_Deserialize[],
+	counts: LibraryOrganizeCountsDto,
+	currentName?: string | null,
+	canUndo: boolean,
+	issues: LibraryOrganizeIssueDto[],
+	issuesTotal: number,
+	undo: LibraryOrganizeUndoDto,
 };
 
 export type LibraryOrganizeStatusDto_Serialize = {
 	run: LibraryOrganizeRunDto_Serialize | null,
-	entries: LibraryOrganizeJournalEntryDto_Serialize[],
+	counts: LibraryOrganizeCountsDto,
+	currentName: string | null,
+	canUndo: boolean,
+	issues: LibraryOrganizeIssueDto[],
+	issuesTotal: number,
+	undo: LibraryOrganizeUndoDto,
 };
 
 export type LibraryOrganizeStopInput = LibraryOrganizeStopInput_Serialize | LibraryOrganizeStopInput_Deserialize;
@@ -2308,6 +2305,7 @@ export type LibraryOrganizeUndoDto = {
 	restored: number,
 	trashedFolders: number,
 	left: LibraryOrganizeUndoLeftDto[],
+	leftTotal: number,
 };
 
 export type LibraryOrganizeUndoLeftDto = {

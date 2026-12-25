@@ -18,6 +18,7 @@ import type {
 } from "../../src/domain/library";
 import type { DriveEntry } from "../../src/domain/drive";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";
+import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";
 
 const SESSION = "session-r2";
 
@@ -123,6 +124,7 @@ const driveEntry = (id: string, name: string): DriveEntry => ({ id, name, kind: 
 function makePort(works: LibraryWork[]): LibraryPort {
   return {
     ...syntheticScrape(() => works, (session) => session),
+    ...syntheticOrganize((session) => session),
     rootsList: vi.fn(async () => [{ rootId: "root", contentKind: "jav" as const, addedAtMs: 1 }]),
     rootsImport: vi.fn(async () => ({ added: 1, merged: 0, alreadyIn: 0 })),
     rootsMergeCount: vi.fn(async () => 0),

@@ -29796,8 +29796,8 @@
       "kind": "ts-component",
       "name": "BatchResultNotice",
       "path": "ui/src/components/BatchResultNotice.tsx",
-      "line": 41,
-      "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, reconciling = false, onCloseStart, onClose, }: BatchResultNoticeProps)",
+      "line": 45,
+      "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, reconciling = false, summary, moreLabel, onCloseStart, onClose, }: BatchResultNoticeProps)",
       "doc": "Per-item batch outcome notice (Figma 167): succeeded/failed/unknown groups."
     },
     {
@@ -31618,17 +31618,185 @@
     },
     {
       "kind": "ts-type",
+      "name": "OrganizeDecision",
+      "path": "ui/src/domain/library.ts",
+      "line": 156,
+      "signature": "export type OrganizeDecision = \"pair\" | \"own_folder\" | \"move_only\" | \"left_out\"",
+      "doc": "LIB-B34..B47: organizing cloud folders by number. Wire codes stay strings;"
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeEntryKind",
+      "path": "ui/src/domain/library.ts",
+      "line": 157,
+      "signature": "export type OrganizeEntryKind = \"unit\" | \"video\" | \"picture\" | \"subtitle\"",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeKey",
+      "path": "ui/src/domain/library.ts",
+      "line": 158,
+      "signature": "export interface OrganizeKey",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeEntry",
+      "path": "ui/src/domain/library.ts",
+      "line": 159,
+      "signature": "export interface OrganizeEntry",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeMismatch",
+      "path": "ui/src/domain/library.ts",
+      "line": 160,
+      "signature": "export interface OrganizeMismatch",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeRow",
+      "path": "ui/src/domain/library.ts",
+      "line": 161,
+      "signature": "export interface OrganizeRow",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeNotice",
+      "path": "ui/src/domain/library.ts",
+      "line": 173,
+      "signature": "export interface OrganizeNotice",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeMetadataNote",
+      "path": "ui/src/domain/library.ts",
+      "line": 174,
+      "signature": "export interface OrganizeMetadataNote",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizePlan",
+      "path": "ui/src/domain/library.ts",
+      "line": 175,
+      "signature": "export interface OrganizePlan",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizePlanPage",
+      "path": "ui/src/domain/library.ts",
+      "line": 187,
+      "signature": "export interface OrganizePlanPage",
+      "doc": ""
+    },
+    {
+      "kind": "ts-const",
+      "name": "ORGANIZE_PLAN_PAGE_LIMIT",
+      "path": "ui/src/domain/library.ts",
+      "line": 189,
+      "signature": "export const ORGANIZE_PLAN_PAGE_LIMIT = 200",
+      "doc": "LIB-B54: the largest plan page the service allows; the page and the preview share it."
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeRunStatus",
+      "path": "ui/src/domain/library.ts",
+      "line": 190,
+      "signature": "export type OrganizeRunStatus = \"planned\" | \"running\" | \"stopped\" | \"done\" | \"failed\" | \"undoing\" | \"undone\"",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeRun",
+      "path": "ui/src/domain/library.ts",
+      "line": 191,
+      "signature": "export interface OrganizeRun",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeCounts",
+      "path": "ui/src/domain/library.ts",
+      "line": 206,
+      "signature": "export interface OrganizeCounts",
+      "doc": "LIB-B52: every count of a run counts groups (numbers), never files."
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeIssueOutcome",
+      "path": "ui/src/domain/library.ts",
+      "line": 207,
+      "signature": "export type OrganizeIssueOutcome = \"failed\" | \"skipped\"",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeIssue",
+      "path": "ui/src/domain/library.ts",
+      "line": 209,
+      "signature": "export interface OrganizeIssue",
+      "doc": "LIB-B53: one group that did not end as moved, named by its number."
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeUndoLeft",
+      "path": "ui/src/domain/library.ts",
+      "line": 210,
+      "signature": "export interface OrganizeUndoLeft",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeUndoResult",
+      "path": "ui/src/domain/library.ts",
+      "line": 211,
+      "signature": "export interface OrganizeUndoResult",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeStatus",
+      "path": "ui/src/domain/library.ts",
+      "line": 213,
+      "signature": "export interface OrganizeStatus",
+      "doc": "LIB-B53: a small status without the journal; the lists are capped at 200."
+    },
+    {
+      "kind": "ts-type",
+      "name": "OrganizeProgress",
+      "path": "ui/src/domain/library.ts",
+      "line": 222,
+      "signature": "export interface OrganizeProgress",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "LibraryOrganizePort",
+      "path": "ui/src/domain/library.ts",
+      "line": 235,
+      "signature": "export interface LibraryOrganizePort",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
       "name": "LibraryPort",
       "path": "ui/src/domain/library.ts",
-      "line": 154,
-      "signature": "export interface LibraryPort extends LibraryScrapePort",
+      "line": 246,
+      "signature": "export interface LibraryPort extends LibraryScrapePort, LibraryOrganizePort",
       "doc": ""
     },
     {
       "kind": "ts-type",
       "name": "LibraryChanged",
       "path": "ui/src/domain/library.ts",
-      "line": 177,
+      "line": 269,
       "signature": "export interface LibraryChanged",
       "doc": ""
     },
@@ -31636,7 +31804,7 @@
       "kind": "ts-type",
       "name": "LibraryImportState",
       "path": "ui/src/domain/library.ts",
-      "line": 179,
+      "line": 271,
       "signature": "export type LibraryImportState = \"idle\" | \"indexing\" | \"failed\"",
       "doc": ""
     },
@@ -31644,7 +31812,7 @@
       "kind": "ts-type",
       "name": "LibraryImportSnapshot",
       "path": "ui/src/domain/library.ts",
-      "line": 180,
+      "line": 272,
       "signature": "export interface LibraryImportSnapshot",
       "doc": ""
     },
@@ -31652,7 +31820,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_ROOTS_CHANGED",
       "path": "ui/src/domain/library.ts",
-      "line": 181,
+      "line": 273,
       "signature": "export const LIBRARY_ROOTS_CHANGED = \"mypikpak:library-roots-changed\"",
       "doc": ""
     },
@@ -31660,7 +31828,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_ROOTS_OPTIMISTIC",
       "path": "ui/src/domain/library.ts",
-      "line": 182,
+      "line": 274,
       "signature": "export const LIBRARY_ROOTS_OPTIMISTIC = \"mypikpak:library-roots-optimistic\"",
       "doc": ""
     },
@@ -31668,7 +31836,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_IMPORT_FAILED",
       "path": "ui/src/domain/library.ts",
-      "line": 183,
+      "line": 275,
       "signature": "export const LIBRARY_IMPORT_FAILED = \"mypikpak:library-import-failed\"",
       "doc": ""
     },
@@ -31676,7 +31844,7 @@
       "kind": "ts-function",
       "name": "foldLibraryName",
       "path": "ui/src/domain/library.ts",
-      "line": 185,
+      "line": 277,
       "signature": "export function foldLibraryName(value: string): string",
       "doc": ""
     },
@@ -31684,7 +31852,7 @@
       "kind": "ts-function",
       "name": "entityFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 190,
+      "line": 282,
       "signature": "export function entityFilter(kind: LibraryEntityKind, entityId: number): Partial<LibraryFacetFilter>",
       "doc": "LIB-B06: clicking an entity prefilters the works wall by that dimension."
     },
@@ -31692,7 +31860,7 @@
       "kind": "ts-function",
       "name": "applyEntityToFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 202,
+      "line": 294,
       "signature": "export function applyEntityToFilter(filter: LibraryFacetFilter, kind: LibraryEntityKind, entityId: number): LibraryFacetFilter",
       "doc": ""
     },
@@ -31700,7 +31868,7 @@
       "kind": "ts-type",
       "name": "LibraryEntitySegment",
       "path": "ui/src/domain/library.ts",
-      "line": 208,
+      "line": 300,
       "signature": "export type LibraryEntitySegment = \"actors\" | \"series\" | \"studios\" | \"tags\"",
       "doc": "LUR2-4/R6: the segment an entity page highlights; 导演 has no segment and"
     },
@@ -31708,7 +31876,7 @@
       "kind": "ts-function",
       "name": "entitySegment",
       "path": "ui/src/domain/library.ts",
-      "line": 209,
+      "line": 301,
       "signature": "export function entitySegment(kind: LibraryEntityKind): LibraryEntitySegment | null",
       "doc": ""
     },
@@ -31716,7 +31884,7 @@
       "kind": "ts-function",
       "name": "entityInFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 221,
+      "line": 313,
       "signature": "export function entityInFilter(filter: LibraryFacetFilter, entity: Pick<LibraryEntity, \"kind\" | \"entityId\">): boolean",
       "doc": ""
     },

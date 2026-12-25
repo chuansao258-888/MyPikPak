@@ -7,6 +7,7 @@ import type {
   LibraryImportSnapshot, LibraryPort, LibraryWork, LibraryWorkDetail,
 } from "../../src/domain/library";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";
+import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";
 
 const SESSION = "session-lc40";
 const work = (id: string): LibraryWork => ({
@@ -24,6 +25,7 @@ const IDLE: LibraryImportSnapshot = { state: "idle", revision: 0, event: null, i
 function makePort(works: LibraryWork[], setManualCode: LibraryPort["setManualCode"]): LibraryPort {
   return {
     ...syntheticScrape(() => works, (session) => session),
+    ...syntheticOrganize((session) => session),
     rootsList: vi.fn(async () => [{ rootId: "root", contentKind: "jav" as const, addedAtMs: 1 }]),
     rootsImport: vi.fn(async () => ({ added: 1, merged: 0, alreadyIn: 0 })),
     rootsMergeCount: vi.fn(async () => 0),

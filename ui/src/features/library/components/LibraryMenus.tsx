@@ -1,7 +1,8 @@
 import { SelectionActionMenuItems, type SelectionAction } from "../../../components";
-import { DriveMenu } from "../../../components/DriveMenu";
+import { DriveMenu, DriveMenuSeparator } from "../../../components/DriveMenu";
 import { MenuItem } from "../../../components/MenuItem";
 import { zhCN } from "../../../locales/zh-CN";
+import type { OrganizeMenuAction } from "../organize/useOrganize";
 
 interface Props {
   menuAnchor: HTMLButtonElement | null;
@@ -12,6 +13,9 @@ interface Props {
   onImport: () => void;
   onViewProgress: () => void;
   onManage: () => void;
+  /** LIB-B34: 整理文件夹… and the run-dependent 继续 / 撤销 entries. */
+  onOrganize: () => void;
+  organizeActions: readonly OrganizeMenuAction[];
   context: { anchor: HTMLElement; x: number; y: number } | null;
   selectedCount: number;
   onCloseContext: () => void;
@@ -28,6 +32,8 @@ export function LibraryMenus({
   onImport,
   onViewProgress,
   onManage,
+  onOrganize,
+  organizeActions,
   context,
   selectedCount,
   onCloseContext,
@@ -46,6 +52,9 @@ export function LibraryMenus({
         {/* R-LIB6: a compact window keeps 导入… in the header's ··· menu. */}
         {compactImport && <MenuItem onClick={onImport}>{zhCN.library.import}</MenuItem>}
         {opsCount > 0 && !jobOpen && <MenuItem onClick={onViewProgress}>{zhCN.library.scrape.viewIncompleteWrites(opsCount)}</MenuItem>}
+        <DriveMenuSeparator />
+        <MenuItem onClick={onOrganize}>{zhCN.library.organize.menu}</MenuItem>
+        {organizeActions.map((action) => <MenuItem key={action.id} onClick={action.onClick}>{action.label}</MenuItem>)}
         <MenuItem onClick={onManage}>
           {zhCN.library.manageRoots}
         </MenuItem>
