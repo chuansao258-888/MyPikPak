@@ -6,6 +6,62 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.12.0-beta.10] - 2026-12-26
+
+This build only repairs what the check of beta.9 on a real account found. It has no new functions.
+
+### Changed
+
+- **透明度 works in 影库.** At 100 the library shows the wallpaper like the other pages. Titles and paths no longer stand in a box; their color follows the wallpaper so that they stay readable.
+- A folder whose videos carry several different numbers has no number in 影库 any more, so that scraping cannot write the data of one title into it. A number set by hand, an NFO file and scraped data stay as they are.
+- Quitting and signing out count a folder upload as one transfer. A paused folder counts too while its last file is still being sent.
+- The status texts in 我的分享 are in Chinese.
+- The settings section 关于与更新 is now called 关于, because the app has no update check.
+
+### Fixed
+
+- **整理文件夹… left out folders right after an upload.** They are now known as soon as they are uploaded. The preview reads other unread folders by itself and offers 重试 when it cannot.
+- A folder that keeps only pictures after its video was moved no longer stays in 影库 as a work.
+- **Large uploads:** the speed and the time left count only what is really being sent, not pauses and not files that were already in the drive. The check after each file needs fewer requests. A folder that waits again keeps its progress.
+- The numbers beside the filters, the subtitles and the folders of 影库 are counted faster in a large drive.
+- A finished search for titles says so and offers 查看结果, or 放弃结果 when you do not want to write them. The panel of 撤销上次整理 says that it can be closed.
+- Uploads show the final name of a file, not its temporary one.
+- A long label name no longer pushes its number into a second line, and the bar for selected files no longer covers the last row of a list.
+
+### Live checks
+
+This list replaces the one of beta.9. Checks 1–7 need your own hands. Please try them on your real account and report each one:
+
+1. **Network cut while a video plays.** Turn the network off for half a minute: the player shows 网络传输中断 and 重试. With the network back, 重试 continues at the same position.
+2. **Start right after Windows.** Restart the computer and open MyPikPak at once: the first folder appears without a wait of several seconds.
+3. **Share status.** Compare a few entries of 我的分享 with the official client: each has the same status.
+4. **Sign out and in again** with Google: the files, the settings and the library are still there.
+5. **Drag and drop.** Drag a file and a folder from Explorer into the window: the upload dialog opens with both.
+6. **Default application.** Double-click a file without a preview (`.bin`, `.pdf`) and choose 用默认应用打开: Windows opens it or asks for a program.
+7. **External player.** Choose 外部播放器 in the player: the video opens there.
+8. **Library writing.** Scrape a work and write the result. It finishes, and no `.mpk-….tmp` file appears in Files, search or downloads. Choose 重试 on a work that was stuck in an earlier beta: it finishes too.
+9. **Actor pictures.** 影库 › 演员 › 获取头像: pictures appear while it runs, 停止 stops it, and an actor without a picture shows a letter.
+10. **Covers.** Scrape a work without an official cover: the preview shows a cover and names its source.
+11. **Codes.** Scrape `stars299`, `1pondo 010121_001`, `carib 010121-001`, `Tokyo-Hot n1500` and `HEYZO-1234`: each finds the right title.
+12. **Subtitles.** Scrape `SSIS-001` or another known work with 同时下载字幕 ticked: a subtitle named after the video appears next to it.
+13. **片单.** Right-click a nested list: 重命名, 移动到… and 删除 act on that list.
+14. **Archives.** Open a zip that contains a folder, extract it, and choose 打开文件夹. Extract the same archive again: it starts at the folder of the archive, and 更改 chooses another one.
+15. **Tar.** Select a folder and choose 打包为 tar: the row shows 打包中… until it is done. Then choose 解包为文件夹 on the `.tar`: the folder is back. A folder without files says why it cannot be packed.
+16. **Copy and move.** A folder cannot be copied or moved into itself or its own subfolder, also not through the search of the picker.
+17. **Upload.** Upload a file that already exists: 取消上传, 保留两者 and 跳过这些文件 each do what they say. Remove an unfinished upload and upload the file again: it keeps its name.
+18. **Download.** Download the same file twice quickly: the second one is refused with a clear message.
+19. **Cloud download.** Click a magnet link in the browser, with the app open and closed; copy a magnet link; open a torrent file. Each adds one task in the chosen folder. A copied web address (http or https) does not ask anything.
+20. **Share links.** Paste a full link into 查看分享码. Create a share: the card keeps the file size.
+21. **Right click.** Right-click the title area, an empty place and a row on several pages: the matching menu opens inside the window.
+22. **Keyboard.** Ctrl+A, Delete, F2, F5 and Backspace on several pages; Enter and Esc in a few dialogs, also right after ticking a box, for example in 加入片单.
+23. **Player.** Play an MP4 and an MKV with subtitles: seek, change the speed, and open an image while the video plays.
+24. **Speed.** Change pages, open folders, search and scroll the library: no visible wait.
+25. **Looks.** Go through the pages in a wide and a narrow window, with another wallpaper and brightness: nothing is cut or covered. Set 透明度 to 100: 影库 lets the wallpaper through like the other pages, and titles stand on it without a box and stay readable.
+26. **Scraping without waiting.** Scrape several works: the first results appear while the rest is still being looked up. Write one of them, close the panel, open it again: the search went on.
+27. **Organizing.** 影库 › ⋯ › 整理文件夹…: check the list for a few numbers you know, then organize one or two of them. The video and its photo set lie in one folder. 撤销上次整理 puts them back. Do it once right after uploading a folder: the new sets are in the list too.
+28. **Large upload.** Drop several folders with many pictures: each has a row with its progress. Pause and continue one, close the app and open it again: the upload goes on, and in the end each folder holds every file once. The time left appears after about a minute of sending and stays plausible after a pause.
+29. **Full drive.** When the drive is full, an upload or a cloud download says 云盘空间不足 and offers 查看空间. After making room, 继续 or 重试 works.
+
 ## [0.12.0-beta.9] - 2026-12-26
 
 This build repairs what the check of beta.8 on a real account found. It also adds large uploads, the organizing of cloud folders in 影库 and faster scraping.
