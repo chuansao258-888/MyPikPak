@@ -61,7 +61,7 @@ function createUnsupportedPort(overrides: Partial<PlaybackPort> = {}) {
 }
 
 describe("ViewerPage unsupported preview state (R58-D)", () => {
-  it("shows the unsupported card with name, size and the two actions instead of the generic read failure", async () => {
+  it("shows the unsupported card with name, size and 下载 instead of the generic read failure", async () => {
     const { port } = createUnsupportedPort();
     render(<ViewerPage port={port} entryId="raw-1" sessionId="s-1" />);
 
@@ -70,22 +70,23 @@ describe("ViewerPage unsupported preview state (R58-D)", () => {
     expect(card.getByText(/设计稿\.psd/)).toBeInTheDocument();
     expect(card.getByText(/50\.0 MB/)).toBeInTheDocument();
     expect(card.getByRole("button", { name: /^下载$/ })).toBeInTheDocument();
-    expect(card.getByRole("button", { name: "用默认应用打开" })).toBeInTheDocument();
+    expect(card.queryByRole("button", { name: "用默认应用打开" })).not.toBeInTheDocument();
     expect(screen.queryByText("预览读取失败")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "重新读取图片" })).not.toBeInTheDocument();
   });
 
-  it("routes 下载 to the download host action and 用默认应用打开 to the openDefaultApp host action", async () => {
+  it("routes 下载 to the download host action and omits 用默认应用打开", async () => {
     const { port, hostActions } = createUnsupportedPort();
     render(<ViewerPage port={port} entryId="raw-1" sessionId="s-1" />);
     await waitFor(() => expect(screen.getByText("此格式暂不支持预览")).toBeInTheDocument());
+    const card = within(screen.getByRole("alert"));
 
     fireEvent.click(screen.getByRole("button", { name: /^下载$/ }));
     await waitFor(() => expect(hostActions).toContain("download"));
-    fireEvent.click(screen.getByRole("button", { name: "用默认应用打开" }));
-    await waitFor(() => expect(hostActions).toContain("openDefaultApp"));
+    expect(card.queryByRole("button", { name: "用默认应用打开" })).not.toBeInTheDocument();
+    expect(card.getByText("服务器没有该格式的预览，可以下载原文件。", { exact: true })).toBeInTheDocument();
     expect(port.requestHostAction).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "openDefaultApp", expectedSessionId: "s-1" }),
+      expect.objectContaining({ action: "download", expectedSessionId: "s-1" }),
     );
   });
 
@@ -144,7 +145,7 @@ describe("LC-57 LC-55 a file without a preview", () => {
     await waitFor(() => expect(screen.getByText("此格式暂不支持预览")).toBeInTheDocument());
     const card = within(screen.getByRole("alert"));
     expect(card.getByRole("button", { name: /^下载$/ })).toBeInTheDocument();
-    expect(card.getByRole("button", { name: "用默认应用打开" })).toBeInTheDocument();
+    expect(card.queryByRole("button", { name: "用默认应用打开" })).not.toBeInTheDocument();
     expect(card.queryByRole("button", { name: "解包为文件夹" })).toBeNull();
     expect(port.readImage).not.toHaveBeenCalled();
     expect(port.readThumbnail).not.toHaveBeenCalled();

@@ -397,7 +397,6 @@ export function ViewerPage({
             name={displayName}
             sizeBytes={currentItem?.sizeBytes ?? null}
             onDownload={() => void handleMoreSelect("download")}
-            onOpenDefaultApp={() => void handleMoreSelect("openDefaultApp")}
             onUnpack={isTarName(displayName) && mergedCapabilities?.unpackTar !== false
               ? () => void handleMoreSelect("unpackTar")
               : undefined}

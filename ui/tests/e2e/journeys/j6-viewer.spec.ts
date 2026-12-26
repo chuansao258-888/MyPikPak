@@ -103,13 +103,13 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator("img.mp-viewer-image--preview")).toHaveCount(0);
   });
 
-  test(`VWR-B05: unsupported format shows card with 下载 and 用默认应用打开 (${vp.width}x${vp.height})`, async ({ page }) => {
+  test(`VWR-B05: unsupported format shows card with 下载 but not 用默认应用打开 (${vp.width}x${vp.height})`, async ({ page }) => {
     await page.setViewportSize(vp);
     await page.goto("/?scenario=viewer-preview-unsupported&chrome=hidden&delayMs=0");
 
     await expect(page.getByText("此格式暂不支持预览")).toBeVisible();
     await expect(page.getByRole("button", { name: "下载", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "用默认应用打开" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "用默认应用打开" })).toHaveCount(0);
   });
 
   test(`VWR-B02: three rapid clicks on different images present only the last; open timeout shows toast (${vp.width}x${vp.height})`, async ({ page }) => {

@@ -20,7 +20,7 @@ function contrastRatio(fg: string, bg: string): number {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-test("R58-D unsupported format shows the stage card with name, size, download and default-app actions", async ({ page }) => {
+test("R58-D unsupported format shows the stage card with name, size and 下载, without 用默认应用打开", async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 860 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=viewer-preview-unsupported&chrome=hidden&delayMs=0");
@@ -34,7 +34,7 @@ test("R58-D unsupported format shows the stage card with name, size, download an
   await expect(page.getByRole("button", { name: "重新读取图片" })).toHaveCount(0);
 
   await expect(card.getByRole("button", { name: "下载", exact: true })).toBeVisible();
-  await expect(card.getByRole("button", { name: "用默认应用打开" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "用默认应用打开" })).toHaveCount(0);
 
   // MU-24-style contrast on the reused overlay surface.
   const overlayBg = await card.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -45,8 +45,7 @@ test("R58-D unsupported format shows the stage card with name, size, download an
 
   await card.getByRole("button", { name: "下载", exact: true }).click();
   await expect(page.getByText("已加入下载队列")).toBeVisible();
-  await card.getByRole("button", { name: "用默认应用打开" }).click();
-  await expect(page.getByText("已转交工作区处理")).toBeVisible();
+  await expect(card.getByText("服务器没有该格式的预览，可以下载原文件。", { exact: true })).toBeVisible();
 
   await page.screenshot({ path: "dist/screenshots/viewer-preview-unsupported.png" });
 

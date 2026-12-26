@@ -22,6 +22,10 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - **Older 东热 titles were never found.** Their site keeps them under an inner number that the app did not recognize. They now get their data and the large cover of the site. Performers have their Japanese names there, as on DMM and JavDB, and the tags have their Simplified Chinese names.
 - A cover site that does not answer no longer makes the whole look-up of a title fail.
 
+### Removed
+
+- The card of a file without a preview no longer has 「用默认应用打开」: it could never open a file of the drive. Download the file first.
+
 ## [0.12.0-beta.10] - 2026-12-26
 
 This build only repairs what the check of beta.9 on a real account found. It has no new functions.
