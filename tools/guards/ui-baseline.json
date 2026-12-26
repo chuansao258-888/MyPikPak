@@ -1,10 +1,6 @@
 {
   "ui": {
     "UI-G6": {
-      "ui/src/ViewerBootstrapShell.tsx": [
-        "const isSessionClosed = state.code === \"session_changed\" || state.code === \"stale_session\";",
-        "const isSessionClosed = state.code === \"session_changed\" || state.code === \"stale_session\";"
-      ],
       "ui/src/app/WorkspacePages/content.tsx": [
         "if (error.code === \"session_changed\") onSessionChanged(error, sessionId);"
       ],

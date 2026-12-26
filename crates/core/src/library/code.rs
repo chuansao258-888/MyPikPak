@@ -62,14 +62,136 @@ pub struct ExtractedCode {
     pub kind: CodeKind,
 }
 
-/// Extract a normalized identifier from a folder or video filename together
-/// with its factory family. Folder names take precedence; video names are
-/// supplied largest-first and only the largest is used.
-pub fn extract_code(folder_name: &str, video_names: &[String]) -> Option<ExtractedCode> {
+/// One direct video of a work folder, with its size when the index knows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkVideo {
+    pub name: String,
+    pub size: Option<i64>,
+}
+
+/// The separated code carried by a folder name; it wins before video names.
+pub fn folder_code(folder_name: &str) -> Option<ExtractedCode> {
     extract_from(folder_name)
-        .or_else(|| video_names.first().and_then(|name| extract_from(name)))
-        .or_else(|| extract_bare(folder_name))
-        .or_else(|| video_names.first().and_then(|name| extract_bare(name)))
+}
+
+/// LIB-B69 outcome of the code rule for one work.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorkCode {
+    None,
+    One(ExtractedCode),
+    Several,
+}
+
+/// The number of `work_code` for callers that only want the number.
+pub fn extract_work_code(folder_name: &str, videos: &[WorkVideo]) -> Option<ExtractedCode> {
+    match work_code(folder_name, videos) {
+        WorkCode::One(code) => Some(code),
+        WorkCode::None | WorkCode::Several => None,
+    }
+}
+
+/// LIB-B69: choose a work's code. A code in the folder name wins, as before;
+/// otherwise only videos with at least 10 % of the largest video's size (all
+/// when sizes are missing) are considered. Exactly one distinct number wins,
+/// several yield no number, none falls back to the bare rules as before.
+/// One separated number beside a different bare number counts as several.
+/// `videos` is supplied largest first (size descending, id ascending).
+pub fn work_code(folder_name: &str, videos: &[WorkVideo]) -> WorkCode {
+    if let Some(code) = folder_code(folder_name) {
+        return WorkCode::One(code);
+    }
+    let largest = videos
+        .iter()
+        .filter_map(|video| video.size)
+        .filter(|size| *size > 0)
+        .max();
+    let eligible = videos
+        .iter()
+        .filter(|video| match (video.size, largest) {
+            (None, _) | (_, None) => true,
+            (Some(size), Some(max)) => {
+                size.saturating_mul(crate::limits::LIBRARY_VIDEO_SHARE_PERCENT) >= max
+            }
+        })
+        .collect::<Vec<_>>();
+    let multiple = videos.len() >= 2;
+    match distinct_video_codes(&eligible, |name| video_strong_code(name, multiple)) {
+        WorkCode::One(code) => {
+            let other_bare = eligible
+                .iter()
+                .filter(|video| video_strong_code(&video.name, multiple).is_none())
+                .filter_map(|video| extract_bare(&video.name))
+                .any(|bare| bare.value != code.value);
+            return if other_bare {
+                WorkCode::Several
+            } else {
+                WorkCode::One(code)
+            };
+        }
+        WorkCode::Several => return WorkCode::Several,
+        WorkCode::None => {}
+    }
+    if let Some(code) = extract_bare(folder_name) {
+        return WorkCode::One(code);
+    }
+    distinct_video_codes(&eligible, extract_bare)
+}
+
+fn distinct_video_codes(
+    videos: &[&WorkVideo],
+    pick: impl Fn(&str) -> Option<ExtractedCode>,
+) -> WorkCode {
+    let mut found: Option<ExtractedCode> = None;
+    for video in videos {
+        let Some(code) = pick(&video.name) else {
+            continue;
+        };
+        match found.take() {
+            Some(existing) if existing.value != code.value => return WorkCode::Several,
+            Some(existing) => found = Some(existing),
+            None => found = Some(code),
+        }
+    }
+    match found {
+        Some(code) => WorkCode::One(code),
+        None => WorkCode::None,
+    }
+}
+
+// reuse-ignore: LIB-B69 part-suffix code rule; title_text is display-name filtering
+fn video_strong_code(name: &str, allow_part: bool) -> Option<ExtractedCode> {
+    if let Some(code) = extract_from(name) {
+        return Some(code);
+    }
+    if !allow_part {
+        return None;
+    }
+    let stem = match name.rsplit_once('.') {
+        Some((stem, extension))
+            if !extension.is_empty() && extension.chars().all(|ch| ch.is_ascii_alphanumeric()) =>
+        {
+            stem
+        }
+        _ => name,
+    };
+    let (prefix, part) = stem.rsplit_once(['-', '_'])?;
+    (part.len() == 1 && part.bytes().all(|byte| byte.is_ascii_alphabetic()))
+        .then(|| extract_from(prefix))
+        .flatten()
+}
+
+/// Extract a normalized identifier from a folder or video filename together
+/// with its factory family. Video names are supplied largest-first; without
+/// sizes every supplied name is considered (LIB-B69).
+pub fn extract_code(folder_name: &str, video_names: &[String]) -> Option<ExtractedCode> {
+    let videos = video_names
+        .iter()
+        .map(|name| WorkVideo {
+            name: name.clone(),
+            size: None,
+        })
+        .collect::<Vec<_>>();
+    extract_work_code(folder_name, &videos)
 }
 
 /// Every distinct identifier in a name, in order of appearance (LIB-B35). The

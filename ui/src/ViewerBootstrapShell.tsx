@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Icon, IconButton, NoticeCard } from "./components";
+import { Icon, IconButton } from "./components";
 import { PlayerPage, type PlayerPort } from "./features/player";
 import { PlayerLoadingCover } from "./features/player/components/PlayerLoadingCover";
 import {
   TextReaderPage,
+  ViewerClosedCard,
   ViewerPage,
   ViewerWindowTopBar,
+  openFailureText,
   type PlaybackBootstrapResult,
   type PlaybackPort,
   type ViewerHostAction,
 } from "./features/viewer";
+import { classifyViewerFailure } from "./ipc/viewerFailure";
 import { subscribeViewerLifecycleEvents } from "./ipc/viewerWindowControls";
 import { useReloadGuard, useShortcut } from "./components/shortcuts";
 import { zhCN } from "./locales/zh-CN";
@@ -276,33 +279,13 @@ export function ViewerBootstrapShell({
   }
 
   if (state.status === "closed") {
-    const isSessionClosed = state.code === "session_changed" || state.code === "stale_session";
     return (
-      <main className="mp-viewer-root" aria-label={zhCN.viewer.regionLabel}>
-        <div className="mp-viewer-stage">
-          <NoticeCard
-            className="mp-viewer-overlay-card"
-            tone="error"
-            message={(
-              <>
-                <h1 className="mp-viewer-overlay-title">
-                  {isSessionClosed ? zhCN.viewer.bootstrapClosedTitle : zhCN.viewer.bootstrapFailedTitle}
-                </h1>
-                <p className="mp-viewer-overlay-desc">
-                  {isSessionClosed ? zhCN.viewer.bootstrapClosedDesc : zhCN.viewer.bootstrapFailedDesc}
-                </p>
-              </>
-            )}
-            action={(
-              <div className="mp-viewer-overlay-actions">
-                <Button variant="primary" onClick={requestClose}>
-                  {zhCN.viewer.closeWindow}
-                </Button>
-              </div>
-            )}
-          />
-        </div>
-      </main>
+      <ViewerClosedCard
+        {...openFailureText(classifyViewerFailure(state.code))}
+        windowTitle={title}
+        onClose={requestClose}
+        port={port}
+      />
     );
   }
 
@@ -315,6 +298,7 @@ export function ViewerBootstrapShell({
         sessionId={state.expectedSessionId}
         initialOpened={state.opened}
         initialPosterUrl={initialPosterUrl}
+        classifyFailure={classifyViewerFailure}
         capabilities={state.capabilities}
         onClose={onCloseWindow}
         onSessionChanged={(err) => {

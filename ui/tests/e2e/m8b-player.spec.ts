@@ -428,6 +428,30 @@ test("VWR-B21 pointer volume change then idle hides chrome and keeps shortcuts",
   expect(errors).toEqual([]);
 });
 
+// LC-74: jsdom has no layout, so only a browser proves that the stage does not clip the card away.
+test("LC-74 a failed open shows its card inside the player window", async ({ page }) => {
+  const shotsDir = path.resolve(import.meta.dirname, "../../dist/playwright/lc74");
+  fs.mkdirSync(shotsDir, { recursive: true });
+  for (const [width, height] of [[1440, 900], [980, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/viewer.html?scenario=player-open-failed&code=unsupported_capability");
+    const card = page.getByRole("alert");
+    await expect(card).toContainText("播放组件缺失或已损坏，请重新安装 MyPikPak");
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole("button", { name: "关闭窗口" })).toBeInViewport({ ratio: 1 });
+    // F3: the window bar stands above the card, so the window can be moved, minimised and closed.
+    const bar = page.locator(".mp-viewer-topbar"); // a header inside main is no banner landmark
+    await expect(bar).toBeInViewport({ ratio: 1 });
+    await expect(bar.getByRole("button", { name: "最小化窗口" })).toBeVisible();
+    const barBox = (await bar.boundingBox())!;
+    const cardBox = (await card.boundingBox())!;
+    expect(barBox.y).toBe(0);
+    expect(barBox.width).toBe(width);
+    expect(cardBox.y).toBeGreaterThanOrEqual(barBox.y + barBox.height);
+    await page.screenshot({ path: path.join(shotsDir, `open-failed-${width}.png`) });
+  }
+});
+
 // VWR-B22: the window bar is painted during bootstrap loading, and closing then
 // cancels the pending open (no later start) instead of waiting for playback.
 test("VWR-B22 loading window bar, close during bootstrap, no later start", async ({ page }) => {

@@ -54,9 +54,9 @@ impl PendingViewerOpens {
         mypikpak_core::sync::lock(&self.pending).insert(label.to_owned(), tx);
     }
 
-    /// The barrier a `playback_bootstrap` call should await, if one is pending.
-    /// `None` means the open already settled (or no early window exists), so
-    /// bootstrap proceeds directly to the committed core session.
+    /// The barrier a `playback_bootstrap` call should await: an open in flight
+    /// or a failed one (LC-74). `None` means the open committed (or no early
+    /// window exists), so bootstrap proceeds to the committed core session.
     pub fn subscribe(&self, label: &str) -> Option<watch::Receiver<Outcome>> {
         mypikpak_core::sync::lock(&self.pending)
             .get(label)
@@ -69,25 +69,30 @@ impl PendingViewerOpens {
     /// and tears down the late-committed core session (VWR-B22b).
     pub fn cancel(&self, label: &str) -> bool {
         if let Some(tx) = mypikpak_core::sync::lock(&self.pending).remove(label) {
+            let in_flight = tx.borrow().is_none();
             // Wake a waiting bootstrap; the window is closing or superseded.
             let _ = tx.send(Some(Err(PendingOpenFailure::Stale)));
-            true
+            in_flight
         } else {
             false
         }
     }
 
-    /// Settles the early open. The late-arriving page bootstrap receives the
-    /// same outcome once, then falls through to the core session (`Ok`) or
-    /// surfaces the error card (`Err`).
+    /// Settles the early open. `Ok` drops the barrier: bootstrap falls through
+    /// to the core session. LC-74: `Err` stays until the label is closed or
+    /// opened again, so a page that asks after the failure still gets its reason.
     pub fn resolve(&self, label: &str, result: Result<(), PendingOpenFailure>) {
-        if let Some(tx) = mypikpak_core::sync::lock(&self.pending).remove(label) {
-            let _ = tx.send(Some(result));
+        let mut pending = mypikpak_core::sync::lock(&self.pending);
+        if let Some(tx) = pending.get(label) {
+            tx.send_replace(Some(result));
+        }
+        if result.is_ok() {
+            pending.remove(label);
         }
     }
 
     /// Waits for `label`'s barrier, bounded by the caller's open deadline.
-    /// No barrier means the open already settled; proceed directly.
+    /// No barrier means the open committed; proceed directly.
     pub async fn await_open(&self, label: &str, timeout: Duration) -> Result<(), IpcError> {
         let Some(mut rx) = self.subscribe(label) else {
             return Ok(());

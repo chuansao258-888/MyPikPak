@@ -191,7 +191,8 @@ export function ViewerPage({
     stepNext();
   }, { scope: "window", preventDefault: false });
   useShortcut("viewer.close", "Escape", (context) => {
-    if (menuOpen) {
+    // LC-74: the card of an ended session has no menu to close first.
+    if (menuOpen && !sessionClosedCode) {
       context.event.preventDefault();
       setMenuOpen(false);
       moreBtnRef.current?.focus();
@@ -249,7 +250,13 @@ export function ViewerPage({
   const zoomText = hasReadyImage ? `${zoomPercent}%` : "—";
   const pageText = zhCN.viewer.pageLabel(items.length > 0 ? currentIndex + 1 : 0, items.length);
   if (sessionClosedCode) {
-    return <ViewerClosedCard onClose={() => void closeViewer()} />;
+    return (
+      <ViewerClosedCard
+        windowTitle={displayName}
+        onClose={() => void closeViewer()}
+        port={port}
+      />
+    );
   }
   const placeholderSize = fitPlaceholder(
     stageSize.width, stageSize.height,

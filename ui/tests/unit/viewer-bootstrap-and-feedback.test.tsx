@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ViewerBootstrapShell } from "../../src/ViewerBootstrapShell";
 import { useWorkspaceFeedback } from "../../src/app/hooks/useWorkspaceFeedback";
@@ -47,7 +47,7 @@ describe("ViewerBootstrapShell", () => {
     expect(openSpy).not.toHaveBeenCalled();
   });
 
-  it("renders closed-state card with one close button and no retry loop on session_changed/stale_session", async () => {
+  it("renders closed-state card with one close button on the card and no retry loop on session_changed/stale_session", async () => {
     const onCloseWindow = vi.fn();
     const bootstrap = vi.fn(async () => {
       throw { code: "session_changed" };
@@ -63,7 +63,7 @@ describe("ViewerBootstrapShell", () => {
 
     await waitFor(() => expect(screen.getByText("查看会话已关闭")).toBeInTheDocument());
     expect(bootstrap).toHaveBeenCalledTimes(1);
-    const closeBtn = screen.getByRole("button", { name: "关闭窗口" });
+    const closeBtn = within(screen.getByRole("alert")).getByRole("button", { name: "关闭窗口" });
     fireEvent.click(closeBtn);
     expect(onCloseWindow).toHaveBeenCalledTimes(1);
   });
@@ -191,7 +191,7 @@ describe("ViewerBootstrapShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "下一张" }));
     await waitFor(() => expect(screen.getByText("查看会话已关闭")).toBeInTheDocument());
     expect(bootstrap).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole("button", { name: "关闭窗口" }));
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "关闭窗口" }));
     expect(onCloseWindow).toHaveBeenCalledTimes(1);
   });
 

@@ -1000,3 +1000,337 @@ async fn manual_code_clear_routes_preview_by_discovered_kind() {
     assert_eq!(ten.calls(), 0);
     assert_eq!(paco.calls(), 1);
 }
+
+fn video_file(id: &str, name: &str, size: Option<u64>) -> (String, String, Option<u64>) {
+    (id.to_owned(), name.to_owned(), size)
+}
+
+fn custom_folder(
+    folder_id: &str,
+    folder_name: &str,
+    videos: Vec<(String, String, Option<u64>)>,
+) -> (tempfile::TempDir, SqliteTransferStore, i64) {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("mypikpak.sqlite3");
+    let store = SqliteTransferStore::open(&db).unwrap();
+    let g = store.begin_generation(search::A, 1).unwrap();
+    let mut entries = vec![
+        row(
+            "root-a",
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "Root A",
+        ),
+        row(
+            folder_id,
+            Some("root-a"),
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            folder_name,
+        ),
+    ];
+    for (id, name, size) in videos {
+        let mut entry = row(
+            &id,
+            Some(folder_id),
+            EntryKind::File,
+            EntryCategory::Video,
+            &name,
+        );
+        entry.size_bytes = size;
+        entries.push(entry);
+    }
+    store.insert_batch(search::A, g, &entries).unwrap();
+    store
+        .activate_generation(
+            search::A,
+            g,
+            search::coverage(true),
+            1,
+            entries.len() as u64,
+            2,
+        )
+        .unwrap();
+    set_coverage(&dir, g, "root-a", true);
+    set_coverage(&dir, g, folder_id, true);
+    (dir, store, g)
+}
+
+fn ambiguous_folder(
+    folder_id: &str,
+    folder_name: &str,
+) -> (tempfile::TempDir, SqliteTransferStore, i64) {
+    let videos = (0..20_u64)
+        .map(|i| {
+            (
+                format!("video-{i:02}"),
+                format!("MPT-{:03}.mp4", 100 + i),
+                Some(1_000_000 + i),
+            )
+        })
+        .collect();
+    custom_folder(folder_id, folder_name, videos)
+}
+
+fn stored_work(
+    dir: &tempfile::TempDir,
+    folder_id: &str,
+) -> (Option<String>, Option<String>, String) {
+    Connection::open(dir.path().join("mypikpak.sqlite3"))
+        .unwrap()
+        .query_row(
+            "SELECT code,code_kind,state FROM library_works WHERE account_scope=?1 AND folder_id=?2",
+            params![search::A, folder_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap()
+}
+
+fn stored_manual_code(dir: &tempfile::TempDir, folder_id: &str) -> Option<String> {
+    Connection::open(dir.path().join("mypikpak.sqlite3"))
+        .unwrap()
+        .query_row(
+            "SELECT manual_code FROM library_works WHERE account_scope=?1 AND folder_id=?2",
+            params![search::A, folder_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn set_stored_code(dir: &tempfile::TempDir, folder_id: &str, code: &str, state: &str) {
+    Connection::open(dir.path().join("mypikpak.sqlite3"))
+        .unwrap()
+        .execute(
+            "UPDATE library_works SET code=?3,code_kind='censored',state=?4 WHERE account_scope=?1 AND folder_id=?2",
+            params![search::A, folder_id, code, state],
+        )
+        .unwrap();
+}
+
+#[test]
+fn lib_b69_flat_folder_twenty_numbers_full_sync_and_upgrade() {
+    let (dir, store, _g) = ambiguous_folder("flat", "Flat folder");
+    import(&store, &["root-a"]);
+    assert_eq!(
+        stored_work(&dir, "flat"),
+        (None, None, "no_code".to_owned())
+    );
+    let second = LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(second.rows_written, 0, "a second sync changes nothing");
+    set_stored_code(&dir, "flat", "MPT-102", "unscraped");
+    let upgraded = LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(
+        upgraded.rows_written, 1,
+        "an older stored number is cleared"
+    );
+    assert_eq!(
+        stored_work(&dir, "flat"),
+        (None, None, "no_code".to_owned())
+    );
+    let again = LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(again.rows_written, 0, "the upgraded row stays cleared");
+}
+
+#[test]
+fn lib_b69_flat_folder_twenty_numbers_patch_sync_upgrade() {
+    let (dir, store, _g) = ambiguous_folder("flat", "Flat folder");
+    import(&store, &["root-a"]);
+    set_stored_code(&dir, "flat", "MPT-102", "unscraped");
+    let upgraded = LibraryStore::sync_parents(&store, search::A, &["root-a".into()]).unwrap();
+    assert_eq!(
+        upgraded.rows_written, 1,
+        "patch sync clears the older number"
+    );
+    assert_eq!(
+        stored_work(&dir, "flat"),
+        (None, None, "no_code".to_owned())
+    );
+    let again = LibraryStore::sync_parents(&store, search::A, &["root-a".into()]).unwrap();
+    assert_eq!(again.rows_written, 0, "a second patch sync changes nothing");
+}
+
+#[test]
+fn lib_b69_advert_below_ten_percent_is_ignored() {
+    let videos = vec![
+        video_file("film", "ABC-123.mp4", Some(2 * 1024 * 1024 * 1024)),
+        video_file("advert", "SALE-001.mp4", Some(5 * 1024 * 1024)),
+    ];
+    let (dir, store, _g) = custom_folder("work", "Film", videos);
+    import(&store, &["root-a"]);
+    assert_eq!(
+        stored_work(&dir, "work"),
+        (
+            Some("ABC-123".to_owned()),
+            Some("censored".to_owned()),
+            "unscraped".to_owned()
+        )
+    );
+    LibraryStore::set_manual_code(&store, search::A, "work", Some("MAN-001"), 20).unwrap();
+    LibraryStore::set_manual_code(&store, search::A, "work", None, 21).unwrap();
+    assert_eq!(
+        stored_work(&dir, "work").0.as_deref(),
+        Some("ABC-123"),
+        "clearing the manual code restores the discovered number with the same rule"
+    );
+}
+
+#[test]
+fn lib_b69_folder_name_wins_over_many_video_numbers() {
+    let (dir, store, _g) = ambiguous_folder("named", "MPT-102 collection");
+    import(&store, &["root-a"]);
+    assert_eq!(
+        stored_work(&dir, "named"),
+        (
+            Some("MPT-102".to_owned()),
+            Some("censored".to_owned()),
+            "unscraped".to_owned()
+        )
+    );
+}
+
+#[test]
+fn lib_b69_parts_share_a_number_and_solo_video_is_unchanged() {
+    let parts = vec![
+        video_file("va", "ABC-123-A.mp4", Some(900)),
+        video_file("vb", "ABC-123-B.mp4", Some(800)),
+    ];
+    let (dir, store, _g) = custom_folder("parts", "Parts", parts);
+    import(&store, &["root-a"]);
+    assert_eq!(
+        stored_work(&dir, "parts"),
+        (
+            Some("ABC-123".to_owned()),
+            Some("censored".to_owned()),
+            "unscraped".to_owned()
+        )
+    );
+    let solo = vec![video_file("va", "ABC-123-A.mp4", Some(900))];
+    let (dir, store, _g) = custom_folder("solo", "Solo", solo);
+    import(&store, &["root-a"]);
+    assert_eq!(
+        stored_work(&dir, "solo"),
+        (None, None, "no_code".to_owned())
+    );
+}
+
+#[test]
+fn lib_b69_manual_code_is_never_touched() {
+    let (dir, store, _g) = ambiguous_folder("flat", "Flat folder");
+    import(&store, &["root-a"]);
+    LibraryStore::set_manual_code(&store, search::A, "flat", Some("MAN-001"), 20).unwrap();
+    LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(stored_manual_code(&dir, "flat").as_deref(), Some("MAN-001"));
+    let (code, kind, state) = stored_work(&dir, "flat");
+    assert_eq!(code.as_deref(), Some("MAN-001"));
+    assert_eq!(kind.as_deref(), Some("censored"));
+    assert_ne!(state, "no_code");
+    let second = LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(second.rows_written, 0, "the manual work stays untouched");
+    LibraryStore::set_manual_code(&store, search::A, "flat", None, 21).unwrap();
+    assert_eq!(stored_manual_code(&dir, "flat"), None);
+    assert_eq!(
+        stored_work(&dir, "flat"),
+        (None, None, "no_code".to_owned()),
+        "a folder with several numbers is without a number at once"
+    );
+    assert_eq!(
+        LibraryStore::sync_now(&store, search::A)
+            .unwrap()
+            .rows_written,
+        0
+    );
+}
+
+/// D-0: only several numbers clear; a name without one keeps the stored number.
+fn assert_lost_number_is_kept(sync: impl Fn(&SqliteTransferStore)) {
+    let videos = vec![
+        video_file("va", "movie.mp4", Some(900)),
+        video_file("vb", "clip.mp4", Some(800)),
+    ];
+    let (dir, store, _g) = custom_folder("renamed", "ABC-123", videos);
+    import(&store, &["root-a"]);
+    let before = stored_work(&dir, "renamed");
+    assert_eq!(before.0.as_deref(), Some("ABC-123"));
+    Connection::open(dir.path().join("mypikpak.sqlite3"))
+        .unwrap()
+        .execute(
+            "UPDATE search_index_entries SET display_name='Holiday',folded_name='holiday' WHERE entry_id='renamed'",
+            [],
+        )
+        .unwrap();
+    sync(&store);
+    assert_eq!(stored_work(&dir, "renamed"), before);
+}
+
+#[test]
+fn lib_b69_name_without_number_keeps_code_in_full_sync() {
+    assert_lost_number_is_kept(|store| {
+        LibraryStore::sync_now(store, search::A).unwrap();
+    });
+}
+
+#[test]
+fn lib_b69_name_without_number_keeps_code_in_patch_sync() {
+    assert_lost_number_is_kept(|store| {
+        LibraryStore::sync_parents(store, search::A, &["root-a".into()]).unwrap();
+    });
+}
+
+#[test]
+fn lib_b69_nfo_and_scraped_data_keep_code_and_state() {
+    let (dir, store, _g) = ambiguous_folder("with-nfo", "NFO folder");
+    import(&store, &["root-a"]);
+    set_stored_code(&dir, "with-nfo", "MPT-102", "nfo");
+    let db = dir.path().join("mypikpak.sqlite3");
+    Connection::open(&db)
+        .unwrap()
+        .execute(
+            "UPDATE library_works SET nfo_entry_id='nfo-1' WHERE account_scope=?1 AND folder_id='with-nfo'",
+            [search::A],
+        )
+        .unwrap();
+    let nfo = LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(nfo.rows_written, 0, "an NFO work stays untouched");
+    assert_eq!(
+        stored_work(&dir, "with-nfo"),
+        (
+            Some("MPT-102".to_owned()),
+            Some("censored".to_owned()),
+            "nfo".to_owned()
+        )
+    );
+    assert_eq!(
+        LibraryStore::sync_now(&store, search::A)
+            .unwrap()
+            .rows_written,
+        0
+    );
+
+    let (dir, store, _g) = ambiguous_folder("scraped", "Scraped folder");
+    import(&store, &["root-a"]);
+    set_stored_code(&dir, "scraped", "MPT-102", "scraped");
+    Connection::open(dir.path().join("mypikpak.sqlite3"))
+        .unwrap()
+        .execute(
+            "UPDATE library_works SET scraped_at=100 WHERE account_scope=?1 AND folder_id='scraped'",
+            [search::A],
+        )
+        .unwrap();
+    let scraped = LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(scraped.rows_written, 0, "a scraped work stays untouched");
+    assert_eq!(
+        stored_work(&dir, "scraped"),
+        (
+            Some("MPT-102".to_owned()),
+            Some("censored".to_owned()),
+            "scraped".to_owned()
+        )
+    );
+    assert_eq!(
+        LibraryStore::sync_now(&store, search::A)
+            .unwrap()
+            .rows_written,
+        0
+    );
+}

@@ -1,7 +1,7 @@
 use super::discover::{self, SyncPlan};
 use super::metadata;
 use crate::store::SqliteTransferStore;
-use mypikpak_core::library::{ExtractedCode, WorksPage, extract_code};
+use mypikpak_core::library::{WorkCode, WorkVideo, WorksPage, folder_code, work_code};
 use mypikpak_domain::{
     error::DomainError,
     library::{FacetFilter, LibraryWork, WorkSort, WorkState},
@@ -29,8 +29,13 @@ enum SyncWrite {
 }
 
 const INSERT_WORK_SQL: &str = "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,manual_code,last_parent_id,discovered_at,updated_at,code_kind) VALUES(?1,?2,?3,?4,1,?5,NULL,?6,?7,?7,?8) ON CONFLICT(account_scope,folder_id) DO NOTHING";
-const UPDATE_WORK_SQL: &str = "UPDATE library_works SET root_id=?3,visible=1,state=?4,code=COALESCE(code,?5),last_parent_id=?6,updated_at=?7,code_kind=?8 WHERE account_scope=?1 AND folder_id=?2";
-const DISCOVERED_SOURCE_SQL: &str = "SELECT e.display_name,(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM search_index_entries e JOIN search_index_generations g ON g.account_scope=e.account_scope AND g.generation=e.generation WHERE e.account_scope=?1 AND g.state='active' AND e.entry_id=?2 AND e.entry_kind='folder'";
+/// A NULL `?5` clears the stored number, except on a work with a manual number,
+/// NFO or scraped data (it may have got them after the sync read its snapshot).
+const UPDATE_WORK_SQL: &str = "UPDATE library_works SET root_id=?3,visible=1,state=CASE WHEN ?5 IS NULL AND state NOT IN ('missing','outside') AND (coalesce(manual_code,'')<>'' OR nfo_entry_id IS NOT NULL OR scraped_at IS NOT NULL OR source IS NOT NULL) THEN state ELSE ?4 END,code=CASE WHEN ?5 IS NULL AND coalesce(manual_code,'')='' AND nfo_entry_id IS NULL AND scraped_at IS NULL AND source IS NULL THEN NULL ELSE COALESCE(code,?5) END,last_parent_id=?6,updated_at=?7,code_kind=CASE WHEN ?5 IS NULL AND (coalesce(manual_code,'')<>'' OR nfo_entry_id IS NOT NULL OR scraped_at IS NOT NULL OR source IS NOT NULL) THEN code_kind ELSE ?8 END WHERE account_scope=?1 AND folder_id=?2";
+/// `?7`: the folder has several numbers, so no number stays without NFO or scraped data.
+const SET_MANUAL_CODE_SQL: &str = "UPDATE library_works SET manual_code=?3,code=CASE WHEN ?7 AND nfo_entry_id IS NULL AND scraped_at IS NULL AND source IS NULL THEN NULL ELSE ?4 END,code_kind=CASE WHEN ?7 AND nfo_entry_id IS NULL AND scraped_at IS NULL AND source IS NULL THEN NULL ELSE ?5 END,state=CASE WHEN ?7 AND nfo_entry_id IS NULL AND scraped_at IS NULL AND source IS NULL THEN 'no_code' ELSE state END,updated_at=?6 WHERE account_scope=?1 AND folder_id=?2";
+const DISCOVERED_FOLDER_SQL: &str = "SELECT e.display_name,g.generation FROM search_index_entries e JOIN search_index_generations g ON g.account_scope=e.account_scope AND g.generation=e.generation WHERE e.account_scope=?1 AND g.state='active' AND e.entry_id=?2 AND e.entry_kind='folder'";
+const DISCOVERED_SOURCE_SQL: &str = "SELECT v.display_name,v.size_bytes,v.entry_id FROM search_index_entries v INDEXED BY idx_search_entries_video WHERE v.account_scope=?1 AND v.generation=?2 AND v.parent_id=?3 AND v.entry_kind='file' AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id";
 const HIDE_OUTSIDE_SQL: &str = "UPDATE library_works SET state='outside',visible=0,last_parent_id=COALESCE(?3,last_parent_id),updated_at=?4 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'outside' OR visible<>0)";
 const HIDE_MISSING_SQL: &str = "UPDATE library_works SET state='missing',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'missing' OR visible<>0)";
 const REFRESH_PARENT_SQL: &str = "UPDATE library_works SET last_parent_id=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2";
@@ -41,8 +46,8 @@ const EXISTING_WORKS_COLUMNS: &str = "folder_id,root_id,state,visible,code,manua
 /// in the work folder. Works are folders holding their direct videos
 /// (LIB-B02 discovery), so `parent_id = w.folder_id` is both the work folder
 /// and the folder holding those videos. `__GEN__` is the active generation.
-const SUBTITLE_EXISTS_SQL: &str = "EXISTS(SELECT 1 FROM search_index_entries s INDEXED BY idx_search_entries_parent WHERE s.account_scope=w.account_scope AND s.generation=__GEN__ AND s.parent_id=w.folder_id AND s.entry_kind='file' AND (lower(s.display_name) LIKE '%.srt' OR lower(s.display_name) LIKE '%.ass' OR lower(s.display_name) LIKE '%.ssa' OR lower(s.display_name) LIKE '%.vtt'))";
-const SUBTITLE_COUNT_SQL: &str = "(SELECT count(*) FROM search_index_entries s INDEXED BY idx_search_entries_parent WHERE s.account_scope=w.account_scope AND s.generation=__GEN__ AND s.parent_id=w.folder_id AND s.entry_kind='file' AND (lower(s.display_name) LIKE '%.srt' OR lower(s.display_name) LIKE '%.ass' OR lower(s.display_name) LIKE '%.ssa' OR lower(s.display_name) LIKE '%.vtt'))";
+const SUBTITLE_EXISTS_SQL: &str = "EXISTS(SELECT 1 FROM search_index_entries s INDEXED BY idx_search_entries_sidecar WHERE s.account_scope=w.account_scope AND s.generation=__GEN__ AND s.parent_id=w.folder_id AND s.entry_kind='file' AND substr(lower(s.display_name),-4) IN ('.srt','.ass','.ssa','.vtt','.nfo') AND substr(lower(s.display_name),-4)<>'.nfo')";
+const SUBTITLE_COUNT_SQL: &str = "(SELECT count(*) FROM search_index_entries s INDEXED BY idx_search_entries_sidecar WHERE s.account_scope=w.account_scope AND s.generation=__GEN__ AND s.parent_id=w.folder_id AND s.entry_kind='file' AND substr(lower(s.display_name),-4) IN ('.srt','.ass','.ssa','.vtt','.nfo') AND substr(lower(s.display_name),-4)<>'.nfo')";
 
 fn fill_generation(sql: &str, generation: i64) -> String {
     sql.replace("__GEN__", &generation.to_string())
@@ -365,16 +370,34 @@ fn discovered_code(
     conn: &Connection,
     account: &str,
     folder: &str,
-) -> Result<Option<ExtractedCode>, DomainError> {
-    let row = conn
-        .query_row(DISCOVERED_SOURCE_SQL, [account, folder], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+) -> Result<WorkCode, DomainError> {
+    let Some((folder_name, generation)) = conn
+        .query_row(DISCOVERED_FOLDER_SQL, [account, folder], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
         })
         .optional()
+        .map_err(|_| DomainError::StorageFailed)?
+    else {
+        return Ok(WorkCode::None);
+    };
+    if let Some(code) = folder_code(&folder_name) {
+        return Ok(WorkCode::One(code));
+    }
+    let mut stmt = conn
+        .prepare(DISCOVERED_SOURCE_SQL)
         .map_err(|_| DomainError::StorageFailed)?;
-    Ok(row.and_then(|(folder_name, video)| {
-        extract_code(&folder_name, &video.into_iter().collect::<Vec<_>>())
-    }))
+    let rows = stmt
+        .query_map(params![account, generation, folder], |row| {
+            Ok(WorkVideo {
+                name: row.get(0)?,
+                size: row.get(1)?,
+            })
+        })
+        .map_err(|_| DomainError::StorageFailed)?;
+    let videos = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| DomainError::StorageFailed)?;
+    Ok(work_code(&folder_name, &videos))
 }
 
 pub(super) fn set_manual_code(
@@ -399,9 +422,14 @@ pub(super) fn set_manual_code(
         };
         // CR-7/CRX-7: clearing the manual code restores the discovered code and
         // its kind immediately from the active index folder/video.
-        let discovered = match code {
-            Some(_) => None,
+        let outcome = match code {
+            Some(_) => WorkCode::None,
             None => discovered_code(conn, &account, &folder)?,
+        };
+        let several = matches!(outcome, WorkCode::Several);
+        let discovered = match outcome {
+            WorkCode::One(found) => Some(found),
+            WorkCode::None | WorkCode::Several => None,
         };
         let (new_code, kind) = metadata::code_kind_pair(
             code.as_deref(),
@@ -412,8 +440,8 @@ pub(super) fn set_manual_code(
         );
         let changed = conn
             .execute(
-                "UPDATE library_works SET manual_code=?3,code=?4,code_kind=?5,updated_at=?6 WHERE account_scope=?1 AND folder_id=?2",
-                params![account, folder, code, new_code, kind, now],
+                SET_MANUAL_CODE_SQL,
+                params![account, folder, code, new_code, kind, now, several],
             )
             .map_err(|_| DomainError::StorageFailed)?;
         if changed == 0 {
@@ -572,14 +600,18 @@ mod subtitle_tests {
         .unwrap();
     }
 
-    fn plan(conn: &Connection, sql: &str) -> String {
-        conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
-            .unwrap()
-            .query_map([], |row| row.get::<_, String>(3))
+    fn plan_with(conn: &Connection, sql: &str, args: &[&dyn rusqlite::ToSql]) -> String {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let details = stmt
+            .query_map(args, |row| row.get::<_, String>(3))
             .unwrap()
             .collect::<Result<Vec<_>, _>>()
-            .unwrap()
-            .join("\n")
+            .unwrap();
+        details.join("\n")
+    }
+
+    fn plan(conn: &Connection, sql: &str) -> String {
+        plan_with(conn, sql, &[])
     }
 
     fn page_plan(conn: &Connection) -> String {
@@ -771,25 +803,82 @@ mod subtitle_tests {
     }
 
     #[test]
-    fn lib2_5_subtitle_plan_uses_parent_index() {
-        let (_dir, _store, conn) = setup();
+    fn perf5_subtitle_plan_uses_sidecar_index() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::migrations::apply(&mut conn, crate::migrations::MIGRATIONS).unwrap();
         let page = page_plan(&conn);
-        assert!(page.contains("idx_search_entries_parent"), "{page}");
+        assert_eq!(
+            page.matches("USING INDEX idx_search_entries_sidecar")
+                .count(),
+            2,
+            "{page}"
+        );
         assert!(!page.contains("SCAN search_index_entries"), "{page}");
         let exists = fill_generation(SUBTITLE_EXISTS_SQL, 1);
+        let exists = plan(
+            &conn,
+            &format!(
+                "SELECT w.folder_id FROM library_works AS w WHERE w.account_scope='a' AND w.visible=1 AND {exists}"
+            ),
+        );
+        assert!(
+            exists.contains("USING INDEX idx_search_entries_sidecar"),
+            "{exists}"
+        );
+        assert!(!exists.contains("SCAN search_index_entries"), "{exists}");
+        let count = fill_generation(SUBTITLE_COUNT_SQL, 1);
         let count = plan(
             &conn,
             &format!(
-                "SELECT count(*) FROM library_works AS w WHERE w.account_scope='a' AND w.visible=1 AND {exists}"
+                "SELECT w.folder_id,{count} FROM library_works AS w WHERE w.account_scope='a' AND w.visible=1"
             ),
         );
-        assert!(count.contains("idx_search_entries_parent"), "{count}");
+        assert!(
+            count.contains("USING INDEX idx_search_entries_sidecar"),
+            "{count}"
+        );
         assert!(!count.contains("SCAN search_index_entries"), "{count}");
     }
 
     #[test]
+    fn perf5_subtitle_edges_match_old_rules() {
+        let (_dir, store, conn) = setup();
+        work(&conn, "w", 1);
+        entry(&conn, "v", "w", "movie.mp4", "file", "video");
+        for (id, name) in [
+            ("s1", "A.SRT"),
+            ("s2", ".srt"),
+            ("s3", "a.srt"),
+            ("n1", "x.nfo"),
+            ("n2", "nfo"),
+            ("d1", "abc"),
+            ("d2", "a"),
+        ] {
+            entry(&conn, id, "w", name, "file", "other");
+        }
+        let (works, _, _) = page(&store, &FacetFilter::default(), None, 10);
+        let fetched = works.iter().find(|w| w.folder_id == "w").unwrap();
+        assert!(fetched.has_subtitle);
+        assert_eq!(fetched.subtitle_count, 3);
+    }
+
+    #[test]
+    fn perf5_discovered_source_uses_video_index_on_empty_db() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::migrations::apply(&mut conn, crate::migrations::MIGRATIONS).unwrap();
+        let (account, generation, folder) = ("a", 1_i64, "w");
+        let args: Vec<&dyn rusqlite::ToSql> = vec![&account, &generation, &folder];
+        let access = plan_with(&conn, super::DISCOVERED_SOURCE_SQL, &args);
+        assert!(
+            access.contains("USING INDEX idx_search_entries_video"),
+            "{access}"
+        );
+        assert!(!access.contains("SCAN search_index_entries"), "{access}");
+    }
+
+    #[test]
     #[ignore = "perf: 1M-row index, 20k works"]
-    fn lib2_5_subtitle_aggregation_1m_rows() {
+    fn perf5_subtitle_count_scale_1m_rows() {
         let (_dir, store, conn) = setup();
         let tx = conn.unchecked_transaction().unwrap();
         {
@@ -837,7 +926,7 @@ mod subtitle_tests {
         tx.commit().unwrap();
         conn.execute_batch("ANALYZE").unwrap();
         let plan = page_plan(&conn);
-        assert!(plan.contains("idx_search_entries_parent"), "{plan}");
+        assert!(plan.contains("idx_search_entries_sidecar"), "{plan}");
         assert!(!plan.contains("SCAN search_index_entries"), "{plan}");
         page(&store, &FacetFilter::default(), None, 20);
         let mut best = std::time::Duration::MAX;

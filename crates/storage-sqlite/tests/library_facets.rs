@@ -287,16 +287,16 @@ fn lib_b02_sync_20k_works_on_1m_index_under_2s() {
     }
     tx.commit().unwrap();
     c.execute_batch("ANALYZE").unwrap();
-    let tree_plan = c.prepare("EXPLAIN QUERY PLAN WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT 'root',NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope='a' AND e.generation=1 AND e.entry_kind='folder' AND t.depth<9) SELECT id,parent_id,depth FROM tree")
+    let tree_plan = c.prepare("EXPLAIN QUERY PLAN WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT 'root',NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_folder ON e.parent_id=t.id WHERE e.account_scope='a' AND e.generation=1 AND e.entry_kind='folder' AND t.depth<9) SELECT id,parent_id,depth FROM tree")
         .unwrap().query_map([], |row| row.get::<_, String>(3)).unwrap().collect::<Result<Vec<_>, _>>().unwrap().join("\n");
     assert!(
-        tree_plan.contains("idx_search_entries_parent"),
+        tree_plan.contains("idx_search_entries_folder"),
         "{tree_plan}"
     );
-    let video_plan = c.prepare("EXPLAIN QUERY PLAN SELECT parent_id,display_name,COALESCE(size_bytes,0),entry_id FROM search_index_entries INDEXED BY idx_search_entries_preview WHERE account_scope='a' AND generation=1 AND entry_kind='file' AND category IN ('image','video') AND category='video' AND parent_id IN ('root') ORDER BY parent_id")
+    let video_plan = c.prepare("EXPLAIN QUERY PLAN SELECT parent_id,display_name,size_bytes,entry_id FROM search_index_entries INDEXED BY idx_search_entries_video WHERE account_scope='a' AND generation=1 AND entry_kind='file' AND category='video' AND parent_id IN ('root') ORDER BY parent_id")
         .unwrap().query_map([], |row| row.get::<_, String>(3)).unwrap().collect::<Result<Vec<_>, _>>().unwrap().join("\n");
     assert!(
-        video_plan.contains("idx_search_entries_preview"),
+        video_plan.contains("idx_search_entries_video"),
         "{video_plan}"
     );
     assert!(!video_plan.contains("USE TEMP B-TREE"), "{video_plan}");

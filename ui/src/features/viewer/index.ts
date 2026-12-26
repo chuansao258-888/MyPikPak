@@ -5,6 +5,7 @@ export {
   type EventDisposition,
 } from "./state/sessionHelpers";
 export { hostActionNotice } from "./state/hostActionNotice";
+export { openFailureText, type ViewerFailureClass } from "./state/openFailureText";
 export { ViewerPage, type ViewerPageProps } from "./ViewerPage";
 export { TextReaderPage, type TextReaderPageProps } from "./TextReaderPage";
 export { ViewerWindowTopBar } from "./components/ViewerWindowTopBar";

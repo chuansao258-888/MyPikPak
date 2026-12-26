@@ -91,6 +91,18 @@ if (raw === "player-bootstrap-loading") {
   createRoot(element).render(
     <BootstrapLoadingProbe setup={createSyntheticPlayerPorts("player-landscape-playing")} />,
   );
+} else if (raw === "player-open-failed") {
+  // LC-74: the player window whose `playback_open` failed; `code` picks the reason.
+  const setup = createSyntheticPlayerPorts("player-landscape-playing");
+  createRoot(element).render(
+    <ViewerBootstrapShell
+      bootstrap={() => Promise.reject({ code: params.get("code") ?? "network_failed" })}
+      port={setup.playbackPort}
+      onCloseWindow={() => undefined}
+      kindHint="player"
+      initialTitle="demo-video.mp4"
+    />,
+  );
 } else if (isPlayerScenario(raw)) {
   const setup = createSyntheticPlayerPorts(raw, params.get("entryId") ?? undefined);
   createRoot(element).render(

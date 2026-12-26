@@ -6,7 +6,8 @@
     clippy::panic
 )]
 use mypikpak_core::library::{
-    CodeKind, D2PassVariant, classify, extract_code, normalize_bare_code,
+    CodeKind, D2PassVariant, WorkCode, WorkVideo, classify, extract_code, extract_work_code,
+    normalize_bare_code, work_code,
 };
 
 /// LIB-B03 still pins the normalized value; R6 added the factory kind, so the
@@ -85,9 +86,97 @@ fn lib_b03_code_extract_table() {
         extract_code(
             "Folder",
             &["no-code-largest.mkv".into(), "ABP-123.mp4".into()]
-        ),
-        None,
-        "the store orders video names by descending file size so only the largest filename is consulted first",
+        )
+        .map(|code| code.value),
+        Some("ABP-123".into()),
+        "LIB-B69: without sizes all video names are considered and one distinct number wins",
+    );
+}
+
+fn work_video(name: &str, size: Option<i64>) -> WorkVideo {
+    WorkVideo {
+        name: name.to_owned(),
+        size,
+    }
+}
+
+#[test]
+fn lib_b69_many_video_numbers_yield_no_code() {
+    let videos = (0..20_i64)
+        .map(|i| work_video(&format!("MPT-{:03}.mp4", 100 + i), Some(1_000_000 + i)))
+        .collect::<Vec<_>>();
+    assert_eq!(extract_work_code("Flat folder", &videos), None);
+    assert_eq!(
+        extract_work_code("MPT-102 collection", &videos).map(|code| code.value),
+        Some("MPT-102".into()),
+        "a number in the folder name wins"
+    );
+}
+
+#[test]
+fn lib_b69_advert_below_ten_percent_is_ignored() {
+    let videos = [
+        work_video("ABC-123.mp4", Some(2_000_000_000)),
+        work_video("SALE-001.mp4", Some(5_000_000)),
+    ];
+    assert_eq!(
+        extract_work_code("Film", &videos).map(|code| code.value),
+        Some("ABC-123".into())
+    );
+    let boundary = [
+        work_video("ABC-123.mp4", Some(1_000)),
+        work_video("SALE-001.mp4", Some(100)),
+    ];
+    assert_eq!(extract_work_code("Film", &boundary), None);
+    let missing = [
+        work_video("ABC-123.mp4", None),
+        work_video("SALE-001.mp4", None),
+    ];
+    assert_eq!(extract_work_code("Film", &missing), None);
+}
+
+#[test]
+fn lib_b69_parts_of_one_title_share_a_number() {
+    let videos = [
+        work_video("ABC-123-A.mp4", Some(900)),
+        work_video("ABC-123-B.mp4", Some(800)),
+    ];
+    assert_eq!(
+        extract_work_code("Parts", &videos).map(|code| code.value),
+        Some("ABC-123".into())
+    );
+}
+
+#[test]
+fn lib_b69_one_video_behaves_as_before() {
+    for (folder, name, expected) in [
+        ("Folder", "ABC-123.mp4", Some("ABC-123")),
+        ("Folder", "ABC-123-A.mp4", None),
+        ("BJ0123", "stars299.mp4", Some("BJ-0123")),
+        ("Movie", "stars299.mp4", Some("STARS-299")),
+        ("ABC-123", "stars299.mp4", Some("ABC-123")),
+        ("Noise", "movie.mp4", None),
+    ] {
+        let got = extract_work_code(folder, &[work_video(name, Some(10))]).map(|code| code.value);
+        assert_eq!(got.as_deref(), expected, "{folder} / {name}");
+    }
+}
+
+#[test]
+fn lib_b69_separated_and_different_bare_numbers_are_several() {
+    let videos = [
+        work_video("ABP-123.mp4", Some(10)),
+        work_video("stars299.mp4", Some(9)),
+    ];
+    assert_eq!(work_code("BJ0123", &videos), WorkCode::Several);
+    let same = [
+        work_video("ABP-123.mp4", Some(10)),
+        work_video("abp123.mp4", Some(9)),
+    ];
+    assert_eq!(
+        extract_work_code("BJ0123", &same).map(|code| code.value),
+        Some("ABP-123".into()),
+        "the same bare number is one number, and it beats a bare folder code"
     );
 }
 

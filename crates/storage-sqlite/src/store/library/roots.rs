@@ -11,7 +11,7 @@ const ROOT_IS_ACTIVE_FOLDER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_inde
 
 /// Descendant already-imported roots of candidate `?2` (merge direction:
 /// the candidate becomes the root, children are absorbed).
-pub(super) const MERGE_CHILDREN_SQL: &str = "WITH RECURSIVE tree(id,depth) AS (SELECT ?2,0 UNION ALL SELECT e.entry_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<64) SELECT r.root_id FROM library_roots r JOIN tree t ON t.id=r.root_id WHERE r.account_scope=?1";
+pub(super) const MERGE_CHILDREN_SQL: &str = "WITH RECURSIVE tree(id,depth) AS (SELECT ?2,0 UNION ALL SELECT e.entry_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_folder ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<64) SELECT r.root_id FROM library_roots r JOIN tree t ON t.id=r.root_id WHERE r.account_scope=?1";
 
 const ADD_ROOT_SQL: &str =
     "INSERT INTO library_roots(account_scope,root_id,content_kind,added_at) VALUES(?1,?2,'jav',?3)";
