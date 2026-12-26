@@ -305,7 +305,6 @@
      (the floor is the white at which the ink changes, so the slider makes no step). */
   :root:root:root:is([data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-dialog-panel, .mp-glass-menu, .mp-date-picker-shell, .mp-search-overlay):not(.mp-scrape-panel) {
     --surface-elevated-bg: rgb(246 248 251 / max(0.55, var(--glass-el-alpha)));
-    --surface-menu-bg: var(--surface-elevated-bg);
     --color-ink-secondary: var(--plain-ink-primary);
     --color-ink-muted: var(--plain-ink-primary);
     --color-ink-subtle: var(--plain-ink-primary);

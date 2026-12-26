@@ -646,6 +646,10 @@
   --wall-ink-light-float: rgb(20 24 32 / 55%);
   --wall-ink-dark-float: rgb(255 255 255 / 62%);
 }
+/* UI-80: a menu keeps its dark ink over a dark page, and with it the white that ink needs (as the dialogs in wallpaper-ink.css). */
+:root:is([data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
+  --surface-menu-bg: rgb(246 248 251 / max(0.55, var(--glass-el-alpha)));
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root {
     --content-panel-presence: 1;
