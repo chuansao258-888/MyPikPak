@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Icon, InlineNotice, KeepAliveActiveContext, StickyPageHeader, useCompactViewport } from "../../components";
-import { useScrapeJob } from "./hooks/useScrapeJob";
+import { useScrapeJob } from "./scrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
 import { ScrapeProgress } from "./components/ScrapeProgress";
 import { LibraryImportAction } from "./components/LibraryImportAction";

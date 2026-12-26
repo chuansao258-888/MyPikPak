@@ -5,7 +5,7 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { useFloatingPlacement } from "../../../components/floating";
 import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
-import type { ScrapeJob } from "../hooks/useScrapeJob";
+import type { ScrapeJob } from "../scrapeJob";
 
 const text = zhCN.library.scrape;
 

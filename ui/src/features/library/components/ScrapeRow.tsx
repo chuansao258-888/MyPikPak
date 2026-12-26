@@ -4,7 +4,7 @@ import type { LibraryWriteOp, ScrapeCandidate } from "../../../domain/library";
 import { DRIVE_SPACE_MESSAGE_KEYS } from "../../../domain/driveSpace";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
-import type { PreviewRow, ScrapeJob } from "../hooks/useScrapeJob";
+import type { PreviewRow, ScrapeJob } from "../scrapeJob";
 
 const text = zhCN.library.scrape;
 /** UI-22: write-op codes resolve through the shared error table; an unknown

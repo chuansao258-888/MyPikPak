@@ -7,7 +7,7 @@ import { useVirtualRows } from "../../../components/useVirtualRows";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
-import type { ScrapeJob } from "../hooks/useScrapeJob";
+import type { ScrapeJob } from "../scrapeJob";
 import { reason, rowFailed, ScrapeRow } from "./ScrapeRow";
 
 const text = zhCN.library.scrape;

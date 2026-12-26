@@ -11,7 +11,7 @@ import { MetadataSection } from "../../src/features/library/components/MetadataS
 import { CollectionPageHeader } from "../../src/features/collections/components/CollectionPageHeader";
 import { useCollectionTrail } from "../../src/features/collections/hooks/useCollectionTrail";
 import { EMPTY_LIBRARY_FILTER, useWorkRoute } from "../../src/features/library/hooks/useWorkRoute";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import type { LibrarySegment } from "../../src/features/library/hooks/useLibraryPrefs";
 import type {
   LibraryEntity, LibraryEntityRef, LibraryFacetFilter, LibraryImportSnapshot, LibraryPort, LibrarySort, LibraryWork, LibraryWorkDetail,

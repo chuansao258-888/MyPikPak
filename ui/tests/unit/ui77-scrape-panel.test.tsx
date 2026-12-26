@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeepAliveActiveContext } from "../../src/components";
 import { useBlankClickClear } from "../../src/components/useBlankClickClear";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
-import type { PreviewRow, ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { PreviewRow, ScrapeJob } from "../../src/features/library/scrapeJob";
 import type { ScrapeOutcome } from "../../src/domain/library";
 
 const MATCHED: ScrapeOutcome = { kind: "matched", value: { candidateId: "one", title: "候选", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [] } };

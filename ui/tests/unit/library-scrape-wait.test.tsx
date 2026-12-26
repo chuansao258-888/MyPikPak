@@ -7,7 +7,7 @@ import { InlineNotice } from "../../src/components";
 import type {
   LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeEvent, ScrapeProgress, ScrapeResultsPage, ScrapeStatus, WriteProgress,
 } from "../../src/domain/library";
-import { applyScrapeEvent, useScrapeJob, type PreviewRow } from "../../src/features/library/hooks/useScrapeJob";
+import { applyScrapeEvent, useScrapeJob, type PreviewRow } from "../../src/features/library/scrapeJob";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import { ScrapeProgress as ScrapeProgressView } from "../../src/features/library/components/ScrapeProgress";
 

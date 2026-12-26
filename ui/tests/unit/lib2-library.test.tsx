@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentErrorBoundary } from "../../src/app/WorkspacePages/ContentErrorBoundary";
 import { LibraryImportAction } from "../../src/features/library/components/LibraryImportAction";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import type { DriveEntry } from "../../src/domain/drive";
 import type { LibraryWork } from "../../src/domain/library";
 import type { WorkDetail } from "../../src/components/works/types";

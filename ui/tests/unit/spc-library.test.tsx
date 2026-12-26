@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { IncompleteWrites } from "../../src/features/library/components/ScrapePanel";
 import { ScrapeProgress } from "../../src/features/library/components/ScrapeProgress";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import type { LibraryWorkDetail } from "../../src/domain/library";
 import { renderWithSpace } from "./spc-helpers";
 

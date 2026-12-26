@@ -8,131 +8,20 @@ import {
   type LibraryWork,
   type LibraryWriteOp,
   type ScrapeCandidate,
-  type ScrapeDetail,
   type ScrapeEvent,
-  type ScrapeOutcome,
   type ScrapePlacement,
   type ScrapeProgress,
-  type ScrapeSource,
-  type ScrapeStage,
   type ScrapeStatus,
   type WriteProgress,
 } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
+import { buildProgressRows, lookupTotals, opState, type WriteBatch } from "./progress";
+import { applyScrapeEvent, fallbackWork, mergeResultsIntoRows, type PreviewRow } from "./rows";
 
 const text = zhCN.library.scrape;
 const MAX_SCRAPE_JOB_FOLDERS = 10_000;
 const WORKS_PAGE_LIMIT = 96;
 const RESULTS_PAGE_LIMIT = 500;
-const MAX_PROGRESS_ROWS = 50;
-
-export interface PreviewRow {
-  work: LibraryWork;
-  /** LIB-B31: attempt number of this row (starts at 1; incremented by retry/choose). */
-  attempt: number;
-  /** LIB-B29: first usable detail from a stage event for the current attempt. */
-  detail?: ScrapeDetail | null;
-  outcome?: ScrapeOutcome;
-  refusedBy?: ScrapeSource | null;
-  checked: boolean;
-  choosing?: boolean;
-  step?: LibraryWriteOp["step"];
-  stage?: ScrapeStage;
-}
-
-export type ProgressState = "queued" | "fetching" | "writing" | "done" | "failed";
-export interface ProgressRow {
-  folderId: string;
-  title: string;
-  state: ProgressState;
-  /** A write op behind the row; failed write rows offer 重试 / 放弃. */
-  opId?: string;
-  /** A preview row that failed before any write op existed; retry restarts its preview. */
-  previewRetry?: boolean;
-}
-
-/** LIB-B29/LIB-B31: pure per-row event transition. Events of an older attempt
- *  and events arriving after an outcome for the same attempt are dropped. */
-export function applyScrapeEvent(row: PreviewRow, event: ScrapeEvent): PreviewRow {
-  const attempt = event.attempt ?? row.attempt;
-  if (attempt < row.attempt) return row;
-  const newer = attempt > row.attempt;
-  if (!newer && row.outcome) return row;
-
-  if (isScrapeStageEvent(event)) {
-    if (!newer && row.stage === "cover" && event.stage === "metadata") return row;
-    const detail = event.detail ?? (newer ? null : row.detail);
-    return {
-      ...row,
-      attempt,
-      stage: event.stage,
-      detail,
-      ...(newer ? { outcome: undefined, refusedBy: undefined, checked: false, choosing: false } : {}),
-    };
-  }
-
-  return {
-    ...row,
-    attempt,
-    outcome: event.outcome,
-    refusedBy: event.refusedBy,
-    stage: undefined,
-    choosing: false,
-    checked: event.outcome.kind === "matched",
-    ...(newer ? { detail: undefined } : {}),
-  };
-}
-
-// reuse-ignore: partial LibraryWork for a background stage event of a folder the current page list no longer carries
-function fallbackWork(folderId: string, event?: ScrapeEvent): LibraryWork {
-  const detail = event && isScrapeStageEvent(event) ? event.detail : null;
-  return {
-    folderId,
-    rootId: "",
-    state: "unscraped",
-    visible: true,
-    code: detail?.code || null,
-    manualCode: null,
-    title: detail?.title || null,
-    folderName: null,
-    releaseDate: detail?.releaseDate || null,
-    discoveredAtMs: 0,
-    hasSubtitle: false,
-    subtitleCount: 0,
-  };
-}
-
-function mergeResultsIntoRows(
-  current: PreviewRow[],
-  fetched: ScrapeProgress[],
-  knownWorks: LibraryWork[],
-  committed: ReadonlySet<string>,
-): PreviewRow[] {
-  if (!fetched.length) return current;
-  const next = [...current];
-  const indexById = new Map(next.map((row, index) => [row.work.folderId, index]));
-  const workById = new Map(knownWorks.map((work) => [work.folderId, work]));
-  for (const event of fetched) {
-    if (committed.has(event.folderId)) continue;
-    const existingIndex = indexById.get(event.folderId);
-    if (existingIndex !== undefined) {
-      next[existingIndex] = applyScrapeEvent(next[existingIndex]!, event);
-    } else {
-      const work = workById.get(event.folderId) ?? fallbackWork(event.folderId, event);
-      const base: PreviewRow = { work, attempt: event.attempt ?? 1, checked: false };
-      indexById.set(event.folderId, next.length);
-      next.push(applyScrapeEvent(base, event));
-    }
-  }
-  return next;
-}
-
-/** LIB2-3/R-LIB3: 排队 before the write starts, 写回中 through every write step. */
-function opState(op: LibraryWriteOp): ProgressState {
-  if (op.step === "failed" || op.error) return "failed";
-  if (op.step === "organize") return "queued";
-  return "writing";
-}
 
 export function useScrapeJob(
   port: LibraryPort,
@@ -166,7 +55,7 @@ export function useScrapeJob(
   /** LIB2-3/LIB2-4: the committed batch outlives the collapsed panel. `ready`
    *  turns on once the write-op table was read after the commit, so the first
    *  frames do not mistake "no op rows yet" for "every work finished". */
-  const [batch, setBatch] = useState<{ folderIds: string[]; error: string; ready: boolean } | null>(null);
+  const [batch, setBatch] = useState<WriteBatch | null>(null);
   const job = useRef<string | null>(null);
   const early = useRef<ScrapeEvent[] | null>(null);
   const generation = useRef(0);
@@ -817,25 +706,9 @@ export function useScrapeJob(
     return libraryWorkLabel(work);
   };
 
-  const rowDone = rows.filter((row) => Boolean(row.outcome)).length;
-  const rowMatched = rows.filter((row) => row.outcome?.kind === "matched").length;
-  const rowFailed = rows.filter((row) => row.outcome?.kind === "failed").length;
-  const rowActionable = rows.filter((row) => row.outcome?.kind === "matched" || row.outcome?.kind === "ambiguous").length;
-
-  const rowIds = new Set(rows.map((row) => row.work.folderId));
-  let committedOnly = 0;
-  for (const id of committedRef.current) {
-    if (!rowIds.has(id)) committedOnly += 1;
-  }
-  // LIB-B71: panel, card and header button share one total (all works of the look-up, also after partial writes).
-  const localTotal = rows.length + committedOnly;
-  const localDone = rowDone + committedOnly;
-
-  const lookupTotal = hydratedPartial && serverStatus ? Math.max(serverStatus.total, localTotal) : localTotal;
-  const lookupDone = hydratedPartial && serverStatus ? Math.min(lookupTotal, Math.max(serverStatus.done, localDone)) : localDone;
-  const lookupWaiting = hydratedPartial && serverStatus ? Math.max(0, lookupTotal - lookupDone) : localTotal - localDone;
-  const lookupMatched = hydratedPartial && serverStatus ? Math.max(serverStatus.matched, rowMatched) : rowMatched;
-  const lookupDropCount = hydratedPartial && serverStatus ? Math.max(serverStatus.matched, rowActionable) : rowActionable;
+  const {
+    committedOnly, rowFailed, total: lookupTotal, done: lookupDone, waiting: lookupWaiting, matched: lookupMatched, dropCount: lookupDropCount,
+  } = lookupTotals(rows, committedRef.current, hydratedPartial ? serverStatus : null);
 
   const lookupVisible = Boolean(activeJobId) || (open && rows.length > 0);
   const lookupRunning = lookupWaiting > 0 || loadingList;
@@ -866,40 +739,7 @@ export function useScrapeJob(
   const isWriting = (op: LibraryWriteOp) =>
     batchRunning && opState(op) !== "failed" && Boolean(batch?.folderIds.includes(op.folderId));
 
-  const allProgressRows: ProgressRow[] = [];
-  const seen = new Set<string>();
-  if (batch) {
-    for (const folderId of batch.folderIds) {
-      const op = ops.find((item) => item.folderId === folderId);
-      const row = rows.find((item) => item.work.folderId === folderId);
-      seen.add(folderId);
-      if (op) {
-        const state = opState(op);
-        allProgressRows.push({ folderId, title: titleFor(folderId), state, opId: op.opId });
-      } else if (row && !row.outcome) {
-        allProgressRows.push({ folderId, title: titleFor(folderId), state: "fetching" });
-      } else if (row?.outcome?.kind === "failed") {
-        allProgressRows.push({ folderId, title: titleFor(folderId), state: "failed", previewRetry: true });
-      } else {
-        allProgressRows.push({ folderId, title: titleFor(folderId), state: batch.ready ? "done" : "queued" });
-      }
-    }
-  }
-  for (const op of ops) {
-    if (seen.has(op.folderId)) continue;
-    seen.add(op.folderId);
-    const state = opState(op);
-    allProgressRows.push({ folderId: op.folderId, title: titleFor(op.folderId), state, opId: op.opId });
-  }
-  // LIB-B33c: failed first, then those being written; at most 50 rows.
-  const progressRank = (state: ProgressState) =>
-    state === "failed" ? 0 : state === "writing" || state === "fetching" ? 1 : state === "queued" ? 2 : 3;
-  const progressRows = allProgressRows
-    .map((row, index) => ({ row, index }))
-    .sort((left, right) => progressRank(left.row.state) - progressRank(right.row.state) || left.index - right.index)
-    .slice(0, MAX_PROGRESS_ROWS)
-    .map((entry) => entry.row);
-  const progressHidden = Math.max(0, allProgressRows.length - progressRows.length);
+  const { progressRows, progressHidden } = buildProgressRows(batch, ops, rows, titleFor);
 
   const progressError = batch?.error ?? "";
   const writeVisible = Boolean(progressError) || batchRunning || ops.length > 0;

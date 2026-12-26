@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createSyntheticLibrary } from "../../preview/scenarios/library";
 import { useLibraryPrefs } from "../../src/features/library/hooks/useLibraryPrefs";
-import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { useScrapeJob } from "../../src/features/library/scrapeJob";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 
 afterEach(cleanup);

@@ -13,8 +13,8 @@ import { EntityCardGrid } from "../../src/features/library/components/EntityCard
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
 import { Shelf, continueShelfWorks } from "../../src/features/library/components/Shelf";
-import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { useScrapeJob } from "../../src/features/library/scrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import { buildCardDetails } from "../../src/features/library/domain/cardDetails";
 import { PosterCard } from "../../src/components/works/PosterCard";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";

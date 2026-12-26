@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrganizeModel } from "../../src/features/library/organize/useOrganize";
 import { ScrapeProgress } from "../../src/features/library/components/ScrapeProgress";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import { organizeErrorText, organizeRefusalText, organizeRunView } from "../../src/features/library/organize/reasons";
 import type { LibraryPort, OrganizePlanPage, OrganizeProgress, OrganizeRow, OrganizeStatus } from "../../src/domain/library";
 import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";

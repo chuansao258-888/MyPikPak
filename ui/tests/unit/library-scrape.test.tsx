@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSyntheticLibrary } from "../../preview/scenarios/library";
-import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { useScrapeJob } from "../../src/features/library/scrapeJob";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import type { ScrapeProgress } from "../../src/domain/library";
 

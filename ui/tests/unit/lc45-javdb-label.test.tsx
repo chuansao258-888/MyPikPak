@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryPort, LibraryWork, ScrapeCandidate, ScrapeProgress } from "../../src/domain/library";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
-import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { useScrapeJob } from "../../src/features/library/scrapeJob";
 
 afterEach(cleanup);
 
