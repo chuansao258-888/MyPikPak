@@ -92,6 +92,8 @@ impl CrashCuts {
     }
 }
 
+/// Several threads call this store at once. Whoever needs more than one lock
+/// takes them in this order: `jobs`, `folder_paths`, `uploads`, `job_of`.
 #[derive(Default)]
 pub struct UploadStore {
     download: MemStore,
@@ -235,11 +237,9 @@ impl TransferStore for UploadStore {
     }
 
     fn load_uploads(&self, account: &str) -> Result<Vec<UploadTaskRecord>, StorageError> {
+        let rows = self.uploads.lock().unwrap();
         let job_of = self.job_of.lock().unwrap();
-        Ok(self
-            .uploads
-            .lock()
-            .unwrap()
+        Ok(rows
             .tasks
             .values()
             .filter(|task| task.account == account && !job_of.contains_key(&task.transfer_id))
@@ -421,8 +421,8 @@ impl TransferStore for UploadStore {
         result: &UploadAdmission,
         tasks: &[UploadTaskRecord],
     ) -> Result<FolderAdmission, StorageError> {
-        let mut rows = self.uploads.lock().unwrap();
         let mut job_rows = self.jobs.lock().unwrap();
+        let mut rows = self.uploads.lock().unwrap();
         if let Some((existing, _)) = rows
             .requests
             .get(&(header.account_scope.clone(), header.request_id.clone()))
@@ -629,8 +629,8 @@ impl TransferStore for UploadStore {
             .filter(|job| job.account == account)
             .ok_or(StorageError::Failed)?;
         job.target = target.cloned();
-        let job_of = self.job_of.lock().unwrap();
         let mut rows = self.uploads.lock().unwrap();
+        let job_of = self.job_of.lock().unwrap();
         for (id, task) in rows.tasks.iter_mut() {
             if task.account == account && job_of.get(id).map(String::as_str) == Some(job_id) {
                 task.target = target.cloned();
@@ -858,13 +858,13 @@ impl TransferStore for UploadStore {
             return Err(StorageError::Failed);
         }
         jobs.remove(job_id);
+        let mut rows = self.uploads.lock().unwrap();
         let mut job_of = self.job_of.lock().unwrap();
         let ids: Vec<_> = job_of
             .iter()
             .filter(|(_, job)| *job == job_id)
             .map(|(id, _)| id.clone())
             .collect();
-        let mut rows = self.uploads.lock().unwrap();
         for id in ids {
             if rows
                 .tasks

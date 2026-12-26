@@ -270,6 +270,16 @@ pub fn read_repeats(status: u16) -> bool {
     ) && status != 408
 }
 
+/// `read_repeats` for a whole answer. A server that names a wait longer than a
+/// reader stays gets no second request before its time: the refusal goes up.
+pub fn read_answer_repeats(status: u16, body: &Value) -> bool {
+    read_repeats(status)
+        && body
+            .get(crate::http_port::RETRY_AFTER_MS_FIELD)
+            .and_then(Value::as_u64)
+            .is_none_or(|wait| wait <= super::tuning::READ_RETRY_AFTER_MAX_MS)
+}
+
 /// Success check with the caller's status window, routed through the shared
 /// classifier (the read retry loop keeps its historical `200..300` window).
 pub fn is_success_status(status: u16, window: std::ops::Range<u16>) -> bool {

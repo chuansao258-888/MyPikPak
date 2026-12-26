@@ -79,7 +79,10 @@ pub(crate) async fn list_folder<T: ApiTransport, S: Sleeper>(
         "password": target.password,
     });
     let response = client
-        .read_detailed(request("POST", "/decompress/v1/list", vec![], Some(body)))
+        .read_detailed(
+            request("POST", "/decompress/v1/list", vec![], Some(body)),
+            None,
+        )
         .await
         .map_err(|(error, _)| error)?;
     let status = response.body.get("status").and_then(Value::as_str);

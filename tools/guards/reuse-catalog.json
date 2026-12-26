@@ -18922,9 +18922,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "rest",
+      "path": "crates/core/src/transfers/upload/pace/gate.rs",
+      "line": 578,
+      "signature": "async fn rest(&self, changes: &mut watch::Receiver<u64>, wake: u64) -> bool",
+      "doc": "One part of a wait, never longer than the step: a computer that slept"
+    },
+    {
+      "kind": "rust-fn",
       "name": "pass",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 598,
+      "line": 593,
       "signature": "pub async fn pass(&self, file: &OperationId) -> Result<UploadPass, DomainError>",
       "doc": "LUP-B20/B21: the pass for one create, after the distance to the last"
     },
@@ -18932,7 +18940,7 @@
       "kind": "rust-fn",
       "name": "report",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 643,
+      "line": 630,
       "signature": "pub fn report(&self, file: &OperationId, answer: UploadAnswer)",
       "doc": "Every answer of an upload step, before it becomes a `DomainError`."
     },
@@ -18940,7 +18948,7 @@
       "kind": "rust-fn",
       "name": "set_quotas",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 677,
+      "line": 664,
       "signature": "pub fn set_quotas(&self, quotas: &[UploadQuota])",
       "doc": "LUP-B21: the rest of each window is spread over its time and one part"
     },
@@ -18948,7 +18956,7 @@
       "kind": "rust-fn",
       "name": "now_ms",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 695,
+      "line": 682,
       "signature": "fn now_ms(&self) -> u64",
       "doc": ""
     },
@@ -18956,7 +18964,7 @@
       "kind": "rust-fn",
       "name": "sleep_until",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 700,
+      "line": 687,
       "signature": "fn sleep_until<'a>(&'a self, deadline_ms: u64) -> TransferFuture<'a, ()>",
       "doc": ""
     },

@@ -567,27 +567,22 @@ impl UploadPace {
                 let _ = changes.changed().await;
                 return;
             };
-            // Sleep in bounded parts so waking from PC sleep notices `unix_ms`.
-            let until = wake.min(
-                self.clock
-                    .now_ms()
-                    .saturating_add(UPLOAD_PACE_SLEEP_STEP_MS),
-            );
-            tokio::select! {
-                _ = changes.changed() => return,
-                _ = self.clock.sleep_until(until) => {
-                    let now = self.clock.now_ms().max(until);
-                    let unix = self.clock.unix_ms();
-                    let mut state = lock(&self.state);
-                    if state.expire(now, unix) {
-                        return;
-                    }
-                    if state.wake_ms == Some(wake) && now >= wake {
-                        state.wake_ms = None;
-                        return;
-                    }
-                }
+            if self.rest(changes, wake).await {
+                return;
             }
+        }
+    }
+
+    /// One part of a wait, never longer than the step: a computer that slept
+    /// looks at the wall clock again. True when the gate has changed.
+    async fn rest(&self, changes: &mut watch::Receiver<u64>, wake: u64) -> bool {
+        let step = self
+            .clock
+            .now_ms()
+            .saturating_add(UPLOAD_PACE_SLEEP_STEP_MS);
+        tokio::select! {
+            _ = changes.changed() => true,
+            _ = self.clock.sleep_until(wake.min(step)) => false,
         }
     }
 
@@ -627,15 +622,7 @@ impl UploadPace {
             let Some(next) = next? else {
                 return Ok(UploadPass(()));
             };
-            let until = next.min(
-                self.clock
-                    .now_ms()
-                    .saturating_add(UPLOAD_PACE_SLEEP_STEP_MS),
-            );
-            tokio::select! {
-                _ = changes.changed() => {}
-                _ = self.clock.sleep_until(until) => {}
-            }
+            self.rest(&mut changes, next).await;
         }
     }
 
