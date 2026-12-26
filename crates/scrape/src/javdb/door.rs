@@ -28,6 +28,8 @@ pub const JAVDB_DOOR_MS: u64 = mypikpak_domain::limits::JAVDB_DOOR_MS;
 pub struct JavDbDoor {
     clock: Arc<dyn ScrapeClock>,
     closed_until_ms: AtomicU64,
+    /// SCR-R1: told once per closing why: `status` or `page`.
+    on_close: fn(&'static str),
 }
 
 fn closes_door(response: &HttpResponse) -> bool {
@@ -44,30 +46,47 @@ fn closes_door(response: &HttpResponse) -> bool {
     )
 }
 
+/// SCR-R1: a 200 answer that is the check or the login itself. Every ordinary
+/// page also carries the script `/cdn-cgi/challenge-platform/scripts/jsd/` and
+/// a login form in a hidden dialog; neither says that the site refuses.
 fn page_needs_login(body: &[u8]) -> bool {
     let text = String::from_utf8_lossy(body).to_ascii_lowercase();
     const HUMAN_CHECK: [&str; 5] = [
         "cf-chl",
-        "challenge-platform",
-        "just a moment",
+        "cf_chl_opt",
+        "<title>just a moment",
         "verify you are human",
         "enable javascript and cookies to continue",
     ];
     if HUMAN_CHECK.iter().any(|needle| text.contains(needle)) {
         return true;
     }
-    text.contains("<form")
-        && (text.contains("action=\"/login\"")
-            || text.contains("action='/login'")
-            || text.contains("name=\"password\"")
-            || text.contains("type=\"password\""))
+    if !text.contains("password") {
+        return false;
+    }
+    let Ok(field) = crate::dom::selector("form input[type=password]") else {
+        return false;
+    };
+    scraper::Html::parse_document(&text)
+        .select(&field)
+        .any(|input| {
+            !input
+                .ancestors()
+                .filter_map(scraper::ElementRef::wrap)
+                .any(|parent| parent.attr("role") == Some("dialog"))
+        })
 }
 
 impl JavDbDoor {
     pub fn new(clock: Arc<dyn ScrapeClock>) -> Self {
+        Self::reporting(clock, |_| {})
+    }
+
+    pub fn reporting(clock: Arc<dyn ScrapeClock>, on_close: fn(&'static str)) -> Self {
         Self {
             clock,
             closed_until_ms: AtomicU64::new(0),
+            on_close,
         }
     }
 
@@ -76,29 +95,44 @@ impl JavDbDoor {
         self.closed_until_ms.load(Ordering::SeqCst) > self.clock.now_ms()
     }
 
-    // reuse-ignore: JavDB access-door shutdown (APH-R6), unrelated to playback control close
-    pub fn close(&self) {
-        let until = self.clock.now_ms().saturating_add(JAVDB_DOOR_MS);
-        self.closed_until_ms.fetch_max(until, Ordering::SeqCst);
+    #[cfg(test)]
+    pub(crate) fn close(&self) {
+        self.shut("test");
+    }
+
+    fn shut(&self, reason: &'static str) {
+        let now = self.clock.now_ms();
+        let until = now.saturating_add(JAVDB_DOOR_MS);
+        if self.closed_until_ms.fetch_max(until, Ordering::SeqCst) <= now {
+            (self.on_close)(reason);
+        }
+    }
+
+    /// Whether this answer closed the door.
+    fn judge(&self, response: &HttpResponse) -> bool {
+        let reason = if closes_door(response) {
+            "status"
+        } else if status_outcome(response.status) == ScrapeStatus::Ok
+            && page_needs_login(&response.body)
+        {
+            "page"
+        } else {
+            return false;
+        };
+        self.shut(reason);
+        true
     }
 
     /// Close the door when this JavDB response is a closing answer (redirect,
     /// 403, 429, or a 200 human check / login form). Never retried.
     pub fn note(&self, response: &HttpResponse) {
-        let human_check =
-            status_outcome(response.status) == ScrapeStatus::Ok && page_needs_login(&response.body);
-        if closes_door(response) || human_check {
-            self.close();
-        }
+        self.judge(response);
     }
 
     /// Classify one JavDB response for a normal scrape request: a closing
     /// answer shuts the door and maps to `ScrapeSourceUnavailable`.
     pub fn observe(&self, response: &HttpResponse) -> Result<(), DomainError> {
-        let human_check =
-            status_outcome(response.status) == ScrapeStatus::Ok && page_needs_login(&response.body);
-        if closes_door(response) || human_check {
-            self.close();
+        if self.judge(response) {
             return Err(DomainError::ScrapeSourceUnavailable);
         }
         crate::http::javdb_status(response.status)
@@ -177,6 +211,24 @@ mod tests {
             retry: true,
             max_bytes: None,
         }
+    }
+
+    #[test]
+    fn scr_r1_a_closing_is_reported_once_with_its_reason() {
+        static TOLD: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+        let door = JavDbDoor::reporting(Arc::new(FixedClock), |reason| {
+            TOLD.lock().unwrap().push(reason);
+        });
+        let answer = |status, body: &[u8]| HttpResponse {
+            status,
+            body: body.to_vec(),
+            location: None,
+        };
+        door.note(&answer(200, b"<title>JavDB</title>"));
+        assert!(TOLD.lock().unwrap().is_empty());
+        door.note(&answer(200, b"<title>Just a moment...</title>"));
+        door.note(&answer(403, b""));
+        assert_eq!(*TOLD.lock().unwrap(), ["page"]);
     }
 
     #[tokio::test]

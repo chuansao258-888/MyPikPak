@@ -138,7 +138,7 @@ async fn lc22_unlisted_fc2_code_stays_unmatched() {
 
 #[tokio::test]
 async fn aph_r6_javdb_closing_answers_close_door_once_and_reopen_after_one_hour() {
-    let closing: [(u16, Vec<u8>); 5] = [
+    let closing: [(u16, Vec<u8>); 6] = [
         (302, Vec::new()),
         (403, Vec::new()),
         (429, Vec::new()),
@@ -150,6 +150,10 @@ async fn aph_r6_javdb_closing_answers_close_door_once_and_reopen_after_one_hour(
             200,
             br#"<html><form action="/login"><input type="password" name="password"></form></html>"#
                 .to_vec(),
+        ),
+        (
+            200,
+            b"<html><script>window._cf_chl_opt={};</script></html>".to_vec(),
         ),
     ];
     for (status, body) in closing {
@@ -173,6 +177,29 @@ async fn aph_r6_javdb_closing_answers_close_door_once_and_reopen_after_one_hour(
             .store(1_000 + javdb::door::JAVDB_DOOR_MS, Ordering::SeqCst);
         assert!(!door.is_closed());
     }
+}
+
+/// SCR-R1: the frame of an ordinary page as the site sent it on 2026-12-26.
+const JAVDB_FRAME: &str = r#"<html><head><title>JavDB</title></head><body>
+<div class="modal"><div class="modal-card auth-modal-card" role="dialog" aria-modal="true">
+<form class="auth-view" method="post" action="/auth/signin"><input type="text" name="email"><input type="password" name="password"></form>
+</div></div>
+<script>a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=0';</script>"#;
+
+#[tokio::test]
+async fn scr_r1_an_ordinary_javdb_page_keeps_the_door_open() {
+    let (source, _clock, door) = javdb_at(1_000);
+    let search = include_str!("fixtures/javdb_search_ssis001.html");
+    let detail = include_str!("fixtures/javdb_detail_ssis001.html");
+    let http = Responder::new(vec![
+        (200, format!("{JAVDB_FRAME}{search}").into_bytes()),
+        (200, format!("{JAVDB_FRAME}{detail}").into_bytes()),
+        (200, JAVDB_FRAME.as_bytes().to_vec()),
+    ]);
+    assert_eq!(source.lookup(&http, "SSIS-001").await.unwrap().len(), 1);
+    assert!(source.lookup(&http, "SSIS-002").await.unwrap().is_empty());
+    assert_eq!(http.urls().len(), 3);
+    assert!(!door.is_closed());
 }
 
 #[test]

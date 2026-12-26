@@ -121,9 +121,21 @@ pub(super) fn install_production_scrape(
     data_dir: &Path,
     scrape: &Arc<mypikpak_scrape::http::ReqwestScrapeHttp>,
 ) {
-    let door = Arc::new(JavDbDoor::new(Arc::new(
-        crate::platform::clock::MonotonicClock::new(),
-    )));
+    let door = Arc::new(JavDbDoor::reporting(
+        Arc::new(crate::platform::clock::MonotonicClock::new()),
+        |reason| {
+            crate::platform::diag::log_event(
+                crate::platform::diag::LogLevel::Warn,
+                "library",
+                &crate::platform::diag::DiagEvent {
+                    op: "library.javdb_door",
+                    code: "closed",
+                    elapsed_ms: None,
+                    fields: &[("reason", reason)],
+                },
+            );
+        },
+    ));
     let queue = production_queue(scrape.clone(), door.clone());
     let http: Arc<dyn ScrapeHttp> = queue.http.clone();
     let photos: Arc<dyn PhotoSources> =
