@@ -1,6 +1,11 @@
 use super::{graphql, transport::post};
-use mypikpak_core::library::{cover::cid::query_word, ports::*};
-use mypikpak_domain::{error::DomainError, library::ScrapeCandidate};
+use mypikpak_core::library::{
+    cover::cid::{digital_ids, query_word},
+    ports::*,
+};
+use mypikpak_domain::{
+    error::DomainError, library::ScrapeCandidate, limits::SCRAPE_DMM_KNOWN_ID_DETAILS,
+};
 
 pub struct Dmm;
 impl ScrapeSource for Dmm {
@@ -35,12 +40,17 @@ impl Dmm {
         Box::pin(async move {
             let word = query_word(code).ok_or(DomainError::InvalidInput)?;
             let mut ids = graphql::ids(&post(http, graphql::search(&word)).await?)?;
+            ids.retain(|id| id.ends_with(&word));
             if ids.is_empty() {
-                ids.push(word.clone());
+                // SCR-R3: the search does not find ids that carry a maker number in front.
+                let asked = digital_ids(code);
+                let data = post(http, graphql::known_ids(&asked)).await?;
+                ids = graphql::known_hits(&data, code, asked.len())?;
+                ids.truncate(SCRAPE_DMM_KNOWN_ID_DETAILS);
             }
             let mut hits = vec![];
             let mut reported = false;
-            for id in ids.into_iter().filter(|id| id.ends_with(&word)) {
+            for id in ids {
                 let data = post(http, graphql::detail(&id)).await?;
                 if let Some(hit) = graphql::parse(&data, code)?
                     && hit.candidate_id == id

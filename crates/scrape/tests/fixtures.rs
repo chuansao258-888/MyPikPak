@@ -138,7 +138,11 @@ async fn lc22_unlisted_fc2_code_stays_unmatched() {
 
 #[tokio::test]
 async fn aph_r6_javdb_closing_answers_close_door_once_and_reopen_after_one_hour() {
-    let closing: [(u16, Vec<u8>); 6] = [
+    // SCR-R4: a login form outside the hidden dialog of the ordinary frame.
+    let beside_frame = |field: &str| {
+        format!(r#"{JAVDB_FRAME}<form action="/login"><input type="{field}"></form>"#).into_bytes()
+    };
+    let closing: [(u16, Vec<u8>); 9] = [
         (302, Vec::new()),
         (403, Vec::new()),
         (429, Vec::new()),
@@ -154,6 +158,12 @@ async fn aph_r6_javdb_closing_answers_close_door_once_and_reopen_after_one_hour(
         (
             200,
             b"<html><script>window._cf_chl_opt={};</script></html>".to_vec(),
+        ),
+        (200, beside_frame("password")),
+        (200, beside_frame("email")),
+        (
+            503,
+            b"<html><title>Just a moment...</title></html>".to_vec(),
         ),
     ];
     for (status, body) in closing {

@@ -2860,15 +2860,23 @@
       "kind": "rust-fn",
       "name": "query_word",
       "path": "crates/core/src/library/cover/cid.rs",
-      "line": 18,
+      "line": 21,
       "signature": "pub fn query_word(code: &str) -> Option<String>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "digital_ids",
+      "path": "crates/core/src/library/cover/cid.rs",
+      "line": 26,
+      "signature": "pub fn digital_ids(code: &str) -> Vec<String>",
+      "doc": "SCR-R3: the digital ids DMM may sell this code under, the bare id first."
+    },
+    {
+      "kind": "rust-fn",
       "name": "candidates",
       "path": "crates/core/src/library/cover/cid.rs",
-      "line": 22,
+      "line": 32,
       "signature": "pub fn candidates(code: &str, learned: Option<&str>) -> Vec<(String, String)>",
       "doc": ""
     },
@@ -2876,7 +2884,7 @@
       "kind": "rust-fn",
       "name": "known_prefix",
       "path": "crates/core/src/library/cover/cid.rs",
-      "line": 54,
+      "line": 64,
       "signature": "pub fn known_prefix(prefix: &str) -> bool",
       "doc": "Whether `prefix` is a known DMM image prefix (learned values are trusted)."
     },
@@ -2884,7 +2892,7 @@
       "kind": "rust-fn",
       "name": "mgstage",
       "path": "crates/core/src/library/cover/cid.rs",
-      "line": 57,
+      "line": 67,
       "signature": "pub fn mgstage(code: &str) -> Option<String>",
       "doc": ""
     },
@@ -30018,9 +30026,17 @@
     },
     {
       "kind": "rust-const",
-      "name": "JAVDB_DOOR_MS",
+      "name": "SCRAPE_DMM_KNOWN_ID_DETAILS",
       "path": "crates/domain/src/limits.rs",
       "line": 138,
+      "signature": "pub const SCRAPE_DMM_KNOWN_ID_DETAILS: usize = 2",
+      "doc": "SCR-R3: most DMM details asked for ids the search did not name."
+    },
+    {
+      "kind": "rust-const",
+      "name": "JAVDB_DOOR_MS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 141,
       "signature": "pub const JAVDB_DOOR_MS: u64 = 60 * 60 * 1_000",
       "doc": "APH actor photos: freshness, input/output caps, batching and pacing."
     },
@@ -30028,7 +30044,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_NONE_FRESH_MS",
       "path": "crates/domain/src/limits.rs",
-      "line": 139,
+      "line": 142,
       "signature": "pub const ACTOR_PHOTO_NONE_FRESH_MS: i64 = 30 * 86_400 * 1_000",
       "doc": ""
     },
@@ -30036,7 +30052,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MAX_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 140,
+      "line": 143,
       "signature": "pub const ACTOR_PHOTO_MAX_BYTES: usize = 48 * 1024",
       "doc": ""
     },
@@ -30044,7 +30060,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MAX_BODY_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 141,
+      "line": 144,
       "signature": "pub const ACTOR_PHOTO_MAX_BODY_BYTES: usize = 256 * 1024",
       "doc": ""
     },
@@ -30052,7 +30068,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MIN_SIDE",
       "path": "crates/domain/src/limits.rs",
-      "line": 142,
+      "line": 145,
       "signature": "pub const ACTOR_PHOTO_MIN_SIDE: u32 = 60",
       "doc": ""
     },
@@ -30060,7 +30076,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MAX_SIDE",
       "path": "crates/domain/src/limits.rs",
-      "line": 143,
+      "line": 146,
       "signature": "pub const ACTOR_PHOTO_MAX_SIDE: u32 = 1_000",
       "doc": ""
     },
@@ -30068,7 +30084,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_RESIZE_SIDE",
       "path": "crates/domain/src/limits.rs",
-      "line": 144,
+      "line": 147,
       "signature": "pub const ACTOR_PHOTO_RESIZE_SIDE: u32 = 300",
       "doc": ""
     },
@@ -30076,7 +30092,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_BATCH_ACTORS",
       "path": "crates/domain/src/limits.rs",
-      "line": 145,
+      "line": 148,
       "signature": "pub const ACTOR_PHOTO_BATCH_ACTORS: usize = 500",
       "doc": ""
     },
@@ -30084,7 +30100,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_URL_BATCH",
       "path": "crates/domain/src/limits.rs",
-      "line": 146,
+      "line": 149,
       "signature": "pub const ACTOR_PHOTO_URL_BATCH: usize = 100",
       "doc": ""
     },
@@ -30092,7 +30108,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_WORKS_PER_ACTOR",
       "path": "crates/domain/src/limits.rs",
-      "line": 147,
+      "line": 150,
       "signature": "pub const ACTOR_PHOTO_WORKS_PER_ACTOR: usize = 3",
       "doc": ""
     },
@@ -30100,7 +30116,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MAX_FAILURES",
       "path": "crates/domain/src/limits.rs",
-      "line": 148,
+      "line": 151,
       "signature": "pub const ACTOR_PHOTO_MAX_FAILURES: u8 = 3",
       "doc": ""
     },
@@ -30108,7 +30124,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_EVENT_INTERVAL_MS",
       "path": "crates/domain/src/limits.rs",
-      "line": 150,
+      "line": 153,
       "signature": "pub const ACTOR_PHOTO_EVENT_INTERVAL_MS: u64 = 250",
       "doc": "At most 4 progress events per second."
     },
@@ -30116,7 +30132,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_CLASSIFY_FILES",
       "path": "crates/domain/src/limits.rs",
-      "line": 154,
+      "line": 157,
       "signature": "pub const UPLOAD_JOB_CLASSIFY_FILES: usize = 500",
       "doc": "LUP-B10: a drop whose folders hold more than this many files together"
     },
@@ -30124,7 +30140,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_MAX_FOLDERS",
       "path": "crates/domain/src/limits.rs",
-      "line": 155,
+      "line": 158,
       "signature": "pub const UPLOAD_JOB_MAX_FOLDERS: usize = 2_000",
       "doc": ""
     },
@@ -30132,7 +30148,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_MAX_FILES",
       "path": "crates/domain/src/limits.rs",
-      "line": 156,
+      "line": 159,
       "signature": "pub const UPLOAD_JOB_MAX_FILES: usize = 500_000",
       "doc": ""
     },
@@ -30140,7 +30156,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_MAX_DIR_ENTRIES",
       "path": "crates/domain/src/limits.rs",
-      "line": 158,
+      "line": 161,
       "signature": "pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000",
       "doc": "Plan §6: more than 50 000 entries in ONE directory is refused."
     },
@@ -30148,7 +30164,7 @@
       "kind": "rust-const",
       "name": "DIAG_MAX_MESSAGE_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 161,
+      "line": 164,
       "signature": "pub const DIAG_MAX_MESSAGE_BYTES: usize = 512",
       "doc": "Per-message byte cap before a diagnostic log line is truncated."
     },

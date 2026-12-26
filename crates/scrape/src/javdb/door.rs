@@ -1,7 +1,7 @@
 //! APH-R6 / LC-45: the shared JavDB access door.
 //!
-//! A redirect, 403, 429, or a 200 page with a human check or a login form
-//! closes the door for one hour. While closed no request goes to `javdb.com`
+//! A redirect, 403, 429, a human check with any status, or a 200 page with a
+//! login form closes the door for one hour. While closed no request goes to `javdb.com`
 //! from the photo run or a normal scrape alike (the scrape gets
 //! `ScrapeSourceUnavailable` without asking). Closing answers are never
 //! retried and there is no login, cookie or other way around it.
@@ -46,10 +46,11 @@ fn closes_door(response: &HttpResponse) -> bool {
     )
 }
 
-/// SCR-R1: a 200 answer that is the check or the login itself. Every ordinary
+/// SCR-R1: an answer that is the check or the login itself (SCR-R4: the check
+/// with any status, the login form only when `answered`). Every ordinary
 /// page also carries the script `/cdn-cgi/challenge-platform/scripts/jsd/` and
 /// a login form in a hidden dialog; neither says that the site refuses.
-fn page_needs_login(body: &[u8]) -> bool {
+fn page_needs_login(body: &[u8], answered: bool) -> bool {
     let text = String::from_utf8_lossy(body).to_ascii_lowercase();
     const HUMAN_CHECK: [&str; 5] = [
         "cf-chl",
@@ -61,19 +62,29 @@ fn page_needs_login(body: &[u8]) -> bool {
     if HUMAN_CHECK.iter().any(|needle| text.contains(needle)) {
         return true;
     }
-    if !text.contains("password") {
+    const LOGIN_HINTS: [&str; 3] = ["password", "/login", "/auth/signin"];
+    if !answered || !LOGIN_HINTS.iter().any(|needle| text.contains(needle)) {
         return false;
     }
-    let Ok(field) = crate::dom::selector("form input[type=password]") else {
+    let (Ok(form), Ok(password)) = (
+        crate::dom::selector("form"),
+        crate::dom::selector("input[type=password]"),
+    ) else {
         return false;
     };
     scraper::Html::parse_document(&text)
-        .select(&field)
-        .any(|input| {
-            !input
-                .ancestors()
-                .filter_map(scraper::ElementRef::wrap)
-                .any(|parent| parent.attr("role") == Some("dialog"))
+        .select(&form)
+        .any(|form| {
+            let in_dialog = std::iter::once(form)
+                .chain(form.ancestors().filter_map(scraper::ElementRef::wrap))
+                .any(|element| element.attr("role") == Some("dialog"));
+            let action = form.attr("action").unwrap_or_default();
+            let path = action.strip_prefix("https://javdb.com").unwrap_or(action);
+            !in_dialog
+                && (path == "/login"
+                    || path.starts_with("/login?")
+                    || path.starts_with("/auth/signin")
+                    || form.select(&password).next().is_some())
         })
 }
 
@@ -108,23 +119,22 @@ impl JavDbDoor {
         }
     }
 
-    /// Whether this answer closed the door.
-    fn judge(&self, response: &HttpResponse) -> bool {
+    /// Why this answer closed the door, when it did.
+    fn judge(&self, response: &HttpResponse) -> Option<&'static str> {
+        let answered = status_outcome(response.status) == ScrapeStatus::Ok;
         let reason = if closes_door(response) {
             "status"
-        } else if status_outcome(response.status) == ScrapeStatus::Ok
-            && page_needs_login(&response.body)
-        {
+        } else if page_needs_login(&response.body, answered) {
             "page"
         } else {
-            return false;
+            return None;
         };
         self.shut(reason);
-        true
+        Some(reason)
     }
 
     /// Close the door when this JavDB response is a closing answer (redirect,
-    /// 403, 429, or a 200 human check / login form). Never retried.
+    /// 403, 429, a human check, or a 200 login form). Never retried.
     pub fn note(&self, response: &HttpResponse) {
         self.judge(response);
     }
@@ -132,7 +142,7 @@ impl JavDbDoor {
     /// Classify one JavDB response for a normal scrape request: a closing
     /// answer shuts the door and maps to `ScrapeSourceUnavailable`.
     pub fn observe(&self, response: &HttpResponse) -> Result<(), DomainError> {
-        if self.judge(response) {
+        if self.judge(response).is_some() {
             return Err(DomainError::ScrapeSourceUnavailable);
         }
         crate::http::javdb_status(response.status)
@@ -163,7 +173,12 @@ impl ScrapeHttp for DoorHttp {
                 return Err(DomainError::ScrapeSourceUnavailable);
             }
             let response = self.inner.send(request).await?;
-            self.door.note(&response);
+            // SCR-R4: the throttle repeats a 5xx, and a check must not be asked again.
+            if self.door.judge(&response) == Some("page")
+                && status_outcome(response.status) != ScrapeStatus::Ok
+            {
+                return Err(DomainError::ScrapeSourceUnavailable);
+            }
             Ok(response)
         })
     }
@@ -172,7 +187,10 @@ impl ScrapeHttp for DoorHttp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mypikpak_core::library::ports::Site;
+    use mypikpak_core::library::{
+        ports::Site,
+        scrape::throttle::{Diagnostics, ThrottledHttp},
+    };
     use std::sync::Mutex;
 
     struct FixedClock;
@@ -229,6 +247,56 @@ mod tests {
         door.note(&answer(200, b"<title>Just a moment...</title>"));
         door.note(&answer(403, b""));
         assert_eq!(*TOLD.lock().unwrap(), ["page"]);
+    }
+
+    struct Silent;
+    impl Diagnostics for Silent {
+        fn record(&self, _: Site, _: u16, _: std::time::Duration) {}
+    }
+
+    /// Answers 503 with `body` once, then an empty 200.
+    struct Unavailable {
+        body: &'static str,
+        sent: Mutex<usize>,
+    }
+
+    impl ScrapeHttp for Unavailable {
+        fn send(&self, _: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            let mut sent = self.sent.lock().unwrap();
+            *sent += 1;
+            let (status, body) = if *sent == 1 {
+                (503, self.body)
+            } else {
+                (200, "")
+            };
+            Box::pin(async move {
+                Ok(HttpResponse {
+                    status,
+                    body: body.into(),
+                    location: None,
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn scr_r4_a_503_is_repeated_unless_it_is_the_check() {
+        for (body, checked) in [("<title>Just a moment...</title>", true), ("", false)] {
+            let door = Arc::new(JavDbDoor::new(Arc::new(FixedClock)));
+            let transport = Arc::new(Unavailable {
+                body,
+                sent: Mutex::default(),
+            });
+            let guarded = Arc::new(DoorHttp::new(transport.clone(), door.clone()));
+            let http = ThrottledHttp::new(guarded, Arc::new(Silent));
+            let answer = http.send(request("https://javdb.com/v/Ab12")).await;
+            assert_eq!(
+                answer.map(|response| response.status).ok(),
+                (!checked).then_some(200)
+            );
+            assert_eq!(door.is_closed(), checked);
+            assert_eq!(*transport.sent.lock().unwrap(), if checked { 1 } else { 2 });
+        }
     }
 
     #[tokio::test]

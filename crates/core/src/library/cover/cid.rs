@@ -1,6 +1,6 @@
-const PREFIXES: [&str; 14] = [
+const PREFIXES: [&str; 15] = [
     "", "1", "118", "h_068", "13", "24", "55", "84", "h_1711", "h_086", "h_1472", "5050", "h_237",
-    "h_1416",
+    "h_1416", "49",
 ];
 pub fn parts(code: &str) -> Option<(String, u32)> {
     let (label, num) = code.rsplit_once('-')?;
@@ -15,9 +15,19 @@ pub fn parts(code: &str) -> Option<(String, u32)> {
     }
     Some((label.to_ascii_lowercase(), num.parse().ok()?))
 }
+fn digital_id(prefix: &str, label: &str, n: u32) -> String {
+    format!("{prefix}{label}{n:05}")
+}
 pub fn query_word(code: &str) -> Option<String> {
     let (label, n) = parts(code)?;
-    Some(format!("{label}{n:05}"))
+    Some(digital_id("", &label, n))
+}
+/// SCR-R3: the digital ids DMM may sell this code under, the bare id first.
+pub fn digital_ids(code: &str) -> Vec<String> {
+    let Some((label, n)) = parts(code) else {
+        return vec![];
+    };
+    PREFIXES.map(|p| digital_id(p, &label, n)).into()
 }
 pub fn candidates(code: &str, learned: Option<&str>) -> Vec<(String, String)> {
     let Some((label, n)) = parts(code) else {
@@ -30,7 +40,7 @@ pub fn candidates(code: &str, learned: Option<&str>) -> Vec<(String, String)> {
         .chain(PREFIXES.into_iter().filter(|p| Some(*p) != learned))
     {
         for (path, cid) in [
-            ("digital/video", format!("{prefix}{label}{n:05}")),
+            ("digital/video", digital_id(prefix, &label, n)),
             ("mono/movie/adult", format!("{prefix}{label}{n:03}")),
         ] {
             urls.push((
@@ -67,6 +77,16 @@ pub fn mgstage(code: &str) -> Option<String> {
     Some(format!(
         "https://image.mgstage.com/images/{dir}/{label}/{num}/pb_e_{label}-{num}.jpg"
     ))
+}
+#[cfg(test)]
+#[test]
+fn scr_r3_digital_ids_cover_every_prefix_once() {
+    let ids = digital_ids("EKDV-321");
+    assert_eq!(ids[0], "ekdv00321");
+    assert!(ids.iter().any(|id| id == "49ekdv00321"));
+    let unique: std::collections::HashSet<_> = ids.iter().collect();
+    assert_eq!(unique.len(), ids.len());
+    assert!(digital_ids("EKDV").is_empty());
 }
 #[cfg(test)]
 #[test]

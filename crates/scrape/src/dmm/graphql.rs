@@ -10,19 +10,64 @@ pub fn search(word: &str) -> Value {
 pub fn detail(id: &str) -> Value {
     json!({"query":"query ContentPageData($id: ID!) { ppvContent(id: $id) { id title description makerContentId duration makerReleasedAt deliveryStartDate packageImage { largeUrl mediumUrl } maker { id name } label { id name } series { id name } directors { id name } actresses { id name imageUrl } genres { id name } } }","variables":{"id":id}})
 }
+/// SCR-R3: asks for every id at once, one alias `a{i}` per id.
+pub fn known_ids(ids: &[String]) -> Value {
+    let declared: Vec<String> = (0..ids.len()).map(|i| format!("$i{i}: ID!")).collect();
+    let fields: Vec<String> = (0..ids.len())
+        .map(|i| format!("a{i}: ppvContent(id: $i{i}) {{ id makerContentId }}"))
+        .collect();
+    let variables: serde_json::Map<String, Value> = ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (format!("i{i}"), Value::from(id.as_str())))
+        .collect();
+    let query = format!(
+        "query Ids({}) {{ {} }}",
+        declared.join(", "),
+        fields.join(" ")
+    );
+    json!({"query":query,"variables":variables})
+}
+/// The ids of a `known_ids` answer whose maker number is `code`, in the order asked.
+pub fn known_hits(data: &Value, code: &str, asked: usize) -> Result<Vec<String>, DomainError> {
+    let answers = data
+        .pointer("/data")
+        .and_then(Value::as_object)
+        .ok_or(DomainError::DriveInvalidResponse)?;
+    let mut hits = vec![];
+    for i in 0..asked {
+        let v = answers
+            .get(&format!("a{i}"))
+            .ok_or(DomainError::DriveInvalidResponse)?;
+        if v.is_null() {
+            continue;
+        }
+        let id = content_id(v)?;
+        let number = match &v["makerContentId"] {
+            Value::Null => "",
+            Value::String(number) => number,
+            _ => return Err(DomainError::DriveInvalidResponse),
+        };
+        if number.eq_ignore_ascii_case(code) {
+            hits.push(id);
+        }
+    }
+    Ok(hits)
+}
+fn content_id(v: &Value) -> Result<String, DomainError> {
+    v["id"]
+        .as_str()
+        .filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        .map(str::to_owned)
+        .ok_or(DomainError::DriveInvalidResponse)
+}
 pub fn ids(data: &Value) -> Result<Vec<String>, DomainError> {
     data.pointer("/data/legacySearchPPV/result/contents")
         .and_then(Value::as_array)
         .ok_or(DomainError::DriveInvalidResponse)?
         .iter()
         .take(5)
-        .map(|v| {
-            v["id"]
-                .as_str()
-                .filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
-                .map(str::to_owned)
-                .ok_or(DomainError::DriveInvalidResponse)
-        })
+        .map(content_id)
         .collect()
 }
 #[derive(Deserialize)]
