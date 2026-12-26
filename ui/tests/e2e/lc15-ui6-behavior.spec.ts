@@ -123,7 +123,7 @@ for (const width of [1440, 980] as const) {
     await expect(card.getByText(/设计稿\.psd/)).toBeVisible();
     await expect(card.getByText(/50\.0 MB/)).toBeVisible();
     await expect(card.getByRole("button", { name: /^下载$/ })).toBeVisible();
-    await expect(card.getByRole("button", { name: "用默认应用打开" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "用默认应用打开" })).toHaveCount(0);
     await page.screenshot({ path: path.join(SHOTS_DIR, `lc41-viewer-unsupported-${width}.png`) });
   });
 

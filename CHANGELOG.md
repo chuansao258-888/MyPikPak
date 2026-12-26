@@ -24,6 +24,10 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - A cover site that does not answer no longer makes the whole look-up of a title fail.
 - **Without a network, moving along a playing video stopped it with no message.** It now reconnects once by itself at the place you chose; if that fails it shows the reason and 重试. A video that broke off is no longer kept as watched to the end.
 
+### Removed
+
+- The card of a file without a preview no longer has 「用默认应用打开」: it could never open a file of the drive. Download the file first.
+
 ## [0.12.0-beta.10] - 2026-12-26
 
 This build only repairs what the check of beta.9 on a real account found. It has no new functions.
