@@ -445,6 +445,9 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
             let file = state.file;
             let file_id = state.file_id;
             Box::pin(async move {
+                if file.check_read().is_err() {
+                    return Err(true);
+                }
                 let stage = diag::UploadStage::new("receipt", read);
                 match read_entry(client, file, file_id).await {
                     Ok(receipt) => {
@@ -452,7 +455,7 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
                         Ok(receipt)
                     }
                     Err(wire) => {
-                        let cut = file.is_cut();
+                        let cut = file.check_read().is_err();
                         let refusal = wire.as_ref().and_then(|w| {
                             crate::ops::upload::RefusalMeta::from_response(
                                 w.status,

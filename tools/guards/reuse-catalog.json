@@ -17618,6 +17618,14 @@
     },
     {
       "kind": "rust-fn",
+      "name": "validate_target",
+      "path": "crates/core/src/transfers/upload/admission.rs",
+      "line": 98,
+      "signature": "pub(super) fn validate_target( entry: &mypikpak_domain::drive::DriveEntry, ) -> Result<String, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "cleanup_marker",
       "path": "crates/core/src/transfers/upload/cleanup.rs",
       "line": 32,
@@ -18253,14 +18261,14 @@
       "name": "job_list_failed",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
       "line": 391,
-      "signature": "pub(super) async fn job_list_failed(&mut self, job_id: &str, error: &str)",
+      "signature": "pub(super) async fn job_list_failed(&mut self, job_id: &str, error: DomainError)",
       "doc": "LUP-B24/B29: a cut network or a refused list is no reason to stop, the"
     },
     {
       "kind": "rust-fn",
       "name": "job_list_read",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 407,
+      "line": 415,
       "signature": "pub(super) fn job_list_read(&mut self, job_id: &str)",
       "doc": ""
     },
@@ -18268,7 +18276,7 @@
       "kind": "rust-fn",
       "name": "handle_portion_ready",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 416,
+      "line": 424,
       "signature": "pub(in crate::transfers) async fn handle_portion_ready( &mut self, job_id: String, portion: PreparedPortion, )",
       "doc": ""
     },
@@ -18276,7 +18284,7 @@
       "kind": "rust-struct",
       "name": "DirectoryListing",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 509,
+      "line": 517,
       "signature": "pub(in crate::transfers) struct DirectoryListing",
       "doc": ""
     },
@@ -18284,7 +18292,7 @@
       "kind": "rust-fn",
       "name": "is_job_task",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 637,
+      "line": 645,
       "signature": "pub(in crate::transfers) fn is_job_task(record: &UploadTaskRecord) -> bool",
       "doc": "The marker the worker reads to skip the per-file target-label read."
     },
@@ -18708,15 +18716,23 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 156,
+      "line": 157,
       "signature": "fn default() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "check_list",
+      "path": "crates/core/src/transfers/upload/pace/gate.rs",
+      "line": 181,
+      "signature": "fn check_list(&self, generation: u64) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "distance_ms",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 179,
+      "line": 188,
       "signature": "fn distance_ms(&self) -> u64",
       "doc": ""
     },
@@ -18724,7 +18740,7 @@
       "kind": "rust-fn",
       "name": "expire",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 184,
+      "line": 193,
       "signature": "fn expire(&mut self, now: u64, unix: u64) -> bool",
       "doc": "A closing whose time is over lets one file go."
     },
@@ -18732,7 +18748,7 @@
       "kind": "rust-fn",
       "name": "is_cut",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 201,
+      "line": 210,
       "signature": "fn is_cut(&self, file: &OperationId) -> bool",
       "doc": ""
     },
@@ -18740,7 +18756,7 @@
       "kind": "rust-fn",
       "name": "open",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 206,
+      "line": 215,
       "signature": "fn open(&mut self) -> bool",
       "doc": "The first file went through."
     },
@@ -18748,7 +18764,7 @@
       "kind": "rust-fn",
       "name": "close",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 216,
+      "line": 225,
       "signature": "fn close(&mut self, stop: Stop)",
       "doc": ""
     },
@@ -18756,7 +18772,7 @@
       "kind": "rust-fn",
       "name": "refuse",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 229,
+      "line": 239,
       "signature": "fn refuse(&mut self, clock: &dyn Clock, late: bool, retry_after_ms: Option<u64>) -> bool",
       "doc": "LUP-B22. `late`: the answer of a file that an earlier closing has cut."
     },
@@ -18764,7 +18780,7 @@
       "kind": "rust-fn",
       "name": "exhaust",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 270,
+      "line": 280,
       "signature": "fn exhaust(&mut self, clock: &dyn Clock, error: DomainError) -> bool",
       "doc": ""
     },
@@ -18772,7 +18788,7 @@
       "kind": "rust-fn",
       "name": "lose",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 290,
+      "line": 300,
       "signature": "fn lose(&mut self, clock: &dyn Clock, file: &OperationId) -> bool",
       "doc": "LUP-B24: three failures in a row on different files, or on all files"
     },
@@ -18780,7 +18796,7 @@
       "kind": "rust-fn",
       "name": "stumble",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 309,
+      "line": 319,
       "signature": "fn stumble(&mut self, clock: &dyn Clock, file: &OperationId) -> bool",
       "doc": "LUP-B29: a server in trouble is left alone like one that refuses. One"
     },
@@ -18788,7 +18804,7 @@
       "kind": "rust-fn",
       "name": "close_network",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 316,
+      "line": 326,
       "signature": "fn close_network(&mut self, clock: &dyn Clock)",
       "doc": ""
     },
@@ -18796,7 +18812,7 @@
       "kind": "rust-fn",
       "name": "count_good_file",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 324,
+      "line": 334,
       "signature": "fn count_good_file(&mut self)",
       "doc": ""
     },
@@ -18804,7 +18820,7 @@
       "kind": "rust-struct",
       "name": "UploadPace",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 339,
+      "line": 349,
       "signature": "pub struct UploadPace",
       "doc": "The gate. One per engine; [`UploadPace::reset`] gives a new account a new"
     },
@@ -18812,7 +18828,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 349,
+      "line": 359,
       "signature": "pub fn new(clock: Arc<dyn Clock>) -> Self",
       "doc": ""
     },
@@ -18820,7 +18836,7 @@
       "kind": "rust-fn",
       "name": "unbound",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 359,
+      "line": 369,
       "signature": "pub fn unbound() -> Self",
       "doc": "The gate of a provider that no engine has bound yet."
     },
@@ -18828,7 +18844,7 @@
       "kind": "rust-fn",
       "name": "notify",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 368,
+      "line": 378,
       "signature": "fn notify(&self)",
       "doc": ""
     },
@@ -18836,7 +18852,7 @@
       "kind": "rust-fn",
       "name": "admit",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 376,
+      "line": 386,
       "signature": "pub fn admit(&self, file: &OperationId) -> bool",
       "doc": "May this file leave the queue? Only asked when a slot is free."
     },
@@ -18844,7 +18860,7 @@
       "kind": "rust-fn",
       "name": "end",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 414,
+      "line": 424,
       "signature": "pub fn end(&self, file: &OperationId, done: bool) -> bool",
       "doc": "The run of a file is over. `true` when the gate has ended it: the file"
     },
@@ -18852,15 +18868,47 @@
       "kind": "rust-fn",
       "name": "check",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 441,
+      "line": 450,
       "signature": "pub fn check(&self, file: &OperationId) -> Result<(), DomainError>",
       "doc": "Has the gate closed since this file started? Asked before each further"
     },
     {
       "kind": "rust-fn",
+      "name": "check_read",
+      "path": "crates/core/src/transfers/upload/pace/gate.rs",
+      "line": 457,
+      "signature": "pub fn check_read(&self, file: &OperationId) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "list_generation",
+      "path": "crates/core/src/transfers/upload/pace/gate.rs",
+      "line": 469,
+      "signature": "pub fn list_generation(&self) -> u64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "check_list",
+      "path": "crates/core/src/transfers/upload/pace/gate.rs",
+      "line": 473,
+      "signature": "pub fn check_list(&self, generation: u64) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "report_list",
+      "path": "crates/core/src/transfers/upload/pace/gate.rs",
+      "line": 477,
+      "signature": "pub fn report_list(&self, generation: u64, answer: UploadAnswer) -> Result<bool, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "cancel",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 450,
+      "line": 497,
       "signature": "pub fn cancel(&self, file: &OperationId)",
       "doc": "LUP-B28: a paused or cancelled file gets no pass any more; a wait for"
     },
@@ -18868,7 +18916,7 @@
       "kind": "rust-fn",
       "name": "reopen",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 462,
+      "line": 509,
       "signature": "pub fn reopen(&self)",
       "doc": "「继续」: one file goes at once. The time a server has asked for is"
     },
@@ -18876,7 +18924,7 @@
       "kind": "rust-fn",
       "name": "reset",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 477,
+      "line": 524,
       "signature": "pub fn reset(&self)",
       "doc": "LUP-B28: a new account starts with a new gate."
     },
@@ -18884,15 +18932,15 @@
       "kind": "rust-fn",
       "name": "hold",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 484,
-      "signature": "pub(in crate::transfers) fn hold(&self, code: &str) -> bool",
+      "line": 536,
+      "signature": "pub(in crate::transfers) fn hold(&self, code: &str, retry_after_ms: Option<u64>) -> bool",
       "doc": "A list of a folder job failed, which belongs to no file. `true`: the"
     },
     {
       "kind": "rust-fn",
       "name": "opened",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 502,
+      "line": 556,
       "signature": "pub(in crate::transfers) fn opened(&self) -> u64",
       "doc": "How often a file has opened the gate: two equal numbers mean that"
     },
@@ -18900,7 +18948,7 @@
       "kind": "rust-fn",
       "name": "testing",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 507,
+      "line": 561,
       "signature": "pub(in crate::transfers) fn testing(&self) -> bool",
       "doc": "One file is on its way alone, and its answer decides."
     },
@@ -18908,7 +18956,7 @@
       "kind": "rust-fn",
       "name": "closed",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 511,
+      "line": 565,
       "signature": "pub(in crate::transfers) fn closed(&self) -> bool",
       "doc": ""
     },
@@ -18916,7 +18964,7 @@
       "kind": "rust-fn",
       "name": "job_stop",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 516,
+      "line": 570,
       "signature": "pub(in crate::transfers) fn job_stop(&self) -> Option<&'static str>",
       "doc": "LUP-B25: why all jobs have to stop, as a reason of a job."
     },
@@ -18924,7 +18972,7 @@
       "kind": "rust-fn",
       "name": "view",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 530,
+      "line": 584,
       "signature": "pub fn view(&self) -> UploadPaceView",
       "doc": "LUP-B32: a test after a closing still shows that closing, so the line"
     },
@@ -18932,7 +18980,7 @@
       "kind": "rust-fn",
       "name": "subscribe",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 543,
+      "line": 597,
       "signature": "pub(in crate::transfers) fn subscribe(&self) -> watch::Receiver<u64>",
       "doc": ""
     },
@@ -18940,7 +18988,7 @@
       "kind": "rust-fn",
       "name": "moved",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 549,
+      "line": 603,
       "signature": "pub(in crate::transfers) async fn moved(&self, changes: &mut watch::Receiver<u64>)",
       "doc": "Ends when the gate has changed or its time has come. The engine drops"
     },
@@ -18948,7 +18996,7 @@
       "kind": "rust-fn",
       "name": "rest",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 578,
+      "line": 632,
       "signature": "async fn rest(&self, changes: &mut watch::Receiver<u64>, wake: u64) -> bool",
       "doc": "One part of a wait, never longer than the step: a computer that slept"
     },
@@ -18956,7 +19004,7 @@
       "kind": "rust-fn",
       "name": "pass",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 593,
+      "line": 647,
       "signature": "pub async fn pass(&self, file: &OperationId) -> Result<UploadPass, DomainError>",
       "doc": "LUP-B20/B21: the pass for one create, after the distance to the last"
     },
@@ -18964,15 +19012,31 @@
       "kind": "rust-fn",
       "name": "report",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 630,
+      "line": 684,
       "signature": "pub fn report(&self, file: &OperationId, answer: UploadAnswer)",
       "doc": "Every answer of an upload step, before it becomes a `DomainError`."
     },
     {
       "kind": "rust-fn",
+      "name": "report_read",
+      "path": "crates/core/src/transfers/upload/pace/gate.rs",
+      "line": 688,
+      "signature": "pub fn report_read(&self, file: &OperationId, answer: UploadAnswer) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "report_file",
+      "path": "crates/core/src/transfers/upload/pace/gate.rs",
+      "line": 696,
+      "signature": "fn report_file(&self, file: &OperationId, answer: UploadAnswer, read: bool) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "set_quotas",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 664,
+      "line": 734,
       "signature": "pub fn set_quotas(&self, quotas: &[UploadQuota])",
       "doc": "LUP-B21: the rest of each window is spread over its time and one part"
     },
@@ -18980,7 +19044,7 @@
       "kind": "rust-fn",
       "name": "now_ms",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 682,
+      "line": 752,
       "signature": "fn now_ms(&self) -> u64",
       "doc": ""
     },
@@ -18988,7 +19052,7 @@
       "kind": "rust-fn",
       "name": "sleep_until",
       "path": "crates/core/src/transfers/upload/pace/gate.rs",
-      "line": 687,
+      "line": 757,
       "signature": "fn sleep_until<'a>(&'a self, deadline_ms: u64) -> TransferFuture<'a, ()>",
       "doc": ""
     },
@@ -19172,7 +19236,7 @@
       "kind": "rust-trait",
       "name": "UploadCompletionObserver",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 371,
+      "line": 378,
       "signature": "pub trait UploadCompletionObserver: Send + Sync",
       "doc": "TRF-U06: notified when an upload settles `Completed`, before the Completed"
     },
@@ -19180,7 +19244,7 @@
       "kind": "rust-struct",
       "name": "UploadCompletionSlot",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 386,
+      "line": 393,
       "signature": "pub struct UploadCompletionSlot( Mutex<Option<Arc<dyn UploadCompletionObserver>>>, tokio::sync::watch::Sender<()>, )",
       "doc": "UPL-PR-2: the observer belongs to the currently selected session. The slot"
     },
@@ -19188,7 +19252,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 391,
+      "line": 398,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -19196,7 +19260,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 397,
+      "line": 404,
       "signature": "pub fn new() -> Self",
       "doc": ""
     },
@@ -19204,7 +19268,7 @@
       "kind": "rust-fn",
       "name": "set",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 401,
+      "line": 408,
       "signature": "pub fn set(&self, observer: Option<Arc<dyn UploadCompletionObserver>>)",
       "doc": ""
     },
@@ -19212,7 +19276,7 @@
       "kind": "rust-fn",
       "name": "settlements",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 405,
+      "line": 412,
       "signature": "pub(in crate::transfers) fn settlements(&self) -> tokio::sync::watch::Receiver<()>",
       "doc": ""
     },
@@ -19220,7 +19284,7 @@
       "kind": "rust-fn",
       "name": "upload_settled",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 409,
+      "line": 416,
       "signature": "pub fn upload_settled( &self, account: &AccountScope, request_id: &str, outcome: &mypikpak_domain::library::UploadOutcome, )",
       "doc": ""
     },
@@ -19228,7 +19292,7 @@
       "kind": "rust-fn",
       "name": "notify",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 422,
+      "line": 429,
       "signature": "pub fn notify(&self, account: &AccountScope, target_folder: Option<&EntryId>)",
       "doc": ""
     },
@@ -19236,7 +19300,7 @@
       "kind": "rust-struct",
       "name": "UploadAssembly",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 431,
+      "line": 438,
       "signature": "pub struct UploadAssembly",
       "doc": ""
     },
@@ -19324,7 +19388,7 @@
       "kind": "rust-fn",
       "name": "hash_report",
       "path": "crates/core/src/transfers/upload/recovery.rs",
-      "line": 155,
+      "line": 156,
       "signature": "pub(super) fn hash_report(&self, bytes: Option<u64>) -> WorkerReport",
       "doc": "TRF-U03: hashing bytes are a view projection, never upload bytes."
     },
@@ -19460,7 +19524,7 @@
       "kind": "rust-fn",
       "name": "commit_instant_receipt",
       "path": "crates/core/src/transfers/upload/runner.rs",
-      "line": 231,
+      "line": 234,
       "signature": "async fn commit_instant_receipt( &mut self, account: &AccountScope, write: &UploadWrite<'_>, ) -> Result<UploadReceipt, DomainError>",
       "doc": ""
     },
@@ -19468,7 +19532,7 @@
       "kind": "rust-fn",
       "name": "run_whole",
       "path": "crates/core/src/transfers/upload/runner.rs",
-      "line": 253,
+      "line": 256,
       "signature": "async fn run_whole( &mut self, account: &AccountScope, write: &UploadWrite<'_>, ) -> Result<UploadReceipt, DomainError>",
       "doc": "TRF-U05 (a)/(g): single-PUT upload retried in-worker on transient"
     },
@@ -19476,7 +19540,7 @@
       "kind": "rust-fn",
       "name": "run_parts",
       "path": "crates/core/src/transfers/upload/runner.rs",
-      "line": 374,
+      "line": 377,
       "signature": "async fn run_parts( &mut self, account: &AccountScope, write: &UploadWrite<'_>, part_bytes: usize, ) -> Result<UploadReceipt, DomainError>",
       "doc": ""
     },
@@ -19484,7 +19548,7 @@
       "kind": "rust-fn",
       "name": "check_stop",
       "path": "crates/core/src/transfers/upload/runner.rs",
-      "line": 446,
+      "line": 449,
       "signature": "pub(super) fn check_stop(&mut self) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -19492,7 +19556,7 @@
       "kind": "rust-fn",
       "name": "sleep",
       "path": "crates/core/src/transfers/upload/runner.rs",
-      "line": 467,
+      "line": 470,
       "signature": "fn sleep<'a>(&'a self, wait: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>",
       "doc": ""
     },
@@ -19500,7 +19564,7 @@
       "kind": "rust-fn",
       "name": "validate_receipt",
       "path": "crates/core/src/transfers/upload/runner.rs",
-      "line": 494,
+      "line": 497,
       "signature": "pub(super) fn validate_receipt(receipt: UploadReceipt) -> Result<UploadReceipt, DomainError>",
       "doc": ""
     },

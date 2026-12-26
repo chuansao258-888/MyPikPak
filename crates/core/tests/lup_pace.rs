@@ -893,3 +893,28 @@ async fn lup_b28_daily_closing_expires_on_wall_clock_after_sleep() {
     assert_eq!(view.jobs[0].state, UploadFolderJobViewState::Done);
     assert_eq!(view.jobs[0].files_done, 3);
 }
+
+#[tokio::test(start_paused = true)]
+async fn pace2_3_failed_single_probe_wakes_the_folder_feeder() {
+    let fx = job(1).await;
+    fx.peer.unreadable.lock().unwrap().insert("pics".into());
+    fx.admit("req-folder", &["g1"]).await.unwrap();
+    settle().await;
+    assert_eq!(fx.peer.lists.load(Relaxed), 1);
+    assert_eq!(
+        fx.folders().await.pace.reason,
+        Some(UploadPaceReason::Network)
+    );
+    assert_eq!(creates(&fx), 0);
+
+    fx.admit("req-single", &["unreadable-single"])
+        .await
+        .unwrap();
+    fx.peer.unreadable.lock().unwrap().clear();
+    fx.fixture.clock.advance(UPLOAD_PACE_NETWORK_TEST_MS);
+    settle().await;
+
+    assert_eq!(fx.peer.lists.load(Relaxed), 3);
+    assert_eq!(creates(&fx), 1);
+    assert_eq!(fx.folders().await.jobs[0].files_done, 1);
+}
