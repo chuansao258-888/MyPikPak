@@ -4,7 +4,7 @@ use mypikpak_core::sync;
 use mypikpak_core::transfers::{
     ports::{
         TransferFuture, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult,
-        UploadTargetChild, UploadWrite,
+        UploadTargetListing, UploadWrite,
     },
     state::{MAX_CANDIDATE_ATTEMPTS, candidate_name},
 };
@@ -192,24 +192,21 @@ impl UploadRemote for FakeUpload {
         account: &'a AccountScope,
         target: Option<&'a EntryId>,
         relative_dir: &'a str,
-    ) -> TransferFuture<'a, Option<Vec<UploadTargetChild>>> {
+    ) -> TransferFuture<'a, Option<UploadTargetListing>> {
         Box::pin(async move {
             let tree = sync::lock(&self.tree);
             let nodes = tree.get(account).ok_or(DomainError::DriveNotFound)?;
             let Some(parent) = destination(nodes, target, relative_dir)? else {
                 return Ok(None);
             };
-            Ok(Some(
-                nodes
+            Ok(Some(UploadTargetListing {
+                entries: nodes
                     .values()
                     .filter(|node| !node.pending && node.parent == parent)
-                    .map(|node| UploadTargetChild {
-                        name: node.entry.name.clone(),
-                        size: node.entry.size_bytes.unwrap_or(0),
-                        folder: node.entry.kind == EntryKind::Folder,
-                    })
+                    .map(|node| node.entry.clone())
                     .collect(),
-            ))
+                folder: parent.map(EntryId),
+            }))
         })
     }
 

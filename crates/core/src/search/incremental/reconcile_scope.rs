@@ -15,6 +15,14 @@ type ScopeKey = (AccountScope, Option<String>);
 struct ScopeState {
     epoch: Arc<AtomicU64>,
     gate: Weak<Semaphore>,
+    /// LIB-B68: a page opened the folder; a background read leaves no mark.
+    opened: bool,
+}
+
+impl ScopeState {
+    fn in_use(&self) -> bool {
+        self.gate.strong_count() > 0 || Arc::strong_count(&self.epoch) > 1
+    }
 }
 
 /// AUD-R05: per-scope page-1 epochs and per-scope async gates used to supersede
@@ -25,10 +33,10 @@ struct ScopeState {
 /// wait behind this folder's storage I/O. Epoch values come from a single
 /// process-wide monotonic counter, so a slot that is evicted and later reopened
 /// can never reissue an epoch a still-running crawl might mistake for its own.
-/// Bounded FIFO: the oldest *idle* slots are dropped first; an evicted slot
-/// simply reads as superseded, which the caller handles as a silent cancellation.
-/// Slots whose gate is currently held are never evicted, so an active gate never
-/// splits into two.
+/// Bounded FIFO: the oldest *idle* slots are dropped first, those that no page
+/// opened before all others; an evicted slot simply reads as superseded, which
+/// the caller handles as a silent cancellation. Slots whose gate is currently
+/// held are never evicted, so an active gate never splits into two.
 pub struct ScopeEpochs {
     registry: StdMutex<Registry>,
     next_epoch: AtomicU64,
@@ -47,20 +55,24 @@ impl Registry {
     fn touch(&mut self, key: &ScopeKey) {
         self.order.retain(|existing| existing != key);
         self.order.push_back(key.clone());
-        let mut keep = 0usize;
-        while self.scopes.len() > self.capacity && keep < self.order.len() {
-            let candidate = self.order[keep].clone();
-            let active = self
-                .scopes
-                .get(&candidate)
-                .is_some_and(|state| state.gate.strong_count() > 0);
-            if active {
-                keep += 1;
-            } else {
-                self.scopes.remove(&candidate);
-                self.order.remove(keep);
-            }
+        while self.scopes.len() > self.capacity {
+            let Some(victim) = self
+                .oldest_idle(false)
+                .or_else(|| self.oldest_idle(true))
+                .and_then(|at| self.order.remove(at))
+            else {
+                break;
+            };
+            self.scopes.remove(&victim);
         }
+    }
+
+    fn oldest_idle(&self, opened: bool) -> Option<usize> {
+        self.order.iter().position(|key| {
+            self.scopes
+                .get(key)
+                .is_some_and(|state| state.opened == opened && !state.in_use())
+        })
     }
 }
 
@@ -106,6 +118,7 @@ impl ScopeEpochs {
                 .or_insert_with(|| ScopeState {
                     epoch: Arc::new(AtomicU64::new(0)),
                     gate: Weak::new(),
+                    opened: false,
                 });
             // Reuse the live gate whenever one exists, so concurrent same-folder
             // sequences share it; only an idle/evicted slot mints a fresh gate.
@@ -146,7 +159,36 @@ impl ScopeEpochs {
         let guard = self.acquire(account, parent_id).await;
         let epoch = self.next_epoch.fetch_add(1, Ordering::Relaxed) + 1;
         guard.epoch.store(epoch, Ordering::Release);
+        let mut registry = crate::shared::sync::lock(&self.registry);
+        if let Some(state) = registry.scopes.get_mut(&guard.key) {
+            state.opened = true;
+        }
         epoch
+    }
+
+    /// LIB-B68: the current epoch of a folder that a page opened.
+    pub(crate) fn opened(&self, account: &str, parent_id: Option<&str>) -> Option<u64> {
+        let registry = crate::shared::sync::lock(&self.registry);
+        registry
+            .scopes
+            .get(&Self::key(account, parent_id))
+            .filter(|state| state.opened)
+            .map(|state| state.epoch.load(Ordering::Acquire))
+    }
+
+    /// LIB-B68: keeps the slot of a background crawl while the value lives; it
+    /// would else be the first to go when open pages fill the registry.
+    pub(crate) fn pin(&self, account: &str, parent_id: Option<&str>) -> Option<Arc<AtomicU64>> {
+        let registry = crate::shared::sync::lock(&self.registry);
+        registry
+            .scopes
+            .get(&Self::key(account, parent_id))
+            .map(|state| Arc::clone(&state.epoch))
+    }
+
+    /// LIB-B68: every scope opened after this call has a higher epoch.
+    pub(crate) fn latest(&self) -> u64 {
+        self.next_epoch.load(Ordering::Acquire)
     }
 
     /// UPL-PR-5: read the current epoch without bumping it, so an observer
@@ -226,5 +268,26 @@ mod tests {
         let fresh = epochs.current_or_initialize("acc", Some("f2")).await;
         assert_eq!(fresh, 2);
         assert_eq!(epochs.current_or_initialize("acc", Some("f2")).await, 2);
+    }
+
+    #[tokio::test]
+    async fn lib_b68_background_scopes_go_first_and_never_while_they_are_read() {
+        let epochs = ScopeEpochs::new();
+        epochs.registry.lock().unwrap().capacity = 3;
+        let page = epochs.bump("acc", Some("page")).await;
+        let read = epochs.current_or_initialize("acc", Some("read")).await;
+        let slot = epochs.pin("acc", Some("read"));
+        for folder in ["b1", "b2", "b3", "b4"] {
+            epochs.current_or_initialize("acc", Some(folder)).await;
+        }
+        assert_eq!(epochs.opened("acc", Some("page")), Some(page));
+        assert!(epochs.is_current("acc", Some("read"), read));
+        assert_eq!(epochs.opened("acc", Some("read")), None);
+        assert_eq!(epochs.current("acc", Some("b3")), None);
+
+        drop(slot);
+        epochs.current_or_initialize("acc", Some("b5")).await;
+        assert_eq!(epochs.current("acc", Some("read")), None);
+        assert_eq!(epochs.opened("acc", Some("page")), Some(page));
     }
 }

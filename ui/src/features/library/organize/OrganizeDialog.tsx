@@ -71,6 +71,8 @@ export function OrganizeDialog({ model }: { model: OrganizeModel }) {
   const visible = items.slice(virtual.startIndex, virtual.endIndex + 1);
   const folderNames = model.folders.map((folder) => folder.name).join("、");
   const notices = plan?.notices ?? [];
+  // LIB-B68: the preview reads the folders the index lacks; after an error its own notice has the button.
+  const canReadAgain = model.planState !== "error" && notices.some((notice) => notice.reason === "incomplete_index");
   const metadataKept = plan?.metadataKept ?? [];
 
   return (
@@ -121,7 +123,8 @@ export function OrganizeDialog({ model }: { model: OrganizeModel }) {
             />
             {model.canResume && <InlineNotice tone="info" message={text.replacingStoppedNotice} />}
             {notices.length > 0 && (
-              <InlineNotice tone="info" message={notices.map((notice) => text.noticeLine(notice.name, organizeReasonText(notice.reason))).join("；")} />
+              <InlineNotice tone="info" message={notices.map((notice) => text.noticeLine(notice.name, organizeReasonText(notice.reason))).join("；")}
+                action={canReadAgain ? <Button variant="secondary" size="sm" disabled={model.planState === "loading"} onClick={model.retryPlan}>{text.retry}</Button> : undefined} />
             )}
             {metadataKept.length > 0 && <InlineNotice tone="info" message={text.metadataKept(metadataKept.length)} />}
             {model.dialogError && (

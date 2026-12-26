@@ -18,7 +18,13 @@ use mypikpak_domain::{
 
 use crate::{
     drive::DriveRemote,
-    search::{SearchService, local::folder::ReconcileCommit, local::rows::filter_entries},
+    search::{
+        SearchService,
+        local::{
+            folder::{ReconcileCommit, ReconcileFence},
+            rows::filter_entries,
+        },
+    },
 };
 
 use super::reconcile_scope::ScopeEpochs;
@@ -94,7 +100,7 @@ async fn commit_if_current(
     parent_id: Option<&EntryId>,
     epoch: u64,
     items: &[DriveEntry],
-    fence_before: u64,
+    fence: ReconcileFence,
 ) -> Result<CommitOutcome, DomainError> {
     let parent = parent_id.map(|id| id.0.as_str());
     let lock_started = search.monotonic_ms();
@@ -107,9 +113,14 @@ async fn commit_if_current(
     if !scope_epochs.guard_is_current(&guard, epoch) {
         return Ok(CommitOutcome::SupersededScope);
     }
+    // LIB-B68: under the gate no page can open the folder before the commit.
+    let fence = ReconcileFence {
+        background: fence.background && scope_epochs.opened(account, parent).is_none(),
+        ..fence
+    };
     let commit_started = search.monotonic_ms();
     let committed = match search
-        .reconcile_folder(account, parent_id, items, fence_before)
+        .reconcile_folder(account, parent_id, items, fence)
         .await?
     {
         ReconcileCommit::Committed => CommitOutcome::Committed,
@@ -136,6 +147,7 @@ pub(super) async fn crawl_and_reconcile(
     account: &AccountScope,
     query: &DriveListQuery,
     epoch: u64,
+    background: bool,
 ) -> Result<DrivePage, DomainError> {
     enum ReconcileError {
         Discarded,
@@ -149,6 +161,7 @@ pub(super) async fn crawl_and_reconcile(
 
     let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
     let started_ms = search.monotonic_ms();
+    let _slot = background.then(|| scope_epochs.pin(account, parent));
     // BRW-B19a/d: a commit discarded by a parent-less mutation or another
     // folder's structural commit re-crawls the whole folder with a fresh
     // reconcile-fence snapshot, up to 2 retries.
@@ -169,6 +182,7 @@ pub(super) async fn crawl_and_reconcile(
         epoch: u64,
         parent: Option<&'a str>,
         started_ms: i64,
+        background: bool,
         attempt: u32,
     }
 
@@ -181,6 +195,7 @@ pub(super) async fn crawl_and_reconcile(
         epoch,
         parent,
         started_ms,
+        background,
         attempt: 0,
     };
     let result = crate::shared::retry::run_retry(
@@ -201,8 +216,10 @@ pub(super) async fn crawl_and_reconcile(
                 let epoch = state.epoch;
                 let parent = state.parent;
                 let started_ms = state.started_ms;
-                let fence_before =
-                    crate::shared::sync::lock(&search.state).reconcile_fence_of(account);
+                let fence = ReconcileFence {
+                    before: crate::shared::sync::lock(&search.state).reconcile_fence_of(account),
+                    background: state.background,
+                };
                 let mut request = query.clone();
                 request.cursor = None;
                 // BRW-B03a: a provider-side category filter would make every non-matching
@@ -277,7 +294,7 @@ pub(super) async fn crawl_and_reconcile(
                     query.parent_id.as_ref(),
                     epoch,
                     &crawled,
-                    fence_before,
+                    fence,
                 )
                 .await
                 .map_err(ReconcileError::Fatal)?;
@@ -332,6 +349,11 @@ pub(super) async fn crawl_and_reconcile(
     let mut page_items = match result {
         Ok(ReconcileAttempt::Committed(items)) => items,
         Ok(ReconcileAttempt::Superseded) | Err(ReconcileError::Discarded) => {
+            // LIB-B68: nobody shows the rows of a background read, but its
+            // caller has to know that nothing was written.
+            if background {
+                return Err(DomainError::RequestConflict);
+            }
             // Give up: the local rows are returned as before BRW-B19a.
             return superseded_page(search, account, query);
         }

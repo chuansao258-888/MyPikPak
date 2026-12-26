@@ -1,5 +1,6 @@
 mod classify;
 mod plan;
+mod read;
 mod run;
 mod undo;
 
@@ -129,11 +130,22 @@ pub trait OrganizeCloud: Send + Sync {
         session: &'a str,
         parent_id: &'a str,
     ) -> OrganizeFuture<'a, Vec<OrganizeCloudEntry>>;
+    /// LIB-B68: reads one folder to its end into the search index.
+    fn read_folder<'a>(&'a self, _session: &'a str, _folder_id: &'a str) -> OrganizeFuture<'a, ()> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
 }
 
 pub(super) struct StoredPlan {
     pub epoch: u64,
     pub plan: OrganizePlan,
+}
+
+/// LIB-B68: one preview of a session; the newest is the only one that goes on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct PreviewTurn {
+    epoch: u64,
+    turn: u64,
 }
 
 pub(super) struct ActiveRun {
@@ -160,6 +172,7 @@ impl ActiveRun {
 #[derive(Default)]
 struct OrganizeStateInner {
     plans: HashMap<String, StoredPlan>,
+    previews: HashMap<String, PreviewTurn>,
     active: HashMap<String, Arc<ActiveRun>>,
     watched_epochs: HashSet<u64>,
 }
@@ -170,6 +183,7 @@ pub struct OrganizeState {
     inner: Arc<Mutex<OrganizeStateInner>>,
     start_gate: tokio::sync::Mutex<()>,
     event_seq: AtomicU64,
+    preview_seq: AtomicU64,
 }
 
 impl OrganizeState {
@@ -195,12 +209,38 @@ impl OrganizeState {
             .ok_or(DomainError::UnsupportedCapability)
     }
 
-    /// ORG-5: one plan per session, the newest replaces the previous one.
-    pub(super) fn store_plan(&self, plan: OrganizePlan, session: &str, epoch: u64) {
+    /// LIB-B68: a new preview ends the older one of the session.
+    pub(super) fn begin_preview(&self, session: &str, epoch: u64) -> PreviewTurn {
         let mut state = lock(&self.inner);
+        let turn = PreviewTurn {
+            epoch,
+            turn: self.preview_seq.fetch_add(1, Ordering::SeqCst),
+        };
+        state.previews.insert(session.to_owned(), turn);
+        turn
+    }
+
+    pub(super) fn preview_goes_on(&self, session: &str, turn: PreviewTurn) -> bool {
+        lock(&self.inner).previews.get(session) == Some(&turn)
+    }
+
+    /// ORG-5: one plan per session, the newest replaces the previous one. The
+    /// plan of a `preview` that a newer one ended is refused.
+    pub(super) fn store_plan(
+        &self,
+        plan: OrganizePlan,
+        session: &str,
+        epoch: u64,
+        preview: Option<PreviewTurn>,
+    ) -> Result<(), DomainError> {
+        let mut state = lock(&self.inner);
+        if preview.is_some_and(|turn| state.previews.get(session) != Some(&turn)) {
+            return Err(DomainError::Cancelled);
+        }
         state
             .plans
             .insert(session.to_owned(), StoredPlan { epoch, plan });
+        Ok(())
     }
 
     /// ORG-5: sign-out (an epoch change or a closed session) clears the plan.
@@ -241,6 +281,9 @@ impl OrganizeState {
         state
             .plans
             .retain(|stored_session, stored| !(stored_session == session && stored.epoch == epoch));
+        state
+            .previews
+            .retain(|stored_session, turn| !(stored_session == session && turn.epoch == epoch));
         state.watched_epochs.remove(&epoch);
     }
 
@@ -336,8 +379,8 @@ mod tests {
     #[test]
     fn lib_b34_one_plan_per_session_and_sign_out_clears_it() {
         let state = OrganizeState::default();
-        state.store_plan(plan("p1"), "s1", 1);
-        state.store_plan(plan("p2"), "s1", 1);
+        state.store_plan(plan("p1"), "s1", 1, None).unwrap();
+        state.store_plan(plan("p2"), "s1", 1, None).unwrap();
         assert_eq!(
             state.plan("s1", 1, "p1"),
             Err(DomainError::OperationNotFound)
@@ -348,6 +391,24 @@ mod tests {
             state.plan("s1", 1, "p2"),
             Err(DomainError::OperationNotFound)
         );
+    }
+
+    #[test]
+    fn lib_b68_an_older_preview_never_replaces_the_plan_of_a_newer_one() {
+        let state = OrganizeState::default();
+        let older = state.begin_preview("s1", 1);
+        let other = state.begin_preview("s2", 2);
+        let newer = state.begin_preview("s1", 1);
+        assert!(!state.preview_goes_on("s1", older));
+        assert!(state.preview_goes_on("s2", other));
+        assert_eq!(state.store_plan(plan("p2"), "s1", 1, Some(newer)), Ok(()));
+        assert_eq!(
+            state.store_plan(plan("p1"), "s1", 1, Some(older)),
+            Err(DomainError::Cancelled)
+        );
+        assert_eq!(state.plan("s1", 1, "p2").unwrap().plan_id, "p2");
+        OrganizeState::clear_plans(&state.inner, "s1", 1);
+        assert!(!state.preview_goes_on("s1", newer));
     }
 
     #[test]

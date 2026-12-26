@@ -122,7 +122,7 @@ pub(in crate::transfers) fn spawn_command_loop(
                             if !engine.session_stale()
                                 && engine.current.as_ref().is_some_and(|current| current.epoch == epoch)
                             {
-                                engine.notify_target_throttled(&account, target.as_ref());
+                                engine.notify_target_throttled(&account, target.as_ref(), true);
                             }
                         }
                         EngineCommand::ControlUploadFolders { expected, action, job_ids, reply } => {

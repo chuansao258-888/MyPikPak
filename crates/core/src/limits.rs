@@ -69,6 +69,10 @@ pub const LIBRARY_ORGANIZE_RATE_LIMIT_MAX_REFUSALS: u32 = 5;
 pub const LIBRARY_ORGANIZE_MOVE_BATCH: usize = 100;
 /// LIB-B44: a group with more loose entries lists the parent instead of heads.
 pub const LIBRARY_ORGANIZE_LIST_THRESHOLD: usize = 20;
+/// LIB-B68/B70: most folders that one preview, run or undo reads into the index.
+pub const LIBRARY_ORGANIZE_READ_MAX: usize = 40;
+/// LIB-B68: folders that a preview reads at the same time.
+pub const LIBRARY_ORGANIZE_READ_PARALLEL: usize = 3;
 /// LIB-B53: maximum issues and undo-left items returned in organize status.
 pub const LIBRARY_ORGANIZE_STATUS_ITEMS_MAX: usize = 200;
 

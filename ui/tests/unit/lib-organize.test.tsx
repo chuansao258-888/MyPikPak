@@ -324,6 +324,31 @@ describe("library organize page (LIB-B34..B47)", () => {
     expect(within(dialog).getByText(/影库示例 B：文件夹还没有索引完/)).toBeInTheDocument();
   });
 
+  it("lib_b68_a_folder_that_was_not_read_offers_重试_which_asks_for_the_preview_again", async () => {
+    const fake = makePort({ planExtra: { notices: [{ folderId: "root-b", name: "影库示例 B", reason: "incomplete_index" }] } });
+    await openPlan(fake);
+    const dialog = screen.getByRole("dialog", { name: "整理文件夹" });
+    let answer: (plan: OrganizePlan) => void = () => undefined;
+    vi.mocked(fake.port.organizePlan).mockClear();
+    vi.mocked(fake.port.organizePlan).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "重试" }));
+    expect(within(dialog).getByText("正在读取文件夹…")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "重试" })).toBeDisabled();
+    expect(fake.port.organizePlan).toHaveBeenCalledTimes(1);
+    expect(fake.port.organizePlan).toHaveBeenCalledWith(expect.objectContaining({ folderIds: ["root-a", "root-b"], destinationId: "root-a" }));
+    await act(async () => answer({ ...fake.plan, notices: [] }));
+    expect(within(dialog).queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/文件夹还没有索引完/)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/1 个视频 \+ 1 个套图/)).toBeInTheDocument();
+  });
+
+  it("lib_b68_other_notices_have_no_重试", async () => {
+    const fake = makePort({ planExtra: { notices: [{ folderId: "root-b", name: "影库示例 B", reason: "depth_ended" }] } });
+    await openPlan(fake);
+    const dialog = screen.getByRole("dialog", { name: "整理文件夹" });
+    expect(within(dialog).queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
+  });
+
   it("lib_b37_1600_groups_scroll_through_the_shared_virtualization", async () => {
     const rows: OrganizeRow[] = Array.from({ length: 1600 }, (_, index) => ({
       rowId: `demo|N-${index}`, key: { family: "demo", number: `N-${index}` }, decision: "pair", ticked: true,

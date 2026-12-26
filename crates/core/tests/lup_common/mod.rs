@@ -22,8 +22,8 @@ use mypikpak_core::{
         UploadAnswer, UploadAssembly, UploadCompletionSlot, UploadInput, UploadPace,
         ports::{
             FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile,
-            ResolvedUpload, SourceGrants, TransferFuture, UploadPart, UploadPlan, UploadRemote,
-            UploadRemoteRef, UploadResult, UploadTargetChild, UploadWrite,
+            ListingStamp, ResolvedUpload, SourceGrants, TransferFuture, UploadPart, UploadPlan,
+            UploadRemote, UploadRemoteRef, UploadResult, UploadTargetListing, UploadWrite,
         },
     },
 };
@@ -776,23 +776,25 @@ impl UploadRemote for JobPeer {
         _: &'a AccountScope,
         _: Option<&'a EntryId>,
         relative_dir: &'a str,
-    ) -> TransferFuture<'a, Option<Vec<UploadTargetChild>>> {
+    ) -> TransferFuture<'a, Option<UploadTargetListing>> {
         Box::pin(async move {
             let call = self.lists.fetch_add(1, Relaxed) + 1;
             self.reach()?;
             if self.unreadable.lock().unwrap().contains(relative_dir) {
                 return Err(DomainError::NetworkFailed);
             }
-            let listing = self.tree.lock().unwrap().get(relative_dir).map(|children| {
-                children
-                    .iter()
-                    .map(|(name, size)| UploadTargetChild {
-                        name: name.clone(),
-                        size: *size,
-                        folder: false,
-                    })
-                    .collect()
-            });
+            let listing =
+                self.tree
+                    .lock()
+                    .unwrap()
+                    .get(relative_dir)
+                    .map(|children| UploadTargetListing {
+                        folder: Some(EntryId(relative_dir.to_owned())),
+                        entries: children
+                            .iter()
+                            .map(|(name, size)| listed_file(relative_dir, name, *size))
+                            .collect(),
+                    });
             hold_at_gate(&self.gate_on_list, call).await;
             self.crash_cut("list destination").await;
             Ok(listing)
@@ -943,13 +945,61 @@ impl DriveRemote for JobDrive {
     }
 }
 
+fn listed_file(dir: &str, name: &str, size: u64) -> DriveEntry {
+    DriveEntry {
+        width: None,
+        height: None,
+        id: EntryId(format!("{dir}/{name}")),
+        name: name.to_owned(),
+        kind: EntryKind::File,
+        category: EntryCategory::Other,
+        size_bytes: Some(size),
+        content_hash: None,
+        modified_at: None,
+        created_at: None,
+        starred: false,
+    }
+}
+
+/// LIB-B68: what the engine gave to the index: `(folder, rows)` per listing.
+#[derive(Default)]
+pub struct IndexNotes {
+    pub listings: Mutex<Vec<(String, usize)>>,
+    pub job_ends: AtomicUsize,
+}
+
 /// F9: counts the completion-observer notifies (`upload_completed`).
-struct CountingObserver(Arc<AtomicUsize>);
+struct CountingObserver(Arc<AtomicUsize>, Arc<IndexNotes>);
 
 impl mypikpak_core::transfers::UploadCompletionObserver for CountingObserver {
     // reuse-ignore: test observer counts completion notifies (F9)
     fn upload_completed(&self, _: &AccountScope, _: Option<&EntryId>) {
         self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn upload_job_ended(&self, account: &AccountScope, target: Option<&EntryId>) {
+        self.1.job_ends.fetch_add(1, Relaxed);
+        self.upload_completed(account, target);
+    }
+
+    fn listing_started(&self, _: &AccountScope) -> Option<ListingStamp> {
+        Some(ListingStamp::default())
+    }
+
+    fn folder_listed<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        listing: &'a UploadTargetListing,
+        _: ListingStamp,
+    ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            let folder = listing.folder.as_ref().map(|id| id.0.clone());
+            self.1
+                .listings
+                .lock()
+                .unwrap()
+                .push((folder.unwrap_or_default(), listing.entries.len()));
+        })
     }
 }
 
@@ -964,6 +1014,7 @@ pub(crate) struct LupFixture {
     pub completion: Arc<UploadCompletionSlot>,
     /// F9: number of completion-observer notifies of all jobs.
     pub notifies: Arc<AtomicUsize>,
+    pub index: Arc<IndexNotes>,
 }
 
 impl LupFixture {
@@ -981,7 +1032,11 @@ impl LupFixture {
         let drive = Arc::new(JobDrive::default());
         let notifies = Arc::new(AtomicUsize::new(0));
         let completion = Arc::new(UploadCompletionSlot::new());
-        completion.set(Some(Arc::new(CountingObserver(notifies.clone()))));
+        let index = Arc::new(IndexNotes::default());
+        completion.set(Some(Arc::new(CountingObserver(
+            notifies.clone(),
+            index.clone(),
+        ))));
         let service = Self::service(&fixture, &store, &peer, &source, &drive, &completion);
         Self {
             fixture,
@@ -993,6 +1048,7 @@ impl LupFixture {
             service,
             completion,
             notifies,
+            index,
         }
     }
 

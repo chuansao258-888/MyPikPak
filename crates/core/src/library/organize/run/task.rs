@@ -298,6 +298,9 @@ pub(in crate::library::organize) async fn run_task(
             }
         }
     }
+    service
+        .read_touched_folders(&session, epoch, &runner.account, &all)
+        .await;
 }
 
 #[cfg(test)]

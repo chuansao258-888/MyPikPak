@@ -113,7 +113,8 @@ export function makePort(options: {
   let seqCounter = status.seq;
   let runningUntilEmit = false;
   let planCounter = 0;
-  // Core keeps one plan per session; the newest completed plan replaces any older one.
+  // Core keeps one plan per session; a newer preview ends the older one, whose plan is refused.
+  const newestPreview = new Map<string, string>();
   const storedPlans = new Map<string, { planId: string; rows: OrganizeRow[] }>();
   const pageSize = options.pageSize ?? 500;
   const notFound = () => ({ code: "operation_not_found", messageKey: "ipc.operation_not_found", retry: "none" });
@@ -121,7 +122,9 @@ export function makePort(options: {
     organizePlan: vi.fn(async (input: { expectedSessionId: string; folderIds: string[]; destinationId: string; allTogether: boolean }) => {
       planCounter += 1;
       const planId = planCounter === 1 && options.planExtra?.planId ? options.planExtra.planId : `plan-${planCounter}`;
+      newestPreview.set(input.expectedSessionId, planId);
       await options.onPlan?.({ ...input, planId });
+      if (newestPreview.get(input.expectedSessionId) !== planId) throw { code: "cancelled", messageKey: "ipc.cancelled", retry: "manual" };
       storedPlans.set(input.expectedSessionId, { planId, rows });
       return {
         ...plan,

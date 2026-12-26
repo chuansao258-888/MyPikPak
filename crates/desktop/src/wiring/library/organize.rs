@@ -6,6 +6,7 @@ use mypikpak_core::{
         OrganizeCloud, OrganizeCloudEntry, OrganizeEntryResult, OrganizeFuture,
         OrganizeMutationOutcome,
     },
+    search::ObservedDriveRemote,
     trash::TrashService,
 };
 use mypikpak_domain::{
@@ -19,11 +20,21 @@ use mypikpak_domain::{
 pub struct CloudOrganize {
     drive: Arc<DriveService>,
     trash: Arc<TrashService>,
+    /// LIB-B68: `None` without a real index; then no folder can be read.
+    index: Option<Arc<ObservedDriveRemote>>,
 }
 
 impl CloudOrganize {
-    pub fn new(drive: Arc<DriveService>, trash: Arc<TrashService>) -> Self {
-        Self { drive, trash }
+    pub fn new(
+        drive: Arc<DriveService>,
+        trash: Arc<TrashService>,
+        index: Option<Arc<ObservedDriveRemote>>,
+    ) -> Self {
+        Self {
+            drive,
+            trash,
+            index,
+        }
     }
 }
 
@@ -298,6 +309,18 @@ impl OrganizeCloud for CloudOrganize {
                     created_at: item.created_at,
                 })
                 .collect())
+        })
+    }
+
+    fn read_folder<'a>(&'a self, session: &'a str, folder_id: &'a str) -> OrganizeFuture<'a, ()> {
+        Box::pin(async move {
+            let index = self
+                .index
+                .as_ref()
+                .ok_or(DomainError::UnsupportedCapability)?;
+            index
+                .read_folder(session, &EntryId(folder_id.to_owned()))
+                .await
         })
     }
 }

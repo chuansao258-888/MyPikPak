@@ -91,6 +91,12 @@ impl LibraryService {
         );
         Ok(())
     }
+    /// LIB-B70: discovery looks at these folders again.
+    pub(super) fn request_parents_sync(&self, account: &str, folder_ids: &[String]) {
+        if let Some(queue) = self.sync.get() {
+            queue.enqueue_parents(account, folder_ids);
+        }
+    }
     pub fn merge_count(&self, expected: &str, ids: &[String]) -> Result<u32, DomainError> {
         if ids.len() > 100 {
             return Err(DomainError::InvalidInput);

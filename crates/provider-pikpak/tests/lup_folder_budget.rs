@@ -198,12 +198,14 @@ async fn lup_b2_25_f16_800_files_stay_within_the_api_request_budget() {
     }
 
     // B18 end check: the directory is resolved from the cache and listed once.
-    let children = up
+    let listing = up
         .list_upload_target(&account, None, "pics")
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(children.len(), 800);
+    assert_eq!(listing.entries.len(), 800);
+    // LIB-B68: the same list names its folder, so the index needs no second one.
+    assert!(listing.folder.is_some());
 
     let requests = server.requests();
     let mut lists = 0;
