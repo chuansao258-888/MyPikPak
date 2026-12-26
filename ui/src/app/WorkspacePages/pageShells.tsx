@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { LoadingState, PageHeader } from "../../components";
 import { refreshCommand, usePagePanel } from "../../components/page";
 import { zhCN } from "../../locales/zh-CN";
@@ -12,10 +12,15 @@ export function StandInPageMenu({ page, onRefresh }: { page: RefObject<HTMLEleme
 }
 
 /** Main-bundle fallbacks for lazy page chunks. */
-export function PageShell({ title }: { title: string }) {
+export function PageShell({ title, controls, onPageReady }: {
+  title: string;
+  controls?: ReactNode;
+  onPageReady?: (page: HTMLElement | null) => void;
+}) {
   const page = useRef<HTMLDivElement>(null);
+  useEffect(() => { onPageReady?.(page.current); }, [onPageReady]);
   return <div ref={page} className="mp-page-shell" data-page-shell={title} style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 }}>
-    <PageHeader title={title} />
+    <PageHeader title={title} controls={controls} controlsPlacement="start" />
     <LoadingState variant="skeleton" delayMs={0} />
     <StandInPageMenu page={page} />
   </div>;

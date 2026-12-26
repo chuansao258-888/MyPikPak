@@ -16,7 +16,7 @@ function createHub(transferPort: TransferPort, activeSessionIdRef: { current: st
     ({ sessionId }: { sessionId: string }) => useTransferHub({
       sessionId, activeSessionIdRef, transferPort,
       canDownload: true, canUpload: true, canListCloud: false, cloudSnapshot: null,
-      askBeforeDownload: true, setActivePage: vi.fn(), setContentRevision: vi.fn(),
+      askBeforeDownload: true, openSegment: vi.fn(), setContentRevision: vi.fn(),
       onEnqueuedNotice: vi.fn(), onSessionChanged: vi.fn(),
     }),
     { initialProps: { sessionId: "session-1" } },

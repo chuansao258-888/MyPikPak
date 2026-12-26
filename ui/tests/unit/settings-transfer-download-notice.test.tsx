@@ -129,7 +129,7 @@ describe("Settings transfer, download and notifications sections", () => {
         canListCloud: false,
         cloudSnapshot: null,
         askBeforeDownload: false,
-        setActivePage: setPage,
+        openSegment: () => setPage("transfers"),
         setContentRevision: setRev,
         onEnqueuedNotice,
       });
@@ -215,7 +215,7 @@ describe("Settings transfer, download and notifications sections", () => {
         canListCloud: false,
         cloudSnapshot: null,
         askBeforeDownload: false,
-        setActivePage: setPage,
+        openSegment: () => setPage("transfers"),
         setContentRevision: setRev,
         onEnqueuedNotice,
       });

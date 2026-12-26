@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { useTransferHub } from "../../src/app/hooks/useTransferHub";
 import type { TransferPort } from "../../src/features/transfers";
-import type { AppRoute } from "../../src/app/routes";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { CollectionsPage } from "../../src/features/collections/CollectionsPage";
@@ -600,10 +599,9 @@ it("col_ux_download_calls_transfer_port", async () => {
   } as unknown as TransferPort;
   function Harness() {
     const activeSessionIdRef = useRef<string | null>("s");
-    const [, setActivePage] = useState<AppRoute>("collections");
     const [, setContentRevision] = useState(0);
     const hub = useTransferHub({ sessionId: "s", activeSessionIdRef, transferPort: transfer, canDownload: true,
-      canUpload: false, canListCloud: false, cloudSnapshot: null, askBeforeDownload: false, setActivePage, setContentRevision });
+      canUpload: false, canListCloud: false, cloudSnapshot: null, askBeforeDownload: false, openSegment: vi.fn(), setContentRevision });
     return <CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onDownload={hub.handleDownload} onPublishFeedback={() => {}} />;
   }
   render(<Harness />);

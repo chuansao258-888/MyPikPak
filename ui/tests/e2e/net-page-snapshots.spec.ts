@@ -20,7 +20,7 @@ async function openCloudTasks(page: Page) {
   const panel = page.getByRole("region", { name: "传输摘要" });
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "完整传输", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
 }
 
 for (const width of [1440, 980]) {

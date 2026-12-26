@@ -18,7 +18,7 @@ it("perf_r8_transfer_hub_coalesces_running_deltas_and_flushes_terminal_immediate
   const options = {
     sessionId: "session-1", activeSessionIdRef: { current: "session-1" }, transferPort: source,
     canDownload: true, canUpload: false, canListCloud: false, cloudSnapshot: null,
-    setActivePage: vi.fn(), setContentRevision: vi.fn(),
+    openSegment: vi.fn(), setContentRevision: vi.fn(),
   };
   const { result, unmount } = renderHook(() => useTransferHub(options));
   act(() => {

@@ -1,7 +1,7 @@
 /* Transfers page-only rules: task rows, download and delete dialogs, upload menu, queue tabs (REF-1c).
    TD-UI-01: .mp-task-row border-top-color and .mp-task-tile border-radius merged into their base rules. */
 
-/* `.mp-transfers-actions` stays for the archive/cloud toolbars that reuse this class;
+/* `.mp-transfers-actions` stays for the archive toolbar that reuses this class;
    the transfers page itself now uses `.mp-header-actions` (TOP-R2). */
 /* TaskRow surface lives in components/styles/components/task-row.css (W4 styles-ownership). */
 .mp-transfers-actions,
@@ -184,7 +184,7 @@
   color: var(--color-accent-text);
 }
 
-/* LUP-B30..B32: folder upload summary card, gate banner and inline failure list.
+/* LUP-B30..B32: folder upload status and inline failure list (the summary card is TaskSummaryCard).
    Uses existing tokens and never styles shared component surfaces (CONS-R16). */
 .mp-folder-num {
   font-variant-numeric: tabular-nums;
@@ -194,92 +194,6 @@
 .mp-task-status-text--muted {
   color: var(--color-ink-secondary);
 }
-
-.mp-folder-summary {
-  padding: var(--space-14) var(--space-16);
-  margin-bottom: var(--space-12);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-}
-
-.mp-folder-summary-top {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-}
-
-.mp-folder-summary-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-.mp-folder-summary-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-12);
-  min-width: 0;
-}
-
-.mp-folder-summary-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
-  font-size: var(--font-size-14);
-  font-weight: 600;
-  color: var(--color-ink-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.mp-folder-summary-meta {
-  flex: none;
-  font-size: var(--font-size-12);
-  color: var(--color-ink-secondary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.mp-folder-summary-actions {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.mp-folder-summary-gate {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding-top: var(--space-10);
-  border-top: 1px solid var(--surface-row-separator);
-  font-size: var(--font-size-13);
-  line-height: 20px;
-}
-
-.mp-folder-summary-gate-text {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.mp-folder-summary-gate--quiet { color: var(--color-ink-secondary); }
-.mp-folder-summary-gate--warn { color: var(--color-ink-primary); }
-
-.mp-folder-summary-gate-icon {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-}
-.mp-folder-summary-gate-icon--warn { color: var(--color-warning); }
-.mp-folder-summary-gate-icon--quiet { color: var(--color-ink-secondary); }
 
 .mp-folder-failures {
   border-top: 1px solid var(--surface-row-separator);

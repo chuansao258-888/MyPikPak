@@ -409,11 +409,11 @@ it("A10 完整传输 focuses the cloud heading when reopening the same page", as
     await user.keyboard("{Enter}");
   };
   await openFromBubble();
-  const previousHeading = await screen.findByRole("heading", { name: /^云任务$/ });
+  const previousHeading = await screen.findByRole("heading", { name: /^传输$/ });
   await user.unhover(screen.getByRole("button", { name: /^云下载，/ }));
   await openFromBubble();
   await waitFor(() => {
-    const heading = screen.getByRole("heading", { name: /^云任务$/ });
+    const heading = screen.getByRole("heading", { name: /^传输$/ });
     expect(heading).not.toBe(previousHeading);
     expect(heading).toHaveFocus();
   });

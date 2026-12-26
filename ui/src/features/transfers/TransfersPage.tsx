@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
+import { useNarrowerThan } from "../../components/useNarrowerThan";
+import { useTaskListNavigation } from "../../components/useTaskListNavigation";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, InlineNotice, LoadingState, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, queryPageHeading, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
 import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
 import { DriveMenu } from "../../components/DriveMenu";
@@ -23,7 +25,6 @@ import {
 } from "./components/FolderJobRow";
 import { useTransferControls } from "./hooks/useTransferControls";
 import type { ControlSettlement } from "./hooks/useTransferControls";
-import { useTaskListNavigation } from "./hooks/useTaskListNavigation";
 import { useTransfersSubscription } from "./hooks/useTransfersSubscription";
 import { useVisibleTransfers } from "./hooks/useVisibleTransfers";
 import { useFolderJobsState } from "./hooks/useFolderJobsState";
@@ -57,6 +58,10 @@ import type {
 } from "./state/types";
 
 const systemNow = () => new Date();
+const focusHeading = (page: HTMLElement | null) => queryPageHeading(page)?.focus({ preventScroll: true });
+/** Page widths that hold four segments beside a selection: with every label, and with 全部暂停 and 全部继续 as icons. */
+const LABELLED_ACTIONS_WIDTH = 990;
+const FULL_SELECTION_WIDTH = 840;
 const EMPTY_HUB_TASKS: TransferTask[] = [];
 const EMPTY_HUB_OPTIMISTIC: ReadonlyMap<string, { state: TransferStateName; since: number }> = new Map();
 
@@ -76,6 +81,11 @@ export interface TransfersPageProps {
   canUpload?: boolean;
   queueKind?: "download" | "upload";
   initialFilter?: TransferFilter;
+  onFilterChange?: (filter: TransferFilter) => void;
+  /** SCT-1: the control with the segments of 传输. */
+  segments?: ReactNode;
+  /** Puts the focus where the way in wants it; the title gets it by default. */
+  onPageReady?: (page: HTMLElement | null) => void;
   hubTasks?: TransferTask[];
   hubSnapshotReady?: boolean;
   hubOptimistic?: ReadonlyMap<string, { state: TransferStateName; since: number }>;
@@ -87,7 +97,6 @@ export interface TransfersPageProps {
   onOptimisticControl?: (changes: ReadonlyMap<string, TransferStateName>) => ControlSettlement | void;
   onHubReconcile?: (snapshot: { tasks: TransferTask[] }, settledIds?: string[]) => void;
   onHubFolderReconcile?: (snapshot: UploadFolders) => void;
-  onQueueChange?: (kind: "download" | "upload") => void;
   onReselectUpload?: (task: TransferTask) => void;
   onReconcileUpload?: (id: string) => Promise<{ outcome: "confirmed" | "unknown" | "failed" }>;
   onOpenUploadFolder?: (folderId: string | null, name: string) => void;
@@ -104,6 +113,9 @@ export function TransfersPage({
   canUpload = false,
   queueKind = "download",
   initialFilter,
+  onFilterChange,
+  segments,
+  onPageReady = focusHeading,
   hubTasks = EMPTY_HUB_TASKS,
   hubSnapshotReady = false,
   hubOptimistic = EMPTY_HUB_OPTIMISTIC,
@@ -115,7 +127,6 @@ export function TransfersPage({
   onOptimisticControl = () => undefined,
   onHubReconcile = () => undefined,
   onHubFolderReconcile,
-  onQueueChange,
   onReselectUpload,
   onReconcileUpload,
   onOpenUploadFolder,
@@ -194,9 +205,11 @@ export function TransfersPage({
     if (persistent.length > 0) setDeleteSelection({ tasks: persistent, origin });
   };
 
-  useLayoutEffect(() => {
-    page.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
-  }, []);
+  const compactActions = useNarrowerThan(page, LABELLED_ACTIONS_WIDTH);
+  const compactSelection = useNarrowerThan(page, FULL_SELECTION_WIDTH);
+
+  // A dialog that closes with the way in gives its focus back in the same flush, before this runs.
+  useEffect(() => { onPageReady(page.current); }, [onPageReady]);
 
   // CONS-R1: keep selected folder job ids narrowed to the visible filtered set.
   useEffect(() => {
@@ -336,7 +349,10 @@ export function TransfersPage({
     itemRefs, handleArrowNav, registerRef, handleFocusCapture, rememberFocus, focusNearest,
   } = useTaskListNavigation(visibleIds, windowed.scrollToIndex);
 
-  const handleFilter = (filter: TransferFilter) => updateTransfers((prev) => setTransferFilter(prev, filter));
+  const handleFilter = (filter: TransferFilter) => {
+    updateTransfers((prev) => setTransferFilter(prev, filter));
+    onFilterChange?.(filter);
+  };
   const handleRetryLoad = () => {
     updateTransfers((prev) => beginTransfersReload(prev));
     setSyncEpoch((n) => n + 1);
@@ -411,7 +427,18 @@ export function TransfersPage({
   );
   // When folder jobs are present, batch pause/resume/clear live in UploadFolderSummary;
   // single-upload and download views keep them in the title row (TOP-R2b).
-  const pauseResumeActions = hasFolderJobs ? null : (
+  const pauseResumeActions = hasFolderJobs ? null : compactActions ? (
+    <>
+      <IconButton size="sm" label={zhCN.transfers.pauseAll} disabled={pauseCandidates.length === 0} onClick={pauseAll}>
+        <Icon name="pause" size={16} />
+      </IconButton>
+      {canRun ? (
+        <IconButton size="sm" label={zhCN.transfers.resumeAll} disabled={resumeCandidates.length === 0} onClick={resumeAll}>
+          <Icon name="play" size={16} />
+        </IconButton>
+      ) : null}
+    </>
+  ) : (
     <>
       <HeaderActionButton disabled={pauseCandidates.length === 0} onClick={pauseAll}>
         <Icon name="pause" size={14} />
@@ -433,16 +460,21 @@ export function TransfersPage({
       </div>
       {selectedCount > 0 ? (
         <div className="mp-header-actions">
-          <HeaderActionButton tone="danger"
-            onClick={deleteSelected}>
-            <Icon name="trash" size={14} />
-            <span>{deleteLabel}</span>
-          </HeaderActionButton>
+          {compactSelection ? (
+            <IconButton size="sm" tone="danger" label={deleteLabel} onClick={deleteSelected}><Icon name="trash" size={16} /></IconButton>
+          ) : (
+            <HeaderActionButton tone="danger"
+              onClick={deleteSelected}>
+              <Icon name="trash" size={14} />
+              <span>{deleteLabel}</span>
+            </HeaderActionButton>
+          )}
         </div>
       ) : null}
       {/* SEL-A01 (CONS-R1): the count and every bulk target read the one visible-intersected set. */}
       <SelectionSummary count={selectedCount}
-        text={zhCN.transfers.selectionCountText(selectedCount)} clearLabel={zhCN.bubble.clearSelection}
+        text={compactSelection ? String(selectedCount) : zhCN.transfers.selectionCountText(selectedCount)}
+        ariaLabel={zhCN.transfers.selectionCountText(selectedCount)} clearLabel={zhCN.bubble.clearSelection}
         onClear={clearSelection} />
     </div>
   );
@@ -533,14 +565,8 @@ export function TransfersPage({
       <PageHeader
         title={zhCN.transfers.title}
         meta={undefined}
-        controls={canUpload && onQueueChange ? (
-          <SegmentedControl className="mp-transfer-scope mp-lit" ariaLabel={zhCN.transfers.queueSwitchAriaLabel}
-            value={queueKind} onChange={onQueueChange}
-            options={[
-              { value: "download", label: uploadLabels.downloadTab },
-              { value: "upload", label: uploadLabels.title },
-            ]} />
-        ) : undefined}
+        controls={segments}
+        controlsPlacement="start"
         rightSlot={headerEnd}
         filters={<div className="mp-transfers-filter-row">
           {filterChips}

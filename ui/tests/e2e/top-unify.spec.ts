@@ -108,7 +108,7 @@ for (const width of [1440, 980]) {
 // at 1440 and 980 with the summary's right edge flush with the content column.
 async function headerActionGroupNames(page: Page): Promise<string[][]> {
   return page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(".mp-content-title-row .mp-header-actions"))
-    .map((group) => Array.from(group.querySelectorAll("button")).map((b) => (b.textContent ?? "").trim())));
+    .map((group) => Array.from(group.querySelectorAll("button")).map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim())));
 }
 
 async function expectTitleRowFitsOneLine(page: Page) {

@@ -201,6 +201,13 @@ body:has(.mp-selection-bar[data-open="true"]) {
   margin-inline-start: auto;
 }
 
+/* SCT-9: the controls stand right after the title, whatever stands at the trailing edge. */
+.mp-content-title-group > .mp-page-header-trailing--start {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-inline-start: 0;
+}
+
 .mp-page-title {
   flex: 0 1 auto;
   min-width: 0;

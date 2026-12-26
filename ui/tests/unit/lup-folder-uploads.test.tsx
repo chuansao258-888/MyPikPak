@@ -1554,7 +1554,7 @@ describe("LUP-U3 large folder uploads", () => {
     const options = {
       sessionId: "session-1", activeSessionIdRef: { current: "session-1" }, transferPort: transfer,
       canDownload: false, canUpload: true, canListCloud: false, cloudSnapshot: null,
-      setActivePage: vi.fn(), setContentRevision: vi.fn(), onUploadCompleted,
+      openSegment: vi.fn(), setContentRevision: vi.fn(), onUploadCompleted,
     };
     const { unmount } = renderHook(() => useTransferHub(options));
     act(() => emitEvent({ kind: "folders", sessionId: "session-1", revision: 0, changed: [], removed: [], total: computeFolderTotal([]) }));

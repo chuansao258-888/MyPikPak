@@ -30,6 +30,8 @@ export type {
 export { cloudProgress, isCloudTaskActive, isSubmittableLine } from "../../../domain/cloud";
 export type { CloudTask, CloudTaskKind, CloudTaskState } from "../../../domain/cloud";
 
+export type CloudTaskFilter = "active" | "completed" | "failed";
+
 export interface CloudTorrentInput {
   index: number;
   grantId: string;

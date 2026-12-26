@@ -18,7 +18,7 @@ function createHub(transferPort: TransferPort) {
   const hook = renderHook(() => useTransferHub({
     sessionId: "session-1", activeSessionIdRef, transferPort,
     canDownload: true, canUpload: true, canListCloud: false, cloudSnapshot: null,
-    askBeforeDownload: true, setActivePage: vi.fn(), setContentRevision: vi.fn(),
+    askBeforeDownload: true, openSegment: vi.fn(), setContentRevision: vi.fn(),
     onEnqueuedNotice: vi.fn(), onSessionChanged: vi.fn(),
   }));
   return { ...hook, activeSessionIdRef };

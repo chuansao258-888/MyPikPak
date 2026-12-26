@@ -4,7 +4,6 @@ import type { NamesTakenLookup } from "../../domain/namesTaken";
 import {
   parseTransferPortError,
   parseUploadFolderJob,
-  type TransferFilter,
   type TransferTask,
   type UploadFolderJob,
 } from "../../features/transfers";
@@ -23,6 +22,7 @@ import {
 import { newRequestId } from "../../domain/id";
 import { zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
+import type { OpenSegment, TransferSegmentControl } from "./useTransferSegment";
 
 const rootTarget: UploadTarget = { id: null, name: zhCN.uploads.root };
 
@@ -52,12 +52,10 @@ interface UseUploadFlowOptions {
   currentFilesFolderId: string | null;
   announceApp: (text: string) => void;
   publishFeedback?: (message: string, icon?: "check" | "info" | "alert", action?: { label: string; onClick: () => void }) => void;
-  setActivePage: Dispatch<SetStateAction<AppRoute>>;
+  openSegment: OpenSegment;
+  showSegment: TransferSegmentControl["showSegment"];
   handleSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   setTransferNotice: Dispatch<SetStateAction<string | null>>;
-  setQueueKind: Dispatch<SetStateAction<"upload" | "download">>;
-  setTransferFilter: Dispatch<SetStateAction<TransferFilter | undefined>>;
-  setTransferEpoch: Dispatch<SetStateAction<number>>;
   onFoldersEnqueued?: (folders: UploadFolderJob[]) => void;
 }
 
@@ -72,12 +70,10 @@ export function useUploadFlow({
   currentFilesFolderId,
   announceApp,
   publishFeedback,
-  setActivePage,
+  openSegment,
+  showSegment,
   handleSessionChanged,
   setTransferNotice,
-  setQueueKind,
-  setTransferFilter,
-  setTransferEpoch,
   onFoldersEnqueued,
 }: UseUploadFlowOptions) {
   const [uploadDraft, setUploadDraft] = useState<UploadDraft | null>(null);
@@ -252,14 +248,12 @@ export function useUploadFlow({
         announceApp(message);
         publishFeedback?.(message, "check", {
           label: zhCN.shell.app.view,
-          onClick: () => { setQueueKind("upload"); setTransferFilter(undefined); setActivePage("transfers"); },
+          onClick: () => openSegment("upload", "all"),
         });
         scanProgressRef.current.clear();
         setUploadDraft(null);
         setTransferNotice(null);
-        setQueueKind("upload");
-        setTransferFilter(undefined);
-        setTransferEpoch((n) => n + 1);
+        showSegment("upload", "all");
       }
     } catch (error) {
       reportUploadError(error, targetDraft.sessionId);
@@ -271,13 +265,11 @@ export function useUploadFlow({
     announceApp,
     finishUploadAction,
     onFoldersEnqueued,
+    openSegment,
     publishFeedback,
     reportUploadError,
-    setActivePage,
-    setQueueKind,
-    setTransferEpoch,
-    setTransferFilter,
     setTransferNotice,
+    showSegment,
     uploadPort,
   ]);
 
@@ -434,12 +426,10 @@ export function useUploadFlow({
         announceApp(message);
         publishFeedback?.(message, "check", {
           label: zhCN.uploads.drop.view,
-          onClick: () => { setQueueKind("upload"); setTransferFilter(undefined); setActivePage("transfers"); },
+          onClick: () => openSegment("upload", "all"),
         });
         setTransferNotice(null);
-        setQueueKind("upload");
-        setTransferFilter(undefined);
-        setTransferEpoch((n) => n + 1);
+        showSegment("upload", "all");
       }
     } catch (error) {
       reportUploadError(error, sessionId);
@@ -453,14 +443,12 @@ export function useUploadFlow({
     dropPort,
     finishUploadAction,
     onFoldersEnqueued,
+    openSegment,
     publishFeedback,
     reportUploadError,
-    setActivePage,
     sessionId,
-    setQueueKind,
-    setTransferEpoch,
-    setTransferFilter,
     setTransferNotice,
+    showSegment,
     startUploadAction,
     uploadPort,
   ]);

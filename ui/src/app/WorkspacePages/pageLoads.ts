@@ -21,13 +21,12 @@ export const loadShares = sharesModule.load;
 export const loadTransfers = transfersModule.load;
 export const loadBatchRename = batchRenameModule.load;
 
-export function isPageModuleResolved(page: "transfers" | "trash" | "shares" | "history" | "cloud" | "archive" | "library") {
+export function isPageModuleResolved(page: "transfers" | "trash" | "shares" | "history" | "archive" | "library") {
   switch (page) {
     case "transfers": return transfersModule.getResolved() !== undefined;
     case "trash": return trashModule.getResolved() !== undefined;
     case "shares": return sharesModule.getResolved() !== undefined;
     case "history": return historyModule.getResolved() !== undefined;
-    case "cloud": return cloudDownloadsModule.getResolved() !== undefined;
     case "archive": return archiveModule.getResolved() !== undefined;
     case "library": return libraryModule.getResolved() !== undefined;
   }

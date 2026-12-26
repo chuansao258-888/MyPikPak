@@ -152,12 +152,10 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
         activePage: "files",
         currentFilesFolderId: null,
         announceApp: vi.fn(),
-        setActivePage: vi.fn(),
+        openSegment: vi.fn(),
+        showSegment: vi.fn(),
         handleSessionChanged: vi.fn(),
         setTransferNotice: vi.fn(),
-        setQueueKind: vi.fn(),
-        setTransferFilter: vi.fn(),
-        setTransferEpoch: vi.fn(),
       });
     });
 
@@ -495,12 +493,10 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
         activePage: "files",
         currentFilesFolderId: null,
         announceApp: vi.fn(),
-        setActivePage: vi.fn(),
+        openSegment: vi.fn(),
+        showSegment: vi.fn(),
         handleSessionChanged: vi.fn(),
         setTransferNotice: vi.fn(),
-        setQueueKind: vi.fn(),
-        setTransferFilter: vi.fn(),
-        setTransferEpoch: vi.fn(),
       });
     });
 
@@ -599,7 +595,7 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
         canUpload: true,
         canListCloud: false,
         cloudSnapshot: null,
-        setActivePage: vi.fn(),
+        openSegment: vi.fn(),
         setContentRevision: vi.fn(),
       });
       return (
@@ -724,7 +720,7 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
         canUpload: true,
         canListCloud: false,
         cloudSnapshot: null,
-        setActivePage: vi.fn(),
+        openSegment: vi.fn(),
         setContentRevision: vi.fn(),
       });
     });

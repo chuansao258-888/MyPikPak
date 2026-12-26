@@ -21,7 +21,6 @@ import {
   transferFailureMessageKey,
   type EnqueueResult,
   type FolderSyncState,
-  type TransferFilter,
   type TransferPort,
   type TransferStateName,
   type TransferTask,
@@ -34,7 +33,7 @@ import {
 } from "../../features/transfers";
 import { createQueueHub } from "../../ipc/queueHub";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
-import type { AppRoute } from "../routes";
+import type { OpenSegment } from "./useTransferSegment";
 import { applyOptimisticTransfers, clearOptimisticTransfers, setOptimisticTransfersBatch, type OptimisticTransferMap } from "./optimisticTransfers";
 import { FOLDER_QUOTA_REFRESH_MIN_MS } from "./useStorageRefresh";
 import { clearPendingDownload, findPendingDownload, markPendingDownload, revokeRequestId, upsertPendingDownload, type PendingDownload } from "./pendingDownloads";
@@ -56,7 +55,7 @@ interface UseTransferHubOptions {
   canListCloud: boolean;
   cloudSnapshot: CloudSnapshot | null;
   askBeforeDownload?: boolean;
-  setActivePage: Dispatch<SetStateAction<AppRoute>>;
+  openSegment: OpenSegment;
   setContentRevision: Dispatch<SetStateAction<number>>;
   onSessionChanged?: (error: DrivePortError, expectedSessionId: string) => void;
   /** ACC-Q01: quota refresh after uploads turn completed; TRF-U06 coalesces
@@ -81,7 +80,7 @@ export function useTransferHub({
   canListCloud,
   cloudSnapshot,
   askBeforeDownload = true,
-  setActivePage,
+  openSegment,
   onSessionChanged = () => undefined,
   onUploadCompleted,
   onEnqueuedNotice,
@@ -94,9 +93,6 @@ export function useTransferHub({
   const enqueueNoticeKeysRef = useRef<Map<string, number>>(new Map());
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [transferSnapshotReady, setTransferSnapshotReady] = useState(false);
-  const [queueKind, setQueueKind] = useState<"upload" | "download">("download");
-  const [transferFilter, setTransferFilter] = useState<TransferFilter | undefined>();
-  const [transferEpoch, setTransferEpoch] = useState(0);
   const [transferTasks, setTransferTasks] = useState<TransferTask[]>([]);
   const [folderJobs, setFolderJobs] = useState<UploadFolderJob[]>([]);
   const [uploadPace, setUploadPace] = useState<UploadPace>(EMPTY_UPLOAD_PACE);
@@ -227,9 +223,6 @@ export function useTransferHub({
     ? createQueueHub(transferPort, sessionId, () => resyncFoldersRef.current()) : transferPort, [transferPort, sessionId]);
 
   useEffect(() => {
-    setQueueKind("download");
-    setTransferFilter(undefined);
-    setTransferEpoch(0);
     setTransferSnapshotReady(false);
     pendingDownloadsRef.current = [];
     setPendingDownloads([]);
@@ -583,8 +576,8 @@ export function useTransferHub({
 
   const viewTransfersAction = useCallback(() => ({
     label: zhCN.shell.app.view,
-    onClick: () => { setQueueKind("download"); setTransferFilter(undefined); setActivePage("transfers"); },
-  }), [setActivePage]);
+    onClick: () => openSegment("download", "active"),
+  }), [openSegment]);
 
   const clearRevokedRequest = useCallback((requestId: string) => {
     const next = new Set(revokedRequestIdsRef.current);
@@ -700,14 +693,12 @@ export function useTransferHub({
     } else {
       const notice = zhCN.transfers.downloadDialog.emptyFolderReason;
       setTransferNotice(notice);
-      setQueueKind("download");
-      setTransferFilter(undefined);
-      setActivePage("transfers");
+      openSegment("download", "active");
     }
     if (skippedExisting > 0 && result.acceptedTransferIds.length > 0) {
       onEnqueuedNotice?.(zhCN.transfers.skippedExisting, "check", viewTransfersAction());
     }
-  }, [activeSessionIdRef, clearAcknowledgement, clearRevokedRequest, forgetEnqueueNotice, onEnqueuedNotice, publishErrorNotice, reconcileHubSnapshot, rollbackSelection, setActivePage, transferPort, updatePendingDownloads, viewTransfersAction, withdrawEnqueueNotice]);
+  }, [activeSessionIdRef, clearAcknowledgement, clearRevokedRequest, forgetEnqueueNotice, onEnqueuedNotice, openSegment, publishErrorNotice, reconcileHubSnapshot, rollbackSelection, transferPort, updatePendingDownloads, viewTransfersAction, withdrawEnqueueNotice]);
 
   const failEnqueue = useCallback((pending: PendingDownload, raw: unknown) => {
     const error = parseTransferPortError(raw);
@@ -870,19 +861,6 @@ export function useTransferHub({
     if (result.acceptedTransferIds.length > 0) onEnqueued?.();
   }, [reconcileHubSnapshot]);
 
-  const handleTransfersNav = useCallback(() => {
-    setQueueKind("download");
-    setTransferFilter(undefined);
-    setActivePage("transfers");
-  }, [setActivePage]);
-
-  const openTransfersQueue = useCallback((kind: "upload" | "download", filter?: TransferFilter) => {
-    setQueueKind(kind);
-    setTransferFilter(filter);
-    setTransferEpoch((n) => n + 1);
-    setActivePage("transfers");
-  }, [setActivePage]);
-
   return {
     queue,
     queueSummary,
@@ -906,16 +884,8 @@ export function useTransferHub({
     setDownloadRequest,
     transferNotice,
     setTransferNotice,
-    queueKind,
-    setQueueKind,
-    transferFilter,
-    setTransferFilter,
-    transferEpoch,
-    setTransferEpoch,
     handleDownload,
     startDownload,
     handleEnqueued,
-    handleTransfersNav,
-    openTransfersQueue,
   };
 }

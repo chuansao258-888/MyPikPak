@@ -52,7 +52,7 @@ async function cloudRefreshStyle(page: Page, width: number) {
   const summary = page.getByRole("region", { name: "传输摘要" });
   await expect(summary).toBeVisible();
   await summary.getByRole("button", { name: "完整传输", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   const button = page.getByRole("button", { name: "刷新", exact: true });
   await expect(button).toBeEnabled();
   return refreshStyle(page);

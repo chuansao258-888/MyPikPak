@@ -1,34 +1,31 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PageShell } from "./pageShells";
+import { TransferPages } from "./TransferPages";
 import { ContentErrorBoundary } from "./ContentErrorBoundary";
 import { importFoldersToLibrary as runLibraryImport } from "./libraryImport";
 import type { WorkspacePagesContentState } from "./props";
 import {
   ArchivePreviewPage,
   BatchRenameDialog,
-  CloudTasksPage,
   CollectionsPage,
   LibraryPage,
   DownloadConfirmDialog,
   HistoryPage,
   SharesPage,
-  TransfersPage,
   TrashPage,
 } from "./pageLoads";
-import { BatchResultNotice, InlineNotice, KeepAliveActiveContext, type BreadcrumbItem as Breadcrumb } from "../../components";
+import { BatchResultNotice, KeepAliveActiveContext, type BreadcrumbItem as Breadcrumb } from "../../components";
 import { FilesPage } from "../../features/files";
 import { BatchRenameStatusTray } from "../../features/batch-rename";
 import { beginDirectoryNavigation, useDirectoryListing } from "../../features/files";
-import type { TransferTask } from "../../features/transfers";
-import { UploadAdmissionNotice } from "../../features/uploads";
 import type { DrivePortError } from "../../features/files";
 import { DuplicatesView } from "../../features/duplicates";
 import { zhCN } from "../../locales/zh-CN";
 import { publishLibraryChanged, setLibraryImportState, useLibraryImportStatus } from "./libraryImportStatus";
 
 export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
-  const { collectionsPort, collectionWorksPort, libraryPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, namesTaken, searchDrive, canListDrive, transferPort, folderJobsPort, canDownload, canUpload, uploadPort, dropPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, onRevealWorkFolder, onDownloadWork, onAddWorkToCollection, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
-  const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
+  const { collectionsPort, collectionWorksPort, libraryPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, namesTaken, searchDrive, canListDrive, transferPort, canDownload, dropPort, trashPort, canListTrash, sharePort, cloudPort, canListCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, onRevealWorkFolder, onDownloadWork, onAddWorkToCollection, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
+  const { downloadRequest } = transfers;
   const collectionFolderPageRef = useRef<HTMLDivElement>(null);
   const collectionFolderTailRef = useRef<HTMLDivElement>(null);
   const [collectionFolderTarget, setCollectionFolderTarget] = useState<{ id: string; breadcrumbs: Breadcrumb[] } | null>(null);
@@ -67,61 +64,10 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
   };
   const batchResults = batchRename.summary?.results ?? [];
   const batchNoticeItems = batchResults.map((result) => ({ entryId: result.entryId, name: result.outcome === "succeeded" ? batchRename.summary?.kind === "undo" ? result.originalName : result.newName : result.originalName, outcome: result.outcome }));
-  const hasUploadAdmissionRejection = Boolean(upload.uploadAdmission?.items.some((item) => Boolean(item.errorCode)));
   return (
     <>
-      {activePage === "transfers" && queue ? (
-        <ContentErrorBoundary key={`${sessionId}:transfers`}>
-          {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
-          {/* §9: a fully accepted upload is T0/T1 (transfers page + badge); only rejections get the T3 card. */}
-          {queueKind === "upload" && upload.uploadAdmission && hasUploadAdmissionRejection ? (
-            <UploadAdmissionNotice result={upload.uploadAdmission} onClose={() => upload.setUploadAdmission(null)} />
-          ) : null}
-          <Suspense fallback={<PageShell title={zhCN.transfers.title} />}><TransfersPage
-            key={`${sessionId}:${queueKind}:${transferEpoch}`}
-            sessionId={sessionId}
-            transferPort={queue}
-            folderJobsPort={folderJobsPort}
-            canDownload={canDownload}
-            canUpload={canUpload}
-            queueKind={queueKind}
-            initialFilter={transferFilter}
-            hubTasks={transfers.transferRows}
-            hubSnapshotReady={transfers.transferSnapshotReady}
-            hubOptimistic={transfers.optimisticOverrides}
-            hubFolderJobs={transfers.folderJobs}
-            hubUploadPace={transfers.uploadPace}
-            hubUploadFolderTotal={transfers.uploadFolderTotal}
-            onRetryPending={transfers.retryPendingDownload}
-            onRemovePendingRows={transfers.removePendingRows}
-            onOptimisticControl={transfers.setHubOptimistic}
-            onHubReconcile={transfers.reconcileHubSnapshot}
-            onHubFolderReconcile={transfers.reconcileFolderJobs}
-            onQueueChange={(kind) => {
-              transfers.setTransferFilter(undefined);
-              transfers.setQueueKind(kind);
-              transfers.setTransferEpoch((value) => value + 1);
-            }}
-            onReselectUpload={canUpload ? (task: TransferTask) => void upload.pickUpload("files", task) : undefined}
-            onReconcileUpload={uploadPort?.reconcileUpload
-              ? (id) => uploadPort.reconcileUpload!({ uploadId: id, expectedSessionId: sessionId })
-              : undefined}
-            onOpenUploadFolder={(folderId, name) => {
-              if (!folderId) {
-                filesNav.setRootResetSignal((n) => n + 1);
-                onActivePageChange("files");
-                return;
-              }
-              filesNav.handleOpenExtractFolder(folderId, name);
-            }}
-            now={now}
-            onSessionChanged={onSessionChanged}
-            onBackToFiles={() => {
-              transfers.setTransferNotice(null);
-              onActivePageChange("files");
-            }}
-          /></Suspense>
-        </ContentErrorBoundary>
+      {activePage === "transfers" ? (
+        <TransferPages props={props} prefetchedCloud={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.cloud : null} />
       ) : null}
       <KeepAliveActiveContext.Provider value={inFilesGroup}>
       <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }} aria-hidden={!inFilesGroup || undefined} inert={!inFilesGroup}>
@@ -263,27 +209,6 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
           /></Suspense></ContentErrorBoundary>
         </div>
         </KeepAliveActiveContext.Provider>
-      ) : null}
-      {activePage === "cloud" && cloudPort && canListCloud ? (
-        <ContentErrorBoundary key={`${sessionId}:cloud`}>
-        <Suspense fallback={<PageShell title={zhCN.cloud.entry} />}><CloudTasksPage
-          key={`${sessionId}:${cloud.cloudPageEpoch}`}
-          sessionId={sessionId}
-          port={cloudPort}
-          snapshot={cloud.cloudSnapshot.snapshot}
-          snapshotError={cloud.cloudSnapshot.snapshotError}
-          prefetchedPage={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.cloud : null}
-          canCreate={canCreateCloud}
-          canRemove={canRemoveCloud}
-          canReconcile={canReconcileCloud}
-          initialFilter={cloud.cloudInitialFilter}
-          refreshToken={cloud.cloudRefreshToken}
-          onNewTask={cloud.openCloudCreate}
-          onPageReady={cloud.onCloudPageReady}
-          onSessionChanged={onSessionChanged}
-          onPublishFeedback={onPublishFeedback}
-        /></Suspense>
-        </ContentErrorBoundary>
       ) : null}
       {activePage === "archive" && archiveRequest && archivePort ? (
         <ContentErrorBoundary key={`${sessionId}:archive`}>

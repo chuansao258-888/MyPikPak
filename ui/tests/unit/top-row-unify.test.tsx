@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { FilesPage } from "../../src/features/files";
 import { TrashPage } from "../../src/features/trash";
 import { SharesPage } from "../../src/features/shares";
-import { TransfersPage } from "../../src/features/transfers";
+import { TransferSegments, TransfersPage } from "../../src/features/transfers";
 import { HistoryPage } from "../../src/features/history";
 import { selectInList } from "../../src/components/selection/listSelection";
 import { HISTORY_DELETE_MAX_ENTRIES } from "../../src/features/history/hooks/useHistory";
@@ -168,7 +168,7 @@ describe("TOP-R2b: selecting never removes a page-level button", () => {
       return vi.fn();
     });
     render(<TransfersPage sessionId="session-1" queueKind="upload" canUpload transferPort={upSource}
-      onQueueChange={vi.fn()} onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
+      segments={<TransferSegments segments={["download", "upload"]} value="upload" onChange={vi.fn()} />} onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
     expect(actionGroups()).toEqual([["全选", "全部暂停", "全部继续"]]);
     expect(document.querySelector(".mp-transfer-scope")).toBeTruthy();
     fireEvent.click(await screen.findByRole("option"));
