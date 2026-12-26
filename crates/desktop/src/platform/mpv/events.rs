@@ -714,11 +714,12 @@ mod tests {
     }
 
     fn state_at(position_ms: u64, duration_ms: u64) -> Mutex<EventTrackState> {
-        let mut state = EventTrackState::default();
-        state.started = true;
-        state.position_ms = position_ms;
-        state.duration_ms = duration_ms;
-        Mutex::new(state)
+        Mutex::new(EventTrackState {
+            started: true,
+            position_ms,
+            duration_ms,
+            ..EventTrackState::default()
+        })
     }
 
     fn translate(
@@ -1042,9 +1043,11 @@ mod tests {
     fn lc76_c_seek_target_is_failure_position_until_reached() {
         let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
         let state = Mutex::new({
-            let mut state = EventTrackState::default();
-            state.started = true;
-            state.duration_ms = 720_000;
+            let mut state = EventTrackState {
+                started: true,
+                duration_ms: 720_000,
+                ..EventTrackState::default()
+            };
             state.set_seek_target(621_000);
             state
         });
