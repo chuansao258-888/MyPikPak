@@ -1,5 +1,6 @@
 import type { ScrapeSection, ScrapeRowState } from "../../domain/queues";
-import { libraryWorkLabel, type ScrapeJobState } from "../../features/library";
+import { libraryWorkLabel, rowFailed, workUnread, type ScrapeJobState } from "../../features/library";
+import { zhCN } from "../../locales/zh-CN";
 
 const SHOWN_ROWS = 50;
 
@@ -36,10 +37,11 @@ export function scrapeBallSection(state: ScrapeJobState): ScrapeSection | undefi
   const recent = writing
     ? state.progressRows.map((row) => ({ folderId: row.folderId, name: row.title,
       state: ({ queued: "write_waiting", writing: "writing", done: "written", failed: "failed" } as const)[row.state] }))
-    : newestRows(state.rows).map((row) => ({ folderId: row.work.folderId, name: libraryWorkLabel(row.work), state: rowState(row) }));
+    : newestRows(state.rows).map((row) => ({ folderId: row.work.folderId, state: rowState(row),
+      name: workUnread(state.names, row.work.folderId, row.work) ? zhCN.library.scrape.reading : libraryWorkLabel(row.work) }));
   return {
     phase, done: writing ? writeProgress.done : lookup.done, total: writing ? writeProgress.total : lookup.total,
-    matched: lookup.matched, unmatched: Math.max(0, lookup.done - lookup.matched),
+    matched: lookup.matched, unmatched: state.rows.filter(rowFailed).length,
     activeCount: scrapeActiveCount(state),
     action: writing ? "stop_writing" : lookup.running ? "stop" : "discard",
     recent, progressHidden: writing ? state.progressHidden : Math.max(0, state.rows.length - recent.length),

@@ -353,6 +353,20 @@ impl EventTrackState {
         self.seek_target_ms = Some(position_ms);
     }
 
+    /// Whether `position_ms` lies in the last seconds, where a video ends normally.
+    fn is_near_end(&self, position_ms: u64) -> bool {
+        self.duration_ms != 0
+            && self.duration_ms.saturating_sub(position_ms) <= MPV_EOF_FAILURE_MARGIN_MS
+    }
+
+    /// After a seek that found no data mpv itself jumps to the end of the file.
+    fn is_jump_without_data(&self, position_ms: u64) -> bool {
+        self.is_near_end(position_ms)
+            && self
+                .seek_target_ms
+                .is_some_and(|target| !self.is_near_end(target))
+    }
+
     fn failure_position_ms(&self) -> u64 {
         self.seek_target_ms.unwrap_or(self.position_ms)
     }
@@ -410,21 +424,26 @@ impl EventTrackState {
     }
 }
 
+fn standing_failure(
+    is_local_file: bool,
+    lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>,
+    stream_id: Option<&str>,
+) -> Option<mypikpak_core::playback::UpstreamFailureClass> {
+    if is_local_file {
+        return None;
+    }
+    lookup.and_then(|lookup| stream_id.and_then(|id| lookup.last_stream_failure(id)))
+}
+
 fn eof_end_or_failure(
     state: &EventTrackState,
     is_local_file: bool,
     lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>,
     stream_id: Option<&str>,
 ) -> Option<(PlaybackFailure, u64)> {
-    if is_local_file {
-        return None;
-    }
-    let recorded =
-        lookup.and_then(|lookup| stream_id.and_then(|id| lookup.last_stream_failure(id)))?;
+    let recorded = standing_failure(is_local_file, lookup, stream_id)?;
     // The end is where playback stands, not where the user wanted to go.
-    if state.duration_ms != 0
-        && state.duration_ms.saturating_sub(state.position_ms) <= MPV_EOF_FAILURE_MARGIN_MS
-    {
+    if state.is_near_end(state.position_ms) {
         return None;
     }
     Some((
@@ -479,7 +498,13 @@ pub(crate) fn translate_event(
                 if let MpvValue::Double(secs) = value
                     && secs.is_finite()
                 {
-                    st.position_ms = (secs.max(0.0) * 1000.0).round() as u64;
+                    let position_ms = (secs.max(0.0) * 1000.0).round() as u64;
+                    if st.is_jump_without_data(position_ms)
+                        && standing_failure(is_local_file, lookup, stream_id).is_some()
+                    {
+                        return out;
+                    }
+                    st.position_ms = position_ms;
                     if let Some(target) = st.seek_target_ms
                         && st.position_ms.abs_diff(target) <= MPV_SEEK_TARGET_REACHED_MS
                     {
@@ -714,11 +739,12 @@ mod tests {
     }
 
     fn state_at(position_ms: u64, duration_ms: u64) -> Mutex<EventTrackState> {
-        let mut state = EventTrackState::default();
-        state.started = true;
-        state.position_ms = position_ms;
-        state.duration_ms = duration_ms;
-        Mutex::new(state)
+        Mutex::new(EventTrackState {
+            started: true,
+            position_ms,
+            duration_ms,
+            ..EventTrackState::default()
+        })
     }
 
     fn translate(
@@ -1039,12 +1065,41 @@ mod tests {
     }
 
     #[test]
+    fn lc76_a_mpv_jumping_to_the_end_after_a_seek_without_data_is_not_the_end() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        // The values of the live check on 2026-12-27.
+        let state = state_at(1_000, 730_616);
+        mypikpak_core::sync::lock(&state).set_seek_target(621_000);
+        let jump = MpvDecodedEvent::Property("time-pos".into(), MpvValue::Double(730.6));
+        let events = translate(&state, Some(&network), false, jump);
+        assert!(events.is_empty(), "no watched position: {events:?}");
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+        assert_eq!(events[0].position_ms, Some(621_000));
+
+        // A target that was reached: the last seconds are the normal end.
+        let state = state_at(1_000, 730_616);
+        mypikpak_core::sync::lock(&state).set_seek_target(621_000);
+        for seconds in [621.0, 730.6] {
+            let tick = MpvDecodedEvent::Property("time-pos".into(), MpvValue::Double(seconds));
+            let _ = translate(&state, Some(&network), false, tick);
+        }
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(&events, PlaybackPhase::Ended);
+    }
+
+    #[test]
     fn lc76_c_seek_target_is_failure_position_until_reached() {
         let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
         let state = Mutex::new({
-            let mut state = EventTrackState::default();
-            state.started = true;
-            state.duration_ms = 720_000;
+            let mut state = EventTrackState {
+                started: true,
+                duration_ms: 720_000,
+                ..EventTrackState::default()
+            };
             state.set_seek_target(621_000);
             state
         });

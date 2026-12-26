@@ -198,6 +198,33 @@ async fn upl_i02_create_transport_error_resends_and_succeeds() {
 }
 
 #[tokio::test]
+async fn lc77_a_create_that_never_left_is_unknown_only_after_a_lost_answer() {
+    let lost = |first| {
+        tcommon::harness_with_api(
+            common::Fake::make(vec![
+                Err(first),
+                Ok(empty_page()),
+                Err(TransportError::NOT_SENT),
+                Ok(empty_page()),
+                Err(TransportError::NOT_SENT),
+                Ok(empty_page()),
+                Err(TransportError::NOT_SENT),
+            ]),
+            tcommon::ObjectFake::new(),
+        )
+    };
+    let h = lost(TransportError);
+    let error = plan_err(probe(&h, "op-1", &target(""), 100).await);
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    assert_eq!(h.api.count(), 7);
+
+    let h = lost(TransportError::NOT_SENT);
+    let error = plan_err(probe(&h, "op-1", &target(""), 100).await);
+    assert_eq!(error, DomainError::NetworkFailed);
+    assert_eq!(h.api.count(), 1, "the engine repeats it later");
+}
+
+#[tokio::test]
 async fn upl_i02_fresh_probe_confirms_existing_complete_child_by_name() {
     // UPL-PR-6: after an ambiguous create, the fresh probe lists the target
     // folder once; a same-name same-size COMPLETE child confirms instead of

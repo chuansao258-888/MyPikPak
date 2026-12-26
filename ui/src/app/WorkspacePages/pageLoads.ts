@@ -22,6 +22,7 @@ export const loadCloudDownloads = cloudDownloadsModule.load;
 export const loadShares = sharesModule.load;
 export const loadTransfers = transfersModule.load;
 export const loadBatchRename = batchRenameModule.load;
+export const loadScrape = scrapeModule.load;
 
 export function isPageModuleResolved(page: "transfers" | "trash" | "shares" | "history" | "archive" | "library") {
   switch (page) {

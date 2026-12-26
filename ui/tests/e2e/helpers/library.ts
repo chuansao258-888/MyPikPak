@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** LIB2-6: non-compact windows carry 导入影库文件夹… in the shell toolbar; a compact
  *  window keeps it in the library header ··· menu. (L15 renamed 导入… so it is no
@@ -20,32 +20,35 @@ export async function showCollectionTreeIfNeeded(page: Page, width: number): Pro
   await show.click();
 }
 
-/** The list of 刮削预览 renders the rows on screen and those next to it: goes down it until `found` answers true. */
-async function walkScrapeList(panel: Locator, found: () => Promise<boolean>) {
-  const list = panel.locator(".mp-scrape-scroll");
-  await list.evaluate((node) => { node.scrollTop = 0; });
-  for (;;) {
-    await panel.page().waitForTimeout(100);
-    if (await found()) return;
-    const moved = await list.evaluate((node) => {
-      const before = node.scrollTop;
-      node.scrollTop += Math.max(40, node.clientHeight - 40);
-      return node.scrollTop > before;
-    });
-    if (!moved) return;
+/** SCT-3: 传输 at its segment 刮削; answers the page. */
+export async function openScrapePage(page: Page): Promise<Locator> {
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /^传输/ }).click();
+  // The loading page has the control too; what is pressed there is gone with it.
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+  await page.locator(".mp-transfer-scope:visible").getByRole("button", { name: "刮削", exact: true }).click();
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+  const scrape = page.locator(".mp-scrape-page");
+  await expect(scrape).toBeVisible();
+  return scrape;
+}
+
+export async function backToLibrary(page: Page): Promise<void> {
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /^影库/ }).click();
+}
+
+/** SCT-7: looks up the first `count` unscraped works, one after the other, each in its own small panel; the last panel stays open. */
+export async function lookUpOneByOne(page: Page, count: number): Promise<Locator> {
+  const panel = page.getByRole("complementary", { name: "刮削预览" });
+  await page.getByRole("button", { name: /^未刮削/ }).click();
+  const posters = page.locator(".mp-work-poster-wall button.mp-work-poster");
+  await expect(posters).toHaveCount(6);
+  for (let index = 0; index < count; index += 1) {
+    if (index > 0) await panel.locator("header").getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    // The ball and the selection bar lie over the lower part of the wall.
+    await posters.nth(index).click({ position: { x: 8, y: 8 } });
+    await page.locator('.mp-selection-bar[data-open="true"]').getByRole("button", { name: "刮削", exact: true }).click();
+    await expect(panel.locator("header [role=status]")).toHaveText("1 / 1");
   }
-}
-
-export async function revealInScrapeList(panel: Locator, target: Locator) {
-  await walkScrapeList(panel, async () => await target.count() > 0);
-  await target.first().scrollIntoViewIfNeeded();
-}
-
-export async function scrapeListTitles(panel: Locator) {
-  const titles = new Set<string>();
-  await walkScrapeList(panel, async () => {
-    for (const title of await panel.locator(".mp-scrape-row :is(.mp-scrape-title, .mp-checkbox-label)").allTextContents()) titles.add(title);
-    return false;
-  });
-  return [...titles];
+  return panel;
 }

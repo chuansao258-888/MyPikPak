@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { lookUpOneByOne, openLibraryImport, openScrapePage } from "./helpers/library";
 
 // FB-04 (2026-12-19): scrape preview card alignment — checkbox box and label
 // share one vertical centre (<= 1.5 px), the status pill is a compact 24 px
@@ -17,9 +17,7 @@ for (const width of [1440, 980]) {
     const dialog = page.getByRole("dialog", { name: "导入到影库" });
     for (const name of ["A", "B"]) await dialog.getByRole("button", { name: `选择 影库示例 ${name}` }).click();
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
-    await button("刮削全部未刮削").click();
-    const panel = page.getByRole("complementary", { name: "刮削预览" });
-    await expect(panel.getByText("6 / 6")).toBeVisible();
+    const panel = await lookUpOneByOne(page, 1);
     await expect(panel.getByRole("button", { name: "写入云盘" })).toBeVisible();
 
     const metrics = await panel.evaluate((node) => {
@@ -77,5 +75,23 @@ for (const width of [1440, 980]) {
     expect(metrics.footer, "footer has 取消 and 写入云盘").not.toBeNull();
     expect(Math.abs(metrics.footer!.cancel - metrics.footer!.commit), "equal footer button heights")
       .toBeLessThanOrEqual(0.5);
+
+    // SCT-3: the card of the page 刮削 keeps the same two rules.
+    await panel.getByRole("button", { name: "取消" }).click();
+    await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
+    await openScrapePage(page);
+    const card = page.getByRole("region", { name: "查找进度" });
+    await expect(card.getByText("查找完成 6 / 6", { exact: true })).toBeVisible();
+    const deltas = await card.locator(".mp-checkbox").evaluateAll((nodes) => nodes.map((node) => {
+      const [box, label] = [".mp-checkbox-box", ".mp-checkbox-label"].map((part) => node.querySelector(part)!.getBoundingClientRect());
+      return Math.abs(box!.top + box!.height / 2 - label!.top - label!.height / 2);
+    }));
+    expect(deltas.length).toBe(2);
+    for (const delta of deltas) expect(delta, "card checkbox box/label centre delta").toBeLessThanOrEqual(1.5);
+    const [discard, commit] = await Promise.all([
+      card.getByRole("button", { name: "放弃结果", exact: true }).boundingBox(),
+      card.getByRole("button", { name: /^写入云盘（\d+）$/ }).boundingBox(),
+    ]);
+    expect(Math.abs(discard!.height - commit!.height), "equal card button heights").toBeLessThanOrEqual(0.5);
   });
 }

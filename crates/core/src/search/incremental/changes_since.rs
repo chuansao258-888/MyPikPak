@@ -338,48 +338,62 @@ impl SearchService {
     /// Forced scene sync uses the official ten-minute look-back and never
     /// advances the persisted watermark.
     pub fn force_l3_for_account(self: &Arc<Self>, account: &AccountScope) {
-        let (Some(source), Some(store)) = (self.source.clone(), self.store.clone()) else {
-            return;
-        };
         let account = account.clone();
         let service = Arc::clone(self);
         self.tasks.spawn(
             "search.l3.force",
             crate::shared::tasks::TaskScope::Global,
             async move {
-                let Some((session_id, epoch)) = service.current_session_for(&account).await else {
-                    return;
-                };
-                let look_back =
-                    format_rfc3339_utc_ms(service.clock.now_ms().saturating_sub(10 * 60 * 1_000));
-                if let Err(error) = service
-                    .l3_sync_once(
-                        &source,
-                        &store,
-                        (&session_id, epoch, &account),
-                        &look_back,
-                        false,
-                    )
-                    .await
-                {
-                    // LC-7: nobody waits for this run, so the log is the only
-                    // place a failure can show. Op and code, no names or ids.
-                    service.diag_line(format!(
-                        "op=search.l3.force code={}",
-                        crate::transfers::stable_code(error)
-                    ));
-                }
+                let _ = service.force_l3_once(&account).await;
             },
         );
     }
 
-    pub fn force_l3_for_session(
+    pub async fn force_l3_for_session(
         self: &Arc<Self>,
         expected_session_id: &str,
     ) -> Result<(), DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        self.force_l3_for_account(&account);
-        Ok(())
+        let (done, answer) = tokio::sync::oneshot::channel();
+        let service = Arc::clone(self);
+        self.tasks.spawn(
+            "search.l3.force",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                let _ = done.send(service.force_l3_once(&account).await);
+            },
+        );
+        match answer.await {
+            Ok(result) => result,
+            Err(_) => Ok(()),
+        }
+    }
+
+    async fn force_l3_once(self: &Arc<Self>, account: &AccountScope) -> Result<(), DomainError> {
+        let (Some(source), Some(store)) = (self.source.clone(), self.store.clone()) else {
+            return Ok(());
+        };
+        let Some((session_id, epoch)) = self.current_session_for(account).await else {
+            return Ok(());
+        };
+        let look_back = format_rfc3339_utc_ms(self.clock.now_ms().saturating_sub(10 * 60 * 1_000));
+        let result = self
+            .l3_sync_once(
+                &source,
+                &store,
+                (&session_id, epoch, account),
+                &look_back,
+                false,
+            )
+            .await;
+        if let Err(error) = result {
+            // LC-7: op and code, no names or ids.
+            self.diag_line(format!(
+                "op=search.l3.force code={}",
+                crate::transfers::stable_code(error)
+            ));
+        }
+        result
     }
 
     /// Marks the account pending-dirty after a write operation and triggers L3

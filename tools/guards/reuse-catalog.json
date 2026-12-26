@@ -2612,7 +2612,7 @@
       "kind": "rust-fn",
       "name": "pending_receipt",
       "path": "crates/core/src/drive/write/reconcile.rs",
-      "line": 276,
+      "line": 293,
       "signature": "pub(in crate::drive) async fn pending_receipt( service: &DriveService, expected_session_id: &str, request_id: &str, ) -> Result<MutationReceiptId, DomainError>",
       "doc": ""
     },
@@ -4388,7 +4388,7 @@
       "kind": "rust-fn",
       "name": "latest_run",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 234,
+      "line": 238,
       "signature": "pub(super) fn latest_run(&self, account: &str) -> Result<Option<OrganizeRun>, DomainError>",
       "doc": ""
     },
@@ -4396,7 +4396,7 @@
       "kind": "rust-fn",
       "name": "save_and_spawn_run",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 248,
+      "line": 252,
       "signature": "pub(super) async fn save_and_spawn_run( self: &Arc<Self>, expected: &str, epoch: u64, account: &str, run_id: &str, status: OrganizeRunStatus, cloud: Arc<dyn OrganizeCloud>, active: Arc<ActiveRun>, events: Option<UnboundedSender<OrganizeProgressEvent>>, direction: Direction, loaded: Option<(Organize…",
       "doc": ""
     },
@@ -4404,7 +4404,7 @@
       "kind": "rust-fn",
       "name": "organize_start",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 299,
+      "line": 303,
       "signature": "pub async fn organize_start( self: &Arc<Self>, expected: &str, plan_id: &str, selected_rows: Option<Vec<String>>, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -4412,7 +4412,7 @@
       "kind": "rust-fn",
       "name": "organize_resume",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 422,
+      "line": 426,
       "signature": "pub async fn organize_resume( self: &Arc<Self>, expected: &str, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -4420,7 +4420,7 @@
       "kind": "rust-fn",
       "name": "organize_stop",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 462,
+      "line": 466,
       "signature": "pub fn organize_stop(&self, expected: &str, run_id: Option<&str>) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4428,7 +4428,7 @@
       "kind": "rust-fn",
       "name": "organize_event_seq",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 517,
+      "line": 521,
       "signature": "pub fn organize_event_seq(&self) -> u64",
       "doc": "LIB-B58: read the current organize event sequence number for empty-run status DTOs."
     },
@@ -4436,7 +4436,7 @@
       "kind": "rust-fn",
       "name": "organize_status",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 522,
+      "line": 526,
       "signature": "pub fn organize_status( &self, expected: &str, ) -> Result<Option<OrganizeStatusView>, DomainError>",
       "doc": ""
     },
@@ -7746,9 +7746,17 @@
     },
     {
       "kind": "rust-const",
+      "name": "PLAYBACK_RECOVERED_AFTER_MS",
+      "path": "crates/core/src/limits.rs",
+      "line": 180,
+      "signature": "pub const PLAYBACK_RECOVERED_AFTER_MS: u64 = 5_000",
+      "doc": "LC-76 e: playback counts as recovered after this much beyond the place of the failure."
+    },
+    {
+      "kind": "rust-const",
       "name": "PREPARE_WAIT_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 179,
+      "line": 181,
       "signature": "pub const PREPARE_WAIT_MAX_MS: u64 = 10_000",
       "doc": ""
     },
@@ -7756,7 +7764,7 @@
       "kind": "rust-const",
       "name": "SCOPE_GATE_PERMITS",
       "path": "crates/core/src/limits.rs",
-      "line": 180,
+      "line": 182,
       "signature": "pub const SCOPE_GATE_PERMITS: usize = 1",
       "doc": ""
     },
@@ -7764,7 +7772,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_BACKOFF_BASE_SECS",
       "path": "crates/core/src/limits.rs",
-      "line": 181,
+      "line": 183,
       "signature": "pub const SCRAPE_THROTTLE_BACKOFF_BASE_SECS: u64 = 3",
       "doc": ""
     },
@@ -7772,7 +7780,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_MAX_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 182,
+      "line": 184,
       "signature": "pub const SCRAPE_THROTTLE_MAX_RETRIES: u32 = 4",
       "doc": ""
     },
@@ -7780,7 +7788,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_SCRAPE_MAX_FOLDERS",
       "path": "crates/core/src/limits.rs",
-      "line": 183,
+      "line": 185,
       "signature": "pub const LIBRARY_SCRAPE_MAX_FOLDERS: usize = 500",
       "doc": ""
     },
@@ -7788,7 +7796,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_SCRAPE_JOB_MAX_FOLDERS",
       "path": "crates/core/src/limits.rs",
-      "line": 184,
+      "line": 186,
       "signature": "pub const LIBRARY_SCRAPE_JOB_MAX_FOLDERS: usize = 10_000",
       "doc": ""
     },
@@ -7796,7 +7804,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_SCRAPE_OPEN_WORKS",
       "path": "crates/core/src/limits.rs",
-      "line": 185,
+      "line": 187,
       "signature": "pub const LIBRARY_SCRAPE_OPEN_WORKS: usize = 4",
       "doc": ""
     },
@@ -7804,7 +7812,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_SCRAPE_MEMORY_WORKS",
       "path": "crates/core/src/limits.rs",
-      "line": 186,
+      "line": 188,
       "signature": "pub const LIBRARY_SCRAPE_MEMORY_WORKS: usize = 1_000",
       "doc": ""
     },
@@ -7812,7 +7820,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_MANUAL_CODE_MAX_CHARS",
       "path": "crates/core/src/limits.rs",
-      "line": 188,
+      "line": 190,
       "signature": "pub const LIBRARY_MANUAL_CODE_MAX_CHARS: usize = 40",
       "doc": "LC-40: manual code length cap (characters)."
     },
@@ -7820,7 +7828,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_VIDEO_SHARE_PERCENT",
       "path": "crates/core/src/limits.rs",
-      "line": 190,
+      "line": 192,
       "signature": "pub const LIBRARY_VIDEO_SHARE_PERCENT: i64 = 10",
       "doc": "LIB-B69: a direct video counts for the work's number at 10 % of the largest."
     },
@@ -7828,7 +7836,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_SPACING_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 191,
+      "line": 193,
       "signature": "pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500",
       "doc": ""
     },
@@ -7836,7 +7844,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_ITEM_BUDGET_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 194,
+      "line": 196,
       "signature": "pub const SCRAPE_ITEM_BUDGET_MS: u64 = 15_000",
       "doc": "FB-05: hard wall-clock cap for scraping one library item."
     },
@@ -7844,7 +7852,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_FIRST_ATTEMPT",
       "path": "crates/core/src/limits.rs",
-      "line": 196,
+      "line": 198,
       "signature": "pub const SCRAPE_FIRST_ATTEMPT: u32 = 1",
       "doc": "Number of the look-up a row of a scrape job starts with (LIB-B31)."
     },
@@ -7852,7 +7860,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_COVER_PROBE_BUDGET_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 199,
+      "line": 201,
       "signature": "pub const SCRAPE_COVER_PROBE_BUDGET_MS: u64 = 6_000",
       "doc": "FB-05: per-item wall-clock cap for cover probe fallbacks."
     },
@@ -7860,7 +7868,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_DMM_FALLBACK_PROBES",
       "path": "crates/core/src/limits.rs",
-      "line": 202,
+      "line": 204,
       "signature": "pub const SCRAPE_DMM_FALLBACK_PROBES: usize = 4",
       "doc": "FB-05: maximum unlearned DMM prefix fallback probes per item."
     },
@@ -7868,7 +7876,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_CDN_THROTTLE_SPACING_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 205,
+      "line": 207,
       "signature": "pub const SCRAPE_CDN_THROTTLE_SPACING_MS: u64 = 250",
       "doc": "FB-05: throttle spacing for DMM static CDN image probes (`pics.dmm.co.jp`)."
     },
@@ -7876,7 +7884,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_API_THROTTLE_SPACING_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 208,
+      "line": 210,
       "signature": "pub const SCRAPE_API_THROTTLE_SPACING_MS: u64 = 1_000",
       "doc": "FB-05: throttle spacing for the DMM GraphQL API lane."
     },
@@ -7884,7 +7892,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_INITIAL_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 209,
+      "line": 211,
       "signature": "pub const SUBTITLE_RETRY_INITIAL_DELAY_MS: u64 = 500",
       "doc": ""
     },
@@ -7892,7 +7900,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_MAX_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 210,
+      "line": 212,
       "signature": "pub const SUBTITLE_RETRY_MAX_DELAY_MS: u64 = 1_000",
       "doc": ""
     },
@@ -7900,7 +7908,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_POLICY",
       "path": "crates/core/src/limits.rs",
-      "line": 211,
+      "line": 213,
       "signature": "pub const SUBTITLE_RETRY_POLICY: RetryPolicy = RetryPolicy",
       "doc": ""
     },
@@ -7908,7 +7916,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_SERVER_DWELL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 219,
+      "line": 221,
       "signature": "pub const SUBTITLE_SERVER_DWELL_MS: u64 = 800",
       "doc": ""
     },
@@ -7916,7 +7924,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_OUTCOME_WAIT_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 220,
+      "line": 222,
       "signature": "pub const UPLOAD_OUTCOME_WAIT_MS: u64 = 300_000",
       "doc": ""
     },
@@ -7924,7 +7932,7 @@
       "kind": "rust-const",
       "name": "VOLUME_WRITE_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 221,
+      "line": 223,
       "signature": "pub const VOLUME_WRITE_DELAY_MS: u64 = 300",
       "doc": ""
     },
@@ -7932,7 +7940,7 @@
       "kind": "rust-const",
       "name": "CHECKPOINT_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 224,
+      "line": 226,
       "signature": "pub const CHECKPOINT_BYTES: u64 = 16 * 1024 * 1024",
       "doc": ""
     },
@@ -7940,7 +7948,7 @@
       "kind": "rust-const",
       "name": "CHECKPOINT_INTERVAL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 225,
+      "line": 227,
       "signature": "pub const CHECKPOINT_INTERVAL_MS: u64 = 5_000",
       "doc": ""
     },
@@ -7948,7 +7956,7 @@
       "kind": "rust-const",
       "name": "MAX_ACTIVE_DOWNLOADS",
       "path": "crates/core/src/limits.rs",
-      "line": 226,
+      "line": 228,
       "signature": "pub const MAX_ACTIVE_DOWNLOADS: usize = 3",
       "doc": ""
     },
@@ -7956,7 +7964,7 @@
       "kind": "rust-const",
       "name": "MAX_BURST_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 227,
+      "line": 229,
       "signature": "pub const MAX_BURST_BYTES: u64 = 8 * 1024 * 1024",
       "doc": ""
     },
@@ -7964,7 +7972,7 @@
       "kind": "rust-const",
       "name": "MAX_CANDIDATE_ATTEMPTS",
       "path": "crates/core/src/limits.rs",
-      "line": 228,
+      "line": 230,
       "signature": "pub const MAX_CANDIDATE_ATTEMPTS: u32 = 100",
       "doc": ""
     },
@@ -7972,7 +7980,7 @@
       "kind": "rust-const",
       "name": "MAX_CHUNK_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 229,
+      "line": 231,
       "signature": "pub const MAX_CHUNK_BYTES: u64 = 64 * 1024",
       "doc": ""
     },
@@ -7980,7 +7988,7 @@
       "kind": "rust-const",
       "name": "MAX_FOLDER_FILES",
       "path": "crates/core/src/limits.rs",
-      "line": 230,
+      "line": 232,
       "signature": "pub const MAX_FOLDER_FILES: usize = 5_000",
       "doc": ""
     },
@@ -7988,7 +7996,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_DOWNLOAD_CONNECTIONS",
       "path": "crates/core/src/limits.rs",
-      "line": 231,
+      "line": 233,
       "signature": "pub const MAX_GLOBAL_DOWNLOAD_CONNECTIONS: usize = 12",
       "doc": ""
     },
@@ -7996,7 +8004,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_UPLOAD_CONNECTIONS",
       "path": "crates/core/src/limits.rs",
-      "line": 232,
+      "line": 234,
       "signature": "pub const MAX_GLOBAL_UPLOAD_CONNECTIONS: usize = 8",
       "doc": ""
     },
@@ -8004,7 +8012,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 233,
+      "line": 235,
       "signature": "pub const MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES: usize = 96 * 1024 * 1024",
       "doc": ""
     },
@@ -8012,7 +8020,7 @@
       "kind": "rust-const",
       "name": "MAX_SEGMENT_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 234,
+      "line": 236,
       "signature": "pub const MAX_SEGMENT_RETRIES: u32 = 3",
       "doc": ""
     },
@@ -8020,7 +8028,7 @@
       "kind": "rust-const",
       "name": "MAX_SESSION_RESTARTS",
       "path": "crates/core/src/limits.rs",
-      "line": 235,
+      "line": 237,
       "signature": "pub const MAX_SESSION_RESTARTS: u32 = 2",
       "doc": ""
     },
@@ -8028,7 +8036,7 @@
       "kind": "rust-const",
       "name": "MAX_SOURCE_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 236,
+      "line": 238,
       "signature": "pub const MAX_SOURCE_BYTES: u64 = 1 << 40",
       "doc": ""
     },
@@ -8036,7 +8044,7 @@
       "kind": "rust-const",
       "name": "MAX_UPLOAD_PART_PARALLELISM",
       "path": "crates/core/src/limits.rs",
-      "line": 237,
+      "line": 239,
       "signature": "pub const MAX_UPLOAD_PART_PARALLELISM: usize = 5",
       "doc": ""
     },
@@ -8044,7 +8052,7 @@
       "kind": "rust-const",
       "name": "MIN_BURST_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 238,
+      "line": 240,
       "signature": "pub const MIN_BURST_BYTES: u64 = 64 * 1024",
       "doc": ""
     },
@@ -8052,7 +8060,7 @@
       "kind": "rust-const",
       "name": "OSS_PART_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 239,
+      "line": 241,
       "signature": "pub const OSS_PART_MAX_BYTES: u64 = 5 * 1024 * 1024 * 1024",
       "doc": ""
     },
@@ -8060,7 +8068,7 @@
       "kind": "rust-const",
       "name": "PART_RETRY_BASE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 240,
+      "line": 242,
       "signature": "pub const PART_RETRY_BASE_MS: u64 = 1_000",
       "doc": ""
     },
@@ -8068,7 +8076,7 @@
       "kind": "rust-const",
       "name": "PART_RETRY_CAP_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 241,
+      "line": 243,
       "signature": "pub const PART_RETRY_CAP_MS: u64 = 16_000",
       "doc": ""
     },
@@ -8076,7 +8084,7 @@
       "kind": "rust-const",
       "name": "PROGRESS_TICK_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 242,
+      "line": 244,
       "signature": "pub const PROGRESS_TICK_MS: u64 = 250",
       "doc": ""
     },
@@ -8084,7 +8092,7 @@
       "kind": "rust-const",
       "name": "SEGMENT_THRESHOLD_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 243,
+      "line": 245,
       "signature": "pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024",
       "doc": ""
     },
@@ -8092,7 +8100,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_AUTO_RECONCILE_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 244,
+      "line": 246,
       "signature": "pub const UPLOAD_AUTO_RECONCILE_DELAY_MS: u64 = 10_000",
       "doc": ""
     },
@@ -8100,7 +8108,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_CLEANUP_MAX_STARTS",
       "path": "crates/core/src/limits.rs",
-      "line": 247,
+      "line": 249,
       "signature": "pub const UPLOAD_CLEANUP_MAX_STARTS: u32 = 5",
       "doc": "LC-35: starts of the app after which an upload cleanup that never got an"
     },
@@ -8108,7 +8116,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_AUTO_RETRY_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 248,
+      "line": 250,
       "signature": "pub const UPLOAD_AUTO_RETRY_DELAY_MS: [u64; 3] = [5_000, 15_000, 45_000]",
       "doc": ""
     },
@@ -8116,7 +8124,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PART_MAX_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 249,
+      "line": 251,
       "signature": "pub const UPLOAD_PART_MAX_RETRIES: u32 = 5",
       "doc": ""
     },
@@ -8124,7 +8132,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_RETRY_BACKOFF_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 250,
+      "line": 252,
       "signature": "pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000]",
       "doc": ""
     },
@@ -8132,7 +8140,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_ADMISSION_DIAG_CAP",
       "path": "crates/core/src/limits.rs",
-      "line": 252,
+      "line": 254,
       "signature": "pub const UPLOAD_ADMISSION_DIAG_CAP: usize = 64",
       "doc": "LUP-B05: bounded ring capacity for redacted upload admission lines."
     },
@@ -8140,7 +8148,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_TASK_CAP",
       "path": "crates/core/src/limits.rs",
-      "line": 256,
+      "line": 258,
       "signature": "pub const UPLOAD_JOB_TASK_CAP: usize = 300",
       "doc": "LUP-B11: at most 300 job files are tasks at once; under 150 the feeder"
     },
@@ -8148,7 +8156,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FEED_LOW",
       "path": "crates/core/src/limits.rs",
-      "line": 257,
+      "line": 259,
       "signature": "pub const UPLOAD_JOB_FEED_LOW: usize = 150",
       "doc": ""
     },
@@ -8156,7 +8164,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_PORTION",
       "path": "crates/core/src/limits.rs",
-      "line": 258,
+      "line": 260,
       "signature": "pub const UPLOAD_JOB_PORTION: usize = 150",
       "doc": ""
     },
@@ -8164,7 +8172,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FAILURE_STREAK",
       "path": "crates/core/src/limits.rs",
-      "line": 260,
+      "line": 262,
       "signature": "pub const UPLOAD_JOB_FAILURE_STREAK: u32 = 100",
       "doc": "LUP-B15: a job stops after 100 final failures in a row or 1 000 in all."
     },
@@ -8172,7 +8180,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FAILURE_TOTAL",
       "path": "crates/core/src/limits.rs",
-      "line": 261,
+      "line": 263,
       "signature": "pub const UPLOAD_JOB_FAILURE_TOTAL: u64 = 1_000",
       "doc": ""
     },
@@ -8180,7 +8188,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_LIST_MIN_INTERVAL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 263,
+      "line": 265,
       "signature": "pub const UPLOAD_JOB_LIST_MIN_INTERVAL_MS: u64 = 10_000",
       "doc": "LUP-B17: the filling folder is listed at most every 10 s while open."
     },
@@ -8188,7 +8196,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_FLUSH_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 265,
+      "line": 267,
       "signature": "pub const UPLOAD_FOLDERS_FLUSH_MS: u64 = 500",
       "doc": "LUP-B33: folders events coalesce to one update per 500 ms."
     },
@@ -8196,7 +8204,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_SPEED_WINDOW_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 267,
+      "line": 269,
       "signature": "pub const UPLOAD_FOLDERS_SPEED_WINDOW_MS: u64 = 300_000",
       "doc": "Wire §9: time left comes from the last 5 min, not before 1 min has passed."
     },
@@ -8204,7 +8212,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_ETA_MIN_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 268,
+      "line": 270,
       "signature": "pub const UPLOAD_FOLDERS_ETA_MIN_MS: u64 = 60_000",
       "doc": ""
     },
@@ -8212,7 +8220,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_SENDING_HOLD_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 270,
+      "line": 272,
       "signature": "pub const UPLOAD_FOLDERS_SENDING_HOLD_MS: u64 = 60_000",
       "doc": "A job with open files counts as sending this long after its last one."
     },
@@ -8220,7 +8228,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDER_FAILURES_PAGE",
       "path": "crates/core/src/limits.rs",
-      "line": 271,
+      "line": 273,
       "signature": "pub const UPLOAD_FOLDER_FAILURES_PAGE: u32 = 100",
       "doc": ""
     },
@@ -8228,7 +8236,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_CLOSED_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 275,
+      "line": 277,
       "signature": "pub const UPLOAD_PACE_CLOSED_MS: u64 = 30_000",
       "doc": "LUP-B22: a refusal without `Retry-After` closes the gate for 30 s, doubled"
     },
@@ -8236,7 +8244,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_CLOSED_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 276,
+      "line": 278,
       "signature": "pub const UPLOAD_PACE_CLOSED_MAX_MS: u64 = 600_000",
       "doc": ""
     },
@@ -8244,7 +8252,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_RETRY_AFTER_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 278,
+      "line": 280,
       "signature": "pub const UPLOAD_PACE_RETRY_AFTER_MAX_MS: u64 = 3_600_000",
       "doc": "LUP-B22: the longest `Retry-After` the gate believes."
     },
@@ -8252,7 +8260,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_DISTANCE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 281,
+      "line": 283,
       "signature": "pub const UPLOAD_PACE_DISTANCE_MS: u64 = 1_000",
       "doc": "LUP-B22: the distance between two creates after the first refusal, its"
     },
@@ -8260,7 +8268,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_DISTANCE_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 282,
+      "line": 284,
       "signature": "pub const UPLOAD_PACE_DISTANCE_MAX_MS: u64 = 30_000",
       "doc": ""
     },
@@ -8268,7 +8276,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_DISTANCE_MIN_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 283,
+      "line": 285,
       "signature": "pub const UPLOAD_PACE_DISTANCE_MIN_MS: u64 = 250",
       "doc": ""
     },
@@ -8276,7 +8284,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_SHRINK_FILES",
       "path": "crates/core/src/limits.rs",
-      "line": 285,
+      "line": 287,
       "signature": "pub const UPLOAD_PACE_SHRINK_FILES: u32 = 200",
       "doc": "LUP-B22: good files after which the distance shrinks by a quarter."
     },
@@ -8284,7 +8292,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_QUOTA_FREE_PART",
       "path": "crates/core/src/limits.rs",
-      "line": 288,
+      "line": 290,
       "signature": "pub const UPLOAD_PACE_QUOTA_FREE_PART: u64 = 10",
       "doc": "LUP-B21: one part in ten of a quota stays free; a quota never holds the"
     },
@@ -8292,7 +8300,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 289,
+      "line": 291,
       "signature": "pub const UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS: u64 = 600_000",
       "doc": ""
     },
@@ -8300,7 +8308,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_NETWORK_FAILURES",
       "path": "crates/core/src/limits.rs",
-      "line": 292,
+      "line": 294,
       "signature": "pub const UPLOAD_PACE_NETWORK_FAILURES: usize = 3",
       "doc": "LUP-B24: failures of the network in a row that close the gate, and the"
     },
@@ -8308,7 +8316,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_NETWORK_TEST_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 293,
+      "line": 295,
       "signature": "pub const UPLOAD_PACE_NETWORK_TEST_MS: u64 = 30_000",
       "doc": ""
     },
@@ -8316,7 +8324,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_BROKEN_FILES",
       "path": "crates/core/src/limits.rs",
-      "line": 296,
+      "line": 298,
       "signature": "pub const UPLOAD_PACE_BROKEN_FILES: usize = 3",
       "doc": "LUP-B29: a server error on this many different files with none stored in"
     },
@@ -8324,7 +8332,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_LIST_FAILURES_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 299,
+      "line": 301,
       "signature": "pub const UPLOAD_JOB_LIST_FAILURES_MAX: u32 = 3",
       "doc": "LUP-B29: a job whose own list fails this often, each time after files of"
     },
@@ -8332,7 +8340,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_DAILY_TEST_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 301,
+      "line": 303,
       "signature": "pub const UPLOAD_PACE_DAILY_TEST_MS: u64 = 3_600_000",
       "doc": "LUP-B25: one file as a test of the daily number every 60 min."
     },
@@ -8340,7 +8348,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_SLEEP_STEP_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 303,
+      "line": 305,
       "signature": "pub const UPLOAD_PACE_SLEEP_STEP_MS: u64 = 30_000",
       "doc": "LUP-B28: longest single sleep of a pace wait before re-checking the wall clock."
     },
@@ -8348,7 +8356,7 @@
       "kind": "rust-const",
       "name": "WRITE_BUFFER_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 304,
+      "line": 306,
       "signature": "pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024",
       "doc": ""
     },
@@ -8356,7 +8364,7 @@
       "kind": "rust-const",
       "name": "DISCOVERY_MAX_ITEMS",
       "path": "crates/core/src/limits.rs",
-      "line": 307,
+      "line": 309,
       "signature": "pub const DISCOVERY_MAX_ITEMS: usize = 100_000",
       "doc": ""
     },
@@ -8364,7 +8372,7 @@
       "kind": "rust-const",
       "name": "DISCOVERY_MAX_PAGES",
       "path": "crates/core/src/limits.rs",
-      "line": 308,
+      "line": 310,
       "signature": "pub const DISCOVERY_MAX_PAGES: usize = 64",
       "doc": ""
     },
@@ -8372,7 +8380,7 @@
       "kind": "rust-const",
       "name": "MAX_TOKENS",
       "path": "crates/core/src/limits.rs",
-      "line": 309,
+      "line": 311,
       "signature": "pub const MAX_TOKENS: usize = 128",
       "doc": ""
     },
@@ -8380,7 +8388,7 @@
       "kind": "rust-const",
       "name": "TRASH_BATCH_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 310,
+      "line": 312,
       "signature": "pub const TRASH_BATCH_MAX: usize = 128",
       "doc": ""
     },
@@ -8388,7 +8396,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_ORGANIZE_FOLDER_ID_PREFIX",
       "path": "crates/core/src/limits.rs",
-      "line": 312,
+      "line": 314,
       "signature": "pub const LIBRARY_ORGANIZE_FOLDER_ID_PREFIX: usize = 8",
       "doc": ""
     },
@@ -8644,7 +8652,7 @@
       "kind": "rust-fn",
       "name": "subscribe_events",
       "path": "crates/core/src/playback/events.rs",
-      "line": 360,
+      "line": 358,
       "signature": "pub async fn subscribe_events( &self, key: &SessionKey, expected_session_id: &str, ) -> Result<mpsc::UnboundedReceiver<PlaybackEvent>, DomainError>",
       "doc": ""
     },
@@ -8652,7 +8660,7 @@
       "kind": "rust-fn",
       "name": "stale_event_count",
       "path": "crates/core/src/playback/events.rs",
-      "line": 372,
+      "line": 370,
       "signature": "pub fn stale_event_count(&self) -> u64",
       "doc": ""
     },
@@ -8660,7 +8668,7 @@
       "kind": "rust-enum",
       "name": "EventOutcome",
       "path": "crates/core/src/playback/events.rs",
-      "line": 377,
+      "line": 375,
       "signature": "pub(super) enum EventOutcome",
       "doc": ""
     },
@@ -10385,10 +10393,26 @@
       "doc": ""
     },
     {
+      "kind": "rust-fn",
+      "name": "take_automatic_reconnect",
+      "path": "crates/core/src/playback/session.rs",
+      "line": 81,
+      "signature": "pub(super) fn take_automatic_reconnect(&mut self) -> bool",
+      "doc": "Uses up the one automatic reconnect of a failure episode (M8-R60)."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "note_played_to",
+      "path": "crates/core/src/playback/session.rs",
+      "line": 86,
+      "signature": "pub(super) fn note_played_to(&mut self, position_ms: u64)",
+      "doc": ""
+    },
+    {
       "kind": "rust-enum",
       "name": "SubtitleOrigin",
       "path": "crates/core/src/playback/session.rs",
-      "line": 79,
+      "line": 96,
       "signature": "pub(super) enum SubtitleOrigin",
       "doc": ""
     },
@@ -10396,7 +10420,7 @@
       "kind": "rust-struct",
       "name": "SessionRecord",
       "path": "crates/core/src/playback/session.rs",
-      "line": 85,
+      "line": 102,
       "signature": "pub(super) struct SessionRecord",
       "doc": ""
     },
@@ -10404,7 +10428,7 @@
       "kind": "rust-fn",
       "name": "key",
       "path": "crates/core/src/playback/session.rs",
-      "line": 114,
+      "line": 131,
       "signature": "pub(super) fn key(&self) -> SessionKey",
       "doc": ""
     },
@@ -10412,7 +10436,7 @@
       "kind": "rust-fn",
       "name": "key_with",
       "path": "crates/core/src/playback/session.rs",
-      "line": 119,
+      "line": 136,
       "signature": "pub(super) fn key_with(&self, generation: u64) -> SessionKey",
       "doc": ""
     },
@@ -10420,7 +10444,7 @@
       "kind": "rust-fn",
       "name": "holds",
       "path": "crates/core/src/playback/session.rs",
-      "line": 128,
+      "line": 145,
       "signature": "pub(super) fn holds(&self, key: &SessionKey) -> bool",
       "doc": "Ownership triple check: playback id, window label and generation (M8-R19/M8-R20)."
     },
@@ -10428,7 +10452,7 @@
       "kind": "rust-fn",
       "name": "is_released",
       "path": "crates/core/src/playback/session.rs",
-      "line": 132,
+      "line": 149,
       "signature": "pub(super) fn is_released(&self) -> bool",
       "doc": ""
     },
@@ -10436,7 +10460,7 @@
       "kind": "rust-fn",
       "name": "current_entry",
       "path": "crates/core/src/playback/session.rs",
-      "line": 136,
+      "line": 153,
       "signature": "pub(super) fn current_entry(&self) -> MediaEntryRef",
       "doc": ""
     },
@@ -10444,7 +10468,7 @@
       "kind": "rust-fn",
       "name": "position_and_duration",
       "path": "crates/core/src/playback/session.rs",
-      "line": 141,
+      "line": 158,
       "signature": "pub(super) fn position_and_duration(&self) -> (u64, u64)",
       "doc": ""
     },
@@ -10452,7 +10476,7 @@
       "kind": "rust-fn",
       "name": "set_phase",
       "path": "crates/core/src/playback/session.rs",
-      "line": 146,
+      "line": 163,
       "signature": "pub(super) fn set_phase(&self, phase: PlaybackPhase)",
       "doc": ""
     },
@@ -10460,7 +10484,7 @@
       "kind": "rust-fn",
       "name": "set_pending_key",
       "path": "crates/core/src/playback/session.rs",
-      "line": 150,
+      "line": 167,
       "signature": "pub(super) fn set_pending_key(&self, key: SessionKey)",
       "doc": ""
     },
@@ -10468,7 +10492,7 @@
       "kind": "rust-fn",
       "name": "take_pending_events",
       "path": "crates/core/src/playback/session.rs",
-      "line": 154,
+      "line": 171,
       "signature": "pub(super) fn take_pending_events(&self) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -10476,7 +10500,7 @@
       "kind": "rust-fn",
       "name": "apply_reconnect_locked",
       "path": "crates/core/src/playback/session.rs",
-      "line": 160,
+      "line": 177,
       "signature": "pub(super) fn apply_reconnect_locked(core: &mut SessionCore, generation: u64)",
       "doc": ""
     },
@@ -10484,7 +10508,7 @@
       "kind": "rust-fn",
       "name": "active_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 168,
+      "line": 185,
       "signature": "pub(super) fn active_grant(&self) -> Option<StreamGrant>",
       "doc": ""
     },
@@ -10492,7 +10516,7 @@
       "kind": "rust-fn",
       "name": "set_active_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 172,
+      "line": 189,
       "signature": "pub(super) fn set_active_grant(&self, grant: StreamGrant)",
       "doc": ""
     },
@@ -10500,7 +10524,7 @@
       "kind": "rust-fn",
       "name": "restore_phase_if_buffering",
       "path": "crates/core/src/playback/session.rs",
-      "line": 176,
+      "line": 193,
       "signature": "pub(super) fn restore_phase_if_buffering(&self, phase: PlaybackPhase) -> bool",
       "doc": ""
     },
@@ -10508,7 +10532,7 @@
       "kind": "rust-fn",
       "name": "current_phase",
       "path": "crates/core/src/playback/session.rs",
-      "line": 186,
+      "line": 203,
       "signature": "pub(super) fn current_phase(&self) -> PlaybackPhase",
       "doc": ""
     },
@@ -10516,7 +10540,7 @@
       "kind": "rust-fn",
       "name": "current_state",
       "path": "crates/core/src/playback/session.rs",
-      "line": 190,
+      "line": 207,
       "signature": "pub(super) fn current_state(&self) -> PlaybackState",
       "doc": ""
     },
@@ -10524,7 +10548,7 @@
       "kind": "rust-fn",
       "name": "current_variants",
       "path": "crates/core/src/playback/session.rs",
-      "line": 194,
+      "line": 211,
       "signature": "pub(super) fn current_variants(&self) -> Vec<MediaVariant>",
       "doc": ""
     },
@@ -10532,15 +10556,15 @@
       "kind": "rust-fn",
       "name": "set_position",
       "path": "crates/core/src/playback/session.rs",
-      "line": 198,
+      "line": 217,
       "signature": "pub(super) fn set_position(&self, position_ms: u64)",
-      "doc": ""
+      "doc": "A move of the user, not playback: it never gives the automatic"
     },
     {
       "kind": "rust-fn",
       "name": "set_rate",
       "path": "crates/core/src/playback/session.rs",
-      "line": 202,
+      "line": 225,
       "signature": "pub(super) fn set_rate(&self, rate: PlaybackRate)",
       "doc": ""
     },
@@ -10548,7 +10572,7 @@
       "kind": "rust-fn",
       "name": "set_volume",
       "path": "crates/core/src/playback/session.rs",
-      "line": 206,
+      "line": 229,
       "signature": "pub(super) fn set_volume(&self, volume: u8, muted: bool)",
       "doc": ""
     },
@@ -10556,7 +10580,7 @@
       "kind": "rust-fn",
       "name": "set_variant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 212,
+      "line": 235,
       "signature": "pub(super) fn set_variant(&self, variant_id: String)",
       "doc": ""
     },
@@ -10564,7 +10588,7 @@
       "kind": "rust-fn",
       "name": "set_audio_track",
       "path": "crates/core/src/playback/session.rs",
-      "line": 216,
+      "line": 239,
       "signature": "pub(super) fn set_audio_track(&self, track_id: Option<String>)",
       "doc": ""
     },
@@ -10572,7 +10596,7 @@
       "kind": "rust-fn",
       "name": "set_subtitle_track",
       "path": "crates/core/src/playback/session.rs",
-      "line": 220,
+      "line": 243,
       "signature": "pub(super) fn set_subtitle_track(&self, track_id: Option<String>)",
       "doc": ""
     },
@@ -10580,7 +10604,7 @@
       "kind": "rust-fn",
       "name": "register_subtitle_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 224,
+      "line": 247,
       "signature": "pub(super) fn register_subtitle_grant(&self, source: SubtitleSource)",
       "doc": ""
     },
@@ -10588,7 +10612,7 @@
       "kind": "rust-fn",
       "name": "has_subtitle_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 232,
+      "line": 255,
       "signature": "pub(super) fn has_subtitle_grant(&self, grant_id: &str) -> bool",
       "doc": ""
     },
@@ -10596,7 +10620,7 @@
       "kind": "rust-fn",
       "name": "subtitle_grant_count",
       "path": "crates/core/src/playback/session.rs",
-      "line": 239,
+      "line": 262,
       "signature": "pub(super) fn subtitle_grant_count(&self) -> usize",
       "doc": ""
     },
@@ -10604,7 +10628,7 @@
       "kind": "rust-fn",
       "name": "current_subtitle_start",
       "path": "crates/core/src/playback/session.rs",
-      "line": 243,
+      "line": 266,
       "signature": "pub(super) fn current_subtitle_start(&self) -> Option<SubtitleStart>",
       "doc": ""
     },
@@ -10612,7 +10636,7 @@
       "kind": "rust-fn",
       "name": "clear_subtitle_grants",
       "path": "crates/core/src/playback/session.rs",
-      "line": 253,
+      "line": 276,
       "signature": "pub(super) fn clear_subtitle_grants(&self)",
       "doc": ""
     },
@@ -10620,7 +10644,7 @@
       "kind": "rust-fn",
       "name": "set_server_subtitles",
       "path": "crates/core/src/playback/session.rs",
-      "line": 259,
+      "line": 282,
       "signature": "pub(super) fn set_server_subtitles(&self, matches: Vec<(String, ServerSubtitleMatch)>)",
       "doc": ""
     },
@@ -10628,7 +10652,7 @@
       "kind": "rust-fn",
       "name": "server_subtitle",
       "path": "crates/core/src/playback/session.rs",
-      "line": 263,
+      "line": 286,
       "signature": "pub(super) fn server_subtitle(&self, match_id: &str) -> Option<ServerSubtitleMatch>",
       "doc": ""
     },
@@ -10636,7 +10660,7 @@
       "kind": "rust-fn",
       "name": "current_film",
       "path": "crates/core/src/playback/session.rs",
-      "line": 271,
+      "line": 294,
       "signature": "pub(super) fn current_film(&self) -> FilmQueue",
       "doc": ""
     },
@@ -10644,7 +10668,7 @@
       "kind": "rust-fn",
       "name": "cached_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 275,
+      "line": 298,
       "signature": "pub(super) fn cached_grant(&self) -> Option<StreamGrant>",
       "doc": ""
     },
@@ -10652,7 +10676,7 @@
       "kind": "rust-fn",
       "name": "clear_cached_grant",
       "path": "crates/core/src/playback/session.rs",
-      "line": 279,
+      "line": 302,
       "signature": "pub(super) fn clear_cached_grant(&self)",
       "doc": ""
     },
@@ -10660,7 +10684,7 @@
       "kind": "rust-fn",
       "name": "mark_siblings_loaded",
       "path": "crates/core/src/playback/session.rs",
-      "line": 283,
+      "line": 306,
       "signature": "pub(super) fn mark_siblings_loaded(&self)",
       "doc": ""
     },
@@ -10668,7 +10692,7 @@
       "kind": "rust-fn",
       "name": "is_siblings_loaded",
       "path": "crates/core/src/playback/session.rs",
-      "line": 288,
+      "line": 311,
       "signature": "pub(super) fn is_siblings_loaded(&self) -> bool",
       "doc": ""
     },
@@ -10676,7 +10700,7 @@
       "kind": "rust-fn",
       "name": "resume_from_ms",
       "path": "crates/core/src/playback/session.rs",
-      "line": 292,
+      "line": 315,
       "signature": "pub(super) fn resume_from_ms(&self) -> Option<u64>",
       "doc": ""
     },
@@ -10684,7 +10708,7 @@
       "kind": "rust-fn",
       "name": "apply_step_locked",
       "path": "crates/core/src/playback/session.rs",
-      "line": 297,
+      "line": 320,
       "signature": "pub(super) fn apply_step_locked( core: &mut SessionCore, new_key: &SessionKey, film: FilmQueue, descriptor: &crate::playback::ports::MediaDescriptor, variant_id: Option<String>, cached_grant: Option<StreamGrant>, active_grant: Option<StreamGrant>, resume_from_ms: Option<u64>, )",
       "doc": ""
     },
@@ -10692,7 +10716,7 @@
       "kind": "rust-fn",
       "name": "set_subscriber",
       "path": "crates/core/src/playback/session.rs",
-      "line": 352,
+      "line": 375,
       "signature": "pub(super) fn set_subscriber(&self, sender: mpsc::UnboundedSender<PlaybackEvent>)",
       "doc": ""
     },
@@ -10700,7 +10724,7 @@
       "kind": "rust-fn",
       "name": "send_event",
       "path": "crates/core/src/playback/session.rs",
-      "line": 356,
+      "line": 379,
       "signature": "pub(super) fn send_event(&self, event: PlaybackEvent)",
       "doc": ""
     },
@@ -10708,7 +10732,7 @@
       "kind": "rust-fn",
       "name": "subscriber",
       "path": "crates/core/src/playback/session.rs",
-      "line": 362,
+      "line": 385,
       "signature": "pub(super) fn subscriber(&self) -> Option<mpsc::UnboundedSender<PlaybackEvent>>",
       "doc": ""
     },
@@ -10716,7 +10740,7 @@
       "kind": "rust-struct",
       "name": "SessionOwner",
       "path": "crates/core/src/playback/session.rs",
-      "line": 369,
+      "line": 392,
       "signature": "pub(super) struct SessionOwner",
       "doc": "The login identity a session record belongs to; re-checked after every"
     },
@@ -10724,7 +10748,7 @@
       "kind": "rust-struct",
       "name": "WindowSlot",
       "path": "crates/core/src/playback/session.rs",
-      "line": 375,
+      "line": 398,
       "signature": "pub(super) struct WindowSlot",
       "doc": ""
     },
@@ -10732,7 +10756,7 @@
       "kind": "rust-fn",
       "name": "rollback_open",
       "path": "crates/core/src/playback/session.rs",
-      "line": 384,
+      "line": 407,
       "signature": "pub(super) async fn rollback_open( &self, window: &str, ours: &Arc<SessionRecord>, replaced: Option<WindowSlot>, restore: bool, )",
       "doc": "Undo a failed open (M8A-43). `restore` is only true for a plain failure"
     },
@@ -10740,7 +10764,7 @@
       "kind": "rust-fn",
       "name": "has_window",
       "path": "crates/core/src/playback/session.rs",
-      "line": 416,
+      "line": 439,
       "signature": "pub fn has_window(&self, window: &str) -> bool",
       "doc": "True while the window holds a session; close paths remove the slot"
     },
@@ -10748,7 +10772,7 @@
       "kind": "rust-fn",
       "name": "window_account",
       "path": "crates/core/src/playback/session.rs",
-      "line": 421,
+      "line": 444,
       "signature": "pub fn window_account(&self, window: &str) -> Option<String>",
       "doc": "Account that owns the window's live playback session, if any."
     },
@@ -10756,7 +10780,7 @@
       "kind": "rust-fn",
       "name": "window_entry_id",
       "path": "crates/core/src/playback/session.rs",
-      "line": 430,
+      "line": 453,
       "signature": "pub fn window_entry_id(&self, window: &str) -> Option<String>",
       "doc": "M8-R98b-2: the entry the window's live session is opening/playing."
     },
@@ -10764,7 +10788,7 @@
       "kind": "rust-fn",
       "name": "slot",
       "path": "crates/core/src/playback/session.rs",
-      "line": 442,
+      "line": 465,
       "signature": "pub(super) fn slot(&self, window: &str) -> Option<Arc<SessionRecord>>",
       "doc": ""
     },
@@ -10772,7 +10796,7 @@
       "kind": "rust-fn",
       "name": "owns",
       "path": "crates/core/src/playback/session.rs",
-      "line": 450,
+      "line": 473,
       "signature": "pub(super) fn owns(record: &SessionRecord, account: &str) -> bool",
       "doc": "True when the caller's login session still controls the account that"
     },
@@ -10780,7 +10804,7 @@
       "kind": "rust-fn",
       "name": "still_owned",
       "path": "crates/core/src/playback/session.rs",
-      "line": 457,
+      "line": 480,
       "signature": "pub(super) fn still_owned(&self, record: &SessionRecord) -> Result<(), DomainErrorKind>",
       "doc": "Fence that must still hold after every controller start (M8-R24): the"
     },
@@ -10788,7 +10812,7 @@
       "kind": "rust-fn",
       "name": "claim_and_release",
       "path": "crates/core/src/playback/session.rs",
-      "line": 478,
+      "line": 501,
       "signature": "pub(super) async fn claim_and_release(&self, record: &Arc<SessionRecord>)",
       "doc": "M8-R24 close protocol: claim `released` outside the command lock so an"
     },
@@ -10796,7 +10820,7 @@
       "kind": "rust-fn",
       "name": "finish_claimed_release",
       "path": "crates/core/src/playback/session.rs",
-      "line": 484,
+      "line": 507,
       "signature": "async fn finish_claimed_release(&self, record: &Arc<SessionRecord>)",
       "doc": ""
     },
@@ -10804,7 +10828,7 @@
       "kind": "rust-fn",
       "name": "release_controller_locked",
       "path": "crates/core/src/playback/session.rs",
-      "line": 490,
+      "line": 513,
       "signature": "pub(super) async fn release_controller_locked(&self, record: &Arc<SessionRecord>)",
       "doc": "Caller holds `record.command_lock` and has set `released`."
     },
@@ -10812,7 +10836,7 @@
       "kind": "rust-fn",
       "name": "close_window",
       "path": "crates/core/src/playback/session.rs",
-      "line": 517,
+      "line": 540,
       "signature": "pub async fn close_window(&self, window: &str)",
       "doc": "Viewer window closed: deterministic close without the caller's key."
     },
@@ -10820,7 +10844,7 @@
       "kind": "rust-fn",
       "name": "close_account",
       "path": "crates/core/src/playback/session.rs",
-      "line": 529,
+      "line": 552,
       "signature": "pub async fn close_account(&self, account: &str)",
       "doc": "Composition-root hook for account switch and logout (M8A-14): every"
     },
@@ -10828,7 +10852,7 @@
       "kind": "rust-fn",
       "name": "retain_login_session",
       "path": "crates/core/src/playback/session.rs",
-      "line": 556,
+      "line": 579,
       "signature": "pub async fn retain_login_session(&self, active_login_session: Option<&str>) -> Vec<String>",
       "doc": "Closes every active viewer session not owned by `active_login_session`"
     },
@@ -10836,7 +10860,7 @@
       "kind": "rust-fn",
       "name": "active_window_count",
       "path": "crates/core/src/playback/session.rs",
-      "line": 585,
+      "line": 608,
       "signature": "pub fn active_window_count(&self) -> usize",
       "doc": ""
     },
@@ -10844,7 +10868,7 @@
       "kind": "rust-enum",
       "name": "DomainErrorKind",
       "path": "crates/core/src/playback/session.rs",
-      "line": 590,
+      "line": 613,
       "signature": "pub(super) enum DomainErrorKind",
       "doc": ""
     },
@@ -10852,7 +10876,7 @@
       "kind": "rust-fn",
       "name": "into_error",
       "path": "crates/core/src/playback/session.rs",
-      "line": 598,
+      "line": 621,
       "signature": "pub(super) fn into_error(self) -> mypikpak_domain::error::DomainError",
       "doc": ""
     },
@@ -11876,15 +11900,23 @@
       "kind": "rust-fn",
       "name": "force_l3_for_session",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 376,
-      "signature": "pub fn force_l3_for_session( self: &Arc<Self>, expected_session_id: &str, ) -> Result<(), DomainError>",
+      "line": 352,
+      "signature": "pub async fn force_l3_for_session( self: &Arc<Self>, expected_session_id: &str, ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "force_l3_once",
+      "path": "crates/core/src/search/incremental/changes_since.rs",
+      "line": 372,
+      "signature": "async fn force_l3_once(self: &Arc<Self>, account: &AccountScope) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "mark_dirty_and_trigger_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 387,
+      "line": 401,
       "signature": "pub fn mark_dirty_and_trigger_l3(self: &Arc<Self>, account: &AccountScope)",
       "doc": "Marks the account pending-dirty after a write operation and triggers L3"
     },
@@ -11892,7 +11924,7 @@
       "kind": "rust-fn",
       "name": "trigger_l3_for_account",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 403,
+      "line": 417,
       "signature": "pub fn trigger_l3_for_account(self: &Arc<Self>, account: &AccountScope)",
       "doc": "Triggers L3 incremental sync for `account` if an active generation with"
     },
@@ -11900,7 +11932,7 @@
       "kind": "rust-fn",
       "name": "spawn_immediate_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 454,
+      "line": 468,
       "signature": "fn spawn_immediate_l3( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, )",
       "doc": ""
     },
@@ -11908,7 +11940,7 @@
       "kind": "rust-fn",
       "name": "spawn_trailing_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 493,
+      "line": 507,
       "signature": "fn spawn_trailing_l3( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, delay_ms: u32, )",
       "doc": ""
     },
@@ -11916,7 +11948,7 @@
       "kind": "rust-fn",
       "name": "finish_l3_run",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 557,
+      "line": 571,
       "signature": "fn finish_l3_run( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, succeeded: bool, )",
       "doc": ""
     },
@@ -11924,7 +11956,7 @@
       "kind": "rust-fn",
       "name": "current_session_for",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 585,
+      "line": 599,
       "signature": "pub(super) async fn current_session_for( &self, account: &AccountScope, ) -> Option<(String, u64)>",
       "doc": ""
     },
@@ -11932,7 +11964,7 @@
       "kind": "rust-fn",
       "name": "is_session_live",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 606,
+      "line": 620,
       "signature": "pub(super) fn is_session_live( &self, session_id: &str, epoch: u64, account: &AccountScope, ) -> bool",
       "doc": ""
     },
@@ -11940,7 +11972,7 @@
       "kind": "rust-fn",
       "name": "run_l3_with_retries",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 621,
+      "line": 635,
       "signature": "async fn run_l3_with_retries( self: &Arc<Self>, source: &Arc<dyn SearchIndexSource>, store: &Arc<dyn SearchIndexStore>, session_id: &str, epoch: u64, account: &AccountScope, initial_sync_time: &str, ) -> bool",
       "doc": ""
     },
@@ -11948,7 +11980,7 @@
       "kind": "rust-fn",
       "name": "apply_changes_chunk_offloaded",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 731,
+      "line": 745,
       "signature": "async fn apply_changes_chunk_offloaded( self: &Arc<Self>, account: &AccountScope, patches: Vec<IndexPatch>, new_sync_time: Option<&str>, ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError>",
       "doc": "SC-A3: runs one L3 chunk apply off the tokio worker threads. The"
     },
@@ -11956,7 +11988,7 @@
       "kind": "rust-fn",
       "name": "l3_sync_once",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 752,
+      "line": 766,
       "signature": "async fn l3_sync_once( self: &Arc<Self>, source: &Arc<dyn SearchIndexSource>, _store: &Arc<dyn SearchIndexStore>, session: (&str, u64, &AccountScope), sync_time: &str, advance_watermark: bool, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -11964,7 +11996,7 @@
       "kind": "rust-fn",
       "name": "apply_l2_patches",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 955,
+      "line": 969,
       "signature": "pub(in crate::search) fn apply_l2_patches( l2: &mut std::collections::HashMap<String, IndexedEntry>, patches: &[IndexPatch], )",
       "doc": ""
     },
@@ -22258,9 +22290,25 @@
     },
     {
       "kind": "rust-fn",
+      "name": "is_near_end",
+      "path": "crates/desktop/src/platform/mpv/events.rs",
+      "line": 357,
+      "signature": "fn is_near_end(&self, position_ms: u64) -> bool",
+      "doc": "Whether `position_ms` lies in the last seconds, where a video ends normally."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_jump_without_data",
+      "path": "crates/desktop/src/platform/mpv/events.rs",
+      "line": 363,
+      "signature": "fn is_jump_without_data(&self, position_ms: u64) -> bool",
+      "doc": "After a seek that found no data mpv itself jumps to the end of the file."
+    },
+    {
+      "kind": "rust-fn",
       "name": "failure_position_ms",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 356,
+      "line": 370,
       "signature": "fn failure_position_ms(&self) -> u64",
       "doc": ""
     },
@@ -22268,7 +22316,7 @@
       "kind": "rust-fn",
       "name": "is_buffering",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 360,
+      "line": 374,
       "signature": "fn is_buffering(&self) -> bool",
       "doc": ""
     },
@@ -22276,7 +22324,7 @@
       "kind": "rust-fn",
       "name": "current_phase",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 364,
+      "line": 378,
       "signature": "fn current_phase(&self) -> PlaybackPhase",
       "doc": ""
     },
@@ -22284,7 +22332,7 @@
       "kind": "rust-fn",
       "name": "snapshot_if_needed",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 382,
+      "line": 396,
       "signature": "pub(crate) fn snapshot_if_needed(&mut self, key: &SessionKey) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -22292,7 +22340,7 @@
       "kind": "rust-fn",
       "name": "translate_event",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 461,
+      "line": 480,
       "signature": "pub(crate) fn translate_event( key: &SessionKey, state_lock: &Mutex<EventTrackState>, is_local_file: bool, lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>, stream_id: Option<&str>, decoded: MpvDecodedEvent, ) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -22300,7 +22348,7 @@
       "kind": "rust-fn",
       "name": "state_changed_event",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 662,
+      "line": 687,
       "signature": "pub(crate) fn state_changed_event( key: &SessionKey, phase: PlaybackPhase, position_ms: u64, duration_ms: u64, ) -> PlaybackEvent",
       "doc": ""
     },
@@ -23436,7 +23484,7 @@
       "kind": "rust-fn",
       "name": "start_and_wait_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 437,
+      "line": 442,
       "signature": "pub(crate) fn start_and_wait_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, stream_id: Option<String>, failure_lookup: Option<Arc<dyn mypikpak_core::playback…",
       "doc": ""
     },
@@ -23444,7 +23492,7 @@
       "kind": "rust-fn",
       "name": "switch_candidate_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 487,
+      "line": 492,
       "signature": "pub(crate) fn switch_candidate_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, stream_id: Option<String>, failure_lookup: Option<Arc<dyn mypikpak_core::playba…",
       "doc": ""
     },
@@ -23452,7 +23500,7 @@
       "kind": "rust-fn",
       "name": "parse_track_list",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 561,
+      "line": 566,
       "signature": "pub(crate) fn parse_track_list( value: &MpvValue, ) -> (Vec<MediaTrack>, Option<String>, Option<String>)",
       "doc": ""
     },
@@ -33103,6 +33151,14 @@
       "line": 24,
       "signature": "export function LoadingState({ delayMs = LOADING_STATE_DELAY_MS, variant = \"spinner\", label = LOADING_COPY, showLabel = false, inline = false, rows = 3, className = \"\", }: LoadingStateProps)",
       "doc": "reuse-ignore: UIF R24 entry point; composes Spinner with the 150 ms delay"
+    },
+    {
+      "kind": "ts-hook",
+      "name": "useActivationEpoch",
+      "path": "ui/src/components/useActivationEpoch.ts",
+      "line": 4,
+      "signature": "export function useActivationEpoch(active: boolean): number",
+      "doc": "Counts how often a kept page came back into view, so that what belongs to one view can tell."
     },
     {
       "kind": "ts-hook",

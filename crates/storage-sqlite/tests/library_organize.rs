@@ -115,6 +115,7 @@ struct CloudState {
     list_error_at_page: Option<(usize, DomainError)>,
     get_entry_errors: VecDeque<DomainError>,
     move_apply_then_unknown: bool,
+    create_unknown_before_apply: bool,
     receipts: HashMap<String, Vec<OrganizeEntryResult>>,
     faults: VecDeque<Fault>,
     trashed: Vec<String>,
@@ -1511,6 +1512,42 @@ async fn lib_b39_unknown_answer_is_reconciled() {
     assert_eq!(world.cloud.write_count(), writes_before);
 }
 
+#[tokio::test]
+async fn lc77_b_resolved_failed_organize_create_is_not_done() {
+    let mut world = own_folder_drive_world().await;
+    let plan = world.plan(&["box"], "dest", true);
+    lock(&world.cloud.state).create_unknown_before_apply = true;
+    let run_id = world.start(&plan.plan_id, None).await;
+    assert!(!world.wait_end().await);
+    let status = world.status().unwrap();
+    assert_eq!(status.run.status, OrganizeRunStatus::Stopped);
+    assert_eq!(status.run.error_code.as_deref(), Some("outcome_unknown"));
+    let entries = world.journal(&run_id);
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.is_folder_create && entry.outcome == OrganizeEntryOutcome::Unknown)
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.entry_id == "v2" && entry.outcome == OrganizeEntryOutcome::Planned)
+    );
+    assert_eq!(world.cloud.children_of("dest").len(), 0);
+
+    assert_eq!(world.resume().await, run_id);
+    assert!(!world.wait_end().await);
+    assert_eq!(world.status().unwrap().run.status, OrganizeRunStatus::Done);
+    assert_eq!(
+        world
+            .journal(&run_id)
+            .iter()
+            .find(|entry| entry.entry_id == "v2")
+            .map(|entry| entry.outcome),
+        Some(OrganizeEntryOutcome::Moved)
+    );
+}
+
 fn assert_final_tree(world: &World) {
     assert_eq!(world.cloud.parent_of("unit1").as_deref(), Some("dest"));
     assert_eq!(world.cloud.parent_of("v1").as_deref(), Some("unit1"));
@@ -2715,6 +2752,10 @@ impl DriveRemote for TreeRemote {
         Box::pin(async move {
             self.cloud.next_request();
             self.cloud.note_write();
+            let unknown = std::mem::take(&mut lock(&self.cloud.state).create_unknown_before_apply);
+            if unknown {
+                return Err(DomainError::MutationUnknown);
+            }
             let parent = parent
                 .map(|id| id.0.clone())
                 .unwrap_or_else(|| "root".to_owned());

@@ -2,7 +2,7 @@
 // lies behind it and keeps its rows, actions and footer on one grid, at both window sizes.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { applyAppearance, expectReadable, paintWallpaper } from "./helpers/appearance";
-import { showCollectionTreeIfNeeded } from "./helpers/library";
+import { openScrapePage, showCollectionTreeIfNeeded } from "./helpers/library";
 import { importDemoWorks, openNav, shoot, signInAt } from "./helpers/lc15-pages";
 
 const TRANSPARENCIES = [50, 100] as const;
@@ -50,7 +50,7 @@ async function pictureOf(page: Page, target: Locator, inset = 0) {
 }
 
 /** Scrapes the given works together, from the menu of the wall. */
-async function scrapeWorks(page: Page, ids: readonly string[]) {
+async function scrapeFromWall(page: Page, ids: readonly string[]) {
   const poster = (id: string) => page.locator(`.mp-work-poster-wall [data-work-id="${id}"] button.mp-work-poster`);
   for (const id of ids) {
     await poster(id).scrollIntoViewIfNeeded();
@@ -58,7 +58,20 @@ async function scrapeWorks(page: Page, ids: readonly string[]) {
   }
   await poster(ids.at(-1)!).click({ button: "right" });
   await page.getByRole("menuitem", { name: "刮削", exact: true }).click();
-  await expect(panelOf(page).getByText(`${ids.length} / ${ids.length}`, { exact: true })).toBeVisible();
+}
+
+/** LIB-B76: one work has its small panel. */
+async function scrapeWork(page: Page, id: string) {
+  await scrapeFromWall(page, [id]);
+  await expect(panelOf(page).getByText("1 / 1", { exact: true })).toBeVisible();
+}
+
+/** SCT-7: many works are read on the page 刮削. */
+async function scrapeWorks(page: Page, ids: readonly string[]) {
+  await scrapeFromWall(page, ids);
+  const scrape = await openScrapePage(page);
+  await expect(page.getByRole("region", { name: "查找进度" }).getByText(`查找完成 ${ids.length} / ${ids.length}`, { exact: true })).toBeVisible();
+  return scrape;
 }
 
 const box = async (target: Locator) => {
@@ -355,7 +368,7 @@ for (const width of [1440, 980]) {
 
   test(`ui77 one failure has its own 重试 and only 关闭 below at ${width}`, async ({ page }) => {
     await openWorks(page, width);
-    await scrapeWorks(page, ["lib-work-36"]);
+    await scrapeWork(page, "lib-work-36");
     const panel = panelOf(page);
     // LIB-B76: the unfinished write of another work does not stand here.
     await expect(panel.locator(".mp-scrape-incomplete")).toHaveCount(0);
@@ -381,69 +394,67 @@ for (const width of [1440, 980]) {
 
   test(`ui77 three failures beside two matches share one grid at ${width}`, async ({ page }) => {
     await openWorks(page, width);
-    await scrapeWorks(page, ["lib-work-36", "lib-work-35", "lib-work-34", "lib-work-29", "lib-work-22"]);
-    const panel = panelOf(page);
-    await panel.locator(".mp-scrape-incomplete").getByRole("button", { name: "放弃", exact: true }).click();
-    await expect(panel.locator(".mp-scrape-incomplete")).toHaveCount(0);
+    const scrape = await scrapeWorks(page, ["lib-work-36", "lib-work-35", "lib-work-34", "lib-work-29", "lib-work-22"]);
+    const unfinished = scrape.locator('[data-task-id="lib-work-40"]');
+    await unfinished.getByRole("button", { name: "放弃", exact: true }).click();
+    await expect(unfinished).toHaveCount(0);
     // The second work with a number has two candidates; choosing one makes it a match.
-    const choice = panel.getByRole("combobox");
-    await choice.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(150);
-    await choice.click();
-    await page.getByRole("option", { name: /特别版/ }).click();
-    await expect(panel.locator('.mp-scrape-badge[data-status="matched"]')).toHaveCount(2);
-    await expect(panel.getByRole("checkbox", { name: "全选" })).toBeChecked();
-    await panel.locator(".mp-scrape-scroll").evaluate((node) => { node.scrollTop = 0; });
+    await scrape.getByRole("button", { name: "选择版本", exact: true }).click();
+    await page.getByRole("menuitem", { name: /特别版/ }).click();
+    await expect(scrape.locator('.mp-task-row[data-state="matched"]')).toHaveCount(2);
+    const card = page.getByRole("region", { name: "查找进度" });
+    await expect(card.getByRole("button", { name: "写入云盘（2）", exact: true })).toBeEnabled();
 
-    await page.waitForTimeout(150);
-    const rows = panel.locator(".mp-scrape-row");
+    const rows = scrape.locator(".mp-task-row");
+    await expect(rows).toHaveCount(5);
     const edge = (await box(rows.first())).right;
-    // The list renders the rows on screen and those next to it.
     const grid = await rows.evaluateAll((nodes) => nodes.map((node) => ({
-      title: node.querySelector(".mp-scrape-title, .mp-checkbox-label")!.getBoundingClientRect().left,
-      status: node.querySelector(".mp-scrape-status")!.getBoundingClientRect().left,
-      checkbox: Boolean(node.querySelector("input[type=checkbox]")),
-      retry: node.querySelector(":scope > button")?.getBoundingClientRect().right ?? null,
+      title: node.querySelector(".mp-task-name")!.getBoundingClientRect().left,
+      meta: node.querySelector(".mp-task-meta")!.getBoundingClientRect().left,
+      leaveOut: Boolean(node.querySelector('button[aria-label="不写入"]')),
+      retry: [...node.querySelectorAll("button")].find((button) => button.textContent?.trim() === "重试") !== undefined,
+      action: node.querySelector(".mp-task-actions button:last-of-type")!.getBoundingClientRect().right,
     })));
-    expect(grid.some((row) => row.checkbox) && grid.some((row) => !row.checkbox)).toBe(true);
+    expect(grid.some((row) => row.leaveOut) && grid.some((row) => row.retry)).toBe(true);
     for (const row of grid) {
       near(row.title, grid[0]!.title, "titles start together");
-      near(row.status, row.title, "status under the title");
-      expect(row.retry === null, "a row has either a check box or 重试").toBe(row.checkbox);
-      if (row.retry !== null) near(row.retry, edge, "重试 at the edge");
+      near(row.meta, row.title, "details under the title");
+      expect(row.retry, "a row has either 不写入 or 重试").toBe(!row.leaveOut);
+      near(row.action, grid[0]!.action, "the actions end together");
+      expect(row.action).toBeLessThanOrEqual(edge);
     }
-    const all = panel.locator(".mp-scrape-retry-all");
-    await expect(all).toHaveText("3 部失败全部重试");
-    near((await box(all.getByRole("button"))).right, edge, "全部重试 at the edge");
-    expect((await box(all)).top).toBeGreaterThanOrEqual((await box(panel.locator(".mp-scrape-scroll"))).bottom);
+    const lines = scrape.locator(".mp-scrape-page-lines");
+    await expect(lines).toContainText("3 部失败");
+    const all = await box(lines.getByRole("button", { name: "全部重试", exact: true }));
+    expect(all.right).toBeLessThanOrEqual(edge + 1);
+    expect(all.bottom).toBeLessThanOrEqual((await box(scrape.locator(".mp-task-list"))).top);
 
-    const [cover, subtitles, count, cancel, commit] = await Promise.all([
-      panel.locator(".mp-checkbox", { hasText: "覆盖已有封面" }), panel.locator(".mp-checkbox", { hasText: "同时下载字幕" }),
-      panel.getByText("已选 2 部", { exact: true }), panel.getByRole("button", { name: "取消" }), panel.getByRole("button", { name: "写入云盘" }),
+    const [cover, subtitles, discard, commit] = await Promise.all([
+      card.locator(".mp-checkbox", { hasText: "覆盖已有封面" }), card.locator(".mp-checkbox", { hasText: "同时下载字幕" }),
+      card.getByRole("button", { name: "放弃结果", exact: true }), card.getByRole("button", { name: "写入云盘（2）", exact: true }),
     ].map(box));
     near(cover!.middle, subtitles!.middle, "options on one line");
-    expect(cancel!.top).toBeGreaterThanOrEqual(cover!.bottom);
-    near(count!.middle, cancel!.middle, "count and buttons on one line");
-    near(count!.left, (await box(rows.first())).left, "count at the left edge");
-    expect(cancel!.right).toBeLessThan(commit!.left);
-    near(commit!.right, edge, "写入云盘 at the edge");
+    expect(commit!.bottom).toBeLessThanOrEqual(cover!.top);
+    near(discard!.middle, commit!.middle, "buttons on one line");
+    expect(discard!.right).toBeLessThan(commit!.left);
+    expect(commit!.right).toBeLessThanOrEqual(edge + 1);
     await shoot(page, `ui77-three-failures-${width}.png`);
   });
 
-  test(`ui77 a panel of failures offers only 全部重试 and 关闭 at ${width}`, async ({ page }) => {
+  test(`ui77 a look-up of failures offers nothing to write at ${width}`, async ({ page }) => {
     await openWorks(page, width);
-    await scrapeWorks(page, ["lib-work-36", "lib-work-29", "lib-work-22"]);
-    const panel = panelOf(page);
-    const rows = panel.locator(".mp-scrape-row");
-    await expect(panel.getByRole("checkbox")).toHaveCount(0);
-    await expect(panel.locator(".mp-scrape-retry-all")).toHaveText("3 部失败全部重试");
-    await expect(panel.locator("footer")).toHaveText("关闭");
+    const scrape = await scrapeWorks(page, ["lib-work-36", "lib-work-29", "lib-work-22"]);
+    const rows = scrape.locator('.mp-task-row:not([data-task-id="lib-work-40"])');
+    await expect(rows).toHaveCount(3);
+    await expect(scrape.getByRole("button", { name: "不写入", exact: true })).toHaveCount(0);
+    const lines = scrape.locator(".mp-scrape-page-lines");
+    await expect(lines).toContainText("3 部失败");
+    await expect(page.getByRole("region", { name: "查找进度" }).getByRole("button", { name: "写入云盘（0）", exact: true })).toBeDisabled();
     const edge = (await box(rows.first())).right;
-    near((await box(panel.locator("footer button"))).right, edge, "关闭 at the edge");
-    near((await box(panel.locator(".mp-scrape-retry-all button"))).right, edge, "全部重试 at the edge");
-    // No row has a check box, so the titles stand directly beside the posters.
-    const [poster, title] = [await box(rows.first().locator(".mp-scrape-poster")), await box(rows.first().locator(".mp-scrape-title"))];
-    expect(title.left - poster.right).toBeLessThanOrEqual(12);
+    expect((await box(lines.getByRole("button", { name: "全部重试", exact: true }))).right).toBeLessThanOrEqual(edge + 1);
+    // The titles stand directly beside the tiles.
+    const [tile, title] = [await box(rows.first().locator(".mp-task-tile")), await box(rows.first().locator(".mp-task-name"))];
+    expect(title.left - tile.right).toBeLessThanOrEqual(16);
     await shoot(page, `ui77-all-failed-${width}.png`);
   });
 }

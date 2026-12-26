@@ -176,6 +176,8 @@ pub const OPEN_GATE_PERMITS: usize = 1;
 pub const PLAYBACK_DESCRIPTOR_TTL_MS: u64 = 60_000;
 /// PLN-1: upper bound for requesting a fresh link on a network-failure reconnect.
 pub const PLAYBACK_RECONNECT_LINK_TIMEOUT_MS: u64 = 8_000;
+/// LC-76 e: playback counts as recovered after this much beyond the place of the failure.
+pub const PLAYBACK_RECOVERED_AFTER_MS: u64 = 5_000;
 pub const PREPARE_WAIT_MAX_MS: u64 = 10_000;
 pub const SCOPE_GATE_PERMITS: usize = 1;
 pub const SCRAPE_THROTTLE_BACKOFF_BASE_SECS: u64 = 3;

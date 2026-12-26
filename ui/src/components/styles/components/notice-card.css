@@ -35,7 +35,7 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-8);
   margin-left: var(--space-2);
 }
 

@@ -474,7 +474,7 @@ impl PlaybackService {
                 variants: descriptor.variants.clone(),
                 cached_grant,
                 active_grant,
-                network_reconnect_spent: false,
+                reconnect_spent_at_ms: None,
                 siblings_loaded: false,
                 resume_from_ms,
                 last_tick_emit_ms: None,

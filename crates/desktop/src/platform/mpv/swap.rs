@@ -398,7 +398,12 @@ pub(crate) fn build_player_sync(
         options.push(("ao", "null"));
     }
     let forward_enabled = Arc::new(AtomicBool::new(initial_forward));
-    let track_state = Arc::new(Mutex::new(EventTrackState::new(not_started_phase)));
+    let mut events = EventTrackState::new(not_started_phase);
+    if start.position_ms > 0 {
+        // LC-76 c: a start inside the video is a seek as well (resume, reconnect).
+        events.set_seek_target(start.position_ms);
+    }
+    let track_state = Arc::new(Mutex::new(events));
     let forwarder = make_forwarder(
         sink,
         key.clone(),

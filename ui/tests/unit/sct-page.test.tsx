@@ -113,6 +113,27 @@ describe("page 刮削", () => {
     expect(rowOf("a")).toHaveTextContent("正在匹配封面");
   });
 
+  it("sct_8_the_names_of_works_that_arrive_by_events_are_read_together", async () => {
+    const fake = makePort({ results: { a: MATCHED }, total: 4 });
+    await show(fake.port);
+    expect(fake.calls.workDetails).toHaveBeenCalledTimes(1);
+    fake.look({ folderId: "b", attempt: 1, stage: "metadata" } as never);
+    fake.look({ folderId: "c", attempt: 1, outcome: MATCHED });
+    expect(rowOf("b")).toHaveTextContent("正在读取");
+    expect(rowOf("b")).not.toHaveTextContent("未命名作品");
+    await waitFor(() => expect(rowOf("b")).toHaveTextContent("作品 b"));
+    expect(rowOf("c")).toHaveTextContent("作品 c");
+    expect(fake.calls.workDetails.mock.calls.slice(1).map(([input]) => input.folderIds)).toEqual([["b", "c"]]);
+  });
+
+  it("sct_8_a_work_that_the_database_does_not_know_is_unnamed_not_being_read", async () => {
+    const fake = makePort({ results: { a: MATCHED } });
+    fake.calls.workDetails.mockResolvedValue([]);
+    await show(fake.port);
+    expect(rowOf("a")).toHaveTextContent("未命名作品");
+    expect(rowOf("a")).not.toHaveTextContent("正在读取");
+  });
+
   it("sct_3a_leave_out_and_restore", async () => {
     const fake = makePort({ results: MIXED });
     const view = await show(fake.port);
@@ -170,7 +191,7 @@ describe("page 刮削", () => {
     expect(writeButton()).toHaveTextContent("写入云盘（2）");
     fireEvent.click(writeButton());
     // UX-01: shown before the core answers.
-    expect(rowOf("a")).toHaveTextContent("写回中");
+    expect(rowOf("a")).toHaveTextContent("写入中");
     expect(rowOf("b")).toHaveTextContent("匹配");
     await flush();
     expect(fake.calls.scrapeCommit).toHaveBeenCalledWith(expect.objectContaining({ folderIds: ["a", "c"] }));
@@ -182,10 +203,10 @@ describe("page 刮削", () => {
     fake.calls.scrapeCommit.mockImplementation(() => new Promise((_, reject) => { refuse = reject; }));
     await show(fake.port);
     fireEvent.click(writeButton());
-    expect(rowOf("a")).toHaveTextContent("写回中");
+    expect(rowOf("a")).toHaveTextContent("写入中");
     await act(async () => { refuse({ code: "source_changed" }); });
     await flush();
-    await waitFor(() => expect(rowOf("a")).not.toHaveTextContent("写回中"));
+    await waitFor(() => expect(rowOf("a")).not.toHaveTextContent("写入中"));
     expect(screen.getByText("操作失败，请重试")).toBeInTheDocument();
   });
 

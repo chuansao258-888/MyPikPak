@@ -198,6 +198,7 @@ impl PlaybackService {
             PlaybackEventKind::PositionTick => {
                 if let Some(position_ms) = event.position_ms {
                     core.state.position_ms = position_ms;
+                    core.note_played_to(position_ms);
                 }
                 let due = core
                     .last_tick_emit_ms
@@ -230,11 +231,6 @@ impl PlaybackService {
                 };
                 if let Some(ref sender) = core.subscriber {
                     let _ = sender.send(merged);
-                }
-                if core.state.phase == PlaybackPhase::Playing {
-                    // PLN-1: a fresh playback failure episode gets a fresh
-                    // one-shot automatic network reconnect budget.
-                    core.network_reconnect_spent = false;
                 }
                 outcome = match core.state.phase {
                     PlaybackPhase::Paused => EventOutcome::Flush(ProgressReason::Pause),
@@ -342,13 +338,15 @@ impl PlaybackService {
                     let _ = sender.send(merged);
                 }
                 outcome = match core.state.phase {
-                    PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => EventOutcome::Reconnect,
-                    PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
-                        let reconnect = !core.network_reconnect_spent;
-                        if reconnect {
-                            core.network_reconnect_spent = true;
+                    PlaybackPhase::Failed(PlaybackFailure::LinkExpired) => {
+                        if core.take_automatic_reconnect() {
+                            EventOutcome::Reconnect
+                        } else {
+                            EventOutcome::None
                         }
-                        EventOutcome::NetworkFailed(reconnect)
+                    }
+                    PlaybackPhase::Failed(PlaybackFailure::NetworkFailed) => {
+                        EventOutcome::NetworkFailed(core.take_automatic_reconnect())
                     }
                     _ => EventOutcome::None,
                 };

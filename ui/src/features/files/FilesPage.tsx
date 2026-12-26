@@ -16,13 +16,14 @@ import { createSelectionActionGroups, SelectionBar } from "./components/Selectio
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
 import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
-import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, IconButton, PageHeader, SelectAllButton, SelectionActionMenuItems, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
+import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, IconButton, PageHeader, SelectAllButton, SelectionActionMenuItems, SelectionSummary, useActivationEpoch, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { DropOverlay, useFileDrop, type DropPort, type UploadDroppedEvent, type UploadTarget } from "../uploads";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
 import { useDirectoryListing } from "./hooks/useDirectoryListing";
 import { useFacetSnapshotPrefetch } from "./hooks/useFacetSnapshotPrefetch";
+import { useFilesRefresh } from "./hooks/useFilesRefresh";
 import "./files.css";
 import { useFilesNavigation } from "./hooks/useFilesNavigation";
 import { useThumbnails } from "./hooks/useThumbnails";
@@ -155,12 +156,11 @@ export function FilesPage({
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
   useEffect(() => { onCurrentFolderChange?.(state.parentId); }, [onCurrentFolderChange, state.parentId]);
-  const [activationEpoch, setActivationEpoch] = useState(0);
-  const wasActiveRef = useRef(active);
-  useEffect(() => {
-    if (active && !wasActiveRef.current) setActivationEpoch((n) => n + 1);
-    wasActiveRef.current = active;
-  }, [active]);
+  const activationEpoch = useActivationEpoch(active);
+  const refresh = useFilesRefresh({
+    active, activationEpoch, sessionId, drivePort, stateRef, mountedRef,
+    onRetryInitial: listing.handleRetryInitial, onPublishFeedback,
+  });
   // THC-S16 (PR-2): the files grid/list wires img onLoad to onThumbnailLoad,
   // so unloaded handles get one late upgrade ask per tile per view.
   const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError, onThumbnailLoad } = useThumbnails({ sessionId, drivePort, scope: `${state.collectionEpoch}:${activationEpoch}`, upgrade: true });
@@ -383,10 +383,6 @@ export function FilesPage({
   }, [drivePort.renameEntry, nameDlg, selectedEntries]);
   const onDeleteKey = moveToTrash ? batchOps.openTrashConfirm : undefined;
   const createFolder = (origin: HTMLElement) => nameDlg.openNameDialog("create", undefined, origin);
-  const refresh = () => {
-    void drivePort.forceSync?.({ expectedSessionId: sessionId });
-    listing.handleRetryInitial();
-  };
   const goBack = atSearchOrigin && backToSearch ? backToSearch.onBack
     : parentCrumb ? () => nav.handleNavigateCrumb(parentCrumb) : undefined;
   const newFolderHint = useKeyHint()(zhCN.files.newFolder, PAGE_KEYS.newFolder);

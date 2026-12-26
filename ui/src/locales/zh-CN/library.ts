@@ -64,7 +64,7 @@ export const library = {
     progressPanel: "刮削进度",
     more: (count: number) => `还有 ${formatCount(count)} 项`,
     moreWorks: (count: number) => `还有 ${formatCount(count)} 部`,
-    states: { queued: "排队", writing: "写回中", done: "完成", failed: "失败" },
+    states: { queued: "排队", writing: "写入中", done: "完成", failed: "失败" },
     withSubtitles: "同时下载字幕",
     chips: { all: "全部", writable: "可写入", choose: "待选", unmatched: "未匹配", written: "已写入" },
     chipsAria: "刮削结果筛选",

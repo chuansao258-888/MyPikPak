@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { backToLibrary, openLibraryImport } from "./helpers/library";
 
 for (const width of [1440, 980]) {
   test(`lib2_3_progress_button_lists_ops at ${width}`, async ({ page }) => {
@@ -16,19 +16,27 @@ for (const width of [1440, 980]) {
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
     await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 
-    // LIB2-3 / H0-L01: the seeded failed write (lib-work-40, quota) reaches the
-    // header entry as 写入未完成 N — nothing is running, so it must not read 刮削中.
-    const entry = page.getByRole("button", { name: /写入未完成 \d+/ });
+    // LIB2-3 / H0-L01 / SCT-7: the seeded failed write (lib-work-40, quota) is named in the ··· menu;
+    // nothing is running, so no header entry reads 刮削中.
+    const manage = page.getByRole("button", { name: "管理影库文件夹", exact: true });
+    await manage.click();
+    const entry = page.getByRole("menuitem", { name: /查看未完成的写入（\d+）/ });
     await expect(entry).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: /刮削中|写入未完成/ })).toHaveCount(0);
     await entry.click();
-    const popover = page.getByRole("dialog", { name: "刮削进度" });
-    await expect(popover).toBeVisible();
-    const failure = popover.locator('li[data-state="failed"]').first();
+    await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+    const scrape = page.locator(".mp-scrape-page");
+    await expect(scrape).toBeVisible();
+    const failure = scrape.locator('[data-task-id="lib-work-40"]');
     await expect(failure).toContainText("影库示例作品 40");
-    await expect(failure).toContainText("失败");
+    await expect(failure).toHaveAttribute("data-state", "failed");
     await expect(failure.getByRole("button", { name: "重试" })).toBeVisible();
     await failure.getByRole("button", { name: "放弃" }).click();
-    await expect(popover).toHaveCount(0);
+    await expect(failure).toHaveCount(0);
+    await expect(scrape.getByText("没有正在刮削的作品", { exact: true })).toBeVisible();
+    await backToLibrary(page);
+    await manage.click();
+    await expect(page.getByRole("menuitem", { name: /查看未完成的写入/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /刮削中|写入未完成/ })).toHaveCount(0);
     expect(runtimeErrors).toEqual([]);
   });

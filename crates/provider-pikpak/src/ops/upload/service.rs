@@ -373,7 +373,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                     self.clear_ambiguous_create(key);
                     return Ok(response.body);
                 }
-                Err(failure) if failure.error == DomainError::MutationUnknown => {
+                // LC-77: a repeat that never left says nothing about the send before it.
+                Err(failure)
+                    if failure.error == DomainError::MutationUnknown
+                        || (index > 0 && failure.error == DomainError::NetworkFailed) =>
+                {
                     // Keep the mark even if a cut stops the by-name check.
                     self.note_ambiguous_create(key);
                     if index + 1 < 1 + upload_session::CREATE_RESEND_MS.len() {

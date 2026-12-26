@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openLibraryImport, revealInScrapeList } from "./helpers/library";
+import { lookUpOneByOne, openLibraryImport } from "./helpers/library";
 
 // H0 adversarial review, lane H-B (floating layers, scrape panel, collections,
 // clip popup). These assertions are the geometry contracts a unit test cannot
@@ -56,9 +56,8 @@ for (const width of [1440, 980]) {
     await expect(menu).toHaveCount(0);
 
     // L16: the drawer starts below the header row, keeps a ✕ and dims the column.
-    await page.getByRole("button", { name: "刮削全部未刮削" }).click();
-    const panel = page.getByRole("complementary", { name: "刮削预览" });
-    await expect(panel.getByText("6 / 6")).toBeVisible();
+    // SCT-7: the drawer is for one work; the fifth look-up has no cover.
+    const panel = await lookUpOneByOne(page, 5);
     const header = page.locator(".mp-library-page .mp-content-header").first();
     const headerBox = (await header.boundingBox())!;
     const panelBox = (await panel.boundingBox())!;
@@ -69,20 +68,14 @@ for (const width of [1440, 980]) {
     expect(scrimBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1);
     await expect(panel.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
 
-    // L17: a scrolling list shows 还有 N 项 (and never when everything fits).
-    const list = panel.locator(".mp-scrape-scroll");
-    const overflow = await list.evaluate((node) => node.scrollHeight > node.clientHeight + 1);
-    const more = panel.locator(".mp-scrape-more");
-    if (overflow) {
-      await expect(more).toBeVisible();
-      await expect(more).toHaveText(/还有 \d+ 项/);
-    } else {
-      await expect(more).toHaveCount(0);
-    }
+    // L17 / SCT D5: the list of one work has no 还有 N 项.
+    await expect(panel.locator(".mp-scrape-more")).toHaveCount(0);
+    await expect(panel.locator("header [role=status]")).toHaveText("1 / 1");
+    await expect(panel.locator(".mp-scrape-row")).toHaveCount(1);
+    expect(await panel.locator(".mp-scrape-scroll").evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
 
     // L18: 无封面 is a warning badge with an icon, not the 匹配 success pill.
     const noCover = panel.locator('.mp-scrape-badge[data-status="no-cover"]');
-    await revealInScrapeList(panel, noCover);
     await expect(noCover).toBeVisible();
     await expect(noCover).toHaveText("无封面");
     expect(await noCover.locator("svg").count()).toBe(1);

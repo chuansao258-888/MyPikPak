@@ -16,6 +16,7 @@ import { driveSpaceCode } from "../../../domain/driveSpace";
 import { formatCount } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import { rowFailed } from "../components/scrapeResult";
+import { workUnread } from "../domain/workLabel";
 import { ScrapeStopDialog } from "../components/ScrapeStopDialog";
 import { useScrapeJobActions, useScrapeJobState } from "../scrapeJob";
 import { ScrapeSummaryCard } from "./ScrapeSummaryCard";
@@ -108,7 +109,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
   useEffect(() => { void actions.loadResults(); }, [actions, ready]);
   const shownIds = visibleIds.slice(windowed.start, windowed.end);
   const shownKey = shownIds.join("\n");
-  useEffect(() => { if (shownKey) actions.nameVisible(shownKey.split("\n")); }, [actions, ready, shownKey]);
+  useEffect(() => { if (shownKey) actions.nameVisible(shownKey.split("\n")); }, [actions, ready, shownKey, names]);
 
   const write = () => {
     void actions.commitWorks(writeIds);
@@ -208,7 +209,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
             }}>
             {items.slice(windowed.start, windowed.end).map(({ folderId, kind, row, op }) => (
               <ScrapeTaskRow key={folderId} folderId={folderId} kind={kind} row={row} op={op}
-                work={names.get(folderId) ?? row?.work} selected={selected.has(folderId)} overwrite={overwrite}
+                work={names.get(folderId) ?? row?.work} unread={workUnread(names, folderId, row?.work)} selected={selected.has(folderId)} overwrite={overwrite}
                 busy={busy && (kind === "unfinished" || (kind === "lookup" && rowFailed(row!)))} retrying={op !== undefined && retrying === op.opId}
                 actions={actions} itemRef={itemRef(folderId)} onSelect={onSelect} onArrowNav={onArrowNav} onChoose={onChoose} />
             ))}
@@ -228,7 +229,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
         ) : null}
         {pageMenu}
       </div>
-      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectedIds.length > 0} groups={selectionActions} />
+      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectedIds.length > 0} groups={selectionActions} showLabels />
       {asking ? (
         <ScrapeStopDialog action={asking} onClose={() => setAsking(null)}
           onConfirm={() => { setAsking(null); void actions.stopPreview(); }} />

@@ -20,7 +20,7 @@ use mypikpak_domain::{
         PlaybackRate, PlaybackState, SessionKey, TrackKind, VariantLabel,
     },
 };
-use playback_common::{Harness, Latch, restart_state, with_timeout};
+use playback_common::{Harness, Latch, restart_state, tick, with_timeout};
 
 fn failed_event(key: &SessionKey, failure: PlaybackFailure, position_ms: u64) -> PlaybackEvent {
     PlaybackEvent {
@@ -157,6 +157,67 @@ async fn playback_network_failed_second_failure_shows_card_and_manual_retry_reco
         started.last().unwrap().1.grant.expose(),
         "synthetic-refresh-3"
     );
+}
+
+/// Lets the video fail at 8 s and run into the automatic reconnect; the new
+/// generation then shows one frame out of the cache.
+async fn reconnected_once(h: &Harness, failure: PlaybackFailure) -> SessionKey {
+    let opened = h.open("viewer-1", "v1").await.unwrap();
+    h.send_event(restart_state(&opened.key, PlaybackPhase::Playing, 60_000))
+        .await;
+    let start_before = h.ports.start.load(Ordering::Relaxed);
+    h.send_event(failed_event(&opened.key, failure, 8_000))
+        .await;
+    assert_eq!(h.ports.start.load(Ordering::Relaxed), start_before + 1);
+    let key = h.service.bootstrap("viewer-1").unwrap().opened.key;
+    h.send_event(restart_state(&key, PlaybackPhase::Playing, 60_000))
+        .await;
+    h.send_event(tick(&key, 8_100)).await;
+    key
+}
+
+#[tokio::test]
+async fn lc76_e_a_frame_from_the_cache_does_not_give_the_reconnect_back() {
+    for failure in [PlaybackFailure::NetworkFailed, PlaybackFailure::LinkExpired] {
+        let h = Harness::new().await;
+        let key = reconnected_once(&h, failure).await;
+        let start_before = h.ports.start.load(Ordering::Relaxed);
+        let refresh_before = h.ports.refresh.load(Ordering::Relaxed);
+        h.send_event(failed_event(&key, failure, 8_100)).await;
+
+        assert_eq!(h.ports.start.load(Ordering::Relaxed), start_before);
+        assert_eq!(h.ports.refresh.load(Ordering::Relaxed), refresh_before);
+        let shown = h.service.bootstrap("viewer-1").unwrap().opened;
+        assert_eq!(shown.key, key);
+        assert_eq!(shown.state.phase, PlaybackPhase::Failed(failure));
+        assert_eq!(shown.state.position_ms, 8_100);
+    }
+}
+
+#[tokio::test]
+async fn lc76_e_playing_on_gives_the_reconnect_back() {
+    for failure in [PlaybackFailure::NetworkFailed, PlaybackFailure::LinkExpired] {
+        let h = Harness::new().await;
+        let key = reconnected_once(&h, failure).await;
+        let start_before = h.ports.start.load(Ordering::Relaxed);
+        h.send_event(tick(&key, 13_000)).await;
+        h.send_event(failed_event(&key, failure, 13_000)).await;
+        assert_eq!(h.ports.start.load(Ordering::Relaxed), start_before + 1);
+    }
+}
+
+#[tokio::test]
+async fn lc76_e_a_seek_does_not_give_the_reconnect_back() {
+    let h = Harness::new().await;
+    let key = reconnected_once(&h, PlaybackFailure::NetworkFailed).await;
+    with_timeout("seek", h.service.seek(&key, &h.session_id, 40_000))
+        .await
+        .unwrap();
+    h.send_event(tick(&key, 40_200)).await;
+    let start_before = h.ports.start.load(Ordering::Relaxed);
+    h.send_event(failed_event(&key, PlaybackFailure::NetworkFailed, 40_200))
+        .await;
+    assert_eq!(h.ports.start.load(Ordering::Relaxed), start_before);
 }
 
 #[tokio::test]

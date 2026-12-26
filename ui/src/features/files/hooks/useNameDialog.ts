@@ -22,6 +22,7 @@ interface UseNameDialogOptions {
     currentParentId: string | null,
     starred: boolean,
     receipt: string | null,
+    pendingOperationId?: string | null,
   ) => void;
   handleWriteError: (error: unknown) => void;
   namesTaken?: NamesTakenLookup;
@@ -125,7 +126,7 @@ export function useNameDialog({
       if (parsed.retry === "reconcile" && parsed.operationId && mountedRef.current) {
         setNameDialog(null);
         finishBatch("name", [{ entryId: entryId ?? typedName, name: typedName, outcome: "unknown", operationId: parsed.operationId }],
-          null, parentId, false, parsed.operationId);
+          null, parentId, false, parsed.operationId, pendingId);
         return;
       }
       updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [pendingId]));

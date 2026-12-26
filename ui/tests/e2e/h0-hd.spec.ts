@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { lookUpOneByOne, openLibraryImport } from "./helpers/library";
 
 // H0 lane H-D: header glyph, toolbar import weight and the scrape drawer
 // geometry against the pinned block (1440×900 and 980×720 boxes).
@@ -48,9 +48,9 @@ for (const width of [1440, 980]) {
       expect(fits).toBe(true);
     }
 
-    await page.getByRole("button", { name: "刮削全部未刮削" }).click();
-    const panel = page.getByRole("complementary", { name: "刮削预览" });
-    await expect(panel.getByText("6 / 6")).toBeVisible();
+    // SCT-7: the drawer is for one work.
+    const panel = await lookUpOneByOne(page, 1);
+    await expect(panel.locator(".mp-scrape-row")).toHaveCount(1);
 
     const stickyBox = (await page.locator(".mp-library-page .mp-library-sticky").boundingBox())!;
     const contentBox = (await page.getByTestId("library-content-panel").boundingBox())!;

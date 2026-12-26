@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { libraryWorkLabel } from "../domain/workLabel";
+import { libraryWorkLabel, workUnread } from "../domain/workLabel";
 import { newRequestId } from "../../../domain/id";
 import {
   isScrapeStageEvent,
@@ -28,6 +28,8 @@ const text = zhCN.library.scrape;
 const MAX_SCRAPE_JOB_FOLDERS = 10_000;
 const WORKS_PAGE_LIMIT = 96;
 const RESULTS_PAGE_LIMIT = 500;
+/** Long enough for the events of one moment, short enough not to be seen. */
+const NAMES_WAIT_MS = 50;
 
 const atOnce = (run: () => void) => { run(); return () => undefined; };
 
@@ -129,6 +131,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   /** Works this window asked for: they stand before the ones it only heard of. */
   const startedHere = useRef(new Set<string>());
   const askedNames = useRef(new Set<string>());
+  const namesTimer = useRef<number | undefined>(undefined);
   const order = useRef(new RowOrder()).current;
   const rowIndex = useRef(new Map<string, number>());
   const countedOutcomesRef = useRef<Set<string>>(new Set());
@@ -203,8 +206,19 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     learnNames();
     const missing = [...unnamed()];
     if (!missing.length || typeof port.workDetails !== "function") return;
-    const found = await readWorkNames(port, expectedSessionId, missing).catch(() => []);
-    if (alive.current) learnNames(found);
+    const found = await readWorkNames(port, expectedSessionId, missing).catch(() => null);
+    if (!found || !alive.current) return;
+    const known = new Map(found.map((work) => [work.folderId, work]));
+    learnNames(missing.map((id) => known.get(id) ?? rowsRef.current[rowIndex.current.get(id) ?? -1]?.work ?? fallbackWork(id)));
+  }
+
+  /** Works that this window only hears of come one by one; their names are read together. */
+  function readNamesSoon() {
+    if (!wanted.current || namesTimer.current !== undefined) return;
+    namesTimer.current = window.setTimeout(() => {
+      namesTimer.current = undefined;
+      void readNames();
+    }, NAMES_WAIT_MS);
   }
 
   /** PR-9: a work without number and title takes the name of its folder; asked once, for the works on the screen. */
@@ -213,6 +227,8 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     for (const id of folderIds) {
       const work = namesRef.current.get(id) ?? rowsRef.current[rowIndex.current.get(id) ?? -1]?.work ?? writesRef.current.get(id)?.row.work;
       if (!work || work.title || work.code || work.manualCode || work.folderName || askedNames.current.has(id)) continue;
+      // Number and title are being read; the page asks again when they are here.
+      if (typeof port.workDetails === "function" && workUnread(namesRef.current, id, work)) continue;
       askedNames.current.add(id);
       void folderName(id).then((name) => {
         if (!alive.current) return;
@@ -254,6 +270,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     if (event.jobId !== job.current) return;
     if (takenRef.current.has(event.folderId)) return;
 
+    const listed = rowsRef.current.length;
     setRows((items) => {
       const cached = rowIndex.current.get(event.folderId);
       const index = cached !== undefined && items[cached]?.work.folderId === event.folderId
@@ -275,6 +292,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       order.back([event.folderId]);
       return [...items, applyScrapeEvent(base, event)];
     });
+    if (rowsRef.current.length > listed) readNamesSoon();
 
     if (partialRef.current && !isScrapeStageEvent(event) && !countedOutcomesRef.current.has(event.folderId)) {
       countedOutcomesRef.current.add(event.folderId);
@@ -504,6 +522,8 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       disposed = true;
       alive.current = false;
       cancelReads();
+      window.clearTimeout(namesTimer.current);
+      namesTimer.current = undefined;
       listVersion.current++;
       removers.forEach((remove) => remove());
       // LIB-B33: the job belongs to the service and outlives unmounting.

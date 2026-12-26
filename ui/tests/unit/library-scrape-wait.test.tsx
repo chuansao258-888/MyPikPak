@@ -629,7 +629,8 @@ describe("LIB-B67 writes beside results that wait", () => {
     expect(now.lookup).toMatchObject({ visible: true, done: 5, total: 5 });
     expect(now.lookup.running).toBe(false);
     expect(now.lookup.remaining).toBe(3);
-    expect(now.lookup.matched).toBe(1);
+    // 5 / 5 counts the written works, so 已匹配 does as well.
+    expect(now.lookup.matched).toBe(3);
     expect(now.lookup.dropCount).toBe(1);
     expect(listed()).toHaveLength(3);
     expect(within(list()).getByText(/影库示例作品 3/)).toBeVisible();

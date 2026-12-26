@@ -216,7 +216,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const uploadPreview = options.scenario.startsWith("m5a-");
   const m5bPreview = options.scenario === "m5b" || options.scenario === "m5c-tar";
   const m7bPreview = options.scenario === "m7b" || options.scenario === "quota-normal" || options.scenario === "quota-near-full";
-  const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
+  const scrapePreview = options.scenario === "library" && Boolean(options.scrape);
+  const uploadsPreview = uploadPreview || m5bPreview || scrapePreview || (m7bPreview && !options.activeTransfers);
   const duplicatesPreview = options.scenario === "duplicates";
   const appearancePreview = m7bPreview || duplicatesPreview || options.scenario === "col3-cinema" || showcase;
   const lupConfirmAccount = options.lupState === "confirm"
@@ -391,7 +392,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const convertTar = createSyntheticTar(records, (accountScope, parents) => {
     for (const send of changeSubscribers) send({ accountScope, parents, facets: [] });
   });
-  const cloudPort = m5bPreview || m7bPreview
+  const cloudPort = m5bPreview || m7bPreview || scrapePreview
     ? createSyntheticCloud(accountFor, options.bubbleRows ?? 0, {
         netSnapshots: options.netSnapshots,
         netSnapshotFail: options.netSnapshotFail,

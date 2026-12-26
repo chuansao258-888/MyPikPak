@@ -13,7 +13,7 @@ export interface ProgressRow {
   opId?: string;
 }
 
-/** LIB2-3/R-LIB3: 排队 before the write starts, 写回中 through every write step. */
+/** LIB2-3/R-LIB3: 排队 before the write starts, 写入中 through every write step. */
 export function opState(op: LibraryWriteOp): ProgressState {
   if (failedWrite(op)) return "failed";
   if (op.step === "organize") return "queued";
@@ -35,7 +35,6 @@ export function lookupTotals(
   rows: readonly PreviewRow[], rowById: ReadonlyMap<string, PreviewRow>, committed: ReadonlySet<string>, status: ScrapeStatus | null,
 ) {
   const rowDone = rows.filter((row) => Boolean(row.outcome)).length;
-  const rowMatched = rows.filter((row) => row.outcome?.kind === "matched").length;
   const rowFailed = rows.filter((row) => row.outcome?.kind === "failed").length;
   const rowActionable = rows.filter((row) => row.outcome?.kind === "matched" || row.outcome?.kind === "ambiguous").length;
 
@@ -43,6 +42,8 @@ export function lookupTotals(
   for (const id of committed) {
     if (!rowById.has(id)) committedOnly += 1;
   }
+  // What was handed to the writer had been matched.
+  const localMatched = rows.filter((row) => row.outcome?.kind === "matched").length + committedOnly;
   // LIB-B71: panel, card and header button share one total (all works of the look-up, also after partial writes).
   const localTotal = rows.length + committedOnly;
   const localDone = rowDone + committedOnly;
@@ -54,7 +55,7 @@ export function lookupTotals(
     total,
     done,
     waiting: Math.max(0, total - done),
-    matched: status ? Math.max(status.matched, rowMatched) : rowMatched,
+    matched: Math.min(done, status ? Math.max(status.matched, localMatched) : localMatched),
     dropCount: status ? Math.max(status.matched, rowActionable) : rowActionable,
   };
 }

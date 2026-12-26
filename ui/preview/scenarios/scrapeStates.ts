@@ -7,7 +7,7 @@ const candidate: ScrapeCandidate = { candidateId: "one", title: "影库示例作
 
 function result(index: number): { outcome: ScrapeOutcome; refusedBy?: "jav_db" } {
   const covers = ["no_official_cover", "cover_unreachable", "jav_db_clean", "jav_db_marked"] as const;
-  if (index < 4) return { outcome: { kind: "matched", value: { ...candidate, cover: covers[index]! } } };
+  if (index < 4) return { outcome: { kind: "matched", value: { ...candidate, cover: covers[index]!, fields: index < 2 ? [] : ["cover"] } } };
   if (index < 7) return { outcome: { kind: "matched", value: candidate } };
   if (index < 9) return { outcome: { kind: "ambiguous", value: [candidate, { ...candidate, candidateId: "two", title: "影库示例作品 · 版本二" }] } };
   if (index < 11) return { outcome: { kind: "not_found" } };

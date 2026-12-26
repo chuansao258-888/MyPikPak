@@ -35,6 +35,19 @@ it("sct_6_list_shows_running_then_newest_results_before_waiting_works", () => {
   expect(scrapeBallSection({ ...state, rows: [row(1, { ...found, refused: "source_changed" })] })!.recent[0]!.state).toBe("failed");
 });
 
+it("sct_6_unmatched_is_the_number_of_the_page_and_a_name_that_is_read_is_not_unnamed", () => {
+  const state = visible(store());
+  const found = (kind: string, n: number) => ({ work: { ...libraryWork(`w${n}`), rootId: "", title: null, code: null, manualCode: null }, attempt: 1, checked: false,
+    outcome: (kind === "ambiguous" ? { kind, value: [] } : kind === "failed" ? { kind, value: "timeout" } : { kind }) as never });
+  const rows = [found("ambiguous", 1), found("not_found", 2), found("failed", 3)];
+  // Six done: three written before, one with versions to choose from, two without a match.
+  const section = scrapeBallSection({ ...state, rows, lookup: { ...state.lookup, done: 6, total: 6, matched: 3 } })!;
+  expect(section).toMatchObject({ matched: 3, unmatched: 2 });
+  expect(section.recent.map((row) => row.name)).toEqual(["正在读取", "正在读取", "正在读取"]);
+  const names = new Map([["w1", rows[0]!.work]]);
+  expect(scrapeBallSection({ ...state, rows, names })!.recent.find((row) => row.folderId === "w1")!.name).toBe("未命名作品");
+});
+
 it("sct_6b_counts_all_four_queues", () => {
   const section = { activeCount: 2, completedCount: 0, failedCount: 0, recent: [] };
   expect(transferActiveCount({ sessionId: "s", download: section, upload: section, cloud: section }, 1)).toBe(7);
