@@ -226,6 +226,9 @@ impl MediaSessionController for MpvController {
         key: &'a SessionKey,
         position_ms: u64,
     ) -> PinFuture<'a, Result<(), DomainError>> {
+        if let Ok((_, _, track_state)) = self.live_player(key) {
+            mypikpak_core::sync::lock(&track_state).set_seek_target(position_ms);
+        }
         self.run_on_live_player(key, move |player| {
             player
                 .seek_exact(position_ms, MPV_COMMAND_TIMEOUT)

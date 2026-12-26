@@ -22156,7 +22156,7 @@
       "kind": "rust-fn",
       "name": "map_mpv_failure",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 34,
+      "line": 45,
       "signature": "pub fn map_mpv_failure( mpv_error: c_int, is_local_file: bool, lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>, stream_id: Option<&str>, ) -> PlaybackFailure",
       "doc": "Maps libmpv end-file error and source locality to `PlaybackFailure` (M8-R86)."
     },
@@ -22164,7 +22164,7 @@
       "kind": "rust-enum",
       "name": "MpvDecodedEvent",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 61,
+      "line": 68,
       "signature": "pub enum MpvDecodedEvent",
       "doc": ""
     },
@@ -22172,7 +22172,7 @@
       "kind": "rust-enum",
       "name": "Life",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 70,
+      "line": 77,
       "signature": "pub enum Life",
       "doc": ""
     },
@@ -22180,7 +22180,7 @@
       "kind": "rust-struct",
       "name": "RawHandle",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 76,
+      "line": 83,
       "signature": "pub(crate) struct RawHandle(pub *mut MpvHandle)",
       "doc": ""
     },
@@ -22188,7 +22188,7 @@
       "kind": "rust-struct",
       "name": "ArgKeep",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 85,
+      "line": 92,
       "signature": "pub(crate) struct ArgKeep",
       "doc": "Pins async command node buffers until libmpv emits `COMMAND_REPLY` (M8-R77)."
     },
@@ -22196,7 +22196,7 @@
       "kind": "rust-struct",
       "name": "Shared",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 97,
+      "line": 104,
       "signature": "pub(crate) struct Shared",
       "doc": ""
     },
@@ -22204,7 +22204,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 113,
+      "line": 120,
       "signature": "pub(crate) fn new() -> Self",
       "doc": ""
     },
@@ -22212,7 +22212,7 @@
       "kind": "rust-fn",
       "name": "event_loop",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 157,
+      "line": 164,
       "signature": "pub(crate) fn event_loop( api: Arc<dyn MpvApi>, h: RawHandle, shared: Arc<Shared>, forward: EventForwarder, )",
       "doc": "Event thread body: polls `mpv_wait_event` with a bounded timeout, routes"
     },
@@ -22220,7 +22220,7 @@
       "kind": "rust-struct",
       "name": "EventTrackState",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 294,
+      "line": 301,
       "signature": "pub(crate) struct EventTrackState",
       "doc": ""
     },
@@ -22228,7 +22228,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 311,
+      "line": 320,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -22236,7 +22236,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 331,
+      "line": 342,
       "signature": "pub(crate) fn new(not_started_phase: PlaybackPhase) -> Self",
       "doc": ""
     },
@@ -22244,15 +22244,31 @@
       "kind": "rust-fn",
       "name": "position_ms",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 337,
+      "line": 348,
       "signature": "pub(crate) fn position_ms(&self) -> u64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_seek_target",
+      "path": "crates/desktop/src/platform/mpv/events.rs",
+      "line": 352,
+      "signature": "pub(crate) fn set_seek_target(&mut self, position_ms: u64)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "failure_position_ms",
+      "path": "crates/desktop/src/platform/mpv/events.rs",
+      "line": 356,
+      "signature": "fn failure_position_ms(&self) -> u64",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "is_buffering",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 341,
+      "line": 360,
       "signature": "fn is_buffering(&self) -> bool",
       "doc": ""
     },
@@ -22260,7 +22276,7 @@
       "kind": "rust-fn",
       "name": "current_phase",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 345,
+      "line": 364,
       "signature": "fn current_phase(&self) -> PlaybackPhase",
       "doc": ""
     },
@@ -22268,7 +22284,7 @@
       "kind": "rust-fn",
       "name": "snapshot_if_needed",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 360,
+      "line": 382,
       "signature": "pub(crate) fn snapshot_if_needed(&mut self, key: &SessionKey) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -22276,7 +22292,7 @@
       "kind": "rust-fn",
       "name": "translate_event",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 391,
+      "line": 461,
       "signature": "pub(crate) fn translate_event( key: &SessionKey, state_lock: &Mutex<EventTrackState>, is_local_file: bool, lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>, stream_id: Option<&str>, decoded: MpvDecodedEvent, ) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -22284,7 +22300,7 @@
       "kind": "rust-fn",
       "name": "state_changed_event",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 581,
+      "line": 662,
       "signature": "pub(crate) fn state_changed_event( key: &SessionKey, phase: PlaybackPhase, position_ms: u64, duration_ms: u64, ) -> PlaybackEvent",
       "doc": ""
     },
@@ -22860,7 +22876,7 @@
       "kind": "rust-fn",
       "name": "set_rate",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 236,
+      "line": 239,
       "signature": "fn set_rate<'a>( &'a self, key: &'a SessionKey, rate: PlaybackRate, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -22868,7 +22884,7 @@
       "kind": "rust-fn",
       "name": "set_volume",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 248,
+      "line": 251,
       "signature": "fn set_volume<'a>( &'a self, key: &'a SessionKey, volume: u8, muted: bool, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -22876,7 +22892,7 @@
       "kind": "rust-fn",
       "name": "select_track",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 264,
+      "line": 267,
       "signature": "fn select_track<'a>( &'a self, key: &'a SessionKey, kind: TrackKind, track_id: Option<&'a str>, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -22884,7 +22900,7 @@
       "kind": "rust-fn",
       "name": "load_subtitle",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 277,
+      "line": 280,
       "signature": "fn load_subtitle<'a>( &'a self, key: &'a SessionKey, source: SubtitleSource, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -22892,7 +22908,7 @@
       "kind": "rust-fn",
       "name": "switch_variant",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 308,
+      "line": 311,
       "signature": "fn switch_variant<'a>( &'a self, key: &'a SessionKey, start: MediaStart, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -22900,7 +22916,7 @@
       "kind": "rust-fn",
       "name": "release_once",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 394,
+      "line": 397,
       "signature": "fn release_once<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -23436,7 +23452,7 @@
       "kind": "rust-fn",
       "name": "parse_track_list",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 562,
+      "line": 561,
       "signature": "pub(crate) fn parse_track_list( value: &MpvValue, ) -> (Vec<MediaTrack>, Option<String>, Option<String>)",
       "doc": ""
     },
