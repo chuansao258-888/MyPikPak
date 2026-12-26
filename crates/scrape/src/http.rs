@@ -243,6 +243,14 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
                         && (path.ends_with(".html") || path.ends_with(".srt"))
                         && none_query))
         }
+        // COV-2 c: the search page of one number and the uploaded pictures.
+        Site::KnightsVisual => {
+            host == "www.knights-visual.com"
+                && ((path == "/" && only("s="))
+                    || (path.starts_with("/wp-content/uploads/")
+                        && path.ends_with(".jpg")
+                        && none_query))
+        }
     }
 }
 
@@ -360,6 +368,42 @@ mod tests {
                     "https://subtitle.v.geilijiasu.com/9f/3c/9f3c0123456789abcdef0123456789abcdef0123.{ext}"
                 ),
             ));
+        }
+    }
+
+    #[test]
+    fn cov2_c_the_maker_site_has_two_kinds_of_address() {
+        for (url, want) in [
+            ("https://www.knights-visual.com/?s=kv-179", true),
+            (
+                "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179.jpg",
+                true,
+            ),
+            ("https://www.knights-visual.com/", false),
+            ("https://www.knights-visual.com/?p=1", false),
+            ("https://www.knights-visual.com/?s=kv-179&paged=2", false),
+            ("https://www.knights-visual.com/works/?s=kv-179", false),
+            (
+                "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179.jpg?x=1",
+                false,
+            ),
+            (
+                "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179.png",
+                false,
+            ),
+            (
+                "https://www.knights-visual.com/wp-content/uploads/../../kv-179.jpg",
+                false,
+            ),
+            ("http://www.knights-visual.com/?s=kv-179", false),
+            ("https://knights-visual.com/?s=kv-179", false),
+            (
+                "https://www.knights-visual.com.evil.example/?s=kv-179",
+                false,
+            ),
+            ("https://www.knights-visual.com:8443/?s=kv-179", false),
+        ] {
+            assert_eq!(allowed(Site::KnightsVisual, url), want, "{url}");
         }
     }
 

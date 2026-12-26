@@ -537,9 +537,11 @@ pub enum Site {
     TokyoHot,
     Xunlei,
     SubtitleCat,
+    /// COV-2 c: the site of a maker, for covers only.
+    KnightsVisual,
 }
 impl Site {
-    pub const COUNT: usize = 10;
+    pub const COUNT: usize = 11;
     pub const ALL: [Site; Self::COUNT] = [
         Site::Dmm,
         Site::JavDb,
@@ -551,6 +553,7 @@ impl Site {
         Site::TokyoHot,
         Site::Xunlei,
         Site::SubtitleCat,
+        Site::KnightsVisual,
     ];
 }
 #[derive(Clone)]

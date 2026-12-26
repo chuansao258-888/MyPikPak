@@ -90,6 +90,20 @@ async fn work_with_old_cover(javdb: bool) -> Harness {
 }
 
 #[tokio::test]
+async fn cov2_e_a_marked_cover_never_replaces_a_cover() {
+    let h = work_with_old_cover(false).await;
+    h.source.javdb_marked.store(true, SeqCst);
+    commit(&h, true).await.unwrap();
+    assert_eq!(h.cloud().ids("fanart.jpg"), ["old-cover"]);
+    assert!(h.source.picture_calls.lock().unwrap().is_empty());
+
+    let h = Harness::new().await;
+    h.source.javdb_marked.store(true, SeqCst);
+    commit(&h, true).await.unwrap();
+    assert_eq!(h.cloud().count("fanart.jpg"), 1, "an empty place is filled");
+}
+
+#[tokio::test]
 async fn lib_b09_a_cover_that_fails_twice_lets_the_metadata_be_written() {
     for (javdb, error) in cover_failures() {
         let h = work_with_old_cover(javdb).await;

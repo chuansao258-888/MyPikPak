@@ -1,6 +1,7 @@
 use crate::{
     http::{ScrapeStatus, allowed, is_redirect_status, photo_status, status_outcome},
     javdb::{door::JavDbDoor, mark},
+    maker_cover,
 };
 use image::imageops::FilterType;
 use mypikpak_core::library::{
@@ -67,7 +68,8 @@ async fn send_probe(
         url: url.into(),
         json: None,
         no_redirect: true,
-        retry: true,
+        // COV-2 d: the site of a maker is asked once.
+        retry: site != Site::KnightsVisual,
         max_bytes: None,
     })
     .await
@@ -134,10 +136,12 @@ impl OfficialCover {
             return Ok(None);
         }
         let learned = learned.filter(|prefix| cid::known_prefix(prefix));
+        // COV-2 b: the id of the table is asked like a learned one.
+        let table = cid::label_prefix(code);
         let mut fallback_probes = 0_usize;
         for (prefix, url) in cid::candidates(code, learned) {
-            let is_learned = Some(prefix.as_str()) == learned;
-            if !is_learned {
+            let prefix_known = [learned, table].contains(&Some(prefix.as_str()));
+            if !prefix_known {
                 if fallback_probes >= SCRAPE_DMM_FALLBACK_PROBES {
                     break;
                 }
@@ -176,23 +180,50 @@ impl OfficialCover {
             return Ok(());
         };
         // Covers lie on the picture host; an address on the site itself is none.
-        if reference.is_empty() || crate::javdb::is_site_page(&reference) {
-            return Ok(());
+        let mut gray = None;
+        if !reference.is_empty() && !crate::javdb::is_site_page(&reference) {
+            // COV-2 f: set before the wait, so that a spent budget also reads as
+            // "did not answer".
+            c.cover = CoverSource::CoverUnreachable;
+            match send_probe(http, Site::JavDb, &reference)
+                .await
+                .and_then(|r| photo_status(r.status).map(|()| r.body))
+            {
+                Ok(bytes) => {
+                    c.cover = CoverSource::NoOfficialCover;
+                    if !label.starts_with("fc2") && label != "heyzo" {
+                        gray = thumbnail(&bytes);
+                    }
+                    // COV-2 e: the JavDB cover is the fallback from here on, so a
+                    // spent budget keeps it. A closed door counts as no JavDB cover.
+                    if crate::javdb::is_cover_url(&reference) {
+                        let readable = crate::image_decode::decode_jpeg(
+                            &bytes,
+                            mypikpak_domain::limits::SCRAPE_IMAGE_MAX_SIDE,
+                            mypikpak_domain::limits::SCRAPE_IMAGE_MAX_ALLOC_BYTES,
+                        )
+                        .is_some();
+                        if self.door.is_closed() || !readable {
+                            c.cover = CoverSource::CoverUnreachable;
+                        } else {
+                            c.cover = if mark::jpeg_is_marked(&bytes) {
+                                CoverSource::JavDbMarked
+                            } else {
+                                CoverSource::JavDbClean
+                            };
+                            m.fanart.clone_from(&reference);
+                        }
+                    }
+                }
+                Err(DomainError::InvalidInput) => return Err(DomainError::InvalidInput),
+                // Only a picture that is not there is "no cover".
+                Err(DomainError::SourceUnreadable) => c.cover = CoverSource::NoOfficialCover,
+                Err(_) => {}
+            }
         }
-        let javdb_cover = crate::javdb::is_cover_url(&reference);
-        // LC-45 order: official cover (as today, probed from the JavDB
-        // reference) wins; then the JavDB cover when the mark is absent; else
-        // the video frame (no fanart). A closed door counts as no JavDB cover.
-        let response = match send_probe(http, Site::JavDb, &reference).await {
-            Ok(response) => response,
-            Err(error) => return Err(error),
-        };
-        if status_outcome(response.status) != ScrapeStatus::Ok {
-            return Ok(());
-        }
-        let bytes = response.body;
-        let official_probe = !label.starts_with("fc2") && label != "heyzo";
-        if official_probe && let Some(gray) = thumbnail(&bytes) {
+        // COV-2 order: an official cover, probed from the JavDB reference, wins;
+        // then the JavDB cover without a mark; then the maker; then the marked one.
+        if let Some(gray) = gray {
             if let Some(url) = cid::mgstage(&m.code)
                 && probe(http, Site::Mgstage, &url, &gray).await?
             {
@@ -211,9 +242,11 @@ impl OfficialCover {
                 return Ok(());
             }
         }
-        if javdb_cover && !self.door.is_closed() && !mark::jpeg_is_marked(&bytes) {
-            c.cover = CoverSource::JavDbClean;
-            m.fanart = reference;
+        if c.cover != CoverSource::JavDbClean
+            && let Some(url) = maker_cover::find(http, &m.code).await
+        {
+            c.cover = CoverSource::OfficialSite;
+            m.fanart = url;
         }
         Ok(())
     }
@@ -233,14 +266,16 @@ impl CoverResolver for OfficialCover {
     }
     fn image<'a>(&'a self, http: &'a dyn ScrapeHttp, url: &'a str) -> LibraryFuture<'a, Vec<u8>> {
         Box::pin(async move {
-            // LC-45: take the site from the address; a JavDB cover is fetched
-            // again and the mark test is repeated on the bytes to upload.
+            // LC-45: take the site from the address. COV-2 g: which cover may be
+            // used was decided in `resolve_cover`; no second mark test here.
             let site = if allowed(Site::Mgstage, url) {
                 Site::Mgstage
             } else if allowed(Site::Dmm, url) {
                 Site::Dmm
             } else if crate::javdb::is_cover_url(url) {
                 Site::JavDb
+            } else if maker_cover::is_picture(url) {
+                Site::KnightsVisual
             } else {
                 return Err(DomainError::InvalidInput);
             };
@@ -258,9 +293,6 @@ impl CoverResolver for OfficialCover {
             photo_status(response.status)?;
             let bytes = response.body;
             if !bytes.starts_with(&[255, 216, 255]) {
-                return Err(DomainError::SourceUnreadable);
-            }
-            if site == Site::JavDb && mark::jpeg_is_marked(&bytes) {
                 return Err(DomainError::SourceUnreadable);
             }
             Ok(bytes)
@@ -380,7 +412,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn lc45_write_image_takes_site_from_address_and_repeats_mark_test() {
+    async fn cov2_g_write_image_takes_site_from_address_without_a_second_mark_test() {
         let url = "https://c0.jdbstatic.com/covers/zy/ZY5eq.jpg";
         let clean = jpeg_bytes(800, 100, &[120; 800 * 100]);
         let http = StaticImage {
@@ -398,13 +430,30 @@ mod tests {
         let http = StaticImage {
             site: Site::JavDb,
             url,
-            bytes: marked,
+            bytes: marked.clone(),
         };
         assert_eq!(
-            official_cover().image(&http, url).await.unwrap_err(),
-            DomainError::SourceUnreadable,
-            "the mark test runs again on the bytes to upload"
+            official_cover().image(&http, url).await.unwrap(),
+            marked,
+            "resolve_cover has chosen the marked cover; it is written"
         );
+
+        let maker = "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179.jpg";
+        let http = StaticImage {
+            site: Site::KnightsVisual,
+            url: maker,
+            bytes: clean.clone(),
+        };
+        assert_eq!(official_cover().image(&http, maker).await.unwrap(), clean);
+        for url in [
+            "https://www.knights-visual.com/?s=kv-179.jpg",
+            "https://evil.example/wp-content/uploads/2020/01/kv-179.jpg",
+        ] {
+            assert_eq!(
+                official_cover().image(&NoRequests, url).await.unwrap_err(),
+                DomainError::InvalidInput
+            );
+        }
 
         let guard = door();
         guard.close();
@@ -494,6 +543,38 @@ mod tests {
             .unwrap();
         assert!(result.1.ends_with("/xyz123pl.jpg"));
         assert!(replay.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn cov2_b_the_table_prefix_uses_up_no_fallback_probe() {
+        let miss = MissingImages(Mutex::new(vec![]));
+        assert!(
+            official_cover()
+                .probe_dmm_fallback(&miss, "DV-1234", &[1], None)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let urls = miss.0.lock().unwrap();
+        assert_eq!(urls.len(), 2 + SCRAPE_DMM_FALLBACK_PROBES);
+        assert!(urls[0].ends_with("/53dv01234pl.jpg"));
+        assert!(urls[1].ends_with("/53dv1234pl.jpg"));
+    }
+
+    #[test]
+    fn cov2_b_dmm_ids_with_a_number_in_front_are_the_work() {
+        use crate::dmm::graphql;
+        for (code, id) in [("DV-1234", "53dv01234"), ("KV-179", "h_955kv00179")] {
+            let answer = serde_json::json!({"data":{"a0":{"id":id,"makerContentId":code}}});
+            assert_eq!(graphql::known_hits(&answer, code, 1).unwrap(), [id]);
+            let detail = serde_json::json!({"data":{"ppvContent":
+                {"id":id,"title":"t","makerContentId":code}}});
+            let hit = graphql::parse(&detail, code).unwrap().unwrap();
+            assert_eq!(
+                (hit.candidate_id.as_str(), hit.metadata.code.as_str()),
+                (id, code)
+            );
+        }
     }
 
     #[tokio::test]

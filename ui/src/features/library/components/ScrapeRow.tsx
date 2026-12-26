@@ -36,9 +36,15 @@ export function reason(code: string | null, step?: LibraryWriteOp["step"]) {
   }
 }
 
-/** LC-63: a write also adds the cover when the folder has none or 覆盖已有封面 is on. */
+/** COV-2: the two answers that bring no picture. */
+function withoutCover(cover: ScrapeCandidate["cover"] | undefined) {
+  return cover === "no_official_cover" || cover === "cover_unreachable";
+}
+
+/** LC-63: a write also adds the cover when the folder has none or 覆盖已有封面 is on.
+ *  COV-2 e: 覆盖已有封面 never applies to a marked JavDB cover. */
 function additions(hit: ScrapeCandidate, overwriteCover: boolean) {
-  const fields = overwriteCover && hit.cover !== "no_official_cover" ? new Set([...hit.fields, "cover"]) : hit.fields;
+  const fields = overwriteCover && !withoutCover(hit.cover) && hit.cover !== "jav_db_marked" ? new Set([...hit.fields, "cover"]) : hit.fields;
   return [
     hit.tags && text.tags(hit.tags),
     hit.actors && text.actors(hit.actors),
@@ -65,14 +71,16 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   const status = step ? text.steps[step]
     : !outcome ? (pendingDetail ? text.waiting : text.searching)
     : timedOut ? text.timeout
-    : hit?.cover === "no_official_cover" ? text.noCover : text[outcome.kind];
+    : hit?.cover === "no_official_cover" ? text.noCover
+    : hit?.cover === "cover_unreachable" ? text.coverUnreachable : text[outcome.kind];
   const selectable = job.eligible(row);
-  // L18: a missing official cover is a warning state, not a success match, and
-  // the badge carries an icon so the meaning never rides on colour alone.
-  const noCover = !step && hit?.cover === "no_official_cover";
+  // L18: a missing cover is a warning state, not a success match, and the badge
+  // carries an icon so the meaning never rides on colour alone.
+  const noCover = !step && withoutCover(hit?.cover);
   const statusKey = noCover ? "no-cover" : step ?? outcome?.kind ?? (pendingDetail ? "waiting" : "searching");
-  // LC-45: a clean JavDB cover shows its source in the preview before writing.
-  const javDbCover = !step && hit?.cover === "jav_db_clean";
+  // LC-45 / COV-2 e: a JavDB cover shows its source in the preview before writing.
+  const javDbCover = step ? "" : hit?.cover === "jav_db_clean" ? text.javDbCover
+    : hit?.cover === "jav_db_marked" ? text.javDbMarked : "";
   const label = code && title ? `${code} · ${title}` : title || libraryWorkLabel(work);
   const detailLine = detail
     ? [detail.performers.filter(Boolean).join("、"), detail.releaseDate].filter(Boolean).join(" · ")
@@ -86,7 +94,8 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
     : "";
   const failed = rowFailed(row);
   const why = stageLine || (outcome?.kind === "failed" && !timedOut && !step
-    ? row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value) : "");
+    ? row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value) : "")
+    || (noCover ? hit?.cover === "cover_unreachable" ? text.coverUnreachableWhy : text.noCoverWhy : "");
   const matchingCover = !settled && (row.stage === "cover" || Boolean(detail));
   return <li className="mp-scrape-row">
     <div className="mp-scrape-poster" aria-hidden={matchingCover ? undefined : true}>
@@ -107,7 +116,7 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
           {noCover ? <Icon name="alert" size={12} /> : null}
           {status}
         </span>
-        {javDbCover && <span className="mp-scrape-badge" data-status="source" data-cover-source="jav_db_clean">{text.javDbCover}</span>}
+        {javDbCover && <span className="mp-scrape-badge" data-status="source" data-cover-source={hit?.cover}>{javDbCover}</span>}
         {why && <span className="mp-scrape-reason">{why}</span>}
       </div>
       {detailLine && <p className="mp-scrape-detail mp-text-truncate" title={detailLine}>{detailLine}</p>}

@@ -30,6 +30,7 @@ pub struct Source {
     pub cover_fails: AtomicBool,
     pub cover: AtomicBool,
     pub javdb_clean: AtomicBool,
+    pub javdb_marked: AtomicBool,
     pub image_error: Mutex<Option<DomainError>>,
     /// Answers of the picture host per file name, before `image_error`.
     pub picture_errors: Mutex<HashMap<String, DomainError>>,
@@ -84,10 +85,13 @@ impl ScrapeSource for Source {
             }
             let cover = self.cover.load(SeqCst);
             let javdb_clean = self.javdb_clean.load(SeqCst);
+            let javdb_marked = self.javdb_marked.load(SeqCst);
             let candidate = |id: &str| ScrapeCandidate {
                 candidate_id: id.into(),
                 source: ScrapeSourceKind::Dmm,
-                cover: if javdb_clean {
+                cover: if javdb_marked {
+                    CoverSource::JavDbMarked
+                } else if javdb_clean {
                     CoverSource::JavDbClean
                 } else if cover {
                     CoverSource::DmmOfficialHd
@@ -122,7 +126,7 @@ impl ScrapeSource for Source {
                     } else {
                         Default::default()
                     },
-                    fanart: if javdb_clean {
+                    fanart: if javdb_clean || javdb_marked {
                         "https://c0.jdbstatic.com/covers/ab/AB123.jpg".into()
                     } else if cover {
                         "https://awsimgsrc.dmm.co.jp/cover.jpg".into()

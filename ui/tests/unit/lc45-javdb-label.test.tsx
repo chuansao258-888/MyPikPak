@@ -79,6 +79,36 @@ describe("LC-45 JavDB cover label in the preview", () => {
     expect(panel.querySelector('.mp-scrape-badge[data-status="no-cover"]')).toBeNull();
   });
 
+  it("cov2_e names the marked JavDB cover beside 匹配", async () => {
+    const { panel } = await openPanel("jav_db_marked");
+    await waitFor(() => expect(panel.querySelector('[data-cover-source="jav_db_marked"]')).not.toBeNull());
+    expect(panel.querySelector('[data-cover-source="jav_db_marked"]')).toHaveTextContent("JavDB 封面 · 带水印");
+    expect(panel.querySelector('.mp-scrape-badge[data-status="matched"]')).toHaveTextContent("匹配");
+    expect(panel.querySelector(".mp-scrape-reason")).toBeNull();
+  });
+
+  it("cov2_e does not promise the marked cover through 覆盖已有封面", async () => {
+    const { panel } = await openPanel("jav_db_marked");
+    await waitFor(() => expect(panel.querySelector(".mp-scrape-row small")).not.toBeNull());
+    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面" }));
+    expect(panel.querySelector(".mp-scrape-row small")).not.toHaveTextContent("+封面");
+  });
+
+  it.each([
+    ["no_official_cover", "无封面", "DMM、MGStage、厂商官网和 JavDB 都没有"],
+    ["cover_unreachable", "封面暂时取不到", "稍后重新刮削可以再试"],
+  ] as const)("cov2_f shows %s as a warning with its reason", async (cover, badge, why) => {
+    const { panel } = await openPanel(cover);
+    await waitFor(() => expect(panel.querySelector('.mp-scrape-badge[data-status="no-cover"]')).not.toBeNull());
+    const status = panel.querySelector('.mp-scrape-badge[data-status="no-cover"]')!;
+    expect(status).toHaveTextContent(badge);
+    expect(status.querySelector("svg")).not.toBeNull();
+    expect(panel.querySelector(".mp-scrape-reason")).toHaveTextContent(why);
+    expect(panel.querySelector("[data-cover-source]")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面" }));
+    expect(panel.querySelector(".mp-scrape-row small")).not.toHaveTextContent("+封面");
+  });
+
   it("keeps other cover sources unlabelled", async () => {
     const { panel } = await openPanel("dmm_official_hd");
     await waitFor(() => expect(panel.querySelector(".mp-scrape-badge")).not.toBeNull());

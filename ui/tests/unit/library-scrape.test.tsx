@@ -36,7 +36,7 @@ async function mount(count = 5) {
 
 it("lib_b08_panel_states", async () => {
   await mount();
-  await screen.findByText("无官方封面");
+  await screen.findByText("无封面");
   for (const label of ["待选", "未找到匹配", "失败"]) expect(screen.getByText(label)).toBeTruthy();
   expect((screen.getByLabelText("覆盖已有封面") as HTMLInputElement).checked).toBe(false);
 });

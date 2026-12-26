@@ -54,7 +54,7 @@ for (const { width, height } of VIEWPORTS) {
     const geometry = (node: Element) => { const css = getComputedStyle(node); return [css.height, css.fontSize, css.paddingLeft, css.paddingRight, css.borderRadius, css.borderTopWidth]; };
     expect(await source.evaluate(geometry)).toEqual(await matched.evaluate(geometry));
     expect((await source.boundingBox())!.y).toBe((await matched.boundingBox())!.y);
-    const noCover = panel.getByText("无官方封面", { exact: true });
+    const noCover = panel.getByText("无封面", { exact: true });
     await revealInScrapeList(panel, noCover);
     await expect(noCover).toBeVisible();
     await revealInScrapeList(panel, source);

@@ -1104,7 +1104,11 @@ export type CoverSource = "dmm_official_hd" | "dmm_probed" | "mgstage_official" 
  */
 "official_site" | 
 /**  LC-45: the JavDB cover, accepted only when the mark test is clean. */
-"jav_db_clean" | "no_official_cover";
+"jav_db_clean" | "no_official_cover" | 
+/**  COV-2 e: the JavDB cover with its mark, taken when nothing else has one. */
+"jav_db_marked" | 
+/**  COV-2 f: the picture of JavDB was refused or did not answer. */
+"cover_unreachable";
 
 export type CoverageCompleteness = "none" | "complete" | "partial";
 

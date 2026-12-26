@@ -827,7 +827,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn lc45_marked_javdb_cover_gives_no_cover() {
+    async fn cov2_e_a_marked_javdb_cover_is_the_last_source() {
         let reference = marked_cover();
         let http = Routes::new(move |url, _| {
             if url == javdb_cover_url() {
@@ -838,8 +838,151 @@ mod tests {
         });
         let mut hit = javdb_candidate();
         resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
-        assert_eq!(hit.cover, CoverSource::NoOfficialCover);
-        assert!(hit.metadata.fanart.is_empty());
+        assert_eq!(hit.cover, CoverSource::JavDbMarked);
+        assert_eq!(hit.metadata.fanart, javdb_cover_url());
+        // A label outside the tables asks what it asked before, and no maker.
+        let urls: Vec<String> = http
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.url.clone())
+            .collect();
+        let probes = cid::candidates("SSIS-001", None)
+            .into_iter()
+            .map(|(_, url)| url)
+            .take(mypikpak_core::library::SCRAPE_DMM_FALLBACK_PROBES);
+        let expected: Vec<String> = std::iter::once(javdb_cover_url().to_owned())
+            .chain(probes)
+            .collect();
+        assert_eq!(urls, expected);
+    }
+
+    const MAKER_COVER: &str =
+        "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179.jpg";
+
+    fn kv_candidate() -> ScrapeCandidate {
+        let mut hit = javdb_candidate();
+        hit.metadata.code = "KV-179".into();
+        hit
+    }
+
+    /// JavDB gives `reference`, DMM has nothing, the maker answers `maker`.
+    fn kv_routes(reference: (u16, Vec<u8>), maker: u16) -> Routes {
+        Routes::new(move |url, site| match site {
+            Site::JavDb => reference.clone(),
+            Site::KnightsVisual if url.contains("/?s=") => {
+                let page = format!(r#"<img src="{MAKER_COVER}">"#);
+                (maker, page.into_bytes())
+            }
+            Site::KnightsVisual => (maker, clean_cover()),
+            _ => (404, Vec::new()),
+        })
+    }
+
+    fn maker_requests(http: &Routes) -> usize {
+        let requests = http.requests.lock().unwrap();
+        requests
+            .iter()
+            .filter(|r| r.site == Site::KnightsVisual)
+            .count()
+    }
+
+    #[tokio::test]
+    async fn cov2_c_the_maker_comes_before_the_marked_cover_and_after_the_clean_one() {
+        let http = kv_routes((200, marked_cover()), 200);
+        let mut hit = kv_candidate();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::OfficialSite);
+        assert_eq!(hit.metadata.fanart, MAKER_COVER);
+        assert_eq!(maker_requests(&http), 2);
+
+        let http = kv_routes((200, clean_cover()), 200);
+        let mut hit = kv_candidate();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::JavDbClean);
+        assert_eq!(maker_requests(&http), 0);
+
+        // A work without any JavDB picture still has its maker.
+        let http = kv_routes((404, Vec::new()), 200);
+        let mut hit = kv_candidate();
+        hit.metadata.landscape.clear();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::OfficialSite);
+    }
+
+    #[tokio::test]
+    async fn cov2_d_a_refusing_maker_leaves_the_marked_cover() {
+        for status in [403, 429, 503] {
+            let http = kv_routes((200, marked_cover()), status);
+            let mut hit = kv_candidate();
+            resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+            assert_eq!(hit.cover, CoverSource::JavDbMarked, "status {status}");
+            assert_eq!(hit.metadata.fanart, javdb_cover_url());
+            assert_eq!(maker_requests(&http), 1);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cov2_e_a_spent_cover_budget_keeps_the_marked_cover() {
+        struct Stuck(Vec<u8>);
+        impl ScrapeHttp for Stuck {
+            fn send(&self, r: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+                let body = self.0.clone();
+                Box::pin(async move {
+                    match r.site {
+                        Site::KnightsVisual => std::future::pending().await,
+                        Site::JavDb => Ok(HttpResponse {
+                            status: 200,
+                            body,
+                            location: None,
+                        }),
+                        _ => Ok(HttpResponse {
+                            status: 404,
+                            body: Vec::new(),
+                            location: None,
+                        }),
+                    }
+                })
+            }
+        }
+        let mut hit = kv_candidate();
+        resolver()
+            .resolve(&Stuck(marked_cover()), &NoStore, &mut hit)
+            .await
+            .unwrap();
+        assert_eq!(hit.cover, CoverSource::JavDbMarked);
+        assert_eq!(hit.metadata.fanart, javdb_cover_url());
+    }
+
+    #[tokio::test]
+    async fn cov2_f_a_refused_picture_is_told_apart_from_a_missing_one() {
+        for (status, want) in [
+            (404, CoverSource::NoOfficialCover),
+            (403, CoverSource::CoverUnreachable),
+            (429, CoverSource::CoverUnreachable),
+            (503, CoverSource::CoverUnreachable),
+        ] {
+            let http = kv_routes((status, Vec::new()), 404);
+            let mut hit = kv_candidate();
+            resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+            assert_eq!(hit.cover, want, "status {status}");
+            assert!(hit.metadata.fanart.is_empty());
+        }
+        // No answer at all: the work goes on, and the maker is still asked.
+        let mut hit = kv_candidate();
+        resolver()
+            .resolve(&NoHttp, &NoStore, &mut hit)
+            .await
+            .unwrap();
+        assert_eq!(hit.cover, CoverSource::CoverUnreachable);
+        let http = kv_routes((403, Vec::new()), 200);
+        let mut hit = kv_candidate();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::OfficialSite);
+        assert!(!CoverSource::CoverUnreachable.has_picture());
+        assert!(!CoverSource::NoOfficialCover.has_picture());
+        assert!(CoverSource::JavDbMarked.has_picture());
     }
 
     #[tokio::test]
@@ -914,7 +1057,7 @@ mod tests {
         let mut hit = javdb_candidate();
         let http = Routes::new(|_, _| (403, Vec::new()));
         resolver.resolve(&http, &NoStore, &mut hit).await.unwrap();
-        assert_eq!(hit.cover, CoverSource::NoOfficialCover);
+        assert_eq!(hit.cover, CoverSource::CoverUnreachable);
         assert!(
             !door.is_closed(),
             "a CDN 403 during resolve must not close the javdb.com door"

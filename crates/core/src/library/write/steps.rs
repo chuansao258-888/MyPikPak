@@ -154,8 +154,7 @@ impl Runner<'_> {
         }
         let mut files = vec![];
         let existing = named(&entries, "fanart.jpg").is_some();
-        let write_cover =
-            p.candidate.cover != CoverSource::NoOfficialCover && (!existing || p.overwrite_cover);
+        let write_cover = p.candidate.cover.has_picture() && (!existing || may_replace_cover(p));
         let mut cover_staged = false;
         let mut pictures = PicturePass::new(&mut p.failed_pictures);
         if write_cover && let Some(bytes) = self.picture(&mut pictures, &m.fanart).await? {
@@ -294,7 +293,7 @@ impl Runner<'_> {
         if let Some(old) = named(&rows, &file.name) {
             if old.folder
                 || op.step != Replace
-                || (file.name == "fanart.jpg" && !op.payload.overwrite_cover)
+                || (file.name == "fanart.jpg" && !may_replace_cover(&op.payload))
             {
                 return Err(DomainError::RequestConflict);
             }
@@ -375,4 +374,9 @@ impl Runner<'_> {
             Failed => Err(DomainError::InvalidInput),
         }
     }
+}
+
+/// COV-2 e: 覆盖已有封面 never applies to a marked JavDB cover.
+fn may_replace_cover(payload: &WriteOpPayload) -> bool {
+    payload.overwrite_cover && payload.candidate.cover != CoverSource::JavDbMarked
 }

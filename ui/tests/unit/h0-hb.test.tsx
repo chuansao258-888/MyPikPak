@@ -139,7 +139,7 @@ describe("L16/L17/L18 scrape panel", () => {
       expect(panel.querySelector('.mp-scrape-badge[data-status="no-cover"]')).not.toBeNull();
     });
     const badge = panel.querySelector('.mp-scrape-badge[data-status="no-cover"]');
-    expect(badge).toHaveTextContent("无官方封面");
+    expect(badge).toHaveTextContent("无封面");
     expect(badge?.querySelector("svg")).not.toBeNull();
   });
 

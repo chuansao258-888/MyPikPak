@@ -27,6 +27,17 @@ pub enum CoverSource {
     JavDbClean,
     #[default]
     NoOfficialCover,
+    /// COV-2 e: the JavDB cover with its mark, taken when nothing else has one.
+    JavDbMarked,
+    /// COV-2 f: the picture of JavDB was refused or did not answer.
+    CoverUnreachable,
+}
+
+impl CoverSource {
+    /// Whether the candidate brings a picture to write.
+    pub fn has_picture(self) -> bool {
+        !matches!(self, Self::NoOfficialCover | Self::CoverUnreachable)
+    }
 }
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize, Type)]

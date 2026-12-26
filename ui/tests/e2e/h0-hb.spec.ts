@@ -80,11 +80,11 @@ for (const width of [1440, 980]) {
       await expect(more).toHaveCount(0);
     }
 
-    // L18: 无官方封面 is a warning badge with an icon, not the 匹配 success pill.
+    // L18: 无封面 is a warning badge with an icon, not the 匹配 success pill.
     const noCover = panel.locator('.mp-scrape-badge[data-status="no-cover"]');
     await revealInScrapeList(panel, noCover);
     await expect(noCover).toBeVisible();
-    await expect(noCover).toHaveText("无官方封面");
+    await expect(noCover).toHaveText("无封面");
     expect(await noCover.locator("svg").count()).toBe(1);
 
     await panel.getByRole("button", { name: "关闭", exact: true }).click();
