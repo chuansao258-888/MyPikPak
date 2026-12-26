@@ -368,14 +368,15 @@ pub async fn playback_bootstrap<R: Runtime>(
     // pending open (bounded by the open deadline) instead of failing with
     // `stale_session`; an open error is surfaced as its original IPC error so
     // the page paints the error card (VWR-B17).
-    state
-        .pending_viewer_opens
-        .await_open(
-            window.label(),
-            mypikpak_core::playback::PLAYBACK_OPEN_TIMEOUT,
-        )
-        .await?;
     timed_command(&state, "playback_bootstrap", |error| error, async {
+        // LC-74: inside the shell, so an open that failed leaves its line in the log.
+        state
+            .pending_viewer_opens
+            .await_open(
+                window.label(),
+                mypikpak_core::playback::PLAYBACK_OPEN_TIMEOUT,
+            )
+            .await?;
         let host_actions = available_host_actions(&state);
         state
             .playback

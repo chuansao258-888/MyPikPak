@@ -8,7 +8,7 @@ use std::sync::{
 };
 
 use mypikpak_core::{
-    playback::{MediaDescriptor, PinFuture, PlaybackRemote, ResolvedOpen},
+    playback::{MediaDescriptor, MediaSessionController, PinFuture, PlaybackRemote, ResolvedOpen},
     search::{IndexedEntry, SearchIndexStore},
 };
 use mypikpak_desktop::{
@@ -88,6 +88,17 @@ async fn build_app(
     remote: Option<Arc<dyn PlaybackRemote>>,
     seeded: &[(&str, &str)],
 ) -> PlaybackTestApp {
+    let controller = fake.clone();
+    build_app_with_controller(fake, remote, Some(controller), seeded).await
+}
+
+/// `controller: None` is the assembly of an app without its player library.
+async fn build_app_with_controller(
+    fake: Arc<FakePlayback>,
+    remote: Option<Arc<dyn PlaybackRemote>>,
+    controller: Option<Arc<dyn MediaSessionController>>,
+    seeded: &[(&str, &str)],
+) -> PlaybackTestApp {
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(SqliteTransferStore::open(&dir.path().join("vwr-b17a.sqlite")).unwrap());
     seed_videos(&store, seeded);
@@ -104,7 +115,7 @@ async fn build_app(
             remote: Some(remote.unwrap_or_else(|| fake.clone())),
             history_remote: Some(fake.clone()),
             film_source: Some(fake.clone()),
-            controller: Some(fake.clone()),
+            controller,
             controller_events: Some(restart_rx),
             proxy_option: None,
             media_content: Some(fake.clone()),
@@ -572,6 +583,161 @@ fn vwr_b22b_close_during_pending_open_destroys_and_closes_session() {
             fake.counts().start,
             1,
             "the late session was created and torn down again"
+        );
+    });
+}
+
+/// LC-74: a new window whose page asks for its session only after the open has
+/// failed gets the reason of that failure, not `stale_session`.
+#[test]
+fn lc74_new_window_asking_after_the_failure_gets_its_reason() {
+    scenario(async {
+        let fake = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
+        let (remote, gate) = gated_remote(fake.clone(), "demo-video", true);
+        let app = build_app(fake, Some(remote), &[("demo-video", "demo-video.mp4")]).await;
+        let workspace = app.app.get_webview_window("workspace").unwrap();
+        gate.release.send(()).unwrap();
+        let open_err = invoke(
+            &workspace,
+            "playback_open",
+            open_input("demo-video", &app.session_id),
+        )
+        .await
+        .expect_err("the open must fail");
+        assert_eq!(open_err["code"], "network_failed");
+        assert!(app.viewer_windows.exists("viewer-1"));
+
+        let viewer = window(&app.app, "viewer-1");
+        for _ in 0..2 {
+            let boot_err = invoke(&viewer, "playback_bootstrap", json!({}))
+                .await
+                .expect_err("bootstrap must surface the open error");
+            assert_eq!(boot_err["code"], "network_failed");
+        }
+    });
+}
+
+/// LC-74: the same for a window that was used before, whether its page asks
+/// before or after the failure; closing the card parks the window and the next
+/// open in it starts clean.
+#[test]
+fn lc74_warm_window_gets_the_reason_and_stays_reusable() {
+    scenario(async {
+        let fake = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
+        let (remote, gate) = gated_remote(fake.clone(), "demo-video-2", true);
+        let app = build_app(
+            fake,
+            Some(remote),
+            &[
+                ("demo-video", "demo-video.mp4"),
+                ("demo-video-2", "demo-video-2.mp4"),
+            ],
+        )
+        .await;
+        let workspace = app.app.get_webview_window("workspace").unwrap();
+        let first = open_viewer(&workspace, &app.session_id, "demo-video").await;
+        assert_eq!(first["windowId"], "viewer-1");
+        let viewer = window(&app.app, "viewer-1");
+        invoke(&viewer, "playback_close_window", json!({}))
+            .await
+            .expect("the close command answers");
+
+        let open_task = {
+            let workspace = workspace.clone();
+            let session_id = app.session_id.clone();
+            tokio::spawn(async move {
+                invoke(
+                    &workspace,
+                    "playback_open",
+                    open_input("demo-video-2", &session_id),
+                )
+                .await
+            })
+        };
+        wait_until(std::time::Duration::from_secs(2), || {
+            gate.entered.load(Ordering::Acquire)
+        })
+        .await;
+        let early_ask = {
+            let viewer = viewer.clone();
+            tokio::spawn(async move { invoke(&viewer, "playback_bootstrap", json!({})).await })
+        };
+        // Let the bootstrap task subscribe to the barrier before the open fails.
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        gate.release.send(()).unwrap();
+        open_task
+            .await
+            .expect("open task")
+            .expect_err("the open must fail");
+        let early_err = early_ask
+            .await
+            .expect("bootstrap task")
+            .expect_err("bootstrap must surface the open error");
+        assert_eq!(early_err["code"], "network_failed");
+        let late_err = invoke(&viewer, "playback_bootstrap", json!({}))
+            .await
+            .expect_err("a later ask gets the same reason");
+        assert_eq!(late_err["code"], "network_failed");
+        assert_eq!(
+            app.viewer_windows.new_window_count.load(Ordering::Acquire),
+            1,
+            "the failed open reused the warm window"
+        );
+
+        invoke(&viewer, "playback_close_window", json!({}))
+            .await
+            .expect("the close command answers");
+        assert!(
+            app.viewer_windows.closed.lock().unwrap().is_empty(),
+            "a settled failure is no open in flight: the window is parked, not destroyed"
+        );
+        let again = open_viewer(&workspace, &app.session_id, "demo-video").await;
+        assert_eq!(again["windowId"], "viewer-1");
+        let boot = invoke(&viewer, "playback_bootstrap", json!({}))
+            .await
+            .expect("the old failure does not outlive the next open");
+        assert_eq!(boot["opened"]["playbackId"], again["playbackId"]);
+    });
+}
+
+/// LC-74: without the player library every open fails in the controller; the new
+/// window and its warm reuse both answer `unsupported_capability` to the page.
+#[test]
+fn lc74_missing_player_library_reaches_new_and_warm_window() {
+    scenario(async {
+        let fake = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
+        let app =
+            build_app_with_controller(fake, None, None, &[("demo-video", "demo-video.mp4")]).await;
+        let workspace = app.app.get_webview_window("workspace").unwrap();
+        let viewer = window(&app.app, "viewer-1");
+        for _ in 0..2 {
+            let open_err = invoke(
+                &workspace,
+                "playback_open",
+                open_input("demo-video", &app.session_id),
+            )
+            .await
+            .expect_err("no controller, no playback");
+            assert_eq!(open_err["code"], "unsupported_capability");
+            let boot_err = invoke(&viewer, "playback_bootstrap", json!({}))
+                .await
+                .expect_err("bootstrap must surface the open error");
+            assert_eq!(boot_err["code"], "unsupported_capability");
+            invoke(&viewer, "playback_close_window", json!({}))
+                .await
+                .expect("the close command answers");
+        }
+        assert_eq!(
+            app.viewer_windows.new_window_count.load(Ordering::Acquire),
+            1
+        );
+        assert_eq!(
+            app.viewer_windows
+                .revealed_on_error
+                .lock()
+                .unwrap()
+                .as_slice(),
+            ["viewer-1", "viewer-1"]
         );
     });
 }

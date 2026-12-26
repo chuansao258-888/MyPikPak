@@ -6,8 +6,10 @@ import {
   Filmstrip,
   hostActionNotice,
   ViewerClosedCard,
+  openFailureText,
   ViewerMoreMenu,
   ViewerWindowTopBar,
+  type ViewerFailureClass,
   type OpenedPlayback,
   type PlaybackPort,
   type ViewerHostAction,
@@ -36,6 +38,8 @@ export interface PlayerPageProps {
   capabilities?: Partial<Record<ViewerHostAction, boolean>>;
   onClose?: () => void;
   onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
+  /** LC-74: picks the text of the code that ended the session. */
+  classifyFailure?: (code: string) => ViewerFailureClass;
 }
 
 export function PlayerPage({
@@ -50,6 +54,7 @@ export function PlayerPage({
   capabilities,
   onClose,
   onSessionChanged,
+  classifyFailure,
 }: PlayerPageProps) {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState<PlayerMenuKind>(null);
@@ -228,9 +233,10 @@ export function PlayerPage({
 
   usePlayerKeyboard({
     playerState,
-    moreMenuOpen,
-    activeMenu,
-    externalDialogOpen,
+    // LC-74: the card of an ended session has no menu to close first.
+    moreMenuOpen: !sessionClosedCode && moreMenuOpen,
+    activeMenu: sessionClosedCode ? null : activeMenu,
+    externalDialogOpen: !sessionClosedCode && externalDialogOpen,
     hasFullscreen,
     moreBtnRef,
     fullscreenBtnRef,
@@ -245,7 +251,14 @@ export function PlayerPage({
   });
 
   if (sessionClosedCode) {
-    return <ViewerClosedCard onClose={() => void closeViewer()} />;
+    return (
+      <ViewerClosedCard
+        {...(classifyFailure ? openFailureText(classifyFailure(sessionClosedCode)) : {})}
+        windowTitle={displayName}
+        onClose={() => void closeViewer()}
+        port={port}
+      />
+    );
   }
 
   const hiddenTabIndex = controlsHidden ? -1 : undefined;

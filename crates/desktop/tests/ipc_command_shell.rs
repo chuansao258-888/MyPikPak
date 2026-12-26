@@ -872,8 +872,8 @@ fn timed_command_error_paths_preserve_legacy_reporting() {
         assert_eq!(error["code"], "playback_open_timeout");
         assert_eq!(
             diag_reports(&logs, "playback_bootstrap"),
-            before,
-            "await_open error must not emit a diag report"
+            before + 1,
+            "lc74: an open that failed before bootstrap answered must leave one report"
         );
 
         let files = command_files();
