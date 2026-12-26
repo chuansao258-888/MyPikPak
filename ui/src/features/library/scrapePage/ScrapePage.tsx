@@ -15,7 +15,7 @@ import { useWindowedList } from "../../../components/useWindowedList";
 import { driveSpaceCode } from "../../../domain/driveSpace";
 import { formatCount } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
-import { rowFailed } from "../components/scrapeResult";
+import { failedRows, rowFailed } from "../components/scrapeResult";
 import { workUnread } from "../domain/workLabel";
 import { ScrapeStopDialog } from "../components/ScrapeStopDialog";
 import { useScrapeJobActions, useScrapeJobState } from "../scrapeJob";
@@ -118,8 +118,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
   // LIB-B33: without a waiting result there is nothing to ask about.
   const ask = (action: "stop" | "discard") => (lookup.dropCount ? setAsking(action) : void actions.stopPreview());
 
-  const unfinishedIds = useMemo(() => new Set(unfinished.map((op) => op.folderId)), [unfinished]);
-  const failed = useMemo(() => rows.filter((row) => !unfinishedIds.has(row.work.folderId) && rowFailed(row)), [rows, unfinishedIds]);
+  const failed = useMemo(() => failedRows(rows, unfinished), [rows, unfinished]);
   const notFound = failed.some((row) => row.outcome?.kind === "not_found");
   const space = useMemo(() => {
     for (const op of unfinished) {

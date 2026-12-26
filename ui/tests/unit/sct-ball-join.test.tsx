@@ -43,6 +43,9 @@ it("sct_6_unmatched_is_the_number_of_the_page_and_a_name_that_is_read_is_not_unn
   // Six done: three written before, one with versions to choose from, two without a match.
   const section = scrapeBallSection({ ...state, rows, lookup: { ...state.lookup, done: 6, total: 6, matched: 3 } })!;
   expect(section).toMatchObject({ matched: 3, unmatched: 2 });
+  // A work with an unfinished write stands there as that write.
+  const unfinished = [{ opId: "op", folderId: "w3", step: "upload" as const, error: null }];
+  expect(scrapeBallSection({ ...state, rows, unfinished })).toMatchObject({ unmatched: 1 });
   expect(section.recent.map((row) => row.name)).toEqual(["正在读取", "正在读取", "正在读取"]);
   const names = new Map([["w1", rows[0]!.work]]);
   expect(scrapeBallSection({ ...state, rows, names })!.recent.find((row) => row.folderId === "w1")!.name).toBe("未命名作品");

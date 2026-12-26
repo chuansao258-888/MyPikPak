@@ -102,6 +102,18 @@ describe("page 刮削", () => {
     expect(screen.getByText("这一类没有作品")).toBeInTheDocument();
   });
 
+  it("sct_3_matched_counts_written_works_beside_results_that_are_not_read_yet", async () => {
+    // Ten matched; the list has five of them.
+    const fake = makePort({ results: { a: MATCHED, b: MATCHED, c: MATCHED, d: MATCHED, e: MATCHED } });
+    fake.calls.scrapeStatus.mockImplementation(async () => ({ jobId: "job", total: 12, done: 10, matched: 10, waiting: 2 }));
+    await show(fake.port);
+    expect(card()).toHaveTextContent("已匹配 10 部");
+    fireEvent.click(rowOf("a"));
+    fireEvent.click(writeButton());
+    await flush();
+    expect(card()).toHaveTextContent("已匹配 10 部");
+  });
+
   it("sct_3b_order_and_a_row_does_not_move_while_it_is_looked_up", async () => {
     const fake = makePort({ results: MIXED });
     await show(fake.port);
@@ -124,6 +136,21 @@ describe("page 刮削", () => {
     await waitFor(() => expect(rowOf("b")).toHaveTextContent("作品 b"));
     expect(rowOf("c")).toHaveTextContent("作品 c");
     expect(fake.calls.workDetails.mock.calls.slice(1).map(([input]) => input.folderIds)).toEqual([["b", "c"]]);
+  });
+
+  it("sct_8_names_that_cannot_be_read_leave_no_row_being_read_and_none_is_asked_twice", async () => {
+    const fake = makePort({ results: { a: MATCHED }, total: 4 });
+    await show(fake.port);
+    let refuse = () => undefined as void;
+    fake.calls.workDetails.mockImplementationOnce(() => new Promise((_, reject) => { refuse = () => reject({ code: "storage_failed" }); }));
+    fake.look({ folderId: "b", attempt: 1, stage: "metadata" } as never);
+    await waitFor(() => expect(fake.calls.workDetails).toHaveBeenCalledTimes(2));
+    fake.look({ folderId: "c", attempt: 1, stage: "metadata" } as never);
+    await waitFor(() => expect(rowOf("c")).toHaveTextContent("作品 c"));
+    expect(fake.calls.workDetails.mock.calls.slice(1).map(([input]) => input.folderIds)).toEqual([["b"], ["c"]]);
+    expect(rowOf("b")).toHaveTextContent("正在读取");
+    await act(async () => { refuse(); });
+    expect(rowOf("b")).toHaveTextContent("未命名作品");
   });
 
   it("sct_8_a_work_that_the_database_does_not_know_is_unnamed_not_being_read", async () => {

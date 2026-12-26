@@ -480,6 +480,22 @@ it("sct_names_a_work_without_number_and_title_takes_the_name_of_its_folder_once"
   expect(result.current.names.get("old")).toMatchObject({ folderId: "old", folderName: "文件夹甲" });
 });
 
+it("sct_names_the_name_of_a_folder_does_not_replace_a_title_that_came_meanwhile", async () => {
+  const core = makeCore();
+  core.addOp({ opId: "op-old", folderId: "old", step: "upload", error: null });
+  core.calls.workDetails.mockImplementation((async () => [{ ...work("old"), code: null, title: null }]) as never);
+  let answer = (_: string) => undefined as void;
+  const folderName = vi.fn(() => new Promise<string>((resolve) => { answer = resolve; }));
+  const { result } = renderHook(() => useScrapeJob(core.port, "s", async () => undefined, [], undefined, folderName));
+  await flush();
+  await act(async () => { await result.current.loadResults(); });
+  act(() => result.current.nameVisible(["old"]));
+  const names = result.current.names as Map<string, LibraryWork>;
+  names.set("old", { ...names.get("old")!, title: "后来的标题" });
+  await act(async () => { answer("文件夹甲"); });
+  expect(result.current.names.get("old")).toMatchObject({ title: "后来的标题", folderName: "文件夹甲" });
+});
+
 it("sct_names_ids_are_asked_in_pages_of_five_hundred", async () => {
   const core = makeCore();
   for (let index = 0; index < 1_100; index += 1) core.addOp({ opId: `op-${index}`, folderId: `f${index}`, step: "upload", error: null });

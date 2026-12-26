@@ -67,9 +67,10 @@ This build only repairs what the check of beta.9 on a real account found. It has
 - A folder that keeps only pictures after its video was moved no longer stays in 影库 as a work.
 - **Large uploads:** the speed and the time left count only what is really being sent, not pauses and not files that were already in the drive. The check after each file needs fewer requests. A folder that waits again keeps its progress.
 - The numbers beside the filters, the subtitles and the folders of 影库 are counted faster in a large drive.
-- A finished search for titles says so and offers 查看结果, or 放弃结果 when you do not want to write them. The panel of 撤销上次整理 says that it can be closed.
+- A finished search for titles says so and offers 放弃结果 when you do not want to write them. The panel of 撤销上次整理 says that it can be closed.
 - Uploads show the final name of a file, not its temporary one.
 - A long label name no longer pushes its number into a second line, and the bar for selected files no longer covers the last row of a list.
+- The buttons of a row no longer lie over the toolbar while a list in 传输 scrolls.
 
 ### Live checks
 

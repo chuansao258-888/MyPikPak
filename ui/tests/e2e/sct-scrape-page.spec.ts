@@ -141,6 +141,30 @@ for (const width of [1440, 980]) {
     await layout(page);
   });
 
+  test(`sct_9_scrolled_rows_pass_under_the_toolbar_with_their_buttons_${width}`, async ({ page }) => {
+    await start(page, "many", width);
+    await openScrape(page);
+    const above = await page.locator(".mp-scrape-page").evaluate(async (node) => {
+      const scroller = node.closest<HTMLElement>(".mp-content-scroll")!;
+      const bar = document.querySelector(".mp-toolbar")!.getBoundingClientRect();
+      const seen = { under: 0, above: 0 };
+      for (const top of [260, 280, 300, 320]) {
+        scroller.scrollTop = top;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        for (const button of node.querySelectorAll(".mp-task-actions button")) {
+          const box = button.getBoundingClientRect();
+          const x = box.x + box.width / 2, y = box.y + box.height / 2;
+          if (y < bar.top || y > bar.bottom) continue;
+          seen.under += 1;
+          if (button.contains(document.elementFromPoint(x, y))) seen.above += 1;
+        }
+      }
+      return seen;
+    });
+    expect(above.under).toBeGreaterThan(0);
+    expect(above.above).toBe(0);
+  });
+
   test(`sct_perf_open_${width}`, async ({ page }) => {
     await start(page, "many", width);
     // The app fetches the code of the page while it is idle.

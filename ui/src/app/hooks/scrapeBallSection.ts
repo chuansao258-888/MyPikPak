@@ -1,5 +1,5 @@
 import type { ScrapeSection, ScrapeRowState } from "../../domain/queues";
-import { libraryWorkLabel, rowFailed, workUnread, type ScrapeJobState } from "../../features/library";
+import { failedRows, libraryWorkLabel, workUnread, type ScrapeJobState } from "../../features/library";
 import { zhCN } from "../../locales/zh-CN";
 
 const SHOWN_ROWS = 50;
@@ -41,7 +41,7 @@ export function scrapeBallSection(state: ScrapeJobState): ScrapeSection | undefi
       name: workUnread(state.names, row.work.folderId, row.work) ? zhCN.library.scrape.reading : libraryWorkLabel(row.work) }));
   return {
     phase, done: writing ? writeProgress.done : lookup.done, total: writing ? writeProgress.total : lookup.total,
-    matched: lookup.matched, unmatched: state.rows.filter(rowFailed).length,
+    matched: lookup.matched, unmatched: failedRows(state.rows, state.unfinished).length,
     activeCount: scrapeActiveCount(state),
     action: writing ? "stop_writing" : lookup.running ? "stop" : "discard",
     recent, progressHidden: writing ? state.progressHidden : Math.max(0, state.rows.length - recent.length),

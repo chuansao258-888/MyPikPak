@@ -12,6 +12,8 @@
   padding: 0 var(--space-12);
   border-top: 1px solid var(--surface-row-separator);
   border-top-color: var(--surface-row-separator);
+  /* Its raised buttons stay in the row: a list that scrolls passes under the toolbar with them. */
+  isolation: isolate;
 }
 .mp-task-row[aria-selected="true"] { background: var(--color-accent-tint-row); }
 .mp-task-row[data-expanded="true"] { background: var(--color-slate-04); }

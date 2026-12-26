@@ -52,6 +52,12 @@ export function rowFailed(row: PreviewRow) {
   return row.step ? row.step === "failed" : row.refused !== undefined || row.outcome?.kind === "failed" || row.outcome?.kind === "not_found";
 }
 
+/** 未匹配, on the page and in the ball: a work with an unfinished write stands there as that write. */
+export function failedRows(rows: readonly PreviewRow[], unfinished: readonly LibraryWriteOp[]) {
+  const open = new Set(unfinished.map((op) => op.folderId));
+  return rows.filter((row) => !open.has(row.work.folderId) && rowFailed(row));
+}
+
 // reuse-ignore: derives row presentation from a candidate and its lookup state.
 export function scrapeResult(row: PreviewRow, overwrite: boolean) {
   const { outcome, step, detail } = row;

@@ -42,8 +42,7 @@ export function lookupTotals(
   for (const id of committed) {
     if (!rowById.has(id)) committedOnly += 1;
   }
-  // What was handed to the writer had been matched.
-  const localMatched = rows.filter((row) => row.outcome?.kind === "matched").length + committedOnly;
+  const rowMatched = rows.filter((row) => row.outcome?.kind === "matched").length;
   // LIB-B71: panel, card and header button share one total (all works of the look-up, also after partial writes).
   const localTotal = rows.length + committedOnly;
   const localDone = rowDone + committedOnly;
@@ -55,7 +54,8 @@ export function lookupTotals(
     total,
     done,
     waiting: Math.max(0, total - done),
-    matched: Math.min(done, status ? Math.max(status.matched, localMatched) : localMatched),
+    // The service counts the results that wait; what was handed to the writer had been matched too.
+    matched: Math.min(done, Math.max(status?.matched ?? 0, rowMatched) + committedOnly),
     dropCount: status ? Math.max(status.matched, rowActionable) : rowActionable,
   };
 }

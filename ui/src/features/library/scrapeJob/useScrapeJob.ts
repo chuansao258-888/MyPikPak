@@ -132,6 +132,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   const startedHere = useRef(new Set<string>());
   const askedNames = useRef(new Set<string>());
   const namesTimer = useRef<number | undefined>(undefined);
+  const namesInFlight = useRef(new Set<string>());
   const order = useRef(new RowOrder()).current;
   const rowIndex = useRef(new Map<string, number>());
   const countedOutcomesRef = useRef<Set<string>>(new Set());
@@ -204,10 +205,13 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
 
   async function readNames() {
     learnNames();
-    const missing = [...unnamed()];
+    const missing = [...unnamed()].filter((id) => !namesInFlight.current.has(id));
     if (!missing.length || typeof port.workDetails !== "function") return;
-    const found = await readWorkNames(port, expectedSessionId, missing).catch(() => null);
-    if (!found || !alive.current) return;
+    for (const id of missing) namesInFlight.current.add(id);
+    const found = await readWorkNames(port, expectedSessionId, missing).catch(() => []);
+    for (const id of missing) namesInFlight.current.delete(id);
+    if (!alive.current) return;
+    // A work without an answer is unnamed from now on, and may still take the name of its folder.
     const known = new Map(found.map((work) => [work.folderId, work]));
     learnNames(missing.map((id) => known.get(id) ?? rowsRef.current[rowIndex.current.get(id) ?? -1]?.work ?? fallbackWork(id)));
   }
@@ -232,9 +236,10 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       askedNames.current.add(id);
       void folderName(id).then((name) => {
         if (!alive.current) return;
-        const named = { ...work, folderName: name };
+        // Number and title may have come meanwhile.
+        const named = { ...(namesRef.current.get(id) ?? work), folderName: name };
         keepNames([named]);
-        patch(id, { work: named });
+        setRows((items) => items.map((row) => row.work.folderId === id ? { ...row, work: { ...named, ...(row.work.rootId ? row.work : {}), folderName: name } } : row));
       }).catch(() => undefined);
     }
   }

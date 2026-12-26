@@ -3,4 +3,4 @@ export { loadLibraryPage, loadScrapePage } from "./pages";
 export { ScrapeStopDialog } from "./components/ScrapeStopDialog";
 export type { ScrapeChip } from "./scrapePage/useScrapeRows";
 export { libraryWorkLabel, workUnread } from "./domain/workLabel";
-export { rowFailed } from "./components/scrapeResult";
+export { failedRows } from "./components/scrapeResult";

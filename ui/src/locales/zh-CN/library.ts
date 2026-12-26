@@ -49,7 +49,6 @@ export const library = {
     lookupMatched: (matched: number) => `已匹配 ${formatCount(matched)} 部`,
     lookupSummary: (done: number, total: number, matched: number) => `正在查找 ${formatCount(done)} / ${formatCount(total)}，已匹配 ${formatCount(matched)}`,
     lookupBackgroundHint: "可以关闭面板或切换页面，查找会继续",
-    viewResults: "查看结果",
     stop: "停止",
     stopConfirmTitle: "停止查找？",
     stopConfirmBody: (count: number) => `停止后将丢弃已查到的 ${formatCount(count)} 条结果，尚未写入云盘。`,
