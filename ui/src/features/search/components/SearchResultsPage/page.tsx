@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CollectionEntry } from "../../../../components";
+import { useActivationEpoch, type CollectionEntry } from "../../../../components";
 import { refreshCommand, selectAllCommand, usePagePanel, viewCommand } from "../../../../components/page";
 import { DURATION, EASE, runInterruptibleAnimation } from "../../../../components/motion";
 import {
@@ -92,12 +92,7 @@ export function SearchResultsPage({
     initialEntry: DriveEntry | null;
   } | null>(null);
   const detailRequest = useRef(0);
-  const [activationEpoch, setActivationEpoch] = useState(0);
-  const wasActiveRef = useRef(active);
-  useEffect(() => {
-    if (active && !wasActiveRef.current) setActivationEpoch((n) => n + 1);
-    wasActiveRef.current = active;
-  }, [active]);
+  const activationEpoch = useActivationEpoch(active);
   // THC-S16 (PR-2): search results wire img onLoad to onThumbnailLoad, so
   // unloaded handles get one late upgrade ask per tile per result view.
   const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError, onThumbnailLoad } = useThumbnails({

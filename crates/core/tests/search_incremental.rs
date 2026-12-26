@@ -125,6 +125,48 @@ async fn failed_forced_incremental_sync_is_reported_with_op_and_code() {
 }
 
 #[tokio::test]
+async fn lc78_a_force_sync_session_answers_with_source_result_and_keeps_failure_log() {
+    let source = Arc::new(ProgrammableSource::default());
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = lines.clone();
+    let h = Harness::with_source_and_diag(
+        source.clone(),
+        Arc::new(move |line| sink.lock().unwrap().push(line)),
+    );
+    let account = "acc-lc78-force".to_owned();
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    wait_l3_idle(&h, &account).await;
+    lines.lock().unwrap().clear();
+
+    assert_eq!(h.service.force_l3_for_session(&sid).await, Ok(()));
+    assert!(
+        !lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.starts_with("op=search.l3.force"))
+    );
+
+    source
+        .changes_queue
+        .lock()
+        .unwrap()
+        .push_back(Err(DomainError::NetworkFailed));
+    assert_eq!(
+        h.service.force_l3_for_session(&sid).await,
+        Err(DomainError::NetworkFailed)
+    );
+    assert!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line == "op=search.l3.force code=network_failed")
+    );
+}
+
+#[tokio::test]
 async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
     let source = Arc::new(ProgrammableSource::default());
     {

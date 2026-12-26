@@ -49,6 +49,7 @@ pub async fn drive_force_sync<R: Runtime>(
     state
         .search
         .force_l3_for_session(&input.expected_session_id)
+        .await
         .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))
 }
 
