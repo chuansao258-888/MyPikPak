@@ -42,6 +42,7 @@ export function applyWriteEvent(ledger: Ledger, event: WriteProgress): Ledger {
   if (!entry) return ledger;
   if (event.step === "done") return markWritten(ledger, [event.folderId]);
   if (failedWrite(event)) return without(ledger, [event.folderId]);
+  if (entry.state === "written") return ledger;
   return new Map(ledger).set(event.folderId, { ...entry, state: "writing", row: { ...entry.row, step: event.step } });
 }
 

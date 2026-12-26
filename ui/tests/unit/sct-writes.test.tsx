@@ -111,6 +111,124 @@ async function matched(count: number) {
 beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
 
+it("sct_4_stop_before_the_core_answered", async () => {
+  const core = makeCore();
+  let answer!: (value: { jobId: string }) => void;
+  core.calls.scrapePreview.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+  const page = mount(core);
+  act(() => { void page.job().startPreview(list(1)); });
+  await flush();
+  expect(page.job().lookup.running).toBe(true);
+  await act(async () => { await page.job().stopPreview(); });
+  expect(page.job().lookup).toMatchObject({ visible: false, running: false });
+  expect(page.job().rows).toEqual([]);
+  await act(async () => answer({ jobId: "late" }));
+  expect(core.calls.scrapeCancel).toHaveBeenCalledWith(expect.objectContaining({ jobId: "late" }));
+});
+
+it("sct_8_answer_of_the_old_session_leaves_the_new_one_alone", async () => {
+  const core = makeCore();
+  let answer!: (value: { jobId: string }) => void;
+  core.calls.scrapePreview.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+  const old = mount(core);
+  act(() => { void old.job().startPreview(list(1)); });
+  await flush();
+  old.unmount();
+  const next = mount(core);
+  await act(async () => { await next.job().startPreview([work("new")]); });
+  act(() => { core.match(["new"]); next.job().leaveOut("new"); });
+  const saved = sessionStorage.getItem("mypikpak:library:scrape-skipped");
+  expect(saved).toContain("new");
+  await act(async () => answer({ jobId: "old" }));
+  expect(next.job().rows).toMatchObject([{ work: { folderId: "new" }, skipped: true }]);
+  expect(sessionStorage.getItem("mypikpak:library:scrape-skipped")).toBe(saved);
+  expect(core.calls.scrapeCancel).not.toHaveBeenCalled();
+});
+
+it("sct_4_refused_stop_keeps_what_came_meanwhile", async () => {
+  const { core, job } = await matched(1);
+  let reject!: (reason: Error) => void;
+  core.calls.scrapeCancel.mockImplementationOnce(() => new Promise<undefined>((_resolve, fail) => { reject = fail; }));
+  act(() => { void job().stopPreview(); });
+  act(() => core.match(["later"]));
+  await act(async () => reject(new Error("refused")));
+  await flush();
+  expect(job().rows.map((row) => row.work.folderId)).toContain("later");
+  expect(core.calls.scrapeResults).toHaveBeenCalled();
+});
+
+it("sct_8_order_after_a_reload", async () => {
+  const core = makeCore();
+  core.calls.scrapeStatus.mockImplementation((async () => ({ jobId: "job", total: 2, done: 1, waiting: 1, matched: 1 })) as never);
+  let answer!: (value: { rows: Array<{ sessionId: string; jobId: string; folderId: string; attempt: number; outcome: ScrapeOutcome }>; nextCursor: null }) => void;
+  core.calls.scrapeResults.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+  const page = mount(core);
+  await flush();
+  act(() => { void page.job().loadResults(); });
+  await flush();
+  act(() => core.match(["w1"]));
+  await act(async () => answer({ rows: ["w0", "w1"].map((folderId) => ({ sessionId: "s", jobId: "job", folderId, attempt: 1, outcome: MATCHED })), nextCursor: null }));
+  expect(page.job().rows.map((row) => row.work.folderId)).toEqual(["w0", "w1"]);
+});
+
+it("sct_3a_left_out_ends_with_its_look_up", async () => {
+  const { core, job } = await matched(1);
+  act(() => job().leaveOut("w0"));
+  await act(async () => { await job().stopPreview(); });
+  core.nextJob("new-job");
+  await act(async () => { await job().startPreview(list(1)); });
+  act(() => core.match(["w0"]));
+  await act(async () => { await job().loadResults(); });
+  expect(job().writable).toHaveLength(1);
+});
+
+it("sct_4_looked_up_again_leaves_the_batch", async () => {
+  const { core, job, ids } = await matched(15);
+  core.gate();
+  act(() => { void job().commitWorks(ids); });
+  core.calls.scrapePreview.mockRejectedValueOnce(new Error("refused"));
+  await act(async () => { await job().startPreview([work("w14")]); });
+  expect(job().writeProgress.total).toBe(15);
+  await act(async () => { await job().startPreview([work("w14")]); });
+  expect(job().writeProgress.total).toBe(14);
+  await core.open();
+  await core.open();
+  expect(job().writeProgress).toMatchObject({ done: 14, total: 14 });
+});
+
+it("sct_4_the_last_write_does_not_end_a_look_up_that_reads_its_list", async () => {
+  const { core, job, ids } = await matched(2);
+  let page!: (value: { works: LibraryWork[]; nextCursor: null }) => void;
+  Object.assign(core.port, { worksPage: vi.fn(() => new Promise((resolve) => { page = resolve; })) });
+  core.gate();
+  act(() => { void job().commitWorks(ids); });
+  act(() => { void job().startPreview(); });
+  await flush();
+  await core.open();
+  await flush();
+  expect(job().lookup).toMatchObject({ visible: true, running: true });
+  await act(async () => page({ works: [work("w9")], nextCursor: null }));
+  expect(core.calls.scrapePreview).toHaveBeenLastCalledWith(expect.objectContaining({ folderIds: ["w9"], placement: "back" }));
+  expect(job().rows.map((row) => row.work.folderId)).toEqual(["w9"]);
+});
+
+it("sct_5_all_ends_with_the_session", async () => {
+  for (const action of ["retryAllOps", "discardAllOps"] as const) {
+    const core = makeCore();
+    core.addOp({ opId: "one", folderId: "one", step: "upload", error: "failed" });
+    core.addOp({ opId: "two", folderId: "two", step: "upload", error: "failed" });
+    let finish!: () => void;
+    const call = action === "retryAllOps" ? core.calls.writeRetry : core.calls.writeDiscard;
+    call.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const page = mount(core);
+    await flush();
+    act(() => { void page.job()[action](); });
+    page.unmount();
+    await act(async () => finish());
+    expect(call).toHaveBeenCalledTimes(1);
+  }
+});
+
 describe("SCT-4 writes", () => {
   it("sct_4a_works_go_in_groups_of_ten_and_ready_ones_join_the_run", async () => {
     const { core, job, ids, count, reload } = await matched(25);
