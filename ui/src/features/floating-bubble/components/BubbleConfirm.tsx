@@ -38,12 +38,25 @@ export function BubbleConfirm({ mode, tab, rows, hiddenFolders = 0, busy, onCanc
   const downloadCount = rows.filter((row) => row.source === "download").length;
   const uploadCount = rows.filter((row) => row.source === "upload").length + hiddenFolders;
   const cloudCount = rows.filter((row) => row.source === "cloud").length;
+  const confirmTab = ((): { label: string; clearIncludesCloud: boolean } => {
+    switch (tab) {
+      case "download": return { label: labels.tabs.download, clearIncludesCloud: false };
+      case "upload": return { label: labels.tabs.upload, clearIncludesCloud: false };
+      case "cloud": return { label: labels.tabs.cloud, clearIncludesCloud: true };
+      case "scrape": return { label: labels.tabs.scrape, clearIncludesCloud: false };
+      case "completed": return { label: labels.tabs.completed, clearIncludesCloud: false };
+      default: {
+        const exhaustive: never = tab;
+        return exhaustive;
+      }
+    }
+  })();
   const showLocalFiles = downloadCount > 0;
-  const showCloudFiles = cloudCount > 0 || (mode === "clear" && tab === "cloud");
+  const showCloudFiles = cloudCount > 0 || (mode === "clear" && confirmTab.clearIncludesCloud);
   const destructive = deleteLocalFiles || deleteCloudFiles;
   const title = mode === "delete"
     ? labels.deleteConfirmTitle
-    : labels.clearConfirmTitle(labels.tabs[tab]);
+    : labels.clearConfirmTitle(confirmTab.label);
   const confirmLabel = busy
     ? labels.busy
     : destructive

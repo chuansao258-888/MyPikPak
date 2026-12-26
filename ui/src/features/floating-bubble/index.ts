@@ -9,10 +9,13 @@ export type {
   FailedKind,
   Tab,
 } from "./state/types";
-export { TAB_ORDER } from "./state/types";
+export { shownTabs, TAB_ORDER } from "./state/types";
 export type {
   QueueKind,
   QueueSectionSummary,
   QueueSummary,
   QueueSummaryItem,
+  ScrapeRecentRow,
+  ScrapeRowState,
+  ScrapeSection,
 } from "../../domain/queues";

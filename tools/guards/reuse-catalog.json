@@ -34834,9 +34834,33 @@
     },
     {
       "kind": "ts-type",
-      "name": "QueueSummaryItem",
+      "name": "ScrapeRowState",
       "path": "ui/src/domain/queues.ts",
       "line": 3,
+      "signature": "export type ScrapeRowState = \"queued\" | \"running\" | \"matched\" | \"ambiguous\" | \"not_found\" | \"failed\" | \"write_waiting\" | \"writing\" | \"written\"",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "ScrapeRecentRow",
+      "path": "ui/src/domain/queues.ts",
+      "line": 5,
+      "signature": "export interface ScrapeRecentRow",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "ScrapeSection",
+      "path": "ui/src/domain/queues.ts",
+      "line": 11,
+      "signature": "export interface ScrapeSection",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
+      "name": "QueueSummaryItem",
+      "path": "ui/src/domain/queues.ts",
+      "line": 24,
       "signature": "export interface QueueSummaryItem",
       "doc": ""
     },
@@ -34844,7 +34868,7 @@
       "kind": "ts-function",
       "name": "byNewestEnd",
       "path": "ui/src/domain/queues.ts",
-      "line": 21,
+      "line": 42,
       "signature": "export function byNewestEnd(a: Pick<QueueSummaryItem, \"completedAt\">, b: Pick<QueueSummaryItem, \"completedAt\">): number",
       "doc": "UI-64: the newest end first. A row without a time stands last; equal rows keep their order."
     },
@@ -34852,7 +34876,7 @@
       "kind": "ts-type",
       "name": "QueueSectionSummary",
       "path": "ui/src/domain/queues.ts",
-      "line": 27,
+      "line": 48,
       "signature": "export interface QueueSectionSummary",
       "doc": ""
     },
@@ -34860,7 +34884,7 @@
       "kind": "ts-type",
       "name": "QueueSummary",
       "path": "ui/src/domain/queues.ts",
-      "line": 42,
+      "line": 63,
       "signature": "export interface QueueSummary",
       "doc": ""
     },
