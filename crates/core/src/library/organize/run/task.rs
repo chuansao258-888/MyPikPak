@@ -146,7 +146,13 @@ pub(in crate::library::organize) async fn run_task(
         account,
         run,
     };
-    let mut progress = Progress::new(events, &session, &run_id, direction.is_undo());
+    let mut progress = Progress::new(
+        Arc::clone(&service),
+        events,
+        &session,
+        &run_id,
+        direction.is_undo(),
+    );
     progress.emit(direction.running(), &all, None);
     let groups = direction.ordered_groups(&all);
     let mut failures: u32 = 0;
@@ -212,7 +218,7 @@ pub(in crate::library::organize) async fn run_task(
                     }
                     refusals = refusals.saturating_add(1);
                     if refusals >= crate::limits::LIBRARY_ORGANIZE_RATE_LIMIT_MAX_REFUSALS {
-                        stopped = Some("rate_limited".to_owned());
+                        stopped = Some("rate_limit_gave_up".to_owned());
                         break;
                     }
                     let delay_ms = hint.unwrap_or_else(|| default_wait_ms(refusals));

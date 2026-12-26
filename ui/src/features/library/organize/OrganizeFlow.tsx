@@ -9,6 +9,7 @@ import { OrganizeDialog } from "./OrganizeDialog";
 import type { OrganizeModel } from "./useOrganize";
 
 const text = zhCN.library.organize;
+const NO_BLOCKED_SOURCES: readonly string[] = [];
 
 interface Props {
   model: OrganizeModel;
@@ -79,7 +80,7 @@ export function OrganizeFlow({ model, sessionId, accountKey, listDirectory }: Pr
       <FolderPickerDialog
         open={model.destinationPickerOpen}
         mode="move"
-        sourceIds={model.folders.map((folder) => folder.id)}
+        sourceIds={NO_BLOCKED_SOURCES}
         allowRoot={false}
         sessionId={sessionId}
         labels={folderPickerLabels(zhCN.files, {
@@ -87,7 +88,6 @@ export function OrganizeFlow({ model, sessionId, accountKey, listDirectory }: Pr
           confirmLabel: text.destinationPickerConfirm,
         })}
         listFolders={listFolders}
-        originElement={null}
         onClose={() => model.setDestinationPickerOpen(false)}
         onConfirm={model.confirmDestination}
       />

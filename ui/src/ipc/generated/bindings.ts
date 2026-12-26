@@ -2274,6 +2274,7 @@ export type LibraryOrganizeStartInput_Serialize = {
 export type LibraryOrganizeStatusDto = LibraryOrganizeStatusDto_Serialize | LibraryOrganizeStatusDto_Deserialize;
 
 export type LibraryOrganizeStatusDto_Deserialize = {
+	seq: number,
 	run?: LibraryOrganizeRunDto_Deserialize | null,
 	counts: LibraryOrganizeCountsDto,
 	currentName?: string | null,
@@ -2284,6 +2285,7 @@ export type LibraryOrganizeStatusDto_Deserialize = {
 };
 
 export type LibraryOrganizeStatusDto_Serialize = {
+	seq: number,
 	run: LibraryOrganizeRunDto_Serialize | null,
 	counts: LibraryOrganizeCountsDto,
 	currentName: string | null,

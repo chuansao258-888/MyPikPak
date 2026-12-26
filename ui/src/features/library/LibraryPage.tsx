@@ -151,6 +151,10 @@ function LibrarySession({
     set: prefs.setScrapeSubtitles,
   });
   const organize = useOrganize(libraryPort, sessionId, { listDirectory: drivePort.listDirectory, resolveFolder });
+  const onProgressOpenChange = useCallback((next: boolean) => {
+    setProgressOpen(next);
+    organize.setPopoverOpen(next);
+  }, [organize.setPopoverOpen]);
   const { facets, reload: reloadFacets } = useFacets(libraryPort, sessionId, activeFilter, facetSearch);
   const actorModel = useEntities(libraryPort, sessionId, "actor", entitySort, prefs.segment === "actors");
   const sessionPhotos = useSessionPhotos();
@@ -563,7 +567,7 @@ function LibrarySession({
           selectionCount={selection.selected.length}
           selectionLabel={zhCN.library.scrape.selected(selection.selected.length)}
           onClearSelection={() => selection.setSelectedIds([])}
-          progress={(headerCompact) => <ScrapeProgress compact={headerCompact} job={job} disabled={job.busy} open={progressOpen} onOpenChange={setProgressOpen}
+          progress={(headerCompact) => <ScrapeProgress compact={headerCompact} job={job} disabled={job.busy && !organize.progressVisible} open={progressOpen} onOpenChange={onProgressOpenChange}
             organize={{
               visible: organize.progressVisible,
               label: organize.progressLabel,
@@ -588,7 +592,7 @@ function LibrarySession({
         opsCount={job.ops.length}
         jobOpen={job.open}
         onImport={() => { setMenuAnchor(null); rootActions.setDialogOpen(true); }}
-        onViewProgress={() => { setMenuAnchor(null); setProgressOpen(true); }}
+        onViewProgress={() => { setMenuAnchor(null); onProgressOpenChange(true); }}
         onManage={() => { setMenuAnchor(null); rootActions.setManageOpen(true); }}
         onOrganize={() => { setMenuAnchor(null); organize.openOrganize(); }}
         organizeActions={organize.menuActions.map((action) => ({ ...action, onClick: () => { setMenuAnchor(null); action.onClick(); } }))}

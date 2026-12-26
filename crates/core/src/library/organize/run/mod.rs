@@ -95,8 +95,8 @@ impl Runner {
 }
 
 pub(super) struct Progress {
+    service: Arc<LibraryService>,
     events: Option<UnboundedSender<OrganizeProgressEvent>>,
-    seq: u64,
     session_id: String,
     run_id: String,
     undo: bool,
@@ -104,14 +104,15 @@ pub(super) struct Progress {
 
 impl Progress {
     pub(super) fn new(
+        service: Arc<LibraryService>,
         events: Option<UnboundedSender<OrganizeProgressEvent>>,
         session_id: &str,
         run_id: &str,
         undo: bool,
     ) -> Self {
         Self {
+            service,
             events,
-            seq: 0,
             session_id: session_id.to_owned(),
             run_id: run_id.to_owned(),
             undo,
@@ -125,15 +126,15 @@ impl Progress {
         entries: &[OrganizeJournalEntry],
         error_code: Option<&str>,
     ) {
+        let seq = self.service.organize_state.next_event_seq();
         let Some(tx) = &self.events else {
             return;
         };
-        self.seq = self.seq.saturating_add(1);
         let counts = summary::summarize_counts(entries, self.undo);
         let _ = tx.send(OrganizeProgressEvent {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
-            seq: self.seq,
+            seq,
             status,
             total: counts.total,
             done: counts.done,
@@ -516,27 +517,41 @@ impl LibraryService {
         self.refence(expected, epoch, &account)
     }
 
+    /// LIB-B58: read the current organize event sequence number for empty-run status DTOs.
+    pub fn organize_event_seq(&self) -> u64 {
+        self.organize_state.event_seq()
+    }
+
     // reuse-ignore: organizer status read; undo is the reverse entry point
     pub fn organize_status(
         &self,
         expected: &str,
     ) -> Result<Option<OrganizeStatusView>, DomainError> {
         let (epoch, account) = self.account_epoch(expected)?;
+        // LIB-B58: snapshot seq before reading the store so later events always sit above it.
+        let seq = self.organize_state.event_seq();
         let chosen = self.latest_run(&account)?;
         let view = match chosen {
             Some(mut run) => {
                 let is_active = self.organize_state.active_run(expected).as_deref()
                     == Some(run.run_id.as_str());
                 if !is_active {
+                    let is_waiting_code =
+                        |code: &str| code == "rate_limited" || code.starts_with("rate_limited:");
                     if run.status == OrganizeRunStatus::Running {
                         run.status = OrganizeRunStatus::Stopped;
                         run.resume_at = None;
-                        run.error_code
-                            .get_or_insert_with(|| "interrupted".to_owned());
+                        if run.error_code.as_deref().is_none_or(is_waiting_code) {
+                            run.error_code = Some("interrupted".to_owned());
+                        }
                     } else if run.status == OrganizeRunStatus::Undoing {
                         run.resume_at = None;
-                        run.error_code
-                            .get_or_insert_with(|| "interrupted".to_owned());
+                        if run.error_code.as_deref().is_none_or(is_waiting_code) {
+                            run.error_code = Some("interrupted".to_owned());
+                        }
+                    } else if run.error_code.as_deref().is_some_and(is_waiting_code) {
+                        run.resume_at = None;
+                        run.error_code = Some("interrupted".to_owned());
                     }
                 }
                 let entries = self.store.organize_list_entries(&account, &run.run_id)?;
@@ -545,6 +560,7 @@ impl LibraryService {
                     self.store.organize_current_entries(&account, ids)
                 })?;
                 Some(OrganizeStatusView {
+                    seq,
                     run,
                     counts: summary.counts,
                     current_name: summary.current_name,

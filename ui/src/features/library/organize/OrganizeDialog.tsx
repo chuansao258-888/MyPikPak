@@ -58,9 +58,10 @@ export function OrganizeDialog({ model }: { model: OrganizeModel }) {
         ...(groups.leftOut.length > 0 ? [{ kind: "heading", id: "left-out", label: text.leftOutHeading } as ListItem] : []),
         ...groups.leftOut.map((row) => ({ kind: "row", id: row.rowId, row }) as ListItem),
       ];
+  const runMode = model.active || model.canContinueUndo;
   const virtual = useVirtualRows({
     itemCount: items.length,
-    active: model.dialogOpen && model.planState === "ready" && !model.active,
+    active: model.dialogOpen && model.planState === "ready" && !runMode,
     viewMode: "list",
     containerRef: listRef,
     listBodyRef: bodyRef,
@@ -68,7 +69,6 @@ export function OrganizeDialog({ model }: { model: OrganizeModel }) {
     scrollSelector: ".mp-organize-list",
   });
   const visible = items.slice(virtual.startIndex, virtual.endIndex + 1);
-  const runMode = model.active || model.canResume || model.canContinueUndo;
   const folderNames = model.folders.map((folder) => folder.name).join("、");
   const notices = plan?.notices ?? [];
   const metadataKept = plan?.metadataKept ?? [];
@@ -119,6 +119,7 @@ export function OrganizeDialog({ model }: { model: OrganizeModel }) {
                 { value: "leftOut", label: text.segmentLeftOut(plan?.leftOut ?? 0) },
               ]}
             />
+            {model.canResume && <InlineNotice tone="info" message={text.replacingStoppedNotice} />}
             {notices.length > 0 && (
               <InlineNotice tone="info" message={notices.map((notice) => text.noticeLine(notice.name, organizeReasonText(notice.reason))).join("；")} />
             )}
@@ -147,7 +148,7 @@ export function OrganizeDialog({ model }: { model: OrganizeModel }) {
             <Button variant="secondary" data-dialog-cancel>{zhCN.library.cancel}</Button>
             <Button variant="primary" data-dialog-confirm
               pending={model.starting}
-              disabled={model.planState !== "ready" || model.selectedCount === 0}
+              disabled={model.planState !== "ready" || !model.planComplete || model.selectedCount === 0}
               onClick={() => void model.start()}>
               {text.start(model.selectedCount)}
             </Button>

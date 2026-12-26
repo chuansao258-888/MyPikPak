@@ -310,6 +310,7 @@ pub struct OrganizeIssue {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrganizeStatusView {
+    pub seq: u64,
     pub run: OrganizeRun,
     pub counts: OrganizeRunCounts,
     pub current_name: Option<String>,

@@ -20,7 +20,7 @@ use std::{
     pin::Pin,
     sync::{
         Arc, Mutex, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -169,9 +169,21 @@ pub struct OrganizeState {
     cloud: OnceLock<Arc<dyn OrganizeCloud>>,
     inner: Arc<Mutex<OrganizeStateInner>>,
     start_gate: tokio::sync::Mutex<()>,
+    event_seq: AtomicU64,
 }
 
 impl OrganizeState {
+    /// LIB-B58: one monotonic counter per process, never reset across runs or undos.
+    pub(super) fn next_event_seq(&self) -> u64 {
+        self.event_seq
+            .fetch_add(1, Ordering::SeqCst)
+            .saturating_add(1)
+    }
+
+    pub(super) fn event_seq(&self) -> u64 {
+        self.event_seq.load(Ordering::SeqCst)
+    }
+
     pub fn attach_cloud(&self, cloud: Arc<dyn OrganizeCloud>) {
         let _ = self.cloud.set(cloud);
     }
@@ -336,5 +348,16 @@ mod tests {
             state.plan("s1", 1, "p2"),
             Err(DomainError::OperationNotFound)
         );
+    }
+
+    #[test]
+    fn lib_b58_event_seq_advances_monotonically_without_reset() {
+        let state = OrganizeState::default();
+        assert_eq!(state.event_seq(), 0);
+        assert_eq!(state.next_event_seq(), 1);
+        assert_eq!(state.event_seq(), 1);
+        assert_eq!(state.next_event_seq(), 2);
+        assert_eq!(state.next_event_seq(), 3);
+        assert_eq!(state.event_seq(), 3);
     }
 }

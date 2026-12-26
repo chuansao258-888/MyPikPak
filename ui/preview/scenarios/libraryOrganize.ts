@@ -145,9 +145,13 @@ function issuesOf(entries: JournalEntry[]): OrganizeIssue[] {
   return issues;
 }
 
-function canUndoRun(run: OrganizeRun, entries: JournalEntry[]): boolean {
-  const active = run.status === "running" || run.status === "undoing";
-  return !active && run.status !== "undone" && entries.some((entry) => MOVED.has(entry.outcome) || entry.madeFolder !== null);
+function canUndoRun(run: OrganizeRun, entries: JournalEntry[], active: boolean): boolean {
+  if (active) return false;
+  if (run.status === "undoing") return true;
+  if (run.status === "done" || run.status === "stopped" || run.status === "failed") {
+    return entries.some((entry) => MOVED.has(entry.outcome));
+  }
+  return false;
 }
 
 interface OrganizeState {
@@ -158,6 +162,7 @@ interface OrganizeState {
   seq: number;
   runCounter: number;
   planCounter: number;
+  active: boolean;
   stopped: boolean;
   waiting: boolean;
   rateLimitedAt: number | null;
@@ -176,7 +181,7 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
     const account = accountFor(sessionId);
     let value = states.get(account);
     if (!value) {
-      value = { plans: new Map(), run: null, entries: [], timers: [], seq: 0, runCounter: 0, planCounter: 0, stopped: false, waiting: false, rateLimitedAt: null, retried: false };
+      value = { plans: new Map(), run: null, entries: [], timers: [], seq: 0, runCounter: 0, planCounter: 0, active: false, stopped: false, waiting: false, rateLimitedAt: null, retried: false };
       states.set(account, value);
     }
     return value;
@@ -223,6 +228,7 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
   function finish(state: OrganizeState, sessionId: string, status: OrganizeRun["status"], errorCode: string | null) {
     if (!state.run) return;
     state.run = { ...state.run, status, errorCode, resumeAt: null, updatedAt: Date.now(), finishedAt: status === "done" || status === "undone" ? Date.now() : null };
+    state.active = false;
     state.waiting = false;
     emit(state, sessionId);
   }
@@ -315,10 +321,10 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
   }
 
   function startRun(state: OrganizeState, sessionId: string, direction: "forward" | "undo") {
+    state.active = true;
     state.stopped = false;
     state.waiting = false;
     state.rateLimitedAt = null;
-    state.seq = 0;
     state.run = {
       ...state.run!,
       status: direction === "forward" ? "running" : "undoing",
@@ -365,11 +371,14 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
       const state = stateOf(expectedSessionId);
       const plan = state.plans.get(planId);
       if (!plan) throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
-      if (state.run && (state.run.status === "running" || (state.run.status === "undoing" && !state.run.errorCode))) {
-        throw { code: "request_conflict", messageKey: "ipc.request_conflict", retry: "none" };
-      }
       const existing = state.run?.planId === planId ? state.run : null;
       if (existing) return { runId: existing.runId };
+      if (state.run?.status === "undoing") {
+        throw { code: "undo_unfinished", messageKey: "ipc.request_conflict", retry: "none" };
+      }
+      if (state.active) {
+        throw { code: "request_conflict", messageKey: "ipc.request_conflict", retry: "none" };
+      }
       const runId = `organize-run-${++state.runCounter}`;
       state.entries = planEntries(plan.rows, selectedRowIds ?? null, plan.destinationId);
       const now = Date.now();
@@ -384,10 +393,11 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
       const issues = issuesOf(entries);
       const moving = entries.find((entry) => entry.outcome === "pending") ?? entries.find((entry) => entry.outcome === "planned");
       return {
+        seq: state.seq,
         run,
         counts: countsOf(entries, undo),
-        currentName: run?.status === "running" && moving ? moving.name : null,
-        canUndo: run !== null && canUndoRun(run, entries),
+        currentName: state.active && run?.status === "running" && moving ? moving.name : null,
+        canUndo: run !== null && canUndoRun(run, entries, state.active),
         issues: issues.slice(0, STATUS_LIST_LIMIT),
         issuesTotal: issues.length,
         undo: undoResult(entries),
@@ -396,6 +406,7 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
     async organizeStop({ expectedSessionId }) {
       const state = stateOf(expectedSessionId);
       if (!state.run || !["planned", "running", "undoing"].includes(state.run.status)) return;
+      state.active = false;
       state.stopped = true;
       clearTimers(state);
       const undo = state.run.status === "undoing";
@@ -405,7 +416,12 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
     },
     async organizeResume({ expectedSessionId }) {
       const state = stateOf(expectedSessionId);
-      if (!state.run) throw { code: "operation_not_found", messageKey: "ipc.not_found", retry: "none" };
+      if (!state.run || !["planned", "running", "stopped", "failed"].includes(state.run.status)) {
+        throw { code: "operation_not_found", messageKey: "ipc.not_found", retry: "none" };
+      }
+      if (state.active) {
+        throw { code: "request_conflict", messageKey: "ipc.request_conflict", retry: "none" };
+      }
       state.retried = true;
       state.entries = state.entries.map((entry) => entry.outcome === "failed" || entry.outcome === "unknown" ? { ...entry, outcome: "planned" } : entry);
       startRun(state, expectedSessionId, "forward");
@@ -415,8 +431,8 @@ export function syntheticOrganize(accountFor: (sessionId: string) => string, opt
       const state = stateOf(expectedSessionId);
       if (!state.run) throw { code: "operation_not_found", messageKey: "ipc.not_found", retry: "none" };
       if (state.run.status === "undone") return { runId: state.run.runId };
-      if (!state.entries.some((entry) => ["moved", "pending", "unknown"].includes(entry.outcome) || entry.madeFolder != null)) {
-        throw { code: "operation_not_found", messageKey: "ipc.not_found", retry: "none" };
+      if (state.active) {
+        throw { code: "request_conflict", messageKey: "ipc.request_conflict", retry: "none" };
       }
       startRun(state, expectedSessionId, "undo");
       return { runId: state.run.runId };
