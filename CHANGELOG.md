@@ -37,6 +37,7 @@ This build repairs what the check of beta.8 on a real account found. It also add
 - The folder picker says why a result cannot be chosen, and confirms only a chosen result. A folder that holds only files no longer counts as empty.
 - The path above the file list folds only when it does not fit.
 - 进行中 in 云下载 looks for tasks on the next pages by itself when the first one has none.
+- The performer page of the library opens faster when it holds many pictures.
 - 上一项 and 下一项 in the player are off when there is nothing to go to.
 - The panels of 片单 use the whole height of the page. A short notice and a result card no longer cover each other. Several gaps and alignments are corrected.
 
