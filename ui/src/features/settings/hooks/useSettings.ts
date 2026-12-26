@@ -21,7 +21,6 @@ import type {
   SettingsPort,
   SettingsSnapshot,
   SettingsValues,
-  UpdateCheckResult,
 } from "../state/types";
 
 export type { KeyFeedback, LiveAppearance };
@@ -51,8 +50,6 @@ export function useSettings({
   const [feedback, setFeedback] = useState<Partial<Record<PreferenceKey, KeyFeedback>>>({});
   const [cacheClearing, setCacheClearing] = useState(false);
   const [cacheClearedMsg, setCacheClearedMsg] = useState<string | null>(null);
-  const [updateChecking, setUpdateChecking] = useState(false);
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [diagnosticsStatus, setDiagnosticsStatus] = useState<DiagnosticsStatus | null>(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
@@ -171,8 +168,6 @@ export function useSettings({
     setSavingKeys({});
     setCacheClearing(false);
     setCacheClearedMsg(null);
-    setUpdateChecking(false);
-    setUpdateResult(null);
     setDiagnosticsStatus(null);
     setDiagnosticsBusy(false);
     setDiagnosticsError(null);
@@ -393,22 +388,6 @@ export function useSettings({
     }
   }, [port, sessionId, cacheClearing]);
 
-  const checkUpdate = useCallback(async () => {
-    if (!port?.checkUpdate || !sessionId || updateChecking) return;
-    const expected = sessionId;
-    setUpdateChecking(true);
-    try {
-      const result = await port.checkUpdate({ expectedSessionId: expected });
-      if (activeSessionRef.current !== expected) return;
-      setUpdateResult(result);
-    } catch {
-      if (activeSessionRef.current !== expected) return;
-      setUpdateResult({ status: "error", code: "network_failed", retry: "manual" });
-    } finally {
-      if (activeSessionRef.current === expected) setUpdateChecking(false);
-    }
-  }, [port, sessionId, updateChecking]);
-
   const openLogsDir = useCallback(async () => {
     if (!port?.openLogsDir) return;
     setDiagnosticsError(null);
@@ -469,8 +448,6 @@ export function useSettings({
     feedback,
     cacheClearing,
     cacheClearedMsg,
-    updateChecking,
-    updateResult,
     diagnosticsStatus,
     diagnosticsBusy,
     diagnosticsError,
@@ -484,7 +461,6 @@ export function useSettings({
     pickDirectory,
     testAndSaveProxy,
     clearCache,
-    checkUpdate,
     openLogsDir,
     setDebugLogging,
     exportDiagnosticsBundle,

@@ -2,16 +2,12 @@ import { useRef, useState } from "react";
 import { Button, Dialog, InlineNotice, Toggle } from "../../../components";
 import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
-import type { DiagnosticsStatus, UpdateCheckResult } from "../state/types";
+import type { DiagnosticsStatus } from "../state/types";
 import { SettingRow } from "../components/SettingRow";
 
 export interface AboutSectionProps {
   appVersion: string;
   buildChannel: string;
-  canCheckUpdate: boolean;
-  checkingUpdate: boolean;
-  updateResult: UpdateCheckResult | null;
-  onCheckUpdate: () => void;
   canOpenLogs?: boolean;
   canToggleDebugLogging?: boolean;
   diagnosticsStatus?: DiagnosticsStatus | null;
@@ -35,10 +31,6 @@ export interface AboutSectionProps {
 export function AboutSection({
   appVersion,
   buildChannel,
-  canCheckUpdate,
-  checkingUpdate,
-  updateResult,
-  onCheckUpdate,
   canOpenLogs = false,
   canToggleDebugLogging = false,
   diagnosticsStatus = null,
@@ -61,7 +53,6 @@ export function AboutSection({
   const cacheText = zhCN.settings.notifications;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const showButton = canCheckUpdate && updateResult?.status !== "unavailable";
   const showDiagnostics = canOpenLogs || canToggleDebugLogging || canExportDiagnostics;
 
   return (
@@ -70,28 +61,8 @@ export function AboutSection({
       <SettingRow
         title={t.appName}
         description={`${t.versionLabel}：${appVersion} · ${t.channelLabel}：${buildChannel}`}
-        control={() =>
-          showButton ? (
-            <Button variant="secondary" size="sm" disabled={checkingUpdate} onClick={onCheckUpdate}>
-              {checkingUpdate ? t.checkingUpdate : t.checkUpdate}
-            </Button>
-          ) : null
-        }
+        control={() => null}
       />
-      {updateResult && updateResult.status !== "unavailable" ? (
-        <div className="mp-settings-top-notice">
-          <InlineNotice
-            tone={updateResult.status === "error" ? "error" : "info"}
-            message={
-              updateResult.status === "up_to_date"
-                ? t.upToDate(updateResult.currentVersion)
-                : updateResult.status === "update_available"
-                  ? t.updateAvailable(updateResult.latestVersion)
-                  : t.updateError
-            }
-          />
-        </div>
-      ) : null}
 
       {showDiagnostics ? (
         <>

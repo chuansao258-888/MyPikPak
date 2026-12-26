@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LibraryEntityPage, LibraryPort, LibraryWorkPage } from "../../src/domain/library";
 import { flush, libraryDetail, libraryEntity, libraryWork, mountLibrary, openActor, openSegment, openWork } from "./support/libraryPage";
@@ -350,4 +350,54 @@ it("UI-68 the panels of 片单 end at the page, the other tabs keep the space fo
   await openSegment("作品");
   expect(page()).toBe("84px");
   removeStyles();
+});
+
+it("ui73_open_selection_bar_extends_scroll_room_for_lists_and_library_wall", () => {
+  const removeStyles = addStylesheets(
+    "components/styles/components/content.css",
+    "components/styles/components/selection-bar.css",
+    "features/collections/collections-works.css",
+    "features/library/library.css",
+    "features/collections/collections.css",
+  );
+  try {
+    const view = render(
+      <div className="mp-shell">
+        <div className="mp-content-scroll">
+          <div role="listbox" />
+        </div>
+        <div className="mp-library-page mp-content-panel">
+          <div role="listbox" />
+        </div>
+        <div className="mp-collections-content">
+          <div role="listbox" />
+        </div>
+        <div className="mp-selection-bar" data-open="false" />
+      </div>,
+    );
+    const scroller = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
+    const library = view.container.querySelector<HTMLElement>(".mp-library-page")!;
+    const collections = view.container.querySelector<HTMLElement>(".mp-collections-content")!;
+    const bar = view.container.querySelector<HTMLElement>(".mp-selection-bar")!;
+
+    expect(getComputedStyle(bar).bottom).toBe("40px");
+    expect(getComputedStyle(bar).height).toBe("56px");
+    expect(getComputedStyle(scroller).paddingBottom).toBe("84px");
+    expect(getComputedStyle(library).paddingBottom).toBe("84px");
+    expect(getComputedStyle(collections).paddingBottom).toBe("84px");
+
+    bar.setAttribute("data-open", "true");
+    const clearance = getComputedStyle(scroller).paddingBottom;
+    expect(clearance).not.toBe("84px");
+    expect(getComputedStyle(library).paddingBottom).toBe(clearance);
+    expect(getComputedStyle(collections).paddingBottom).toBe(clearance);
+    expect(getComputedStyle(scroller).scrollPaddingBottom).toBe(clearance);
+    expect(getComputedStyle(library).scrollPaddingBottom).toBe(clearance);
+    // Bar bottom (40) + bar height (56) + shared gap (12) = 108 px.
+    const matchPx = clearance === "108px" || (clearance.includes("40px") && clearance.includes("56px") && clearance.includes("12px"));
+    expect(matchPx, `unexpected open-bar clearance: ${clearance}`).toBe(true);
+    view.unmount();
+  } finally {
+    removeStyles();
+  }
 });

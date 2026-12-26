@@ -14,7 +14,7 @@
 .mp-collections-content { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 /* UI-68: the panel ends at the page, so its last row scrolls clear of the floating ball (UI-34). A loading, empty or
    error state stays centred in the whole panel. */
-.mp-collections-content:not(:has(> .mp-empty-region)) { padding-bottom: var(--space-84); scroll-padding-bottom: 84px; }
+.mp-collections-content:not(:has(> .mp-empty-region)) { padding-bottom: var(--list-bottom-clearance); scroll-padding-bottom: var(--list-bottom-clearance); }
 /* The panel scrolls and no part of it is pressed together: a part that hides its overflow would lose its last rows. */
 .mp-collections-content > * { flex-shrink: 0; }
 .mp-collection-unknown { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-height: 44px; padding: var(--space-4) var(--space-12); color: var(--color-ink-subtle); border-bottom: 1px solid var(--surface-border-color); }

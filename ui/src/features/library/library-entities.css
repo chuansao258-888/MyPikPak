@@ -4,7 +4,7 @@
 .mp-library-facet-x:hover { background: var(--surface-card-hover-bg); color: var(--color-ink-primary); }
 .mp-library-facet-menu { min-width: 250px; overflow: auto; }
 .mp-library-facet-menu button { display: flex; align-items: center; gap: var(--space-8); width: 100%; color: var(--color-ink-primary); text-align: start; cursor: pointer; }
-.mp-library-facet-menu em { margin-left: auto; color: var(--color-ink-muted); font-style: normal; font-variant-numeric: tabular-nums; }
+.mp-library-facet-menu em { flex: none; margin-left: auto; color: var(--color-ink-muted); font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mp-library-facet-check { width: 16px; color: var(--color-accent-text); }
 .mp-library-facet-search { padding: var(--space-4) var(--space-4) var(--space-6); }
 .mp-library-facet-none { margin: var(--space-6) var(--space-10); color: var(--color-ink-muted); font-size: var(--font-size-meta); }
@@ -32,7 +32,7 @@
 /* H0-L35: actor and series/studio names share one type scale. LIB-R1-1: the
    name and count rows reserve one line each so every card keeps one height. */
 .mp-lib-actor-name { max-width: 100%; min-height: 1.3em; overflow: hidden; color: var(--color-ink-primary); font-size: var(--font-size-title); font-weight: 500; line-height: 1.3; white-space: nowrap; }
-.mp-lib-entity-count { min-height: 1.3em; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.mp-lib-entity-count { min-height: 1.3em; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
 
 .mp-lib-entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: var(--space-28) var(--space-22); }
 .mp-lib-entity-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); color: var(--color-ink-primary); text-align: start; cursor: pointer; }
@@ -48,11 +48,11 @@
 .mp-lib-entity-card-name { max-width: 100%; min-height: 1.3em; overflow: hidden; font-size: var(--font-size-title); color: var(--color-ink-strong); line-height: 1.3; white-space: nowrap; }
 
 .mp-lib-tag-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 var(--space-24); }
-/* H0-L34: cap the row so the name and its count stay in one glance. */
-.mp-lib-tag-row { display: flex; align-items: center; max-width: 220px; height: 40px; padding: 0 var(--space-14); border-bottom: 1px solid var(--surface-row-separator); border-radius: var(--radius-inner); cursor: pointer; }
+/* H0-L34 / UI-71: cap the row, keep the shared gap, truncate the name, never shrink or wrap the count. */
+.mp-lib-tag-row { display: flex; align-items: center; gap: var(--space-8); max-width: 220px; height: 40px; padding: 0 var(--space-14); border-bottom: 1px solid var(--surface-row-separator); border-radius: var(--radius-inner); cursor: pointer; }
 .mp-lib-tag-row:hover, .mp-lib-tag-row:focus-visible { background: var(--surface-card-hover-bg); }
-.mp-lib-tag-row-name { min-width: 0; overflow: hidden; color: var(--color-ink-primary); white-space: nowrap; }
-.mp-lib-tag-row-count { margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
+.mp-lib-tag-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-ink-primary); white-space: nowrap; }
+.mp-lib-tag-row-count { flex: none; margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .mp-lib-entity-bar { display: flex; align-items: center; gap: var(--space-12); margin-bottom: var(--space-10); }
 .mp-lib-entity-header { display: flex; align-items: center; gap: var(--space-24); padding: var(--space-2) 0 var(--space-16); }

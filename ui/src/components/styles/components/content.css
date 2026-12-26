@@ -99,9 +99,15 @@
 /* UI-34: the library page is its own scroller (`overflow: auto`), so the outer page scroll keeps
    no bottom padding for it; otherwise the outer scroller could slide the panel under the toolbar
    and the sticky head would lose its gap. The library page carries the ball clearance itself. */
+/* UI-73: when a selection bar is open, lists scroll clear of the bar plus the shared gap. */
+.mp-shell:has(.mp-selection-bar[data-open="true"]),
+body:has(.mp-selection-bar[data-open="true"]) {
+  --list-bottom-clearance: var(--selection-bar-clearance);
+}
+
 .mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"]):not([style*="display: none"] *)):not(:has(.mp-library-page:not([style*="display: none"] *))) {
-  padding-bottom: var(--space-84);
-  scroll-padding-bottom: 84px;
+  padding-bottom: var(--list-bottom-clearance);
+  scroll-padding-bottom: var(--list-bottom-clearance);
 }
 
 .mp-page-slot {
@@ -513,6 +519,19 @@
   max-width: 420px;
   font-size: var(--font-size-14);
   color: var(--color-ink-secondary);
+}
+
+/* UI-72: state texts on the bare page background use the shared readability plate without shifting layout. */
+.mp-empty-region :is(.mp-empty-title, .mp-empty-desc):not(:empty) {
+  background: var(--state-read-plate);
+  border-radius: var(--state-read-plate-radius);
+  box-shadow: var(--state-read-plate-shadow);
+}
+
+:is(.mp-dialog, .mp-dialog-panel, [role="dialog"], .mp-content-panel, .mp-glass, .mp-glass-panel, .mp-glass-menu, .mp-notice-card, .mp-card) {
+  --state-read-plate: transparent;
+  --state-read-plate-radius: 0;
+  --state-read-plate-shadow: none;
 }
 
 @media (forced-colors: active) {

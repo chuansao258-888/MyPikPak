@@ -214,10 +214,10 @@ for (const width of [1440, 980] as const) {
     expect(navIcons.every(Boolean)).toBe(true);
     await page.screenshot({ path: path.join(SHOTS_DIR, `ui16-settings-basic-${width}.png`) });
 
-    // UI-35b: cache group moved from 通知 to 关于与更新 under 诊断与日志.
+    // UI-35b / LC-73: cache group moved from 通知 to 关于 under 诊断与日志.
     await dialog.getByRole("button", { name: "通知" }).click();
     await expect(dialog.getByRole("button", { name: "清理缓存" })).toHaveCount(0);
-    await dialog.getByRole("button", { name: "关于与更新" }).click();
+    await dialog.getByRole("button", { name: "关于" }).click();
     await expect(dialog.getByRole("heading", { name: "本地缓存" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "清理缓存" })).toBeVisible();
     await page.screenshot({ path: path.join(SHOTS_DIR, `ui35-about-${width}.png`) });
@@ -226,7 +226,7 @@ for (const width of [1440, 980] as const) {
     const gutter = await dialog.locator(".mp-settings-scroll").evaluate((node) => getComputedStyle(node).scrollbarGutter);
     expect(gutter).toContain("stable");
     const scrollWidths: number[] = [];
-    for (const label of ["基本", "外观", "关于与更新"]) {
+    for (const label of ["基本", "外观", "关于"]) {
       await dialog.getByRole("button", { name: label }).click();
       scrollWidths.push(await dialog.locator(".mp-settings-scroll").evaluate((node) => node.clientWidth));
     }

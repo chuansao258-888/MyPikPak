@@ -2,7 +2,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ActorGrid } from "../../src/features/library/components/ActorGrid";
+import { EntityCardGrid } from "../../src/features/library/components/EntityCardGrid";
 import { TagList } from "../../src/features/library/components/TagList";
+import { addStylesheets } from "./stylesheet-helpers";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
 import { EntitySegment } from "../../src/features/library/components/EntitySegment";
 import { applyEntityToFilter, entitySegment, type LibraryEntity, type LibraryWorkDetail } from "../../src/domain/library";
@@ -96,6 +98,43 @@ describe("LIB-1c entity surfaces", () => {
     expect(row).toHaveAttribute("aria-selected", "true");
     fireEvent.doubleClick(row);
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ entityId: 501 }));
+  });
+
+  it("ui71_tag_row_truncates_long_name_and_keeps_count_single_line_with_gap", () => {
+    const removeStyles = addStylesheets("components/works/truncate.css", "features/library/library-entities.css");
+    try {
+      const longName = "这是一个非常非常长的标签名称用来验证单行省略不会挤压作品计数";
+      const tagView = render(<TagList
+        items={[{ entityId: 601, kind: "tag", name: longName, count: 128, avatarEntryId: null, recentFolderIds: [] }]}
+        onOpen={vi.fn()} onRename={vi.fn()} onDelete={vi.fn()}
+      />);
+      const row = tagView.container.querySelector<HTMLElement>(".mp-lib-tag-row")!;
+      const name = tagView.container.querySelector<HTMLElement>(".mp-lib-tag-row-name")!;
+      const count = tagView.container.querySelector<HTMLElement>(".mp-lib-tag-row-count")!;
+      expect(name).toHaveAttribute("title", longName);
+      expect(getComputedStyle(row).gap).toBe("8px");
+      expect(getComputedStyle(name).overflow).toBe("hidden");
+      expect(getComputedStyle(name).textOverflow).toBe("ellipsis");
+      expect(getComputedStyle(name).whiteSpace).toBe("nowrap");
+      expect(getComputedStyle(count).flexShrink).toBe("0");
+      expect(getComputedStyle(count).whiteSpace).toBe("nowrap");
+      tagView.unmount();
+
+      const seriesView = render(<EntityCardGrid
+        items={[{ entityId: 701, kind: "series", name: longName, count: 42, avatarEntryId: null, recentFolderIds: [] }]}
+        coverFor={() => undefined} onOpen={vi.fn()}
+      />);
+      const cardName = seriesView.container.querySelector<HTMLElement>(".mp-lib-entity-card-name")!;
+      const cardCount = seriesView.container.querySelector<HTMLElement>(".mp-lib-entity-count")!;
+      expect(cardName).toHaveAttribute("title", longName);
+      expect(getComputedStyle(cardName).overflow).toBe("hidden");
+      expect(getComputedStyle(cardName).textOverflow).toBe("ellipsis");
+      expect(getComputedStyle(cardName).whiteSpace).toBe("nowrap");
+      expect(getComputedStyle(cardCount).whiteSpace).toBe("nowrap");
+      seriesView.unmount();
+    } finally {
+      removeStyles();
+    }
   });
 
   it("lib_b06_back_navigation", () => {

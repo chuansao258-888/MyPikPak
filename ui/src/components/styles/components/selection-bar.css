@@ -11,11 +11,11 @@
 }
 
 .mp-selection-bar {
-  bottom: 40px;
+  bottom: var(--selection-bar-bottom);
   width: auto;
   min-width: 60px;
   max-width: min(92vw, 640px);
-  height: 56px;
+  height: var(--selection-bar-height);
   padding: 0 var(--space-10);
   gap: var(--space-2);
   border-radius: var(--radius-28);

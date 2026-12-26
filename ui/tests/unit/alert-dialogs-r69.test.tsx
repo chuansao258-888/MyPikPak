@@ -140,10 +140,6 @@ it("ui_r69_about_clear_cache_dialog_uses_alert_layout_and_desc", async () => {
     <AboutSection
       appVersion="0.12.0-beta.7"
       buildChannel="beta"
-      canCheckUpdate={false}
-      checkingUpdate={false}
-      updateResult={null}
-      onCheckUpdate={vi.fn()}
       cacheBytes={1024 * 1024}
       canClearCache
       cacheClearing={false}

@@ -40,7 +40,7 @@ export function OrganizeRunPanel({ model }: { model: OrganizeModel }) {
         : currentName
           ? <span className="mp-scrape-progress-meta mp-text-truncate" title={text.moving(currentName)}>{text.moving(currentName)}</span>
           : <span className="mp-scrape-progress-meta">{text.movedMeta(progress?.moved ?? 0)}</span>}
-      {model.active && <span className="mp-scrape-progress-meta">{text.backgroundHint}</span>}
+      {model.active && <span className="mp-scrape-progress-meta">{undo ? text.undoBackgroundHint : text.backgroundHint}</span>}
       {spaceCode
         ? <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth undone={zhCN.driveSpace.undone.organized(Math.max(0, total - done))} />
         : showError && <InlineNotice tone="error" message={organizeErrorText(stopCode)} />}

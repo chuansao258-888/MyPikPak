@@ -160,7 +160,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
           checked={active.includes(value.entityId)}
           onClick={() => { close(true); onChange(toggleFacet(filter, picker.kind, value.entityId)); }}>
           <span className="mp-library-facet-check" aria-hidden="true">{active.includes(value.entityId) ? "✓" : ""}</span>
-          <span>{value.name}</span>
+          <span className="mp-text-truncate" title={value.name}>{value.name}</span>
           <em>{value.count}</em>
         </MenuItem>)}
         {visible.length === 0 && <p className="mp-library-facet-none">{zhCN.library.facets.empty}</p>}

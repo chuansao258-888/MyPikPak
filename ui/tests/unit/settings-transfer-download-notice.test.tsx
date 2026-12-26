@@ -80,7 +80,7 @@ describe("Settings transfer, download and notifications sections", () => {
     fireEvent.click(await screen.findByRole("button", { name: "通知" }));
 
     expect(await screen.findByText(/系统通知权限未开启/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "关于与更新" }));
+    fireEvent.click(screen.getByRole("button", { name: "关于" }));
     expect(await screen.findByText(/当前缓存占用：12\.0 MB/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "清理缓存" }));
@@ -99,7 +99,7 @@ describe("Settings transfer, download and notifications sections", () => {
       },
     };
     render(<Harness port={port} />);
-    fireEvent.click(await screen.findByRole("button", { name: "关于与更新" }));
+    fireEvent.click(await screen.findByRole("button", { name: "关于" }));
 
     expect(await screen.findByText(/当前缓存占用：计算中…/)).toBeInTheDocument();
     const clearBtn = screen.getByRole("button", { name: "清理缓存" });

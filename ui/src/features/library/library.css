@@ -7,7 +7,7 @@
 .mp-library-page.mp-content-panel { padding-top: 0; }
 /* UI-34: the floating-ball clearance for lists lives on the library's own scroller (the outer
    `.mp-content-scroll` no longer pads for it, so it cannot scroll the panel under the toolbar). */
-.mp-library-page:has(:is([role="listbox"], [role="grid"], [role="list"])) { padding-bottom: var(--space-84); scroll-padding-bottom: 84px; }
+.mp-library-page:has(:is([role="listbox"], [role="grid"], [role="list"])) { padding-bottom: var(--list-bottom-clearance); scroll-padding-bottom: var(--list-bottom-clearance); }
 /* UI-68: 片单 scrolls inside its own panels. They end at the page, like the walls of the other tabs, and
    .mp-collections-content carries the clearance. */
 .mp-library-page:has(> .mp-library-collections:not([inert])) { padding-bottom: 0; scroll-padding-bottom: 0; }

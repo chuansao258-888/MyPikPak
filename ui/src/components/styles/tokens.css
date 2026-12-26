@@ -262,6 +262,11 @@
   --pinned-title-row-height: 36px;
   --pinned-content-gap: 8px;
   --grid-gap: 20px;
+  /* UI-34 / UI-73: floating-ball clearance and open selection-bar clearance (bottom 40 + height 56 + gap 12). */
+  --selection-bar-bottom: var(--space-40);
+  --selection-bar-height: 56px;
+  --selection-bar-clearance: calc(var(--selection-bar-bottom) + var(--selection-bar-height) + var(--space-12));
+  --list-bottom-clearance: var(--space-84);
   /* UI-R56-12: a centred page state is raised by 4% of its own height. */
   --empty-optical-offset: -4%;
   --main-col-center: calc((100% + var(--sidebar-width) + var(--content-gap)) / 2);
@@ -503,6 +508,10 @@
      every wallpaper at brightness 60/120 and transparency 0/100. */
   --surface-read-plate: rgb(255 255 255 / 0.9);
   --surface-chip-plate: rgb(255 255 255 / 0.9);
+  /* UI-72: state-text readability plate; containers (dialogs, panels, cards, glass) reset these. */
+  --state-read-plate: var(--surface-read-plate);
+  --state-read-plate-radius: var(--radius-8);
+  --state-read-plate-shadow: 0 0 0 var(--space-4) var(--surface-read-plate);
 
   /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
   --tint-video: #eceafb;    --hue-video: #6b5bd6;

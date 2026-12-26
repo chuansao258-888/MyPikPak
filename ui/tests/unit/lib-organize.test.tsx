@@ -535,6 +535,16 @@ describe("library organize page (LIB-B34..B47)", () => {
     await waitFor(() => expect(fake.port.organizeStop).toHaveBeenCalled());
   });
 
+  it("lib_b72_running_undo_shows_undo_background_hint", async () => {
+    const fake = makePort({ status: statusFixture(runFixture("undoing"), counts(10, 3, 7)) });
+    render(<Host fake={fake} listDirectory={makeListDirectory()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "正在撤销" }));
+    const popover = await screen.findByRole("dialog", { name: "整理进度" });
+    expect(popover).toHaveTextContent("正在撤销 3 / 10");
+    expect(popover).toHaveTextContent("可以关闭这个面板，撤销会继续");
+    expect(popover).not.toHaveTextContent("可以关闭这个面板，整理会继续");
+  });
+
   async function finishWith(fake: FakePort, getModel: () => OrganizeModel, event: OrganizeProgress) {
     await act(async () => { await getModel().start(); });
     fake.emit(event);
