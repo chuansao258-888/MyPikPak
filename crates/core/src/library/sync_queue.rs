@@ -247,9 +247,10 @@ impl LibrarySyncQueue {
                             }
                         };
                         // The changed tags count as written rows, so that the pages read again.
-                        let outcome = outcome.and_then(|mut stats| {
-                            stats.rows_written += unified?.rows_written;
-                            Ok(stats)
+                        // A failed merge is no failed sync: the next sync tries it again.
+                        let outcome = outcome.map(|mut stats| {
+                            stats.rows_written += unified.map_or(0, |merged| merged.rows_written);
+                            stats
                         });
                         notify_finished(notifier.as_ref(), &account, &requested, &outcome);
                     }

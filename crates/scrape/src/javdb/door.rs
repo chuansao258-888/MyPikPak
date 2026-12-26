@@ -260,13 +260,19 @@ mod tests {
     }
 
     impl ScrapeHttp for Unavailable {
-        fn send(&self, _: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+        fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
             let mut sent = self.sent.lock().unwrap();
             *sent += 1;
             let (status, body) = if *sent == 1 {
                 (503, self.body)
             } else {
                 (200, "")
+            };
+            // The rule of the real transport: without it the page never gets here.
+            let body = if crate::http::reads_body(request.site, status) {
+                body
+            } else {
+                ""
             };
             Box::pin(async move {
                 Ok(HttpResponse {

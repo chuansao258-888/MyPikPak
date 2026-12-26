@@ -197,6 +197,19 @@ async fn scr_r3_a_search_hit_asks_no_further_ids() {
     assert_eq!(shop.asked(), ["search", "ekdv00321"]);
 }
 
+#[tokio::test]
+async fn scr_r3_a_search_hit_of_a_longer_label_does_not_hide_the_known_id() {
+    let shop = Shop {
+        search: vec!["ekdv00321"],
+        contents: vec![("ekdv00321", "EKDV-321"), ("1dv00321", "DV-321")],
+        ..Default::default()
+    };
+    let hits = Dmm.find(&shop, "DV-321", None).await.unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].candidate_id, "1dv00321");
+    assert_eq!(shop.asked(), ["search", "ekdv00321", "known", "1dv00321"]);
+}
+
 #[test]
 fn scr_r3_malformed_known_answer_is_an_error() {
     for data in [

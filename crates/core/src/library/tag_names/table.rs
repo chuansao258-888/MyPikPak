@@ -1,14 +1,14 @@
 //! Data only: one line per shown name with the other spellings of the sources
 //! (JavDB Traditional Chinese, DMM and the uncensored sites Japanese, Tokyo-Hot English).
 
-/// Start of the names of extras, folded.
-pub(super) const HIDDEN_PREFIXES: &[&str] = &["特典", "おまけ映像"];
+/// Start of the Japanese names of extras, folded. 「特典」 alone is a Chinese word that a user may type.
+pub(super) const HIDDEN_PREFIXES: &[&str] = &["特典あり", "特典付", "特典対象", "おまけ映像"];
 
 /// Names that describe the offer or the technique, not the work.
 #[rustfmt::skip]
 pub(super) const HIDDEN: &[&str] = &[
-    "ハイビジョン", "高画質", "高畫質", "ハイクオリティVR",
-    "デジモ", "數位馬賽克", "DVDトースター", "Blu-ray（ブルーレイ）",
+    "ハイビジョン", "高画質", "ハイクオリティVR",
+    "デジモ", "DVDトースター", "Blu-ray（ブルーレイ）",
     "独占配信", "獨佔配信", "DMM独占", "配信専用", "FANZA配信限定", "先行配信",
     "予約商品", "サンプル動画", "セット商品", "アウトレット", "期間限定セール", "セール",
     "MGSだけのおまけ映像付き",
@@ -28,6 +28,9 @@ pub(super) const HIDDEN_FROM_SOURCES: &[&str] = &[
 
 #[rustfmt::skip]
 pub(super) const NAMES: &[(&str, &[&str])] = &[
+    // Of the technique: only the tags of a source lose them (HIDDEN_FROM_SOURCES)
+    ("高画质", &["高畫質"]),
+    ("数位马赛克", &["數位馬賽克"]),
     // Kind of production
     ("单体作品", &["單體作品", "単体作品"]),
     ("素人", &["素人作品", "Amateur"]),

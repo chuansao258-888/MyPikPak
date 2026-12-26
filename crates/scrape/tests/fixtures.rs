@@ -91,12 +91,16 @@ impl ScrapeHttp for Capture {
         let mut calls = self.0.lock().unwrap();
         calls.push(r);
         let body = if calls.len() == 1 {
-            SEARCH
+            SEARCH.to_owned()
         } else {
-            r#"{"data":{"ppvContent":null}}"#
+            // Nothing under the asked id, nor under any alias of the known ids.
+            let mut data = serde_json::json!({"ppvContent":null});
+            for i in 0..15 {
+                data[format!("a{i}")] = serde_json::Value::Null;
+            }
+            serde_json::json!({ "data": data }).to_string()
         }
-        .as_bytes()
-        .to_vec();
+        .into_bytes();
         Box::pin(async move {
             Ok(HttpResponse {
                 status: 200,
@@ -282,11 +286,20 @@ async fn lib_b13_outbound_contains_only_code() {
     );
     Dmm.lookup(&http, "START-100").await.unwrap();
     let calls = http.0.lock().unwrap();
-    assert_eq!(calls.len(), 2);
+    assert_eq!(calls.len(), 3);
     assert!(
         calls
             .iter()
             .all(|r| r.url == "https://api.video.dmm.co.jp/graphql")
+    );
+    let known = calls[2].json.as_ref().unwrap()["variables"]
+        .as_object()
+        .unwrap();
+    assert!(!known.is_empty());
+    assert!(
+        known
+            .values()
+            .all(|id| id.as_str().unwrap().ends_with("start00100"))
     );
     assert_eq!(
         calls[0].json.as_ref().unwrap()["variables"],

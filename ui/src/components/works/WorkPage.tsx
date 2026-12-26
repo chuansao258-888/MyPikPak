@@ -37,6 +37,8 @@ interface Props {
   extraActions?: ReactNode;
   /** H0-L33: page-specific actions folded into the ⋯ menu next to 恢复自动封面. */
   moreActions?: (run: (action: () => void) => void) => ReactNode;
+  /** Stands under the title, also while the details are missing. */
+  notice?: ReactNode;
   metadataSection?: ReactNode;
   folder: DriveEntry;
   detail: WorkDetail | null;
@@ -61,7 +63,7 @@ interface Props {
   onCoverError?: () => void;
 }
 
-export function WorkPage({ labels, extraActions, moreActions, metadataSection, folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
+export function WorkPage({ labels, extraActions, moreActions, notice, metadataSection, folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
   const pageRef = useRef<HTMLDivElement>(null);
   useWorkThumbnails(pageRef, detail, onVisibleThumbnails);
   const [othersOpen, setOthersOpen] = useState(false);
@@ -105,13 +107,16 @@ export function WorkPage({ labels, extraActions, moreActions, metadataSection, f
     <header className="mp-work-hero">
       <div className="mp-work-heading">
         <h1 tabIndex={-1} className="mp-text-clamp-2" title={folder.name}>{folder.name}</h1>
-        {!detail ? <p role="status">{labels.loadingWork}</p> : <>
+        {!detail ? <p role="status">{labels.loadingWork}</p> : (
           <div className="mp-work-facts">
             {detail.videos.length > 0 && <span>{labels.videoCount(detail.videos.length)}</span>}
             {size > 0 && <span>{formatByteSize(size, "file", "", { compact: true })}</span>}
             {subtitles > 0 && <span>{labels.subtitleCount(subtitles)}</span>}
             {stills.length > 0 && <span>{labels.stillCount(stills.length)}</span>}
           </div>
+        )}
+        {notice}
+        {detail && <>
           {metadataSection}
           {memberships.length > 0 && <div className="mp-work-also">{labels.alsoIn}
             {memberships.map(({ id, label }) => <Button key={id} variant="secondary" size="sm" onClick={() => onAlsoIn(id)}>{label}</Button>)}

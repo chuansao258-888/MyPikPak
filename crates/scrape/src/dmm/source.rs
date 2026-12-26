@@ -41,33 +41,46 @@ impl Dmm {
             let word = query_word(code).ok_or(DomainError::InvalidInput)?;
             let mut ids = graphql::ids(&post(http, graphql::search(&word)).await?)?;
             ids.retain(|id| id.ends_with(&word));
-            if ids.is_empty() {
-                // SCR-R3: the search does not find ids that carry a maker number in front.
-                let asked = digital_ids(code);
-                let data = post(http, graphql::known_ids(&asked)).await?;
-                ids = graphql::known_hits(&data, code, asked.len())?;
-                ids.truncate(SCRAPE_DMM_KNOWN_ID_DETAILS);
+            let hits = details(http, code, ids, observer).await?;
+            if !hits.is_empty() {
+                return Ok(hits);
             }
-            let mut hits = vec![];
-            let mut reported = false;
-            for id in ids {
-                let data = post(http, graphql::detail(&id)).await?;
-                if let Some(hit) = graphql::parse(&data, code)?
-                    && hit.candidate_id == id
-                {
-                    if !reported
-                        && !hit.metadata.title.is_empty()
-                        && let Some(observer) = observer
-                    {
-                        observer.first_detail(&hit);
-                        reported = true;
-                    }
-                    hits.push(hit);
-                }
-            }
-            Ok(hits)
+            // SCR-R3: the search does not find ids that carry a maker number in front,
+            // and what it finds may belong to a longer label (EKDV for DV).
+            let asked = digital_ids(code);
+            let data = post(http, graphql::known_ids(&asked)).await?;
+            let mut ids = graphql::known_hits(&data, code, asked.len())?;
+            ids.truncate(SCRAPE_DMM_KNOWN_ID_DETAILS);
+            details(http, code, ids, observer).await
         })
     }
+}
+
+/// The candidates of these ids that carry `code`; the first with a title is reported at once.
+async fn details(
+    http: &dyn ScrapeHttp,
+    code: &str,
+    ids: Vec<String>,
+    observer: Option<&dyn ScrapeObserver>,
+) -> Result<Vec<ScrapeCandidate>, DomainError> {
+    let mut hits: Vec<ScrapeCandidate> = vec![];
+    let mut reported = false;
+    for id in ids {
+        let data = post(http, graphql::detail(&id)).await?;
+        if let Some(hit) = graphql::parse(&data, code)?
+            && hit.candidate_id == id
+        {
+            if !reported
+                && !hit.metadata.title.is_empty()
+                && let Some(observer) = observer
+            {
+                observer.first_detail(&hit);
+                reported = true;
+            }
+            hits.push(hit);
+        }
+    }
+    Ok(hits)
 }
 
 #[cfg(test)]

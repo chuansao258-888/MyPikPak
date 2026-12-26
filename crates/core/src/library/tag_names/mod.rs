@@ -65,7 +65,7 @@ mod tests {
             assert_eq!(tag_name(spelling), None, "{spelling}");
         }
         for name in table::HIDDEN_FROM_SOURCES {
-            assert!(seen.insert(fold_facet_query(name)), "{name}");
+            assert!(!table::HIDDEN.contains(name), "{name}");
             assert_eq!(tag_name(name), Some(*name), "a stored one stays");
             let mut tags = vec![(*name).to_owned(), "巨乳".to_owned()];
             unify(&mut tags);
@@ -102,5 +102,11 @@ mod tests {
             assert_eq!(tag_name(source), None, "{source}");
         }
         assert_eq!(tag_name("自分の分類"), Some("自分の分類"));
+        // Words that a user may have typed are never dropped from the library.
+        assert_eq!(tag_name("特典版"), Some("特典版"));
+        assert_eq!(tag_name("高畫質"), Some("高画质"));
+        let mut tags = vec!["高畫質".to_owned(), "數位馬賽克".to_owned()];
+        unify(&mut tags);
+        assert!(tags.is_empty(), "a source loses them: {tags:?}");
     }
 }

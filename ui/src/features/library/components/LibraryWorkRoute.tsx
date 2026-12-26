@@ -109,12 +109,10 @@ export function LibraryWorkRoute({
             setEditing(true);
           })}>{text.manual}</MenuItem>
         </>}
-        metadataSection={<>
-          <IncompleteWrites job={job} folderId={work.folderId} />
-          {canInjectEditor && codeForm
-            ? cloneElement(metadataSection as ReactElement<{ manualCodeEditor?: ReactNode }>, { manualCodeEditor: codeForm })
-            : metadataSection}
-        </>}
+        notice={<IncompleteWrites job={job} folderId={work.folderId} />}
+        metadataSection={canInjectEditor && codeForm
+          ? cloneElement(metadataSection as ReactElement<{ manualCodeEditor?: ReactNode }>, { manualCodeEditor: codeForm })
+          : metadataSection}
         folder={folder}
         detail={detail}
         summary={summary}

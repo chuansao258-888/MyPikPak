@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { WorkPage } from "../../src/components/works/WorkPage";
 import { zhCN } from "../../src/locales/zh-CN";
 import type { DriveEntry, WorkDetail } from "../../src/components/works/types";
@@ -69,6 +69,22 @@ function resumeSummary(folderId: string, updatedAtMs?: number): WorkSummary {
 const work = (id: string): LibraryWork => ({
   folderId: id, rootId: "root", state: "scraped", visible: true, code: `ABP-${id}`, manualCode: null,
   title: `Title ${id}`, releaseDate: null, discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0,
+});
+
+describe("UI-83 g notice of a work", () => {
+  it("ui83_the_notice_stands_under_the_title_with_and_without_details", () => {
+    const props = {
+      labels: zhCN.shell.works.workPage, folder, thumbnails: new Map<string, string>(),
+      notice: <p data-testid="notice">x</p>, metadataSection: <p data-testid="meta">y</p>,
+      onPlay: () => {}, onReveal: () => {}, onDownload: () => {}, onAdd: () => {},
+      onOpenStill: () => {}, onSetCover: () => {}, onRemove: () => {}, onAlsoIn: () => {},
+    };
+    const { rerender } = render(<WorkPage {...props} detail={null} />);
+    expect(screen.getByTestId("notice")).toBeTruthy();
+    expect(screen.queryByTestId("meta")).toBeNull();
+    rerender(<WorkPage {...props} detail={workDetail()} />);
+    expect(screen.getByTestId("notice").nextElementSibling).toBe(screen.getByTestId("meta"));
+  });
 });
 
 describe("LUR2-1/R5/R9 hero cover", () => {

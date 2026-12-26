@@ -38,6 +38,15 @@ pub fn status_outcome(status: u16) -> ScrapeStatus {
     }
 }
 
+/// SCR-R4: only its page tells the check of JavDB from a busy server, and both may answer 503.
+pub(crate) fn reads_body(site: Site, status: u16) -> bool {
+    match status_outcome(status) {
+        ScrapeStatus::Ok => true,
+        ScrapeStatus::Error => site == Site::JavDb,
+        ScrapeStatus::NoResult => false,
+    }
+}
+
 /// Whether `status` is an HTTP redirect (BE-R1 via `classify_http`).
 pub fn is_redirect_status(status: u16) -> bool {
     let signal = ErrorSignal {
@@ -305,7 +314,7 @@ impl ScrapeHttp for ReqwestScrapeHttp {
                 })
                 .flatten();
             let mut body = Vec::new();
-            if status_outcome(status) == ScrapeStatus::Ok {
+            if reads_body(r.site, status) {
                 let cap = r.max_bytes.unwrap_or(12 * 1024 * 1024);
                 while let Some(chunk) = response
                     .chunk()

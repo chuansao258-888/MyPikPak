@@ -6268,7 +6268,7 @@
       "kind": "rust-fn",
       "name": "enqueue_full",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 262,
+      "line": 263,
       "signature": "pub fn enqueue_full(&self, account: &str, requested: &BTreeSet<String>)",
       "doc": ""
     },
@@ -6276,7 +6276,7 @@
       "kind": "rust-fn",
       "name": "enqueue_parents",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 271,
+      "line": 272,
       "signature": "pub fn enqueue_parents(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -6284,7 +6284,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 284,
+      "line": 285,
       "signature": "fn enqueue(&self, account: &str, incoming: PendingSync)",
       "doc": ""
     },
@@ -6292,7 +6292,7 @@
       "kind": "rust-fn",
       "name": "generation_activated",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 293,
+      "line": 294,
       "signature": "fn generation_activated(&self, account: &str)",
       "doc": ""
     },
@@ -6300,7 +6300,7 @@
       "kind": "rust-fn",
       "name": "patches_applied",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 296,
+      "line": 297,
       "signature": "fn patches_applied(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -6325,15 +6325,15 @@
       "name": "HIDDEN_PREFIXES",
       "path": "crates/core/src/library/tag_names/table.rs",
       "line": 5,
-      "signature": "pub(super) const HIDDEN_PREFIXES: &[&str] = &[\"特典\", \"おまけ映像\"]",
-      "doc": "Start of the names of extras, folded."
+      "signature": "pub(super) const HIDDEN_PREFIXES: &[&str] = &[\"特典あり\", \"特典付\", \"特典対象\", \"おまけ映像\"]",
+      "doc": "Start of the Japanese names of extras, folded. 「特典」 alone is a Chinese word that a user may type."
     },
     {
       "kind": "rust-const",
       "name": "HIDDEN",
       "path": "crates/core/src/library/tag_names/table.rs",
       "line": 9,
-      "signature": "pub(super) const HIDDEN: &[&str] = &[ \"ハイビジョン\", \"高画質\", \"高畫質\", \"ハイクオリティVR\", \"デジモ\", \"數位馬賽克\", \"DVDトースター\", \"Blu-ray（ブルーレイ）\", \"独占配信\", \"獨佔配信\", \"DMM独占\", \"配信専用\", \"FANZA配信限定\", \"先行配信\", \"予約商品\", \"サンプル動画\", \"セット商品\", \"アウトレット\", \"期間限定セール\", \"セール\", \"MGSだけのおまけ映像付き\", ]",
+      "signature": "pub(super) const HIDDEN: &[&str] = &[ \"ハイビジョン\", \"高画質\", \"ハイクオリティVR\", \"デジモ\", \"DVDトースター\", \"Blu-ray（ブルーレイ）\", \"独占配信\", \"獨佔配信\", \"DMM独占\", \"配信専用\", \"FANZA配信限定\", \"先行配信\", \"予約商品\", \"サンプル動画\", \"セット商品\", \"アウトレット\", \"期間限定セール\", \"セール\", \"MGSだけのおまけ映像付き\", ]",
       "doc": "Names that describe the offer or the technique, not the work."
     },
     {
@@ -6349,7 +6349,7 @@
       "name": "NAMES",
       "path": "crates/core/src/library/tag_names/table.rs",
       "line": 30,
-      "signature": "pub(super) const NAMES: &[(&str, &[&str])] = &[ // Kind of production (\"单体作品\", &[\"單體作品\", \"単体作品\"]), (\"素人\", &[\"素人作品\", \"Amateur\"]), (\"企划\", &[\"企劃\", \"企画\"]), (\"纪录片\", &[\"紀錄片\", \"ドキュメンタリー\", \"Documentary\"]), (\"剧情\", &[\"劇情\", \"戲劇\", \"ドラマ\"]), (\"合集\", &[\"ベスト・総集編\", \"総集編\", \"精選・綜合\", \"Compilation\"]), (\"女优合集\", &[\"女優ベスト・…",
+      "signature": "pub(super) const NAMES: &[(&str, &[&str])] = &[ // Of the technique: only the tags of a source lose them (HIDDEN_FROM_SOURCES) (\"高画质\", &[\"高畫質\"]), (\"数位马赛克\", &[\"數位馬賽克\"]), // Kind of production (\"单体作品\", &[\"單體作品\", \"単体作品\"]), (\"素人\", &[\"素人作品\", \"Amateur\"]), (\"企划\", &[\"企劃\", \"企画\"]), (\"纪录片\", &[\"紀錄片\", \"ドキュメンタリー…",
       "doc": ""
     },
     {
