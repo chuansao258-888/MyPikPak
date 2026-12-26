@@ -45,11 +45,14 @@ fn returned_state(previous: &LibraryWork, merged_code: Option<&str>) -> WorkStat
 ///   entry is gone AND `last_parent_id` is in the active generation with
 ///   `search_folder_coverage.complete = 1`. Anything else stays unknown and
 ///   keeps its stored state untouched.
+/// - `ambiguous` holds the discovered folders whose videos carry several
+///   numbers (LIB-B69); only these lose a stored number.
 pub fn discovery_diff(
     existing: &[LibraryWork],
     discovered: &[LibraryWork],
     confirmed_outside: &HashSet<String>,
     confirmed_missing: &HashSet<String>,
+    ambiguous: &HashSet<String>,
 ) -> DiscoveryDiff {
     let old = existing
         .iter()
@@ -69,15 +72,19 @@ pub fn discovery_diff(
         value.manual_code = previous.manual_code.clone();
         value.title = previous.title.clone().or(value.title);
         value.release_date = previous.release_date.clone().or(value.release_date);
-        value.code = previous.code.clone().or(value.code);
+        let manual_code = previous.manual_code.clone().filter(|code| !code.is_empty());
+        let written = previous.has_nfo || previous.has_scraped_metadata;
+        // LIB-B69: the new rule can drop a number an older version stored.
+        let dropped = ambiguous.contains(&new.folder_id) && manual_code.is_none() && !written;
+        value.code = if dropped {
+            None
+        } else {
+            previous.code.clone().or(value.code)
+        };
         // CRX-1: the kind follows the effective code (`manual_code` first,
         // else the retained code); the discovered kind is used only while the
         // effective code is still the discovered code.
-        let effective_code = previous
-            .manual_code
-            .clone()
-            .filter(|code| !code.is_empty())
-            .or_else(|| value.code.clone());
+        let effective_code = manual_code.or_else(|| value.code.clone());
         value.code_kind = effective_code.as_deref().map(|code| {
             let discovered_matches = new.code.as_deref() == Some(code);
             match new.code_kind.clone() {
@@ -88,7 +95,9 @@ pub fn discovery_diff(
         value.discovered_at_ms = previous.discovered_at_ms;
         value.has_nfo = previous.has_nfo;
         value.has_scraped_metadata = previous.has_scraped_metadata;
-        value.state = if matches!(previous.state, WorkState::Missing | WorkState::Outside) {
+        value.state = if dropped {
+            WorkState::NoCode
+        } else if matches!(previous.state, WorkState::Missing | WorkState::Outside) {
             returned_state(previous, effective_code.as_deref())
         } else if previous.state == WorkState::NoCode && effective_code.is_some() {
             // LC-44: 无番号 is only possible without an effective code; a stored
@@ -119,14 +128,15 @@ pub fn discovery_diff(
 }
 
 /// True when a discovered snapshot forces a stored column to change. Sync
-/// writes only `root_id`, `state`, `visible`, `code` (fill-only), `code_kind`
-/// (follows the effective code, CRX-1), `last_parent_id` and `updated_at`.
+/// writes only `root_id`, `state`, `visible`, `code` (fill or LIB-B69 clear),
+/// `code_kind` (follows the effective code, CRX-1), `last_parent_id` and
+/// `updated_at`.
 fn is_changed(previous: &LibraryWork, next: &LibraryWork) -> bool {
     previous.root_id != next.root_id
         || previous.state != next.state
         || previous.visible != next.visible
         || previous.last_parent_id != next.last_parent_id
-        || (previous.code.is_none() && next.code.is_some())
+        || previous.code != next.code
         || previous.code_kind != next.code_kind
 }
 

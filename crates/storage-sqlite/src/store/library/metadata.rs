@@ -62,11 +62,11 @@ pub(super) fn code_kind_pair(
 const STAMP_SQL: &str = "UPDATE library_works SET nfo_entry_id=?3,nfo_modified_at=?4,state=CASE WHEN ?5 THEN 'nfo_invalid' ELSE state END WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
 const PENDING_SQL:&str="SELECT w.folder_id,e.entry_id,e.modified_at,e.size_bytes,w.nfo_entry_id,w.nfo_modified_at,e.display_name
 FROM library_works w JOIN search_index_generations g ON g.account_scope=w.account_scope AND g.state='active'
-JOIN search_index_entries e ON e.account_scope=w.account_scope AND e.generation=g.generation AND e.parent_id=w.folder_id
-WHERE w.account_scope=?1 AND w.visible=1 AND e.entry_kind='file' AND lower(e.display_name) LIKE '%.nfo'
+JOIN search_index_entries e INDEXED BY idx_search_entries_sidecar ON e.account_scope=w.account_scope AND e.generation=g.generation AND e.parent_id=w.folder_id
+WHERE w.account_scope=?1 AND w.visible=1 AND e.entry_kind='file' AND substr(lower(e.display_name),-4) IN ('.srt','.ass','.ssa','.vtt','.nfo') AND substr(lower(e.display_name),-4)='.nfo'
 AND NOT EXISTS(SELECT 1 FROM library_write_ops op WHERE op.account_scope=w.account_scope AND op.folder_id=w.folder_id AND op.step<>'done')
 ORDER BY w.folder_id,lower(e.display_name)='movie.nfo' DESC,e.entry_id";
-const VIDEO_SQL: &str = "SELECT display_name FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE account_scope=?1 AND g.state='active' AND parent_id=?2 AND category='video'";
+const VIDEO_SQL: &str = "SELECT e.display_name FROM search_index_entries e INDEXED BY idx_search_entries_video JOIN search_index_generations g ON g.account_scope=e.account_scope AND g.generation=e.generation WHERE e.account_scope=?1 AND g.state='active' AND e.parent_id=?2 AND e.entry_kind='file' AND e.category='video'";
 
 const COVER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE account_scope=?1 AND g.state='active' AND parent_id=?2 AND entry_kind='file' AND lower(display_name)='fanart.jpg')";
 
@@ -326,4 +326,101 @@ pub(super) fn pending_nfos(
         }
         Ok(result)
     })
+}
+
+#[cfg(test)]
+mod perf5_tests {
+    use super::{PENDING_SQL, VIDEO_SQL, pending_nfos};
+    use crate::migrations;
+    use crate::store::SqliteTransferStore;
+    use rusqlite::Connection;
+
+    fn empty_db() -> Connection {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        conn
+    }
+
+    fn plan(conn: &Connection, sql: &str, args: &[&dyn rusqlite::ToSql]) -> String {
+        let explain = format!("EXPLAIN QUERY PLAN {sql}");
+        let mut stmt = conn
+            .prepare(&explain)
+            .unwrap_or_else(|error| panic!("{error}: {explain}"));
+        let rows = stmt.query_map(args, |row| row.get::<_, String>(3)).unwrap();
+        let mut lines = Vec::new();
+        for row in rows {
+            lines.push(row.unwrap());
+        }
+        lines.join("\n")
+    }
+
+    #[test]
+    fn perf5_pending_nfo_scan_uses_sidecar_index_on_empty_db() {
+        let conn = empty_db();
+        let access = plan(&conn, PENDING_SQL, &[&"a"]);
+        assert!(
+            access.contains("USING INDEX idx_search_entries_sidecar"),
+            "{access}"
+        );
+        assert!(!access.contains("SCAN search_index_entries"), "{access}");
+    }
+
+    #[test]
+    fn perf5_video_query_uses_video_index_on_empty_db() {
+        let conn = empty_db();
+        let (account, folder) = ("a", "w");
+        let args: Vec<&dyn rusqlite::ToSql> = vec![&account, &folder];
+        let access = plan(&conn, VIDEO_SQL, &args);
+        assert!(
+            access.contains("USING INDEX idx_search_entries_video"),
+            "{access}"
+        );
+        assert!(!access.contains("SCAN search_index_entries"), "{access}");
+    }
+
+    #[test]
+    fn perf5_pending_nfos_edges_match_old_rules() {
+        let temp = tempfile::tempdir().unwrap();
+        let database = temp.path().join("metadata.sqlite3");
+        let store = SqliteTransferStore::open(&database).unwrap();
+        let conn = Connection::open(&database).unwrap();
+        conn.execute_batch(
+            "INSERT INTO search_index_generations(account_scope,generation,state,coverage,started_at) VALUES('a',1,'active','complete',1);
+             INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,discovered_at,updated_at) VALUES('a','w','r','unscraped',1,1,1),('a','x','r','unscraped',1,1,1);
+             INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,modified_at) VALUES
+               ('a',1,'nm','w','movie.nfo','movie.nfo','file','other',100,1),
+               ('a',1,'nx','x','X.NFO','x.nfo','file','other',100,2),
+               ('a',1,'ns','w','nfo','nfo','file','other',100,3),
+               ('a',1,'na','w','abc','abc','file','other',100,4),
+               ('a',1,'nd','w','.nfo','.nfo','file','other',100,5),
+               ('a',1,'not','w','ignore.nfo.txt','ignore.nfo.txt','file','other',100,6),
+               ('a',1,'vx','x','x.mp4','x.mp4','file','video',100,7);",
+        )
+        .unwrap();
+        // The statement returns what the old `LIKE '%.nfo'` returned; one item
+        // per work is then taken from it.
+        let ids = |sql: &str| {
+            conn.prepare(sql)
+                .unwrap()
+                .query_map(["a"], |row| row.get::<_, String>(1))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        let old = PENDING_SQL
+            .replace(" INDEXED BY idx_search_entries_sidecar", "")
+            .replace(
+                "substr(lower(e.display_name),-4) IN ('.srt','.ass','.ssa','.vtt','.nfo') AND substr(lower(e.display_name),-4)='.nfo'",
+                "lower(e.display_name) LIKE '%.nfo'",
+            );
+        assert!(old.contains("LIKE '%.nfo'"), "{old}");
+        assert_eq!(ids(PENDING_SQL), ids(&old));
+        assert_eq!(ids(PENDING_SQL), ["nm", "nd", "nx"]);
+        let items = pending_nfos(&store, "a").unwrap();
+        let ids = items
+            .iter()
+            .map(|item| item.entry_id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["nm", "nx"]);
+    }
 }

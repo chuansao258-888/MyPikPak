@@ -7,10 +7,11 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::V
 /// SCRX-CR-8: `parent_id` is the folder the subtitle lands in.
 const MAIN_VIDEO_SQL: &str = "SELECT e.entry_id,e.display_name,e.content_hash,e.size_bytes,e.parent_id \
 FROM search_index_generations g \
-JOIN search_index_entries e ON e.account_scope=g.account_scope AND e.generation=g.generation \
-WHERE g.account_scope=?1 AND g.state='active' AND e.entry_kind='file' AND e.category='video' \
-AND (e.parent_id=?2 OR e.parent_id IN (SELECT c.entry_id FROM search_index_entries c \
-  WHERE c.account_scope=?1 AND c.generation=g.generation AND c.entry_kind='folder' AND c.parent_id=?2)) \
+CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_video \
+WHERE g.account_scope=?1 AND g.state='active' AND e.account_scope=g.account_scope AND e.generation=g.generation \
+AND e.entry_kind='file' AND e.category='video' \
+AND e.parent_id IN (SELECT ?2 UNION ALL SELECT c.entry_id FROM search_index_entries c INDEXED BY idx_search_entries_folder \
+  WHERE c.account_scope=g.account_scope AND c.generation=g.generation AND c.parent_id=?2 AND c.entry_kind='folder') \
 ORDER BY COALESCE(e.size_bytes,0) DESC,e.entry_id LIMIT 1";
 
 const ENQUEUE_SQL: &str = "INSERT INTO library_subtitle_jobs(account_scope,folder_id,state,source,lang,attempts,error_code,updated_at) \
@@ -178,4 +179,36 @@ pub(super) fn jobs(
         }
         Ok(result)
     })
+}
+
+#[cfg(test)]
+mod perf5_plan_tests {
+    use super::MAIN_VIDEO_SQL;
+    use crate::migrations;
+    use rusqlite::Connection;
+
+    #[test]
+    fn perf5_main_video_plan_uses_video_and_folder_indexes_on_empty_db() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        let (account, folder) = ("a", "w");
+        let args: Vec<&dyn rusqlite::ToSql> = vec![&account, &folder];
+        let access = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {MAIN_VIDEO_SQL}"))
+            .unwrap()
+            .query_map(args.as_slice(), |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n");
+        assert!(
+            access.contains("USING INDEX idx_search_entries_video"),
+            "{access}"
+        );
+        assert!(
+            access.contains("USING INDEX idx_search_entries_folder"),
+            "{access}"
+        );
+        assert!(!access.contains("SCAN search_index_entries"), "{access}");
+    }
 }

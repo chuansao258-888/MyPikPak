@@ -182,6 +182,8 @@ pub const LIBRARY_SCRAPE_OPEN_WORKS: usize = 4;
 pub const LIBRARY_SCRAPE_MEMORY_WORKS: usize = 1_000;
 /// LC-40: manual code length cap (characters).
 pub const LIBRARY_MANUAL_CODE_MAX_CHARS: usize = 40;
+/// LIB-B69: a direct video counts for the work's number at 10 % of the largest.
+pub const LIBRARY_VIDEO_SHARE_PERCENT: i64 = 10;
 pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500;
 /// FB-05: hard wall-clock cap for scraping one library item.
 #[allow(dead_code)]

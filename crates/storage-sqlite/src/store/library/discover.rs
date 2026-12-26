@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use mypikpak_core::library::{SyncStats, discovery_diff, extract_code, parent_refresh};
+use mypikpak_core::library::{
+    SyncStats, WorkCode, WorkVideo, discovery_diff, folder_code, parent_refresh, work_code,
+};
 use mypikpak_domain::{
     error::DomainError,
     library::{LibraryRoot, LibraryWork, WorkState},
@@ -39,6 +41,9 @@ struct ObservedFolder {
     display_name: String,
     top_video_name: Option<String>,
     has_direct_video: bool,
+    direct_video_count: u64,
+    /// All direct videos (largest first) when LIB-B69 needs their numbers.
+    video_candidates: Option<Vec<WorkVideo>>,
     coverage_complete: bool,
     /// The library root whose subtree contains this folder, once resolved.
     root_id: Option<String>,
@@ -53,15 +58,15 @@ struct ObservedFolder {
 const ACTIVE_GENERATION_SQL: &str =
     "SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active'";
 
-const ROOT_TREE_SQL: &str = "WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT ?2,NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<?4) SELECT id,parent_id,depth FROM tree";
+const ROOT_TREE_SQL: &str = "WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT ?2,NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_folder ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<?4) SELECT id,parent_id,depth FROM tree";
 
 const FOLDER_NAMES_SQL: &str = "SELECT entry_id,display_name FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND entry_id IN (__IDS__)";
-const ROOT_VIDEO_CHILDREN_SQL: &str = "SELECT parent_id,display_name,COALESCE(size_bytes,0),entry_id FROM search_index_entries INDEXED BY idx_search_entries_preview WHERE account_scope=?1 AND generation=?2 AND entry_kind='file' AND category IN ('image','video') AND category='video' AND parent_id IN (__IDS__) ORDER BY parent_id";
+const ROOT_VIDEO_CHILDREN_SQL: &str = "SELECT parent_id,display_name,size_bytes,entry_id FROM search_index_entries INDEXED BY idx_search_entries_video WHERE account_scope=?1 AND generation=?2 AND entry_kind='file' AND category='video' AND parent_id IN (__IDS__) ORDER BY parent_id";
 const ROOT_COVERED_PARENTS_SQL: &str = "SELECT parent_id FROM search_folder_coverage WHERE account_scope=?1 AND generation=?2 AND complete=1 AND parent_id IN (__IDS__)";
 
-const FOLDER_ROWS_SQL: &str = "SELECT e.entry_id,e.parent_id,e.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=e.account_scope AND cv.generation=e.generation AND cv.parent_id=e.entry_id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM search_index_entries e WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='folder' AND e.entry_id IN (__IDS__)";
+const FOLDER_ROWS_SQL: &str = "SELECT e.entry_id,e.parent_id,e.display_name,(SELECT count(*) FROM search_index_entries v INDEXED BY idx_search_entries_video WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.entry_kind='file' AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=e.account_scope AND cv.generation=e.generation AND cv.parent_id=e.entry_id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v INDEXED BY idx_search_entries_video WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.entry_kind='file' AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM search_index_entries e WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='folder' AND e.entry_id IN (__IDS__)";
 
-const CHILD_FOLDERS_SQL: &str = "SELECT entry_id FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND parent_id IN (__IDS__)";
+const CHILD_FOLDERS_SQL: &str = "SELECT entry_id FROM search_index_entries INDEXED BY idx_search_entries_folder WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND parent_id IN (__IDS__)";
 
 const PARENT_ROWS_SQL: &str = "SELECT entry_id,parent_id FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND entry_id IN (__IDS__)";
 
@@ -107,10 +112,12 @@ pub(super) fn folder_names(
 }
 
 fn folder_row(row: &Row<'_>) -> rusqlite::Result<ObservedFolder> {
+    let direct_video_count = row.get::<_, i64>(3)?.max(0) as u64;
     Ok(ObservedFolder {
         parent_id: row.get(1)?,
         display_name: row.get(2)?,
-        has_direct_video: row.get(3)?,
+        has_direct_video: direct_video_count > 0,
+        direct_video_count,
         coverage_complete: row.get(4)?,
         top_video_name: row.get(5)?,
         ..ObservedFolder::default()
@@ -180,7 +187,10 @@ fn scan_root_subtree(
     let ids = tree.iter().map(|row| row.0.clone()).collect::<Vec<_>>();
     let mut names = folder_names(conn, account, generation, &ids)?;
     let mut video_by_parent: HashMap<String, (i64, String, String)> = HashMap::new();
+    let mut video_counts: HashMap<String, u64> = HashMap::new();
+    let mut video_rows: HashMap<String, Vec<(Option<i64>, String, String)>> = HashMap::new();
     let mut covered = HashSet::new();
+    let mut uncoded: HashMap<String, bool> = HashMap::new();
     for chunk in ids.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
         if chunk.is_empty() {
             continue;
@@ -196,14 +206,27 @@ fn scan_root_subtree(
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
-                    row.get::<_, i64>(2)?,
+                    row.get::<_, Option<i64>>(2)?,
                     row.get::<_, String>(3)?,
                 ))
             })
             .map_err(|_| DomainError::StorageFailed)?;
         for row in rows {
             let (parent, name, size, entry_id) = row.map_err(|_| DomainError::StorageFailed)?;
-            let candidate = (size, name, entry_id);
+            *video_counts.entry(parent.clone()).or_default() += 1;
+            let wants_names = *uncoded.entry(parent.clone()).or_insert_with(|| {
+                names
+                    .get(parent.as_str())
+                    .is_some_and(|folder_name| folder_code(folder_name).is_none())
+            });
+            if wants_names {
+                video_rows.entry(parent.clone()).or_default().push((
+                    size,
+                    entry_id.clone(),
+                    name.clone(),
+                ));
+            }
+            let candidate = (size.unwrap_or(0), name, entry_id);
             let replace = video_by_parent.get(&parent).is_none_or(|current| {
                 candidate.0 > current.0 || (candidate.0 == current.0 && candidate.2 < current.2)
             });
@@ -229,10 +252,23 @@ fn scan_root_subtree(
             continue;
         };
         let top_video_name = video_by_parent.remove(&entry_id).map(|(_, name, _)| name);
+        let direct_video_count = video_counts.remove(&entry_id).unwrap_or(0);
+        let video_candidates = if direct_video_count >= 2 {
+            video_rows.remove(&entry_id).map(|mut rows| {
+                sort_video_rows(&mut rows);
+                rows.into_iter()
+                    .map(|(size, _, name)| WorkVideo { name, size })
+                    .collect::<Vec<_>>()
+            })
+        } else {
+            None
+        };
         let mut folder = ObservedFolder {
             parent_id,
             display_name,
-            has_direct_video: top_video_name.is_some(),
+            has_direct_video: direct_video_count > 0,
+            direct_video_count,
+            video_candidates,
             top_video_name,
             coverage_complete: covered.contains(&entry_id),
             ..ObservedFolder::default()
@@ -241,6 +277,75 @@ fn scan_root_subtree(
         folder.root_resolved = true;
         folder.in_scope = true;
         folders.insert(entry_id, folder);
+    }
+    Ok(())
+}
+
+fn sort_video_rows(rows: &mut [(Option<i64>, String, String)]) {
+    rows.sort_by(|left, right| {
+        right
+            .0
+            .unwrap_or(0)
+            .cmp(&left.0.unwrap_or(0))
+            .then_with(|| left.1.cmp(&right.1))
+    });
+}
+
+/// LIB-B69: read every direct video name only for folders below a root,
+/// without a code of their own, that hold two or more direct videos.
+// reuse-ignore: LIB-B69 batches direct video names for one sync snapshot; make_summary is collections
+fn load_video_candidates(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    folders: &mut HashMap<String, ObservedFolder>,
+) -> Result<(), DomainError> {
+    let ids: Vec<String> = folders
+        .iter()
+        .filter(|(_, folder)| {
+            folder.root_id.is_some()
+                && folder.direct_video_count >= 2
+                && folder.video_candidates.is_none()
+                && folder_code(&folder.display_name).is_none()
+        })
+        .map(|(folder_id, _)| folder_id.clone())
+        .collect();
+    for chunk in ids.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
+        if chunk.is_empty() {
+            continue;
+        }
+        let sql = ROOT_VIDEO_CHILDREN_SQL.replace("__IDS__", &placeholders(chunk.len()));
+        let values = batch_params(account, generation, chunk);
+        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(values.iter()), |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(1)?,
+                ))
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        let mut loaded: HashMap<String, Vec<(Option<i64>, String, String)>> = HashMap::new();
+        for row in rows {
+            let (parent, size, entry_id, name) = row.map_err(|_| DomainError::StorageFailed)?;
+            loaded
+                .entry(parent)
+                .or_default()
+                .push((size, entry_id, name));
+        }
+        for (parent, mut videos) in loaded {
+            sort_video_rows(&mut videos);
+            if let Some(folder) = folders.get_mut(&parent) {
+                folder.video_candidates = Some(
+                    videos
+                        .into_iter()
+                        .map(|(size, _, name)| WorkVideo { name, size })
+                        .collect(),
+                );
+            }
+        }
     }
     Ok(())
 }
@@ -373,20 +478,26 @@ fn walk_to_root(
     None
 }
 
-fn discovered_work(folder_id: &str, folder: &ObservedFolder, now: i64) -> LibraryWork {
-    let videos = folder
-        .top_video_name
-        .clone()
-        .into_iter()
-        .collect::<Vec<_>>();
-    let (code, code_kind) = match extract_code(&folder.display_name, &videos) {
-        Some(extracted) => (
+/// The work of one folder and whether its videos carry several numbers.
+fn discovered_work(folder_id: &str, folder: &ObservedFolder, now: i64) -> (LibraryWork, bool) {
+    let single = folder.top_video_name.as_ref().map(|name| WorkVideo {
+        name: name.clone(),
+        size: None,
+    });
+    let videos = match &folder.video_candidates {
+        Some(candidates) => candidates.as_slice(),
+        None => single.as_slice(),
+    };
+    let outcome = work_code(&folder.display_name, videos);
+    let several = matches!(outcome, WorkCode::Several);
+    let (code, code_kind) = match outcome {
+        WorkCode::One(extracted) => (
             Some(extracted.value),
             Some(extracted.kind.as_str().to_owned()),
         ),
-        None => (None, None),
+        WorkCode::None | WorkCode::Several => (None, None),
     };
-    LibraryWork {
+    let work = LibraryWork {
         folder_id: folder_id.to_owned(),
         root_id: folder.root_id.clone().unwrap_or_default(),
         state: if code.is_some() {
@@ -407,20 +518,30 @@ fn discovered_work(folder_id: &str, folder: &ObservedFolder, now: i64) -> Librar
         has_scraped_metadata: false,
         has_subtitle: false,
         subtitle_count: 0,
-    }
+    };
+    (work, several)
 }
 
-fn build_discovered(folders: &HashMap<String, ObservedFolder>, now: i64) -> Vec<LibraryWork> {
-    folders
-        .iter()
-        .filter(|(_, folder)| {
-            folder.in_scope
-                && folder.root_resolved
-                && folder.root_id.is_some()
-                && folder.has_direct_video
-        })
-        .map(|(folder_id, folder)| discovered_work(folder_id, folder, now))
-        .collect()
+/// The discovered works and the ids of those with several numbers (LIB-B69).
+fn build_discovered(
+    folders: &HashMap<String, ObservedFolder>,
+    now: i64,
+) -> (Vec<LibraryWork>, HashSet<String>) {
+    let mut works = Vec::new();
+    let mut ambiguous = HashSet::new();
+    for (folder_id, folder) in folders.iter().filter(|(_, folder)| {
+        folder.in_scope
+            && folder.root_resolved
+            && folder.root_id.is_some()
+            && folder.has_direct_video
+    }) {
+        let (work, several) = discovered_work(folder_id, folder, now);
+        if several {
+            ambiguous.insert(folder_id.clone());
+        }
+        works.push(work);
+    }
+    (works, ambiguous)
 }
 
 /// LIB-B02 per-work decision sets (the diff itself is the pure core function):
@@ -506,13 +627,19 @@ fn plan_from(
     covered: &HashSet<String>,
     now: i64,
 ) -> SyncPlan {
-    let discovered = build_discovered(folders, now);
+    let (discovered, ambiguous) = build_discovered(folders, now);
     let discovered_ids: HashSet<&str> = discovered
         .iter()
         .map(|work| work.folder_id.as_str())
         .collect();
     let (outside_ids, missing_ids) = decide_sets(existing, &discovered_ids, folders, covered);
-    let diff = discovery_diff(existing, &discovered, &outside_ids, &missing_ids);
+    let diff = discovery_diff(
+        existing,
+        &discovered,
+        &outside_ids,
+        &missing_ids,
+        &ambiguous,
+    );
     let planned: HashSet<&str> = diff
         .inserted
         .iter()
@@ -697,7 +824,8 @@ fn sync_snapshot(
         };
         fetch_missing_parents(conn, &account, generation, &mut folders)?;
         assign_roots(&mut folders, &root_ids);
-        let discovered = build_discovered(&folders, now);
+        load_video_candidates(conn, &account, generation, &mut folders)?;
+        let (discovered, _) = build_discovered(&folders, now);
         let discovered_ids: HashSet<&str> = discovered
             .iter()
             .map(|work| work.folder_id.as_str())
@@ -816,6 +944,70 @@ mod h0_patch_tests {
         .unwrap()
     }
 
+    /// LIB-B69 / D-2: a plan that clears a number never wipes a work that got
+    /// metadata or a manual number between the snapshot and the write.
+    #[test]
+    fn lib_b69_stale_clear_keeps_work_written_after_the_snapshot() {
+        let (_dir, store, conn) = setup();
+        for folder in ["a1", "a2"] {
+            for name in ["MPT-101.mp4", "MPT-102.mp4"] {
+                let id = format!("{folder}-{name}");
+                conn.execute(
+                    "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category) VALUES('a',1,?1,?2,?3,?3,'file','video')",
+                    params![id, folder, name],
+                )
+                .unwrap();
+            }
+        }
+        LibraryStore::sync_now(&store, "a").unwrap();
+        conn.execute(
+            "UPDATE library_works SET code='MPT-102',code_kind='censored',state='unscraped' WHERE folder_id IN ('a1','a2')",
+            [],
+        )
+        .unwrap();
+        let roots = super::super::roots::roots(&store, "a").unwrap();
+        let plan = super::sync_snapshot(&store, "a", &roots, None, 9)
+            .unwrap()
+            .unwrap()
+            .plan;
+        assert_eq!(plan.updates.len(), 2);
+        assert!(plan.updates.iter().all(|work| work.code.is_none()));
+        conn.execute(
+            "UPDATE library_works SET source='javdb',scraped_at=5,state='scraped',title='T' WHERE folder_id='a1'",
+            [],
+        )
+        .unwrap();
+        LibraryStore::set_manual_code(&store, "a", "a2", Some("MAN-001"), 5).unwrap();
+        super::works::apply_sync_plan(&store, "a", &plan, 9).unwrap();
+        let row = |folder: &str| -> (Option<String>, Option<String>, String, Option<String>) {
+            conn.query_row(
+                "SELECT code,code_kind,state,title FROM library_works WHERE folder_id=?1",
+                [folder],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap()
+        };
+        let text = |value: &str| Some(value.to_owned());
+        assert_eq!(
+            row("a1"),
+            (
+                text("MPT-102"),
+                text("censored"),
+                "scraped".to_owned(),
+                text("T")
+            )
+        );
+        assert_eq!(
+            row("a2"),
+            (
+                text("MAN-001"),
+                text("censored"),
+                "unscraped".to_owned(),
+                None
+            )
+        );
+    }
+
     /// L10: a patch sync loads only the affected works; out-of-scope works are
     /// never read or re-decided, and the in-scope patch settles its own subtree.
     #[test]
@@ -853,7 +1045,8 @@ mod h0_patch_tests {
 #[cfg(test)]
 mod plan_tests {
     use super::{
-        FOLDER_NAMES_SQL, ROOT_COVERED_PARENTS_SQL, ROOT_TREE_SQL, ROOT_VIDEO_CHILDREN_SQL,
+        CHILD_FOLDERS_SQL, FOLDER_NAMES_SQL, FOLDER_ROWS_SQL, ROOT_COVERED_PARENTS_SQL,
+        ROOT_TREE_SQL, ROOT_VIDEO_CHILDREN_SQL,
     };
     use crate::{migrations, store::library::roots::MERGE_CHILDREN_SQL};
     use rusqlite::{Connection, params};
@@ -869,7 +1062,7 @@ mod plan_tests {
     }
 
     /// LIB-B02 access path: the recursive step must walk the tree through
-    /// `idx_search_entries_parent` (parent_id bound), never scan the whole
+    /// the folder index (PERF-5, parent_id bound), never scan the whole
     /// generation per tree row. Production databases carry no sqlite_stat1,
     /// so the fixture runs without ANALYZE, like the 1 M-row index that hung
     /// `library_roots_import` before the CROSS JOIN pinned the join order.
@@ -900,7 +1093,7 @@ mod plan_tests {
             }
         }
         tx.commit().unwrap();
-        let walk = "SEARCH e USING INDEX idx_search_entries_parent (account_scope=? AND generation=? AND parent_id=?)";
+        let walk = "SEARCH e USING INDEX idx_search_entries_folder (account_scope=? AND generation=? AND parent_id=?)";
         let tree = plan(&conn, ROOT_TREE_SQL, &[&"a", &"root", &1_i64, &9_i64]);
         assert!(tree.contains(walk), "{tree}");
         assert!(!tree.contains("SCAN e"), "{tree}");
@@ -913,7 +1106,7 @@ mod plan_tests {
             (
                 ROOT_VIDEO_CHILDREN_SQL.replace("__IDS__", "?"),
                 vec![&"a" as &dyn rusqlite::ToSql, &1_i64, &"root"],
-                "idx_search_entries_preview",
+                "idx_search_entries_video",
             ),
             (
                 ROOT_COVERED_PARENTS_SQL.replace("__IDS__", "?"),
@@ -942,5 +1135,64 @@ mod plan_tests {
         let merge = plan(&conn, MERGE_CHILDREN_SQL, &[&"a", &"root", &1_i64]);
         assert!(merge.contains(walk), "{merge}");
         assert!(!merge.contains("SCAN e"), "{merge}");
+    }
+
+    fn empty_db() -> Connection {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        conn
+    }
+
+    #[test]
+    fn perf5_root_tree_uses_folder_index_on_empty_db() {
+        let conn = empty_db();
+        let tree = plan(&conn, ROOT_TREE_SQL, &[&"a", &"root", &1_i64, &9_i64]);
+        assert!(
+            tree.contains("USING INDEX idx_search_entries_folder"),
+            "{tree}"
+        );
+        assert!(!tree.contains("SCAN e"), "{tree}");
+    }
+
+    #[test]
+    fn perf5_child_folders_uses_folder_index_on_empty_db() {
+        let conn = empty_db();
+        let sql = CHILD_FOLDERS_SQL.replace("__IDS__", "?");
+        let (account, generation, parent) = ("a", 1_i64, "root");
+        let args: Vec<&dyn rusqlite::ToSql> = vec![&account, &generation, &parent];
+        let access = plan(&conn, &sql, &args);
+        assert!(
+            access.contains("USING INDEX idx_search_entries_folder"),
+            "{access}"
+        );
+        assert!(!access.contains("SCAN search_index_entries"), "{access}");
+    }
+
+    #[test]
+    fn perf5_root_video_children_uses_video_index_on_empty_db() {
+        let conn = empty_db();
+        let sql = ROOT_VIDEO_CHILDREN_SQL.replace("__IDS__", "?");
+        let (account, generation, parent) = ("a", 1_i64, "root");
+        let args: Vec<&dyn rusqlite::ToSql> = vec![&account, &generation, &parent];
+        let access = plan(&conn, &sql, &args);
+        assert!(
+            access.contains("USING INDEX idx_search_entries_video"),
+            "{access}"
+        );
+        assert!(!access.contains("SCAN search_index_entries"), "{access}");
+    }
+
+    #[test]
+    fn perf5_folder_rows_uses_video_index_on_empty_db() {
+        let conn = empty_db();
+        let sql = FOLDER_ROWS_SQL.replace("__IDS__", "?");
+        let (account, generation, parent) = ("a", 1_i64, "root");
+        let args: Vec<&dyn rusqlite::ToSql> = vec![&account, &generation, &parent];
+        let access = plan(&conn, &sql, &args);
+        assert!(
+            access.matches("idx_search_entries_video").count() >= 2,
+            "{access}"
+        );
+        assert!(!access.contains("SCAN search_index_entries"), "{access}");
     }
 }
