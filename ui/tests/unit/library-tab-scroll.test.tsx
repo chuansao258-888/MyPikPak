@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LibraryPage } from "../../src/features/library/LibraryPage";
+import { LibraryPage } from "./support/scrapeJob";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";
 import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";
 import type {

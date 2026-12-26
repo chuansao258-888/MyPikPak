@@ -7,7 +7,7 @@ import { OrganizeResultNotice } from "../../../src/features/library/organize/Org
 import { OrganizeRunPanel } from "../../../src/features/library/organize/OrganizeRunPanel";
 import { LibraryMenus } from "../../../src/features/library/components/LibraryMenus";
 import { ScrapeProgress } from "../../../src/features/library/components/ScrapeProgress";
-import { useScrapeJob } from "../../../src/features/library/scrapeJob";
+import { useScrapeJob } from "./scrapeJob";
 import type {
   LibraryPort,
   OrganizePlan,

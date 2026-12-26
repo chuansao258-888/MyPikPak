@@ -9,7 +9,8 @@ import { OrganizeResultNotice } from "../../src/features/library/organize/Organi
 import { OrganizeRunPanel } from "../../src/features/library/organize/OrganizeRunPanel";
 import { LibraryMenus } from "../../src/features/library/components/LibraryMenus";
 import { ScrapeProgress } from "../../src/features/library/components/ScrapeProgress";
-import { useScrapeJob, type ScrapeJob } from "../../src/features/library/scrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
+import { useScrapeJob } from "./support/scrapeJob";
 import {
   formatOrganizeClock,
   organizeErrorText,

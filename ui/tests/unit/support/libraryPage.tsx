@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 import { syntheticScrape } from "../../../preview/scenarios/libraryScrape";
 import { syntheticOrganize } from "../../../preview/scenarios/libraryOrganize";
-import { LibraryPage } from "../../../src/features/library/LibraryPage";
+import { LibraryPage } from "./scrapeJob";
 import type { CollectionWorksPort } from "../../../src/domain/collectionWorks";
 import type { DriveEntry } from "../../../src/domain/drive";
 import type { LibraryEntity, LibraryEntityRef, LibraryPort, LibraryWork, LibraryWorkDetail } from "../../../src/domain/library";

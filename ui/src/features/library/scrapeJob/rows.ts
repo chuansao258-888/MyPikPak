@@ -78,7 +78,7 @@ export function fallbackWork(folderId: string, event?: ScrapeEvent): LibraryWork
 export function mergeResultsIntoRows(
   current: PreviewRow[],
   fetched: ScrapeProgress[],
-  knownWorks: LibraryWork[],
+  knownWorks: readonly LibraryWork[],
   committed: ReadonlySet<string>,
 ): PreviewRow[] {
   if (!fetched.length) return current;

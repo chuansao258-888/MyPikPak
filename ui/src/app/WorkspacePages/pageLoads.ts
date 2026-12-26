@@ -1,9 +1,10 @@
+import { loadLibraryPage } from "../../features/library";
 import { createPreloadableModule, preloadableLazy } from "./preloadable";
 
 // PERF-R9-02 / FE-P2-04: keep FilesPage eager for instant first paint; lazy-load
 // secondary routes and dialogs so their chunks stay out of the first-paint graph.
 const collectionsModule = createPreloadableModule(() => import("../../features/collections"));
-const libraryModule = createPreloadableModule(() => import("../../features/library"));
+const libraryModule = createPreloadableModule(loadLibraryPage);
 const historyModule = createPreloadableModule(() => import("../../features/history"));
 const trashModule = createPreloadableModule(() => import("../../features/trash"));
 const archiveModule = createPreloadableModule(() => import("../../features/archive"));

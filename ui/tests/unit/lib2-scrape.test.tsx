@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeProgress, WriteProgress,
 } from "../../src/domain/library";
-import { useScrapeJob } from "../../src/features/library/scrapeJob";
+import { useScrapeJob } from "./support/scrapeJob";
 import { IncompleteWrites, ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import { ScrapeProgress as ScrapeProgressView } from "../../src/features/library/components/ScrapeProgress";
 

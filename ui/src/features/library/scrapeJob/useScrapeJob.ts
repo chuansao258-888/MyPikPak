@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { newRequestId } from "../../../domain/id";
 import {
@@ -17,18 +17,33 @@ import {
 import { zhCN } from "../../../locales/zh-CN";
 import { buildProgressRows, firstOpByFolder, lookupTotals, opState, type WriteBatch } from "./progress";
 import { applyScrapeEvent, fallbackWork, mergeResultsIntoRows, type PreviewRow } from "./rows";
+import type { LibraryBinding } from "./store";
+import { readWorkNames } from "./workNames";
 
 const text = zhCN.library.scrape;
 const MAX_SCRAPE_JOB_FOLDERS = 10_000;
 const WORKS_PAGE_LIMIT = 96;
 const RESULTS_PAGE_LIMIT = 500;
 
+const atOnce = (run: () => void) => { run(); return () => undefined; };
+
+/** Keeps the object while its parts are the same, so that a selector sees a change only where there is one. */
+function useStable<T extends object>(value: T): T {
+  const last = useRef(value);
+  const keys = Object.keys(value) as (keyof T)[];
+  if (keys.some((key) => !Object.is(last.current[key], value[key]))) last.current = value;
+  return last.current;
+}
+
+/** D1: `state` is a new object only when a part of it changed; `actions` are the closures of this render. */
 export function useScrapeJob(
   port: LibraryPort,
   expectedSessionId: string,
-  reload: () => Promise<void>,
-  works: LibraryWork[] = [],
+  /** D2: the list of 影库 and its reload while the page is mounted. */
+  library: RefObject<LibraryBinding>,
   subtitles?: { checked: boolean; set: (checked: boolean) => void },
+  /** When the first two reads run; the app waits for its first paint. */
+  firstReads: (run: () => void) => () => void = atOnce,
 ) {
   const session = { expectedSessionId };
   const [open, setOpen] = useState(false);
@@ -63,8 +78,12 @@ export function useScrapeJob(
   const ready = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef<Promise<void>>(Promise.resolve());
   const listVersion = useRef(0);
-  const worksRef = useRef(works);
-  worksRef.current = works;
+  /** F7: names of works that have no row, or a row without a name. */
+  const [names, setNames] = useState<ReadonlyMap<string, LibraryWork>>(new Map());
+  const namesRef = useRef(names);
+  namesRef.current = names;
+  const opsRef = useRef(ops);
+  opsRef.current = ops;
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const rowIndex = useRef(new Map<string, number>());
@@ -85,10 +104,44 @@ export function useScrapeJob(
     const version = ++listVersion.current;
     try {
       const list = await port.writeOpsList(session);
-      if (version === listVersion.current) setOps(list);
+      if (version !== listVersion.current) return;
+      opsRef.current = list;
+      setOps(list);
+      learnNames();
     } catch {
       if (version === listVersion.current) setError(text.error);
     }
+  }
+
+  function unnamed() {
+    const ids = [...opsRef.current.map((op) => op.folderId), ...rowsRef.current.filter((row) => !row.work.rootId).map((row) => row.work.folderId)];
+    return new Set(ids.filter((id) => !namesRef.current.has(id)));
+  }
+
+  /** Takes the missing names from the given works; without them from the list 影库 has now. */
+  function learnNames(from: readonly LibraryWork[] = library.current.works) {
+    const missing = unnamed();
+    if (!missing.size) return;
+    const found = from.filter((work) => missing.has(work.folderId));
+    if (!found.length) return;
+    keepNames(found);
+    setRows((items) => items.map((row) => row.work.rootId ? row : { ...row, work: namesRef.current.get(row.work.folderId) ?? row.work }));
+  }
+
+  function keepNames(found: readonly LibraryWork[]) {
+    const next = new Map(namesRef.current);
+    for (const work of found) next.set(work.folderId, work);
+    namesRef.current = next;
+    setNames(next);
+  }
+
+  async function readNames() {
+    learnNames();
+    const missing = [...unnamed()];
+    if (!missing.length || typeof port.workDetails !== "function") return;
+    const token = generation.current;
+    const found = await readWorkNames(port, expectedSessionId, missing).catch(() => []);
+    if (token === generation.current) learnNames(found);
   }
 
   function receive(event: ScrapeEvent) {
@@ -116,7 +169,7 @@ export function useScrapeJob(
         return next;
       }
       if (!hydratedPartialRef.current) return items;
-      const work = worksRef.current.find((item) => item.folderId === event.folderId) ?? fallbackWork(event.folderId, event);
+      const work = library.current.works.find((item) => item.folderId === event.folderId) ?? fallbackWork(event.folderId, event);
       const base: PreviewRow = { work, attempt: event.attempt ?? 1, checked: false };
       rowIndex.current.set(event.folderId, items.length);
       return [...items, applyScrapeEvent(base, event)];
@@ -234,7 +287,7 @@ export function useScrapeJob(
         cursor = page.nextCursor;
       } while (cursor);
       for (const item of fetched) countedOutcomesRef.current.add(item.folderId);
-      setRows((items) => indexRows(mergeResultsIntoRows(items, fetched, worksRef.current, committedRef.current)));
+      setRows((items) => indexRows(mergeResultsIntoRows(items, fetched, library.current.works, committedRef.current)));
       setHydratedPartial(true);
     } catch {
       if (token === generation.current && job.current === jobId) {
@@ -250,7 +303,7 @@ export function useScrapeJob(
     setSingle(null);
     setOpen(true);
     setError("");
-    return syncResults(jobId);
+    return syncResults(jobId).then(readNames);
   }
 
   useEffect(() => {
@@ -269,8 +322,9 @@ export function useScrapeJob(
       }).then(register),
     ]).then(() => undefined);
     void ready.current.catch(() => { if (!disposed) setError(text.error); });
-    void refreshOps();
-    if (typeof port.scrapeStatus === "function") {
+    const cancelReads = firstReads(() => {
+      void refreshOps();
+      if (typeof port.scrapeStatus !== "function") return;
       void port.scrapeStatus({ ...session, jobId: null }).then((status) => {
         if (disposed || job.current) return;
         job.current = status.jobId;
@@ -278,9 +332,10 @@ export function useScrapeJob(
         setServerStatus(status);
         setHydratedPartial(true);
       }).catch(() => undefined);
-    }
+    });
     return () => {
       disposed = true;
+      cancelReads();
       listVersion.current++;
       removers.forEach((remove) => remove());
       // LIB-B33: the job belongs to the service and outlives unmounting.
@@ -534,15 +589,13 @@ export function useScrapeJob(
 
   const opByFolder = useMemo(() => firstOpByFolder(ops), [ops]);
   const rowById = useMemo(() => new Map(rows.map((row) => [row.work.folderId, row])), [rows]);
-  const workById = useMemo(() => new Map(works.map((work) => [work.folderId, work])), [works]);
   const batchIds = useMemo(() => new Set(batch?.folderIds), [batch]);
-  function eligible(row: PreviewRow) {
-    return row.outcome?.kind === "matched" && !row.choosing && !row.step && !opByFolder.has(row.work.folderId);
-  }
+  const eligible = useCallback((row: PreviewRow) =>
+    row.outcome?.kind === "matched" && !row.choosing && !row.step && !opByFolder.has(row.work.folderId), [opByFolder]);
   const own = single === null ? undefined : rowById.get(single);
   // LIB-B76 / R5-7: the panel of one work never shows another one, also when its row is gone.
-  const shown = single === null ? rows : own ? [own] : [];
-  const selected = shown.filter((row) => row.checked && eligible(row));
+  const shown = useMemo(() => single === null ? rows : own ? [own] : [], [own, rows, single]);
+  const selected = useMemo(() => shown.filter((row) => row.checked && eligible(row)), [eligible, shown]);
 
   function refreshSubtitleStatus(folderIds: string[]) {
     if (!folderIds.length) return Promise.resolve();
@@ -579,7 +632,7 @@ export function useScrapeJob(
       if (action.current === id) setError(text.error);
     } finally {
       if (action.current === id) {
-        await Promise.all([refreshOps(), reload().catch(() => setError(text.error))]);
+        await Promise.all([refreshOps(), library.current.reload().catch(() => setError(text.error))]);
         action.current = null;
         setBusy(false);
         setRetrying(null);
@@ -603,6 +656,7 @@ export function useScrapeJob(
     const finishesJob = remaining.length === 0 && (!hydratedPartial || (serverStatus?.waiting ?? 0) === 0);
 
     setOpen(false);
+    keepNames(selected.map((row) => row.work));
     setRows(indexRows(remaining));
     if (finishesJob) {
       committedRef.current.clear();
@@ -647,7 +701,7 @@ export function useScrapeJob(
         }
       } finally {
         if (action.current === jobId) {
-          await Promise.all([refreshOps(), reload().catch(() => undefined)]);
+          await Promise.all([refreshOps(), library.current.reload().catch(() => undefined)]);
           setBatch((current) => current ? { ...current, ready: true } : current);
           action.current = null;
           setBusy(false);
@@ -704,7 +758,7 @@ export function useScrapeJob(
   }
 
   // LIB2-3 / LIB-B33: lookup summary + write-op progress driven by events and service state.
-  const titleFor = (folderId: string) => libraryWorkLabel(workById.get(folderId) ?? rowById.get(folderId)?.work);
+  const works = useMemo(() => [...names.values()], [names]);
 
   const {
     committedOnly, rowFailed, total: lookupTotal, done: lookupDone, waiting: lookupWaiting, matched: lookupMatched, dropCount: lookupDropCount,
@@ -723,9 +777,9 @@ export function useScrapeJob(
       : text.previewDone(lookupRemaining, rowFailed);
 
   // LIB-B76: the title of the panel counts what the panel lists, so it agrees with the header button.
-  const shownCount = single !== null
+  const shownCount = useStable(single !== null
     ? { done: own?.outcome ? 1 : 0, total: shown.length }
-    : { done: Math.max(0, lookupDone - committedOnly), total: lookupRemaining };
+    : { done: Math.max(0, lookupDone - committedOnly), total: lookupRemaining });
 
   const batchTotal = batch?.folderIds.length ?? 0;
   const batchTerminal = !batch?.ready
@@ -736,10 +790,11 @@ export function useScrapeJob(
       }).length;
   const batchRunning = Boolean(batch) && !batch?.error && batchTerminal < batchTotal;
   /** LIB-B75: a write of the running batch is not an unfinished one until it fails. */
-  const isWriting = (op: LibraryWriteOp) =>
-    batchRunning && opState(op) !== "failed" && batchIds.has(op.folderId);
+  const isWriting = useCallback((op: LibraryWriteOp) =>
+    batchRunning && opState(op) !== "failed" && batchIds.has(op.folderId), [batchIds, batchRunning]);
 
-  const { progressRows, progressHidden } = buildProgressRows(batch, opByFolder, rowById, titleFor);
+  const { progressRows, progressHidden } = useMemo(() => buildProgressRows(batch, opByFolder, rowById,
+    (folderId) => libraryWorkLabel(names.get(folderId) ?? rowById.get(folderId)?.work)), [batch, names, opByFolder, rowById]);
 
   const progressError = batch?.error ?? "";
   const writeVisible = Boolean(progressError) || batchRunning || ops.length > 0;
@@ -754,7 +809,7 @@ export function useScrapeJob(
   const progressLabel = namesLookup ? lookupLabel : writeLabel;
   const progressFailed = !namesLookup && writeFailed;
 
-  const lookup = {
+  const lookup = useStable({
     visible: lookupVisible,
     running: lookupRunning,
     label: lookupLabel,
@@ -764,21 +819,27 @@ export function useScrapeJob(
     waiting: lookupWaiting,
     failed: rowFailed,
     dropCount: lookupDropCount,
-  };
-  const writeProgress = {
+  });
+  const writeProgress = useStable({
     visible: writeVisible,
     running: batchRunning,
     failed: writeFailed,
     label: writeLabel,
-  };
+  });
 
-  return {
-    open, rows, shown, shownCount, single, ops, works, busy, retrying, loadingList, error, overwrite, setOverwrite, check, eligible, selected,
-    startPreview, retryPreview, chooseCandidate, closePanel, openResults, stopPreview, cancelPreview: closePanel,
-    commitSelected, retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
-    withSubtitles, setWithSubtitles, findSubtitle, refreshSubtitleStatus, subtitleStates,
-    lookup, writeProgress, isWriting,
+  const state = useStable({
+    ready: true,
+    open, rows, shown, shownCount, single, ops, works, busy, retrying, loadingList, error, overwrite, withSubtitles, eligible, isWriting,
+    selected, subtitleStates, lookup, writeProgress,
     progressRows, progressHidden, progressVisible, progressLabel, progressFailed, progressError,
+  });
+  const actions = {
+    startPreview, retryPreview, chooseCandidate, closePanel, openResults, stopPreview, commitSelected, retryOp, discardOp, retryAllOps,
+    discardAllOps, refreshOps, findSubtitle, refreshSubtitleStatus, check, setOverwrite, setWithSubtitles, learnNames,
   };
+  return { state, actions };
 }
-export type ScrapeJob = ReturnType<typeof useScrapeJob>;
+export type ScrapeJobState = ReturnType<typeof useScrapeJob>["state"];
+export type ScrapeJobActions = ReturnType<typeof useScrapeJob>["actions"];
+/** State and actions together, for the components that show the whole job. */
+export type ScrapeJob = ScrapeJobState & ScrapeJobActions;

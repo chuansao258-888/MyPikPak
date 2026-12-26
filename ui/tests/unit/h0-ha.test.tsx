@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LibraryPage } from "../../src/features/library/LibraryPage";
+import { LibraryPage } from "./support/scrapeJob";
 import { LibraryHeader } from "../../src/features/library/components/LibraryHeader";
 import { EntityHeader } from "../../src/features/library/components/EntityHeader";
 import { ScrapeProgress as ScrapeProgressView } from "../../src/features/library/components/ScrapeProgress";
@@ -13,7 +13,7 @@ import { EntityCardGrid } from "../../src/features/library/components/EntityCard
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
 import { Shelf, continueShelfWorks } from "../../src/features/library/components/Shelf";
-import { useScrapeJob } from "../../src/features/library/scrapeJob";
+import { useScrapeJob } from "./support/scrapeJob";
 import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import { buildCardDetails } from "../../src/features/library/domain/cardDetails";
 import { PosterCard } from "../../src/components/works/PosterCard";

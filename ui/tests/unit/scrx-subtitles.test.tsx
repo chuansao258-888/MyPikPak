@@ -3,8 +3,8 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createSyntheticLibrary } from "../../preview/scenarios/library";
-import { useLibraryPrefs } from "../../src/features/library/hooks/useLibraryPrefs";
-import { useScrapeJob } from "../../src/features/library/scrapeJob";
+import { useScrapeSubtitles } from "../../src/features/library/scrapeJob";
+import { useScrapeJob } from "./support/scrapeJob";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 
 afterEach(cleanup);
@@ -31,11 +31,8 @@ it("scrx_checkbox_persists_and_sends_flag", async () => {
   const { port, works } = await codedWorks(2);
   const commit = vi.spyOn(port, "scrapeCommit");
   function Panel() {
-    const prefs = useLibraryPrefs("account");
-    const job = useScrapeJob(port, "session", () => Promise.resolve(), [], {
-      checked: prefs.scrapeSubtitles,
-      set: prefs.setScrapeSubtitles,
-    });
+    const subtitles = useScrapeSubtitles("account");
+    const job = useScrapeJob(port, "session", () => Promise.resolve(), [], subtitles);
     return <>
       <button onClick={() => void job.startPreview(works)}>start</button>
       {job.open && <ScrapePanel job={job} />}

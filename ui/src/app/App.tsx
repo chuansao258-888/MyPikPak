@@ -5,6 +5,7 @@ import { FolderPickerContext, type FolderPickerContextValue } from "../component
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
 import { FloatingBubble } from "../features/floating-bubble";
+import { ScrapeJobContext, ScrapeJobHost, useScrapeJobStore } from "../features/library";
 import { SearchShell } from "../features/search";
 import {
   ClipboardMagnetDialog,
@@ -182,6 +183,7 @@ function WorkspaceApp({
   });
   const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife;
   const accountKey = session?.accountLabel ?? sessionId ?? "";
+  const scrapeJob = useScrapeJobStore();
   // FE-P2-03: one membership/quick-add state for search results and the Files page,
   // so `collectionsPort.listTree` runs once per mount instead of once per consumer.
   const collectionMemberships = useCollectionMemberships(
@@ -406,6 +408,9 @@ function WorkspaceApp({
     <KeyHintFormatContext.Provider value={zhCN.shell.components.keyHint}>
     <FolderPickerContext.Provider value={folderPicker}>
     <SpaceNoticeContext.Provider value={spaceNotice}>
+    <ScrapeJobContext.Provider value={scrapeJob}>
+    {libraryPort && !isRestoring ? <ScrapeJobHost key={session.sessionId} store={scrapeJob} libraryPort={libraryPort}
+      sessionId={session.sessionId} accountKey={accountKey} /> : null}
     <AppShell
       wallpaperSrc={prefs.wallpaperSrc}
       wallpaperStyle={prefs.wallpaperStyle}
@@ -631,6 +636,7 @@ function WorkspaceApp({
           onOpenFull={appActions.handleBubbleOpenFull} onOpenFailed={appActions.handleBubbleOpenFailed} />
       ) : null}
     </AppShell>
+    </ScrapeJobContext.Provider>
     </SpaceNoticeContext.Provider>
     </FolderPickerContext.Provider>
     </KeyHintFormatContext.Provider>

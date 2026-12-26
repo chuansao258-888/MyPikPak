@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { LibraryPort, LibraryWork, LibraryWriteOp, ScrapeEvent, WriteProgress } from "../../src/domain/library";
-import { useScrapeJob } from "../../src/features/library/scrapeJob";
+import { useScrapeJob } from "./support/scrapeJob";
 
 const ROWS = 2_879;
 const WRITES = 2_574;

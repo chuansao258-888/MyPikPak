@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { LibraryPage } from "../../src/features/library/LibraryPage";
+import { LibraryPage } from "./support/scrapeJob";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
 import { FacetBar } from "../../src/features/library/components/FacetBar";
 import { EntityHeader } from "../../src/features/library/components/EntityHeader";

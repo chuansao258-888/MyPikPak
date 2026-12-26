@@ -11,7 +11,7 @@ import type {
 } from "../../src/domain/library";
 import { clampFacetMenuPosition } from "../../src/features/library/components/FacetBar";
 import { hiddenRowCount, ScrapePanel } from "../../src/features/library/components/ScrapePanel";
-import { useScrapeJob } from "../../src/features/library/scrapeJob";
+import { useScrapeJob } from "./support/scrapeJob";
 import { CollectionTree } from "../../src/features/collections/components/CollectionTree";
 import { CollectionPageHeader } from "../../src/features/collections/components/CollectionPageHeader";
 import { ClipPopupView } from "../../src/features/clipboard";

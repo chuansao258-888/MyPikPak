@@ -5,7 +5,7 @@ import type { CollectionWorksPort, WorkDetail } from "../../../domain/collection
 import { zhCN } from "../../../locales/zh-CN";
 import { useWorkDetail } from "../../../components/works/useWorkDetail";
 import { useOpenedRows, type OpenedRows } from "./useOpenedRows";
-import type { ScrapeJob } from "../scrapeJob";
+import type { ScrapeJobActions } from "../scrapeJob";
 
 interface CoverOverride {
   folderId: string;
@@ -17,7 +17,7 @@ interface Options {
   libraryPort: LibraryPort;
   sessionId: string;
   selectedWork: string | null;
-  job: ScrapeJob;
+  job: Pick<ScrapeJobActions, "refreshSubtitleStatus">;
   worksPort?: CollectionWorksPort;
   works: LibraryWork[];
   /** How often the list was read, see useLibraryWorks. */
