@@ -761,9 +761,10 @@ async fn lup_b25_daily_jobs_resume_when_admit_or_cut_pass_meets_expiry() {
     fx.fixture
         .clock
         .advance_without_waking(UPLOAD_PACE_DAILY_TEST_MS);
+    // The daily number stopped the job, so its file is stopped, not only cut.
     assert_eq!(
         fx.peer.gate().pass(&op_1).await.err(),
-        Some(DomainError::RateLimited)
+        Some(DomainError::Cancelled)
     );
     let _ = fx.folders().await;
     settle().await;

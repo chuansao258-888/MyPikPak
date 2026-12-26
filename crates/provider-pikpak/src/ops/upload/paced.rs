@@ -58,7 +58,7 @@ impl<'a> PacedFile<'a> {
     }
 
     /// A read that belongs to an upload step (lists, entry, poll, receipt, task query).
-    // reuse-ignore: Client::read_watched plus the reports to the gate; the client knows no upload
+    // reuse-ignore: Client::read_detailed plus the reports to the gate; the client knows no upload
     pub(crate) async fn read<T: ApiTransport, S: Sleeper>(
         &self,
         client: &Client<T, S>,
@@ -81,7 +81,7 @@ impl<'a> PacedFile<'a> {
             self.pace.report(self.file, answer);
             !self.is_cut()
         };
-        client.read_watched(request, &watch).await
+        client.read_detailed(request, Some(&watch)).await
     }
 
     /// One answer of the object storage; `accepted` is what a success means.

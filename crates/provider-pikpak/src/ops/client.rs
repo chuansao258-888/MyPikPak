@@ -262,29 +262,22 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
 
     /// PV-09: only reads retry, 3 attempts, 100 ms exponential to 2 s.
     pub(crate) async fn read(&self, request: ApiRequest) -> Result<ApiResponse, DomainError> {
-        self.read_detailed(request)
+        self.read_detailed(request, None)
             .await
             .map_err(|(error, _)| error)
     }
 
     /// `read` keeping the parsed `WireError` of the failed response so
     /// business codes outside the generic PV-04 table (archive token
-    /// renewal, PV4-10) stay inspectable at the owning boundary.
+    /// renewal, PV4-10) stay inspectable at the owning boundary. The `watch` of
+    /// an upload sees every answer (`None`: no answer came) and says whether
+    /// this read may still repeat (LUP-B22).
     pub(crate) async fn read_detailed(
         &self,
         request: ApiRequest,
+        watch: Option<&ReadWatch<'_>>,
     ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
-        self.read_watched(request, &|_| true).await
-    }
-
-    /// `read_detailed` for an upload: `watch` sees every answer of the server
-    /// and says whether this read may still repeat (LUP-B22).
-    // reuse-ignore: the body of read_detailed, which was here before; it gained the watcher only
-    pub(crate) async fn read_watched(
-        &self,
-        request: ApiRequest,
-        watch: &(dyn Fn(Option<&ApiResponse>) -> bool + Sync),
-    ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
+        let watch = |answer: Option<&ApiResponse>| watch.is_none_or(|watch| watch(answer));
         // DIAG-2: one redacted timing line per read (guard records on drop).
         let mut diag = ReadDiag::new(&request);
         let mut delay = RETRY_INITIAL_DELAY_MS;
@@ -309,7 +302,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             // SPC-B01: a quota refusal is never repeated by itself, even when
             // the status alone would retry (429, 5xx).
             let retryable = may_repeat
-                && classify::read_repeats(response.status)
+                && classify::read_answer_repeats(response.status, &response.body)
                 && classify::signal_quota_refusal(&classify::signal_from_body(
                     response.status,
                     &response.body,
@@ -328,8 +321,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 .body
                 .get(RETRY_AFTER_MS_FIELD)
                 .and_then(Value::as_u64)
-                .unwrap_or_default()
-                .min(crate::transport::tuning::READ_RETRY_AFTER_MAX_MS);
+                .unwrap_or_default();
             diag.timed(self.sleeper.sleep(delay.max(retry_after))).await;
             delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
         }
@@ -430,14 +422,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
 
     /// One drive list page with its rows already split into accepted files and
     /// the field-level reasons of the rows that could not be read (R59-B-F2).
-    pub(crate) async fn page_rows(
-        &self,
-        query: Vec<(String, String)>,
-    ) -> Result<FileRows, DomainError> {
-        self.page_rows_for(query, None).await
-    }
-
-    async fn page_rows_for(
+    async fn page_rows(
         &self,
         query: Vec<(String, String)>,
         file: Option<&PacedFile<'_>>,
@@ -493,7 +478,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         if let Some(token) = cursor {
             add_query(&mut query, "page_token", token);
         }
-        let rows = self.page_rows_for(query, file).await?;
+        let rows = self.page_rows(query, file).await?;
         if let Some(token) = &rows.next {
             let mut scopes = lock(&self.token_scopes);
             if !scopes.iter().any(|(known, _)| known == token) {
@@ -679,6 +664,9 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
     }
 }
 
+/// Judges one answer of a read, or its absence; false ends the read.
+pub(crate) type ReadWatch<'a> = dyn Fn(Option<&ApiResponse>) -> bool + Sync + 'a;
+
 /// DIAG-2: the redacted timing record of one `read_detailed` call; the line is
 /// written to `api_diag` when the call returns, on every exit path.
 struct ReadDiag {
@@ -847,7 +835,7 @@ mod ba18_tests {
         let transport = RetryTransport(AtomicUsize::new(0));
         let client = Client::with_sleeper(transport, NoWait);
         let response = client
-            .read_detailed(request("GET", "/read", vec![], None))
+            .read_detailed(request("GET", "/read", vec![], None), None)
             .await
             .unwrap();
         assert_eq!(response.status, 200);

@@ -322,6 +322,13 @@ fn upsert_and_retired_generations_keep_fts_consistent_and_pass_integrity_check()
         )
         .unwrap()
     };
+    // The worker purges a retired generation in the background, chunk by chunk.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while fts_matches("newbeta") + fts_matches("failed_delta") > 0
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert_eq!(fts_matches("oldalpha"), 0);
     assert_eq!(fts_matches("newbeta"), 0);
     assert_eq!(fts_matches("failed_delta"), 0);
