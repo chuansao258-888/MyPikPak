@@ -239,6 +239,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     : undefined;
   const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
   const libraryPort = createSyntheticLibrary(accountFor, {
+    scrape: options.scenario === "library" ? options.scrape : undefined,
     works: options.libraryWorks,
     actorPhotoDelayMs: options.actorPhotoDelayMs,
     actorPhotos: options.actorPhotos,
