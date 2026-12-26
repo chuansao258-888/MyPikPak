@@ -78,11 +78,23 @@ export const progressEvent = (status: OrganizeProgress["status"], done: number, 
   sessionId: SESSION, runId: "run-1", seq: 1, status, total, done, moved: done, skipped: 0, failed: 0, errorCode: null, ...extra,
 });
 
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 export interface FakePort {
   port: LibraryPort;
   emit: (event: OrganizeProgress) => void;
   plan: OrganizePlan;
   setStatus: (run: OrganizeRun | null, extra?: Partial<OrganizeStatus>) => void;
+  nextSeq: () => number;
+  storedPlanId: (sessionId?: string) => string | null;
 }
 
 export function makePort(options: {
@@ -91,26 +103,49 @@ export function makePort(options: {
   start?: LibraryPort["organizeStart"];
   status?: OrganizeStatus;
   pageSize?: number;
+  onPlan?: (input: { expectedSessionId: string; folderIds: string[]; destinationId: string; allTogether: boolean; planId: string }) => Promise<void> | void;
 } = {}): FakePort {
   const handlers = new Set<(event: OrganizeProgress) => void>();
   const rows = options.rows ?? fixtureRows();
   const plan = fixturePlan(rows, options.planExtra);
   let status = options.status ?? statusFixture(null);
-  let emittedSeq = status.seq;
+  // LIB-B58: monotonic per-process sequence counter that never resets.
+  let seqCounter = status.seq;
   let runningUntilEmit = false;
+  let planCounter = 0;
+  // Core keeps one plan per session; the newest completed plan replaces any older one.
+  const storedPlans = new Map<string, { planId: string; rows: OrganizeRow[] }>();
   const pageSize = options.pageSize ?? 500;
+  const notFound = () => ({ code: "operation_not_found", messageKey: "ipc.operation_not_found", retry: "none" });
   const port = {
-    organizePlan: vi.fn(async () => ({ ...plan, rows: rows.slice(0, pageSize), nextCursor: rows.length > pageSize ? String(pageSize) : null })),
-    organizePlanPage: vi.fn(async ({ cursor, limit }: { cursor?: string | null; limit: number }) => {
-      const start = cursor ? Number(cursor) : 0;
-      return { rows: rows.slice(start, start + limit), nextCursor: start + limit < rows.length ? String(start + limit) : null };
+    organizePlan: vi.fn(async (input: { expectedSessionId: string; folderIds: string[]; destinationId: string; allTogether: boolean }) => {
+      planCounter += 1;
+      const planId = planCounter === 1 && options.planExtra?.planId ? options.planExtra.planId : `plan-${planCounter}`;
+      await options.onPlan?.({ ...input, planId });
+      storedPlans.set(input.expectedSessionId, { planId, rows });
+      return {
+        ...plan,
+        planId,
+        destinationId: input.destinationId,
+        allTogether: input.allTogether,
+        rows: rows.slice(0, pageSize),
+        nextCursor: rows.length > pageSize ? String(pageSize) : null,
+      };
     }),
-    organizeStart: options.start ?? vi.fn(async () => {
+    organizePlanPage: vi.fn(async ({ expectedSessionId, planId, cursor, limit }: { expectedSessionId: string; planId: string; cursor?: string | null; limit: number }) => {
+      const stored = storedPlans.get(expectedSessionId);
+      if (!stored || stored.planId !== planId) throw notFound();
+      const start = cursor ? Number(cursor) : 0;
+      return { rows: stored.rows.slice(start, start + limit), nextCursor: start + limit < stored.rows.length ? String(start + limit) : null };
+    }),
+    organizeStart: options.start ?? vi.fn(async ({ expectedSessionId, planId }: { expectedSessionId: string; planId: string }) => {
+      const stored = storedPlans.get(expectedSessionId);
+      if (!stored || stored.planId !== planId) throw notFound();
       runningUntilEmit = true;
       return { runId: "run-1" };
     }),
     organizeStatus: vi.fn(async () => {
-      const seq = Math.max(status.seq, emittedSeq);
+      const seq = Math.max(status.seq, seqCounter);
       if (runningUntilEmit) {
         const base = status.run ?? runFixture("running");
         return { ...status, seq, run: { ...base, status: "running", errorCode: null, resumeAt: null } };
@@ -142,12 +177,18 @@ export function makePort(options: {
     plan,
     emit: (event) => act(() => {
       runningUntilEmit = false;
-      emittedSeq = Math.max(emittedSeq, event.seq);
+      seqCounter = Math.max(seqCounter, event.seq);
       for (const handler of handlers) handler(event);
     }),
     setStatus: (run, extra = {}) => {
-      status = statusFixture(run, { seq: emittedSeq, ...extra });
+      seqCounter = Math.max(seqCounter, extra.seq ?? seqCounter);
+      status = statusFixture(run, { ...extra, seq: seqCounter });
     },
+    nextSeq: () => {
+      seqCounter += 1;
+      return seqCounter;
+    },
+    storedPlanId: (sessionId = SESSION) => storedPlans.get(sessionId)?.planId ?? null,
   };
 }
 
@@ -163,16 +204,17 @@ export function makeListDirectory(videosIn: string[] = ["root-a"]) {
   }));
 }
 
-export function Host({ fake, listDirectory, expose, onRender }: {
+export function Host({ fake, listDirectory, expose, onRender, sessionId = SESSION }: {
   fake: FakePort;
   listDirectory: ReturnType<typeof makeListDirectory>;
   expose?: (model: OrganizeModel) => void;
   onRender?: () => void;
+  sessionId?: string;
 }) {
   onRender?.();
-  const model = useOrganize(fake.port, SESSION, { listDirectory, resolveFolder: async (id) => ({ name: id, path: `云盘 / ${id}` }) });
+  const model = useOrganize(fake.port, sessionId, { listDirectory, resolveFolder: async (id) => ({ name: id, path: `云盘 / ${id}` }) });
   expose?.(model);
-  const job = useScrapeJob(fake.port, SESSION, async () => undefined, []);
+  const job = useScrapeJob(fake.port, sessionId, async () => undefined, []);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   return (
     <>
@@ -205,7 +247,7 @@ export function Host({ fake, listDirectory, expose, onRender }: {
           section: <OrganizeRunPanel model={model} />,
         }}
       />
-      <OrganizeFlow model={model} sessionId={SESSION} accountKey={ACCOUNT} listDirectory={listDirectory} />
+      <OrganizeFlow model={model} sessionId={sessionId} accountKey={ACCOUNT} listDirectory={listDirectory} />
       <OrganizeResultNotice model={model} />
       {model.error && <div role="alert">{model.error}</div>}
     </>

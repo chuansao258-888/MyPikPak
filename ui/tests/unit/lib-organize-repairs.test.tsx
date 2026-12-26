@@ -344,7 +344,7 @@ describe("library organize review repairs (ORGUI-1..12, LIB-B58..B61)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "撤销已停止" }));
     const popover = await screen.findByRole("dialog", { name: "整理进度" });
     fireEvent.click(within(popover).getByRole("button", { name: "继续撤销" }));
-    await waitFor(() => expect(popover).toHaveTextContent("撤销失败，请重试"));
+    await waitFor(() => expect(popover).toHaveTextContent("整理请求未完成，请重试"));
     expect(popover).toHaveTextContent("撤销已停止 5 / 10");
 
     // 2. Refused resume from result card restores the result card.

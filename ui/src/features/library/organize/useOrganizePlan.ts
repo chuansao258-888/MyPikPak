@@ -16,8 +16,16 @@ export interface UseOrganizePlanOptions {
   resolveFolder?: (id: string) => Promise<{ name: string; path: string }>;
 }
 
-/** LIB-B34..B43/B60: plan loading across all pages, destination resolution,
- *  and row ticks. Keeps older choices from overwriting a newer plan. */
+interface PlanChoice {
+  generation: number;
+  sessionId: string;
+  folderIds: string[];
+  destinationId: string;
+  allTogether: boolean;
+}
+
+/** LIB-B34..B43/B60/B65/B66: single-flight plan creation with one latest waiting
+ *  choice, destination resolution, pagination, and row ticks. */
 // reuse-ignore: owns the organize plan pagination, destination resolution and row ticks
 export function useOrganizePlan(port: LibraryPort, sessionId: string, options: UseOrganizePlanOptions) {
   const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
@@ -41,7 +49,11 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
   foldersRef.current = folders;
   const destinationRef = useRef(destination);
   destinationRef.current = destination;
+  const sessionIdRef = useRef(sessionId);
   const planGeneration = useRef(0);
+  // LIB-B66: serialize organizePlan so the latest choice always lands in core's single slot last.
+  const planInFlight = useRef(false);
+  const waitingChoice = useRef<PlanChoice | null>(null);
   const mounted = useRef(true);
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -50,8 +62,29 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
     mounted.current = true;
     return () => {
       mounted.current = false;
+      waitingChoice.current = null;
     };
   }, []);
+
+  const cancelPendingPlan = useCallback(() => {
+    planGeneration.current += 1;
+    waitingChoice.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (sessionIdRef.current === sessionId) return;
+    sessionIdRef.current = sessionId;
+    cancelPendingPlan();
+    setPlan(null);
+    setRows([]);
+    setPlanState("idle");
+    setPlanComplete(false);
+    setDialogError("");
+    setDestination(null);
+    destinationRef.current = null;
+    setFolders([]);
+    foldersRef.current = [];
+  }, [sessionId, cancelPendingPlan]);
 
   const initTicks = useCallback((pageRows: readonly OrganizeRow[], reset: boolean) => {
     setTicks((old) => {
@@ -63,28 +96,13 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
     });
   }, []);
 
-  const loadPlan = useCallback(async (folderList: readonly OrganizeFolder[], dest: OrganizeDestination, together: boolean) => {
-    const generation = ++planGeneration.current;
-    setPlanState("loading");
-    setPlanComplete(false);
-    setDialogError("");
+  const loadPages = useCallback(async (first: OrganizePlan, generation: number, planSessionId: string) => {
     try {
-      const first = await port.organizePlan({
-        expectedSessionId: sessionId,
-        folderIds: folderList.map((folder) => folder.id),
-        destinationId: dest.id,
-        allTogether: together,
-      });
-      if (!mounted.current || generation !== planGeneration.current) return;
-      setPlan(first);
-      setRows(first.rows);
-      initTicks(first.rows, true);
-      setPlanState("ready");
       let cursor = first.nextCursor;
       let accumulated = first.rows;
       while (cursor !== null) {
         const page = await port.organizePlanPage({
-          expectedSessionId: sessionId,
+          expectedSessionId: planSessionId,
           planId: first.planId,
           cursor,
           limit: ORGANIZE_PLAN_PAGE_LIMIT,
@@ -103,7 +121,68 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
       setPlanState("error");
       setDialogError(isRefusedInputError(error) ? text.destinationInvalid : text.planFailed);
     }
-  }, [port, sessionId, initTicks]);
+  }, [port, initTicks]);
+
+  const drainPlanQueue = useCallback(async (initial: PlanChoice) => {
+    planInFlight.current = true;
+    let current: PlanChoice | null = initial;
+    try {
+      while (current !== null) {
+        const choice = current;
+        current = null;
+        try {
+          const first = await port.organizePlan({
+            expectedSessionId: choice.sessionId,
+            folderIds: choice.folderIds,
+            destinationId: choice.destinationId,
+            allTogether: choice.allTogether,
+          });
+          if (mounted.current && choice.generation === planGeneration.current && waitingChoice.current === null) {
+            setPlan(first);
+            setRows(first.rows);
+            initTicks(first.rows, true);
+            setPlanState("ready");
+            if (first.nextCursor === null) {
+              setPlanComplete(true);
+            } else {
+              void loadPages(first, choice.generation, choice.sessionId);
+            }
+          }
+        } catch (error) {
+          if (mounted.current && choice.generation === planGeneration.current && waitingChoice.current === null) {
+            setPlanComplete(false);
+            setPlanState("error");
+            setDialogError(isRefusedInputError(error) ? text.destinationInvalid : text.planFailed);
+          }
+        }
+        if (mounted.current && waitingChoice.current !== null) {
+          current = waitingChoice.current;
+          waitingChoice.current = null;
+        }
+      }
+    } finally {
+      planInFlight.current = false;
+    }
+  }, [port, initTicks, loadPages]);
+
+  const requestPlan = useCallback((folderList: readonly OrganizeFolder[], dest: OrganizeDestination, together: boolean) => {
+    const generation = ++planGeneration.current;
+    const choice: PlanChoice = {
+      generation,
+      sessionId: sessionIdRef.current,
+      folderIds: folderList.map((folder) => folder.id),
+      destinationId: dest.id,
+      allTogether: together,
+    };
+    setPlanState("loading");
+    setPlanComplete(false);
+    setDialogError("");
+    if (planInFlight.current) {
+      waitingChoice.current = choice;
+      return;
+    }
+    void drainPlanQueue(choice);
+  }, [drainPlanQueue]);
 
   const resolveDestination = useCallback(async (folder: OrganizeFolder): Promise<OrganizeDestination> => {
     try {
@@ -132,10 +211,15 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
   const confirmSources = useCallback(async (picked: readonly OrganizeFolder[], openDialog: () => void) => {
     if (picked.length === 0) return;
     const generation = ++planGeneration.current;
+    waitingChoice.current = null;
     setSourcePickerOpen(false);
     const next = [...picked];
     setFolders(next);
     foldersRef.current = next;
+    // LIB-B65: clear previous destination until the new default is resolved or user picks one.
+    setDestination(null);
+    destinationRef.current = null;
+    setDialogError("");
     openDialog();
     setPlanState("loading");
     setPlanComplete(false);
@@ -145,8 +229,8 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
     if (!mounted.current || generation !== planGeneration.current) return;
     setDestination(dest);
     destinationRef.current = dest;
-    void loadPlan(picked, dest, allTogetherRef.current);
-  }, [defaultDestination, resolveDestination, loadPlan]);
+    requestPlan(picked, dest, allTogetherRef.current);
+  }, [defaultDestination, resolveDestination, requestPlan]);
 
   const confirmDestination = useCallback((target: { id: string | null; name: string }) => {
     if (target.id === null) return;
@@ -159,15 +243,15 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
       setDestination(resolved);
       destinationRef.current = resolved;
     });
-    void loadPlan(foldersRef.current, dest, allTogetherRef.current);
-  }, [resolveDestination, loadPlan]);
+    if (foldersRef.current.length > 0) requestPlan(foldersRef.current, dest, allTogetherRef.current);
+  }, [resolveDestination, requestPlan]);
 
   const changeAllTogether = useCallback((value: boolean) => {
     allTogetherRef.current = value;
     setAllTogether(value);
     const dest = destinationRef.current;
-    if (dest && foldersRef.current.length > 0) void loadPlan(foldersRef.current, dest, value);
-  }, [loadPlan]);
+    if (dest && foldersRef.current.length > 0) requestPlan(foldersRef.current, dest, value);
+  }, [requestPlan]);
 
   const changeOwnFolders = useCallback((value: boolean) => {
     setOwnFolders(value);
@@ -194,8 +278,12 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
 
   const reloadCurrentPlan = useCallback(() => {
     const dest = destinationRef.current;
-    if (dest && foldersRef.current.length > 0) void loadPlan(foldersRef.current, dest, allTogetherRef.current);
-  }, [loadPlan]);
+    if (dest && foldersRef.current.length > 0) {
+      requestPlan(foldersRef.current, dest, allTogetherRef.current);
+    } else if (foldersRef.current.length > 0) {
+      void confirmSources(foldersRef.current, () => undefined);
+    }
+  }, [confirmSources, requestPlan]);
 
   const groups = useMemo(() => splitOrganizeRows(rows), [rows]);
   const selectedCount = useMemo(
@@ -214,5 +302,6 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
     plan, rows, groups, planState, planComplete, ticks, selectedCount, selectedRowIds,
     dialogError, setDialogError,
     confirmSources, confirmDestination, changeAllTogether, changeOwnFolders, toggleRow, reloadCurrentPlan,
+    cancelPendingPlan,
   };
 }

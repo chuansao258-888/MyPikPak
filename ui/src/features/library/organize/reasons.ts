@@ -36,6 +36,7 @@ const REFUSAL_CODES = new Set([
   "stale_session",
   "session_changed",
   "operation_not_found",
+  "ipc_failed",
 ]);
 
 /** A refused start, continue or undo names its reason when it has one. */
