@@ -192,7 +192,7 @@ export function BatchResultNotice({
               <span>{action.label}</span>
             </Button>
           ) : null}
-          {failed.length + skipped.length > 0 && onRetryFailed ? (
+          {(failed.length + skipped.length > 0 || (results.length === 0 && summary?.tone === "warning")) && onRetryFailed ? (
             <Button variant="secondary" size="sm" onClick={() => onRetryFailed(failed)}>
               <Icon name="retry" size={14} />
               <span>{retryFailedLabel}</span>

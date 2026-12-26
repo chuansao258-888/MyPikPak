@@ -155,4 +155,43 @@ for (const width of [1440, 980]) {
     await shot(page, "scrolled");
     expect(runtimeErrors).toEqual([]);
   });
+
+  test(`ORGUI-12 destination picker Escape restores focus to 更改 so second Escape closes dialog at ${width}`, async ({ page }) => {
+    const runtimeErrors: string[] = [];
+    page.on("pageerror", (error) => runtimeErrors.push(error.message));
+    const dialog = await openOrganize(page, width, "organizeStepDelayMs=120");
+    const changeDestination = dialog.getByRole("button", { name: "更改", exact: true }).nth(1);
+    await changeDestination.click();
+    const picker = page.getByRole("dialog", { name: "选择目标文件夹" });
+    await expect(picker).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(picker).toHaveCount(0);
+    await expect(changeDestination).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    expect(runtimeErrors).toEqual([]);
+  });
+
+  test(`LIB-B61 starting a new run after a stopped forward run shows replacing notice and finishes at ${width}`, async ({ page }) => {
+    const runtimeErrors: string[] = [];
+    page.on("pageerror", (error) => runtimeErrors.push(error.message));
+    const dialog = await openOrganize(page, width, "organizeStepDelayMs=250");
+    await dialog.getByRole("button", { name: "开始整理 13 个文件夹", exact: true }).click();
+    const progressButton = page.getByRole("button", { name: "正在整理", exact: true });
+    await expect(progressButton).toBeVisible();
+    await progressButton.click();
+    const popover = page.getByRole("dialog", { name: "整理进度" });
+    await popover.getByRole("button", { name: "停止", exact: true }).click();
+    await expect(page.getByRole("button", { name: "整理已停止", exact: true })).toBeVisible({ timeout: 5_000 });
+    await page.keyboard.press("Escape");
+
+    // Re-open via ⋯ -> 整理文件夹…: preview opens with the replacing notice instead of trapping on the stopped run.
+    await page.getByRole("button", { name: "管理影库文件夹", exact: true }).click();
+    await page.getByRole("menuitem", { name: "整理文件夹…", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("上次整理还没做完，开始新的整理后不能再继续上次的")).toBeVisible();
+    await dialog.getByRole("button", { name: "开始整理 13 个文件夹", exact: true }).click();
+    await expect(page.getByText("已整理 13 个番号", { exact: true })).toBeVisible({ timeout: 20_000 });
+    expect(runtimeErrors).toEqual([]);
+  });
 }

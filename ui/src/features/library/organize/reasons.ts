@@ -28,7 +28,15 @@ export function organizeErrorText(code: string | null | undefined): string {
     ?? text.fallbackReason;
 }
 
-const REFUSAL_CODES = new Set(["undo_unfinished", "request_conflict", "destination_missing"]);
+const REFUSAL_CODES = new Set([
+  "undo_unfinished",
+  "request_conflict",
+  "destination_missing",
+  "drive_not_found",
+  "stale_session",
+  "session_changed",
+  "operation_not_found",
+]);
 
 /** A refused start, continue or undo names its reason when it has one. */
 export function organizeRefusalText(error: unknown, general: string): string {
@@ -114,7 +122,7 @@ export function organizeProgressFromStatus(status: OrganizeStatus, sessionId: st
   return {
     sessionId,
     runId: run.runId,
-    seq: 0,
+    seq: status.seq,
     status: run.status,
     ...status.counts,
     errorCode: run.errorCode ?? null,

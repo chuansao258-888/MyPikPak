@@ -121,8 +121,8 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
           <span className="mp-scrape-progress-meta">{text.lookupMatched(lookup.matched)}</span>
           <span className="mp-scrape-progress-meta">{text.lookupBackgroundHint}</span>
           <div className="mp-scrape-progress-footer">
-            <Button size="sm" variant="secondary" disabled={disabled} onClick={askStop}>{text.stop}</Button>
-            <Button size="sm" variant="primary" disabled={disabled} onClick={viewResults}>{text.viewResults}</Button>
+            <Button size="sm" variant="secondary" disabled={disabled || job.busy} onClick={askStop}>{text.stop}</Button>
+            <Button size="sm" variant="primary" disabled={disabled || job.busy} onClick={viewResults}>{text.viewResults}</Button>
           </div>
         </section>}
         {organize?.visible && organize.section}

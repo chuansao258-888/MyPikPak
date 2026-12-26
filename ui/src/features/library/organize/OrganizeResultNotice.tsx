@@ -37,7 +37,7 @@ export function OrganizeResultNotice({ model }: { model: OrganizeModel }) {
         summary={summary}
         moreLabel={more(result.undo?.leftTotal ?? 0, left.length)}
         groupSucceededLabel={text.groupRestored}
-        groupFailedLabel={text.groupLeft}
+        groupFailedLabel={() => text.groupLeft(result.undo?.leftTotal ?? left.length)}
       />
     );
   }

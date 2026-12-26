@@ -69,6 +69,7 @@ function fixturePlan(rows: OrganizeRow[], extra: Partial<OrganizePlan> = {}): Or
 }
 
 const statusFixture = (run: OrganizeRun | null, extra: Partial<OrganizeStatus> = {}): OrganizeStatus => ({
+  seq: 0,
   run,
   counts: { total: 0, done: 0, moved: 0, skipped: 0, failed: 0 },
   currentName: null,
@@ -108,6 +109,8 @@ function makePort(options: {
   const rows = options.rows ?? fixtureRows();
   const plan = fixturePlan(rows, options.planExtra);
   let status = options.status ?? statusFixture(null);
+  let emittedSeq = status.seq;
+  let runningUntilEmit = false;
   const pageSize = options.pageSize ?? 500;
   const port = {
     organizePlan: vi.fn(async () => ({ ...plan, rows: rows.slice(0, pageSize), nextCursor: rows.length > pageSize ? String(pageSize) : null })),
@@ -115,11 +118,27 @@ function makePort(options: {
       const start = cursor ? Number(cursor) : 0;
       return { rows: rows.slice(start, start + limit), nextCursor: start + limit < rows.length ? String(start + limit) : null };
     }),
-    organizeStart: options.start ?? vi.fn(async () => ({ runId: "run-1" })),
-    organizeStatus: vi.fn(async () => status),
+    organizeStart: options.start ?? vi.fn(async () => {
+      runningUntilEmit = true;
+      return { runId: "run-1" };
+    }),
+    organizeStatus: vi.fn(async () => {
+      const seq = Math.max(status.seq, emittedSeq);
+      if (runningUntilEmit) {
+        const base = status.run ?? runFixture("running");
+        return { ...status, seq, run: { ...base, status: "running", errorCode: null, resumeAt: null } };
+      }
+      return { ...status, seq };
+    }),
     organizeStop: vi.fn(async () => undefined),
-    organizeResume: vi.fn(async () => ({ runId: "run-1" })),
-    organizeUndo: vi.fn(async () => ({ runId: "run-1" })),
+    organizeResume: vi.fn(async () => {
+      runningUntilEmit = true;
+      return { runId: status.run?.runId ?? "run-1" };
+    }),
+    organizeUndo: vi.fn(async () => {
+      if (status.run) status = { ...status, run: { ...status.run, status: "undoing", errorCode: null, resumeAt: null }, canUndo: false };
+      return { runId: status.run?.runId ?? "run-1" };
+    }),
     onOrganizeProgress: vi.fn(async (handler: (event: OrganizeProgress) => void) => {
       handlers.add(handler);
       return () => handlers.delete(handler);
@@ -134,8 +153,12 @@ function makePort(options: {
   return {
     port,
     plan,
-    emit: (event) => act(() => { for (const handler of handlers) handler(event); }),
-    setStatus: (run, extra = {}) => { status = statusFixture(run, extra); },
+    emit: (event) => act(() => {
+      runningUntilEmit = false;
+      emittedSeq = Math.max(emittedSeq, event.seq);
+      for (const handler of handlers) handler(event);
+    }),
+    setStatus: (run, extra = {}) => { status = statusFixture(run, { seq: emittedSeq, ...extra }); },
   };
 }
 

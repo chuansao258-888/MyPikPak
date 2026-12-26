@@ -211,6 +211,7 @@ export interface OrganizeUndoLeft { entryId: string; name: string; reason: strin
 export interface OrganizeUndoResult { restored: number; trashedFolders: number; left: OrganizeUndoLeft[]; leftTotal: number }
 /** LIB-B53: a small status without the journal; the lists are capped at 200. */
 export interface OrganizeStatus {
+  seq: number;
   run: OrganizeRun | null;
   counts: OrganizeCounts;
   currentName: string | null;

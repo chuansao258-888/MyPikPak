@@ -3746,9 +3746,25 @@
     },
     {
       "kind": "rust-fn",
+      "name": "next_event_seq",
+      "path": "crates/core/src/library/organize/mod.rs",
+      "line": 177,
+      "signature": "pub(super) fn next_event_seq(&self) -> u64",
+      "doc": "LIB-B58: one monotonic counter per process, never reset across runs or undos."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "event_seq",
+      "path": "crates/core/src/library/organize/mod.rs",
+      "line": 183,
+      "signature": "pub(super) fn event_seq(&self) -> u64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "attach_cloud",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 175,
+      "line": 187,
       "signature": "pub fn attach_cloud(&self, cloud: Arc<dyn OrganizeCloud>)",
       "doc": ""
     },
@@ -3756,7 +3772,7 @@
       "kind": "rust-fn",
       "name": "cloud",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 179,
+      "line": 191,
       "signature": "pub(super) fn cloud(&self) -> Result<Arc<dyn OrganizeCloud>, DomainError>",
       "doc": ""
     },
@@ -3764,7 +3780,7 @@
       "kind": "rust-fn",
       "name": "store_plan",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 187,
+      "line": 199,
       "signature": "pub(super) fn store_plan(&self, plan: OrganizePlan, session: &str, epoch: u64)",
       "doc": "ORG-5: one plan per session, the newest replaces the previous one."
     },
@@ -3772,7 +3788,7 @@
       "kind": "rust-fn",
       "name": "watch_session",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 195,
+      "line": 207,
       "signature": "pub(super) fn watch_session( &self, session: &str, epoch: u64, session_service: &Arc<SessionService>, tasks: &TaskRegistry, )",
       "doc": "ORG-5: sign-out (an epoch change or a closed session) clears the plan."
     },
@@ -3780,7 +3796,7 @@
       "kind": "rust-fn",
       "name": "clear_plans",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 227,
+      "line": 239,
       "signature": "fn clear_plans(inner: &Mutex<OrganizeStateInner>, session: &str, epoch: u64)",
       "doc": ""
     },
@@ -3788,7 +3804,7 @@
       "kind": "rust-fn",
       "name": "plan",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 235,
+      "line": 247,
       "signature": "pub(super) fn plan( &self, session: &str, epoch: u64, plan_id: &str, ) -> Result<OrganizePlan, DomainError>",
       "doc": ""
     },
@@ -3796,7 +3812,7 @@
       "kind": "rust-fn",
       "name": "start_gate",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 251,
+      "line": 263,
       "signature": "pub(super) async fn start_gate(&self) -> tokio::sync::MutexGuard<'_, ()>",
       "doc": "A10: serializes the check and the active flag of a start/resume/undo."
     },
@@ -3804,7 +3820,7 @@
       "kind": "rust-fn",
       "name": "claim_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 256,
+      "line": 268,
       "signature": "pub(super) fn claim_active( &self, session: &str, run_id: &str, ) -> Result<Arc<ActiveRun>, DomainError>",
       "doc": "A4/A10: the one critical section that checks and sets the active run."
     },
@@ -3812,7 +3828,7 @@
       "kind": "rust-fn",
       "name": "clear_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 275,
+      "line": 287,
       "signature": "pub(super) fn clear_active(&self, session: &str, run_id: &str)",
       "doc": ""
     },
@@ -3820,7 +3836,7 @@
       "kind": "rust-fn",
       "name": "active_run",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 286,
+      "line": 298,
       "signature": "pub(super) fn active_run(&self, session: &str) -> Option<String>",
       "doc": ""
     },
@@ -3828,7 +3844,7 @@
       "kind": "rust-fn",
       "name": "stop_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 293,
+      "line": 305,
       "signature": "pub(super) fn stop_active(&self, session: &str, run_id: Option<&str>) -> bool",
       "doc": ""
     },
@@ -4189,14 +4205,14 @@
       "name": "new",
       "path": "crates/core/src/library/organize/run/mod.rs",
       "line": 106,
-      "signature": "pub(super) fn new( events: Option<UnboundedSender<OrganizeProgressEvent>>, session_id: &str, run_id: &str, undo: bool, ) -> Self",
+      "signature": "pub(super) fn new( service: Arc<LibraryService>, events: Option<UnboundedSender<OrganizeProgressEvent>>, session_id: &str, run_id: &str, undo: bool, ) -> Self",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "emit",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 122,
+      "line": 123,
       "signature": "pub(super) fn emit( &mut self, status: OrganizeRunStatus, entries: &[OrganizeJournalEntry], error_code: Option<&str>, )",
       "doc": ""
     },
@@ -4204,7 +4220,7 @@
       "kind": "rust-fn",
       "name": "is_rate_limited",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 148,
+      "line": 149,
       "signature": "pub(super) fn is_rate_limited(error: &DomainError) -> bool",
       "doc": ""
     },
@@ -4212,7 +4228,7 @@
       "kind": "rust-fn",
       "name": "rate_limit_hint",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 155,
+      "line": 156,
       "signature": "pub(super) fn rate_limit_hint(error: &DomainError) -> Option<u64>",
       "doc": ""
     },
@@ -4220,7 +4236,7 @@
       "kind": "rust-fn",
       "name": "stops_run_at_once",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 162,
+      "line": 163,
       "signature": "pub(super) fn stops_run_at_once(error: &DomainError) -> bool",
       "doc": ""
     },
@@ -4228,7 +4244,7 @@
       "kind": "rust-fn",
       "name": "default_wait_ms",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 173,
+      "line": 174,
       "signature": "pub(super) fn default_wait_ms(refusals: u32) -> u64",
       "doc": ""
     },
@@ -4236,7 +4252,7 @@
       "kind": "rust-fn",
       "name": "wait_or_stop",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 179,
+      "line": 180,
       "signature": "pub(super) async fn wait_or_stop(active: &ActiveRun, delay_ms: u64) -> bool",
       "doc": ""
     },
@@ -4244,7 +4260,7 @@
       "kind": "rust-fn",
       "name": "reconcile_request_entries",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 200,
+      "line": 201,
       "signature": "pub(super) async fn reconcile_request_entries( cloud: &Arc<dyn OrganizeCloud>, session: &str, request_id: &str, ) -> Result<Option<Vec<OrganizeEntryResult>>, DomainError>",
       "doc": ""
     },
@@ -4252,7 +4268,7 @@
       "kind": "rust-fn",
       "name": "reconcile_request",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 226,
+      "line": 227,
       "signature": "pub(super) async fn reconcile_request( cloud: &Arc<dyn OrganizeCloud>, session: &str, request_id: &str, ) -> Result<Option<OrganizeMutationOutcome>, DomainError>",
       "doc": ""
     },
@@ -4260,7 +4276,7 @@
       "kind": "rust-fn",
       "name": "latest_run",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 237,
+      "line": 238,
       "signature": "pub(super) fn latest_run(&self, account: &str) -> Result<Option<OrganizeRun>, DomainError>",
       "doc": ""
     },
@@ -4268,7 +4284,7 @@
       "kind": "rust-fn",
       "name": "save_and_spawn_run",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 251,
+      "line": 252,
       "signature": "pub(super) async fn save_and_spawn_run( self: &Arc<Self>, expected: &str, epoch: u64, account: &str, run_id: &str, status: OrganizeRunStatus, cloud: Arc<dyn OrganizeCloud>, active: Arc<ActiveRun>, events: Option<UnboundedSender<OrganizeProgressEvent>>, direction: Direction, loaded: Option<(Organize…",
       "doc": ""
     },
@@ -4276,7 +4292,7 @@
       "kind": "rust-fn",
       "name": "organize_start",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 302,
+      "line": 303,
       "signature": "pub async fn organize_start( self: &Arc<Self>, expected: &str, plan_id: &str, selected_rows: Option<Vec<String>>, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -4284,7 +4300,7 @@
       "kind": "rust-fn",
       "name": "organize_resume",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 425,
+      "line": 426,
       "signature": "pub async fn organize_resume( self: &Arc<Self>, expected: &str, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -4292,15 +4308,23 @@
       "kind": "rust-fn",
       "name": "organize_stop",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 465,
+      "line": 466,
       "signature": "pub fn organize_stop(&self, expected: &str, run_id: Option<&str>) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "organize_event_seq",
+      "path": "crates/core/src/library/organize/run/mod.rs",
+      "line": 521,
+      "signature": "pub fn organize_event_seq(&self) -> u64",
+      "doc": "LIB-B58: read the current organize event sequence number for empty-run status DTOs."
+    },
+    {
+      "kind": "rust-fn",
       "name": "organize_status",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 520,
+      "line": 526,
       "signature": "pub fn organize_status( &self, expected: &str, ) -> Result<Option<OrganizeStatusView>, DomainError>",
       "doc": ""
     },
@@ -27700,7 +27724,7 @@
       "kind": "rust-enum",
       "name": "OrganizeUndoLeftReason",
       "path": "crates/domain/src/library/organize.rs",
-      "line": 325,
+      "line": 326,
       "signature": "pub enum OrganizeUndoLeftReason",
       "doc": ""
     },
@@ -27708,7 +27732,7 @@
       "kind": "rust-fn",
       "name": "as_str",
       "path": "crates/domain/src/library/organize.rs",
-      "line": 333,
+      "line": 334,
       "signature": "pub fn as_str(self) -> &'static str",
       "doc": ""
     },
@@ -27716,7 +27740,7 @@
       "kind": "rust-fn",
       "name": "parse",
       "path": "crates/domain/src/library/organize.rs",
-      "line": 342,
+      "line": 343,
       "signature": "pub fn parse(value: &str) -> Option<Self>",
       "doc": ""
     },
@@ -27724,7 +27748,7 @@
       "kind": "rust-struct",
       "name": "OrganizeUndoLeft",
       "path": "crates/domain/src/library/organize.rs",
-      "line": 355,
+      "line": 356,
       "signature": "pub struct OrganizeUndoLeft",
       "doc": ""
     },
@@ -27732,7 +27756,7 @@
       "kind": "rust-struct",
       "name": "OrganizeUndoResult",
       "path": "crates/domain/src/library/organize.rs",
-      "line": 363,
+      "line": 364,
       "signature": "pub struct OrganizeUndoResult",
       "doc": ""
     },
@@ -27740,7 +27764,7 @@
       "kind": "rust-struct",
       "name": "OrganizeIndexEntry",
       "path": "crates/domain/src/library/organize.rs",
-      "line": 372,
+      "line": 373,
       "signature": "pub struct OrganizeIndexEntry",
       "doc": "One row of the active search index read for the preview (LIB-B37)."
     },
@@ -27748,7 +27772,7 @@
       "kind": "rust-struct",
       "name": "OrganizeChildren",
       "path": "crates/domain/src/library/organize.rs",
-      "line": 382,
+      "line": 383,
       "signature": "pub struct OrganizeChildren",
       "doc": ""
     },
@@ -32244,7 +32268,7 @@
       "kind": "ts-type",
       "name": "OrganizeProgress",
       "path": "ui/src/domain/library.ts",
-      "line": 222,
+      "line": 223,
       "signature": "export interface OrganizeProgress",
       "doc": ""
     },
@@ -32252,7 +32276,7 @@
       "kind": "ts-type",
       "name": "LibraryOrganizePort",
       "path": "ui/src/domain/library.ts",
-      "line": 235,
+      "line": 236,
       "signature": "export interface LibraryOrganizePort",
       "doc": ""
     },
@@ -32260,7 +32284,7 @@
       "kind": "ts-type",
       "name": "LibraryPort",
       "path": "ui/src/domain/library.ts",
-      "line": 246,
+      "line": 247,
       "signature": "export interface LibraryPort extends LibraryScrapePort, LibraryOrganizePort",
       "doc": ""
     },
@@ -32268,7 +32292,7 @@
       "kind": "ts-type",
       "name": "LibraryChanged",
       "path": "ui/src/domain/library.ts",
-      "line": 269,
+      "line": 270,
       "signature": "export interface LibraryChanged",
       "doc": ""
     },
@@ -32276,7 +32300,7 @@
       "kind": "ts-type",
       "name": "LibraryImportState",
       "path": "ui/src/domain/library.ts",
-      "line": 271,
+      "line": 272,
       "signature": "export type LibraryImportState = \"idle\" | \"indexing\" | \"failed\"",
       "doc": ""
     },
@@ -32284,7 +32308,7 @@
       "kind": "ts-type",
       "name": "LibraryImportSnapshot",
       "path": "ui/src/domain/library.ts",
-      "line": 272,
+      "line": 273,
       "signature": "export interface LibraryImportSnapshot",
       "doc": ""
     },
@@ -32292,7 +32316,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_ROOTS_CHANGED",
       "path": "ui/src/domain/library.ts",
-      "line": 273,
+      "line": 274,
       "signature": "export const LIBRARY_ROOTS_CHANGED = \"mypikpak:library-roots-changed\"",
       "doc": ""
     },
@@ -32300,7 +32324,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_ROOTS_OPTIMISTIC",
       "path": "ui/src/domain/library.ts",
-      "line": 274,
+      "line": 275,
       "signature": "export const LIBRARY_ROOTS_OPTIMISTIC = \"mypikpak:library-roots-optimistic\"",
       "doc": ""
     },
@@ -32308,7 +32332,7 @@
       "kind": "ts-const",
       "name": "LIBRARY_IMPORT_FAILED",
       "path": "ui/src/domain/library.ts",
-      "line": 275,
+      "line": 276,
       "signature": "export const LIBRARY_IMPORT_FAILED = \"mypikpak:library-import-failed\"",
       "doc": ""
     },
@@ -32316,7 +32340,7 @@
       "kind": "ts-function",
       "name": "foldLibraryName",
       "path": "ui/src/domain/library.ts",
-      "line": 277,
+      "line": 278,
       "signature": "export function foldLibraryName(value: string): string",
       "doc": ""
     },
@@ -32324,7 +32348,7 @@
       "kind": "ts-function",
       "name": "entityFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 282,
+      "line": 283,
       "signature": "export function entityFilter(kind: LibraryEntityKind, entityId: number): Partial<LibraryFacetFilter>",
       "doc": "LIB-B06: clicking an entity prefilters the works wall by that dimension."
     },
@@ -32332,7 +32356,7 @@
       "kind": "ts-function",
       "name": "applyEntityToFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 294,
+      "line": 295,
       "signature": "export function applyEntityToFilter(filter: LibraryFacetFilter, kind: LibraryEntityKind, entityId: number): LibraryFacetFilter",
       "doc": ""
     },
@@ -32340,7 +32364,7 @@
       "kind": "ts-type",
       "name": "LibraryEntitySegment",
       "path": "ui/src/domain/library.ts",
-      "line": 300,
+      "line": 301,
       "signature": "export type LibraryEntitySegment = \"actors\" | \"series\" | \"studios\" | \"tags\"",
       "doc": "LUR2-4/R6: the segment an entity page highlights; 导演 has no segment and"
     },
@@ -32348,7 +32372,7 @@
       "kind": "ts-function",
       "name": "entitySegment",
       "path": "ui/src/domain/library.ts",
-      "line": 301,
+      "line": 302,
       "signature": "export function entitySegment(kind: LibraryEntityKind): LibraryEntitySegment | null",
       "doc": ""
     },
@@ -32356,7 +32380,7 @@
       "kind": "ts-function",
       "name": "entityInFilter",
       "path": "ui/src/domain/library.ts",
-      "line": 313,
+      "line": 314,
       "signature": "export function entityInFilter(filter: LibraryFacetFilter, entity: Pick<LibraryEntity, \"kind\" | \"entityId\">): boolean",
       "doc": ""
     },

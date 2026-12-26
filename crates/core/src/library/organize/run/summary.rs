@@ -677,6 +677,7 @@ mod tests {
             })
             .collect();
         let view = OrganizeStatusView {
+            seq: 0,
             run,
             counts: summary.counts,
             current_name: summary.current_name,

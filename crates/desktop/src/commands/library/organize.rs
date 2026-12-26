@@ -125,9 +125,12 @@ pub async fn library_organize_status<R: Runtime>(
 ) -> Result<LibraryOrganizeStatusDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
     run_blocking(move || {
+        // LIB-B58: read seq before querying the store so an empty-run status also carries it.
+        let seq = svc.organize_event_seq();
         svc.organize_status(&input.expected_session_id).map(|view| {
             view.map(LibraryOrganizeStatusDto::from)
                 .unwrap_or_else(|| LibraryOrganizeStatusDto {
+                    seq,
                     run: None,
                     counts: LibraryOrganizeCountsDto::default(),
                     current_name: None,

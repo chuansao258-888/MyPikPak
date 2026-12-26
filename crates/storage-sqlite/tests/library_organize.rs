@@ -2304,11 +2304,11 @@ async fn lib_b45_four_waits_and_the_fifth_refusal_stops() {
     })
     .await;
     assert_eq!(stopped.status, OrganizeRunStatus::Stopped);
-    assert_eq!(stopped.error_code.as_deref(), Some("rate_limited"));
+    assert_eq!(stopped.error_code.as_deref(), Some("rate_limit_gave_up"));
     let status = world.status().unwrap();
     assert_eq!(status.run.run_id, run_id);
     assert_eq!(status.run.status, OrganizeRunStatus::Stopped);
-    assert_eq!(status.run.error_code.as_deref(), Some("rate_limited"));
+    assert_eq!(status.run.error_code.as_deref(), Some("rate_limit_gave_up"));
     assert_eq!(status.run.resume_at, None);
 }
 
@@ -4442,4 +4442,166 @@ async fn lib_b53_760_groups_with_300_issues_caps_issues_and_undo_left_at_200() {
     assert_eq!(status.issues_total, 300);
     assert_eq!(status.undo.left.len(), 200);
     assert_eq!(status.undo.left_total, 250);
+}
+
+/// LIB-B58: event numbers continue across resume and undo without resetting,
+/// and status.seq is never above the events that follow it.
+#[tokio::test]
+async fn lib_b58_event_seq_continues_across_resume_and_undo_and_status_stays_below_following_events()
+ {
+    let mut world = pair_and_own_world().await;
+    assert_eq!(world.service.organize_event_seq(), 0);
+    assert!(world.status().is_none());
+    let plan = world.plan(&["box"], "dest", true);
+    let gate = world.cloud.arm_gate();
+    let run_id = world.start(&plan.plan_id, None).await;
+    gate.entered.await.unwrap();
+    world
+        .service
+        .organize_stop(&world.sid, Some(&run_id))
+        .unwrap();
+    gate.release.send(()).unwrap();
+    let mut last_seq = 0_u64;
+    loop {
+        let event = next_event_until(&mut world, |_| true).await;
+        assert!(event.seq > last_seq);
+        last_seq = event.seq;
+        if event.status == OrganizeRunStatus::Stopped {
+            break;
+        }
+    }
+    let stopped_status = world.status().unwrap();
+    assert_eq!(stopped_status.seq, last_seq);
+
+    assert_eq!(world.resume().await, run_id);
+    let first_after_resume = next_event_until(&mut world, |_| true).await;
+    assert!(first_after_resume.seq > stopped_status.seq);
+    last_seq = first_after_resume.seq;
+    if first_after_resume.status != OrganizeRunStatus::Done {
+        loop {
+            let event = next_event_until(&mut world, |_| true).await;
+            assert!(event.seq > last_seq);
+            last_seq = event.seq;
+            if event.status == OrganizeRunStatus::Done {
+                break;
+            }
+        }
+    }
+    let done_status = world.status().unwrap();
+    assert_eq!(done_status.seq, last_seq);
+
+    assert_eq!(world.undo().await, run_id);
+    let first_undo = next_event_until(&mut world, |_| true).await;
+    assert!(first_undo.seq > done_status.seq);
+    last_seq = first_undo.seq;
+    if first_undo.status != OrganizeRunStatus::Undone {
+        loop {
+            let event = next_event_until(&mut world, |_| true).await;
+            assert!(event.seq > last_seq);
+            last_seq = event.seq;
+            if event.status == OrganizeRunStatus::Undone {
+                break;
+            }
+        }
+    }
+    assert_eq!(world.status().unwrap().seq, last_seq);
+}
+
+/// LIB-B59: an undo that hits the refusal cap ends with `rate_limit_gave_up`
+/// (stopped undo, not waiting) and stays resumable as an undo.
+#[tokio::test(start_paused = true)]
+async fn lib_b59_undo_ends_with_rate_limit_gave_up_after_too_many_refusals() {
+    let mut world = own_folder_world().await;
+    let run_id = run_to_done(&mut world, &["box"]).await;
+    for _ in 0..5 {
+        world
+            .cloud
+            .push_fault(Fault::Error(DomainError::RateLimited));
+    }
+    assert_eq!(world.undo().await, run_id);
+    for expected_ms in [60_000_i64, 120_000, 300_000, 300_000] {
+        next_event_until(&mut world, |event| {
+            event.status == OrganizeRunStatus::Undoing
+                && event.error_code.as_deref() == Some("rate_limited")
+        })
+        .await;
+        let status = world.status().unwrap();
+        assert_eq!(
+            status.run.resume_at.unwrap() - status.run.updated_at,
+            expected_ms
+        );
+        tokio::time::advance(Duration::from_millis(expected_ms as u64)).await;
+    }
+    let stopped = next_event_until(&mut world, |event| {
+        event.status == OrganizeRunStatus::Undone
+            || (event.status == OrganizeRunStatus::Undoing
+                && event.error_code.is_some()
+                && event.error_code.as_deref() != Some("rate_limited"))
+    })
+    .await;
+    assert_eq!(stopped.status, OrganizeRunStatus::Undoing);
+    assert_eq!(stopped.error_code.as_deref(), Some("rate_limit_gave_up"));
+    let status = world.status().unwrap();
+    assert_eq!(status.run.run_id, run_id);
+    assert_eq!(status.run.status, OrganizeRunStatus::Undoing);
+    assert_eq!(status.run.error_code.as_deref(), Some("rate_limit_gave_up"));
+    assert_eq!(status.run.resume_at, None);
+    assert!(status.can_undo);
+}
+
+/// LIB-B59: a restart while waiting on a rate limit reads `interrupted` with
+/// no `resume_at` in both forward and undo directions.
+#[tokio::test(start_paused = true)]
+async fn lib_b59_restart_during_rate_limit_wait_reads_interrupted_in_both_directions() {
+    // Forward direction.
+    let mut forward = pair_and_own_world().await;
+    let plan = forward.plan(&["box"], "dest", true);
+    forward
+        .cloud
+        .push_fault(Fault::Error(DomainError::RateLimitedFor(5_000)));
+    let forward_id = forward.start(&plan.plan_id, None).await;
+    next_event_until(&mut forward, |event| {
+        event.error_code.as_deref() == Some("rate_limited")
+    })
+    .await;
+    let live_forward = forward.status().unwrap();
+    assert_eq!(live_forward.run.status, OrganizeRunStatus::Running);
+    assert_eq!(live_forward.run.error_code.as_deref(), Some("rate_limited"));
+    assert!(live_forward.run.resume_at.is_some());
+    forward.restart();
+    let restarted_forward = forward.status().unwrap();
+    assert_eq!(restarted_forward.run.run_id, forward_id);
+    assert_eq!(restarted_forward.run.status, OrganizeRunStatus::Stopped);
+    assert_eq!(
+        restarted_forward.run.error_code.as_deref(),
+        Some("interrupted")
+    );
+    assert_eq!(restarted_forward.run.resume_at, None);
+
+    // Undo direction.
+    let mut back = own_folder_world().await;
+    let undo_id = run_to_done(&mut back, &["box"]).await;
+    back.cloud
+        .push_fault(Fault::Error(DomainError::RateLimitedFor(5_000)));
+    assert_eq!(back.undo().await, undo_id);
+    next_event_until(&mut back, |event| {
+        event.status == OrganizeRunStatus::Undoing
+            && event.error_code.as_deref() == Some("rate_limited")
+    })
+    .await;
+    let live_undo = back.status().unwrap();
+    assert_eq!(live_undo.run.status, OrganizeRunStatus::Undoing);
+    assert_eq!(live_undo.run.error_code.as_deref(), Some("rate_limited"));
+    assert!(live_undo.run.resume_at.is_some());
+    assert!(!live_undo.can_undo);
+    back.restart();
+    let restarted_undo = back.status().unwrap();
+    assert_eq!(restarted_undo.run.run_id, undo_id);
+    assert_eq!(restarted_undo.run.status, OrganizeRunStatus::Undoing);
+    assert_eq!(
+        restarted_undo.run.error_code.as_deref(),
+        Some("interrupted")
+    );
+    assert_eq!(restarted_undo.run.resume_at, None);
+    assert!(restarted_undo.can_undo);
 }

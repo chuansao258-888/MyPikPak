@@ -350,6 +350,8 @@ impl From<mypikpak_domain::library::OrganizeIssue> for LibraryOrganizeIssueDto {
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryOrganizeStatusDto {
+    #[specta(type = Number)]
+    pub seq: u64,
     pub run: Option<LibraryOrganizeRunDto>,
     pub counts: LibraryOrganizeCountsDto,
     pub current_name: Option<String>,
@@ -363,6 +365,7 @@ impl From<mypikpak_domain::library::OrganizeStatusView> for LibraryOrganizeStatu
     // reuse-ignore: IPC DTO projection of OrganizeStatusView
     fn from(view: mypikpak_domain::library::OrganizeStatusView) -> Self {
         Self {
+            seq: view.seq,
             run: Some(view.run.into()),
             counts: view.counts.into(),
             current_name: view.current_name,
@@ -457,6 +460,7 @@ mod tests {
     fn lib_b53_status_dto_760_groups_300_issues_is_under_100kb_without_entries() {
         let cap = mypikpak_core::library::organize::LIBRARY_ORGANIZE_STATUS_ITEMS_MAX;
         let view = OrganizeStatusView {
+            seq: 7,
             run: OrganizeRun {
                 run_id: "r1".to_owned(),
                 plan_id: "p1".to_owned(),
@@ -511,6 +515,7 @@ mod tests {
         };
         let dto = LibraryOrganizeStatusDto::from(view);
         let value = serde_json::to_value(&dto).unwrap();
+        assert_eq!(value["seq"], 7);
         assert!(value.get("entries").is_none());
         assert_eq!(value["issuesTotal"], 300);
         assert_eq!(value["undo"]["leftTotal"], 250);

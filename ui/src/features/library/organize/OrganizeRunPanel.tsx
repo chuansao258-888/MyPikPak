@@ -44,9 +44,13 @@ export function OrganizeRunPanel({ model }: { model: OrganizeModel }) {
       {spaceCode
         ? <SpaceNotice code={spaceCode} labels={zhCN.driveSpace} fullWidth undone={zhCN.driveSpace.undone.organized(Math.max(0, total - done))} />
         : showError && <InlineNotice tone="error" message={organizeErrorText(stopCode)} />}
+      {model.error && <InlineNotice tone="error" message={model.error} />}
       <div className="mp-scrape-progress-footer">
         {model.active && (
           <Button size="sm" variant="secondary" pending={model.stopping} onClick={() => void model.stop()}>{text.stop}</Button>
+        )}
+        {!model.active && organizeEndedIncomplete(run) && model.result === null && (
+          <Button size="sm" variant="secondary" onClick={model.openResult}>{text.viewResult}</Button>
         )}
         {model.canResume && (
           <Button size="sm" variant="primary" pending={model.resuming} onClick={() => void model.resume()}>{text.resume}</Button>
