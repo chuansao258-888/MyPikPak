@@ -2236,3 +2236,240 @@ async fn lib_b68_a_missing_or_failed_list_is_not_handed_over() {
     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     assert_eq!(given(&fx), ["pics"]);
 }
+
+fn big_files(count: usize) -> Vec<JobFile> {
+    let mut files = flat_files(count);
+    for file in &mut files {
+        file.size = 600_000;
+    }
+    files
+}
+
+/// Two flushes of the page, so the one due has run.
+async fn wait_speed_sample() {
+    wait_folder_flush().await;
+    wait_folder_flush().await;
+}
+
+/// LC-68: speed and time left count only the time in which files are sent.
+#[tokio::test(start_paused = true)]
+async fn lc68_time_left_needs_a_minute_of_sending_and_starts_anew_after_a_pause() {
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", big_files(5));
+    let (first, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    first.await.unwrap();
+    wait_speed_sample().await;
+    let (second, release_second) = fx.peer.gate_put(2);
+    release_first.send(()).unwrap();
+    second.await.unwrap();
+    clock.advance(30_000);
+    wait_speed_sample().await;
+    let total = fx.folders().await.total;
+    assert_eq!((total.speed_bps, total.seconds_left), (20_000, None));
+    let (third, release_third) = fx.peer.gate_put(3);
+    release_second.send(()).unwrap();
+    third.await.unwrap();
+    clock.advance(30_000);
+    wait_speed_sample().await;
+    let total = fx.folders().await.total;
+    assert_eq!((total.speed_bps, total.seconds_left), (20_000, Some(90)));
+    let paused = fx.control(FolderControlAction::Pause, &[]).await.total;
+    assert_eq!((paused.speed_bps, paused.seconds_left), (0, None));
+    clock.advance(100_000);
+    let resumed = fx.control(FolderControlAction::Resume, &[]).await.total;
+    assert_eq!((resumed.speed_bps, resumed.seconds_left), (0, None));
+    let (fourth, _release_fourth) = fx.peer.gate_put(4);
+    release_third.send(()).unwrap();
+    fourth.await.unwrap();
+    clock.advance(30_000);
+    wait_speed_sample().await;
+    let total = fx.folders().await.total;
+    assert_eq!((total.speed_bps, total.seconds_left), (20_000, None));
+}
+
+/// LC-68: the engine takes the samples itself, also when no row changes.
+#[tokio::test(start_paused = true)]
+async fn lc68_the_total_is_sent_once_a_second_while_a_file_is_sent() {
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", big_files(2));
+    let (first, _release) = fx.peer.gate_put(1);
+    let mut events = fx.service.subscribe(&fx.sid).await.unwrap();
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    first.await.unwrap();
+    wait_speed_sample().await;
+    while events.try_recv().is_ok() {}
+    for _ in 0..3 {
+        clock.advance(1_000);
+        wait_speed_sample().await;
+        let mut sent = 0;
+        while let Ok(event) = events.try_recv() {
+            if let TransferEvent::Folders { changed, .. } = event {
+                assert!(changed.is_empty(), "no row changed");
+                sent += 1;
+            }
+        }
+        assert_eq!(sent, 1);
+    }
+}
+
+/// LC-70: a folder job is one transfer and its files are none.
+#[tokio::test(start_paused = true)]
+async fn lc70_a_folder_job_counts_as_one_transfer() {
+    let fx = LupFixture::new().await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(20));
+    let (entered, release) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered.await.unwrap();
+    let (queued, active) = fx.service.queue_counts();
+    assert!(queued + active > 1, "the files of the job are tasks");
+    assert_eq!(fx.service.local_transfer_count(), 1);
+    // B-R2: the file on its way would be cut off.
+    let paused = fx.control(FolderControlAction::Pause, &[]).await;
+    assert!(paused.jobs[0].sending);
+    assert_eq!(fx.service.local_transfer_count(), 1);
+    release.send(()).unwrap();
+    wait_folder_flush().await;
+    assert!(!fx.folders().await.jobs[0].sending);
+    assert_eq!(fx.service.local_transfer_count(), 0);
+    fx.control(FolderControlAction::Resume, &[]).await;
+    assert_eq!(fx.service.local_transfer_count(), 1);
+    fx.control(FolderControlAction::Cancel, &[]).await;
+    assert_eq!(fx.service.local_transfer_count(), 0);
+}
+
+/// B-R3: the distance between two files is time of sending, a pause is not.
+#[tokio::test(start_paused = true)]
+async fn b_r3_a_gap_between_files_keeps_the_samples_and_a_pause_does_not() {
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", big_files(2));
+    let (first, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    first.await.unwrap();
+    wait_speed_sample().await;
+    let (second, release_second) = fx.peer.gate_put(2);
+    release_first.send(()).unwrap();
+    second.await.unwrap();
+    clock.advance(30_000);
+    wait_speed_sample().await;
+    // The second file fails once; nothing is sent until its retry.
+    *fx.peer.fail_whole.lock().unwrap() = Some(DomainError::OutcomeUnknown);
+    let (third, _release_third) = fx.peer.gate_put(3);
+    release_second.send(()).unwrap();
+    clock.advance(4_000);
+    wait_speed_sample().await;
+    assert_eq!(fx.folders().await.total.speed_bps, 17_647);
+    third.await.unwrap();
+    clock.advance(30_000);
+    wait_speed_sample().await;
+    let total = fx.folders().await.total;
+    assert_eq!((total.speed_bps, total.seconds_left), (9_375, Some(64)));
+    let paused = fx.control(FolderControlAction::Pause, &[]).await.total;
+    assert_eq!((paused.speed_bps, paused.seconds_left), (0, None));
+    clock.advance(5_000);
+    let resumed = fx.control(FolderControlAction::Resume, &[]).await.total;
+    assert_eq!((resumed.speed_bps, resumed.seconds_left), (0, None));
+}
+
+/// LC-75: each drop numbers its folders from 0; the later drop waits behind
+/// every folder of the earlier one.
+#[tokio::test(start_paused = true)]
+async fn lc75_two_drops_go_one_after_the_other() {
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    // More than one portion: the folder after it is chosen with both drops there.
+    fx.source.add_folder("g1", "first-1", flat_files(160));
+    for (grant, name) in [("g2", "first-2"), ("g3", "second-1"), ("g4", "second-2")] {
+        fx.source.add_folder(grant, name, flat_files(1));
+    }
+    let (first, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    first.await.unwrap();
+    clock.advance(1);
+    fx.admit("req-2", &["g3", "g4"]).await.unwrap();
+    let (last, _release_last) = fx.peer.gate_put(162);
+    release_first.send(()).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(600), last)
+        .await
+        .expect("162 files were not sent")
+        .unwrap();
+    let view = fx.folders().await;
+    let rows: Vec<_> = view
+        .jobs
+        .iter()
+        .map(|job| (job.name.as_str(), job.files_done))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("first-1", 160),
+            ("first-2", 1),
+            ("second-1", 0),
+            ("second-2", 0)
+        ]
+    );
+}
+
+/// B-R4: files the cloud already has are not sent bytes.
+#[tokio::test(start_paused = true)]
+async fn b_r4_skipped_files_do_not_raise_the_speed() {
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", big_files(3));
+    fx.source.add_folder("g2", "more", big_files(2));
+    fx.peer.seed_dir(
+        "more",
+        big_files(2)
+            .iter()
+            .map(|file| (file.name.clone(), file.size))
+            .collect(),
+    );
+    let (first, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    first.await.unwrap();
+    wait_speed_sample().await;
+    let (second, _release_second) = fx.peer.gate_put(2);
+    release_first.send(()).unwrap();
+    second.await.unwrap();
+    clock.advance(60_000);
+    wait_speed_sample().await;
+    let total = fx.folders().await.total;
+    assert_eq!((total.speed_bps, total.seconds_left), (10_000, Some(120)));
+    fx.admit("req-2", &["g2"]).await.unwrap();
+    fx.wait_folders(|view| job_of(view, 1).state == UploadFolderJobViewState::Done)
+        .await;
+    clock.advance(1_000);
+    wait_speed_sample().await;
+    let total = fx.folders().await.total;
+    assert_eq!((total.speed_bps, total.seconds_left), (9_836, Some(122)));
+}
+
+/// B-R4: an instant upload sends nothing either.
+#[tokio::test(start_paused = true)]
+async fn b_r4_an_instant_upload_does_not_raise_the_speed() {
+    let clock = TestClock::manual();
+    let mut fx = LupFixture::with_clock(clock.clone()).await;
+    fx.instrument_crash_cuts(Default::default(), "img-00001.jpg".into());
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g1", "pics", big_files(3));
+    let (first, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    first.await.unwrap();
+    wait_speed_sample().await;
+    let (second, _release_second) = fx.peer.gate_put(2);
+    release_first.send(()).unwrap();
+    second.await.unwrap();
+    clock.advance(60_000);
+    wait_speed_sample().await;
+    let total = fx.folders().await.total;
+    assert_eq!((total.speed_bps, total.seconds_left), (10_000, Some(60)));
+}

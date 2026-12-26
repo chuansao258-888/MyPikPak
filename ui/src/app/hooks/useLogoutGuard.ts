@@ -79,7 +79,8 @@ export function useLogoutGuard({
       return;
     }
     if (transferSnapshotReady) {
-      const active = (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0);
+      const active = (queueSummary?.download?.activeCount ?? 0) + (queueSummary?.upload?.activeCount ?? 0)
+        + (queueSummary?.upload?.pausedSendingCount ?? 0);
       if (active > 0 || confirmZero) setLogoutConfirm({ kind: "confirm", count: active, baseline: active });
       else handleLogoutRef.current();
       return;

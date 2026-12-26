@@ -26,6 +26,7 @@ impl super::core::Engine {
             | WorkerReport::UploadMultipartSession { id, attempt, .. }
             | WorkerReport::UploadMultipartPartDone { id, attempt, .. }
             | WorkerReport::UploadMultipartClear { id, attempt, .. }
+            | WorkerReport::UploadAlreadyThere { id, attempt }
             | WorkerReport::UploadSettled { id, attempt, .. }
             | WorkerReport::Progress { id, attempt, .. }
             | WorkerReport::SegmentsInitialized { id, attempt, .. }
@@ -119,6 +120,11 @@ impl super::core::Engine {
             WorkerReport::UploadMultipartClear { reply, .. } => {
                 let result = self.clear_upload_multipart_checkpoint(&id).await;
                 let _ = reply.send(result.is_ok());
+            }
+            WorkerReport::UploadAlreadyThere { .. } => {
+                if let Some(runtime) = self.tasks.get_mut(&id) {
+                    runtime.already_on_server = true;
+                }
             }
             WorkerReport::UploadSettled { status, .. } => self.settle_upload(&id, status).await,
             WorkerReport::Progress { bytes, .. } => self.report_progress(id, bytes, now).await,

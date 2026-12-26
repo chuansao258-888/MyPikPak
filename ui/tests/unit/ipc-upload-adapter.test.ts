@@ -50,6 +50,7 @@ const sampleJob = {
   bytesDone: 52_000_000,
   filesFailed: 0,
   filesSkipped: 0,
+  sending: false,
   speedBps: 6_000_000,
   createdAtMs: 1_766_700_000_000,
   completedAtMs: null,

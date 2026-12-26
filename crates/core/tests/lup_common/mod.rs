@@ -125,6 +125,17 @@ impl JobSource {
             .find(|folder| folder.root == root)
             .cloned()
     }
+
+    fn size_of(&self, path: &str) -> Option<u64> {
+        let folders = self.folders.lock().unwrap();
+        folders
+            .values()
+            .find_map(|folder| {
+                let inner = path.strip_prefix(folder.root.as_str())?.strip_prefix('/')?;
+                folder.files.iter().find(|file| file.cursor_path() == inner)
+            })
+            .map(|file| file.size)
+    }
 }
 
 impl Clone for JobFolder {
@@ -348,7 +359,7 @@ impl SourceGrants for JobSource {
             if self.fingerprint_unreadable.load(Relaxed) || path.0 == "private/unreadable-single" {
                 Err(DomainError::SourceUnreadable)
             } else {
-                Ok(synthetic_fingerprint(6))
+                Ok(synthetic_fingerprint(self.size_of(&path.0).unwrap_or(6)))
             }
         })
     }

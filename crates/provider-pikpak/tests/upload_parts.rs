@@ -212,7 +212,7 @@ async fn last_part_completes_polls_and_returns_receipt() {
         .rposition(|event| matches!(event, ObjectEvent::Part { .. }))
         .unwrap();
     assert_eq!(complete_index, last_part_index + 1);
-    assert_eq!(*h.delays.lock().unwrap(), vec![1_000]);
+    assert_eq!(*h.delays.lock().unwrap(), vec![300, 600]);
     // The receipt is cached for reconcile without new requests.
     let before = h.api.count();
     match result(&h, "op-1").await {

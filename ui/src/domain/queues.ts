@@ -26,6 +26,8 @@ export function byNewestEnd(a: Pick<QueueSummaryItem, "completedAt">, b: Pick<Qu
 
 export interface QueueSectionSummary {
   activeCount: number;
+  /** LC-70: not in `activeCount`, but cut off by leaving. */
+  pausedSendingCount?: number;
   completedCount: number;
   failedCount: number;
   unresolvedCount?: number;

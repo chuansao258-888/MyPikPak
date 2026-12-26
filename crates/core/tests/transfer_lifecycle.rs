@@ -100,6 +100,11 @@ async fn scheduler_holds_three_active_and_starts_the_rest_in_fifo_order() {
         })
         .await;
     assert_eq!(f.service.queue_counts(), (2, 3));
+    assert_eq!(
+        f.service.local_transfer_count(),
+        5,
+        "LC-70: a single is one"
+    );
     let opened: Vec<String> = f
         .remote
         .open_log
@@ -146,6 +151,7 @@ async fn scheduler_holds_three_active_and_starts_the_rest_in_fifo_order() {
         .collect();
     assert_eq!(opened, ["e1", "e2", "e3", "e4", "e5"]);
     assert_eq!(f.service.queue_counts(), (0, 0));
+    assert_eq!(f.service.local_transfer_count(), 0, "B-R1: by report");
 }
 
 #[tokio::test]

@@ -1,7 +1,12 @@
 //! LUP-B17/B33 and wire §9: the folders views, the 500 ms flush and the
 //! failure pages. The source path never leaves Rust.
 
-use mypikpak_domain::{error::DomainError, transfers::UploadFolderJobState};
+use std::collections::HashSet;
+
+use mypikpak_domain::{
+    error::DomainError,
+    transfers::{TransferState, UploadFolderJobState},
+};
 
 use super::FolderJobRuntime;
 use crate::transfers::{
@@ -18,6 +23,11 @@ impl Engine {
     // reuse-ignore: marks a job dirty and arms the flush timer; distinct from the retry timer (shared timer vocabulary only)
     pub(in crate::transfers) fn mark_job_dirty(&mut self, job_id: &str) {
         self.folders_dirty.insert(job_id.to_string());
+        self.arm_folders_flush();
+    }
+
+    // reuse-ignore: arms the one flush timer of the page; the other timer re-sends a failed file
+    fn arm_folders_flush(&mut self) {
         let Some(epoch) = self.current.as_ref().map(|current| current.epoch) else {
             return;
         };
@@ -25,71 +35,117 @@ impl Engine {
             return;
         }
         self.folders_flush_pending = true;
-        let revision = self.folders_revision;
         let tx = self.commands.clone();
         self.spawns.spawn(
             "transfer.upload-folders-flush",
             crate::shared::tasks::TaskScope::Global,
             async move {
                 crate::shared::retry::sleep_ms(crate::limits::UPLOAD_FOLDERS_FLUSH_MS).await;
-                let _ = tx.send(EngineCommand::FlushUploadFolders { epoch, revision });
+                let _ = tx.send(EngineCommand::FlushUploadFolders { epoch });
             },
         );
     }
 
     pub(in crate::transfers) fn folders_view(&self) -> UploadFoldersView {
         let active = self.active_folder_jobs();
+        let sending = self.sending_folder_jobs();
         let mut views: Vec<_> = self
             .folder_jobs
             .values()
-            .map(|job| job_view(job, active.contains(job.record.job_id.as_str())))
+            .map(|job| {
+                let mut view = job_view(job, active.contains(job.record.job_id.as_str()));
+                if !sending.contains(&job.record.job_id) {
+                    view.speed_bps = 0;
+                }
+                view
+            })
             .collect();
-        views.sort_by_key(|job| job.position);
+        // LC-75: each drop numbers its folders from 0, so its time comes first.
+        views.sort_by_key(|job| (job.created_at_ms, job.position));
+        let mut total = self.folders_total_view();
+        if !sending.is_empty() {
+            total = self.with_time_left(total);
+        }
         UploadFoldersView {
             revision: self.folders_revision,
             jobs: views,
             pace: self.pace.view(),
-            total: self.folders_total_view(),
+            total,
         }
     }
 
     /// The 500 ms flush (B33) and the same-frame flush of a user control.
     // reuse-ignore: flushes coalesced folders events; distinct from the emitter it calls (shared vocabulary only)
     pub(in crate::transfers) fn flush_folders(&mut self) {
-        self.folders_flush_pending = false;
-        if self.folders_dirty.is_empty() && self.folders_removed.is_empty() {
+        let now = self.clock.now_ms();
+        let mut changed_ids: HashSet<String> = std::mem::take(&mut self.folders_dirty);
+        let removed = std::mem::take(&mut self.folders_removed);
+        let running = self.running_file_jobs();
+        let closed = self.pace.closed();
+        for (id, job) in self.folder_jobs.iter_mut() {
+            if running.contains(id) {
+                job.sent_at = Some(now);
+            } else if closed || !job.record.state.feedable() {
+                job.sent_at = None;
+            }
+        }
+        let sending = self.sending_folder_jobs();
+        // LC-68: samples exist only while files are sent, so each start of sending begins anew.
+        let was_sending = !self.folders_speed_samples.is_empty();
+        if !was_sending || sending.is_empty() {
+            self.folders_speed_samples.clear();
+            self.folders_sent_bytes = 0;
+        }
+        for (id, job) in self.folder_jobs.iter_mut() {
+            let bytes = job.record.bytes_done;
+            let halted = matches!(
+                job.record.state,
+                UploadFolderJobState::Paused | UploadFolderJobState::Stopped
+            );
+            if was_sending && !sending.is_empty() && !halted {
+                self.folders_sent_bytes += bytes.saturating_sub(job.speed_seen);
+            }
+            job.speed_seen = bytes;
+            if !was_sending || !sending.contains(id) {
+                job.speed_window = (now, bytes);
+                if job.speed_bps != 0 {
+                    job.speed_bps = 0;
+                    changed_ids.insert(id.clone());
+                }
+            } else if changed_ids.contains(id) {
+                let (from_ms, from_bytes) = job.speed_window;
+                if now.saturating_sub(from_ms) >= 1000 {
+                    job.speed_bps = bytes.saturating_sub(from_bytes).saturating_mul(1000)
+                        / now.saturating_sub(from_ms);
+                    job.speed_window = (now, bytes);
+                }
+            }
+        }
+        let resample = if sending.is_empty() {
+            was_sending
+        } else {
+            // The page follows the total while files are sent, also when no row changes.
+            self.arm_folders_flush();
+            self.record_speed_sample(now)
+        };
+        if !resample && changed_ids.is_empty() && removed.is_empty() {
             return;
         }
-        let now = self.clock.now_ms();
-        let mut changed: Vec<UploadFolderJobView> = Vec::new();
-        let mut dirty: Vec<String> = self.folders_dirty.drain().collect();
-        dirty.sort();
         let active = self.active_folder_jobs();
-        for job_id in dirty {
-            let Some(job) = self.folder_jobs.get_mut(&job_id) else {
-                continue;
-            };
-            let (from_ms, from_bytes) = job.speed_window;
-            if now.saturating_sub(from_ms) >= 1000 {
-                job.speed_bps = job
-                    .record
-                    .bytes_done
-                    .saturating_sub(from_bytes)
-                    .saturating_mul(1000)
-                    / now.saturating_sub(from_ms).max(1);
-                job.speed_window = (now, job.record.bytes_done);
-            }
-            changed.push(job_view(job, active.contains(job_id.as_str())));
+        let mut changed: Vec<UploadFolderJobView> = changed_ids
+            .iter()
+            .filter_map(|job_id| self.folder_jobs.get(job_id))
+            .map(|job| job_view(job, active.contains(job.record.job_id.as_str())))
+            .collect();
+        changed.sort_by_key(|job| (job.created_at_ms, job.position));
+        let mut total = self.folders_total_view();
+        if !sending.is_empty() {
+            total = self.with_time_left(total);
         }
-        changed.sort_by_key(|job| job.position);
-        let removed = std::mem::take(&mut self.folders_removed);
-        let total = self.folders_total_view();
-        self.record_speed_sample(now, total.bytes_done);
-        let total = self.with_time_left(total, now);
         self.emit_folders(changed, removed, total);
     }
 
-    pub(super) fn active_folder_jobs(&self) -> std::collections::HashSet<String> {
+    pub(in crate::transfers) fn active_folder_jobs(&self) -> std::collections::HashSet<String> {
         let mut active: std::collections::HashSet<_> = self
             .job_of_task
             .iter()
@@ -111,6 +167,49 @@ impl Engine {
                 .map(|run| run.job_id.clone()),
         );
         active
+    }
+
+    /// The jobs that send: a file on its way, or one a short while ago and
+    /// files still open (the distance between two files).
+    fn sending_folder_jobs(&self) -> HashSet<String> {
+        if self.pace.closed() {
+            return HashSet::new();
+        }
+        let now = self.clock.now_ms();
+        let mut sending = self.running_file_jobs();
+        sending.extend(
+            self.folder_jobs
+                .values()
+                .filter(|job| {
+                    job.record.state.feedable()
+                        && job.open_tasks > 0
+                        && job.sent_at.is_some_and(|at| {
+                            now.saturating_sub(at) < crate::limits::UPLOAD_FOLDERS_SENDING_HOLD_MS
+                        })
+                })
+                .map(|job| job.record.job_id.clone()),
+        );
+        sending
+    }
+
+    /// Jobs with a file on its way; one that only counts or checks has none.
+    fn running_file_jobs(&self) -> HashSet<String> {
+        if self.pace.closed() {
+            return HashSet::new();
+        }
+        self.job_of_task
+            .iter()
+            .filter(|(task_id, job_id)| {
+                self.tasks
+                    .get(*task_id)
+                    .is_some_and(|task| task.task.state == TransferState::Running)
+                    && self
+                        .folder_jobs
+                        .get(*job_id)
+                        .is_some_and(|job| job.record.state.feedable())
+            })
+            .map(|(_, job_id)| job_id.clone())
+            .collect()
     }
 
     fn folders_total_view(&self) -> UploadFolderTotalView {
@@ -143,8 +242,17 @@ impl Engine {
         total
     }
 
-    fn record_speed_sample(&mut self, now: u64, bytes_done: u64) {
-        self.folders_speed_samples.push_back((now, bytes_done));
+    /// At most one sample per second; `true` when one was taken.
+    fn record_speed_sample(&mut self, now: u64) -> bool {
+        if self
+            .folders_speed_samples
+            .back()
+            .is_some_and(|(at, _)| now.saturating_sub(*at) < 1000)
+        {
+            return false;
+        }
+        self.folders_speed_samples
+            .push_back((now, self.folders_sent_bytes));
         let horizon = now.saturating_sub(crate::limits::UPLOAD_FOLDERS_SPEED_WINDOW_MS);
         while self
             .folders_speed_samples
@@ -153,19 +261,23 @@ impl Engine {
         {
             self.folders_speed_samples.pop_front();
         }
+        true
     }
 
     /// Wire §9: speed from the last 5 min; time left not before 1 min passed.
     // reuse-ignore: computes speed/time-left from the sample window; name overlap with the window constant only
-    fn with_time_left(&self, mut total: UploadFolderTotalView, now: u64) -> UploadFolderTotalView {
+    fn with_time_left(&self, mut total: UploadFolderTotalView) -> UploadFolderTotalView {
         let Some(&(first_ms, first_bytes)) = self.folders_speed_samples.front() else {
             return total;
         };
-        let span = now.saturating_sub(first_ms);
+        let Some(&(last_ms, last_bytes)) = self.folders_speed_samples.back() else {
+            return total;
+        };
+        let span = last_ms.saturating_sub(first_ms);
         if span == 0 {
             return total;
         }
-        let bytes = total.bytes_done.saturating_sub(first_bytes);
+        let bytes = last_bytes.saturating_sub(first_bytes);
         total.speed_bps = bytes.saturating_mul(1000) / span;
         if span >= crate::limits::UPLOAD_FOLDERS_ETA_MIN_MS
             && total.speed_bps > 0
@@ -182,11 +294,7 @@ impl Engine {
         expected: &str,
     ) -> Result<UploadFoldersView, DomainError> {
         self.ensure_session(expected).await?;
-        let mut view = self.folders_view();
-        let now = self.clock.now_ms();
-        self.record_speed_sample(now, view.total.bytes_done);
-        view.total = self.with_time_left(view.total, now);
-        Ok(view)
+        Ok(self.folders_view())
     }
 
     pub(in crate::transfers) async fn folder_failures(
@@ -253,6 +361,7 @@ fn job_view(job: &FolderJobRuntime, active: bool) -> UploadFolderJobView {
         files_failed: job.files_failed,
         files_skipped: record.files_skipped,
         speed_bps: job.speed_bps,
+        sending: active,
         created_at_ms: record.created_at,
         completed_at_ms: record.completed_at,
     }

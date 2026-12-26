@@ -117,6 +117,8 @@ pub struct UploadFolderJobView {
     pub files_failed: u64,
     pub files_skipped: u64,
     pub speed_bps: u64,
+    /// A file, a portion or the end check of the job is under way.
+    pub sending: bool,
     pub created_at_ms: u64,
     pub completed_at_ms: Option<u64>,
 }

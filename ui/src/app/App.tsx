@@ -290,7 +290,7 @@ function WorkspaceApp({
     cloud.verifyCloudTarget(drivePort.listFolders, sessionId);
   }, [clipboard.magnetHit, cloud.verifyCloudTarget, drivePort.listFolders, sessionId]);
 
-  const { readLocalTransferCount } = useLocalTransferCount({ activeSessionIdRef, queue: transfers.queue, sessionId });
+  const { readLocalTransferCount } = useLocalTransferCount({ activeSessionIdRef, queue: transfers.queue, sessionId, folderJobsPort });
   const logoutGuard = useLogoutGuard({
     sessionId, activeSessionIdRef, transferPort, queue: transfers.queue,
     transferSnapshotReady: transfers.transferSnapshotReady, queueSummary: transfers.queueSummary,

@@ -67,7 +67,7 @@ impl Engine {
                 })
                 .map(|job| job.record.clone())
                 .collect();
-            all.sort_by_key(|job| job.position);
+            all.sort_by_key(|job| (job.created_at, job.position));
             all.into_iter().map(|job| job.job_id).collect()
         } else {
             job_ids
@@ -239,6 +239,10 @@ impl Engine {
             if let Some(file) = self.tasks.get(id).and_then(|task| task.upload.as_ref()) {
                 self.pace.cancel(&file.operation);
             }
+        }
+        // Pause and stop end the sending at once; a resume starts anew.
+        if let Some(job) = self.folder_jobs.get_mut(job_id) {
+            job.sent_at = None;
         }
     }
 

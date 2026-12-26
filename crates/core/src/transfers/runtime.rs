@@ -14,6 +14,8 @@ pub(in crate::transfers) struct Runtime {
     pub(in crate::transfers) upload_checkpoint: Option<UploadCheckpoint>,
     /// TRF-U03: hashing bytes, view-only; never upload progress.
     pub(in crate::transfers) hash_bytes: Option<u64>,
+    /// This run found the file on the server and sent nothing.
+    pub(in crate::transfers) already_on_server: bool,
     pub(in crate::transfers) attempt: u64,
     pub(in crate::transfers) disk_name: String,
     pub(in crate::transfers) candidate_attempt: u32,
@@ -48,6 +50,7 @@ impl Runtime {
             unsettled_upload: None,
             upload_checkpoint: None,
             hash_bytes: None,
+            already_on_server: false,
             attempt: 0,
             disk_name,
             candidate_attempt: 0,
@@ -86,7 +89,8 @@ impl Runtime {
                 })
             }),
             source_entry_id: self.task.source_entry_id.clone(),
-            name: self.task.display_name.clone(),
+            // LC-69: the record and the requests keep the staging name.
+            name: mypikpak_domain::drive::final_name_of(&self.task.display_name).to_owned(),
             category: self.task.category,
             transferred_bytes: self.view_bytes(),
             total_bytes: self.task.total_bytes,
@@ -120,4 +124,52 @@ pub(in crate::transfers) struct Subscriber {
 pub(in crate::transfers) struct CurrentSession {
     pub(in crate::transfers) session_id: String,
     pub(in crate::transfers) epoch: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use mypikpak_domain::transfers::{
+        OperationId, PrivatePath, SourceFingerprint, SourceGrantId, TransferId,
+    };
+
+    use super::*;
+
+    #[test]
+    fn lc69_the_row_shows_the_final_name_and_the_record_keeps_the_staging_name() {
+        let staging = ".movie.nfo.mpk-0123456789ab.tmp";
+        let record = UploadTaskRecord {
+            transfer_id: TransferId("t-1".into()),
+            account: "a".to_owned(),
+            request_id: "r".into(),
+            item_key: "i".into(),
+            grant_id: SourceGrantId("g".into()),
+            source: PrivatePath("p".into()),
+            fingerprint: SourceFingerprint {
+                size_bytes: 1,
+                modified_at_unix_ms: 0,
+                identity: None,
+                content_hash: None,
+            },
+            target: None,
+            target_label: "cloud".into(),
+            relative_dir: String::new(),
+            name: staging.into(),
+            operation: OperationId("o".into()),
+            state: TransferState::Queued,
+            bytes: 0,
+            attempt: 0,
+            error: None,
+            created_at: 0,
+            completed_at: None,
+            receipt: None,
+            needs_reprobe: false,
+            create_issued: false,
+            remote_file_id: None,
+            remote_task_id: None,
+        };
+        let runtime = Runtime::from_upload(record, 0);
+        assert_eq!(runtime.view().name, "movie.nfo");
+        assert_eq!(runtime.task.display_name, staging);
+        assert_eq!(runtime.upload.expect("upload").name, staging);
+    }
 }

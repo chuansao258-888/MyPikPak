@@ -336,7 +336,7 @@ async fn upl_i04_complete_transport_error_retries_then_confirms() {
         .filter(|event| matches!(event, tcommon::ObjectEvent::Complete { .. }))
         .count();
     assert_eq!(completes, 2, "one lost answer, one re-send, no more");
-    assert_eq!(*h.delays.lock().unwrap(), vec![1_000]);
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 300]);
     assert_eq!(h.api.count(), 3);
 }
 

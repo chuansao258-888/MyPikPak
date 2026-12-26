@@ -155,8 +155,7 @@ pub fn evaluate_close_request<R: Runtime>(
         return None;
     }
     let state = app.state::<AppState>();
-    let (queued, active) = state.transfer.queue_counts();
-    let active_local = queued + active;
+    let active_local = state.transfer.local_transfer_count();
     let decision = state.evaluate_close_guard(active_local);
     if let CloseDecision::Request {
         generation,

@@ -47,6 +47,7 @@ function makeJob(partial: Partial<UploadFolderJob> & Pick<UploadFolderJob, "jobI
     bytesDone: 0,
     filesFailed: 0,
     filesSkipped: 0,
+    sending: false,
     speedBps: 0,
     createdAtMs: 1_766_700_000_000 + partial.position * 1000,
     completedAtMs: null,
@@ -889,6 +890,25 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
       expect(screen.getByText("3 个文件没有上传")).toBeVisible();
       expect(screen.queryByRole("button", { name: "重试这 3 个" })).toBeNull();
       unmount();
+    }
+  });
+
+  it("lc71_a_folder_waiting_after_a_part_shows_the_part_and_keeps_its_bar", () => {
+    const job = makeJob({ jobId: "j1", position: 1, name: "部分目录", state: "waiting", filesTotal: 600, filesDone: 542, filesFailed: 3 });
+    expect(folderJobTaskRowState(job)).toBe("queued");
+    render(<FolderJobStatus job={job} pace={EMPTY_UPLOAD_PACE} />);
+    expect(screen.getByText("等待中 · 542 / 600")).toBeVisible();
+    expect(screen.getByRole("progressbar", { name: "部分目录" })).toBeInTheDocument();
+  });
+
+  it("lc68_preview_shows_neither_speed_nor_time_left_after_pause_and_resume", async () => {
+    const preview = syntheticUploads(port(), () => "acc-a", false, false, "scale");
+    const control = (action: "pause" | "resume") =>
+      preview.folderJobsPort.controlUploadFolders({ expectedSessionId: "s1", jobIds: [], action });
+    for (const action of ["pause", "resume"] as const) {
+      const { total } = await control(action);
+      expect(total.speedBps).toBe(0);
+      expect(total.secondsLeft).toBeNull();
     }
   });
 

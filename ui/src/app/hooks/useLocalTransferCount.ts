@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
-import type { TransferPort } from "../../features/transfers";
+import { countsAsTransfer, type TransferPort, type UploadFolderJobsPort } from "../../features/transfers";
 
 export type LocalTransferCountResult =
   | { kind: "ok"; count: number }
@@ -9,12 +9,14 @@ interface UseLocalTransferCountOptions {
   activeSessionIdRef: MutableRefObject<string | null>;
   queue: TransferPort | undefined;
   sessionId: string | undefined;
+  folderJobsPort?: UploadFolderJobsPort;
 }
 
 export function useLocalTransferCount({
   activeSessionIdRef,
   queue,
   sessionId,
+  folderJobsPort,
 }: UseLocalTransferCountOptions) {
   const readEpochRef = useRef(0);
 
@@ -36,7 +38,11 @@ export function useLocalTransferCount({
         if (readEpochRef.current === epoch) readEpochRef.current += 1;
         resolve({ kind: "timeout" });
       }, 1000);
-      getSnapshot({ expectedSessionId: expected }).then((snapshot) => {
+      // LC-70: a folder job is one transfer; its files are not in the snapshot.
+      Promise.all([
+        getSnapshot({ expectedSessionId: expected }),
+        folderJobsPort?.getUploadFolders({ expectedSessionId: expected }),
+      ]).then(([snapshot, folders]) => {
         if (settled) return;
         settled = true;
         window.clearTimeout(timer);
@@ -48,7 +54,8 @@ export function useLocalTransferCount({
         resolve({
           kind: "ok",
           count: snapshot.tasks.filter((task) =>
-            task.state === "queued" || task.state === "running" || task.state === "pausing").length,
+            task.state === "queued" || task.state === "running" || task.state === "pausing").length
+            + (folders?.jobs.filter(countsAsTransfer).length ?? 0),
         });
       }, () => {
         if (settled) return;
@@ -57,7 +64,7 @@ export function useLocalTransferCount({
         resolve(epoch === readEpochRef.current ? { kind: "error" } : { kind: "late" });
       });
     });
-  }, [activeSessionIdRef, queue]);
+  }, [activeSessionIdRef, folderJobsPort, queue]);
 
   return { readLocalTransferCount };
 }

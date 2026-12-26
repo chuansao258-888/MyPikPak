@@ -247,17 +247,23 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
     file: &PacedFile<'_>,
     task_id: &str,
 ) -> PollAnswer {
+    // The first question also waits: a task is never done at once.
+    let first = UPLOAD_POLL_INITIAL_MS.min(UPLOAD_POLL_TOTAL_MS);
+    client.sleeper().sleep(first).await;
+    crate::ops::upload::stats::record_wait_ms(first);
     let mut state = UploadWaitState {
         client,
         file,
         task_id,
-        delay: UPLOAD_POLL_INITIAL_MS,
-        elapsed: 0,
+        delay: UPLOAD_POLL_INITIAL_MS
+            .saturating_mul(2)
+            .min(UPLOAD_POLL_MAX_MS),
+        elapsed: first,
         poll: 0,
         outcome: None,
     };
     // The poller driver owns stop/cancellation (a dropped future cancels);
-    // pacing stays on the injected Sleeper seam so the 1 s..5 s schedule keeps
+    // pacing stays on the injected Sleeper seam so the 300 ms..5 s schedule keeps
     // its deterministic test clock.
     let spec = PollSpec::new(0);
     let _ = run_poller_with_state(

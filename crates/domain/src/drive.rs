@@ -133,16 +133,19 @@ pub fn folder_display_key(parent_id: Option<&EntryId>) -> String {
 /// `.{name}.mpk-{hash12}.tmp`.
 // reuse-ignore: domain filename-shape predicate for local scrape staging names; cloud_sha1 resolves a staged file hash by prefix and GCID on disk, unrelated responsibility
 pub fn is_internal_staging_name(name: &str) -> bool {
-    let Some(body) = name
-        .strip_prefix('.')
-        .and_then(|rest| rest.strip_suffix(".tmp"))
-    else {
-        return false;
-    };
-    let Some((original, hash)) = body.rsplit_once(".mpk-") else {
-        return false;
-    };
-    !original.is_empty() && hash.len() == 12 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+    staged_original_name(name).is_some()
+}
+
+/// The name the page shows: the final one of a staging name, else `name`.
+pub fn final_name_of(name: &str) -> &str {
+    staged_original_name(name).unwrap_or(name)
+}
+
+fn staged_original_name(name: &str) -> Option<&str> {
+    let body = name.strip_prefix('.')?.strip_suffix(".tmp")?;
+    let (original, hash) = body.rsplit_once(".mpk-")?;
+    (!original.is_empty() && hash.len() == 12 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then_some(original)
 }
 
 pub fn resolve_folder_sort(
@@ -440,6 +443,17 @@ mod tests {
             suggested_name("照片", false, taken_after_first),
             Some("照片(1)".into())
         );
+    }
+
+    #[test]
+    fn lc69_a_staging_name_reads_as_its_final_name() {
+        assert_eq!(
+            final_name_of(".movie.nfo.mpk-0123456789ab.tmp"),
+            "movie.nfo"
+        );
+        for name in ["movie.nfo", ".movie.nfo.tmp", "..mpk-aaaaaaaaaaaa.tmp"] {
+            assert_eq!(final_name_of(name), name);
+        }
     }
 
     #[test]

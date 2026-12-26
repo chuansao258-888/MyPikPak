@@ -446,7 +446,9 @@ pub(super) fn is_remaining_quota_header(lower_name: &str) -> bool {
 }
 
 fn is_dynamic_quota_header(lower_name: &str) -> bool {
-    is_remaining_quota_header(lower_name) || lower_name.contains("reset")
+    is_remaining_quota_header(lower_name)
+        || lower_name.contains("reset")
+        || lower_name.contains("used")
 }
 
 pub(super) fn parse_leading_u64(value: &str) -> Option<u64> {
@@ -762,6 +764,62 @@ mod tests {
             )
             .expect("new remaining header emits");
         assert!(with_rest.starts_with("min_rest=42 "), "{with_rest}");
+    }
+
+    #[test]
+    fn lc67_used_quota_header_is_dynamic_while_limit_emits_immediately() {
+        let t0 = monotonic_now();
+        let mut tracker = QuotaTracker::new(Duration::from_secs(60));
+        tracker
+            .observe(
+                t0,
+                [
+                    ("ratelimit-quota-limit-upload", "1000"),
+                    ("ratelimit-quota-reset-upload", "3600"),
+                    ("ratelimit-quota-used-upload", "1"),
+                ],
+            )
+            .expect("first quota line");
+
+        assert_eq!(
+            tracker.observe(
+                t0 + Duration::from_secs(10),
+                [
+                    ("ratelimit-quota-limit-upload", "1000"),
+                    ("ratelimit-quota-reset-upload", "3500"),
+                    ("ratelimit-quota-used-upload", "2"),
+                ],
+            ),
+            None,
+            "changed dynamic headers wait for the 60 s line"
+        );
+        assert_eq!(tracker.flush_due(t0 + Duration::from_secs(59)), None);
+        let periodic = tracker
+            .flush_due(t0 + Duration::from_secs(60))
+            .expect("60 s quota line");
+        assert!(
+            periodic.contains("ratelimit-quota-used-upload=2"),
+            "{periodic}"
+        );
+        assert!(
+            periodic.contains("ratelimit-quota-reset-upload=3500"),
+            "{periodic}"
+        );
+
+        let changed = tracker
+            .observe(
+                t0 + Duration::from_secs(65),
+                [
+                    ("ratelimit-quota-limit-upload", "500"),
+                    ("ratelimit-quota-reset-upload", "3400"),
+                    ("ratelimit-quota-used-upload", "3"),
+                ],
+            )
+            .expect("changed static header emits immediately");
+        assert!(
+            changed.contains("ratelimit-quota-limit-upload=500"),
+            "{changed}"
+        );
     }
 
     #[test]

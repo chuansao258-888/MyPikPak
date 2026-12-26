@@ -47,6 +47,7 @@ pub struct UploadFolderJobDto {
     pub files_skipped: u64,
     #[specta(type = Number)]
     pub speed_bps: u64,
+    pub sending: bool,
     #[specta(type = Number)]
     pub created_at_ms: u64,
     #[specta(type = Option<Number>)]
@@ -78,6 +79,7 @@ impl From<UploadFolderJobView> for UploadFolderJobDto {
             files_failed: view.files_failed,
             files_skipped: view.files_skipped,
             speed_bps: view.speed_bps,
+            sending: view.sending,
             created_at_ms: view.created_at_ms,
             completed_at_ms: view.completed_at_ms,
         }

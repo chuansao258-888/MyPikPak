@@ -139,10 +139,10 @@ pub(in crate::transfers) fn spawn_command_loop(
                         EngineCommand::UploadFolderFailures { expected, job_id, cursor, reply } => {
                             let _ = reply.send(engine.folder_failures(&expected, &job_id, cursor).await);
                         }
-                        EngineCommand::FlushUploadFolders { epoch, revision } => {
+                        EngineCommand::FlushUploadFolders { epoch } => {
                             if engine.current.as_ref().is_some_and(|current| current.epoch == epoch)
-                                && engine.folders_revision == revision
                             {
+                                engine.folders_flush_pending = false;
                                 engine.flush_folders();
                             }
                         }
@@ -154,6 +154,7 @@ pub(in crate::transfers) fn spawn_command_loop(
                             engine.finish_folder_run(run, result).await;
                         }
                     }
+                    engine.update_local_count();
                 }
                 report = report_rx.recv() => {
                     if let Some(report) = report {
@@ -162,6 +163,7 @@ pub(in crate::transfers) fn spawn_command_loop(
                 }
                 () = pace.moved(&mut pace_changes), if !settling_old_commit => {
                     engine.handle_pace_change().await;
+                    engine.update_local_count();
                 }
             }
         }
