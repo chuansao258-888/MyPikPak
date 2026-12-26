@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { newRequestId } from "../../../domain/id";
 import {
@@ -15,7 +15,7 @@ import {
   type WriteProgress,
 } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
-import { buildProgressRows, lookupTotals, opState, type WriteBatch } from "./progress";
+import { buildProgressRows, firstOpByFolder, lookupTotals, opState, type WriteBatch } from "./progress";
 import { applyScrapeEvent, fallbackWork, mergeResultsIntoRows, type PreviewRow } from "./rows";
 
 const text = zhCN.library.scrape;
@@ -532,10 +532,14 @@ export function useScrapeJob(
     }
   }
 
+  const opByFolder = useMemo(() => firstOpByFolder(ops), [ops]);
+  const rowById = useMemo(() => new Map(rows.map((row) => [row.work.folderId, row])), [rows]);
+  const workById = useMemo(() => new Map(works.map((work) => [work.folderId, work])), [works]);
+  const batchIds = useMemo(() => new Set(batch?.folderIds), [batch]);
   function eligible(row: PreviewRow) {
-    return row.outcome?.kind === "matched" && !row.choosing && !row.step && !ops.some((op) => op.folderId === row.work.folderId);
+    return row.outcome?.kind === "matched" && !row.choosing && !row.step && !opByFolder.has(row.work.folderId);
   }
-  const own = single === null ? undefined : rows.find((row) => row.work.folderId === single);
+  const own = single === null ? undefined : rowById.get(single);
   // LIB-B76 / R5-7: the panel of one work never shows another one, also when its row is gone.
   const shown = single === null ? rows : own ? [own] : [];
   const selected = shown.filter((row) => row.checked && eligible(row));
@@ -700,15 +704,11 @@ export function useScrapeJob(
   }
 
   // LIB2-3 / LIB-B33: lookup summary + write-op progress driven by events and service state.
-  const titleFor = (folderId: string) => {
-    const work = works.find((item) => item.folderId === folderId)
-      ?? rows.find((row) => row.work.folderId === folderId)?.work;
-    return libraryWorkLabel(work);
-  };
+  const titleFor = (folderId: string) => libraryWorkLabel(workById.get(folderId) ?? rowById.get(folderId)?.work);
 
   const {
     committedOnly, rowFailed, total: lookupTotal, done: lookupDone, waiting: lookupWaiting, matched: lookupMatched, dropCount: lookupDropCount,
-  } = lookupTotals(rows, committedRef.current, hydratedPartial ? serverStatus : null);
+  } = lookupTotals(rows, rowById, committedRef.current, hydratedPartial ? serverStatus : null);
 
   const lookupVisible = Boolean(activeJobId) || (open && rows.length > 0);
   const lookupRunning = lookupWaiting > 0 || loadingList;
@@ -731,15 +731,15 @@ export function useScrapeJob(
   const batchTerminal = !batch?.ready
     ? 0
     : batch.folderIds.filter((folderId) => {
-        const op = ops.find((item) => item.folderId === folderId);
+        const op = opByFolder.get(folderId);
         return !op || op.step === "failed" || Boolean(op.error);
       }).length;
   const batchRunning = Boolean(batch) && !batch?.error && batchTerminal < batchTotal;
   /** LIB-B75: a write of the running batch is not an unfinished one until it fails. */
   const isWriting = (op: LibraryWriteOp) =>
-    batchRunning && opState(op) !== "failed" && Boolean(batch?.folderIds.includes(op.folderId));
+    batchRunning && opState(op) !== "failed" && batchIds.has(op.folderId);
 
-  const { progressRows, progressHidden } = buildProgressRows(batch, ops, rows, titleFor);
+  const { progressRows, progressHidden } = buildProgressRows(batch, opByFolder, rowById, titleFor);
 
   const progressError = batch?.error ?? "";
   const writeVisible = Boolean(progressError) || batchRunning || ops.length > 0;

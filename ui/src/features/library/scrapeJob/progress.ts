@@ -21,17 +21,28 @@ export function opState(op: LibraryWriteOp): ProgressState {
   return "writing";
 }
 
+/** F6: the first write of each work, so that no list is searched once per work. */
+export function firstOpByFolder(ops: readonly LibraryWriteOp[]): ReadonlyMap<string, LibraryWriteOp> {
+  const byFolder = new Map<string, LibraryWriteOp>();
+  for (const op of ops) {
+    const { folderId } = op;
+    if (!byFolder.has(folderId)) byFolder.set(folderId, op);
+  }
+  return byFolder;
+}
+
 /** The numbers of the look-up. `status` is given while the service knows more works than the rows do. */
-export function lookupTotals(rows: readonly PreviewRow[], committed: ReadonlySet<string>, status: ScrapeStatus | null) {
+export function lookupTotals(
+  rows: readonly PreviewRow[], rowById: ReadonlyMap<string, PreviewRow>, committed: ReadonlySet<string>, status: ScrapeStatus | null,
+) {
   const rowDone = rows.filter((row) => Boolean(row.outcome)).length;
   const rowMatched = rows.filter((row) => row.outcome?.kind === "matched").length;
   const rowFailed = rows.filter((row) => row.outcome?.kind === "failed").length;
   const rowActionable = rows.filter((row) => row.outcome?.kind === "matched" || row.outcome?.kind === "ambiguous").length;
 
-  const rowIds = new Set(rows.map((row) => row.work.folderId));
   let committedOnly = 0;
   for (const id of committed) {
-    if (!rowIds.has(id)) committedOnly += 1;
+    if (!rowById.has(id)) committedOnly += 1;
   }
   // LIB-B71: panel, card and header button share one total (all works of the look-up, also after partial writes).
   const localTotal = rows.length + committedOnly;
@@ -54,16 +65,16 @@ export interface WriteBatch { folderIds: string[]; error: string; ready: boolean
 /** LIB-B33c: failed first, then those being written; at most 50 rows. */
 export function buildProgressRows(
   batch: WriteBatch | null,
-  ops: readonly LibraryWriteOp[],
-  rows: readonly PreviewRow[],
+  opByFolder: ReadonlyMap<string, LibraryWriteOp>,
+  rowById: ReadonlyMap<string, PreviewRow>,
   titleFor: (folderId: string) => string,
 ) {
   const allProgressRows: ProgressRow[] = [];
   const seen = new Set<string>();
   if (batch) {
     for (const folderId of batch.folderIds) {
-      const op = ops.find((item) => item.folderId === folderId);
-      const row = rows.find((item) => item.work.folderId === folderId);
+      const op = opByFolder.get(folderId);
+      const row = rowById.get(folderId);
       seen.add(folderId);
       if (op) {
         const state = opState(op);
@@ -77,11 +88,9 @@ export function buildProgressRows(
       }
     }
   }
-  for (const op of ops) {
-    if (seen.has(op.folderId)) continue;
-    seen.add(op.folderId);
-    const state = opState(op);
-    allProgressRows.push({ folderId: op.folderId, title: titleFor(op.folderId), state, opId: op.opId });
+  for (const [folderId, op] of opByFolder) {
+    if (seen.has(folderId)) continue;
+    allProgressRows.push({ folderId, title: titleFor(folderId), state: opState(op), opId: op.opId });
   }
   const progressRank = (state: ProgressState) =>
     state === "failed" ? 0 : state === "writing" || state === "fetching" ? 1 : state === "queued" ? 2 : 3;
