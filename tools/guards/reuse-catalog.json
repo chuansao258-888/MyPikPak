@@ -6220,7 +6220,7 @@
       "kind": "rust-fn",
       "name": "merge",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 38,
+      "line": 41,
       "signature": "fn merge(&mut self, incoming: Self)",
       "doc": ""
     },
@@ -6228,7 +6228,7 @@
       "kind": "rust-fn",
       "name": "has_full",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 87,
+      "line": 90,
       "signature": "fn has_full(&self) -> bool",
       "doc": ""
     },
@@ -6236,7 +6236,7 @@
       "kind": "rust-fn",
       "name": "debounce_remaining",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 94,
+      "line": 97,
       "signature": "fn debounce_remaining(&self, now: tokio::time::Instant) -> Option<Duration>",
       "doc": "How long the worker still has to wait before running parents-only work."
     },
@@ -6244,7 +6244,7 @@
       "kind": "rust-struct",
       "name": "LibrarySyncQueue",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 149,
+      "line": 152,
       "signature": "pub struct LibrarySyncQueue",
       "doc": ""
     },
@@ -6252,7 +6252,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 157,
+      "line": 160,
       "signature": "pub fn new( store: Arc<dyn LibraryStore>, notifier: Arc<dyn SyncNotifier>, ) -> std::io::Result<Arc<Self>>",
       "doc": ""
     },
@@ -6260,7 +6260,7 @@
       "kind": "rust-fn",
       "name": "with_tasks",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 171,
+      "line": 174,
       "signature": "pub fn with_tasks( store: Arc<dyn LibraryStore>, notifier: Arc<dyn SyncNotifier>, tasks: crate::shared::tasks::TaskRegistry, ) -> std::io::Result<Arc<Self>>",
       "doc": ""
     },
@@ -6268,7 +6268,7 @@
       "kind": "rust-fn",
       "name": "enqueue_full",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 263,
+      "line": 267,
       "signature": "pub fn enqueue_full(&self, account: &str, requested: &BTreeSet<String>)",
       "doc": ""
     },
@@ -6276,7 +6276,7 @@
       "kind": "rust-fn",
       "name": "enqueue_parents",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 272,
+      "line": 276,
       "signature": "pub fn enqueue_parents(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -6284,7 +6284,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 285,
+      "line": 289,
       "signature": "fn enqueue(&self, account: &str, incoming: PendingSync)",
       "doc": ""
     },
@@ -6292,7 +6292,7 @@
       "kind": "rust-fn",
       "name": "generation_activated",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 294,
+      "line": 298,
       "signature": "fn generation_activated(&self, account: &str)",
       "doc": ""
     },
@@ -6300,7 +6300,7 @@
       "kind": "rust-fn",
       "name": "patches_applied",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 297,
+      "line": 301,
       "signature": "fn patches_applied(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -26050,9 +26050,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "tags_not_merged",
+      "path": "crates/desktop/src/wiring/library_sync.rs",
+      "line": 48,
+      "signature": "fn tags_not_merged(&self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "finished",
       "path": "crates/desktop/src/wiring/library_sync.rs",
-      "line": 35,
+      "line": 52,
       "signature": "fn finished( &self, _account: &str, requested: &BTreeSet<String>, outcome: &Result<SyncStats, DomainError>, )",
       "doc": ""
     },
@@ -26060,7 +26068,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/desktop/src/wiring/library_sync.rs",
-      "line": 61,
+      "line": 69,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -26068,7 +26076,7 @@
       "kind": "rust-fn",
       "name": "shared_notifier",
       "path": "crates/desktop/src/wiring/library_sync.rs",
-      "line": 66,
+      "line": 74,
       "signature": "pub(crate) fn shared_notifier() -> Arc<DesktopSyncNotifier>",
       "doc": ""
     },

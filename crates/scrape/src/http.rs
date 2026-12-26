@@ -277,6 +277,21 @@ fn official_json(want: &str, host: &str, path: &str, none_query: bool) -> bool {
                 && path.ends_with(".jpg")
                 && none_query))
 }
+async fn read_capped(response: &mut reqwest::Response, cap: usize) -> Result<Vec<u8>, DomainError> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| DomainError::NetworkFailed)?
+    {
+        if body.len() + chunk.len() > cap {
+            return Err(DomainError::DriveInvalidResponse);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 impl ScrapeHttp for ReqwestScrapeHttp {
     fn send(&self, r: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
         Box::pin(async move {
@@ -316,16 +331,11 @@ impl ScrapeHttp for ReqwestScrapeHttp {
             let mut body = Vec::new();
             if reads_body(r.site, status) {
                 let cap = r.max_bytes.unwrap_or(12 * 1024 * 1024);
-                while let Some(chunk) = response
-                    .chunk()
-                    .await
-                    .map_err(|_| DomainError::NetworkFailed)?
-                {
-                    if body.len() + chunk.len() > cap {
-                        return Err(DomainError::DriveInvalidResponse);
-                    }
-                    body.extend_from_slice(&chunk);
-                }
+                body = match read_capped(&mut response, cap).await {
+                    // The status of a refusal closes the door also without its page.
+                    Err(_) if status_outcome(status) != ScrapeStatus::Ok => Vec::new(),
+                    read => read?,
+                };
             }
             Ok(HttpResponse {
                 status,

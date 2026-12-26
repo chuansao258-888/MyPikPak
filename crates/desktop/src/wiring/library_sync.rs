@@ -31,7 +31,24 @@ impl DesktopSyncNotifier {
     }
 }
 
+fn log_failed(op: &str) {
+    crate::platform::diag::log_event(
+        crate::platform::diag::LogLevel::Warn,
+        "library",
+        &crate::platform::diag::DiagEvent {
+            op,
+            code: "failed",
+            elapsed_ms: None,
+            fields: &[],
+        },
+    );
+}
+
 impl SyncNotifier for DesktopSyncNotifier {
+    fn tags_not_merged(&self) {
+        log_failed("library.tags.merge");
+    }
+
     fn finished(
         &self,
         _account: &str,
@@ -39,16 +56,7 @@ impl SyncNotifier for DesktopSyncNotifier {
         outcome: &Result<SyncStats, DomainError>,
     ) {
         if outcome.is_err() {
-            crate::platform::diag::log_event(
-                crate::platform::diag::LogLevel::Warn,
-                "library",
-                &crate::platform::diag::DiagEvent {
-                    op: "library.sync",
-                    code: "failed",
-                    elapsed_ms: None,
-                    fields: &[],
-                },
-            );
+            log_failed("library.sync");
         }
         if let Some(sink) = self.sink.get() {
             let outcome = outcome.as_ref().copied().map_err(|_| ());

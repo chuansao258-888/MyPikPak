@@ -21,6 +21,9 @@ pub trait SyncNotifier: Send + Sync {
         requested: &BTreeSet<String>,
         outcome: &Result<SyncStats, DomainError>,
     );
+
+    /// LIB-B73: the names of the stored tags could not be merged; the next sync tries again.
+    fn tags_not_merged(&self) {}
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -233,6 +236,7 @@ impl LibrarySyncQueue {
                             .inspect(|_| {
                                 unified_accounts.insert(account.clone());
                             })
+                            .inspect_err(|_| notifier.tags_not_merged())
                         };
                         let (requested, outcome) = match sync {
                             PendingSync::Full { requested } => {
