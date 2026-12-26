@@ -298,6 +298,32 @@ impl RecoveryRemote {
 }
 
 impl UploadRemote for RecoveryRemote {
+    /// LUP-B22: these tests start with an open gate, as after a first file.
+    fn bind_pace(&self, pace: std::sync::Arc<mypikpak_core::transfers::UploadPace>) {
+        let earlier = mypikpak_domain::transfers::OperationId("earlier".into());
+        if pace.admit(&earlier) {
+            pace.report(&earlier, mypikpak_core::transfers::UploadAnswer::Stored);
+            pace.end(&earlier, true);
+        }
+    }
+
+    fn find_landed_upload<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async move {
+            let visible = matches!(self.plan, UploadPlan::InstantHit)
+                && self
+                    .server
+                    .entries
+                    .lock()
+                    .unwrap()
+                    .contains(&write.operation.0);
+            Ok(visible.then(|| Server::receipt(&write.operation.0)))
+        })
+    }
+
     fn probe_instant<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -356,6 +382,7 @@ impl UploadRemote for RecoveryRemote {
     fn get_upload_result_by_ref<'a>(
         &'a self,
         _account: &'a AccountScope,
+        _operation: &'a OperationId,
         remote: &'a UploadRemoteRef,
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async move {

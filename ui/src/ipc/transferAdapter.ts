@@ -45,9 +45,10 @@ function toSnapshot(dto: TransferSnapshotDto): TransferSnapshot {
   return { sessionId: dto.sessionId, revision: dto.revision, tasks: dto.tasks.map(toTask) };
 }
 
-type CoreTransferEvent = Exclude<TransferEvent, { kind: "folders" | "pace" | "folder_scan" }>;
+type FolderEventKind = { kind: "folders" | "pace" | "folder_scan" };
+type CoreTransferEvent = Exclude<TransferEvent, FolderEventKind>;
 
-function toEvent(dto: TransferEventDto): CoreTransferEvent {
+function toEvent(dto: Exclude<TransferEventDto, FolderEventKind>): CoreTransferEvent {
   if (dto.kind === "snapshot") return { kind: "snapshot", ...toSnapshot(dto) };
   if (dto.kind === "resync_required") {
     return { kind: "resync_required", sessionId: dto.sessionId, revision: dto.revision };
@@ -120,9 +121,9 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
 
       const channel = new Channel<TransferEventDto>((dto) => {
         if (!active) return;
-        const folderEvent = parseUploadFolderStreamEvent(dto as unknown);
-        if (folderEvent) {
-          if (folderEvent.sessionId === expectedSessionId) onEvent(folderEvent);
+        if (dto.kind === "folders" || dto.kind === "pace" || dto.kind === "folder_scan") {
+          const folderEvent = parseUploadFolderStreamEvent(dto);
+          if (folderEvent?.sessionId === expectedSessionId) onEvent(folderEvent);
           return;
         }
         if (dto.sessionId !== expectedSessionId || dto.revision <= revision) return;

@@ -118,6 +118,10 @@ pub fn item_key(source_entry_id: &str, relative_dir: &str) -> String {
     format!("{source_entry_id}\u{1f}{relative_dir}")
 }
 
+/// LUP-B18: a file that was sent again and is still not in the cloud. No `DomainError` stands
+/// behind it, the comparison at the end finds it.
+pub const MISSING_AFTER_RETRY: &str = "missing_after_retry";
+
 pub fn stable_code(error: DomainError) -> &'static str {
     match error {
         DomainError::UnsupportedCapability => "unsupported_capability",
@@ -136,6 +140,7 @@ pub fn stable_code(error: DomainError) -> &'static str {
         // TRF-U06 (I-06): an ambiguous write is the ambiguous upload outcome.
         DomainError::MutationUnknown => "outcome_unknown",
         DomainError::DriveInvalidResponse => "drive_invalid_response",
+        DomainError::DrivePaginationLimit => "drive_pagination_limit",
         DomainError::DestinationUnavailable => "destination_unavailable",
         DomainError::FileFailed => "file_failed",
         DomainError::RateLimited | DomainError::RateLimitedFor(_) => "rate_limited",

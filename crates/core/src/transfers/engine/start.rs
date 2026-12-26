@@ -8,8 +8,9 @@ use mypikpak_domain::{
 
 use crate::transfers::{
     download::worker::{WorkerContext, run_worker},
-    engine::core::WorkerReport,
+    engine::core::{EngineCommand, WorkerReport},
     ports::DeleteOutcome,
+    runtime::Runtime,
     state::{candidate_name, stable_code},
     store_call::store_call,
     views::TransferUpdate,
@@ -259,6 +260,27 @@ impl super::core::Engine {
     }
 
     pub(in crate::transfers) async fn fail_runtime(&mut self, id: &TransferId, error: DomainError) {
+        // LUP L1: a job file fails through the folder-job settle (B15).
+        if let Some(job_id) = self.job_of_task.get(id).cloned() {
+            let attempt = self
+                .tasks
+                .get(id)
+                .map(|runtime| runtime.attempt)
+                .unwrap_or(0);
+            let worker = crate::shared::sync::lock(&self.workers).remove(&attempt);
+            if let Some(worker) = worker {
+                worker.abort();
+                let _ = worker.await;
+            }
+            self.settle_job_file(
+                id,
+                job_id,
+                crate::transfers::upload::WorkerOutcome::Failed(error),
+            )
+            .await;
+            let _ = self.commands.send(EngineCommand::JobFileFailed);
+            return;
+        }
         let code = stable_code(error);
         let Some(runtime) = self.tasks.get_mut(id) else {
             self.scheduler.release_slot();
@@ -272,6 +294,7 @@ impl super::core::Engine {
         }
         let is_upload = runtime.upload.is_some();
         let persisted = if let Some(mut next) = runtime.upload.clone() {
+            self.pace.end(&next.operation, false);
             next.state = TransferState::Failed;
             next.error = Some(code.into());
             self.save_upload(next).await
@@ -313,10 +336,25 @@ impl super::core::Engine {
 
     pub(in crate::transfers) async fn pump(&mut self) {
         while !self.session_stale() {
-            let Some(id) = self.scheduler.take_next() else {
+            // LUP-B22/B27: the one place the gate is asked. An upload it holds
+            // stays in the queue without a slot, and the downloads behind it
+            // go on.
+            let (tasks, pace) = (&self.tasks, &self.pace);
+            let upload = |id: &TransferId| tasks.get(id).and_then(|task| task.upload.as_ref());
+            let Some(id) = self
+                .scheduler
+                .take_next_where(|id| upload(id).is_none_or(|file| pace.admit(&file.operation)))
+            else {
                 break;
             };
+            let file = upload(&id).map(|file| file.operation.clone());
             self.start_task(&id).await;
+            let running = |task: &Runtime| task.task.state == TransferState::Running;
+            if let Some(file) = file
+                && !self.tasks.get(&id).is_some_and(running)
+            {
+                self.pace.end(&file, false);
+            }
         }
         self.update_counts();
     }

@@ -30,10 +30,10 @@ use crate::{
             MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES, valid_key,
         },
         store_call::NullStore,
-        upload::UploadAssembly,
+        upload::{UploadAssembly, UploadPace},
         views::{
             ControlAction, ControlOutcome, ENQUEUE_OPERATION, RemoveOutcome, RevealResult,
-            RevealStatus, TransferEvent, TransferSnapshot,
+            RevealStatus, TransferEvent, TransferSnapshot, UploadPaceView,
         },
     },
 };
@@ -187,6 +187,11 @@ impl TransferService {
         let active_count = Arc::new(AtomicUsize::new(0));
         let (power, _) = PowerSignal::new();
         let spawns = tasks;
+        // LUP-B20: the engine and the provider hold the same gate.
+        let pace = Arc::new(UploadPace::new(Arc::clone(&clock)));
+        if let Some(upload) = &upload {
+            upload.remote.bind_pace(Arc::clone(&pace));
+        }
         let engine = Engine {
             upload: upload.clone(),
             capability: capability.clone(),
@@ -221,6 +226,23 @@ impl TransferService {
             commands: command_tx.clone(),
             diag,
             spawns: spawns.clone(),
+            folder_jobs: HashMap::new(),
+            job_of_task: HashMap::new(),
+            pace,
+            pace_sent: UploadPaceView::default(),
+            folders_dirty: std::collections::HashSet::new(),
+            folders_removed: Vec::new(),
+            folders_flush_pending: false,
+            folders_speed_samples: std::collections::VecDeque::new(),
+            feeding_job: None,
+            checking_job: None,
+            scan_pending: HashMap::new(),
+            folders_revision: 0,
+            last_list_notify_ms: HashMap::new(),
+            scan_last: HashMap::new(),
+            drop_notified: std::collections::HashSet::new(),
+            drop_wait_notified: std::collections::HashSet::new(),
+            removed_drop_failures: std::collections::HashSet::new(),
         };
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();
@@ -265,6 +287,25 @@ impl TransferService {
         self.remote
             .clone()
             .ok_or(DomainError::UnsupportedCapability)
+    }
+
+    /// Fire-and-forget command (LUP-B10 scan progress): a closed engine
+    /// simply drops it.
+    pub(in crate::transfers) fn send_command(&self, command: EngineCommand) {
+        let _ = self.commands.send(command);
+    }
+
+    /// The store + non-empty-session preamble shared by the local read/control
+    /// commands.
+    pub(in crate::transfers) fn local_session(
+        &self,
+        expected: &str,
+    ) -> Result<String, DomainError> {
+        self.store()?;
+        if expected.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        Ok(expected.to_string())
     }
 
     pub(in crate::transfers) async fn request<T>(

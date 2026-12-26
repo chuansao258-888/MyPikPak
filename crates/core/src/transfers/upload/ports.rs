@@ -17,7 +17,6 @@ use crate::{
 
 pub const UPLOAD_ENQUEUE_OPERATION: &str = "transfer.upload.enqueue";
 pub const UPLOAD_RESULT_OPERATION: &str = "transfer.upload.result";
-pub(super) use crate::limits::MAX_SOURCE_BYTES;
 
 pub struct UploadInput {
     pub request_id: String,
@@ -33,12 +32,117 @@ pub struct ResolvedUpload {
     pub relative_dir: String,
 }
 
+/// LUP-B10: a path-only folder grant of a large drop. The root stays private;
+/// the job row persists it as the restart read permission (LUP-B13).
+#[derive(Clone, Debug)]
+pub struct FolderJobSource {
+    pub root: PrivatePath,
+    pub name: String,
+}
+
+/// Metadata-only totals of one job folder (sizes from the directory listing).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FolderCount {
+    pub files: u64,
+    pub bytes: u64,
+    pub empty_dirs: u32,
+}
+
+/// One file of a portion, fingerprinted by the single open the feeder makes
+/// (LUP-B11). `ordinal` is the position in the sorted walk of the folder.
+#[derive(Clone, Debug)]
+pub struct FolderPortionFile {
+    pub path: PrivatePath,
+    pub name: String,
+    pub relative_dir: String,
+    pub ordinal: u64,
+    pub fingerprint: SourceFingerprint,
+}
+
+#[derive(Clone, Debug)]
+pub struct FolderPortion {
+    pub files: Vec<FolderPortionFile>,
+    /// The walk reached the end of the folder with this portion.
+    pub exhausted: bool,
+}
+
+/// One source file as the directory listing sees it (no open), for the
+/// end-of-directory comparison of LUP-B18. `path` is the native private path
+/// the one re-send opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderDirEntry {
+    pub name: String,
+    pub size: u64,
+    pub path: PrivatePath,
+}
+
+/// One remote child as the target-directory listing sees it (LUP-B14/B18).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadTargetChild {
+    pub name: String,
+    pub size: u64,
+    pub folder: bool,
+}
+
 pub trait SourceGrants: Send + Sync {
     fn resolve(
         &self,
         session: &str,
         grant: &SourceGrantId,
     ) -> Result<(UploadCandidate, Vec<ResolvedUpload>, u32), DomainError>;
+    /// LUP-B10: `Some` when this grant is a path-only folder of a large drop
+    /// (one job), `None` for every grant that resolves as today.
+    fn folder_job_source(
+        &self,
+        _session: &str,
+        _grant: &SourceGrantId,
+    ) -> Result<Option<FolderJobSource>, DomainError> {
+        Ok(None)
+    }
+    /// Progress of the background count started at drop/pick time:
+    /// `(files, bytes, done)` while the confirm dialog is open.
+    fn folder_scan_progress(
+        &self,
+        _session: &str,
+        _grant: &SourceGrantId,
+    ) -> Option<(u64, u64, bool)> {
+        None
+    }
+    /// Full metadata-only count of a job folder (restart of a `counting` job).
+    fn count_folder<'a>(&'a self, _root: &'a PrivatePath) -> TransferFuture<'a, FolderCount> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    /// The next `limit` files after `cursor` in sorted-path order, each opened
+    /// once for its fingerprint (LUP-B11).
+    fn folder_portion<'a>(
+        &'a self,
+        _root: &'a PrivatePath,
+        _cursor: Option<&'a str>,
+        _limit: usize,
+    ) -> TransferFuture<'a, FolderPortion> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    /// Open the requested job-relative paths in order, omitting paths that disappeared.
+    fn folder_portion_for_paths<'a>(
+        &'a self,
+        _root: &'a PrivatePath,
+        _paths: &'a [String],
+    ) -> TransferFuture<'a, Vec<FolderPortionFile>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+
+    /// Every relative directory of the job folder, `""` for the root itself.
+    fn folder_dirs<'a>(&'a self, _root: &'a PrivatePath) -> TransferFuture<'a, Vec<String>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
+    /// The files of one relative directory, metadata only (LUP-B18 compare).
+    fn folder_dir_entries<'a>(
+        &'a self,
+        _root: &'a PrivatePath,
+        _dir: &'a str,
+    ) -> TransferFuture<'a, Vec<FolderDirEntry>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
     /// LUP-B05: scan duration (ms) recorded by the host when these grants were
     /// scanned before admission. Synthetic sources keep the default `0`.
     fn scan_ms(&self, _session: &str, _grants: &[SourceGrantId]) -> u64 {
@@ -144,6 +248,8 @@ pub struct UploadRemoteRef {
 }
 
 pub trait UploadRemote: Send + Sync {
+    /// LUP-B20: the gate the provider takes its passes from and reports to.
+    fn bind_pace(&self, _pace: Arc<super::pace::UploadPace>) {}
     fn probe_instant<'a>(
         &'a self,
         account: &'a AccountScope,
@@ -189,12 +295,32 @@ pub trait UploadRemote: Send + Sync {
     fn get_upload_result_by_ref<'a>(
         &'a self,
         _account: &'a AccountScope,
+        _operation: &'a OperationId,
         _remote: &'a UploadRemoteRef,
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async { Ok(UploadResult::Unknown) })
     }
+    /// Reconcile a durable create intent before allowing another create.
+    fn find_landed_upload<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
     fn supports_parallel_parts(&self) -> bool {
         false
+    }
+    /// LUP-B14/B18: list the children of `target` + `relative_dir` without
+    /// creating anything. `Ok(None)` means the directory does not exist on the
+    /// server yet; every page is read so the comparison sees the whole folder.
+    fn list_upload_target<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _target: Option<&'a EntryId>,
+        _relative_dir: &'a str,
+    ) -> TransferFuture<'a, Option<Vec<UploadTargetChild>>> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
     }
     fn resume_multipart<'a>(
         &'a self,

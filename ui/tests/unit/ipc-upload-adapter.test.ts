@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createUploadAdapter } from "../../src/ipc/uploadAdapter";
 
+const invoke = vi.hoisted(() => vi.fn());
 const commands = vi.hoisted(() => ({
+  diagnosticsLogUi: vi.fn(async () => undefined),
   transferPickUploadSources: vi.fn(),
   transferEnqueueUpload: vi.fn(),
   transferReconcileUpload: vi.fn(),
+  transferUploadFolders: (input: unknown) => invoke("transfer_upload_folders", { input }),
+  transferUploadFolderControl: (input: unknown) => invoke("transfer_upload_folder_control", { input }),
+  transferUploadFolderFailures: (input: unknown) => invoke("transfer_upload_folder_failures", { input }),
 }));
 vi.mock("../../src/ipc/generated/bindings", () => ({ commands }));
 
@@ -68,12 +73,9 @@ const sampleSnapshot = {
 };
 
 describe("lup_upload_adapter_contract", () => {
-  const invoke = vi.fn();
-
   beforeEach(() => {
     invoke.mockReset();
     commands.transferEnqueueUpload.mockReset();
-    (globalThis as { __TAURI_INTERNALS__?: { invoke: typeof invoke } }).__TAURI_INTERNALS__ = { invoke };
   });
 
   it("lup_wire_adapter_calls_section_9_commands_and_validates_payloads", async () => {

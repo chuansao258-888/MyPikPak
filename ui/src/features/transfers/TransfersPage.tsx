@@ -448,7 +448,7 @@ export function TransfersPage({
   const expandedInSlice = expandedIndex >= windowed.start && expandedIndex < windowed.end;
   const expandedRow = expandedInSlice ? visibleRows[expandedIndex] : undefined;
   const expandedJob = expandedRow?.kind === "folder" ? expandedRow.job : null;
-  const expandedBucket = expandedJob ? failures.buckets.get(expandedJob.jobId) : undefined;
+  const failureList = expandedJob ? failures.list : null;
 
   const renderVisibleRow = (row: VisibleRow) => {
     if (row.kind === "folder") {
@@ -624,10 +624,10 @@ export function TransfersPage({
               </div>
               <FolderFailuresPanel
                 job={expandedJob}
-                items={expandedBucket?.items ?? []}
-                nextCursor={expandedBucket?.nextCursor ?? null}
-                loading={expandedBucket?.loading ?? false}
-                error={expandedBucket?.error ?? null}
+                items={failureList?.items ?? []}
+                nextCursor={failureList?.nextCursor ?? null}
+                loading={failureList?.loading ?? false}
+                error={failureList?.error ?? null}
                 canRun={canRun}
                 onRetryFailed={folderHandlers.onRetryFailed}
                 onLoadMore={failures.loadMoreFailures}

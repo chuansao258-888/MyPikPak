@@ -1,6 +1,7 @@
 use mypikpak_domain::{error::DomainError, session::AccountScope, transfers::UploadReceipt};
 use tokio::sync::oneshot;
 
+use super::pace::UploadAnswer;
 use super::ports::{
     UPLOAD_RESULT_OPERATION, UploadPlan, UploadRemoteRef, UploadResult, UploadWrite,
 };
@@ -18,10 +19,12 @@ impl UploadWorker {
     ) -> Result<(), DomainError> {
         let reports = self.reports.clone();
         reports.send(report).map_err(|_| DomainError::Cancelled)?;
-        if ack.await != Ok(true) {
-            return Err(DomainError::Cancelled);
+        let accepted = ack.await.map_err(|_| DomainError::Cancelled)?;
+        self.check_stop()?;
+        if !accepted {
+            return Err(DomainError::StorageFailed);
         }
-        self.check_stop()
+        Ok(())
     }
 
     fn intent_report(&self, reply: oneshot::Sender<bool>) -> WorkerReport {
@@ -59,6 +62,8 @@ impl UploadWorker {
                 )
                 .await;
         }
+        // LUP-B20: no intent for a create that would get no pass.
+        self.pace.check(&self.record.operation)?;
         let (reply, ack) = oneshot::channel();
         let intent = self.intent_report(reply);
         self.persist(intent, ack).await?;
@@ -94,13 +99,11 @@ impl UploadWorker {
 
     /// TRF-U02 steps 2 to 5: resolve the previous attempt before any new
     /// create. `Ok(Some(receipt))` completes the task, `Ok(None)` allows a
-    /// fresh probe. An issued create that named no reference is answered by
-    /// the fresh probe itself: the provider confirms a same-name COMPLETE
-    /// child by list before it would create again (TRF-U05 (c), UPL-PR-6),
-    /// and an unfinished pending object stays invisible server-side.
+    /// fresh probe. A create without references needs a read of its target.
     pub(super) async fn resolve_previous_attempt(
         &mut self,
         account: &AccountScope,
+        write: &UploadWrite<'_>,
     ) -> Result<Option<UploadReceipt>, DomainError> {
         if !self.record.create_issued {
             return Ok(None);
@@ -108,10 +111,19 @@ impl UploadWorker {
         if let Some(receipt) = self.record.receipt.clone() {
             return validate_receipt(receipt).map(Some);
         }
-        if self.record.remote_file_id.is_none() && self.record.remote_task_id.is_none() {
-            return Ok(None);
-        }
         let remote = self.assembly.remote.clone();
+        if self.record.remote_file_id.is_none() && self.record.remote_task_id.is_none() {
+            return self
+                .fence
+                .call(
+                    UPLOAD_RESULT_OPERATION,
+                    remote.find_landed_upload(account, write),
+                )
+                .await
+                .inspect_err(|error| self.note_read(*error))?
+                .map(validate_receipt)
+                .transpose();
+        }
         let reference = UploadRemoteRef {
             remote_file_id: self.record.remote_file_id.clone(),
             task_id: self.record.remote_task_id.clone(),
@@ -121,14 +133,22 @@ impl UploadWorker {
             .fence
             .call(
                 UPLOAD_RESULT_OPERATION,
-                remote.get_upload_result_by_ref(account, &reference),
+                remote.get_upload_result_by_ref(account, &self.record.operation, &reference),
             )
-            .await?;
+            .await
+            .inspect_err(|error| self.note_read(*error))?;
         match outcome {
             UploadResult::Confirmed(receipt) => validate_receipt(receipt).map(Some),
             UploadResult::Absent => Ok(None),
             UploadResult::Unknown | UploadResult::Failed { .. } => Err(DomainError::OutcomeUnknown),
         }
+    }
+
+    /// LUP-B24: a read before the first step of the upload failed; the gate
+    /// counts it like a step.
+    pub(super) fn note_read(&self, error: DomainError) {
+        self.pace
+            .report(&self.record.operation, UploadAnswer::of(error));
     }
 
     /// TRF-U03: hashing bytes are a view projection, never upload bytes.

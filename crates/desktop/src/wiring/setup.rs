@@ -543,6 +543,12 @@ pub fn setup<R: Runtime>(
                     app_state.thumbnail_handles.clear_all();
                     app_state.clear_link_preview_cache();
                     transition.cancel_previous().await;
+                    if let (Some(account), Some(clear)) = (
+                        previous_account.as_deref(),
+                        app_state.clear_upload_folder_account.as_ref(),
+                    ) {
+                        clear(account);
+                    }
                     app_state.sync_playback_login_session(active).await;
                 }
                 if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated

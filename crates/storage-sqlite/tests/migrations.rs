@@ -76,8 +76,37 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (29, migrations::checksum(migrations::MIGRATIONS[28].sql)),
             (30, migrations::checksum(migrations::MIGRATIONS[29].sql)),
             (31, migrations::checksum(migrations::MIGRATIONS[30].sql)),
+            (32, migrations::checksum(migrations::MIGRATIONS[31].sql)),
         ]
     );
+}
+
+/// A database that applied 32 before 31 existed accepts 31 on the next start:
+/// `apply` matches by number.
+#[test]
+fn lup_merge_0031_inserts_before_applied_0032() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = Connection::open(dir.path().join("merge.sqlite3")).unwrap();
+    let early: Vec<migrations::Migration> = migrations::MIGRATIONS
+        .iter()
+        .filter(|m| m.version != 31)
+        .map(|m| migrations::Migration {
+            version: m.version,
+            sql: m.sql,
+        })
+        .collect();
+    migrations::apply(&mut conn, &early).unwrap();
+    migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+    let versions: Vec<i64> = conn
+        .prepare("SELECT version FROM schema_migrations ORDER BY version")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(versions.last(), Some(&32));
+    assert!(versions.contains(&31));
+    migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
 }
 
 #[test]

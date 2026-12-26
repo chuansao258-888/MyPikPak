@@ -21,6 +21,8 @@ const BLOCKING_WRAPPERS: &[&str] = &[
     "spawn_blocking",
     "store_call",
     "with_committed_write",
+    // Fences the account and runs its closure inside with_committed_write.
+    "write_folder_store",
     "ledger_call",
     "run_blocking",
     "run_blocking_or",

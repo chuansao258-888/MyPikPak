@@ -125,7 +125,12 @@ pub(crate) const API_DIAG_CAP: usize = 256;
 pub(crate) const THUMB_DIAG_CAP: usize = 64;
 pub(crate) const PROVIDER_DIAG_CAP: usize = 256;
 pub const REFRESH_MARGIN_SECS: u64 = 60;
-pub const RETRY_AFTER_MAX_MS: u64 = 60_000;
+/// The longest `Retry-After` that is passed on (LUP-B22: the upload gate waits
+/// as long as the server asks). A read never sleeps longer than the second.
+pub const RETRY_AFTER_MAX_MS: u64 = 3_600_000;
+pub(crate) const READ_RETRY_AFTER_MAX_MS: u64 = 60_000;
+/// LUP-B21: a `ratelimit-reset` above 31 days is a date, not a time to wait.
+pub(crate) const UPLOAD_QUOTA_RESET_MAX_SECS: u64 = 2_678_400;
 pub(crate) const CHAIN_CACHE_CAP: usize = 16;
 pub(crate) const CHAIN_FOLDER_CAP: usize = 128;
 pub(crate) const WALK_PAGE_CAP: usize = 20;
