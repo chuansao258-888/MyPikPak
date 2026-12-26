@@ -111,8 +111,8 @@ carries `GATE-WAIVER: user 2026-12-19 "同意 G3 改为核对 CI 结果"`.
 - Artifacts: `.local/releases/v<version>/MyPikPak_<version>_x64-setup.exe`,
   `.local/releases/v<version>/notes.md`, `.local/releases/v<version>/release.json`, and
   `.local/releases/SHA256SUMS.txt` (`<sha256> *v<version>/<installer>`).
-- Notes are generated from the exact version section of `CHANGELOG.md` and
-  `CHANGELOG.zh-CN.md`: beta has the `**Pre-release.**` / `**预发布版。**` status lines and the
+- Notes are generated from the exact version section of `CHANGELOG.zh-CN.md` and
+  `CHANGELOG.md`, Chinese first: beta has the `**预发布版。**` / `**Pre-release.**` status lines and the
   fixed `---` separator; stable omits the status lines. The published body must match.
 - The installer and `SHA256SUMS.txt` are attached to the GitHub release; beta releases are
   published as prereleases.

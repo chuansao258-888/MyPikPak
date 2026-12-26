@@ -315,11 +315,12 @@ function requireLiveChecks(section, { fileName, version, heading }) {
 /** List items written by bump-version that somebody still has to replace. */
 const TEMPLATE_ITEM = /^\s*(?:\d+[.)]|[-*])\s+(?:TODO\b|待补充|待实测：).*$/m;
 
+/** Chinese stands above English in every release (user 2026-12-27). */
 export function buildReleaseNotes({ channel, en, zh }) {
   if (channel !== 'beta' && channel !== 'stable') fail(`unknown release channel "${channel}"`);
   const status = channel === 'beta' ? '**Pre-release.**' : '';
   const statusZh = channel === 'beta' ? '**预发布版。**' : '';
-  return [status, en, '---', statusZh, zh].filter(Boolean).join('\n\n');
+  return [statusZh, zh, '---', status, en].filter(Boolean).join('\n\n');
 }
 
 export function validateChangelog({ version, channel, enMarkdown, zhMarkdown, allowTemplate = false }) {

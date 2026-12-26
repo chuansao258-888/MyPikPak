@@ -293,8 +293,9 @@ test('release-policy positive: beta version files and bilingual live checks pass
     enMarkdown: changelog(version),
     zhMarkdown: changelog(version, { chinese: true }),
   });
-  assert.match(notes.body, /^\*\*Pre-release\.\*\*/);
-  assert.match(notes.body, /\n\n---\n\n\*\*预发布版。\*\*/);
+  assert.match(notes.body, /^\*\*预发布版。\*\*/);
+  assert.match(notes.body, /\n\n---\n\n\*\*Pre-release\.\*\*/);
+  assert.equal(buildReleaseNotes({ channel: 'stable', en: 'English', zh: '中文' }), '中文\n\n---\n\nEnglish');
   assert.match(notes.body, /### Live checks/);
   assert.match(notes.body, /### 待实测清单/);
   assert.equal(
