@@ -195,7 +195,8 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
     if (scene === "37-subdir") {
       const breadcrumb = page.getByRole("navigation", { name: "目录路径" });
       const ancestor = breadcrumb.getByRole("button", { name: "全部文件" });
-      const locationColor = "rgb(53, 53, 53)";
+      // UI-74: the path stands on the wallpaper and takes its ink.
+      const locationColor = "rgb(32, 33, 36)";
       await expect(breadcrumb.locator('[aria-current="location"]')).toHaveCSS("color", locationColor);
       await expect(ancestor).toHaveCSS("color", locationColor);
       await expect(ancestor).toHaveCSS("cursor", "pointer");

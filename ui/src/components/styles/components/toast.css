@@ -50,13 +50,6 @@ body:has(.mp-bubble-anchor[data-dragged="true"]) .mp-toast {
   --mp-toast-bottom: 104px;
 }
 
-/* L08: the work page's 写入未完成 banner sits in the hero column at y≈570 (980×720); lift the
-   toast above it so toast, banner, selection bar (top ≈624) and ball never overlap. The higher
-   specificity also keeps it above the 108 px tray slot while a selection bar is open. */
-body:has(.mp-work-heading .mp-scrape-incomplete) .mp-toast {
-  --mp-toast-bottom: 160px;
-}
-
 /* FeedbackProvider mounts .mp-toast outside .mp-shell, so lift at body scope too (below dragged-bubble lift). */
 body:has(.mp-selection-bar[data-open="true"]) .mp-toast {
   --mp-toast-bottom: 108px;

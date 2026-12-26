@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expectReadable } from "./helpers/appearance";
 
 // UI-19: screenshots of this round keep the app's own scrollbars visible.
 test.use({
@@ -147,7 +148,14 @@ type ContrastResult = {
 };
 
 /** Measures the worst composited pixel under each visible text run (DESIGN.md 4.5:1). */
-async function expectMinTextContrast(page: Page, selectors: string[], label: string): Promise<void> {
+async function expectMinTextContrast(page: Page, targets: string[], label: string): Promise<void> {
+  // UI-74: light ink on the wallpaper stands in its own shadow, so it is measured under its letters, not beside them.
+  const shadowed = await page.evaluate((all) => all.filter((selector) => {
+    const element = document.querySelector(selector);
+    return element !== null && getComputedStyle(element).textShadow !== "none";
+  }), targets);
+  if (shadowed.length > 0) await expectReadable(page, shadowed, label);
+  const selectors = targets.filter((selector) => !shadowed.includes(selector));
   const samples = await page.evaluate((targets): ContrastSample[] => {
     const result: ContrastSample[] = [];
     // A row at the edge of a scroll area is painted only as far as that area reaches; below it the
@@ -317,7 +325,8 @@ async function expectStatePlace(page: Page, pageName: string, state: string, wid
   expect.soft(Math.abs(place.centerX - place.columnX), `${label}: distance from the middle of the column`).toBeLessThanOrEqual(2);
   const height = (place.centerY - place.areaTop) / place.areaHeight;
   expect.soft(height, `${label}: the state stands at the top`).toBeGreaterThan(0.4);
-  expect.soft(height, `${label}: the state stands at the bottom`).toBeLessThan(0.66);
+  // UI-83: the path row stands 8 px further from the title below it, and the state with it.
+  expect.soft(height, `${label}: the state stands at the bottom`).toBeLessThan(0.67);
   const key = `${placeGroup(pageName, state)} @ ${width}`;
   const first = stateHeights.get(key);
   if (!first) stateHeights.set(key, { label, centerY: place.centerY });

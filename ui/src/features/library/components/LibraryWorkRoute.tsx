@@ -93,10 +93,7 @@ export function LibraryWorkRoute({
       </div>
       <WorkPage
         labels={zhCN.shell.works.workPage}
-        extraActions={<>
-          <IncompleteWrites job={job} folderId={work.folderId} />
-          {!canInjectEditor ? codeForm : null}
-        </>}
+        extraActions={!canInjectEditor ? codeForm : null}
         moreActions={(run) => <>
           <MenuItem disabled={saving || job.busy || job.open}
             onClick={() => run(() => void job.startPreview([work]))}>
@@ -112,9 +109,12 @@ export function LibraryWorkRoute({
             setEditing(true);
           })}>{text.manual}</MenuItem>
         </>}
-        metadataSection={canInjectEditor && codeForm
-          ? cloneElement(metadataSection as ReactElement<{ manualCodeEditor?: ReactNode }>, { manualCodeEditor: codeForm })
-          : metadataSection}
+        metadataSection={<>
+          <IncompleteWrites job={job} folderId={work.folderId} />
+          {canInjectEditor && codeForm
+            ? cloneElement(metadataSection as ReactElement<{ manualCodeEditor?: ReactNode }>, { manualCodeEditor: codeForm })
+            : metadataSection}
+        </>}
         folder={folder}
         detail={detail}
         summary={summary}

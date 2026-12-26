@@ -231,7 +231,9 @@ for (const width of [1440, 980]) {
     await page.locator(".mp-back-btn:visible").click();
 
     await openWork("lib-work-40");
-    expect(await gap(line, page.locator(".mp-work-heading .mp-scrape-incomplete"))).toBeGreaterThanOrEqual(11.5);
+    const card = page.locator(".mp-work-heading .mp-scrape-incomplete");
+    expect(await gap(page.locator(".mp-work-facts"), card), "the card for unfinished writes stands under the title").toBeGreaterThanOrEqual(11.5);
+    expect(await gap(card, page.locator(".mp-lib-meta")), "the details below the card").toBeGreaterThanOrEqual(11.5);
     await page.locator(".mp-library-panel").evaluate((panel) => { panel.scrollTop = panel.scrollHeight; });
     expect(await gap(page.locator(".mp-work-reel").last(), page.locator(".mp-bubble-ball")), "the last video ends above the ball").toBeGreaterThanOrEqual(0);
     await page.locator(".mp-back-btn:visible").click();

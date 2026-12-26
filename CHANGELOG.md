@@ -33,7 +33,8 @@ This build only repairs what the check of beta.9 on a real account found. It has
 - In the wall of works the title stands clearly below its own cover, no longer halfway to the next row.
 - On the page of a work the details, tags and buttons no longer stand close together.
 - The scrape panel no longer lets the page shine through its text. The reason of a failure stands below the title and 重试 beside it.
-- The card for unfinished writes stays readable in a narrow window.
+- The card for unfinished writes stands under the title of a work, where nothing covers it, and stays readable in a narrow window.
+- The transfer ball no longer lies over the last row of 影库 or over the play button of the last video, and its arrow is visible over dark covers.
 - A folder that keeps only pictures after its video was moved no longer stays in 影库 as a work.
 - **Large uploads:** the speed and the time left count only what is really being sent, not pauses and not files that were already in the drive. The check after each file needs fewer requests. A folder that waits again keeps its progress.
 - The numbers beside the filters, the subtitles and the folders of 影库 are counted faster in a large drive.
