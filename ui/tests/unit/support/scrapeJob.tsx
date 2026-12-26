@@ -8,10 +8,11 @@ import {
 /** The job as one object, in the component that calls it. */
 export function useScrapeJob(
   port: LibraryPort, sessionId: string, reload: () => Promise<void>, works: LibraryWork[] = [], subtitles?: { checked: boolean; set: (checked: boolean) => void },
+  folderName?: (folderId: string) => Promise<string>,
 ): ScrapeJob {
   const library = useRef({ reload, works });
   library.current = { reload, works };
-  const { state, actions } = useJob(port, sessionId, library, subtitles);
+  const { state, actions } = useJob({ port, sessionId, library, subtitles, folderName });
   useLayoutEffect(() => actions.learnNames(), [works.length]);
   return { ...state, ...actions };
 }

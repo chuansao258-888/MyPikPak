@@ -1,22 +1,21 @@
 import type { LibraryWriteOp, ScrapeStatus } from "../../../domain/library";
+import { failedWrite, type Ledger } from "./ledger";
 import type { PreviewRow } from "./rows";
 
 const MAX_PROGRESS_ROWS = 50;
 
-export type ProgressState = "queued" | "fetching" | "writing" | "done" | "failed";
+export type ProgressState = "queued" | "writing" | "done" | "failed";
 export interface ProgressRow {
   folderId: string;
   title: string;
   state: ProgressState;
   /** A write op behind the row; failed write rows offer 重试 / 放弃. */
   opId?: string;
-  /** A preview row that failed before any write op existed; retry restarts its preview. */
-  previewRetry?: boolean;
 }
 
 /** LIB2-3/R-LIB3: 排队 before the write starts, 写回中 through every write step. */
 export function opState(op: LibraryWriteOp): ProgressState {
-  if (op.step === "failed" || op.error) return "failed";
+  if (failedWrite(op)) return "failed";
   if (op.step === "organize") return "queued";
   return "writing";
 }
@@ -60,44 +59,25 @@ export function lookupTotals(
   };
 }
 
-export interface WriteBatch { folderIds: string[]; error: string; ready: boolean }
+const LEDGER_STATES = { waiting: "queued", writing: "writing", written: "done" } as const;
 
 /** LIB-B33c: failed first, then those being written; at most 50 rows. */
 export function buildProgressRows(
-  batch: WriteBatch | null,
+  batch: ReadonlySet<string>,
+  writes: Ledger,
   opByFolder: ReadonlyMap<string, LibraryWriteOp>,
-  rowById: ReadonlyMap<string, PreviewRow>,
   titleFor: (folderId: string) => string,
 ) {
-  const allProgressRows: ProgressRow[] = [];
-  const seen = new Set<string>();
-  if (batch) {
-    for (const folderId of batch.folderIds) {
-      const op = opByFolder.get(folderId);
-      const row = rowById.get(folderId);
-      seen.add(folderId);
-      if (op) {
-        const state = opState(op);
-        allProgressRows.push({ folderId, title: titleFor(folderId), state, opId: op.opId });
-      } else if (row && !row.outcome) {
-        allProgressRows.push({ folderId, title: titleFor(folderId), state: "fetching" });
-      } else if (row?.outcome?.kind === "failed") {
-        allProgressRows.push({ folderId, title: titleFor(folderId), state: "failed", previewRetry: true });
-      } else {
-        allProgressRows.push({ folderId, title: titleFor(folderId), state: batch.ready ? "done" : "queued" });
-      }
-    }
+  const all: { folderId: string; state: ProgressState; opId?: string }[] = [];
+  for (const folderId of batch) {
+    const entry = writes.get(folderId);
+    if (entry && !opByFolder.has(folderId)) all.push({ folderId, state: LEDGER_STATES[entry.state] });
   }
-  for (const [folderId, op] of opByFolder) {
-    if (seen.has(folderId)) continue;
-    allProgressRows.push({ folderId, title: titleFor(folderId), state: opState(op), opId: op.opId });
-  }
-  const progressRank = (state: ProgressState) =>
-    state === "failed" ? 0 : state === "writing" || state === "fetching" ? 1 : state === "queued" ? 2 : 3;
-  const progressRows = allProgressRows
-    .map((row, index) => ({ row, index }))
-    .sort((left, right) => progressRank(left.row.state) - progressRank(right.row.state) || left.index - right.index)
+  for (const [folderId, op] of opByFolder) all.push({ folderId, state: opState(op), opId: op.opId });
+  const rank = (state: ProgressState) => state === "failed" ? 0 : state === "writing" ? 1 : state === "queued" ? 2 : 3;
+  const progressRows: ProgressRow[] = all
+    .sort((left, right) => rank(left.state) - rank(right.state))
     .slice(0, MAX_PROGRESS_ROWS)
-    .map((entry) => entry.row);
-  return { progressRows, progressHidden: Math.max(0, allProgressRows.length - progressRows.length) };
+    .map((row) => ({ ...row, title: titleFor(row.folderId) }));
+  return { progressRows, progressHidden: all.length - progressRows.length };
 }

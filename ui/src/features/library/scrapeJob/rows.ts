@@ -22,6 +22,31 @@ export interface PreviewRow {
   choosing?: boolean;
   step?: LibraryWriteOp["step"];
   stage?: ScrapeStage;
+  /** SCT-4 c: the core refused to write this work; the code, or null without one. Only a new look-up helps. */
+  refused?: string | null;
+  /** D4: 不写入. */
+  skipped?: boolean;
+}
+
+/** The place of each work in the look-up, so that one that comes back from the writes stands where it was. */
+export class RowOrder {
+  private readonly ranks = new Map<string, number>();
+  private first = 0;
+  private last = 0;
+
+  front(folderIds: readonly string[]) {
+    this.first -= folderIds.length;
+    folderIds.forEach((id, index) => this.ranks.set(id, this.first + index));
+  }
+
+  back(folderIds: readonly string[]) {
+    for (const id of folderIds) this.ranks.set(id, this.last++);
+  }
+
+  sort(rows: readonly PreviewRow[]): PreviewRow[] {
+    const ranked = rows.map((row) => ({ row, rank: this.ranks.get(row.work.folderId) ?? this.last }));
+    return ranked.sort((left, right) => left.rank - right.rank).map(({ row }) => row);
+  }
 }
 
 /** LIB-B29/LIB-B31: pure per-row event transition. Events of an older attempt

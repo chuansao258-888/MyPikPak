@@ -34780,7 +34780,7 @@
       "kind": "ts-function",
       "name": "isMissingEntryError",
       "path": "ui/src/domain/portError.ts",
-      "line": 55,
+      "line": 56,
       "signature": "export function isMissingEntryError(raw: unknown): boolean",
       "doc": "True when a port failure says the drive entry no longer exists."
     },
@@ -34788,15 +34788,23 @@
       "kind": "ts-function",
       "name": "isSessionChangedError",
       "path": "ui/src/domain/portError.ts",
-      "line": 60,
+      "line": 61,
       "signature": "export function isSessionChangedError(raw: unknown): boolean",
       "doc": "True when a port failure says the signed-in session is no longer the current one."
     },
     {
       "kind": "ts-function",
+      "name": "isOperationGoneError",
+      "path": "ui/src/domain/portError.ts",
+      "line": 66,
+      "signature": "export function isOperationGoneError(raw: unknown): boolean",
+      "doc": "True when the core no longer knows the job or the write that was asked for."
+    },
+    {
+      "kind": "ts-function",
       "name": "isRefusedInputError",
       "path": "ui/src/domain/portError.ts",
-      "line": 65,
+      "line": 71,
       "signature": "export function isRefusedInputError(raw: unknown): boolean",
       "doc": "True when a port failure says the entered value itself was refused."
     },
@@ -34804,7 +34812,7 @@
       "kind": "ts-function",
       "name": "isSourceUnreadableError",
       "path": "ui/src/domain/portError.ts",
-      "line": 74,
+      "line": 80,
       "signature": "export function isSourceUnreadableError(raw: unknown): boolean",
       "doc": "True when the local file of a transfer cannot be read any more."
     },
@@ -34812,7 +34820,7 @@
       "kind": "ts-function",
       "name": "isSourceChangedError",
       "path": "ui/src/domain/portError.ts",
-      "line": 79,
+      "line": 85,
       "signature": "export function isSourceChangedError(raw: unknown): boolean",
       "doc": "True when the local file of a transfer is no longer the one it started with."
     },
@@ -34820,7 +34828,7 @@
       "kind": "ts-function",
       "name": "isOutcomeUnknownError",
       "path": "ui/src/domain/portError.ts",
-      "line": 84,
+      "line": 90,
       "signature": "export function isOutcomeUnknownError(raw: unknown): boolean",
       "doc": "True when the server may have taken the request but never said so."
     },

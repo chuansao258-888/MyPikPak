@@ -719,6 +719,7 @@ describe("LIB-B67 the header button beside results that wait", () => {
   it("lib_b67_a_refused_write_does_not_look_like_a_running_one", async () => {
     const h = await writeOne();
     vi.mocked(h.port.scrapeCommit).mockRejectedValue({ code: "network_failed" });
+    h.setResultPages([{ rows: [progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE })], nextCursor: null }]);
     fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
     expect(await screen.findByRole("button", { name: "写入未完成" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /刮削中/ })).toBeNull();

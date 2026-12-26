@@ -43,3 +43,31 @@ it("sct_perf_event_one_event_reads_each_row_and_write_a_fixed_number_of_times", 
   expect(result.current.rows[2_800]!.outcome?.kind).toBe("not_found");
   expect(Math.max(look, write), `reads of folderId: look-up ${look}, write ${write}`).toBeLessThanOrEqual(LIMIT);
 });
+
+it("sct_perf_event_the_ledger_of_the_writes_keeps_the_same_limit", async () => {
+  const works = Array.from({ length: ROWS }, (_, index) => work(index));
+  const emit: { look?: (event: ScrapeEvent) => void; write?: (event: WriteProgress) => void } = {};
+  const port = {
+    onScrapeProgress: async (handler: (event: ScrapeEvent) => void) => { emit.look = handler; return () => undefined; },
+    onWriteProgress: async (handler: (event: WriteProgress) => void) => { emit.write = handler; return () => undefined; },
+    writeOpsList: vi.fn(async () => []),
+    scrapePreview: vi.fn(async () => ({ jobId: "job" })),
+    scrapeCommit: vi.fn(() => new Promise(() => undefined)),
+  } as unknown as LibraryPort;
+  const { result } = renderHook(() => useScrapeJob(port, "s", async () => undefined, works));
+  await act(async () => { await result.current.startPreview(works); });
+  const hit = { candidateId: "one", title: "示例", cover: "dmm_official_hd" as const, tags: 0, actors: 0, directors: 0, fields: [] };
+  act(() => {
+    for (let index = 0; index < WRITES; index += 1) {
+      emit.look!({ sessionId: "s", jobId: "job", folderId: `w${index}`, attempt: 1, outcome: { kind: "matched", value: hit } });
+    }
+  });
+  act(() => { void result.current.commitWorks(works.slice(0, WRITES).map((_, index) => `w${index}`)); });
+  expect(result.current.writes.size).toBe(WRITES);
+  for (const step of ["upload", "done"] as const) {
+    reads = 0;
+    act(() => emit.write!({ sessionId: "s", jobId: "job", opId: "op-3", folderId: "w3", step, error: null }));
+    expect(reads, `reads of folderId at ${step}`).toBeLessThanOrEqual(LIMIT);
+  }
+  expect(result.current.writes.get("w3")?.state).toBe("written");
+});

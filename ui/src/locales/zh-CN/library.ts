@@ -38,6 +38,7 @@ export const library = {
     retryAll: "全部重试",
     failedCount: (count: number) => `${formatCount(count)} 部失败`,
     unmatchedCount: (count: number) => `${formatCount(count)} 部失败或未找到`, discardAll: "全部放弃",
+    writeRefused: "无法写入",
     writeIncomplete: (count: number) => count > 0 ? `写入未完成 ${count}` : "写入未完成",
     viewIncompleteWrites: (count: number) => `查看未完成的写入（${count}）`,
     lookupRunning: "正在查找",

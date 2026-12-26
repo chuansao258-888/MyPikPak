@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import type { LibraryPort } from "../../../domain/library";
 import { PREFS_KEY_PREFIX } from "../domain/snapshot";
 import type { ScrapeJobStore } from "./store";
@@ -9,6 +9,7 @@ interface Props {
   libraryPort: LibraryPort;
   sessionId: string;
   accountKey: string;
+  folderName?: (folderId: string) => Promise<string>;
 }
 
 /** SCRX R13: default checked; remembered per account. */
@@ -33,10 +34,11 @@ function whenIdle(run: () => void) {
   return () => window.clearTimeout(timer);
 }
 
-function RunningJob({ store, libraryPort, sessionId, accountKey }: Props) {
+function RunningJob({ store, libraryPort, sessionId, accountKey, folderName }: Props) {
   const subtitles = useScrapeSubtitles(accountKey);
-  const firstReads = useCallback((run: () => void) => whenIdle(run), []);
-  const { state, actions } = useScrapeJob(libraryPort, sessionId, store.library, subtitles, firstReads);
+  const { state, actions } = useScrapeJob({
+    port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName,
+  });
   // UX-01: published before the paint, so a click shows its result in the same frame.
   useLayoutEffect(() => { store.publish(state, actions); });
   useLayoutEffect(() => () => store.reset(), [store]);

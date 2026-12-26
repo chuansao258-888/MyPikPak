@@ -72,9 +72,6 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
   const buttonFailed = named ? named.failed : job.progressFailed;
   const panelLabel = named ? named.panelLabel : text.progressPanel;
   const spaceCode = job.ops.map((op) => driveSpaceCode(op.error)).find((code) => code !== null) ?? null;
-  const retryPreview = (folderId: string) => {
-    void job.retryPreview([folderId]);
-  };
   const lookup = job.lookup;
   const askStop = () => {
     if (lookup.dropCount > 0) {
@@ -140,7 +137,6 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
               <Button size="sm" pending={job.busy} onClick={() => void job.retryOp(row.opId!)}>{text.retry}</Button>
               <Button size="sm" variant="ghost" pending={job.busy} onClick={() => void job.discardOp(row.opId!)}>{text.discard}</Button>
             </>}
-            {row.previewRetry && <Button size="sm" pending={job.busy} onClick={() => retryPreview(row.folderId)}>{text.retry}</Button>}
           </li>)}
         </ul>}
         {job.progressHidden > 0 && <p className="mp-scrape-more" role="status">{text.moreWorks(job.progressHidden)}</p>}

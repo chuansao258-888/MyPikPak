@@ -55,7 +55,7 @@ function additions(hit: ScrapeCandidate, overwriteCover: boolean) {
 
 /** UI-77: such a row has nothing to choose; it shows no check box. */
 export function rowFailed(row: PreviewRow) {
-  return row.step ? row.step === "failed" : row.outcome?.kind === "failed" || row.outcome?.kind === "not_found";
+  return row.step ? row.step === "failed" : row.refused !== undefined || row.outcome?.kind === "failed" || row.outcome?.kind === "not_found";
 }
 
 export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
@@ -68,7 +68,9 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   const timedOut = outcome?.kind === "failed" && outcome.value === "timeout";
   const settled = Boolean(outcome);
   const pendingDetail = !settled && !detail && !row.stage;
+  const refused = !step && row.refused !== undefined;
   const status = step ? text.steps[step]
+    : refused ? text.writeRefused
     : !outcome ? (pendingDetail ? text.waiting : text.searching)
     : timedOut ? text.timeout
     : hit?.cover === "no_official_cover" ? text.noCover
@@ -76,12 +78,12 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   const selectable = job.eligible(row);
   // L18: a missing cover is a warning state, not a success match, and the badge
   // carries an icon so the meaning never rides on colour alone.
-  const noCover = !step && withoutCover(hit?.cover);
-  const statusKey = noCover ? "no-cover" : step ?? outcome?.kind ?? (pendingDetail ? "waiting" : "searching");
+  const noCover = !step && !refused && withoutCover(hit?.cover);
+  const statusKey = refused ? "failed" : noCover ? "no-cover" : step ?? outcome?.kind ?? (pendingDetail ? "waiting" : "searching");
   // LC-45 / COV-2 e: a JavDB cover shows its source in the preview before writing.
   // R5-9: only when its picture will be written, i.e. the additions name the cover.
   const writesCover = Boolean(hit && (hit.fields.includes("cover") || (job.overwrite && hit.cover === "jav_db_clean")));
-  const javDbCover = !writesCover || step ? "" : hit?.cover === "jav_db_clean" ? text.javDbCover
+  const javDbCover = !writesCover || step || refused ? "" : hit?.cover === "jav_db_clean" ? text.javDbCover
     : hit?.cover === "jav_db_marked" ? text.javDbMarked : "";
   const label = code && title ? `${code} · ${title}` : title || libraryWorkLabel(work);
   const detailLine = detail
@@ -95,7 +97,7 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
         : text.stage.coverMatching
     : "";
   const failed = rowFailed(row);
-  const why = stageLine || (outcome?.kind === "failed" && !timedOut && !step
+  const why = stageLine || (refused ? row.refused ? reason(row.refused) : resolveMessage("library.write.failed") : "") || (outcome?.kind === "failed" && !timedOut && !step
     ? row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value) : "")
     || (noCover ? hit?.cover === "cover_unreachable" ? text.coverUnreachableWhy : text.noCoverWhy : "");
   const matchingCover = !settled && (row.stage === "cover" || Boolean(detail));

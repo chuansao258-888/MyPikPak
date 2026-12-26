@@ -410,7 +410,8 @@ function WorkspaceApp({
     <SpaceNoticeContext.Provider value={spaceNotice}>
     <ScrapeJobContext.Provider value={scrapeJob}>
     {libraryPort && !isRestoring ? <ScrapeJobHost key={session.sessionId} store={scrapeJob} libraryPort={libraryPort}
-      sessionId={session.sessionId} accountKey={accountKey} /> : null}
+      sessionId={session.sessionId} accountKey={accountKey}
+      folderName={drivePort.getEntry ? async (entryId) => (await drivePort.getEntry!({ entryId, expectedSessionId: session.sessionId, localOnly: true })).name : undefined} /> : null}
     <AppShell
       wallpaperSrc={prefs.wallpaperSrc}
       wallpaperStyle={prefs.wallpaperStyle}

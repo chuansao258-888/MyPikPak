@@ -10,19 +10,20 @@ const nothing = () => undefined;
 const nothingYet = async () => undefined;
 
 const IDLE_STATE: ScrapeJobState = {
-  ready: false, open: false, rows: [], shown: [], shownCount: { done: 0, total: 0 }, single: null, ops: [], works: [],
+  ready: false, jobId: null, open: false, rows: [], shown: [], shownCount: { done: 0, total: 0 }, single: null, ops: [], works: [],
   busy: false, retrying: null, loadingList: false, error: "", overwrite: false, withSubtitles: true,
-  eligible: () => false, isWriting: () => false, selected: [], subtitleStates: {},
+  eligible: () => false, isWriting: () => false, selected: [], writable: [], writes: new Map(), unfinished: [], subtitleStates: {},
   lookup: { visible: false, running: false, label: "", total: 0, done: 0, matched: 0, waiting: 0, failed: 0, dropCount: 0 },
-  writeProgress: { visible: false, running: false, failed: false, label: "" },
+  writeProgress: { visible: false, running: false, failed: false, label: "", done: 0, total: 0 },
   progressRows: [], progressHidden: 0, progressVisible: false, progressLabel: "", progressFailed: false, progressError: "",
 };
 
 const IDLE_ACTIONS: ScrapeJobActions = {
-  startPreview: nothingYet, retryPreview: nothingYet, chooseCandidate: nothingYet, closePanel: nothing, openResults: nothingYet,
-  stopPreview: nothingYet, commitSelected: nothingYet, retryOp: nothingYet, discardOp: nothingYet, retryAllOps: nothingYet,
+  startPreview: nothingYet, retryPreview: nothingYet, chooseCandidate: nothingYet, closePanel: nothing, loadResults: nothingYet, openResults: nothingYet,
+  stopPreview: nothingYet, commitSelected: nothingYet, commitWorks: nothingYet,
+  stopWriting: nothing, leaveOut: nothing, restore: nothing, retryOp: nothingYet, discardOp: nothingYet, retryAllOps: nothingYet,
   discardAllOps: nothingYet, refreshOps: nothingYet, findSubtitle: nothingYet, refreshSubtitleStatus: nothingYet,
-  check: nothing, setOverwrite: nothing, setWithSubtitles: nothing, learnNames: nothing,
+  check: nothing, setOverwrite: nothing, setWithSubtitles: nothing, learnNames: nothing, nameVisible: nothing,
 };
 
 /** D1: one value per session. `actions` is one object for the life of the store; its functions call the newest closure. */

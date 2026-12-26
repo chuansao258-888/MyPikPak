@@ -157,7 +157,8 @@ describe("LIB2-3 scrape progress entry", () => {
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull());
 
     // Post-commit write events own the ops table (R-LIB3): one work is writing,
-    // the other failed and offers 重试 / 放弃.
+    // the other failed and offers 重试 / 放弃. The core keeps the failed one in its list.
+    harness.ops.push({ opId: "op-w2", folderId: "lib-work-2", step: "failed", error: "quota_exceeded" });
     act(() => {
       harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null });
       harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-2", opId: "op-w2", step: "failed", error: "quota_exceeded" });
@@ -205,6 +206,10 @@ describe("LIB2-3 scrape progress entry", () => {
     const works = [work(1)];
     let rejectCommit: (error: Error) => void = () => {};
     const harness = makePort(() => new Promise<void>((_resolve, reject) => { rejectCommit = reject; }));
+    // SCT-4 d: the core refused before writing, so it still holds the result.
+    harness.port.scrapeResults = async ({ jobId }) => ({
+      rows: [{ sessionId: "session", jobId, folderId: "lib-work-1", outcome: { kind: "matched", value: CANDIDATE } }], nextCursor: null,
+    });
     render(<Harness port={harness.port} works={works} />);
     await previewAndSelect(works);
 
