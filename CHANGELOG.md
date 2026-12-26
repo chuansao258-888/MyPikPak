@@ -10,6 +10,8 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 - 刮削 on the page of a work, or with one work selected, shows and writes this work only. Earlier results wait behind 预览 N 部 in the header, and the title of the panel now counts the same works as that button.
 - The bar for selected works in 影库 names its actions, and 刮削 has its own icon instead of a magnifying glass.
+- **More titles get a cover.** 刮削 now looks in this order: DMM and MGStage, a JavDB cover without a mark, the maker's own site (Knights Visual for KV), and last a JavDB cover with its mark. A marked cover is labelled 「JavDB 封面 · 带水印」 in the preview and never replaces a cover that is already in the folder.
+- When a title gets no cover, the preview says whether none was found or whether the picture could not be fetched this time.
 
 ### Fixed
 
@@ -17,6 +19,8 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - The ⋯ menu on the page of a work no longer touches the buttons above it.
 - **The app went on asking JavDB after it was refused.** One kind of refusal was not recognized, so every further title sent another request. The app now stops at the first one and asks again after an hour.
 - More genres that DMM names in Japanese have a Simplified Chinese name in 影库 › 标签.
+- **Older 东热 titles were never found.** Their site keeps them under an inner number that the app did not recognize. They now get their data and the large cover of the site. Performers have their Japanese names there, as on DMM and JavDB, and the tags have their Simplified Chinese names.
+- A cover site that does not answer no longer makes the whole look-up of a title fail.
 
 ## [0.12.0-beta.10] - 2026-12-26
 

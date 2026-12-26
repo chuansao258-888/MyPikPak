@@ -42,6 +42,7 @@ export interface SyntheticLibraryOptions {
   actorPhotoDelayMs?: number;
   actorPhotos?: "closed" | "failed";
   scrapeStepDelayMs?: number;
+  scrapeLastCovers?: boolean;
   organizeStepDelayMs?: number;
   organizeGroups?: number;
   organizeMode?: SyntheticOrganizeMode;
@@ -205,7 +206,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
   }
 
   return {
-    ...syntheticScrape((session) => visible(session), key, options.scrapeStepDelayMs),
+    ...syntheticScrape((session) => visible(session), key, options.scrapeStepDelayMs, options.scrapeLastCovers),
     ...syntheticOrganize(key, options),
     async rootsList({ expectedSessionId }) { return [...(roots.get(key(expectedSessionId)) ?? [])]; },
     async rootsImport({ expectedSessionId, folderIds, contentKind }) {

@@ -21,10 +21,10 @@ test.beforeAll(() => {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
 });
 
-async function openScrapePreview(page: Page, width: number, height: number): Promise<void> {
+async function openScrapePreview(page: Page, width: number, height: number, extra = ""): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?scenario=library&chrome=hidden&delayMs=0", { timeout: 15_000 });
+  await page.goto(`/?scenario=library&chrome=hidden&delayMs=0${extra}`, { timeout: 15_000 });
   await page.getByRole("button", { name: "使用 Google 登录", exact: true }).click();
   await page.getByRole("button", { name: "影库", exact: true }).click();
   await openLibraryImport(page, width);
@@ -39,6 +39,25 @@ async function openScrapePreview(page: Page, width: number, height: number): Pro
 }
 
 for (const { width, height } of VIEWPORTS) {
+  test(`COV-2 marked and unreachable covers in the preview at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await openScrapePreview(page, width, height, "&scrapeLastCovers=1");
+    const panel = page.getByRole("complementary", { name: "刮削预览" });
+    const marked = panel.locator('.mp-scrape-badge[data-cover-source="jav_db_marked"]');
+    await revealInScrapeList(panel, marked);
+    await expect(marked).toHaveText("JavDB 封面 · 带水印");
+    const unreachable = panel.getByText("稍后重新刮削可以再试", { exact: true });
+    await revealInScrapeList(panel, unreachable);
+    await expect(unreachable).toBeVisible();
+    // Badges and the reason stay inside their row; the reason may wrap, a badge never does.
+    const wide = await panel.locator(".mp-scrape-status > *").evaluateAll((nodes) => nodes.filter((node) => {
+      const row = node.closest("li")!.getBoundingClientRect(); const box = node.getBoundingClientRect();
+      return box.right > row.right + 0.5 || (node.classList.contains("mp-scrape-badge") && box.height > 26);
+    }).map((node) => node.textContent));
+    expect(wide).toEqual([]);
+    await page.screenshot({ path: path.join(SHOTS_DIR, `cov2-covers-${width}.png`), animations: "disabled" });
+  });
+
   test(`LC-45 JavDB cover label in the preview at ${width}x${height}`, async ({ page }) => {
     test.setTimeout(60_000);
     await openScrapePreview(page, width, height);

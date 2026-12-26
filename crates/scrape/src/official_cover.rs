@@ -585,7 +585,7 @@ mod tests {
                     br#"<a href="/product/n1000/">Sample</a>"#.to_vec(),
                 ),
                 (
-                    "https://www.tokyo-hot.com/product/n1000/",
+                    "https://www.tokyo-hot.com/product/n1000/?lang=ja",
                     br#"<h2>Sample</h2>
             <a href="https://my.cdn.tokyo-hot.com/media/n1000/vcap/sample/640x480_small.jpg"></a>
             <a href="https://my.cdn.tokyo-hot.com/media/n1001/jacket/n1001.jpg"></a>

@@ -41,6 +41,7 @@ export interface PreviewSwitches {
   actorPhotos?: "closed" | "failed";
   /** LIB-B29/B33 preview: per-work lookup outcome delay so early detail & background popover are observable. */
   scrapeStepDelayMs?: number;
+  scrapeLastCovers?: boolean;
   /** LIB-B34..B47 preview: per-group organize delay, group count and the run's special state. */
   organizeStepDelayMs?: number;
   organizeGroups?: number;
@@ -103,6 +104,7 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   if (actorPhotoDelayMs !== undefined) switches.actorPhotoDelayMs = actorPhotoDelayMs;
   if (actorPhotos !== undefined) switches.actorPhotos = actorPhotos;
   if (scrapeStepDelayMs !== undefined) switches.scrapeStepDelayMs = scrapeStepDelayMs;
+  if (params.get("scrapeLastCovers") === "1") switches.scrapeLastCovers = true;
   if (organizeStepDelayMs !== undefined) switches.organizeStepDelayMs = organizeStepDelayMs;
   if (organizeGroups > 0) switches.organizeGroups = organizeGroups;
   if (organizeMode !== undefined) switches.organizeMode = organizeMode;

@@ -2,7 +2,8 @@ import type {
   LibraryScrapePort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeEvent, ScrapeOutcome, ScrapeProgress, WriteProgress,
 } from "../../src/domain/library";
 
-function outcome(index: number): ScrapeOutcome {
+/** `lastCovers` (COV-2 e/f): the last two kinds are a marked JavDB cover and a picture that did not come. */
+function outcome(index: number, lastCovers = false): ScrapeOutcome {
   const candidate: ScrapeCandidate = {
     candidateId: "one", title: "示例作品 · 通常版", cover: "dmm_official_hd",
     tags: 3, actors: 1, directors: 0, fields: ["cover"],
@@ -11,8 +12,8 @@ function outcome(index: number): ScrapeOutcome {
     case 1: return { kind: "ambiguous", value: [candidate, { ...candidate, candidateId: "two", title: "示例作品 · 特别版" }] };
     case 2: return { kind: "not_found" };
     case 3: return { kind: "failed", value: "network_failed" };
-    case 4: return { kind: "matched", value: { ...candidate, cover: "no_official_cover", fields: [] } };
-    case 5: return { kind: "matched", value: { ...candidate, cover: "jav_db_clean" } };
+    case 4: return { kind: "matched", value: { ...candidate, cover: lastCovers ? "cover_unreachable" : "no_official_cover", fields: [] } };
+    case 5: return { kind: "matched", value: { ...candidate, cover: lastCovers ? "jav_db_marked" : "jav_db_clean" } };
     default: return { kind: "matched", value: candidate };
   }
 }
@@ -28,6 +29,7 @@ export function syntheticScrape(
   works: (s: string) => LibraryWork[],
   account: (s: string) => string,
   stepDelayMs = 30,
+  lastCovers = false,
 ): LibraryScrapePort {
   const previews = new Set<(e: ScrapeEvent) => void>();
   const writes = new Set<(e: WriteProgress) => void>();
@@ -100,7 +102,7 @@ export function syntheticScrape(
   }
 
   function resultFor(work: LibraryWork | undefined): ScrapeOutcome {
-    return work?.manualCode || work?.code ? outcome(outcomeSequence++) : { kind: "failed", value: "invalid_input" };
+    return work?.manualCode || work?.code ? outcome(outcomeSequence++, lastCovers) : { kind: "failed", value: "invalid_input" };
   }
 
   function scheduleRow(

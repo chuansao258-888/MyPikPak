@@ -243,6 +243,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     actorPhotoDelayMs: options.actorPhotoDelayMs,
     actorPhotos: options.actorPhotos,
     scrapeStepDelayMs: options.scrapeStepDelayMs,
+    scrapeLastCovers: options.scrapeLastCovers,
     organizeStepDelayMs: options.organizeStepDelayMs,
     organizeGroups: options.organizeGroups,
     organizeMode: options.organizeMode,
