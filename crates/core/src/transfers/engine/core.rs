@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, AtomicUsize},
@@ -7,12 +7,13 @@ use std::{
 };
 
 use mypikpak_domain::{
+    drive::EntryId,
     error::DomainError,
     session::AccountScope,
     settings::TerminalEvent,
     transfers::{
         FileIdentity, FinalFile, OperationId, TransferId, TransferState, TransferTask,
-        UploadTaskRecord,
+        UploadFolderJobRecord, UploadTaskRecord,
     },
 };
 use tokio::{
@@ -24,6 +25,7 @@ use crate::{
     capability::CapabilityService,
     session::SessionService,
     transfers::{
+        ports::UploadFolderFailure,
         ports::{
             Clock, DiagSink, PreparedCommit, SegmentCheckpoint, TransferFileSystem, TransferRemote,
             TransferStore,
@@ -32,10 +34,14 @@ use crate::{
         runtime::{CurrentSession, Runtime, Subscriber},
         scheduler::Scheduler,
         store_call::store_call,
-        upload::{UploadAssembly, UploadCheckpoint, UploadRemoteRef, UploadResult, WorkerOutcome},
+        upload::{
+            UploadAssembly, UploadCheckpoint, UploadRemoteRef, UploadResult, WorkerOutcome,
+            folder_jobs::{FolderJobRuntime, FolderScanKey, runs::FolderRun},
+            pace::UploadPace,
+        },
         views::{
-            ControlAction, ControlOutcome, RemoveOutcome, TransferEvent, TransferSnapshot,
-            TransferUpdate,
+            ControlAction, ControlOutcome, FolderControlAction, RemoveOutcome, TransferEvent,
+            TransferSnapshot, TransferUpdate, UploadFoldersView, UploadPaceView,
         },
     },
 };
@@ -240,6 +246,67 @@ pub(in crate::transfers) enum EngineCommand {
         outcome: UploadResult,
     },
     SessionObserved,
+    /// LUP L1: register the jobs of a large drop. `Option<String>` is the
+    /// grant whose platform count is still running (`None` = totals known).
+    RegisterUploadFolders {
+        expected: String,
+        epoch: u64,
+        jobs: Vec<(UploadFolderJobRecord, Option<String>)>,
+        reply: oneshot::Sender<Result<(), DomainError>>,
+    },
+    /// LUP-B10: count progress/result of a grant (dialog) or a job (restart).
+    UploadFolderScanProgress {
+        key: FolderScanKey,
+        files: u64,
+        bytes: u64,
+        done: bool,
+        error: Option<String>,
+    },
+    /// LUP-B15: a job file waiting for its retry stays `queued`; this timer
+    /// puts it back into the scheduler.
+    UploadFolderRetry {
+        id: TransferId,
+        epoch: u64,
+    },
+    /// LUP-B17: the list at the end of a job that fell into the 10 s of another.
+    UploadFolderListDue {
+        account: AccountScope,
+        target: Option<EntryId>,
+        epoch: u64,
+    },
+    /// LUP-B16: pause/resume/cancel/retry_failed/remove act on jobs.
+    ControlUploadFolders {
+        expected: String,
+        action: FolderControlAction,
+        job_ids: Vec<String>,
+        reply: oneshot::Sender<Result<UploadFoldersView, DomainError>>,
+    },
+    UploadFoldersSnapshot {
+        expected: String,
+        reply: oneshot::Sender<Result<UploadFoldersView, DomainError>>,
+    },
+    UploadFolderFailures {
+        expected: String,
+        job_id: String,
+        cursor: Option<String>,
+        reply: oneshot::Sender<Result<(Vec<UploadFolderFailure>, Option<String>), DomainError>>,
+    },
+    /// LUP-B33: the 500 ms coalescing timer of the folders events.
+    FlushUploadFolders {
+        epoch: u64,
+        revision: u64,
+    },
+    /// A job file failed at its start: feed and check outside of `pump`.
+    JobFileFailed,
+    UploadFolderTargetReady {
+        job_id: String,
+        epoch: u64,
+        result: Result<mypikpak_domain::drive::EntryId, DomainError>,
+    },
+    FolderRunEnded {
+        run: FolderRun,
+        result: Option<crate::transfers::upload::folder_jobs::runs::FolderRunResult>,
+    },
 }
 
 pub(in crate::transfers) struct Engine {
@@ -276,6 +343,36 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) diag: Option<DiagSink>,
     /// BE-R4: task registry for the engine actor, observer, workers and timers.
     pub(in crate::transfers) spawns: crate::shared::tasks::TaskRegistry,
+    /// LUP L1: job runtimes by job id, and the job each open task belongs to.
+    pub(in crate::transfers) folder_jobs: HashMap<String, FolderJobRuntime>,
+    pub(in crate::transfers) job_of_task: HashMap<TransferId, String>,
+    /// LUP-B20: asked before an upload leaves the queue; the provider holds
+    /// the same gate.
+    pub(in crate::transfers) pace: Arc<UploadPace>,
+    /// LUP-B32: the last state of the gate the page was told.
+    pub(in crate::transfers) pace_sent: UploadPaceView,
+    /// LUP-B33: jobs changed since the last folders flush.
+    pub(in crate::transfers) folders_dirty: HashSet<String>,
+    pub(in crate::transfers) folders_removed: Vec<String>,
+    pub(in crate::transfers) folders_flush_pending: bool,
+    /// Wire §9: (now_ms, total bytes_done) samples of the last 5 minutes.
+    pub(in crate::transfers) folders_speed_samples: VecDeque<(u64, u64)>,
+    /// One portion preparation and one end check in flight at a time.
+    pub(in crate::transfers) feeding_job: Option<FolderRun>,
+    pub(in crate::transfers) checking_job: Option<FolderRun>,
+    /// Grant id -> job id while the platform count of a drop is still running.
+    pub(in crate::transfers) scan_pending: HashMap<String, String>,
+    /// LUP-B36: one revision counter for the folders stream; never set back, so the page cannot drop a newer event.
+    pub(in crate::transfers) folders_revision: u64,
+    /// LUP-B17/F9: one list throttle per (account, target folder), all jobs.
+    pub(in crate::transfers) last_list_notify_ms: HashMap<(AccountScope, Option<EntryId>), u64>,
+    /// LUP F13: the last count progress per grant until its job registers.
+    pub(in crate::transfers) scan_last: HashMap<String, (u64, u64, bool)>,
+    /// LUP F15: admission requests whose one drop end event went out.
+    pub(in crate::transfers) drop_notified: HashSet<String>,
+    pub(in crate::transfers) drop_wait_notified: HashSet<String>,
+    /// Drops of which a job with failed files was removed before the drop ended.
+    pub(in crate::transfers) removed_drop_failures: HashSet<String>,
 }
 
 impl Engine {
@@ -325,6 +422,23 @@ impl Engine {
         self.tasks.clear();
         self.subscribers.clear();
         self.last_notified_terminal.clear();
+        self.folder_jobs.clear();
+        self.job_of_task.clear();
+        self.folders_dirty.clear();
+        self.folders_removed.clear();
+        self.folders_flush_pending = false;
+        self.folders_revision = 0;
+        self.folders_speed_samples.clear();
+        self.feeding_job = None;
+        self.checking_job = None;
+        self.scan_pending.clear();
+        self.last_list_notify_ms.clear();
+        self.scan_last.clear();
+        self.drop_notified.clear();
+        self.drop_wait_notified.clear();
+        self.removed_drop_failures.clear();
+        self.pace.reset();
+        self.pace_sent = UploadPaceView::default();
         self.scheduler = Scheduler::new(self.max_concurrent);
         self.current = None;
         self.revision = 0;
@@ -348,11 +462,33 @@ impl Engine {
             }
             self.teardown().await;
         }
-        let (loaded, uploads) = store_call(&self.store, {
+        let (loaded, uploads, folder_jobs, job_counts) = store_call(&self.store, {
             let account = account.clone();
-            move |store| Ok((store.load_account(&account)?, store.load_uploads(&account)?))
+            move |store| {
+                let loaded = store.load_account(&account)?;
+                let uploads = store.load_uploads(&account)?;
+                let jobs = store.load_upload_folder_jobs(&account)?;
+                let counts = if jobs.is_empty() {
+                    Default::default()
+                } else {
+                    store.load_upload_folder_failure_counts(&account)?
+                };
+                Ok((loaded, uploads, jobs, counts))
+            }
         })
         .await?;
+        let job_tasks = if folder_jobs.is_empty() {
+            Vec::new()
+        } else {
+            let store = self.store.clone();
+            self.session
+                .with_committed_write(expected, Some(epoch), move |account| {
+                    store
+                        .reset_upload_folder_tasks(account)
+                        .map_err(crate::transfers::state::storage_error)
+                })
+                .await?
+        };
         // TRF-D02: staging files an earlier session could not delete are retried
         // by their recorded identity before the task table is rebuilt.
         self.retry_staging_cleanups().await;
@@ -397,6 +533,16 @@ impl Engine {
             epoch,
         });
         self.revision = 0;
+        // LUP-B13: a running job goes on by itself from the cursor and the
+        // open tasks; a paused one stays paused.
+        if let Err(error) = self
+            .restore_folder_jobs(expected, epoch, folder_jobs, job_counts, job_tasks)
+            .await
+        {
+            // F24: `current` is only committed when the jobs are restored.
+            self.teardown().await;
+            return Err(error);
+        }
         // LC-35: the same retry for removed unfinished uploads. Only a complete
         // session starts it: a failed start is repeated, and a second run would
         // work on the markers of the first one.

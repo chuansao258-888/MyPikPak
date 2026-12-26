@@ -132,6 +132,10 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 31,
         sql: include_str!("../migrations/0031_library_organize.sql"),
     },
+    Migration {
+        version: 32,
+        sql: include_str!("../migrations/0032_upload_folder_jobs.sql"),
+    },
 ];
 
 pub fn checksum(sql: &str) -> String {
@@ -143,9 +147,12 @@ pub fn checksum(sql: &str) -> String {
     format!("{hash:016x}")
 }
 
-/// Applies pending migrations in order. Applied versions must be an exact
-/// prefix of `migrations` with matching checksums; anything else is an
-/// unrecoverable migration failure.
+/// Applies pending migrations in registry order. Every applied version must
+/// exist in the registry with a matching checksum (unknown or edited versions
+/// are an unrecoverable migration failure); unapplied ones are applied in
+/// order. Matching by version, not by position, lets a lane register 0032
+/// while 0031 is still on another branch: the merge inserts 31 before 32 and
+/// databases that already applied 32 pick 31 up on the next start.
 pub fn apply(conn: &mut Connection, migrations: &[Migration]) -> Result<(), StorageError> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations(
@@ -173,16 +180,19 @@ pub fn apply(conn: &mut Connection, migrations: &[Migration]) -> Result<(), Stor
         .map_err(|_| StorageError::MigrationFailed)?;
     drop(statement);
 
-    for (index, (version, stored_checksum)) in applied.iter().enumerate() {
-        let Some(migration) = migrations.get(index) else {
+    for (version, stored_checksum) in &applied {
+        let Some(migration) = migrations.iter().find(|m| m.version == *version) else {
             return Err(StorageError::MigrationFailed);
         };
-        if migration.version != *version || checksum(migration.sql) != *stored_checksum {
+        if checksum(migration.sql) != *stored_checksum {
             return Err(StorageError::MigrationFailed);
         }
     }
 
-    for migration in migrations.iter().skip(applied.len()) {
+    for migration in migrations
+        .iter()
+        .filter(|m| !applied.iter().any(|(version, _)| *version == m.version))
+    {
         let tx = conn
             .transaction()
             .map_err(|_| StorageError::MigrationFailed)?;

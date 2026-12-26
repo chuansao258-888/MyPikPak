@@ -14,6 +14,7 @@
   border-top-color: var(--surface-row-separator);
 }
 .mp-task-row[aria-selected="true"] { background: var(--color-accent-tint-row); }
+.mp-task-row[data-expanded="true"] { background: var(--color-slate-04); }
 .mp-task-row:focus-visible { outline-offset: -3px; }
 .mp-task-tile {
   position: relative;

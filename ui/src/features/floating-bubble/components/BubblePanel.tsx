@@ -24,7 +24,7 @@ function categoryIcon(name: string): IconName {
 }
 
 function tileCategory(icon: IconName): string {
-  return icon === "video" || icon === "image" || icon === "audio"
+  return icon === "folder" || icon === "video" || icon === "image" || icon === "audio"
     || icon === "archive" || icon === "doc" ? icon : "other";
 }
 
@@ -34,6 +34,7 @@ export interface BubblePanelProps {
   upload: QueueSectionSummary | undefined;
   download: QueueSectionSummary | undefined;
   completedRows: QueueSummaryItem[];
+  completedHiddenFolderCount?: number;
   busy: boolean;
   style: CSSProperties;
   canMutate: boolean;
@@ -61,6 +62,7 @@ export function BubblePanel({
   upload,
   download,
   completedRows,
+  completedHiddenFolderCount = 0,
   busy,
   style,
   canMutate,
@@ -81,6 +83,8 @@ export function BubblePanel({
   const activeRows = tab === "download" ? rowsFor(download)
     : tab === "upload" ? rowsFor(upload)
     : tab === "cloud" ? rowsFor(cloud) : completedRows;
+  const activeHiddenFolders = tab === "upload" ? (upload?.hiddenFolderCount ?? 0)
+    : tab === "completed" ? completedHiddenFolderCount : 0;
 
   const activeCounts: Record<Tab, number> = {
     download: download?.activeCount ?? 0,
@@ -94,13 +98,13 @@ export function BubblePanel({
     : (download?.failedCount ?? 0) > 0 ? "download"
     : (upload?.failedCount ?? 0) > 0 ? "upload" : "cloud";
 
-  const renderList = (rows: QueueSummaryItem[], empty: string) => {
-    if (rows.length === 0) return <EmptyState icon="download" title={empty} description="" />;
+  const renderList = (rows: QueueSummaryItem[], empty: string, hiddenFolders = 0) => {
+    if (rows.length === 0 && hiddenFolders === 0) return <EmptyState icon="download" title={empty} description="" />;
     return (
       <ul className="mp-bubble-list mp-bubble-recent">
         {rows.map((item) => {
           const key = rowKey(item.source, item.taskId);
-          const icon = categoryIcon(item.name);
+          const icon = item.isFolder ? "folder" : categoryIcon(item.name);
           const active = ACTIVE_STATES.has(item.state);
           const meta = tab !== "completed" && item.progressPercent !== undefined
             ? `${item.progressPercent}%`
@@ -141,6 +145,9 @@ export function BubblePanel({
             </li>
           );
         })}
+        {hiddenFolders > 0 ? (
+          <li className="mp-bubble-more-folders">{labels.moreFolders(hiddenFolders)}</li>
+        ) : null}
       </ul>
     );
   };
@@ -218,7 +225,7 @@ export function BubblePanel({
             <div className="mp-bubble-metrics">
               <span>{labels.activeCount(upload?.activeCount ?? 0)}</span>
             </div>
-            {renderList(rowsFor(upload), labels.emptyUpload)}
+            {renderList(rowsFor(upload), labels.emptyUpload, upload?.hiddenFolderCount ?? 0)}
           </div>
         ) : tab === "download" ? (
           <div className="mp-bubble-section">
@@ -237,12 +244,12 @@ export function BubblePanel({
                 <span className="mp-bubble-alert-action">{labels.goView}</span>
               </ActionButton>
             ) : null}
-            {renderList(completedRows, labels.emptyCompleted)}
+            {renderList(completedRows, labels.emptyCompleted, completedHiddenFolderCount)}
           </div>
         )}
-        {activeRows.length > 0 || (canMutate && clearable) ? (
+        {activeRows.length > 0 || activeHiddenFolders > 0 || (canMutate && clearable) ? (
           <footer className="mp-bubble-actions">
-            <span className="mp-bubble-actions-count">{labels.summaryCount(activeRows.length)}</span>
+            <span className="mp-bubble-actions-count">{labels.summaryCount(activeRows.length + activeHiddenFolders)}</span>
             {canMutate && clearable ? (
               <Button variant="ghost" size="sm" className="mp-bubble-clear" disabled={busy} onClick={onRequestClear}>
                 {labels.clearAction}

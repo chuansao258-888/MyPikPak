@@ -5,12 +5,13 @@ import {
   applyTransferEvent,
   applyTransferSnapshot,
   createInitialTransfersState,
-  parseTransferEvent,
   parseTransferPortError,
   parseTransferSnapshot,
+  routeTransferStreamEvent,
   selectableTransferIds,
   settleTransfersFailure,
 } from "../state/reducer";
+import type { UploadFolderStreamEvent } from "../state/folderJobs";
 import type { PageNotice, TransferFilter, TransferPort, TransferPortError, TransferStateName, TransferTask, TransfersState } from "../state/types";
 
 type HubOptimisticMap = ReadonlyMap<string, { state: TransferStateName; since: number }>;
@@ -23,6 +24,8 @@ export interface TransfersSubscriptionParams {
   hubSnapshotReady: boolean;
   hubOptimistic: HubOptimisticMap;
   initialFilter?: TransferFilter;
+  onFolderEvent?: (event: UploadFolderStreamEvent) => void;
+  onResyncFolders?: () => void;
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
   setNotice: Dispatch<SetStateAction<PageNotice | null>>;
 }
@@ -35,18 +38,20 @@ export function useTransfersSubscription({
   hubSnapshotReady,
   hubOptimistic,
   initialFilter,
+  onFolderEvent,
+  onResyncFolders,
   onSessionChanged,
   setNotice,
 }: TransfersSubscriptionParams) {
   const [state, setState] = useState<TransfersState>(() => ({
     ...createInitialTransfersState(sessionId),
     queueKind,
+    filter: initialFilter ?? (queueKind === "upload" ? "all" : "active"),
     tasks: hubTasks,
     revision: hubSnapshotReady ? 0 : -1,
     loadStatus: hubSnapshotReady ? "ready" : "loading",
     optimistic: new Map(hubOptimistic),
     optimisticRemoving: new Map(),
-    ...(initialFilter ? { filter: initialFilter } : {}),
   }));
   const [syncEpoch, setSyncEpoch] = useState(0);
   const mountedRef = useRef(true);
@@ -54,6 +59,10 @@ export function useTransfersSubscription({
   portRef.current = transferPort;
   const onSessionChangedRef = useRef(onSessionChanged);
   onSessionChangedRef.current = onSessionChanged;
+  const onFolderEventRef = useRef(onFolderEvent);
+  onFolderEventRef.current = onFolderEvent;
+  const onResyncFoldersRef = useRef(onResyncFolders);
+  onResyncFoldersRef.current = onResyncFolders;
 
   const updateTransfers = useCallback((updater: (prev: TransfersState) => TransfersState) => {
     setState((prev) => updater(prev));
@@ -109,20 +118,18 @@ export function useTransfersSubscription({
       onError: report,
       onEvent: (raw) => {
         if (disposed) return;
-        const event = parseTransferEvent(raw);
-        if (!event) {
-          report({ code: "transfer_invalid_response", messageKey: "transfer.invalid_response", retry: "manual" });
-          return;
-        }
-        if (event.sessionId !== sessionId) return;
-        if (event.kind === "resync_required") {
-          void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then(
-            (result) => { if (!disposed) applySnapshot(result); },
-            report,
-          );
-          return;
-        }
-        updateTransfers((prev) => applyTransferEvent(prev, event).state);
+        routeTransferStreamEvent(raw, sessionId, {
+          onInvalid: report,
+          onFolderEvent: (event) => onFolderEventRef.current?.(event),
+          onResync: () => {
+            onResyncFoldersRef.current?.();
+            void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then(
+              (result) => { if (!disposed) applySnapshot(result); },
+              report,
+            );
+          },
+          onTaskEvent: (event) => updateTransfers((prev) => applyTransferEvent(prev, event).state),
+        });
       },
     });
     return () => {

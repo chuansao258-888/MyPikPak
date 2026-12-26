@@ -17,4 +17,4 @@ sha1.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "time", "sync"] }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt", "macros", "time", "sync"] }
+tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "test-util"] }

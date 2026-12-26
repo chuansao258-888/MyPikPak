@@ -395,6 +395,7 @@ impl AppState {
             workspace_open_seq: Default::default(),
             startup: Default::default(),
             clock: transfers.clock,
+            clear_upload_folder_account: None,
             post_logout: None,
         })
     }

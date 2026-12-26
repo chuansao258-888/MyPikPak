@@ -1,6 +1,7 @@
 import type { DriveCategory } from "../../../domain/drive";
 import { parsePortError } from "../../../domain/portError";
 import { byNewestEnd } from "../../../domain/queues";
+import { isFolderStreamEvent, parseUploadFolderStreamEvent, type UploadFolderStreamEvent } from "./folderJobs";
 import type {
   TransferEvent,
   TransferFilter,
@@ -89,6 +90,8 @@ export function parseTransferSnapshot(raw: unknown): TransferSnapshot | null {
 }
 
 export function parseTransferEvent(raw: unknown): TransferEvent | null {
+  const folderEvent = parseUploadFolderStreamEvent(raw);
+  if (folderEvent) return folderEvent;
   if (!isRecord(raw) || typeof raw.sessionId !== "string" || !isSafeCount(raw.revision)) return null;
   if (raw.kind === "snapshot") {
     const snapshot = parseTransferSnapshot(raw);
@@ -112,6 +115,33 @@ export function parseTransferEvent(raw: unknown): TransferEvent | null {
     }
   }
   return null;
+}
+
+export function routeTransferStreamEvent(
+  raw: unknown,
+  sessionId: string,
+  handlers: {
+    onInvalid: (error: TransferPortError) => void;
+    onFolderEvent?: (event: UploadFolderStreamEvent) => void;
+    onResync: (revision: number) => void;
+    onTaskEvent: (event: Extract<TransferEvent, { kind: "snapshot" | "delta" }>) => void;
+  },
+): void {
+  const event = parseTransferEvent(raw);
+  if (!event) {
+    handlers.onInvalid({ code: "transfer_invalid_response", messageKey: "transfer.invalid_response", retry: "manual" });
+    return;
+  }
+  if (event.sessionId !== sessionId) return;
+  if (isFolderStreamEvent(event)) {
+    handlers.onFolderEvent?.(event);
+    return;
+  }
+  if (event.kind === "resync_required") {
+    handlers.onResync(event.revision);
+    return;
+  }
+  handlers.onTaskEvent(event);
 }
 
 export function transferFailureMessageKey(code: string): string {
@@ -151,6 +181,7 @@ export function selectableTransferIds(state: TransfersState, tasks: TransferTask
   return new Set(tasks.filter((task) => {
     if ((task.queueKind ?? "download") !== queue) return false;
     if (state.optimisticRemoving.has(task.transferId)) return false;
+    if (state.filter === "all") return true;
     if (state.filter === "failed") return task.state === "failed" || task.state === "notAdded";
     return state.filter === "completed" ? task.state === "completed" : task.state !== "completed";
   }).map((task) => task.transferId));
@@ -179,7 +210,9 @@ export function applyTransferEvent(
   event: TransferEvent,
 ): { state: TransfersState; notifySessionChanged: boolean } {
   if (event.sessionId !== state.sessionId) return { state, notifySessionChanged: false };
-  if (event.kind === "resync_required") return { state, notifySessionChanged: false };
+  if (event.kind === "resync_required" || event.kind === "folders" || event.kind === "pace" || event.kind === "folder_scan") {
+    return { state, notifySessionChanged: false };
+  }
   if (event.kind === "snapshot") {
     return { state: applyTransferSnapshot(state, event), notifySessionChanged: false };
   }
@@ -301,6 +334,7 @@ export function visibleTransferTasks(state: TransfersState): TransferTask[] {
   const current = state.tasks.filter((task) => {
     if ((task.queueKind ?? "download") !== (state.queueKind ?? "download")) return false;
     if (state.optimisticRemoving.has(task.transferId)) return false;
+    if (state.filter === "all") return true;
     if (state.filter === "failed") return task.state === "failed" || task.state === "notAdded";
     return state.filter === "completed" ? task.state === "completed" : task.state !== "completed";
   }).reverse();

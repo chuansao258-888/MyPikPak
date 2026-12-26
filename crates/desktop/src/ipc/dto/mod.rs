@@ -18,6 +18,7 @@ pub mod settings;
 pub mod share;
 pub mod transfers;
 pub mod trash;
+pub mod upload_folders;
 pub mod uploads;
 pub mod window;
 
@@ -125,6 +126,12 @@ pub use trash::{
     TrashEmptyResultDto, TrashEntryDto, TrashIssueConfirmationInputDto, TrashListInputDto,
     TrashMoveInputDto, TrashPageDto, TrashRestoreInputDto, TrashRestoreResultDto,
     TrashSnapshotInputDto, TrashTokenInputDto,
+};
+pub use upload_folders::{
+    UploadFolderControlActionDto, UploadFolderControlInput, UploadFolderFailureDto,
+    UploadFolderFailuresDto, UploadFolderFailuresInput, UploadFolderJobDto,
+    UploadFolderJobStateDto, UploadFolderTotalDto, UploadFoldersDto, UploadFoldersInput,
+    UploadPaceDto, UploadPaceReasonDto, UploadPaceStateDto,
 };
 pub use uploads::{
     UploadAdmissionDto, UploadAdmissionItemDto, UploadCandidateDto, UploadCandidateKindDto,

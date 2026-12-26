@@ -337,6 +337,34 @@ pub enum TransferEventDto {
         #[specta(type = Number)]
         revision: u64,
     },
+    /// LUP-B17: job files send no task event; the page gets `folders` only.
+    Folders {
+        session_id: String,
+        #[specta(type = Number)]
+        revision: u64,
+        changed: Vec<super::upload_folders::UploadFolderJobDto>,
+        removed: Vec<String>,
+        total: super::upload_folders::UploadFolderTotalDto,
+    },
+    /// LUP L2: the one pace; lane U1 always answers `open`.
+    Pace {
+        session_id: String,
+        #[specta(type = Number)]
+        revision: u64,
+        pace: super::upload_folders::UploadPaceDto,
+    },
+    /// LUP-B10: count progress while the confirm dialog of a large drop is open.
+    FolderScan {
+        session_id: String,
+        #[specta(type = Number)]
+        revision: u64,
+        grant_id: String,
+        #[specta(type = Number)]
+        files: u64,
+        #[specta(type = Number)]
+        bytes: u64,
+        done: bool,
+    },
 }
 
 impl TryFrom<TransferEvent> for TransferEventDto {
@@ -373,6 +401,43 @@ impl TryFrom<TransferEvent> for TransferEventDto {
             } => Self::ResyncRequired {
                 session_id,
                 revision: safe_integer(revision)?,
+            },
+            TransferEvent::Folders {
+                session_id,
+                revision,
+                changed,
+                removed,
+                total,
+            } => Self::Folders {
+                session_id,
+                revision: safe_integer(revision)?,
+                changed: changed.into_iter().map(Into::into).collect(),
+                removed,
+                total: total.into(),
+            },
+            TransferEvent::Pace {
+                session_id,
+                revision,
+                pace,
+            } => Self::Pace {
+                session_id,
+                revision: safe_integer(revision)?,
+                pace: pace.into(),
+            },
+            TransferEvent::FolderScan {
+                session_id,
+                revision,
+                grant_id,
+                files,
+                bytes,
+                done,
+            } => Self::FolderScan {
+                session_id,
+                revision: safe_integer(revision)?,
+                grant_id,
+                files: safe_integer(files)?,
+                bytes: safe_integer(bytes)?,
+                done,
             },
         })
     }

@@ -3,6 +3,8 @@ import type { TrashPort } from "../../features/trash";
 
 /** ACC-Q01: the sidebar quota re-read is debounced so the server-side figure has settled. */
 export const STORAGE_REFRESH_DEBOUNCE_MS = 1500;
+/** LUP-B17: finished folders of a large upload ask for the quota at most this often. */
+export const FOLDER_QUOTA_REFRESH_MIN_MS = 60_000;
 
 interface UseStorageRefreshOptions {
   load: () => unknown;

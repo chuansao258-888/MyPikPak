@@ -16,16 +16,19 @@ mod upload;
 pub(crate) use state::sanitize_segment;
 pub use state::{is_quota_code, quota_error, stable_code};
 pub use upload::{
-    UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAdmissionMetrics, UploadAssembly,
-    UploadCompletionObserver, UploadCompletionSlot, UploadCountersSnapshot, UploadInput,
-    drain_upload_admission_diag, join_bounded_tokens, part_parallelism, select_bounded_items,
-    set_upload_open_counts_for_test, upload_counters_snapshot,
+    UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAdmissionMetrics, UploadAnswer,
+    UploadAssembly, UploadCompletionObserver, UploadCompletionSlot, UploadCountersSnapshot,
+    UploadInput, UploadPace, UploadPass, UploadQuota, drain_upload_admission_diag,
+    join_bounded_tokens, part_parallelism, select_bounded_items, set_upload_open_counts_for_test,
+    upload_counters_snapshot,
 };
 
 pub use power::PowerSignal;
 pub use service::facade::TransferService;
 pub use views::{
     ControlAction, ControlOutcome, Destination, ENQUEUE_OPERATION, EnqueueOutcome,
-    FailedFileDelete, PartialFailure, RemoveOutcome, RevealResult, RevealStatus, TransferEvent,
-    TransferSnapshot, TransferTaskView, TransferUpdate, UploadTaskView,
+    FailedFileDelete, FolderControlAction, PartialFailure, RemoveOutcome, RevealResult,
+    RevealStatus, TransferEvent, TransferSnapshot, TransferTaskView, TransferUpdate,
+    UploadEnqueueOutcome, UploadFolderJobView, UploadFolderJobViewState, UploadFolderTotalView,
+    UploadFoldersView, UploadPaceReason, UploadPaceState, UploadPaceView, UploadTaskView,
 };

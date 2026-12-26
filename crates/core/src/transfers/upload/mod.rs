@@ -2,8 +2,10 @@ mod admission;
 mod cleanup;
 pub(in crate::transfers) mod diag;
 mod engine;
+pub(in crate::transfers) mod folder_jobs;
 mod hashing;
 mod multipart;
+pub(in crate::transfers) mod pace;
 mod ports;
 mod reconcile;
 mod recovery;
@@ -16,10 +18,13 @@ pub use diag::{
     upload_counters_snapshot,
 };
 pub use multipart::part_parallelism;
+pub use pace::{UploadAnswer, UploadPace, UploadPass, UploadQuota};
 pub use ports::{
+    FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile,
     MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants,
     UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCheckpoint,
     UploadCompletionObserver, UploadCompletionSlot, UploadInput, UploadMultipartCheckpoint,
-    UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult, UploadTarget, UploadWrite,
+    UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult, UploadTarget,
+    UploadTargetChild, UploadWrite,
 };
 pub(in crate::transfers) use runner::WorkerOutcome;

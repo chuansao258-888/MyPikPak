@@ -6,6 +6,7 @@
 //! [`mypikpak_domain::http::classify_http`] to [`DomainError`] in one function,
 //! [`map_signal`].
 
+use mypikpak_core::transfers::UploadAnswer;
 use mypikpak_domain::{
     error::DomainError,
     http::{ErrorSignal, HttpClass, classify_http, mentions_captcha},
@@ -269,6 +270,16 @@ pub fn read_repeats(status: u16) -> bool {
     ) && status != 408
 }
 
+/// `read_repeats` for a whole answer. A server that names a wait longer than a
+/// reader stays gets no second request before its time: the refusal goes up.
+pub fn read_answer_repeats(status: u16, body: &Value) -> bool {
+    read_repeats(status)
+        && body
+            .get(crate::http_port::RETRY_AFTER_MS_FIELD)
+            .and_then(Value::as_u64)
+            .is_none_or(|wait| wait <= super::tuning::READ_RETRY_AFTER_MAX_MS)
+}
+
 /// Success check with the caller's status window, routed through the shared
 /// classifier (the read retry loop keeps its historical `200..300` window).
 pub fn is_success_status(status: u16, window: std::ops::Range<u16>) -> bool {
@@ -284,6 +295,45 @@ pub fn is_rejection_status(status: u16) -> bool {
 /// (429 rate limit, 403 permission/STS refusal, or any 5xx).
 pub fn is_upload_refusal_status(status: u16) -> bool {
     status == 429 || status == 403 || (500..=599).contains(&status)
+}
+
+/// LUP-B22: what the upload gate has to know of one API answer. No status
+/// means that no answer came.
+// reuse-ignore: makes the core type UploadAnswer out of a classified API answer (BE-R1)
+pub(crate) fn upload_answer(
+    error: DomainError,
+    status: Option<u16>,
+    retry_after_ms: Option<u64>,
+) -> UploadAnswer {
+    match (UploadAnswer::of(error), status) {
+        (quota @ UploadAnswer::Quota(_), _) => quota,
+        (_, None) => UploadAnswer::NoResponse,
+        (_, Some(status)) if is_rate_limited(status) => UploadAnswer::Slowed { retry_after_ms },
+        (_, Some(500..=599)) => UploadAnswer::Broken,
+        _ => UploadAnswer::Answered,
+    }
+}
+
+pub(crate) fn is_rate_limited(status: u16) -> bool {
+    matches!(status_class(status, false), HttpClass::RateLimited { .. })
+}
+
+/// LUP-B22: the same for the object storage, which also asks for a slower pace
+/// with 503.
+pub(crate) fn object_answer(error: &crate::transport::ObjectError) -> UploadAnswer {
+    use crate::transport::ObjectError;
+    let retry_after_ms = match error {
+        ObjectError::NoResponse => return UploadAnswer::NoResponse,
+        ObjectError::Refused(meta) => meta.retry_after_ms,
+        _ => None,
+    };
+    match object_status_code(error) {
+        Some(status) if status == 503 || is_rate_limited(status) => {
+            UploadAnswer::Slowed { retry_after_ms }
+        }
+        Some(500..=599) => UploadAnswer::Broken,
+        _ => UploadAnswer::Answered,
+    }
 }
 
 /// Maps the shared HTTP class to a [`DomainError`] (the one provider mapper).

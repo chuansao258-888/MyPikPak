@@ -43,6 +43,7 @@ const GOLDEN_CHECKSUMS: &[(&str, &str)] = &[
     ("0029_upload_remote_cleanups.sql", "1721cde477b58da0"),
     ("0030_library_actor_photos.sql", "d7aa2cb7ab9f4be3"),
     ("0031_library_organize.sql", "af22e97d32f85bc6"),
+    ("0032_upload_folder_jobs.sql", "f7df42508a9d56b0"),
 ];
 
 fn migrations_dir() -> PathBuf {

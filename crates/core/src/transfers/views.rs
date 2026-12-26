@@ -63,6 +63,133 @@ pub enum TransferEvent {
         session_id: String,
         revision: u64,
     },
+    /// LUP-B17: job files send no task event; the page gets `folders` only.
+    Folders {
+        session_id: String,
+        revision: u64,
+        changed: Vec<UploadFolderJobView>,
+        removed: Vec<String>,
+        total: UploadFolderTotalView,
+    },
+    /// LUP-B32: the state of the one pace, when it has changed.
+    Pace {
+        session_id: String,
+        revision: u64,
+        pace: UploadPaceView,
+    },
+    /// LUP-B10: count progress of a large drop while the dialog is open.
+    FolderScan {
+        session_id: String,
+        revision: u64,
+        grant_id: String,
+        files: u64,
+        bytes: u64,
+        done: bool,
+    },
+}
+
+/// Wire §9 `UploadFolderJob`. `Waiting` is a view state: a running job behind
+/// the one the feeder is working on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UploadFolderJobViewState {
+    Counting,
+    Waiting,
+    Running,
+    Paused,
+    Stopped,
+    Done,
+}
+
+#[derive(Clone, Debug)]
+pub struct UploadFolderJobView {
+    pub job_id: String,
+    pub position: u32,
+    pub name: String,
+    pub target_folder_id: Option<EntryId>,
+    pub target_label: String,
+    pub state: UploadFolderJobViewState,
+    pub reason: Option<String>,
+    pub files_total: Option<u64>,
+    pub bytes_total: Option<u64>,
+    pub files_done: u64,
+    pub bytes_done: u64,
+    pub files_failed: u64,
+    pub files_skipped: u64,
+    pub speed_bps: u64,
+    pub created_at_ms: u64,
+    pub completed_at_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UploadPaceState {
+    Open,
+    Closed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UploadPaceReason {
+    Slowed,
+    Network,
+    Space,
+    Traffic,
+    Daily,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadPaceView {
+    pub state: UploadPaceState,
+    pub reason: Option<UploadPaceReason>,
+    pub resumes_at_ms: Option<u64>,
+}
+
+impl Default for UploadPaceView {
+    fn default() -> Self {
+        Self {
+            state: UploadPaceState::Open,
+            reason: None,
+            resumes_at_ms: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct UploadFolderTotalView {
+    pub folders_total: u64,
+    pub folders_done: u64,
+    pub files_total: Option<u64>,
+    pub files_done: u64,
+    pub files_failed: u64,
+    pub bytes_total: Option<u64>,
+    pub bytes_done: u64,
+    pub speed_bps: u64,
+    pub seconds_left: Option<u64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct UploadFoldersView {
+    /// LUP-B36: one counter per engine session, +1 with each folders/pace
+    /// change sent; the matching `folders`/`pace` events carry the same value.
+    pub revision: u64,
+    pub jobs: Vec<UploadFolderJobView>,
+    pub pace: UploadPaceView,
+    pub total: UploadFolderTotalView,
+}
+
+/// Wire §9 `transfer_upload_folder_control`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderControlAction {
+    Pause,
+    Resume,
+    Cancel,
+    RetryFailed,
+    Remove,
+}
+
+/// `transfer_enqueue_upload` answers `folders` next to `items` (wire §9).
+#[derive(Clone, Debug)]
+pub struct UploadEnqueueOutcome {
+    pub admission: mypikpak_domain::transfers::UploadAdmission,
+    pub folders: Vec<UploadFolderJobView>,
 }
 
 #[derive(Clone, Debug)]

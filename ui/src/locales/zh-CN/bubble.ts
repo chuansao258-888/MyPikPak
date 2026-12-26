@@ -26,6 +26,7 @@ export const bubble = {
   selectedCount: (count: number) => `已选 ${count} 项`,
   // BUB-3: lightweight rows, footer and inline confirmation.
   removeItem: (name: string) => `移除任务 ${name}`,
+  moreFolders: (count: number) => `还有 ${count} 个文件夹`,
   summaryCount: (count: number) => `共 ${count} 项任务`,
   clearAction: "清除…",
   deleteConfirmTitle: "删除任务？",

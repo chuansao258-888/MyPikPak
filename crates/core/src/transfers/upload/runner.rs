@@ -19,6 +19,7 @@ use mypikpak_domain::{
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
 use super::admission::target_label;
+use super::pace::UploadPace;
 use super::ports::{
     UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCheckpoint, UploadMultipartCheckpoint,
     UploadPart, UploadPlan, UploadResult, UploadTarget, UploadWrite,
@@ -82,6 +83,7 @@ pub(super) struct UploadWorker {
     pub(super) upload_connections: Arc<Semaphore>,
     pub(super) upload_byte_budget: Arc<Semaphore>,
     pub(super) rate: Arc<RateLimiter>,
+    pub(super) pace: Arc<UploadPace>,
 }
 
 impl UploadWorker {
@@ -108,12 +110,17 @@ impl UploadWorker {
         let source = self.assembly.source.clone();
         self.check_stop()?;
         self.verify().await?;
-        target_label(
-            &self.assembly.drive,
-            &self.fence.expected,
-            record.target.as_ref(),
-        )
-        .await?;
+        // LUP-B18: a job file sends no per-file target-label read; the job
+        // row already carries the label.
+        if !super::folder_jobs::feeder::is_job_task(&record) {
+            target_label(
+                &self.assembly.drive,
+                &self.fence.expected,
+                record.target.as_ref(),
+            )
+            .await
+            .inspect_err(|error| self.note_read(*error))?;
+        }
         self.check_stop()?;
         let cancel = Arc::new(AtomicBool::new(false));
         let reports = self.reports.clone();
@@ -154,6 +161,15 @@ impl UploadWorker {
             hash: &hash,
         };
         let account = &record.account;
+        let unreferenced_create = record.create_issued
+            && record.remote_file_id.is_none()
+            && record.remote_task_id.is_none();
+        if unreferenced_create
+            && !remote.has_live_session(account, &record.operation)
+            && let Some(receipt) = self.resolve_previous_attempt(account, &write).await?
+        {
+            return Ok(receipt);
+        }
         let plan = if let Some(checkpoint) = &self.checkpoint {
             UploadPlan::Parts {
                 part_bytes: checkpoint.part_bytes,
@@ -180,7 +196,7 @@ impl UploadWorker {
                 Err(error) => return Err(error),
             }
         } else {
-            if record.needs_reprobe {
+            if record.needs_reprobe || unreferenced_create {
                 if remote.has_live_session(account, &record.operation) {
                     // PV-26: a live in-memory session still answers for the
                     // previous attempt, and its probe is not a write.
@@ -196,7 +212,9 @@ impl UploadWorker {
                         UploadResult::Unknown => return Err(DomainError::OutcomeUnknown),
                         UploadResult::Failed { .. } | UploadResult::Absent => {}
                     }
-                } else if let Some(receipt) = self.resolve_previous_attempt(account).await? {
+                } else if !unreferenced_create
+                    && let Some(receipt) = self.resolve_previous_attempt(account, &write).await?
+                {
                     return Ok(receipt);
                 }
             }
@@ -272,6 +290,7 @@ impl UploadWorker {
                 interrupted: Arc<AtomicBool>,
             }
 
+            let pace = Arc::clone(&self.pace);
             let mut retry = WholeRetry {
                 worker: self,
                 remote: remote.clone(),
@@ -299,6 +318,7 @@ impl UploadWorker {
                             return Err(DomainError::Cancelled);
                         }
                         worker.check_stop()?;
+                        worker.pace.check(write.operation)?;
                         worker.acquire_rate(len as u64).await?;
                         worker
                             .fence
@@ -310,7 +330,9 @@ impl UploadWorker {
                     })
                 },
                 |error| {
-                    if transient_upload_error(error) {
+                    // LUP-B23/B24: a closed gate ends the run, the file goes
+                    // back to the queue.
+                    if transient_upload_error(error) && pace.check(write.operation).is_ok() {
                         HttpClass::Retryable {
                             retry_after_ms: None,
                         }

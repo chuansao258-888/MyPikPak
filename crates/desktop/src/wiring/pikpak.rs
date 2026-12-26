@@ -128,12 +128,13 @@ pub fn build_pikpak_state_with_catalog(
         host.clock.clone(),
         token_source.clone(),
     ));
+    let upload_remote = Arc::new(PikPakUpload::new(
+        api.clone(),
+        ports.objects,
+        token_source.clone(),
+    ));
     let uploads = host.upload_picker.map(|picker| DesktopUploads {
-        remote: Arc::new(PikPakUpload::new(
-            api.clone(),
-            ports.objects,
-            token_source.clone(),
-        )),
+        remote: upload_remote.clone(),
         picker,
         source_change: false,
     });
@@ -225,6 +226,9 @@ pub fn build_pikpak_state_with_catalog(
     )?;
     let _ = session_slot.set(Arc::clone(&state.session));
     state.set_preview_images(preview_images);
+    state.clear_upload_folder_account = Some(Arc::new(move |account| {
+        upload_remote.clear_folder_account(account);
+    }));
     // SCRX R5: share the playback remote and content link reader with the
     // background subtitle source.
     state.set_subtitle_server(subtitle_remote, subtitle_links);

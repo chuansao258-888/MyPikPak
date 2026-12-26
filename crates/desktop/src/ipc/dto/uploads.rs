@@ -130,6 +130,15 @@ pub struct UploadAdmissionDto {
     rejected_count: u32,
     expanded_file_count: u32,
     empty_directory_count: u32,
+    /// LUP wire §9: `folders` next to `items`; empty for normal uploads.
+    folders: Vec<super::upload_folders::UploadFolderJobDto>,
+}
+
+impl UploadAdmissionDto {
+    pub fn with_folders(mut self, folders: Vec<super::upload_folders::UploadFolderJobDto>) -> Self {
+        self.folders = folders;
+        self
+    }
 }
 
 impl TryFrom<UploadAdmission> for UploadAdmissionDto {
@@ -168,6 +177,7 @@ impl TryFrom<UploadAdmission> for UploadAdmissionDto {
             rejected_count,
             expanded_file_count: value.expanded_file_count,
             empty_directory_count: value.empty_directory_count,
+            folders: Vec::new(),
         })
     }
 }

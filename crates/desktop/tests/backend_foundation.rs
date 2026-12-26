@@ -3430,6 +3430,7 @@ const MUTATING_COMMANDS: &[&str] = &[
     "transfer_retry",
     "transfer_reveal",
     "transfer_take_dropped_sources",
+    "transfer_upload_folder_control",
 ];
 
 const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
@@ -3528,6 +3529,8 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     // transfers
     "transfer_get_snapshot",
     "transfer_subscribe",
+    "transfer_upload_folder_failures",
+    "transfer_upload_folders",
 ];
 
 fn command_mutation_scope_path(path: &str) -> bool {

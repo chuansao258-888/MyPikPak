@@ -18,7 +18,14 @@ use super::rows::{affected, state_from, state_str};
 use super::upload_cleanup::insert_cleanup;
 use super::{SqliteTransferStore, now_ms};
 
-fn read_task(row: &Row<'_>) -> rusqlite::Result<UploadTaskRecord> {
+pub(super) const UPLOAD_TASK_COLUMNS: &str =
+    "upload_id, account_scope, item_key, source_grant_id, source_path,
+    source_size, source_modified_at, source_identity, source_hash, target_folder_id, target_label,
+    relative_dir, display_name, operation_id, state, transferred_bytes, attempt_id, error_code,
+    remote_entry_id, final_name, created_at, completed_at, needs_reprobe, request_id,
+    create_issued, remote_file_id, remote_task_id";
+
+pub(super) fn read_task(row: &Row<'_>) -> rusqlite::Result<UploadTaskRecord> {
     let receipt = match (
         row.get::<_, Option<String>>(18)?,
         row.get::<_, Option<String>>(19)?,
@@ -65,6 +72,216 @@ fn read_task(row: &Row<'_>) -> rusqlite::Result<UploadTaskRecord> {
     })
 }
 
+/// The shared immediate-mode write transaction opener.
+pub(super) fn immediate_tx(
+    conn: &mut rusqlite::Connection,
+) -> Result<rusqlite::Transaction<'_>, StorageError> {
+    conn.transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| StorageError::Failed)
+}
+
+/// The shared admission preamble: replay/conflict detection and the request
+/// header insert. `Some(outcome)` means the caller must return it; `None`
+/// means the request is fresh and its header is now written.
+pub(super) fn begin_request_tx(
+    tx: &rusqlite::Transaction<'_>,
+    header: &TransferRequestRecord,
+) -> Result<Option<InsertOutcome>, StorageError> {
+    let digest: Option<String> = tx
+        .query_row(
+            "SELECT request_digest FROM transfer_requests
+                WHERE account_scope=?1 AND request_id=?2",
+            params![header.account_scope, header.request_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|_| StorageError::Failed)?;
+    if let Some(digest) = digest {
+        return Ok(Some(if digest == header.request_digest {
+            InsertOutcome::Replayed(header.clone())
+        } else {
+            InsertOutcome::Conflict
+        }));
+    }
+    let other_kind: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM cloud_operation_ledger
+                WHERE account_scope=?1 AND request_id=?2 AND kind <> 'upload')",
+            params![header.account_scope, header.request_id],
+            |row| row.get(0),
+        )
+        .map_err(|_| StorageError::Failed)?;
+    if other_kind {
+        return Ok(Some(InsertOutcome::Conflict));
+    }
+    tx.execute(
+        "INSERT INTO transfer_requests VALUES (?1,?2,?3,?4)",
+        params![
+            header.account_scope,
+            header.request_id,
+            header.request_digest,
+            signed(header.created_at_ms)?
+        ],
+    )
+    .map_err(|_| StorageError::Failed)?;
+    Ok(None)
+}
+
+/// Fail a pending ledger row (if pending) and delete the upload row, its
+/// ledger row and multipart breakpoint; write the cleanup marker when given.
+// reuse-ignore: fails a pending ledger row and deletes the upload row; reconcile_submission is cloud reconcile (different domains)
+pub(super) fn fail_and_remove_upload_row(
+    tx: &rusqlite::Transaction<'_>,
+    record: &UploadTaskRecord,
+    previous: TransferState,
+    attempt: u64,
+    cleanup: Option<&UploadRemoteCleanup>,
+) -> Result<(), StorageError> {
+    let Some(mut operation) = get_ledger(tx, &record.account, &record.operation)? else {
+        return Err(StorageError::Failed);
+    };
+    if operation.status == SubmissionStatus::Pending {
+        let status = operation.status;
+        let attempts = operation.attempts;
+        operation.status = SubmissionStatus::Failed;
+        operation.updated_at = now_ms();
+        if !update_ledger(tx, &operation, status, attempts)? {
+            return Err(StorageError::Failed);
+        }
+    }
+    affected(
+        tx.execute(
+            "DELETE FROM upload_tasks
+         WHERE account_scope=?1 AND upload_id=?2 AND state=?3 AND attempt_id=?4",
+            params![
+                record.account,
+                record.transfer_id.0,
+                state_str(previous),
+                signed(attempt)?
+            ],
+        )
+        .map_err(|_| StorageError::Failed)?,
+    )?;
+    tx.execute(
+        "DELETE FROM cloud_operation_ledger WHERE account_scope=?1 AND operation_id=?2",
+        params![record.account, record.operation.0],
+    )
+    .map_err(|_| StorageError::Failed)?;
+    delete_upload_multipart_tx(tx, &record.transfer_id.0)?;
+    if let Some(cleanup) = cleanup {
+        insert_cleanup(tx, cleanup)?;
+    }
+    Ok(())
+}
+
+/// Delete a task's multipart breakpoint inside the caller's transaction.
+pub(super) fn delete_upload_multipart_tx(
+    tx: &rusqlite::Transaction<'_>,
+    transfer_id: &str,
+) -> Result<(), StorageError> {
+    tx.execute(
+        "DELETE FROM upload_multipart_done_parts WHERE transfer_id = ?1",
+        [transfer_id],
+    )
+    .map_err(|_| StorageError::Failed)?;
+    tx.execute(
+        "DELETE FROM upload_multipart_checkpoints WHERE transfer_id = ?1",
+        [transfer_id],
+    )
+    .map_err(|_| StorageError::Failed)?;
+    Ok(())
+}
+
+// reuse-ignore: issues a Submission ledger row for an upload; boundary helper, name overlap with the struct only
+pub(super) fn issue_upload_ledger(
+    tx: &rusqlite::Transaction<'_>,
+    account: &str,
+    request_id: &str,
+    digest: &str,
+    task: &UploadTaskRecord,
+) -> Result<IssueOutcome, StorageError> {
+    let operation = Submission {
+        account: account.to_string(),
+        operation_id: task.operation.clone(),
+        kind: OperationKind::Upload,
+        request_id: request_id.to_string(),
+        key: task.item_key.clone(),
+        digest: digest.to_string(),
+        status: SubmissionStatus::Pending,
+        attempts: 0,
+        remote_ids: Vec::new(),
+        extract_id: None,
+        created_at: task.created_at,
+        updated_at: task.created_at,
+    };
+    issue_ledger(tx, &operation)
+}
+
+// reuse-ignore: SQL INSERT of a task row; job_task_record builds the in-memory record above it (different layers)
+pub(super) fn insert_upload_task_row(
+    tx: &rusqlite::Transaction<'_>,
+    request_id: &str,
+    task: &UploadTaskRecord,
+    folder_job_id: Option<&str>,
+) -> Result<(), StorageError> {
+    tx.execute("INSERT INTO upload_tasks (upload_id, account_scope, request_id, item_key,
+        source_grant_id, source_path, source_identity, source_size, source_modified_at, source_hash,
+        target_folder_id, target_label, relative_dir, display_name, total_bytes, state, operation_id,
+        created_at, updated_at, folder_job_id, error_code)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?8,?17,?15,?16,?16,?18,?19)",
+        params![task.transfer_id.0, task.account, request_id, task.item_key, task.grant_id.0,
+            task.source.0, task.fingerprint.identity, signed(task.fingerprint.size_bytes)?, task.fingerprint.modified_at_unix_ms,
+            task.fingerprint.content_hash, task.target.as_ref().map(|id| &id.0), task.target_label, task.relative_dir,
+            task.name, task.operation.0, signed(task.created_at)?, state_str(task.state), folder_job_id, task.error])
+        .map_err(|_| StorageError::Failed)?;
+    Ok(())
+}
+
+// reuse-ignore: shared SQL row inserts for admission; enqueue_upload_with_folders is the core orchestration (different layers)
+pub(super) fn insert_upload_rows(
+    tx: &rusqlite::Transaction<'_>,
+    header: &TransferRequestRecord,
+    result: UploadAdmission,
+    tasks: Vec<UploadTaskRecord>,
+) -> Result<InsertOutcome, StorageError> {
+    for task in tasks {
+        if issue_upload_ledger(
+            tx,
+            &header.account_scope,
+            &header.request_id,
+            &header.request_digest,
+            &task,
+        )? != IssueOutcome::Inserted
+        {
+            return Ok(InsertOutcome::Conflict);
+        }
+        insert_upload_task_row(tx, &header.request_id, &task, None)?;
+    }
+    for (index, item) in result.items.into_iter().enumerate() {
+        let outcome = if item.upload_id.is_some() {
+            "accepted"
+        } else if item.empty_directory {
+            "empty_directory"
+        } else {
+            "rejected"
+        };
+        let candidate = item.candidate;
+        let kind = match candidate.kind {
+            UploadCandidateKind::File => "file",
+            UploadCandidateKind::Directory => "directory",
+        };
+        tx.execute("INSERT INTO upload_request_items (account_scope, request_id, item_key, source_grant_id,
+            outcome, upload_id, error_code, display_name, relative_dir, candidate_kind, file_count,
+            total_bytes, expanded_file_count, empty_directory_count)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+            params![header.account_scope, header.request_id, index.to_string(), candidate.source_grant_id.0,
+                outcome, item.upload_id.map(|id| id.0), item.error_code, candidate.display_name,
+                candidate.relative_dir, kind, candidate.file_count, signed(candidate.total_bytes)?,
+                result.expanded_file_count, result.empty_directory_count]).map_err(|_| StorageError::Failed)?;
+    }
+    Ok(InsertOutcome::Inserted)
+}
+
 impl SqliteTransferStore {
     pub(super) fn read_uploads(
         &self,
@@ -72,14 +289,18 @@ impl SqliteTransferStore {
     ) -> Result<Vec<UploadTaskRecord>, StorageError> {
         let account = account.to_string();
         self.call_read(move |conn| {
-            let mut stmt = conn.prepare("SELECT upload_id, account_scope, item_key, source_grant_id, source_path,
-                source_size, source_modified_at, source_identity, source_hash, target_folder_id, target_label,
-                relative_dir, display_name, operation_id, state, transferred_bytes, attempt_id, error_code,
-                remote_entry_id, final_name, created_at, completed_at, needs_reprobe, request_id,
-                create_issued, remote_file_id, remote_task_id
-                FROM upload_tasks WHERE account_scope=?1 AND state <> 'removed' ORDER BY rowid")
+            // LUP-B15: job rows load through `load_upload_folder_job_tasks`;
+            // failed job rows never re-enter the engine.
+            let mut stmt = conn
+                .prepare(&format!(
+                    "SELECT {UPLOAD_TASK_COLUMNS} FROM upload_tasks
+                WHERE account_scope=?1 AND state <> 'removed' AND folder_job_id IS NULL
+                ORDER BY rowid"
+                ))
                 .map_err(|_| StorageError::Failed)?;
-            stmt.query_map([account], read_task).and_then(|rows| rows.collect()).map_err(|_| StorageError::Failed)
+            stmt.query_map([account], read_task)
+                .and_then(|rows| rows.collect())
+                .map_err(|_| StorageError::Failed)
         })
     }
 
@@ -105,9 +326,33 @@ impl SqliteTransferStore {
                     error_code: row.get(7)?, empty_directory: row.get::<_, String>(8)? == "empty_directory",
                 }, row.get::<_, u32>(9)?, row.get::<_, u32>(10)?))
             }).and_then(|rows| rows.collect::<Result<Vec<_>, _>>()).map_err(|_| StorageError::Failed)?;
-            let (_, expanded_file_count, empty_directory_count) = rows.first().ok_or(StorageError::Failed)?;
-            Ok(UploadAdmission { request_id: request, expanded_file_count: *expanded_file_count,
-                empty_directory_count: *empty_directory_count, items: rows.into_iter().map(|(item, _, _)| item).collect() })
+            let mut folder_stmt = conn.prepare(
+                "SELECT source_grant_id, display_name, duplicate, file_count, total_bytes, expanded_file_count
+                 FROM upload_folder_request_jobs WHERE account_scope=?1 AND request_id=?2
+                 AND source_grant_id IS NOT NULL ORDER BY ordinal",
+            ).map_err(|_| StorageError::Failed)?;
+            let folders = folder_stmt.query_map(params![account, request], |row| {
+                let duplicate: bool = row.get(2)?;
+                Ok((UploadAdmissionItem {
+                    candidate: UploadCandidate {
+                        source_grant_id: SourceGrantId(row.get(0)?),
+                        display_name: row.get(1)?,
+                        relative_dir: String::new(),
+                        kind: UploadCandidateKind::Directory,
+                        file_count: row.get(3)?,
+                        total_bytes: unsigned(row, 4)?,
+                    },
+                    upload_id: None,
+                    error_code: duplicate.then(|| "folder_job_exists".into()),
+                    empty_directory: false,
+                }, row.get::<_, u32>(5)?))
+            }).and_then(|rows| rows.collect::<Result<Vec<_>, _>>()).map_err(|_| StorageError::Failed)?;
+            let empty_directory_count = rows.first().map_or(0, |(_, _, empty)| *empty);
+            let expanded_file_count = folders.first().map(|(_, expanded)| *expanded)
+                .or_else(|| rows.first().map(|(_, expanded, _)| *expanded)).unwrap_or(0);
+            let items = rows.into_iter().map(|(item, _, _)| item)
+                .chain(folders.into_iter().map(|(item, _)| item)).collect();
+            Ok(UploadAdmission { request_id: request, expanded_file_count, empty_directory_count, items })
         })
     }
 
@@ -119,47 +364,13 @@ impl SqliteTransferStore {
     ) -> Result<InsertOutcome, StorageError> {
         let (header, result, tasks) = (header.clone(), result.clone(), tasks.to_vec());
         self.call(move |conn| {
-            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|_| StorageError::Failed)?;
-            let digest: Option<String> = tx.query_row("SELECT request_digest FROM transfer_requests
-                WHERE account_scope=?1 AND request_id=?2", params![header.account_scope, header.request_id], |row| row.get(0))
-                .optional().map_err(|_| StorageError::Failed)?;
-            if let Some(digest) = digest {
-                return Ok(if digest == header.request_digest { InsertOutcome::Replayed(header) } else { InsertOutcome::Conflict });
+            let tx = immediate_tx(conn)?;
+            if let Some(outcome) = begin_request_tx(&tx, &header)? {
+                return Ok(outcome);
             }
-            let other_kind: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM cloud_operation_ledger
-                WHERE account_scope=?1 AND request_id=?2 AND kind <> 'upload')",
-                params![header.account_scope, header.request_id], |row| row.get(0)).map_err(|_| StorageError::Failed)?;
-            if other_kind { return Ok(InsertOutcome::Conflict); }
-            tx.execute("INSERT INTO transfer_requests VALUES (?1,?2,?3,?4)",
-                params![header.account_scope, header.request_id, header.request_digest, signed(header.created_at_ms)?])
-                .map_err(|_| StorageError::Failed)?;
-            for task in tasks {
-                let operation = Submission { account: header.account_scope.clone(), operation_id: task.operation.clone(),
-                    kind: OperationKind::Upload, request_id: header.request_id.clone(), key: task.item_key.clone(),
-                    digest: header.request_digest.clone(), status: SubmissionStatus::Pending, attempts: 0,
-                    remote_ids: Vec::new(), extract_id: None, created_at: task.created_at, updated_at: task.created_at };
-                if issue_ledger(&tx, &operation)? != IssueOutcome::Inserted { return Ok(InsertOutcome::Conflict); }
-                tx.execute("INSERT INTO upload_tasks (upload_id, account_scope, request_id, item_key,
-                    source_grant_id, source_path, source_identity, source_size, source_modified_at, source_hash,
-                    target_folder_id, target_label, relative_dir, display_name, total_bytes, state, operation_id, created_at, updated_at)
-                    VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?8,'queued',?15,?16,?16)",
-                    params![task.transfer_id.0, task.account, header.request_id, task.item_key, task.grant_id.0,
-                        task.source.0, task.fingerprint.identity, signed(task.fingerprint.size_bytes)?, task.fingerprint.modified_at_unix_ms,
-                        task.fingerprint.content_hash, task.target.map(|id| id.0), task.target_label, task.relative_dir,
-                        task.name, task.operation.0, signed(task.created_at)?]).map_err(|_| StorageError::Failed)?;
-            }
-            for (index, item) in result.items.into_iter().enumerate() {
-                let outcome = if item.upload_id.is_some() { "accepted" } else if item.empty_directory { "empty_directory" } else { "rejected" };
-                let candidate = item.candidate;
-                let kind = match candidate.kind { UploadCandidateKind::File => "file", UploadCandidateKind::Directory => "directory" };
-                tx.execute("INSERT INTO upload_request_items (account_scope, request_id, item_key, source_grant_id,
-                    outcome, upload_id, error_code, display_name, relative_dir, candidate_kind, file_count,
-                    total_bytes, expanded_file_count, empty_directory_count)
-                    VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
-                    params![header.account_scope, header.request_id, index.to_string(), candidate.source_grant_id.0,
-                        outcome, item.upload_id.map(|id| id.0), item.error_code, candidate.display_name,
-                        candidate.relative_dir, kind, candidate.file_count, signed(candidate.total_bytes)?,
-                        result.expanded_file_count, result.empty_directory_count]).map_err(|_| StorageError::Failed)?;
+            let outcome = insert_upload_rows(&tx, &header, result, tasks)?;
+            if matches!(outcome, InsertOutcome::Conflict) {
+                return Ok(outcome);
             }
             tx.commit().map_err(|_| StorageError::Failed)?;
             Ok(InsertOutcome::Inserted)

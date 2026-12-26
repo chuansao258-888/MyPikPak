@@ -15,6 +15,7 @@ import {
   type PreviewAccountMode,
   type PreviewAccountQuotaHandle,
   type PreviewHistoryMode,
+  type PreviewPortsOptions,
   type PreviewScenarioId,
   type PreviewSettingsMode,
   type PreviewViewerScenario,
@@ -131,7 +132,15 @@ function parseInitialParams() {
   const mediaFail: boolean | "timeout" = mediaFailParam === "timeout" ? "timeout" : mediaFailParam === "1";
   const netSnapshotDelayRaw = Number(params.get("netSnapshotDelayMs") ?? "0");
   const netSnapshotDelayMs = Number.isFinite(netSnapshotDelayRaw) && netSnapshotDelayRaw > 0 ? netSnapshotDelayRaw : 0;
+  const lupStateRaw = params.get("lupState");
+  const lupState: PreviewPortsOptions["lupState"] =
+    lupStateRaw === "confirm" || lupStateRaw === "running" || lupStateRaw === "slowed"
+    || lupStateRaw === "offline" || lupStateRaw === "full" || lupStateRaw === "failures"
+    || lupStateRaw === "done" || lupStateRaw === "scale" || lupStateRaw === "scale-failures"
+      ? lupStateRaw
+      : undefined;
   return { scenario, delayMs, facetListDelayMs, facetSnapshotImmediate, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
+    lupState,
     uploadMenu: params.get("uploadMenu") === "1",
     shareScenario: rawScenario as string | null, shareMode: params.get("shareMode") ?? "",
     searchPhase: params.get("searchState") ?? "",
@@ -299,9 +308,10 @@ export function PreviewHost() {
       netSnapshotFail: initial.netSnapshotFail,
       netSnapshotDelayMs: initial.netSnapshotDelayMs,
       uploadPending: initial.uploadPending,
+      lupState: initial.lupState,
       ...initial.switches,
     }),
-    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.restoreRows, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.linkPreview, initial.clipCreateFail, initial.tarName, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs, initial.uploadPending, initial.switches],
+    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.restoreRows, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.linkPreview, initial.clipCreateFail, initial.tarName, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs, initial.uploadPending, initial.lupState, initial.switches],
   );
   // UPL-PR-9: install the native-drop test seam for the committed ports instance.
   useEffect(() => {
@@ -442,6 +452,7 @@ export function PreviewHost() {
         libraryPort={ports.libraryPort}
         duplicatesPort={ports.duplicatesPort}
         transferPort={ports.transferPort}
+        folderJobsPort={ports.folderJobsPort}
         uploadPort={ports.uploadPort}
         dropPort={ports.dropPort}
         canDownload={ports.canDownload}

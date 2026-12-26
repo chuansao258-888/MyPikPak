@@ -37,3 +37,12 @@ export interface BubbleTransferPort {
     expectedSessionId: string;
   }): Promise<unknown>;
 }
+
+/** LUP-B34: folder job cancel/remove surface for the floating bubble. */
+export interface BubbleFolderJobsPort {
+  controlUploadFolders(input: {
+    expectedSessionId: string;
+    jobIds: string[];
+    action: "pause" | "resume" | "cancel" | "retry_failed" | "remove";
+  }): Promise<unknown>;
+}

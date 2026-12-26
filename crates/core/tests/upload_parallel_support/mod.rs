@@ -383,6 +383,26 @@ impl ParallelFakeRemote {
 }
 
 impl UploadRemote for ParallelFakeRemote {
+    /// LUP-B22: these tests start with an open gate, as after a first file.
+    fn bind_pace(&self, pace: std::sync::Arc<mypikpak_core::transfers::UploadPace>) {
+        let earlier = mypikpak_domain::transfers::OperationId("earlier".into());
+        if pace.admit(&earlier) {
+            pace.report(&earlier, mypikpak_core::transfers::UploadAnswer::Stored);
+            pace.end(&earlier, true);
+        }
+    }
+
+    fn find_landed_upload<'a>(
+        &'a self,
+        _: &'a AccountScope,
+        write: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async move {
+            let _ = write;
+            Ok(None)
+        })
+    }
+
     fn probe_instant<'a>(
         &'a self,
         _: &'a AccountScope,

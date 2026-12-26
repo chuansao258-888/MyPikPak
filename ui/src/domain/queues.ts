@@ -9,6 +9,8 @@ export interface QueueSummaryItem {
   /** Optional 0..100 progress percentage for active tasks. */
   progressPercent?: number;
   pendingRequestId?: string;
+  /** LUP-B34: true when this row represents one folder upload job rather than a single file. */
+  isFolder?: boolean;
   /** When a row of the tab 完成 ended, if that is known. */
   completedAt?: string | null;
 }
@@ -29,6 +31,8 @@ export interface QueueSectionSummary {
   totalBytes?: number;
   /** BUB-2a: the full list for the tab, no longer truncated to three. */
   recent: QueueSummaryItem[];
+  /** F9: folder jobs omitted after the 50-row cap. */
+  hiddenFolderCount?: number;
 }
 
 export interface QueueSummary {
@@ -38,4 +42,6 @@ export interface QueueSummary {
   download?: QueueSectionSummary;
   /** BUB-2a: completed/failed rows merged across all three queues. */
   completedRows?: QueueSummaryItem[];
+  /** F9: finished/failed folder jobs omitted after the 50-row cap. */
+  completedHiddenFolderCount?: number;
 }

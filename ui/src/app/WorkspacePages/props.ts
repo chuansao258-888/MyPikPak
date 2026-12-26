@@ -6,7 +6,7 @@ import type { HistoryEntry, HistoryPort } from "../../features/history";
 import { type SharePort } from "../../features/shares";
 import type { OpenedArchive } from "../../domain/drive";
 import type { NamesTakenLookup } from "../../domain/namesTaken";
-import { type TransferPort } from "../../features/transfers";
+import { type TransferPort, type UploadFolderJobsPort } from "../../features/transfers";
 import type { TrashPort } from "../../features/trash";
 import { type DropPort, type UploadPort } from "../../features/uploads";
 import type { useCloudFeed } from "../hooks/useCloudFeed";
@@ -46,6 +46,7 @@ export interface WorkspacePagesProps {
   searchDrive?: (input: { keyword: string; cursor?: string | null; expectedSessionId: string }) => Promise<{ items: Array<{ id: string; name: string; kind: "folder" | "file"; category: DriveEntry["category"]; sizeBytes: number | null; modifiedAt: string | null; starred: boolean; parentId: string | null; locationLabel?: string }>; nextCursor: string | null }>;
   canListDrive: boolean;
   transferPort?: TransferPort;
+  folderJobsPort?: UploadFolderJobsPort;
   canDownload: boolean;
   canUpload: boolean;
   uploadPort?: UploadPort;

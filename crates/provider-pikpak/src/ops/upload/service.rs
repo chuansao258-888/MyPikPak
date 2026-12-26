@@ -3,9 +3,12 @@ use std::sync::{Arc, Mutex};
 use bytes::Bytes;
 use mypikpak_core::{
     sync::lock,
-    transfers::ports::{
-        MultipartDonePart, MultipartSessionInfo, TransferFuture, UploadMultipartCheckpoint,
-        UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult, UploadWrite,
+    transfers::{
+        UploadAnswer, UploadPace,
+        ports::{
+            MultipartDonePart, MultipartSessionInfo, TransferFuture, UploadMultipartCheckpoint,
+            UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult, UploadWrite,
+        },
     },
 };
 use mypikpak_domain::{
@@ -19,13 +22,14 @@ use mypikpak_domain::{
 use crate::ops::client::{Client, request};
 use crate::ops::folder_path::{FolderPaths, ensure_relative_dir};
 use crate::ops::upload::diag;
+use crate::ops::upload::paced::PacedFile;
 use crate::ops::upload::session as upload_session;
 use crate::ops::upload::session::{
     PollAnswer, SessionKey, SessionStore, UPLOAD_PARTS_MAX, UploadSession,
 };
 use crate::transport::{
-    ApiTransport, HandleSource, ObjectError, ObjectPart, ObjectStorage, Sleeper, TokioSleeper,
-    classify,
+    ApiTransport, HandleSource, ObjectCredentials, ObjectError, ObjectPart, ObjectStorage, Sleeper,
+    TokioSleeper, classify,
 };
 use crate::wire::{ProbeWire, TaskPhase, decode_task, resumable};
 
@@ -36,6 +40,20 @@ pub(super) fn ambiguous(error: DomainError) -> DomainError {
         DomainError::MutationUnknown => DomainError::OutcomeUnknown,
         other => other,
     }
+}
+
+/// LUP-B18: a folder-job file sends no receipt read. Its receipt is
+/// synthesized from the polled file id and the requested name; the end check
+/// of the job (LUP-B18) compares the landed listing instead. `None` for every
+/// normal upload, which keeps the receipt GET.
+fn job_receipt(request: &UploadWrite<'_>, file_id: Option<String>) -> Option<UploadReceipt> {
+    if !mypikpak_domain::transfers::is_upload_job_operation(request.operation) {
+        return None;
+    }
+    Some(UploadReceipt {
+        remote_entry_id: EntryId(file_id?),
+        final_name: request.target.name.clone(),
+    })
 }
 
 /// PV-25 status helper: an object-storage 403 means the session's
@@ -56,6 +74,8 @@ pub struct PikPakUpload<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper =
     /// list before it would create again (UPL-PR-6).
     pub(super) ambiguous_creates: Arc<Mutex<std::collections::HashSet<upload_session::SessionKey>>>,
     handle_source: HandleSource,
+    /// LUP-B20: the gate of the engine; one of its own until that is bound.
+    pace: Mutex<Arc<UploadPace>>,
 }
 
 impl<T: ApiTransport, O: ObjectStorage + ?Sized> PikPakUpload<T, O, TokioSleeper> {
@@ -79,6 +99,65 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             probe_locks: upload_session::OperationLocks::default(),
             ambiguous_creates: Arc::new(Mutex::new(std::collections::HashSet::new())),
             handle_source,
+            pace: Mutex::new(Arc::new(UploadPace::unbound())),
+        }
+    }
+
+    /// The requests of one upload go through this (LUP-B20/B22).
+    pub(super) fn paced<'a>(&self, operation: &'a OperationId) -> PacedFile<'a> {
+        PacedFile::new(Arc::clone(&lock(&self.pace)), operation)
+    }
+
+    /// The upload id of a multipart session; the first part asks for it.
+    pub(super) async fn object_upload_id(
+        &self,
+        file: &PacedFile<'_>,
+        key: &SessionKey,
+        session: &upload_session::Session,
+        credentials: &ObjectCredentials,
+    ) -> Result<String, DomainError> {
+        let initiated = self.object.initiate(credentials).await;
+        file.object(&initiated, UploadAnswer::Answered);
+        match initiated {
+            Ok(upload_id) => {
+                let mut state = session.lock().await;
+                Ok(state.upload_id.get_or_insert(upload_id).clone())
+            }
+            Err(error) if credentials_expired(&error) => {
+                let mut state = session.lock().await;
+                self.burn_session(key, &mut state).await;
+                Err(DomainError::CheckpointRejected)
+            }
+            Err(_) => Err(DomainError::NetworkFailed),
+        }
+    }
+
+    /// Waits for the task of a submitted object, up to its receipt. A stuck or
+    /// failed task is an unknown result for reconcile, never a fake failure.
+    pub(super) async fn await_receipt(
+        &self,
+        file: &PacedFile<'_>,
+        request: &UploadWrite<'_>,
+        task_id: &str,
+    ) -> Result<UploadReceipt, DomainError> {
+        match upload_session::wait_upload_task(&self.client, file, task_id).await {
+            PollAnswer::Completed(file_id) => self
+                .task_receipt(file, request, file_id)
+                .await
+                .ok_or(DomainError::OutcomeUnknown),
+            PollAnswer::Failed | PollAnswer::TimedOut => Err(DomainError::OutcomeUnknown),
+        }
+    }
+
+    async fn task_receipt(
+        &self,
+        file: &PacedFile<'_>,
+        request: &UploadWrite<'_>,
+        file_id: Option<String>,
+    ) -> Option<UploadReceipt> {
+        match job_receipt(request, file_id.clone()) {
+            Some(receipt) => Some(receipt),
+            None => upload_session::read_receipt(&self.client, file, file_id.as_deref()).await,
         }
     }
 
@@ -88,6 +167,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
 
     pub fn folder_cache_len(&self) -> usize {
         self.paths.len()
+    }
+
+    /// LUPB2-13: the folder ids of an account end with its session.
+    pub fn clear_folder_account(&self, account: &str) {
+        self.paths.clear_account(account);
     }
 
     pub(super) fn session_key(account: &AccountScope, operation: &OperationId) -> SessionKey {
@@ -166,6 +250,24 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         lock(&self.ambiguous_creates).contains(key)
     }
 
+    pub(super) async fn ensure_upload_parent(
+        &self,
+        account: &AccountScope,
+        request: &UploadWrite<'_>,
+    ) -> Result<String, DomainError> {
+        ensure_relative_dir(
+            &self.client,
+            &self.paced(request.operation),
+            &self.paths,
+            account,
+            request.target.folder.as_ref(),
+            &request.target.relative_dir,
+            mypikpak_domain::transfers::is_upload_job_operation(request.operation),
+        )
+        .await
+        .map_err(ambiguous)
+    }
+
     /// TRF-U02 step 5 / TRF-U05 (c): one list page of the target folder
     /// (same request family as `find_folder`, filtered by name) settles an
     /// ambiguous create: a non-folder COMPLETE child with this name and
@@ -173,34 +275,49 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
     pub(super) async fn confirm_existing_child(
         &self,
         parent_id: &str,
-        name: &str,
-        size: u64,
-        hash: &str,
+        request: &UploadWrite<'_>,
     ) -> Option<UploadReceipt> {
-        // UPL-PR-6: only a landed COMPLETE file with the same content hash
-        // proves the ambiguous create; a same-name file with other content
-        // must never be taken for this upload.
-        let (entry, row_size) = crate::ops::folder_path::find_child(
+        self.find_complete_child(parent_id, request, Some(request.hash))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn find_complete_child(
+        &self,
+        parent_id: &str,
+        request: &UploadWrite<'_>,
+        hash: Option<&str>,
+    ) -> Result<Option<UploadReceipt>, DomainError> {
+        let page_size = if mypikpak_domain::transfers::is_upload_job_operation(request.operation) {
+            mypikpak_domain::limits::API_PAGE_SCAN_ITEMS
+        } else {
+            mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS
+        };
+        let file = self.paced(request.operation);
+        let found = crate::ops::folder_path::find_child(
             &self.client,
+            Some(&file),
             parent_id,
-            name,
-            1,
+            &request.target.name,
+            crate::transport::tuning::MAX_FOLDER_PAGES,
+            page_size,
             &|child, wire| {
                 child.kind != mypikpak_domain::drive::EntryKind::Folder
                     && wire.phase.as_deref() == Some("PHASE_TYPE_COMPLETE")
-                    && wire
-                        .hash
-                        .as_deref()
-                        .is_some_and(|value| value.eq_ignore_ascii_case(hash))
+                    && wire.size == Some(request.size)
+                    && hash.is_none_or(|hash| {
+                        wire.hash
+                            .as_deref()
+                            .is_some_and(|value| value.eq_ignore_ascii_case(hash))
+                    })
             },
         )
-        .await
-        .ok()??;
-        let receipt = UploadReceipt {
+        .await?;
+        Ok(found.map(|(entry, _)| UploadReceipt {
             remote_entry_id: entry.id,
             final_name: entry.name,
-        };
-        (row_size == Some(size)).then_some(receipt)
+        }))
     }
 
     /// TRF-U05 (c): send the TRN-10 create; on `MutationUnknown` re-send the
@@ -209,7 +326,8 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
     /// settles the probe without another write. There is no `file.id`
     /// back-fill: `send_write` drops the 5xx body, so the re-send is the whole
     /// repair. A still-ambiguous end is remembered so the next probe for this
-    /// operation confirms by name before creating.
+    /// operation confirms by name before creating. Every send takes a pass of
+    /// its own (LUP-B20); a 429 is not repeated here (LUP-B23).
     pub(super) async fn send_create_body(
         &self,
         key: &SessionKey,
@@ -217,21 +335,17 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         request: &UploadWrite<'_>,
         remote_file_id: Option<&str>,
     ) -> Result<serde_json::Value, DomainError> {
+        let file = self.paced(request.operation);
         let body = upload_session::probe_request(parent_id, request, remote_file_id);
         let mut slept = crate::ops::upload::stats::SleptGuard::default();
         let resends = std::iter::once(0_u64).chain(upload_session::CREATE_RESEND_MS);
         for (index, wait_ms) in resends.enumerate() {
-            if index > 0 {
+            // LUP-B24: without a pass there is nothing to check for either.
+            if index > 0 && !file.is_cut() {
                 self.client.sleeper().sleep(wait_ms).await;
                 slept.add(wait_ms);
-                if let Some(receipt) = self
-                    .confirm_existing_child(
-                        parent_id,
-                        &request.target.name,
-                        request.size,
-                        request.hash,
-                    )
-                    .await
+                if !file.is_cut()
+                    && let Some(receipt) = self.confirm_existing_child(parent_id, request).await
                 {
                     self.clear_ambiguous_create(key);
                     return Ok(serde_json::json!({
@@ -243,14 +357,25 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                     }));
                 }
             }
+            let pass = match file.pass().await {
+                Ok(pass) => pass,
+                Err(error) => {
+                    if index > 0 {
+                        self.note_ambiguous_create(key);
+                    }
+                    return Err(error);
+                }
+            };
             let stage = diag::UploadStage::new("probe", index as u32 + 1);
-            match self.client.send_write_detailed(body.clone()).await {
+            match file.create(&self.client, body.clone(), pass).await {
                 Ok(response) => {
                     stage.done(&diag::status_tag(response.status), "ok");
                     self.clear_ambiguous_create(key);
                     return Ok(response.body);
                 }
                 Err(failure) if failure.error == DomainError::MutationUnknown => {
+                    // Keep the mark even if a cut stops the by-name check.
+                    self.note_ambiguous_create(key);
                     if index + 1 < 1 + upload_session::CREATE_RESEND_MS.len() {
                         stage.retryable_with(
                             &DomainError::MutationUnknown,
@@ -274,6 +399,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                         failure.server_code.as_deref(),
                         failure.retry_after_ms,
                     );
+                    // LUPB2-14: a parent the server no longer knows is resolved anew.
+                    if failure.error == DomainError::DriveNotFound {
+                        self.paths.forget_id(&key.0, parent_id);
+                    }
                     return Err(ambiguous(failure.error));
                 }
             }
@@ -286,6 +415,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
 impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     for PikPakUpload<T, O, S>
 {
+    fn bind_pace(&self, pace: Arc<UploadPace>) {
+        *lock(&self.pace) = pace;
+    }
+
     /// PV-21 / TRN-10: instant-hit probe. It creates the server-side
     /// entry, so it is a write (PV-09/PV-17) and is sent at most once per
     /// operation: with a live in-memory session the stored plan is
@@ -311,29 +444,17 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             }
             // PV-22: reject an over-limit file before creating anything.
             let plan = upload_session::upload_plan(request.size)?;
-            let parent_id = ensure_relative_dir(
-                &self.client,
-                &self.paths,
-                request.target.folder.as_ref(),
-                &request.target.folder_group,
-                &request.target.relative_dir,
-            )
-            .await
-            .map_err(ambiguous)?;
+            let parent_id = self.ensure_upload_parent(account, request).await?;
             // TRF-U02 step 5 / UPL-PR-6: a previous ambiguous create for this
             // operation settles by name before a fresh create goes out.
             if self.has_ambiguous_create(&key)
-                && let Some(receipt) = self
-                    .confirm_existing_child(
-                        &parent_id,
-                        &request.target.name,
-                        request.size,
-                        request.hash,
-                    )
-                    .await
+                && let Some(receipt) = self.confirm_existing_child(&parent_id, request).await
             {
                 self.clear_ambiguous_create(&key);
-                self.store_session(key, UploadSession::instant(receipt))?;
+                self.store_session(
+                    key,
+                    UploadSession::instant(receipt, request.target.name.clone()),
+                )?;
                 drop(probe_guard);
                 return Ok(UploadPlan::InstantHit);
             }
@@ -353,10 +474,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                     // `commit_instant` never sends a request.
                     self.store_session(
                         key,
-                        UploadSession::instant(UploadReceipt {
-                            remote_entry_id: EntryId(entry_id),
-                            final_name,
-                        }),
+                        UploadSession::instant(
+                            UploadReceipt {
+                                remote_entry_id: EntryId(entry_id),
+                                final_name,
+                            },
+                            request.target.name.clone(),
+                        ),
                     )?;
                     drop(probe_guard);
                     Ok(UploadPlan::InstantHit)
@@ -368,7 +492,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 } => {
                     self.store_session(
                         key,
-                        UploadSession::resumable(plan, credentials, task_id, remote_file_id),
+                        UploadSession::resumable(
+                            plan,
+                            credentials,
+                            task_id,
+                            remote_file_id,
+                            request.target.name.clone(),
+                        ),
                     )?;
                     drop(probe_guard);
                     Ok(plan)
@@ -415,6 +545,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 return Err(DomainError::InvalidInput);
             }
             let key = Self::session_key(account, request.operation);
+            let file = self.paced(request.operation);
             let session = {
                 let sessions = lock(&self.sessions);
                 sessions.get(&key).map(|(_, session, _)| session)
@@ -434,11 +565,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             // a Complete task confirms without re-sending bytes.
             if state.put_attempted && state.receipt.is_none() && !state.complete_sent {
                 drop(state);
-                let answer = upload_session::query_upload_task_once(&self.client, &task_id).await;
+                let answer =
+                    upload_session::query_upload_task_once(&self.client, &file, &task_id).await;
                 state = session.lock().await;
                 if let PollAnswer::Completed(file_id) = answer
-                    && let Some(receipt) =
-                        upload_session::read_receipt(&self.client, file_id.as_deref()).await
+                    && let Some(receipt) = self.task_receipt(&file, request, file_id).await
                 {
                     state.receipt = Some(receipt.clone());
                     state.forget_credentials();
@@ -448,7 +579,9 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             // PV-30: once the PUT is issued its fate is unverifiable.
             state.put_attempted = true;
             let stage = diag::UploadStage::new("put", 1);
-            match self.object.put(&credentials, Bytes::from(bytes)).await {
+            let put = self.object.put(&credentials, Bytes::from(bytes)).await;
+            file.object(&put, UploadAnswer::Stored);
+            match put {
                 // TRF-U05 (g): a 403 means the STS died — burn the session so
                 // core re-probes with fresh credentials (same as parts).
                 Err(error) if credentials_expired(&error) => {
@@ -460,6 +593,15 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                     state.put_attempted = false;
                     self.burn_session(&key, &mut state).await;
                     return Err(DomainError::CheckpointRejected);
+                }
+                // LUP-B23: 429 is no fault of the file; it waits with the gate.
+                Err(error)
+                    if classify::object_status_code(&error)
+                        .is_some_and(classify::is_rate_limited) =>
+                {
+                    stage.object_error(&error, &diag::object_tag(&error), "retry");
+                    state.put_attempted = false;
+                    return Err(DomainError::RateLimited);
                 }
                 // UPL-PR-11: any other definite 4xx is a definite failure —
                 // never retry it as a transient one.
@@ -482,21 +624,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                     state.complete_sent = true;
                 }
             }
-            match upload_session::wait_upload_task(&self.client, &task_id).await {
-                PollAnswer::Completed(file_id) => {
-                    let Some(receipt) =
-                        upload_session::read_receipt(&self.client, file_id.as_deref()).await
-                    else {
-                        return Err(DomainError::OutcomeUnknown);
-                    };
-                    state.receipt = Some(receipt.clone());
-                    state.forget_credentials();
-                    Ok(receipt)
-                }
-                // The object was submitted; a stuck or failed task is an
-                // unknown result for reconcile, never a fake failure.
-                PollAnswer::Failed | PollAnswer::TimedOut => Err(DomainError::OutcomeUnknown),
-            }
+            let receipt = self.await_receipt(&file, request, &task_id).await?;
+            state.receipt = Some(receipt.clone());
+            state.forget_credentials();
+            Ok(receipt)
         })
     }
 
@@ -509,6 +640,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     ) -> TransferFuture<'a, (String, u64, Option<UploadReceipt>)> {
         Box::pin(async move {
             let key = Self::session_key(account, request.operation);
+            let file = self.paced(request.operation);
             let Some((handle, session)) = self.lookup_session(&key, part.session) else {
                 // PV-24: an unknown handle (restart or burned session)
                 // makes the checkpoint unusable; core starts fresh.
@@ -558,24 +690,17 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             };
             let upload_id = match existing_upload_id {
                 Some(id) => id,
-                None => match self.object.initiate(&credentials).await {
-                    Ok(upload_id) => {
-                        let mut state = session.lock().await;
-                        state.upload_id.get_or_insert(upload_id).clone()
-                    }
-                    Err(error) if credentials_expired(&error) => {
-                        let mut state = session.lock().await;
-                        self.burn_session(&key, &mut state).await;
-                        return Err(DomainError::CheckpointRejected);
-                    }
-                    Err(_) => return Err(DomainError::NetworkFailed),
-                },
+                None => {
+                    self.object_upload_id(&file, &key, &session, &credentials)
+                        .await?
+                }
             };
-            let etag = match self
+            let put = self
                 .object
                 .put_part(&credentials, &upload_id, part_number, part.bytes)
-                .await
-            {
+                .await;
+            file.object(&put, UploadAnswer::Stored);
+            let etag = match put {
                 Ok(etag) => etag,
                 Err(error)
                     if credentials_expired(&error)
@@ -602,30 +727,67 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 state.complete_sent = true;
                 state.parts.values().cloned().collect::<Vec<_>>()
             };
-            self.object
-                .complete(&credentials, &upload_id, parts)
-                .await
-                .map_err(|_| DomainError::OutcomeUnknown)?;
-            match upload_session::wait_upload_task(&self.client, &task_id).await {
-                PollAnswer::Completed(file_id) => {
-                    let Some(receipt) =
-                        upload_session::read_receipt(&self.client, file_id.as_deref()).await
-                    else {
-                        return Err(DomainError::OutcomeUnknown);
-                    };
-                    let mut state = session.lock().await;
-                    state.receipt = Some(receipt.clone());
-                    state.last_segment = Some((part.offset, end, Some(receipt.clone())));
-                    state.forget_credentials();
-                    Ok((handle, end, Some(receipt)))
-                }
-                PollAnswer::Failed | PollAnswer::TimedOut => Err(DomainError::OutcomeUnknown),
-            }
+            let completed = self.object.complete(&credentials, &upload_id, parts).await;
+            file.object(&completed, UploadAnswer::Answered);
+            completed.map_err(|_| DomainError::OutcomeUnknown)?;
+            let receipt = self.await_receipt(&file, request, &task_id).await?;
+            let mut state = session.lock().await;
+            state.receipt = Some(receipt.clone());
+            state.last_segment = Some((part.offset, end, Some(receipt.clone())));
+            state.forget_credentials();
+            Ok((handle, end, Some(receipt)))
+        })
+    }
+
+    // reuse-ignore: implements the UploadRemote reconciliation port using the PikPak directory resolver
+    fn find_landed_upload<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        request: &'a UploadWrite<'a>,
+    ) -> TransferFuture<'a, Option<UploadReceipt>> {
+        Box::pin(async move {
+            let is_job = mypikpak_domain::transfers::is_upload_job_operation(request.operation);
+            let file = self.paced(request.operation);
+            let Some(parent) = crate::ops::folder_path::find_upload_target(
+                &self.client,
+                &file,
+                &self.paths,
+                account,
+                request.target.folder.as_ref(),
+                &request.target.relative_dir,
+                is_job,
+            )
+            .await?
+            else {
+                return Ok(None);
+            };
+            self.find_complete_child(&parent, request, None).await
         })
     }
 
     fn supports_parallel_parts(&self) -> bool {
         true
+    }
+
+    /// LUP-B14/B18: the read-only target-directory listing of a folder job.
+    // reuse-ignore: UploadRemote port impl returning UploadTargetChild; name overlap with the DTO only
+    fn list_upload_target<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        target: Option<&'a EntryId>,
+        relative_dir: &'a str,
+    ) -> TransferFuture<'a, Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>> {
+        Box::pin(async move {
+            crate::ops::folder_path::list_target_children(
+                &self.client,
+                &self.paths,
+                account,
+                target,
+                relative_dir,
+            )
+            .await
+            .map_err(ambiguous)
+        })
     }
 
     fn resume_multipart<'a>(
@@ -683,6 +845,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async move {
             let key = Self::session_key(account, operation);
+            let file = self.paced(operation);
             let session = {
                 let sessions = lock(&self.sessions);
                 sessions.get(&key).map(|(_, session, _)| session)
@@ -712,7 +875,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             // One CLD-03 query settles the completed-but-unconfirmed case.
             let mut get = request("GET", "/drive/v1/tasks", vec![], None);
             get.push_segment(&task_id);
-            let Ok(response) = self.client.read(get).await else {
+            let Ok(response) = file.read(&self.client, get).await else {
                 return Ok(UploadResult::Unknown);
             };
             let Ok(task) = decode_task(&response.body) else {
@@ -720,8 +883,25 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             };
             match task.phase {
                 Some(TaskPhase::Complete) => {
-                    match upload_session::read_receipt(&self.client, task.file_id.as_deref()).await
-                    {
+                    // LUP-B18: a folder job sends no receipt read; the receipt
+                    // is synthesized from the polled file id and the requested
+                    // name like `job_receipt`.
+                    if mypikpak_domain::transfers::is_upload_job_operation(operation) {
+                        let Some(file_id) = task.file_id.filter(|id| !id.is_empty()) else {
+                            return Ok(UploadResult::Unknown);
+                        };
+                        let receipt = UploadReceipt {
+                            remote_entry_id: EntryId(file_id),
+                            final_name: state.name.clone(),
+                        };
+                        state.receipt = Some(receipt.clone());
+                        state.forget_credentials();
+                        return Ok(UploadResult::Confirmed(receipt));
+                    }
+                    let receipt =
+                        upload_session::read_receipt(&self.client, &file, task.file_id.as_deref())
+                            .await;
+                    match receipt {
                         Some(receipt) => {
                             state.receipt = Some(receipt.clone());
                             state.forget_credentials();
@@ -761,8 +941,9 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     fn get_upload_result_by_ref<'a>(
         &'a self,
         account: &'a AccountScope,
+        operation: &'a OperationId,
         remote: &'a UploadRemoteRef,
     ) -> TransferFuture<'a, UploadResult> {
-        Box::pin(self.upload_result_by_ref(account, remote))
+        Box::pin(self.upload_result_by_ref(account, operation, remote))
     }
 }

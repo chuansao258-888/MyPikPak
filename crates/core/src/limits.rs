@@ -244,6 +244,55 @@ pub const UPLOAD_PART_MAX_RETRIES: u32 = 5;
 pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000];
 /// LUP-B05: bounded ring capacity for redacted upload admission lines.
 pub const UPLOAD_ADMISSION_DIAG_CAP: usize = 64;
+// LUP L1 folder jobs
+/// LUP-B11: at most 300 job files are tasks at once; under 150 the feeder
+/// reads the next portion of 150.
+pub const UPLOAD_JOB_TASK_CAP: usize = 300;
+pub const UPLOAD_JOB_FEED_LOW: usize = 150;
+pub const UPLOAD_JOB_PORTION: usize = 150;
+/// LUP-B15: a job stops after 100 final failures in a row or 1 000 in all.
+pub const UPLOAD_JOB_FAILURE_STREAK: u32 = 100;
+pub const UPLOAD_JOB_FAILURE_TOTAL: u64 = 1_000;
+/// LUP-B17: the filling folder is listed at most every 10 s while open.
+pub const UPLOAD_JOB_LIST_MIN_INTERVAL_MS: u64 = 10_000;
+/// LUP-B33: folders events coalesce to one update per 500 ms.
+pub const UPLOAD_FOLDERS_FLUSH_MS: u64 = 500;
+/// Wire §9: time left comes from the last 5 min, not before 1 min has passed.
+pub const UPLOAD_FOLDERS_SPEED_WINDOW_MS: u64 = 300_000;
+pub const UPLOAD_FOLDERS_ETA_MIN_MS: u64 = 60_000;
+pub const UPLOAD_FOLDER_FAILURES_PAGE: u32 = 100;
+// LUP L2 one pace for all uploads
+/// LUP-B22: a refusal without `Retry-After` closes the gate for 30 s, doubled
+/// at each refusal in a row up to 10 min.
+pub const UPLOAD_PACE_CLOSED_MS: u64 = 30_000;
+pub const UPLOAD_PACE_CLOSED_MAX_MS: u64 = 600_000;
+/// LUP-B22: the longest `Retry-After` the gate believes.
+pub const UPLOAD_PACE_RETRY_AFTER_MAX_MS: u64 = 3_600_000;
+/// LUP-B22: the distance between two creates after the first refusal, its
+/// upper end, and the distance under which there is none any more.
+pub const UPLOAD_PACE_DISTANCE_MS: u64 = 1_000;
+pub const UPLOAD_PACE_DISTANCE_MAX_MS: u64 = 30_000;
+pub const UPLOAD_PACE_DISTANCE_MIN_MS: u64 = 250;
+/// LUP-B22: good files after which the distance shrinks by a quarter.
+pub const UPLOAD_PACE_SHRINK_FILES: u32 = 200;
+/// LUP-B21: one part in ten of a quota stays free; a quota never holds the
+/// next create back longer than 10 min.
+pub const UPLOAD_PACE_QUOTA_FREE_PART: u64 = 10;
+pub const UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS: u64 = 600_000;
+/// LUP-B24: failures of the network in a row that close the gate, and the
+/// time to the next test.
+pub const UPLOAD_PACE_NETWORK_FAILURES: usize = 3;
+pub const UPLOAD_PACE_NETWORK_TEST_MS: u64 = 30_000;
+/// LUP-B29: a server error on this many different files with none stored in
+/// between is taken as a refusal.
+pub const UPLOAD_PACE_BROKEN_FILES: usize = 3;
+/// LUP-B29: a job whose own list fails this often, each time after files of
+/// others went through, stops alone.
+pub const UPLOAD_JOB_LIST_FAILURES_MAX: u32 = 3;
+/// LUP-B25: one file as a test of the daily number every 60 min.
+pub const UPLOAD_PACE_DAILY_TEST_MS: u64 = 3_600_000;
+/// LUP-B28: longest single sleep of a pace wait before re-checking the wall clock.
+pub const UPLOAD_PACE_SLEEP_STEP_MS: u64 = 30_000;
 pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
 
 // trash

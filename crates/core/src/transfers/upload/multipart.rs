@@ -14,6 +14,7 @@ use mypikpak_domain::{
 use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
 use super::{
+    pace::UploadPace,
     ports::{MultipartDonePart, UploadAssembly, UploadWrite},
     runner::{UploadFence, UploadWorker, validate_receipt},
 };
@@ -139,6 +140,7 @@ impl UploadWorker {
                 upload_connections: &self.upload_connections,
                 upload_byte_budget: &self.upload_byte_budget,
                 rate: &self.rate,
+                pace: &self.pace,
             };
             {
                 type PartFut<'a> = Pin<
@@ -286,6 +288,7 @@ struct PartContext<'a> {
     upload_connections: &'a Arc<tokio::sync::Semaphore>,
     upload_byte_budget: &'a Arc<tokio::sync::Semaphore>,
     rate: &'a Arc<RateLimiter>,
+    pace: &'a UploadPace,
 }
 
 async fn verify_source(ctx: PartContext<'_>) -> Result<(), DomainError> {
@@ -419,6 +422,7 @@ async fn upload_one_part(
             let permits = Arc::clone(&state.permits);
             Box::pin(async move {
                 ctx.fence.check()?;
+                ctx.pace.check(write.operation)?;
                 if crate::shared::sync::lock(&permits).is_none() {
                     let conn = connections
                         .clone()
@@ -447,7 +451,8 @@ async fn upload_one_part(
             })
         },
         |error| {
-            if transient_upload_error(error) {
+            // LUP-B23/B24: a closed gate ends the run; the parts are kept.
+            if transient_upload_error(error) && ctx.pace.check(write.operation).is_ok() {
                 HttpClass::Retryable {
                     retry_after_ms: None,
                 }

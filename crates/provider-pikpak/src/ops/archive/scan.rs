@@ -41,7 +41,10 @@ pub(crate) async fn list_children<T: ApiTransport, S: Sleeper>(
         add_query(&mut query, "page_token", token_value);
     }
     let request = chain_request("GET", "/drive/v1/files", query, token);
-    let response = client.read_detailed(request).await.map_err(classify)?;
+    let response = client
+        .read_detailed(request, None)
+        .await
+        .map_err(classify)?;
     let page = decode_page(&response.body)
         .map_err(|_| ChainError::Domain(DomainError::DriveInvalidResponse))?;
     let next = page.next_page_token.filter(|value| !value.is_empty());

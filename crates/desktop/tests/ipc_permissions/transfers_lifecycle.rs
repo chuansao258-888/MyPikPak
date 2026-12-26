@@ -258,7 +258,10 @@ fn subscriber_lag_emits_resync_required() {
                     assert!(*revision >= last_delta_revision);
                     resync = Some(event.clone());
                 }
-                TransferEvent::Snapshot(_) => {}
+                TransferEvent::Snapshot(_)
+                | TransferEvent::Folders { .. }
+                | TransferEvent::Pace { .. }
+                | TransferEvent::FolderScan { .. } => {}
             }
         }
         let resync = resync.expect("subscriber lag must emit resync_required");
