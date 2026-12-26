@@ -514,7 +514,7 @@ describe("library organize page (LIB-B34..B47)", () => {
     expect(screen.queryByRole("dialog", { name: "整理文件夹" })).toBeNull();
     await act(async () => { refuse({ code: "ipc_failed", messageKey: "ipc.failed", retry: "manual" }); });
     expect(await screen.findByRole("dialog", { name: "整理文件夹" })).toBeInTheDocument();
-    expect(screen.getByText("开始整理失败，请重试")).toBeInTheDocument();
+    expect(screen.getByText("整理请求未完成，请重试")).toBeInTheDocument();
     expect(getModel().progressVisible).toBe(false);
   });
 
@@ -660,7 +660,8 @@ describe("library organize page (LIB-B34..B47)", () => {
     ["undo_unfinished", "上次撤销还没做完，请先继续撤销"],
     ["request_conflict", "已有整理在进行"],
     ["destination_missing", "目标文件夹已不存在"],
-    ["ipc_failed", null],
+    ["ipc_failed", "整理请求未完成，请重试"],
+    ["unknown_future_code", null],
   ] as const;
 
   it.each(refusals)("lib_b47_a_refused_start_names_its_reason_%s", async (code, reason) => {

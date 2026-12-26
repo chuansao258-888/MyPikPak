@@ -24,16 +24,22 @@ export interface OrganizeMenuAction { id: string; label: string; onClick: () => 
  *  its state, and every click shows its effect in the same frame (UX-01). */
 // reuse-ignore: the organize entry point composing plan and run hooks for LibraryPage
 export function useOrganize(port: LibraryPort, sessionId: string, options: UseOrganizePlanOptions) {
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogOpen, setDialogOpenState] = useState(false);
   const dialogOpenRef = useRef(dialogOpen);
   dialogOpenRef.current = dialogOpen;
 
   const plan = useOrganizePlan(port, sessionId, options);
   const runState = useOrganizeRun(port, sessionId, dialogOpenRef);
 
+  const setDialogOpen = useCallback((next: boolean) => {
+    dialogOpenRef.current = next;
+    setDialogOpenState(next);
+    if (!next) plan.cancelPendingPlan();
+  }, [plan.cancelPendingPlan]);
+
   const confirmSources = useCallback(
     (picked: readonly OrganizeFolder[]) => plan.confirmSources(picked, () => setDialogOpen(true)),
-    [plan.confirmSources],
+    [plan.confirmSources, setDialogOpen],
   );
 
   // LIB-B61: only an active run or an unfinished undo blocks planning a new run.
@@ -49,7 +55,7 @@ export function useOrganize(port: LibraryPort, sessionId: string, options: UseOr
     }
     setDialogOpen(true);
     plan.reloadCurrentPlan();
-  }, [plan.foldersRef, plan.reloadCurrentPlan, plan.setSourcePickerOpen, runState.runRef]);
+  }, [plan.foldersRef, plan.reloadCurrentPlan, plan.setSourcePickerOpen, runState.runRef, setDialogOpen]);
 
   /** UX-01: the running state stands in the same frame; a refusal rolls the
    *  dialog back open with the error in the page. */
@@ -67,7 +73,7 @@ export function useOrganize(port: LibraryPort, sessionId: string, options: UseOr
         plan.setDialogError(message);
       },
     );
-  }, [plan.plan, plan.planComplete, plan.selectedCount, plan.selectedRowIds, plan.setDialogError, runState.startRun]);
+  }, [plan.plan, plan.planComplete, plan.selectedCount, plan.selectedRowIds, plan.setDialogError, runState.startRun, setDialogOpen]);
 
   const { run, view, waiting, resumeAt, now, progress, serviceCanUndo } = runState;
   const active = organizeRunActive(view);

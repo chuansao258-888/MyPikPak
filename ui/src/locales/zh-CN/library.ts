@@ -292,6 +292,7 @@ export const library = {
       invalid_input: "所选文件夹不能整理",
       interrupted: "上次整理被中断",
       undo_unfinished: "上次撤销还没做完，请先继续撤销",
+      ipc_failed: "整理请求未完成，请重试",
     },
     undoLeftReasons: {
       moved_again: "已被移动",

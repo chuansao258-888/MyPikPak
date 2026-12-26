@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   LibraryPort,
+  OrganizeCounts,
   OrganizeIssue,
   OrganizePlan,
   OrganizeProgress,
@@ -16,6 +17,7 @@ import {
   organizeRefusalText,
   organizeRunActive,
   organizeRunView,
+  type OrganizeRunView,
 } from "./reasons";
 
 const text = zhCN.library.organize;
@@ -25,26 +27,49 @@ export type OrganizeResult =
   | { kind: "done"; runId: string; moved: number; failed: number; skipped: number; issues: OrganizeIssue[]; issuesTotal: number }
   | { kind: "undone"; runId: string; done: number; failed: number; undo: OrganizeUndoResult | null };
 
+interface TerminalCache {
+  epoch: number;
+  runId: string;
+  kind: "done" | "undone";
+  issues: OrganizeIssue[];
+  issuesTotal: number;
+  undo: OrganizeUndoResult;
+}
+
+interface AttemptTerminal {
+  epoch: number;
+  runId: string;
+  kind: "done" | "undone";
+  hasDetails: boolean;
+}
+
+type TerminalInput =
+  | { source: "status"; epoch: number; run: OrganizeRun; counts: OrganizeCounts; issues: OrganizeIssue[]; issuesTotal: number; undo: OrganizeUndoResult }
+  | { source: "event"; epoch: number; event: OrganizeProgress };
+
+interface AttemptSpec {
+  setBusy: (busy: boolean) => void;
+  optimisticRun: OrganizeRun;
+  optimisticProgress: OrganizeProgress | null;
+  command: () => Promise<{ runId: string }>;
+  fallbackError: string;
+  onBefore?: () => void;
+  onRefused: (message: string) => void;
+}
+
 function sameProgress(prev: OrganizeProgress | null, next: OrganizeProgress): boolean {
   return prev !== null
-    && prev.runId === next.runId
-    && prev.status === next.status
-    && prev.total === next.total
-    && prev.done === next.done
-    && prev.moved === next.moved
-    && prev.skipped === next.skipped
-    && prev.failed === next.failed
+    && prev.runId === next.runId && prev.status === next.status
+    && prev.total === next.total && prev.done === next.done
+    && prev.moved === next.moved && prev.skipped === next.skipped && prev.failed === next.failed
     && (prev.errorCode ?? null) === (next.errorCode ?? null);
 }
 
 function sameRun(prev: OrganizeRun | null, next: OrganizeRun | null): boolean {
   if (prev === next) return true;
   if (!prev || !next) return false;
-  return prev.runId === next.runId
-    && prev.planId === next.planId
-    && prev.status === next.status
-    && prev.destinationId === next.destinationId
-    && prev.allTogether === next.allTogether
+  return prev.runId === next.runId && prev.planId === next.planId && prev.status === next.status
+    && prev.destinationId === next.destinationId && prev.allTogether === next.allTogether
     && (prev.finishedAt ?? null) === (next.finishedAt ?? null)
     && (prev.errorCode ?? null) === (next.errorCode ?? null)
     && (prev.resumeAt ?? null) === (next.resumeAt ?? null);
@@ -53,19 +78,42 @@ function sameRun(prev: OrganizeRun | null, next: OrganizeRun | null): boolean {
 /** LIB-B59 defense: an inactive undo (`canUndo: true`) never reads as waiting. */
 function normalizeStatusRun(status: OrganizeStatus): OrganizeRun | null {
   const run = status.run;
-  if (
-    run
-    && run.status === "undoing"
-    && status.canUndo
-    && run.errorCode
-    && organizeCode(run.errorCode) === "rate_limited"
-  ) {
+  if (run && run.status === "undoing" && status.canUndo && run.errorCode && organizeCode(run.errorCode) === "rate_limited") {
     return { ...run, errorCode: "interrupted", resumeAt: null };
   }
   return run;
 }
 
-/** LIB-B45/B46/B56/B58/B59: owns the organize run state, its single-counter
+function isTerminalView(view: OrganizeRunView): boolean {
+  return view === "done" || view === "undone" || view === "stopped" || view === "failed" || view === "undoStopped";
+}
+
+function terminalResultKind(state: Pick<OrganizeRun, "status" | "errorCode">): "done" | "undone" | null {
+  if (state.status === "done" || organizeEndedIncomplete(state)) return "done";
+  return state.status === "undone" ? "undone" : null;
+}
+
+function buildResult(
+  kind: "done" | "undone",
+  runId: string,
+  counts: Pick<OrganizeCounts, "done" | "moved" | "failed" | "skipped">,
+  details: { issues: OrganizeIssue[]; issuesTotal: number; undo: OrganizeUndoResult | null } | null,
+): OrganizeResult {
+  if (kind === "done") {
+    return {
+      kind: "done",
+      runId,
+      moved: counts.moved,
+      failed: counts.failed,
+      skipped: counts.skipped,
+      issues: details?.issues ?? [],
+      issuesTotal: details?.issuesTotal ?? 0,
+    };
+  }
+  return { kind: "undone", runId, done: counts.done, failed: counts.failed, undo: details?.undo ?? null };
+}
+
+/** LIB-B45/B46/B56/B58/B59/B62..B64: owns the organize run state, its single-counter
  *  event stream, status reconciliation, result card, and UX-01 rollbacks. */
 // reuse-ignore: owns the organize run/undo event stream, status reconciliation and result card
 export function useOrganizeRun(
@@ -107,7 +155,11 @@ export function useOrganizeRun(
   const stoppingRef = useRef(false);
   const stopRequestedRef = useRef(false);
   const lastStatusRead = useRef(0);
-  const latestIssuesRef = useRef<{ runId: string; issues: OrganizeIssue[]; issuesTotal: number } | null>(null);
+  // LIB-B62/B63: per-attempt tracking for terminal card delivery and terminal issue lists.
+  const followedAttemptRef = useRef(false);
+  const terminalDeliveredRef = useRef<AttemptTerminal | null>(null);
+  const terminalCacheRef = useRef<TerminalCache | null>(null);
+  const sessionIdRef = useRef(sessionId);
   const mounted = useRef(true);
 
   const setRunBoth = useCallback((next: OrganizeRun | null) => {
@@ -125,34 +177,86 @@ export function useOrganizeRun(
     setResult(next);
   }, []);
 
+  const setMetaBoth = useCallback((name: string | null, canUndo: boolean | null) => {
+    currentNameRef.current = name;
+    setCurrentName((prev) => (prev === name ? prev : name));
+    serviceCanUndoRef.current = canUndo;
+    setServiceCanUndo((prev) => (prev === canUndo ? prev : canUndo));
+  }, []);
+
+  const markActive = useCallback(() => {
+    if (terminalDeliveredRef.current !== null || terminalCacheRef.current !== null) {
+      attemptEpoch.current += 1;
+      terminalDeliveredRef.current = null;
+      terminalCacheRef.current = null;
+    }
+    followedAttemptRef.current = true;
+  }, []);
+
+  // LIB-B62/B63: single terminal decision shared by event and status paths.
+  const reconcileTerminal = useCallback((input: TerminalInput) => {
+    const state = input.source === "status" ? input.run : input.event;
+    const kind = terminalResultKind(state);
+    if (kind === null) return;
+    const runId = state.runId;
+    if (input.source === "status") {
+      terminalCacheRef.current = {
+        epoch: input.epoch, runId, kind,
+        issues: input.issues, issuesTotal: input.issuesTotal, undo: input.undo,
+      };
+    }
+    if (!followedAttemptRef.current) return;
+
+    const delivered = terminalDeliveredRef.current;
+    if (delivered && delivered.epoch === input.epoch && delivered.runId === runId && delivered.kind === kind) {
+      if (input.source === "status" && !delivered.hasDetails) {
+        delivered.hasDetails = true;
+        const open = resultRef.current;
+        if (open && open.runId === runId && open.kind === kind) {
+          setResultBoth(
+            open.kind === "done"
+              ? { ...open, issues: input.issues, issuesTotal: input.issuesTotal }
+              : { ...open, undo: input.undo },
+          );
+        }
+      }
+      return;
+    }
+
+    terminalDeliveredRef.current = { epoch: input.epoch, runId, kind, hasDetails: input.source === "status" };
+    const counts = input.source === "status" ? input.counts : input.event;
+    const details = input.source === "status" ? { issues: input.issues, issuesTotal: input.issuesTotal, undo: input.undo } : null;
+    setResultBoth(buildResult(kind, runId, counts, details));
+  }, [setResultBoth]);
+
   const readStatus = useCallback(async (opts?: { syncProgress?: boolean }): Promise<OrganizeStatus | null> => {
     const epoch = attemptEpoch.current;
     lastStatusRead.current = Date.now();
     try {
       const raw = await port.organizeStatus({ expectedSessionId: sessionId });
-      if (!mounted.current) return null;
-      if (raw.seq < lastSeq.current) return null;
+      if (!mounted.current || raw.seq < lastSeq.current) return null;
       if (startInFlight.current || epoch !== attemptEpoch.current) return null;
       const prevSeq = lastSeq.current;
       lastSeq.current = Math.max(lastSeq.current, raw.seq);
       const normalizedRun = normalizeStatusRun(raw);
       const status: OrganizeStatus = normalizedRun === raw.run ? raw : { ...raw, run: normalizedRun };
       if (normalizedRun) {
-        latestIssuesRef.current = {
-          runId: normalizedRun.runId,
-          issues: status.issues,
-          issuesTotal: status.issuesTotal,
-        };
         const current = runRef.current;
         if (current === null || normalizedRun.runId === current.runId || current.runId === "") {
           setRunBoth(normalizedRun);
-          currentNameRef.current = status.currentName;
-          setCurrentName((prev) => (prev === status.currentName ? prev : status.currentName));
-          serviceCanUndoRef.current = status.canUndo;
-          setServiceCanUndo((prev) => (prev === status.canUndo ? prev : status.canUndo));
+          setMetaBoth(status.currentName, status.canUndo);
           if (opts?.syncProgress || progressRef.current === null || status.seq > prevSeq) {
             const nextProgress = organizeProgressFromStatus(status, sessionId);
             if (nextProgress) setProgressBoth(nextProgress);
+          }
+          const nextView = organizeRunView(normalizedRun);
+          if (organizeRunActive(nextView)) {
+            markActive();
+          } else if (isTerminalView(nextView)) {
+            reconcileTerminal({
+              source: "status", epoch: attemptEpoch.current, run: normalizedRun,
+              counts: status.counts, issues: status.issues, issuesTotal: status.issuesTotal, undo: status.undo,
+            });
           }
         }
       }
@@ -160,28 +264,7 @@ export function useOrganizeRun(
     } catch {
       return null;
     }
-  }, [port, sessionId, setRunBoth, setProgressBoth]);
-
-  const finishRun = useCallback(async (event: OrganizeProgress, epoch: number) => {
-    // A failed read keeps the numbers of the event; only the list is missing.
-    const status = await readStatus();
-    if (!mounted.current || attemptEpoch.current !== epoch) return;
-    if (runRef.current && (runRef.current.runId !== event.runId || runRef.current.status !== event.status)) return;
-    const { runId, moved, failed, skipped, done } = event;
-    if (event.status === "done" || organizeEndedIncomplete({ status: event.status, errorCode: event.errorCode })) {
-      setResultBoth({
-        kind: "done",
-        runId,
-        moved,
-        failed,
-        skipped,
-        issues: status?.issues ?? [],
-        issuesTotal: status?.issuesTotal ?? 0,
-      });
-    } else if (event.status === "undone") {
-      setResultBoth({ kind: "undone", runId, done, failed, undo: status?.undo ?? null });
-    }
-  }, [readStatus, setResultBoth]);
+  }, [port, sessionId, setRunBoth, setMetaBoth, setProgressBoth, markActive, reconcileTerminal]);
 
   const applyEvent = useCallback((event: OrganizeProgress) => {
     setProgressBoth(event);
@@ -189,32 +272,33 @@ export function useOrganizeRun(
     if (current) {
       const nextError = event.errorCode ?? null;
       const nextResumeAt = nextError && organizeCode(nextError) === "rate_limited" ? current.resumeAt : null;
-      if (
-        current.status !== event.status
-        || (current.errorCode ?? null) !== nextError
-        || (current.resumeAt ?? null) !== (nextResumeAt ?? null)
-      ) {
-        setRunBoth({
-          ...current,
-          status: event.status,
-          errorCode: nextError,
-          resumeAt: nextResumeAt,
-        });
+      if (current.status !== event.status || (current.errorCode ?? null) !== nextError || (current.resumeAt ?? null) !== (nextResumeAt ?? null)) {
+        setRunBoth({ ...current, status: event.status, errorCode: nextError, resumeAt: nextResumeAt });
       }
     } else {
       void readStatus();
     }
-    const view = organizeRunView({ status: event.status, errorCode: event.errorCode });
-    if (view === "waiting" || view === "undoWaiting") {
+    const nextView = organizeRunView({ status: event.status, errorCode: event.errorCode });
+    if (organizeRunActive(nextView)) markActive();
+    if (nextView === "waiting" || nextView === "undoWaiting") {
       void readStatus();
-    } else if (view === "done" || view === "undone" || view === "stopped" || view === "failed" || view === "undoStopped") {
-      serviceCanUndoRef.current = null;
-      setServiceCanUndo(null);
-      void finishRun(event, attemptEpoch.current);
+    } else if (isTerminalView(nextView)) {
+      const epoch = attemptEpoch.current;
+      const delivered = terminalDeliveredRef.current;
+      const alreadyDetailed = delivered?.epoch === epoch && delivered.runId === event.runId && delivered.hasDetails;
+      if (!alreadyDetailed) {
+        serviceCanUndoRef.current = null;
+        setServiceCanUndo(null);
+        void readStatus().then(() => {
+          if (!mounted.current || attemptEpoch.current !== epoch) return;
+          if (runRef.current && (runRef.current.runId !== event.runId || runRef.current.status !== event.status)) return;
+          reconcileTerminal({ source: "event", epoch, event });
+        });
+      }
     } else if ((popoverOpenRef.current || dialogOpenRef.current) && Date.now() - lastStatusRead.current >= STATUS_READ_SPACING_MS) {
       void readStatus();
     }
-  }, [dialogOpenRef, finishRun, readStatus, setProgressBoth, setRunBoth]);
+  }, [dialogOpenRef, markActive, readStatus, reconcileTerminal, setProgressBoth, setRunBoth]);
 
   const receive = useCallback((event: OrganizeProgress) => {
     if (event.sessionId !== sessionId) return;
@@ -232,6 +316,18 @@ export function useOrganizeRun(
   // LIB-B58: subscribe first, then read status so no terminal event is lost on mount.
   useEffect(() => {
     mounted.current = true;
+    if (sessionIdRef.current !== sessionId) {
+      sessionIdRef.current = sessionId;
+      attemptEpoch.current += 1;
+      followedAttemptRef.current = false;
+      terminalDeliveredRef.current = null;
+      terminalCacheRef.current = null;
+      setRunBoth(null);
+      setProgressBoth(null);
+      setResultBoth(null);
+      setMetaBoth(null, null);
+      setError("");
+    }
     let live = true;
     let unsub: (() => void) | null = null;
     void (async () => {
@@ -248,7 +344,7 @@ export function useOrganizeRun(
       mounted.current = false;
       unsub?.();
     };
-  }, [port, sessionId, readStatus, receive]);
+  }, [port, sessionId, readStatus, receive, setMetaBoth, setProgressBoth, setResultBoth, setRunBoth]);
 
   const view = organizeRunView(run);
   const waiting = view === "waiting" || view === "undoWaiting";
@@ -264,9 +360,7 @@ export function useOrganizeRun(
   const setPopoverOpen = useCallback((next: boolean) => {
     popoverOpenRef.current = next;
     setPopoverOpenState(next);
-    if (next && organizeRunActive(organizeRunView(runRef.current))) {
-      void readStatus();
-    }
+    if (next && organizeRunActive(organizeRunView(runRef.current))) void readStatus();
   }, [readStatus]);
 
   const sendStop = useCallback(async (runId: string | null) => {
@@ -286,11 +380,12 @@ export function useOrganizeRun(
   const flushAndReconcile = useCallback((runId: string) => {
     startInFlight.current = false;
     let appliedAny = false;
-    const buffered = pendingEvents.current.splice(0);
-    for (const event of buffered) {
+    let appliedTerminal = false;
+    for (const event of pendingEvents.current.splice(0)) {
       if (event.runId !== runId || event.seq <= lastSeq.current) continue;
       lastSeq.current = event.seq;
       appliedAny = true;
+      if (isTerminalView(organizeRunView({ status: event.status, errorCode: event.errorCode }))) appliedTerminal = true;
       applyEvent(event);
     }
     if (stopRequestedRef.current) {
@@ -298,8 +393,76 @@ export function useOrganizeRun(
       void sendStop(runId);
     }
     // LIB-B58: read status once after every accepted start/resume/undo to settle idempotent calls.
-    void readStatus({ syncProgress: !appliedAny });
+    if (!appliedTerminal) void readStatus({ syncProgress: !appliedAny });
   }, [applyEvent, readStatus, sendStop]);
+
+  // LIB-B62..B64: unified attempt shell for start, continue and undo.
+  const beginAttempt = useCallback(async (spec: AttemptSpec) => {
+    const prev = {
+      run: runRef.current,
+      progress: progressRef.current,
+      result: resultRef.current,
+      canUndo: serviceCanUndoRef.current,
+      name: currentNameRef.current,
+      followed: followedAttemptRef.current,
+      delivered: terminalDeliveredRef.current,
+      cache: terminalCacheRef.current,
+    };
+    attemptEpoch.current += 1;
+    startInFlight.current = true;
+    stopRequestedRef.current = false;
+    pendingEvents.current = [];
+    followedAttemptRef.current = true;
+    terminalDeliveredRef.current = null;
+    terminalCacheRef.current = null;
+    spec.setBusy(true);
+    setError("");
+    setResultBoth(null);
+    setMetaBoth(null, null);
+    setRunBoth(spec.optimisticRun);
+    if (spec.optimisticProgress !== null) setProgressBoth(spec.optimisticProgress);
+    spec.onBefore?.();
+    try {
+      const { runId } = await spec.command();
+      if (!mounted.current) {
+        // LIB-B64: dispatch an already requested stop even if the page unmounted.
+        startInFlight.current = false;
+        pendingEvents.current = [];
+        stoppingRef.current = false;
+        if (stopRequestedRef.current) {
+          stopRequestedRef.current = false;
+          void port.organizeStop({ expectedSessionId: sessionId, runId }).catch(() => undefined);
+        }
+        return;
+      }
+      setRunBoth({ ...spec.optimisticRun, runId });
+      flushAndReconcile(runId);
+    } catch (caught) {
+      startInFlight.current = false;
+      pendingEvents.current = [];
+      const hadStop = stopRequestedRef.current;
+      stopRequestedRef.current = false;
+      if (!mounted.current) {
+        stoppingRef.current = false;
+        return;
+      }
+      if (hadStop) {
+        stoppingRef.current = false;
+        setStopping(false);
+      }
+      const restoredEpoch = attemptEpoch.current;
+      followedAttemptRef.current = prev.followed;
+      terminalDeliveredRef.current = prev.delivered ? { ...prev.delivered, epoch: restoredEpoch } : null;
+      terminalCacheRef.current = prev.cache ? { ...prev.cache, epoch: restoredEpoch } : null;
+      setRunBoth(prev.run);
+      setProgressBoth(prev.progress);
+      setResultBoth(prev.result);
+      setMetaBoth(prev.name, prev.canUndo);
+      spec.onRefused(organizeRefusalText(caught, spec.fallbackError));
+    } finally {
+      if (mounted.current) spec.setBusy(false);
+    }
+  }, [port, sessionId, setMetaBoth, setRunBoth, setProgressBoth, setResultBoth, flushAndReconcile]);
 
   const startRun = useCallback(async (
     plan: OrganizePlan,
@@ -308,75 +471,24 @@ export function useOrganizeRun(
     onRollback: (message: string) => void,
   ) => {
     if (selectedRowIds.length === 0 || startInFlight.current) return;
-    const previous = runRef.current;
-    const previousProgress = progressRef.current;
-    const previousResult = resultRef.current;
-    const previousCanUndo = serviceCanUndoRef.current;
-    const previousName = currentNameRef.current;
-    attemptEpoch.current += 1;
-    startInFlight.current = true;
-    stopRequestedRef.current = false;
-    pendingEvents.current = [];
-    setStarting(true);
-    setError("");
-    setResultBoth(null);
-    serviceCanUndoRef.current = null;
-    setServiceCanUndo(null);
-    currentNameRef.current = null;
-    setCurrentName(null);
     const stamp = Date.now();
-    const optimistic: OrganizeRun = {
-      runId: "",
-      planId: plan.planId,
-      status: "running",
-      destinationId: plan.destinationId,
-      allTogether: plan.allTogether,
-      createdAt: stamp,
-      startedAt: stamp,
-      updatedAt: stamp,
-      errorCode: null,
-      resumeAt: null,
-    };
-    setRunBoth(optimistic);
-    setProgressBoth({
-      sessionId,
-      runId: "",
-      seq: lastSeq.current,
-      status: "running",
-      total: selectedRowIds.length,
-      done: 0,
-      moved: 0,
-      skipped: 0,
-      failed: 0,
-      errorCode: null,
+    await beginAttempt({
+      setBusy: setStarting,
+      optimisticRun: {
+        runId: "", planId: plan.planId, status: "running",
+        destinationId: plan.destinationId, allTogether: plan.allTogether,
+        createdAt: stamp, startedAt: stamp, updatedAt: stamp, errorCode: null, resumeAt: null,
+      },
+      optimisticProgress: {
+        sessionId, runId: "", seq: lastSeq.current, status: "running",
+        total: selectedRowIds.length, done: 0, moved: 0, skipped: 0, failed: 0, errorCode: null,
+      },
+      command: () => port.organizeStart({ expectedSessionId: sessionId, planId: plan.planId, selectedRowIds }),
+      fallbackError: text.startFailed,
+      onBefore: onBeforeStart,
+      onRefused: onRollback,
     });
-    onBeforeStart();
-    try {
-      const { runId } = await port.organizeStart({ expectedSessionId: sessionId, planId: plan.planId, selectedRowIds });
-      if (!mounted.current) return;
-      setRunBoth({ ...optimistic, runId });
-      flushAndReconcile(runId);
-    } catch (caught) {
-      if (!mounted.current) return;
-      startInFlight.current = false;
-      pendingEvents.current = [];
-      if (stopRequestedRef.current) {
-        stopRequestedRef.current = false;
-        stoppingRef.current = false;
-        setStopping(false);
-      }
-      setRunBoth(previous);
-      setProgressBoth(previousProgress);
-      setResultBoth(previousResult);
-      serviceCanUndoRef.current = previousCanUndo;
-      setServiceCanUndo(previousCanUndo);
-      currentNameRef.current = previousName;
-      setCurrentName(previousName);
-      onRollback(organizeRefusalText(caught, text.startFailed));
-    } finally {
-      if (mounted.current) setStarting(false);
-    }
-  }, [port, sessionId, setRunBoth, setProgressBoth, setResultBoth, flushAndReconcile]);
+  }, [beginAttempt, port, sessionId]);
 
   const stop = useCallback(async () => {
     if (stoppingRef.current) return;
@@ -388,136 +500,54 @@ export function useOrganizeRun(
       return;
     }
     const current = runRef.current;
-    if (!current) return;
-    await sendStop(current.runId || null);
+    if (current) await sendStop(current.runId || null);
   }, [sendStop]);
 
   const resume = useCallback(async () => {
     const current = runRef.current;
     if (!current || startInFlight.current) return;
-    const previousProgress = progressRef.current;
-    const previousResult = resultRef.current;
-    const previousCanUndo = serviceCanUndoRef.current;
-    const previousName = currentNameRef.current;
-    attemptEpoch.current += 1;
-    startInFlight.current = true;
-    stopRequestedRef.current = false;
-    pendingEvents.current = [];
-    setResuming(true);
-    setError("");
-    setResultBoth(null);
-    serviceCanUndoRef.current = null;
-    setServiceCanUndo(null);
-    currentNameRef.current = null;
-    setCurrentName(null);
-    const optimistic: OrganizeRun = { ...current, status: "running", errorCode: null, resumeAt: null };
-    setRunBoth(optimistic);
-    if (previousProgress) setProgressBoth({ ...previousProgress, status: "running", errorCode: null });
-    try {
-      const { runId } = await port.organizeResume({ expectedSessionId: sessionId });
-      if (!mounted.current) return;
-      setRunBoth({ ...optimistic, runId });
-      flushAndReconcile(runId);
-    } catch (caught) {
-      if (!mounted.current) return;
-      startInFlight.current = false;
-      pendingEvents.current = [];
-      if (stopRequestedRef.current) {
-        stopRequestedRef.current = false;
-        stoppingRef.current = false;
-        setStopping(false);
-      }
-      setRunBoth(current);
-      setProgressBoth(previousProgress);
-      setResultBoth(previousResult);
-      serviceCanUndoRef.current = previousCanUndo;
-      setServiceCanUndo(previousCanUndo);
-      currentNameRef.current = previousName;
-      setCurrentName(previousName);
-      setError(organizeRefusalText(caught, text.resumeFailed));
-    } finally {
-      if (mounted.current) setResuming(false);
-    }
-  }, [port, sessionId, setRunBoth, setProgressBoth, setResultBoth, flushAndReconcile]);
+    const prevProgress = progressRef.current;
+    await beginAttempt({
+      setBusy: setResuming,
+      optimisticRun: { ...current, status: "running", errorCode: null, resumeAt: null },
+      optimisticProgress: prevProgress ? { ...prevProgress, status: "running", errorCode: null } : null,
+      command: () => port.organizeResume({ expectedSessionId: sessionId }),
+      fallbackError: text.resumeFailed,
+      onRefused: setError,
+    });
+  }, [beginAttempt, port, sessionId]);
 
   /** LIB-B46: undo is a run like the forward one; the same entry continues a
    *  stopped undo (继续撤销), never 继续整理. */
   const undoRun = useCallback(async () => {
     const current = runRef.current;
     if (!current || startInFlight.current || undoBusy) return;
-    const previousProgress = progressRef.current;
-    const previousResult = resultRef.current;
-    const previousCanUndo = serviceCanUndoRef.current;
-    const previousName = currentNameRef.current;
-    attemptEpoch.current += 1;
-    startInFlight.current = true;
-    stopRequestedRef.current = false;
-    pendingEvents.current = [];
-    setUndoBusy(true);
-    setError("");
-    setResultBoth(null);
-    serviceCanUndoRef.current = null;
-    setServiceCanUndo(null);
-    currentNameRef.current = null;
-    setCurrentName(null);
-    const optimistic: OrganizeRun = { ...current, status: "undoing", errorCode: null, resumeAt: null };
-    setRunBoth(optimistic);
-    if (previousProgress) setProgressBoth({ ...previousProgress, status: "undoing", done: 0, errorCode: null });
-    try {
-      const { runId } = await port.organizeUndo({ expectedSessionId: sessionId });
-      if (!mounted.current) return;
-      setRunBoth({ ...optimistic, runId });
-      flushAndReconcile(runId);
-    } catch (caught) {
-      if (!mounted.current) return;
-      startInFlight.current = false;
-      pendingEvents.current = [];
-      if (stopRequestedRef.current) {
-        stopRequestedRef.current = false;
-        stoppingRef.current = false;
-        setStopping(false);
-      }
-      setRunBoth(current);
-      setProgressBoth(previousProgress);
-      setResultBoth(previousResult);
-      serviceCanUndoRef.current = previousCanUndo;
-      setServiceCanUndo(previousCanUndo);
-      currentNameRef.current = previousName;
-      setCurrentName(previousName);
-      setError(organizeRefusalText(caught, text.undoFailed));
-    } finally {
-      if (mounted.current) setUndoBusy(false);
-    }
-  }, [port, sessionId, undoBusy, setRunBoth, setProgressBoth, setResultBoth, flushAndReconcile]);
+    const prevProgress = progressRef.current;
+    await beginAttempt({
+      setBusy: setUndoBusy,
+      optimisticRun: { ...current, status: "undoing", errorCode: null, resumeAt: null },
+      optimisticProgress: prevProgress ? { ...prevProgress, status: "undoing", done: 0, errorCode: null } : null,
+      command: () => port.organizeUndo({ expectedSessionId: sessionId }),
+      fallbackError: text.undoFailed,
+      onRefused: setError,
+    });
+  }, [beginAttempt, port, sessionId, undoBusy]);
 
-  /** ORGUI-12: open the result card for a stopped-with-failures run on demand. */
+  /** ORGUI-12/LIB-B63: open the result card for a stopped-with-failures run on demand. */
   const openResult = useCallback(() => {
     const current = runRef.current;
     if (!current || !organizeEndedIncomplete(current)) return;
-    const counts = progressRef.current;
-    const cached = latestIssuesRef.current?.runId === current.runId ? latestIssuesRef.current : null;
-    setResultBoth({
-      kind: "done",
-      runId: current.runId,
-      moved: counts?.moved ?? 0,
-      failed: counts?.failed ?? 0,
-      skipped: counts?.skipped ?? 0,
-      issues: cached?.issues ?? [],
-      issuesTotal: cached?.issuesTotal ?? 0,
-    });
+    const epoch = attemptEpoch.current;
+    const counts = progressRef.current ?? { done: 0, moved: 0, failed: 0, skipped: 0 };
+    const cache = terminalCacheRef.current;
+    const cached = cache && cache.epoch === epoch && cache.runId === current.runId && cache.kind === "done" ? cache : null;
+    setResultBoth(buildResult("done", current.runId, counts, cached));
     if (!cached) {
-      const epoch = attemptEpoch.current;
       void readStatus().then((status) => {
         if (!mounted.current || attemptEpoch.current !== epoch || !status?.run || status.run.runId !== current.runId) return;
-        setResultBoth({
-          kind: "done",
-          runId: current.runId,
-          moved: status.counts.moved,
-          failed: status.counts.failed,
-          skipped: status.counts.skipped,
-          issues: status.issues,
-          issuesTotal: status.issuesTotal,
-        });
+        const open = resultRef.current;
+        if (!open || open.kind !== "done" || open.runId !== current.runId) return;
+        setResultBoth(buildResult("done", current.runId, status.counts, { issues: status.issues, issuesTotal: status.issuesTotal, undo: status.undo }));
       });
     }
   }, [readStatus, setResultBoth]);
