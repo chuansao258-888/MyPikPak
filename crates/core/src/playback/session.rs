@@ -50,9 +50,10 @@ pub(super) struct SessionCore {
     /// as the fallback when a `Failed(NetworkFailed)` reconnect cannot fetch a
     /// fresh link.
     pub(super) active_grant: Option<StreamGrant>,
-    /// FB-12: one automatic network reconnect is allowed per failure episode;
-    /// reset when playback reaches `Playing`.
-    pub(super) network_reconnect_spent: bool,
+    /// LC-76 e: the place of the failure that used up the one automatic
+    /// reconnect. `None` again once playback has really moved on from there: a
+    /// frame out of the cache also reports `Playing`.
+    pub(super) reconnect_spent_at_ms: Option<u64>,
     pub(super) siblings_loaded: bool,
     pub(super) resume_from_ms: Option<u64>,
     pub(super) last_tick_emit_ms: Option<i64>,
@@ -73,6 +74,22 @@ pub(super) struct SessionCore {
     pub(super) subtitle_selected_candidate: Option<String>,
     /// Embedded track carried across a prev/next switch (step 2).
     pub(super) switched_subtitle: Option<String>,
+}
+
+impl SessionCore {
+    /// Uses up the one automatic reconnect of a failure episode (M8-R60).
+    pub(super) fn take_automatic_reconnect(&mut self) -> bool {
+        let failed_at_ms = self.state.position_ms;
+        self.reconnect_spent_at_ms.replace(failed_at_ms).is_none()
+    }
+
+    pub(super) fn note_played_to(&mut self, position_ms: u64) {
+        if self.reconnect_spent_at_ms.is_some_and(|failed_at_ms| {
+            position_ms >= failed_at_ms.saturating_add(crate::limits::PLAYBACK_RECOVERED_AFTER_MS)
+        }) {
+            self.reconnect_spent_at_ms = None;
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,8 +212,14 @@ impl SessionRecord {
         crate::shared::sync::lock(&self.core).variants.clone()
     }
 
+    /// A move of the user, not playback: it never gives the automatic
+    /// reconnect back.
     pub(super) fn set_position(&self, position_ms: u64) {
-        crate::shared::sync::lock(&self.core).state.position_ms = position_ms;
+        let mut core = crate::shared::sync::lock(&self.core);
+        core.state.position_ms = position_ms;
+        if core.reconnect_spent_at_ms.is_some() {
+            core.reconnect_spent_at_ms = Some(position_ms);
+        }
     }
 
     pub(super) fn set_rate(&self, rate: PlaybackRate) {
@@ -330,7 +353,7 @@ impl SessionRecord {
         core.variants = descriptor.variants.clone();
         core.cached_grant = cached_grant;
         core.active_grant = active_grant;
-        core.network_reconnect_spent = false;
+        core.reconnect_spent_at_ms = None;
         core.resume_from_ms = resume_from_ms;
         core.last_tick_emit_ms = None;
         core.subtitle_grants.clear();
