@@ -18,6 +18,7 @@ const COVERAGE_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_folder_coverage W
 const PATH_SQL: &str = "WITH RECURSIVE chain(entry_id,parent_id,display_name,entry_kind,category,size_bytes,depth) AS (SELECT entry_id,parent_id,display_name,entry_kind,category,size_bytes,0 FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_id=?3 UNION ALL SELECT e.entry_id,e.parent_id,e.display_name,e.entry_kind,e.category,e.size_bytes,c.depth+1 FROM chain c CROSS JOIN search_index_entries e ON e.account_scope=?1 AND e.generation=?2 AND e.entry_id=c.parent_id WHERE c.parent_id IS NOT NULL AND c.depth<64) SELECT entry_id,parent_id,display_name,entry_kind,category,size_bytes FROM chain ORDER BY depth";
 const NODES_SQL: &str = "SELECT entry_id,parent_id,display_name,entry_kind,category,size_bytes FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_id IN (__IDS__)";
 const METADATA_FOLDERS_SQL: &str = "SELECT folder_id FROM library_works WHERE account_scope=?1 AND visible=1 AND folder_id IN (__IDS__) AND (title IS NOT NULL OR scraped_at IS NOT NULL OR source IS NOT NULL OR nfo_entry_id IS NOT NULL)";
+const UNCOVERED_FOLDERS_SQL: &str = "SELECT e.entry_id FROM search_index_entries e WHERE e.account_scope=?1 AND e.generation=(SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active') AND e.entry_id IN (__IDS__) AND e.entry_kind='folder' AND NOT EXISTS (SELECT 1 FROM search_folder_coverage c WHERE c.account_scope=e.account_scope AND c.generation=e.generation AND c.parent_id=e.entry_id AND c.complete=1)";
 const CURRENT_ENTRIES_SQL: &str = "SELECT entry_id,parent_id,display_name,entry_kind,category,size_bytes FROM search_index_entries WHERE account_scope=?1 AND generation=(SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active') AND entry_id IN (__IDS__)";
 
 const INSERT_RUN_SQL: &str = "INSERT INTO library_organize_runs(account_scope,run_id,plan_id,status,destination_id,all_together,created_at,started_at,updated_at,finished_at,error_code,resume_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)";
@@ -179,6 +180,24 @@ pub(super) fn read_metadata_folders(
     account: &str,
     folder_ids: &[String],
 ) -> Result<Vec<String>, DomainError> {
+    folders_among(store, METADATA_FOLDERS_SQL, account, folder_ids)
+}
+
+/// LIB-B70: the indexed folders among these that nobody has listed completely.
+pub(super) fn uncovered_folders(
+    store: &SqliteTransferStore,
+    account: &str,
+    folder_ids: &[String],
+) -> Result<Vec<String>, DomainError> {
+    folders_among(store, UNCOVERED_FOLDERS_SQL, account, folder_ids)
+}
+
+fn folders_among(
+    store: &SqliteTransferStore,
+    statement: &'static str,
+    account: &str,
+    folder_ids: &[String],
+) -> Result<Vec<String>, DomainError> {
     let account = account.to_owned();
     let folder_ids = folder_ids.to_vec();
     store.call_search_read(move |conn| {
@@ -187,7 +206,7 @@ pub(super) fn read_metadata_folders(
             if chunk.is_empty() {
                 continue;
             }
-            let sql = METADATA_FOLDERS_SQL.replace("__IDS__", &placeholders(chunk.len()));
+            let sql = statement.replace("__IDS__", &placeholders(chunk.len()));
             let mut values = vec![Value::Text(account.clone())];
             values.extend(chunk.iter().cloned().map(Value::Text));
             found.extend(query_rows(conn, &sql, &values, |row| {
@@ -538,6 +557,26 @@ mod query_plan_tests {
             !current.contains("SCAN search_index_entries"),
             "current-entry read must not scan the index: {current}"
         );
+    }
+
+    #[test]
+    fn lib_b70_uncovered_folders_query_plan_uses_the_entry_and_coverage_keys() {
+        let conn = db();
+        seed(&conn);
+        let joined = plan(
+            &conn,
+            &UNCOVERED_FOLDERS_SQL.replace("__IDS__", "?"),
+            &[&"a", &"g1"],
+        );
+        assert!(
+            joined.contains("sqlite_autoindex_search_index_entries_1 (account_scope=? AND generation=? AND entry_id=?)"),
+            "the folders are read by their key: {joined}"
+        );
+        assert!(
+            joined.contains("sqlite_autoindex_search_folder_coverage_1 (account_scope=? AND generation=? AND parent_id=?)"),
+            "the coverage is read by its key: {joined}"
+        );
+        assert!(!joined.contains("SCAN "), "{joined}");
     }
 
     #[test]

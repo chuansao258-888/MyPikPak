@@ -407,6 +407,13 @@ impl LibraryStore for super::SqliteTransferStore {
     ) -> Result<Vec<String>, DomainError> {
         organize::read_metadata_folders(self, account, folder_ids)
     }
+    fn organize_uncovered_folders(
+        &self,
+        account: &str,
+        folder_ids: &[String],
+    ) -> Result<Vec<String>, DomainError> {
+        organize::uncovered_folders(self, account, folder_ids)
+    }
     fn organize_current_entries(
         &self,
         account: &str,

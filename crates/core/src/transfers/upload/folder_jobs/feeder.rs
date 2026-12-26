@@ -7,7 +7,7 @@
 use std::{collections::HashSet, sync::Arc};
 
 use mypikpak_domain::{
-    drive::EntryId,
+    drive::{EntryId, EntryKind},
     error::DomainError,
     session::AccountScope,
     transfers::{
@@ -596,7 +596,7 @@ async fn prelist(
             .last()
             .is_none_or(|cached| cached.dir != dir)
         {
-            let children = fence
+            let listing = fence
                 .call(
                     "drive.list.children",
                     remote.list_upload_target(&job.account, job.target.as_ref(), &dir),
@@ -604,11 +604,11 @@ async fn prelist(
                 .await?;
             portion.listings.push(Arc::new(DirectoryListing {
                 dir,
-                files: children
+                files: listing
                     .into_iter()
-                    .flatten()
-                    .filter(|child| !child.folder)
-                    .map(|child| (child.name, child.size))
+                    .flat_map(|listing| listing.entries)
+                    .filter(|entry| entry.kind != EntryKind::Folder)
+                    .map(|entry| (entry.name, entry.size_bytes.unwrap_or(0)))
                     .collect(),
             }));
         }

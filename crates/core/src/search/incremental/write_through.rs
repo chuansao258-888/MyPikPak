@@ -256,6 +256,7 @@ impl DriveRemote for ObservedDriveRemote {
                     account,
                     query,
                     epoch,
+                    false,
                 )
                 .await;
             }

@@ -15,8 +15,8 @@ mod budget_support;
 use budget_support::budget;
 
 use std::{
-    collections::{HashMap, VecDeque},
-    path::PathBuf,
+    collections::{BTreeSet, HashMap, VecDeque},
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -38,7 +38,9 @@ use mypikpak_core::library::ports::{CloudEntry, CloudWritePort, LibraryFuture, S
 use mypikpak_core::library::subtitle::{
     PickedSubtitle, SubtitlePorts, SubtitleQuery, SubtitleSourcePort,
 };
-use mypikpak_core::library::{LibraryService, LibraryStore};
+use mypikpak_core::library::{
+    LibraryService, LibraryStore, LibrarySyncQueue, SyncNotifier, SyncStats,
+};
 use mypikpak_core::session::LOGIN_OPERATION;
 use mypikpak_domain::{
     drive::{
@@ -49,8 +51,9 @@ use mypikpak_domain::{
     error::DomainError,
     library::{
         OrganizeDecision, OrganizeEntryOutcome, OrganizeIssueOutcome, OrganizeJournalEntry,
-        OrganizeProgressEvent, OrganizeReason, OrganizeRun, OrganizeRunCounts, OrganizeRunStatus,
-        OrganizeStatusView, OrganizeUndoLeftReason, OrganizeUndoResult, UploadOutcome,
+        OrganizeNoticeReason, OrganizeProgressEvent, OrganizeReason, OrganizeRun,
+        OrganizeRunCounts, OrganizeRunStatus, OrganizeStatusView, OrganizeUndoLeftReason,
+        OrganizeUndoResult, UploadOutcome,
     },
     session::AccountScope,
     transfers::SourceGrantId,
@@ -117,8 +120,22 @@ struct CloudState {
     trashed: Vec<String>,
 }
 
+/// LIB-B68: what `read_folder` was asked for. It writes into the index at
+/// `path`; without one the cloud cannot read a folder.
+#[derive(Default)]
+struct FolderReads {
+    path: Option<PathBuf>,
+    asked: Vec<String>,
+    unreadable: HashMap<String, DomainError>,
+    running: usize,
+    most_at_once: usize,
+    /// Asked while there was no `path`.
+    declined: usize,
+}
+
 struct FakeCloud {
     state: Mutex<CloudState>,
+    reads: Mutex<FolderReads>,
     gates: Mutex<VecDeque<Gate>>,
     crash_before: Mutex<Option<usize>>,
     crash_after: Mutex<Option<usize>>,
@@ -130,6 +147,7 @@ impl FakeCloud {
     fn new() -> Self {
         Self {
             state: Mutex::new(CloudState::default()),
+            reads: Mutex::new(FolderReads::default()),
             gates: Mutex::new(VecDeque::new()),
             crash_before: Mutex::new(None),
             crash_after: Mutex::new(None),
@@ -188,6 +206,48 @@ impl FakeCloud {
             .filter(|(_, node)| node.parent.as_deref() == Some(parent))
             .map(|(id, node)| (id.clone(), node.clone()))
             .collect()
+    }
+
+    /// The folders that were read since the last call, sorted.
+    fn take_reads(&self) -> Vec<String> {
+        let mut asked = std::mem::take(&mut lock(&self.reads).asked);
+        asked.sort();
+        asked
+    }
+
+    fn refuse_reads(&self, id: &str, error: DomainError) {
+        lock(&self.reads).unreadable.insert(id.to_owned(), error);
+    }
+
+    fn write_folder_to_index(&self, path: &Path, folder_id: &str) {
+        let conn = Connection::open(path).unwrap();
+        conn.execute(
+            "DELETE FROM search_index_entries WHERE account_scope='a' AND generation=1 AND parent_id=?1",
+            [folder_id],
+        )
+        .unwrap();
+        for (id, node) in self.children_of(folder_id) {
+            conn.execute(
+                "DELETE FROM search_index_entries WHERE account_scope='a' AND generation=1 AND entry_id=?1",
+                [&id],
+            )
+            .unwrap();
+            let category = match (node.folder, node.name.ends_with(".jpg")) {
+                (true, _) => "folder",
+                (false, true) => "image",
+                (false, false) => "video",
+            };
+            insert_index_row(
+                path,
+                &id,
+                Some(folder_id),
+                &node.name,
+                node.folder,
+                category,
+                None,
+            );
+        }
+        cover_index_folder(path, folder_id);
     }
 
     fn request_count(&self) -> usize {
@@ -634,6 +694,65 @@ impl OrganizeCloud for FakeCloud {
             Ok(found)
         })
     }
+
+    fn read_folder<'a>(&'a self, _session: &'a str, folder_id: &'a str) -> OrganizeFuture<'a, ()> {
+        Box::pin(async move {
+            let (path, refused) = {
+                let mut reads = lock(&self.reads);
+                let Some(path) = reads.path.clone() else {
+                    reads.declined += 1;
+                    return Err(DomainError::UnsupportedCapability);
+                };
+                reads.asked.push(folder_id.to_owned());
+                reads.running += 1;
+                reads.most_at_once = reads.most_at_once.max(reads.running);
+                (path, reads.unreadable.get(folder_id).copied())
+            };
+            self.pass_gate().await;
+            tokio::task::yield_now().await;
+            if refused.is_none() {
+                self.write_folder_to_index(&path, folder_id);
+            }
+            lock(&self.reads).running -= 1;
+            refused.map_or(Ok(()), Err)
+        })
+    }
+}
+
+fn insert_index_row(
+    path: &Path,
+    id: &str,
+    parent: Option<&str>,
+    name: &str,
+    folder: bool,
+    category: &str,
+    size: Option<u64>,
+) {
+    Connection::open(path)
+        .unwrap()
+        .execute(
+            "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes) VALUES('a',1,?1,?2,?3,?4,?5,?6,?7)",
+            params![
+                id,
+                parent,
+                name,
+                name.to_lowercase(),
+                if folder { "folder" } else { "file" },
+                category,
+                size.map(|value| i64::try_from(value).unwrap_or(i64::MAX))
+            ],
+        )
+        .unwrap();
+}
+
+fn cover_index_folder(path: &Path, id: &str) {
+    Connection::open(path)
+        .unwrap()
+        .execute(
+            "INSERT OR REPLACE INTO search_folder_coverage(account_scope,generation,parent_id,complete,last_reconciled_at) VALUES('a',1,?1,1,1)",
+            [id],
+        )
+        .unwrap();
 }
 
 struct World {
@@ -757,31 +876,41 @@ impl World {
         category: &str,
         size: Option<u64>,
     ) {
-        Connection::open(&self.path)
-            .unwrap()
-            .execute(
-                "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes) VALUES('a',1,?1,?2,?3,?4,?5,?6,?7)",
-                params![
-                    id,
-                    parent,
-                    name,
-                    name.to_lowercase(),
-                    if folder { "folder" } else { "file" },
-                    category,
-                    size.map(|value| i64::try_from(value).unwrap_or(i64::MAX))
-                ],
-            )
-            .unwrap();
+        insert_index_row(&self.path, id, parent, name, folder, category, size);
     }
 
     fn cover(&self, id: &str) {
+        cover_index_folder(&self.path, id);
+    }
+
+    /// LIB-B68: from here on the cloud can read folders into the index.
+    fn allow_reads(&self) {
+        lock(&self.cloud.reads).path = Some(self.path.clone());
+    }
+
+    /// A folder that index and cloud know; nobody has listed it.
+    fn add_unread_folder(&self, id: &str, parent: &str, name: &str) {
+        self.add_index(id, Some(parent), name, true, "folder", None);
+        self.cloud
+            .add_node(id, Some(parent), name, true, Some(PAST_TIME));
+    }
+
+    async fn preview(&self, picks: &[&str]) -> Result<OrganizePlanStart, DomainError> {
+        let picks = picks.iter().map(|id| (*id).to_owned()).collect();
+        self.service
+            .organize_preview(&self.sid, picks, "dest".to_owned(), true)
+            .await
+    }
+
+    fn work_state(&self, folder: &str) -> (String, bool) {
         Connection::open(&self.path)
             .unwrap()
-            .execute(
-                "INSERT OR REPLACE INTO search_folder_coverage(account_scope,generation,parent_id,complete,last_reconciled_at) VALUES('a',1,?1,1,1)",
-                [id],
+            .query_row(
+                "SELECT state,visible FROM library_works WHERE account_scope='a' AND folder_id=?1",
+                [folder],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .unwrap();
+            .unwrap()
     }
 
     fn set_work_metadata(&self, folder: &str, title: &str) {
@@ -4606,4 +4735,280 @@ async fn lib_b59_restart_during_rate_limit_wait_reads_interrupted_in_both_direct
     );
     assert_eq!(restarted_undo.run.resume_at, None);
     assert!(restarted_undo.can_undo);
+}
+
+fn unread_notices(plan: &OrganizePlanStart) -> Vec<&str> {
+    let mut ids: Vec<&str> = plan
+        .notices
+        .iter()
+        .filter(|notice| notice.reason == OrganizeNoticeReason::IncompleteIndex)
+        .map(|notice| notice.folder_id.as_str())
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn numbers(plan: &OrganizePlanStart) -> Vec<&str> {
+    let mut numbers: Vec<&str> = plan
+        .page
+        .rows
+        .iter()
+        .filter(|row| row.decision != OrganizeDecision::LeftOut)
+        .map(|row| row.key.number.as_str())
+        .collect();
+    numbers.sort_unstable();
+    numbers
+}
+
+/// Two folders that nobody has listed, with a pair in one and a single video
+/// in the other; the destination is known.
+async fn unread_world() -> World {
+    let world = World::new().await;
+    world.allow_reads();
+    world.add_unread_folder("dest", "root", "整理后");
+    world.cover("dest");
+    world.add_unread_folder("box1", "root", "未整理一");
+    world.add_unread_folder("box2", "root", "未整理二");
+    for (id, parent, name, folder) in [
+        ("unit1", "box1", "n0101.星降る夜の手紙.朝霧みなと", true),
+        (
+            "v1",
+            "box1",
+            "(Tokyo-Hot)(n0101)星降る夜の手紙 朝霧みなと.wmv",
+            false,
+        ),
+        ("v2", "box2", "n0102.別の作品.別の人.mp4", false),
+    ] {
+        world
+            .cloud
+            .add_node(id, Some(parent), name, folder, Some(PAST_TIME));
+    }
+    world
+}
+
+#[tokio::test]
+async fn lib_b68_the_preview_reads_exactly_the_folders_the_index_lacks() {
+    let world = unread_world().await;
+    assert_eq!(
+        unread_notices(&world.plan(&["box1", "box2"], "dest", true)),
+        ["box1", "box2"]
+    );
+    let plan = world.preview(&["box1", "box2"]).await.unwrap();
+    assert_eq!(world.cloud.take_reads(), ["box1", "box2"]);
+    assert_eq!(numbers(&plan), ["101", "102"]);
+    assert!(plan.notices.is_empty(), "{:?}", plan.notices);
+
+    // What is known now is not read again.
+    world.preview(&["box1", "box2"]).await.unwrap();
+    assert!(world.cloud.take_reads().is_empty());
+}
+
+#[tokio::test]
+async fn lib_b68_a_folder_found_by_a_read_is_read_in_the_next_round() {
+    let world = unread_world().await;
+    for (id, parent, name) in [("mid", "box2", "第二层"), ("deep", "mid", "第三层")] {
+        world
+            .cloud
+            .add_node(id, Some(parent), name, true, Some(PAST_TIME));
+    }
+    world.cloud.add_node(
+        "v3",
+        Some("deep"),
+        "n0103.深い作品.人.mp4",
+        false,
+        Some(PAST_TIME),
+    );
+    let plan = world.preview(&["box2"]).await.unwrap();
+    assert_eq!(world.cloud.take_reads(), ["box2", "deep", "mid"]);
+    assert_eq!(numbers(&plan), ["102", "103"]);
+    assert!(plan.notices.is_empty(), "{:?}", plan.notices);
+}
+
+#[tokio::test]
+async fn lib_b68_a_folder_that_cannot_be_read_keeps_its_notice_and_is_asked_again() {
+    let world = unread_world().await;
+    world.cloud.refuse_reads("box1", DomainError::DriveNotFound);
+    let plan = world.preview(&["box1", "box2"]).await.unwrap();
+    assert_eq!(world.cloud.take_reads(), ["box1", "box2"]);
+    assert_eq!(unread_notices(&plan), ["box1"]);
+    assert_eq!(numbers(&plan), ["102"]);
+
+    lock(&world.cloud.reads).unreadable.clear();
+    let again = world.preview(&["box1", "box2"]).await.unwrap();
+    assert_eq!(world.cloud.take_reads(), ["box1"]);
+    assert!(again.notices.is_empty(), "{:?}", again.notices);
+    assert_eq!(numbers(&again), ["101", "102"]);
+}
+
+#[tokio::test]
+async fn lib_b68_one_preview_reads_40_folders_three_at_a_time() {
+    let world = unread_world().await;
+    let ids: Vec<String> = (0..45).map(|n| format!("many{n:02}")).collect();
+    for id in &ids {
+        world.add_unread_folder(id, "root", "未整理");
+    }
+    let picks: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let plan = world.preview(&picks).await.unwrap();
+    assert_eq!(world.cloud.take_reads().len(), 40);
+    assert_eq!(lock(&world.cloud.reads).most_at_once, 3);
+    assert_eq!(unread_notices(&plan).len(), 5);
+}
+
+#[tokio::test]
+async fn lib_b68_a_refusing_server_is_not_asked_for_the_rest() {
+    let world = unread_world().await;
+    let ids: Vec<String> = (0..12).map(|n| format!("many{n:02}")).collect();
+    for id in &ids {
+        world.add_unread_folder(id, "root", "未整理");
+        world.cloud.refuse_reads(id, DomainError::RateLimited);
+    }
+    let picks: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let plan = world.preview(&picks).await.unwrap();
+    assert_eq!(world.cloud.take_reads().len(), 3);
+    assert_eq!(unread_notices(&plan).len(), 12);
+}
+
+/// One folder is read and the other refused in the same round: what the read
+/// found is not asked for.
+#[tokio::test]
+async fn lib_b68_a_refusal_beside_a_success_ends_the_reading() {
+    let world = unread_world().await;
+    world
+        .cloud
+        .add_node("mid", Some("box1"), "第二层", true, Some(PAST_TIME));
+    world.cloud.refuse_reads("box2", DomainError::RateLimited);
+    let plan = world.preview(&["box1", "box2"]).await.unwrap();
+    assert_eq!(world.cloud.take_reads(), ["box1", "box2"]);
+    assert!(unread_notices(&plan).contains(&"box2"));
+}
+
+#[tokio::test]
+async fn lib_b68_a_newer_preview_ends_the_older_one() {
+    let world = unread_world().await;
+    let ids: Vec<String> = (0..12).map(|n| format!("many{n:02}")).collect();
+    for id in &ids {
+        world.add_unread_folder(id, "root", "未整理");
+    }
+    let gates = [(); 3].map(|()| world.cloud.arm_gate());
+    let service = Arc::clone(&world.service);
+    let sid = world.sid.clone();
+    let older = tokio::spawn(async move {
+        service
+            .organize_preview(&sid, ids, "dest".to_owned(), true)
+            .await
+    });
+    let mut releases = Vec::new();
+    for gate in gates {
+        gate.entered.await.unwrap();
+        releases.push(gate.release);
+    }
+    world.cloud.take_reads();
+
+    let newer = world.preview(&["box1"]).await.unwrap();
+    assert_eq!(numbers(&newer), ["101"]);
+    for release in releases {
+        release.send(()).unwrap();
+    }
+    assert_eq!(older.await.unwrap(), Err(DomainError::Cancelled));
+    assert_eq!(world.cloud.take_reads(), ["box1"]);
+    world
+        .service
+        .organize_plan_page(&world.sid, &newer.plan_id, None, 10)
+        .expect("the plan of the newer preview is the stored one");
+}
+
+#[tokio::test]
+async fn lib_b68_a_sign_out_ends_the_preview() {
+    let world = unread_world().await;
+    let gate = world.cloud.arm_gate();
+    let service = Arc::clone(&world.service);
+    let sid = world.sid.clone();
+    let preview = tokio::spawn(async move {
+        service
+            .organize_preview(&sid, vec!["box1".to_owned()], "dest".to_owned(), true)
+            .await
+    });
+    gate.entered.await.unwrap();
+    world
+        .session
+        .logout(session_common::logout_session(&world.sid))
+        .await
+        .unwrap();
+    gate.release.send(()).unwrap();
+    assert_eq!(preview.await.unwrap(), Err(DomainError::SessionChanged));
+}
+
+struct SyncDone(UnboundedSender<()>);
+
+impl SyncNotifier for SyncDone {
+    fn finished(&self, _: &str, _: &BTreeSet<String>, _: &Result<SyncStats, DomainError>) {
+        let _ = self.0.send(());
+    }
+}
+
+/// Waits until discovery has taken the folder off the page.
+async fn wait_no_work(world: &World, folder: &str, synced: &mut UnboundedReceiver<()>) {
+    while world.work_state(folder) != ("outside".to_owned(), false) {
+        tokio::time::timeout(budget(Duration::from_secs(10)), synced.recv())
+            .await
+            .unwrap_or_else(|_| panic!("no discovery followed: {:?}", world.work_state(folder)))
+            .expect("the queue is gone");
+    }
+}
+
+/// `unit1` holds one picture and nobody has listed it; `box` holds the videos.
+async fn picture_world() -> (World, UnboundedReceiver<()>) {
+    let world = pair_and_own_world().await;
+    world.sql("DELETE FROM search_folder_coverage WHERE parent_id='unit1'");
+    for (id, parent) in [("p1", "unit1"), ("p2", "box")] {
+        world.add_index(id, Some(parent), "封面.jpg", false, "image", Some(1));
+        world
+            .cloud
+            .add_node(id, Some(parent), "封面.jpg", false, Some(PAST_TIME));
+    }
+    let (tx, rx) = unbounded_channel();
+    let queue = LibrarySyncQueue::new(world.store.clone(), Arc::new(SyncDone(tx)))
+        .expect("library sync queue worker");
+    world.service.attach_sync_queue(queue);
+    (world, rx)
+}
+
+#[tokio::test]
+async fn lib_b70_after_a_run_a_folder_with_pictures_only_is_no_work() {
+    let (mut world, mut synced) = picture_world().await;
+    world.set_work_metadata("box", "旧作品名");
+    let plan = world.plan(&["box"], "dest", true);
+    world.allow_reads();
+    world.sql("DELETE FROM search_folder_coverage WHERE parent_id='box'");
+    world.start(&plan.plan_id, None).await;
+    assert!(!world.wait_end().await);
+    wait_no_work(&world, "box", &mut synced).await;
+    let reads = world.cloud.take_reads();
+    assert_eq!(reads.iter().filter(|id| *id == "box").count(), 1);
+    assert!(!reads.contains(&"dest".to_owned()), "dest is covered");
+    assert_eq!(lock(&world.cloud.reads).most_at_once, 1);
+}
+
+#[tokio::test]
+async fn lib_b70_after_an_undo_a_folder_with_pictures_only_is_no_work() {
+    let (mut world, mut synced) = picture_world().await;
+    run_to_done(&mut world, &["box"]).await;
+    // The run looks at the folders it touched after it has ended; the undo is
+    // to find the set still unread.
+    tokio::time::timeout(budget(Duration::from_secs(10)), async {
+        while lock(&world.cloud.reads).declined == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("the run asked for no folder");
+    // The run put the video into the set, so discovery made it a work.
+    world.sql("UPDATE search_index_entries SET parent_id='unit1' WHERE entry_id='v1'");
+    world.set_work_metadata("unit1", "星降る夜の手紙");
+    world.allow_reads();
+    world.undo_to_end().await;
+    wait_no_work(&world, "unit1", &mut synced).await;
+    let reads = world.cloud.take_reads();
+    assert_eq!(reads.iter().filter(|id| *id == "unit1").count(), 1);
+    assert!(!reads.contains(&"box".to_owned()), "box is covered");
 }

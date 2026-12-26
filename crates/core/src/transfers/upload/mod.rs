@@ -20,11 +20,11 @@ pub use diag::{
 pub use multipart::part_parallelism;
 pub use pace::{UploadAnswer, UploadPace, UploadPass, UploadQuota};
 pub use ports::{
-    FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile,
+    FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile, ListingStamp,
     MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants,
     UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCheckpoint,
     UploadCompletionObserver, UploadCompletionSlot, UploadInput, UploadMultipartCheckpoint,
     UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult, UploadTarget,
-    UploadTargetChild, UploadWrite,
+    UploadTargetListing, UploadWrite,
 };
 pub(in crate::transfers) use runner::WorkerOutcome;

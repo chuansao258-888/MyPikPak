@@ -16,16 +16,8 @@ export interface UseOrganizePlanOptions {
   resolveFolder?: (id: string) => Promise<{ name: string; path: string }>;
 }
 
-interface PlanChoice {
-  generation: number;
-  sessionId: string;
-  folderIds: string[];
-  destinationId: string;
-  allTogether: boolean;
-}
-
-/** LIB-B34..B43/B60/B65/B66: single-flight plan creation with one latest waiting
- *  choice, destination resolution, pagination, and row ticks. */
+/** LIB-B34..B43/B60/B65/B66: plan creation for the latest choice, destination
+ *  resolution, pagination, and row ticks. */
 // reuse-ignore: owns the organize plan pagination, destination resolution and row ticks
 export function useOrganizePlan(port: LibraryPort, sessionId: string, options: UseOrganizePlanOptions) {
   const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
@@ -51,9 +43,6 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
   destinationRef.current = destination;
   const sessionIdRef = useRef(sessionId);
   const planGeneration = useRef(0);
-  // LIB-B66: serialize organizePlan so the latest choice always lands in core's single slot last.
-  const planInFlight = useRef(false);
-  const waitingChoice = useRef<PlanChoice | null>(null);
   const mounted = useRef(true);
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -62,13 +51,11 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
     mounted.current = true;
     return () => {
       mounted.current = false;
-      waitingChoice.current = null;
     };
   }, []);
 
   const cancelPendingPlan = useCallback(() => {
     planGeneration.current += 1;
-    waitingChoice.current = null;
   }, []);
 
   useEffect(() => {
@@ -123,66 +110,35 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
     }
   }, [port, initTicks]);
 
-  const drainPlanQueue = useCallback(async (initial: PlanChoice) => {
-    planInFlight.current = true;
-    let current: PlanChoice | null = initial;
-    try {
-      while (current !== null) {
-        const choice = current;
-        current = null;
-        try {
-          const first = await port.organizePlan({
-            expectedSessionId: choice.sessionId,
-            folderIds: choice.folderIds,
-            destinationId: choice.destinationId,
-            allTogether: choice.allTogether,
-          });
-          if (mounted.current && choice.generation === planGeneration.current && waitingChoice.current === null) {
-            setPlan(first);
-            setRows(first.rows);
-            initTicks(first.rows, true);
-            setPlanState("ready");
-            if (first.nextCursor === null) {
-              setPlanComplete(true);
-            } else {
-              void loadPages(first, choice.generation, choice.sessionId);
-            }
-          }
-        } catch (error) {
-          if (mounted.current && choice.generation === planGeneration.current && waitingChoice.current === null) {
-            setPlanComplete(false);
-            setPlanState("error");
-            setDialogError(isRefusedInputError(error) ? text.destinationInvalid : text.planFailed);
-          }
-        }
-        if (mounted.current && waitingChoice.current !== null) {
-          current = waitingChoice.current;
-          waitingChoice.current = null;
-        }
-      }
-    } finally {
-      planInFlight.current = false;
-    }
-  }, [port, initTicks, loadPages]);
-
-  const requestPlan = useCallback((folderList: readonly OrganizeFolder[], dest: OrganizeDestination, together: boolean) => {
+  /** LIB-B66/B68: asks at once; core ends the older preview of the session and
+   *  keeps the plan of the newest, and only the newest answer is shown. */
+  const requestPlan = useCallback(async (folderList: readonly OrganizeFolder[], dest: OrganizeDestination, together: boolean) => {
     const generation = ++planGeneration.current;
-    const choice: PlanChoice = {
-      generation,
-      sessionId: sessionIdRef.current,
-      folderIds: folderList.map((folder) => folder.id),
-      destinationId: dest.id,
-      allTogether: together,
-    };
+    const planSessionId = sessionIdRef.current;
     setPlanState("loading");
     setPlanComplete(false);
     setDialogError("");
-    if (planInFlight.current) {
-      waitingChoice.current = choice;
-      return;
+    try {
+      const first = await port.organizePlan({
+        expectedSessionId: planSessionId,
+        folderIds: folderList.map((folder) => folder.id),
+        destinationId: dest.id,
+        allTogether: together,
+      });
+      if (!mounted.current || generation !== planGeneration.current) return;
+      setPlan(first);
+      setRows(first.rows);
+      initTicks(first.rows, true);
+      setPlanState("ready");
+      if (first.nextCursor === null) setPlanComplete(true);
+      else void loadPages(first, generation, planSessionId);
+    } catch (error) {
+      if (!mounted.current || generation !== planGeneration.current) return;
+      setPlanComplete(false);
+      setPlanState("error");
+      setDialogError(isRefusedInputError(error) ? text.destinationInvalid : text.planFailed);
     }
-    void drainPlanQueue(choice);
-  }, [drainPlanQueue]);
+  }, [port, initTicks, loadPages]);
 
   const resolveDestination = useCallback(async (folder: OrganizeFolder): Promise<OrganizeDestination> => {
     try {
@@ -211,7 +167,6 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
   const confirmSources = useCallback(async (picked: readonly OrganizeFolder[], openDialog: () => void) => {
     if (picked.length === 0) return;
     const generation = ++planGeneration.current;
-    waitingChoice.current = null;
     setSourcePickerOpen(false);
     const next = [...picked];
     setFolders(next);
@@ -229,7 +184,7 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
     if (!mounted.current || generation !== planGeneration.current) return;
     setDestination(dest);
     destinationRef.current = dest;
-    requestPlan(picked, dest, allTogetherRef.current);
+    void requestPlan(picked, dest, allTogetherRef.current);
   }, [defaultDestination, resolveDestination, requestPlan]);
 
   const confirmDestination = useCallback((target: { id: string | null; name: string }) => {
@@ -243,14 +198,14 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
       setDestination(resolved);
       destinationRef.current = resolved;
     });
-    if (foldersRef.current.length > 0) requestPlan(foldersRef.current, dest, allTogetherRef.current);
+    if (foldersRef.current.length > 0) void requestPlan(foldersRef.current, dest, allTogetherRef.current);
   }, [resolveDestination, requestPlan]);
 
   const changeAllTogether = useCallback((value: boolean) => {
     allTogetherRef.current = value;
     setAllTogether(value);
     const dest = destinationRef.current;
-    if (dest && foldersRef.current.length > 0) requestPlan(foldersRef.current, dest, value);
+    if (dest && foldersRef.current.length > 0) void requestPlan(foldersRef.current, dest, value);
   }, [requestPlan]);
 
   const changeOwnFolders = useCallback((value: boolean) => {
@@ -279,7 +234,7 @@ export function useOrganizePlan(port: LibraryPort, sessionId: string, options: U
   const reloadCurrentPlan = useCallback(() => {
     const dest = destinationRef.current;
     if (dest && foldersRef.current.length > 0) {
-      requestPlan(foldersRef.current, dest, allTogetherRef.current);
+      void requestPlan(foldersRef.current, dest, allTogetherRef.current);
     } else if (foldersRef.current.length > 0) {
       void confirmSources(foldersRef.current, () => undefined);
     }

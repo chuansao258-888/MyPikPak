@@ -288,7 +288,7 @@ impl Engine {
         else {
             return;
         };
-        self.notify_target_throttled(&account, target.as_ref());
+        self.notify_target_throttled(&account, target.as_ref(), false);
     }
 
     /// F9: one list throttle per (account, target folder) for all jobs; the
@@ -297,6 +297,7 @@ impl Engine {
         &mut self,
         account: &mypikpak_domain::session::AccountScope,
         target: Option<&mypikpak_domain::drive::EntryId>,
+        job_ended: bool,
     ) {
         let now = self.clock.now_ms();
         let key = (account.clone(), target.cloned());
@@ -306,8 +307,16 @@ impl Engine {
             return;
         }
         self.last_list_notify_ms.insert(key, now);
-        if let Some(assembly) = self.upload.as_ref() {
-            assembly.completion.notify(account, target);
+        if let Some(observer) = self
+            .upload
+            .as_ref()
+            .and_then(|assembly| assembly.completion.observer())
+        {
+            if job_ended {
+                observer.upload_job_ended(account, target);
+            } else {
+                observer.upload_completed(account, target);
+            }
         }
     }
 
@@ -329,7 +338,7 @@ impl Engine {
                     .saturating_sub(now.saturating_sub(*last))
             });
         if wait == 0 {
-            self.notify_target_throttled(&account, target.as_ref());
+            self.notify_target_throttled(&account, target.as_ref(), true);
             return;
         }
         let Some(epoch) = self.current.as_ref().map(|current| current.epoch) else {

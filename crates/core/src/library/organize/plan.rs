@@ -10,11 +10,11 @@ use mypikpak_domain::{
     },
 };
 
-use super::OrganizePlanStart;
 use super::classify::{
     NameFit, NameShape, better_match, classify_file_name, classify_folder_name, compare_pair_names,
     decide_group, own_folder_name,
 };
+use super::{OrganizePlanStart, PreviewTurn};
 use crate::library::LibraryService;
 
 struct ContainerTask {
@@ -39,6 +39,18 @@ impl LibraryService {
         folder_ids: &[String],
         destination_id: &str,
         all_together: bool,
+    ) -> Result<OrganizePlanStart, DomainError> {
+        self.organize_plan_of(expected, folder_ids, destination_id, all_together, None)
+    }
+
+    // reuse-ignore: the body of organize_plan; a preview also names its turn
+    pub(super) fn organize_plan_of(
+        &self,
+        expected: &str,
+        folder_ids: &[String],
+        destination_id: &str,
+        all_together: bool,
+        preview: Option<PreviewTurn>,
     ) -> Result<OrganizePlanStart, DomainError> {
         if folder_ids.is_empty()
             || folder_ids.len() > crate::limits::LIBRARY_ORGANIZE_MAX_PICKED
@@ -375,7 +387,8 @@ impl LibraryService {
             left_out,
         };
         self.refence(expected, epoch, &account)?;
-        self.organize_state.store_plan(plan, expected, epoch);
+        self.organize_state
+            .store_plan(plan, expected, epoch, preview)?;
         self.organize_state
             .watch_session(expected, epoch, &self.session, &self.tasks);
         Ok(OrganizePlanStart {

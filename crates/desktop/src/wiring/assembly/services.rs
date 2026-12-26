@@ -301,6 +301,7 @@ impl AppState {
             Arc::new(crate::wiring::library::organize::CloudOrganize::new(
                 drive_service.clone(),
                 trash_service.clone(),
+                observed_drive.clone(),
             ));
         Ok(Self {
             library: library_store.map(|store| {

@@ -785,13 +785,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     }
 
     /// LUP-B14/B18: the read-only target-directory listing of a folder job.
-    // reuse-ignore: UploadRemote port impl returning UploadTargetChild; name overlap with the DTO only
+    // reuse-ignore: UploadRemote port impl returning UploadTargetListing; name overlap with the DTO only
     fn list_upload_target<'a>(
         &'a self,
         account: &'a AccountScope,
         target: Option<&'a EntryId>,
         relative_dir: &'a str,
-    ) -> TransferFuture<'a, Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>> {
+    ) -> TransferFuture<'a, Option<mypikpak_core::transfers::ports::UploadTargetListing>> {
         Box::pin(async move {
             let pace = Arc::clone(&lock(&self.pace));
             let watch = super::paced::PacedList::new(&pace);

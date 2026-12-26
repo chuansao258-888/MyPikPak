@@ -462,7 +462,7 @@ describe("library organize review2 repairs (ORGUI2-1..6, LIB-B62..B66)", () => {
     }));
   });
 
-  it("lib_b66_serializes_plans_coalesces_waiting_choice_keeps_loading_and_preserves_latest_core_plan", async () => {
+  it("lib_b66_each_choice_asks_at_once_keeps_loading_and_only_the_latest_plan_is_shown", async () => {
     const rows: OrganizeRow[] = Array.from({ length: 450 }, (_, index) => ({
       rowId: `demo|N-${index}`, key: { family: "demo", number: `N-${index}` }, decision: "pair", ticked: true,
       unitId: `u-${index}`, targetFolderName: `N-${index}.示例`,
@@ -477,7 +477,7 @@ describe("library organize review2 repairs (ORGUI2-1..6, LIB-B62..B66)", () => {
       onPlan: async () => {
         planCallCount += 1;
         if (planCallCount === 1) await firstPlanGate.promise;
-        else if (planCallCount === 2) await secondPlanGate.promise;
+        else if (planCallCount === 3) await secondPlanGate.promise;
       },
     });
     let model!: OrganizeModel;
@@ -492,20 +492,20 @@ describe("library organize review2 repairs (ORGUI2-1..6, LIB-B62..B66)", () => {
     act(() => { model.changeAllTogether(false); });
     act(() => { model.confirmDestination({ id: "root-b", name: "B" }); });
 
-    // Only one organizePlan request may be in flight; dialog stays in loading state.
-    expect(fake.port.organizePlan).toHaveBeenCalledTimes(1);
+    // LIB-B68: each choice asks at once and does not wait for A; the dialog stays in loading state.
+    expect(fake.port.organizePlan).toHaveBeenCalledTimes(3);
     expect(model.planState).toBe("loading");
 
-    // Release A: A's answer is discarded, loading stays on, and C (not B) runs next.
+    // Release A: core has ended it, loading stays on, and nothing further is asked.
     await act(async () => { firstPlanGate.resolve(); });
-    await waitFor(() => expect(fake.port.organizePlan).toHaveBeenCalledTimes(2));
+    expect(fake.port.organizePlan).toHaveBeenCalledTimes(3);
     expect(fake.port.organizePlan).toHaveBeenLastCalledWith(expect.objectContaining({
       destinationId: "root-b",
       allTogether: false,
     }));
     expect(model.planState).toBe("loading");
 
-    // Release C: C replaces A in the core's single-plan slot, pages cleanly and can start.
+    // Release C: C is in the core's single-plan slot, pages cleanly and can start.
     await act(async () => { secondPlanGate.resolve(); });
     await waitFor(() => expect(model.planComplete).toBe(true));
     expect(model.planState).toBe("ready");
@@ -517,8 +517,8 @@ describe("library organize review2 repairs (ORGUI2-1..6, LIB-B62..B66)", () => {
     expect(model.dialogError).toBe("");
   });
 
-  it("lib_b66_closing_dialog_or_changing_session_drops_waiting_choice", async () => {
-    // Part 1: closing the dialog drops the queued choice.
+  it("lib_b66_an_answer_after_closing_the_dialog_or_changing_the_session_is_not_shown", async () => {
+    // Part 1: closing the dialog.
     const gate1 = deferred<void>();
     const fake1 = makePort({ onPlan: () => gate1.promise });
     let model1!: OrganizeModel;
@@ -526,13 +526,13 @@ describe("library organize review2 repairs (ORGUI2-1..6, LIB-B62..B66)", () => {
     act(() => { void model1.confirmSources([{ id: "root-a", name: "A" }]); });
     await waitFor(() => expect(fake1.port.organizePlan).toHaveBeenCalledTimes(1));
 
-    act(() => { model1.changeAllTogether(false); });
     act(() => { model1.setDialogOpen(false); });
     await act(async () => { gate1.resolve(); });
     await act(async () => undefined);
     expect(fake1.port.organizePlan).toHaveBeenCalledTimes(1);
+    expect(model1.plan).toBeNull();
 
-    // Part 2: changing the session drops the queued choice.
+    // Part 2: changing the session.
     cleanup();
     const gate2 = deferred<void>();
     const fake2 = makePort({ onPlan: () => gate2.promise });
@@ -542,12 +542,38 @@ describe("library organize review2 repairs (ORGUI2-1..6, LIB-B62..B66)", () => {
     act(() => { void model2.confirmSources([{ id: "root-a", name: "A" }]); });
     await waitFor(() => expect(fake2.port.organizePlan).toHaveBeenCalledTimes(1));
 
-    act(() => { model2.changeAllTogether(false); });
     rendered.rerender(<Host fake={fake2} listDirectory={listDirectory} sessionId="session-2" expose={(m) => { model2 = m; }} />);
     await act(async () => { gate2.resolve(); });
     await act(async () => undefined);
     expect(fake2.port.organizePlan).toHaveBeenCalledTimes(1);
     expect(model2.plan).toBeNull();
+  });
+
+  it("lib_b68_after_closing_a_loading_dialog_other_folders_ask_at_once_and_only_their_answer_is_shown", async () => {
+    const olderGate = deferred<void>();
+    const newerGate = deferred<void>();
+    const fake = makePort({ onPlan: ({ folderIds }) => (folderIds[0] === "root-a" ? olderGate.promise : newerGate.promise) });
+    let model!: OrganizeModel;
+    render(<Host fake={fake} listDirectory={makeListDirectory()} expose={(m) => { model = m; }} />);
+    act(() => { void model.confirmSources([{ id: "root-a", name: "A" }]); });
+    await waitFor(() => expect(fake.port.organizePlan).toHaveBeenCalledTimes(1));
+
+    act(() => { model.setDialogOpen(false); });
+    act(() => { void model.confirmSources([{ id: "root-b", name: "B" }]); });
+    await waitFor(() => expect(fake.port.organizePlan).toHaveBeenCalledTimes(2));
+    expect(fake.port.organizePlan).toHaveBeenLastCalledWith(expect.objectContaining({ folderIds: ["root-b"], destinationId: "root-b" }));
+
+    // The older answer changes nothing, neither as a plan nor as an error.
+    await act(async () => { olderGate.resolve(); });
+    expect(model.planState).toBe("loading");
+    expect(model.dialogError).toBe("");
+    expect(model.plan).toBeNull();
+
+    await act(async () => { newerGate.resolve(); });
+    await waitFor(() => expect(model.planComplete).toBe(true));
+    expect(model.plan!.destinationId).toBe("root-b");
+    expect(fake.storedPlanId()).toBe(model.plan!.planId);
+    expect(fake.port.organizePlan).toHaveBeenCalledTimes(2);
   });
 
   it("orgui2_6_ipc_failed_maps_to_dedicated_copy_in_error_and_refusal_text", () => {

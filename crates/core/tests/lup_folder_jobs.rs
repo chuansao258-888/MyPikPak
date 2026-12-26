@@ -2152,3 +2152,87 @@ async fn lupui2_4_folder_scan_leaves_task_revision_unchanged() {
         }
     }
 }
+
+fn set_files(dirs: impl IntoIterator<Item = String>) -> Vec<JobFile> {
+    dirs.into_iter()
+        .map(|rel_dir| JobFile {
+            name: format!("{rel_dir}.jpg"),
+            rel_dir,
+            size: 6,
+        })
+        .collect()
+}
+
+/// LIB-B68: the end check gives each complete list to the index, the folder of
+/// the job first, and asks the server for none of them twice.
+#[tokio::test(start_paused = true)]
+async fn lib_b68_the_end_check_hands_over_each_folder_without_another_list() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let clock = TestClock::manual_at(0);
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    let mut files = flat_files(2);
+    files.extend(set_files((0..300).map(|index| format!("set-{index:03}"))));
+    fx.source.add_folder("g1", "pics", files);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    let listings = fx.index.listings.lock().unwrap().clone();
+    assert_eq!(listings.len(), 301);
+    assert_eq!(
+        listings[0],
+        ("pics".to_owned(), 2),
+        "the parent comes first"
+    );
+    assert!(
+        listings[1..]
+            .iter()
+            .all(|(dir, rows)| dir.starts_with("pics/set-") && *rows == 1)
+    );
+    // 301 lists before the first file of a folder, 301 at the end.
+    assert!(fx.peer.lists.load(Relaxed) <= 602);
+    clock.advance(11_000);
+    tokio::time::sleep(std::time::Duration::from_secs(11)).await;
+    assert_eq!(
+        fx.index.job_ends.load(Relaxed),
+        1,
+        "the target is listed for the row of the job's folder"
+    );
+}
+
+/// LIB-B68: a folder that is not there is no listing, nor is a failed list.
+#[tokio::test(start_paused = true)]
+async fn lib_b68_a_missing_or_failed_list_is_not_handed_over() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let fx = LupFixture::new().await;
+    fx.peer.missing.lock().unwrap().insert("gone.jpg".into());
+    let mut files = flat_files(1);
+    files.extend(set_files(["gone".to_owned()]));
+    fx.source.add_folder("g1", "pics", files);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    fx.wait_folders(|view| job_of(view, 0).state == UploadFolderJobViewState::Done)
+        .await;
+    let given = |fx: &LupFixture| -> Vec<String> {
+        let listings = fx.index.listings.lock().unwrap();
+        let mut dirs: Vec<String> = listings.iter().map(|(dir, _)| dir.clone()).collect();
+        dirs.dedup();
+        dirs
+    };
+    assert_eq!(given(&fx), ["pics"]);
+
+    // The clock stands still: the failed list is asked again only after 30 s.
+    let fx = LupFixture::with_clock(TestClock::manual()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    let mut files = flat_files(1);
+    files.extend(set_files(["bad".to_owned()]));
+    fx.source.add_folder("g1", "pics", files);
+    let (last, release) = fx.peer.gate_put(2);
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    last.await.unwrap();
+    let before = fx.peer.lists.load(Relaxed);
+    fx.peer.unreadable.lock().unwrap().insert("pics/bad".into());
+    release.send(()).unwrap();
+    fx.wait_folders(|_| fx.peer.lists.load(Relaxed) >= before + 2)
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    assert_eq!(given(&fx), ["pics"]);
+}

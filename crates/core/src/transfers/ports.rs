@@ -530,10 +530,10 @@ pub struct UploadFolderFailure {
 }
 
 pub use super::upload::{
-    FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile,
+    FolderCount, FolderDirEntry, FolderJobSource, FolderPortion, FolderPortionFile, ListingStamp,
     MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants, UploadCheckpoint,
     UploadMultipartCheckpoint, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult,
-    UploadTarget, UploadTargetChild, UploadWrite,
+    UploadTarget, UploadTargetListing, UploadWrite,
 };
 
 #[derive(Clone, Debug)]

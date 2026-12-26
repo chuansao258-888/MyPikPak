@@ -193,7 +193,7 @@ export const library = {
     start: (count: number) => `开始整理 ${formatCount(count)} 个文件夹`,
     startFailed: "开始整理失败，请重试",
     planFailed: "读取整理预览失败，请重试",
-    planLoading: "正在读取本地索引…",
+    planLoading: "正在读取文件夹…",
     emptyReady: "没有可以整理的文件夹",
     emptyLeftOut: "没有不处理的文件夹",
     destinationInvalid: "目标文件夹要在影库文件夹里，且不能是套图文件夹",

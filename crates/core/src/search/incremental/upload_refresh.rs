@@ -11,15 +11,25 @@
 
 use std::{
     collections::{BTreeSet, HashMap},
+    future::Future,
+    pin::Pin,
     sync::Arc,
 };
 
 use mypikpak_domain::{
     drive::{DriveListQuery, EntryId},
+    error::DomainError,
     session::AccountScope,
 };
 
-use crate::{drive::DriveRemote, search::SearchService, transfers::UploadCompletionObserver};
+use crate::{
+    drive::DriveRemote,
+    search::{
+        SearchService,
+        local::folder::{ReconcileCommit, ReconcileFence},
+    },
+    transfers::{ListingStamp, UploadCompletionObserver, UploadTargetListing},
+};
 
 use super::{folder_reconcile, reconcile_scope::ScopeEpochs, write_through::ObservedDriveRemote};
 
@@ -51,9 +61,102 @@ impl UploadCompletionObserver for ObservedDriveRemote {
     fn upload_completed(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
         self.schedule_refresh(account, target_folder, false);
     }
+
+    fn upload_job_ended(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
+        self.schedule_refresh(account, target_folder, true);
+    }
+
+    fn listing_started(&self, account: &AccountScope) -> Option<ListingStamp> {
+        Some(ListingStamp {
+            fence: crate::shared::sync::lock(&self.search.state).reconcile_fence_of(account),
+            opened: self.scope_epochs.latest(),
+        })
+    }
+
+    // reuse-ignore: writes one folder list into the index; settlements observes finished uploads
+    fn folder_listed<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        listing: &'a UploadTargetListing,
+        stamp: ListingStamp,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            match self.commit_listing(account, listing, stamp).await {
+                Ok(ReconcileCommit::Committed) => {}
+                Ok(ReconcileCommit::MutationStale | ReconcileCommit::NotApplied) => {
+                    self.schedule_refresh(account, listing.folder.as_ref(), true);
+                }
+                Err(_) => self.search.diag_line("upload_listing outcome=error"),
+            }
+        })
+    }
 }
 
 impl ObservedDriveRemote {
+    /// LIB-B68: a page that opened the folder after `stamp` has the newer list.
+    // reuse-ignore: writes a list that is already here; crawl_and_reconcile asks the server for one
+    async fn commit_listing(
+        &self,
+        account: &AccountScope,
+        listing: &UploadTargetListing,
+        stamp: ListingStamp,
+    ) -> Result<ReconcileCommit, DomainError> {
+        let folder = listing.folder.as_ref();
+        let parent = folder.map(|id| id.0.as_str());
+        // The listing makes no scope: the folders of one job would push the
+        // scopes of open pages out.
+        let _gate = match self.scope_epochs.current(account, parent) {
+            Some(_) => Some(self.scope_epochs.acquire(account, parent).await),
+            None => None,
+        };
+        if self
+            .scope_epochs
+            .current(account, parent)
+            .is_some_and(|epoch| epoch > stamp.opened)
+        {
+            return Ok(ReconcileCommit::MutationStale);
+        }
+        let fence = ReconcileFence {
+            before: stamp.fence,
+            background: self.scope_epochs.opened(account, parent).is_none(),
+        };
+        self.search
+            .reconcile_folder(account, folder, &listing.entries, fence)
+            .await
+    }
+
+    /// LIB-B68: reads one folder to its end into the index, opened by a page or
+    /// not; the caller waits for it. `Ok` means that the list was written.
+    // reuse-ignore: session entry of the organize port; the crawl itself is crawl_and_reconcile
+    pub async fn read_folder(
+        &self,
+        expected_session_id: &str,
+        folder: &EntryId,
+    ) -> Result<(), DomainError> {
+        let account = self
+            .search
+            .with_account(expected_session_id, |_, account| Ok(account.clone()))?;
+        let epoch = self
+            .scope_epochs
+            .current_or_initialize(&account, Some(&folder.0))
+            .await;
+        let query = DriveListQuery {
+            parent_id: Some(folder.clone()),
+            ..Default::default()
+        };
+        folder_reconcile::crawl_and_reconcile(
+            &self.inner,
+            &self.search,
+            &self.scope_epochs,
+            &account,
+            &query,
+            epoch,
+            true,
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// LC-5: the server converted `entry_ids` in place (same id, now a `.tar`
     /// file) or may have. Each parent folder is refreshed once. `origin` is the
     /// folder they were picked in; `None` is the root or a facet page, so the
@@ -167,7 +270,8 @@ impl ObservedDriveRemote {
                         match registry.entries.get_mut(&key) {
                             Some(entry) if entry.seq == seq => {
                                 entry.running = true;
-                                entry.unopened_too
+                                // A single upload during this run asks for less.
+                                std::mem::take(&mut entry.unopened_too)
                             }
                             // Evicted while the window was open: superseded.
                             _ => return,
@@ -219,10 +323,10 @@ async fn refresh_folder(
         .remove(&(account.clone(), parent.map(str::to_owned)));
     let epoch = if unopened_too {
         scope_epochs.current_or_initialize(account, parent).await
-    } else if let Some(epoch) = scope_epochs.current(account, parent) {
+    } else if let Some(epoch) = scope_epochs.opened(account, parent) {
         epoch
     } else {
-        // The folder was never opened through the observed remote in this
+        // No page opened the folder through the observed remote in this
         // process: there is no live listing to gain the new row.
         search.diag_line("upload_refresh outcome=no_scope");
         return false;
@@ -233,9 +337,17 @@ async fn refresh_folder(
     };
     // The commit publishes the DriveChange through `reconcile_folder`; a
     // superseded or failed crawl leaves the open listing untouched.
-    if folder_reconcile::crawl_and_reconcile(inner, search, scope_epochs, account, &query, epoch)
-        .await
-        .is_err()
+    if folder_reconcile::crawl_and_reconcile(
+        inner,
+        search,
+        scope_epochs,
+        account,
+        &query,
+        epoch,
+        unopened_too,
+    )
+    .await
+    .is_err()
     {
         search.diag_line("upload_refresh outcome=error");
     }

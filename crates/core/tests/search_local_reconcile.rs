@@ -12,6 +12,7 @@ use mypikpak_core::search::{
     AllPage, IndexPatch, IndexedEntry, ListedEntry, ObservedDriveRemote, ObservedTrashRemote,
     SearchIndexStore,
 };
+use mypikpak_core::transfers::{UploadCompletionObserver, ports::UploadTargetListing};
 use mypikpak_core::trash::TrashRemote;
 use mypikpak_domain::drive::{
     DriveListQuery, DrivePage, EntryCategory, EntryId, EntryKind, FilterCategory,
@@ -1365,4 +1366,289 @@ async fn retry_policy_reconcile() {
         1,
         "fatal errors are not retried"
     );
+}
+
+// ---------------------------------------------------------------------------
+// LIB-B68: the end check of a folder job gives its complete lists to the index.
+// ---------------------------------------------------------------------------
+
+fn b68_listing(folder: &str, items: &[(&str, &str)]) -> UploadTargetListing {
+    UploadTargetListing {
+        folder: Some(EntryId(folder.to_owned())),
+        entries: b19_page(items).items,
+    }
+}
+
+async fn b68_hand_over(
+    observed: &Arc<ObservedDriveRemote>,
+    account: &AccountScope,
+    listing: &UploadTargetListing,
+) {
+    let stamp = observed.listing_started(account).expect("stamp");
+    observed.folder_listed(account, listing, stamp).await;
+}
+
+#[tokio::test]
+async fn lib_b68_a_handed_over_list_writes_rows_and_coverage_without_a_request() {
+    let account: AccountScope = "acc-b68-write".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-write").await;
+    let observed = remote(&inner, &h.service);
+    let mut top = b68_listing("job", &[("job-1", "a.txt")]);
+    top.entries.push(folder("job-sub", "Sub"));
+    b68_hand_over(&observed, &account, &top).await;
+    b68_hand_over(
+        &observed,
+        &account,
+        &b68_listing("job-sub", &[("sub-1", "b.txt")]),
+    )
+    .await;
+
+    for (id, parent) in [("job-1", "job"), ("job-sub", "job"), ("sub-1", "job-sub")] {
+        let row = h.store.entry(&account, id).unwrap().expect(id);
+        assert_eq!(row.parent_id.as_deref(), Some(parent));
+    }
+    for parent in ["job", "job-sub"] {
+        let coverage = h.store.folder_coverage(&account, Some(parent)).unwrap();
+        assert!(coverage.complete && coverage.last_reconciled_at_ms.is_some());
+    }
+    assert_eq!(inner.reconcile_calls.load(Relaxed), 0);
+}
+
+#[tokio::test]
+async fn lib_b68_the_open_crawl_of_another_folder_survives_the_lists_of_a_job() {
+    let account: AccountScope = "acc-b68-open".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-open").await;
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    // More folders than the registry of open scopes holds.
+    for index in 0..300 {
+        let file = format!("new-{index}");
+        b68_hand_over(
+            &observed,
+            &account,
+            &b68_listing(&format!("set-{index}"), &[(file.as_str(), "a.txt")]),
+        )
+        .await;
+    }
+    let _ = gate_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(b19d_calls(&inner, "dir"), 1, "the page is not listed again");
+    assert_eq!(sorted_ids(&page.items), vec!["doc-1".to_owned()]);
+    assert!(h.store.entry(&account, "ghost").unwrap().is_none());
+    assert!(h.store.entry(&account, "new-299").unwrap().is_some());
+}
+
+/// A row that another folder holds has moved: the other crawls read again (BRW-B19d).
+#[tokio::test]
+async fn lib_b68_a_list_with_a_moved_row_still_stales_the_other_crawl() {
+    let account: AccountScope = "acc-b68-moved".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-moved").await;
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt"), ("ghost", "ghost.txt")]));
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    b68_hand_over(
+        &observed,
+        &account,
+        &b68_listing("job", &[("ghost", "ghost.txt")]),
+    )
+    .await;
+    let _ = gate_tx.send(());
+    b19_join(running).await;
+
+    assert_eq!(b19d_calls(&inner, "dir"), 2);
+    let row = h.store.entry(&account, "ghost").unwrap().expect("ghost");
+    assert_eq!(row.parent_id.as_deref(), Some("job"));
+}
+
+#[tokio::test]
+async fn lib_b68_a_list_that_comes_too_late_reads_its_folder_once() {
+    let account: AccountScope = "acc-b68-late".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-late").await;
+    inner.queue_reconcile(b19_page(&[("job-2", "b.txt")]));
+    let observed = remote(&inner, &h.service);
+    let stamp = observed.listing_started(&account).expect("stamp");
+    h.service
+        .apply_changes(&account, vec![b19_upsert("other", "ydir")]);
+    let late = b68_listing("job", &[("job-1", "a.txt")]);
+    observed.folder_listed(&account, &late, stamp).await;
+
+    wait_for(|| h.store.entry(&account, "job-2").unwrap().is_some()).await;
+    assert!(h.store.entry(&account, "job-1").unwrap().is_none());
+    assert_eq!(b19d_calls(&inner, "job"), 1);
+
+    // A page opened the folder after the list began: its own list is newer.
+    let stamp = observed.listing_started(&account).expect("stamp");
+    b19d_open(&observed, &account, "ydir").await;
+    let late = b68_listing("ydir", &[("old", "old.txt")]);
+    observed.folder_listed(&account, &late, stamp).await;
+    assert!(h.store.entry(&account, "old").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn lib_b68_the_end_of_a_job_lists_a_target_that_no_page_opened() {
+    let account: AccountScope = "acc-b68-target".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-target").await;
+    let mut page = b19_page(&[("y-1", "y1.txt")]);
+    page.items.push(folder("job", "Job"));
+    inner.queue_reconcile(page);
+    let observed = remote(&inner, &h.service);
+    let target = EntryId("ydir".into());
+    observed.upload_job_ended(&account, Some(&target));
+    wait_for(|| h.store.entry(&account, "job").unwrap().is_some()).await;
+    assert_eq!(b19d_calls(&inner, "ydir"), 1);
+}
+
+/// The end of a job leaves no mark of an open page on its target.
+#[tokio::test]
+async fn lib_b68_single_uploads_list_no_target_that_only_a_job_opened() {
+    let account: AccountScope = "acc-b68-mark".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-mark").await;
+    inner.queue_reconcile(b19_page(&[("y-1", "y1.txt"), ("y-2", "y2.txt")]));
+    inner.queue_reconcile(b19_page(&[("y-1", "y1.txt"), ("y-3", "y3.txt")]));
+    let observed = remote(&inner, &h.service);
+    let target = EntryId("ydir".into());
+    observed.upload_job_ended(&account, Some(&target));
+    wait_for(|| h.store.entry(&account, "y-2").unwrap().is_some()).await;
+    for _ in 0..10 {
+        observed.upload_completed(&account, Some(&target));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(b19d_calls(&inner, "ydir"), 1);
+
+    observed.upload_job_ended(&account, Some(&target));
+    wait_for(|| h.store.entry(&account, "y-3").unwrap().is_some()).await;
+    assert_eq!(b19d_calls(&inner, "ydir"), 2);
+
+    // A page opens the folder: from here on a single upload lists it again.
+    b19d_open(&observed, &account, "ydir").await;
+    observed.upload_completed(&account, Some(&target));
+    wait_for(|| b19d_calls(&inner, "ydir") == 3).await;
+}
+
+/// The page has the folder open, so a row that a background list adds makes the
+/// older crawl of the page read again (BRW-B19d).
+#[tokio::test]
+async fn lib_b68_an_older_crawl_of_the_open_folder_keeps_a_row_that_a_list_added() {
+    let account: AccountScope = "acc-b68-same".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-same").await;
+    let before = [("doc-1", "notes.txt"), ("ghost", "ghost.txt")];
+    let mut after = b19_page(&before);
+    after.items.push(folder("job", "Job"));
+    inner.queue_reconcile(b19_page(&before));
+    inner.queue_reconcile(after.clone());
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    let listing = UploadTargetListing {
+        folder: Some(EntryId("dir".into())),
+        entries: after.items,
+    };
+    b68_hand_over(&observed, &account, &listing).await;
+    assert!(h.store.entry(&account, "job").unwrap().is_some());
+    let _ = gate_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(b19d_calls(&inner, "dir"), 2, "the crawl reads again");
+    assert!(h.store.entry(&account, "job").unwrap().is_some());
+    assert!(sorted_ids(&page.items).contains(&"job".to_owned()));
+}
+
+#[tokio::test]
+async fn lib_b68_a_read_that_wrote_nothing_is_an_error() {
+    let account: AccountScope = "acc-b68-unread".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-unread").await;
+    let view = h.session.restore_or_get_session().await.unwrap();
+    let sid = view.session.unwrap().session_id;
+    let observed = remote(&inner, &h.service);
+    let read = |id: &'static str| {
+        let observed = Arc::clone(&observed);
+        let sid = sid.clone();
+        tokio::spawn(async move { observed.read_folder(&sid, &EntryId(id.into())).await })
+    };
+    let mut releases = Vec::new();
+    for _ in 0..4 {
+        let (release, gate) = oneshot::channel();
+        inner.inner.list_gates.lock().unwrap().push_back(gate);
+        releases.push(release);
+    }
+    let mut releases = releases.into_iter();
+
+    // Every attempt meets a change of another folder.
+    let discarded = read("box");
+    for attempt in 1..=3 {
+        b19_wait_calls(&inner.reconcile_calls, attempt).await;
+        h.service.apply_changes(
+            &account,
+            vec![b19_upsert(&format!("elsewhere-{attempt}"), "other-dir")],
+        );
+        let _ = releases.next().unwrap().send(());
+    }
+    assert_eq!(discarded.await.unwrap(), Err(DomainError::RequestConflict));
+
+    // A page opens the folder while it is read.
+    let superseded = read("ydir");
+    b19_wait_calls(&inner.reconcile_calls, 4).await;
+    b19d_open(&observed, &account, "ydir").await;
+    let _ = releases.next().unwrap().send(());
+    assert_eq!(superseded.await.unwrap(), Err(DomainError::RequestConflict));
+
+    assert_eq!(inner.reconcile_calls.load(Relaxed), 4);
+    // The store of this test calls a folder complete while the index is; a
+    // commit would have left its time.
+    let coverage = h.store.folder_coverage(&account, Some("box")).unwrap();
+    assert_eq!(coverage.last_reconciled_at_ms, None);
+}
+
+/// The first commit of a folder must not make the reads beside it start again.
+#[tokio::test]
+async fn lib_b68_folders_read_side_by_side_need_one_list_each() {
+    let account: AccountScope = "acc-b68-read".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-b68-read").await;
+    let view = h.session.restore_or_get_session().await.unwrap();
+    let sid = view.session.unwrap().session_id;
+    let mut releases = Vec::new();
+    for id in ["r-0", "r-1", "r-2"] {
+        inner.queue_reconcile(b19_page(&[(id, "a.txt")]));
+        let (release, gate) = oneshot::channel();
+        inner.inner.list_gates.lock().unwrap().push_back(gate);
+        releases.push(release);
+    }
+    let observed = remote(&inner, &h.service);
+    let folders = ["box-0", "box-1", "box-2"];
+    let reads = folders.map(|folder| {
+        let observed = Arc::clone(&observed);
+        let sid = sid.clone();
+        tokio::spawn(async move { observed.read_folder(&sid, &EntryId(folder.into())).await })
+    });
+    b19_wait_calls(&inner.reconcile_calls, 3).await;
+    for release in releases {
+        let _ = release.send(());
+    }
+    for read in reads {
+        assert_eq!(read.await.unwrap(), Ok(()));
+    }
+    assert_eq!(inner.reconcile_calls.load(Relaxed), 3);
+    for folder in folders {
+        let coverage = h.store.folder_coverage(&account, Some(folder)).unwrap();
+        assert!(coverage.complete, "{folder}");
+    }
+
+    let folder = EntryId("box-0".into());
+    assert_eq!(
+        observed.read_folder("signed-out", &folder).await,
+        Err(DomainError::SessionChanged)
+    );
+    assert_eq!(inner.reconcile_calls.load(Relaxed), 3);
 }

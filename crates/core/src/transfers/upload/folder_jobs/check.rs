@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use mypikpak_domain::{
+    drive::{DriveEntry, EntryKind},
     error::DomainError,
     transfers::{UploadFolderJobRecord, UploadFolderJobState},
 };
@@ -13,10 +14,10 @@ use super::{
 };
 use crate::transfers::{
     engine::core::Engine,
-    ports::{FolderDirEntry, SourceGrants, UploadRemote, UploadTargetChild},
+    ports::{FolderDirEntry, SourceGrants, UploadRemote},
     state::{MISSING_AFTER_RETRY, candidate_name},
     store_call::store_call,
-    upload::runner::UploadFence,
+    upload::{UploadCompletionSlot, runner::UploadFence},
 };
 
 #[derive(Default)]
@@ -77,6 +78,7 @@ impl Engine {
                 let result = compare_job_dirs(
                     assembly.source.as_ref(),
                     assembly.remote.as_ref(),
+                    &assembly.completion,
                     fence,
                     &record,
                     failed,
@@ -156,6 +158,7 @@ impl Engine {
 async fn compare_job_dirs(
     source: &dyn SourceGrants,
     remote: &dyn UploadRemote,
+    index: &UploadCompletionSlot,
     fence: UploadFence,
     job: &UploadFolderJobRecord,
     failed: HashMap<String, Option<String>>,
@@ -177,13 +180,21 @@ async fn compare_job_dirs(
             Err(error) => return Err(error),
         };
         let remote_dir = job_relative_dir(&job.display_name, &dir);
-        let children = fence
+        // LIB-B68: the index takes each complete list; parents come first in `dirs`.
+        let observer = index.observer();
+        let stamp = observer
+            .as_ref()
+            .and_then(|observer| observer.listing_started(&job.account));
+        let listing = fence
             .call(
                 "drive.list.children",
                 remote.list_upload_target(&job.account, job.target.as_ref(), &remote_dir),
             )
-            .await?
-            .unwrap_or_default();
+            .await?;
+        if let (Some(observer), Some(stamp), Some(listing)) = (&observer, stamp, &listing) {
+            observer.folder_listed(&job.account, listing, stamp).await;
+        }
+        let children = listing.map(|listing| listing.entries).unwrap_or_default();
         let missing = missing_entries(&entries, &children);
         result.total += entries.len() as u64;
         if result.total > mypikpak_domain::limits::UPLOAD_JOB_MAX_FILES as u64 {
@@ -214,15 +225,18 @@ async fn compare_job_dirs(
 /// child counts once.
 fn missing_entries<'a>(
     entries: &'a [FolderDirEntry],
-    children: &[UploadTargetChild],
+    children: &[DriveEntry],
 ) -> Vec<&'a FolderDirEntry> {
     let source_names: HashSet<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
     let mut available = HashMap::new();
-    for child in children.iter().filter(|child| !child.folder) {
+    for child in children
+        .iter()
+        .filter(|child| child.kind != EntryKind::Folder)
+    {
         *available
             .entry(child.name.as_str())
             .or_insert_with(HashMap::new)
-            .entry(child.size)
+            .entry(child.size_bytes.unwrap_or(0))
             .or_insert(0_usize) += 1;
     }
     let mut take = |name: &str, size: u64| {

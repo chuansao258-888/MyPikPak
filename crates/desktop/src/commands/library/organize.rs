@@ -51,16 +51,14 @@ pub async fn library_organize_plan<R: Runtime>(
         ORGANIZE_PLAN_OPERATION,
         |error: DomainError| IpcError::from(error),
         async move {
-            run_blocking(move || {
-                svc.organize_plan(
-                    &input.expected_session_id,
-                    &input.folder_ids,
-                    &input.destination_id,
-                    input.all_together,
-                )
-                .map(LibraryOrganizePlanDto::from)
-            })
+            svc.organize_preview(
+                &input.expected_session_id,
+                input.folder_ids,
+                input.destination_id,
+                input.all_together,
+            )
             .await
+            .map(LibraryOrganizePlanDto::from)
         },
     )
     .await

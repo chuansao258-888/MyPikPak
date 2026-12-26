@@ -13,7 +13,7 @@ use mypikpak_domain::{
 
 use crate::search::{
     SearchService,
-    drive_changes::{reconcile_children_structural, reconcile_drive_change},
+    drive_changes::{only_new_rows, reconcile_children_structural, reconcile_drive_change},
     local::rows::{filter_entries, row_to_entry},
     ports::{FolderCoverage, IndexPatch, IndexedEntry},
 };
@@ -42,6 +42,17 @@ pub(crate) enum ReconcileCommit {
     MutationStale,
     /// The patch did not land on the active generation (activation race).
     NotApplied,
+}
+
+/// What a folder listing is committed against.
+#[derive(Clone, Copy)]
+pub(crate) struct ReconcileFence {
+    /// The fence of the account before the listing began.
+    pub before: u64,
+    /// LIB-B68: no page asked for the listing. When it only adds rows that no
+    /// folder holds yet it is not structural, so reading many folders in a row
+    /// does not make an open page read its folder again.
+    pub background: bool,
 }
 
 struct FolderChain {
@@ -191,8 +202,12 @@ impl SearchService {
         account: &AccountScope,
         parent_id: Option<&EntryId>,
         entries: &[DriveEntry],
-        fence_before: u64,
+        fence: ReconcileFence,
     ) -> Result<ReconcileCommit, DomainError> {
+        let ReconcileFence {
+            before: fence_before,
+            background,
+        } = fence;
         let indexed: Vec<_> = entries
             .iter()
             .map(|entry| IndexedEntry {
@@ -229,7 +244,10 @@ impl SearchService {
         // failed read is conservatively structural and publishes no change.
         let stored_children = store.children(&account, parent.as_deref());
         let structural = match &stored_children {
-            Ok(rows) => reconcile_children_structural(rows, &indexed),
+            Ok(rows) => {
+                reconcile_children_structural(rows, &indexed)
+                    && !(background && only_new_rows(store.as_ref(), &account, rows, &indexed))
+            }
             Err(_) => true,
         };
         let now_ms = self.clock.now_ms();

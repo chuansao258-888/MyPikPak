@@ -409,6 +409,14 @@ pub trait LibraryStore: Send + Sync {
     ) -> Result<Vec<String>, DomainError> {
         Ok(Vec::new())
     }
+    /// LIB-B70: the indexed folders among these without complete coverage.
+    fn organize_uncovered_folders(
+        &self,
+        _account: &str,
+        _folder_ids: &[String],
+    ) -> Result<Vec<String>, DomainError> {
+        Ok(Vec::new())
+    }
     /// LIB-B38: current active-generation rows for the run's entries.
     fn organize_current_entries(
         &self,

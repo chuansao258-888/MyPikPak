@@ -7,7 +7,7 @@ use mypikpak_domain::{
     session::AccountScope,
 };
 
-use mypikpak_core::sync::lock;
+use mypikpak_core::{sync::lock, transfers::ports::UploadTargetListing};
 
 use crate::ops::client::{Client, ReadWatch, filters, request};
 use crate::ops::upload::paced::PacedFile;
@@ -242,8 +242,7 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
     base: Option<&EntryId>,
     relative_dir: &str,
     watch: Option<&dyn ReadWatch>,
-) -> Result<Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>, DomainError> {
-    use mypikpak_core::transfers::ports::UploadTargetChild;
+) -> Result<Option<UploadTargetListing>, DomainError> {
     let Some(parent) = resolve_path(
         client,
         paths,
@@ -261,7 +260,7 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
     let filter_json = filters(Some(false), None, None)?;
     let mut token = None;
     let mut seen = BTreeSet::new();
-    let mut children = Vec::new();
+    let mut entries = Vec::new();
     for _ in 0..MAX_FOLDER_PAGES {
         let result = client
             .list_files_for(
@@ -281,14 +280,15 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
                 }
                 continue;
             }
-            children.push(UploadTargetChild {
-                name: entry.name,
-                size: file.size.unwrap_or(0),
-                folder: entry.kind == EntryKind::Folder,
-            });
+            entries.push(entry);
         }
         match next {
-            None => return Ok(Some(children)),
+            None => {
+                return Ok(Some(UploadTargetListing {
+                    folder: (!parent.is_empty()).then_some(EntryId(parent)),
+                    entries,
+                }));
+            }
             Some(next_token) => {
                 if !seen.insert(next_token.clone()) {
                     return Err(DomainError::DriveInvalidResponse);
@@ -585,11 +585,12 @@ mod ba18_tests {
             Ok("old".to_owned())
         );
         server.trashed.store(true, Ordering::SeqCst);
-        let children = list_target_children(&client, &paths, &account, None, "", None)
+        let listing = list_target_children(&client, &paths, &account, None, "", None)
             .await
             .unwrap()
             .unwrap();
-        assert!(children.is_empty());
+        assert!(listing.entries.is_empty());
+        assert_eq!(listing.folder, None);
         assert_eq!(paths.len(), 0);
     }
 

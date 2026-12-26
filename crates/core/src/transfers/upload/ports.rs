@@ -1,8 +1,12 @@
-use std::sync::{Arc, Mutex, atomic::AtomicBool};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Mutex, atomic::AtomicBool},
+};
 
 use bytes::Bytes;
 use mypikpak_domain::{
-    drive::EntryId,
+    drive::{DriveEntry, EntryId},
     error::DomainError,
     session::AccountScope,
     transfers::{
@@ -76,12 +80,20 @@ pub struct FolderDirEntry {
     pub path: PrivatePath,
 }
 
-/// One remote child as the target-directory listing sees it (LUP-B14/B18).
+/// One cloud folder as the target-directory listing sees it, every page read
+/// (LUP-B14/B18). `folder` is `None` for the root.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UploadTargetChild {
-    pub name: String,
-    pub size: u64,
-    pub folder: bool,
+pub struct UploadTargetListing {
+    pub folder: Option<EntryId>,
+    pub entries: Vec<DriveEntry>,
+}
+
+/// LIB-B68: the state of the index before a folder is listed; a listing whose
+/// stamp is out of date is not written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ListingStamp {
+    pub fence: u64,
+    pub opened: u64,
 }
 
 pub trait SourceGrants: Send + Sync {
@@ -326,7 +338,7 @@ pub trait UploadRemote: Send + Sync {
         _account: &'a AccountScope,
         _target: Option<&'a EntryId>,
         _relative_dir: &'a str,
-    ) -> TransferFuture<'a, Option<Vec<UploadTargetChild>>> {
+    ) -> TransferFuture<'a, Option<UploadTargetListing>> {
         Box::pin(async { Err(DomainError::UnsupportedCapability) })
     }
     fn resume_multipart<'a>(
@@ -385,6 +397,28 @@ pub trait UploadCompletionObserver: Send + Sync {
     }
 
     fn upload_completed(&self, account: &AccountScope, target_folder: Option<&EntryId>);
+
+    /// LIB-B68: a folder job ended; its target counts also when no page has
+    /// opened it, because the row of the job's folder comes from there.
+    fn upload_job_ended(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
+        self.upload_completed(account, target_folder);
+    }
+
+    /// LIB-B68: read before a folder is listed. `None`: nobody takes the listing.
+    fn listing_started(&self, _account: &AccountScope) -> Option<ListingStamp> {
+        None
+    }
+
+    /// LIB-B68: takes one folder that was listed to its end.
+    // reuse-ignore: the port method that ObservedDriveRemote::folder_listed implements
+    fn folder_listed<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _listing: &'a UploadTargetListing,
+        _stamp: ListingStamp,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async {})
+    }
 }
 
 /// UPL-PR-2: the observer belongs to the currently selected session. The slot
@@ -431,6 +465,10 @@ impl UploadCompletionSlot {
         if let Some(observer) = observer.as_ref() {
             observer.upload_completed(account, target_folder);
         }
+    }
+
+    pub(in crate::transfers) fn observer(&self) -> Option<Arc<dyn UploadCompletionObserver>> {
+        crate::shared::sync::lock(&self.0).clone()
     }
 }
 

@@ -13,7 +13,7 @@ pub(super) struct DriveChangeSubscriber {
 
 use super::{
     SearchService,
-    ports::{IndexPatch, IndexedEntry, IndexedRow},
+    ports::{IndexPatch, IndexedEntry, IndexedRow, SearchIndexStore},
 };
 
 use crate::limits::DRIVE_CHANGE_CHANNEL_CAPACITY;
@@ -249,6 +249,26 @@ pub(super) fn reconcile_children_structural(
         || stored
             .iter()
             .any(|row| !crawled.contains(row.entry_id.as_str()))
+}
+
+/// LIB-B68: true when the crawl keeps every stored child and each further row
+/// is unknown to the index, so nothing moved here from another folder.
+pub(super) fn only_new_rows(
+    store: &dyn SearchIndexStore,
+    account: &AccountScope,
+    stored: &[IndexedRow],
+    entries: &[IndexedEntry],
+) -> bool {
+    let known: HashSet<&str> = stored.iter().map(|row| row.entry_id.as_str()).collect();
+    let added: Vec<String> = entries
+        .iter()
+        .filter(|entry| !known.contains(entry.entry_id.as_str()))
+        .map(|entry| entry.entry_id.clone())
+        .collect();
+    stored.len() + added.len() == entries.len()
+        && store
+            .entries_by_ids(account, &added)
+            .is_ok_and(|rows| rows.is_empty())
 }
 
 /// BRW-B19d (PR-3): the `ReconcileParent` diff over an already-read stored

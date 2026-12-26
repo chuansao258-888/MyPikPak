@@ -3668,7 +3668,7 @@
       "kind": "rust-struct",
       "name": "OrganizePlanStart",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 34,
+      "line": 35,
       "signature": "pub struct OrganizePlanStart",
       "doc": ""
     },
@@ -3676,7 +3676,7 @@
       "kind": "rust-struct",
       "name": "OrganizeCloudEntry",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 47,
+      "line": 48,
       "signature": "pub struct OrganizeCloudEntry",
       "doc": ""
     },
@@ -3684,7 +3684,7 @@
       "kind": "rust-enum",
       "name": "OrganizeMutationOutcome",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 56,
+      "line": 57,
       "signature": "pub enum OrganizeMutationOutcome",
       "doc": ""
     },
@@ -3692,7 +3692,7 @@
       "kind": "rust-struct",
       "name": "OrganizeEntryResult",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 66,
+      "line": 67,
       "signature": "pub struct OrganizeEntryResult",
       "doc": ""
     },
@@ -3700,7 +3700,7 @@
       "kind": "rust-trait",
       "name": "OrganizeCloud",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 72,
+      "line": 73,
       "signature": "pub trait OrganizeCloud: Send + Sync",
       "doc": "The host adapter over DriveService and TrashService (LIB-B39/B40)."
     },
@@ -3708,15 +3708,23 @@
       "kind": "rust-struct",
       "name": "StoredPlan",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 134,
+      "line": 139,
       "signature": "pub(super) struct StoredPlan",
       "doc": ""
     },
     {
       "kind": "rust-struct",
+      "name": "PreviewTurn",
+      "path": "crates/core/src/library/organize/mod.rs",
+      "line": 146,
+      "signature": "pub(super) struct PreviewTurn",
+      "doc": "LIB-B68: one preview of a session; the newest is the only one that goes on."
+    },
+    {
+      "kind": "rust-struct",
       "name": "ActiveRun",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 139,
+      "line": 151,
       "signature": "pub(super) struct ActiveRun",
       "doc": ""
     },
@@ -3724,7 +3732,7 @@
       "kind": "rust-fn",
       "name": "request_stop",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 146,
+      "line": 158,
       "signature": "pub fn request_stop(&self)",
       "doc": ""
     },
@@ -3732,7 +3740,7 @@
       "kind": "rust-fn",
       "name": "stopped",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 151,
+      "line": 163,
       "signature": "pub fn stopped(&self) -> bool",
       "doc": ""
     },
@@ -3740,7 +3748,7 @@
       "kind": "rust-fn",
       "name": "watch",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 155,
+      "line": 167,
       "signature": "pub fn watch(&self) -> tokio::sync::watch::Receiver<bool>",
       "doc": ""
     },
@@ -3748,7 +3756,7 @@
       "kind": "rust-struct",
       "name": "OrganizeState",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 168,
+      "line": 181,
       "signature": "pub struct OrganizeState",
       "doc": ""
     },
@@ -3756,7 +3764,7 @@
       "kind": "rust-fn",
       "name": "next_event_seq",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 177,
+      "line": 191,
       "signature": "pub(super) fn next_event_seq(&self) -> u64",
       "doc": "LIB-B58: one monotonic counter per process, never reset across runs or undos."
     },
@@ -3764,7 +3772,7 @@
       "kind": "rust-fn",
       "name": "event_seq",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 183,
+      "line": 197,
       "signature": "pub(super) fn event_seq(&self) -> u64",
       "doc": ""
     },
@@ -3772,7 +3780,7 @@
       "kind": "rust-fn",
       "name": "attach_cloud",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 187,
+      "line": 201,
       "signature": "pub fn attach_cloud(&self, cloud: Arc<dyn OrganizeCloud>)",
       "doc": ""
     },
@@ -3780,23 +3788,39 @@
       "kind": "rust-fn",
       "name": "cloud",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 191,
+      "line": 205,
       "signature": "pub(super) fn cloud(&self) -> Result<Arc<dyn OrganizeCloud>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "begin_preview",
+      "path": "crates/core/src/library/organize/mod.rs",
+      "line": 213,
+      "signature": "pub(super) fn begin_preview(&self, session: &str, epoch: u64) -> PreviewTurn",
+      "doc": "LIB-B68: a new preview ends the older one of the session."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "preview_goes_on",
+      "path": "crates/core/src/library/organize/mod.rs",
+      "line": 223,
+      "signature": "pub(super) fn preview_goes_on(&self, session: &str, turn: PreviewTurn) -> bool",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "store_plan",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 199,
-      "signature": "pub(super) fn store_plan(&self, plan: OrganizePlan, session: &str, epoch: u64)",
-      "doc": "ORG-5: one plan per session, the newest replaces the previous one."
+      "line": 229,
+      "signature": "pub(super) fn store_plan( &self, plan: OrganizePlan, session: &str, epoch: u64, preview: Option<PreviewTurn>, ) -> Result<(), DomainError>",
+      "doc": "ORG-5: one plan per session, the newest replaces the previous one. The"
     },
     {
       "kind": "rust-fn",
       "name": "watch_session",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 207,
+      "line": 247,
       "signature": "pub(super) fn watch_session( &self, session: &str, epoch: u64, session_service: &Arc<SessionService>, tasks: &TaskRegistry, )",
       "doc": "ORG-5: sign-out (an epoch change or a closed session) clears the plan."
     },
@@ -3804,7 +3828,7 @@
       "kind": "rust-fn",
       "name": "clear_plans",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 239,
+      "line": 279,
       "signature": "fn clear_plans(inner: &Mutex<OrganizeStateInner>, session: &str, epoch: u64)",
       "doc": ""
     },
@@ -3812,7 +3836,7 @@
       "kind": "rust-fn",
       "name": "plan",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 247,
+      "line": 290,
       "signature": "pub(super) fn plan( &self, session: &str, epoch: u64, plan_id: &str, ) -> Result<OrganizePlan, DomainError>",
       "doc": ""
     },
@@ -3820,7 +3844,7 @@
       "kind": "rust-fn",
       "name": "start_gate",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 263,
+      "line": 306,
       "signature": "pub(super) async fn start_gate(&self) -> tokio::sync::MutexGuard<'_, ()>",
       "doc": "A10: serializes the check and the active flag of a start/resume/undo."
     },
@@ -3828,7 +3852,7 @@
       "kind": "rust-fn",
       "name": "claim_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 268,
+      "line": 311,
       "signature": "pub(super) fn claim_active( &self, session: &str, run_id: &str, ) -> Result<Arc<ActiveRun>, DomainError>",
       "doc": "A4/A10: the one critical section that checks and sets the active run."
     },
@@ -3836,7 +3860,7 @@
       "kind": "rust-fn",
       "name": "clear_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 287,
+      "line": 330,
       "signature": "pub(super) fn clear_active(&self, session: &str, run_id: &str)",
       "doc": ""
     },
@@ -3844,7 +3868,7 @@
       "kind": "rust-fn",
       "name": "active_run",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 298,
+      "line": 341,
       "signature": "pub(super) fn active_run(&self, session: &str) -> Option<String>",
       "doc": ""
     },
@@ -3852,7 +3876,7 @@
       "kind": "rust-fn",
       "name": "stop_active",
       "path": "crates/core/src/library/organize/mod.rs",
-      "line": 305,
+      "line": 348,
       "signature": "pub(super) fn stop_active(&self, session: &str, run_id: Option<&str>) -> bool",
       "doc": ""
     },
@@ -3866,11 +3890,43 @@
     },
     {
       "kind": "rust-fn",
+      "name": "organize_plan_of",
+      "path": "crates/core/src/library/organize/plan.rs",
+      "line": 47,
+      "signature": "pub(super) fn organize_plan_of( &self, expected: &str, folder_ids: &[String], destination_id: &str, all_together: bool, preview: Option<PreviewTurn>, ) -> Result<OrganizePlanStart, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "organize_plan_page",
       "path": "crates/core/src/library/organize/plan.rs",
-      "line": 394,
+      "line": 407,
       "signature": "pub fn organize_plan_page( &self, expected: &str, plan_id: &str, cursor: Option<&str>, limit: u32, ) -> Result<OrganizePlanPage, DomainError>",
       "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "organize_preview",
+      "path": "crates/core/src/library/organize/read.rs",
+      "line": 36,
+      "signature": "pub async fn organize_preview( self: &Arc<Self>, expected: &str, folder_ids: Vec<String>, destination_id: String, all_together: bool, ) -> Result<OrganizePlanStart, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_touched_folders",
+      "path": "crates/core/src/library/organize/read.rs",
+      "line": 91,
+      "signature": "pub(super) async fn read_touched_folders( &self, expected: &str, epoch: u64, account: &str, entries: &[OrganizeJournalEntry], )",
+      "doc": "LIB-B70: the folders that a run or an undo took entries from or put"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_folders",
+      "path": "crates/core/src/library/organize/read.rs",
+      "line": 117,
+      "signature": "async fn read_folders( &self, expected: &str, epoch: u64, account: &str, folder_ids: Vec<String>, parallel: usize, preview: Option<PreviewTurn>, ) -> Result<FolderReads, DomainError>",
+      "doc": "Answers the folders that were read. One that fails is left out; a server"
     },
     {
       "kind": "rust-struct",
@@ -5036,7 +5092,7 @@
       "kind": "rust-struct",
       "name": "NfoItem",
       "path": "crates/core/src/library/ports.rs",
-      "line": 502,
+      "line": 510,
       "signature": "pub struct NfoItem",
       "doc": ""
     },
@@ -5044,7 +5100,7 @@
       "kind": "rust-enum",
       "name": "Site",
       "path": "crates/core/src/library/ports.rs",
-      "line": 517,
+      "line": 525,
       "signature": "pub enum Site",
       "doc": ""
     },
@@ -5052,7 +5108,7 @@
       "kind": "rust-const",
       "name": "COUNT",
       "path": "crates/core/src/library/ports.rs",
-      "line": 530,
+      "line": 538,
       "signature": "pub const COUNT: usize = 10",
       "doc": ""
     },
@@ -5060,7 +5116,7 @@
       "kind": "rust-const",
       "name": "ALL",
       "path": "crates/core/src/library/ports.rs",
-      "line": 531,
+      "line": 539,
       "signature": "pub const ALL: [Site; Self::COUNT] = [ Site::Dmm, Site::JavDb, Site::Mgstage, Site::OnePondo, Site::TenMusume, Site::Pacopacomama, Site::Carib, Site::TokyoHot, Site::Xunlei, Site::SubtitleCat, ]",
       "doc": ""
     },
@@ -5068,7 +5124,7 @@
       "kind": "rust-struct",
       "name": "HttpRequest",
       "path": "crates/core/src/library/ports.rs",
-      "line": 545,
+      "line": 553,
       "signature": "pub struct HttpRequest",
       "doc": ""
     },
@@ -5076,7 +5132,7 @@
       "kind": "rust-struct",
       "name": "HttpResponse",
       "path": "crates/core/src/library/ports.rs",
-      "line": 556,
+      "line": 564,
       "signature": "pub struct HttpResponse",
       "doc": ""
     },
@@ -5084,7 +5140,7 @@
       "kind": "rust-trait",
       "name": "ScrapeHttp",
       "path": "crates/core/src/library/ports.rs",
-      "line": 562,
+      "line": 570,
       "signature": "pub trait ScrapeHttp: Send + Sync",
       "doc": ""
     },
@@ -5092,7 +5148,7 @@
       "kind": "rust-trait",
       "name": "ScrapeClock",
       "path": "crates/core/src/library/ports.rs",
-      "line": 576,
+      "line": 584,
       "signature": "pub trait ScrapeClock: Send + Sync",
       "doc": "APH-R6 / LIB-B13 / F-13: monotonic source for scrape access policies (the"
     },
@@ -5100,7 +5156,7 @@
       "kind": "rust-trait",
       "name": "ScrapeObserver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 579,
+      "line": 587,
       "signature": "pub trait ScrapeObserver: Send + Sync",
       "doc": ""
     },
@@ -5108,7 +5164,7 @@
       "kind": "rust-trait",
       "name": "ScrapeSource",
       "path": "crates/core/src/library/ports.rs",
-      "line": 584,
+      "line": 592,
       "signature": "pub trait ScrapeSource: Send + Sync",
       "doc": ""
     },
@@ -5116,7 +5172,7 @@
       "kind": "rust-trait",
       "name": "CoverResolver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 629,
+      "line": 637,
       "signature": "pub trait CoverResolver: Send + Sync",
       "doc": ""
     },
@@ -5124,7 +5180,7 @@
       "kind": "rust-trait",
       "name": "NfoContentReader",
       "path": "crates/core/src/library/ports.rs",
-      "line": 640,
+      "line": 648,
       "signature": "pub trait NfoContentReader: Send + Sync",
       "doc": ""
     },
@@ -5132,7 +5188,7 @@
       "kind": "rust-trait",
       "name": "StagingPort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 644,
+      "line": 652,
       "signature": "pub trait StagingPort: Send + Sync",
       "doc": "Host stores bytes at staging/library/<sha1>/<name>. Only the digest survives restart."
     },
@@ -5140,7 +5196,7 @@
       "kind": "rust-struct",
       "name": "CloudEntry",
       "path": "crates/core/src/library/ports.rs",
-      "line": 660,
+      "line": 668,
       "signature": "pub struct CloudEntry",
       "doc": ""
     },
@@ -5148,7 +5204,7 @@
       "kind": "rust-trait",
       "name": "CloudWritePort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 667,
+      "line": 675,
       "signature": "pub trait CloudWritePort: Send + Sync",
       "doc": "The host fences all calls by session and supplies fully paginated listings."
     },
@@ -5730,9 +5786,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "request_parents_sync",
+      "path": "crates/core/src/library/service.rs",
+      "line": 95,
+      "signature": "pub(super) fn request_parents_sync(&self, account: &str, folder_ids: &[String])",
+      "doc": "LIB-B70: discovery looks at these folders again."
+    },
+    {
+      "kind": "rust-fn",
       "name": "merge_count",
       "path": "crates/core/src/library/service.rs",
-      "line": 94,
+      "line": 100,
       "signature": "pub fn merge_count(&self, expected: &str, ids: &[String]) -> Result<u32, DomainError>",
       "doc": ""
     },
@@ -5740,7 +5804,7 @@
       "kind": "rust-fn",
       "name": "remove_root",
       "path": "crates/core/src/library/service.rs",
-      "line": 103,
+      "line": 109,
       "signature": "pub fn remove_root(&self, expected: &str, id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -5748,7 +5812,7 @@
       "kind": "rust-fn",
       "name": "roots_contains",
       "path": "crates/core/src/library/service.rs",
-      "line": 108,
+      "line": 114,
       "signature": "pub fn roots_contains( &self, expected: &str, ids: &[String], ) -> Result<Vec<String>, DomainError>",
       "doc": ""
     },
@@ -5756,7 +5820,7 @@
       "kind": "rust-fn",
       "name": "works_page",
       "path": "crates/core/src/library/service.rs",
-      "line": 121,
+      "line": 127,
       "signature": "pub fn works_page( &self, expected: &str, filter: &FacetFilter, sort: WorkSort, after: Option<&str>, limit: u32, ) -> Result<WorksPage, DomainError>",
       "doc": ""
     },
@@ -5764,7 +5828,7 @@
       "kind": "rust-fn",
       "name": "facets",
       "path": "crates/core/src/library/service.rs",
-      "line": 139,
+      "line": 145,
       "signature": "pub fn facets( &self, expected: &str, filter: &FacetFilter, kind: &str, query: Option<&str>, limit: u32, ) -> Result<Vec<FacetValue>, DomainError>",
       "doc": ""
     },
@@ -5772,7 +5836,7 @@
       "kind": "rust-fn",
       "name": "entities_page",
       "path": "crates/core/src/library/service.rs",
-      "line": 155,
+      "line": 161,
       "signature": "pub fn entities_page( &self, expected: &str, kind: &str, sort: &str, cursor: Option<&str>, query: Option<&str>, limit: u32, ) -> Result<EntityPage, DomainError>",
       "doc": ""
     },
@@ -5780,7 +5844,7 @@
       "kind": "rust-fn",
       "name": "work_detail",
       "path": "crates/core/src/library/service.rs",
-      "line": 186,
+      "line": 192,
       "signature": "pub fn work_detail(&self, expected: &str, folder_id: &str) -> Result<WorkDetail, DomainError>",
       "doc": ""
     },
@@ -5788,7 +5852,7 @@
       "kind": "rust-fn",
       "name": "work_details",
       "path": "crates/core/src/library/service.rs",
-      "line": 197,
+      "line": 203,
       "signature": "pub fn work_details( &self, expected: &str, folder_ids: &[String], ) -> Result<Vec<WorkDetail>, DomainError>",
       "doc": "L31: one batch read for the tag dialog instead of one invoke per work."
     },
@@ -5796,7 +5860,7 @@
       "kind": "rust-fn",
       "name": "set_manual_code",
       "path": "crates/core/src/library/service.rs",
-      "line": 211,
+      "line": 217,
       "signature": "pub fn set_manual_code( &self, expected: &str, folder: &str, code: Option<&str>, now: i64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -5804,7 +5868,7 @@
       "kind": "rust-fn",
       "name": "sync_now",
       "path": "crates/core/src/library/service.rs",
-      "line": 224,
+      "line": 230,
       "signature": "pub fn sync_now(&self, expected: &str) -> Result<super::SyncStats, DomainError>",
       "doc": ""
     },
@@ -6874,9 +6938,25 @@
     },
     {
       "kind": "rust-const",
-      "name": "LIBRARY_ORGANIZE_STATUS_ITEMS_MAX",
+      "name": "LIBRARY_ORGANIZE_READ_MAX",
       "path": "crates/core/src/limits.rs",
       "line": 73,
+      "signature": "pub const LIBRARY_ORGANIZE_READ_MAX: usize = 40",
+      "doc": "LIB-B68/B70: most folders that one preview, run or undo reads into the index."
+    },
+    {
+      "kind": "rust-const",
+      "name": "LIBRARY_ORGANIZE_READ_PARALLEL",
+      "path": "crates/core/src/limits.rs",
+      "line": 75,
+      "signature": "pub const LIBRARY_ORGANIZE_READ_PARALLEL: usize = 3",
+      "doc": "LIB-B68: folders that a preview reads at the same time."
+    },
+    {
+      "kind": "rust-const",
+      "name": "LIBRARY_ORGANIZE_STATUS_ITEMS_MAX",
+      "path": "crates/core/src/limits.rs",
+      "line": 77,
       "signature": "pub const LIBRARY_ORGANIZE_STATUS_ITEMS_MAX: usize = 200",
       "doc": "LIB-B53: maximum issues and undo-left items returned in organize status."
     },
@@ -6884,7 +6964,7 @@
       "kind": "rust-const",
       "name": "AUTO_SUBTITLE_CACHE_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 76,
+      "line": 80,
       "signature": "pub const AUTO_SUBTITLE_CACHE_BYTES: usize = 8 * 1024 * 1024",
       "doc": ""
     },
@@ -6892,7 +6972,7 @@
       "kind": "rust-const",
       "name": "CLEAR_TOKEN_LIMIT",
       "path": "crates/core/src/limits.rs",
-      "line": 77,
+      "line": 81,
       "signature": "pub const CLEAR_TOKEN_LIMIT: usize = 64",
       "doc": ""
     },
@@ -6900,7 +6980,7 @@
       "kind": "rust-const",
       "name": "FILM_PAGE_CAP",
       "path": "crates/core/src/limits.rs",
-      "line": 78,
+      "line": 82,
       "signature": "pub const FILM_PAGE_CAP: usize = 200",
       "doc": ""
     },
@@ -6908,7 +6988,7 @@
       "kind": "rust-const",
       "name": "FILM_QUEUE_LIMIT",
       "path": "crates/core/src/limits.rs",
-      "line": 79,
+      "line": 83,
       "signature": "pub const FILM_QUEUE_LIMIT: usize = 5_000",
       "doc": ""
     },
@@ -6916,7 +6996,7 @@
       "kind": "rust-const",
       "name": "HISTORY_DELETE_EVENT_BATCH",
       "path": "crates/core/src/limits.rs",
-      "line": 81,
+      "line": 85,
       "signature": "pub const HISTORY_DELETE_EVENT_BATCH: usize = 100",
       "doc": "History server list cap and event deletion batch (TOP-PR-3)."
     },
@@ -6924,7 +7004,7 @@
       "kind": "rust-const",
       "name": "HISTORY_MAX_LIST_PAGES",
       "path": "crates/core/src/limits.rs",
-      "line": 82,
+      "line": 86,
       "signature": "pub const HISTORY_MAX_LIST_PAGES: usize = 1_000",
       "doc": ""
     },
@@ -6932,7 +7012,7 @@
       "kind": "rust-const",
       "name": "HISTORY_RESUME_TIMEOUT_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 83,
+      "line": 87,
       "signature": "pub const HISTORY_RESUME_TIMEOUT_MS: u64 = 1_500",
       "doc": ""
     },
@@ -6940,7 +7020,7 @@
       "kind": "rust-const",
       "name": "IMAGE_BYTE_CACHE_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 84,
+      "line": 88,
       "signature": "pub const IMAGE_BYTE_CACHE_MAX_BYTES: usize = 128 * 1024 * 1024",
       "doc": ""
     },
@@ -6948,7 +7028,7 @@
       "kind": "rust-const",
       "name": "IMAGE_BYTE_CACHE_MAX_ENTRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 85,
+      "line": 89,
       "signature": "pub const IMAGE_BYTE_CACHE_MAX_ENTRIES: usize = 64",
       "doc": ""
     },
@@ -6956,7 +7036,7 @@
       "kind": "rust-const",
       "name": "IMAGE_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 86,
+      "line": 90,
       "signature": "pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024",
       "doc": ""
     },
@@ -6964,7 +7044,7 @@
       "kind": "rust-const",
       "name": "MAX_PENDING_EVENTS",
       "path": "crates/core/src/limits.rs",
-      "line": 87,
+      "line": 91,
       "signature": "pub const MAX_PENDING_EVENTS: usize = 64",
       "doc": ""
     },
@@ -6972,7 +7052,7 @@
       "kind": "rust-const",
       "name": "REPORT_INTERVAL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 88,
+      "line": 92,
       "signature": "pub const REPORT_INTERVAL_MS: u64 = 5_000",
       "doc": ""
     },
@@ -6980,7 +7060,7 @@
       "kind": "rust-const",
       "name": "SERVER_SUBTITLE_MATCH_LIMIT",
       "path": "crates/core/src/limits.rs",
-      "line": 89,
+      "line": 93,
       "signature": "pub const SERVER_SUBTITLE_MATCH_LIMIT: usize = 32",
       "doc": ""
     },
@@ -6988,7 +7068,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_GRANT_LIMIT",
       "path": "crates/core/src/limits.rs",
-      "line": 90,
+      "line": 94,
       "signature": "pub const SUBTITLE_GRANT_LIMIT: usize = 16",
       "doc": ""
     },
@@ -6996,7 +7076,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 91,
+      "line": 95,
       "signature": "pub const SUBTITLE_MAX_BYTES: usize = 4 * 1024 * 1024",
       "doc": ""
     },
@@ -7004,7 +7084,7 @@
       "kind": "rust-const",
       "name": "TEXT_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 92,
+      "line": 96,
       "signature": "pub const TEXT_MAX_BYTES: usize = 2 * 1024 * 1024",
       "doc": ""
     },
@@ -7012,7 +7092,7 @@
       "kind": "rust-const",
       "name": "THUMB_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 93,
+      "line": 97,
       "signature": "pub const THUMB_MAX_BYTES: usize = 1024 * 1024",
       "doc": ""
     },
@@ -7020,7 +7100,7 @@
       "kind": "rust-const",
       "name": "TICK_THROTTLE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 94,
+      "line": 98,
       "signature": "pub const TICK_THROTTLE_MS: i64 = 250",
       "doc": ""
     },
@@ -7028,7 +7108,7 @@
       "kind": "rust-const",
       "name": "WORK_COVER_ORIGINAL_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 95,
+      "line": 99,
       "signature": "pub const WORK_COVER_ORIGINAL_MAX_BYTES: usize = 32 * 1024 * 1024",
       "doc": ""
     },
@@ -7036,7 +7116,7 @@
       "kind": "rust-const",
       "name": "DEFAULT_FOLDER_STATS_MAX_ROWS",
       "path": "crates/core/src/limits.rs",
-      "line": 98,
+      "line": 102,
       "signature": "pub const DEFAULT_FOLDER_STATS_MAX_ROWS: u64 = 2_000_000",
       "doc": ""
     },
@@ -7044,7 +7124,7 @@
       "kind": "rust-const",
       "name": "DEFAULT_FOLDER_STATS_TIMEOUT_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 99,
+      "line": 103,
       "signature": "pub const DEFAULT_FOLDER_STATS_TIMEOUT_MS: u64 = 3_000",
       "doc": ""
     },
@@ -7052,7 +7132,7 @@
       "kind": "rust-const",
       "name": "DRIVE_CHANGE_CHANNEL_CAPACITY",
       "path": "crates/core/src/limits.rs",
-      "line": 100,
+      "line": 104,
       "signature": "pub const DRIVE_CHANGE_CHANNEL_CAPACITY: usize = 16",
       "doc": ""
     },
@@ -7060,7 +7140,7 @@
       "kind": "rust-const",
       "name": "FOLDER_RECONCILE_MAX_ATTEMPTS",
       "path": "crates/core/src/limits.rs",
-      "line": 101,
+      "line": 105,
       "signature": "pub const FOLDER_RECONCILE_MAX_ATTEMPTS: u32 = 3",
       "doc": ""
     },
@@ -7068,7 +7148,7 @@
       "kind": "rust-const",
       "name": "FOLDER_RECONCILE_SETTLE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 102,
+      "line": 106,
       "signature": "pub const FOLDER_RECONCILE_SETTLE_MS: u32 = 250",
       "doc": ""
     },
@@ -7076,7 +7156,7 @@
       "kind": "rust-const",
       "name": "FULL_REBUILD_AFTER_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 103,
+      "line": 107,
       "signature": "pub const FULL_REBUILD_AFTER_MS: i64 = 3 * 24 * 60 * 60 * 1000",
       "doc": ""
     },
@@ -7084,7 +7164,7 @@
       "kind": "rust-const",
       "name": "INDEX_DIRECTORY_LIMIT",
       "path": "crates/core/src/limits.rs",
-      "line": 104,
+      "line": 108,
       "signature": "pub const INDEX_DIRECTORY_LIMIT: u64 = 1_000",
       "doc": ""
     },
@@ -7092,7 +7172,7 @@
       "kind": "rust-const",
       "name": "INDEX_ENTRY_LIMIT",
       "path": "crates/core/src/limits.rs",
-      "line": 105,
+      "line": 109,
       "signature": "pub const INDEX_ENTRY_LIMIT: u64 = 5_000_000",
       "doc": ""
     },
@@ -7100,7 +7180,7 @@
       "kind": "rust-const",
       "name": "L3_MAX_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 106,
+      "line": 110,
       "signature": "pub const L3_MAX_RETRIES: u8 = 10",
       "doc": ""
     },
@@ -7108,7 +7188,7 @@
       "kind": "rust-const",
       "name": "L3_RETRY_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 107,
+      "line": 111,
       "signature": "pub const L3_RETRY_DELAY_MS: u32 = 2_000",
       "doc": ""
     },
@@ -7116,7 +7196,7 @@
       "kind": "rust-const",
       "name": "L3_SIDE_EFFECT_COALESCE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 108,
+      "line": 112,
       "signature": "pub const L3_SIDE_EFFECT_COALESCE_MS: i64 = 2_000",
       "doc": ""
     },
@@ -7124,7 +7204,7 @@
       "kind": "rust-const",
       "name": "L3_THROTTLE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 109,
+      "line": 113,
       "signature": "pub const L3_THROTTLE_MS: i64 = 1_000",
       "doc": ""
     },
@@ -7132,7 +7212,7 @@
       "kind": "rust-const",
       "name": "LEGACY_EPOCH_THRESHOLD_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 110,
+      "line": 114,
       "signature": "pub const LEGACY_EPOCH_THRESHOLD_MS: i64 = 1_000_000_000_000",
       "doc": ""
     },
@@ -7140,7 +7220,7 @@
       "kind": "rust-const",
       "name": "L2_MAX_ENTRIES_PER_ACCOUNT",
       "path": "crates/core/src/limits.rs",
-      "line": 111,
+      "line": 115,
       "signature": "pub const L2_MAX_ENTRIES_PER_ACCOUNT: usize = 10_000",
       "doc": ""
     },
@@ -7148,7 +7228,7 @@
       "kind": "rust-const",
       "name": "LOCAL_FACET_FIRST_PAGE",
       "path": "crates/core/src/limits.rs",
-      "line": 112,
+      "line": 116,
       "signature": "pub const LOCAL_FACET_FIRST_PAGE: usize = 100",
       "doc": ""
     },
@@ -7156,7 +7236,7 @@
       "kind": "rust-const",
       "name": "LOCAL_FOLDER_FIRST_PAGE",
       "path": "crates/core/src/limits.rs",
-      "line": 113,
+      "line": 117,
       "signature": "pub const LOCAL_FOLDER_FIRST_PAGE: usize = 200",
       "doc": ""
     },
@@ -7164,7 +7244,7 @@
       "kind": "rust-const",
       "name": "LOCAL_FOLDER_NEXT_PAGE",
       "path": "crates/core/src/limits.rs",
-      "line": 114,
+      "line": 118,
       "signature": "pub const LOCAL_FOLDER_NEXT_PAGE: usize = 400",
       "doc": ""
     },
@@ -7172,7 +7252,7 @@
       "kind": "rust-const",
       "name": "MAX_BACKGROUND_ATTEMPTS",
       "path": "crates/core/src/limits.rs",
-      "line": 115,
+      "line": 119,
       "signature": "pub const MAX_BACKGROUND_ATTEMPTS: u8 = 2",
       "doc": ""
     },
@@ -7180,7 +7260,7 @@
       "kind": "rust-const",
       "name": "MAX_PREVIEW_TILES",
       "path": "crates/core/src/limits.rs",
-      "line": 116,
+      "line": 120,
       "signature": "pub const MAX_PREVIEW_TILES: usize = 3",
       "doc": ""
     },
@@ -7188,7 +7268,7 @@
       "kind": "rust-const",
       "name": "MAX_RECENT_CHAIN_IDS",
       "path": "crates/core/src/limits.rs",
-      "line": 117,
+      "line": 121,
       "signature": "pub const MAX_RECENT_CHAIN_IDS: usize = 20_000",
       "doc": ""
     },
@@ -7196,7 +7276,7 @@
       "kind": "rust-const",
       "name": "MAX_RECENT_CHAINS",
       "path": "crates/core/src/limits.rs",
-      "line": 118,
+      "line": 122,
       "signature": "pub const MAX_RECENT_CHAINS: usize = 8",
       "doc": ""
     },
@@ -7204,7 +7284,7 @@
       "kind": "rust-const",
       "name": "RECENT_SERVER_CHAIN_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 119,
+      "line": 123,
       "signature": "pub const RECENT_SERVER_CHAIN_MAX: usize = 20_000",
       "doc": ""
     },
@@ -7212,7 +7292,7 @@
       "kind": "rust-const",
       "name": "RECENT_WINDOW_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 120,
+      "line": 124,
       "signature": "pub const RECENT_WINDOW_MS: i64 = 30 * 86_400 * 1_000",
       "doc": ""
     },
@@ -7220,7 +7300,7 @@
       "kind": "rust-const",
       "name": "RECONCILE_COOLDOWN_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 121,
+      "line": 125,
       "signature": "pub const RECONCILE_COOLDOWN_MS: i64 = 30_000",
       "doc": ""
     },
@@ -7228,7 +7308,7 @@
       "kind": "rust-const",
       "name": "SCOPE_CAPACITY",
       "path": "crates/core/src/limits.rs",
-      "line": 122,
+      "line": 126,
       "signature": "pub const SCOPE_CAPACITY: usize = 256",
       "doc": ""
     },
@@ -7236,7 +7316,7 @@
       "kind": "rust-const",
       "name": "SEARCH_HISTORY_LIMIT",
       "path": "crates/core/src/limits.rs",
-      "line": 123,
+      "line": 127,
       "signature": "pub const SEARCH_HISTORY_LIMIT: usize = 20",
       "doc": ""
     },
@@ -7244,7 +7324,7 @@
       "kind": "rust-const",
       "name": "SEARCH_PAGE_SIZE",
       "path": "crates/core/src/limits.rs",
-      "line": 124,
+      "line": 128,
       "signature": "pub const SEARCH_PAGE_SIZE: u64 = 50",
       "doc": ""
     },
@@ -7252,7 +7332,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_REFRESH_COALESCE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 125,
+      "line": 129,
       "signature": "pub const UPLOAD_REFRESH_COALESCE_MS: u32 = 300",
       "doc": ""
     },
@@ -7260,7 +7340,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_REFRESH_KEYS_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 126,
+      "line": 130,
       "signature": "pub const UPLOAD_REFRESH_KEYS_MAX: usize = 256",
       "doc": ""
     },
@@ -7268,7 +7348,7 @@
       "kind": "rust-const",
       "name": "SESSION_RESTORE_BASE_BACKOFF_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 129,
+      "line": 133,
       "signature": "pub const SESSION_RESTORE_BASE_BACKOFF_MS: u64 = 1_000",
       "doc": ""
     },
@@ -7276,7 +7356,7 @@
       "kind": "rust-const",
       "name": "SESSION_RESTORE_MAX_BACKOFF_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 130,
+      "line": 134,
       "signature": "pub const SESSION_RESTORE_MAX_BACKOFF_MS: u64 = 30_000",
       "doc": ""
     },
@@ -7284,7 +7364,7 @@
       "kind": "rust-const",
       "name": "DEFAULT_MAX_CONCURRENT_TRANSFERS",
       "path": "crates/core/src/limits.rs",
-      "line": 133,
+      "line": 137,
       "signature": "pub const DEFAULT_MAX_CONCURRENT_TRANSFERS: i64 = 3",
       "doc": ""
     },
@@ -7292,7 +7372,7 @@
       "kind": "rust-const",
       "name": "MAX_RATE_LIMIT_KIB",
       "path": "crates/core/src/limits.rs",
-      "line": 134,
+      "line": 138,
       "signature": "pub const MAX_RATE_LIMIT_KIB: i64 = 1_048_576",
       "doc": ""
     },
@@ -7300,7 +7380,7 @@
       "kind": "rust-const",
       "name": "MAX_VALUE_JSON_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 135,
+      "line": 139,
       "signature": "pub const MAX_VALUE_JSON_BYTES: usize = 16_384",
       "doc": ""
     },
@@ -7308,7 +7388,7 @@
       "kind": "rust-const",
       "name": "MAX_LEDGER",
       "path": "crates/core/src/limits.rs",
-      "line": 138,
+      "line": 142,
       "signature": "pub const MAX_LEDGER: usize = 512",
       "doc": ""
     },
@@ -7316,7 +7396,7 @@
       "kind": "rust-const",
       "name": "MAX_TICKETS",
       "path": "crates/core/src/limits.rs",
-      "line": 139,
+      "line": 143,
       "signature": "pub const MAX_TICKETS: usize = 128",
       "doc": ""
     },
@@ -7324,7 +7404,7 @@
       "kind": "rust-const",
       "name": "OBSERVATION_MAX_PAGES",
       "path": "crates/core/src/limits.rs",
-      "line": 140,
+      "line": 144,
       "signature": "pub const OBSERVATION_MAX_PAGES: usize = 4097",
       "doc": ""
     },
@@ -7332,7 +7412,7 @@
       "kind": "rust-const",
       "name": "SHARE_BATCH_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 141,
+      "line": 145,
       "signature": "pub const SHARE_BATCH_MAX: usize = 128",
       "doc": ""
     },
@@ -7340,7 +7420,7 @@
       "kind": "rust-const",
       "name": "MAX_CHAINS",
       "path": "crates/core/src/limits.rs",
-      "line": 144,
+      "line": 148,
       "signature": "pub const MAX_CHAINS: usize = 16",
       "doc": ""
     },
@@ -7348,7 +7428,7 @@
       "kind": "rust-const",
       "name": "MAX_CURSORS",
       "path": "crates/core/src/limits.rs",
-      "line": 145,
+      "line": 149,
       "signature": "pub const MAX_CURSORS: usize = 4096",
       "doc": ""
     },
@@ -7356,7 +7436,7 @@
       "kind": "rust-const",
       "name": "MAX_UPSTREAM_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 146,
+      "line": 150,
       "signature": "pub const MAX_UPSTREAM_BYTES: usize = 4096",
       "doc": ""
     },
@@ -7364,7 +7444,7 @@
       "kind": "rust-const",
       "name": "PAGE_SNAPSHOT_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 147,
+      "line": 151,
       "signature": "pub const PAGE_SNAPSHOT_MAX_BYTES: usize = 512 * 1024",
       "doc": ""
     },
@@ -7372,7 +7452,7 @@
       "kind": "rust-const",
       "name": "CANCEL_GRACE_WAIT_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 152,
+      "line": 156,
       "signature": "pub const CANCEL_GRACE_WAIT_MS: u64 = 250",
       "doc": "Grace period a cancelled task gets to stop cooperatively before the"
     },
@@ -7380,7 +7460,7 @@
       "kind": "rust-const",
       "name": "SHUTDOWN_DEADLINE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 155,
+      "line": 159,
       "signature": "pub const SHUTDOWN_DEADLINE_MS: u64 = 2_000",
       "doc": "Global deadline for shutting down or cancelling a scope: exit never waits"
     },
@@ -7388,7 +7468,7 @@
       "kind": "rust-const",
       "name": "OS_STOP_POLL_INTERVAL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 157,
+      "line": 161,
       "signature": "pub const OS_STOP_POLL_INTERVAL_MS: u64 = 10",
       "doc": "Poll interval for waiting on a stoppable OS thread after `stop()`."
     },
@@ -7396,7 +7476,7 @@
       "kind": "rust-const",
       "name": "DEFAULT_THUMBNAIL_DISK_CAP_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 160,
+      "line": 164,
       "signature": "pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024",
       "doc": ""
     },
@@ -7404,7 +7484,7 @@
       "kind": "rust-const",
       "name": "DEFAULT_THUMBNAIL_MEM_CAP_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 161,
+      "line": 165,
       "signature": "pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024",
       "doc": ""
     },
@@ -7412,7 +7492,7 @@
       "kind": "rust-const",
       "name": "DEFAULT_THUMBNAIL_MEM_CAP_ITEMS",
       "path": "crates/core/src/limits.rs",
-      "line": 162,
+      "line": 166,
       "signature": "pub const DEFAULT_THUMBNAIL_MEM_CAP_ITEMS: usize = 2_048",
       "doc": ""
     },
@@ -7420,7 +7500,7 @@
       "kind": "rust-const",
       "name": "DIRECT_CLASSIFY_BUDGET_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 163,
+      "line": 167,
       "signature": "pub const DIRECT_CLASSIFY_BUDGET_MS: u64 = 30",
       "doc": ""
     },
@@ -7428,7 +7508,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_CONCURRENCY",
       "path": "crates/core/src/limits.rs",
-      "line": 164,
+      "line": 168,
       "signature": "pub const THUMBNAIL_CONCURRENCY: usize = 32",
       "doc": ""
     },
@@ -7436,7 +7516,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 165,
+      "line": 169,
       "signature": "pub const THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES: usize = 4 * 1024 * 1024",
       "doc": ""
     },
@@ -7444,7 +7524,7 @@
       "kind": "rust-const",
       "name": "DIRECT_BREAKER_PAUSE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 168,
+      "line": 172,
       "signature": "pub const DIRECT_BREAKER_PAUSE_MS: u64 = 300_000",
       "doc": ""
     },
@@ -7452,7 +7532,7 @@
       "kind": "rust-const",
       "name": "DIRECT_BREAKER_WINDOW_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 169,
+      "line": 173,
       "signature": "pub const DIRECT_BREAKER_WINDOW_MS: u64 = 30_000",
       "doc": ""
     },
@@ -7460,7 +7540,7 @@
       "kind": "rust-const",
       "name": "FOREGROUND_YIELD_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 170,
+      "line": 174,
       "signature": "pub const FOREGROUND_YIELD_MS: u64 = 250",
       "doc": ""
     },
@@ -7468,7 +7548,7 @@
       "kind": "rust-const",
       "name": "OPEN_GATE_PERMITS",
       "path": "crates/core/src/limits.rs",
-      "line": 171,
+      "line": 175,
       "signature": "pub const OPEN_GATE_PERMITS: usize = 1",
       "doc": ""
     },
@@ -7476,7 +7556,7 @@
       "kind": "rust-const",
       "name": "PLAYBACK_DESCRIPTOR_TTL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 172,
+      "line": 176,
       "signature": "pub const PLAYBACK_DESCRIPTOR_TTL_MS: u64 = 60_000",
       "doc": ""
     },
@@ -7484,7 +7564,7 @@
       "kind": "rust-const",
       "name": "PLAYBACK_RECONNECT_LINK_TIMEOUT_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 174,
+      "line": 178,
       "signature": "pub const PLAYBACK_RECONNECT_LINK_TIMEOUT_MS: u64 = 8_000",
       "doc": "PLN-1: upper bound for requesting a fresh link on a network-failure reconnect."
     },
@@ -7492,7 +7572,7 @@
       "kind": "rust-const",
       "name": "PREPARE_WAIT_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 175,
+      "line": 179,
       "signature": "pub const PREPARE_WAIT_MAX_MS: u64 = 10_000",
       "doc": ""
     },
@@ -7500,7 +7580,7 @@
       "kind": "rust-const",
       "name": "SCOPE_GATE_PERMITS",
       "path": "crates/core/src/limits.rs",
-      "line": 176,
+      "line": 180,
       "signature": "pub const SCOPE_GATE_PERMITS: usize = 1",
       "doc": ""
     },
@@ -7508,7 +7588,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_BACKOFF_BASE_SECS",
       "path": "crates/core/src/limits.rs",
-      "line": 177,
+      "line": 181,
       "signature": "pub const SCRAPE_THROTTLE_BACKOFF_BASE_SECS: u64 = 3",
       "doc": ""
     },
@@ -7516,7 +7596,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_MAX_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 178,
+      "line": 182,
       "signature": "pub const SCRAPE_THROTTLE_MAX_RETRIES: u32 = 4",
       "doc": ""
     },
@@ -7524,7 +7604,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_SCRAPE_MAX_FOLDERS",
       "path": "crates/core/src/limits.rs",
-      "line": 179,
+      "line": 183,
       "signature": "pub const LIBRARY_SCRAPE_MAX_FOLDERS: usize = 500",
       "doc": ""
     },
@@ -7532,7 +7612,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_SCRAPE_JOB_MAX_FOLDERS",
       "path": "crates/core/src/limits.rs",
-      "line": 180,
+      "line": 184,
       "signature": "pub const LIBRARY_SCRAPE_JOB_MAX_FOLDERS: usize = 10_000",
       "doc": ""
     },
@@ -7540,7 +7620,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_SCRAPE_OPEN_WORKS",
       "path": "crates/core/src/limits.rs",
-      "line": 181,
+      "line": 185,
       "signature": "pub const LIBRARY_SCRAPE_OPEN_WORKS: usize = 4",
       "doc": ""
     },
@@ -7548,7 +7628,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_SCRAPE_MEMORY_WORKS",
       "path": "crates/core/src/limits.rs",
-      "line": 182,
+      "line": 186,
       "signature": "pub const LIBRARY_SCRAPE_MEMORY_WORKS: usize = 1_000",
       "doc": ""
     },
@@ -7556,7 +7636,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_MANUAL_CODE_MAX_CHARS",
       "path": "crates/core/src/limits.rs",
-      "line": 184,
+      "line": 188,
       "signature": "pub const LIBRARY_MANUAL_CODE_MAX_CHARS: usize = 40",
       "doc": "LC-40: manual code length cap (characters)."
     },
@@ -7564,7 +7644,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_SPACING_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 185,
+      "line": 189,
       "signature": "pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500",
       "doc": ""
     },
@@ -7572,7 +7652,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_ITEM_BUDGET_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 188,
+      "line": 192,
       "signature": "pub const SCRAPE_ITEM_BUDGET_MS: u64 = 15_000",
       "doc": "FB-05: hard wall-clock cap for scraping one library item."
     },
@@ -7580,7 +7660,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_FIRST_ATTEMPT",
       "path": "crates/core/src/limits.rs",
-      "line": 190,
+      "line": 194,
       "signature": "pub const SCRAPE_FIRST_ATTEMPT: u32 = 1",
       "doc": "Number of the look-up a row of a scrape job starts with (LIB-B31)."
     },
@@ -7588,7 +7668,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_COVER_PROBE_BUDGET_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 193,
+      "line": 197,
       "signature": "pub const SCRAPE_COVER_PROBE_BUDGET_MS: u64 = 6_000",
       "doc": "FB-05: per-item wall-clock cap for cover probe fallbacks."
     },
@@ -7596,7 +7676,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_DMM_FALLBACK_PROBES",
       "path": "crates/core/src/limits.rs",
-      "line": 196,
+      "line": 200,
       "signature": "pub const SCRAPE_DMM_FALLBACK_PROBES: usize = 4",
       "doc": "FB-05: maximum unlearned DMM prefix fallback probes per item."
     },
@@ -7604,7 +7684,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_CDN_THROTTLE_SPACING_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 199,
+      "line": 203,
       "signature": "pub const SCRAPE_CDN_THROTTLE_SPACING_MS: u64 = 250",
       "doc": "FB-05: throttle spacing for DMM static CDN image probes (`pics.dmm.co.jp`)."
     },
@@ -7612,7 +7692,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_API_THROTTLE_SPACING_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 202,
+      "line": 206,
       "signature": "pub const SCRAPE_API_THROTTLE_SPACING_MS: u64 = 1_000",
       "doc": "FB-05: throttle spacing for the DMM GraphQL API lane."
     },
@@ -7620,7 +7700,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_INITIAL_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 203,
+      "line": 207,
       "signature": "pub const SUBTITLE_RETRY_INITIAL_DELAY_MS: u64 = 500",
       "doc": ""
     },
@@ -7628,7 +7708,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_MAX_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 204,
+      "line": 208,
       "signature": "pub const SUBTITLE_RETRY_MAX_DELAY_MS: u64 = 1_000",
       "doc": ""
     },
@@ -7636,7 +7716,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_POLICY",
       "path": "crates/core/src/limits.rs",
-      "line": 205,
+      "line": 209,
       "signature": "pub const SUBTITLE_RETRY_POLICY: RetryPolicy = RetryPolicy",
       "doc": ""
     },
@@ -7644,7 +7724,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_SERVER_DWELL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 213,
+      "line": 217,
       "signature": "pub const SUBTITLE_SERVER_DWELL_MS: u64 = 800",
       "doc": ""
     },
@@ -7652,7 +7732,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_OUTCOME_WAIT_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 214,
+      "line": 218,
       "signature": "pub const UPLOAD_OUTCOME_WAIT_MS: u64 = 300_000",
       "doc": ""
     },
@@ -7660,7 +7740,7 @@
       "kind": "rust-const",
       "name": "VOLUME_WRITE_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 215,
+      "line": 219,
       "signature": "pub const VOLUME_WRITE_DELAY_MS: u64 = 300",
       "doc": ""
     },
@@ -7668,7 +7748,7 @@
       "kind": "rust-const",
       "name": "CHECKPOINT_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 218,
+      "line": 222,
       "signature": "pub const CHECKPOINT_BYTES: u64 = 16 * 1024 * 1024",
       "doc": ""
     },
@@ -7676,7 +7756,7 @@
       "kind": "rust-const",
       "name": "CHECKPOINT_INTERVAL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 219,
+      "line": 223,
       "signature": "pub const CHECKPOINT_INTERVAL_MS: u64 = 5_000",
       "doc": ""
     },
@@ -7684,7 +7764,7 @@
       "kind": "rust-const",
       "name": "MAX_ACTIVE_DOWNLOADS",
       "path": "crates/core/src/limits.rs",
-      "line": 220,
+      "line": 224,
       "signature": "pub const MAX_ACTIVE_DOWNLOADS: usize = 3",
       "doc": ""
     },
@@ -7692,7 +7772,7 @@
       "kind": "rust-const",
       "name": "MAX_BURST_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 221,
+      "line": 225,
       "signature": "pub const MAX_BURST_BYTES: u64 = 8 * 1024 * 1024",
       "doc": ""
     },
@@ -7700,7 +7780,7 @@
       "kind": "rust-const",
       "name": "MAX_CANDIDATE_ATTEMPTS",
       "path": "crates/core/src/limits.rs",
-      "line": 222,
+      "line": 226,
       "signature": "pub const MAX_CANDIDATE_ATTEMPTS: u32 = 100",
       "doc": ""
     },
@@ -7708,7 +7788,7 @@
       "kind": "rust-const",
       "name": "MAX_CHUNK_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 223,
+      "line": 227,
       "signature": "pub const MAX_CHUNK_BYTES: u64 = 64 * 1024",
       "doc": ""
     },
@@ -7716,7 +7796,7 @@
       "kind": "rust-const",
       "name": "MAX_FOLDER_FILES",
       "path": "crates/core/src/limits.rs",
-      "line": 224,
+      "line": 228,
       "signature": "pub const MAX_FOLDER_FILES: usize = 5_000",
       "doc": ""
     },
@@ -7724,7 +7804,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_DOWNLOAD_CONNECTIONS",
       "path": "crates/core/src/limits.rs",
-      "line": 225,
+      "line": 229,
       "signature": "pub const MAX_GLOBAL_DOWNLOAD_CONNECTIONS: usize = 12",
       "doc": ""
     },
@@ -7732,7 +7812,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_UPLOAD_CONNECTIONS",
       "path": "crates/core/src/limits.rs",
-      "line": 226,
+      "line": 230,
       "signature": "pub const MAX_GLOBAL_UPLOAD_CONNECTIONS: usize = 8",
       "doc": ""
     },
@@ -7740,7 +7820,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 227,
+      "line": 231,
       "signature": "pub const MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES: usize = 96 * 1024 * 1024",
       "doc": ""
     },
@@ -7748,7 +7828,7 @@
       "kind": "rust-const",
       "name": "MAX_SEGMENT_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 228,
+      "line": 232,
       "signature": "pub const MAX_SEGMENT_RETRIES: u32 = 3",
       "doc": ""
     },
@@ -7756,7 +7836,7 @@
       "kind": "rust-const",
       "name": "MAX_SESSION_RESTARTS",
       "path": "crates/core/src/limits.rs",
-      "line": 229,
+      "line": 233,
       "signature": "pub const MAX_SESSION_RESTARTS: u32 = 2",
       "doc": ""
     },
@@ -7764,7 +7844,7 @@
       "kind": "rust-const",
       "name": "MAX_SOURCE_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 230,
+      "line": 234,
       "signature": "pub const MAX_SOURCE_BYTES: u64 = 1 << 40",
       "doc": ""
     },
@@ -7772,7 +7852,7 @@
       "kind": "rust-const",
       "name": "MAX_UPLOAD_PART_PARALLELISM",
       "path": "crates/core/src/limits.rs",
-      "line": 231,
+      "line": 235,
       "signature": "pub const MAX_UPLOAD_PART_PARALLELISM: usize = 5",
       "doc": ""
     },
@@ -7780,7 +7860,7 @@
       "kind": "rust-const",
       "name": "MIN_BURST_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 232,
+      "line": 236,
       "signature": "pub const MIN_BURST_BYTES: u64 = 64 * 1024",
       "doc": ""
     },
@@ -7788,7 +7868,7 @@
       "kind": "rust-const",
       "name": "OSS_PART_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 233,
+      "line": 237,
       "signature": "pub const OSS_PART_MAX_BYTES: u64 = 5 * 1024 * 1024 * 1024",
       "doc": ""
     },
@@ -7796,7 +7876,7 @@
       "kind": "rust-const",
       "name": "PART_RETRY_BASE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 234,
+      "line": 238,
       "signature": "pub const PART_RETRY_BASE_MS: u64 = 1_000",
       "doc": ""
     },
@@ -7804,7 +7884,7 @@
       "kind": "rust-const",
       "name": "PART_RETRY_CAP_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 235,
+      "line": 239,
       "signature": "pub const PART_RETRY_CAP_MS: u64 = 16_000",
       "doc": ""
     },
@@ -7812,7 +7892,7 @@
       "kind": "rust-const",
       "name": "PROGRESS_TICK_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 236,
+      "line": 240,
       "signature": "pub const PROGRESS_TICK_MS: u64 = 250",
       "doc": ""
     },
@@ -7820,7 +7900,7 @@
       "kind": "rust-const",
       "name": "SEGMENT_THRESHOLD_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 237,
+      "line": 241,
       "signature": "pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024",
       "doc": ""
     },
@@ -7828,7 +7908,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_AUTO_RECONCILE_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 238,
+      "line": 242,
       "signature": "pub const UPLOAD_AUTO_RECONCILE_DELAY_MS: u64 = 10_000",
       "doc": ""
     },
@@ -7836,7 +7916,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_CLEANUP_MAX_STARTS",
       "path": "crates/core/src/limits.rs",
-      "line": 241,
+      "line": 245,
       "signature": "pub const UPLOAD_CLEANUP_MAX_STARTS: u32 = 5",
       "doc": "LC-35: starts of the app after which an upload cleanup that never got an"
     },
@@ -7844,7 +7924,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_AUTO_RETRY_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 242,
+      "line": 246,
       "signature": "pub const UPLOAD_AUTO_RETRY_DELAY_MS: [u64; 3] = [5_000, 15_000, 45_000]",
       "doc": ""
     },
@@ -7852,7 +7932,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PART_MAX_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 243,
+      "line": 247,
       "signature": "pub const UPLOAD_PART_MAX_RETRIES: u32 = 5",
       "doc": ""
     },
@@ -7860,7 +7940,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_RETRY_BACKOFF_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 244,
+      "line": 248,
       "signature": "pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000]",
       "doc": ""
     },
@@ -7868,7 +7948,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_ADMISSION_DIAG_CAP",
       "path": "crates/core/src/limits.rs",
-      "line": 246,
+      "line": 250,
       "signature": "pub const UPLOAD_ADMISSION_DIAG_CAP: usize = 64",
       "doc": "LUP-B05: bounded ring capacity for redacted upload admission lines."
     },
@@ -7876,7 +7956,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_TASK_CAP",
       "path": "crates/core/src/limits.rs",
-      "line": 250,
+      "line": 254,
       "signature": "pub const UPLOAD_JOB_TASK_CAP: usize = 300",
       "doc": "LUP-B11: at most 300 job files are tasks at once; under 150 the feeder"
     },
@@ -7884,7 +7964,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FEED_LOW",
       "path": "crates/core/src/limits.rs",
-      "line": 251,
+      "line": 255,
       "signature": "pub const UPLOAD_JOB_FEED_LOW: usize = 150",
       "doc": ""
     },
@@ -7892,7 +7972,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_PORTION",
       "path": "crates/core/src/limits.rs",
-      "line": 252,
+      "line": 256,
       "signature": "pub const UPLOAD_JOB_PORTION: usize = 150",
       "doc": ""
     },
@@ -7900,7 +7980,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FAILURE_STREAK",
       "path": "crates/core/src/limits.rs",
-      "line": 254,
+      "line": 258,
       "signature": "pub const UPLOAD_JOB_FAILURE_STREAK: u32 = 100",
       "doc": "LUP-B15: a job stops after 100 final failures in a row or 1 000 in all."
     },
@@ -7908,7 +7988,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_FAILURE_TOTAL",
       "path": "crates/core/src/limits.rs",
-      "line": 255,
+      "line": 259,
       "signature": "pub const UPLOAD_JOB_FAILURE_TOTAL: u64 = 1_000",
       "doc": ""
     },
@@ -7916,7 +7996,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_LIST_MIN_INTERVAL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 257,
+      "line": 261,
       "signature": "pub const UPLOAD_JOB_LIST_MIN_INTERVAL_MS: u64 = 10_000",
       "doc": "LUP-B17: the filling folder is listed at most every 10 s while open."
     },
@@ -7924,7 +8004,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_FLUSH_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 259,
+      "line": 263,
       "signature": "pub const UPLOAD_FOLDERS_FLUSH_MS: u64 = 500",
       "doc": "LUP-B33: folders events coalesce to one update per 500 ms."
     },
@@ -7932,7 +8012,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_SPEED_WINDOW_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 261,
+      "line": 265,
       "signature": "pub const UPLOAD_FOLDERS_SPEED_WINDOW_MS: u64 = 300_000",
       "doc": "Wire §9: time left comes from the last 5 min, not before 1 min has passed."
     },
@@ -7940,7 +8020,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDERS_ETA_MIN_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 262,
+      "line": 266,
       "signature": "pub const UPLOAD_FOLDERS_ETA_MIN_MS: u64 = 60_000",
       "doc": ""
     },
@@ -7948,7 +8028,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_FOLDER_FAILURES_PAGE",
       "path": "crates/core/src/limits.rs",
-      "line": 263,
+      "line": 267,
       "signature": "pub const UPLOAD_FOLDER_FAILURES_PAGE: u32 = 100",
       "doc": ""
     },
@@ -7956,7 +8036,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_CLOSED_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 267,
+      "line": 271,
       "signature": "pub const UPLOAD_PACE_CLOSED_MS: u64 = 30_000",
       "doc": "LUP-B22: a refusal without `Retry-After` closes the gate for 30 s, doubled"
     },
@@ -7964,7 +8044,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_CLOSED_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 268,
+      "line": 272,
       "signature": "pub const UPLOAD_PACE_CLOSED_MAX_MS: u64 = 600_000",
       "doc": ""
     },
@@ -7972,7 +8052,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_RETRY_AFTER_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 270,
+      "line": 274,
       "signature": "pub const UPLOAD_PACE_RETRY_AFTER_MAX_MS: u64 = 3_600_000",
       "doc": "LUP-B22: the longest `Retry-After` the gate believes."
     },
@@ -7980,7 +8060,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_DISTANCE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 273,
+      "line": 277,
       "signature": "pub const UPLOAD_PACE_DISTANCE_MS: u64 = 1_000",
       "doc": "LUP-B22: the distance between two creates after the first refusal, its"
     },
@@ -7988,7 +8068,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_DISTANCE_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 274,
+      "line": 278,
       "signature": "pub const UPLOAD_PACE_DISTANCE_MAX_MS: u64 = 30_000",
       "doc": ""
     },
@@ -7996,7 +8076,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_DISTANCE_MIN_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 275,
+      "line": 279,
       "signature": "pub const UPLOAD_PACE_DISTANCE_MIN_MS: u64 = 250",
       "doc": ""
     },
@@ -8004,7 +8084,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_SHRINK_FILES",
       "path": "crates/core/src/limits.rs",
-      "line": 277,
+      "line": 281,
       "signature": "pub const UPLOAD_PACE_SHRINK_FILES: u32 = 200",
       "doc": "LUP-B22: good files after which the distance shrinks by a quarter."
     },
@@ -8012,7 +8092,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_QUOTA_FREE_PART",
       "path": "crates/core/src/limits.rs",
-      "line": 280,
+      "line": 284,
       "signature": "pub const UPLOAD_PACE_QUOTA_FREE_PART: u64 = 10",
       "doc": "LUP-B21: one part in ten of a quota stays free; a quota never holds the"
     },
@@ -8020,7 +8100,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 281,
+      "line": 285,
       "signature": "pub const UPLOAD_PACE_QUOTA_DISTANCE_MAX_MS: u64 = 600_000",
       "doc": ""
     },
@@ -8028,7 +8108,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_NETWORK_FAILURES",
       "path": "crates/core/src/limits.rs",
-      "line": 284,
+      "line": 288,
       "signature": "pub const UPLOAD_PACE_NETWORK_FAILURES: usize = 3",
       "doc": "LUP-B24: failures of the network in a row that close the gate, and the"
     },
@@ -8036,7 +8116,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_NETWORK_TEST_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 285,
+      "line": 289,
       "signature": "pub const UPLOAD_PACE_NETWORK_TEST_MS: u64 = 30_000",
       "doc": ""
     },
@@ -8044,7 +8124,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_BROKEN_FILES",
       "path": "crates/core/src/limits.rs",
-      "line": 288,
+      "line": 292,
       "signature": "pub const UPLOAD_PACE_BROKEN_FILES: usize = 3",
       "doc": "LUP-B29: a server error on this many different files with none stored in"
     },
@@ -8052,7 +8132,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_LIST_FAILURES_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 291,
+      "line": 295,
       "signature": "pub const UPLOAD_JOB_LIST_FAILURES_MAX: u32 = 3",
       "doc": "LUP-B29: a job whose own list fails this often, each time after files of"
     },
@@ -8060,7 +8140,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_DAILY_TEST_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 293,
+      "line": 297,
       "signature": "pub const UPLOAD_PACE_DAILY_TEST_MS: u64 = 3_600_000",
       "doc": "LUP-B25: one file as a test of the daily number every 60 min."
     },
@@ -8068,7 +8148,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PACE_SLEEP_STEP_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 295,
+      "line": 299,
       "signature": "pub const UPLOAD_PACE_SLEEP_STEP_MS: u64 = 30_000",
       "doc": "LUP-B28: longest single sleep of a pace wait before re-checking the wall clock."
     },
@@ -8076,7 +8156,7 @@
       "kind": "rust-const",
       "name": "WRITE_BUFFER_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 296,
+      "line": 300,
       "signature": "pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024",
       "doc": ""
     },
@@ -8084,7 +8164,7 @@
       "kind": "rust-const",
       "name": "DISCOVERY_MAX_ITEMS",
       "path": "crates/core/src/limits.rs",
-      "line": 299,
+      "line": 303,
       "signature": "pub const DISCOVERY_MAX_ITEMS: usize = 100_000",
       "doc": ""
     },
@@ -8092,7 +8172,7 @@
       "kind": "rust-const",
       "name": "DISCOVERY_MAX_PAGES",
       "path": "crates/core/src/limits.rs",
-      "line": 300,
+      "line": 304,
       "signature": "pub const DISCOVERY_MAX_PAGES: usize = 64",
       "doc": ""
     },
@@ -8100,7 +8180,7 @@
       "kind": "rust-const",
       "name": "MAX_TOKENS",
       "path": "crates/core/src/limits.rs",
-      "line": 301,
+      "line": 305,
       "signature": "pub const MAX_TOKENS: usize = 128",
       "doc": ""
     },
@@ -8108,7 +8188,7 @@
       "kind": "rust-const",
       "name": "TRASH_BATCH_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 302,
+      "line": 306,
       "signature": "pub const TRASH_BATCH_MAX: usize = 128",
       "doc": ""
     },
@@ -8116,7 +8196,7 @@
       "kind": "rust-const",
       "name": "LIBRARY_ORGANIZE_FOLDER_ID_PREFIX",
       "path": "crates/core/src/limits.rs",
-      "line": 304,
+      "line": 308,
       "signature": "pub const LIBRARY_ORGANIZE_FOLDER_ID_PREFIX: usize = 8",
       "doc": ""
     },
@@ -11338,9 +11418,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "only_new_rows",
+      "path": "crates/core/src/search/drive_changes.rs",
+      "line": 256,
+      "signature": "pub(super) fn only_new_rows( store: &dyn SearchIndexStore, account: &AccountScope, stored: &[IndexedRow], entries: &[IndexedEntry], ) -> bool",
+      "doc": "LIB-B68: true when the crawl keeps every stored child and each further row"
+    },
+    {
+      "kind": "rust-fn",
       "name": "reconcile_drive_change",
       "path": "crates/core/src/search/drive_changes.rs",
-      "line": 258,
+      "line": 278,
       "signature": "pub(super) fn reconcile_drive_change( account: &AccountScope, parent_id: &Option<String>, stored: &[IndexedRow], entries: &[IndexedEntry], now_ms: i64, ) -> Option<DriveChange>",
       "doc": "BRW-B19d (PR-3): the `ReconcileParent` diff over an already-read stored"
     },
@@ -11692,15 +11780,23 @@
       "kind": "rust-fn",
       "name": "crawl_and_reconcile",
       "path": "crates/core/src/search/incremental/folder_reconcile.rs",
-      "line": 132,
-      "signature": "pub(super) async fn crawl_and_reconcile( inner: &Arc<dyn DriveRemote>, search: &SearchService, scope_epochs: &Arc<ScopeEpochs>, account: &AccountScope, query: &DriveListQuery, epoch: u64, ) -> Result<DrivePage, DomainError>",
+      "line": 143,
+      "signature": "pub(super) async fn crawl_and_reconcile( inner: &Arc<dyn DriveRemote>, search: &SearchService, scope_epochs: &Arc<ScopeEpochs>, account: &AccountScope, query: &DriveListQuery, epoch: u64, background: bool, ) -> Result<DrivePage, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "in_use",
+      "path": "crates/core/src/search/incremental/reconcile_scope.rs",
+      "line": 23,
+      "signature": "fn in_use(&self) -> bool",
       "doc": ""
     },
     {
       "kind": "rust-struct",
       "name": "ScopeEpochs",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 32,
+      "line": 40,
       "signature": "pub struct ScopeEpochs",
       "doc": "AUD-R05: per-scope page-1 epochs and per-scope async gates used to supersede"
     },
@@ -11708,15 +11804,23 @@
       "kind": "rust-fn",
       "name": "touch",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 47,
+      "line": 55,
       "signature": "fn touch(&mut self, key: &ScopeKey)",
       "doc": "Mark `key` as most-recently used and drop the oldest idle slots past the"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "oldest_idle",
+      "path": "crates/core/src/search/incremental/reconcile_scope.rs",
+      "line": 70,
+      "signature": "fn oldest_idle(&self, opened: bool) -> Option<usize>",
+      "doc": ""
     },
     {
       "kind": "rust-struct",
       "name": "ScopeGuard",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 72,
+      "line": 84,
       "signature": "pub struct ScopeGuard",
       "doc": "An owned per-scope gate: holds the gate permit (and, through it, a live"
     },
@@ -11724,7 +11828,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 81,
+      "line": 93,
       "signature": "pub fn new() -> Self",
       "doc": ""
     },
@@ -11732,7 +11836,7 @@
       "kind": "rust-fn",
       "name": "key",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 92,
+      "line": 104,
       "signature": "fn key(account: &str, parent_id: Option<&str>) -> ScopeKey",
       "doc": ""
     },
@@ -11740,7 +11844,7 @@
       "kind": "rust-fn",
       "name": "acquire",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 99,
+      "line": 111,
       "signature": "pub(crate) async fn acquire(&self, account: &str, parent_id: Option<&str>) -> ScopeGuard",
       "doc": "Take the per-scope gate for a critical sequence: a short table lock fetches"
     },
@@ -11748,7 +11852,7 @@
       "kind": "rust-fn",
       "name": "guard_is_current",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 133,
+      "line": 146,
       "signature": "pub(crate) fn guard_is_current(&self, guard: &ScopeGuard, epoch: u64) -> bool",
       "doc": "True while `epoch` is still this scope's current epoch and the slot it was"
     },
@@ -11756,15 +11860,39 @@
       "kind": "rust-fn",
       "name": "bump",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 145,
+      "line": 158,
       "signature": "pub async fn bump(&self, account: &str, parent_id: Option<&str>) -> u64",
       "doc": "Bump the epoch for a page-1 read under the same per-scope gate that a"
     },
     {
       "kind": "rust-fn",
+      "name": "opened",
+      "path": "crates/core/src/search/incremental/reconcile_scope.rs",
+      "line": 170,
+      "signature": "pub(crate) fn opened(&self, account: &str, parent_id: Option<&str>) -> Option<u64>",
+      "doc": "LIB-B68: the current epoch of a folder that a page opened."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "pin",
+      "path": "crates/core/src/search/incremental/reconcile_scope.rs",
+      "line": 181,
+      "signature": "pub(crate) fn pin(&self, account: &str, parent_id: Option<&str>) -> Option<Arc<AtomicU64>>",
+      "doc": "LIB-B68: keeps the slot of a background crawl while the value lives; it"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "latest",
+      "path": "crates/core/src/search/incremental/reconcile_scope.rs",
+      "line": 190,
+      "signature": "pub(crate) fn latest(&self) -> u64",
+      "doc": "LIB-B68: every scope opened after this call has a higher epoch."
+    },
+    {
+      "kind": "rust-fn",
       "name": "current",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 155,
+      "line": 197,
       "signature": "pub fn current(&self, account: &str, parent_id: Option<&str>) -> Option<u64>",
       "doc": "UPL-PR-5: read the current epoch without bumping it, so an observer"
     },
@@ -11772,7 +11900,7 @@
       "kind": "rust-fn",
       "name": "current_or_initialize",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 167,
+      "line": 209,
       "signature": "pub async fn current_or_initialize(&self, account: &str, parent_id: Option<&str>) -> u64",
       "doc": "UPL-PR-5 / LC-5: read the current epoch or allocate the first one"
     },
@@ -11780,7 +11908,7 @@
       "kind": "rust-fn",
       "name": "is_current",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 178,
+      "line": 220,
       "signature": "pub fn is_current(&self, account: &str, parent_id: Option<&str>, epoch: u64) -> bool",
       "doc": ""
     },
@@ -11788,7 +11916,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/core/src/search/incremental/reconcile_scope.rs",
-      "line": 188,
+      "line": 230,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -11796,7 +11924,7 @@
       "kind": "rust-struct",
       "name": "UploadRefreshRegistry",
       "path": "crates/core/src/search/incremental/upload_refresh.rs",
-      "line": 43,
+      "line": 53,
       "signature": "pub(super) struct UploadRefreshRegistry",
       "doc": ""
     },
@@ -11804,15 +11932,55 @@
       "kind": "rust-fn",
       "name": "upload_completed",
       "path": "crates/core/src/search/incremental/upload_refresh.rs",
-      "line": 51,
+      "line": 61,
       "signature": "fn upload_completed(&self, account: &AccountScope, target_folder: Option<&EntryId>)",
       "doc": "Never blocks: records the coalescing state and hands the work to a"
     },
     {
       "kind": "rust-fn",
+      "name": "upload_job_ended",
+      "path": "crates/core/src/search/incremental/upload_refresh.rs",
+      "line": 65,
+      "signature": "fn upload_job_ended(&self, account: &AccountScope, target_folder: Option<&EntryId>)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "listing_started",
+      "path": "crates/core/src/search/incremental/upload_refresh.rs",
+      "line": 69,
+      "signature": "fn listing_started(&self, account: &AccountScope) -> Option<ListingStamp>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "folder_listed",
+      "path": "crates/core/src/search/incremental/upload_refresh.rs",
+      "line": 77,
+      "signature": "fn folder_listed<'a>( &'a self, account: &'a AccountScope, listing: &'a UploadTargetListing, stamp: ListingStamp, ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "commit_listing",
+      "path": "crates/core/src/search/incremental/upload_refresh.rs",
+      "line": 98,
+      "signature": "async fn commit_listing( &self, account: &AccountScope, listing: &UploadTargetListing, stamp: ListingStamp, ) -> Result<ReconcileCommit, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_folder",
+      "path": "crates/core/src/search/incremental/upload_refresh.rs",
+      "line": 131,
+      "signature": "pub async fn read_folder( &self, expected_session_id: &str, folder: &EntryId, ) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "entries_converted",
       "path": "crates/core/src/search/incremental/upload_refresh.rs",
-      "line": 62,
+      "line": 165,
       "signature": "pub async fn entries_converted( &self, account: &AccountScope, origin: Option<&EntryId>, entry_ids: &[EntryId], )",
       "doc": "LC-5: the server converted `entry_ids` in place (same id, now a `.tar`"
     },
@@ -11820,7 +11988,7 @@
       "kind": "rust-fn",
       "name": "schedule_refresh",
       "path": "crates/core/src/search/incremental/upload_refresh.rs",
-      "line": 96,
+      "line": 199,
       "signature": "fn schedule_refresh( &self, account: &AccountScope, folder: Option<&EntryId>, unopened_too: bool, )",
       "doc": ""
     },
@@ -11884,7 +12052,7 @@
       "kind": "rust-fn",
       "name": "list_facet",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 335,
+      "line": 336,
       "signature": "fn list_facet<'a>( &'a self, account: &'a AccountScope, query: &'a DriveFacetQuery, ) -> DriveFuture<'a, DrivePage>",
       "doc": ""
     },
@@ -11892,7 +12060,7 @@
       "kind": "rust-fn",
       "name": "entry_head",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 395,
+      "line": 396,
       "signature": "fn entry_head<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, ) -> DriveFuture<'a, mypikpak_domain::drive::DriveEntryHead>",
       "doc": ""
     },
@@ -11900,7 +12068,7 @@
       "kind": "rust-fn",
       "name": "get_entry",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 403,
+      "line": 404,
       "signature": "fn get_entry<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, ) -> DriveFuture<'a, DriveEntryDetail>",
       "doc": ""
     },
@@ -11908,7 +12076,7 @@
       "kind": "rust-fn",
       "name": "local_ancestors",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 474,
+      "line": 475,
       "signature": "fn local_ancestors<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, ) -> DriveFuture<'a, Option<Vec<EntryId>>>",
       "doc": "LC-6: the index answers or nobody does; a store error is \"unknown\" too,"
     },
@@ -11916,7 +12084,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 496,
+      "line": 497,
       "signature": "fn create_folder<'a>( &'a self, account: &'a AccountScope, parent: Option<&'a EntryId>, name: &'a str, ) -> DriveFuture<'a, FolderCreateOutcome>",
       "doc": ""
     },
@@ -11924,7 +12092,7 @@
       "kind": "rust-fn",
       "name": "rename_entry",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 517,
+      "line": 518,
       "signature": "fn rename_entry<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, new_name: &'a str, ) -> DriveFuture<'a, RenameOutcome>",
       "doc": ""
     },
@@ -11932,7 +12100,7 @@
       "kind": "rust-fn",
       "name": "set_starred",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 533,
+      "line": 534,
       "signature": "fn set_starred<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], starred: bool, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -11940,7 +12108,7 @@
       "kind": "rust-fn",
       "name": "move_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 559,
+      "line": 560,
       "signature": "fn move_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -11948,7 +12116,7 @@
       "kind": "rust-fn",
       "name": "copy_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 588,
+      "line": 589,
       "signature": "fn copy_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> DriveFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -11956,7 +12124,7 @@
       "kind": "rust-struct",
       "name": "ObservedTrashRemote",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 627,
+      "line": 628,
       "signature": "pub struct ObservedTrashRemote",
       "doc": "Port decorator around `TrashRemote` for L1 write-through and L3 triggers"
     },
@@ -11964,7 +12132,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 633,
+      "line": 634,
       "signature": "pub fn new(inner: Arc<dyn TrashRemote>, search: Arc<SearchService>) -> Self",
       "doc": ""
     },
@@ -11972,7 +12140,7 @@
       "kind": "rust-fn",
       "name": "move_to_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 639,
+      "line": 640,
       "signature": "fn move_to_trash<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], ) -> TrashFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -11980,7 +12148,7 @@
       "kind": "rust-fn",
       "name": "list_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 661,
+      "line": 662,
       "signature": "fn list_trash<'a>( &'a self, account: &'a AccountScope, query: &'a TrashListQuery, ) -> TrashFuture<'a, TrashPage>",
       "doc": ""
     },
@@ -11988,7 +12156,7 @@
       "kind": "rust-fn",
       "name": "restore_entries",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 669,
+      "line": 670,
       "signature": "fn restore_entries<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], target: Option<&'a EntryId>, ) -> TrashFuture<'a, RestoreOutcome>",
       "doc": ""
     },
@@ -11996,7 +12164,7 @@
       "kind": "rust-fn",
       "name": "delete_permanently",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 688,
+      "line": 689,
       "signature": "fn delete_permanently<'a>( &'a self, account: &'a AccountScope, ids: &'a [EntryId], ) -> TrashFuture<'a, Vec<BatchItemResult>>",
       "doc": ""
     },
@@ -12004,7 +12172,7 @@
       "kind": "rust-fn",
       "name": "empty_trash",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 710,
+      "line": 711,
       "signature": "fn empty_trash<'a>(&'a self, account: &'a AccountScope) -> TrashFuture<'a, EmptyOutcome>",
       "doc": ""
     },
@@ -12012,7 +12180,7 @@
       "kind": "rust-fn",
       "name": "entry_phase",
       "path": "crates/core/src/search/incremental/write_through.rs",
-      "line": 720,
+      "line": 721,
       "signature": "fn entry_phase<'a>( &'a self, account: &'a AccountScope, id: &'a EntryId, ) -> TrashFuture<'a, mypikpak_domain::drive::EntryPhase>",
       "doc": ""
     },
@@ -12114,9 +12282,17 @@
     },
     {
       "kind": "rust-struct",
+      "name": "ReconcileFence",
+      "path": "crates/core/src/search/local/folder.rs",
+      "line": 49,
+      "signature": "pub(crate) struct ReconcileFence",
+      "doc": "What a folder listing is committed against."
+    },
+    {
+      "kind": "rust-struct",
       "name": "FolderSnapshots",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 56,
+      "line": 67,
       "signature": "pub(in crate::search) struct FolderSnapshots",
       "doc": ""
     },
@@ -12124,7 +12300,7 @@
       "kind": "rust-fn",
       "name": "local_folder_page_for_session",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 63,
+      "line": 74,
       "signature": "pub fn local_folder_page_for_session( &self, expected_session_id: &str, query: &DriveListQuery, ) -> Result<DrivePage, DomainError>",
       "doc": ""
     },
@@ -12132,7 +12308,7 @@
       "kind": "rust-fn",
       "name": "local_folder",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 164,
+      "line": 175,
       "signature": "pub(crate) fn local_folder( &self, account: &AccountScope, query: &DriveListQuery, ) -> Result<(FolderCoverage, bool, Vec<DriveEntry>), DomainError>",
       "doc": ""
     },
@@ -12140,7 +12316,7 @@
       "kind": "rust-fn",
       "name": "sleep_ms",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 185,
+      "line": 196,
       "signature": "pub(crate) async fn sleep_ms(&self, milliseconds: u32)",
       "doc": ""
     },
@@ -12148,15 +12324,15 @@
       "kind": "rust-fn",
       "name": "reconcile_folder",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 189,
-      "signature": "pub(crate) async fn reconcile_folder( &self, account: &AccountScope, parent_id: Option<&EntryId>, entries: &[DriveEntry], fence_before: u64, ) -> Result<ReconcileCommit, DomainError>",
+      "line": 200,
+      "signature": "pub(crate) async fn reconcile_folder( &self, account: &AccountScope, parent_id: Option<&EntryId>, entries: &[DriveEntry], fence: ReconcileFence, ) -> Result<ReconcileCommit, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "mark_folder_covered",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 357,
+      "line": 375,
       "signature": "pub(crate) fn mark_folder_covered( &self, account: &AccountScope, parent_id: Option<&EntryId>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -12164,7 +12340,7 @@
       "kind": "rust-fn",
       "name": "cached_folder_stats",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 370,
+      "line": 388,
       "signature": "pub(crate) async fn cached_folder_stats( &self, account: &AccountScope, folder_id: &EntryId, ) -> Result<Option<FolderStats>, DomainError>",
       "doc": ""
     },
@@ -12172,7 +12348,7 @@
       "kind": "rust-fn",
       "name": "local_folder_stats",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 402,
+      "line": 420,
       "signature": "pub(crate) async fn local_folder_stats( &self, account: &AccountScope, folder_id: &EntryId, ) -> Result<Option<FolderStats>, DomainError>",
       "doc": ""
     },
@@ -12180,7 +12356,7 @@
       "kind": "rust-fn",
       "name": "folder_previews",
       "path": "crates/core/src/search/local/folder.rs",
-      "line": 425,
+      "line": 443,
       "signature": "pub fn folder_previews( &self, expected_session_id: &str, folder_ids: &[EntryId], ) -> HashMap<String, Vec<FolderPreviewItem>>",
       "doc": "Returns up to 3 media children per folder from the local index only"
     },
@@ -18028,7 +18204,7 @@
       "kind": "rust-struct",
       "name": "FolderCheckResult",
       "path": "crates/core/src/transfers/upload/folder_jobs/check.rs",
-      "line": 23,
+      "line": 24,
       "signature": "pub(in crate::transfers) struct FolderCheckResult",
       "doc": ""
     },
@@ -18036,7 +18212,7 @@
       "kind": "rust-fn",
       "name": "maybe_check",
       "path": "crates/core/src/transfers/upload/folder_jobs/check.rs",
-      "line": 35,
+      "line": 36,
       "signature": "pub(in crate::transfers) async fn maybe_check(&mut self)",
       "doc": ""
     },
@@ -18044,7 +18220,7 @@
       "kind": "rust-fn",
       "name": "handle_check_done",
       "path": "crates/core/src/transfers/upload/folder_jobs/check.rs",
-      "line": 95,
+      "line": 97,
       "signature": "pub(super) async fn handle_check_done(&mut self, job_id: String, result: FolderCheckResult)",
       "doc": ""
     },
@@ -18493,14 +18669,14 @@
       "name": "notify_target_throttled",
       "path": "crates/core/src/transfers/upload/folder_jobs/settle.rs",
       "line": 296,
-      "signature": "pub(in crate::transfers) fn notify_target_throttled( &mut self, account: &mypikpak_domain::session::AccountScope, target: Option<&mypikpak_domain::drive::EntryId>, )",
+      "signature": "pub(in crate::transfers) fn notify_target_throttled( &mut self, account: &mypikpak_domain::session::AccountScope, target: Option<&mypikpak_domain::drive::EntryId>, job_ended: bool, )",
       "doc": "F9: one list throttle per (account, target folder) for all jobs; the"
     },
     {
       "kind": "rust-fn",
       "name": "list_target_at_end",
       "path": "crates/core/src/transfers/upload/folder_jobs/settle.rs",
-      "line": 317,
+      "line": 326,
       "signature": "pub(super) fn list_target_at_end( &mut self, account: &mypikpak_domain::session::AccountScope, target: Option<&mypikpak_domain::drive::EntryId>, )",
       "doc": ""
     },
@@ -18508,7 +18684,7 @@
       "kind": "rust-fn",
       "name": "note_job_failure",
       "path": "crates/core/src/transfers/upload/folder_jobs/settle.rs",
-      "line": 358,
+      "line": 367,
       "signature": "pub(in crate::transfers) async fn note_job_failure(&mut self, job_id: &str, code: &str)",
       "doc": ""
     },
@@ -18516,7 +18692,7 @@
       "kind": "rust-fn",
       "name": "schedule_job_file_retry",
       "path": "crates/core/src/transfers/upload/folder_jobs/settle.rs",
-      "line": 390,
+      "line": 399,
       "signature": "fn schedule_job_file_retry(&mut self, id: &TransferId, delay: u64)",
       "doc": ""
     },
@@ -18524,7 +18700,7 @@
       "kind": "rust-fn",
       "name": "handle_job_file_retry",
       "path": "crates/core/src/transfers/upload/folder_jobs/settle.rs",
-      "line": 410,
+      "line": 419,
       "signature": "pub(in crate::transfers) async fn handle_job_file_retry( &mut self, id: &TransferId, epoch: u64, )",
       "doc": ""
     },
@@ -19060,7 +19236,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_ENQUEUE_OPERATION",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 18,
+      "line": 22,
       "signature": "pub const UPLOAD_ENQUEUE_OPERATION: &str = \"transfer.upload.enqueue\"",
       "doc": ""
     },
@@ -19068,7 +19244,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_RESULT_OPERATION",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 19,
+      "line": 23,
       "signature": "pub const UPLOAD_RESULT_OPERATION: &str = \"transfer.upload.result\"",
       "doc": ""
     },
@@ -19076,7 +19252,7 @@
       "kind": "rust-struct",
       "name": "UploadInput",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 21,
+      "line": 25,
       "signature": "pub struct UploadInput",
       "doc": ""
     },
@@ -19084,7 +19260,7 @@
       "kind": "rust-struct",
       "name": "ResolvedUpload",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 28,
+      "line": 32,
       "signature": "pub struct ResolvedUpload",
       "doc": ""
     },
@@ -19092,7 +19268,7 @@
       "kind": "rust-struct",
       "name": "FolderJobSource",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 38,
+      "line": 42,
       "signature": "pub struct FolderJobSource",
       "doc": "LUP-B10: a path-only folder grant of a large drop. The root stays private;"
     },
@@ -19100,7 +19276,7 @@
       "kind": "rust-struct",
       "name": "FolderCount",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 45,
+      "line": 49,
       "signature": "pub struct FolderCount",
       "doc": "Metadata-only totals of one job folder (sizes from the directory listing)."
     },
@@ -19108,7 +19284,7 @@
       "kind": "rust-struct",
       "name": "FolderPortionFile",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 54,
+      "line": 58,
       "signature": "pub struct FolderPortionFile",
       "doc": "One file of a portion, fingerprinted by the single open the feeder makes"
     },
@@ -19116,7 +19292,7 @@
       "kind": "rust-struct",
       "name": "FolderPortion",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 63,
+      "line": 67,
       "signature": "pub struct FolderPortion",
       "doc": ""
     },
@@ -19124,23 +19300,31 @@
       "kind": "rust-struct",
       "name": "FolderDirEntry",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 73,
+      "line": 77,
       "signature": "pub struct FolderDirEntry",
       "doc": "One source file as the directory listing sees it (no open), for the"
     },
     {
       "kind": "rust-struct",
-      "name": "UploadTargetChild",
+      "name": "UploadTargetListing",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 81,
-      "signature": "pub struct UploadTargetChild",
-      "doc": "One remote child as the target-directory listing sees it (LUP-B14/B18)."
+      "line": 86,
+      "signature": "pub struct UploadTargetListing",
+      "doc": "One cloud folder as the target-directory listing sees it, every page read"
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ListingStamp",
+      "path": "crates/core/src/transfers/upload/ports.rs",
+      "line": 94,
+      "signature": "pub struct ListingStamp",
+      "doc": "LIB-B68: the state of the index before a folder is listed; a listing whose"
     },
     {
       "kind": "rust-trait",
       "name": "SourceGrants",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 87,
+      "line": 99,
       "signature": "pub trait SourceGrants: Send + Sync",
       "doc": ""
     },
@@ -19148,7 +19332,7 @@
       "kind": "rust-struct",
       "name": "UploadTarget",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 172,
+      "line": 184,
       "signature": "pub struct UploadTarget",
       "doc": ""
     },
@@ -19156,7 +19340,7 @@
       "kind": "rust-enum",
       "name": "UploadPlan",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 180,
+      "line": 192,
       "signature": "pub enum UploadPlan",
       "doc": ""
     },
@@ -19164,7 +19348,7 @@
       "kind": "rust-struct",
       "name": "UploadCheckpoint",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 187,
+      "line": 199,
       "signature": "pub struct UploadCheckpoint",
       "doc": ""
     },
@@ -19172,7 +19356,7 @@
       "kind": "rust-struct",
       "name": "MultipartDonePart",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 194,
+      "line": 206,
       "signature": "pub struct MultipartDonePart",
       "doc": ""
     },
@@ -19180,7 +19364,7 @@
       "kind": "rust-struct",
       "name": "MultipartSessionInfo",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 200,
+      "line": 212,
       "signature": "pub struct MultipartSessionInfo",
       "doc": ""
     },
@@ -19188,7 +19372,7 @@
       "kind": "rust-struct",
       "name": "UploadMultipartCheckpoint",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 207,
+      "line": 219,
       "signature": "pub struct UploadMultipartCheckpoint",
       "doc": ""
     },
@@ -19196,7 +19380,7 @@
       "kind": "rust-struct",
       "name": "UploadWrite",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 215,
+      "line": 227,
       "signature": "pub struct UploadWrite<'a>",
       "doc": ""
     },
@@ -19204,7 +19388,7 @@
       "kind": "rust-struct",
       "name": "UploadPart",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 222,
+      "line": 234,
       "signature": "pub struct UploadPart<'a>",
       "doc": ""
     },
@@ -19212,7 +19396,7 @@
       "kind": "rust-enum",
       "name": "UploadResult",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 231,
+      "line": 243,
       "signature": "pub enum UploadResult",
       "doc": ""
     },
@@ -19220,7 +19404,7 @@
       "kind": "rust-struct",
       "name": "UploadRemoteRef",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 244,
+      "line": 256,
       "signature": "pub struct UploadRemoteRef",
       "doc": "The remote references a create write produced (TRF-U01). They are the only"
     },
@@ -19228,7 +19412,7 @@
       "kind": "rust-trait",
       "name": "UploadRemote",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 250,
+      "line": 262,
       "signature": "pub trait UploadRemote: Send + Sync",
       "doc": ""
     },
@@ -19236,7 +19420,7 @@
       "kind": "rust-trait",
       "name": "UploadCompletionObserver",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 378,
+      "line": 390,
       "signature": "pub trait UploadCompletionObserver: Send + Sync",
       "doc": "TRF-U06: notified when an upload settles `Completed`, before the Completed"
     },
@@ -19244,7 +19428,7 @@
       "kind": "rust-struct",
       "name": "UploadCompletionSlot",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 393,
+      "line": 427,
       "signature": "pub struct UploadCompletionSlot( Mutex<Option<Arc<dyn UploadCompletionObserver>>>, tokio::sync::watch::Sender<()>, )",
       "doc": "UPL-PR-2: the observer belongs to the currently selected session. The slot"
     },
@@ -19252,7 +19436,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 398,
+      "line": 432,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -19260,7 +19444,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 404,
+      "line": 438,
       "signature": "pub fn new() -> Self",
       "doc": ""
     },
@@ -19268,7 +19452,7 @@
       "kind": "rust-fn",
       "name": "set",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 408,
+      "line": 442,
       "signature": "pub fn set(&self, observer: Option<Arc<dyn UploadCompletionObserver>>)",
       "doc": ""
     },
@@ -19276,7 +19460,7 @@
       "kind": "rust-fn",
       "name": "settlements",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 412,
+      "line": 446,
       "signature": "pub(in crate::transfers) fn settlements(&self) -> tokio::sync::watch::Receiver<()>",
       "doc": ""
     },
@@ -19284,7 +19468,7 @@
       "kind": "rust-fn",
       "name": "upload_settled",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 416,
+      "line": 450,
       "signature": "pub fn upload_settled( &self, account: &AccountScope, request_id: &str, outcome: &mypikpak_domain::library::UploadOutcome, )",
       "doc": ""
     },
@@ -19292,15 +19476,23 @@
       "kind": "rust-fn",
       "name": "notify",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 429,
+      "line": 463,
       "signature": "pub fn notify(&self, account: &AccountScope, target_folder: Option<&EntryId>)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "observer",
+      "path": "crates/core/src/transfers/upload/ports.rs",
+      "line": 470,
+      "signature": "pub(in crate::transfers) fn observer(&self) -> Option<Arc<dyn UploadCompletionObserver>>",
       "doc": ""
     },
     {
       "kind": "rust-struct",
       "name": "UploadAssembly",
       "path": "crates/core/src/transfers/upload/ports.rs",
-      "line": 438,
+      "line": 476,
       "signature": "pub struct UploadAssembly",
       "doc": ""
     },
@@ -25572,7 +25764,7 @@
       "kind": "rust-struct",
       "name": "CloudOrganize",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 19,
+      "line": 20,
       "signature": "pub struct CloudOrganize",
       "doc": ""
     },
@@ -25580,15 +25772,15 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 25,
-      "signature": "pub fn new(drive: Arc<DriveService>, trash: Arc<TrashService>) -> Self",
+      "line": 28,
+      "signature": "pub fn new( drive: Arc<DriveService>, trash: Arc<TrashService>, index: Option<Arc<ObservedDriveRemote>>, ) -> Self",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "user_write_version",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 83,
+      "line": 94,
       "signature": "fn user_write_version(&self) -> Option<u64>",
       "doc": ""
     },
@@ -25596,7 +25788,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 88,
+      "line": 99,
       "signature": "fn create_folder<'a>( &'a self, session: &'a str, request_id: &'a str, parent: &'a str, name: &'a str, ) -> OrganizeFuture<'a, OrganizeMutationOutcome>",
       "doc": ""
     },
@@ -25604,7 +25796,7 @@
       "kind": "rust-fn",
       "name": "rename_folder",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 118,
+      "line": 129,
       "signature": "fn rename_folder<'a>( &'a self, session: &'a str, request_id: &'a str, id: &'a str, name: &'a str, ) -> OrganizeFuture<'a, OrganizeMutationOutcome>",
       "doc": ""
     },
@@ -25612,7 +25804,7 @@
       "kind": "rust-fn",
       "name": "move_entries",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 151,
+      "line": 162,
       "signature": "fn move_entries<'a>( &'a self, session: &'a str, request_id: &'a str, entries: &'a [OrganizeCloudEntry], target: &'a str, target_head: Option<&'a OrganizeCloudEntry>, user_write_version: Option<u64>, ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>>",
       "doc": ""
     },
@@ -25620,7 +25812,7 @@
       "kind": "rust-fn",
       "name": "trash_entry",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 199,
+      "line": 210,
       "signature": "fn trash_entry<'a>( &'a self, session: &'a str, request_id: &'a str, entry_id: &'a str, ) -> OrganizeFuture<'a, OrganizeMutationOutcome>",
       "doc": ""
     },
@@ -25628,7 +25820,7 @@
       "kind": "rust-fn",
       "name": "pending_receipt",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 225,
+      "line": 236,
       "signature": "fn pending_receipt<'a>( &'a self, session: &'a str, request_id: &'a str, ) -> OrganizeFuture<'a, String>",
       "doc": ""
     },
@@ -25636,7 +25828,7 @@
       "kind": "rust-fn",
       "name": "reconcile_mutation",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 238,
+      "line": 249,
       "signature": "fn reconcile_mutation<'a>( &'a self, session: &'a str, receipt: &'a str, ) -> OrganizeFuture<'a, Vec<OrganizeEntryResult>>",
       "doc": ""
     },
@@ -25644,7 +25836,7 @@
       "kind": "rust-fn",
       "name": "entry",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 259,
+      "line": 270,
       "signature": "fn entry<'a>( &'a self, session: &'a str, entry_id: &'a str, ) -> OrganizeFuture<'a, Option<OrganizeCloudEntry>>",
       "doc": ""
     },
@@ -25652,8 +25844,16 @@
       "kind": "rust-fn",
       "name": "list_live",
       "path": "crates/desktop/src/wiring/library/organize.rs",
-      "line": 284,
+      "line": 295,
       "signature": "fn list_live<'a>( &'a self, session: &'a str, parent_id: &'a str, ) -> OrganizeFuture<'a, Vec<OrganizeCloudEntry>>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "read_folder",
+      "path": "crates/desktop/src/wiring/library/organize.rs",
+      "line": 315,
+      "signature": "fn read_folder<'a>(&'a self, session: &'a str, folder_id: &'a str) -> OrganizeFuture<'a, ()>",
       "doc": ""
     },
     {
