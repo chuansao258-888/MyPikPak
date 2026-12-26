@@ -8,9 +8,7 @@ import { OrganizeFlow } from "../../src/features/library/organize/OrganizeFlow";
 import { OrganizeResultNotice } from "../../src/features/library/organize/OrganizeResultNotice";
 import { OrganizeRunPanel } from "../../src/features/library/organize/OrganizeRunPanel";
 import { LibraryMenus } from "../../src/features/library/components/LibraryMenus";
-import { ScrapeProgress } from "../../src/features/library/components/ScrapeProgress";
-import type { ScrapeJob } from "../../src/features/library/scrapeJob";
-import { useScrapeJob } from "./support/scrapeJob";
+import { OrganizeProgress as OrganizeEntry } from "../../src/features/library/organize/OrganizeProgress";
 import {
   formatOrganizeClock,
   organizeErrorText,
@@ -178,7 +176,6 @@ function makeListDirectory(videosIn: string[] = ["root-a"]) {
 function Host({ fake, listDirectory, expose }: { fake: FakePort; listDirectory: ReturnType<typeof makeListDirectory>; expose?: (model: OrganizeModel) => void }) {
   const model = useOrganize(fake.port, SESSION, { listDirectory, resolveFolder: async (id) => ({ name: id, path: `云盘 / ${id}` }) });
   expose?.(model);
-  const job = useScrapeJob(fake.port, SESSION, async () => undefined, []);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   return (
     <>
@@ -187,10 +184,9 @@ function Host({ fake, listDirectory, expose }: { fake: FakePort; listDirectory: 
         menuAnchor={anchor}
         onCloseMenu={() => setAnchor(null)}
         compactImport={false}
-        opsCount={0}
-        jobOpen={false}
+        unfinishedWrites={0}
         onImport={() => undefined}
-        onViewProgress={() => undefined}
+        onViewUnfinished={() => undefined}
         onManage={() => undefined}
         onOrganize={() => { setAnchor(null); model.openOrganize(); }}
         organizeActions={model.menuActions.map((action) => ({ ...action, onClick: () => { setAnchor(null); action.onClick(); } }))}
@@ -199,17 +195,14 @@ function Host({ fake, listDirectory, expose }: { fake: FakePort; listDirectory: 
         onCloseContext={() => undefined}
         actionGroups={[]}
       />
-      <ScrapeProgress
-        job={job}
+      <OrganizeEntry
         open={model.popoverOpen}
         onOpenChange={model.setPopoverOpen}
-        organize={{
-          visible: model.progressVisible,
-          label: model.progressLabel,
-          failed: model.progressFailed,
-          panelLabel: text.panel,
-          section: <OrganizeRunPanel model={model} />,
-        }}
+        visible={model.progressVisible}
+        label={model.progressLabel}
+        failed={model.progressFailed}
+        panelLabel={text.panel}
+        section={<OrganizeRunPanel model={model} />}
       />
       <OrganizeFlow model={model} sessionId={SESSION} accountKey={ACCOUNT} listDirectory={listDirectory} />
       <OrganizeResultNotice model={model} />
@@ -234,16 +227,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("library organize page (LIB-B34..B47)", () => {
-  it.each([
-    ["an old failed write", { progressFailed: true, lookup: { visible: false, running: false }, writeProgress: { running: false } }, "正在整理"],
-    ["a finished look-up", { progressFailed: false, lookup: { visible: true, running: false }, writeProgress: { running: false } }, "正在整理"],
-    ["a running look-up", { progressFailed: false, lookup: { visible: true, running: true }, writeProgress: { running: false } }, "刮削在进行"],
-    ["a running write", { progressFailed: false, lookup: { visible: false, running: false }, writeProgress: { running: true } }, "刮削在进行"],
-    ["a running write beside results that wait", { progressFailed: false, lookup: { visible: true, running: false }, writeProgress: { running: true } }, "刮削在进行"],
-  ])("lib_b34_the_header_button_names_what_runs_next_to_%s", (_name, state, label) => {
-    const job = { ops: [], progressVisible: true, progressLabel: "刮削在进行", progressRows: [], progressError: "", ...state } as unknown as ScrapeJob;
-    render(<ScrapeProgress job={job} organize={{ visible: true, label: "正在整理", failed: false, panelLabel: "整理进度", section: null }} />);
-    expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+  it.each([true, false])("lib_b34_the_header_button_names_the_organize_run_and_opens_its_progress compact=%s", (compact) => {
+    render(<OrganizeEntry compact={compact} visible label="正在整理" failed={false} panelLabel="整理进度" section={<p>移动中</p>} />);
+    fireEvent.click(screen.getByRole("button", { name: "正在整理" }));
+    expect(screen.getByRole("dialog", { name: "整理进度" })).toHaveTextContent("移动中");
   });
 
   it("lib_b34_menu_entry_opens_the_shared_source_picker", async () => {

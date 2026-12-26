@@ -66,13 +66,14 @@ export interface ScrapeJobOptions {
   firstReads?: (run: () => void) => () => void;
   /** F7: the name of a folder from the local index. */
   folderName?: (folderId: string) => Promise<string>;
+  /** D5: goes to the page that lists the look-up. */
+  showResults?: () => void;
 }
 
 /** D1: `state` is a new object only when a part of it changed; `actions` are the closures of this render. */
-export function useScrapeJob({ port, sessionId: expectedSessionId, library, subtitles, firstReads = atOnce, folderName }: ScrapeJobOptions) {
+export function useScrapeJob({ port, sessionId: expectedSessionId, library, subtitles, firstReads = atOnce, folderName, showResults }: ScrapeJobOptions) {
   const session = { expectedSessionId };
-  const [open, setOpen] = useState(false);
-  /** LIB-B76: the work whose own look-up opened the panel; the panel then shows this one only. */
+  /** LIB-B76 / D3b: the work whose panel is open. */
   const [single, setSingle] = useState<string | null>(null);
   const [rows, rowsRef, setRows] = useLive<PreviewRow[]>([]);
   const [ops, opsRef, setOps] = useLive<LibraryWriteOp[]>([]);
@@ -89,7 +90,6 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   /** D3b: look-ups that the core has not answered yet. */
   const [starting, setStarting] = useState(0);
   const [error, setError] = useState("");
-  const [writeError, setWriteError] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [serverStatus, statusRef, setServerStatus] = useLive<ScrapeStatus | null>(null);
@@ -355,7 +355,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
 
   /** LIB-B33: closing the panel hides it without cancelling the background job. */
   function closePanel() {
-    setOpen(false);
+    setSingle(null);
   }
 
   /** LIB-B33 / UX-01: stopping drops the job in the same frame and rolls back
@@ -364,10 +364,8 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     // D3: a stop never revives or loses a write.
     if (idsIn(writesRef.current, "waiting", "writing").length) return Promise.resolve();
     const previousJobId = job.current;
-    if (!previousJobId) {
-      setOpen(false);
-      return Promise.resolve();
-    }
+    setSingle(null);
+    if (!previousJobId) return Promise.resolve();
     const snapshot = {
       rows: rowsRef.current,
       serverStatus: statusRef.current,
@@ -377,7 +375,6 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     };
     clearJobLocally();
     const cancelGen = generation.current;
-    setOpen(false);
     setError("");
     const request = port.scrapeCancel({ ...session, jobId: previousJobId }).catch(() => {
       if (generation.current === cancelGen) {
@@ -445,14 +442,11 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     await readNames();
   }
 
+  /** UX-01: the page opens in the same frame; the results come from the core meanwhile. */
   function openResults() {
-    const jobId = job.current;
-    if (!jobId) return Promise.resolve();
-    // UX-01: panel opens in the same frame; backend results hydrate in parallel.
-    setSingle(null);
-    setOpen(true);
+    showResults?.();
     setError("");
-    return syncResults(jobId).then(readNames);
+    return loadResults();
   }
 
   useEffect(() => {
@@ -495,7 +489,6 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   }, [port, expectedSessionId]);
 
   function startPreview(selection?: LibraryWork[]) {
-    setOpen(true);
     setSingle(selection?.length === 1 ? selection[0]!.folderId : null);
     setOverwrite(false);
     void refreshOps();
@@ -764,10 +757,6 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     row.outcome?.kind === "matched" && !row.choosing && !row.step && !row.skipped && row.refused === undefined
       && !opByFolder.has(row.work.folderId), [opByFolder]);
   const writable = useMemo(() => rows.filter(eligible), [eligible, rows]);
-  const own = single === null ? undefined : rowById.get(single) ?? writes.get(single)?.row;
-  // LIB-B76 / R5-7: the panel of one work never shows another one, also when its row is gone.
-  const shown = useMemo(() => single === null ? rows : own ? [own] : [], [own, rows, single]);
-  const selected = useMemo(() => shown.filter((row) => row.checked && eligible(row)), [eligible, shown]);
 
   function refreshSubtitleStatus(folderIds: string[]) {
     if (!folderIds.length) return Promise.resolve();
@@ -788,9 +777,8 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       .catch(() => setError(text.error));
   }
 
-  function check(checked: boolean, id?: string) {
-    const ids = id ? [id] : single === null ? null : [single];
-    setRows((items) => items.map((row) => (!ids || ids.includes(row.work.folderId)) && eligible(row) ? { ...row, checked } : row));
+  function check(checked: boolean, folderId: string) {
+    patch(folderId, { checked });
   }
 
   async function perform(id: string, operation: () => Promise<void>) {
@@ -825,7 +813,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     const options = { jobId, overwriteCover: overwrite, withSubtitles };
     const goesOn = idsIn(writesRef.current, "waiting", "writing").length > 0;
     setBatch((current) => new Set([...(goesOn ? current : []), ...ids]));
-    if (single === null || ids.has(single)) setOpen(false);
+    setSingle((id) => id !== null && ids.has(id) ? null : id);
     keepNames(chosen.map((row) => row.work));
     putRows(rowsRef.current.filter((row) => !ids.has(row.work.folderId)));
     setTaken((current) => new Set([...current, ...ids]));
@@ -834,7 +822,6 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     ]));
     moveMatched(-ids.size);
     setError("");
-    setWriteError("");
     return startWrites();
   }
 
@@ -856,7 +843,6 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   const giveBackWaiting = () => giveBack(idsIn(writesRef.current, "waiting"));
 
   function fail() {
-    setWriteError(text.error);
     setError(text.error);
   }
 
@@ -945,8 +931,6 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     if (!running.current) void refreshOps();
   }
 
-  const commitSelected = () => commitWorks(selected.map((row) => row.work.folderId));
-
   function retryOps(id: string, targets: LibraryWriteOp[]) {
     const answered: LibraryWriteOp[] = [];
     return perform(id, async () => {
@@ -967,7 +951,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     return retryOps(opId, opsRef.current.filter((op) => op.opId === opId));
   }
 
-  /** H0-L01: the progress popover offers the whole remaining batch at once. */
+  /** H0-L01: the whole remaining batch at once. */
   function retryAllOps() {
     return unfinished.length ? retryOps("retry-all", unfinished) : Promise.resolve();
   }
@@ -1002,79 +986,42 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   const unfinished = useMemo(() => ops.filter((op) => !isWriting(op)), [isWriting, ops]);
 
   // LIB2-3 / LIB-B33: lookup summary + write-op progress driven by events and service state.
-  const works = useMemo(() => [...names.values()], [names]);
-
   const {
     committedOnly, rowFailed, total: lookupTotal, done: lookupDone, waiting: lookupWaiting, matched: lookupMatched, dropCount: lookupDropCount,
   } = useMemo(() => lookupTotals(rows, rowById, taken, hydratedPartial ? serverStatus : null), [hydratedPartial, rowById, rows, serverStatus, taken]);
 
   const lookupVisible = Boolean(activeJobId) || starting > 0;
   const lookupRunning = lookupWaiting > 0 || loadingList || starting > 0;
-  // LIB-B71/LIB-B67: the header button counts only works whose results still wait, never written ones.
-  const lookupRemaining = Math.max(0, lookupTotal - committedOnly);
-  const lookupLabel = open
-    ? lookupWaiting > 0
-      ? text.progressPreview(lookupDone, lookupTotal)
-      : text.previewDone(lookupRemaining, rowFailed)
-    : lookupWaiting > 0
-      ? text.lookupRunning
-      : text.previewDone(lookupRemaining, rowFailed);
-
-  // LIB-B76: the title of the panel counts what the panel lists, so it agrees with the header button.
-  const shownCount = useStable(single !== null
-    ? { done: own?.outcome ? 1 : 0, total: shown.length }
-    : { done: Math.max(0, lookupDone - committedOnly), total: lookupRemaining });
 
   const batchTotal = batch.size;
   const batchDone = useMemo(() => [...batch].filter((id) => (writes.get(id)?.state ?? "written") === "written").length, [batch, writes]);
-  const batchRunning = batchDone < batchTotal;
   const { progressRows, progressHidden } = useMemo(() => buildProgressRows(batch, writes, opByFolder,
     (folderId) => libraryWorkLabel(names.get(folderId) ?? rowById.get(folderId)?.work ?? writes.get(folderId)?.row.work)), [batch, names, opByFolder, rowById, writes]);
-
-  const progressError = writeError;
-  const writeVisible = Boolean(progressError) || batchRunning || ops.length > 0;
-  const writeLabel = batchRunning
-    ? text.progressWrite(batchDone, batchTotal)
-    : text.writeIncomplete(ops.length);
-  const writeFailed = writeVisible && !batchRunning;
-
-  const progressVisible = lookupVisible || writeVisible;
-  // LIB-B67: a running look-up names the button, then a write, then results that wait.
-  const namesLookup = lookupVisible && (open || lookupRunning || !writeVisible);
-  const progressLabel = namesLookup ? lookupLabel : writeLabel;
-  const progressFailed = !namesLookup && writeFailed;
 
   const lookup = useStable({
     visible: lookupVisible,
     running: lookupRunning,
-    label: lookupLabel,
     total: lookupTotal,
     done: lookupDone,
     matched: lookupMatched,
     waiting: lookupWaiting,
     failed: rowFailed,
+    /** LIB-B71: the works whose results still wait, without the written ones. */
+    remaining: Math.max(0, lookupTotal - committedOnly),
     dropCount: lookupDropCount,
   });
-  const writeProgress = useStable({
-    visible: writeVisible,
-    running: batchRunning,
-    failed: writeFailed,
-    label: writeLabel,
-    done: batchDone,
-    total: batchTotal,
-  });
+  const writeProgress = useStable({ running: batchDone < batchTotal, done: batchDone, total: batchTotal });
 
   const state = useStable({
     ready: true,
     /** The look-up of the core, null without one. */
     jobId: activeJobId,
-    open, rows, shown, shownCount, single, ops, works, busy, retrying, loadingList, error, overwrite, withSubtitles, eligible, isWriting,
-    selected, writable, writes, unfinished, subtitleStates, lookup, writeProgress,
-    progressRows, progressHidden, progressVisible, progressLabel, progressFailed, progressError,
+    open: single !== null, single, rows, names, busy, retrying, loadingList, error, overwrite, withSubtitles, eligible,
+    writable, writes, unfinished, subtitleStates, lookup, writeProgress, progressRows, progressHidden,
   });
   const actions = {
     startPreview, retryPreview, chooseCandidate, closePanel, loadResults, openResults, stopPreview,
-    commitSelected, commitWorks, stopWriting, leaveOut: (folderId: string) => setSkipped(folderId, true), restore: (folderId: string) => setSkipped(folderId, false),
+    commitWorks, stopWriting, leaveOut: (folderId: string) => setSkipped(folderId, true), restore: (folderId: string) => setSkipped(folderId, false),
     retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
     findSubtitle, refreshSubtitleStatus, check, setOverwrite, setWithSubtitles, learnNames, nameVisible,
   };

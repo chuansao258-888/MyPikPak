@@ -359,7 +359,7 @@ it("sct_names_a_work_without_number_and_title_takes_the_name_of_its_folder_once"
   act(() => result.current.nameVisible(["old"]));
   await flush();
   expect(folderName).toHaveBeenCalledTimes(1);
-  expect(result.current.works).toMatchObject([{ folderId: "old", folderName: "文件夹甲" }]);
+  expect(result.current.names.get("old")).toMatchObject({ folderId: "old", folderName: "文件夹甲" });
 });
 
 it("sct_names_ids_are_asked_in_pages_of_five_hundred", async () => {
@@ -369,5 +369,5 @@ it("sct_names_ids_are_asked_in_pages_of_five_hundred", async () => {
   await flush();
   await act(async () => { await job().loadResults(); });
   expect(core.calls.workDetails.mock.calls.map(([input]) => input.folderIds.length)).toEqual([500, 500, 100]);
-  expect(job().works).toHaveLength(1_100);
+  expect(job().names.size).toBe(1_100);
 });

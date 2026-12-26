@@ -307,7 +307,7 @@ describe("LUR2-4 trail", () => {
     const onBack = vi.fn();
     const view = render(<LibraryWorkRoute
       work={work("w1")}
-      job={{ open: false, ops: [], busy: false, rows: [], works: [], error: "", cursor: null, overwrite: false, setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [], startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(), commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}), refreshOps: vi.fn(async () => {}), retryAllOps: vi.fn(async () => {}), discardAllOps: vi.fn(async () => {}), progressRows: [], progressVisible: false, progressLabel: "", progressFailed: false, progressError: "" } as unknown as ScrapeJob}
+      job={{ open: false, unfinished: [], busy: false, rows: [], works: [], error: "", cursor: null, overwrite: false, setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [], startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(), commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}), refreshOps: vi.fn(async () => {}), retryAllOps: vi.fn(async () => {}), discardAllOps: vi.fn(async () => {}), progressRows: [], progressVisible: false, progressLabel: "", progressFailed: false, progressError: "" } as unknown as ScrapeJob}
       saveCode={async () => "ok" as const}
       metadataSection={null}
       trail={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "work-w1", label: "作品 w1", current: true, target: null }]}

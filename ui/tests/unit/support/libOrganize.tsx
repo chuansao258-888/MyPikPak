@@ -6,8 +6,7 @@ import { OrganizeFlow } from "../../../src/features/library/organize/OrganizeFlo
 import { OrganizeResultNotice } from "../../../src/features/library/organize/OrganizeResultNotice";
 import { OrganizeRunPanel } from "../../../src/features/library/organize/OrganizeRunPanel";
 import { LibraryMenus } from "../../../src/features/library/components/LibraryMenus";
-import { ScrapeProgress } from "../../../src/features/library/components/ScrapeProgress";
-import { useScrapeJob } from "./scrapeJob";
+import { OrganizeProgress as OrganizeEntry } from "../../../src/features/library/organize/OrganizeProgress";
 import type {
   LibraryPort,
   OrganizePlan,
@@ -217,7 +216,6 @@ export function Host({ fake, listDirectory, expose, onRender, sessionId = SESSIO
   onRender?.();
   const model = useOrganize(fake.port, sessionId, { listDirectory, resolveFolder: async (id) => ({ name: id, path: `云盘 / ${id}` }) });
   expose?.(model);
-  const job = useScrapeJob(fake.port, sessionId, async () => undefined, []);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   return (
     <>
@@ -226,10 +224,9 @@ export function Host({ fake, listDirectory, expose, onRender, sessionId = SESSIO
         menuAnchor={anchor}
         onCloseMenu={() => setAnchor(null)}
         compactImport={false}
-        opsCount={0}
-        jobOpen={false}
+        unfinishedWrites={0}
         onImport={() => undefined}
-        onViewProgress={() => undefined}
+        onViewUnfinished={() => undefined}
         onManage={() => undefined}
         onOrganize={() => { setAnchor(null); model.openOrganize(); }}
         organizeActions={model.menuActions.map((action) => ({ ...action, onClick: () => { setAnchor(null); action.onClick(); } }))}
@@ -238,17 +235,14 @@ export function Host({ fake, listDirectory, expose, onRender, sessionId = SESSIO
         onCloseContext={() => undefined}
         actionGroups={[]}
       />
-      <ScrapeProgress
-        job={job}
+      <OrganizeEntry
         open={model.popoverOpen}
         onOpenChange={model.setPopoverOpen}
-        organize={{
-          visible: model.progressVisible,
-          label: model.progressLabel,
-          failed: model.progressFailed,
-          panelLabel: text.panel,
-          section: <OrganizeRunPanel model={model} />,
-        }}
+        visible={model.progressVisible}
+        label={model.progressLabel}
+        failed={model.progressFailed}
+        panelLabel={text.panel}
+        section={<OrganizeRunPanel model={model} />}
       />
       <OrganizeFlow model={model} sessionId={sessionId} accountKey={ACCOUNT} listDirectory={listDirectory} />
       <OrganizeResultNotice model={model} />

@@ -2,12 +2,11 @@
 import "@testing-library/jest-dom/vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LibraryPage } from "./support/scrapeJob";
 import { LibraryHeader } from "../../src/features/library/components/LibraryHeader";
 import { EntityHeader } from "../../src/features/library/components/EntityHeader";
-import { ScrapeProgress as ScrapeProgressView } from "../../src/features/library/components/ScrapeProgress";
 import { ActorGrid } from "../../src/features/library/components/ActorGrid";
 import { EntityCardGrid } from "../../src/features/library/components/EntityCardGrid";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
@@ -99,7 +98,7 @@ function ruleBody(css: string, selector: string): string {
 }
 
 describe("H0 lane H-A fixes", () => {
-  it("h0_l01_progress_label_reflects_failures", async () => {
+  it("h0_l01_an_old_failed_write_is_unfinished_and_not_running", async () => {
     const ops = [{ opId: "op-1", folderId: "lib-work-1", step: "failed" as const, error: "quota_exceeded" }];
     const port = {
       onScrapeProgress: vi.fn(async () => () => undefined),
@@ -109,17 +108,11 @@ describe("H0 lane H-A fixes", () => {
       writeDiscard: vi.fn(async () => undefined),
       scrapeCancel: vi.fn(async () => undefined),
     } as unknown as LibraryPort;
-    function Harness() {
-      const job = useScrapeJob(port, SESSION, () => Promise.resolve(), [work("lib-work-1")]);
-      return <ScrapeProgressView job={job} />;
-    }
-    render(<Harness />);
-    const button = await screen.findByRole("button", { name: "写入未完成 1" });
-    expect(screen.queryByRole("button", { name: /刮削中/ })).toBeNull();
-    fireEvent.click(button);
-    const panel = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(panel).toHaveTextContent("失败");
-    fireEvent.click(screen.getByRole("button", { name: "全部放弃" }));
+    const { result } = renderHook(() => useScrapeJob(port, SESSION, () => Promise.resolve(), [work("lib-work-1")]));
+    await waitFor(() => expect(result.current.unfinished).toHaveLength(1));
+    expect(result.current.writeProgress.running).toBe(false);
+    expect(result.current.progressRows).toMatchObject([{ folderId: "lib-work-1", state: "failed", opId: "op-1" }]);
+    await act(async () => { await result.current.discardAllOps(); });
     await waitFor(() => expect(port.writeDiscard).toHaveBeenCalledWith({ expectedSessionId: SESSION, opId: "op-1" }));
   });
 
@@ -133,19 +126,12 @@ describe("H0 lane H-A fixes", () => {
       writeDiscard: vi.fn(async () => undefined),
       scrapeCancel: vi.fn(async () => undefined),
     } as unknown as LibraryPort;
-    function Harness() {
-      const job = useScrapeJob(port, SESSION, () => Promise.resolve(), [work("lib-work-2")]);
-      return <ScrapeProgressView job={job} />;
-    }
-    render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "写入未完成 1" }));
-    const panel = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(panel.querySelector('li[data-state="writing"]')).toHaveTextContent("写回中");
-    const row = panel.querySelector('li[data-state="writing"]')!;
-    expect(row.querySelectorAll("button")).toHaveLength(2);
-    fireEvent.click(row.querySelector("button")!);
+    const { result } = renderHook(() => useScrapeJob(port, SESSION, () => Promise.resolve(), [work("lib-work-2")]));
+    await waitFor(() => expect(result.current.unfinished).toHaveLength(1));
+    expect(result.current.progressRows).toMatchObject([{ state: "writing", opId: "op-2" }]);
+    await act(async () => { await result.current.retryOp("op-2"); });
     await waitFor(() => expect(port.writeRetry).toHaveBeenCalledWith({ expectedSessionId: SESSION, opId: "op-2" }));
-    fireEvent.click(screen.getByRole("button", { name: "全部重试" }));
+    await act(async () => { await result.current.retryAllOps(); });
     await waitFor(() => expect(port.writeRetry).toHaveBeenCalledTimes(2));
   });
 
@@ -248,11 +234,15 @@ describe("H0 lane H-A fixes", () => {
       writeOpsList: vi.fn(async () => ops.map((op) => ({ ...op }))),
       worksPage: vi.fn(async () => ({ works: [work("lib-work-1")], nextCursor: null, total: 1 })),
     });
-    render(<LibraryPage {...pageProps(port)} />);
-    await screen.findByRole("button", { name: "写入未完成 1" });
+    const openResults = vi.fn();
+    render(<LibraryPage {...pageProps(port)} openResults={openResults} />);
+    await waitFor(() => expect(port.writeOpsList).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    // SCT-7: the header has no entry for writes.
+    expect(screen.queryByRole("button", { name: /写入未完成/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "管理影库文件夹" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "查看未完成的写入（1）" }));
-    expect(await screen.findByRole("dialog", { name: "刮削进度" })).toBeTruthy();
+    expect(openResults).toHaveBeenCalledTimes(1);
   });
 
   it("h0_l22_discovery_notice_only_on_change", async () => {
@@ -361,7 +351,7 @@ describe("H0 lane H-A fixes", () => {
       stills: [], subfolders: [], others: [], alsoIn: [],
     };
     const job = {
-      open: false, rows: [], ops: [], works: [], busy: false, error: "", cursor: null, overwrite: false,
+      open: false, rows: [], unfinished: [], busy: false, error: "", cursor: null, overwrite: false,
       setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [],
       startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(),
       commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}),

@@ -10,7 +10,7 @@ import type {
   LibraryPort, LibraryWork, ScrapeCandidate, ScrapeProgress,
 } from "../../src/domain/library";
 import { clampFacetMenuPosition } from "../../src/features/library/components/FacetBar";
-import { hiddenRowCount, ScrapePanel } from "../../src/features/library/components/ScrapePanel";
+import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import { useScrapeJob } from "./support/scrapeJob";
 import { CollectionTree } from "../../src/features/collections/components/CollectionTree";
 import { CollectionPageHeader } from "../../src/features/collections/components/CollectionPageHeader";
@@ -111,7 +111,7 @@ describe("L16/L17/L18 scrape panel", () => {
     const job = useScrapeJob(port, "session", () => Promise.resolve(), works);
     return <>
       <button type="button" onClick={() => void job.startPreview(works)}>start</button>
-      {job.open && <ScrapePanel job={job} />}
+      {job.single && <ScrapePanel job={job} folderId={job.single} />}
     </>;
   }
 
@@ -143,11 +143,12 @@ describe("L16/L17/L18 scrape panel", () => {
     expect(badge?.querySelector("svg")).not.toBeNull();
   });
 
-  it("h0_l17_hidden_row_count_tracks_the_visible_area", () => {
-    const rows = [{ top: 0, bottom: 40 }, { top: 40, bottom: 80 }, { top: 80, bottom: 120 }];
-    expect(hiddenRowCount(rows, { bottom: 200 })).toBe(0);
-    expect(hiddenRowCount(rows, { bottom: 100 })).toBe(1);
-    expect(hiddenRowCount(rows, { bottom: 0 })).toBe(3);
+  it("sct_d5_the_panel_holds_one_work_without_the_parts_of_a_list", async () => {
+    const { panel } = await openPanel("dmm_official_hd");
+    await waitFor(() => expect(panel.querySelector("header [role=status]")).toHaveTextContent("1 / 1"));
+    expect(panel.querySelectorAll(".mp-scrape-row")).toHaveLength(1);
+    expect(screen.queryByRole("checkbox", { name: "全选" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "全部重试" })).toBeNull();
   });
 });
 

@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 function scrapeJobStub(): ScrapeJob {
   return {
-    open: false, rows: [], ops: [], works: [], busy: false, error: "", cursor: null, overwrite: false,
+    open: false, rows: [], unfinished: [], works: [], busy: false, error: "", cursor: null, overwrite: false,
     setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [],
     startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(),
     commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}),

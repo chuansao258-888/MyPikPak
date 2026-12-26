@@ -3,7 +3,6 @@ import { Icon, InlineNotice, KeepAliveActiveContext, StickyPageHeader, useCompac
 import { ScrapeJobContext, useScrapeJobActions, useScrapeJobState } from "./scrapeJob";
 import { WithScrapeJob } from "./components/WithScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
-import { ScrapeProgress } from "./components/ScrapeProgress";
 import { LibraryImportAction } from "./components/LibraryImportAction";
 import type { DriveEntry } from "../../domain/drive";
 import { useThumbnails, type ThumbnailPort } from "../../components/useThumbnails";
@@ -18,6 +17,7 @@ import type {
   LibraryImportSnapshot,
   LibraryImportState,
   LibraryPort,
+  LibraryWork,
 } from "../../domain/library";
 import { libraryWorkEntry, libraryWorkLabel } from "./domain/workLabel";
 import type { CollectionWorksPort, WorkSummary } from "../../domain/collectionWorks";
@@ -61,6 +61,7 @@ import { useSessionPhotos } from "./hooks/useSessionPhotos";
 import { useLibraryRootActions } from "./hooks/useLibraryRootActions";
 import { useOrganize } from "./organize/useOrganize";
 import { OrganizeFlow } from "./organize/OrganizeFlow";
+import { OrganizeProgress } from "./organize/OrganizeProgress";
 import { OrganizeResultNotice } from "./organize/OrganizeResultNotice";
 import { OrganizeRunPanel } from "./organize/OrganizeRunPanel";
 import "./library.css";
@@ -76,7 +77,7 @@ interface Props {
   resolveFolder?: (id: string) => Promise<{ name: string; path: string }>;
   /** R2: 片单 keeps its own trail; the callback adds the leading 影库 crumb. */
   collectionsContent: (active: boolean, onLibraryRoot: () => void) => ReactNode;
-  onPublishFeedback: (message: string, icon?: "check" | "alert") => void;
+  onPublishFeedback: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
   importFolders: (folderIds: string[]) => Promise<void>;
   importStatus: LibraryImportSnapshot;
   onImportStateChange: (state: LibraryImportState) => void;
@@ -154,8 +155,13 @@ function LibrarySession({
   const jobOpen = useScrapeJobState((state) => state.open);
   const jobBusy = useScrapeJobState((state) => state.busy || !state.ready);
   const jobError = useScrapeJobState((state) => state.error);
-  const jobVisible = useScrapeJobState((state) => state.progressVisible);
-  const opsCount = useScrapeJobState((state) => state.ops.length);
+  const unfinishedWrites = useScrapeJobState((state) => state.unfinished.length);
+  /** SCT-7: the page 刮削 shows the works; 影库 only says that the look-up began. */
+  const lookUpMany = (works?: LibraryWork[]) => {
+    void job.startPreview(works);
+    onPublishFeedback(works ? zhCN.library.scrape.lookupStarted(works.length) : zhCN.library.scrape.lookupAllStarted, "check",
+      { label: zhCN.library.scrape.view, onClick: () => void job.openResults() });
+  };
   const organize = useOrganize(libraryPort, sessionId, { listDirectory: drivePort.listDirectory, resolveFolder });
   const onProgressOpenChange = useCallback((next: boolean) => {
     setProgressOpen(next);
@@ -247,7 +253,8 @@ function LibrarySession({
     onSelect: () => {
       selection.closeContext();
       selection.setSelectedIds([]);
-      void job.startPreview(selection.selected);
+      if (selection.selected.length === 1) void job.startPreview(selection.selected);
+      else lookUpMany(selection.selected);
     },
     disabled: jobBusy,
   }]];
@@ -382,7 +389,7 @@ function LibrarySession({
     setPageError,
   });
 
-  useEffect(() => { if (!jobVisible && !organize.progressVisible) setProgressOpen(false); }, [jobVisible, organize.progressVisible]);
+  useEffect(() => { if (!organize.progressVisible) setProgressOpen(false); }, [organize.progressVisible]);
 
   const segmentItems = segmentModel.items;
   const thumbTargets = useLibraryThumbTargets({
@@ -542,7 +549,7 @@ function LibrarySession({
   };
 
   const onWorksRoot = prefs.segment === "works" && !selectedWork && !entity;
-  const scrapeAll = !jobBusy && onWorksRoot && stateCounts.unscraped > 0 && !jobOpen ? () => void job.startPreview() : undefined;
+  const scrapeAll = !jobBusy && onWorksRoot && stateCounts.unscraped > 0 && !jobOpen ? () => lookUpMany() : undefined;
   const pageMenu = useLibraryPageMenu({
     page: tabScroll.panelRef,
     active: active && prefs.segment !== "collections",
@@ -569,14 +576,12 @@ function LibrarySession({
           selectionCount={selection.selected.length}
           selectionLabel={zhCN.library.scrape.selected(selection.selected.length)}
           onClearSelection={() => selection.setSelectedIds([])}
-          progress={(headerCompact) => <WithScrapeJob>{(shown) => <ScrapeProgress compact={headerCompact} job={shown} disabled={shown.busy && !organize.progressVisible} open={progressOpen} onOpenChange={onProgressOpenChange}
-            organize={{
-              visible: organize.progressVisible,
-              label: organize.progressLabel,
-              failed: organize.progressFailed,
-              panelLabel: zhCN.library.organize.panel,
-              section: <OrganizeRunPanel model={organize} />,
-            }} />}</WithScrapeJob>}
+          progress={(headerCompact) => <OrganizeProgress compact={headerCompact} open={progressOpen} onOpenChange={onProgressOpenChange}
+            visible={organize.progressVisible}
+            label={organize.progressLabel}
+            failed={organize.progressFailed}
+            panelLabel={zhCN.library.organize.panel}
+            section={<OrganizeRunPanel model={organize} />} />}
           onScrapeAll={scrapeAll}
           meta={headerMeta}
           segment={prefs.segment}
@@ -591,10 +596,9 @@ function LibrarySession({
         menuAnchor={menuAnchor}
         onCloseMenu={() => setMenuAnchor(null)}
         compactImport={compact && prefs.segment !== "collections"}
-        opsCount={opsCount}
-        jobOpen={jobOpen}
+        unfinishedWrites={unfinishedWrites}
         onImport={() => { setMenuAnchor(null); rootActions.setDialogOpen(true); }}
-        onViewProgress={() => { setMenuAnchor(null); onProgressOpenChange(true); }}
+        onViewUnfinished={() => { setMenuAnchor(null); void job.openResults(); }}
         onManage={() => { setMenuAnchor(null); rootActions.setManageOpen(true); }}
         onOrganize={() => { setMenuAnchor(null); organize.openOrganize(); }}
         organizeActions={organize.menuActions.map((action) => ({ ...action, onClick: () => { setMenuAnchor(null); action.onClick(); } }))}
@@ -677,7 +681,7 @@ function LibrarySession({
       </div>
       </KeepAliveActiveContext.Provider>
       </div>
-      {jobOpen && <WithScrapeJob>{(shown) => <ScrapePanel job={shown} area={tabScroll.panelRef} />}</WithScrapeJob>}
+      {jobOpen && <WithScrapeJob>{(shown) => shown.single && <ScrapePanel job={shown} folderId={shown.single} area={tabScroll.panelRef} />}</WithScrapeJob>}
       <LibraryDialogs
         ref={dialogsRef}
         sessionId={sessionId}

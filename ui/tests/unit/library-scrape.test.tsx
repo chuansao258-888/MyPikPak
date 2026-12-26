@@ -2,8 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSyntheticLibrary } from "../../preview/scenarios/library";
-import { useScrapeJob } from "./support/scrapeJob";
-import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
+import { ScrapeList, useScrapeJob } from "./support/scrapeJob";
+import { IncompleteWrites, ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import type { ScrapeProgress } from "../../src/domain/library";
 
 afterEach(cleanup);
@@ -25,7 +25,8 @@ async function mount(count = 5) {
     const job = useScrapeJob(port, "session", () => Promise.resolve());
     return <>
       <button onClick={() => void job.startPreview(works)}>start</button>
-      {job.open && <ScrapePanel job={job} />}
+      {job.single ? <ScrapePanel job={job} folderId={job.single} /> : <ScrapeList job={job} />}
+      {job.unfinished.map((op) => <IncompleteWrites key={op.opId} job={job} folderId={op.folderId} />)}
     </>;
   }
   render(<Panel />);
@@ -52,7 +53,8 @@ it("ambiguous-cannot-commit-until-chosen", async () => {
   const select = await screen.findByRole("combobox");
   const checkbox = select.closest("li")!.querySelector("input")!;
   expect(checkbox.disabled).toBe(true);
-  fireEvent.click(screen.getByLabelText("全选"));
+  // The other work is matched and ticked; without it only this one is left to write.
+  fireEvent.click(screen.getAllByRole("listitem")[0]!.querySelector("input")!);
   const write = screen.getByRole("button", { name: "写入云盘" }) as HTMLButtonElement;
   expect(write.disabled).toBe(true);
   fireEvent.click(select);
@@ -66,9 +68,9 @@ it("ambiguous-cannot-commit-until-chosen", async () => {
 
 it("lib_b33_close_panel_does_not_cancel_the_lookup", async () => {
   // LIB-B33 replaces the old cancel-stops-preview: closing the panel keeps the service job alive.
-  const { cancel } = await mount();
+  const { cancel } = await mount(1);
   fireEvent.click(screen.getByText("取消"));
-  expect(screen.queryByText("写入云盘")).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull();
   await act(async () => { await Promise.resolve(); });
   expect(cancel).not.toHaveBeenCalled();
 });

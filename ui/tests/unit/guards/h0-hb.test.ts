@@ -41,15 +41,16 @@ describe("h0 review lane H-B guards", () => {
     expect(zhCN.library.import).not.toBe(zhCN.common.collectionsHeader.importAction(true));
   });
 
-  it("h0_l17_panel_list_shows_a_visible_scrollbar_and_hint", () => {
+  it("h0_l17_panel_shows_a_visible_scrollbar", () => {
     // UI-19: the scrape list uses the single shared scrollbar rule in shell.css.
     const shell = read("components/styles/components/shell.css");
     expect(shell).toMatch(/\n  \.mp-scrape-scroll,/);
     expect(shell, "the library scrolls in its own panel (UI-76)").toMatch(/\n  \.mp-library-panel,/);
     expect(overlays()).not.toMatch(/scrollbar-width|::-webkit-scrollbar/);
     const panel = read("features/library/components/ScrapePanel.tsx");
-    expect(panel).toContain("mp-scrape-more");
-    expect(panel).toContain("text.more(hidden)");
+    expect(panel).toContain('className="mp-scrape-scroll"');
+    // SCT D5: one work, so no list and no count of hidden rows; the page 刮削 has the list.
+    expect(panel).not.toMatch(/useVirtualRows|mp-scrape-more/);
   });
 
   it("h0_l19_frame_placeholder_uses_the_card_tint", () => {

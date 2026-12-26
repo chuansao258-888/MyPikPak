@@ -32,7 +32,7 @@ it("sct_perf_event_one_event_reads_each_row_and_write_a_fixed_number_of_times", 
   const { result } = renderHook(() => useScrapeJob(port, "s", async () => undefined, works));
   await act(async () => { await result.current.startPreview(works); });
   expect(result.current.rows).toHaveLength(ROWS);
-  expect(result.current.ops).toHaveLength(WRITES);
+  expect(result.current.unfinished).toHaveLength(WRITES);
 
   reads = 0;
   act(() => emit.look!({ sessionId: "s", jobId: "job", folderId: "w2800", attempt: 1, outcome: { kind: "not_found" } }));

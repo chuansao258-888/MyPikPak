@@ -8,10 +8,10 @@ interface Props {
   menuAnchor: HTMLButtonElement | null;
   onCloseMenu: () => void;
   compactImport: boolean;
-  opsCount: number;
-  jobOpen: boolean;
+  unfinishedWrites: number;
   onImport: () => void;
-  onViewProgress: () => void;
+  /** SCT-7: opens the page 刮削, where the unfinished writes stand first. */
+  onViewUnfinished: () => void;
   onManage: () => void;
   /** LIB-B34: 整理文件夹… and the run-dependent 继续 / 撤销 entries. */
   onOrganize: () => void;
@@ -27,10 +27,9 @@ export function LibraryMenus({
   menuAnchor,
   onCloseMenu,
   compactImport,
-  opsCount,
-  jobOpen,
+  unfinishedWrites,
   onImport,
-  onViewProgress,
+  onViewUnfinished,
   onManage,
   onOrganize,
   organizeActions,
@@ -51,7 +50,7 @@ export function LibraryMenus({
       >
         {/* R-LIB6: a compact window keeps 导入… in the header's ··· menu. */}
         {compactImport && <MenuItem onClick={onImport}>{zhCN.library.import}</MenuItem>}
-        {opsCount > 0 && !jobOpen && <MenuItem onClick={onViewProgress}>{zhCN.library.scrape.viewIncompleteWrites(opsCount)}</MenuItem>}
+        {unfinishedWrites > 0 && <MenuItem onClick={onViewUnfinished}>{zhCN.library.scrape.viewIncompleteWrites(unfinishedWrites)}</MenuItem>}
         <DriveMenuSeparator />
         <MenuItem onClick={onOrganize}>{zhCN.library.organize.menu}</MenuItem>
         {organizeActions.map((action) => <MenuItem key={action.id} onClick={action.onClick}>{action.label}</MenuItem>)}

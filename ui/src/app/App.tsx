@@ -411,7 +411,8 @@ function WorkspaceApp({
     <ScrapeJobContext.Provider value={scrapeJob}>
     {libraryPort && !isRestoring ? <ScrapeJobHost key={session.sessionId} store={scrapeJob} libraryPort={libraryPort}
       sessionId={session.sessionId} accountKey={accountKey}
-      folderName={drivePort.getEntry ? async (entryId) => (await drivePort.getEntry!({ entryId, expectedSessionId: session.sessionId, localOnly: true })).name : undefined} /> : null}
+      folderName={drivePort.getEntry ? async (entryId) => (await drivePort.getEntry!({ entryId, expectedSessionId: session.sessionId, localOnly: true })).name : undefined}
+      openResults={transfers.handleTransfersNav} /> : null}
     <AppShell
       wallpaperSrc={prefs.wallpaperSrc}
       wallpaperStyle={prefs.wallpaperStyle}

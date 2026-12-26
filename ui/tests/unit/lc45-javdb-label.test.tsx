@@ -51,7 +51,7 @@ function Harness({ port, works }: { port: LibraryPort; works: LibraryWork[] }) {
   const job = useScrapeJob(port, "session", () => Promise.resolve(), works);
   return <>
     <button type="button" onClick={() => void job.startPreview(works)}>start</button>
-    {job.open && <ScrapePanel job={job} />}
+    {job.single && <ScrapePanel job={job} folderId={job.single} />}
   </>;
 }
 

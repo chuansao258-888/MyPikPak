@@ -28,14 +28,14 @@ async function codedWorks(count: number) {
 // SCRX R13/R14: the panel checkbox defaults to checked, is remembered, and its
 // value rides on the commit call.
 it("scrx_checkbox_persists_and_sends_flag", async () => {
-  const { port, works } = await codedWorks(2);
+  const { port, works } = await codedWorks(1);
   const commit = vi.spyOn(port, "scrapeCommit");
   function Panel() {
     const subtitles = useScrapeSubtitles("account");
     const job = useScrapeJob(port, "session", () => Promise.resolve(), [], subtitles);
     return <>
       <button onClick={() => void job.startPreview(works)}>start</button>
-      {job.open && <ScrapePanel job={job} />}
+      {job.single && <ScrapePanel job={job} folderId={job.single} />}
       <span data-testid="flag">{String(job.withSubtitles)}</span>
     </>;
   }

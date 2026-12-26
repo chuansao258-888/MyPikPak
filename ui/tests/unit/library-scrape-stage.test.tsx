@@ -3,8 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryPort, LibraryWork, ScrapeProgress } from "../../src/domain/library";
-import { useScrapeJob } from "./support/scrapeJob";
-import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
+import { ScrapeList, useScrapeJob } from "./support/scrapeJob";
 
 afterEach(cleanup);
 
@@ -36,7 +35,7 @@ describe("FB-05 per-item stage progress", () => {
       const job = useScrapeJob(port, "s", () => Promise.resolve(), works);
       return <>
         <button type="button" onClick={() => void job.startPreview(works)}>start</button>
-        {job.open && <ScrapePanel job={job} />}
+        <ScrapeList job={job} />
       </>;
     }
     render(<Harness />);

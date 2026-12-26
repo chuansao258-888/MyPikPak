@@ -10,6 +10,8 @@ interface Props {
   sessionId: string;
   accountKey: string;
   folderName?: (folderId: string) => Promise<string>;
+  /** D5: goes to the page that lists the look-up. */
+  openResults?: () => void;
 }
 
 /** SCRX R13: default checked; remembered per account. */
@@ -34,10 +36,10 @@ function whenIdle(run: () => void) {
   return () => window.clearTimeout(timer);
 }
 
-function RunningJob({ store, libraryPort, sessionId, accountKey, folderName }: Props) {
+function RunningJob({ store, libraryPort, sessionId, accountKey, folderName, openResults }: Props) {
   const subtitles = useScrapeSubtitles(accountKey);
   const { state, actions } = useScrapeJob({
-    port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName,
+    port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName, showResults: openResults,
   });
   // UX-01: published before the paint, so a click shows its result in the same frame.
   useLayoutEffect(() => { store.publish(state, actions); });
