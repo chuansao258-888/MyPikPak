@@ -2752,10 +2752,8 @@ impl DriveRemote for TreeRemote {
         Box::pin(async move {
             self.cloud.next_request();
             self.cloud.note_write();
-            if {
-                let mut state = lock(&self.cloud.state);
-                std::mem::take(&mut state.create_unknown_before_apply)
-            } {
+            let unknown = std::mem::take(&mut lock(&self.cloud.state).create_unknown_before_apply);
+            if unknown {
                 return Err(DomainError::MutationUnknown);
             }
             let parent = parent

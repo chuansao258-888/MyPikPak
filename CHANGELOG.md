@@ -6,9 +6,15 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+### Added
+
+- **传输 has a page 刮削.** Look-ups of 影库 now stand beside downloads and uploads: follow the progress, filter by result, choose a match, leave a title out or retry it one by one, then write them to the drive together. You can keep choosing while titles are written, and stop at any time. The header of 影库 no longer shows the progress; one notice with 「查看」 leads to the page.
+- While titles are looked up or written, the floating ball has a tab 刮削 with the progress and the newest titles.
+- **云下载 moved into 传输**, beside PC downloads and uploads, so the sidebar has one entry less.
+
 ### Changed
 
-- 刮削 on the page of a work, or with one work selected, shows and writes this work only. Earlier results wait behind 预览 N 部 in the header, and the title of the panel now counts the same works as that button.
+- 刮削 on the page of a work, or with one work selected, shows and writes this work only. The results of other titles are in 传输 › 刮削.
 - The bar for selected works in 影库 names its actions, and 刮削 has its own icon instead of a magnifying glass.
 - **More titles get data and a cover.** 刮削 now asks in one order: DMM, the maker's own site (Knights Visual for KV), then JavDB. What the first one leaves empty is filled by the next. A JavDB cover with a mark is taken when nothing else has one; it is labelled 「JavDB 封面 · 带水印」 in the preview and never replaces a cover that is already in the folder.
 - When a title gets no cover, the preview says whether none was found or whether the picture could not be fetched this time.
@@ -22,12 +28,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - **Older 东热 titles were never found.** Their site keeps them under an inner number that the app did not recognize. They now get their data and the large cover of the site. Performers have their Japanese names there, as on DMM and JavDB, and the tags have their Simplified Chinese names.
 - A site that does not answer no longer makes the whole look-up of a title fail: when DMM fails, the next source is asked, and a title that DMM found stays found when JavDB refuses.
 - **Without a network, moving along a playing video stopped it with no message.** It now reconnects once by itself at the place you chose; if that fails it shows the reason and 重试. A video that broke off is no longer kept as watched to the end.
+- **A new folder or a rename without network left an entry that does not exist, and 重新核对 could not remove it.** A request that was never sent now fails at once and the list goes back; when the result is uncertain, the check shows what is really there.
+- **A manual refresh without a network showed no message.** It now shows 「刷新失败，显示的是上次的内容」 and leaves the files already shown in place.
 
 ### Removed
 
 - The card of a file without a preview no longer has 「用默认应用打开」: it could never open a file of the drive. Download the file first.
-- **A new folder or a rename without network left an entry that does not exist, and 重新核对 could not remove it.** A request that was never sent now fails at once and the list goes back; when the result is uncertain, the check shows what is really there.
-- **A manual refresh without a network showed no message.** It now shows 「刷新失败，显示的是上次的内容」 and leaves the files already shown in place.
 
 ## [0.12.0-beta.10] - 2026-12-26
 
