@@ -1,5 +1,37 @@
 import { DRIVE_SPACE_MESSAGE_KEYS } from "../../domain/driveSpace";
 
+const FILE_FAILURE_REASONS: Record<string, string> = {
+  source_unreadable: "无法读取",
+  source_changed: "本地文件已变更",
+  network_failed: "网络中断",
+  rate_limited: "服务器限流",
+  storage_failed: "本机数据库写入失败",
+  file_failed: "文件上传失败",
+  missing_after_retry: "校验时未在云端找到",
+  outcome_unknown: "上传结果未确认",
+  checkpoint_rejected: "分片校验失效",
+  drive_timeout: "云端响应超时",
+  upload_limit_exceeded: "超出上传限制",
+  drive_invalid_response: "云端返回数据异常",
+  drive_pagination_limit: "云端目录分页超限",
+  permission_denied: "无权执行此操作",
+  invalid_input: "上传参数无效",
+  unsupported_capability: "当前不支持此上传能力",
+  ipc_failed: "上传请求未完成",
+};
+
+const JOB_STOP_REASONS: Record<string, string> = {
+  ...FILE_FAILURE_REASONS,
+  space: "云盘空间不足",
+  traffic: "本月上传流量已用完",
+  daily: "今日上传任务数已达上限",
+  target_deleted: "目标文件夹已被删除",
+  target_parent_deleted: "目标文件夹和它的上级都已被删除",
+  folder_too_large: "文件夹超出本次上传上限",
+  cancelled: "已取消",
+  cancelled_worker: "上传任务意外中止",
+};
+
 export const uploads = {
   toolbar: "上传",
   title: "本地上传",
@@ -91,7 +123,6 @@ export const uploads = {
   folderOfflineRow: "等待网络",
   folderStoppedRow: "已停下",
   folderPausedRow: "已暂停",
-  folderTargetDeleted: "目标文件夹已被删除",
   openFolder: "打开文件夹",
   expandFailures: (name: string) => `查看失败文件 ${name}`,
   collapseFailures: (name: string) => `收起失败文件 ${name}`,
@@ -106,37 +137,12 @@ export const uploads = {
   resumeJob: (name: string) => `继续 ${name}`,
   failureReason: (reason: string): string => {
     const code = reason.startsWith("failure_limit:") ? reason.slice("failure_limit:".length) : reason;
-    return ({
-      source_missing: "文件已被移走",
-      source_unreadable: "无法读取",
-      source_changed: "本地文件已变更",
-      network_failed: "网络中断",
-      rate_limited: "服务器限流",
-      storage_failed: "本机数据库写入失败",
-      file_failed: "文件上传失败",
-      target_deleted: "目标文件夹已被删除",
-      target_parent_deleted: "目标文件夹和它的上级都已被删除",
-      cancelled: "已取消",
-    }[code] ?? "文件上传失败");
+    return FILE_FAILURE_REASONS[code] ?? "文件上传失败";
   },
   jobReason: (reason: string | null): string => {
     if (!reason) return "上传失败";
     const code = reason.startsWith("failure_limit:") ? reason.slice("failure_limit:".length) : reason;
-    return ({
-      space: "云盘空间不足",
-      traffic: "本月上传流量已用完",
-      daily: "今日上传任务数已达上限",
-      target_deleted: "目标文件夹已被删除",
-      target_parent_deleted: "目标文件夹和它的上级都已被删除",
-      source_missing: "文件已被移走",
-      source_unreadable: "无法读取",
-      source_changed: "本地文件已变更",
-      network_failed: "网络中断",
-      rate_limited: "服务器限流",
-      storage_failed: "本机数据库写入失败",
-      cancelled: "已取消",
-      file_failed: "上传失败",
-    }[code] ?? "上传失败");
+    return JOB_STOP_REASONS[code] ?? "上传失败";
   },
   empty: "暂无上传任务",
   emptyDescription: "从文件页选择需要上传的文件或文件夹。",
@@ -160,6 +166,7 @@ export const uploads = {
   },
   errorKey: (code: string) => ({
     ...DRIVE_SPACE_MESSAGE_KEYS,
+    folder_job_exists: "upload.folder_job_exists",
     upload_limit_exceeded: "upload.limit_exceeded",
     source_unreadable: "upload.source_unreadable",
     source_changed: "upload.source_changed",

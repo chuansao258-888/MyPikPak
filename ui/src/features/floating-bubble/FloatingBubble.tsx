@@ -227,7 +227,9 @@ export function FloatingBubble({
    *  transfer record port with the user's local-file choice, and upload rows
    *  never delete source files (TRF-D04). */
   const runMutation = useCallback(async (request: ConfirmRequest, values: BubbleConfirmValues) => {
-    const { mode, rows } = request;
+    const { mode } = request;
+    // Clearing the finished list never ends a folder that can still be continued.
+    const rows = mode === "clear" && tab === "completed" ? request.rows.filter((row) => row.folderDone !== false) : request.rows;
     const { deleteLocalFiles, deleteCloudFiles } = values;
     const keys = rows.map((row) => rowKey(row.source, row.taskId));
     // LC-38 (UX-01): rows leave and the card closes in the frame that accepts it.
@@ -299,7 +301,12 @@ export function FloatingBubble({
         if (pendingIds.length) onDeletePending?.(pendingIds);
         const downloadIds = rows.filter((row) => row.source === "download" && !row.pendingRequestId).map((row) => row.taskId);
         const uploadIds = rows.filter((row) => row.source === "upload" && !row.isFolder).map((row) => row.taskId);
-        const folderJobIds = rows.filter((row) => row.source === "upload" && row.isFolder)
+        const folderRows = rows.filter((row) => row.source === "upload" && row.isFolder);
+        const doneFolderIds = folderRows
+          .filter((row) => tab === "completed" && row.folderDone !== false)
+          .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
+        const cancelFolderIds = folderRows
+          .filter((row) => tab !== "completed" || row.folderDone === false)
           .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
         if (cloudPort && canRemoveCloud) {
           for (const taskId of cloudIds) {
@@ -320,12 +327,21 @@ export function FloatingBubble({
             });
           }
         }
-        if (folderJobIds.length > 0 && folderJobsPort) {
-          await folderJobsPort.controlUploadFolders({
-            expectedSessionId: sessionId,
-            jobIds: folderJobIds,
-            action: tab === "completed" ? "remove" : "cancel",
-          });
+        if (folderJobsPort) {
+          if (doneFolderIds.length > 0) {
+            await folderJobsPort.controlUploadFolders({
+              expectedSessionId: sessionId,
+              jobIds: doneFolderIds,
+              action: "remove",
+            });
+          }
+          if (cancelFolderIds.length > 0) {
+            await folderJobsPort.controlUploadFolders({
+              expectedSessionId: sessionId,
+              jobIds: cancelFolderIds,
+              action: "cancel",
+            });
+          }
         }
       }
     } catch (raw) {

@@ -2047,3 +2047,108 @@ async fn lupb4_4_a_waiting_list_ends_with_the_session() {
     tokio::time::sleep(std::time::Duration::from_secs(11)).await;
     assert_eq!(fx.notifies.load(Relaxed), listed);
 }
+
+/// LUPUI2-2: explicit `Remove` deletes a finished job with failed files and its
+/// stored failure paths, while empty-ids `Remove` still keeps failed jobs.
+#[tokio::test(start_paused = true)]
+async fn lupui2_2_remove_with_explicit_id_deletes_failed_done_job_and_paths() {
+    let fx = LupFixture::new().await;
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    let mut files = flat_files(2);
+    files[0].name = "missing-from-docs.jpg".into();
+    fx.peer
+        .missing
+        .lock()
+        .unwrap()
+        .insert(files[0].name.clone());
+    fx.source.add_folder("g2", "docs", files);
+    fx.admit("req-1", &["g1", "g2"]).await.unwrap();
+    let done = fx
+        .wait_folders(|view| {
+            view.jobs
+                .iter()
+                .all(|job| job.state == UploadFolderJobViewState::Done)
+        })
+        .await;
+    let docs_id = done
+        .jobs
+        .iter()
+        .find(|job| job.name == "docs")
+        .unwrap()
+        .job_id
+        .clone();
+    assert_eq!(
+        fx.store
+            .count_upload_folder_failures("synthetic-a", &docs_id)
+            .unwrap(),
+        1
+    );
+    assert!(
+        !fx.store
+            .read_upload_folder_failures("synthetic-a", &docs_id, None, 10)
+            .unwrap()
+            .is_empty()
+    );
+
+    let after_all = fx.control(FolderControlAction::Remove, &[]).await;
+    assert_eq!(after_all.jobs.len(), 1);
+    assert_eq!(after_all.jobs[0].job_id, docs_id);
+
+    let after_one = fx.control(FolderControlAction::Remove, &[&docs_id]).await;
+    assert!(after_one.jobs.is_empty());
+    assert_eq!(
+        fx.store
+            .count_upload_folder_failures("synthetic-a", &docs_id)
+            .unwrap(),
+        0
+    );
+    assert!(
+        fx.store
+            .read_upload_folder_failures("synthetic-a", &docs_id, None, 10)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// LUPUI2-4: `folder_scan` events do not advance the task revision, so task
+/// deltas before and after scans remain contiguous.
+#[tokio::test(start_paused = true)]
+async fn lupui2_4_folder_scan_leaves_task_revision_unchanged() {
+    let fx = LupFixture::new().await;
+    let mut rx = fx.service.subscribe(&fx.sid).await.unwrap();
+    let r0 = match rx.recv().await.unwrap() {
+        TransferEvent::Snapshot(snapshot) => snapshot.revision,
+        other => panic!("expected initial snapshot, got {other:?}"),
+    };
+    fx.service.folder_scan_progress("g1".into(), 10, 60, false);
+    fx.service.folder_scan_progress("g1".into(), 20, 120, true);
+    for expected in [(10, 60, false), (20, 120, true)] {
+        match rx.recv().await.unwrap() {
+            TransferEvent::FolderScan {
+                revision,
+                grant_id,
+                files,
+                bytes,
+                done,
+                ..
+            } => {
+                assert_eq!(revision, r0);
+                assert_eq!(grant_id, "g1");
+                assert_eq!((files, bytes, done), expected);
+            }
+            other => panic!("expected folder_scan, got {other:?}"),
+        }
+    }
+    assert_eq!(fx.service.snapshot(&fx.sid).await.unwrap().revision, r0);
+    fx.admit("req-loose", &["loose-1"]).await.unwrap();
+    loop {
+        match rx.recv().await.unwrap() {
+            TransferEvent::Delta { revision, .. } => {
+                assert_eq!(revision, r0 + 1);
+                break;
+            }
+            TransferEvent::Folders { .. } | TransferEvent::Pace { .. } => {}
+            other => panic!("unexpected event before task delta: {other:?}"),
+        }
+    }
+}

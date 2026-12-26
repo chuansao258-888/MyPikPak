@@ -287,7 +287,7 @@ describe("LUP-U3 large folder uploads", () => {
     const failureItems: UploadFolderFailure[] = Array.from({ length: 105 }, (_, i) => ({
       taskId: `ft-${i + 1}`,
       relativePath: `img_${String(i + 1).padStart(4, "0")}.jpg`,
-      reason: i === 0 ? "source_missing" : "source_unreadable",
+      reason: i === 0 ? "missing_after_retry" : "source_unreadable",
     }));
     const folderPort = makeFolderPort(
       makeFolders(jobs),
@@ -334,7 +334,7 @@ describe("LUP-U3 large folder uploads", () => {
 
     // First page holds 100 rows and offers 「加载更多」 for the remaining 5.
     expect(within(panel).getAllByRole("listitem")).toHaveLength(100);
-    expect(within(panel).getByText("文件已被移走")).toBeVisible();
+    expect(within(panel).getByText("校验时未在云端找到")).toBeVisible();
     await user.click(within(panel).getByRole("button", { name: "加载更多" }));
     await waitFor(() => expect(within(panel).getAllByRole("listitem")).toHaveLength(105));
 

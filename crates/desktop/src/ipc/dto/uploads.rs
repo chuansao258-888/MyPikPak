@@ -58,6 +58,7 @@ pub struct UploadCandidateDto {
     empty_directory_count: u32,
     #[specta(type = Number)]
     total_bytes: u64,
+    scanning: bool,
 }
 
 impl UploadCandidateDto {
@@ -65,6 +66,19 @@ impl UploadCandidateDto {
         candidate: UploadCandidate,
         empty_directory_count: u32,
     ) -> Result<Self, DomainError> {
+        Self::with_scan_progress(candidate, empty_directory_count, None)
+    }
+
+    // reuse-ignore: DTO builder projecting deferred scan progress onto UploadCandidateDto; distinct from platform filesystem scan
+    pub fn with_scan_progress(
+        candidate: UploadCandidate,
+        empty_directory_count: u32,
+        progress: Option<(u64, u64, bool)>,
+    ) -> Result<Self, DomainError> {
+        let (file_count, total_bytes, scanning) = match progress {
+            Some((files, bytes, done)) => (u32::try_from(files).unwrap_or(u32::MAX), bytes, !done),
+            None => (candidate.file_count, candidate.total_bytes, false),
+        };
         Ok(Self {
             source_grant_id: candidate.source_grant_id.0,
             kind: match candidate.kind {
@@ -73,9 +87,10 @@ impl UploadCandidateDto {
             },
             display_name: candidate.display_name,
             relative_dir: candidate.relative_dir,
-            file_count: candidate.file_count,
+            file_count,
             empty_directory_count,
-            total_bytes: safe_integer(candidate.total_bytes)?,
+            total_bytes: safe_integer(total_bytes)?,
+            scanning,
         })
     }
 }
@@ -197,4 +212,67 @@ pub struct UploadReconcileResultDto {
     pub state: TransferState,
     pub remote_entry_id: Option<String>,
     pub outcome: UploadReconcileOutcomeDto,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UploadCandidateDto;
+    use mypikpak_domain::transfers::{SourceGrantId, UploadCandidate, UploadCandidateKind};
+
+    fn folder_candidate() -> UploadCandidate {
+        UploadCandidate {
+            source_grant_id: SourceGrantId("grant-1".into()),
+            kind: UploadCandidateKind::Directory,
+            display_name: "photos".into(),
+            relative_dir: String::new(),
+            file_count: 0,
+            total_bytes: 0,
+        }
+    }
+
+    #[test]
+    fn lupui2_1_candidate_dto_sets_scanning_from_deferred_progress() {
+        let non_deferred = serde_json::to_value(
+            UploadCandidateDto::new(
+                UploadCandidate {
+                    file_count: 3,
+                    total_bytes: 99,
+                    ..folder_candidate()
+                },
+                0,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(non_deferred["scanning"], serde_json::json!(false));
+        assert_eq!(non_deferred["fileCount"], serde_json::json!(3));
+        assert_eq!(non_deferred["totalBytes"], serde_json::json!(99));
+
+        let pending = serde_json::to_value(
+            UploadCandidateDto::with_scan_progress(folder_candidate(), 0, Some((0, 0, false)))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(pending["scanning"], serde_json::json!(true));
+        assert_eq!(pending["fileCount"], serde_json::json!(0));
+        assert_eq!(pending["totalBytes"], serde_json::json!(0));
+
+        let counting = serde_json::to_value(
+            UploadCandidateDto::with_scan_progress(folder_candidate(), 0, Some((42, 4096, false)))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(counting["scanning"], serde_json::json!(true));
+        assert_eq!(counting["fileCount"], serde_json::json!(42));
+        assert_eq!(counting["totalBytes"], serde_json::json!(4096));
+
+        let finished = serde_json::to_value(
+            UploadCandidateDto::with_scan_progress(folder_candidate(), 0, Some((800, 65536, true)))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(finished["scanning"], serde_json::json!(false));
+        assert_eq!(finished["fileCount"], serde_json::json!(800));
+        assert_eq!(finished["totalBytes"], serde_json::json!(65536));
+    }
 }

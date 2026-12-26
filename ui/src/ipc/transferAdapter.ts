@@ -10,7 +10,10 @@ import {
 } from "../features/transfers";
 import { callIpc, hasCapability, ipcError, normalizeIpcError } from "./client";
 import { commands } from "./commands";
+import { logUiDiagnostic } from "./diagnostics";
 import { type CapabilitySnapshotDto, type TransferEventDto_Deserialize as TransferEventDto, type TransferSnapshotDto_Deserialize as TransferSnapshotDto, type TransferTaskDto_Deserialize as TransferTaskDto } from "./generated/bindings";
+
+const MALFORMED_FOLDER_RESYNC_MIN_MS = 1_000;
 
 function toTask(dto: TransferTaskDto): TransferTask {
   return {
@@ -73,6 +76,7 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
       let revision = -1;
       let neededRevision = -1;
       let fetching = false;
+      let lastMalformedFolderResyncAt = Number.NEGATIVE_INFINITY;
       const buffer = new Map<number, CoreTransferEvent>();
 
       const establish = (snapshot: TransferSnapshot) => {
@@ -123,15 +127,34 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
         if (!active) return;
         if (dto.kind === "folders" || dto.kind === "pace" || dto.kind === "folder_scan") {
           const folderEvent = parseUploadFolderStreamEvent(dto);
-          if (folderEvent?.sessionId === expectedSessionId) onEvent(folderEvent);
+          if (folderEvent) {
+            if (folderEvent.sessionId === expectedSessionId) onEvent(folderEvent);
+            return;
+          }
+          const rawSession = (dto as { sessionId?: unknown }).sessionId;
+          if (typeof rawSession === "string" && rawSession !== expectedSessionId) return;
+          const now = Date.now();
+          if (now - lastMalformedFolderResyncAt >= MALFORMED_FOLDER_RESYNC_MIN_MS) {
+            lastMalformedFolderResyncAt = now;
+            logUiDiagnostic("warn", "transfer", `malformed folder stream event: kind=${dto.kind}`);
+            onEvent({ kind: "resync_required", sessionId: expectedSessionId, revision: Math.max(0, revision) });
+          }
           return;
         }
-        if (dto.sessionId !== expectedSessionId || dto.revision <= revision) return;
+        if (dto.sessionId !== expectedSessionId) return;
+        if (dto.kind === "resync_required") {
+          onEvent({ kind: "resync_required", sessionId: dto.sessionId, revision: dto.revision });
+          if (dto.revision > revision) {
+            neededRevision = Math.max(neededRevision, dto.revision);
+            drain();
+            if (revision < 0 || revision < neededRevision || buffer.size > 0) void refresh();
+          }
+          return;
+        }
+        if (dto.revision <= revision) return;
         const event = toEvent(dto);
         if (event.kind === "snapshot") {
           establish(event);
-        } else if (event.kind === "resync_required") {
-          neededRevision = Math.max(neededRevision, event.revision);
         } else {
           buffer.set(event.revision, event);
           if (buffer.size > 256) {

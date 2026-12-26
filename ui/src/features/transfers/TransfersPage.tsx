@@ -38,6 +38,7 @@ import {
   canStillSendFolderJobs,
   folderRowId,
   isFolderJobActive,
+  isFolderJobCancelOnly,
   jobIdFromRowId,
   visibleFolderJobs,
   type UploadFolderJob,
@@ -79,7 +80,6 @@ export interface TransfersPageProps {
   hubSnapshotReady?: boolean;
   hubOptimistic?: ReadonlyMap<string, { state: TransferStateName; since: number }>;
   hubFolderJobs?: UploadFolderJob[];
-  hubFolderRevision?: number;
   hubUploadPace?: UploadPace;
   hubUploadFolderTotal?: UploadFolderTotal;
   onRetryPending?: (requestId: string) => void;
@@ -108,7 +108,6 @@ export function TransfersPage({
   hubSnapshotReady = false,
   hubOptimistic = EMPTY_HUB_OPTIMISTIC,
   hubFolderJobs,
-  hubFolderRevision,
   hubUploadPace,
   hubUploadFolderTotal,
   onRetryPending = () => undefined,
@@ -148,7 +147,6 @@ export function TransfersPage({
     upload,
     folderJobsPort,
     hubFolderJobs,
-    hubFolderRevision,
     hubUploadPace,
     hubUploadFolderTotal,
     onHubFolderReconcile,
@@ -160,7 +158,9 @@ export function TransfersPage({
     state, setSyncEpoch, mountedRef, portRef, onSessionChangedRef, updateTransfers, applySnapshot,
   } = useTransfersSubscription({
     sessionId, transferPort, queueKind, initialFilter, hubTasks, hubSnapshotReady, hubOptimistic,
-    onFolderEvent: applyFolderEvent, onResyncFolders: handleResyncRequired, onSessionChanged, setNotice,
+    onFolderEvent: hubFolderJobs !== undefined ? undefined : applyFolderEvent,
+    onResyncFolders: hubFolderJobs !== undefined ? undefined : handleResyncRequired,
+    onSessionChanged, setNotice,
   });
 
   const {
@@ -169,10 +169,21 @@ export function TransfersPage({
     sessionId, portRef, mountedRef, onSessionChangedRef, applySnapshot, updateTransfers, tasks: state.tasks, onOptimisticControl, onHubReconcile, setNotice, onReconcileUpload,
   });
 
+  const {
+    visible, currentTasks, selectedTasks, pauseCandidates, resumeCandidates,
+    retryCandidates, activeCount: taskActiveCount, completedCount: taskCompletedCount,
+  } = useVisibleTransfers({ state, queueKind, upload, busyIds });
+
+  const visibleFolders = useMemo(
+    () => (upload ? visibleFolderJobs(folderJobs, state.filter, removingFolderIds) : []),
+    [upload, folderJobs, state.filter, removingFolderIds],
+  );
+
+  // LUPUI2-8: follow the visible list so filtering out a settled job closes its failure panel.
   const failures = useFolderFailures({
     sessionId,
     folderJobsPort,
-    folderJobs,
+    folderJobs: visibleFolders,
     onSessionChanged,
   });
 
@@ -186,16 +197,6 @@ export function TransfersPage({
   useLayoutEffect(() => {
     page.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   }, []);
-
-  const {
-    visible, currentTasks, selectedTasks, pauseCandidates, resumeCandidates,
-    retryCandidates, activeCount: taskActiveCount, completedCount: taskCompletedCount,
-  } = useVisibleTransfers({ state, queueKind, upload, busyIds });
-
-  const visibleFolders = useMemo(
-    () => (upload ? visibleFolderJobs(folderJobs, state.filter, removingFolderIds) : []),
-    [upload, folderJobs, state.filter, removingFolderIds],
-  );
 
   // CONS-R1: keep selected folder job ids narrowed to the visible filtered set.
   useEffect(() => {
@@ -224,7 +225,9 @@ export function TransfersPage({
   );
   const selectedCount = selectedTasks.length + selectedFolderJobs.length;
 
-  const hasFolderJobs = upload && (folderJobs.length > 0 || uploadPace.state === "closed");
+  // LUPUI2-16: a closed pace without folder jobs keeps the header batch buttons and shows only the gate line.
+  const hasFolderJobs = upload && folderJobs.length > 0;
+  const showFolderSummary = upload && (folderJobs.length > 0 || uploadPace.state === "closed");
   const folderActiveCount = upload ? folderJobs.filter((job) => job.state !== "done").length : 0;
   const folderCompletedCount = upload ? folderJobs.filter((job) => job.state === "done" && job.filesFailed === 0).length : 0;
   const activeCount = taskActiveCount + folderActiveCount;
@@ -368,8 +371,11 @@ export function TransfersPage({
       runControl(pauseCandidates.map((task) => task.transferId), "pause");
     }
   };
+  const hasResumableFolder = folderJobs.some((job) =>
+    job.state === "paused" || (job.state === "stopped" && !isFolderJobCancelOnly(job)),
+  );
   const resumeAll = () => {
-    if (upload && (uploadPace.state === "closed" || folderJobs.some((job) => job.state === "paused" || job.state === "stopped"))) {
+    if (upload && (uploadPace.state === "closed" || hasResumableFolder)) {
       runFolderControl([], "resume");
     }
     if (resumeCandidates.length > 0) {
@@ -385,7 +391,7 @@ export function TransfersPage({
 
   const canPauseAny = pauseCandidates.length > 0 || (upload && canStillSendFolderJobs(folderJobs, uploadPace));
   const canResumeAny = resumeCandidates.length > 0
-    || (upload && (uploadPace.state === "closed" || folderJobs.some((job) => job.state === "paused" || job.state === "stopped")));
+    || (upload && (uploadPace.state === "closed" || hasResumableFolder));
 
   // A refresh reads a new snapshot and keeps the rows; only a failed page starts over with 正在读取.
   const refresh = () => (state.loadStatus === "error" ? handleRetryLoad() : setSyncEpoch((n) => n + 1));
@@ -558,7 +564,7 @@ export function TransfersPage({
         <InlineNotice tone={notice.tone} message={notice.message} />
       )) : null}
 
-      {hasFolderJobs ? (
+      {showFolderSummary ? (
         <UploadFolderSummary
           jobs={folderJobs}
           total={uploadFolderTotal}

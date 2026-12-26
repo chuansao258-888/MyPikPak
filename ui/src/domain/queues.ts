@@ -11,6 +11,8 @@ export interface QueueSummaryItem {
   pendingRequestId?: string;
   /** LUP-B34: true when this row represents one folder upload job rather than a single file. */
   isFolder?: boolean;
+  /** LUPUI2-2: true when a folder job has ended (`done`), false when still open/stopped. */
+  folderDone?: boolean;
   /** When a row of the tab 完成 ended, if that is known. */
   completedAt?: string | null;
 }

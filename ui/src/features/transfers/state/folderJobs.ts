@@ -281,14 +281,14 @@ export function parseUploadFolderFailure(raw: unknown): UploadFolderFailure | nu
   if (
     typeof raw.taskId !== "string" || raw.taskId.trim().length === 0 ||
     typeof raw.relativePath !== "string" ||
-    typeof raw.reason !== "string"
+    !isNullableString(raw.reason)
   ) {
     return null;
   }
   return {
     taskId: raw.taskId,
     relativePath: raw.relativePath,
-    reason: raw.reason,
+    reason: raw.reason && raw.reason.trim().length > 0 ? raw.reason : "file_failed",
   };
 }
 
@@ -579,22 +579,21 @@ export function isFolderJobFailed(job: Pick<UploadFolderJob, "state" | "filesFai
   return false;
 }
 
-/** LUP-B1A / F6: jobs stopped with a recoverable reason (target_deleted, storage_failed, gate) may resume. */
+/** Core ignores RetryFailed on these stop reasons; the user must resume first. */
+export function isFolderJobRetryBlocked(job: Pick<UploadFolderJob, "state" | "reason">): boolean {
+  return job.state === "stopped" && (job.reason === "target_deleted" || job.reason === "folder_too_large");
+}
+
+/** LUP-B1A / LUPUI2-11: paused and non-cancel-only stopped jobs may resume;
+ *  stopped jobs with failed files offer 「重试」 on the row unless retry is blocked. */
 export function canResumeFolderJob(
-  job: Pick<UploadFolderJob, "state" | "reason">,
+  job: Pick<UploadFolderJob, "state" | "reason" | "filesFailed">,
   pace: UploadPace,
 ): boolean {
   if (isFolderJobHardStopped(pace)) return false;
   if (job.state === "paused") return true;
-  if (job.state !== "stopped") return false;
-  return (
-    job.reason === null ||
-    job.reason === "space" ||
-    job.reason === "traffic" ||
-    job.reason === "daily" ||
-    job.reason === "target_deleted" ||
-    job.reason === "storage_failed"
-  );
+  if (job.state !== "stopped" || isFolderJobCancelOnly(job)) return false;
+  return job.filesFailed === 0 || isFolderJobRetryBlocked(job);
 }
 
 /** Section 9: stopped jobs whose reason leaves cancel as the only action. */

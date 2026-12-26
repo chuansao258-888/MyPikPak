@@ -127,6 +127,7 @@ fn upload_invokes_enforce_window_capability_and_opaque_sources() {
             .await
             .unwrap();
         assert_eq!(picked["candidates"][0]["displayName"], "test-source.bin");
+        assert_eq!(picked["candidates"][0]["scanning"], false);
         assert!(!picked.to_string().contains("sourcePath"));
         assert!(
             !picked
@@ -173,5 +174,86 @@ fn upload_invokes_enforce_window_capability_and_opaque_sources() {
         .unwrap();
         assert_eq!(result["outcome"], "confirmed");
         assert_eq!(upload.counts(), (1, 0, 1, 1));
+    });
+}
+
+#[cfg(windows)]
+#[test]
+fn lupui2_1_large_folder_pick_reports_scanning_or_live_count() {
+    use mypikpak_desktop::{
+        platform::{
+            clock::MonotonicClock,
+            pickers::{FakeDirectoryPicker, FakePick},
+            transfer_fs::DisabledFs,
+        },
+        wiring::{DesktopUploads, TransferAssembly},
+    };
+    use mypikpak_provider_fake::{
+        drive::{DriveScenario, FakeDrive},
+        transfers::{FakeUpload, UploadScenario},
+    };
+    use mypikpak_storage_sqlite::SqliteTransferStore;
+
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let big = sandbox.path().join("big-album");
+        std::fs::create_dir(&big).unwrap();
+        let total_files = mypikpak_domain::limits::UPLOAD_JOB_CLASSIFY_FILES + 1;
+        for index in 0..total_files {
+            std::fs::write(big.join(format!("img-{index:04}.jpg")), b"x").unwrap();
+        }
+        let upload = Arc::new(FakeUpload::new(
+            FakeDrive::new_shared_tree(),
+            UploadScenario::ReconcileConfirmed,
+        ));
+        let folder = big.clone();
+        let state = AppState::with_upload_services(
+            "upload-ipc-large".into(),
+            Arc::new(FakeAuth::default()),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            Arc::new(FakeDrive::new(DriveScenario::Normal)),
+            TransferAssembly {
+                remote: None,
+                store: Some(Arc::new(
+                    SqliteTransferStore::open(&sandbox.path().join("store.sqlite")).unwrap(),
+                )),
+                ledger: None,
+                fs: Arc::new(DisabledFs),
+                clock: Arc::new(MonotonicClock::new()),
+                picker: Arc::new(FakeDirectoryPicker::new(FakePick::Cancel)),
+                default_directory: None,
+            },
+            DesktopUploads {
+                remote: upload,
+                source_change: false,
+                picker: Arc::new(move |_| {
+                    let folder = folder.clone();
+                    Box::pin(async move { Ok(vec![folder]) })
+                }),
+            },
+        )
+        .unwrap();
+        let app = mock_builder()
+            .manage(state)
+            .invoke_handler(export::builder().invoke_handler())
+            .build(tauri::generate_context!())
+            .unwrap();
+        let workspace = window(&app, "workspace");
+        let sid = invoke(&workspace, "session_get", json!({})).await.unwrap()["sessionId"].clone();
+        let picked = invoke(
+            &workspace,
+            "transfer_pick_upload_sources",
+            json!({"input":{"mode":"folder","expectedSessionId":sid}}),
+        )
+        .await
+        .unwrap();
+        let candidate = &picked["candidates"][0];
+        assert_eq!(candidate["displayName"], "big-album");
+        assert_eq!(candidate["kind"], "directory");
+        assert!(candidate["scanning"].is_boolean());
+        assert!(
+            candidate["scanning"] == true || candidate["fileCount"] == total_files,
+            "deferred candidate must report scanning=true or completed live count: {candidate}"
+        );
     });
 }

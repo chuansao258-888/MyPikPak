@@ -100,7 +100,6 @@ export function useTransferHub({
   const [folderJobs, setFolderJobs] = useState<UploadFolderJob[]>([]);
   const [uploadPace, setUploadPace] = useState<UploadPace>(EMPTY_UPLOAD_PACE);
   const [uploadFolderTotal, setUploadFolderTotal] = useState<UploadFolderTotal>(EMPTY_UPLOAD_FOLDER_TOTAL);
-  const [folderRevision, setFolderRevision] = useState(-1);
   const folderSyncRef = useRef<FolderSyncState>(createFolderSyncState());
   const folderResyncInFlightRef = useRef(false);
   const folderResyncPendingRef = useRef(false);
@@ -166,7 +165,6 @@ export function useTransferHub({
     setFolderJobs(next.jobs);
     setUploadPace(next.pace);
     setUploadFolderTotal(next.total);
-    setFolderRevision(next.revision);
   }, []);
 
   // F13: clear id when a job leaves `done` so re-completion after retry triggers quota refresh.
@@ -256,7 +254,6 @@ export function useTransferHub({
     setFolderJobs([]);
     setUploadPace(EMPTY_UPLOAD_PACE);
     setUploadFolderTotal(EMPTY_UPLOAD_FOLDER_TOTAL);
-    setFolderRevision(-1);
   }, [cancelUploadCompleted, sessionId]);
 
   useEffect(() => {
@@ -497,7 +494,7 @@ export function useTransferHub({
       // LUP-B34 + F9: each folder job counts as ONE row; list at most 50 in LUP-B35 order.
       const activeFolders = folderJobs.filter((job) => isFolderJobActive(job));
       const completedFolders = folderJobs.filter((job) => job.state === "done" && job.filesFailed === 0);
-      const failedFolders = folderJobs.filter((job) => isFolderJobFailed(job));
+      const failedFolders = folderJobs.filter((job) => !isFolderJobActive(job) && isFolderJobFailed(job));
       const visibleActiveFolders = activeFolders.slice(0, BUBBLE_FOLDER_LIMIT);
       const hiddenFolderCount = Math.max(0, activeFolders.length - visibleActiveFolders.length);
       const folderRecent = visibleActiveFolders.map((job) => ({
@@ -506,6 +503,7 @@ export function useTransferHub({
         state: job.state === "running" ? "running" : "queued",
         source: "upload" as const,
         isFolder: true,
+        folderDone: false,
         progressPercent: job.filesTotal !== null && job.filesTotal > 0
           ? Math.min(100, Math.round((job.filesDone / job.filesTotal) * 100))
           : undefined,
@@ -540,7 +538,7 @@ export function useTransferHub({
     const download = transferPort && canDownload ? sectionFor("download") : undefined;
     // BUB-2a + F9: merge finished/failed rows; cap folder jobs at 50 in LUP-B35 order.
     const finishedFolders = canUpload
-      ? folderJobs.filter((job) => job.state === "done" || isFolderJobFailed(job))
+      ? folderJobs.filter((job) => job.state === "done" || (!isFolderJobActive(job) && isFolderJobFailed(job)))
       : [];
     const visibleFinishedFolders = finishedFolders.slice(0, BUBBLE_FOLDER_LIMIT);
     const completedHiddenFolderCount = Math.max(0, finishedFolders.length - visibleFinishedFolders.length);
@@ -551,6 +549,7 @@ export function useTransferHub({
         state: isFolderJobFailed(job) ? "failed" : "completed",
         source: "upload" as const,
         isFolder: true,
+        folderDone: job.state === "done",
         completedAt: job.completedAtMs !== null ? new Date(job.completedAtMs).toISOString() : null,
       })),
       ...([...hubTransferTasks, ...pendingRows]
@@ -888,7 +887,6 @@ export function useTransferHub({
     transferRows,
     transferSnapshotReady,
     folderJobs,
-    folderRevision,
     uploadPace,
     uploadFolderTotal,
     reconcileFolderJobs,

@@ -356,6 +356,7 @@ pub enum TransferEventDto {
     /// LUP-B10: count progress while the confirm dialog of a large drop is open.
     FolderScan {
         session_id: String,
+        // Unused on the wire; carries the current task revision without advancing it.
         #[specta(type = Number)]
         revision: u64,
         grant_id: String,

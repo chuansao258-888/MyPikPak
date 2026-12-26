@@ -35,6 +35,7 @@ export {
   isFolderJobCancelOnly,
   isFolderJobFailed,
   isFolderJobHardStopped,
+  isFolderJobRetryBlocked,
   isFolderStreamEvent,
   jobIdFromRowId,
   matchesFolderJobFilter,

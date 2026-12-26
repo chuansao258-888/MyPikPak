@@ -45,6 +45,7 @@ export function createQueueHub(
           },
           onResync: (neededRevision) => {
             onResyncRequired?.();
+            if (state.revision >= 0 && neededRevision <= state.revision) return;
             void upstream.getSnapshot({ expectedSessionId: sessionId }).then((snapshot) => {
               if (generation !== current) return;
               const parsed = parseTransferSnapshot(snapshot);
