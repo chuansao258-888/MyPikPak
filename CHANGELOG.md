@@ -13,6 +13,8 @@ This build only repairs what the check of beta.9 on a real account found. It has
 ### Changed
 
 - **透明度 works in 影库.** At 100 the library shows the wallpaper like the other pages. Titles and paths no longer stand in a box; their color follows the wallpaper so that they stay readable.
+- **影库 has a back button** in front of the path on every page below its first level. Titles, covers and posters stand on one left edge.
+- The header of 影库 stays in place while you scroll, and the works fade out below it.
 - A folder whose videos carry several different numbers has no number in 影库 any more, so that scraping cannot write the data of one title into it. A number set by hand, an NFO file and scraped data stay as they are.
 - Quitting and signing out count a folder upload as one transfer. A paused folder counts too while its last file is still being sent.
 - The status texts in 我的分享 are in Chinese.
@@ -21,6 +23,13 @@ This build only repairs what the check of beta.9 on a real account found. It has
 ### Fixed
 
 - **整理文件夹… left out folders right after an upload.** They are now known as soon as they are uploaded. The preview reads other unread folders by itself and offers 重试 when it cannot.
+- **JavDB was reported as unavailable although it answered.** The app took an ordinary JavDB page for a check of the site and asked it nothing more for an hour. When JavDB does refuse, the row now says when to try again.
+- **A video that could not be opened showed only a black window.** The player now shows the reason and a button that closes it.
+- **Several drops of folders are uploaded in the order you dropped them.** Folders of a later drop could push in between those of an earlier one.
+- With a dark wallpaper and a high 透明度 the sidebar, the toolbar, messages and file rows switch to light text.
+- In the wall of works the title stands clearly below its own cover, no longer halfway to the next row.
+- The scrape panel no longer lets the page shine through its text. The reason of a failure stands below the title and 重试 beside it.
+- The card for unfinished writes stays readable in a narrow window.
 - A folder that keeps only pictures after its video was moved no longer stays in 影库 as a work.
 - **Large uploads:** the speed and the time left count only what is really being sent, not pauses and not files that were already in the drive. The check after each file needs fewer requests. A folder that waits again keeps its progress.
 - The numbers beside the filters, the subtitles and the folders of 影库 are counted faster in a large drive.
@@ -56,11 +65,14 @@ This list replaces the one of beta.9. Checks 1–7 need your own hands. Please t
 22. **Keyboard.** Ctrl+A, Delete, F2, F5 and Backspace on several pages; Enter and Esc in a few dialogs, also right after ticking a box, for example in 加入片单.
 23. **Player.** Play an MP4 and an MKV with subtitles: seek, change the speed, and open an image while the video plays.
 24. **Speed.** Change pages, open folders, search and scroll the library: no visible wait.
-25. **Looks.** Go through the pages in a wide and a narrow window, with another wallpaper and brightness: nothing is cut or covered. Set 透明度 to 100: 影库 lets the wallpaper through like the other pages, and titles stand on it without a box and stay readable.
+25. **Looks.** Go through the pages in a wide and a narrow window, with another wallpaper and brightness: nothing is cut or covered. Set 透明度 to 100: 影库 lets the wallpaper through like the other pages, and titles stand on it without a box and stay readable. With a dark wallpaper the text in the sidebar and in the file rows is light.
 26. **Scraping without waiting.** Scrape several works: the first results appear while the rest is still being looked up. Write one of them, close the panel, open it again: the search went on.
 27. **Organizing.** 影库 › ⋯ › 整理文件夹…: check the list for a few numbers you know, then organize one or two of them. The video and its photo set lie in one folder. 撤销上次整理 puts them back. Do it once right after uploading a folder: the new sets are in the list too.
 28. **Large upload.** Drop several folders with many pictures: each has a row with its progress. Pause and continue one, close the app and open it again: the upload goes on, and in the end each folder holds every file once. The time left appears after about a minute of sending and stays plausible after a pause.
 29. **Full drive.** When the drive is full, an upload or a cloud download says 云盘空间不足 and offers 查看空间. After making room, 继续 or 重试 works.
+30. **JavDB.** Scrape several works one after the other: titles, performers and covers come from JavDB, and none of them says that it is unavailable.
+31. **Way back and keyboard in 影库.** Open a work, a performer and a list, and go back with the button in front of the path, with Esc and with Backspace: you land at the same place. PageDown scrolls the wall right after you change the segment.
+32. **Two drops.** Drop some folders, then some more while the first ones are being sent: the first ones are finished first.
 
 ## [0.12.0-beta.9] - 2026-12-26
 
