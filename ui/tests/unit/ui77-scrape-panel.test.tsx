@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeepAliveActiveContext } from "../../src/components";
+import { useBlankClickClear } from "../../src/components/useBlankClickClear";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import type { PreviewRow, ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
 import type { ScrapeOutcome } from "../../src/domain/library";
@@ -108,5 +110,50 @@ describe("UI-77 scrape panel", () => {
     above.remove();
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(job.closePanel).toHaveBeenCalledTimes(1);
+  });
+
+  it("ui84_the_first_esc_closes_the_panel_and_the_selection_behind_it_stays", () => {
+    const clear = vi.fn();
+    const Wall = () => {
+      const ref = useRef<HTMLDivElement>(null);
+      const onKeyDown = useBlankClickClear(ref, clear, true);
+      return <div ref={ref} onKeyDown={onKeyDown} data-testid="wall"><button>作品</button></div>;
+    };
+    const wall = render(<Wall />);
+    vi.spyOn(screen.getByTestId("wall"), "getClientRects").mockReturnValue([new DOMRect(0, 0, 20, 20)] as unknown as DOMRectList);
+    const { job, view, panel } = openPanel([MATCHED, FAILED]);
+    panel.blur();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "作品" }), { key: "Escape" });
+    expect(clear).not.toHaveBeenCalled();
+    expect(job.closePanel).toHaveBeenCalledTimes(2);
+    view.unmount();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(clear, "without the panel Esc is for the selection").toHaveBeenCalledTimes(1);
+    wall.unmount();
+  });
+
+  it("ui84_a_list_below_the_visible_area_counts_all_its_rows_as_more", async () => {
+    let listTop = 0;
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("mp-scrape-scroll") ? 300 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.tagName === "UL" ? new DOMRect(0, listTop, 400, 300) : new DOMRect(0, 0, 400, this.tagName === "LI" ? 100 : 300);
+    });
+    try {
+      const { panel } = openPanel([MATCHED, FAILED, MATCHED]);
+      const more = () => panel.querySelector(".mp-scrape-more")?.textContent ?? "";
+      const scroll = panel.querySelector(".mp-scrape-scroll")!;
+      listTop = 320;
+      fireEvent.scroll(scroll);
+      expect(more(), "a tall card fills the panel").toMatch(/3/);
+      expect(panel.querySelectorAll(".mp-scrape-row")).toHaveLength(3);
+      listTop = 0;
+      fireEvent.scroll(scroll);
+      await waitFor(() => expect(more()).not.toMatch(/3/));
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

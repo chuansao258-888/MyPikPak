@@ -55,6 +55,7 @@ for (const width of [1440, 980]) {
     await expect(panel).toBeVisible();
     await expect(panel.getByText("6 / 6", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(panel.getByText("匹配", { exact: true }).first()).toBeVisible();
+    // UI-77: a finished row is 120 px and more, so at 980 not all six are rendered at once.
     expect(await scrapeListTitles(panel)).toHaveLength(6);
     expect(runtimeErrors).toEqual([]);
   });
@@ -80,8 +81,7 @@ for (const width of [1440, 980]) {
     await expect(panel).toBeVisible();
     const rows = panel.locator(".mp-scrape-row");
     await expect(rows.first()).toContainText(title);
-    // UI-81: the list renders the rows on screen and those next to it.
-    expect(await scrapeListTitles(panel)).toHaveLength(6);
+    await expect(rows).toHaveCount(6);
     await expect(panel.locator('header [role="status"]')).toHaveText(/\/ 6$/);
     expect(runtimeErrors).toEqual([]);
   });

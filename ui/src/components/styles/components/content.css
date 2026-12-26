@@ -259,7 +259,7 @@ body:has(.mp-selection-bar[data-open="true"]) {
   height: var(--pinned-title-row-height, 36px);
   padding: 0 var(--space-12);
   border-radius: var(--radius-999);
-  background: var(--surface-notice-base-bg);
+  background: var(--surface-card-bg);
   -webkit-backdrop-filter: var(--surface-backdrop-filter);
   backdrop-filter: var(--surface-backdrop-filter);
   border: var(--surface-border-width) solid var(--surface-border-color);

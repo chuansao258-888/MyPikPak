@@ -16,6 +16,13 @@ const DARK = meanLuminance(pixels(40));
 const LIGHT = meanLuminance(pixels(235));
 const DEFAULT_WALL = 0.79;
 
+const linear = (grey: number) => (grey <= 0.04045 ? grey / 12.92 : ((grey + 0.055) / 1.055) ** 2.4);
+const luminance = (rgb: readonly number[]) => 0.2126 * linear(rgb[0]!) + 0.7152 * linear(rgb[1]!) + 0.0722 * linear(rgb[2]!);
+const ratio = (a: readonly number[], b: readonly number[]) => {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high! + 0.05) / (low! + 0.05);
+};
+
 const read = (file: string) => fs.readFileSync(path.resolve(import.meta.dirname, "../../src", file), "utf8");
 /** jsdom does not evaluate the media queries around the two parts; the rules inside are what counts here. */
 const inkRules = () => read("components/styles/components/wallpaper-ink.css").replaceAll("\r\n", "\n")
@@ -205,7 +212,6 @@ describe("UI-80 the ink on glass", () => {
   });
 
   it("ui80_dark_or_normal_ink_is_only_chosen_where_it_is_readable", () => {
-    const linear = (grey: number) => (grey <= 0.04045 ? grey / 12.92 : ((grey + 0.055) / 1.055) ** 2.4);
     for (let grey = 0; grey <= 255; grey += 15) {
       for (const brightness of [60, 100, 120]) {
         for (const transparency of [0, 25, 50, 75, 100]) {
@@ -226,12 +232,108 @@ describe("UI-80 the ink on glass", () => {
     }
   });
 
-  it("ui80_the_shares_of_white_match_the_tokens", () => {
-    const tokens = read("components/styles/tokens.css");
-    expect(tokens).toContain("--glass-alpha: clamp(0, calc(0.42 * var(--glass-opacity-eff) * var(--glass-alpha-scale)), 0.98);");
-    expect(tokens).toContain("--surface-content-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));");
-    expect(tokens).toContain("--surface-card-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));");
-    expect([thinGlassWhite(1), cardWhite(1), cardWhite(0.1), cardWhite(9)]).toEqual([0.42, 0.86, 0.3, 0.98]);
+  /** A stylesheet of the app with everything that it imports. */
+  const appStyles = (file: string): string => (file.endsWith("wallpaper-ink.css") ? inkRules() : read(file))
+    .replace(/@import "([^"]+)";/g, (_, target: string) => appStyles(path.posix.join(path.posix.dirname(file), target)));
+  const rgba = (value: string) => {
+    const [r, g, b, alpha = 1] = value.match(/[\d.]+/g)!.map(Number);
+    return { rgb: [r! / 255, g! / 255, b! / 255], alpha };
+  };
+  const FRAME = ["mp-sidebar mp-glass", "mp-toolbar mp-glass"];
+  const FLOATS = ["mp-selection-bar mp-glass", "mp-bubble-ball", "mp-bubble-panel mp-glass", "mp-notice-card mp-toast", "mp-drop-pill"];
+  const CARDS = [
+    "mp-file-card", "mp-list-panel mp-glass-panel", "mp-glass-panel", "mp-notice-card", "mp-selection-header", "mp-work-reels", "mp-work-others-toggle",
+    "mp-scrape-incomplete", "mp-share-table-wrap", "mp-external-items", "mp-cloud-task-list mp-glass-panel", "mp-duplicate-card",
+    "mp-collection-overview-card", "mp-empty-icon mp-glass",
+  ];
+
+  it("ui84_the_ink_of_every_glass_surface_fits_the_white_that_it_really_has", () => {
+    // A new surface of the list in wallpaper-ink.css belongs to one of the three groups above.
+    const listed = /:is\(\[data-glass-ink\][^{]*? :is\(([^)]*)\):not\(/.exec(inkRules())![1]!.match(/mp-[\w-]+/g)!;
+    const named = new Set([...FRAME, ...FLOATS, ...CARDS].flatMap((classes) => classes.split(" ")));
+    expect(listed.filter((name) => !named.has(name))).toEqual([]);
+
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ["components/styles/tokens.css", "components/styles/index.css", "feature-styles.css", "features/library/library.css", "features/duplicates/duplicates.css"].map(appStyles).join("\n");
+    const root = document.documentElement;
+    try {
+      const draw = (group: string[]) => group.map((classes) => <div key={classes} className={classes} />);
+      const fileCard = <>
+        <div className="mp-file-card" aria-selected="true" data-state="selected" />
+        <div className="mp-file-card" style={{ backgroundColor: "var(--surface-card-hover-bg)" }} data-state="hover" />
+      </>;
+      const { container } = render(
+        <div>
+          <div data-place="page">{draw([...FRAME, ...FLOATS])}</div>
+          <div data-place="panel">{draw(FLOATS)}</div>
+          <div data-place="picture">{draw(FLOATS)}</div>
+          <div className="mp-scroll-wrap" data-place="page">{draw(CARDS)}{fileCard}</div>
+          <div className="mp-scroll-wrap"><main className="mp-content-panel" data-place="panel">{draw(CARDS)}{fileCard}</main></div>
+        </div>,
+      );
+      const surfaces = [...container.querySelectorAll<HTMLElement>("[data-place] > div")];
+      const wrong = new Set<string>();
+      for (const transparency of [0, 25, 50, 60, 70, 80, 90, 100]) {
+        const scale = at(transparency);
+        root.style.setProperty("--glass-alpha-scale", String(scale));
+        for (const grey of [0, 40, 90, 160, 235]) {
+          for (const brightness of [60, 100, 120]) {
+            const wall = Math.min(1, (grey / 255) * (brightness / 100));
+            const inks = wallInks(meanLuminance(pixels(grey)), brightness, scale);
+            setInkAttributes(root, inks);
+            // The worst picture for what floats: white under light ink, black under dark ink.
+            const picture = inks.panelCard === null ? null : inks.panelCard === "light" ? 1 : 0;
+            const under = { page: wall, panel: contentPanelWhite(scale) + (1 - contentPanelWhite(scale)) * wall, picture };
+            for (const surface of surfaces) {
+              const place = surface.parentElement!.dataset.place as keyof typeof under;
+              const below = under[place];
+              if (below === null) continue;
+              const styles = getComputedStyle(surface);
+              const { rgb, alpha } = rgba(styles.backgroundColor);
+              const ground = rgb.map((channel) => channel * alpha + below * (1 - alpha));
+              for (const name of ["--color-ink-primary", "--color-ink-muted"]) {
+                const ink = styles.getPropertyValue(name).trim().toLowerCase();
+                const own = [1, 3, 5].map((from) => parseInt(ink.slice(from, from + 2), 16) / 255);
+                // The light ink has its shadow as well: without it there is less, but never less than the dark ink would have.
+                const floor = ink === "#ffffff" ? 3.5 : 4.5;
+                if (!(ratio(own, ground) >= floor)) wrong.add(`${surface.className} ${surface.dataset.state ?? ""} on the ${place} ${name} ${ratio(own, ground).toFixed(2)} grey ${grey} brightness ${brightness} transparency ${transparency}`);
+              }
+            }
+          }
+        }
+      }
+      expect([...wrong]).toEqual([]);
+    } finally {
+      setInkAttributes(root, null);
+      root.style.removeProperty("--glass-alpha-scale");
+      style.remove();
+    }
+  });
+
+  it("ui84_the_shares_of_white_are_those_of_the_effective_tokens", () => {
+    const removeStyles = addStylesheets();
+    const root = document.documentElement;
+    try {
+      for (const scale of [0.35, 0.5, 0.675, 1, 1.3, 1.6]) {
+        root.style.setProperty("--glass-alpha-scale", String(scale));
+        const white = (tokenName: string) => {
+          const probe = document.body.appendChild(document.createElement("div"));
+          probe.style.setProperty("background-color", `var(${tokenName})`);
+          const { rgb, alpha } = rgba(getComputedStyle(probe).backgroundColor);
+          probe.remove();
+          expect(rgb, tokenName).toEqual([1, 1, 1]);
+          return alpha;
+        };
+        const shares = { glass: thinGlassWhite, toolbar: thinGlassWhite, card: cardWhite, content: cardWhite, "content-panel": contentPanelWhite };
+        for (const [name, share] of Object.entries(shares)) {
+          // jsdom rounds an alpha to two digits.
+          expect(Math.abs(white(`--surface-${name}-bg`) - share(scale)), `${name} ${scale}`).toBeLessThan(0.01);
+        }
+      }
+    } finally {
+      root.style.removeProperty("--glass-alpha-scale");
+      removeStyles();
+    }
   });
 
   function withInk(check: (root: HTMLElement, container: HTMLElement) => void) {
@@ -297,6 +399,30 @@ describe("UI-80 the ink on glass", () => {
       expect(getComputedStyle(container.querySelector(".mp-collection-show-tree")!).color, "a card of its own").not.toBe("rgb(255, 255, 255)");
       setInkAttributes(root, wallInks(LIGHT, 100, at(100)));
       for (const selector of taking) expect(grounds(selector), selector).toEqual(plain);
+    });
+  });
+
+  it("ui84_hover_and_selection_on_a_card_add_no_white_under_light_ink", () => {
+    withInk((root, container) => {
+      const page = container.querySelector(".mp-scroll-wrap")!;
+      const rows = ["mp-cloud-task", "mp-duplicate-row"].map((name) => {
+        const row = page.appendChild(document.createElement("div")).appendChild(document.createElement("div"));
+        row.parentElement!.className = name === "mp-cloud-task" ? "mp-cloud-task-list" : "mp-duplicate-card";
+        row.className = name;
+        return `.${name}`;
+      });
+      const hover = (selector: string) => token(container, selector, "--surface-card-hover-bg");
+      const plain = rows.map(hover);
+      setInkAttributes(root, wallInks(DARK, 100, at(100)));
+      for (const selector of rows) {
+        expect(hover(selector), selector).toBe(token(container, selector, "--color-hover-ink"));
+        expect(hover(selector), selector).toContain("12%");
+      }
+      for (const name of ["hover", "selected"]) {
+        expect(token(container, ".mp-file-card", `--surface-card-${name}-bg`)).toBe(token(container, ".mp-file-card", "--surface-card-bg"));
+      }
+      setInkAttributes(root, wallInks(LIGHT, 100, at(100)));
+      expect(rows.map(hover)).toEqual(plain);
     });
   });
 

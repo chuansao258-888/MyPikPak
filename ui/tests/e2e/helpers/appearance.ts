@@ -5,10 +5,18 @@ import { expect, type Page } from "@playwright/test";
  * Lowest contrast per selector between the ink and the page under each letter. The letters are found by comparing
  * two pictures, with and without them; of their pixels the lowest twentieth, the blended edges, is left out.
  */
-async function letterContrast(page: Page, selectors: string[]) {
-  const boxes = await page.evaluate((targets) => targets.flatMap((selector) => {
+async function letterContrast(page: Page, selectors: string[], icons = false) {
+  const boxes = await page.evaluate(([targets, svg]) => targets.flatMap((selector) => {
     const found = [];
     for (const element of document.querySelectorAll(selector)) {
+      if (svg) {
+        for (const icon of element.querySelectorAll("svg")) {
+          const { left, top, width, height } = icon.getBoundingClientRect();
+          const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+          if (hit && element.contains(hit)) found.push({ selector, ink: getComputedStyle(icon).color, left: Math.ceil(left), top: Math.ceil(top), width: Math.floor(width), height: Math.floor(height) });
+        }
+        continue;
+      }
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const parent = walker.currentNode.parentElement!;
@@ -27,10 +35,10 @@ async function letterContrast(page: Page, selectors: string[]) {
       }
     }
     return found;
-  }), selectors);
-  for (const selector of selectors) expect(boxes.some((box) => box.selector === selector), `no text on screen for ${selector}`).toBe(true);
+  }), [selectors, icons] as const);
+  for (const selector of selectors) expect(boxes.some((box) => box.selector === selector), `nothing on screen for ${selector}`).toBe(true);
   const withLetters = (await page.screenshot()).toString("base64");
-  const hidden = await page.addStyleTag({ content: "* { -webkit-text-fill-color: transparent !important; }" });
+  const hidden = await page.addStyleTag({ content: "* { -webkit-text-fill-color: transparent !important; } svg { visibility: hidden !important; }" });
   await page.waitForTimeout(40);
   const without = (await page.screenshot()).toString("base64");
   await hidden.evaluate((node) => node.parentNode?.removeChild(node));
@@ -73,6 +81,13 @@ async function letterContrast(page: Page, selectors: string[]) {
 export async function expectReadable(page: Page, selectors: string[], where: string) {
   for (const [selector, ratio] of Object.entries(await letterContrast(page, selectors))) {
     expect(ratio, `${where} ${selector}`).toBeGreaterThanOrEqual(4.5);
+  }
+}
+
+/** The icons in these elements: 3:1. */
+export async function expectIconsVisible(page: Page, selectors: string[], where: string) {
+  for (const [selector, ratio] of Object.entries(await letterContrast(page, selectors, true))) {
+    expect(ratio, `${where} icons of ${selector}`).toBeGreaterThanOrEqual(3);
   }
 }
 

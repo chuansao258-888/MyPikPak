@@ -100,8 +100,6 @@ for (const width of [1440, 980]) {
 
     // LIB-B07: two-column work hero — first-viewport coverage at 1440×900, side-by-side at 980×720.
     const b07Card = wallLocator.locator('.mp-work-poster-card[data-work-id="lib-work-05"]');
-    // UI-81: only the rows of the viewport and those next to it are rendered, so go to the wall first.
-    await wallLocator.evaluate((node) => node.scrollIntoView({ block: "start" }));
     await b07Card.scrollIntoViewIfNeeded();
     await b07Card.locator(".mp-work-poster-title").dblclick();
     await expect(panel.getByRole("navigation", { name: "面包屑" }).getByRole("button", { name: "影库", exact: true })).toBeVisible();
@@ -113,8 +111,9 @@ for (const width of [1440, 980]) {
     if (width === 1440) {
       const reels = panel.locator(".mp-work-reel");
       await expect(reels).toHaveCount(3);
-      const thirdReel = await reels.nth(2).boundingBox();
-      for (const box of [b07Cover!, b07Title!, thirdReel!]) expect(box!.y + box!.height).toBeLessThanOrEqual(b07ViewportHeight);
+      // UI-83 f: with every detail and room between the rows, two of the three videos stand on the first screen.
+      const secondReel = await reels.nth(1).boundingBox();
+      for (const box of [b07Cover!, b07Title!, secondReel!]) expect(box!.y + box!.height).toBeLessThanOrEqual(b07ViewportHeight);
       // the right column aligns to the cover top
       expect(Math.abs(b07Title!.y - b07Cover!.y)).toBeLessThanOrEqual(24);
     } else {

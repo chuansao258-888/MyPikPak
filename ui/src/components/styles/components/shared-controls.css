@@ -225,6 +225,8 @@
   padding: var(--space-6) var(--space-10) 0;
 }
 .mp-bubble-ball {
+  /* UI-84 i: it lies over covers of any colour, so its glass is as white as a card. */
+  --surface-glass-bg: var(--surface-card-bg);
   background: var(--surface-glass-bg);
   border: 1px solid var(--surface-border-color);
   box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);

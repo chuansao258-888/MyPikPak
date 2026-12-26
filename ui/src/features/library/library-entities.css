@@ -54,19 +54,21 @@
 .mp-lib-tag-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-ink-primary); white-space: nowrap; }
 .mp-lib-tag-row-count { flex: none; margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.mp-lib-entity-bar { margin-bottom: var(--space-10); }
-.mp-lib-entity-header { display: flex; align-items: center; gap: var(--space-24); padding: var(--space-2) 0 var(--space-16); }
+.mp-lib-entity-bar { margin-bottom: var(--space-16); }
+.mp-lib-entity-header { display: flex; align-items: center; gap: var(--space-24); padding: 0 0 var(--space-16); }
 .mp-lib-entity-header h1 { margin: 0; color: var(--color-ink-strong); font: 600 var(--font-size-32)/1.2 var(--cinema-title-font, serif); }
 .mp-lib-entity-header p { margin: var(--space-6) 0 0; color: var(--color-ink-secondary); font-size: var(--font-size-body); }
 
-.mp-lib-meta { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-3) var(--space-12); margin: var(--space-8) 0 var(--space-10); align-items: start; color: var(--color-ink-primary); font-size: var(--font-size-body); }
+.mp-lib-meta { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-6) var(--space-12); margin: var(--space-8) 0 var(--space-16); align-items: start; color: var(--color-ink-primary); font-size: var(--font-size-body); }
 .mp-lib-meta dt { color: var(--color-ink-muted); line-height: 22px; white-space: nowrap; }
 .mp-lib-meta dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-12); min-height: 22px; margin: 0; }
 .mp-lib-meta-link, .mp-lib-person { color: var(--color-accent-link); cursor: pointer; }
 .mp-lib-meta-link:hover, .mp-lib-person:hover { text-decoration: underline; }
 .mp-lib-person { display: inline-flex; align-items: center; gap: var(--space-6); color: var(--color-ink-primary); }
-.mp-lib-tag-label { align-self: center; }
 .mp-lib-tag-dd { width: 100%; }
+/* UI-83: 8 px below the facts; 「标签」 names the first line of the tags. A list 「也在」 keeps the buttons 16 px below. */
+.mp-lib-meta > :is(.mp-lib-tag-label, .mp-lib-tag-dd) { align-self: baseline; margin-top: var(--space-2); }
+.mp-lib-meta + .mp-work-also { margin-top: 0; }
 .mp-lib-meta-unscraped { margin: var(--space-10) 0 var(--space-16); color: var(--color-ink-secondary); }
 .mp-lib-meta-error { margin: 0 0 var(--space-12); color: var(--color-danger-text); }
 
@@ -116,7 +118,7 @@
    facts and a 12.5 px / 21 px meta block with 52 px labels (片单 work pages
    share the same shell). */
 @media (min-width: 761px) {
-  .mp-lib-meta { grid-template-columns: 52px minmax(0, 1fr); gap: 0 var(--space-10); margin: var(--space-4) 0 var(--space-10); font-size: var(--font-size-12-5); }
+  .mp-lib-meta { grid-template-columns: 52px minmax(0, 1fr); gap: var(--space-6) var(--space-10); margin: var(--space-4) 0 var(--space-16); font-size: var(--font-size-12-5); }
   .mp-lib-meta dt { line-height: 21px; }
   .mp-lib-meta dd { min-height: 21px; gap: var(--space-4) var(--space-10); }
 }

@@ -120,3 +120,19 @@ fn work_summary_resume_carries_updated_at() {
         Some(300)
     );
 }
+
+#[test]
+fn ui83_the_other_files_leave_out_nfo_files() {
+    let mut children = videos();
+    children.push(entry("n1", "movie.nfo", EntryCategory::Doc));
+    children.push(entry("n2", "FILM.NFO", EntryCategory::Other));
+    children.push(entry("t", "read me.txt", EntryCategory::Doc));
+    let store = Arc::new(LocalStore {
+        reads: AtomicUsize::new(0),
+        videos: children,
+    });
+    let svc = WorkService::new(store, Arc::new(EmptyWorkProgressSource));
+    let detail = svc.detail("a", "f").unwrap();
+    let names: Vec<_> = detail.others.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["read me.txt"]);
+}

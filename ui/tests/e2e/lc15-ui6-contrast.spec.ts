@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { applyAppearance, expectReadable, paintWallpaper } from "./helpers/appearance";
+import { applyAppearance, expectIconsVisible, expectReadable, paintWallpaper } from "./helpers/appearance";
 import { importDemoWorks, openNav, signInAt } from "./helpers/lc15-pages";
 
 const SHOTS_DIR = path.resolve(import.meta.dirname, "../../../.local/runs/lc15/shots-r6");
@@ -217,5 +217,58 @@ for (const width of [1440, 980]) {
     await hoverAndFocus(".mp-lib-trail button");
     await page.locator(".mp-work-reels").scrollIntoViewIfNeeded();
     await readable([".mp-work-reels"], "video rows");
+  });
+}
+
+for (const width of [1440, 980]) {
+  test(`ui84 selection, panel of the ball, path and copy button are readable over a dark wallpaper at ${width}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await signInAt(page, width, "m5b");
+    const dark = await paintWallpaper(page, ...DARK_WALL);
+    // [brightness, transparency]: at 50 a card is light while the thin glass is not.
+    const settings = [[60, 50], [60, 100], [100, 100]] as const;
+    await page.locator(".mp-file-card").nth(1).click();
+    await expect(page.locator('.mp-selection-bar[data-open="true"]')).toBeVisible();
+    for (const [brightness, transparency] of settings) {
+      const where = `brightness=${brightness} transparency=${transparency}`;
+      await applyAppearance(page, dark, brightness, transparency);
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(250);
+      const selected = '.mp-file-card[aria-selected="true"]';
+      await expectReadable(page, [".mp-selection-header", `${selected} .mp-file-card-name`, `${selected} .mp-file-card-meta`], where);
+      await expectIconsVisible(page, [".mp-selection-bar"], where);
+      // The pill is as light as a card there; the shadow of a light ink would hide a wrong choice, so it does not count.
+      if (transparency === 50) for (const { minimum } of await contrastSamples(page, [".mp-selection-header > span"])) expect(minimum, where).toBeGreaterThanOrEqual(4.5);
+      await page.screenshot({ path: path.join(SHOTS_DIR, `ui84-selection-b${brightness}-t${transparency}-${width}.png`) });
+    }
+    await page.keyboard.press("Escape");
+
+    // Bright pictures under the panel of the ball.
+    await page.addStyleTag({ content: ".mp-file-card { background: rgb(250 246 238) !important; }" });
+    await page.locator(".mp-bubble-ball").hover();
+    await expect(page.locator(".mp-bubble-panel")).toBeVisible();
+    for (const [brightness, transparency] of settings) {
+      await applyAppearance(page, dark, brightness, transparency);
+      await page.waitForTimeout(250);
+      await expectReadable(page, [".mp-bubble-panel"], `panel of the ball brightness=${brightness} transparency=${transparency}`);
+      await page.screenshot({ path: path.join(SHOTS_DIR, `ui84-ball-b${brightness}-t${transparency}-${width}.png`) });
+    }
+
+    await signInAt(page, width, "library");
+    await openNav(page, "影库");
+    await importDemoWorks(page, width);
+    await applyAppearance(page, dark, 100, 100);
+    await page.locator(".mp-work-poster-wall button.mp-work-poster").first().dblclick();
+    await expect(page.locator(".mp-lib-copy").first()).toBeAttached();
+    await expectReadable(page, [".mp-lib-trail"], "work page");
+    // It is there on hover and focus only.
+    await page.locator(".mp-lib-copy").first().hover();
+    await page.waitForTimeout(250);
+    await expectIconsVisible(page, [".mp-lib-copy:hover"], "work page");
+    await page.locator(".mp-back-btn").first().click();
+    await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name: "片单", exact: true }).click();
+    await page.locator(".mp-collection-overview-card").first().dblclick();
+    await expect(page.locator(".mp-collection-breadcrumb")).toBeVisible();
+    await expectReadable(page, [".mp-collection-breadcrumb"], "片单");
   });
 }

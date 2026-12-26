@@ -13,7 +13,7 @@
 .mp-library-panel { position: relative; display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; padding: var(--pinned-content-gap) calc(var(--library-side) - var(--content-scrollbar)) var(--space-24) var(--library-side); scroll-padding-top: var(--pinned-content-gap); overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; }
 /* UI-34: the floating-ball clearance for lists lives on the library's own scroller (the outer
    `.mp-content-scroll` no longer pads for it, so it cannot scroll the panel under the toolbar). */
-.mp-library-panel:has(:is([role="listbox"], [role="grid"], [role="list"])) { padding-bottom: var(--list-bottom-clearance); scroll-padding-bottom: var(--list-bottom-clearance); }
+.mp-library-panel:has(:is([role="listbox"], [role="grid"], [role="list"], .mp-work-page)) { padding-bottom: var(--list-bottom-clearance); scroll-padding-bottom: var(--list-bottom-clearance); }
 /* UI-68: 片单 scrolls inside its own panels. They end at the page, like the walls of the other tabs, and
    .mp-collections-content carries the clearance. */
 .mp-library-panel:has(> .mp-library-collections:not([inert])) { padding-bottom: 0; scroll-padding-bottom: 0; }
@@ -22,8 +22,12 @@
 .mp-library-title-row { display: flex; min-width: 0; align-items: baseline; gap: var(--space-14); }
 .mp-library-title-row h1 { margin: 0; font: 700 var(--font-size-28)/1.25 var(--cinema-title-font, serif); letter-spacing: .02em; color: var(--color-ink-strong); }
 .mp-library-content, .mp-library-collections { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: visible; }
+/* UI-83 c: as high as what stands in it; pressed to one screen it would swallow the room for the ball below. */
+.mp-library-content { flex-shrink: 0; }
 /* V12: only carries inert for the wall and what belongs to it; it has no box of its own. */
 .mp-library-wall-rows { display: contents; }
+/* UI-83: the path row stands as far below the counts line as that line below the title. */
+.mp-library-content .mp-work-route-bar { margin-top: var(--space-8); }
 .mp-library-landing { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .mp-library-landing .mp-empty-state { max-width: 480px; text-align: center; }
 .mp-library-shelves { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-8) 0 var(--space-14); }
@@ -136,6 +140,8 @@
 .mp-scrape-actions { justify-content: flex-end; }
 .mp-scrape-panel .mp-scrape-incomplete { margin: 0 0 var(--space-12); }
 .mp-work-heading .mp-library-code { margin-top: var(--space-10); font-size: var(--font-size-13); }
+/* The list below brings its own distance: no margin under the card, so the list stays on the first screen (LUR2-1). */
+.mp-work-heading .mp-scrape-incomplete { margin: var(--space-12) 0 0; }
 
 /* LIB2-5 subtitle marker; colours/radius/type come from tokens.css (UI-R67). */
 .mp-subtitle-badge { display: inline-flex; align-items: center; margin-right: var(--space-6); padding: var(--space-1) var(--space-6); border-radius: var(--radius-pill); color: var(--color-accent-link); background: var(--color-accent-tint); font-size: var(--font-size-meta); line-height: 1.4; vertical-align: middle; }

@@ -183,6 +183,73 @@ for (const width of [1440, 980]) {
     near(await firstLetter() - (await box(before)).right, 8, "to the path of a collection");
   });
 
+  test(`ui83_the_parts_of_a_work_page_stand_apart at ${width}`, async ({ page }) => {
+    await openWorks(page, width);
+    const header = page.locator(".mp-library-sticky");
+    const bar = page.locator(".mp-work-route-bar:visible");
+    const gap = async (above: Locator, below: Locator) => (await box(below)).top - (await box(above)).bottom;
+    const underPath = async (next: Locator, what: string) => {
+      await expect(next).toBeVisible();
+      near(await gap(bar, next), 16, what, 0.5);
+    };
+    const openWork = async (id: string) => {
+      await page.locator(`.mp-work-poster-wall [data-work-id="${id}"] button.mp-work-poster`).dblclick();
+      await expect(page.locator(".mp-work-heading h1")).toBeVisible();
+      await expect(page.locator(".mp-lib-meta dt").first()).toBeVisible();
+    };
+    const cover = page.locator(".mp-work-cover");
+    const actions = page.locator(".mp-work-actions");
+    const line = page.locator(".mp-work-resume");
+
+    await openWork("lib-work-39");
+    const step = await gap(header.locator(".mp-page-title"), header.locator(".mp-page-meta"));
+    near(step, 16, "title to counts line", 0.5);
+    near(await gap(header.locator(".mp-page-meta"), bar), step, "counts line to path row", 0.5);
+    await underPath(cover, "path row to cover");
+    const rows = await page.locator(".mp-lib-meta").evaluate((list) => {
+      const boxes = [...list.querySelectorAll(":scope > dt")].map((term) => [term.getBoundingClientRect(), term.nextElementSibling!.getBoundingClientRect()]);
+      return boxes.slice(1).map((pair, i) => Math.min(...pair.map((b) => b.top)) - Math.max(...boxes[i]!.map((b) => b.bottom)));
+    });
+    expect(rows.length).toBeGreaterThan(8);
+    for (const room of rows.slice(0, -1)) near(room, 6, "between two rows of the details", 0.5);
+    near(rows.at(-1)!, 8, "before the tags", 0.5);
+    const tags = await page.locator(".mp-lib-tags").evaluate((list) => {
+      const lines: { top: number; bottom: number }[] = [];
+      for (const b of [...list.children].map((child) => child.getBoundingClientRect()).filter((b) => b.height > 0).sort((a, b) => a.top - b.top)) {
+        const last = lines.at(-1);
+        if (last && b.top < last.bottom) last.bottom = Math.max(last.bottom, b.bottom);
+        else lines.push({ top: b.top, bottom: b.bottom });
+      }
+      const label = list.closest("dd")!.previousElementSibling!.getBoundingClientRect();
+      return { gaps: lines.slice(1).map((l, i) => l.top - lines[i]!.bottom), labelOnFirstLine: label.bottom <= lines[0]!.bottom };
+    });
+    expect(tags.gaps.length, "the tags wrap").toBeGreaterThan(0);
+    for (const room of tags.gaps) near(room, 7, "between two lines of tags", 1);
+    expect(tags.labelOnFirstLine).toBe(true);
+    near(await gap(page.locator(".mp-lib-meta"), actions), 16, "tags to buttons", 0.5);
+    near(await gap(actions, line), 8, "buttons to the line below", 0.5);
+    await page.locator(".mp-back-btn:visible").click();
+
+    await openWork("lib-work-40");
+    expect(await gap(line, page.locator(".mp-work-heading .mp-scrape-incomplete"))).toBeGreaterThanOrEqual(11.5);
+    await page.locator(".mp-library-panel").evaluate((panel) => { panel.scrollTop = panel.scrollHeight; });
+    expect(await gap(page.locator(".mp-work-reel").last(), page.locator(".mp-bubble-ball")), "the last video ends above the ball").toBeGreaterThanOrEqual(0);
+    await page.locator(".mp-back-btn:visible").click();
+
+    await header.locator(".mp-segmented").getByRole("button", { name: "演员", exact: true }).click();
+    await page.getByRole("option").first().dblclick();
+    await underPath(page.locator(".mp-lib-entity-header .mp-lib-avatar"), "path row to a performer");
+
+    await header.locator(".mp-segmented").getByRole("button", { name: "片单", exact: true }).click();
+    await page.locator(".mp-collection-overview-card").first().dblclick();
+    await underPath(page.locator(".mp-cinema-title"), "path row to a 片单");
+    await page.locator(".mp-collections .mp-work-poster").first().dblclick();
+    await underPath(cover, "path row to the cover of a work in 片单");
+    const buttons = await actions.getByRole("button").evaluateAll((all) => all.map((button) => { const b = button.getBoundingClientRect(); return b.top + b.height / 2; }));
+    expect(buttons.length).toBe(4);
+    expect(Math.max(...buttons) - Math.min(...buttons), "the buttons of a work in 片单 stand in one row").toBeLessThan(2);
+  });
+
   test(`ui82 the scroll keys move the wall after a change of segment at ${width}`, async ({ page }) => {
     await openWorks(page, width);
     const segment = (name: string) => page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name, exact: true });

@@ -28,7 +28,7 @@
 .mp-work-route-bar nav button:not([class*="mp-btn"])[aria-current] { color: var(--color-ink-strong); }
 /* LIB2-7/R-LIB7: the work-route breadcrumb truncates on one line; the title attribute keeps the full name. */
 .mp-work-route-bar nav button:not([class*="mp-btn"]) { display: block; min-width: 0; max-width: 320px; overflow: hidden; white-space: nowrap; }
-.mp-cinema-title { display: flex; align-items: baseline; flex-wrap: nowrap; gap: var(--space-14); margin: var(--space-8) 0 var(--space-18); }
+.mp-cinema-title { display: flex; align-items: baseline; flex-wrap: nowrap; gap: var(--space-14); margin: var(--space-16) 0 var(--space-18); }
 /* W4: the `.mp-work-heading h1` member stays in components/styles/components/work-page.css
    (that sheet loaded after this one before the entry re-order; the member is a single
    copy of nothing — work-page's own `.mp-work-heading h1` rule already owned the result). */

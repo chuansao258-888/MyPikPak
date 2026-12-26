@@ -152,7 +152,7 @@
   }
 
   /* A card, list or notice on the wallpaper; the same on the content panel, with what floats over a list;
-     the thin glass of the window's frame and of the selection header. */
+     the thin glass of the window's frame. */
   :root[data-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
     --glass-ink: var(--color-ink-primary);
     --glass-ink-shadow: none;
@@ -169,19 +169,19 @@
     --glass-ink: var(--wall-ink-light);
     --glass-ink-shadow: var(--wall-ink-light-shadow);
   }
-  :root:not([data-panel-card-ink]) :is(.mp-content-panel, .mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
+  :root:not([data-panel-card-ink]) .mp-content-panel {
     --glass-ink: initial;
     --glass-ink-shadow: initial;
   }
-  :root[data-glass-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar, .mp-selection-header:not(.mp-content-panel *)) {
+  :root[data-glass-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
     --glass-ink: var(--plain-ink-primary);
     --glass-ink-shadow: none;
   }
-  :root[data-glass-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar, .mp-selection-header:not(.mp-content-panel *)) {
+  :root[data-glass-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar) {
     --glass-ink: var(--wall-ink-light);
     --glass-ink-shadow: var(--wall-ink-light-shadow);
   }
-  :root:not([data-glass-ink]) :is(.mp-sidebar, .mp-toolbar, .mp-selection-header:not(.mp-content-panel *)) {
+  :root:not([data-glass-ink]) :is(.mp-sidebar, .mp-toolbar) {
     --glass-ink: initial;
     --glass-ink-shadow: initial;
   }
@@ -261,8 +261,17 @@
 
   :root:is([data-glass-ink], [data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-task-meta, .mp-download-meta, .mp-cloud-task-meta) { opacity: 1; }
 
-  /* The coloured signs of a notice and of a row in the bubble stand on white. */
-  :root:is([data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-notice-icon, .mp-bubble-row-tile) {
+  /* UI-84: under light ink hover and selection add no white either (as UI-82). A row lies on its card. */
+  :is(:root[data-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-scroll-wrap :not(.mp-content-panel *), :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel *):is(.mp-cloud-task, .mp-duplicate-row) {
+    --surface-card-hover-bg: var(--color-hover-ink);
+  }
+  :is(:root[data-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-scroll-wrap :not(.mp-content-panel *), :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel *):is(.mp-file-card) {
+    --surface-card-hover-bg: var(--surface-card-bg);
+    --surface-card-selected-bg: var(--surface-card-bg);
+  }
+
+  /* The coloured signs of a notice, of a row and of a tab in the bubble stand on white. */
+  :root:is([data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-notice-icon, .mp-bubble-row-tile, .mp-bubble-tab-badge) {
     --color-accent-tint: var(--color-white-90);
     --color-success-tint: var(--color-white-90);
     --glass-surface-subtle: var(--color-white-90);
@@ -272,8 +281,14 @@
     --color-danger-soft: var(--color-white-90);
   }
 
+  /* UI-84: the ink of these is chosen for the white of a card, so they have it instead of their thinner glass. */
+  :root:is([data-glass-ink], [data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-notice-card, .mp-selection-bar, .mp-bubble-ball, .mp-drop-pill, .mp-bubble-panel):not(:where([role="dialog"], [role="menu"], .mp-dialog-panel, .mp-glass-menu, .mp-scrape-panel) *) {
+    --surface-glass-bg: var(--surface-card-bg);
+    --surface-elevated-bg: var(--surface-card-bg);
+  }
+
   /* These float over pictures and cards of any colour: their glass follows the ink. */
-  :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill) {
+  :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
     --surface-glass-bg: var(--wall-ink-light-float);
     --surface-elevated-bg: var(--wall-ink-light-float);
   }

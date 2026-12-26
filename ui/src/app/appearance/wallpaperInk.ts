@@ -22,7 +22,7 @@ export function contentPanelWhite(glassAlphaScale: number): number {
   return Math.min(0.98, Math.max(0, 1.3231 * (glassAlphaScale - 0.35)));
 }
 
-/** `--glass-alpha` in tokens.css: sidebar, toolbar and ball. */
+/** `--glass-alpha` in tokens.css: sidebar and toolbar. */
 export function thinGlassWhite(glassAlphaScale: number): number {
   return Math.min(0.98, 0.42 * glassAlphaScale);
 }

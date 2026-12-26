@@ -138,14 +138,16 @@ export function computeVirtualWindow(
   const totalHeight = Math.max(0, totalRows * stride - metrics.rowGap);
   const maxTop = Math.max(0, totalHeight - bounds.height);
   const effectiveTop = Math.min(bounds.top, maxTop);
-  // UI-81: what stands above the list in the scroller takes its part of the viewport.
-  const effectiveBottom = Math.min(totalHeight, bounds.top > maxTop ? effectiveTop + bounds.height : bounds.bottom);
+  const effectiveBottom = Math.min(totalHeight, effectiveTop + bounds.height);
   const overscan = options?.overscanViewport ? Math.ceil(bounds.height / stride) : viewMode === "grid" ? GRID_OVERSCAN_ROWS : LIST_OVERSCAN_ROWS;
   const visibleStart = Math.max(0, Math.floor(effectiveTop / stride));
-  const visibleEnd = Math.min(totalRows - 1, Math.floor(Math.max(0, effectiveBottom - 1) / stride));
+  const lastRow = Math.min(totalRows - 1, Math.floor(Math.max(0, effectiveBottom - 1) / stride));
+  // UI-81 / UI-84: what stands above the list hides rows, but they stay rendered: nothing measures again when it goes.
+  const shownBottom = bounds.top > maxTop ? effectiveBottom : Math.min(totalHeight, bounds.bottom);
+  const visibleEnd = shownBottom <= 0 ? -1 : Math.min(lastRow, Math.floor(Math.max(0, shownBottom - 1) / stride));
   return {
     startRow: Math.max(0, visibleStart - overscan),
-    endRow: Math.min(totalRows - 1, visibleEnd + overscan),
+    endRow: Math.min(totalRows - 1, lastRow + overscan),
     visibleStartRow: visibleStart,
     visibleEndRow: visibleEnd,
     ...metrics,

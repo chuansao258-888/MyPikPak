@@ -10,7 +10,7 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-22);
-  margin-top: var(--space-6);
+  margin-top: var(--space-16);
   color: var(--color-ink-primary);
 }
 .mp-work-main { min-width: 0; max-width: 860px; }
@@ -53,7 +53,8 @@
    shrank to the approved compact type scale so the video list keeps the first
    screen at 1440×900. The same shell serves 片单 work pages (R9). */
 @media (min-width: 761px) {
-  .mp-work-page { grid-template-columns: minmax(320px, 58%) minmax(0, 1fr); column-gap: var(--space-24); row-gap: var(--space-16); }
+  /* UI-83 d: 330 px hold the four buttons in one row; beside the tree of 片单 the cover gives way. */
+  .mp-work-page { grid-template-columns: minmax(320px, 58%) minmax(min(330px, 100% - 344px), 1fr); column-gap: var(--space-24); row-gap: var(--space-16); }
   .mp-work-main { display: contents; min-width: 0; max-width: none; }
   .mp-work-page .mp-work-cover { grid-column: 1; grid-row: 1; width: min(100%, var(--cover-max, 780px)); max-width: 100%; justify-self: center; }
   .mp-work-hero { grid-column: 2; grid-row: 1; align-self: start; }
