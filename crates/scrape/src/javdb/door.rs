@@ -1,6 +1,6 @@
 //! APH-R6 / LC-45: the shared JavDB access door.
 //!
-//! A redirect, 403, 429, a human check with any status, or a 200 page with a
+//! A redirect, 401, 403, 429, a human check with any status, or a 200 page with a
 //! login form closes the door for one hour. While closed no request goes to `javdb.com`
 //! from the photo run or a normal scrape alike (the scrape gets
 //! `ScrapeSourceUnavailable` without asking). Closing answers are never
@@ -42,7 +42,11 @@ fn closes_door(response: &HttpResponse) -> bool {
     );
     matches!(
         class,
-        HttpClass::Redirect | HttpClass::PermissionDenied | HttpClass::RateLimited { .. }
+        HttpClass::Redirect
+            | HttpClass::AuthExpired
+            | HttpClass::Captcha
+            | HttpClass::PermissionDenied
+            | HttpClass::RateLimited { .. }
     )
 }
 
@@ -133,7 +137,7 @@ impl JavDbDoor {
     }
 
     /// Close the door when this JavDB response is a closing answer (redirect,
-    /// 403, 429, a human check, or a 200 login form). Never retried.
+    /// 401, 403, 429, a human check, or a 200 login form). Never retried.
     pub fn note(&self, response: &HttpResponse) {
         self.judge(response);
     }
@@ -313,6 +317,8 @@ mod tests {
             (404, false),
             (503, false),
             (302, true),
+            (401, true),
+            (403, true),
             (429, true),
         ] {
             let door = Arc::new(JavDbDoor::new(Arc::new(FixedClock)));
