@@ -183,6 +183,7 @@ for (const width of [1440, 980]) {
     const popover = page.getByRole("dialog", { name: "整理进度" });
     await popover.getByRole("button", { name: "停止", exact: true }).click();
     await expect(page.getByRole("button", { name: "整理已停止", exact: true })).toBeVisible({ timeout: 5_000 });
+    await shot(page, "stopped-panel");
     await page.keyboard.press("Escape");
 
     // Re-open via ⋯ -> 整理文件夹…: preview opens with the replacing notice instead of trapping on the stopped run.
@@ -190,6 +191,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("menuitem", { name: "整理文件夹…", exact: true }).click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("上次整理还没做完，开始新的整理后不能再继续上次的")).toBeVisible();
+    await shot(page, "replacing");
     await dialog.getByRole("button", { name: "开始整理 13 个文件夹", exact: true }).click();
     await expect(page.getByText("已整理 13 个番号", { exact: true })).toBeVisible({ timeout: 20_000 });
     expect(runtimeErrors).toEqual([]);
