@@ -186,8 +186,8 @@ impl LibraryStore for super::SqliteTransferStore {
     ) -> Result<mypikpak_core::library::SyncStats, mypikpak_domain::error::DomainError> {
         discover::sync_parents(self, account, parent_ids)
     }
-    fn unify_tags(&self, account: &str) -> Result<u64, DomainError> {
-        tags::unify_tags(self, account)
+    fn merge_tag_names(&self, account: &str) -> Result<u64, DomainError> {
+        tags::merge_tag_names(self, account)
     }
     fn upsert_write_op(&self, account: &str, op: &WriteOp) -> Result<(), DomainError> {
         write_ops::upsert_write_op(self, account, op)

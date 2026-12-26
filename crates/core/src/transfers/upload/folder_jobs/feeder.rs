@@ -313,7 +313,12 @@ impl Engine {
             .filter(|job| job.list_failures.0 == 0 || !testing)
             .min_by_key(|job| {
                 let record = &job.record;
-                (job.list_failures.0, record.created_at, record.position)
+                (
+                    job.list_failures.0,
+                    record.created_at,
+                    record.position,
+                    record.job_id.clone(),
+                )
             })
             .map(|job| job.record.clone())
     }

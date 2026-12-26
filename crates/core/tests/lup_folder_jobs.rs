@@ -2418,6 +2418,34 @@ async fn lc75_two_drops_go_one_after_the_other() {
     );
 }
 
+/// UI-84 h: drops of one millisecond go in the order in which the page shows them.
+#[tokio::test(start_paused = true)]
+async fn lc75_drops_of_one_moment_go_in_the_shown_order() {
+    let clock = TestClock::manual();
+    let fx = LupFixture::with_clock(clock.clone()).await;
+    fx.service.set_max_concurrent(1).await.unwrap();
+    fx.source.add_folder("g0", "first", flat_files(160));
+    let (first, release_first) = fx.peer.gate_put(1);
+    fx.admit("req-0", &["g0"]).await.unwrap();
+    first.await.unwrap();
+    clock.advance(1);
+    for n in 1..=6 {
+        let grant = format!("g{n}");
+        fx.source
+            .add_folder(&grant, &format!("drop-{n}"), flat_files(1));
+        fx.admit(&format!("req-{n}"), &[&grant]).await.unwrap();
+    }
+    let (fourth, _release_fourth) = fx.peer.gate_put(164);
+    release_first.send(()).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(600), fourth)
+        .await
+        .expect("164 files were not sent")
+        .unwrap();
+    let view = fx.folders().await;
+    let done: Vec<_> = view.jobs.iter().map(|job| job.files_done).collect();
+    assert_eq!(done, [160, 1, 1, 1, 0, 0, 0]);
+}
+
 /// B-R4: files the cloud already has are not sent bytes.
 #[tokio::test(start_paused = true)]
 async fn b_r4_skipped_files_do_not_raise_the_speed() {

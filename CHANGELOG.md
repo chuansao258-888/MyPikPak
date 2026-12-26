@@ -17,6 +17,8 @@ This build only repairs what the check of beta.9 on a real account found. It has
 - The header of 影库 stays in place while you scroll, and the works fade out below it.
 - A folder whose videos carry several different numbers has no number in 影库 any more, so that scraping cannot write the data of one title into it. A number set by hand, an NFO file and scraped data stay as they are.
 - Quitting and signing out count a folder upload as one transfer. A paused folder counts too while its last file is still being sent.
+- **Tags have one language.** DMM names genres in Japanese and JavDB in Traditional Chinese, so the same tag could stand twice. Known genres now have one Simplified Chinese name, also in works you scraped before. Names that only describe the offer, such as ハイビジョン or 独占配信, are left out. NFO files in the drive are not rewritten.
+- 其他文件 on the page of a work no longer lists `.nfo` files.
 - The status texts in 我的分享 are in Chinese.
 - The settings section 关于与更新 is now called 关于, because the app has no update check.
 
@@ -24,10 +26,12 @@ This build only repairs what the check of beta.9 on a real account found. It has
 
 - **整理文件夹… left out folders right after an upload.** They are now known as soon as they are uploaded. The preview reads other unread folders by itself and offers 重试 when it cannot.
 - **JavDB was reported as unavailable although it answered.** The app took an ordinary JavDB page for a check of the site and asked it nothing more for an hour. When JavDB does refuse, the row now says when to try again.
+- **Older titles such as EKDV-321 were not found on DMM.** DMM keeps them under a number with a prefix of the maker. The app now asks for the known prefixes too.
 - **A video that could not be opened showed only a black window.** The player now shows the reason and a button that closes it.
 - **Several drops of folders are uploaded in the order you dropped them.** Folders of a later drop could push in between those of an earlier one.
 - With a dark wallpaper and a high 透明度 the sidebar, the toolbar, messages and file rows switch to light text.
 - In the wall of works the title stands clearly below its own cover, no longer halfway to the next row.
+- On the page of a work the details, tags and buttons no longer stand close together.
 - The scrape panel no longer lets the page shine through its text. The reason of a failure stands below the title and 重试 beside it.
 - The card for unfinished writes stays readable in a narrow window.
 - A folder that keeps only pictures after its video was moved no longer stays in 影库 as a work.
@@ -73,6 +77,8 @@ This list replaces the one of beta.9. Checks 1–7 need your own hands. Please t
 30. **JavDB.** Scrape several works one after the other: titles, performers and covers come from JavDB, and none of them says that it is unavailable.
 31. **Way back and keyboard in 影库.** Open a work, a performer and a list, and go back with the button in front of the path, with Esc and with Backspace: you land at the same place. PageDown scrolls the wall right after you change the segment.
 32. **Two drops.** Drop some folders, then some more while the first ones are being sent: the first ones are finished first.
+33. **Older titles.** Scrape `EKDV-321` and one or two other old numbers: each finds the right title.
+34. **Tags.** Open 影库 › 标签: the names are in Simplified Chinese, and no genre stands there twice. A tag you typed yourself is still there.
 
 ## [0.12.0-beta.9] - 2026-12-26
 

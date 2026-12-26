@@ -223,10 +223,12 @@ impl LibrarySyncQueue {
                             Ok(SyncStats::default())
                         } else {
                             recover_store_call(|| {
-                                store.unify_tags(&account).map(|rows_written| SyncStats {
-                                    rows_written,
-                                    ..Default::default()
-                                })
+                                store
+                                    .merge_tag_names(&account)
+                                    .map(|rows_written| SyncStats {
+                                        rows_written,
+                                        ..Default::default()
+                                    })
                             })
                             .inspect(|_| {
                                 unified_accounts.insert(account.clone());

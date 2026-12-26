@@ -366,7 +366,7 @@ fn assert_unified(h: &Harness) {
 async fn lib_b73_merge_keeps_counts_and_removals_and_the_second_run_writes_nothing() {
     let h = Harness::new().await;
     h.sql(OLD_TAGS_SQL);
-    assert!(h.store.unify_tags("a").unwrap() > 0);
+    assert!(h.store.merge_tag_names("a").unwrap() > 0);
     assert_unified(&h);
     assert!(nfo_ops(&h).is_empty());
     let watcher = rusqlite::Connection::open(h.path()).unwrap();
@@ -376,7 +376,7 @@ async fn lib_b73_merge_keeps_counts_and_removals_and_the_second_run_writes_nothi
             .unwrap()
     };
     let before = version();
-    assert_eq!(h.store.unify_tags("a").unwrap(), 0);
+    assert_eq!(h.store.merge_tag_names("a").unwrap(), 0);
     assert_eq!(version(), before);
 }
 

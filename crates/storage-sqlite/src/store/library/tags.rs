@@ -331,7 +331,10 @@ fn other_names(c: &Connection, account: &str) -> Result<OtherNames, DomainError>
 }
 
 /// LIB-B73: database only, no NFO rewrite; nothing to do writes nothing.
-pub(super) fn unify_tags(store: &SqliteTransferStore, account: &str) -> Result<u64, DomainError> {
+pub(super) fn merge_tag_names(
+    store: &SqliteTransferStore,
+    account: &str,
+) -> Result<u64, DomainError> {
     let (read_account, write_account) = (account.to_owned(), account.to_owned());
     let found = store.call_search_read(move |c| other_names(c, &read_account))?;
     if found.tags.is_empty() && found.removed.is_empty() {

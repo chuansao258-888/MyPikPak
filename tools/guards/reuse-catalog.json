@@ -6268,7 +6268,7 @@
       "kind": "rust-fn",
       "name": "enqueue_full",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 260,
+      "line": 262,
       "signature": "pub fn enqueue_full(&self, account: &str, requested: &BTreeSet<String>)",
       "doc": ""
     },
@@ -6276,7 +6276,7 @@
       "kind": "rust-fn",
       "name": "enqueue_parents",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 269,
+      "line": 271,
       "signature": "pub fn enqueue_parents(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -6284,7 +6284,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 282,
+      "line": 284,
       "signature": "fn enqueue(&self, account: &str, incoming: PendingSync)",
       "doc": ""
     },
@@ -6292,7 +6292,7 @@
       "kind": "rust-fn",
       "name": "generation_activated",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 291,
+      "line": 293,
       "signature": "fn generation_activated(&self, account: &str)",
       "doc": ""
     },
@@ -6300,7 +6300,7 @@
       "kind": "rust-fn",
       "name": "patches_applied",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 294,
+      "line": 296,
       "signature": "fn patches_applied(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -18548,7 +18548,7 @@
       "kind": "rust-fn",
       "name": "maybe_feed",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 324,
+      "line": 329,
       "signature": "pub(in crate::transfers) async fn maybe_feed(&mut self)",
       "doc": ""
     },
@@ -18556,7 +18556,7 @@
       "kind": "rust-fn",
       "name": "job_list_failed",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 380,
+      "line": 385,
       "signature": "pub(super) async fn job_list_failed(&mut self, job_id: &str, error: DomainError)",
       "doc": "LUP-B24/B29: a cut network or a refused list is no reason to stop, the"
     },
@@ -18564,7 +18564,7 @@
       "kind": "rust-fn",
       "name": "job_list_read",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 404,
+      "line": 409,
       "signature": "pub(super) fn job_list_read(&mut self, job_id: &str)",
       "doc": ""
     },
@@ -18572,7 +18572,7 @@
       "kind": "rust-fn",
       "name": "handle_portion_ready",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 413,
+      "line": 418,
       "signature": "pub(in crate::transfers) async fn handle_portion_ready( &mut self, job_id: String, portion: PreparedPortion, )",
       "doc": ""
     },
@@ -18580,7 +18580,7 @@
       "kind": "rust-struct",
       "name": "DirectoryListing",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 507,
+      "line": 512,
       "signature": "pub(in crate::transfers) struct DirectoryListing",
       "doc": ""
     },
@@ -18588,7 +18588,7 @@
       "kind": "rust-fn",
       "name": "is_job_task",
       "path": "crates/core/src/transfers/upload/folder_jobs/feeder.rs",
-      "line": 635,
+      "line": 640,
       "signature": "pub(in crate::transfers) fn is_job_task(record: &UploadTaskRecord) -> bool",
       "doc": "The marker the worker reads to skip the per-file target-label read."
     },

@@ -56,6 +56,11 @@ pub(crate) fn is_site_page(url: &str) -> bool {
     reqwest::Url::parse(url).is_ok_and(|url| url.host_str() == Some("javdb.com"))
 }
 
+/// The path of a link on a site page; the page writes some of its links in full.
+fn link_path(link: &str) -> &str {
+    link.strip_prefix("https://javdb.com").unwrap_or(link)
+}
+
 pub(crate) fn validate_code(code: &str) -> Result<(), DomainError> {
     if code.len() < 4
         || code.len() > 40

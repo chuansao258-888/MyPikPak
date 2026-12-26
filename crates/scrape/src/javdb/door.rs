@@ -78,8 +78,7 @@ fn page_needs_login(body: &[u8], answered: bool) -> bool {
             let in_dialog = std::iter::once(form)
                 .chain(form.ancestors().filter_map(scraper::ElementRef::wrap))
                 .any(|element| element.attr("role") == Some("dialog"));
-            let action = form.attr("action").unwrap_or_default();
-            let path = action.strip_prefix("https://javdb.com").unwrap_or(action);
+            let path = super::link_path(form.attr("action").unwrap_or_default());
             !in_dialog
                 && (path == "/login"
                     || path.starts_with("/login?")

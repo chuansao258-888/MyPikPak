@@ -241,7 +241,7 @@ pub trait LibraryStore: Send + Sync {
         self.sync_now(account)
     }
     /// LIB-B73: gives the stored tags of the account their one name; returns the changed rows.
-    fn unify_tags(&self, _account: &str) -> Result<u64, DomainError> {
+    fn merge_tag_names(&self, _account: &str) -> Result<u64, DomainError> {
         Ok(0)
     }
     fn upsert_write_op(&self, account: &str, op: &WriteOp) -> Result<(), DomainError>;

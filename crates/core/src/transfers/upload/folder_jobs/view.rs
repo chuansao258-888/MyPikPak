@@ -61,7 +61,7 @@ impl Engine {
             })
             .collect();
         // LC-75: each drop numbers its folders from 0, so its time comes first.
-        views.sort_by_key(|job| (job.created_at_ms, job.position));
+        views.sort_by_key(|job| (job.created_at_ms, job.position, job.job_id.clone()));
         let mut total = self.folders_total_view();
         if !sending.is_empty() {
             total = self.with_time_left(total);
@@ -137,7 +137,7 @@ impl Engine {
             .filter_map(|job_id| self.folder_jobs.get(job_id))
             .map(|job| job_view(job, active.contains(job.record.job_id.as_str())))
             .collect();
-        changed.sort_by_key(|job| (job.created_at_ms, job.position));
+        changed.sort_by_key(|job| (job.created_at_ms, job.position, job.job_id.clone()));
         let mut total = self.folders_total_view();
         if !sending.is_empty() {
             total = self.with_time_left(total);

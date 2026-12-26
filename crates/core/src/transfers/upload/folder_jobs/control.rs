@@ -67,7 +67,7 @@ impl Engine {
                 })
                 .map(|job| job.record.clone())
                 .collect();
-            all.sort_by_key(|job| (job.created_at, job.position));
+            all.sort_by_key(|job| (job.created_at, job.position, job.job_id.clone()));
             all.into_iter().map(|job| job.job_id).collect()
         } else {
             job_ids
