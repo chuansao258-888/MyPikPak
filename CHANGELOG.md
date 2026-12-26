@@ -27,6 +27,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 - The card of a file without a preview no longer has 「用默认应用打开」: it could never open a file of the drive. Download the file first.
 - **A new folder or a rename without network left an entry that does not exist, and 重新核对 could not remove it.** A request that was never sent now fails at once and the list goes back; when the result is uncertain, the check shows what is really there.
+- **A manual refresh without a network showed no message.** It now shows 「刷新失败，显示的是上次的内容」 and leaves the files already shown in place.
 
 ## [0.12.0-beta.10] - 2026-12-26
 

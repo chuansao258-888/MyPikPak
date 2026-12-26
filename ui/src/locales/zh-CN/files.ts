@@ -47,6 +47,7 @@ export const files = {
   restoreSessionFailed: "无法恢复上次会话，请重新登录。",
   cancelLabel: "取消",
   refreshLabel: "刷新",
+  refreshFailed: "刷新失败，显示的是上次的内容",
   newFolder: "新建文件夹",
   newFolderDialogTitle: "新建文件夹",
   folderNameLabel: "文件夹名称",
