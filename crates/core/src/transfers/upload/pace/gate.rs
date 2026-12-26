@@ -454,16 +454,15 @@ impl UploadPace {
         Ok(())
     }
 
+    /// May this file still read? A closing cuts every run, so the run knows it.
     pub fn check_read(&self, file: &OperationId) -> Result<(), DomainError> {
         let state = lock(&self.state);
-        let run = state.runs.get(file);
-        if run.map_or(!self.unbound, |run| run.stopped) {
-            return Err(DomainError::Cancelled);
+        match state.runs.get(file) {
+            None if self.unbound => Ok(()),
+            Some(run) if !run.stopped && !run.cut => Ok(()),
+            Some(run) if !run.stopped => Err(DomainError::RateLimited),
+            _ => Err(DomainError::Cancelled),
         }
-        if run.is_some_and(|run| run.cut) || matches!(state.gate, Gate::Closed(_)) {
-            return Err(DomainError::RateLimited);
-        }
-        Ok(())
     }
 
     pub fn list_generation(&self) -> u64 {
@@ -701,7 +700,7 @@ impl UploadPace {
             return false;
         }
         let cut = run == Some(true);
-        if read && (cut || matches!(guard.gate, Gate::Closed(_))) {
+        if read && cut {
             return false;
         }
         let moved = match answer {
