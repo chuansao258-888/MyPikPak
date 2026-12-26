@@ -743,8 +743,13 @@ mod tests {
         }
     }
 
+    /// `shutdown_state` also ends the upload log of the process, so tests that call it take turns.
+    static SHUTDOWN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     #[tokio::test]
     async fn shutdown_order_before_store_close() {
+        let _turn = SHUTDOWN.lock().await;
+        super::super::use_own_registry_for_test();
         let order = Arc::new(Mutex::new(Vec::new()));
         let store: Arc<dyn CredentialStore> =
             Arc::new(StubCredentialStore::default().with_on_drop({
@@ -808,6 +813,8 @@ mod tests {
 
     #[test]
     fn lup_b01_shutdown_state_pumps_final_upload_summary() {
+        let _turn = SHUTDOWN.blocking_lock();
+        super::super::use_own_registry_for_test();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

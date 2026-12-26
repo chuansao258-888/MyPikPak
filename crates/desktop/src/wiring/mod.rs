@@ -330,10 +330,29 @@ pub(crate) fn qr_svg(value: &str) -> Result<String, ()> {
 static DESKTOP_TASKS: std::sync::OnceLock<mypikpak_core::tasks::TaskRegistry> =
     std::sync::OnceLock::new();
 
+#[cfg(test)]
+thread_local! {
+    static OWN_TASKS: std::cell::Cell<Option<&'static mypikpak_core::tasks::TaskRegistry>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// For a test that shuts everything down: gives its thread a registry of its own, so the
+/// tasks of the tests beside it (a session being restored, a transfer engine) go on.
+#[cfg(test)]
+pub(crate) fn use_own_registry_for_test() {
+    let runtime = tauri::async_runtime::handle();
+    let own = mypikpak_core::tasks::TaskRegistry::with_runtime(runtime.inner());
+    OWN_TASKS.set(Some(Box::leak(Box::new(own))));
+}
+
 /// The desktop-wide registry bound to Tauri's runtime handle, so spawning is
 /// safe from setup, window events, protocol handlers and plain OS threads.
 /// It also owns the single source of truth for the active account scope.
 pub(crate) fn registry() -> &'static mypikpak_core::tasks::TaskRegistry {
+    #[cfg(test)]
+    if let Some(own) = OWN_TASKS.get() {
+        return own;
+    }
     DESKTOP_TASKS.get_or_init(|| {
         mypikpak_core::tasks::TaskRegistry::with_runtime(tauri::async_runtime::handle().inner())
     })
