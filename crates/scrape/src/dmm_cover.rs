@@ -1,7 +1,7 @@
 use crate::{
     http::{ScrapeStatus, allowed, is_redirect_status, photo_status, status_outcome},
     javdb::{door::JavDbDoor, mark},
-    maker_cover,
+    maker,
 };
 use image::imageops::FilterType;
 use mypikpak_core::library::{
@@ -145,7 +145,7 @@ impl OfficialCover {
         // COV-2 b: the id of the table is asked like a learned one.
         let table = cid::label_prefix(code);
         // R5-6: a label with a maker leaves the cover budget to the maker.
-        let cap = if maker_cover::has_maker(code) {
+        let cap = if maker::has_maker(code) {
             0
         } else {
             SCRAPE_DMM_FALLBACK_PROBES
@@ -255,7 +255,7 @@ impl OfficialCover {
             }
         }
         if c.cover != CoverSource::JavDbClean
-            && let Some(url) = maker_cover::find(http, &m.code).await
+            && let Some(url) = maker::find(http, &m.code).await
         {
             c.cover = CoverSource::OfficialSite;
             m.fanart = url;
@@ -286,7 +286,7 @@ impl CoverResolver for OfficialCover {
                 Site::Dmm
             } else if crate::javdb::is_cover_url(url) {
                 Site::JavDb
-            } else if maker_cover::is_picture(url) {
+            } else if maker::is_picture(url) {
                 Site::KnightsVisual
             } else {
                 return Err(DomainError::InvalidInput);
