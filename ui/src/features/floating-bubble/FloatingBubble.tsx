@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { ActionButton, Icon } from "../../components";
 import { isReducedMotionActive } from "../../components/motion";
-import type { QueueSummary, QueueSectionSummary, QueueSummaryItem } from "../../domain/queues";
+import type { QueueSummary, QueueSectionSummary, QueueSummaryItem, ScrapeSection } from "../../domain/queues";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { BubblePanel, rowKey } from "./components/BubblePanel";
 import { BubbleConfirm, type BubbleConfirmValues } from "./components/BubbleConfirm";
+import { bubbleHiddenFoldersForTab, bubbleRowsForTab } from "./state/tabData";
 import {
   BALL,
   DRAG_THRESHOLD,
@@ -13,7 +14,7 @@ import {
   MARGIN,
   PANEL_HEIGHT,
   PANEL_WIDTH,
-  TAB_ORDER,
+  shownTabs,
   type BubbleCloudPort,
   type BubbleFolderJobsPort,
   type BubbleTransferPort,
@@ -24,16 +25,34 @@ import {
 
 const labels = zhCN.bubble;
 
+function currentTab(tab: Tab, hasScrape: boolean): Tab {
+  switch (tab) {
+    case "download":
+    case "upload":
+    case "cloud":
+    case "completed":
+      return tab;
+    case "scrape":
+      return hasScrape ? "scrape" : "completed";
+    default: {
+      const exhaustive: never = tab;
+      return exhaustive;
+    }
+  }
+}
+
 export interface FloatingBubbleProps {
   sessionId: string;
   summary: QueueSummary | null;
+  scrape?: ScrapeSection;
+  onScrapeAction?: (action: ScrapeSection["action"]) => void;
   /** BUB-2c/2d: the ports the bubble acts through; absent means read-only. */
   cloudPort?: BubbleCloudPort;
   transferPort?: BubbleTransferPort;
   folderJobsPort?: BubbleFolderJobsPort;
   canRemoveCloud?: boolean;
   onOpenCreate: (origin: HTMLElement | null) => void;
-  onOpenFull: (tab: Tab) => void;
+  onOpenFull(tab: Tab): void;
   onOpenFailed: (kind: FailedKind) => void;
   /** BUB-2c/2d: the app refreshes its listings after a bubble mutation. */
   onChanged?: () => void;
@@ -68,7 +87,7 @@ interface ConfirmRequest {
 }
 
 export function FloatingBubble({
-  sessionId, summary, cloudPort, transferPort, folderJobsPort, canRemoveCloud = false,
+  sessionId, summary, scrape, onScrapeAction, cloudPort, transferPort, folderJobsPort, canRemoveCloud = false,
   onOpenCreate, onOpenFull, onOpenFailed, onChanged, onError, onDeletePending,
 }: FloatingBubbleProps) {
   const current = summary && summary.sessionId === sessionId ? summary : null;
@@ -86,6 +105,7 @@ export function FloatingBubble({
   const [dismissed, setDismissed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [tab, setTab] = useState<Tab>("cloud");
+  const activeTab: Tab = currentTab(tab, Boolean(scrape));
   // BUB-3: an open confirmation pins the panel; selection no longer exists.
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [busy, setBusy] = useState(false);
@@ -124,7 +144,8 @@ export function FloatingBubble({
   const completedRows = rawCompletedRows.filter((item) => !hiddenKeys.has(rowKey(item.source, item.taskId)));
   const uploadHiddenFolders = upload?.hiddenFolderCount ?? 0;
   const completedHiddenFolders = current?.completedHiddenFolderCount ?? 0;
-  const activeTotal = (cloud?.activeCount ?? 0) + (upload?.activeCount ?? 0) + (download?.activeCount ?? 0);
+  const activeTotal = (cloud?.activeCount ?? 0) + (upload?.activeCount ?? 0)
+    + (download?.activeCount ?? 0) + (scrape?.activeCount ?? 0);
   const box = activeTotal > 0 ? 64 : BALL;
   const ballRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<{
@@ -141,6 +162,11 @@ export function FloatingBubble({
   const effectiveBottom = insets.bottom;
   const dragged = insets.right !== 36 || insets.bottom !== 20;
   const reducedMotion = isReducedMotionActive();
+  const availableTabs = shownTabs(Boolean(scrape));
+
+  useEffect(() => {
+    setTab((previous) => currentTab(previous, Boolean(scrape)));
+  }, [scrape]);
 
   useEffect(() => {
     const updateViewport = () => {
@@ -169,19 +195,41 @@ export function FloatingBubble({
     if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
   }, []);
 
-  // BUB-3-01: on each closed → open transition pick the first queue with
-  // active work; otherwise fall back to 完成 when it has rows, else stay put.
+  const tabData = {
+    cloud,
+    upload,
+    download,
+    completedRows,
+    completedHiddenFolderCount: completedHiddenFolders,
+  };
+  const rowsForTab = (item: Tab): QueueSummaryItem[] => bubbleRowsForTab(item, tabData);
+  const hiddenFoldersForTab = (item: Tab): number => bubbleHiddenFoldersForTab(item, tabData);
+
+  const pickDefaultTab = (previous: Tab): Tab => {
+    if ((download?.activeCount ?? 0) > 0) return "download";
+    if ((upload?.activeCount ?? 0) > 0) return "upload";
+    if ((cloud?.activeCount ?? 0) > 0) return "cloud";
+    if (scrape) return "scrape";
+    if (completedRows.length > 0) return "completed";
+    switch (previous) {
+      case "download": return "download";
+      case "upload": return "upload";
+      case "cloud": return "cloud";
+      case "scrape": return "completed";
+      case "completed": return "completed";
+      default: {
+        const exhaustive: never = previous;
+        return exhaustive;
+      }
+    }
+  };
+
+  // BUB-3-01: on each closed → open transition pick the first queue with active work.
   const openPanel = () => {
     // Only the closed → open transition chooses a default tab; a focus move
     // inside an already-open panel must never undo the user's tab choice.
     if (open) return;
-    setTab((previous) => {
-      if ((download?.activeCount ?? 0) > 0) return "download";
-      if ((upload?.activeCount ?? 0) > 0) return "upload";
-      if ((cloud?.activeCount ?? 0) > 0) return "cloud";
-      if (completedRows.length > 0) return "completed";
-      return previous;
-    });
+    setTab((previous) => pickDefaultTab(previous));
     setOpen(true);
   };
 
@@ -214,9 +262,7 @@ export function FloatingBubble({
   };
 
   // The rows the active tab shows; remove/clear actions are always tab-scoped.
-  const tabRows: QueueSummaryItem[] = tab === "download" ? (download?.recent ?? [])
-    : tab === "upload" ? (upload?.recent ?? [])
-    : tab === "cloud" ? (cloud?.recent ?? []) : completedRows;
+  const tabRows: QueueSummaryItem[] = rowsForTab(activeTab);
 
   const changeTab = useCallback((next: Tab) => {
     setConfirm(null);
@@ -229,7 +275,25 @@ export function FloatingBubble({
   const runMutation = useCallback(async (request: ConfirmRequest, values: BubbleConfirmValues) => {
     const { mode } = request;
     // Clearing the finished list never ends a folder that can still be continued.
-    const rows = mode === "clear" && tab === "completed" ? request.rows.filter((row) => row.folderDone !== false) : request.rows;
+    let rows: QueueSummaryItem[];
+    switch (activeTab) {
+      case "completed":
+        rows = mode === "clear" ? request.rows.filter((row) => row.folderDone !== false) : request.rows;
+        break;
+      case "download":
+      case "upload":
+      case "cloud":
+        rows = request.rows;
+        break;
+      case "scrape":
+        setConfirm(null);
+        return;
+      default: {
+        const exhaustive: never = activeTab;
+        return exhaustive;
+      }
+    }
+    const mutationTab = activeTab as Tab;
     const { deleteLocalFiles, deleteCloudFiles } = values;
     const keys = rows.map((row) => rowKey(row.source, row.taskId));
     // LC-38 (UX-01): rows leave and the card closes in the frame that accepts it.
@@ -238,61 +302,89 @@ export function FloatingBubble({
     setBusy(true);
     try {
       if (mode === "clear") {
-        if (tab === "cloud") {
-          if (cloudPort?.clearTasks) {
-            await cloudPort.clearTasks({
-              expectedSessionId: sessionId, scope: "active", deleteFiles: deleteCloudFiles,
-            });
-          }
-        } else if (tab === "completed") {
-          if (cloudPort?.clearTasks) {
-            await cloudPort.clearTasks({
-              expectedSessionId: sessionId, scope: "completed", deleteFiles: deleteCloudFiles,
-            });
-          }
-          const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
-          if (pendingIds.length) onDeletePending?.(pendingIds);
-          const downloadIds = rows.filter((row) => row.source === "download" && !row.pendingRequestId).map((row) => row.taskId);
-          const uploadIds = rows.filter((row) => row.source === "upload" && !row.isFolder).map((row) => row.taskId);
-          const folderJobIds = rows.filter((row) => row.source === "upload" && row.isFolder)
-            .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
-          if (transferPort) {
-            if (downloadIds.length > 0) {
-              await transferPort.removeRecords({
-                transferIds: downloadIds, deleteLocalFiles, expectedSessionId: sessionId,
+        switch (mutationTab) {
+          case "cloud":
+            if (cloudPort?.clearTasks) {
+              await cloudPort.clearTasks({
+                expectedSessionId: sessionId, scope: "active", deleteFiles: deleteCloudFiles,
               });
             }
-            if (uploadIds.length > 0) {
-              await transferPort.removeRecords({
-                transferIds: uploadIds, deleteLocalFiles: false, expectedSessionId: sessionId,
+            break;
+          case "completed": {
+            if (cloudPort?.clearTasks) {
+              await cloudPort.clearTasks({
+                expectedSessionId: sessionId, scope: "completed", deleteFiles: deleteCloudFiles,
               });
             }
+            const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
+            if (pendingIds.length) onDeletePending?.(pendingIds);
+            const downloadIds = rows.filter((row) => row.source === "download" && !row.pendingRequestId).map((row) => row.taskId);
+            const uploadIds = rows.filter((row) => row.source === "upload" && !row.isFolder).map((row) => row.taskId);
+            const folderJobIds = rows.filter((row) => row.source === "upload" && row.isFolder)
+              .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
+            if (transferPort) {
+              if (downloadIds.length > 0) {
+                await transferPort.removeRecords({
+                  transferIds: downloadIds, deleteLocalFiles, expectedSessionId: sessionId,
+                });
+              }
+              if (uploadIds.length > 0) {
+                await transferPort.removeRecords({
+                  transferIds: uploadIds, deleteLocalFiles: false, expectedSessionId: sessionId,
+                });
+              }
+            }
+            // An empty list takes only folders without failed files, so the rows in sight go by their ids.
+            const removals = [folderJobIds, ...(completedHiddenFolders > 0 ? [[]] : [])]
+              .filter((jobIds, index) => index > 0 || jobIds.length > 0);
+            for (const jobIds of folderJobsPort ? removals : []) {
+              await folderJobsPort?.controlUploadFolders({ expectedSessionId: sessionId, jobIds, action: "remove" });
+            }
+            break;
           }
-          // An empty list takes only folders without failed files, so the rows in sight go by their ids.
-          const removals = [folderJobIds, ...(completedHiddenFolders > 0 ? [[]] : [])]
-            .filter((jobIds, index) => index > 0 || jobIds.length > 0);
-          for (const jobIds of folderJobsPort ? removals : []) {
-            await folderJobsPort?.controlUploadFolders({ expectedSessionId: sessionId, jobIds, action: "remove" });
+          case "download": {
+            const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
+            if (pendingIds.length) onDeletePending?.(pendingIds);
+            const ids = rows.filter((row) => !row.pendingRequestId && !row.isFolder).map((row) => row.taskId);
+            const folderJobIds = rows.filter((row) => row.isFolder)
+              .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
+            if (ids.length > 0 && transferPort) {
+              await transferPort.removeRecords({
+                transferIds: ids, deleteLocalFiles, expectedSessionId: sessionId,
+              });
+            }
+            if (folderJobIds.length > 0 && folderJobsPort) {
+              await folderJobsPort.controlUploadFolders({
+                expectedSessionId: sessionId, jobIds: folderJobIds, action: "cancel",
+              });
+            }
+            break;
           }
-        } else {
-          const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
-          if (pendingIds.length) onDeletePending?.(pendingIds);
-          const ids = rows.filter((row) => !row.pendingRequestId && !row.isFolder).map((row) => row.taskId);
-          const folderJobIds = rows.filter((row) => row.isFolder)
-            .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
-          if (ids.length > 0 && transferPort) {
-            await transferPort.removeRecords({
-              transferIds: ids,
-              deleteLocalFiles: tab === "upload" ? false : deleteLocalFiles,
-              expectedSessionId: sessionId,
-            });
+          case "upload": {
+            const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
+            if (pendingIds.length) onDeletePending?.(pendingIds);
+            const ids = rows.filter((row) => !row.pendingRequestId && !row.isFolder).map((row) => row.taskId);
+            const folderJobIds = rows.filter((row) => row.isFolder)
+              .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
+            if (ids.length > 0 && transferPort) {
+              await transferPort.removeRecords({
+                transferIds: ids, deleteLocalFiles: false, expectedSessionId: sessionId,
+              });
+            }
+            if ((uploadHiddenFolders > 0 || folderJobIds.length > 0) && folderJobsPort) {
+              await folderJobsPort.controlUploadFolders({
+                expectedSessionId: sessionId,
+                jobIds: uploadHiddenFolders > 0 ? [] : folderJobIds,
+                action: "cancel",
+              });
+            }
+            break;
           }
-          if (((tab === "upload" && uploadHiddenFolders > 0) || folderJobIds.length > 0) && folderJobsPort) {
-            await folderJobsPort.controlUploadFolders({
-              expectedSessionId: sessionId,
-              jobIds: tab === "upload" && uploadHiddenFolders > 0 ? [] : folderJobIds,
-              action: "cancel",
-            });
+          case "scrape":
+            return;
+          default: {
+            const exhaustive: never = mutationTab;
+            return exhaustive;
           }
         }
       } else {
@@ -302,12 +394,30 @@ export function FloatingBubble({
         const downloadIds = rows.filter((row) => row.source === "download" && !row.pendingRequestId).map((row) => row.taskId);
         const uploadIds = rows.filter((row) => row.source === "upload" && !row.isFolder).map((row) => row.taskId);
         const folderRows = rows.filter((row) => row.source === "upload" && row.isFolder);
-        const doneFolderIds = folderRows
-          .filter((row) => tab === "completed" && row.folderDone !== false)
-          .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
-        const cancelFolderIds = folderRows
-          .filter((row) => tab !== "completed" || row.folderDone === false)
-          .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
+        let doneFolderIds: string[] = [];
+        let cancelFolderIds: string[] = [];
+        switch (mutationTab) {
+          case "completed":
+            doneFolderIds = folderRows
+              .filter((row) => row.folderDone !== false)
+              .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
+            cancelFolderIds = folderRows
+              .filter((row) => row.folderDone === false)
+              .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
+            break;
+          case "cloud":
+          case "download":
+          case "upload":
+            cancelFolderIds = folderRows
+              .map((row) => row.taskId.startsWith("folder:") ? row.taskId.slice("folder:".length) : row.taskId);
+            break;
+          case "scrape":
+            return;
+          default: {
+            const exhaustive: never = mutationTab;
+            return exhaustive;
+          }
+        }
         if (cloudPort && canRemoveCloud) {
           for (const taskId of cloudIds) {
             await cloudPort.removeTask({
@@ -363,7 +473,7 @@ export function FloatingBubble({
       setBusy(false);
       onChanged?.();
     }
-  }, [tab, cloudPort, canRemoveCloud, transferPort, folderJobsPort, sessionId, onChanged, onError, onDeletePending, completedHiddenFolders, uploadHiddenFolders]);
+  }, [activeTab, cloudPort, canRemoveCloud, transferPort, folderJobsPort, sessionId, onChanged, onError, onDeletePending, completedHiddenFolders, uploadHiddenFolders]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -451,16 +561,16 @@ export function FloatingBubble({
   };
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = TAB_ORDER.indexOf(tab);
+    const index = availableTabs.indexOf(activeTab);
     let next: Tab | null = null;
-    if (event.key === "ArrowRight") next = TAB_ORDER[(index + 1) % TAB_ORDER.length] ?? null;
-    else if (event.key === "ArrowLeft") next = TAB_ORDER[(index - 1 + TAB_ORDER.length) % TAB_ORDER.length] ?? null;
-    else if (event.key === "Home") next = TAB_ORDER[0] ?? null;
-    else if (event.key === "End") next = TAB_ORDER[TAB_ORDER.length - 1] ?? null;
+    if (event.key === "ArrowRight") next = availableTabs[(index + 1) % availableTabs.length] ?? null;
+    else if (event.key === "ArrowLeft") next = availableTabs[(index - 1 + availableTabs.length) % availableTabs.length] ?? null;
+    else if (event.key === "Home") next = availableTabs[0] ?? null;
+    else if (event.key === "End") next = availableTabs[availableTabs.length - 1] ?? null;
     if (next === null) return;
     event.preventDefault();
     changeTab(next);
-    tabRefs.current[TAB_ORDER.indexOf(next)]?.focus();
+    tabRefs.current[availableTabs.indexOf(next)]?.focus();
   };
 
   const panelBottom = Math.min(
@@ -509,10 +619,11 @@ export function FloatingBubble({
             <div className="mp-bubble-bridge" style={{ right: MARGIN, height: bridgeHeight }}
               aria-hidden="true" />
             <BubblePanel
-              tab={tab}
+              tab={activeTab}
               cloud={cloud}
               upload={upload}
               download={download}
+              scrape={scrape}
               completedRows={completedRows}
               completedHiddenFolderCount={completedHiddenFolders}
               busy={busy}
@@ -526,15 +637,48 @@ export function FloatingBubble({
               onOpenCreate={onOpenCreate}
               onClose={() => closePanel(true)}
               onOpenFailed={(kind) => { setOpen(false); onOpenFailed(kind); }}
-              onRequestRemove={(row) => setConfirm({ mode: "delete", rows: [row] })}
-              onRequestClear={() => setConfirm({ mode: "clear", rows: tabRows })}
+              onRequestRemove={(row) => {
+                switch (activeTab) {
+                  case "download":
+                  case "upload":
+                  case "cloud":
+                  case "completed":
+                    setConfirm({ mode: "delete", rows: [row] });
+                    return;
+                  case "scrape":
+                    return;
+                  default: {
+                    const exhaustive: never = activeTab;
+                    return exhaustive;
+                  }
+                }
+              }}
+              onRequestClear={() => {
+                switch (activeTab) {
+                  case "download":
+                  case "upload":
+                  case "cloud":
+                  case "completed":
+                    setConfirm({ mode: "clear", rows: tabRows });
+                    return;
+                  case "scrape":
+                    return;
+                  default: {
+                    const exhaustive: never = activeTab;
+                    return exhaustive;
+                  }
+                }
+              }}
+              onScrapeAction={(action) => {
+                flushSync(() => setOpen(false));
+                onScrapeAction?.(action);
+              }}
               confirmOverlay={confirm ? (
                 <BubbleConfirm
                   mode={confirm.mode}
-                  tab={tab}
+                  tab={activeTab}
                   rows={confirm.rows}
-                  hiddenFolders={confirm.mode !== "clear" ? 0
-                    : tab === "completed" ? completedHiddenFolders : tab === "upload" ? uploadHiddenFolders : 0}
+                  hiddenFolders={confirm.mode === "clear" ? hiddenFoldersForTab(activeTab) : 0}
                   busy={busy}
                   onCancel={() => setConfirm(null)}
                   onConfirm={(values) => { void runMutation(confirm, values); }}
@@ -550,7 +694,7 @@ export function FloatingBubble({
           aria-label={labels.ariaLabel(activeTotal)}
           title={labels.ariaLabel(activeTotal)}
           aria-expanded={open}
-          aria-controls={open ? `mp-bubble-panel-${tab}` : undefined}
+          aria-controls={open ? `mp-bubble-panel-${activeTab}` : undefined}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={(event) => endPointer(event, false)}

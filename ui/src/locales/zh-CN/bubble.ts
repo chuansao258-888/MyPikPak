@@ -1,9 +1,11 @@
+import { formatCount } from "../../domain/format";
+
 export const bubble = {
   ariaLabel: (active: number) => `云下载，${active} 个活动任务`,
   panelAria: "传输摘要",
   panelTitle: "传输",
   tabsAria: "传输摘要分类",
-  tabs: { download: "下载", upload: "上传", cloud: "云端", completed: "完成" },
+  tabs: { download: "下载", upload: "上传", cloud: "云端", scrape: "刮削", completed: "完成" },
   fullTransfers: "完整传输",
   collapse: "收起",
   cloudCreate: "+ 云下载",
@@ -17,6 +19,28 @@ export const bubble = {
   emptyCloud: "暂无云下载任务",
   emptyUpload: "暂无本地上传任务",
   emptyCompleted: "暂无已完成任务",
+  emptyScrape: "暂无刮削任务",
+  scrape: {
+    reading: "正在读取",
+    looking: (done: number, total: number) => `正在查找 ${formatCount(done)} / ${formatCount(total)}`,
+    waiting: (total: number) => `查找完成 ${formatCount(total)} 部`,
+    writing: (done: number, total: number) => `正在写入 ${formatCount(done)} / ${formatCount(total)}`,
+    tally: (matched: number, unmatched: number) =>
+      `已匹配 ${formatCount(matched)} 部 · 未匹配 ${formatCount(unmatched)} 部`,
+    total: (total: number) => `共 ${formatCount(total)} 部`,
+    actions: { stop: "停止", stop_writing: "停止写入", discard: "放弃结果" },
+    states: {
+      queued: "排队中",
+      running: "查找中",
+      matched: "已匹配",
+      ambiguous: "待选择",
+      not_found: "未匹配",
+      failed: "查找失败",
+      write_waiting: "等待写入",
+      writing: "写入中",
+      written: "已写入",
+    },
+  },
   // BUB-3-02: the source badge on a merged 完成 row.
   source: { cloud: "云端", upload: "上传", download: "下载" },
   // BUB-2b: selection affordances (still shared by list pages).

@@ -1,5 +1,26 @@
 export type QueueKind = "cloud" | "upload" | "download";
 
+export type ScrapeRowState = "queued" | "running" | "matched" | "ambiguous" | "not_found" | "failed" | "write_waiting" | "writing" | "written";
+
+export interface ScrapeRecentRow {
+  folderId: string;
+  name: string;
+  state: ScrapeRowState;
+}
+
+export interface ScrapeSection {
+  phase: "reading" | "looking" | "waiting" | "writing";
+  done: number;
+  total: number;
+  matched: number;
+  unmatched: number;
+  /** A running look-up counts as 1, a running write batch as 1, waiting results as 0. */
+  activeCount: number;
+  action: "stop" | "stop_writing" | "discard";
+  /** Newest first, at most 50. */
+  recent: ScrapeRecentRow[];
+}
+
 export interface QueueSummaryItem {
   taskId: string;
   name: string;
