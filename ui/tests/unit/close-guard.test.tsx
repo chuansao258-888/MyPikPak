@@ -1,11 +1,12 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { CloseRequest, WindowClosePort } from "../../src/domain/windowClose";
 import { useCloseGuard } from "../../src/app/hooks/useCloseGuard";
+import { useLocalTransferCount } from "../../src/app/hooks/useLocalTransferCount";
 import type { LocalTransferCountResult } from "../../src/app/hooks/useLocalTransferCount";
 import { useLogoutGuard } from "../../src/app/hooks/useLogoutGuard";
-import type { TransferPort } from "../../src/features/transfers";
+import type { TransferPort, UploadFolderJobsPort } from "../../src/features/transfers";
 
 function setup(reads: LocalTransferCountResult[] = [{ kind: "ok", count: 2 }]) {
   let listener: ((request: CloseRequest) => void) | undefined;
@@ -143,6 +144,46 @@ describe("useCloseGuard", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     s.trigger(6, 4);
     expect(screen.getByText("count:4")).toBeInTheDocument();
+  });
+});
+
+describe("useLocalTransferCount", () => {
+  it("lc70_a_folder_job_counts_once_and_a_finished_or_stopped_one_not", async () => {
+    const queue = {
+      getSnapshot: async () => ({ sessionId: "session-a", revision: 1, tasks: [{ state: "running" }] }),
+    } as unknown as TransferPort;
+    const folderJobsPort = {
+      getUploadFolders: async () => ({
+        jobs: ["running", "waiting", "counting", "paused", "stopped", "done"]
+          .map((state) => ({ state, sending: false }))
+          // B-R2: paused while its last file is still being sent.
+          .concat({ state: "paused", sending: true }),
+      }),
+    } as unknown as UploadFolderJobsPort;
+    const activeSessionIdRef = { current: "session-a" };
+    const { result } = renderHook(() =>
+      useLocalTransferCount({ activeSessionIdRef, queue, sessionId: "session-a", folderJobsPort }));
+    await expect(result.current.readLocalTransferCount()).resolves.toEqual({ kind: "ok", count: 5 });
+  });
+});
+
+describe("useLogoutGuard with a paused folder", () => {
+  it.each([[1, true], [0, false]])("b_r2_logout_asks_for_%i_paused_jobs_that_still_send", (pausedSendingCount, asks) => {
+    const logout = vi.fn();
+    const activeSessionIdRef = { current: "session-a" };
+    const logoutInFlightRef = { current: false };
+    const queueSummary = {
+      sessionId: "session-a",
+      upload: { activeCount: 0, pausedSendingCount, completedCount: 0, failedCount: 0, recent: [] },
+    };
+    const { result } = renderHook(() => useLogoutGuard({
+      sessionId: "session-a", activeSessionIdRef, transferPort: {} as TransferPort, queue: {} as TransferPort,
+      transferSnapshotReady: true, queueSummary, readLocalTransferCount: vi.fn(), logoutInFlightRef,
+      onPerformLogout: logout,
+    }));
+    act(() => result.current.requestLogout());
+    expect(result.current.logoutConfirm?.count ?? null).toBe(asks ? 1 : null);
+    expect(logout).toHaveBeenCalledTimes(asks ? 0 : 1);
   });
 });
 

@@ -543,6 +543,7 @@ fn job_view_fresh(job: &UploadFolderJobRecord, files_failed: u64) -> UploadFolde
         files_failed,
         files_skipped: job.files_skipped,
         speed_bps: 0,
+        sending: false,
         created_at_ms: job.created_at,
         completed_at_ms: job.completed_at,
     }

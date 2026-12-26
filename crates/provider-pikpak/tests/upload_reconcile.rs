@@ -144,12 +144,12 @@ async fn result_after_complete_polls_once() {
 
 #[tokio::test]
 async fn poll_timeout_is_outcome_unknown_after_10_minutes() {
-    // PV-24: the upload poll keeps the 1 s..5 s backoff (PV-08) with a
+    // PV-24: the upload poll keeps the 300 ms..5 s backoff with a
     // registered 10-minute budget; expiry is the ambiguous outcome.
     let mut bodies = vec![probe_resumable_body("task-1")];
-    // 1 initial read + one read after each recorded sleep until the fake
-    // sleeper's accumulated delay reaches 600_000 ms.
-    for _ in 0..123 {
+    // One read after each recorded wait until the fake sleeper's accumulated
+    // delay reaches 600_000 ms.
+    for _ in 0..124 {
         bodies.push(upload_task_body("PHASE_TYPE_RUNNING", ""));
     }
     let h = harness(bodies);
@@ -188,21 +188,26 @@ async fn poll_timeout_is_outcome_unknown_after_10_minutes() {
         total, 600_000,
         "the poll burns exactly the registered budget"
     );
+    assert_eq!(
+        &delays[..6],
+        &[300, 600, 1_200, 2_400, 4_800, 5_000],
+        "poll pauses start at 300 ms and double up to 5 s"
+    );
     assert!(
-        delays.iter().all(|delay| (1_000..=5_000).contains(delay)),
-        "backoff stays within 1 s..5 s"
+        delays.iter().all(|delay| (300..=5_000).contains(delay)),
+        "backoff stays within 300 ms..5 s"
     );
     assert_eq!(
         h.api.count(),
-        1 + delays.len() + 1,
-        "one read before each sleep"
+        1 + delays.len(),
+        "one probe and one read after each wait"
     );
 }
 
 #[tokio::test]
 async fn retry_policy_upload_wait_upload_task() {
     // BE-R2/P2R-05 parity: the upload poll runs through run_poller_with_state
-    // with the 1 s..5 s schedule on the injected sleeper, and only transient
+    // with the 300 ms..5 s schedule on the injected sleeper, and only transient
     // read errors keep it polling.
     let h = harness(vec![
         probe_resumable_body("task-1"),
@@ -215,7 +220,7 @@ async fn retry_policy_upload_wait_upload_task() {
     probe(&h, "op-1", &tgt, 3).await.unwrap();
     let receipt = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap();
     assert_eq!(receipt.final_name, "a (1).bin");
-    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000]);
+    assert_eq!(*h.delays.lock().unwrap(), vec![300, 600, 1_200]);
     assert_eq!(
         h.api
             .requests()
@@ -225,7 +230,7 @@ async fn retry_policy_upload_wait_upload_task() {
         3
     );
 
-    // A non-transient poll answer (401) ends the wait at once, no sleep.
+    // A non-transient poll answer (401) ends the wait at once: no sleep after the first (PERF-2).
     let api = Fake::ok(vec![
         resp(200, probe_resumable_body("task-1")),
         resp(401, json!({"error": "unauthenticated"})),
@@ -235,7 +240,7 @@ async fn retry_policy_upload_wait_upload_task() {
     probe(&h, "op-1", &tgt, 3).await.unwrap();
     let error = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap_err();
     assert_eq!(error, DomainError::OutcomeUnknown);
-    assert!(h.delays.lock().unwrap().is_empty());
+    assert_eq!(*h.delays.lock().unwrap(), vec![300]);
     assert_eq!(
         h.api
             .requests()
@@ -243,6 +248,53 @@ async fn retry_policy_upload_wait_upload_task() {
             .filter(|request| request.path == "/drive/v1/tasks")
             .count(),
         1
+    );
+}
+
+#[tokio::test]
+async fn perf2_upload_task_done_at_250ms_uses_one_request() {
+    let h = harness(vec![
+        probe_resumable_body("task-1"),
+        upload_task_body("PHASE_TYPE_COMPLETE", "f-9"),
+        entry_body("f-9", "a.bin"),
+    ]);
+    let tgt = target("");
+    probe(&h, "op-1", &tgt, 3).await.unwrap();
+    let receipt = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap();
+    assert_eq!(receipt.final_name, "a.bin");
+    assert_eq!(*h.delays.lock().unwrap(), vec![300]);
+    assert_eq!(
+        h.api
+            .requests()
+            .iter()
+            .filter(|request| request.path == "/drive/v1/tasks")
+            .count(),
+        1,
+        "a task done after 250 ms is asked once after the 300 ms wait"
+    );
+}
+
+#[tokio::test]
+async fn perf2_upload_task_done_at_2s_uses_300_600_1200_pauses() {
+    let h = harness(vec![
+        probe_resumable_body("task-1"),
+        upload_task_body("PHASE_TYPE_RUNNING", ""),
+        upload_task_body("PHASE_TYPE_RUNNING", ""),
+        upload_task_body("PHASE_TYPE_COMPLETE", "f-9"),
+        entry_body("f-9", "a.bin"),
+    ]);
+    let tgt = target("");
+    probe(&h, "op-1", &tgt, 3).await.unwrap();
+    let receipt = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap();
+    assert_eq!(receipt.final_name, "a.bin");
+    assert_eq!(*h.delays.lock().unwrap(), vec![300, 600, 1_200]);
+    assert_eq!(
+        h.api
+            .requests()
+            .iter()
+            .filter(|request| request.path == "/drive/v1/tasks")
+            .count(),
+        3
     );
 }
 
@@ -263,7 +315,7 @@ async fn retry_policy_upload_read_receipt() {
     probe(&h, "op-1", &tgt, 3).await.unwrap();
     let receipt = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap();
     assert_eq!(receipt.final_name, "a (1).bin");
-    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000, 4_000]);
+    assert_eq!(*h.delays.lock().unwrap(), vec![300, 1_000, 2_000, 4_000]);
     assert_eq!(
         h.api
             .requests()
@@ -290,7 +342,7 @@ async fn retry_policy_upload_read_receipt() {
     probe(&h, "op-1", &tgt, 3).await.unwrap();
     let error = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap_err();
     assert_eq!(error, DomainError::OutcomeUnknown);
-    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000, 4_000]);
+    assert_eq!(*h.delays.lock().unwrap(), vec![300, 1_000, 2_000, 4_000]);
     assert_eq!(
         h.api
             .requests()

@@ -29,6 +29,10 @@ impl Engine {
         let prev_bytes = next.bytes;
         let size = next.fingerprint.size_bytes;
         let source_unavailable = matches!(outcome, WorkerOutcome::SourceUnavailable);
+        let unsent = self
+            .tasks
+            .get(id)
+            .is_some_and(|runtime| runtime.already_on_server);
         let mut requeue_delay: Option<u64> = None;
         let held = self.end_run(&next.operation, &outcome);
         match outcome {
@@ -115,6 +119,9 @@ impl Engine {
                         if !resend {
                             job.record.files_done += 1;
                             job.record.bytes_done += size;
+                            if unsent {
+                                job.add_unsent(size);
+                            }
                         }
                         job.failure_streak = 0;
                     }

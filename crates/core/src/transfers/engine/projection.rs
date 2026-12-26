@@ -2,7 +2,7 @@ use std::{collections::HashMap, sync::atomic::Ordering};
 
 use mypikpak_domain::{
     settings::{NotificationKind, TerminalEvent, TerminalSource},
-    transfers::{TransferId, TransferState},
+    transfers::{TransferId, TransferState, UploadFolderJobState},
 };
 use tokio::sync::mpsc;
 
@@ -131,8 +131,8 @@ impl super::core::Engine {
         if pace == self.pace_sent {
             return;
         }
-        // The waiting changes of the jobs go first: their timer belongs to the
-        // revision before this event.
+        // The waiting changes of the jobs go first: they belong to the revision
+        // before this event.
         self.flush_folders();
         if self.session_stale() {
             self.subscribers.clear();
@@ -220,6 +220,27 @@ impl super::core::Engine {
         });
     }
 
+    /// LC-70: what quitting and logging out name. A folder job is one
+    /// transfer and its files are none.
+    // reuse-ignore: stores the count that leaving names; running_file_jobs returns the jobs with a file on its way
+    pub(in crate::transfers) fn update_local_count(&self) {
+        let singles = self.tasks.values().filter(|runtime| {
+            matches!(
+                runtime.task.state,
+                TransferState::Queued | TransferState::Running | TransferState::Pausing
+            ) && !self.job_of_task.contains_key(&runtime.task.transfer_id)
+        });
+        // A paused job counts while a file of it is still being sent.
+        let active = self.active_folder_jobs();
+        let jobs = self.folder_jobs.values().filter(|job| {
+            job.record.state.feedable()
+                || (job.record.state == UploadFolderJobState::Paused
+                    && active.contains(&job.record.job_id))
+        });
+        self.local_count
+            .store(singles.count() + jobs.count(), Ordering::Relaxed);
+    }
+
     pub(in crate::transfers) fn update_counts(&self) {
         self.queued_count
             .store(self.scheduler.queued_count(), Ordering::Relaxed);
@@ -243,6 +264,7 @@ impl super::core::Engine {
             }
         }
         crate::transfers::upload::diag::set_upload_open_counts(upload_queued, upload_active);
+        self.update_local_count();
         // LUP-B28: a running folder job keeps the computer awake, also while
         // the gate is closed.
         let job_running = self

@@ -54,6 +54,7 @@ pub struct TransferService {
     workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
     queued_count: Arc<AtomicUsize>,
     active_count: Arc<AtomicUsize>,
+    local_count: Arc<AtomicUsize>,
     power: PowerSignal,
 }
 
@@ -185,6 +186,7 @@ impl TransferService {
         let workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>> = Arc::default();
         let queued_count = Arc::new(AtomicUsize::new(0));
         let active_count = Arc::new(AtomicUsize::new(0));
+        let local_count = Arc::new(AtomicUsize::new(0));
         let (power, _) = PowerSignal::new();
         let spawns = tasks;
         // LUP-B20: the engine and the provider hold the same gate.
@@ -222,6 +224,7 @@ impl TransferService {
             )),
             queued_count: Arc::clone(&queued_count),
             active_count: Arc::clone(&active_count),
+            local_count: Arc::clone(&local_count),
             power: power.clone(),
             commands: command_tx.clone(),
             diag,
@@ -234,6 +237,7 @@ impl TransferService {
             folders_removed: Vec::new(),
             folders_flush_pending: false,
             folders_speed_samples: std::collections::VecDeque::new(),
+            folders_sent_bytes: 0,
             feeding_job: None,
             checking_job: None,
             scan_pending: HashMap::new(),
@@ -274,6 +278,7 @@ impl TransferService {
             workers,
             queued_count,
             active_count,
+            local_count,
             power,
         })
     }
@@ -342,6 +347,11 @@ impl TransferService {
             self.queued_count.load(Ordering::Relaxed),
             self.active_count.load(Ordering::Relaxed),
         )
+    }
+
+    /// LC-70: unfinished single transfers plus unfinished folder jobs.
+    pub fn local_transfer_count(&self) -> usize {
+        self.local_count.load(Ordering::Relaxed)
     }
 
     pub fn observe_power(&self) -> watch::Receiver<bool> {

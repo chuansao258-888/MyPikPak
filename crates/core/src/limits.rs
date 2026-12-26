@@ -260,6 +260,8 @@ pub const UPLOAD_FOLDERS_FLUSH_MS: u64 = 500;
 /// Wire §9: time left comes from the last 5 min, not before 1 min has passed.
 pub const UPLOAD_FOLDERS_SPEED_WINDOW_MS: u64 = 300_000;
 pub const UPLOAD_FOLDERS_ETA_MIN_MS: u64 = 60_000;
+/// A job with open files counts as sending this long after its last one.
+pub const UPLOAD_FOLDERS_SENDING_HOLD_MS: u64 = 60_000;
 pub const UPLOAD_FOLDER_FAILURES_PAGE: u32 = 100;
 // LUP L2 one pace for all uploads
 /// LUP-B22: a refusal without `Retry-After` closes the gate for 30 s, doubled

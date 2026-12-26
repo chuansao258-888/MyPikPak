@@ -84,7 +84,7 @@ async fn lup_b01_upload_stages_feed_window_accumulator() {
     assert_eq!(window.refusals, 0);
     // Normal pending poll tick is not counted as an error retry, while its sleep bills wait_ms.
     assert_eq!(window.retries, 0);
-    assert!(window.wait_ms >= 1_000, "poll wait_ms={}", window.wait_ms);
+    assert_eq!(window.wait_ms, 900, "poll wait_ms={}", window.wait_ms);
 }
 
 #[tokio::test]

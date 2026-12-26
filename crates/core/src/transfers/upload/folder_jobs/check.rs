@@ -143,6 +143,7 @@ impl Engine {
         }
         self.list_target_at_end(&record.account, record.target.as_ref());
         if let Some(job) = self.folder_jobs.get_mut(&job_id) {
+            job.add_unsent(record.bytes_done.saturating_sub(job.record.bytes_done));
             job.record = record;
             job.files_failed = files_failed;
         }

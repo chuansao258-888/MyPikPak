@@ -376,7 +376,7 @@ impl super::core::Engine {
             } else if let Err(error) = self.remove_task(&id).await {
                 failed_file_deletes.push(FailedFileDelete {
                     transfer_id: id.clone(),
-                    name: task.display_name.clone(),
+                    name: mypikpak_domain::drive::final_name_of(&task.display_name).to_owned(),
                     code: stable_code(error).to_string(),
                 });
             }

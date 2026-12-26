@@ -47,7 +47,7 @@ async fn whole_upload_puts_polls_and_reads_the_entry() {
     assert_eq!(requests.len(), 4);
     assert_eq!(requests[1].segments, vec!["task-1".to_owned()]);
     assert_eq!(requests[3].segments, vec!["f-9".to_owned()]);
-    assert_eq!(*h.delays.lock().unwrap(), vec![1_000]);
+    assert_eq!(*h.delays.lock().unwrap(), vec![300, 600]);
     match result(&h, "op-1").await {
         UploadResult::Confirmed(cached) => assert_eq!(cached, receipt),
         other => panic!("expected Confirmed, got {other:?}"),

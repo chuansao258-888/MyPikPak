@@ -29,8 +29,14 @@ function fileIconForPath(relativePath: string): IconName {
   return FAILURE_ICON_EXTS.find(([suffix]) => lower.endsWith(suffix))?.[1] ?? "doc";
 }
 
+/** LC-71: waits again after a part was sent; its row keeps the progress, also with failed files. */
+function waitsAfterPart(job: UploadFolderJob): boolean {
+  return job.state === "waiting" && job.filesDone > 0;
+}
+
 export function folderJobTaskRowState(job: UploadFolderJob): string {
   if (job.state === "running") return "running";
+  if (waitsAfterPart(job)) return "queued";
   if (isFolderJobFailed(job)) return "failed";
   if (job.state === "done") return "completed";
   if (job.state === "counting" || job.state === "waiting") return "queued";
@@ -57,7 +63,7 @@ export function FolderJobStatus({ job, pace }: { job: UploadFolderJob; pace: Upl
       </span>
     );
   }
-  if (job.state !== "running" && isFolderJobFailed(job)) {
+  if (job.state !== "running" && !waitsAfterPart(job) && isFolderJobFailed(job)) {
     const text = job.filesFailed > 0
       ? labels.folderFailedFiles(formatCount(job.filesFailed))
       : labels.jobReason(job.reason);
@@ -70,7 +76,7 @@ export function FolderJobStatus({ job, pace }: { job: UploadFolderJob; pace: Upl
       </span>
     );
   }
-  if (job.state === "waiting") {
+  if (job.state === "waiting" && job.filesDone === 0) {
     return (
       <span className="mp-task-status">
         <span className="mp-task-status-text mp-task-status-text--muted mp-folder-num">
@@ -102,7 +108,11 @@ export function FolderJobStatus({ job, pace }: { job: UploadFolderJob; pace: Upl
   let rightText = job.speedBps > 0 ? `${formatBytes(job.speedBps)}/s` : "";
   let muted = false;
 
-  if (job.state === "running" && pace.state === "closed" && pace.reason === "slowed") {
+  if (job.state === "waiting") {
+    leftText = labels.folderWaitingPart(ratioText);
+    rightText = "";
+    muted = true;
+  } else if (job.state === "running" && pace.state === "closed" && pace.reason === "slowed") {
     leftText = labels.folderSlowedRow;
     rightText = ratioText;
     muted = true;

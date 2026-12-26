@@ -240,7 +240,7 @@ async fn lup_b22_lup_b23_upload_reads_report_retry_after_and_stop_when_cut() {
     let sent = whole(&h, "op-1", &target(""), 3, vec![1, 2, 3]).await;
     assert_eq!(sent.err(), Some(DomainError::OutcomeUnknown));
     assert_eq!(h.api.count(), 3);
-    assert!(h.delays.lock().unwrap().is_empty());
+    assert_eq!(*h.delays.lock().unwrap(), vec![300]);
     assert_eq!(pace.view().reason, Some(UploadPaceReason::Slowed));
     assert_eq!(pace.view().resumes_at_ms, Some(NOW + wait_120s));
 
@@ -400,10 +400,12 @@ async fn lup_b39_a_closing_during_backoff_or_a_page_prevents_the_next_send() {
     use mypikpak_provider_pikpak::{
         ApiRequest, ApiTransport, PikPakUpload, Sleeper, transport::TransportFuture,
     };
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::Barrier;
 
+    /// The third field: so many waits pass before one is held.
     #[derive(Clone)]
-    struct SendBarrier(Arc<Barrier>, Arc<Barrier>);
+    struct SendBarrier(Arc<Barrier>, Arc<Barrier>, Arc<AtomicUsize>);
 
     impl Sleeper for SendBarrier {
         fn sleep(
@@ -411,6 +413,11 @@ async fn lup_b39_a_closing_during_backoff_or_a_page_prevents_the_next_send() {
             _: u64,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
             Box::pin(async {
+                let passes = self.2.load(Ordering::SeqCst);
+                if passes > 0 {
+                    self.2.store(passes - 1, Ordering::SeqCst);
+                    return;
+                }
                 self.0.wait().await;
                 self.1.wait().await;
             })
@@ -441,9 +448,12 @@ async fn lup_b39_a_closing_during_backoff_or_a_page_prevents_the_next_send() {
         Err(TransportError),
         Ok(resp(404, json!({"error": "file_not_found"}))),
         Ok(resp(200, page_body(vec![], "next"))),
+        Ok(resp(404, json!({"error": "file_not_found"}))),
     ];
     for (case, first) in cases.into_iter().enumerate() {
-        let receipt = case == 2;
+        // 2: held in the wait for the receipt; 4: in the one before the first question (PERF-2).
+        let receipt = case == 2 || case == 4;
+        let sent = if case == 2 { 3 } else { 1 };
         let paged = case == 3;
         let mut script = if receipt {
             vec![
@@ -455,7 +465,11 @@ async fn lup_b39_a_closing_during_backoff_or_a_page_prevents_the_next_send() {
         };
         script.extend([first, Ok(empty_page())]);
         let api = Fake::make(script);
-        let barrier = SendBarrier(Arc::new(Barrier::new(2)), Arc::new(Barrier::new(2)));
+        let barrier = SendBarrier(
+            Arc::new(Barrier::new(2)),
+            Arc::new(Barrier::new(2)),
+            Arc::new(AtomicUsize::new(usize::from(case == 2))),
+        );
         let transport = PageBarrier {
             api: api.clone(),
             barrier: paged.then(|| barrier.clone()),
@@ -494,7 +508,7 @@ async fn lup_b39_a_closing_during_backoff_or_a_page_prevents_the_next_send() {
         };
         let cut = async {
             barrier.0.wait().await;
-            assert_eq!(api.count(), if receipt { 3 } else { 1 });
+            assert_eq!(api.count(), sent);
             pace.report(
                 &other,
                 UploadAnswer::Slowed {
@@ -508,7 +522,7 @@ async fn lup_b39_a_closing_during_backoff_or_a_page_prevents_the_next_send() {
         })
         .await
         .unwrap();
-        assert_eq!(api.count(), if receipt { 3 } else { 1 });
+        assert_eq!(api.count(), sent);
         assert_eq!(pace.view().resumes_at_ms, Some(NOW + 120_000));
     }
 }

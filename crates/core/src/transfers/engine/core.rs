@@ -92,6 +92,11 @@ pub(in crate::transfers) enum WorkerReport {
         attempt: u64,
         reply: oneshot::Sender<bool>,
     },
+    /// The server already had the file: this run sent none of it.
+    UploadAlreadyThere {
+        id: TransferId,
+        attempt: u64,
+    },
     UploadSettled {
         id: TransferId,
         attempt: u64,
@@ -297,7 +302,6 @@ pub(in crate::transfers) enum EngineCommand {
     /// LUP-B33: the 500 ms coalescing timer of the folders events.
     FlushUploadFolders {
         epoch: u64,
-        revision: u64,
     },
     /// A job file failed at its start: feed and check outside of `pump`.
     JobFileFailed,
@@ -338,6 +342,7 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) upload_byte_budget: Arc<tokio::sync::Semaphore>,
     pub(in crate::transfers) queued_count: Arc<AtomicUsize>,
     pub(in crate::transfers) active_count: Arc<AtomicUsize>,
+    pub(in crate::transfers) local_count: Arc<AtomicUsize>,
     pub(in crate::transfers) power: crate::transfers::power::PowerSignal,
     /// TRF-U05 (f): a handle to the engine's own command channel, so a
     /// spawned delay can re-enter the actor without any shared mutable state.
@@ -358,8 +363,9 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) folders_dirty: HashSet<String>,
     pub(in crate::transfers) folders_removed: Vec<String>,
     pub(in crate::transfers) folders_flush_pending: bool,
-    /// Wire §9: (now_ms, total bytes_done) samples of the last 5 minutes.
+    /// Wire §9: (now_ms, bytes sent since sending started) samples of the last 5 minutes.
     pub(in crate::transfers) folders_speed_samples: VecDeque<(u64, u64)>,
+    pub(in crate::transfers) folders_sent_bytes: u64,
     /// One portion preparation and one end check in flight at a time.
     pub(in crate::transfers) feeding_job: Option<FolderRun>,
     pub(in crate::transfers) checking_job: Option<FolderRun>,
@@ -432,6 +438,7 @@ impl Engine {
         self.folders_flush_pending = false;
         self.folders_revision = 0;
         self.folders_speed_samples.clear();
+        self.folders_sent_bytes = 0;
         self.feeding_job = None;
         self.checking_job = None;
         self.scan_pending.clear();

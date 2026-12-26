@@ -171,6 +171,7 @@ impl UploadWorker {
             && !remote.has_live_session(account, &record.operation)
             && let Some(receipt) = self.resolve_previous_attempt(account, &write).await?
         {
+            self.note_already_on_server();
             return Ok(receipt);
         }
         let plan = if let Some(checkpoint) = &self.checkpoint {
@@ -218,6 +219,7 @@ impl UploadWorker {
                 } else if !unreferenced_create
                     && let Some(receipt) = self.resolve_previous_attempt(account, &write).await?
                 {
+                    self.note_already_on_server();
                     return Ok(receipt);
                 }
             }
@@ -239,14 +241,23 @@ impl UploadWorker {
         let remote = self.assembly.remote.clone();
         self.verify().await?;
         self.check_stop()?;
-        validate_receipt(
+        let receipt = validate_receipt(
             self.fence
                 .call(
                     "transfer.upload.complete",
                     remote.commit_instant(account, write),
                 )
                 .await?,
-        )
+        )?;
+        self.note_already_on_server();
+        Ok(receipt)
+    }
+
+    fn note_already_on_server(&self) {
+        let _ = self.reports.send(WorkerReport::UploadAlreadyThere {
+            id: self.record.transfer_id.clone(),
+            attempt: self.record.attempt,
+        });
     }
 
     /// TRF-U05 (a)/(g): single-PUT upload retried in-worker on transient

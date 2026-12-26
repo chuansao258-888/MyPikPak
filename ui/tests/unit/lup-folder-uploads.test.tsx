@@ -52,6 +52,7 @@ function makeJob(partial: Partial<UploadFolderJob> & Pick<UploadFolderJob, "jobI
     bytesDone: 0,
     filesFailed: 0,
     filesSkipped: 0,
+    sending: false,
     speedBps: 0,
     createdAtMs: 1_766_700_000_000 + partial.position * 1000,
     completedAtMs: null,
@@ -110,6 +111,8 @@ function mountApp(options: {
   folderJobsPort?: UploadFolderJobsPort;
   transferPort?: ReturnType<typeof port>;
   freeSpaceBytes?: number;
+  /** Without an account the toolbar holds 「退出登录」. */
+  withoutAccount?: boolean;
 }) {
   let publish!: Parameters<NonNullable<AppProps["sessionControl"]>["attach"]>[0];
   const sessionControl = {
@@ -128,7 +131,7 @@ function mountApp(options: {
       dropPort={options.dropPort}
       folderJobsPort={options.folderJobsPort}
       transferPort={transfer}
-      accountPort={{
+      accountPort={options.withoutAccount ? undefined : {
         getSecuritySummary: vi.fn().mockResolvedValue({
           accountLabel: session.accountLabel,
           tierLabel: "高级会员",
@@ -627,6 +630,26 @@ describe("LUP-U3 large folder uploads", () => {
     expect(within(panel).getByText("50%")).toBeVisible();
   });
 
+  it("b_r2_logout_names_a_paused_folder_that_still_sends", async () => {
+    const jobs = [
+      makeJob({ jobId: "j1", position: 1, name: "仍在发送", state: "paused", sending: true }),
+      makeJob({ jobId: "j2", position: 2, name: "已经停下", state: "paused" }),
+    ];
+    const transfer = port();
+    vi.mocked(transfer.subscribe).mockImplementation(({ onEvent }) => {
+      onEvent({ kind: "snapshot", ...snapshot(0) });
+      return vi.fn();
+    });
+    const folderPort = makeFolderPort(makeFolders(jobs));
+    mountApp({ transferPort: transfer, folderJobsPort: folderPort, withoutAccount: true,
+      uploadPort: { pickUploadSources: vi.fn(), enqueueUpload: vi.fn() } });
+    await screen.findByRole("heading", { name: "全部文件" });
+    await waitFor(() => expect(folderPort.getUploadFolders).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "退出登录" }));
+    expect(await screen.findByText("退出后将暂停 1 个本地传输。云下载任务不受影响。")).toBeVisible();
+  });
+
   it("lup_ux01_folder_controls_update_same_frame_and_rollback_with_error_on_failure", async () => {
     const transferPort = port();
     vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
@@ -740,6 +763,16 @@ describe("LUP-U3 large folder uploads", () => {
     // Stability: progress change while still running does not move any row.
     const progressed = mixed.map((j) => j.jobId === "running-1" ? { ...j, filesDone: 700, speedBps: 9_000_000 } : j);
     expect(sortFolderJobs(progressed).map((j) => j.jobId)).toEqual(ordered);
+
+    // LC-75: each drop numbers its folders from 0; the later drop comes after the earlier one.
+    const drops = (state: "waiting" | "done") => sortFolderJobs([
+      makeJob({ jobId: "b0", position: 0, name: "b0", state, createdAtMs: 2_000, completedAtMs: 9_000 }),
+      makeJob({ jobId: "a1", position: 1, name: "a1", state, createdAtMs: 1_000, completedAtMs: 9_000 }),
+      makeJob({ jobId: "b1", position: 1, name: "b1", state, createdAtMs: 2_000, completedAtMs: 9_000 }),
+      makeJob({ jobId: "a0", position: 0, name: "a0", state, createdAtMs: 1_000, completedAtMs: 9_000 }),
+    ]).map((j) => j.jobId);
+    expect(drops("waiting")).toEqual(["a0", "a1", "b0", "b1"]);
+    expect(drops("done")).toEqual(["b1", "b0", "a1", "a0"]);
 
     // 2 000 jobs time budget (best of 5 after warm run, same pattern as OPT-P01).
     const twoThousand: UploadFolderJob[] = Array.from({ length: 2_000 }, (_, idx) => {

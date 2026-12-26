@@ -26,6 +26,8 @@ export interface UploadFolderJob {
   filesFailed: number;
   filesSkipped: number;
   speedBps: number;
+  /** A file, a portion or the end check of the job is under way. */
+  sending: boolean;
   createdAtMs: number;
   completedAtMs: number | null;
 }
@@ -190,6 +192,7 @@ export function parseUploadFolderJob(raw: unknown): UploadFolderJob | null {
     !isNonNegativeInt(raw.filesFailed) ||
     !isNonNegativeInt(raw.filesSkipped) ||
     !isNonNegativeInt(raw.speedBps) ||
+    typeof raw.sending !== "boolean" ||
     !isNonNegativeInt(raw.createdAtMs) ||
     !isNullableNonNegativeInt(raw.completedAtMs)
   ) {
@@ -210,6 +213,7 @@ export function parseUploadFolderJob(raw: unknown): UploadFolderJob | null {
     filesFailed: raw.filesFailed,
     filesSkipped: raw.filesSkipped,
     speedBps: raw.speedBps,
+    sending: raw.sending,
     createdAtMs: raw.createdAtMs,
     completedAtMs: raw.completedAtMs ?? null,
   };
@@ -390,10 +394,12 @@ export function sortFolderJobs(jobs: readonly UploadFolderJob[]): UploadFolderJo
       const aTime = a.completedAtMs ?? a.createdAtMs;
       const bTime = b.completedAtMs ?? b.createdAtMs;
       if (aTime !== bTime) return bTime - aTime;
+      if (a.createdAtMs !== b.createdAtMs) return b.createdAtMs - a.createdAtMs;
       if (a.position !== b.position) return b.position - a.position;
     } else {
-      if (a.position !== b.position) return a.position - b.position;
+      // LC-75: each drop numbers its folders from 0, so the earlier drop comes first.
       if (a.createdAtMs !== b.createdAtMs) return a.createdAtMs - b.createdAtMs;
+      if (a.position !== b.position) return a.position - b.position;
     }
     return a.jobId < b.jobId ? -1 : a.jobId > b.jobId ? 1 : 0;
   });
@@ -549,6 +555,11 @@ export function computeFolderTotal(
 
 export function isFolderJobActive(job: Pick<UploadFolderJob, "state">): boolean {
   return job.state === "counting" || job.state === "waiting" || job.state === "running";
+}
+
+/** LC-70: what quitting and logging out name; a paused job counts while a file is still being sent. */
+export function countsAsTransfer(job: Pick<UploadFolderJob, "state" | "sending">): boolean {
+  return isFolderJobActive(job) || (job.state === "paused" && job.sending);
 }
 
 export function isFolderJobHardStopped(pace: UploadPace): boolean {

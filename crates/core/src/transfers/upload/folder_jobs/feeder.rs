@@ -299,7 +299,7 @@ impl Engine {
         Some((job.record.state.feedable(), job.record.clone()))
     }
 
-    /// The first job in the order of the drop. LUP-B29: a job whose list has
+    /// The first job in the order of the drops, LC-75. LUP-B29: a job whose list has
     /// failed comes after the others, and not while one file tests the gate:
     /// its next failure would close the gate before that file is through.
     pub(super) fn next_folder_job(
@@ -311,7 +311,10 @@ impl Engine {
             .values()
             .filter(|job| job.record.state.feedable() && eligible(job))
             .filter(|job| job.list_failures.0 == 0 || !testing)
-            .min_by_key(|job| (job.list_failures.0, job.record.position))
+            .min_by_key(|job| {
+                let record = &job.record;
+                (job.list_failures.0, record.created_at, record.position)
+            })
             .map(|job| job.record.clone())
     }
 
@@ -490,6 +493,7 @@ impl Engine {
         job.record.cursor = cursor;
         job.record.files_skipped += portion.skipped.len() as u64;
         job.record.bytes_done += skipped_bytes;
+        job.add_unsent(skipped_bytes);
         job.walk_done = portion.exhausted;
         job.listings = portion.listings;
         job.source_finished = portion.source_finished;

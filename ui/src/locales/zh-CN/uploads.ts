@@ -117,6 +117,7 @@ export const uploads = {
   folderFailedFiles: (count: string) => `${count} 个没有上传`,
   folderWaiting: (filesTotal: string | null) =>
     filesTotal !== null ? `等待中 · ${filesTotal} 个文件` : "等待中",
+  folderWaitingPart: (ratio: string) => `等待中 · ${ratio}`,
   folderCounting: (filesTotal: string | null) =>
     filesTotal !== null ? `正在统计 · ${filesTotal} 个文件` : "正在统计…",
   folderSlowedRow: "已暂停片刻",

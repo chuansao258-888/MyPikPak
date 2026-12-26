@@ -219,6 +219,7 @@ impl Engine {
         runtime.attempt = attempt;
         runtime.stop = Some(tx);
         runtime.speed = None;
+        runtime.already_on_server = false;
         runtime.speed_window = (self.clock.now_ms(), record.bytes);
         let checkpoint = runtime.upload_checkpoint.clone();
         let view = runtime.view();

@@ -52,9 +52,18 @@ pub(in crate::transfers) struct FolderJobRuntime {
     pub open_tasks: usize,
     pub speed_window: (u64, u64),
     pub speed_bps: u64,
+    pub speed_seen: u64,
+    /// When the last flush saw a file of this job being sent.
+    pub sent_at: Option<u64>,
 }
 
 impl FolderJobRuntime {
+    /// Bytes that count as done although this app did not send them now.
+    pub fn add_unsent(&mut self, bytes: u64) {
+        self.speed_seen += bytes;
+        self.speed_window.1 += bytes;
+    }
+
     pub(in crate::transfers) fn new(
         record: UploadFolderJobRecord,
         files_failed: u64,
@@ -73,6 +82,8 @@ impl FolderJobRuntime {
             open_tasks: 0,
             speed_window: (now, bytes_done),
             speed_bps: 0,
+            speed_seen: bytes_done,
+            sent_at: None,
         }
     }
 

@@ -52,6 +52,7 @@ function makeJob(partial: Partial<UploadFolderJob> & Pick<UploadFolderJob, "jobI
     filesFailed: 0,
     filesSkipped: 0,
     speedBps: 0,
+    sending: partial.state === "running",
     createdAtMs: 1_766_700_000_000 + partial.position * 1000,
     completedAtMs: null,
     ...partial,
@@ -549,7 +550,7 @@ export function syntheticUploads(
       if (action === "pause") {
         folderJobs = folderJobs.map((job) => {
           if ((!all && !targetSet.has(job.jobId)) || !["counting", "waiting", "running"].includes(job.state)) return job;
-          const next = { ...job, state: "paused" as const, speedBps: 0 };
+          const next = { ...job, state: "paused" as const, speedBps: 0, sending: false };
           changed.push(next);
           return next;
         });
@@ -567,7 +568,9 @@ export function syntheticUploads(
             ...job,
             state: nextState,
             reason: null,
-            speedBps: nextState === "running" && uploadPace.state === "open" ? Math.round(6.2 * MB) : 0,
+            // LC-68: a file that starts again has no speed yet.
+            speedBps: 0,
+            sending: nextState === "running",
           };
           changed.push(next);
           return next;
@@ -580,7 +583,7 @@ export function syntheticUploads(
             kept.push(job);
           } else if (job.state === "running") {
             // LUP-B37: core moves a running job to stopped(cancelled) while files drain, then removes it.
-            const stopped = { ...job, state: "stopped" as const, reason: "cancelled", speedBps: 0 };
+            const stopped = { ...job, state: "stopped" as const, reason: "cancelled", speedBps: 0, sending: false };
             kept.push(stopped);
             changed.push(stopped);
             draining.push(job.jobId);

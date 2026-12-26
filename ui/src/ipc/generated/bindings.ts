@@ -4721,6 +4721,7 @@ export type UploadFolderJobDto_Deserialize = {
 	filesFailed: number,
 	filesSkipped: number,
 	speedBps: number,
+	sending: boolean,
 	createdAtMs: number,
 	completedAtMs?: number | null,
 };
@@ -4740,6 +4741,7 @@ export type UploadFolderJobDto_Serialize = {
 	filesFailed: number,
 	filesSkipped: number,
 	speedBps: number,
+	sending: boolean,
 	createdAtMs: number,
 	completedAtMs: number | null,
 };

@@ -111,8 +111,10 @@ confirm dialog is open. One drop takes up to 2 000 folders and 500 000 files.
 `UploadFolderJob` = `{jobId, position, name, targetFolderId:string|null,
 targetLabel, state:"counting"|"waiting"|"running"|"paused"|"stopped"|"done",
 reason:string|null, filesTotal:number|null, bytesTotal:number|null, filesDone,
-bytesDone, filesFailed, filesSkipped, speedBps, createdAtMs,
-completedAtMs:number|null}`. `filesDone` includes skipped files; `filesFailed`
+bytesDone, filesFailed, filesSkipped, speedBps, sending:boolean, createdAtMs,
+completedAtMs:number|null}`. `sending` is true while a file, a portion or the end
+check of the job is under way, also after a pause until the last file has ended.
+`filesDone` includes skipped files; `filesFailed`
 is counted from the failed rows, never from a second counter. `reason` codes:
 `space`, `traffic`, `daily`, `target_deleted`, `target_parent_deleted`,
 `source_missing`, `source_unreadable`, `storage_failed`, `folder_too_large`,

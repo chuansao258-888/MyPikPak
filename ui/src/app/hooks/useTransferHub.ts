@@ -14,6 +14,7 @@ import {
   applyFolderStreamEvent,
   createFolderSyncState,
   folderRowId,
+  countsAsTransfer,
   isFolderJobActive,
   isFolderJobFailed,
   parseTransferPortError,
@@ -510,6 +511,8 @@ export function useTransferHub({
       }));
       return {
         activeCount: active.length + activeFolders.length,
+        // LC-70: paused folders that still send; 「注销」 names them, the lists do not.
+        pausedSendingCount: folderJobs.filter((job) => !isFolderJobActive(job) && countsAsTransfer(job)).length,
         completedCount: scoped.filter((task) => task.state === "completed").length + completedFolders.length,
         failedCount: scoped.filter((task) => task.state === "failed" || task.state === "notAdded").length + failedFolders.length,
         recent: [...folderRecent, ...taskRecent],

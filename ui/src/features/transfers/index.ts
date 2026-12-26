@@ -29,6 +29,7 @@ export {
   canResumeFolderJob,
   canStillSendFolderJobs,
   computeFolderTotal,
+  countsAsTransfer,
   createFolderSyncState,
   folderRowId,
   isFolderJobActive,
