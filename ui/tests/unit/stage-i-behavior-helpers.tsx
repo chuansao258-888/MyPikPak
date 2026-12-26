@@ -80,6 +80,7 @@ export function renderApp(options: {
   uploadPort?: UploadPort;
   drive?: DrivePort;
   searchPort?: SearchPort;
+  libraryPort?: AppProps["libraryPort"];
   canListTrash?: boolean;
 } = {}) {
   const control = sessionControl();
@@ -92,6 +93,7 @@ export function renderApp(options: {
       trashPort={options.trashPort}
       uploadPort={options.uploadPort}
       searchPort={options.searchPort}
+      libraryPort={options.libraryPort}
       canListTrash={options.canListTrash}
       drivePort={options.drive ?? drivePort()} />,
   );

@@ -1,25 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { queryPageHeading } from "../../components";
 import type { CloudTaskFilter } from "../../features/cloud-downloads";
+import type { ScrapeChip } from "../../features/library";
 import { queryPressedSegment, type TransferFilter, type TransferSegment } from "../../features/transfers";
 import type { AppRoute } from "../routes";
 
 export type { TransferSegment } from "../../features/transfers";
 export type TransferSegmentControl = ReturnType<typeof useTransferSegment>;
 
-/** The filters a segment can open with; `scrape` gets its own type with its page. */
+/** The filters a segment can open with. */
 export interface SegmentFilters {
   download: TransferFilter;
   upload: TransferFilter;
   cloud: CloudTaskFilter;
-  scrape: string;
+  scrape: ScrapeChip;
 }
 
 /** SCT-1: opens 传输 at a segment. Without one, or with one this account cannot use, it shows the last. */
 export type OpenSegment = <S extends TransferSegment>(segment?: S, filter?: SegmentFilters[S]) => void;
-
-/** The page 刮削 turns this on. */
-const SCRAPE_SEGMENT_READY: boolean = false;
 
 interface SegmentState {
   chosen: TransferSegment;
@@ -47,7 +45,7 @@ export function useTransferSegment({
 
   const available = useMemo<readonly TransferSegment[]>(() => {
     const usable: Record<TransferSegment, boolean> = {
-      download: hasTransfers, upload: canUpload, cloud: hasCloud, scrape: SCRAPE_SEGMENT_READY && hasLibrary,
+      download: hasTransfers, upload: canUpload, cloud: hasCloud, scrape: hasLibrary,
     };
     return (["download", "upload", "cloud", "scrape"] as const).filter((segment) => usable[segment]);
   }, [hasTransfers, canUpload, hasCloud, hasLibrary]);

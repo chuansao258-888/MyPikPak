@@ -45,10 +45,10 @@ async function openTransfers() {
   return { user, toTransfers };
 }
 
-it("sct_1_only_usable_segments_show_and_scrape_waits_for_its_page", () => {
-  expect(segmentHook().result.current.available).toEqual(["download", "upload", "cloud"]);
+it("sct_1_only_usable_segments_show", () => {
+  expect(segmentHook().result.current.available).toEqual(["download", "upload", "cloud", "scrape"]);
   const cloudOnly = segmentHook({ hasTransfers: false, canUpload: false, hasCloud: true, hasLibrary: true });
-  expect(cloudOnly.result.current.available).toEqual(["cloud"]);
+  expect(cloudOnly.result.current.available).toEqual(["cloud", "scrape"]);
   expect(cloudOnly.result.current.segment).toBe("cloud");
   const none = segmentHook({ hasTransfers: false, canUpload: false, hasCloud: false, hasLibrary: false });
   act(() => none.result.current.openSegment("cloud"));

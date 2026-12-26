@@ -5,7 +5,7 @@ import { TransferSegments, type TransferTask } from "../../features/transfers";
 import { UploadAdmissionNotice } from "../../features/uploads";
 import { zhCN } from "../../locales/zh-CN";
 import { ContentErrorBoundary } from "./ContentErrorBoundary";
-import { CloudTasksPage, TransfersPage } from "./pageLoads";
+import { CloudTasksPage, ScrapePage, TransfersPage } from "./pageLoads";
 import { PageShell } from "./pageShells";
 import type { WorkspacePagesProps } from "./props";
 
@@ -24,7 +24,7 @@ export function TransferPages({ props, prefetchedCloud }: {
       case "download":
       case "upload": return <QueueSegment props={props} kind={segment} segments={segments} />;
       case "cloud": return <CloudSegment props={props} prefetchedPage={prefetchedCloud} segments={segments} />;
-      case "scrape": return null;
+      case "scrape": return <ScrapeSegment props={props} segments={segments} />;
     }
   };
   return (
@@ -97,6 +97,21 @@ function QueueSegment({ props, kind, segments }: {
         transfers.setTransferNotice(null);
         onActivePageChange("files");
       }}
+    />
+  );
+}
+
+function ScrapeSegment({ props: { transferSegment, onActivePageChange }, segments }: {
+  props: WorkspacePagesProps;
+  segments: ReactNode;
+}) {
+  return (
+    <ScrapePage
+      segments={segments}
+      onPageReady={transferSegment.onPageReady}
+      initialFilter={transferSegment.filters.scrape}
+      onFilterChange={(filter) => transferSegment.keepFilter("scrape", filter)}
+      onGoToLibrary={() => onActivePageChange("library")}
     />
   );
 }
