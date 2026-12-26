@@ -24,6 +24,17 @@ use mypikpak_domain::playback::{
 };
 
 pub use crate::limits::MPV_CONTROLLER_TICK_MIN_INTERVAL;
+use crate::limits::{MPV_EOF_FAILURE_MARGIN_MS, MPV_SEEK_TARGET_REACHED_MS};
+
+fn failure_for_record(
+    recorded: Option<mypikpak_core::playback::UpstreamFailureClass>,
+) -> PlaybackFailure {
+    if recorded == Some(mypikpak_core::playback::UpstreamFailureClass::NetworkFailed) {
+        PlaybackFailure::NetworkFailed
+    } else {
+        PlaybackFailure::LinkExpired
+    }
+}
 
 /// Maps libmpv end-file error and source locality to `PlaybackFailure` (M8-R86).
 /// Local file sources always yield `MediaUnavailable`; a network load failure
@@ -47,11 +58,7 @@ pub fn map_mpv_failure(
         MPV_ERROR_LOADING_FAILED | 0 => {
             let recorded =
                 lookup.and_then(|lookup| stream_id.and_then(|id| lookup.last_stream_failure(id)));
-            if recorded == Some(mypikpak_core::playback::UpstreamFailureClass::NetworkFailed) {
-                PlaybackFailure::NetworkFailed
-            } else {
-                PlaybackFailure::LinkExpired
-            }
+            failure_for_record(recorded)
         }
         _ => PlaybackFailure::MediaUnavailable,
     }
@@ -296,10 +303,12 @@ pub(crate) struct EventTrackState {
     started: bool,
     position_ms: u64,
     duration_ms: u64,
+    seek_target_ms: Option<u64>,
     paused: bool,
     paused_for_cache: bool,
     seeking: bool,
     eof_reached: bool,
+    terminal_failure: Option<PlaybackFailure>,
     last_tick_at: Option<Instant>,
     tracks: Vec<MediaTrack>,
     audio_track: Option<String>,
@@ -314,10 +323,12 @@ impl Default for EventTrackState {
             started: false,
             position_ms: 0,
             duration_ms: 0,
+            seek_target_ms: None,
             paused: false,
             paused_for_cache: false,
             seeking: false,
             eof_reached: false,
+            terminal_failure: None,
             last_tick_at: None,
             tracks: Vec::new(),
             audio_track: None,
@@ -338,6 +349,14 @@ impl EventTrackState {
         self.position_ms
     }
 
+    pub(crate) fn set_seek_target(&mut self, position_ms: u64) {
+        self.seek_target_ms = Some(position_ms);
+    }
+
+    fn failure_position_ms(&self) -> u64 {
+        self.seek_target_ms.unwrap_or(self.position_ms)
+    }
+
     fn is_buffering(&self) -> bool {
         self.paused_for_cache || self.seeking
     }
@@ -345,6 +364,9 @@ impl EventTrackState {
     fn current_phase(&self) -> PlaybackPhase {
         if !self.started {
             return self.not_started_phase;
+        }
+        if let Some(failure) = self.terminal_failure {
+            return PlaybackPhase::Failed(failure);
         }
         if self.eof_reached && self.paused {
             PlaybackPhase::Ended
@@ -388,6 +410,54 @@ impl EventTrackState {
     }
 }
 
+fn eof_end_or_failure(
+    state: &EventTrackState,
+    is_local_file: bool,
+    lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>,
+    stream_id: Option<&str>,
+) -> Option<(PlaybackFailure, u64)> {
+    if is_local_file {
+        return None;
+    }
+    let recorded =
+        lookup.and_then(|lookup| stream_id.and_then(|id| lookup.last_stream_failure(id)))?;
+    // The end is where playback stands, not where the user wanted to go.
+    if state.duration_ms != 0
+        && state.duration_ms.saturating_sub(state.position_ms) <= MPV_EOF_FAILURE_MARGIN_MS
+    {
+        return None;
+    }
+    Some((
+        failure_for_record(Some(recorded)),
+        state.failure_position_ms(),
+    ))
+}
+
+fn failure_event(
+    key: &SessionKey,
+    st: &mut EventTrackState,
+    failure: PlaybackFailure,
+    position_ms: u64,
+) -> PlaybackEvent {
+    st.started = true;
+    st.position_ms = position_ms;
+    st.seek_target_ms = None;
+    st.terminal_failure = Some(failure);
+    PlaybackEvent {
+        session: key.clone(),
+        kind: PlaybackEventKind::Failed,
+        state: Some(PlaybackState {
+            phase: PlaybackPhase::Failed(failure),
+            position_ms,
+            duration_ms: st.duration_ms,
+            ..PlaybackState::default()
+        }),
+        position_ms: Some(position_ms),
+        tracks: None,
+        film: None,
+    }
+}
+
 pub(crate) fn translate_event(
     key: &SessionKey,
     state_lock: &Mutex<EventTrackState>,
@@ -398,6 +468,11 @@ pub(crate) fn translate_event(
 ) -> Vec<PlaybackEvent> {
     let mut out = Vec::new();
     let mut st = mypikpak_core::sync::lock(state_lock);
+    // LC-76 b: nothing that mpv sends after the failure may replace it (keep-open
+    // pauses, a late restart, a tick of the old position). The next start is new state.
+    if st.terminal_failure.is_some() && !matches!(decoded, MpvDecodedEvent::Shutdown) {
+        return out;
+    }
     match decoded {
         MpvDecodedEvent::Property(name, value) => match name.as_str() {
             "time-pos" => {
@@ -405,6 +480,11 @@ pub(crate) fn translate_event(
                     && secs.is_finite()
                 {
                     st.position_ms = (secs.max(0.0) * 1000.0).round() as u64;
+                    if let Some(target) = st.seek_target_ms
+                        && st.position_ms.abs_diff(target) <= MPV_SEEK_TARGET_REACHED_MS
+                    {
+                        st.seek_target_ms = None;
+                    }
                     let now = crate::platform::clock::monotonic_now();
                     let due = st.last_tick_at.is_none_or(|prev| {
                         now.duration_since(prev) >= MPV_CONTROLLER_TICK_MIN_INTERVAL
@@ -489,13 +569,19 @@ pub(crate) fn translate_event(
             }
             "eof-reached" => {
                 if let MpvValue::Flag(true) = value {
-                    st.eof_reached = true;
-                    out.push(state_changed_event(
-                        key,
-                        PlaybackPhase::Ended,
-                        st.position_ms,
-                        st.duration_ms,
-                    ));
+                    if let Some((failure, position_ms)) =
+                        eof_end_or_failure(&st, is_local_file, lookup, stream_id)
+                    {
+                        out.push(failure_event(key, &mut st, failure, position_ms));
+                    } else {
+                        st.eof_reached = true;
+                        out.push(state_changed_event(
+                            key,
+                            PlaybackPhase::Ended,
+                            st.position_ms,
+                            st.duration_ms,
+                        ));
+                    }
                 } else if let MpvValue::Flag(false) = value {
                     st.eof_reached = false;
                 }
@@ -528,28 +614,23 @@ pub(crate) fn translate_event(
         MpvDecodedEvent::EndFile { reason, error } => {
             st.started = true;
             if reason == MPV_END_FILE_REASON_EOF {
-                st.eof_reached = true;
-                out.push(state_changed_event(
-                    key,
-                    PlaybackPhase::Ended,
-                    st.position_ms,
-                    st.duration_ms,
-                ));
+                if let Some((failure, position_ms)) =
+                    eof_end_or_failure(&st, is_local_file, lookup, stream_id)
+                {
+                    out.push(failure_event(key, &mut st, failure, position_ms));
+                } else {
+                    st.eof_reached = true;
+                    out.push(state_changed_event(
+                        key,
+                        PlaybackPhase::Ended,
+                        st.position_ms,
+                        st.duration_ms,
+                    ));
+                }
             } else if reason == MPV_END_FILE_REASON_ERROR {
                 let failure = map_mpv_failure(error, is_local_file, lookup, stream_id);
-                out.push(PlaybackEvent {
-                    session: key.clone(),
-                    kind: PlaybackEventKind::Failed,
-                    state: Some(PlaybackState {
-                        phase: PlaybackPhase::Failed(failure),
-                        position_ms: st.position_ms,
-                        duration_ms: st.duration_ms,
-                        ..PlaybackState::default()
-                    }),
-                    position_ms: Some(st.position_ms),
-                    tracks: None,
-                    film: None,
-                });
+                let position_ms = st.failure_position_ms();
+                out.push(failure_event(key, &mut st, failure, position_ms));
             }
         }
         MpvDecodedEvent::Shutdown => {
@@ -604,7 +685,18 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+    use mypikpak_core::playback::{StreamFailureLookup, UpstreamFailureClass};
     use mypikpak_domain::playback::{PlaybackId, WindowLabel};
+
+    struct FixedLookup(Option<UpstreamFailureClass>);
+
+    impl StreamFailureLookup for FixedLookup {
+        fn record_stream_failure(&self, _stream_id: &str, _class: UpstreamFailureClass) {}
+
+        fn last_stream_failure(&self, _stream_id: &str) -> Option<UpstreamFailureClass> {
+            self.0
+        }
+    }
 
     fn key() -> SessionKey {
         SessionKey {
@@ -619,6 +711,54 @@ mod tests {
             .into_iter()
             .find_map(|event| event.state.map(|state| state.phase))
             .expect("state event")
+    }
+
+    fn state_at(position_ms: u64, duration_ms: u64) -> Mutex<EventTrackState> {
+        let mut state = EventTrackState::default();
+        state.started = true;
+        state.position_ms = position_ms;
+        state.duration_ms = duration_ms;
+        Mutex::new(state)
+    }
+
+    fn translate(
+        state: &Mutex<EventTrackState>,
+        lookup: Option<&FixedLookup>,
+        is_local_file: bool,
+        decoded: MpvDecodedEvent,
+    ) -> Vec<PlaybackEvent> {
+        translate_event(
+            &key(),
+            state,
+            is_local_file,
+            lookup.map(|lookup| lookup as &dyn StreamFailureLookup),
+            Some("stream-1"),
+            decoded,
+        )
+    }
+
+    fn assert_single_phase(events: &[PlaybackEvent], expected: PlaybackPhase) {
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].state.as_ref().expect("state").phase, expected);
+        assert_eq!(
+            events[0].kind,
+            if matches!(expected, PlaybackPhase::Failed(_)) {
+                PlaybackEventKind::Failed
+            } else {
+                PlaybackEventKind::StateChanged
+            }
+        );
+    }
+
+    fn eof_property() -> MpvDecodedEvent {
+        MpvDecodedEvent::Property("eof-reached".into(), MpvValue::Flag(true))
+    }
+
+    fn end_file_eof() -> MpvDecodedEvent {
+        MpvDecodedEvent::EndFile {
+            reason: MPV_END_FILE_REASON_EOF,
+            error: 0,
+        }
     }
 
     #[test]
@@ -754,5 +894,202 @@ mod tests {
             MpvDecodedEvent::PlaybackRestart,
         );
         assert_eq!(phase(restarted), PlaybackPhase::Playing);
+    }
+
+    #[test]
+    fn lc76_a_eof_property_uses_standing_failure_class() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+
+        let auth = FixedLookup(Some(UpstreamFailureClass::AuthExpired));
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&auth), false, eof_property());
+        assert_single_phase(&events, PlaybackPhase::Failed(PlaybackFailure::LinkExpired));
+
+        let no_record = FixedLookup(None);
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&no_record), false, eof_property());
+        assert_single_phase(&events, PlaybackPhase::Ended);
+    }
+
+    #[test]
+    fn lc76_a_eof_property_respects_margin_unknown_duration_and_local_files() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+
+        let state = state_at(55_000, 60_000);
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(&events, PlaybackPhase::Ended);
+
+        let state = state_at(56_000, 60_000);
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(&events, PlaybackPhase::Ended);
+
+        let state = state_at(10_000, 0);
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&network), true, eof_property());
+        assert_single_phase(&events, PlaybackPhase::Ended);
+    }
+
+    #[test]
+    fn lc76_a_end_file_eof_uses_standing_failure_class() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&network), false, end_file_eof());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+
+        let auth = FixedLookup(Some(UpstreamFailureClass::AuthExpired));
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&auth), false, end_file_eof());
+        assert_single_phase(&events, PlaybackPhase::Failed(PlaybackFailure::LinkExpired));
+
+        let no_record = FixedLookup(None);
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&no_record), false, end_file_eof());
+        assert_single_phase(&events, PlaybackPhase::Ended);
+    }
+
+    #[test]
+    fn lc76_a_end_file_eof_respects_margin_unknown_duration_and_local_files() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&network), false, end_file_eof());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+
+        let state = state_at(55_000, 60_000);
+        let events = translate(&state, Some(&network), false, end_file_eof());
+        assert_single_phase(&events, PlaybackPhase::Ended);
+
+        let state = state_at(10_000, 0);
+        let events = translate(&state, Some(&network), false, end_file_eof());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+
+        let state = state_at(10_000, 60_000);
+        let events = translate(&state, Some(&network), true, end_file_eof());
+        assert_single_phase(&events, PlaybackPhase::Ended);
+    }
+
+    #[test]
+    fn lc76_b_failed_eof_suppresses_late_keep_open_properties() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        for first in [eof_property(), end_file_eof()] {
+            let state = state_at(10_000, 60_000);
+            let events = translate(&state, Some(&network), false, first);
+            assert_single_phase(
+                &events,
+                PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+            );
+
+            for name in ["pause", "seeking", "paused-for-cache", "eof-reached"] {
+                let events = translate(
+                    &state,
+                    Some(&network),
+                    false,
+                    MpvDecodedEvent::Property(name.into(), MpvValue::Flag(true)),
+                );
+                assert!(events.is_empty(), "{name}: {events:?}");
+            }
+            for late in [
+                MpvDecodedEvent::PlaybackRestart,
+                MpvDecodedEvent::Property("time-pos".into(), MpvValue::Double(3.0)),
+                end_file_eof(),
+            ] {
+                let events = translate(&state, Some(&network), false, late.clone());
+                assert!(events.is_empty(), "{late:?}: {events:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn lc76_a_a_seek_to_the_last_seconds_without_network_is_not_the_end() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        let state = state_at(48_000, 720_000);
+        mypikpak_core::sync::lock(&state).set_seek_target(719_000);
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+        assert_eq!(events[0].position_ms, Some(719_000));
+    }
+
+    #[test]
+    fn lc76_c_seek_target_is_failure_position_until_reached() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        let state = Mutex::new({
+            let mut state = EventTrackState::default();
+            state.started = true;
+            state.duration_ms = 720_000;
+            state.set_seek_target(621_000);
+            state
+        });
+        let _ = translate(
+            &state,
+            Some(&network),
+            false,
+            MpvDecodedEvent::Property("time-pos".into(), MpvValue::Double(48.0)),
+        );
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+        assert_eq!(events[0].position_ms, Some(621_000));
+        assert_eq!(
+            events[0].state.as_ref().expect("state").position_ms,
+            621_000
+        );
+
+        let state = Mutex::new({
+            let mut state = EventTrackState::new(PlaybackPhase::Loading);
+            assert_eq!(state.seek_target_ms, None);
+            state.started = true;
+            state.duration_ms = 720_000;
+            state.set_seek_target(621_000);
+            state
+        });
+        for secs in [620.0, 700.0] {
+            let _ = translate(
+                &state,
+                Some(&network),
+                false,
+                MpvDecodedEvent::Property("time-pos".into(), MpvValue::Double(secs)),
+            );
+        }
+        let events = translate(&state, Some(&network), false, eof_property());
+        assert_single_phase(
+            &events,
+            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+        );
+        assert_eq!(events[0].position_ms, Some(700_000));
+        assert_eq!(
+            events[0].state.as_ref().expect("state").position_ms,
+            700_000
+        );
     }
 }

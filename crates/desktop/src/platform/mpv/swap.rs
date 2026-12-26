@@ -536,14 +536,13 @@ pub(crate) fn switch_candidate_sync(
     // only issue a follow-up seek when the old stream moved meaningfully while
     // loading. If the candidate already loaded at a non-zero `start.position_ms`,
     // keep that position rather than aborting the whole switch on a slow seek.
-    if pos_ms > 0
-        && pos_ms.abs_diff(start.position_ms) > MPV_SWITCH_SEEK_SKIP_DRIFT_MS
-        && cand.seek_exact(pos_ms, MPV_SWITCH_SEEK_TIMEOUT).is_err()
-        && start.position_ms == 0
-    {
-        let _ = cand.close();
-        cleanup_temp_files(&mut subs);
-        return Err(DomainError::NetworkFailed);
+    if pos_ms > 0 && pos_ms.abs_diff(start.position_ms) > MPV_SWITCH_SEEK_SKIP_DRIFT_MS {
+        mypikpak_core::sync::lock(&cand_ts).set_seek_target(pos_ms);
+        if cand.seek_exact(pos_ms, MPV_SWITCH_SEEK_TIMEOUT).is_err() && start.position_ms == 0 {
+            let _ = cand.close();
+            cleanup_temp_files(&mut subs);
+            return Err(DomainError::NetworkFailed);
+        }
     }
     old_fwd.store(false, Ordering::SeqCst);
     let _ = old_player.set_property_string("mute", "yes");

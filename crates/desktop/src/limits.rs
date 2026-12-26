@@ -50,6 +50,8 @@ pub const MPV_MAX_RELEASED_KEYS: usize = 256;
 pub const MPV_CONTROLLER_TICK_MIN_INTERVAL: Duration = Duration::from_millis(100);
 /// Timeout applied to mpv commands awaited synchronously.
 pub const MPV_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
+/// End-of-stream distance that still counts as the normal last five seconds.
+pub const MPV_EOF_FAILURE_MARGIN_MS: u64 = 5_000;
 /// How long `Player::close` waits for the event thread to exit.
 pub const MPV_CLOSE_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a switch waits for the candidate player to become ready.
@@ -59,6 +61,8 @@ pub const MPV_SWITCH_SEEK_TIMEOUT: Duration =
     Duration::from_millis(mypikpak_domain::limits::HTTP_REQUEST_TIMEOUT_MS);
 /// Position drift (ms) below which a switch skips its follow-up seek.
 pub const MPV_SWITCH_SEEK_SKIP_DRIFT_MS: u64 = 500;
+/// How close playback must reach a seek target before it stops replacing the failure position.
+pub const MPV_SEEK_TARGET_REACHED_MS: u64 = 10_000;
 /// Idle pause duration before audio silence is released.
 pub const MPV_PAUSE_SILENCE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// Age after which temporary subtitle files are removed.
