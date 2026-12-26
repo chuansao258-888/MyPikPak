@@ -77,6 +77,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (30, migrations::checksum(migrations::MIGRATIONS[29].sql)),
             (31, migrations::checksum(migrations::MIGRATIONS[30].sql)),
             (32, migrations::checksum(migrations::MIGRATIONS[31].sql)),
+            (33, migrations::checksum(migrations::MIGRATIONS[32].sql)),
         ]
     );
 }
@@ -89,7 +90,7 @@ fn lup_merge_0031_inserts_before_applied_0032() {
     let mut conn = Connection::open(dir.path().join("merge.sqlite3")).unwrap();
     let early: Vec<migrations::Migration> = migrations::MIGRATIONS
         .iter()
-        .filter(|m| m.version != 31)
+        .filter(|m| m.version <= 32 && m.version != 31)
         .map(|m| migrations::Migration {
             version: m.version,
             sql: m.sql,
@@ -104,7 +105,8 @@ fn lup_merge_0031_inserts_before_applied_0032() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(versions.last(), Some(&32));
+    assert_eq!(versions.last(), Some(&33));
+    assert!(versions.contains(&32));
     assert!(versions.contains(&31));
     migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
 }

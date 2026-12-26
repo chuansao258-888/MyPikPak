@@ -11,7 +11,7 @@ use std::collections::HashMap;
 /// `library_we_count_*` triggers), so no page aggregates the kind partition.
 const ENTITIES_SQL: &str = "SELECT e.entity_id,e.name,e.avatar_entry_id,e.work_count,p.checked_at
 FROM library_entities AS e INDEXED BY idx_library_entities_count
-LEFT JOIN library_actor_photos AS p
+LEFT JOIN library_actor_photos AS p INDEXED BY idx_library_actor_photos_state
   ON p.account_scope=e.account_scope AND p.folded_name=e.folded_name AND p.state='ok'
 WHERE e.account_scope=?1 AND e.kind=?2 AND e.work_count>0
 __CURSOR__
@@ -34,11 +34,11 @@ const DETAIL_SQL: &str =
     "SELECT code,manual_code,title,original_title,release_date,runtime_min,rating,plot,source,state
 FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
 
-const WORK_ENTITY_SQL: &str = "SELECT e.kind,e.entity_id,e.name,e.avatar_entry_id,p.checked_at
+pub(super) const WORK_ENTITY_SQL: &str = "SELECT e.kind,e.entity_id,e.name,e.avatar_entry_id,p.checked_at
 FROM library_work_entities AS we
 JOIN library_entities AS e
   ON e.account_scope=we.account_scope AND e.entity_id=we.entity_id AND e.kind=we.kind
-LEFT JOIN library_actor_photos AS p
+LEFT JOIN library_actor_photos AS p INDEXED BY idx_library_actor_photos_state
   ON e.kind='actor' AND p.account_scope=e.account_scope AND p.folded_name=e.folded_name AND p.state='ok'
 WHERE we.account_scope=?1 AND we.folder_id=?2
 ORDER BY we.kind,we.ord,e.entity_id";

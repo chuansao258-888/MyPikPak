@@ -239,7 +239,9 @@ fn aph_r9_the_prune_and_the_saves_let_a_user_write_pass() {
         user_store
             .submit_foreground_for_test(move |conn| {
                 let names = conn
-                    .prepare("SELECT folded_name FROM library_actor_photos ORDER BY folded_name")
+                    .prepare(
+                        "SELECT folded_name FROM library_actor_photos INDEXED BY idx_library_actor_photos_state ORDER BY folded_name",
+                    )
                     .and_then(|mut stmt| {
                         stmt.query_map([], |row| row.get::<_, String>(0))?
                             .collect::<Result<Vec<_>, _>>()

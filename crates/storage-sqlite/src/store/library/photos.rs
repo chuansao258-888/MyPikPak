@@ -9,11 +9,11 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::V
 /// (`now_ms - ACTOR_PHOTO_NONE_FRESH_MS`).
 const MISSING_PREDICATE: &str = "e.kind='actor' AND e.work_count>0 AND e.avatar_entry_id IS NULL
 AND NOT EXISTS (
-  SELECT 1 FROM library_actor_photos AS p
+  SELECT 1 FROM library_actor_photos AS p INDEXED BY idx_library_actor_photos_state
   WHERE p.account_scope=e.account_scope AND p.folded_name=e.folded_name AND p.state='ok'
 )
 AND NOT EXISTS (
-  SELECT 1 FROM library_actor_photos AS p
+  SELECT 1 FROM library_actor_photos AS p INDEXED BY idx_library_actor_photos_state
   WHERE p.account_scope=e.account_scope AND p.folded_name=e.folded_name
     AND p.state='none' AND p.checked_at>=?2 AND p.work_count=e.work_count
 )";
@@ -68,11 +68,11 @@ WHERE e.account_scope=?1 AND e.kind='actor' AND e.entity_id IN (__IDS__)";
 
 const ACTOR_PHOTO_REFS_SQL: &str = "SELECT e.entity_id,p.checked_at
 FROM library_entities AS e
-JOIN library_actor_photos AS p
+JOIN library_actor_photos AS p INDEXED BY idx_library_actor_photos_state
   ON p.account_scope=e.account_scope AND p.folded_name=e.folded_name AND p.state='ok'
 WHERE e.account_scope=?1 AND e.kind='actor' AND e.entity_id IN (__IDS__)";
 
-const PRUNE_SQL: &str = "DELETE FROM library_actor_photos
+const PRUNE_SQL: &str = "DELETE FROM library_actor_photos INDEXED BY idx_library_actor_photos_state
 WHERE account_scope=?1
 AND NOT EXISTS (
   SELECT 1 FROM library_entities AS e
@@ -287,8 +287,10 @@ pub(super) fn prune_actor_photos(
 
 #[cfg(test)]
 mod plan_tests {
+    use super::super::entity_pages::{WORK_ENTITY_SQL, entities_query};
     use super::*;
     use crate::migrations;
+    use mypikpak_domain::library::EntitySort;
     use rusqlite::Connection;
 
     fn fixture() -> Connection {
@@ -312,7 +314,7 @@ mod plan_tests {
     }
 
     #[test]
-    fn aph_r3_missing_predicate_uses_entity_count_and_photo_pk() {
+    fn aph_r3_missing_predicate_uses_entity_count_and_photo_state_index() {
         let conn = fixture();
         let sql = MISSING_COUNT_SQL.replace("__MISSING__", MISSING_PREDICATE);
         let plan = plan(
@@ -325,8 +327,8 @@ mod plan_tests {
             "missing predicate entity index: {plan}"
         );
         assert!(
-            plan.contains("SEARCH p USING PRIMARY KEY"),
-            "missing predicate photo primary key: {plan}"
+            plan.matches(PHOTO_STATE_SEARCH).count() == 2,
+            "both missing predicate probes use the covering photo state index: {plan}"
         );
     }
 
@@ -369,6 +371,10 @@ mod plan_tests {
             "prune must seek the unique (account, kind, folded_name) index: {plan}"
         );
         assert!(!plan.contains("SCAN"), "prune must not scan actors: {plan}");
+        assert!(
+            plan.contains("SEARCH library_actor_photos USING INDEX idx_library_actor_photos_state"),
+            "prune candidate lookup uses the photo state index: {plan}"
+        );
     }
 
     #[test]
@@ -386,14 +392,14 @@ mod plan_tests {
     }
 
     #[test]
-    fn aph_r1_actor_photo_refs_use_entity_pk_and_photo_pk_without_the_image_column() {
+    fn aph_r1_actor_photo_refs_use_entity_pk_and_photo_state_index_without_the_image_column() {
         let conn = fixture();
         assert!(!ACTOR_PHOTO_REFS_SQL.contains("image"));
         let sql = ACTOR_PHOTO_REFS_SQL.replace("__IDS__", "?");
         let plan = plan(&conn, &sql, &[Value::Text("a".into()), Value::Integer(1)]);
         assert!(
-            plan.contains("SEARCH p USING PRIMARY KEY"),
-            "actor_photo_refs photo primary key: {plan}"
+            plan.contains(PHOTO_STATE_SEARCH),
+            "actor_photo_refs covering photo state index: {plan}"
         );
         assert!(
             plan.contains("SEARCH e USING INTEGER PRIMARY KEY"),
@@ -401,33 +407,28 @@ mod plan_tests {
         );
     }
 
-    #[test]
-    #[ignore = "perf: actor photos, 5k actors and 100 address rows"]
-    fn aph_perf_photo_queries_stay_within_plan_budgets() {
-        use crate::store::budget_support::budget;
-        use mypikpak_core::library::LibraryStore;
-        use mypikpak_domain::library::EntitySort;
-        use std::time::{Duration, Instant};
+    const PHOTO_STATE_SEARCH: &str = "SEARCH p USING COVERING INDEX idx_library_actor_photos_state";
 
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("photos-perf.sqlite");
-        let store = SqliteTransferStore::open(&path).unwrap();
-        {
-            let conn = Connection::open(&path).unwrap();
-            conn.execute_batch(
-                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000)
-                 INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name,work_count)
-                 SELECT i,'a','actor','Actor '||i,'actor'||i,1 FROM n;
-                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100)
-                 INSERT INTO library_actor_photos(account_scope,folded_name,state,checked_at,work_count,image)
-                 SELECT 'a','actor'||i,'ok',1000,1,zeroblob(49152) FROM n;",
-            )
-            .unwrap();
+    fn assert_photo_query_plans(conn: &Connection) {
+        let page_sql = entities_query(EntitySort::Count, false);
+        // SQLite can choose the covering index without a hint on an empty database.
+        for (sql, probes) in [
+            (MISSING_PREDICATE, 2),
+            (page_sql.as_str(), 1),
+            (ACTOR_PHOTO_REFS_SQL, 1),
+            (WORK_ENTITY_SQL, 1),
+        ] {
+            assert_eq!(
+                sql.matches("INDEXED BY idx_library_actor_photos_state")
+                    .count(),
+                probes,
+                "{sql}"
+            );
         }
-        let conn = Connection::open(&path).unwrap();
+
         let missing_sql = MISSING_COUNT_SQL.replace("__MISSING__", MISSING_PREDICATE);
         let missing_plan = plan(
-            &conn,
+            conn,
             &missing_sql,
             &[Value::Text("a".into()), Value::Integer(0)],
         );
@@ -436,12 +437,12 @@ mod plan_tests {
             "{missing_plan}"
         );
         assert!(
-            missing_plan.contains("SEARCH p USING PRIMARY KEY"),
+            missing_plan.matches(PHOTO_STATE_SEARCH).count() == 2,
             "{missing_plan}"
         );
         let page_plan = plan(
-            &conn,
-            &super::super::entity_pages::entities_query(EntitySort::Count, false),
+            conn,
+            &page_sql,
             &[
                 Value::Text("a".into()),
                 Value::Text("actor".into()),
@@ -455,25 +456,25 @@ mod plan_tests {
             "{page_plan}"
         );
         assert!(
-            page_plan.contains("SEARCH p USING PRIMARY KEY"),
+            page_plan.contains(PHOTO_STATE_SEARCH),
             "actor first page left join: {page_plan}"
         );
         let refs_sql = ACTOR_PHOTO_REFS_SQL.replace("__IDS__", "?");
         let refs_plan = plan(
-            &conn,
+            conn,
             &refs_sql,
             &[Value::Text("a".into()), Value::Integer(1)],
         );
         assert!(
-            refs_plan.contains("SEARCH p USING PRIMARY KEY"),
-            "100 addresses photo primary key: {refs_plan}"
+            refs_plan.contains(PHOTO_STATE_SEARCH),
+            "100 addresses covering photo state index: {refs_plan}"
         );
         assert!(
             refs_plan.contains("SEARCH e USING INTEGER PRIMARY KEY"),
             "100 addresses entity primary key: {refs_plan}"
         );
         let photo_plan = plan(
-            &conn,
+            conn,
             ACTOR_PHOTO_SQL,
             &[Value::Text("a".into()), Value::Text("actor1".into())],
         );
@@ -481,6 +482,85 @@ mod plan_tests {
             photo_plan.contains("PRIMARY KEY"),
             "one photo answer primary key: {photo_plan}"
         );
+        let work_plan = plan(
+            conn,
+            WORK_ENTITY_SQL,
+            &[Value::Text("a".into()), Value::Text("w1".into())],
+        );
+        assert!(
+            work_plan.contains(PHOTO_STATE_SEARCH),
+            "work detail covering photo state index: {work_plan}"
+        );
+        let missing_actors_sql = MISSING_ACTORS_SQL.replace("__MISSING__", MISSING_PREDICATE);
+        let missing_actors_plan = plan(
+            conn,
+            &missing_actors_sql,
+            &[
+                Value::Text("a".into()),
+                Value::Integer(0),
+                Value::Integer(100),
+            ],
+        );
+        assert!(
+            missing_actors_plan.matches(PHOTO_STATE_SEARCH).count() == 2,
+            "both missing actor probes use the covering photo state index: {missing_actors_plan}"
+        );
+    }
+
+    #[test]
+    fn aph_photo_query_plans_on_empty_database() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        assert_photo_query_plans(&conn);
+    }
+
+    #[test]
+    fn aph_store_open_upgrades_version_32_before_photo_queries() {
+        use mypikpak_core::library::LibraryStore;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photos-upgrade.sqlite");
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            migrations::apply(&mut conn, &migrations::MIGRATIONS[..32]).unwrap();
+            let sql = MISSING_COUNT_SQL.replace("__MISSING__", MISSING_PREDICATE);
+            let error = conn.prepare(&sql).err().unwrap();
+            assert!(
+                error
+                    .to_string()
+                    .contains("no such index: idx_library_actor_photos_state"),
+                "{error}"
+            );
+        }
+
+        let store = SqliteTransferStore::open(&path).unwrap();
+        assert_eq!(store.missing_photo_count("a", 0).unwrap(), 0);
+    }
+
+    #[test]
+    #[ignore = "perf: actor photos, 5k actors, 2k photos and 100 address rows"]
+    fn aph_perf_photo_queries_stay_within_plan_budgets() {
+        use crate::store::budget_support::budget;
+        use mypikpak_core::library::LibraryStore;
+        use std::time::{Duration, Instant};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photos-perf.sqlite");
+        let store = SqliteTransferStore::open(&path).unwrap();
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000)
+                 INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name,work_count)
+                 SELECT i,'a','actor','Actor '||i,'actor'||i,1 FROM n;
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2000)
+                 INSERT INTO library_actor_photos(account_scope,folded_name,state,checked_at,work_count,image)
+                 SELECT 'a','actor'||i,'ok',1000,1,zeroblob(49152) FROM n;",
+            )
+            .unwrap();
+        }
+        let conn = Connection::open(&path).unwrap();
+        assert_photo_query_plans(&conn);
 
         let _ = store.missing_photo_count("a", 1_000_000).unwrap();
         let mut best = Duration::MAX;
@@ -488,7 +568,7 @@ mod plan_tests {
             let start = Instant::now();
             let count = store.missing_photo_count("a", 1_000_000).unwrap();
             best = best.min(start.elapsed());
-            assert_eq!(count, 4900);
+            assert_eq!(count, 3000);
         }
         println!("missing_photo_count best-of-three: {best:?}");
         assert!(
