@@ -9,14 +9,23 @@ use mypikpak_domain::limits;
 use reqwest::Url;
 use scraper::Html;
 
-const MIN_HEIGHT: u32 = 300;
-
 #[derive(Clone, Copy)]
 enum Maker {
     KnightsVisual,
 }
 
 const MAKERS: [(&str, Maker); 1] = [("kv", Maker::KnightsVisual)];
+
+fn maker(code: &str) -> Option<Maker> {
+    let (label, _) = cid::parts(code)?;
+    let (_, maker) = MAKERS.iter().find(|(known, _)| *known == label)?;
+    Some(*maker)
+}
+
+/// Whether the label of `code` has a maker's site.
+pub(crate) fn has_maker(code: &str) -> bool {
+    maker(code).is_some()
+}
 
 /// The address of a cover on a maker's site, for the write step.
 pub(crate) fn is_picture(url: &str) -> bool {
@@ -26,9 +35,7 @@ pub(crate) fn is_picture(url: &str) -> bool {
 /// The cover of `code` on the site of its maker. COV-2 d: a refusal, an error or
 /// a missing picture is `None` and never fails the work.
 pub(crate) async fn find(http: &dyn ScrapeHttp, code: &str) -> Option<String> {
-    let (label, _) = cid::parts(code)?;
-    let (_, maker) = MAKERS.iter().find(|(known, _)| *known == label)?;
-    match maker {
+    match maker(code)? {
         Maker::KnightsVisual => knights_visual(http, &code.to_ascii_lowercase()).await,
     }
 }
@@ -92,7 +99,7 @@ fn acceptable(bytes: &[u8]) -> bool {
         limits::SCRAPE_IMAGE_MAX_SIDE,
         limits::SCRAPE_IMAGE_MAX_ALLOC_BYTES,
     )
-    .is_some_and(|img| img.height() >= MIN_HEIGHT)
+    .is_some_and(|img| img.height() >= limits::SCRAPE_MAKER_COVER_MIN_HEIGHT)
 }
 
 #[cfg(test)]

@@ -371,7 +371,8 @@ fn tokyohot_search_and_detail_fixture() {
     assert_eq!(hit.metadata.release_date, "2020-10-06");
     assert_eq!(hit.metadata.runtime_min, Some(34));
     assert_eq!(hit.metadata.actors, ["Performer A", "Performer B"]);
-    assert_eq!(hit.metadata.tags, ["Tag One", "Theme One"]);
+    assert_eq!(hit.metadata.tags, ["Tag One"]);
+    assert_eq!(hit.metadata.series, "Theme One");
     assert_eq!(hit.metadata.label, "Tokyo-Hot");
     assert_eq!(hit.source, ScrapeSourceKind::TokyoHot);
     assert_eq!(hit.cover, CoverSource::OfficialSite);
@@ -435,7 +436,7 @@ async fn tokyohot_lookup_uses_search_and_detail() {
         http.urls(),
         [
             "https://www.tokyo-hot.com/product/?q=n1500",
-            "https://www.tokyo-hot.com/product/n1500/",
+            "https://www.tokyo-hot.com/product/n1500/?lang=ja",
         ]
     );
     assert_eq!(hits.len(), 1);
@@ -542,4 +543,127 @@ fn subtitlecat_search_and_detail_fixture() {
             .as_deref()
             .is_some_and(|url| url.ends_with("-zh-TW.srt"))
     );
+}
+
+const TOKYO_OLD_SEARCH: &str = r#"<ul><li class="detail"><a href="/product/6160/" class="rm">
+<img src="https://my.cdn.tokyo-hot.com/media/6160/list_image/a/220x124_default.jpg" alt="n1099" title="n1099">
+</a></li></ul>"#;
+
+const TOKYO_JA_PAGE: &str = r#"<h2>見本</h2>
+<a href="https://my.cdn.tokyo-hot.com/media/6160/vcap/a/640x480_default.jpg"></a>
+<a href="https://my.cdn.tokyo-hot.com/media/6160/jacket/6160.jpg"></a>
+<a href="https://my.cdn.tokyo-hot.com/media/6160/jacket/n1099.jpg"></a>
+<dl class="info">
+<dt>出演者</dt><dd><a href="/cast/1/">出演者甲</a> <a href="/cast/2/">出演者乙</a></dd>
+<dt>プレイ内容</dt><dd><a href="/p/1">中出し</a> <a href="/p/2">フェチ</a></dd>
+<dt>タグ</dt><dd><a href="/p/3">詳細タグ</a></dd>
+<dt>シリーズ</dt><dd><a href="/p/4">AIデジタルリマスター1080p</a> <a href="/p/5">Tokyo Hot Exclusive</a> <a href="/p/6">見本シリーズ</a></dd>
+<dt>レーベル</dt><dd><a href="/p/7">東熱</a></dd>
+<dt>配信開始日</dt><dd>2015/03/04</dd>
+<dt>収録時間</dt><dd>01:02:30</dd>
+<dt>作品番号</dt><dd>n1099</dd>
+</dl>"#;
+
+#[tokio::test]
+async fn lib_b77_a_old_work_is_found_under_its_inner_id() {
+    let http = Responder::new(vec![
+        (200, TOKYO_OLD_SEARCH.as_bytes().to_vec()),
+        (200, TOKYO_JA_PAGE.as_bytes().to_vec()),
+    ]);
+    let hits = tokyohot::TokyoHot.lookup(&http, "N1099").await.unwrap();
+    assert_eq!(
+        http.urls(),
+        [
+            "https://www.tokyo-hot.com/product/?q=n1099",
+            "https://www.tokyo-hot.com/product/6160/?lang=ja",
+        ]
+    );
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].candidate_id, "6160");
+    assert_eq!(hits[0].metadata.code, "N1099");
+}
+
+#[test]
+fn lib_b77_a_a_picture_of_another_number_is_not_taken() {
+    for other in ["n10991", "n109"] {
+        let html = TOKYO_OLD_SEARCH.replace("\"n1099\"", &format!("\"{other}\""));
+        assert_eq!(tokyohot::search(&html, "N1099"), None, "{other}");
+    }
+}
+
+#[tokio::test]
+async fn lib_b77_a_a_page_of_another_number_is_no_hit() {
+    let page = TOKYO_JA_PAGE.replace("<dd>n1099</dd>", "<dd>n10991</dd>");
+    let http = Responder::new(vec![
+        (200, TOKYO_OLD_SEARCH.as_bytes().to_vec()),
+        (200, page.into_bytes()),
+    ]);
+    let hits = tokyohot::TokyoHot.lookup(&http, "N1099").await.unwrap();
+    assert!(hits.is_empty());
+}
+
+#[test]
+fn lib_b77_a_the_address_of_the_number_comes_before_a_picture_of_it() {
+    let html = format!(r#"{TOKYO_OLD_SEARCH}<a href="/product/n1099/">x</a>"#);
+    assert_eq!(tokyohot::search(&html, "N1099").as_deref(), Some("n1099"));
+}
+
+#[tokio::test]
+async fn lib_b77_a_new_work_is_found_by_its_address() {
+    // Neither a picture on the search page nor a number on the product page.
+    let http = Responder::new(vec![
+        (200, br#"<a href="/product/n1500/">x</a>"#.to_vec()),
+        (200, "<h2>見本</h2>".as_bytes().to_vec()),
+    ]);
+    let hits = tokyohot::TokyoHot.lookup(&http, "N1500").await.unwrap();
+    assert_eq!(hits.len(), 1);
+}
+
+#[test]
+fn lib_b77_b_each_name_takes_the_value_that_follows_it() {
+    let page = TOKYO_JA_PAGE.replace("<dt>出演者</dt>", "<dt>見出し</dt><dt>出演者</dt>");
+    let hit = tokyohot::detail(&page, "N1099", "6160").unwrap();
+    assert_eq!(hit.metadata.actors, ["出演者甲", "出演者乙"]);
+    assert_eq!(hit.metadata.label, "東熱");
+}
+
+#[test]
+fn lib_b77_b_the_japanese_page_is_read() {
+    let hit = tokyohot::detail(TOKYO_JA_PAGE, "N1099", "6160").unwrap();
+    assert_eq!(hit.metadata.title, "見本");
+    assert_eq!(hit.metadata.actors, ["出演者甲", "出演者乙"]);
+    assert_eq!(hit.metadata.release_date, "2015-03-04");
+    assert_eq!(hit.metadata.runtime_min, Some(62));
+    assert_eq!(hit.metadata.label, "東熱");
+}
+
+#[test]
+fn lib_b77_c_the_jacket_named_by_the_number_wins() {
+    let hit = tokyohot::detail(TOKYO_JA_PAGE, "N1099", "6160").unwrap();
+    assert_eq!(
+        hit.metadata.fanart,
+        "https://my.cdn.tokyo-hot.com/media/6160/jacket/n1099.jpg"
+    );
+}
+
+#[test]
+fn lib_b77_d_play_gives_tags_and_theme_gives_the_series() {
+    let hit = tokyohot::detail(TOKYO_JA_PAGE, "N1099", "6160").unwrap();
+    assert_eq!(hit.metadata.tags, ["中出し", "フェチ"]);
+    assert_eq!(hit.metadata.series, "見本シリーズ");
+    let page = TOKYO_JA_PAGE.replace("Tokyo Hot Exclusive", "撮りおろし徹底陵辱ビデオ");
+    let hit = tokyohot::detail(&page, "N1099", "6160").unwrap();
+    assert_eq!(hit.metadata.series, "見本シリーズ");
+    for remaster in [
+        "AIデジタルリマスター2160p",
+        "AI-enhanced digital remaster to 2160p",
+        "AI Digitally Remastered 720p",
+    ] {
+        let page = format!(
+            r#"<h2>x</h2><dl class="info"><dt>Theme</dt><dd><a href="/p">{remaster}</a></dd></dl>"#
+        );
+        let hit = tokyohot::detail(&page, "N1099", "6160").unwrap();
+        assert_eq!(hit.metadata.series, "", "{remaster}");
+        assert!(hit.metadata.tags.is_empty(), "{remaster}");
+    }
 }

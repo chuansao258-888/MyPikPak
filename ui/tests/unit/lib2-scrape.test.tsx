@@ -64,12 +64,13 @@ function makePort(commit: (folderIds: string[]) => Promise<void> = async () => {
   return { port, emitWrite: (event) => emitters.writes?.(event), ops };
 }
 
-function Harness({ port, works }: { port: LibraryPort; works: LibraryWork[] }) {
+function Harness({ port, works, other }: { port: LibraryPort; works: LibraryWork[]; other?: string }) {
   const job = useScrapeJob(port, "session", () => Promise.resolve(), works);
   return <>
     <button type="button" onClick={() => void job.startPreview(works)}>start</button>
     {job.open && <ScrapePanel job={job} />}
     <IncompleteWrites job={job} folderId="lib-work-1" />
+    {other && <IncompleteWrites job={job} folderId={other} />}
     <ScrapeProgressView job={job} />
   </>;
 }
@@ -114,15 +115,38 @@ describe("LIB2-3 scrape progress entry", () => {
     const works = [work(1)];
     let finish = () => {};
     const harness = makePort(() => new Promise<void>((resolve) => { finish = resolve; }));
-    render(<Harness port={harness.port} works={works} />);
+    render(<Harness port={harness.port} works={works} other="lib-work-2" />);
     await previewAndSelect(works);
     act(() => harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null }));
     expect(await screen.findByRole("button", { name: /刮削中/ })).toBeInTheDocument();
     expect(screen.queryByTestId("incomplete-writes")).toBeNull();
+    // An interrupted write of a work outside the batch stays listed, and is not being written.
+    act(() => harness.emitWrite({ sessionId: "session", jobId: "0", folderId: "lib-work-2", opId: "op-w2", step: "upload", error: null }));
+    expect(screen.getByTestId("incomplete-writes")).not.toHaveTextContent("正在写入");
+    act(() => harness.emitWrite({ sessionId: "session", jobId: "0", folderId: "lib-work-2", opId: "op-w2", step: "done", error: null }));
     // A write that fails is still listed at once, with its reason.
     act(() => harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: "network_failed" }));
     expect(screen.getByTestId("incomplete-writes")).toHaveTextContent("网络连接失败");
     await act(async () => finish());
+  });
+
+  it("lib_b75_only_the_retried_write_says_that_it_is_being_written", async () => {
+    const harness = makePort();
+    harness.ops.push(
+      { opId: "op-w1", folderId: "lib-work-1", step: "upload", error: null },
+      { opId: "op-w2", folderId: "lib-work-2", step: "upload", error: null },
+    );
+    let finish = () => {};
+    vi.mocked(harness.port.writeRetry).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    render(<Harness port={harness.port} works={[work(1), work(2)]} other="lib-work-2" />);
+    await waitFor(() => expect(screen.getAllByTestId("incomplete-writes")).toHaveLength(2));
+    const [first, second] = screen.getAllByTestId("incomplete-writes") as [HTMLElement, HTMLElement];
+
+    fireEvent.click(within(first).getByRole("button", { name: /重试/ }));
+    expect(first).toHaveTextContent("正在写入");
+    expect(second).not.toHaveTextContent("正在写入");
+    await act(async () => finish());
+    expect(first).not.toHaveTextContent("正在写入");
   });
 
   it("lib2_3_progress_button_lists_ops", async () => {

@@ -79,7 +79,9 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   const noCover = !step && withoutCover(hit?.cover);
   const statusKey = noCover ? "no-cover" : step ?? outcome?.kind ?? (pendingDetail ? "waiting" : "searching");
   // LC-45 / COV-2 e: a JavDB cover shows its source in the preview before writing.
-  const javDbCover = step ? "" : hit?.cover === "jav_db_clean" ? text.javDbCover
+  // R5-9: only when its picture will be written, i.e. the additions name the cover.
+  const writesCover = Boolean(hit && (hit.fields.includes("cover") || (job.overwrite && hit.cover === "jav_db_clean")));
+  const javDbCover = !writesCover || step ? "" : hit?.cover === "jav_db_clean" ? text.javDbCover
     : hit?.cover === "jav_db_marked" ? text.javDbMarked : "";
   const label = code && title ? `${code} · ${title}` : title || libraryWorkLabel(work);
   const detailLine = detail

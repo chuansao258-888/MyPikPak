@@ -109,4 +109,27 @@ mod tests {
         unify(&mut tags);
         assert!(tags.is_empty(), "a source loses them: {tags:?}");
     }
+
+    #[test]
+    fn lib_b77_d_words_of_tokyo_hot_have_a_name() {
+        for (source, name) in [
+            ("ブッカケ", "群射"),
+            ("3P～複数プレイ", "多P"),
+            ("オモチャ・異物挿入", "玩具"),
+            ("フェチ", "恋物"),
+            ("悪戯", "恶作剧"),
+            ("言葉責め", "言语羞辱"),
+            ("クスコ", "扩阴器"),
+            ("スカ", "嗜粪"),
+            ("Oral", "口交"),
+            ("Anal", "肛交"),
+            ("Fetish", "恋物"),
+            ("Pranked", "恶作剧"),
+            ("Masturbation", "自慰"),
+            ("Dirty Talk", "淫语"),
+            ("Suka", "嗜粪"),
+        ] {
+            assert_eq!(tag_name(source), Some(name), "{source}");
+        }
+    }
 }

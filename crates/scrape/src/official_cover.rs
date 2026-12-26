@@ -74,23 +74,25 @@ impl OfficialSiteCover {
 
 /// Validate and (on success) keep the factory's own cover; on any failure drop
 /// it so the write step skips the cover. Censored candidates never reach here.
+/// R5-4: only a missing or unusable picture is "no cover"; every other failure
+/// is "did not answer".
 async fn resolve_official(
     http: &dyn ScrapeHttp,
     c: &mut ScrapeCandidate,
 ) -> Result<(), DomainError> {
     let url = std::mem::take(&mut c.metadata.fanart);
-    let mut accepted = false;
-    if let Some(site) = official_site(&url) {
-        // CRX-5: a failed cover fetch rejects the cover only, never the
-        // candidate's preview.
-        accepted = fetch(http, site, &url).await.is_ok();
-    }
-    if accepted {
-        c.cover = CoverSource::OfficialSite;
+    // CRX-5: a failed cover fetch rejects the cover only, never the
+    // candidate's preview.
+    c.cover = match official_site(&url) {
+        Some(site) => match fetch(http, site, &url).await {
+            Ok(_) => CoverSource::OfficialSite,
+            Err(DomainError::SourceUnreadable) => CoverSource::NoOfficialCover,
+            Err(_) => CoverSource::CoverUnreachable,
+        },
+        None => CoverSource::NoOfficialCover,
+    };
+    if c.cover == CoverSource::OfficialSite {
         c.metadata.fanart = url;
-    } else {
-        c.cover = CoverSource::NoOfficialCover;
-        c.metadata.fanart.clear();
     }
     Ok(())
 }
@@ -130,7 +132,7 @@ mod tests {
     use super::*;
     use crate::javdb::{door::JavDbDoor, mark};
     use image::ImageEncoder;
-    use mypikpak_core::library::{cover::cid, ports::ScrapeClock};
+    use mypikpak_core::library::{SCRAPE_DMM_FALLBACK_PROBES, cover::cid, ports::ScrapeClock};
     use std::sync::atomic::{AtomicU64, Ordering};
 
     struct ManualClock(AtomicU64);
@@ -677,8 +679,21 @@ mod tests {
         let url = "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg";
         let mut c = candidate(url);
         resolve_official(&NoHttp, &mut c).await.unwrap();
-        assert_eq!(c.cover, CoverSource::NoOfficialCover);
+        assert_eq!(c.cover, CoverSource::CoverUnreachable);
         assert!(c.metadata.fanart.is_empty());
+        for (status, want) in [
+            (404, CoverSource::NoOfficialCover),
+            (200, CoverSource::NoOfficialCover),
+            (302, CoverSource::CoverUnreachable),
+            (403, CoverSource::CoverUnreachable),
+            (503, CoverSource::CoverUnreachable),
+        ] {
+            let http = Routes::new(move |_, _| (status, Vec::new()));
+            let mut c = candidate(url);
+            resolve_official(&http, &mut c).await.unwrap();
+            assert_eq!(c.cover, want, "status {status}");
+            assert!(c.metadata.fanart.is_empty());
+        }
     }
 
     #[tokio::test]
@@ -851,7 +866,7 @@ mod tests {
         let probes = cid::candidates("SSIS-001", None)
             .into_iter()
             .map(|(_, url)| url)
-            .take(mypikpak_core::library::SCRAPE_DMM_FALLBACK_PROBES);
+            .take(SCRAPE_DMM_FALLBACK_PROBES);
         let expected: Vec<String> = std::iter::once(javdb_cover_url().to_owned())
             .chain(probes)
             .collect();
@@ -983,6 +998,51 @@ mod tests {
         assert!(!CoverSource::CoverUnreachable.has_picture());
         assert!(!CoverSource::NoOfficialCover.has_picture());
         assert!(CoverSource::JavDbMarked.has_picture());
+    }
+
+    #[tokio::test]
+    async fn cov2_d_a_failing_mgstage_or_dmm_probe_is_a_miss() {
+        struct Failing(Vec<u8>, std::sync::Mutex<Vec<Site>>);
+        impl ScrapeHttp for Failing {
+            fn send(&self, r: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+                self.1.lock().unwrap().push(r.site);
+                let body = self.0.clone();
+                Box::pin(async move {
+                    match r.site {
+                        Site::JavDb => Ok(HttpResponse {
+                            status: 200,
+                            body,
+                            location: None,
+                        }),
+                        _ => Err(DomainError::NetworkFailed),
+                    }
+                })
+            }
+        }
+        let http = Failing(clean_cover(), Default::default());
+        let mut hit = javdb_candidate();
+        hit.metadata.code = "ABP-123".into();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::JavDbClean);
+        assert_eq!(hit.metadata.fanart, javdb_cover_url());
+        let sites = http.1.lock().unwrap();
+        assert_eq!(sites[..2], [Site::JavDb, Site::Mgstage]);
+        assert_eq!(sites.len(), 2 + SCRAPE_DMM_FALLBACK_PROBES);
+    }
+
+    #[tokio::test]
+    async fn cov2_c_a_label_with_a_maker_asks_dmm_for_its_own_id_only() {
+        let http = kv_routes((200, marked_cover()), 200);
+        let mut hit = kv_candidate();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        let requests = http.requests.lock().unwrap();
+        let dmm: Vec<&str> = requests
+            .iter()
+            .filter(|r| r.site == Site::Dmm)
+            .map(|r| r.url.as_str())
+            .collect();
+        assert_eq!(dmm.len(), 2, "{dmm:?}");
+        assert!(dmm.iter().all(|url| url.contains("/h_955kv")), "{dmm:?}");
     }
 
     #[tokio::test]

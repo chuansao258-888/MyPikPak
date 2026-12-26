@@ -104,6 +104,17 @@ async fn cov2_e_a_marked_cover_never_replaces_a_cover() {
 }
 
 #[tokio::test]
+async fn cov2_e_a_cover_that_appears_after_the_upload_is_kept_from_a_marked_one() {
+    let h = Harness::new().await;
+    h.source.javdb_marked.store(true, SeqCst);
+    h.cloud().fail_call = Some((format!("upload {COVER_TEMP}"), false));
+    assert_eq!(commit(&h, true).await, Err(NetworkFailed));
+    h.cloud().add("w", "old-cover", "fanart.jpg", false);
+    assert_eq!(retry(&h).await, Err(RequestConflict));
+    assert_eq!(h.cloud().ids("fanart.jpg"), ["old-cover"]);
+}
+
+#[tokio::test]
 async fn lib_b09_a_cover_that_fails_twice_lets_the_metadata_be_written() {
     for (javdb, error) in cover_failures() {
         let h = work_with_old_cover(javdb).await;

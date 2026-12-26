@@ -30394,9 +30394,17 @@
     },
     {
       "kind": "rust-const",
+      "name": "SCRAPE_MAKER_COVER_MIN_HEIGHT",
+      "path": "crates/domain/src/limits.rs",
+      "line": 134,
+      "signature": "pub const SCRAPE_MAKER_COVER_MIN_HEIGHT: u32 = 300",
+      "doc": "COV-2 c: a cover on the site of a maker is at least this high."
+    },
+    {
+      "kind": "rust-const",
       "name": "SCRAPE_MARK_MAX_SIDE",
       "path": "crates/domain/src/limits.rs",
-      "line": 133,
+      "line": 135,
       "signature": "pub const SCRAPE_MARK_MAX_SIDE: u32 = 4096",
       "doc": ""
     },
@@ -30404,7 +30412,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_MARK_MAX_ALLOC_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 134,
+      "line": 136,
       "signature": "pub const SCRAPE_MARK_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024",
       "doc": ""
     },
@@ -30412,7 +30420,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_DECODE_MAX_ALLOC_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 135,
+      "line": 137,
       "signature": "pub const ACTOR_PHOTO_DECODE_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024",
       "doc": ""
     },
@@ -30420,7 +30428,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_DMM_KNOWN_ID_DETAILS",
       "path": "crates/domain/src/limits.rs",
-      "line": 138,
+      "line": 140,
       "signature": "pub const SCRAPE_DMM_KNOWN_ID_DETAILS: usize = 2",
       "doc": "SCR-R3: most DMM details asked for ids the search did not name."
     },
@@ -30428,7 +30436,7 @@
       "kind": "rust-const",
       "name": "JAVDB_DOOR_MS",
       "path": "crates/domain/src/limits.rs",
-      "line": 141,
+      "line": 143,
       "signature": "pub const JAVDB_DOOR_MS: u64 = 60 * 60 * 1_000",
       "doc": "APH actor photos: freshness, input/output caps, batching and pacing."
     },
@@ -30436,7 +30444,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_NONE_FRESH_MS",
       "path": "crates/domain/src/limits.rs",
-      "line": 142,
+      "line": 144,
       "signature": "pub const ACTOR_PHOTO_NONE_FRESH_MS: i64 = 30 * 86_400 * 1_000",
       "doc": ""
     },
@@ -30444,7 +30452,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MAX_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 143,
+      "line": 145,
       "signature": "pub const ACTOR_PHOTO_MAX_BYTES: usize = 48 * 1024",
       "doc": ""
     },
@@ -30452,7 +30460,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MAX_BODY_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 144,
+      "line": 146,
       "signature": "pub const ACTOR_PHOTO_MAX_BODY_BYTES: usize = 256 * 1024",
       "doc": ""
     },
@@ -30460,7 +30468,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MIN_SIDE",
       "path": "crates/domain/src/limits.rs",
-      "line": 145,
+      "line": 147,
       "signature": "pub const ACTOR_PHOTO_MIN_SIDE: u32 = 60",
       "doc": ""
     },
@@ -30468,7 +30476,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MAX_SIDE",
       "path": "crates/domain/src/limits.rs",
-      "line": 146,
+      "line": 148,
       "signature": "pub const ACTOR_PHOTO_MAX_SIDE: u32 = 1_000",
       "doc": ""
     },
@@ -30476,7 +30484,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_RESIZE_SIDE",
       "path": "crates/domain/src/limits.rs",
-      "line": 147,
+      "line": 149,
       "signature": "pub const ACTOR_PHOTO_RESIZE_SIDE: u32 = 300",
       "doc": ""
     },
@@ -30484,7 +30492,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_BATCH_ACTORS",
       "path": "crates/domain/src/limits.rs",
-      "line": 148,
+      "line": 150,
       "signature": "pub const ACTOR_PHOTO_BATCH_ACTORS: usize = 500",
       "doc": ""
     },
@@ -30492,7 +30500,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_URL_BATCH",
       "path": "crates/domain/src/limits.rs",
-      "line": 149,
+      "line": 151,
       "signature": "pub const ACTOR_PHOTO_URL_BATCH: usize = 100",
       "doc": ""
     },
@@ -30500,7 +30508,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_WORKS_PER_ACTOR",
       "path": "crates/domain/src/limits.rs",
-      "line": 150,
+      "line": 152,
       "signature": "pub const ACTOR_PHOTO_WORKS_PER_ACTOR: usize = 3",
       "doc": ""
     },
@@ -30508,7 +30516,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_MAX_FAILURES",
       "path": "crates/domain/src/limits.rs",
-      "line": 151,
+      "line": 153,
       "signature": "pub const ACTOR_PHOTO_MAX_FAILURES: u8 = 3",
       "doc": ""
     },
@@ -30516,7 +30524,7 @@
       "kind": "rust-const",
       "name": "ACTOR_PHOTO_EVENT_INTERVAL_MS",
       "path": "crates/domain/src/limits.rs",
-      "line": 153,
+      "line": 155,
       "signature": "pub const ACTOR_PHOTO_EVENT_INTERVAL_MS: u64 = 250",
       "doc": "At most 4 progress events per second."
     },
@@ -30524,7 +30532,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_CLASSIFY_FILES",
       "path": "crates/domain/src/limits.rs",
-      "line": 157,
+      "line": 159,
       "signature": "pub const UPLOAD_JOB_CLASSIFY_FILES: usize = 500",
       "doc": "LUP-B10: a drop whose folders hold more than this many files together"
     },
@@ -30532,7 +30540,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_MAX_FOLDERS",
       "path": "crates/domain/src/limits.rs",
-      "line": 158,
+      "line": 160,
       "signature": "pub const UPLOAD_JOB_MAX_FOLDERS: usize = 2_000",
       "doc": ""
     },
@@ -30540,7 +30548,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_MAX_FILES",
       "path": "crates/domain/src/limits.rs",
-      "line": 159,
+      "line": 161,
       "signature": "pub const UPLOAD_JOB_MAX_FILES: usize = 500_000",
       "doc": ""
     },
@@ -30548,7 +30556,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_JOB_MAX_DIR_ENTRIES",
       "path": "crates/domain/src/limits.rs",
-      "line": 161,
+      "line": 163,
       "signature": "pub const UPLOAD_JOB_MAX_DIR_ENTRIES: usize = 50_000",
       "doc": "Plan §6: more than 50 000 entries in ONE directory is refused."
     },
@@ -30556,7 +30564,7 @@
       "kind": "rust-const",
       "name": "DIAG_MAX_MESSAGE_BYTES",
       "path": "crates/domain/src/limits.rs",
-      "line": 164,
+      "line": 166,
       "signature": "pub const DIAG_MAX_MESSAGE_BYTES: usize = 512",
       "doc": "Per-message byte cap before a diagnostic log line is truncated."
     },

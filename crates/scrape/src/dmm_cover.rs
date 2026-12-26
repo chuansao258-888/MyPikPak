@@ -96,7 +96,13 @@ async fn probe_detailed(
     url: &str,
     reference: &[u8],
 ) -> Result<ProbeOutcome, DomainError> {
-    let r = send_probe(http, site, url).await?;
+    // COV-2 d / R5-5: a probe that ends in an error is a miss; only an own
+    // wrong address stays an error.
+    let r = match send_probe(http, site, url).await {
+        Ok(r) => r,
+        Err(DomainError::InvalidInput) => return Err(DomainError::InvalidInput),
+        Err(_) => return Ok(ProbeOutcome::Miss),
+    };
     if status_outcome(r.status) == ScrapeStatus::Ok {
         return Ok(
             if thumbnail(&r.body).is_some_and(|gray| verify::matches(reference, &gray, 200, 135)) {
@@ -138,11 +144,17 @@ impl OfficialCover {
         let learned = learned.filter(|prefix| cid::known_prefix(prefix));
         // COV-2 b: the id of the table is asked like a learned one.
         let table = cid::label_prefix(code);
+        // R5-6: a label with a maker leaves the cover budget to the maker.
+        let cap = if maker_cover::has_maker(code) {
+            0
+        } else {
+            SCRAPE_DMM_FALLBACK_PROBES
+        };
         let mut fallback_probes = 0_usize;
         for (prefix, url) in cid::candidates(code, learned) {
             let prefix_known = [learned, table].contains(&Some(prefix.as_str()));
             if !prefix_known {
-                if fallback_probes >= SCRAPE_DMM_FALLBACK_PROBES {
+                if fallback_probes >= cap {
                     break;
                 }
                 fallback_probes += 1;

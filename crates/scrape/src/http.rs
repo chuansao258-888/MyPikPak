@@ -223,8 +223,11 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
         }
         Site::TokyoHot => match host {
             "www.tokyo-hot.com" => {
+                // LIB-B77 b: a product page may ask for Japanese, nothing else.
+                let product = path.starts_with("/product/") && path.ends_with('/');
                 (path == "/product/" && only("q="))
-                    || (path.starts_with("/product/") && path.ends_with('/') && none_query)
+                    || (product && none_query)
+                    || (product && path != "/product/" && u.query() == Some("lang=ja"))
             }
             "my.cdn.tokyo-hot.com" => {
                 path.starts_with("/media/") && path.ends_with(".jpg") && none_query
@@ -404,6 +407,30 @@ mod tests {
             ("https://www.knights-visual.com:8443/?s=kv-179", false),
         ] {
             assert_eq!(allowed(Site::KnightsVisual, url), want, "{url}");
+        }
+    }
+
+    #[test]
+    fn lib_b77_b_only_the_japanese_parameter_passes_on_a_product_page() {
+        for (url, want) in [
+            ("https://www.tokyo-hot.com/product/6160/?lang=ja", true),
+            ("https://www.tokyo-hot.com/product/n1500/?lang=ja", true),
+            ("https://www.tokyo-hot.com/product/6160/?lang=en", false),
+            ("https://www.tokyo-hot.com/product/6160/?lang=jax", false),
+            ("https://www.tokyo-hot.com/product/6160/?lang=ja&x=1", false),
+            ("https://www.tokyo-hot.com/product/6160/?x=1&lang=ja", false),
+            ("https://www.tokyo-hot.com/product/6160/?x=1", false),
+            ("https://www.tokyo-hot.com/product/?lang=ja", false),
+            ("https://www.tokyo-hot.com/cast/1/?lang=ja", false),
+            ("http://www.tokyo-hot.com/product/6160/?lang=ja", false),
+            ("https://tokyo-hot.com/product/6160/?lang=ja", false),
+            ("https://evil.example/product/6160/?lang=ja", false),
+            (
+                "https://my.cdn.tokyo-hot.com/media/6160/jacket/n1099.jpg?lang=ja",
+                false,
+            ),
+        ] {
+            assert_eq!(allowed(Site::TokyoHot, url), want, "{url}");
         }
     }
 

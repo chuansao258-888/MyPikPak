@@ -148,6 +148,8 @@ export function useScrapeJob(
   const [rows, setRows] = useState<PreviewRow[]>([]);
   const [ops, setOps] = useState<LibraryWriteOp[]>([]);
   const [busy, setBusy] = useState(false);
+  /** R5-8: the write that is being retried. */
+  const [retrying, setRetrying] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   const [error, setError] = useState("");
   const [overwrite, setOverwrite] = useState(false);
@@ -645,7 +647,8 @@ export function useScrapeJob(
     return row.outcome?.kind === "matched" && !row.choosing && !row.step && !ops.some((op) => op.folderId === row.work.folderId);
   }
   const own = single === null ? undefined : rows.find((row) => row.work.folderId === single);
-  const shown = own ? [own] : rows;
+  // LIB-B76 / R5-7: the panel of one work never shows another one, also when its row is gone.
+  const shown = single === null ? rows : own ? [own] : [];
   const selected = shown.filter((row) => row.checked && eligible(row));
 
   function refreshSubtitleStatus(folderIds: string[]) {
@@ -668,7 +671,7 @@ export function useScrapeJob(
   }
 
   function check(checked: boolean, id?: string) {
-    const ids = id ? [id] : own ? [own.work.folderId] : null;
+    const ids = id ? [id] : single === null ? null : [single];
     setRows((items) => items.map((row) => (!ids || ids.includes(row.work.folderId)) && eligible(row) ? { ...row, checked } : row));
   }
 
@@ -686,6 +689,7 @@ export function useScrapeJob(
         await Promise.all([refreshOps(), reload().catch(() => setError(text.error))]);
         action.current = null;
         setBusy(false);
+        setRetrying(null);
       }
     }
   }
@@ -761,7 +765,10 @@ export function useScrapeJob(
   }
 
   function retryOp(opId: string) {
-    return perform(opId, () => port.writeRetry({ ...session, opId }));
+    return perform(opId, () => {
+      setRetrying(opId);
+      return port.writeRetry({ ...session, opId });
+    });
   }
 
   function discardOp(opId: string) {
@@ -781,7 +788,10 @@ export function useScrapeJob(
     const ids = ops.map((op) => op.opId);
     if (!ids.length) return Promise.resolve();
     return perform("retry-all", async () => {
-      for (const opId of ids) await port.writeRetry({ ...session, opId });
+      for (const opId of ids) {
+        setRetrying(opId);
+        await port.writeRetry({ ...session, opId });
+      }
     });
   }
 
@@ -840,8 +850,8 @@ export function useScrapeJob(
       : text.previewDone(lookupRemaining, rowFailed);
 
   // LIB-B76: the title of the panel counts what the panel lists, so it agrees with the header button.
-  const shownCount = own
-    ? { done: own.outcome ? 1 : 0, total: 1 }
+  const shownCount = single !== null
+    ? { done: own?.outcome ? 1 : 0, total: shown.length }
     : { done: Math.max(0, lookupDone - committedOnly), total: lookupRemaining };
 
   const batchTotal = batch?.folderIds.length ?? 0;
@@ -923,7 +933,7 @@ export function useScrapeJob(
   };
 
   return {
-    open, rows, shown, shownCount, single: own ? own.work.folderId : null, ops, works, busy, loadingList, error, overwrite, setOverwrite, check, eligible, selected,
+    open, rows, shown, shownCount, single, ops, works, busy, retrying, loadingList, error, overwrite, setOverwrite, check, eligible, selected,
     startPreview, retryPreview, chooseCandidate, closePanel, openResults, stopPreview, cancelPreview: closePanel,
     commitSelected, retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
     withSubtitles, setWithSubtitles, findSubtitle, refreshSubtitleStatus, subtitleStates,

@@ -47,7 +47,7 @@ function IncompleteWrite({ job, op, title }: { job: ScrapeJob; op: ScrapeJob["op
     {title && <b>{title}</b>}
     {space
       ? <SpaceNotice code={space} labels={zhCN.driveSpace} undone={zhCN.driveSpace.undone.works(1)}>{layout}</SpaceNotice>
-      : layout(job.busy && !op.error ? text.writing : reason(op.error, op.step))}
+      : layout(job.retrying === op.opId && !op.error ? text.writing : reason(op.error, op.step))}
   </div>;
 }
 
@@ -135,7 +135,7 @@ function ScrapeDock({ job, area, listTop }: {
     }}>
       <header>
         <h2>{text.panel}</h2>
-        <span role="status">{text.progress(job.shownCount.done, job.shownCount.total)}</span>
+        <span role="status">{rows.length > 0 ? text.progress(job.shownCount.done, job.shownCount.total) : ""}</span>
         {eligible > 0 && rows.length > 1 && <Checkbox label={text.selectAll} disabled={job.busy}
           checked={job.selected.length === eligible} onChange={(checked) => job.check(checked)} />}
         <IconButton size="sm" label={text.close} onClick={job.closePanel}><Icon name="x" size={16} /></IconButton>

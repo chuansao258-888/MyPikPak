@@ -130,6 +130,8 @@ pub const THUMBNAIL_LINK_MAX_URL_LEN: usize = 4_096;
 /// Scrape JPEG decode bounds (cover/reference/mark and actor photo gates).
 pub const SCRAPE_IMAGE_MAX_SIDE: u32 = 8192;
 pub const SCRAPE_IMAGE_MAX_ALLOC_BYTES: u64 = 96 * 1024 * 1024;
+/// COV-2 c: a cover on the site of a maker is at least this high.
+pub const SCRAPE_MAKER_COVER_MIN_HEIGHT: u32 = 300;
 pub const SCRAPE_MARK_MAX_SIDE: u32 = 4096;
 pub const SCRAPE_MARK_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 pub const ACTOR_PHOTO_DECODE_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;

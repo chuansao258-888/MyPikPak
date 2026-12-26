@@ -2,17 +2,21 @@
 use crate::dom::{selector, text};
 use mypikpak_core::library::ports::*;
 use mypikpak_domain::{error::DomainError, library::*};
-use scraper::{ElementRef, Html};
+use scraper::{ElementRef, Html, Selector};
 
 pub const HOST: &str = "www.tokyo-hot.com";
 
 pub struct TokyoHot;
 
-/// Find the product link whose `/product/<id>/` equals `code` (case-insensitive).
-/// `None` when the search page has no exact hit.
+/// LIB-B77 a: the id of the product link whose `/product/<id>/` equals `code`,
+/// else of the first one whose picture names exactly `code` (case-insensitive;
+/// R5-2). Older works are kept under an inner id. `None` when the search page
+/// has no exact hit.
 pub fn search(html: &str, code: &str) -> Option<String> {
     let doc = Html::parse_document(html);
     let anchor_selector = selector("a[href]").ok()?;
+    let image_selector = selector("img").ok()?;
+    let mut by_picture = None;
     for anchor in doc.select(&anchor_selector) {
         let Some(href) = anchor.attr("href") else {
             continue;
@@ -23,20 +27,33 @@ pub fn search(html: &str, code: &str) -> Option<String> {
         else {
             continue;
         };
-        if id.is_empty()
-            || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            || !id.eq_ignore_ascii_case(code)
-        {
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
             continue;
         }
-        return Some(id.to_owned());
+        if id.eq_ignore_ascii_case(code) {
+            return Some(id.to_owned());
+        }
+        if by_picture.is_none() && picture_names(anchor, &image_selector, code) {
+            by_picture = Some(id.to_owned());
+        }
     }
-    None
+    by_picture
 }
 
-/// Prefer the same-work jacket. Older pages may only link a vcap still.
-fn cover_url(doc: &Html, id: &str) -> Result<String, DomainError> {
+fn picture_names(anchor: ElementRef<'_>, image_selector: &Selector, code: &str) -> bool {
+    anchor.select(image_selector).any(|image| {
+        ["alt", "title"]
+            .iter()
+            .filter_map(|name| image.attr(name))
+            .any(|value| value.eq_ignore_ascii_case(code))
+    })
+}
+
+/// Prefer the same-work jacket, named by the number (LIB-B77 c) or by the id.
+/// Older pages may only link a vcap still.
+fn cover_url(doc: &Html, code: &str, id: &str) -> Result<String, DomainError> {
     let anchor_selector = selector("a[href]")?;
+    let numbered = format!("/media/{id}/jacket/{}.jpg", code.to_ascii_lowercase());
     let jacket = format!("/media/{id}/jacket/{id}.jpg");
     let vcap = format!("/media/{id}/vcap/");
     Ok(doc
@@ -46,15 +63,17 @@ fn cover_url(doc: &Html, id: &str) -> Result<String, DomainError> {
         .filter_map(|href| {
             let url = reqwest::Url::parse(href).ok()?;
             let path = url.path();
-            if path == jacket {
+            if path == numbered {
                 Some((0, url))
+            } else if path == jacket {
+                Some((1, url))
             } else if path.starts_with(&vcap)
                 && path
                     .rsplit('/')
                     .next()
                     .is_some_and(|name| name.starts_with("640x480") && name.ends_with(".jpg"))
             {
-                Some((1, url))
+                Some((2, url))
             } else {
                 None
             }
@@ -78,19 +97,41 @@ fn clock_minutes(value: &str) -> Option<u32> {
 
 fn detail_rows(doc: &Html) -> Result<Vec<(String, ElementRef<'_>)>, DomainError> {
     let dt_selector = selector("dl.info dt")?;
-    let dd_selector = selector("dl.info dd")?;
-    let dts = doc.select(&dt_selector).collect::<Vec<_>>();
-    let dds = doc.select(&dd_selector).collect::<Vec<_>>();
-    Ok(dts
-        .into_iter()
-        .zip(dds)
-        .map(|(dt, dd)| (text(dt), dd))
+    // R5-10: each name takes the value that follows it, not the one of its rank.
+    Ok(doc
+        .select(&dt_selector)
+        .filter_map(|dt| {
+            let dd = dt.next_siblings().find_map(ElementRef::wrap)?;
+            (dd.value().name() == "dd").then(|| (text(dt), dd))
+        })
         .collect())
+}
+
+/// LIB-B77 a: whether the page itself states the number.
+fn states_number(html: &str, code: &str) -> Result<bool, DomainError> {
+    let doc = Html::parse_document(html);
+    Ok(detail_rows(&doc)?.into_iter().any(|(key, dd)| {
+        matches!(key.as_str(), "作品番号" | "Product ID") && text(dd).eq_ignore_ascii_case(code)
+    }))
+}
+
+/// LIB-B77 d: a value that only names a remaster or the exclusive offer is no series.
+fn names_series(value: &str) -> bool {
+    let value = value.to_ascii_lowercase();
+    value != "tokyo hot exclusive"
+        && value != "撮りおろし徹底陵辱ビデオ"
+        && ![
+            "aiデジタルリマスター",
+            "ai-enhanced digital remaster",
+            "ai digitally remastered",
+        ]
+        .iter()
+        .any(|prefix| value.starts_with(prefix))
 }
 
 pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, DomainError> {
     let doc = Html::parse_document(html);
-    let fanart = cover_url(&doc, id)?;
+    let fanart = cover_url(&doc, code, id)?;
     let title_selector = selector("h2")?;
     let title = doc
         .select(&title_selector)
@@ -103,6 +144,7 @@ pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, Domai
     let mut actors = vec![];
     let mut tags = vec![];
     let mut label = String::new();
+    let mut series = String::new();
     let mut release_date = String::new();
     let mut runtime_min = None;
     let link_selector = selector("a")?;
@@ -113,12 +155,19 @@ pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, Domai
                 .filter(|s| !s.is_empty())
                 .collect::<Vec<_>>()
         };
+        // LIB-B77 b/d: Japanese and English names; only Play gives tags.
         match key.as_str() {
-            "Model" => actors.extend(links()),
-            "Play" | "Theme" => tags.extend(links()),
-            "Label" => label = text(dd),
-            "Release Date" => release_date = text(dd).replace('/', "-"),
-            "Duration" => runtime_min = clock_minutes(&text(dd)),
+            "出演者" | "Model" => actors.extend(links()),
+            "プレイ内容" | "Play" => tags.extend(links()),
+            "シリーズ" | "Theme" => {
+                series = links()
+                    .into_iter()
+                    .find(|value| names_series(value))
+                    .unwrap_or_default();
+            }
+            "レーベル" | "Label" => label = text(dd),
+            "配信開始日" | "Release Date" => release_date = text(dd).replace('/', "-"),
+            "収録時間" | "Duration" => runtime_min = clock_minutes(&text(dd)),
             _ => {}
         }
     }
@@ -135,6 +184,7 @@ pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, Domai
             release_date,
             runtime_min,
             label,
+            series,
             actors,
             tags,
             fanart,
@@ -157,7 +207,11 @@ async fn lookup(http: &dyn ScrapeHttp, code: &str) -> Result<Vec<ScrapeCandidate
     let Some(id) = search(&html, code) else {
         return Ok(vec![]);
     };
-    let html = get(http, format!("https://{HOST}/product/{id}/")).await?;
+    // LIB-B77 b: the Japanese page.
+    let html = get(http, format!("https://{HOST}/product/{id}/?lang=ja")).await?;
+    if !id.eq_ignore_ascii_case(code) && !states_number(&html, code)? {
+        return Ok(vec![]);
+    }
     Ok(vec![detail(&html, code, &id)?])
 }
 

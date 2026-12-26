@@ -484,6 +484,7 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
   });
 
   it("lib_b33b_new_request_shows_rows_and_rolls_back_without_touching_older_rows", async () => {
+    // R5-7: the panel of the one work stays empty; the older rows wait behind the header button.
     let rejectSecond: (error: Error) => void = () => undefined;
     const works = [work(1), work(2)];
     const h = makePort({
@@ -514,13 +515,26 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
       rejectSecond(new Error("refused"));
       await Promise.resolve();
     });
-    await waitFor(() => expect(screen.getByText("操作失败，请重试")).toBeVisible());
-    const rows = panel.querySelectorAll(".mp-scrape-row");
+    await waitFor(() => expect(within(panel).getByText("操作失败，请重试")).toBeVisible());
+    expect(panel.querySelectorAll(".mp-scrape-row")).toHaveLength(0);
+    expect(panel.querySelector("header [role=status]")).toBeEmptyDOMElement();
+    expect(within(panel).queryByRole("checkbox")).toBeNull();
+    expect(panel.querySelector("footer")!.querySelectorAll("button")).toHaveLength(1);
+    expect(panel.querySelector("footer button")).toHaveTextContent("关闭");
+    expect(screen.queryByText("影库示例作品 3")).toBeNull();
+    expect(h.port.scrapeCancel).not.toHaveBeenCalled();
+
+    fireEvent.click(panel.querySelector<HTMLButtonElement>("footer button")!);
+    act(() => {
+      h.emit(progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE }));
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "预览 2 部" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "查看结果" }));
+    const all = await screen.findByRole("complementary", { name: "刮削预览" });
+    const rows = all.querySelectorAll(".mp-scrape-row");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("ABC-123 · 正式标题");
     expect(rows[0]).toHaveTextContent("匹配");
-    expect(screen.queryByText("影库示例作品 3")).toBeNull();
-    expect(h.port.scrapeCancel).not.toHaveBeenCalled();
   });
 
   it("lib_b33b_scrape_all_joins_and_adds_only_missing_at_the_back", async () => {
