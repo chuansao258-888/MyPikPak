@@ -134,6 +134,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
 
   const menuRow = menu ? rows.find((row) => row.work.folderId === menu.folderId) : undefined;
   const choices = menuRow?.outcome?.kind === "ambiguous" ? menuRow.outcome.value : null;
+  useEffect(() => { if (menu && !choices) setMenu(null); }, [menu, choices]);
   const reading = !counts.all && (loadingList || (lookup.visible && !error));
   const selectionActions: SelectionAction[][] = [[{
     id: "write", icon: <Icon name="upload" />, label: text.commitCount(writeIds.length), disabled: !writeIds.length, onSelect: write,
@@ -147,8 +148,8 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
         controlsPlacement="start"
         rightSlot={<div className="mp-header-end">
           <div className="mp-header-actions" role="group" aria-label={text.listAria}>
-            <SelectAllButton ids={visibleIds} selectedIds={selectedIds} label={zhCN.shell.components.selectAllLabel}
-              onChange={setSelection} />
+            {visibleIds.length > 0 && <SelectAllButton ids={visibleIds} selectedIds={selectedIds} label={zhCN.shell.components.selectAllLabel}
+              onChange={setSelection} />}
           </div>
           <SelectionSummary count={selectedIds.length}
             text={compact ? formatCount(selectedIds.length) : zhCN.transfers.selectionCountText(selectedIds.length)}
@@ -229,7 +230,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
       </div>
       <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectedIds.length > 0} groups={selectionActions} />
       {asking ? (
-        <ScrapeStopDialog action={asking} count={lookup.dropCount} onClose={() => setAsking(null)}
+        <ScrapeStopDialog action={asking} onClose={() => setAsking(null)}
           onConfirm={() => { setAsking(null); void actions.stopPreview(); }} />
       ) : null}
     </div>

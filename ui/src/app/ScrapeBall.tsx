@@ -1,26 +1,33 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { FloatingBubble, type FloatingBubbleProps } from "../features/floating-bubble";
-import { ScrapeJobContext, ScrapeStopDialog, useScrapeJobActions } from "../features/library";
+import { ScrapeJobContext, ScrapeStopDialog, useScrapeJobActions, useScrapeJobState, type ScrapeJobState } from "../features/library";
 import { zhCN } from "../locales/zh-CN";
 import { useScrapeBall } from "./hooks/useScrapeBall";
 
-export function ScrapeBall(props: FloatingBubbleProps) {
+/** SCT-8: after a reload of the window the core holds results that the list does not have yet. */
+const lacksResults = (state: ScrapeJobState) => state.ready && state.lookup.visible && state.rows.length < state.lookup.total;
+
+export function ScrapeBall({ pageShown = false, ...props }: FloatingBubbleProps & {
+  /** The page 刮削 is on the screen and tells the error itself. */
+  pageShown?: boolean;
+}) {
   const scrape = useScrapeBall();
   const actions = useScrapeJobActions();
   const store = useContext(ScrapeJobContext);
-  const [confirm, setConfirm] = useState<{ action: "stop" | "discard"; count: number } | null>(null);
+  const [asking, setAsking] = useState<"stop" | "discard" | null>(null);
+  const lacking = useScrapeJobState(lacksResults);
+  useEffect(() => { if (lacking) void actions.loadResults(); }, [actions, lacking]);
   // SCT-6: the ball has no place for the reason, so a refused stop is an error of the page.
   const run = () => {
-    setConfirm(null);
-    void actions.stopPreview().then((stopped) => { if (!stopped) props.onError?.(zhCN.library.scrape.error); });
+    setAsking(null);
+    void actions.stopPreview().then((stopped) => { if (!stopped && !pageShown) props.onError?.(zhCN.library.scrape.error); });
   };
   return <>
     <FloatingBubble {...props} scrape={scrape} onScrapeAction={(action) => {
-      const dropCount = store.getState().lookup.dropCount;
       if (action === "stop_writing") actions.stopWriting();
-      else if (action === "stop" && dropCount === 0) run();
-      else setConfirm({ action, count: dropCount });
+      else if (action === "stop" && store.getState().lookup.dropCount === 0) run();
+      else setAsking(action);
     }} />
-    {confirm ? <ScrapeStopDialog {...confirm} onClose={() => setConfirm(null)} onConfirm={run} /> : null}
+    {asking ? <ScrapeStopDialog action={asking} onClose={() => setAsking(null)} onConfirm={run} /> : null}
   </>;
 }

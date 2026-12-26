@@ -144,7 +144,8 @@ export function FloatingBubble({
   const completedRows = rawCompletedRows.filter((item) => !hiddenKeys.has(rowKey(item.source, item.taskId)));
   const uploadHiddenFolders = upload?.hiddenFolderCount ?? 0;
   const completedHiddenFolders = current?.completedHiddenFolderCount ?? 0;
-  const activeTotal = transferActiveCount(current, scrape?.activeCount);
+  // UX-01: the rows that were taken off here count no longer, before the summary says so.
+  const activeTotal = transferActiveCount(current && { ...current, cloud, upload, download }, scrape?.activeCount);
   const box = activeTotal > 0 ? 64 : BALL;
   const ballRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<{

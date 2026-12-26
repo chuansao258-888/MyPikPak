@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { createElement, type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryPort, LibraryWriteOp, ScrapeCandidate, ScrapeEvent, ScrapeOutcome, ScrapeProgress } from "../../src/domain/library";
+import { SpaceNoticeContext } from "../../src/components/SpaceNotice";
 import { ScrapeJobContext, ScrapeJobHost, createScrapeJobStore } from "../../src/features/library/scrapeJob";
 import { ScrapePage } from "../../src/features/library/scrapePage/ScrapePage";
 import { queuePort, renderApp, tasksFor, waitForFiles } from "./stage-i-behavior-helpers";
@@ -69,7 +70,9 @@ async function show(port: LibraryPort, { onGoToLibrary = () => undefined } = {})
   const view = render(
     <ScrapeJobContext.Provider value={store}>
       <ScrapeJobHost store={store} libraryPort={port} sessionId="s" accountKey="a" />
-      <ScrapePage onGoToLibrary={onGoToLibrary} />
+      <SpaceNoticeContext.Provider value={{ openQuota: vi.fn(), refreshSpace: vi.fn(), shortfall: () => null }}>
+        <div className="mp-content-scroll"><ScrapePage onGoToLibrary={onGoToLibrary} /></div>
+      </SpaceNoticeContext.Provider>
     </ScrapeJobContext.Provider>,
   );
   await flush();
@@ -193,7 +196,7 @@ describe("page 刮削", () => {
     expect(writeButton()).toBeDisabled();
   });
 
-  it("sct_4f_one_secondary_button", async () => {
+  it("sct_lib_b67_lib_b33_stop_asks_nothing_lib_b71_finished_card_discard_one_secondary_button", async () => {
     const user = userEvent.setup();
     const running = makePort({ results: { a: MATCHED, b: null }, total: 2 });
     running.calls.scrapeCommit.mockImplementation(() => new Promise(() => undefined));
@@ -202,6 +205,8 @@ describe("page 刮削", () => {
     expect(card()).toHaveTextContent("可以切换页面，查找会继续");
     expect(secondary().map((button) => button.textContent)).toEqual(["停止"]);
     await user.click(secondary()[0]!);
+    expect(screen.getByRole("dialog")).toHaveTextContent("停止查找？");
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "停止" })).toHaveFocus();
     expect(screen.getByRole("dialog")).toHaveTextContent("停止后将丢弃已查到的 1 条结果");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "取消" }));
     expect(running.calls.scrapeCancel).not.toHaveBeenCalled();
@@ -217,6 +222,12 @@ describe("page 刮削", () => {
     expect(secondary().map((button) => button.textContent)).toEqual(["放弃结果"]);
     await user.click(secondary()[0]!);
     expect(screen.getByRole("dialog")).toHaveTextContent("放弃查找结果？");
+    expect(screen.getByRole("dialog")).toHaveTextContent("1 条结果");
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "放弃结果" })).toHaveFocus();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "取消" }));
+    expect(done.calls.scrapeCancel).not.toHaveBeenCalled();
+    expect(rowOf("a")).toBeInTheDocument();
+    await user.click(secondary()[0]!);
     await user.keyboard("{Enter}");
     await flush();
     expect(done.calls.scrapeCancel).toHaveBeenCalledTimes(1);
@@ -230,7 +241,7 @@ describe("page 刮削", () => {
     expect(nothing.calls.scrapeCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("sct_5_unfinished_on_top_and_the_line_under_every_chip", async () => {
+  it("sct_lib2_3_h0_l01_lc_21_lc_22_lc_14_unfinished_rows_and_actions", async () => {
     const ops: LibraryWriteOp[] = [
       { opId: "o1", folderId: "d", step: "upload", error: "network_failed" },
       { opId: "o2", folderId: "z", step: "commit", error: "cancelled" },
@@ -240,6 +251,10 @@ describe("page 刮削", () => {
     expect(ids().slice(0, 2)).toEqual(["d", "z"]);
     expect(rowOf("z")).toHaveTextContent("作品 z");
     expect(rowOf("d")).toHaveTextContent("网络连接失败");
+    expect(within(rowOf("d")).getByRole("button", { name: "重试" })).toBeInTheDocument();
+    expect(within(rowOf("d")).getByRole("button", { name: "放弃" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "全部重试" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "全部放弃" })).toBeInTheDocument();
     for (const label of ["可写入", "待选", "未匹配", "已写入"]) {
       fireEvent.click(chip(label));
       expect(screen.getByText("2 部作品写入未完成")).toBeInTheDocument();
@@ -256,17 +271,18 @@ describe("page 刮削", () => {
     expect(screen.queryByText(/部作品写入未完成/)).not.toBeInTheDocument();
   });
 
-  it("sct_5_space_notice", async () => {
+  it("sct_spc_b04_spc2_8_space_notice", async () => {
     const fake = makePort({ job: false, ops: [{ opId: "o1", folderId: "d", step: "upload", error: "drive_space_full" }] });
     fake.calls.writeRetry.mockRejectedValue(new Error("no"));
     await show(fake.port);
     expect(screen.getByText("云盘空间不足，1 部作品未写入")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "查看空间" })).toBeInTheDocument();
     press("d", "重试");
     await flush();
     expect(screen.queryByText("操作失败，请重试")).not.toBeInTheDocument();
   });
 
-  it("sct_3_retry_all_failed", async () => {
+  it("sct_ui77_a_work_that_was_not_found_is_named_and_can_be_asked_again", async () => {
     const fake = makePort({ results: MIXED });
     await show(fake.port);
     const line = screen.getByText("2 部失败或未找到").closest<HTMLElement>(".mp-inline-notice")!;
@@ -275,6 +291,44 @@ describe("page 刮削", () => {
     expect(rowOf("c")).toHaveTextContent("等待中");
     expect(fake.calls.scrapeRetry).toHaveBeenCalledTimes(1);
     expect(fake.calls.scrapeRetry).toHaveBeenCalledWith(expect.objectContaining({ folderIds: ["c", "d"] }));
+  });
+
+  it("sct_ui77_retry_all_from_two_failures_and_running_without_selectable_rows", async () => {
+    await show(makePort({ results: { a: FAILED, b: FAILED } }).port);
+    expect(screen.getByText("2 部失败")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "全选" }));
+    expect(rows().every((row) => row.getAttribute("aria-selected") === "true")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "取消全选" }));
+    expect(rows().every((row) => row.getAttribute("aria-selected") === "false")).toBe(true);
+    cleanup();
+    await show(makePort({ results: { a: null, b: null }, total: 2 }).port);
+    expect(screen.queryByRole("button", { name: "全选" })).not.toBeInTheDocument();
+    expect(card()).toHaveTextContent("正在查找 0 / 2");
+    expect(card()).toHaveTextContent("已匹配 0 部");
+    expect(card()).toHaveTextContent("查找会继续");
+  });
+
+  it("sct_kbd_2_stop_confirmation_enter_confirms_yes", async () => {
+    const user = userEvent.setup();
+    const fake = makePort({ results: { a: MATCHED, b: null }, total: 2 });
+    await show(fake.port);
+    await user.click(secondary()[0]!);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "停止" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await flush();
+    expect(fake.calls.scrapeCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("sct_lib_b71_finished_lookup_hides_stop_and_hint_after_partial_write", async () => {
+    const fake = makePort({ results: { a: MATCHED, b: MATCHED, c: MATCHED, d: NOT_FOUND, e: NOT_FOUND } });
+    await show(fake.port);
+    fireEvent.click(rowOf("a"));
+    fireEvent.click(writeButton());
+    await waitFor(() => expect(secondary().map((button) => button.textContent)).toEqual(["放弃结果"]));
+    expect(card()).toHaveTextContent("查找完成 5 / 5");
+    expect(card()).not.toHaveTextContent("查找会继续");
+    fireEvent.click(secondary()[0]!);
+    expect(screen.getByRole("dialog")).toHaveTextContent("放弃查找结果？");
   });
 
   it("sct_3_the_segment_of_the_app_shows_the_page_and_leads_to_the_library", async () => {
@@ -299,13 +353,16 @@ describe("page 刮削", () => {
     await waitFor(() => expect(within(screen.getByRole("navigation")).getByRole("button", { name: /^影库/ })).toHaveAttribute("aria-current", "page"));
   });
 
-  it("sct_perf_page", async () => {
+  it("sct_lib_b33_ui84_h0_l17_a_large_result_list_renders_only_the_visible_rows", async () => {
     const results = Object.fromEntries(Array.from({ length: 2879 }, (_, index) => [`w${index}`, MATCHED]));
     const fake = makePort({ results });
     await show(fake.port);
     expect(card()).toHaveTextContent("2,879");
     expect(rows().length).toBeGreaterThan(0);
     expect(rows().length).toBeLessThan(60);
+    expect(screen.getByRole("listbox")).toHaveStyle({ paddingBottom: expect.stringMatching(/px/) });
+    // The page scrolls through all of them: nothing is cut off, so nothing says 「还有 N 项」.
+    expect(screen.queryByText(/^还有/)).not.toBeInTheDocument();
     const before = new Map(renders);
     fake.look({ folderId: "w1", attempt: 2, outcome: NOT_FOUND });
     const changed = [...renders].filter(([id, count]) => count !== before.get(id)).map(([id]) => id);

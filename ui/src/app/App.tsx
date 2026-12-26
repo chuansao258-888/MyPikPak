@@ -633,6 +633,7 @@ function WorkspaceApp({
       ) : null}
       {showBubble ? (
         <ScrapeBall key={`${session.sessionId}:bubble`} sessionId={session.sessionId}
+          pageShown={activePage === "transfers" && transferSegment.segment === "scrape"}
           summary={transfers.queueSummary} cloudPort={canRemoveCloud ? cloudPort : undefined}
           transferPort={transferPort} folderJobsPort={folderJobsPort} canRemoveCloud={canRemoveCloud}
           onDeletePending={transfers.revokePendingDownload}

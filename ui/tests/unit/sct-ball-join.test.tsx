@@ -134,7 +134,7 @@ it("sct_perf_ball_ignores_events_outside_its_visible_fields", () => {
   expect(appRenders).toBe(1);
 });
 
-it("sct_6_a_refused_stop_of_the_ball_is_an_error_on_every_page", async () => {
+it.each([[false, 1], [true, 0]])("sct_6_a_refused_stop_of_the_ball_is_told_once (page 刮削 shown: %s)", async (pageShown, told) => {
   const s = store();
   const onError = vi.fn();
   const port = {
@@ -146,12 +146,44 @@ it("sct_6_a_refused_stop_of_the_ball_is_an_error_on_every_page", async () => {
   } as unknown as LibraryPort;
   render(<ScrapeJobContext.Provider value={s}>
     <ScrapeJobHost store={s} libraryPort={port} sessionId="s" accountKey="a" />
-    <ScrapeBall sessionId="s" summary={null} onError={onError} onOpenCreate={() => {}} onOpenFull={() => {}} onOpenFailed={() => {}} />
+    <ScrapeBall sessionId="s" summary={null} pageShown={pageShown} onError={onError} onOpenCreate={() => {}} onOpenFull={() => {}} onOpenFailed={() => {}} />
   </ScrapeJobContext.Provider>);
   await act(async () => { await s.actions.startPreview([libraryWork("w", { state: "unscraped" })]); });
   fireEvent.pointerEnter(screen.getByRole("button", { name: /活动任务/ }).closest(".mp-bubble-anchor")!);
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "停止" })); });
   expect(s.getState().lookup.visible).toBe(true);
   expect(s.getState().error).not.toBe("");
-  expect(onError).toHaveBeenCalledExactlyOnceWith(s.getState().error);
+  expect(onError.mock.calls).toEqual(Array.from({ length: told }, () => [s.getState().error]));
+});
+
+it("sct_6_the_question_names_the_present_number_and_ends_with_its_job", () => {
+  const s = store();
+  const a = actions(s);
+  const state = { ...visible(s), jobId: "one" };
+  const waiting = (dropCount: number, jobId = "one") => act(() => s.publish({ ...state, jobId, lookup: { ...state.lookup, dropCount } }, a));
+  waiting(1);
+  render(<ScrapeJobContext.Provider value={s}><ScrapeBall sessionId="s" summary={null} onOpenCreate={() => {}} onOpenFull={() => {}} onOpenFailed={() => {}} /></ScrapeJobContext.Provider>);
+  fireEvent.pointerEnter(screen.getByRole("button", { name: /活动任务/ }).closest(".mp-bubble-anchor")!);
+  fireEvent.click(screen.getByRole("button", { name: "停止" }));
+  waiting(37);
+  expect(screen.getByRole("dialog", { name: "停止查找？" })).toHaveTextContent("37");
+  waiting(2, "two");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(a.stopPreview).not.toHaveBeenCalled();
+});
+
+it("sct_8_after_a_reload_the_ball_asks_for_the_results_once", () => {
+  const s = store();
+  const a = { ...actions(s), loadResults: vi.fn(async () => undefined) };
+  const state = visible(s);
+  const rows = (count: number) => Array.from({ length: count }, (_, n) => ({ work: libraryWork(`w${n}`), attempt: 1, checked: false }));
+  // A look-up that began in this window has a row for every work.
+  s.publish({ ...state, ready: true, rows: rows(2) }, a);
+  const view = render(<ScrapeJobContext.Provider value={s}><ScrapeBall sessionId="s" summary={null} onOpenCreate={() => {}} onOpenFull={() => {}} onOpenFailed={() => {}} /></ScrapeJobContext.Provider>);
+  expect(a.loadResults).not.toHaveBeenCalled();
+  view.unmount();
+  s.publish({ ...state, ready: true, rows: [] }, a);
+  render(<ScrapeJobContext.Provider value={s}><ScrapeBall sessionId="s" summary={null} onOpenCreate={() => {}} onOpenFull={() => {}} onOpenFailed={() => {}} /></ScrapeJobContext.Provider>);
+  act(() => s.publish({ ...state, ready: true, rows: rows(1) }, a));
+  expect(a.loadResults).toHaveBeenCalledOnce();
 });
