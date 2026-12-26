@@ -5,8 +5,10 @@ import { expect, it, vi } from "vitest";
 import type { AppProps } from "../../src/app";
 import { useTransferSegment } from "../../src/app/hooks/useTransferSegment";
 import type { AppRoute } from "../../src/app/routes";
+import { areWorkspacePagesPropsEqual } from "../../src/app/WorkspacePages/compare";
 import { ContentErrorBoundary } from "../../src/app/WorkspacePages/ContentErrorBoundary";
 import { PageShell } from "../../src/app/WorkspacePages/pageShells";
+import type { WorkspacePagesProps } from "../../src/app/WorkspacePages/props";
 import { PageHeader, TaskSummaryCard } from "../../src/components";
 import { TransferSegments, TransfersPage } from "../../src/features/transfers";
 import type { UploadPort } from "../../src/features/uploads";
@@ -48,6 +50,9 @@ it("sct_1_only_usable_segments_show_and_scrape_waits_for_its_page", () => {
   const cloudOnly = segmentHook({ hasTransfers: false, canUpload: false, hasCloud: true, hasLibrary: true });
   expect(cloudOnly.result.current.available).toEqual(["cloud"]);
   expect(cloudOnly.result.current.segment).toBe("cloud");
+  const none = segmentHook({ hasTransfers: false, canUpload: false, hasCloud: false, hasLibrary: false });
+  act(() => none.result.current.openSegment("cloud"));
+  expect(none.result.current.activePage).toBe("files");
 });
 
 it("sct_1_an_entry_that_names_a_filter_wins_and_each_segment_keeps_its_own", () => {
@@ -77,6 +82,33 @@ it("sct_1_a_segment_this_account_cannot_use_leads_to_the_last_and_a_new_session_
   expect(result.current).toMatchObject({ activePage: "transfers", segment: "cloud", filters: { cloud: "failed" } });
   rerender({ sessionId: "session-2", ...ALL });
   expect(result.current).toMatchObject({ segment: "download", filters: {}, epoch: 0 });
+});
+
+it("sct_9_a_new_session_puts_the_focus_on_the_title", () => {
+  const page = document.createElement("main");
+  page.innerHTML = '<h1 tabindex="-1">传输</h1><div class="mp-transfer-scope"><button aria-pressed="true">云下载</button></div>';
+  document.body.append(page);
+  const { result, rerender } = segmentHook();
+  act(() => result.current.openSegment());
+  act(() => result.current.changeSegment("cloud"));
+  result.current.onPageReady(page);
+  expect(page.querySelector("button")).toHaveFocus();
+  rerender({ sessionId: "session-2", ...ALL });
+  result.current.onPageReady(page);
+  expect(page.querySelector("h1")).toHaveFocus();
+  page.remove();
+});
+
+it("sct_1_the_progress_of_a_folder_reaches_the_page", () => {
+  const props = (segment: string, transfers: object) => ({
+    activePage: "transfers", transferSegment: SEGMENTS[segment], transfers,
+    collectionMemberships: {}, collectionQuickAdd: {}, batchRename: {}, filesNav: {}, upload: {}, cloud: {},
+  }) as unknown as WorkspacePagesProps;
+  const SEGMENTS: Record<string, object> = { upload: { segment: "upload" }, cloud: { segment: "cloud" } };
+  for (const key of ["folderJobs", "uploadPace", "uploadFolderTotal"]) {
+    expect(areWorkspacePagesPropsEqual(props("upload", {}), props("upload", { [key]: {} })), key).toBe(false);
+    expect(areWorkspacePagesPropsEqual(props("cloud", {}), props("cloud", { [key]: {} })), key).toBe(true);
+  }
 });
 
 it("sct_1_filters_stay_while_the_app_runs", async () => {

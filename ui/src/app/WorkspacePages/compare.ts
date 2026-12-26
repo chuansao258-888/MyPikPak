@@ -108,6 +108,9 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     && (
       prev.transfers.queue !== next.transfers.queue
       || prev.transfers.transferRows !== next.transfers.transferRows
+      || prev.transfers.folderJobs !== next.transfers.folderJobs
+      || prev.transfers.uploadPace !== next.transfers.uploadPace
+      || prev.transfers.uploadFolderTotal !== next.transfers.uploadFolderTotal
       || prev.transfers.transferNotice !== next.transfers.transferNotice
       || prev.upload.uploadAdmission !== next.upload.uploadAdmission
     )

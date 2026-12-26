@@ -53,7 +53,7 @@ export function useTransferSegment({
   }, [hasTransfers, canUpload, hasCloud, hasLibrary]);
   const segment = available.includes(state.chosen) ? state.chosen : available[0] ?? "download";
 
-  useEffect(() => { setState(INITIAL); }, [sessionId]);
+  useEffect(() => { focusOn.current = "title"; setState(INITIAL); }, [sessionId]);
   useEffect(() => { if (activePage !== "transfers") focusOn.current = "title"; }, [activePage]);
 
   /** Chooses a segment for the next look at 传输 and stays on the current page. */
@@ -68,9 +68,10 @@ export function useTransferSegment({
   }, [available]);
 
   const openSegment = useCallback<OpenSegment>((next, filter) => {
+    if (available.length === 0) return;
     if (next) showSegment(next, filter);
     setActivePage("transfers");
-  }, [setActivePage, showSegment]);
+  }, [available, setActivePage, showSegment]);
 
   /** A change with the control itself. */
   const changeSegment = useCallback((next: TransferSegment) => {
