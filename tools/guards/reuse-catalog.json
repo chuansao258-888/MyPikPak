@@ -22196,7 +22196,7 @@
       "kind": "rust-enum",
       "name": "MpvDecodedEvent",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 68,
+      "line": 60,
       "signature": "pub enum MpvDecodedEvent",
       "doc": ""
     },
@@ -22204,7 +22204,7 @@
       "kind": "rust-enum",
       "name": "Life",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 77,
+      "line": 69,
       "signature": "pub enum Life",
       "doc": ""
     },
@@ -22212,7 +22212,7 @@
       "kind": "rust-struct",
       "name": "RawHandle",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 83,
+      "line": 75,
       "signature": "pub(crate) struct RawHandle(pub *mut MpvHandle)",
       "doc": ""
     },
@@ -22220,7 +22220,7 @@
       "kind": "rust-struct",
       "name": "ArgKeep",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 92,
+      "line": 84,
       "signature": "pub(crate) struct ArgKeep",
       "doc": "Pins async command node buffers until libmpv emits `COMMAND_REPLY` (M8-R77)."
     },
@@ -22228,7 +22228,7 @@
       "kind": "rust-struct",
       "name": "Shared",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 104,
+      "line": 96,
       "signature": "pub(crate) struct Shared",
       "doc": ""
     },
@@ -22236,7 +22236,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 120,
+      "line": 112,
       "signature": "pub(crate) fn new() -> Self",
       "doc": ""
     },
@@ -22244,7 +22244,7 @@
       "kind": "rust-fn",
       "name": "event_loop",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 164,
+      "line": 156,
       "signature": "pub(crate) fn event_loop( api: Arc<dyn MpvApi>, h: RawHandle, shared: Arc<Shared>, forward: EventForwarder, )",
       "doc": "Event thread body: polls `mpv_wait_event` with a bounded timeout, routes"
     },
@@ -22252,7 +22252,7 @@
       "kind": "rust-struct",
       "name": "EventTrackState",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 301,
+      "line": 293,
       "signature": "pub(crate) struct EventTrackState",
       "doc": ""
     },
@@ -22260,7 +22260,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 320,
+      "line": 316,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -22268,7 +22268,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 342,
+      "line": 340,
       "signature": "pub(crate) fn new(not_started_phase: PlaybackPhase) -> Self",
       "doc": ""
     },
@@ -22276,7 +22276,7 @@
       "kind": "rust-fn",
       "name": "position_ms",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 348,
+      "line": 346,
       "signature": "pub(crate) fn position_ms(&self) -> u64",
       "doc": ""
     },
@@ -22284,31 +22284,47 @@
       "kind": "rust-fn",
       "name": "set_seek_target",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 352,
+      "line": 350,
       "signature": "pub(crate) fn set_seek_target(&mut self, position_ms: u64)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "is_step",
+      "path": "crates/desktop/src/platform/mpv/events.rs",
+      "line": 355,
+      "signature": "fn is_step(&self, position_ms: u64) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_position",
+      "path": "crates/desktop/src/platform/mpv/events.rs",
+      "line": 359,
+      "signature": "fn set_position(&mut self, position_ms: u64)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "is_near_end",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 357,
+      "line": 367,
       "signature": "fn is_near_end(&self, position_ms: u64) -> bool",
       "doc": "Whether `position_ms` lies in the last seconds, where a video ends normally."
     },
     {
       "kind": "rust-fn",
-      "name": "is_jump_without_data",
+      "name": "is_own_jump",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 363,
-      "signature": "fn is_jump_without_data(&self, position_ms: u64) -> bool",
-      "doc": "After a seek that found no data mpv itself jumps to the end of the file."
+      "line": 375,
+      "signature": "fn is_own_jump(&self, run_start_ms: u64) -> bool",
+      "doc": "After a seek that found no data mpv itself goes to the end of the file. Before"
     },
     {
       "kind": "rust-fn",
       "name": "failure_position_ms",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 370,
+      "line": 379,
       "signature": "fn failure_position_ms(&self) -> u64",
       "doc": ""
     },
@@ -22316,7 +22332,7 @@
       "kind": "rust-fn",
       "name": "is_buffering",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 374,
+      "line": 383,
       "signature": "fn is_buffering(&self) -> bool",
       "doc": ""
     },
@@ -22324,7 +22340,7 @@
       "kind": "rust-fn",
       "name": "current_phase",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 378,
+      "line": 387,
       "signature": "fn current_phase(&self) -> PlaybackPhase",
       "doc": ""
     },
@@ -22332,7 +22348,7 @@
       "kind": "rust-fn",
       "name": "snapshot_if_needed",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 396,
+      "line": 405,
       "signature": "pub(crate) fn snapshot_if_needed(&mut self, key: &SessionKey) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -22340,7 +22356,7 @@
       "kind": "rust-fn",
       "name": "translate_event",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 480,
+      "line": 490,
       "signature": "pub(crate) fn translate_event( key: &SessionKey, state_lock: &Mutex<EventTrackState>, is_local_file: bool, lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>, stream_id: Option<&str>, decoded: MpvDecodedEvent, ) -> Vec<PlaybackEvent>",
       "doc": ""
     },
@@ -22348,7 +22364,7 @@
       "kind": "rust-fn",
       "name": "state_changed_event",
       "path": "crates/desktop/src/platform/mpv/events.rs",
-      "line": 687,
+      "line": 698,
       "signature": "pub(crate) fn state_changed_event( key: &SessionKey, phase: PlaybackPhase, position_ms: u64, duration_ms: u64, ) -> PlaybackEvent",
       "doc": ""
     },

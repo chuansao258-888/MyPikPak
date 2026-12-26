@@ -63,6 +63,8 @@ pub const MPV_SWITCH_SEEK_TIMEOUT: Duration =
 pub const MPV_SWITCH_SEEK_SKIP_DRIFT_MS: u64 = 500;
 /// How close playback must reach a seek target before it stops replacing the failure position.
 pub const MPV_SEEK_TARGET_REACHED_MS: u64 = 10_000;
+/// Two positions further apart than this are a jump, not playback.
+pub const MPV_PLAY_STEP_MAX_MS: u64 = 2_000;
 /// Idle pause duration before audio silence is released.
 pub const MPV_PAUSE_SILENCE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// Age after which temporary subtitle files are removed.

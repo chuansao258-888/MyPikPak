@@ -10,7 +10,6 @@ use std::time::Instant;
 
 use super::ffi::{
     MPV_END_FILE_REASON_EOF, MPV_END_FILE_REASON_ERROR, MPV_ERROR_LOADING_FAILED,
-    MPV_ERROR_NOTHING_TO_PLAY, MPV_ERROR_UNKNOWN_FORMAT, MPV_ERROR_UNSUPPORTED,
     MPV_EVENT_COMMAND_REPLY, MPV_EVENT_END_FILE, MPV_EVENT_FILE_LOADED, MPV_EVENT_NONE,
     MPV_EVENT_PLAYBACK_RESTART, MPV_EVENT_PROPERTY_CHANGE, MPV_EVENT_SHUTDOWN, MPV_FORMAT_DOUBLE,
     MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_NODE, MPV_FORMAT_STRING, MpvApi, MpvEventEndFile,
@@ -24,7 +23,7 @@ use mypikpak_domain::playback::{
 };
 
 pub use crate::limits::MPV_CONTROLLER_TICK_MIN_INTERVAL;
-use crate::limits::{MPV_EOF_FAILURE_MARGIN_MS, MPV_SEEK_TARGET_REACHED_MS};
+use crate::limits::{MPV_EOF_FAILURE_MARGIN_MS, MPV_PLAY_STEP_MAX_MS, MPV_SEEK_TARGET_REACHED_MS};
 
 fn failure_for_record(
     recorded: Option<mypikpak_core::playback::UpstreamFailureClass>,
@@ -41,25 +40,18 @@ fn failure_for_record(
 /// consults the stream failure lookup for this generation's stream id and is
 /// `NetworkFailed` only when the proxy recorded a network class for it, else
 /// `LinkExpired` (auth class or no record; FB-12). Unplayable formats yield
-/// `MediaUnavailable`.
+/// `MediaUnavailable`, unless the proxy holds a failure: a file whose bytes never
+/// came has an unknown format too (LC-76 f).
 pub fn map_mpv_failure(
     mpv_error: c_int,
     is_local_file: bool,
     lookup: Option<&dyn mypikpak_core::playback::StreamFailureLookup>,
     stream_id: Option<&str>,
 ) -> PlaybackFailure {
-    if is_local_file {
-        return PlaybackFailure::MediaUnavailable;
-    }
+    let recorded = standing_failure(is_local_file, lookup, stream_id);
     match mpv_error {
-        MPV_ERROR_NOTHING_TO_PLAY | MPV_ERROR_UNKNOWN_FORMAT | MPV_ERROR_UNSUPPORTED => {
-            PlaybackFailure::MediaUnavailable
-        }
-        MPV_ERROR_LOADING_FAILED | 0 => {
-            let recorded =
-                lookup.and_then(|lookup| stream_id.and_then(|id| lookup.last_stream_failure(id)));
-            failure_for_record(recorded)
-        }
+        MPV_ERROR_LOADING_FAILED | 0 if !is_local_file => failure_for_record(recorded),
+        _ if recorded.is_some() => failure_for_record(recorded),
         _ => PlaybackFailure::MediaUnavailable,
     }
 }
@@ -304,6 +296,10 @@ pub(crate) struct EventTrackState {
     position_ms: u64,
     duration_ms: u64,
     seek_target_ms: Option<u64>,
+    /// Where the user or the start last sent playback.
+    asked_ms: u64,
+    /// Where the playback that has gone on without a jump began.
+    run_start_ms: u64,
     paused: bool,
     paused_for_cache: bool,
     seeking: bool,
@@ -324,6 +320,8 @@ impl Default for EventTrackState {
             position_ms: 0,
             duration_ms: 0,
             seek_target_ms: None,
+            asked_ms: 0,
+            run_start_ms: 0,
             paused: false,
             paused_for_cache: false,
             seeking: false,
@@ -351,6 +349,18 @@ impl EventTrackState {
 
     pub(crate) fn set_seek_target(&mut self, position_ms: u64) {
         self.seek_target_ms = Some(position_ms);
+        self.asked_ms = position_ms;
+    }
+
+    fn is_step(&self, position_ms: u64) -> bool {
+        self.position_ms.abs_diff(position_ms) <= MPV_PLAY_STEP_MAX_MS
+    }
+
+    fn set_position(&mut self, position_ms: u64) {
+        if !self.is_step(position_ms) {
+            self.run_start_ms = position_ms;
+        }
+        self.position_ms = position_ms;
     }
 
     /// Whether `position_ms` lies in the last seconds, where a video ends normally.
@@ -359,12 +369,11 @@ impl EventTrackState {
             && self.duration_ms.saturating_sub(position_ms) <= MPV_EOF_FAILURE_MARGIN_MS
     }
 
-    /// After a seek that found no data mpv itself jumps to the end of the file.
-    fn is_jump_without_data(&self, position_ms: u64) -> bool {
-        self.is_near_end(position_ms)
-            && self
-                .seek_target_ms
-                .is_some_and(|target| !self.is_near_end(target))
+    /// After a seek that found no data mpv itself goes to the end of the file. Before
+    /// that it reports the target as its position, so having been there proves nothing:
+    /// only playback that ran into the last seconds has reached the end.
+    fn is_own_jump(&self, run_start_ms: u64) -> bool {
+        self.is_near_end(run_start_ms) && !self.is_near_end(self.asked_ms)
     }
 
     fn failure_position_ms(&self) -> u64 {
@@ -442,14 +451,15 @@ fn eof_end_or_failure(
     stream_id: Option<&str>,
 ) -> Option<(PlaybackFailure, u64)> {
     let recorded = standing_failure(is_local_file, lookup, stream_id)?;
+    let failure = failure_for_record(Some(recorded));
     // The end is where playback stands, not where the user wanted to go.
-    if state.is_near_end(state.position_ms) {
-        return None;
+    if !state.is_near_end(state.position_ms) {
+        Some((failure, state.failure_position_ms()))
+    } else if state.is_own_jump(state.run_start_ms) {
+        Some((failure, state.asked_ms))
+    } else {
+        None
     }
-    Some((
-        failure_for_record(Some(recorded)),
-        state.failure_position_ms(),
-    ))
 }
 
 fn failure_event(
@@ -499,12 +509,13 @@ pub(crate) fn translate_event(
                     && secs.is_finite()
                 {
                     let position_ms = (secs.max(0.0) * 1000.0).round() as u64;
-                    if st.is_jump_without_data(position_ms)
+                    if !st.is_step(position_ms)
+                        && st.is_own_jump(position_ms)
                         && standing_failure(is_local_file, lookup, stream_id).is_some()
                     {
                         return out;
                     }
-                    st.position_ms = position_ms;
+                    st.set_position(position_ms);
                     if let Some(target) = st.seek_target_ms
                         && st.position_ms.abs_diff(target) <= MPV_SEEK_TARGET_REACHED_MS
                     {
@@ -710,6 +721,9 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+    use crate::platform::mpv::ffi::{
+        MPV_ERROR_NOTHING_TO_PLAY, MPV_ERROR_UNKNOWN_FORMAT, MPV_ERROR_UNSUPPORTED,
+    };
     use mypikpak_core::playback::{StreamFailureLookup, UpstreamFailureClass};
     use mypikpak_domain::playback::{PlaybackId, WindowLabel};
 
@@ -1064,31 +1078,72 @@ mod tests {
         assert_eq!(events[0].position_ms, Some(719_000));
     }
 
-    #[test]
-    fn lc76_a_mpv_jumping_to_the_end_after_a_seek_without_data_is_not_the_end() {
-        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
-        // The values of the live check on 2026-12-27.
-        let state = state_at(1_000, 730_616);
-        mypikpak_core::sync::lock(&state).set_seek_target(621_000);
-        let jump = MpvDecodedEvent::Property("time-pos".into(), MpvValue::Double(730.6));
-        let events = translate(&state, Some(&network), false, jump);
-        assert!(events.is_empty(), "no watched position: {events:?}");
-        let events = translate(&state, Some(&network), false, eof_property());
-        assert_single_phase(
-            &events,
-            PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
-        );
-        assert_eq!(events[0].position_ms, Some(621_000));
+    fn tick_at(seconds: f64) -> MpvDecodedEvent {
+        MpvDecodedEvent::Property("time-pos".into(), MpvValue::Double(seconds))
+    }
 
-        // A target that was reached: the last seconds are the normal end.
-        let state = state_at(1_000, 730_616);
-        mypikpak_core::sync::lock(&state).set_seek_target(621_000);
-        for seconds in [621.0, 730.6] {
-            let tick = MpvDecodedEvent::Property("time-pos".into(), MpvValue::Double(seconds));
-            let _ = translate(&state, Some(&network), false, tick);
+    /// The events of the live check on 2026-12-27: during the seek mpv reports the
+    /// target as its position, then it goes to the end by itself.
+    #[test]
+    fn lc76_a_mpv_going_to_the_end_after_a_seek_without_data_is_not_the_end() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        // The failure is on record before the jump, or only after it.
+        for before in [Some(&network), None] {
+            let state = state_at(254_000, 730_616);
+            mypikpak_core::sync::lock(&state).set_seek_target(621_000);
+            let _ = translate(&state, before, false, tick_at(621.0));
+            let _ = translate(&state, before, false, MpvDecodedEvent::PlaybackRestart);
+            for seconds in [730.2, 730.6] {
+                let events = translate(&state, before, false, tick_at(seconds));
+                assert!(before.is_none() || events.is_empty(), "{events:?}");
+            }
+            let events = translate(&state, Some(&network), false, eof_property());
+            assert_single_phase(
+                &events,
+                PlaybackPhase::Failed(PlaybackFailure::NetworkFailed),
+            );
+            assert_eq!(events[0].position_ms, Some(621_000));
         }
+    }
+
+    #[test]
+    fn lc76_a_playback_that_runs_into_the_last_seconds_ends() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        // From a seek before the last seconds, and from one into them.
+        for target in [720_000, 728_000] {
+            let state = state_at(1_000, 730_616);
+            mypikpak_core::sync::lock(&state).set_seek_target(target);
+            for ms in (target..730_616).step_by(500) {
+                let _ = translate(&state, Some(&network), false, tick_at(ms as f64 / 1_000.0));
+            }
+            let events = translate(&state, Some(&network), false, eof_property());
+            assert_single_phase(&events, PlaybackPhase::Ended);
+        }
+        // A video of three seconds has nothing but last seconds.
+        let state = state_at(0, 3_000);
+        let _ = translate(&state, Some(&network), false, tick_at(2.9));
         let events = translate(&state, Some(&network), false, eof_property());
         assert_single_phase(&events, PlaybackPhase::Ended);
+    }
+
+    #[test]
+    fn lc76_f_an_unknown_format_without_data_is_the_failure_of_the_stream() {
+        let network = FixedLookup(Some(UpstreamFailureClass::NetworkFailed));
+        let auth = FixedLookup(Some(UpstreamFailureClass::AuthExpired));
+        for error in [
+            MPV_ERROR_UNKNOWN_FORMAT,
+            MPV_ERROR_NOTHING_TO_PLAY,
+            MPV_ERROR_UNSUPPORTED,
+        ] {
+            let of = |lookup: Option<&FixedLookup>, local| {
+                let lookup = lookup.map(|lookup| lookup as &dyn StreamFailureLookup);
+                map_mpv_failure(error, local, lookup, Some("stream-1"))
+            };
+            assert_eq!(of(Some(&network), false), PlaybackFailure::NetworkFailed);
+            assert_eq!(of(Some(&auth), false), PlaybackFailure::LinkExpired);
+            assert_eq!(of(None, false), PlaybackFailure::MediaUnavailable);
+            assert_eq!(of(Some(&network), true), PlaybackFailure::MediaUnavailable);
+        }
     }
 
     #[test]
