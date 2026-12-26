@@ -779,7 +779,7 @@ mod tests {
         use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
 
         // A picture without room for the mark counts as marked.
-        let cases: [(Answer, CoverSource, &str); 3] = [
+        let cases: [(Answer, CoverSource, &str); 4] = [
             (the_maker_is_silent, CoverSource::JavDbMarked, JAVDB_PICTURE),
             (
                 |request| match request.site {
@@ -792,6 +792,14 @@ mod tests {
             (
                 |request| match request.url.as_str() {
                     JAVDB_PICTURE => page(NO_ANSWER, "", None),
+                    _ => the_maker_is_silent(request),
+                },
+                CoverSource::CoverUnreachable,
+                "",
+            ),
+            (
+                |request| match (request.site, request.url.as_str()) {
+                    (Site::Dmm, _) | (_, JAVDB_PICTURE) => page(NO_ANSWER, "", None),
                     _ => the_maker_is_silent(request),
                 },
                 CoverSource::CoverUnreachable,
@@ -826,12 +834,15 @@ mod tests {
             let service = Arc::new(LibraryService::new(state.session.clone(), store));
             let (events, mut progress) = tokio::sync::mpsc::unbounded_channel();
             let queue = production_queue(http.clone(), open_door());
+            let start = tokio::time::Instant::now();
             service
                 .preview(&session.session_id, vec!["w".into()], queue, events)
                 .unwrap();
             let ScrapeOutcome::Matched(hit) = progress.recv().await.unwrap().outcome else {
                 panic!("the work of JavDB is found")
             };
+            // The last case needs all 15 s; with a budget of its own the cover ends at 16 s.
+            assert!(start.elapsed() < std::time::Duration::from_millis(15_500));
             assert_eq!(hit.source, ScrapeSourceKind::JavDb);
             assert_eq!(hit.metadata.title, "Title");
             assert_eq!(hit.cover, cover);

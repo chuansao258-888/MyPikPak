@@ -1071,6 +1071,30 @@ mod tests {
         }
     }
 
+    /// The picture of JavDB comes 2.4 s after it was asked for.
+    struct SlowPicture(Stuck);
+    impl ScrapeHttp for SlowPicture {
+        fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            let slow = request.site == Site::JavDb;
+            let answer = self.0.send(request);
+            Box::pin(async move {
+                if slow {
+                    tokio::time::sleep(std::time::Duration::from_millis(2_400)).await;
+                }
+                answer.await
+            })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn src_m1_r6_10_a_silent_maker_leaves_javdb_two_and_a_half_seconds() {
+        let mut hit = kv_candidate();
+        let http = SlowPicture(Stuck::maker(clean_cover()));
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::JavDbClean);
+        assert_eq!(hit.metadata.fanart, javdb_cover_url());
+    }
+
     #[tokio::test(start_paused = true)]
     async fn src_m1_h_a_slow_maker_leaves_the_javdb_cover() {
         for (reference, want) in [

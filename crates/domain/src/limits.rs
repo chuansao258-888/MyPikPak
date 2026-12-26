@@ -142,10 +142,10 @@ pub const SCRAPE_MAKER_LEAVES_MS: u64 = 5_000;
 /// R6-5: the maker's own share of the look-up, so 5 s at most and never past 10 s.
 pub const SCRAPE_MAKER_SHARE_MS: u64 = 5_000;
 pub const SCRAPE_FILL_LEAVES_MS: u64 = 4_000;
-/// SRC-M1 h: the share of the maker in the 6 s of a cover; the rest is JavDB's.
-pub const SCRAPE_MAKER_COVER_SHARE_MS: u64 = 4_000;
+/// SRC-M1 h, R6-10: the share of the maker in the 6 s of a cover; 2.5 s are JavDB's.
+pub const SCRAPE_MAKER_COVER_SHARE_MS: u64 = 3_500;
 /// R6-5: what the maker's cover step leaves of the 15 s to JavDB's picture, so it
-/// ends at 12.5 s even when its 4 s are not over.
+/// ends at 12.5 s even when its share is not over.
 pub const SCRAPE_JAVDB_PICTURE_LEAVES_MS: u64 = 2_500;
 pub const SCRAPE_MARK_MAX_SIDE: u32 = 4096;
 pub const SCRAPE_MARK_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;

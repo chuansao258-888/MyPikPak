@@ -30517,8 +30517,8 @@
       "name": "SCRAPE_MAKER_COVER_SHARE_MS",
       "path": "crates/domain/src/limits.rs",
       "line": 146,
-      "signature": "pub const SCRAPE_MAKER_COVER_SHARE_MS: u64 = 4_000",
-      "doc": "SRC-M1 h: the share of the maker in the 6 s of a cover; the rest is JavDB's."
+      "signature": "pub const SCRAPE_MAKER_COVER_SHARE_MS: u64 = 3_500",
+      "doc": "SRC-M1 h, R6-10: the share of the maker in the 6 s of a cover; 2.5 s are JavDB's."
     },
     {
       "kind": "rust-const",
