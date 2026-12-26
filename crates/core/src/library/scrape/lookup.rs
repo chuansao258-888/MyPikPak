@@ -54,7 +54,7 @@ impl<'a> ScrapeLookup<'a> {
     }
 
     // reuse-ignore: this site cache wraps ScrapeSource; the NFO port reads drive files.
-    async fn site_with_fill(
+    pub(super) async fn site_with_fill(
         self,
         source: &dyn ScrapeSource,
         site: Option<Site>,
@@ -84,10 +84,58 @@ impl<'a> ScrapeLookup<'a> {
             }
             result
         };
+        self.end_primary();
+        result
+    }
+
+    /// The lane of the first source is free for the next work.
+    pub(super) fn end_primary(self) {
         if self.primary {
             self.observer.primary_done();
         }
-        result
+    }
+
+    /// SRC-M1: the answer of one station within its time; one that does not
+    /// answer in time has failed like a network.
+    pub(super) async fn station(
+        self,
+        time: StepTime,
+        ask: impl Future<Output = Result<Vec<ScrapeCandidate>, DomainError>> + Send,
+    ) -> Result<Vec<ScrapeCandidate>, DomainError> {
+        let mut answer = Err(DomainError::NetworkFailed);
+        self.http
+            .step(
+                time,
+                Box::pin(async {
+                    answer = ask.await;
+                    Ok(())
+                }),
+            )
+            .await?;
+        answer
+    }
+
+    /// Fills the empty fields of `hit`, the answer of `hit_site`, from the one
+    /// answer of `fill_site`. Without a `hit_site` nothing is remembered.
+    // reuse-ignore: merges two answers for with_fallback and in_order; remember stores one.
+    pub(super) fn fill_hit(
+        self,
+        hit: &mut ScrapeCandidate,
+        hit_site: Option<Site>,
+        other: &[ScrapeCandidate],
+        fill_site: Option<Site>,
+    ) {
+        let [extra] = other else { return };
+        let key = self.cache_key(hit_site);
+        let raw = key.map(|_| hit.clone());
+        super::super::merge::fill(&mut hit.metadata, &extra.metadata);
+        if let (Some(((memory, hit_site), kind)), Some(raw), Some(fill_site)) =
+            (key, raw, fill_site)
+            && !super::memory::incomplete(&hit.metadata)
+        {
+            // Preserve the two site answers so a hit can replay the same fill.
+            memory.remember_fill(self.code, kind, hit_site, raw, (fill_site, extra.clone()));
+        }
     }
 
     fn cache_key(self, site: Option<Site>) -> Option<((&'a AnswerMemory, Site), CodeKind)> {
@@ -95,7 +143,7 @@ impl<'a> ScrapeLookup<'a> {
     }
 }
 
-type Source<'a> = (&'a dyn ScrapeSource, Option<Site>);
+pub(super) type Source<'a> = (&'a dyn ScrapeSource, Option<Site>);
 
 // reuse-ignore: this asks two sites in turn; remember only stores what they answered.
 pub(super) async fn with_fallback(
@@ -117,26 +165,7 @@ pub(super) async fn with_fallback(
         && super::memory::incomplete(&hit.metadata)
     {
         match lookup.site(fallback, site).await {
-            Ok(other) => {
-                if let [extra] = other.as_slice() {
-                    let key = lookup.cache_key(primary.1);
-                    let raw = key.map(|_| hit.clone());
-                    super::super::merge::fill(&mut hit.metadata, &extra.metadata);
-                    if let (Some(((memory, primary_site), kind)), Some(raw), Some(fill_site)) =
-                        (key, raw, site)
-                        && !super::memory::incomplete(&hit.metadata)
-                    {
-                        // Preserve the two site answers so a hit can replay the same fill.
-                        memory.remember_fill(
-                            lookup.code,
-                            kind,
-                            primary_site,
-                            raw,
-                            (fill_site, extra.clone()),
-                        );
-                    }
-                }
-            }
+            Ok(other) => lookup.fill_hit(hit, primary.1, &other, site),
             Err(DomainError::RateLimited) | Err(DomainError::RateLimitedFor(_)) => {
                 return Err(DomainError::RateLimited);
             }

@@ -54,7 +54,7 @@ export interface ScrapeCandidate {
   directors: number;
   fields: string[];
 }
-export type ScrapeSource = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot";
+export type ScrapeSource = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot" | "knights_visual";
 export type ScrapeOutcome =
   | { kind: "matched"; value: ScrapeCandidate }
   | { kind: "ambiguous"; value: ScrapeCandidate[] }

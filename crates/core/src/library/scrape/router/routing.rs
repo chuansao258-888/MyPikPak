@@ -1,4 +1,4 @@
-use super::super::{ScrapeLookup, lookup::with_fallback};
+use super::super::{ScrapeLookup, stations::in_order};
 use crate::library::{CodeKind, D2PassVariant, classify, ports::*};
 use mypikpak_domain::library::{ScrapeCandidate, ScrapeSourceKind};
 use std::sync::Arc;
@@ -11,6 +11,8 @@ pub struct ScrapeRouter {
     pub pacopacomama: Arc<dyn ScrapeSource>,
     pub carib: Arc<dyn ScrapeSource>,
     pub tokyo_hot: Arc<dyn ScrapeSource>,
+    /// SRC-M1: the sites of makers; serves only the labels of its table.
+    pub maker: Arc<dyn ScrapeSource>,
 }
 
 impl ScrapeRouter {
@@ -66,7 +68,8 @@ impl ScrapeSource for ScrapeRouter {
             let (primary, site) = self.primary(kind);
             let javdb = (self.javdb.as_ref(), Some(Site::JavDb));
             if site == Site::Dmm {
-                return with_fallback(lookup, (primary, Some(site)), Some(javdb)).await;
+                let maker = self.maker.serves(lookup.code).then(|| self.maker.as_ref());
+                return in_order(lookup, (primary, Some(site)), maker, javdb).await;
             }
             let hits = lookup.site(primary, Some(site)).await;
             if site == Site::JavDb || hits.as_ref().is_ok_and(|hits| !hits.is_empty()) {

@@ -874,7 +874,8 @@ mod tests {
     }
 
     const MAKER_COVER: &str =
-        "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179.jpg";
+        "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179-00.jpg";
+    const MAKER_WORK: &str = "https://www.knights-visual.com/works/series/kv-179/";
 
     fn kv_candidate() -> ScrapeCandidate {
         let mut hit = javdb_candidate();
@@ -882,41 +883,44 @@ mod tests {
         hit
     }
 
+    fn maker_page() -> String {
+        format!(
+            r#"<h1 class="entry-title">x</h1><a href="{MAKER_COVER}"><img src="x.jpg"></a>
+            <div class="kvp_goods_info_table"><table><tr><td class="label">商品番号</td>
+            <td class="data">KV-179</td></tr></table></div>"#
+        )
+    }
+
     /// JavDB gives `reference`, DMM has nothing, the maker answers `maker`.
     fn kv_routes(reference: (u16, Vec<u8>), maker: u16) -> Routes {
         Routes::new(move |url, site| match site {
             Site::JavDb => reference.clone(),
-            Site::KnightsVisual if url.contains("/?s=") => {
-                let page = format!(r#"<img src="{MAKER_COVER}">"#);
-                (maker, page.into_bytes())
-            }
+            Site::KnightsVisual if url.contains("/?s=") => (
+                maker,
+                format!(r#"<a href="{MAKER_WORK}">x</a>"#).into_bytes(),
+            ),
+            Site::KnightsVisual if url == MAKER_WORK => (maker, maker_page().into_bytes()),
             Site::KnightsVisual => (maker, clean_cover()),
             _ => (404, Vec::new()),
         })
     }
 
-    fn maker_requests(http: &Routes) -> usize {
+    fn requests_to(http: &Routes, site: Site) -> usize {
         let requests = http.requests.lock().unwrap();
-        requests
-            .iter()
-            .filter(|r| r.site == Site::KnightsVisual)
-            .count()
+        requests.iter().filter(|r| r.site == site).count()
     }
 
     #[tokio::test]
-    async fn cov2_c_the_maker_comes_before_the_marked_cover_and_after_the_clean_one() {
-        let http = kv_routes((200, marked_cover()), 200);
-        let mut hit = kv_candidate();
-        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
-        assert_eq!(hit.cover, CoverSource::OfficialSite);
-        assert_eq!(hit.metadata.fanart, MAKER_COVER);
-        assert_eq!(maker_requests(&http), 2);
-
-        let http = kv_routes((200, clean_cover()), 200);
-        let mut hit = kv_candidate();
-        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
-        assert_eq!(hit.cover, CoverSource::JavDbClean);
-        assert_eq!(maker_requests(&http), 0);
+    async fn src_m1_g_the_maker_comes_before_any_javdb_cover() {
+        for reference in [clean_cover(), marked_cover()] {
+            let http = kv_routes((200, reference), 200);
+            let mut hit = kv_candidate();
+            resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+            assert_eq!(hit.cover, CoverSource::OfficialSite);
+            assert_eq!(hit.metadata.fanart, MAKER_COVER);
+            assert_eq!(requests_to(&http, Site::KnightsVisual), 3);
+            assert_eq!(requests_to(&http, Site::JavDb), 0, "no picture of JavDB");
+        }
 
         // A work without any JavDB picture still has its maker.
         let http = kv_routes((404, Vec::new()), 200);
@@ -927,47 +931,168 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cov2_d_a_refusing_maker_leaves_the_marked_cover() {
+    async fn cov2_d_a_refusing_maker_leaves_the_javdb_cover() {
         for status in [403, 429, 503] {
-            let http = kv_routes((200, marked_cover()), status);
-            let mut hit = kv_candidate();
+            for (reference, want) in [
+                (clean_cover(), CoverSource::JavDbClean),
+                (marked_cover(), CoverSource::JavDbMarked),
+            ] {
+                let http = kv_routes((200, reference), status);
+                let mut hit = kv_candidate();
+                resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+                assert_eq!(hit.cover, want, "status {status}");
+                assert_eq!(hit.metadata.fanart, javdb_cover_url());
+                assert_eq!(requests_to(&http, Site::KnightsVisual), 1);
+            }
+        }
+    }
+
+    /// The hit that the data of the maker gives: its jacket is known.
+    fn maker_candidate() -> ScrapeCandidate {
+        let mut hit = candidate_with(ScrapeSourceKind::KnightsVisual, MAKER_COVER);
+        hit.metadata.code = "KV-179".into();
+        hit
+    }
+
+    #[tokio::test]
+    async fn src_m1_b_the_jacket_of_a_maker_hit_takes_one_request() {
+        let http = kv_routes((200, clean_cover()), 200);
+        let mut hit = maker_candidate();
+        // JavDB has filled the empty fields of the hit.
+        hit.metadata.landscape = javdb_cover_url().into();
+        resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+        assert_eq!(hit.cover, CoverSource::OfficialSite);
+        assert_eq!(hit.metadata.fanart, MAKER_COVER);
+        assert!(hit.metadata.landscape.is_empty());
+        assert_eq!(http.requests.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn src_m1_g_a_refused_jacket_leaves_javdb_or_is_unreachable() {
+        for (maker, javdb, want) in [
+            (503, 200, CoverSource::JavDbClean),
+            (503, 404, CoverSource::CoverUnreachable),
+            (404, 404, CoverSource::NoOfficialCover),
+            (404, 403, CoverSource::CoverUnreachable),
+        ] {
+            let http = kv_routes((javdb, clean_cover()), maker);
+            let mut hit = maker_candidate();
+            hit.metadata.landscape = javdb_cover_url().into();
             resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
-            assert_eq!(hit.cover, CoverSource::JavDbMarked, "status {status}");
-            assert_eq!(hit.metadata.fanart, javdb_cover_url());
-            assert_eq!(maker_requests(&http), 1);
+            assert_eq!(hit.cover, want, "maker {maker}, JavDB {javdb}");
+        }
+    }
+
+    /// Answers like the routes, but never a request that the function names.
+    struct Stuck(Routes, fn(&HttpRequest) -> bool);
+    impl Stuck {
+        /// The maker is silent, JavDB gives `reference`, the others have nothing.
+        fn maker(reference: Vec<u8>) -> Self {
+            Self(kv_routes((200, reference), 200), |r| {
+                r.site == Site::KnightsVisual
+            })
+        }
+    }
+    impl ScrapeHttp for Stuck {
+        fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            if (self.1)(&request) {
+                self.0.requests.lock().unwrap().push(request);
+                return Box::pin(std::future::pending());
+            }
+            self.0.send(request)
+        }
+    }
+
+    /// Only the time of the whole cover ends here, as for a work that is late.
+    struct LateWork(Stuck);
+    impl ScrapeHttp for LateWork {
+        fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            self.0.send(request)
+        }
+        fn step<'a>(&'a self, _: StepTime, work: LibraryFuture<'a, ()>) -> LibraryFuture<'a, ()> {
+            work
         }
     }
 
     #[tokio::test(start_paused = true)]
-    async fn cov2_e_a_spent_cover_budget_keeps_the_marked_cover() {
-        struct Stuck(Vec<u8>);
-        impl ScrapeHttp for Stuck {
-            fn send(&self, r: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
-                let body = self.0.clone();
-                Box::pin(async move {
-                    match r.site {
-                        Site::KnightsVisual => std::future::pending().await,
-                        Site::JavDb => Ok(HttpResponse {
-                            status: 200,
-                            body,
-                            location: None,
-                        }),
-                        _ => Ok(HttpResponse {
-                            status: 404,
-                            body: Vec::new(),
-                            location: None,
-                        }),
-                    }
-                })
+    async fn src_m1_r6_5_a_cut_before_the_javdb_picture_reads_as_unreachable() {
+        let http = LateWork(Stuck::maker(clean_cover()));
+        for (landscape, want) in [
+            (javdb_cover_url(), CoverSource::CoverUnreachable),
+            ("https://javdb.com/v/ZY5eq", CoverSource::NoOfficialCover),
+            ("", CoverSource::NoOfficialCover),
+        ] {
+            let mut hit = kv_candidate();
+            hit.metadata.landscape = landscape.into();
+            resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+            assert_eq!(hit.cover, want, "{landscape}");
+            assert!(hit.metadata.fanart.is_empty());
+        }
+        assert_eq!(requests_to(&http.0.0, Site::JavDb), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn src_m1_r6_7_a_named_jacket_that_does_not_come_is_unreachable() {
+        let picture: fn(&HttpRequest) -> bool = |r| r.url == MAKER_COVER;
+        let page: fn(&HttpRequest) -> bool = |r| r.url == MAKER_WORK;
+        for (silent, want) in [
+            (picture, CoverSource::CoverUnreachable),
+            (page, CoverSource::NoOfficialCover),
+        ] {
+            let stuck = || Stuck(kv_routes((404, Vec::new()), 200), silent);
+            // The end of the maker's step, then the end of the whole cover.
+            let ends: [Box<dyn ScrapeHttp>; 2] = [Box::new(stuck()), Box::new(LateWork(stuck()))];
+            for http in &ends {
+                let mut hit = kv_candidate();
+                hit.metadata.landscape.clear();
+                resolver()
+                    .resolve(http.as_ref(), &NoStore, &mut hit)
+                    .await
+                    .unwrap();
+                assert_eq!(hit.cover, want);
+                assert!(hit.metadata.fanart.is_empty());
             }
         }
-        let mut hit = kv_candidate();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn src_m1_r6_9_time_spent_in_the_probes_keeps_the_javdb_cover() {
+        for (code, site) in [("ABP-123", Site::Mgstage), ("SSIS-001", Site::Dmm)] {
+            let silent: fn(&HttpRequest) -> bool = |r| r.site != Site::JavDb;
+            let http = Stuck(kv_routes((200, clean_cover()), 200), silent);
+            let mut hit = javdb_candidate();
+            hit.metadata.code = code.into();
+            resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
+            let requests = http.0.requests.lock().unwrap();
+            let sites: Vec<Site> = requests.iter().map(|r| r.site).collect();
+            assert_eq!(sites, [Site::JavDb, site]);
+            assert_eq!(hit.cover, CoverSource::JavDbClean);
+            assert_eq!(hit.metadata.fanart, javdb_cover_url());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn src_m1_h_a_slow_maker_leaves_the_javdb_cover() {
+        for (reference, want) in [
+            (clean_cover(), CoverSource::JavDbClean),
+            (marked_cover(), CoverSource::JavDbMarked),
+        ] {
+            let mut hit = kv_candidate();
+            resolver()
+                .resolve(&Stuck::maker(reference), &NoStore, &mut hit)
+                .await
+                .unwrap();
+            assert_eq!(hit.cover, want);
+            assert_eq!(hit.metadata.fanart, javdb_cover_url());
+        }
+        // A silent maker that has named its jacket, and no JavDB: "did not answer".
+        let mut hit = maker_candidate();
         resolver()
-            .resolve(&Stuck(marked_cover()), &NoStore, &mut hit)
+            .resolve(&Stuck::maker(clean_cover()), &NoStore, &mut hit)
             .await
             .unwrap();
-        assert_eq!(hit.cover, CoverSource::JavDbMarked);
-        assert_eq!(hit.metadata.fanart, javdb_cover_url());
+        assert_eq!(hit.cover, CoverSource::CoverUnreachable);
+        assert!(hit.metadata.fanart.is_empty());
     }
 
     #[tokio::test]
@@ -1032,7 +1157,7 @@ mod tests {
 
     #[tokio::test]
     async fn cov2_c_a_label_with_a_maker_asks_dmm_for_its_own_id_only() {
-        let http = kv_routes((200, marked_cover()), 200);
+        let http = kv_routes((200, marked_cover()), 404);
         let mut hit = kv_candidate();
         resolver().resolve(&http, &NoStore, &mut hit).await.unwrap();
         let requests = http.requests.lock().unwrap();

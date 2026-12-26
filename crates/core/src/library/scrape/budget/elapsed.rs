@@ -1,4 +1,7 @@
-use crate::shared::{clock::monotonic_now, sync::lock};
+use crate::{
+    library::ports::StepTime,
+    shared::{clock::monotonic_now, sync::lock},
+};
 use std::{
     future::{Future, poll_fn},
     sync::{Arc, Mutex, Weak},
@@ -58,16 +61,31 @@ impl ItemBudget {
         &self,
         work: impl Future<Output = T>,
     ) -> Option<T> {
-        let active = {
-            let state = lock(&self.state);
-            state.spent
-                + if state.waits == 0 {
-                    state.since.elapsed()
-                } else {
-                    Duration::ZERO
-                }
+        self.run_until(self.active() + cover_duration(), work).await
+    }
+
+    /// SRC-M1: one step within its time; `None` when the time is over.
+    pub(in crate::library::scrape) async fn step<T>(
+        &self,
+        time: StepTime,
+        work: impl Future<Output = T>,
+    ) -> Option<T> {
+        let start = match time {
+            StepTime::Share(_) => self.active(),
+            StepTime::Leaves(_) => Duration::ZERO,
         };
-        self.run_until(active + cover_duration(), work).await
+        self.run_until(start + step_duration(time), work).await
+    }
+
+    /// The time spent so far, waits for a lane not counted.
+    fn active(&self) -> Duration {
+        let state = lock(&self.state);
+        state.spent
+            + if state.waits == 0 {
+                state.since.elapsed()
+            } else {
+                Duration::ZERO
+            }
     }
 
     async fn run_until<T>(&self, limit: Duration, work: impl Future<Output = T>) -> Option<T> {
@@ -108,6 +126,13 @@ impl Drop for LaneWait<'_> {
 
 pub(in crate::library) fn cover_duration() -> Duration {
     Duration::from_millis(crate::limits::SCRAPE_COVER_PROBE_BUDGET_MS)
+}
+
+pub(in crate::library) fn step_duration(time: StepTime) -> Duration {
+    Duration::from_millis(match time {
+        StepTime::Share(ms) => ms,
+        StepTime::Leaves(ms) => crate::limits::SCRAPE_ITEM_BUDGET_MS.saturating_sub(ms),
+    })
 }
 
 #[cfg(test)]

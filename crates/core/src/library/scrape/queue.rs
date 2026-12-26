@@ -64,7 +64,7 @@ impl ScrapeObserver for StageObserver<'_> {
     }
 }
 
-struct ItemHttp<'a>(&'a ThrottledHttp, &'a ItemBudget);
+pub(super) struct ItemHttp<'a>(pub(super) &'a ThrottledHttp, pub(super) &'a ItemBudget);
 impl ScrapeHttp for ItemHttp<'_> {
     fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
         self.0.send_with_budget(request, Some(self.1))
@@ -72,6 +72,10 @@ impl ScrapeHttp for ItemHttp<'_> {
 
     fn cover_budget<'a>(&'a self, work: LibraryFuture<'a, ()>) -> LibraryFuture<'a, ()> {
         Box::pin(async move { self.1.cover(work).await.unwrap_or(Ok(())) })
+    }
+
+    fn step<'a>(&'a self, time: StepTime, work: LibraryFuture<'a, ()>) -> LibraryFuture<'a, ()> {
+        Box::pin(async move { self.1.step(time, work).await.unwrap_or(Ok(())) })
     }
 }
 
@@ -283,6 +287,9 @@ mod tests {
         fn refusing_source(&self) -> Option<ScrapeSourceKind> {
             (self.id == "javdb").then_some(ScrapeSourceKind::JavDb)
         }
+        fn serves(&self, code: &str) -> bool {
+            self.id != "maker" || code.starts_with("KV-")
+        }
     }
 
     struct Rig {
@@ -294,6 +301,7 @@ mod tests {
         paco: Arc<Fake>,
         carib: Arc<Fake>,
         tokyo: Arc<Fake>,
+        maker: Arc<Fake>,
     }
     fn rig() -> Rig {
         let dmm = Arc::new(Fake::new("dmm"));
@@ -303,6 +311,7 @@ mod tests {
         let paco = Arc::new(Fake::new("paco"));
         let carib = Arc::new(Fake::new("carib"));
         let tokyo = Arc::new(Fake::new("tokyohot"));
+        let maker = Arc::new(Fake::new("maker"));
         Rig {
             router: ScrapeRouter {
                 dmm: dmm.clone(),
@@ -312,6 +321,7 @@ mod tests {
                 pacopacomama: paco.clone(),
                 carib: carib.clone(),
                 tokyo_hot: tokyo.clone(),
+                maker: maker.clone(),
             },
             dmm,
             javdb,
@@ -320,6 +330,7 @@ mod tests {
             paco,
             carib,
             tokyo,
+            maker,
         }
     }
 
@@ -365,6 +376,32 @@ mod tests {
         let r = rig();
         r.javdb.hits();
         assert_eq!(first_id(&r, "FC2-PPV-1234567").await, "javdb");
+    }
+
+    #[tokio::test]
+    async fn src_m1_a_only_a_label_of_the_table_reaches_the_maker() {
+        let r = rig();
+        r.maker.hits();
+        assert_eq!(first_id(&r, "KV-116").await, "maker");
+        assert_eq!(r.dmm.calls(), 1);
+
+        // Another label asks DMM, then JavDB, also when DMM fails (R6-1).
+        let r = rig();
+        r.maker.hits();
+        assert!(
+            r.router
+                .lookup(&NoHttp, "SSIS-001")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!((r.dmm.calls(), r.javdb.calls(), r.maker.calls()), (1, 1, 0));
+        r.dmm.fails();
+        assert!(r.router.lookup(&NoHttp, "SSIS-001").await.is_err());
+        assert_eq!((r.dmm.calls(), r.javdb.calls(), r.maker.calls()), (2, 2, 0));
+        r.javdb.hits();
+        assert_eq!(first_id(&r, "SSIS-001").await, "javdb");
+        assert_eq!(r.maker.calls(), 0);
     }
 
     #[test]

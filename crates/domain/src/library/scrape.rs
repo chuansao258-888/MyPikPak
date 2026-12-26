@@ -12,6 +12,8 @@ pub enum ScrapeSourceKind {
     Pacopacomama,
     Carib,
     TokyoHot,
+    /// SRC-M1: the site of the maker of the label KV.
+    KnightsVisual,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -23,7 +25,7 @@ pub enum CoverSource {
     /// SCRX R8: the uncensored factory's own image, validated by
     /// `OfficialSiteCover` (https host allow-list, decodable JPEG, ≥400×225).
     OfficialSite,
-    /// LC-45: the JavDB cover, accepted only when the mark test is clean.
+    /// LC-45: the JavDB cover without a mark.
     JavDbClean,
     #[default]
     NoOfficialCover,

@@ -132,6 +132,21 @@ pub const SCRAPE_IMAGE_MAX_SIDE: u32 = 8192;
 pub const SCRAPE_IMAGE_MAX_ALLOC_BYTES: u64 = 96 * 1024 * 1024;
 /// COV-2 c: a cover on the site of a maker is at least this high.
 pub const SCRAPE_MAKER_COVER_MIN_HEIGHT: u32 = 300;
+/// SRC-M1: how much of the time of one look-up (15 s, waits for a lane not
+/// counted) each station of a censored work leaves to what follows it: DMM to the
+/// maker and JavDB, the maker to JavDB, and JavDB, when it only fills the empty
+/// fields of a hit, to the cover. So DMM ends at 7 s, the maker at 10 s, a filling
+/// JavDB at 11 s; a JavDB that is asked for the work itself has the rest.
+pub const SCRAPE_DMM_LEAVES_MS: u64 = 8_000;
+pub const SCRAPE_MAKER_LEAVES_MS: u64 = 5_000;
+/// R6-5: the maker's own share of the look-up, so 5 s at most and never past 10 s.
+pub const SCRAPE_MAKER_SHARE_MS: u64 = 5_000;
+pub const SCRAPE_FILL_LEAVES_MS: u64 = 4_000;
+/// SRC-M1 h: the share of the maker in the 6 s of a cover; the rest is JavDB's.
+pub const SCRAPE_MAKER_COVER_SHARE_MS: u64 = 4_000;
+/// R6-5: what the maker's cover step leaves of the 15 s to JavDB's picture, so it
+/// ends at 12.5 s even when its 4 s are not over.
+pub const SCRAPE_JAVDB_PICTURE_LEAVES_MS: u64 = 2_500;
 pub const SCRAPE_MARK_MAX_SIDE: u32 = 4096;
 pub const SCRAPE_MARK_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 pub const ACTOR_PHOTO_DECODE_MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;

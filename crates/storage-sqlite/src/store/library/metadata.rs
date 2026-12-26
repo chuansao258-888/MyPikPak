@@ -198,6 +198,7 @@ pub(super) fn commit_work_metadata(
                 ScrapeSourceKind::Pacopacomama => "pacopacomama",
                 ScrapeSourceKind::Carib => "carib",
                 ScrapeSourceKind::TokyoHot => "tokyo_hot",
+                ScrapeSourceKind::KnightsVisual => "knights_visual",
             };
             update(
                 &tx,

@@ -537,7 +537,7 @@ pub enum Site {
     TokyoHot,
     Xunlei,
     SubtitleCat,
-    /// COV-2 c: the site of a maker, for covers only.
+    /// COV-2 c / SRC-M1: the site of a maker, for data and covers.
     KnightsVisual,
 }
 impl Site {
@@ -574,8 +574,26 @@ pub struct HttpResponse {
     /// Redirect target from 301/302/303/307/308 responses; `None` otherwise.
     pub location: Option<String>,
 }
+/// SRC-M1: how long one step of a look-up may take, waits for a lane not counted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepTime {
+    /// This many milliseconds from now on.
+    Share(u64),
+    /// Until only this many milliseconds of the look-up are left.
+    Leaves(u64),
+}
 pub trait ScrapeHttp: Send + Sync {
     fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse>;
+
+    /// SRC-M1: runs one step within its time. A step that runs out of time is
+    /// dropped and gives `Ok`, so the caller sets what that means beforehand.
+    fn step<'a>(&'a self, time: StepTime, work: LibraryFuture<'a, ()>) -> LibraryFuture<'a, ()> {
+        Box::pin(async move {
+            tokio::time::timeout(super::scrape::budget::step_duration(time), work)
+                .await
+                .unwrap_or(Ok(()))
+        })
+    }
 
     fn cover_budget<'a>(&'a self, work: LibraryFuture<'a, ()>) -> LibraryFuture<'a, ()> {
         Box::pin(async move {
@@ -628,6 +646,10 @@ pub trait ScrapeSource: Send + Sync {
             }
             Ok(hits)
         })
+    }
+    /// SRC-M1: whether this source can have the work at all; `false` asks nothing.
+    fn serves(&self, _code: &str) -> bool {
+        true
     }
     fn answer_site(&self, _kind: CodeKind) -> Option<Site> {
         None

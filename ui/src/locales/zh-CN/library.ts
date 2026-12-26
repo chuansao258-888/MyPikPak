@@ -61,7 +61,7 @@ export const library = {
     progressWrite: (done: number, total: number) => `刮削中 ${done}/${total}`,
     progressPreview: (checked: number, total: number) => `获取中 ${formatCount(checked)}/${formatCount(total)}`,
     previewDone: (total: number, failed: number) => `预览 ${formatCount(total)} 部${failed > 0 ? ` · ${formatCount(failed)} 部失败` : ""}`,
-    sources: { dmm: "DMM", jav_db: "JavDB", one_pondo: "1Pondo", ten_musume: "10musume", pacopacomama: "Pacopacomama", carib: "Caribbeancom", tokyo_hot: "Tokyo-Hot" },
+    sources: { dmm: "DMM", jav_db: "JavDB", one_pondo: "1Pondo", ten_musume: "10musume", pacopacomama: "Pacopacomama", carib: "Caribbeancom", tokyo_hot: "Tokyo-Hot", knights_visual: "Knights Visual" },
     progressPanel: "刮削进度",
     more: (count: number) => `还有 ${formatCount(count)} 项`,
     moreWorks: (count: number) => `还有 ${formatCount(count)} 部`,

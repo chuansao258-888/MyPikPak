@@ -1103,7 +1103,7 @@ export type CoverSource = "dmm_official_hd" | "dmm_probed" | "mgstage_official" 
  *  `OfficialSiteCover` (https host allow-list, decodable JPEG, ≥400×225).
  */
 "official_site" | 
-/**  LC-45: the JavDB cover, accepted only when the mark test is clean. */
+/**  LC-45: the JavDB cover without a mark. */
 "jav_db_clean" | "no_official_cover" | 
 /**  COV-2 e: the JavDB cover with its mark, taken when nothing else has one. */
 "jav_db_marked" | 
@@ -3510,7 +3510,9 @@ export type RevealResultDto = {
 
 export type RevealStatusDto = "revealed" | "missing_or_replaced";
 
-export type ScrapeSourceKind = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot";
+export type ScrapeSourceKind = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot" | 
+/**  SRC-M1: the site of the maker of the label KV. */
+"knights_visual";
 
 export type SearchCoverageDto = SearchCoverageDto_Serialize | SearchCoverageDto_Deserialize;
 

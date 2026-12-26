@@ -34,6 +34,7 @@ use mypikpak_scrape::{
         JavDb,
         door::{DoorHttp, JavDbDoor},
     },
+    maker::Makers,
     official_cover::OfficialSiteCover,
     subtitle::{subtitlecat, xunlei},
     uncensored::{
@@ -150,6 +151,7 @@ pub(super) fn production_queue(
 ) -> Arc<PreviewQueue> {
     // R9: the router dispatches censored → DMM and each uncensored factory to
     // its official source, falling back to JavDB; `queue` keeps one fallback.
+    // SRC-M1: a label with a maker's site asks the maker between the two.
     let router = ScrapeRouter {
         dmm: Arc::new(Dmm),
         javdb: Arc::new(JavDb::new(door.clone())),
@@ -158,6 +160,7 @@ pub(super) fn production_queue(
         pacopacomama: Arc::new(Pacopacomama),
         carib: Arc::new(Carib),
         tokyo_hot: Arc::new(TokyoHot),
+        maker: Arc::new(Makers),
     };
     queue(http, Arc::new(router), None, door)
 }
@@ -595,6 +598,9 @@ mod tests {
 
     type Answer = fn(&HttpRequest) -> HttpResponse;
 
+    /// The status of a request that stays without an answer.
+    const NO_ANSWER: u16 = 0;
+
     /// Stands in for the network; every request it sees would have left.
     struct Transport {
         sent: Mutex<Vec<String>>,
@@ -620,6 +626,9 @@ mod tests {
         fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
             self.sent.lock().unwrap().push(request.url.clone());
             let response = (self.answer)(&request);
+            if response.status == NO_ANSWER {
+                return Box::pin(std::future::pending());
+            }
             Box::pin(async move {
                 // An answer takes a moment, so that other requests can queue.
                 tokio::task::yield_now().await;
@@ -655,6 +664,181 @@ mod tests {
         assert_eq!(second.err(), Some(DomainError::ScrapeSourceUnavailable));
         assert!(door.is_closed());
         assert_eq!(http.sent_to("javdb.com"), 1);
+    }
+
+    /// DMM knows nothing, JavDB sends its check, the maker has KV-116 and KV-117.
+    fn javdb_refuses_and_the_maker_answers(request: &HttpRequest) -> HttpResponse {
+        let number = if request.url.contains("kv-117") {
+            "kv-117"
+        } else {
+            "kv-116"
+        };
+        match request.site {
+            Site::Dmm => {
+                let mut data = serde_json::json!({"legacySearchPPV":{"result":{"contents":[]}}});
+                for i in 0..20 {
+                    data[format!("a{i}")] = serde_json::Value::Null;
+                }
+                page(200, &serde_json::json!({ "data": data }).to_string(), None)
+            }
+            Site::KnightsVisual if request.url.contains("/?s=kv-9") => page(200, "", None),
+            Site::KnightsVisual if request.url.contains("/?s=") => page(
+                200,
+                &format!(r#"<a href="https://www.knights-visual.com/works/a/{number}/">x</a>"#),
+                None,
+            ),
+            Site::KnightsVisual => page(
+                200,
+                &format!(
+                    r#"<h1 class="entry-title">Title</h1><table class="kvp_goods_info_table"><tr>
+                    <td class="label">商品番号</td><td class="data">{number}</td></tr></table>"#
+                ),
+                None,
+            ),
+            _ => page(403, "", None),
+        }
+    }
+
+    /// SRC-M1 a/d: the hit of the maker stands while JavDB is closed, for every
+    /// later work too; without a hit the refusal is the one of JavDB, as before.
+    #[tokio::test(start_paused = true)]
+    async fn src_m1_a_a_closed_javdb_does_not_cost_the_works_of_a_maker() {
+        let http = Transport::new(javdb_refuses_and_the_maker_answers);
+        let door = open_door();
+        let queue = production_queue(http.clone(), door.clone());
+        for code in ["KV-116", "KV-117"] {
+            let hits = queue.sources.lookup(queue.http.as_ref(), code).await;
+            let hits = hits.unwrap();
+            assert_eq!(hits[0].metadata.code, code);
+            assert_eq!(hits[0].metadata.studio, "Knights Visual");
+            assert!(door.is_closed());
+        }
+        assert_eq!(http.sent_to("javdb.com"), 1);
+        assert_eq!(http.sent_to("www.knights-visual.com"), 4);
+        for code in ["KV-900", "SSIS-001"] {
+            let refused = queue.sources.lookup(queue.http.as_ref(), code).await;
+            assert_eq!(refused.err(), Some(DomainError::ScrapeSourceUnavailable));
+        }
+        assert_eq!(
+            queue.sources.refusing_source(),
+            Some(mypikpak_domain::library::ScrapeSourceKind::JavDb)
+        );
+        assert_eq!(http.sent_to("javdb.com"), 1);
+        assert_eq!(http.sent_to("www.knights-visual.com"), 5);
+    }
+
+    const JAVDB_PICTURE: &str = "https://c0.jdbstatic.com/covers/zy/ZY5eq.jpg";
+
+    /// A grey JPEG of 64 x 64: one DC and one AC code, every block empty.
+    fn small_jpeg() -> Vec<u8> {
+        let codes = |class: u8| [&[0xff, 0xc4, 0, 20, class, 1][..], &[0; 16]].concat();
+        [
+            &[0xff, 0xd8, 0xff, 0xdb, 0, 67, 0][..],
+            &[1; 64],
+            &[0xff, 0xc0, 0, 11, 8, 0, 64, 0, 64, 1, 1, 0x11, 0],
+            &codes(0x00)[..],
+            &codes(0x10)[..],
+            &[0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0],
+            &[0; 16],
+            &[0xff, 0xd9],
+        ]
+        .concat()
+    }
+
+    /// DMM knows nothing, the maker never answers, JavDB has KV-116.
+    fn the_maker_is_silent(request: &HttpRequest) -> HttpResponse {
+        match request.site {
+            Site::Dmm => javdb_refuses_and_the_maker_answers(request),
+            Site::JavDb if request.url == JAVDB_PICTURE => HttpResponse {
+                status: 200,
+                body: small_jpeg(),
+                location: None,
+            },
+            Site::JavDb if request.url.contains("/search") => page(
+                200,
+                r#"<div class="movie-list"><a class="box" href="/v/ZY5eq"><span class="video-title"><strong>KV-116</strong></span></a></div>"#,
+                None,
+            ),
+            Site::JavDb => page(
+                200,
+                &format!(
+                    r#"<h2 class="title"><strong>KV-116</strong><strong class="current-title">Title</strong></h2>
+                    <img class="video-cover" src="{JAVDB_PICTURE}">"#
+                ),
+                None,
+            ),
+            _ => page(NO_ANSWER, "", None),
+        }
+    }
+
+    /// R6-5 / R6-9: look-up and cover run as a job runs them, under one budget.
+    #[cfg(any(debug_assertions, feature = "dev-fake"))]
+    #[tokio::test(start_paused = true)]
+    async fn src_m1_r6_9_a_silent_maker_leaves_the_work_and_the_cover_of_javdb() {
+        use mypikpak_domain::library::{CoverSource, ScrapeOutcome, ScrapeSourceKind};
+        use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
+
+        // A picture without room for the mark counts as marked.
+        let cases: [(Answer, CoverSource, &str); 3] = [
+            (the_maker_is_silent, CoverSource::JavDbMarked, JAVDB_PICTURE),
+            (
+                |request| match request.site {
+                    Site::Dmm => page(NO_ANSWER, "", None),
+                    _ => the_maker_is_silent(request),
+                },
+                CoverSource::JavDbMarked,
+                JAVDB_PICTURE,
+            ),
+            (
+                |request| match request.url.as_str() {
+                    JAVDB_PICTURE => page(NO_ANSWER, "", None),
+                    _ => the_maker_is_silent(request),
+                },
+                CoverSource::CoverUnreachable,
+                "",
+            ),
+        ];
+        for (answer, cover, fanart) in cases {
+            let credentials = FakeCredentialStore::new(Some(Account::A.credential()));
+            let auth = Arc::new(SyntheticAuth::default());
+            let state = AppState::with_session(
+                "one-budget".into(),
+                Some(auth),
+                Arc::new(credentials),
+                true,
+            )
+            .unwrap();
+            let snapshot = state.session.restore_or_get_session().await.unwrap();
+            let session = snapshot.session.unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("library.sqlite");
+            let store =
+                Arc::new(mypikpak_storage_sqlite::SqliteTransferStore::open(&path).unwrap());
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute(
+                    "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at)
+                     VALUES (?1,'w','r','unscraped',1,'KV-116',1,1)",
+                    [&session.account_scope],
+                )
+                .unwrap();
+            let http = Transport::new(answer);
+            let service = Arc::new(LibraryService::new(state.session.clone(), store));
+            let (events, mut progress) = tokio::sync::mpsc::unbounded_channel();
+            let queue = production_queue(http.clone(), open_door());
+            service
+                .preview(&session.session_id, vec!["w".into()], queue, events)
+                .unwrap();
+            let ScrapeOutcome::Matched(hit) = progress.recv().await.unwrap().outcome else {
+                panic!("the work of JavDB is found")
+            };
+            assert_eq!(hit.source, ScrapeSourceKind::JavDb);
+            assert_eq!(hit.metadata.title, "Title");
+            assert_eq!(hit.cover, cover);
+            assert_eq!(hit.metadata.fanart, fanart);
+            assert_eq!(http.sent_to("www.knights-visual.com"), 2);
+            assert_eq!(http.sent_to("c0.jdbstatic.com"), 1);
+        }
     }
 
     /// The first web source is down in both tests of LC-62.

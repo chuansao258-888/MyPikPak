@@ -987,6 +987,7 @@ async fn manual_code_clear_routes_preview_by_discovered_kind() {
             pacopacomama: paco.clone(),
             carib: carib.clone(),
             tokyo_hot: tokyo.clone(),
+            maker: Arc::new(CountingSource::new("maker", false)),
         }),
         fallback: None,
         covers: Arc::new(NoCover),

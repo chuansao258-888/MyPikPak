@@ -1023,6 +1023,10 @@ mod scrape_tests {
         };
         for (source, wire) in [
             (Some(ScrapeSourceKind::JavDb), serde_json::json!("jav_db")),
+            (
+                Some(ScrapeSourceKind::KnightsVisual),
+                serde_json::json!("knights_visual"),
+            ),
             (None, serde_json::Value::Null),
         ] {
             let dto = LibraryScrapeProgressDto::from(event(source));

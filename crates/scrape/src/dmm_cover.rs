@@ -9,7 +9,7 @@ use mypikpak_core::library::{
     cover::{cid, verify},
     ports::*,
 };
-use mypikpak_domain::{error::DomainError, library::*};
+use mypikpak_domain::{error::DomainError, library::*, limits};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -144,7 +144,7 @@ impl OfficialCover {
         let learned = learned.filter(|prefix| cid::known_prefix(prefix));
         // COV-2 b: the id of the table is asked like a learned one.
         let table = cid::label_prefix(code);
-        // R5-6: a label with a maker leaves the cover budget to the maker.
+        // R5-6: a label with a maker shares the cover budget with the maker.
         let cap = if maker::has_maker(code) {
             0
         } else {
@@ -186,14 +186,53 @@ impl OfficialCover {
         {
             return Ok(());
         }
+        let known = std::mem::take(&mut m.fanart);
         c.cover = CoverSource::NoOfficialCover;
-        m.fanart.clear();
         let Some((label, _)) = cid::parts(&m.code) else {
             return Ok(());
         };
         // Covers lie on the picture host; an address on the site itself is none.
+        let picture_named = !reference.is_empty() && !crate::javdb::is_site_page(&reference);
+        // SRC-M1 g: the maker comes before JavDB, whose picture is asked for only
+        // without one. `nothing` is what the work has when no source has a cover.
+        let mut nothing = CoverSource::NoOfficialCover;
+        if maker::has_maker(&m.code) {
+            // The end of the time of the work or of the cover drops this function,
+            // so `cover` always says what a cut at this point means (R6-5, R6-7).
+            if picture_named {
+                c.cover = CoverSource::CoverUnreachable;
+            }
+            let mut jacket = None;
+            let mut answer = Err(DomainError::NetworkFailed);
+            let cover = &mut c.cover;
+            http.step(
+                StepTime::Leaves(limits::SCRAPE_JAVDB_PICTURE_LEAVES_MS),
+                http.step(
+                    StepTime::Share(limits::SCRAPE_MAKER_COVER_SHARE_MS),
+                    Box::pin(async {
+                        jacket = maker::jacket(http, &m.code, &known).await;
+                        if let Some(url) = &jacket {
+                            *cover = CoverSource::CoverUnreachable;
+                            answer = maker::usable(http, url).await;
+                        }
+                        Ok(())
+                    }),
+                ),
+            )
+            .await?;
+            nothing = match (jacket, answer) {
+                (Some(url), Ok(())) => {
+                    c.cover = CoverSource::OfficialSite;
+                    m.fanart = url;
+                    return Ok(());
+                }
+                (None, _) | (_, Err(DomainError::SourceUnreadable)) => CoverSource::NoOfficialCover,
+                (Some(_), Err(_)) => CoverSource::CoverUnreachable,
+            };
+            c.cover = nothing;
+        }
         let mut gray = None;
-        if !reference.is_empty() && !crate::javdb::is_site_page(&reference) {
+        if picture_named {
             // COV-2 f: set before the wait, so that a spent budget also reads as
             // "did not answer".
             c.cover = CoverSource::CoverUnreachable;
@@ -202,7 +241,7 @@ impl OfficialCover {
                 .and_then(|r| photo_status(r.status).map(|()| r.body))
             {
                 Ok(bytes) => {
-                    c.cover = CoverSource::NoOfficialCover;
+                    c.cover = nothing;
                     if !label.starts_with("fc2") && label != "heyzo" {
                         gray = thumbnail(&bytes);
                     }
@@ -229,12 +268,12 @@ impl OfficialCover {
                 }
                 Err(DomainError::InvalidInput) => return Err(DomainError::InvalidInput),
                 // Only a picture that is not there is "no cover".
-                Err(DomainError::SourceUnreadable) => c.cover = CoverSource::NoOfficialCover,
+                Err(DomainError::SourceUnreadable) => c.cover = nothing,
                 Err(_) => {}
             }
         }
-        // COV-2 order: an official cover, probed from the JavDB reference, wins;
-        // then the JavDB cover without a mark; then the maker; then the marked one.
+        // An official cover, probed from the JavDB reference, wins over the JavDB
+        // cover, with or without a mark.
         if let Some(gray) = gray {
             if let Some(url) = cid::mgstage(&m.code)
                 && probe(http, Site::Mgstage, &url, &gray).await?
@@ -254,12 +293,6 @@ impl OfficialCover {
                 return Ok(());
             }
         }
-        if c.cover != CoverSource::JavDbClean
-            && let Some(url) = maker::find(http, &m.code).await
-        {
-            c.cover = CoverSource::OfficialSite;
-            m.fanart = url;
-        }
         Ok(())
     }
 }
@@ -271,7 +304,10 @@ impl CoverResolver for OfficialCover {
         store: &'a dyn LibraryStore,
         c: &'a mut ScrapeCandidate,
     ) -> LibraryFuture<'a, ()> {
-        http.cover_budget(Box::pin(self.resolve_cover(http, store, c)))
+        // SRC-M1 d: the stations may have used most of the time; the end of it
+        // costs the cover, never the hit.
+        let work = http.cover_budget(Box::pin(self.resolve_cover(http, store, c)));
+        http.step(StepTime::Leaves(0), work)
     }
     fn begin_run(&self) {
         self.dmm_image_tripped.store(false, Ordering::SeqCst);
@@ -457,7 +493,19 @@ mod tests {
             bytes: clean.clone(),
         };
         assert_eq!(official_cover().image(&http, maker).await.unwrap(), clean);
+        let jacket = "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179-00.jpg";
+        let http = StaticImage {
+            site: Site::KnightsVisual,
+            url: jacket,
+            bytes: clean.clone(),
+        };
+        assert_eq!(
+            official_cover().image(&http, jacket).await.unwrap(),
+            clean,
+            "SRC-M1 b: the write after a restart takes the whole jacket"
+        );
         for url in [
+            "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179-01.jpg",
             "https://www.knights-visual.com/?s=kv-179.jpg",
             "https://evil.example/wp-content/uploads/2020/01/kv-179.jpg",
         ] {

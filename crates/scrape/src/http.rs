@@ -246,10 +246,15 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
                         && (path.ends_with(".html") || path.ends_with(".srt"))
                         && none_query))
         }
-        // COV-2 c: the search page of one number and the uploaded pictures.
+        // SRC-M1 e: the search page of one number, the pages of works and the
+        // uploaded pictures.
         Site::KnightsVisual => {
             host == "www.knights-visual.com"
                 && ((path == "/" && only("s="))
+                    || (path.starts_with("/works/")
+                        && path != "/works/"
+                        && path.ends_with('/')
+                        && none_query)
                     || (path.starts_with("/wp-content/uploads/")
                         && path.ends_with(".jpg")
                         && none_query))
@@ -375,13 +380,25 @@ mod tests {
     }
 
     #[test]
-    fn cov2_c_the_maker_site_has_two_kinds_of_address() {
+    fn src_m1_e_the_maker_site_has_three_kinds_of_address() {
         for (url, want) in [
             ("https://www.knights-visual.com/?s=kv-179", true),
             (
                 "https://www.knights-visual.com/wp-content/uploads/2020/01/kv-179.jpg",
                 true,
             ),
+            ("https://www.knights-visual.com/works/series/kv-179/", true),
+            ("https://www.knights-visual.com/works/", false),
+            ("https://www.knights-visual.com/works/series/kv-179", false),
+            ("https://www.knights-visual.com/works/kv-179/?age=1", false),
+            (
+                "https://www.knights-visual.com/works/kv-179/#respond",
+                false,
+            ),
+            ("https://www.knights-visual.com/works/../wp-admin/", false),
+            ("https://www.knights-visual.com/news/kv-179/", false),
+            ("http://www.knights-visual.com/works/kv-179/", false),
+            ("https://evil.example/works/kv-179/", false),
             ("https://www.knights-visual.com/", false),
             ("https://www.knights-visual.com/?p=1", false),
             ("https://www.knights-visual.com/?s=kv-179&paged=2", false),
