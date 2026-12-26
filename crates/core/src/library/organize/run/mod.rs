@@ -227,7 +227,11 @@ pub(super) async fn reconcile_request(
 ) -> Result<Option<OrganizeMutationOutcome>, DomainError> {
     Ok(reconcile_request_entries(cloud, session, request_id)
         .await?
-        .map(single_outcome))
+        .map(|results| match single_outcome(results) {
+            // A reconciled miss is not done; keep it retryable instead of name_taken.
+            OrganizeMutationOutcome::Failed => OrganizeMutationOutcome::Unknown,
+            outcome => outcome,
+        }))
 }
 
 impl LibraryService {

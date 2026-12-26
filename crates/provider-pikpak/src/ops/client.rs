@@ -376,8 +376,12 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             .transport
             .send(request.clone())
             .await
-            .map_err(|_| WriteFailure {
-                error: DomainError::MutationUnknown,
+            .map_err(|failure| WriteFailure {
+                error: if failure.not_sent() {
+                    DomainError::NetworkFailed
+                } else {
+                    DomainError::MutationUnknown
+                },
                 status: None,
                 server_code: None,
                 retry_after_ms: None,

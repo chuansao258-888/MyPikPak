@@ -25,6 +25,8 @@ export interface BatchPanelState {
   starred: boolean;
   results: BatchItemResult[];
   receipt: string | null;
+  /** LC-77: the optimistic operation a name dialog owns. */
+  pendingOperationId?: string | null;
 }
 
 export interface ConfirmState {

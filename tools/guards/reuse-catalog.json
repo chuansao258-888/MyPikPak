@@ -2612,7 +2612,7 @@
       "kind": "rust-fn",
       "name": "pending_receipt",
       "path": "crates/core/src/drive/write/reconcile.rs",
-      "line": 276,
+      "line": 293,
       "signature": "pub(in crate::drive) async fn pending_receipt( service: &DriveService, expected_session_id: &str, request_id: &str, ) -> Result<MutationReceiptId, DomainError>",
       "doc": ""
     },
@@ -4388,7 +4388,7 @@
       "kind": "rust-fn",
       "name": "latest_run",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 234,
+      "line": 238,
       "signature": "pub(super) fn latest_run(&self, account: &str) -> Result<Option<OrganizeRun>, DomainError>",
       "doc": ""
     },
@@ -4396,7 +4396,7 @@
       "kind": "rust-fn",
       "name": "save_and_spawn_run",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 248,
+      "line": 252,
       "signature": "pub(super) async fn save_and_spawn_run( self: &Arc<Self>, expected: &str, epoch: u64, account: &str, run_id: &str, status: OrganizeRunStatus, cloud: Arc<dyn OrganizeCloud>, active: Arc<ActiveRun>, events: Option<UnboundedSender<OrganizeProgressEvent>>, direction: Direction, loaded: Option<(Organize…",
       "doc": ""
     },
@@ -4404,7 +4404,7 @@
       "kind": "rust-fn",
       "name": "organize_start",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 299,
+      "line": 303,
       "signature": "pub async fn organize_start( self: &Arc<Self>, expected: &str, plan_id: &str, selected_rows: Option<Vec<String>>, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -4412,7 +4412,7 @@
       "kind": "rust-fn",
       "name": "organize_resume",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 422,
+      "line": 426,
       "signature": "pub async fn organize_resume( self: &Arc<Self>, expected: &str, events: Option<UnboundedSender<OrganizeProgressEvent>>, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -4420,7 +4420,7 @@
       "kind": "rust-fn",
       "name": "organize_stop",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 462,
+      "line": 466,
       "signature": "pub fn organize_stop(&self, expected: &str, run_id: Option<&str>) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -4428,7 +4428,7 @@
       "kind": "rust-fn",
       "name": "organize_event_seq",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 517,
+      "line": 521,
       "signature": "pub fn organize_event_seq(&self) -> u64",
       "doc": "LIB-B58: read the current organize event sequence number for empty-run status DTOs."
     },
@@ -4436,7 +4436,7 @@
       "kind": "rust-fn",
       "name": "organize_status",
       "path": "crates/core/src/library/organize/run/mod.rs",
-      "line": 522,
+      "line": 526,
       "signature": "pub fn organize_status( &self, expected: &str, ) -> Result<Option<OrganizeStatusView>, DomainError>",
       "doc": ""
     },

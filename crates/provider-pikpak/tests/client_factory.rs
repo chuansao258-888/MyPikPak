@@ -109,6 +109,46 @@ async fn reqwest_http_port_with_timeout_override() {
     );
 }
 
+#[tokio::test]
+async fn lc77_a_refused_connection_maps_to_not_sent() {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    let planes = Planes::new(&ProxyRule::Direct).expect("factory");
+    let port = ReqwestHttpPort::with_planes(planes);
+    let error = port
+        .request(HttpRequest {
+            method: "POST".into(),
+            url: format!("http://{address}/"),
+            headers: vec![],
+            body: None,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error, mypikpak_provider_pikpak::TransportError::NOT_SENT);
+}
+
+#[tokio::test]
+async fn lc77_a_timeout_after_send_maps_to_ambiguous() {
+    let (addr, release, server) = stalled_server();
+    let mut policies = tuning::plane_policies();
+    policies.json = short_json_timeout();
+    let planes = Planes::from_policies(&ProxyRule::Direct, &policies).expect("factory");
+    let port = ReqwestHttpPort::with_planes(planes);
+    let error = port
+        .request(HttpRequest {
+            method: "POST".into(),
+            url: format!("http://{addr}/"),
+            headers: vec![],
+            body: None,
+        })
+        .await
+        .unwrap_err();
+    let _ = release.send(());
+    let _ = server.join();
+    assert_eq!(error, mypikpak_provider_pikpak::TransportError);
+}
+
 #[test]
 fn client_policies_pin_legacy_timeouts() {
     // Old inline literals (int @ 33e8a2e3) -> current policy values:

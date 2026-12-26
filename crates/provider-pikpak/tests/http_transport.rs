@@ -10,8 +10,10 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
+use mypikpak_core::drive::DriveRemote;
+use mypikpak_domain::{error::DomainError, session::AccountScope};
 use mypikpak_provider_pikpak::{
-    HttpApiTransport,
+    HttpApiTransport, PikPakDrive,
     auth::{CaptchaService, ClockSec, RefreshContext, TokenHub, Tokens},
     http_port::{HttpFuture, HttpPort, HttpRequest, HttpResponse},
     identity::Identity,
@@ -397,4 +399,97 @@ async fn transport_debug_output_holds_no_secrets() {
     for leak in [JWT_USER_1, "cap-1", "r1", "Bearer"] {
         assert!(!text.contains(leak), "{text} leaked");
     }
+}
+
+fn account() -> AccountScope {
+    "acct".into()
+}
+
+#[tokio::test]
+async fn lc77_a_refused_connection_is_network_failed_with_one_try() {
+    let h = harness(|call, _| {
+        if call.url.contains("/v1/shield/captcha/init") {
+            return Ok(json_response(
+                200,
+                json!({"captcha_token": "cap-1", "expires_in": 300}),
+            ));
+        }
+        Err(TransportError::NOT_SENT)
+    });
+    h.hub.adopt(signed_in(), "Me".into()).await;
+    let drive = PikPakDrive::new(h.transport.clone());
+    assert_eq!(
+        drive.create_folder(&account(), None, "new").await,
+        Err(DomainError::NetworkFailed)
+    );
+    assert_eq!(h.http.count_where("/drive/v1/files").await, 1);
+    assert_eq!(h.http.urls().await.len(), 2);
+}
+
+#[tokio::test]
+async fn lc77_a_no_captcha_token_is_network_failed() {
+    let h = harness(|call, _| {
+        if call.url.contains("/v1/shield/captcha/init") {
+            return Err(TransportError);
+        }
+        Ok(json_response(200, json!({"files": []})))
+    });
+    h.hub.adopt(signed_in(), "Me".into()).await;
+    let drive = PikPakDrive::new(h.transport.clone());
+    assert_eq!(
+        drive.create_folder(&account(), None, "new").await,
+        Err(DomainError::NetworkFailed)
+    );
+    assert_eq!(h.http.count_where("/v1/shield/captcha/init").await, 1);
+    assert_eq!(h.http.count_where("/drive/v1/files").await, 0);
+}
+
+#[tokio::test]
+async fn lc77_a_timeout_after_send_is_mutation_unknown() {
+    let h = harness(|call, _| {
+        if call.url.contains("/v1/shield/captcha/init") {
+            return Ok(json_response(
+                200,
+                json!({"captcha_token": "cap-1", "expires_in": 300}),
+            ));
+        }
+        Err(TransportError)
+    });
+    h.hub.adopt(signed_in(), "Me".into()).await;
+    let drive = PikPakDrive::new(h.transport.clone());
+    assert_eq!(
+        drive.create_folder(&account(), None, "new").await,
+        Err(DomainError::MutationUnknown)
+    );
+    assert_eq!(h.http.count_where("/drive/v1/files").await, 1);
+}
+
+#[tokio::test]
+async fn lc77_a_refused_connection_on_second_send_after_401_is_mutation_unknown() {
+    let h = harness(|call, _| {
+        if call.url.contains("/v1/shield/captcha/init") {
+            return Ok(json_response(
+                200,
+                json!({"captcha_token": "cap-1", "expires_in": 300}),
+            ));
+        }
+        if call.url.contains("/v1/auth/token") {
+            return Ok(json_response(
+                200,
+                json!({"access_token": JWT_USER_2, "refresh_token": "r2", "expires_in": 3600}),
+            ));
+        }
+        if call.header("authorization") == Some(format!("Bearer {JWT_USER_2}").as_str()) {
+            return Err(TransportError::NOT_SENT);
+        }
+        Ok(json_response(401, json!({"error": "unauthenticated"})))
+    });
+    h.hub.adopt(signed_in(), "Me".into()).await;
+    let drive = PikPakDrive::new(h.transport.clone());
+    assert_eq!(
+        drive.create_folder(&account(), None, "new").await,
+        Err(DomainError::MutationUnknown)
+    );
+    assert_eq!(h.http.count_where("/drive/v1/files").await, 2);
+    assert_eq!(h.http.count_where("/v1/auth/token").await, 1);
 }

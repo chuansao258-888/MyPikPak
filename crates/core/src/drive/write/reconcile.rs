@@ -130,8 +130,15 @@ async fn reobserve(
                         receipt: None,
                     }],
                 }),
-                None => Ok(ReconcileOutcome::Unresolved {
-                    results: Vec::new(),
+                None => Ok(ReconcileOutcome::Resolved {
+                    results: vec![BatchItemResult {
+                        entry_id: EntryId(name.clone()),
+                        name: name.clone(),
+                        outcome: MutationOutcome::Failed,
+                        final_name: None,
+                        code: None,
+                        receipt: None,
+                    }],
                 }),
             }
         }
@@ -147,7 +154,17 @@ async fn reobserve(
                         receipt: None,
                     }],
                 }),
-                Ok(_) | Err(_) => Ok(ReconcileOutcome::Unresolved {
+                Ok(_) => Ok(ReconcileOutcome::Resolved {
+                    results: vec![BatchItemResult {
+                        entry_id: id.clone(),
+                        name: new_name.clone(),
+                        outcome: MutationOutcome::Failed,
+                        final_name: None,
+                        code: None,
+                        receipt: None,
+                    }],
+                }),
+                Err(_) => Ok(ReconcileOutcome::Unresolved {
                     results: Vec::new(),
                 }),
             }

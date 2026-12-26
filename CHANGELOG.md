@@ -21,12 +21,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - More genres that DMM names in Japanese have a Simplified Chinese name in 影库 › 标签.
 - **Older 东热 titles were never found.** Their site keeps them under an inner number that the app did not recognize. They now get their data and the large cover of the site. Performers have their Japanese names there, as on DMM and JavDB, and the tags have their Simplified Chinese names.
 - A site that does not answer no longer makes the whole look-up of a title fail: when DMM fails, the next source is asked, and a title that DMM found stays found when JavDB refuses.
-- A cover site that does not answer no longer makes the whole look-up of a title fail.
 - **Without a network, moving along a playing video stopped it with no message.** It now reconnects once by itself at the place you chose; if that fails it shows the reason and 重试. A video that broke off is no longer kept as watched to the end.
 
 ### Removed
 
 - The card of a file without a preview no longer has 「用默认应用打开」: it could never open a file of the drive. Download the file first.
+- **A new folder or a rename without network left an entry that does not exist, and 重新核对 could not remove it.** A request that was never sent now fails at once and the list goes back; when the result is uncertain, the check shows what is really there.
 
 ## [0.12.0-beta.10] - 2026-12-26
 
