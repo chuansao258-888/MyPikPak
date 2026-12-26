@@ -366,15 +366,15 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   }
 
   /** LIB-B33 / UX-01: stopping drops the job in the same frame and rolls back
-   *  with an in-page error if the backend refuses to cancel. */
-  function stopPreview() {
+   *  with an in-page error if the backend refuses to cancel; false says so. */
+  function stopPreview(): Promise<boolean> {
     // D3: a stop never revives or loses a write.
-    if (idsIn(writesRef.current, "waiting", "writing").length) return Promise.resolve();
+    if (idsIn(writesRef.current, "waiting", "writing").length) return Promise.resolve(true);
     const previousJobId = job.current;
     setSingle(null);
     if (!previousJobId) {
       clearJobLocally();
-      return Promise.resolve();
+      return Promise.resolve(true);
     }
     const snapshot = {
       rows: rowsRef.current,
@@ -388,8 +388,9 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     clearJobLocally();
     const cancelGen = generation.current;
     setError("");
-    const request = port.scrapeCancel({ ...session, jobId: previousJobId }).catch(() => {
-      if (generation.current === cancelGen) {
+    const request = port.scrapeCancel({ ...session, jobId: previousJobId }).then(() => true, () => {
+      const refused = generation.current === cancelGen;
+      if (refused) {
         countedOutcomesRef.current = snapshot.counted;
         skippedRef.current = snapshot.skipped;
         startedHere.current = snapshot.started;
@@ -402,8 +403,9 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
         resultsOf.current = null;
         void syncResults(previousJobId);
       }
+      return !refused;
     });
-    pending.current = pending.current.then(() => request);
+    pending.current = pending.current.then(async () => { await request; });
     return request;
   }
 

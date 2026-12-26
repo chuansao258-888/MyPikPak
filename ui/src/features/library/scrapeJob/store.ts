@@ -20,7 +20,7 @@ const IDLE_STATE: ScrapeJobState = {
 
 const IDLE_ACTIONS: ScrapeJobActions = {
   startPreview: nothingYet, retryPreview: nothingYet, chooseCandidate: nothingYet, closePanel: nothing, loadResults: nothingYet, openResults: nothingYet,
-  stopPreview: nothingYet, commitWorks: nothingYet,
+  stopPreview: async () => true, commitWorks: nothingYet,
   stopWriting: nothing, leaveOut: nothing, restore: nothing, retryOp: nothingYet, discardOp: nothingYet, retryAllOps: nothingYet,
   discardAllOps: nothingYet, refreshOps: nothingYet, findSubtitle: nothingYet, refreshSubtitleStatus: nothingYet,
   check: nothing, setOverwrite: nothing, setWithSubtitles: nothing, learnNames: nothing, nameVisible: nothing,
