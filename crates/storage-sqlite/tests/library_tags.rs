@@ -318,6 +318,84 @@ async fn lib_b20_removed_tag_tombstone() {
 }
 
 #[tokio::test]
+async fn lib_b73_nfo_with_both_spellings_gives_one_tag() {
+    let h = Harness::new().await;
+    h.sql("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,modified_at) VALUES('a',1,'n','w','a.nfo','a.nfo','file','other',100,1)");
+    let metadata = NfoMetadata {
+        tags: vec!["單體作品".into(), "単体作品".into(), "ハイビジョン".into()],
+        ..Default::default()
+    };
+    let item = h.store.pending_nfos("a").unwrap().remove(0);
+    h.store
+        .update_nfo_import("a", &item, Some(&metadata))
+        .unwrap();
+    assert_eq!(work_tags(&h, "w"), ["单体作品"]);
+    assert_eq!(tag_rows(&h).len(), 1);
+}
+
+const OLD_TAGS_SQL: &str = "INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name) VALUES
+ (1,'a','tag','單體作品','單體作品'),(2,'a','tag','単体作品','単体作品'),(3,'a','tag','デジモ','デジモ'),(4,'a','tag','苗條','苗條');
+ INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) VALUES
+ ('a','w',1,'tag',0),('a','w',2,'tag',1),('a','z',2,'tag',0),('a','w',3,'tag',2),('a','z',4,'tag',1);
+ INSERT INTO library_removed_values(account_scope,folder_id,kind,folded_name,removed_at) VALUES('a','w','tag','苗條',7);";
+
+fn assert_unified(h: &Harness) {
+    let rows: Vec<(String, i64)> = tag_rows(h)
+        .into_iter()
+        .map(|(_, name, count)| (name, count))
+        .collect();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows.contains(&("单体作品".into(), 2)), "{rows:?}");
+    assert!(rows.contains(&("苗条".into(), 1)), "{rows:?}");
+    let counts: i64 = rusqlite::Connection::open(h.path())
+        .unwrap()
+        .query_row(
+            "SELECT sum(work_count) FROM library_entities WHERE account_scope='a' AND kind='tag'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(counts, 3);
+    assert_eq!(
+        h.store.list_removed_values("a", "w").unwrap(),
+        [("tag".to_owned(), "苗条".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn lib_b73_merge_keeps_counts_and_removals_and_the_second_run_writes_nothing() {
+    let h = Harness::new().await;
+    h.sql(OLD_TAGS_SQL);
+    assert!(h.store.unify_tags("a").unwrap() > 0);
+    assert_unified(&h);
+    assert!(nfo_ops(&h).is_empty());
+    let watcher = rusqlite::Connection::open(h.path()).unwrap();
+    let version = || -> i64 {
+        watcher
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
+            .unwrap()
+    };
+    let before = version();
+    assert_eq!(h.store.unify_tags("a").unwrap(), 0);
+    assert_eq!(version(), before);
+}
+
+#[tokio::test]
+async fn lib_b73_the_first_sync_renames_stored_tags() {
+    let h = Harness::new().await;
+    h.sql(OLD_TAGS_SQL);
+    let (tx, rx) = mpsc::sync_channel(1);
+    let queue = mypikpak_core::library::LibrarySyncQueue::new(
+        h.store.clone(),
+        Arc::new(SyncResultCapture(tx)),
+    )
+    .expect("library sync queue worker");
+    queue.enqueue_full("a", &BTreeSet::from([h.sid.clone()]));
+    assert!(!rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
+    assert_unified(&h);
+}
+
+#[tokio::test]
 #[ignore = "perf: 5k actors, 200k associations"]
 async fn lib_b15_actor_grid_under_200ms_5k() {
     let h = Harness::new().await;

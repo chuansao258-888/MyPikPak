@@ -20,6 +20,7 @@ pub mod ports;
 mod service;
 pub mod subtitle;
 mod sync_queue;
+pub mod tag_names;
 mod tags;
 pub mod write;
 use unicode_normalization::UnicodeNormalization;

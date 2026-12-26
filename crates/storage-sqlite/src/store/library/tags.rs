@@ -1,5 +1,5 @@
 use super::{SqliteTransferStore, db, metadata, write_ops};
-use mypikpak_core::library::fold_facet_query as fold;
+use mypikpak_core::library::{fold_facet_query as fold, tag_names::tag_name};
 use mypikpak_domain::{
     error::DomainError,
     library::{
@@ -34,6 +34,12 @@ const MOVE_SQL: &str = "INSERT OR IGNORE INTO library_work_entities(account_scop
 const DELETE_SQL: &str =
     "DELETE FROM library_entities WHERE account_scope=?1 AND entity_id=?2 AND kind='tag'";
 const PENDING_NFO_SQL: &str = "SELECT op_id FROM library_write_ops WHERE account_scope=?1 AND folder_id=?2 AND step<>'done' AND payload_json LIKE '%\"nfoOnly\":true%' ORDER BY updated_at,op_id LIMIT 1";
+
+const TAG_NAMES_SQL: &str =
+    "SELECT entity_id,name FROM library_entities WHERE account_scope=?1 AND kind='tag'";
+const REMOVED_NAMES_SQL: &str =
+    "SELECT DISTINCT folded_name FROM library_removed_values WHERE account_scope=?1 AND kind='tag'";
+const REMOVED_RENAME_SQL: &str = "UPDATE OR REPLACE library_removed_values SET folded_name=?3 WHERE account_scope=?1 AND kind='tag' AND folded_name=?2";
 
 fn placeholders(count: usize) -> String {
     vec!["?"; count].join(",")
@@ -273,6 +279,93 @@ fn tag_by_fold_by_id(
     .map_err(db)
 }
 
+/// Moves the works of one tag to another and drops the first.
+fn merge_tag(tx: &Connection, account: &str, from: i64, to: i64) -> Result<(), DomainError> {
+    tx.execute(MOVE_SQL, params![account, from, to])
+        .map_err(db)?;
+    drop_tag(tx, account, from)
+}
+
+fn drop_tag(tx: &Connection, account: &str, entity_id: i64) -> Result<(), DomainError> {
+    tx.execute(UNLINK_ALL_SQL, params![account, entity_id])
+        .map_err(db)?;
+    tx.execute(DELETE_SQL, params![account, entity_id])
+        .map_err(db)?;
+    Ok(())
+}
+
+/// Stored tags and removals that the table gives another name, or none.
+struct OtherNames {
+    tags: Vec<(i64, Option<String>)>,
+    removed: Vec<(String, String)>,
+}
+
+fn other_names(c: &Connection, account: &str) -> Result<OtherNames, DomainError> {
+    let tags = c
+        .prepare(TAG_NAMES_SQL)
+        .map_err(db)?
+        .query_map([account], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(db)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db)?
+        .into_iter()
+        .filter(|(_, name)| tag_name(name) != Some(name.as_str()))
+        .map(|(id, name)| (id, tag_name(&name).map(str::to_owned)))
+        .collect();
+    let removed = c
+        .prepare(REMOVED_NAMES_SQL)
+        .map_err(db)?
+        .query_map([account], |row| row.get::<_, String>(0))
+        .map_err(db)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db)?
+        .into_iter()
+        .filter_map(|old| {
+            let new = fold(tag_name(&old)?);
+            (new != old).then_some((old, new))
+        })
+        .collect();
+    Ok(OtherNames { tags, removed })
+}
+
+/// LIB-B73: database only, no NFO rewrite; nothing to do writes nothing.
+pub(super) fn unify_tags(store: &SqliteTransferStore, account: &str) -> Result<u64, DomainError> {
+    let (read_account, write_account) = (account.to_owned(), account.to_owned());
+    let found = store.call_search_read(move |c| other_names(c, &read_account))?;
+    if found.tags.is_empty() && found.removed.is_empty() {
+        return Ok(0);
+    }
+    store.call_search_background(move |conn| {
+        let account = write_account;
+        let tx = conn.transaction().map_err(db)?;
+        let found = other_names(&tx, &account)?;
+        for (entity_id, name) in &found.tags {
+            let Some(name) = name else {
+                drop_tag(&tx, &account, *entity_id)?;
+                continue;
+            };
+            let folded = fold(name);
+            match tag_by_fold(&tx, &account, &folded)? {
+                Some((target, _)) if target != *entity_id => {
+                    merge_tag(&tx, &account, *entity_id, target)?
+                }
+                _ => {
+                    tx.execute(RENAME_SQL, params![account, entity_id, name, folded])
+                        .map_err(db)?;
+                }
+            }
+        }
+        for (old, new) in &found.removed {
+            tx.execute(REMOVED_RENAME_SQL, params![account, old, new])
+                .map_err(db)?;
+        }
+        tx.commit().map_err(db)?;
+        Ok((found.tags.len() + found.removed.len()) as u64)
+    })
+}
+
 pub(super) fn tag_rename(
     store: &SqliteTransferStore,
     account: &str,
@@ -324,16 +417,11 @@ pub(super) fn tag_rename(
                     target_work_count: target_work_count.max(0) as u64,
                 }));
             }
-            tx.execute(MOVE_SQL, params![account, entity_id, target_id])
-                .map_err(db)?;
-            tx.execute(UNLINK_ALL_SQL, params![account, entity_id])
-                .map_err(db)?;
+            merge_tag(&tx, &account, entity_id, target_id)?;
             for folder in &folders {
                 tx.execute(TOMBSTONE_CLEAR_SQL, params![account, folder, folded])
                     .map_err(db)?;
             }
-            tx.execute(DELETE_SQL, params![account, entity_id])
-                .map_err(db)?;
             let op_ids = schedule_rewrites(&tx, &account, &folders, now)?;
             tx.commit().map_err(db)?;
             return Ok(TagRenameResult::Merged {

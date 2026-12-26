@@ -189,6 +189,8 @@ impl LibrarySyncQueue {
                 wake.notify_all();
             },
             move || {
+                // LIB-B73: once for each account after the start.
+                let mut unified_accounts = HashSet::<String>::new();
                 loop {
                     let batch = {
                         let (lock, wake) = &*worker_state;
@@ -217,6 +219,19 @@ impl LibrarySyncQueue {
                         std::mem::take(&mut queue.pending)
                     };
                     for (account, sync) in batch {
+                        let unified = if unified_accounts.contains(&account) {
+                            Ok(SyncStats::default())
+                        } else {
+                            recover_store_call(|| {
+                                store.unify_tags(&account).map(|rows_written| SyncStats {
+                                    rows_written,
+                                    ..Default::default()
+                                })
+                            })
+                            .inspect(|_| {
+                                unified_accounts.insert(account.clone());
+                            })
+                        };
                         let (requested, outcome) = match sync {
                             PendingSync::Full { requested } => {
                                 let outcome = recover_store_call(|| store.sync_now(&account));
@@ -229,6 +244,11 @@ impl LibrarySyncQueue {
                                 (requested, outcome)
                             }
                         };
+                        // The changed tags count as written rows, so that the pages read again.
+                        let outcome = outcome.and_then(|mut stats| {
+                            stats.rows_written += unified?.rows_written;
+                            Ok(stats)
+                        });
                         notify_finished(notifier.as_ref(), &account, &requested, &outcome);
                     }
                 }

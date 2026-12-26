@@ -2,7 +2,7 @@ use super::{
     ScrapeLookup, admission::Primary, budget::ItemBudget, lookup::with_fallback,
     memory::AnswerMemory, throttle::ThrottledHttp,
 };
-use crate::library::{CodeKind, LibraryStore, ScrapeStage, classify, merge, ports::*};
+use crate::library::{CodeKind, LibraryStore, ScrapeStage, classify, merge, ports::*, tag_names};
 use mypikpak_domain::{error::DomainError, library::*};
 use std::sync::{
     Arc,
@@ -120,14 +120,18 @@ impl Sources {
         let kind = lookup.kind.unwrap_or_else(|| classify(lookup.code));
         // The router identifies each leaf itself, so its merged result must not become a site answer.
         let primary = self.primary.as_ref();
-        with_fallback(
+        let mut hits = with_fallback(
             lookup,
             (primary, primary.answer_site(kind)),
             self.fallback
                 .as_deref()
                 .map(|source| (source, source.answer_site(kind))),
         )
-        .await
+        .await?;
+        for hit in &mut hits {
+            tag_names::unify(&mut hit.metadata.tags);
+        }
+        Ok(hits)
     }
 
     pub async fn preview(
@@ -368,6 +372,67 @@ mod tests {
         let router = rig().router;
         assert_eq!(router.refusing_source(), Some(ScrapeSourceKind::JavDb));
         assert_eq!(router.dmm.refusing_source(), None);
+    }
+
+    struct Tagged(&'static [&'static str]);
+    impl ScrapeSource for Tagged {
+        fn lookup<'a>(
+            &'a self,
+            _: &'a dyn ScrapeHttp,
+            _: &'a str,
+        ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
+            Box::pin(async move {
+                Ok(vec![ScrapeCandidate {
+                    candidate_id: "tagged".into(),
+                    source: ScrapeSourceKind::Dmm,
+                    metadata: NfoMetadata {
+                        tags: self.0.iter().map(|tag| (*tag).into()).collect(),
+                        ..Default::default()
+                    },
+                    cover: CoverSource::NoOfficialCover,
+                    diff: ScrapeDiff::default(),
+                }])
+            })
+        }
+    }
+
+    struct NoCovers;
+    impl CoverResolver for NoCovers {
+        fn resolve<'a>(
+            &'a self,
+            _: &'a dyn ScrapeHttp,
+            _: &'a dyn LibraryStore,
+            _: &'a mut ScrapeCandidate,
+        ) -> LibraryFuture<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn image<'a>(&'a self, _: &'a dyn ScrapeHttp, _: &'a str) -> LibraryFuture<'a, Vec<u8>> {
+            Box::pin(async { Ok(vec![]) })
+        }
+    }
+
+    async fn tags_of(source: &'static [&'static str]) -> NfoMetadata {
+        let sources = Sources {
+            primary: Arc::new(Tagged(source)),
+            fallback: None,
+            covers: Arc::new(NoCovers),
+        };
+        let mut hits = sources.lookup(&NoHttp, "SSIS-001").await.unwrap();
+        hits.remove(0).metadata
+    }
+
+    #[tokio::test]
+    async fn lib_b73_dmm_and_javdb_candidates_of_one_work_give_one_tag() {
+        let mut dmm = tags_of(&["単体作品", "ハイビジョン"]).await;
+        let javdb = tags_of(&["單體作品"]).await;
+        assert_eq!(dmm.tags, ["单体作品"]);
+        assert_eq!(javdb.tags, ["单体作品"]);
+        assert!(
+            merge::additive(&mut dmm, &javdb, &[])
+                .additions
+                .tags
+                .is_empty()
+        );
     }
 
     #[tokio::test]

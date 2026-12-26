@@ -3468,7 +3468,7 @@
       "kind": "rust-fn",
       "name": "fold_facet_query",
       "path": "crates/core/src/library/mod.rs",
-      "line": 28,
+      "line": 29,
       "signature": "pub fn fold_facet_query(value: &str) -> String",
       "doc": "Fold facet search text exactly like the indexed `folded_name` values."
     },
@@ -5092,7 +5092,7 @@
       "kind": "rust-struct",
       "name": "NfoItem",
       "path": "crates/core/src/library/ports.rs",
-      "line": 510,
+      "line": 514,
       "signature": "pub struct NfoItem",
       "doc": ""
     },
@@ -5100,7 +5100,7 @@
       "kind": "rust-enum",
       "name": "Site",
       "path": "crates/core/src/library/ports.rs",
-      "line": 525,
+      "line": 529,
       "signature": "pub enum Site",
       "doc": ""
     },
@@ -5108,7 +5108,7 @@
       "kind": "rust-const",
       "name": "COUNT",
       "path": "crates/core/src/library/ports.rs",
-      "line": 538,
+      "line": 542,
       "signature": "pub const COUNT: usize = 10",
       "doc": ""
     },
@@ -5116,7 +5116,7 @@
       "kind": "rust-const",
       "name": "ALL",
       "path": "crates/core/src/library/ports.rs",
-      "line": 539,
+      "line": 543,
       "signature": "pub const ALL: [Site; Self::COUNT] = [ Site::Dmm, Site::JavDb, Site::Mgstage, Site::OnePondo, Site::TenMusume, Site::Pacopacomama, Site::Carib, Site::TokyoHot, Site::Xunlei, Site::SubtitleCat, ]",
       "doc": ""
     },
@@ -5124,7 +5124,7 @@
       "kind": "rust-struct",
       "name": "HttpRequest",
       "path": "crates/core/src/library/ports.rs",
-      "line": 553,
+      "line": 557,
       "signature": "pub struct HttpRequest",
       "doc": ""
     },
@@ -5132,7 +5132,7 @@
       "kind": "rust-struct",
       "name": "HttpResponse",
       "path": "crates/core/src/library/ports.rs",
-      "line": 564,
+      "line": 568,
       "signature": "pub struct HttpResponse",
       "doc": ""
     },
@@ -5140,7 +5140,7 @@
       "kind": "rust-trait",
       "name": "ScrapeHttp",
       "path": "crates/core/src/library/ports.rs",
-      "line": 570,
+      "line": 574,
       "signature": "pub trait ScrapeHttp: Send + Sync",
       "doc": ""
     },
@@ -5148,7 +5148,7 @@
       "kind": "rust-trait",
       "name": "ScrapeClock",
       "path": "crates/core/src/library/ports.rs",
-      "line": 584,
+      "line": 588,
       "signature": "pub trait ScrapeClock: Send + Sync",
       "doc": "APH-R6 / LIB-B13 / F-13: monotonic source for scrape access policies (the"
     },
@@ -5156,7 +5156,7 @@
       "kind": "rust-trait",
       "name": "ScrapeObserver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 587,
+      "line": 591,
       "signature": "pub trait ScrapeObserver: Send + Sync",
       "doc": ""
     },
@@ -5164,7 +5164,7 @@
       "kind": "rust-trait",
       "name": "ScrapeSource",
       "path": "crates/core/src/library/ports.rs",
-      "line": 592,
+      "line": 596,
       "signature": "pub trait ScrapeSource: Send + Sync",
       "doc": ""
     },
@@ -5172,7 +5172,7 @@
       "kind": "rust-trait",
       "name": "CoverResolver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 637,
+      "line": 641,
       "signature": "pub trait CoverResolver: Send + Sync",
       "doc": ""
     },
@@ -5180,7 +5180,7 @@
       "kind": "rust-trait",
       "name": "NfoContentReader",
       "path": "crates/core/src/library/ports.rs",
-      "line": 648,
+      "line": 652,
       "signature": "pub trait NfoContentReader: Send + Sync",
       "doc": ""
     },
@@ -5188,7 +5188,7 @@
       "kind": "rust-trait",
       "name": "StagingPort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 652,
+      "line": 656,
       "signature": "pub trait StagingPort: Send + Sync",
       "doc": "Host stores bytes at staging/library/<sha1>/<name>. Only the digest survives restart."
     },
@@ -5196,7 +5196,7 @@
       "kind": "rust-struct",
       "name": "CloudEntry",
       "path": "crates/core/src/library/ports.rs",
-      "line": 668,
+      "line": 672,
       "signature": "pub struct CloudEntry",
       "doc": ""
     },
@@ -5204,7 +5204,7 @@
       "kind": "rust-trait",
       "name": "CloudWritePort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 675,
+      "line": 679,
       "signature": "pub trait CloudWritePort: Send + Sync",
       "doc": "The host fences all calls by session and supplies fully paginated listings."
     },
@@ -5572,7 +5572,7 @@
       "kind": "rust-fn",
       "name": "preview",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 133,
+      "line": 137,
       "signature": "pub async fn preview( &self, http: &dyn ScrapeHttp, store: &dyn LibraryStore, account: &str, folder: &str, ) -> Result<ScrapeOutcome, DomainError>",
       "doc": ""
     },
@@ -5580,7 +5580,7 @@
       "kind": "rust-fn",
       "name": "preview_admitted",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 156,
+      "line": 160,
       "signature": "pub(crate) async fn preview_admitted( &self, http: &ThrottledHttp, work: FolderPreview<'_>, memory: Option<&AnswerMemory>, reuse_memory: bool, primary: Primary, on_stage: &(dyn Fn(ScrapeStage, Option<&ScrapeCandidate>) + Send + Sync), ) -> Result<ScrapeOutcome, DomainError>",
       "doc": ""
     },
@@ -5588,7 +5588,7 @@
       "kind": "rust-fn",
       "name": "finish",
       "path": "crates/core/src/library/scrape/queue.rs",
-      "line": 185,
+      "line": 189,
       "signature": "async fn finish( &self, work: &FolderPreview<'_>, request: ScrapeLookup<'_>, stage: Option<&StageObserver<'_>>, ) -> Result<ScrapeOutcome, DomainError>",
       "doc": ""
     },
@@ -6228,7 +6228,7 @@
       "kind": "rust-fn",
       "name": "enqueue_full",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 240,
+      "line": 260,
       "signature": "pub fn enqueue_full(&self, account: &str, requested: &BTreeSet<String>)",
       "doc": ""
     },
@@ -6236,7 +6236,7 @@
       "kind": "rust-fn",
       "name": "enqueue_parents",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 249,
+      "line": 269,
       "signature": "pub fn enqueue_parents(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -6244,7 +6244,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 262,
+      "line": 282,
       "signature": "fn enqueue(&self, account: &str, incoming: PendingSync)",
       "doc": ""
     },
@@ -6252,7 +6252,7 @@
       "kind": "rust-fn",
       "name": "generation_activated",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 271,
+      "line": 291,
       "signature": "fn generation_activated(&self, account: &str)",
       "doc": ""
     },
@@ -6260,8 +6260,56 @@
       "kind": "rust-fn",
       "name": "patches_applied",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 274,
+      "line": 294,
       "signature": "fn patches_applied(&self, account: &str, parent_ids: &[String])",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "tag_name",
+      "path": "crates/core/src/library/tag_names/mod.rs",
+      "line": 25,
+      "signature": "pub fn tag_name(source: &str) -> Option<&str>",
+      "doc": "The shown name of a source tag, or nothing when it only describes the offer"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "unify",
+      "path": "crates/core/src/library/tag_names/mod.rs",
+      "line": 37,
+      "signature": "pub fn unify(tags: &mut Vec<String>)",
+      "doc": "Renames the tags of a source; doubles after that fall together."
+    },
+    {
+      "kind": "rust-const",
+      "name": "HIDDEN_PREFIXES",
+      "path": "crates/core/src/library/tag_names/table.rs",
+      "line": 5,
+      "signature": "pub(super) const HIDDEN_PREFIXES: &[&str] = &[\"特典\", \"おまけ映像\"]",
+      "doc": "Start of the names of extras, folded."
+    },
+    {
+      "kind": "rust-const",
+      "name": "HIDDEN",
+      "path": "crates/core/src/library/tag_names/table.rs",
+      "line": 9,
+      "signature": "pub(super) const HIDDEN: &[&str] = &[ \"ハイビジョン\", \"高画質\", \"高畫質\", \"ハイクオリティVR\", \"デジモ\", \"數位馬賽克\", \"DVDトースター\", \"Blu-ray（ブルーレイ）\", \"独占配信\", \"獨佔配信\", \"DMM独占\", \"配信専用\", \"FANZA配信限定\", \"先行配信\", \"予約商品\", \"サンプル動画\", \"セット商品\", \"アウトレット\", \"期間限定セール\", \"セール\", \"MGSだけのおまけ映像付き\", ]",
+      "doc": "Names that describe the offer or the technique, not the work."
+    },
+    {
+      "kind": "rust-const",
+      "name": "HIDDEN_FROM_SOURCES",
+      "path": "crates/core/src/library/tag_names/table.rs",
+      "line": 18,
+      "signature": "pub(super) const HIDDEN_FROM_SOURCES: &[&str] = &[ \"HD\", \"4K\", \"8K\", \"8KVR\", \"Blu-ray\", \"高画质\", \"数位马赛克\", \"独占\", ]",
+      "doc": "The same, in names that the user may have typed: only the tags of a source lose them."
+    },
+    {
+      "kind": "rust-const",
+      "name": "NAMES",
+      "path": "crates/core/src/library/tag_names/table.rs",
+      "line": 30,
+      "signature": "pub(super) const NAMES: &[(&str, &[&str])] = &[ // Kind of production (\"单体作品\", &[\"單體作品\", \"単体作品\"]), (\"素人\", &[\"素人作品\", \"Amateur\"]), (\"企划\", &[\"企劃\", \"企画\"]), (\"纪录片\", &[\"紀錄片\", \"ドキュメンタリー\", \"Documentary\"]), (\"剧情\", &[\"劇情\", \"戲劇\", \"ドラマ\"]), (\"合集\", &[\"ベスト・総集編\", \"総集編\", \"精選・綜合\", \"Compilation\"]), (\"女优合集\", &[\"女優ベスト・…",
       "doc": ""
     },
     {

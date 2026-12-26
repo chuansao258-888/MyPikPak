@@ -1,5 +1,5 @@
 use super::{SqliteTransferStore, db};
-use mypikpak_core::library::fold_facet_query as fold;
+use mypikpak_core::library::{fold_facet_query as fold, tag_names::tag_name};
 use mypikpak_domain::{error::DomainError, library::NfoMetadata};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -140,6 +140,15 @@ pub(super) fn replace(
         ("label", std::slice::from_ref(&m.label)),
     ] {
         for (ord, name) in names.iter().enumerate() {
+            // LIB-B73: NFO files of other programs read the same as the sources.
+            let name = if kind == "tag" {
+                let Some(name) = tag_name(name) else {
+                    continue;
+                };
+                name
+            } else {
+                name.as_str()
+            };
             let key = fold(name);
             if key.is_empty() {
                 continue;

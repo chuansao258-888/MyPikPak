@@ -240,6 +240,10 @@ pub trait LibraryStore: Send + Sync {
     ) -> Result<SyncStats, DomainError> {
         self.sync_now(account)
     }
+    /// LIB-B73: gives the stored tags of the account their one name; returns the changed rows.
+    fn unify_tags(&self, _account: &str) -> Result<u64, DomainError> {
+        Ok(0)
+    }
     fn upsert_write_op(&self, account: &str, op: &WriteOp) -> Result<(), DomainError>;
     fn get_write_op(&self, account: &str, id: &str) -> Result<Option<WriteOp>, DomainError>;
     fn list_incomplete(&self, account: &str) -> Result<Vec<WriteOp>, DomainError>;
