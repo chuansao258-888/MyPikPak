@@ -26,6 +26,7 @@ import { KeyHintFormatContext, useReloadGuard, useShortcut } from "../components
 import { useDriveDisplayModes } from "./hooks/useDriveDisplayModes";
 import { useCloudFeed } from "./hooks/useCloudFeed";
 import { useTransferHub } from "./hooks/useTransferHub";
+import { useTransferSegment } from "./hooks/useTransferSegment";
 import { useUploadFlow } from "./hooks/useUploadFlow";
 import { useFilesNavigationRequest } from "./hooks/useFilesNavigationRequest";
 import { useStorageRefresh, withStorageQuotaRefresh } from "./hooks/useStorageRefresh";
@@ -253,10 +254,15 @@ function WorkspaceApp({
   // selection bar and waits for its exit window before mounting.
   const trashToastReady = useSelectionBarExitGate(trash.trashUndo?.toast ? trash.trashUndo.key : null);
 
+  const transferSegment = useTransferSegment({
+    sessionId, activePage, setActivePage,
+    hasTransfers: Boolean(transferPort), canUpload, hasCloud: Boolean(cloudPort && canListCloud), hasLibrary: Boolean(libraryPort),
+  });
+  const { openSegment, showSegment } = transferSegment;
   const cloud = useCloudFeed({
     sessionId, accountKey: session?.accountLabel || sessionId || null,
     cloudPort, canListCloud: canListCloud && !isRestoring,
-    setActivePage,
+    openSegment,
     // FB-24: a completed cloud task may land as server-renamed `name(1)`; refresh the listing.
     onCloudCompleted: () => { notifyStorageChanged(); setContentRevision((n) => n + 1); },
   });
@@ -277,7 +283,7 @@ function WorkspaceApp({
     onFolderScan: (event) => folderScanHandlerRef.current(event),
     canDownload, canUpload, cloudPort, canListCloud,
     cloudSnapshot: cloud.cloudSnapshot.snapshot, askBeforeDownload: prefs.askBeforeDownload,
-    setActivePage, setContentRevision, onUploadCompleted: notifyStorageChanged,
+    openSegment, setContentRevision, onUploadCompleted: notifyStorageChanged,
     onSessionChanged: sessionLife.handleSessionChanged,
     onEnqueuedNotice: feedback.publishFeedback,
     onWithdrawNotice: feedback.withdrawAppToast,
@@ -303,10 +309,9 @@ function WorkspaceApp({
   const upload = useUploadFlow({
     sessionId, activeSessionIdRef, uploadPort, dropPort, drivePort, activePage, currentFilesFolderId,
     namesTaken: searchPort?.namesTaken,
-    announceApp: feedback.announceApp, publishFeedback: publishNotice, setActivePage,
+    announceApp: feedback.announceApp, publishFeedback: publishNotice, openSegment, showSegment,
     handleSessionChanged: sessionLife.handleSessionChanged,
-    setTransferNotice: transfers.setTransferNotice, setQueueKind: transfers.setQueueKind,
-    setTransferFilter: transfers.setTransferFilter, setTransferEpoch: transfers.setTransferEpoch,
+    setTransferNotice: transfers.setTransferNotice,
     onFoldersEnqueued: transfers.applyEnqueuedFolders,
   });
   folderScanHandlerRef.current = upload.applyFolderScan;
@@ -351,10 +356,8 @@ function WorkspaceApp({
     sessionId,
     setCollectionPickerRequest,
     cloud,
-    transfers,
-    canUpload,
+    openSegment,
     canCreateCloud,
-    transferPort,
     cloudPort,
     archiveRequest,
   });
@@ -386,14 +389,14 @@ function WorkspaceApp({
     clearSearchForSidebarNavigation: () => clearSearchForSidebarNavigationRef.current(),
     filesNav,
     canListFacet: Boolean(drivePort.listFacet),
-    hasTransfers: Boolean(transferPort),
+    hasTransfers: transferSegment.available.length > 0,
     transferBadge: (transfers.queueSummary?.download?.activeCount ?? 0) + (transfers.queueSummary?.upload?.activeCount ?? 0),
     showTrash: canListTrash && Boolean(trashPort),
     canListShares: Boolean(sharePort?.list),
     hasHistory: Boolean(historyPort),
     hasLibrary: Boolean(libraryPort),
     hasPins: Boolean(drivePort.listPins) && (localPins.pins.length > 0 || activePage === "pinned"),
-    onTransfers: transfers.handleTransfersNav,
+    onTransfers: () => openSegment(),
     onTrash: appActions.handleTrashNav,
   });
 
@@ -434,7 +437,7 @@ function WorkspaceApp({
           logoutPending={logoutGuard.logoutPending} accountLabel={session.accountLabel}
           onLogout={(origin) => logoutGuard.requestLogout(origin)} />
       </>}
-      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "pinned", "search", "external", "history", "library", "duplicates"].includes(activePage)
+      transitionKey={["transfers", "trash", "shares", "archive", "recent", "starred", "pinned", "search", "external", "history", "library", "duplicates"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
       transitionDirection={transitionDirection}
     >
@@ -550,7 +553,7 @@ function WorkspaceApp({
           compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
           trashRestore={trash.trashRestore}
-          archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
+          archiveRequest={archiveRequest} transfers={transfers} transferSegment={transferSegment} cloud={cloud} upload={upload} filesNav={filesNav}
           displayModes={displayModes}
           backToSearch={backToSearch}
           tarNameManagedByServer={tarNameManagedByServer}

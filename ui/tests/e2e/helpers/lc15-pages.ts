@@ -162,5 +162,5 @@ async function openCloud(page: Page, width: number) {
   await signInAt(page, width, "m5b");
   await page.getByRole("button", { name: /云下载，\d+ 个活动任务/ }).hover();
   await page.getByRole("region", { name: "传输摘要" }).getByRole("button", { name: "完整传输", exact: true }).click();
-  await heading(page, "云任务");
+  await heading(page, "传输");
 }

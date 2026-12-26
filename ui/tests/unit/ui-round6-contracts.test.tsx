@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { FileRow, Icon, PageHeader, SelectionActionBar } from "../../src/components";
-import { TransfersPage } from "../../src/features/transfers";
+import { TransferSegments, TransfersPage } from "../../src/features/transfers";
 import { port } from "./transfer-fixture";
 
 it("SelectionActionBar renders icon-only labelled actions, group separators, and a danger tone", () => {
@@ -38,13 +38,13 @@ it("PageHeader only renders supplied meta content", () => {
   expect(screen.getByText("根目录 · 2 个项目")).toHaveClass("mp-page-meta");
 });
 
-it("transfers scope switch uses the established queue change handler", async () => {
-  const onQueueChange = vi.fn();
+it("transfers scope switch reports the chosen segment", async () => {
+  const onChange = vi.fn();
   render(<TransfersPage sessionId="session-1" transferPort={port()} canUpload queueKind="download"
-    onQueueChange={onQueueChange} onSessionChanged={vi.fn()} onBackToFiles={vi.fn()} />);
+    segments={<TransferSegments segments={["download", "upload", "cloud"]} value="download" onChange={onChange} />} onSessionChanged={vi.fn()} onBackToFiles={vi.fn()} />);
   await screen.findByRole("group", { name: "传输队列" });
   fireEvent.click(screen.getByRole("button", { name: "本地上传" }));
-  expect(onQueueChange).toHaveBeenCalledExactlyOnceWith("upload");
+  expect(onChange).toHaveBeenCalledExactlyOnceWith("upload");
 });
 
 it("FileRow keeps the list star on the same name line", () => {

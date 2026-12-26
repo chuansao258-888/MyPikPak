@@ -12,6 +12,7 @@
 @import "./components/file-grid.css";
 @import "./components/file-list.css";
 @import "./components/task-row.css";
+@import "./components/task-summary.css";
 @import "./components/media-step-button.css";
 @import "./components/selection-circle.css";
 @import "./components/chips.css";

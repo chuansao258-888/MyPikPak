@@ -3,6 +3,7 @@ export const transfers = {
   subtitle: "PC 上的下载",
   filterGroupLabel: "筛选传输任务",
   queueSwitchAriaLabel: "传输队列",
+  scrapeTab: "刮削",
   menuLabel: "传输操作",
   blankMenuLabel: "传输空白处操作",
   filter: { active: "未完成", completed: "已完成" },

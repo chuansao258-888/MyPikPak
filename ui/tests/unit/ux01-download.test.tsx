@@ -17,7 +17,7 @@ const destination = { destinationGrant: "grant-1", destinationLabel: "下载" };
 
 function createHub(transferPort: TransferPort, askBeforeDownload = true) {
   const activeSessionIdRef = { current: "session-1" };
-  const setActivePage = vi.fn();
+  const openSegment = vi.fn();
   const onEnqueuedNotice = vi.fn();
   const onSessionChanged = vi.fn();
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -29,9 +29,9 @@ function createHub(transferPort: TransferPort, askBeforeDownload = true) {
   const hook = renderHook(() => useTransferHub({
     sessionId: "session-1", activeSessionIdRef, transferPort,
     canDownload: true, canUpload: true, canListCloud: false, cloudSnapshot: null,
-    askBeforeDownload, setActivePage, setContentRevision: vi.fn(), onEnqueuedNotice, onSessionChanged,
+    askBeforeDownload, openSegment, setContentRevision: vi.fn(), onEnqueuedNotice, onSessionChanged,
   }), { wrapper });
-  return { ...hook, setActivePage, onEnqueuedNotice, onSessionChanged };
+  return { ...hook, openSegment, onEnqueuedNotice, onSessionChanged };
 }
 
 function renderTransfers({ transferPort, tasks, initialFilter, onRemovePendingRows = vi.fn(), onOptimisticControl = vi.fn() }: {
@@ -140,11 +140,11 @@ describe("UX-01 download and transfer hub", () => {
   it("ux01_empty_folder_clears_pending_with_notice", async () => {
     const transferPort = port();
     vi.mocked(transferPort.enqueueDownload).mockResolvedValue({ acceptedTransferIds: [], partialFailures: [], snapshot: snapshot(1) });
-    const { result, setActivePage } = createHub(transferPort);
+    const { result, openSegment } = createHub(transferPort);
     act(() => result.current.startDownload([{ ...entry, kind: "folder", category: "folder" }], destination));
     await waitFor(() => expect(result.current.pendingDownloads).toHaveLength(0));
     expect(result.current.transferNotice).toContain("文件夹为空");
-    expect(setActivePage).toHaveBeenCalledWith("transfers");
+    expect(openSegment).toHaveBeenCalledExactlyOnceWith("download", "active");
   });
 
   it("ux01_pending_cancel_after_backend_accepts", async () => {

@@ -143,7 +143,7 @@ describe("FB-06 download confirm acknowledgement and UX-01 rollback", () => {
         canListCloud: false,
         cloudSnapshot: null,
         askBeforeDownload: false,
-        setActivePage: setPage,
+        openSegment: () => setPage("transfers"),
         setContentRevision: vi.fn(),
         onEnqueuedNotice,
       });
@@ -212,7 +212,7 @@ function DownloadToastHarness({ transferPort }: { transferPort: TransferPort }) 
     canListCloud: false,
     cloudSnapshot: null,
     askBeforeDownload: false,
-    setActivePage: setPage,
+    openSegment: () => setPage("transfers"),
     setContentRevision: vi.fn(),
     onEnqueuedNotice: feedback.publishFeedback,
     onWithdrawNotice: feedback.withdrawAppToast,

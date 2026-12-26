@@ -101,14 +101,16 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
   ) {
     return false;
   }
+  const segment = next.activePage === "transfers" ? next.transferSegment.segment : null;
+  if (segment !== null && prev.transferSegment !== next.transferSegment) return false;
   if (
-    next.activePage === "transfers"
+    (segment === "download" || segment === "upload")
     && (
       prev.transfers.queue !== next.transfers.queue
-      || prev.transfers.queueKind !== next.transfers.queueKind
-      || prev.transfers.transferFilter !== next.transfers.transferFilter
-      || prev.transfers.transferEpoch !== next.transfers.transferEpoch
       || prev.transfers.transferRows !== next.transfers.transferRows
+      || prev.transfers.folderJobs !== next.transfers.folderJobs
+      || prev.transfers.uploadPace !== next.transfers.uploadPace
+      || prev.transfers.uploadFolderTotal !== next.transfers.uploadFolderTotal
       || prev.transfers.transferNotice !== next.transfers.transferNotice
       || prev.upload.uploadAdmission !== next.upload.uploadAdmission
     )
@@ -116,11 +118,9 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     return false;
   }
   if (
-    next.activePage === "cloud"
+    segment === "cloud"
     && (
       prev.cloud.cloudSnapshot !== next.cloud.cloudSnapshot
-      || prev.cloud.cloudPageEpoch !== next.cloud.cloudPageEpoch
-      || prev.cloud.cloudInitialFilter !== next.cloud.cloudInitialFilter
       || prev.cloud.cloudRefreshToken !== next.cloud.cloudRefreshToken
       || prev.cloud.openCloudCreate !== next.cloud.openCloudCreate
     )

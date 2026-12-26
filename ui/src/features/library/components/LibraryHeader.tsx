@@ -150,6 +150,7 @@ export function LibraryHeader({
       meta={meta ?? NBSP}
       rightSlot={summaryNode}
       controls={<LibrarySegments value={segment} onChange={onSegment} />}
+      controlsPlacement="start"
       tools={<div ref={toolsRef} className="mp-lib-header-tools">
         {hasProgress && <span className="mp-lib-header-slot">{progressNode}</span>}
         {onScrapeAll && (

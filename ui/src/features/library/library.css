@@ -155,13 +155,8 @@
 @keyframes mp-lib-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .mp-work-route-bar, .mp-work-heading, .mp-lib-entity-bar, .mp-lib-entity-header { animation: mp-lib-page-in var(--motion-duration-normal) var(--motion-ease-standard) both; }
 
-/* UI-8 (amends LC-13a): only the segment bar stays fixed; tools and selection
-   summary align to the right edge with no empty hole when nothing is selected. */
-.mp-lib-header .mp-content-title-group > .mp-page-header-trailing {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin-inline-start: 0;
-}
+/* UI-8 (amends LC-13a): only the segment bar stays fixed (PageHeader controlsPlacement="start"); tools and
+   selection summary align to the right edge with no empty hole when nothing is selected. */
 .mp-lib-header-tools { display: flex; flex: none; align-items: center; gap: var(--space-8); margin-inline-start: auto; }
 .mp-lib-header-slot { display: inline-flex; flex: none; align-items: center; justify-content: center; height: 32px; }
 .mp-lib-header-slot .mp-scrape-progress-button { max-width: 200px; }

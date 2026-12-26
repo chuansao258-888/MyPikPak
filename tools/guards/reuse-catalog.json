@@ -32788,8 +32788,8 @@
       "kind": "ts-component",
       "name": "PageHeader",
       "path": "ui/src/components/PageHeader.tsx",
-      "line": 22,
-      "signature": "export function PageHeader({ title, ariaLabel, leading, meta, metaState = \"ready\", tools, filters, controls, rightSlot, className = \"\", pinned = false, children }: PageHeaderProps)",
+      "line": 24,
+      "signature": "export function PageHeader({ title, ariaLabel, leading, meta, metaState = \"ready\", tools, filters, controls, controlsPlacement = \"end\", rightSlot, className = \"\", pinned = false, children }: PageHeaderProps)",
       "doc": "Shared title row for workspace pages. Page-specific controls stay in their owning feature."
     },
     {
@@ -32991,6 +32991,14 @@
       "line": 30,
       "signature": "export function TaskRow({ taskId, name, failureReason, category, metaText, state, selected, expanded, selectItemLabel, onSelect, onContextMenu, onArrowNav, itemRef, trailing, actions, }: TaskRowProps)",
       "doc": "Shared TaskRow (Figma 493:3616, DEC-081): fixed 56 px row, top inset separator,"
+    },
+    {
+      "kind": "ts-component",
+      "name": "TaskSummaryCard",
+      "path": "ui/src/components/TaskSummaryCard.tsx",
+      "line": 22,
+      "signature": "export function TaskSummaryCard({ ariaLabel, title, icon, meta, progress, actions, note, children }: TaskSummaryCardProps)",
+      "doc": "reuse-ignore: NoticeCard is one message to close; this card stays above a list with progress and actions."
     },
     {
       "kind": "ts-component",

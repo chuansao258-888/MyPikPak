@@ -9,6 +9,8 @@ export interface PageHeaderProps {
   tools?: ReactNode;
   filters?: ReactNode;
   controls?: ReactNode;
+  /** "start": the controls follow the title, and the tools keep the trailing edge. */
+  controlsPlacement?: "start" | "end";
   rightSlot?: ReactNode;
   className?: string;
   /** Accessible name for the title when the visible title is not a plain string. */
@@ -19,10 +21,10 @@ export interface PageHeaderProps {
 }
 
 /** Shared title row for workspace pages. Page-specific controls stay in their owning feature. */
-export function PageHeader({ title, ariaLabel, leading, meta, metaState = "ready", tools, filters, controls, rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
+export function PageHeader({ title, ariaLabel, leading, meta, metaState = "ready", tools, filters, controls, controlsPlacement = "end", rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
   const titleText = ariaLabel ?? (typeof title === "string" ? title : undefined);
   const trailing = controls || tools
-    ? <div className="mp-page-header-trailing">{controls}{tools}</div>
+    ? <div className={`mp-page-header-trailing${controlsPlacement === "start" ? " mp-page-header-trailing--start" : ""}`}>{controls}{tools}</div>
     : null;
   const titleGroup = (
     <>

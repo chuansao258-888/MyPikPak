@@ -199,6 +199,7 @@ export const COMPONENT_SHEETS: Readonly<Record<string, readonly string[]>> = {
   "components/SelectionActionBar.tsx": ["components/styles/components/selection-bar.css", "components/styles/components/shared-controls.css"],
   "components/Spinner.tsx": ["components/styles/components/progress.css"],
   "components/StickyPageHeader.tsx": ["components/styles/components/sticky-page-header.css"],
+  "components/TaskSummaryCard.tsx": ["components/styles/components/task-summary.css"],
   "components/Toolbar.tsx": ["components/styles/components/toolbar.css"],
   "components/TrashHeaderTools.tsx": ["components/styles/components/trash-header-tools.css"],
   "components/states/LoadingState.tsx": ["components/styles/components/states.css"],

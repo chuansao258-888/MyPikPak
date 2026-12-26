@@ -28,7 +28,7 @@ function summaryOf(transfers: TransferTask[], finished: CloudTask[]) {
   const cloudPort = { listTasks: vi.fn() } as unknown as CloudPort;
   const options = {
     sessionId: "session-1", activeSessionIdRef: { current: "session-1" }, transferPort, canDownload: true, canUpload: true,
-    cloudPort, canListCloud: true, cloudSnapshot, setActivePage: vi.fn(), setContentRevision: vi.fn(),
+    cloudPort, canListCloud: true, cloudSnapshot, openSegment: vi.fn(), setContentRevision: vi.fn(),
   };
   const { result } = renderHook(() => useTransferHub(options));
   expect(cloudPort.listTasks).not.toHaveBeenCalled();

@@ -1,0 +1,86 @@
+/* TaskSummaryCard: the card above a task list (LUP-B31, SCT-3). */
+.mp-task-summary {
+  padding: var(--space-14) var(--space-16);
+  margin-bottom: var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.mp-task-summary-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.mp-task-summary-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.mp-task-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.mp-task-summary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font-size: var(--font-size-14);
+  font-weight: 600;
+  color: var(--color-ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-task-summary-meta {
+  flex: none;
+  font-size: var(--font-size-12);
+  color: var(--color-ink-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mp-task-summary-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.mp-task-summary-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--surface-row-separator);
+  font-size: var(--font-size-13);
+  line-height: 20px;
+}
+
+.mp-task-summary-note-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-task-summary-note--quiet { color: var(--color-ink-secondary); }
+.mp-task-summary-note--warn { color: var(--color-ink-primary); }
+
+.mp-task-summary-note-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.mp-task-summary-note-icon--warn { color: var(--color-warning); }
+.mp-task-summary-note-icon--quiet { color: var(--color-ink-secondary); }

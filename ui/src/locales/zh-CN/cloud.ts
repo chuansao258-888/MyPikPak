@@ -74,7 +74,6 @@ export const cloud = {
   reconcileUnknown: "仍待核对，请稍后再试。",
   unknownNotice: "部分行结果未知，只能按原提交核对；不会自动重新提交。",
   viewTasks: "查看云任务",
-  tasksTitle: "云任务",
   tasksSubtitle: "云下载与在线解压 · 仅显示云侧状态",
   actionsAria: "云任务操作",
   moreAction: (fileName: string) => `更多操作 ${fileName}`,

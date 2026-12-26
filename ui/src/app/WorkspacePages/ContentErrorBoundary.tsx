@@ -7,6 +7,8 @@ import { StandInPageMenu } from "./pageShells";
 interface Props {
   /** R-LIB1: one section/page wrapper; a render throw here must not blank the app. */
   children: ReactNode;
+  /** Stays above the error, so a page that shares its place with others does not lock them out. */
+  header?: ReactNode;
 }
 
 interface State {
@@ -39,7 +41,7 @@ export class ContentErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.error) {
-      return <div ref={this.page} className="mp-content-error" style={{ display: "flex", flex: "1 1 auto", minHeight: 0, flexDirection: "column", justifyContent: "center" }}>
+      return <>{this.props.header}<div ref={this.page} className="mp-content-error" style={{ display: "flex", flex: "1 1 auto", minHeight: 0, flexDirection: "column", justifyContent: "center" }}>
         <NoticeCard
           tone="error"
           message={(
@@ -52,7 +54,7 @@ export class ContentErrorBoundary extends Component<Props, State> {
           )}
         />
         <StandInPageMenu page={this.page} onRefresh={this.retry} />
-      </div>;
+      </div></>;
     }
     return <Fragment key={this.state.epoch}>{this.props.children}</Fragment>;
   }

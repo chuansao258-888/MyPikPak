@@ -17,8 +17,7 @@ it.each([true, false])("LC-R4 closing upload preserves modal focus when another 
         relativeDir: "", fileCount: 1, totalBytes: 1, emptyDirectoryCount: 0,
       }] }),
     },
-    announceApp: noop, setActivePage: noop, handleSessionChanged: noop, setTransferNotice: noop,
-    setQueueKind: noop, setTransferFilter: noop, setTransferEpoch: noop,
+    announceApp: noop, openSegment: noop, showSegment: noop, handleSessionChanged: noop, setTransferNotice: noop,
   }));
 
   try {

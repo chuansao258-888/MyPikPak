@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Icon, ProgressBar } from "../../../components";
+import { Button, Icon, TaskSummaryCard } from "../../../components";
 import { formatCount, formatMediaDuration } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
@@ -76,28 +76,13 @@ export function UploadFolderSummary({
       total.filesFailed > 0 ? formatCount(total.filesFailed) : null,
     );
     return (
-      <section className="mp-glass-panel mp-folder-summary" aria-label={labels.folderSummaryAria}>
-        <div className="mp-folder-summary-top">
-          <div className="mp-folder-summary-main">
-            <div className="mp-folder-summary-head">
-              <span className="mp-folder-summary-title">
-                <Icon name="check" size={16} className="mp-task-check" />
-                <span className="mp-text-truncate" title={doneTitle}>{doneTitle}</span>
-              </span>
-            </div>
-          </div>
-          <div className="mp-folder-summary-actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={cleanDoneCount === 0}
-              onClick={onClearCompleted}
-            >
-              {labels.clearCompleted}
-            </Button>
-          </div>
-        </div>
-      </section>
+      <TaskSummaryCard ariaLabel={labels.folderSummaryAria} title={doneTitle}
+        icon={<Icon name="check" size={16} className="mp-task-check" />}
+        actions={(
+          <Button variant="secondary" size="sm" disabled={cleanDoneCount === 0} onClick={onClearCompleted}>
+            {labels.clearCompleted}
+          </Button>
+        )} />
     );
   }
 
@@ -182,51 +167,29 @@ export function UploadFolderSummary({
 
   if (jobs.length === 0 && !gate) return null;
 
+  const batchAction = showPauseAll ? (
+    <Button variant="secondary" size="sm" onClick={onPauseAll}>
+      <Icon name="pause" size={14} />
+      <span>{zhCN.transfers.pauseAll}</span>
+    </Button>
+  ) : showResumeAll ? (
+    <Button variant="secondary" size="sm" onClick={onResumeAll}>
+      <Icon name="play" size={14} />
+      <span>{zhCN.transfers.resumeAll}</span>
+    </Button>
+  ) : null;
+
   return (
-    <section className="mp-glass-panel mp-folder-summary" aria-label={labels.folderSummaryAria}>
-      {jobs.length > 0 ? (
-        <div className="mp-folder-summary-top">
-          <div className="mp-folder-summary-main">
-            <div className="mp-folder-summary-head">
-              <span className="mp-folder-summary-title">
-                <span className="mp-text-truncate" title={progressTitle}>{progressTitle}</span>
-              </span>
-              {metaText ? <span className="mp-folder-summary-meta">{metaText}</span> : null}
-            </div>
-            <ProgressBar value={progressFraction} label={labels.folderSummaryProgress} />
-          </div>
-          {showPauseAll ? (
-            <div className="mp-folder-summary-actions">
-              <Button variant="secondary" size="sm" onClick={onPauseAll}>
-                <Icon name="pause" size={14} />
-                <span>{zhCN.transfers.pauseAll}</span>
-              </Button>
-            </div>
-          ) : showResumeAll ? (
-            <div className="mp-folder-summary-actions">
-              <Button variant="secondary" size="sm" onClick={onResumeAll}>
-                <Icon name="play" size={14} />
-                <span>{zhCN.transfers.resumeAll}</span>
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      {gate ? (
-        <div className={`mp-folder-summary-gate mp-folder-summary-gate--${gate.tone}`} role="status">
-          <span className="mp-folder-summary-gate-text">
-            <span className={`mp-folder-summary-gate-icon mp-folder-summary-gate-icon--${gate.tone}`} aria-hidden="true">
-              <Icon name={gate.icon} size={14} />
-            </span>
-            <span>{gate.text}</span>
-          </span>
-          {gate.canResume ? (
-            <Button variant="primary" size="sm" onClick={onResumeAll}>
-              {zhCN.transfers.resume}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </section>
+    <TaskSummaryCard ariaLabel={labels.folderSummaryAria}
+      title={jobs.length > 0 ? progressTitle : undefined}
+      meta={metaText}
+      progress={{ value: progressFraction, label: labels.folderSummaryProgress }}
+      actions={batchAction}
+      note={gate ? {
+        tone: gate.tone,
+        icon: gate.icon,
+        text: gate.text,
+        action: gate.canResume ? <Button variant="primary" size="sm" onClick={onResumeAll}>{zhCN.transfers.resume}</Button> : null,
+      } : undefined} />
   );
 }

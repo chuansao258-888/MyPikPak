@@ -20,7 +20,7 @@ async function openTasksFromBubble(page: Page) {
   const panel = page.getByRole("region", { name: "传输摘要" });
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "完整传输", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
 }
 
 test("precheck, target selection, zero-write cancel and per-line admission", async ({ page }) => {
@@ -64,7 +64,7 @@ test("precheck, target selection, zero-write cancel and per-line admission", asy
   await expect(results.getByText("已创建", { exact: true })).toHaveCount(2);
   await expect(dialog.getByText("部分行结果未知，只能按原提交核对；不会自动重新提交。")).toHaveCount(0);
   await dialog.getByRole("button", { name: "查看云任务", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "新建云下载", exact: true })).toBeVisible();
 });
 
@@ -86,7 +86,7 @@ test("lost receipts reconcile by original submission and stay pending in the tas
   await expect(results.getByText("已创建", { exact: true })).toBeVisible();
   await expect(results.getByText("部分行结果未知，只能按原提交核对；不会自动重新提交。")).toHaveCount(0);
   await dialog.getByRole("button", { name: "查看云任务", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "待确认提交" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "新建云下载", exact: true }).click();

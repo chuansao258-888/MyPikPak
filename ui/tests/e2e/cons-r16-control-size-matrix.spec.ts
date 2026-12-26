@@ -371,7 +371,7 @@ async function measureCloud(page: Page, width: number, chips: Sample[], icons: S
   const panel = page.getByRole("region", { name: "传输摘要" });
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "完整传输", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible({ timeout: 10_000 });
   await pageSettled(page);
   await assertHeaderRow(page, `cloud@${width}`);
   await pushSamples(chips, "cloud", ".mp-filter-chip", page.locator(".mp-cloud-page .mp-filter-chip"));

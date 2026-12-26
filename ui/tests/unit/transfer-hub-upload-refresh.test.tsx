@@ -30,7 +30,7 @@ function hub(onUploadCompleted = vi.fn()) {
   const options = {
     sessionId: "session-1", activeSessionIdRef: { current: "session-1" }, transferPort: source,
     canDownload: false, canUpload: true, canListCloud: false, cloudSnapshot: null,
-    setActivePage: vi.fn(), setContentRevision, onUploadCompleted,
+    openSegment: vi.fn(), setContentRevision, onUploadCompleted,
   };
   const { result, unmount } = renderHook(() => useTransferHub(options));
   return { result, unmount, receive, setContentRevision, onUploadCompleted };

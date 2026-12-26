@@ -19,10 +19,10 @@ function feed(snapshot: Partial<CloudSnapshot> | null) {
       return () => undefined;
     }),
   } as unknown as CloudPort;
-  const setActivePage = vi.fn();
+  const openSegment = vi.fn();
   const { result } = renderHook(() =>
-    useCloudFeed({ sessionId: "session-1", accountKey: "account", cloudPort, canListCloud: true, setActivePage }));
-  return { result, listTasks, setActivePage };
+    useCloudFeed({ sessionId: "session-1", accountKey: "account", cloudPort, canListCloud: true, openSegment }));
+  return { result, listTasks, openSegment };
 }
 
 it.each<[string, Partial<CloudSnapshot> | null, (string | null)[], string]>([
@@ -33,9 +33,9 @@ it.each<[string, Partial<CloudSnapshot> | null, (string | null)[], string]>([
   ["the list could not be read", { unavailable: true }, ["a"], "active"],
   ["there is no snapshot yet", null, ["a"], "active"],
 ])("LC-59 查看云任务 when %s", (_name, snapshot, added, filter) => {
-  const { result, listTasks, setActivePage } = feed(snapshot);
+  const { result, listTasks, openSegment } = feed(snapshot);
+  expect(openSegment, "a snapshot alone opens nothing").not.toHaveBeenCalled();
   act(() => { result.current.openAddedTasks(added); });
-  expect(result.current.cloudInitialFilter).toBe(filter);
-  expect(setActivePage).toHaveBeenCalledExactlyOnceWith("cloud");
+  expect(openSegment).toHaveBeenCalledExactlyOnceWith("cloud", filter);
   expect(listTasks).not.toHaveBeenCalled();
 });

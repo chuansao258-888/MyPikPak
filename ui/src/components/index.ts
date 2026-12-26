@@ -12,6 +12,7 @@ export {
   type ContentHeaderToolsProps,
 } from "./ContentHeader";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
+export { TaskSummaryCard, type TaskSummaryCardProps } from "./TaskSummaryCard";
 export { SegmentedControl, type SegmentedControlOption, type SegmentedControlProps } from "./SegmentedControl";
 export { ViewToggle, type ViewToggleMode, type ViewToggleProps } from "./ViewToggle";
 export { IconButton, type IconButtonProps } from "./IconButton";

@@ -126,9 +126,6 @@ function workspaceContentState(overrides: {
     transfers: {
       queue: undefined,
       transferNotice: null,
-      queueKind: "download",
-      transferFilter: undefined,
-      transferEpoch: 0,
       downloadRequest: overrides.downloadRequest ?? null,
       setDownloadRequest: vi.fn(),
       handleEnqueued: vi.fn(),

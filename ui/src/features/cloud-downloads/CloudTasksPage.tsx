@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { MenuItem } from "../../components/MenuItem";
 import { useWindowedList } from "../../components/useWindowedList";
@@ -27,6 +27,7 @@ import type {
   CloudPortError,
   CloudSnapshot,
   CloudTask,
+  CloudTaskFilter,
   PendingSubmission,
 } from "./state/types";
 import { cloudProgress, isCloudTaskActive } from "./state/types";
@@ -39,8 +40,6 @@ import { useOptionalFeedback } from "../../components";
 
 const labels = zhCN.cloud;
 
-type Filter = "active" | "completed" | "failed";
-
 export interface CloudTasksPageProps {
   sessionId: string;
   port: CloudPort;
@@ -49,7 +48,10 @@ export interface CloudTasksPageProps {
   canCreate: boolean;
   canRemove: boolean;
   canReconcile: boolean;
-  initialFilter?: Filter;
+  initialFilter?: CloudTaskFilter;
+  onFilterChange?: (filter: CloudTaskFilter) => void;
+  /** SCT-1: the control with the segments of 传输. */
+  segments?: ReactNode;
   refreshToken: number;
   onPageReady?: (page: HTMLElement | null) => void;
   onNewTask: (origin: HTMLElement | null) => void;
@@ -67,6 +69,8 @@ export function CloudTasksPage({
   canRemove,
   canReconcile,
   initialFilter = "active",
+  onFilterChange,
+  segments,
   refreshToken,
   onNewTask,
   onPageReady,
@@ -79,7 +83,7 @@ export function CloudTasksPage({
     notice, setNotice, handleFailure, loadFirst, loadMore,
   } = useCloudTasks({ sessionId, port, snapshot, refreshToken, onSessionChanged, initialPage: prefetchedPage });
   const feedback = useOptionalFeedback();
-  const [filter, setFilter] = useState<Filter>(initialFilter);
+  const [filter, setFilter] = useState<CloudTaskFilter>(initialFilter);
   const [removeTarget, setRemoveTarget] = useState<CloudTask | null>(null);
   const [removeOrigin, setRemoveOrigin] = useState<HTMLElement | null>(null);
   const [removeMenu, setRemoveMenu] = useState<{ task: CloudTask; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
@@ -191,14 +195,15 @@ export function CloudTasksPage({
     }
   };
 
-  const emptyFor = (current: Filter) => current === "active"
+  const emptyFor = (current: CloudTaskFilter) => current === "active"
     ? { icon: "download" as const, title: labels.emptyActiveTitle, description: labels.emptyActiveDesc }
     : current === "completed"
       ? { icon: "check" as const, title: labels.emptyCompletedTitle, description: labels.emptyCompletedDesc }
       : { icon: "alert" as const, title: labels.emptyFailedTitle, description: labels.emptyFailedDesc };
 
   const pageRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { onPageReady?.(pageRef.current); }, [onPageReady]);
+  // A dialog that closes with the way in gives its focus back in the same flush, before this runs.
+  useEffect(() => { onPageReady?.(pageRef.current); }, [onPageReady]);
   const pageMenu = usePagePanel({
     page: pageRef, menuLabel: labels.blankMenuLabel,
     commands: [
@@ -211,19 +216,23 @@ export function CloudTasksPage({
   return (
     <div className="mp-cloud-page mp-page" ref={pageRef}>
       <PageHeader
-        title={labels.tasksTitle}
+        title={zhCN.transfers.title}
         meta={labels.tasksSubtitle}
-        controls={<div className="mp-transfers-actions" role="group" aria-label={labels.actionsAria}>
-              {canCreate ? (
-                <Button variant="primary" size="sm" onClick={(event) => onNewTask(event.currentTarget)}>
-                  <Icon name="plus" size={14} /><span>{labels.newTask}</span>
-                </Button>
-              ) : null}
-              <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} shortcut={PAGE_KEYS.refresh} pending={status === "loading"}
-                onClick={() => void loadFirst()}>
-                <Icon name="refresh" size={15} />
-              </IconButton>
-            </div>}
+        controls={segments}
+        controlsPlacement="start"
+        rightSlot={<div className="mp-header-end">
+          <div className="mp-header-actions" role="group" aria-label={labels.actionsAria}>
+            {canCreate ? (
+              <Button variant="primary" size="sm" onClick={(event) => onNewTask(event.currentTarget)}>
+                <Icon name="plus" size={14} /><span>{labels.newTask}</span>
+              </Button>
+            ) : null}
+            <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} shortcut={PAGE_KEYS.refresh} pending={status === "loading"}
+              onClick={() => void loadFirst()}>
+              <Icon name="refresh" size={15} />
+            </IconButton>
+          </div>
+        </div>}
       />
 
       {snapshot?.unavailable ? (
@@ -282,7 +291,7 @@ export function CloudTasksPage({
       <FilterChips ariaLabel={labels.filterGroupLabel}>
         {(["active", "completed", "failed"] as const).map((item) => (
           <FilterChip key={item} selected={filter === item} className="mp-press"
-            onClick={() => setFilter(item)}>
+            onClick={() => { setFilter(item); onFilterChange?.(item); }}>
             {labels.filter[item]}
           </FilterChip>
         ))}
