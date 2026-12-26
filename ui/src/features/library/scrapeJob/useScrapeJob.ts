@@ -89,7 +89,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   const [retrying, setRetrying] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   /** D3b: look-ups that the core has not answered yet. */
-  const [starting, setStarting] = useState(0);
+  const [starting, startingRef, setStarting] = useLive(0);
   const [error, setError] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
@@ -126,6 +126,8 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   /** The page 刮削 or the ball was shown: from now on results and names are read as soon as there are any. */
   const wanted = useRef(false);
   const skippedRef = useRef(new Set<string>());
+  /** Works this window asked for: they stand before the ones it only heard of. */
+  const startedHere = useRef(new Set<string>());
   const askedNames = useRef(new Set<string>());
   const order = useRef(new RowOrder()).current;
   const rowIndex = useRef(new Map<string, number>());
@@ -343,13 +345,17 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     setServerStatus(() => null);
     setPartial(() => false);
     setLoadingList(false);
+    setStarting(() => 0);
+    skippedRef.current.clear();
+    startedHere.current.clear();
     putRows([]);
     return previousJobId;
   }
 
   /** As in the core: a look-up whose works are all written has ended. */
   function endJobWhenEmpty() {
-    if (!job.current || rowsRef.current.length || idsIn(writesRef.current, "waiting", "writing").length) return;
+    // A look-up that still reads its list joins this job.
+    if (startingRef.current || !job.current || rowsRef.current.length || idsIn(writesRef.current, "waiting", "writing").length) return;
     if (partialRef.current && (resultsOf.current !== job.current || (statusRef.current?.waiting ?? 0) > 0)) return;
     clearJobLocally();
   }
@@ -366,13 +372,18 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     if (idsIn(writesRef.current, "waiting", "writing").length) return Promise.resolve();
     const previousJobId = job.current;
     setSingle(null);
-    if (!previousJobId) return Promise.resolve();
+    if (!previousJobId) {
+      clearJobLocally();
+      return Promise.resolve();
+    }
     const snapshot = {
       rows: rowsRef.current,
       serverStatus: statusRef.current,
       hydratedPartial: partialRef.current,
       taken: takenRef.current,
       counted: new Set(countedOutcomesRef.current),
+      skipped: new Set(skippedRef.current),
+      started: new Set(startedHere.current),
     };
     clearJobLocally();
     const cancelGen = generation.current;
@@ -380,12 +391,16 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     const request = port.scrapeCancel({ ...session, jobId: previousJobId }).catch(() => {
       if (generation.current === cancelGen) {
         countedOutcomesRef.current = snapshot.counted;
+        skippedRef.current = snapshot.skipped;
+        startedHere.current = snapshot.started;
         adoptJob(previousJobId);
         setTaken(() => snapshot.taken);
         putRows(snapshot.rows);
         setServerStatus(() => snapshot.serverStatus);
         setPartial(() => snapshot.hydratedPartial);
         setError(text.error);
+        resultsOf.current = null;
+        void syncResults(previousJobId);
       }
     });
     pending.current = pending.current.then(() => request);
@@ -408,7 +423,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
    *  service via `library_scrape_results`. */
   async function syncResults(jobId: string) {
     const token = generation.current;
-    const current = () => token === generation.current && job.current === jobId;
+    const current = () => alive.current && token === generation.current && job.current === jobId;
     try {
       if (typeof port.scrapeStatus === "function") {
         try {
@@ -424,7 +439,12 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       if (!fetched) return;
       for (const item of fetched) countedOutcomesRef.current.add(item.folderId);
       const merged = mergeResultsIntoRows(rowsRef.current, fetched, library.current.works, takenRef.current).map(withSkipped);
-      order.back(merged.slice(rowsRef.current.length).map((row) => row.work.folderId));
+      const fetchedRank = new Map(fetched.map((item, index) => [item.folderId, index]));
+      merged.sort((a, b) => {
+        const rank = (row: PreviewRow) => startedHere.current.has(row.work.folderId) ? -1 : (fetchedRank.get(row.work.folderId) ?? fetched.length);
+        return rank(a) - rank(b);
+      });
+      order.back(merged.map((row) => row.work.folderId));
       putRows(merged);
       setPartial(() => true);
       resultsOf.current = jobId;
@@ -511,6 +531,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     const restoredCounted: string[] = [];
     const takenBefore = new Set<string>();
     const writesBefore = new Map<string, NonNullable<ReturnType<Ledger["get"]>>>();
+    const batchBefore = new Set<string>();
     let reopened = 0;
     let matchedDown = 0;
     let statusAdjusted = false;
@@ -518,12 +539,18 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     /** A work that is looked up again leaves the writes; its new result is shown. */
     const release = (folderIds: Iterable<string>) => {
       const ids = [...folderIds];
+      ids.forEach((id) => startedHere.current.add(id));
       for (const id of ids) {
         if (takenRef.current.has(id)) takenBefore.add(id);
         const entry = writesRef.current.get(id);
         if (entry) writesBefore.set(id, entry);
       }
       if (writesBefore.size) setWrites((ledger) => without(ledger, ids));
+      setBatch((current) => {
+        const next = new Set(current);
+        for (const id of ids) if (next.delete(id)) batchBefore.add(id);
+        return next;
+      });
       if (takenBefore.size) setTaken((current) => new Set([...current].filter((id) => !takenBefore.has(id))));
     };
     if (selection) {
@@ -567,7 +594,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     }
     pending.current = pending.current.then(async () => {
       await ready.current;
-      if (token !== generation.current) return;
+      if (!alive.current || token !== generation.current) return;
       let batchWorks: LibraryWork[] = [];
       if (selection) {
         batchWorks = [...selection];
@@ -584,7 +611,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
             limit: Math.min(WORKS_PAGE_LIMIT, remainingBudget),
             filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: "unscraped", subtitle: null },
           });
-          if (token !== generation.current) return;
+          if (!alive.current || token !== generation.current) return;
           batchWorks.push(...page.works);
           next = page.nextCursor;
         } while (next && batchWorks.length < MAX_SCRAPE_JOB_FOLDERS);
@@ -611,6 +638,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
         folderIds: batchWorks.map((work) => work.folderId),
         placement,
       });
+      if (!alive.current) return;
       if (token !== generation.current) {
         early.current = null;
         await port.scrapeCancel({ ...session, jobId: result.jobId }).catch(() => undefined);
@@ -638,6 +666,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       saveSkipped();
       events.forEach(receive);
     }).catch(() => {
+      if (!alive.current) return;
       if (token !== generation.current) {
         early.current = null;
         return;
@@ -652,6 +681,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       saveSkipped();
       for (const id of restoredCounted) countedOutcomesRef.current.add(id);
       if (takenBefore.size) setTaken((ids) => new Set([...ids, ...takenBefore]));
+      setBatch((current) => new Set([...current, ...batchBefore]));
       if (writesBefore.size) {
         setWrites((ledger) => new Map([...ledger, ...writesBefore]));
         void startWrites();
@@ -667,7 +697,11 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       setLoadingList(false);
       setError(text.error);
       if (job.current === previousJobId && previousJobId) buffered.forEach(receive);
-    }).finally(() => setStarting((count) => count - 1));
+    }).finally(() => {
+      if (!alive.current || token !== generation.current) return;
+      setStarting((count) => count - 1);
+      endJobWhenEmpty();
+    });
     return pending.current;
   }
 
@@ -936,6 +970,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     const answered: LibraryWriteOp[] = [];
     return perform(id, async () => {
       for (const op of targets) {
+        if (!alive.current) break;
         setRetrying(op.opId);
         retried.current.add(op.opId);
         await port.writeRetry({ ...session, opId: op.opId });
@@ -963,7 +998,10 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       const ids = new Set(targets.map((op) => op.opId));
       setOps((list) => list.filter((op) => !ids.has(op.opId)));
       try {
-        for (const opId of ids) await port.writeDiscard({ ...session, opId });
+        for (const opId of ids) {
+          if (!alive.current) break;
+          await port.writeDiscard({ ...session, opId });
+        }
       } catch (err) {
         setOps(() => previous);
         throw err;

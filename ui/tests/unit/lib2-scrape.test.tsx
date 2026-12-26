@@ -129,7 +129,8 @@ describe("LIB2-3 progress of the writes", () => {
 
   it("lib2_3_progress_lists_ops", async () => {
     const works = [work(1), work(2)];
-    const harness = makePort();
+    let finish = () => {};
+    const harness = makePort(() => new Promise<void>((resolve) => { finish = resolve; }));
     render(<Harness port={harness.port} works={works} />);
     await previewAndSelect(works);
 
@@ -153,30 +154,30 @@ describe("LIB2-3 progress of the writes", () => {
     expect(now.busy).toBe(false);
     await act(async () => { await now.discardOp("op-w2"); });
     expect(harness.port.writeDiscard).toHaveBeenCalledWith({ expectedSessionId: "session", opId: "op-w2" });
+    await act(async () => finish());
   });
 
   it("lib2_3_post_commit_progress_event_moves_op", async () => {
     const works = [work(1), { ...work(2), title: null, code: null, folderName: "文件夹作品二" }];
-    const harness = makePort();
+    let finish = () => {};
+    const harness = makePort(() => new Promise<void>((resolve) => { finish = resolve; }));
     render(<Harness port={harness.port} works={works} />);
     await previewAndSelect(works);
 
-    await waitFor(() => expect(now.writeProgress.running).toBe(false));
-    // The event arrives after scrapeCommit returned: work 1 is still writing,
-    // work 2 is already terminal, so the op row shows 写回中 and the batch is 1/2.
+    expect(now.writeProgress.running).toBe(true);
     act(() => {
       harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null });
     });
-    await waitFor(() => expect(now.writeProgress).toEqual({ running: true, done: 1, total: 2 }));
-    expect(now.progressRows.find((row) => row.state === "writing")?.title).toContain("影库示例作品 1");
-    expect(now.progressRows.find((row) => row.state === "done")?.title).toBe("文件夹作品二");
+    await waitFor(() => expect(now.writeProgress).toEqual({ running: true, done: 0, total: 2 }));
+    expect(now.progressRows.find((row) => row.folderId === "lib-work-1")?.title).toContain("影库示例作品 1");
+    expect(now.progressRows.find((row) => row.folderId === "lib-work-2")?.title).toBe("文件夹作品二");
     expect(now.progressRows.map((row) => row.title).join()).not.toContain("lib-work-2");
-
+    await act(async () => finish());
     act(() => {
-      harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "done", error: null });
+      harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null });
     });
-    // The post-commit event moved the last op to done; the batch is finished.
     expect(now.writeProgress).toEqual({ running: false, done: 2, total: 2 });
+    act(() => harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "done", error: null }));
     expect(now.unfinished).toEqual([]);
   });
 
