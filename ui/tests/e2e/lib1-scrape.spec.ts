@@ -87,6 +87,9 @@ for (const width of [1440, 980]) {
     await expect(button("刮削")).toBeVisible();
     await posters.nth(1).click({ button: "right" });
     await page.getByRole("menuitem", { name: "刮削" }).click();
-    await expect(panel.getByText("2 / 2")).toBeVisible();
+    // LIB-B33b: the two named works join the job and stand first; the results before them stay.
+    await expect(panel.getByText("5 / 5")).toBeVisible();
+    await expect(panel.getByRole("listitem").nth(0)).toContainText("ABP-888");
+    await expect(panel.getByRole("listitem").nth(1)).toContainText("ABP-124");
   });
 }
