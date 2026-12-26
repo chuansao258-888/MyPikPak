@@ -19,6 +19,7 @@ export interface ScrapeSection {
   action: "stop" | "stop_writing" | "discard";
   /** Newest first, at most 50. */
   recent: ScrapeRecentRow[];
+  progressHidden?: number;
 }
 
 export interface QueueSummaryItem {
@@ -69,4 +70,9 @@ export interface QueueSummary {
   completedRows?: QueueSummaryItem[];
   /** F9: finished/failed folder jobs omitted after the 50-row cap. */
   completedHiddenFolderCount?: number;
+}
+
+export function transferActiveCount(summary: QueueSummary | null | undefined, scrapeActiveCount = 0): number {
+  return (summary?.download?.activeCount ?? 0) + (summary?.upload?.activeCount ?? 0)
+    + (summary?.cloud?.activeCount ?? 0) + scrapeActiveCount;
 }

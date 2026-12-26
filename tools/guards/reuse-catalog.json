@@ -35020,7 +35020,7 @@
       "kind": "ts-type",
       "name": "QueueSummaryItem",
       "path": "ui/src/domain/queues.ts",
-      "line": 24,
+      "line": 25,
       "signature": "export interface QueueSummaryItem",
       "doc": ""
     },
@@ -35028,7 +35028,7 @@
       "kind": "ts-function",
       "name": "byNewestEnd",
       "path": "ui/src/domain/queues.ts",
-      "line": 42,
+      "line": 43,
       "signature": "export function byNewestEnd(a: Pick<QueueSummaryItem, \"completedAt\">, b: Pick<QueueSummaryItem, \"completedAt\">): number",
       "doc": "UI-64: the newest end first. A row without a time stands last; equal rows keep their order."
     },
@@ -35036,7 +35036,7 @@
       "kind": "ts-type",
       "name": "QueueSectionSummary",
       "path": "ui/src/domain/queues.ts",
-      "line": 48,
+      "line": 49,
       "signature": "export interface QueueSectionSummary",
       "doc": ""
     },
@@ -35044,8 +35044,16 @@
       "kind": "ts-type",
       "name": "QueueSummary",
       "path": "ui/src/domain/queues.ts",
-      "line": 63,
+      "line": 64,
       "signature": "export interface QueueSummary",
+      "doc": ""
+    },
+    {
+      "kind": "ts-function",
+      "name": "transferActiveCount",
+      "path": "ui/src/domain/queues.ts",
+      "line": 75,
+      "signature": "export function transferActiveCount(summary: QueueSummary | null | undefined, scrapeActiveCount = 0): number",
       "doc": ""
     },
     {

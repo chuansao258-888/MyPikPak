@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { createPortal, flushSync } from "react-dom";
 import { ActionButton, Icon } from "../../components";
 import { isReducedMotionActive } from "../../components/motion";
-import type { QueueSummary, QueueSectionSummary, QueueSummaryItem, ScrapeSection } from "../../domain/queues";
+import { transferActiveCount, type QueueSummary, type QueueSectionSummary, type QueueSummaryItem, type ScrapeSection } from "../../domain/queues";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { BubblePanel, rowKey } from "./components/BubblePanel";
 import { BubbleConfirm, type BubbleConfirmValues } from "./components/BubbleConfirm";
@@ -52,7 +52,7 @@ export interface FloatingBubbleProps {
   folderJobsPort?: BubbleFolderJobsPort;
   canRemoveCloud?: boolean;
   onOpenCreate: (origin: HTMLElement | null) => void;
-  onOpenFull(tab: Tab): void;
+  onOpenFull: (tab: Tab) => void;
   onOpenFailed: (kind: FailedKind) => void;
   /** BUB-2c/2d: the app refreshes its listings after a bubble mutation. */
   onChanged?: () => void;
@@ -144,8 +144,7 @@ export function FloatingBubble({
   const completedRows = rawCompletedRows.filter((item) => !hiddenKeys.has(rowKey(item.source, item.taskId)));
   const uploadHiddenFolders = upload?.hiddenFolderCount ?? 0;
   const completedHiddenFolders = current?.completedHiddenFolderCount ?? 0;
-  const activeTotal = (cloud?.activeCount ?? 0) + (upload?.activeCount ?? 0)
-    + (download?.activeCount ?? 0) + (scrape?.activeCount ?? 0);
+  const activeTotal = transferActiveCount(current, scrape?.activeCount);
   const box = activeTotal > 0 ? 64 : BALL;
   const ballRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<{

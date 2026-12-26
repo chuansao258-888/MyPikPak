@@ -335,6 +335,7 @@ export function BubblePanel({
               </div>
             </li>
           ))}
+          {(scrape.progressHidden ?? 0) > 0 ? <li className="mp-bubble-more-folders">{zhCN.library.scrape.moreWorks(scrape.progressHidden!)}</li> : null}
         </ul>
       </div>
     );
