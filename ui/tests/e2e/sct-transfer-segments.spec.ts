@@ -21,6 +21,8 @@ for (const width of [1440, 980]) {
     for (const name of SEGMENTS) {
       const segment = control.getByRole("button", { name, exact: true });
       await segment.click();
+      // The control moves from the loading page into the real one.
+      await expect(page.locator("[data-page-shell]")).toHaveCount(0);
       await expect(segment).toHaveAttribute("aria-pressed", "true");
       await expect(segment).toBeFocused();
       const [box, rowBox, title] = await Promise.all([
