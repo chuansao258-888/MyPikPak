@@ -4419,7 +4419,9 @@ async fn lib_b53_760_groups_with_300_issues_caps_issues_and_undo_left_at_200() {
             updated_at: 20,
             left_reason,
             undo_request: false,
-            undo_left_reason: (i >= 300 && i < 550).then_some(OrganizeUndoLeftReason::Gone),
+            undo_left_reason: (300..550)
+                .contains(&i)
+                .then_some(OrganizeUndoLeftReason::Gone),
         });
     }
     world

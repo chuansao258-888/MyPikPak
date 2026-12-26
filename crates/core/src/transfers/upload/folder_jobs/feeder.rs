@@ -29,6 +29,7 @@ use crate::transfers::{
 };
 
 /// The prepared portion of one job, built off the actor.
+#[derive(Default)]
 pub(in crate::transfers) struct PreparedPortion {
     pub files: Vec<FolderPortionFile>,
     pub skipped: Vec<FolderPortionFile>,
@@ -38,21 +39,6 @@ pub(in crate::transfers) struct PreparedPortion {
     pub exhausted: bool,
     pub pending: Vec<String>,
     pub error: Option<DomainError>,
-}
-
-impl Default for PreparedPortion {
-    fn default() -> Self {
-        Self {
-            files: Vec::new(),
-            skipped: Vec::new(),
-            listings: Vec::new(),
-            source_finished: false,
-            cursor: None,
-            exhausted: false,
-            pending: Vec::new(),
-            error: None,
-        }
-    }
 }
 
 /// The remote directory of a job-relative source directory: the job uploads

@@ -171,9 +171,7 @@ pub fn same_work_parts(names: &[String]) -> bool {
 
 pub fn own_folder_name(largest_video: &str) -> String {
     let (stem, _) = video_stem_and_part(largest_video);
-    let trimmed = stem
-        .trim()
-        .trim_end_matches(|c: char| matches!(c, '.' | ' ' | '\t'));
+    let trimmed = stem.trim().trim_end_matches(['.', ' ', '\t']);
     if trimmed.is_empty() {
         largest_video.trim().to_owned()
     } else {

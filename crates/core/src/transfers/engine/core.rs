@@ -170,6 +170,9 @@ pub(in crate::transfers) type TerminalObservation = (
     mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>,
 );
 
+/// One page of the failed files of a folder job, and the cursor of the next.
+type FolderFailuresPage = (Vec<UploadFolderFailure>, Option<String>);
+
 pub(in crate::transfers) enum EngineCommand {
     RegisterUploads {
         expected: String,
@@ -289,7 +292,7 @@ pub(in crate::transfers) enum EngineCommand {
         expected: String,
         job_id: String,
         cursor: Option<String>,
-        reply: oneshot::Sender<Result<(Vec<UploadFolderFailure>, Option<String>), DomainError>>,
+        reply: oneshot::Sender<Result<FolderFailuresPage, DomainError>>,
     },
     /// LUP-B33: the 500 ms coalescing timer of the folders events.
     FlushUploadFolders {

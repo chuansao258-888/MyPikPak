@@ -380,7 +380,7 @@ impl Job {
                 Some(Prepared::Ready { route, .. }) => *route,
                 _ => return AdmitStep::Blocked,
             };
-            if busy.iter().any(|busy_route| *busy_route == route) {
+            if busy.contains(&route) {
                 index += 1;
                 continue;
             }
@@ -656,6 +656,7 @@ impl Jobs {
     }
 
     // reuse-ignore: joins the session-bound scrape job queue; start_preview owns the worker lifecycle.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn join(
         &self,
         session: &str,

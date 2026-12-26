@@ -186,7 +186,7 @@ fn lib_b36_left_out_rows_have_their_reason() {
     );
     let unit = entry("u", "n0501.u", OrganizeEntryKind::Unit, None);
     assert_eq!(
-        decide_group(&[unit.clone()], &pictures, true).reason,
+        decide_group(std::slice::from_ref(&unit), &pictures, true).reason,
         Some(OrganizeReason::LooseWithoutVideo)
     );
     let mixed = vec![
@@ -215,7 +215,7 @@ fn lib_b36_every_group_has_one_row() {
         let unit_count = (next_value(&mut state) % 4) as usize;
         let video_count = (next_value(&mut state) % 4) as usize;
         let other_count = (next_value(&mut state) % 3) as usize;
-        let all_together = next_value(&mut state) % 2 == 0;
+        let all_together = next_value(&mut state).is_multiple_of(2);
         let mut units = Vec::new();
         for index in 0..unit_count {
             units.push(entry(

@@ -184,16 +184,12 @@ pub(super) async fn wait_or_stop(active: &ActiveRun, delay_ms: u64) -> bool {
     let mut rx = active.watch();
     let timer = crate::shared::retry::sleep_for(std::time::Duration::from_millis(delay_ms));
     tokio::pin!(timer);
-    loop {
-        if active.stopped() || *rx.borrow() {
-            return true;
-        }
-        tokio::select! {
-            _ = &mut timer => return active.stopped(),
-            _ = rx.changed() => {
-                return true;
-            }
-        }
+    if active.stopped() || *rx.borrow() {
+        return true;
+    }
+    tokio::select! {
+        _ = &mut timer => active.stopped(),
+        _ = rx.changed() => true,
     }
 }
 

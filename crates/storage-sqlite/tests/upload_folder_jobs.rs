@@ -157,7 +157,14 @@ fn lup_b12_complete_is_one_call_one_transaction_and_never_double_counts() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()])
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "j1",
+            Some("0.bin"),
+            0,
+            0,
+            std::slice::from_ref(&record),
+        )
         .unwrap();
     store
         .save_upload_multipart_session(&record.transfer_id, "upload-1", "remote-1", 1024)
@@ -207,7 +214,14 @@ fn lup_b12_failed_settle_rolls_back_counts_and_rows_together() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()])
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "j1",
+            Some("0.bin"),
+            0,
+            0,
+            std::slice::from_ref(&record),
+        )
         .unwrap();
     // Wrong job id: the delete finds no row, so the whole call must fail
     // without touching the counts.
@@ -466,7 +480,14 @@ fn lupb2_3_lupb2_4_lupb2_17_comparison_replaces_live_counts_and_worker_failure_r
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()])
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "j1",
+            Some("0.bin"),
+            0,
+            0,
+            std::slice::from_ref(&record),
+        )
         .unwrap();
     store
         .complete_upload_folder_file(ACCOUNT, "j1", &record.transfer_id, 6)
@@ -538,7 +559,14 @@ fn lup_f8_state_update_keeps_counts_and_totals() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 1, 6, &[record.clone()])
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "j1",
+            Some("0.bin"),
+            1,
+            6,
+            std::slice::from_ref(&record),
+        )
         .unwrap();
     store
         .complete_upload_folder_file(ACCOUNT, "j1", &record.transfer_id, 6)
@@ -592,7 +620,14 @@ fn lup_f12_foreign_account_statements_touch_nothing() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()])
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "j1",
+            Some("0.bin"),
+            0,
+            0,
+            std::slice::from_ref(&record),
+        )
         .unwrap();
     let mut failed = record.clone();
     failed.state = TransferState::Failed;
@@ -650,7 +685,14 @@ fn lupb2_6_retry_marks_paths_and_reopens_job_atomically() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()])
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "j1",
+            Some("0.bin"),
+            0,
+            0,
+            std::slice::from_ref(&record),
+        )
         .unwrap();
     let mut failed = record.clone();
     failed.state = TransferState::Failed;
@@ -780,7 +822,14 @@ fn lupb3_1_a_job_with_marked_files_cannot_end() {
     admit(&store, "req-1", &[job("j1", "req-1", "private/root", 0)]);
     let record = task("j1", "req-1", 0);
     store
-        .write_upload_folder_portion(ACCOUNT, "j1", Some("0.bin"), 0, 0, &[record.clone()])
+        .write_upload_folder_portion(
+            ACCOUNT,
+            "j1",
+            Some("0.bin"),
+            0,
+            0,
+            std::slice::from_ref(&record),
+        )
         .unwrap();
     let mut failed = record;
     failed.state = TransferState::Failed;

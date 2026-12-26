@@ -247,7 +247,7 @@ impl SourceGrants for JobSource {
             }
             let folder = folder.ok_or(DomainError::SourceUnreadable)?;
             let mut files: Vec<&JobFile> = folder.files.iter().collect();
-            files.sort_by(|a, b| a.cursor_path().cmp(&b.cursor_path()));
+            files.sort_by_key(|a| a.cursor_path());
             let mut out = Vec::new();
             let mut exhausted = true;
             for (ordinal, file) in files.iter().enumerate() {
@@ -377,6 +377,9 @@ type PutGate = (
     tokio::sync::oneshot::Receiver<()>,
 );
 
+/// The files of every remote folder with their sizes.
+type Tree = Arc<Mutex<HashMap<String, Vec<(String, u64)>>>>;
+
 /// A counting upload peer with an in-memory remote tree. `whole` plan: one
 /// create + one PUT per file, no poll, no receipt read.
 pub struct JobPeer {
@@ -384,7 +387,7 @@ pub struct JobPeer {
     pub puts: AtomicUsize,
     pub lists: AtomicUsize,
     pub polls: AtomicUsize,
-    pub tree: Arc<Mutex<HashMap<String, Vec<(String, u64)>>>>,
+    pub tree: Tree,
     pub submitted: Arc<Mutex<HashSet<String>>>,
     pub crash_cuts: Option<Arc<upload_common::CrashCuts>>,
     pub instant_name: Option<String>,

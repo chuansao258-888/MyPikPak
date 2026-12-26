@@ -241,13 +241,15 @@ fn current_group_slot(groups: &[GroupAcc<'_>], undo: bool, is_active: bool) -> O
     }
 }
 
+type IndexLookup<'a> = dyn Fn(&[String]) -> Result<Vec<OrganizeIndexEntry>, DomainError> + 'a;
+
 // reuse-ignore: batched local index lookup for status issue names; group_heads fetches live remote heads
 fn resolve_names(
     destination_id: &str,
     entries: &[OrganizeJournalEntry],
     groups: &[GroupAcc<'_>],
     slots: &[usize],
-    lookup: &dyn Fn(&[String]) -> Result<Vec<OrganizeIndexEntry>, DomainError>,
+    lookup: &IndexLookup<'_>,
 ) -> Result<HashMap<usize, String>, DomainError> {
     let mut names: HashMap<usize, String> = HashMap::with_capacity(slots.len());
     let mut need_parent: Vec<usize> = Vec::new();
@@ -346,7 +348,7 @@ pub(super) fn summarize_status(
     run: &OrganizeRun,
     entries: &[OrganizeJournalEntry],
     is_active: bool,
-    lookup: &dyn Fn(&[String]) -> Result<Vec<OrganizeIndexEntry>, DomainError>,
+    lookup: &IndexLookup<'_>,
 ) -> Result<StatusSummary, DomainError> {
     let (groups, has_undoable) = collect_groups(entries);
     let undo = matches!(
@@ -594,7 +596,7 @@ mod tests {
             "dest",
             OrganizeEntryOutcome::Moved,
         );
-        let index = vec![
+        let index = [
             OrganizeIndexEntry {
                 entry_id: "p1".to_owned(),
                 parent_id: Some("box".to_owned()),

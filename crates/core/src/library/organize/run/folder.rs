@@ -234,12 +234,9 @@ impl Runner {
                 self.save_entry(entry).await?;
                 return Ok(FolderOutcome::RateLimited(rate_limit_hint(&error)));
             }
-            MutationResult::RequestError(error)
-                if matches!(
-                    error,
-                    DomainError::DriveNotFound | DomainError::DestinationUnavailable
-                ) =>
-            {
+            MutationResult::RequestError(
+                DomainError::DriveNotFound | DomainError::DestinationUnavailable,
+            ) => {
                 return Ok(FolderOutcome::DestinationMissing);
             }
             MutationResult::RequestError(error) if stops_run_at_once(&error) => {

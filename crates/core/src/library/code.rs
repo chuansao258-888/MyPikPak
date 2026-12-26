@@ -239,7 +239,7 @@ pub fn video_stem_and_part(name: &str) -> (String, Option<u32>) {
     let stem = stem.trim();
     let strip_separators = |value: &str| {
         value
-            .trim_end_matches(|c: char| matches!(c, ' ' | '.' | '-' | '_' | '\t'))
+            .trim_end_matches([' ', '.', '-', '_', '\t'])
             .to_owned()
     };
     let bytes = stem.as_bytes();

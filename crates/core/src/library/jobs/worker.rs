@@ -105,7 +105,6 @@ impl Worker {
             let mut next = |busy: &[Option<Site>]| self.next_ready(busy);
             let worker = &self;
             let start = |work: AttemptWork, primary: admission::Primary| {
-                let worker = worker;
                 let memory = worker.memory.as_ref();
                 async move {
                     let AttemptWork { attempt, work } = work;
@@ -125,15 +124,12 @@ impl Worker {
 
     fn next_ready(&self, busy: &[Option<Site>]) -> Option<(Option<Site>, AttemptWork)> {
         let service = self.service.upgrade()?;
-        let Some(admitted) = service
+        let admitted = service
             .with_preview_job(&self.session, Some(self.epoch), Some(&self.job), |job| {
                 Ok(job.admit_next(busy))
             })
             .ok()
-            .flatten()
-        else {
-            return None;
-        };
+            .flatten()?;
         Some((
             admitted.route,
             AttemptWork {
