@@ -196,6 +196,21 @@ test('AH1 Gemini BeforeTool shell and write inputs', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('AH1 Grok sends its own tool names beside the snake_case fields', () => {
+  const dir = makeFixture();
+  try {
+    const grok = (toolName, toolInput) => ({
+      hookEventName: 'pre_tool_use', hook_event_name: 'PreToolUse', cwd: dir, workspaceRoot: dir,
+      toolName, toolInput, tool_name: toolName, tool_input: toolInput,
+    });
+    blocked(grok('run_terminal_command', { command: 'git commit --no-verify -m x' }), /no-verify/);
+    blocked(grok('search_replace', { file_path: '.claude/settings.json', old_string: 'a', new_string: 'b' }), /agent hook config/);
+    blocked(grok('write', { file_path: '.grok/hooks/guard.json', content: '{}' }), /agent hook config/);
+    allowed(grok('run_terminal_command', { command: 'git status --short' }));
+    allowed(grok('search_replace', { file_path: 'src/a.ts', old_string: 'a', new_string: 'b' }));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('AH1 git --no-verify variants and read-only commands', () => {
   const dir = makeFixture();
   try {
@@ -357,6 +372,8 @@ test('AH1 agent hook config writes via edit tools and shell', () => {
       '.gemini/settings.json',
       '.codex/config.toml',
       '.codex/hooks.json',
+      '.grok/config.toml',
+      '.grok/hooks/guard.json',
     ]) {
       blocked(claude('Edit', { file_path: file }, dir), /agent hook config/);
       blocked(claude('Write', { file_path: file }, dir), /agent hook config/);

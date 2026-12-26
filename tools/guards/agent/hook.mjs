@@ -15,7 +15,7 @@ const BLOCK = {
   agentConfig: 'blocked: modifying agent hook config is not allowed',
 };
 
-const AGENT_DIRS = new Set(['.claude', '.qwen', '.qoder', '.gemini', '.codex', '.agents', '.zcode', '.agent-workflow']);
+const AGENT_DIRS = new Set(['.claude', '.qwen', '.qoder', '.gemini', '.codex', '.grok', '.agents', '.zcode', '.agent-workflow']);
 const AGENT_CONFIG_NAMES = new Set(['settings.json', 'settings.local.json', 'hooks.json', 'hooks.toml', 'config.toml', 'config.json', 'settings.toml']);
 const PATH_KEYS = new Set(['file_path', 'path', 'filePath', 'target_file']);
 const ESCAPABLE = new Set([' ', '\t', '\n', '\r', '"', "'", '`', '$', ';', '&', '|', '<', '>', '(', ')', '{', '}', '[', ']', '*', '?', '~', '!', '#', '-']);
