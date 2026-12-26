@@ -36,6 +36,7 @@
 @import "./components/work-page.css";
 @import "./components/control-variants.css";
 @import "./components/glass-surfaces.css";
+@import "./components/wallpaper-ink.css";
 
 /* W4 (styles-ownership): feature stylesheets are no longer imported here.
    Every app entry loads them after this index through the single feature

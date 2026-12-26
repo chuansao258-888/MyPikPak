@@ -184,8 +184,8 @@ const CASES: DialogCase[] = [
     ui: (onClose) => <ShareCodeDialog open sessionId="s" resolve={vi.fn()} originElement={null} onClose={onClose} onValid={noop} onSessionChanged={noop} /> },
   { name: "AboutSection", focus: "confirm",
     ready: () => { fireEvent.click(screen.getByRole("button", { name: "清理缓存" })); },
-    ui: () => <AboutSection appVersion="0" buildChannel="beta" canCheckUpdate={false} checkingUpdate={false} updateResult={null}
-      onCheckUpdate={noop} cacheBytes={1024} canClearCache cacheClearing={false} cacheClearedMsg={null} onClearCache={async () => undefined} /> },
+    ui: () => <AboutSection appVersion="0" buildChannel="beta"
+      cacheBytes={1024} canClearCache cacheClearing={false} cacheClearedMsg={null} onClearCache={async () => undefined} /> },
   { name: "ShareCreateDialog", focus: "confirm",
     ui: (onClose) => <ShareCreateDialog entries={[file]} sessionId="s" port={sharePort({ create: vi.fn() })} now={now}
       onClose={onClose} onChanged={noop} onSessionChanged={noop} /> },

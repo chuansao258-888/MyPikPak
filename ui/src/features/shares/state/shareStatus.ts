@@ -6,7 +6,7 @@ export function isValidShareLink(status: ShareStatus): boolean {
   return status === "active";
 }
 
-const fallbackLabels: Record<Exclude<ShareStatus, "active">, string> = {
+const knownLabels: Record<Exclude<ShareStatus, "active">, string> = {
   expired: shares.status.expired,
   deleted: shares.status.deleted,
   revoked: shares.status.revoked,
@@ -18,10 +18,9 @@ const fallbackLabels: Record<Exclude<ShareStatus, "active">, string> = {
   prohibited: shares.status.prohibited,
 };
 
-/** SHR-UI-R7 status wording: never colour alone; official server text wins. */
+/** LC-72 / SHR-UI-R7: every known status uses the own Chinese label; server text stands only for an unknown status. */
 export function shareStatusLabel(record: ShareRecord): string {
   if (record.status === "active") return record.expirationDisplayLabel ?? shares.status.forever;
-  const serverLabel = record.statusLabel?.trim();
-  if (serverLabel) return serverLabel;
-  return fallbackLabels[record.status];
+  if (Object.prototype.hasOwnProperty.call(knownLabels, record.status)) return knownLabels[record.status];
+  return record.statusLabel?.trim() || "";
 }

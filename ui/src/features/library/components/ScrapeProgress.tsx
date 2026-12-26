@@ -30,7 +30,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
     if (openProp === undefined) setInternalOpen(value);
     onOpenChange?.(value);
   };
-  const [confirmStop, setConfirmStop] = useState(false);
+  const [confirmStop, setConfirmStop] = useState<"stop" | "discard" | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
   const setButtonRef = useCallback((node: HTMLButtonElement | null) => {
@@ -78,7 +78,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
   const lookup = job.lookup;
   const askStop = () => {
     if (lookup.dropCount > 0) {
-      setConfirmStop(true);
+      setConfirmStop(lookup.running ? "stop" : "discard");
       return;
     }
     close(false);
@@ -89,7 +89,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
     void job.openResults();
   };
   const confirmStopNow = () => {
-    setConfirmStop(false);
+    setConfirmStop(null);
     close(false);
     void job.stopPreview();
   };
@@ -119,9 +119,11 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
           </strong>
           <ProgressBar value={lookup.total > 0 ? lookup.done / lookup.total : null} label={text.lookupPanel} />
           <span className="mp-scrape-progress-meta">{text.lookupMatched(lookup.matched)}</span>
-          <span className="mp-scrape-progress-meta">{text.lookupBackgroundHint}</span>
+          {lookup.running && <span className="mp-scrape-progress-meta">{text.lookupBackgroundHint}</span>}
           <div className="mp-scrape-progress-footer">
-            <Button size="sm" variant="secondary" disabled={disabled || job.busy} onClick={askStop}>{text.stop}</Button>
+            <Button size="sm" variant="secondary" disabled={disabled || job.busy} onClick={askStop}>
+              {lookup.running ? text.stop : text.discardResults}
+            </Button>
             <Button size="sm" variant="primary" disabled={disabled || job.busy} onClick={viewResults}>{text.viewResults}</Button>
           </div>
         </section>}
@@ -149,10 +151,10 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
       </div>,
       document.body,
     )}
-    <ConfirmDialog open={confirmStop} tier="destructive"
-      title={text.stopConfirmTitle}
-      body={text.stopConfirmBody(lookup.dropCount)}
-      confirmLabel={text.stop} cancelLabel={text.cancel}
-      onConfirm={confirmStopNow} onClose={() => setConfirmStop(false)} />
+    <ConfirmDialog open={confirmStop !== null} tier="destructive"
+      title={confirmStop === "discard" ? text.discardResultsConfirmTitle : text.stopConfirmTitle}
+      body={confirmStop === "discard" ? text.discardResultsConfirmBody(lookup.dropCount) : text.stopConfirmBody(lookup.dropCount)}
+      confirmLabel={confirmStop === "discard" ? text.discard : text.stop} cancelLabel={text.cancel}
+      onConfirm={confirmStopNow} onClose={() => setConfirmStop(null)} />
   </>;
 }

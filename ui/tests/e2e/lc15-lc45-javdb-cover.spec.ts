@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { openLibraryImport, revealInScrapeList } from "./helpers/library";
 
 // UI-19: this round's screenshots keep the app's own scrollbars visible.
 test.use({
@@ -45,6 +45,7 @@ for (const { width, height } of VIEWPORTS) {
     const panel = page.getByRole("complementary", { name: "刮削预览" });
     // LC-45: a matched candidate with a clean JavDB cover shows its source label before writing.
     const source = panel.locator('.mp-scrape-badge[data-cover-source="jav_db_clean"]');
+    await revealInScrapeList(panel, source);
     await expect(source).toHaveText("JavDB 封面");
     const row = source.locator("xpath=ancestor::li");
     const matched = row.locator('.mp-scrape-badge[data-status="matched"]');
@@ -53,12 +54,14 @@ for (const { width, height } of VIEWPORTS) {
     const geometry = (node: Element) => { const css = getComputedStyle(node); return [css.height, css.fontSize, css.paddingLeft, css.paddingRight, css.borderRadius, css.borderTopWidth]; };
     expect(await source.evaluate(geometry)).toEqual(await matched.evaluate(geometry));
     expect((await source.boundingBox())!.y).toBe((await matched.boundingBox())!.y);
-    await expect(panel.getByText("无官方封面", { exact: true })).toBeVisible();
-    await source.scrollIntoViewIfNeeded();
+    const noCover = panel.getByText("无官方封面", { exact: true });
+    await revealInScrapeList(panel, noCover);
+    await expect(noCover).toBeVisible();
+    await revealInScrapeList(panel, source);
     await page.waitForTimeout(200);
     await expect(source).toBeVisible();
     // UI-43: the library page never scrolls sideways, also with the scrape preview open.
-    const wide = await page.locator(".mp-library-page").evaluate((node) => node.scrollWidth <= node.clientWidth ? [] : [
+    const wide = await page.locator(".mp-library-panel").evaluate((node) => node.scrollWidth <= node.clientWidth ? [] : [
       `page ${node.scrollWidth} > ${node.clientWidth}`,
       ...[...node.querySelectorAll("*")].filter((child) => child.getBoundingClientRect().right > node.getBoundingClientRect().left + node.clientWidth + 1)
         .slice(0, 12).map((child) => `${child.tagName}.${child.getAttribute("class")} ${Math.round(child.getBoundingClientRect().left)}-${Math.round(child.getBoundingClientRect().right)} ${getComputedStyle(child).position}`),

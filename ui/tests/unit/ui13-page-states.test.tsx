@@ -13,6 +13,7 @@ import type { DrivePortError, FilesState } from "../../src/features/files/state/
 import { SharesPage } from "../../src/features/shares";
 import { TransfersPage } from "../../src/features/transfers";
 import { sharePort } from "./share-fixture";
+import { addStylesheets } from "./stylesheet-helpers";
 import { port as transferPort } from "./transfer-fixture";
 
 afterEach(() => {
@@ -214,5 +215,33 @@ describe("UI-49 archive preview", () => {
     await settle(300);
     expect(document.activeElement?.tagName).toBe("MAIN");
     expect(document.activeElement).toHaveAttribute("data-focus-sink");
+  });
+});
+
+describe("UI-72 states on the bare page background", () => {
+  it("ui72_state_texts_have_no_plate_on_the_page_or_in_a_container", () => {
+    const removeStyles = addStylesheets("components/styles/components/content.css", "components/styles/components/states.css");
+    try {
+      for (const containerClass of ["mp-page", "mp-dialog-panel", "mp-content-panel", "mp-glass", "mp-glass-panel", "mp-notice-card", "mp-card"]) {
+        const view = render(
+          <div className={containerClass}>
+            <EmptyState icon="folder" title="此文件夹为空" description="拖入文件或新建文件夹。" />
+            <ErrorState title="读取失败" description="请稍后重试。" retryLabel="重试" onRetry={vi.fn()} />
+            <LoadingState delayMs={0} label="正在读取…" showLabel />
+          </div>,
+        );
+        const texts = view.container.querySelectorAll<HTMLElement>(".mp-empty-title, .mp-empty-desc, .mp-loading-state-label");
+        expect(texts).toHaveLength(5);
+        for (const text of texts) {
+          const style = getComputedStyle(text);
+          expect(style.backgroundColor, `${containerClass} ${text.className}`).toMatch(/^(?:rgba\(0, 0, 0, 0\)|transparent|)$/);
+          expect(style.boxShadow, `${containerClass} ${text.className}`).not.toMatch(/\d+px/);
+          expect(style.paddingLeft).toMatch(/^0(px)?$|^$/);
+        }
+        view.unmount();
+      }
+    } finally {
+      removeStyles();
+    }
   });
 });

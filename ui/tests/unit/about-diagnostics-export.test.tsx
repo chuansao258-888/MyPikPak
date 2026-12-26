@@ -30,7 +30,7 @@ function makePort(exportImpl: () => Promise<DiagnosticsExportResult>): SettingsP
 
 async function openAbout(port: SettingsPort) {
   render(<Harness port={port} />);
-  fireEvent.click(await screen.findByRole("button", { name: "关于与更新" }));
+  fireEvent.click(await screen.findByRole("button", { name: "关于" }));
   return screen.findByRole("button", { name: "导出诊断包" });
 }
 

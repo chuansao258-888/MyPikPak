@@ -12,7 +12,7 @@ const NO_PHOTO_URLS: ActorPhotoUrls = new Map();
  *  rendered at all (the CONS-R15 placeholder does not apply to hidden rows).
  *  NAV-CR-7: an entity opened from metadata before its listing loads passes
  *  `count: null` — the row is omitted until the real number is known. */
-export function EntityHeader({ entity, count, thumbnailUrls, photoUrls = NO_PHOTO_URLS, onPhotoError, trail, onTrail }: {
+export function EntityHeader({ entity, count, thumbnailUrls, photoUrls = NO_PHOTO_URLS, onPhotoError, trail, onTrail, onBack }: {
   entity: LibraryEntity;
   count?: number | null;
   thumbnailUrls: ReadonlyMap<string, string>;
@@ -20,6 +20,7 @@ export function EntityHeader({ entity, count, thumbnailUrls, photoUrls = NO_PHOT
   onPhotoError?: (url: string) => void;
   trail: readonly LibraryTrailCrumb[];
   onTrail: (target: LibraryTrailTarget) => void;
+  onBack?: () => void;
 }) {
   const source = actorPhotoSource(entity, photoUrls, thumbnailUrls);
   const url = source.kind === "letter" ? undefined : source.url;
@@ -27,8 +28,8 @@ export function EntityHeader({ entity, count, thumbnailUrls, photoUrls = NO_PHOT
   const works = count === undefined ? entity.count : count;
   const showCount = works !== null && entity.kind !== "director" && entity.kind !== "label";
   return <>
-    <div className="mp-lib-entity-bar">
-      <LibraryTrail crumbs={trail} onSelect={onTrail} />
+    <div className="mp-work-route-bar mp-lib-entity-bar">
+      <LibraryTrail crumbs={trail} onSelect={onTrail} onBack={onBack} />
     </div>
     <header className="mp-lib-entity-header">
       {entity.kind === "actor" && <span className="mp-lib-avatar mp-lib-avatar--xl" aria-hidden="true" data-photo-source={source.kind}>

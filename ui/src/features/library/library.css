@@ -1,34 +1,37 @@
 /* LIB1A-F01: the shell look comes from .mp-content-panel; this rule keeps the
-   library a flex column with its own scroller (no duplicate .mp-cinema-stage). */
+   library a flex column (no duplicate .mp-cinema-stage). */
 /* UI-31: one panel height for every segment so the lower edge never jumps on switch. */
-.mp-library-page { display: flex; flex: 1 1 auto; min-height: 0; height: calc(100dvh - var(--topbar-height) - var(--content-top) - 12px); max-height: calc(100dvh - var(--topbar-height) - var(--content-top) - 12px); flex-direction: column; color: var(--color-ink-primary); overflow: auto; overflow-anchor: none; }
-/* UIF-R32: the shared sticky header pins to the scrollport top, so the panel's
-   top padding moves inside the pinned block (the title stays inset the same). */
-.mp-library-page.mp-content-panel { padding-top: 0; }
-/* UI-34: the floating-ball clearance for lists lives on the library's own scroller (the outer
-   `.mp-content-scroll` no longer pads for it, so it cannot scroll the panel under the toolbar). */
-.mp-library-page:has(:is([role="listbox"], [role="grid"], [role="list"])) { padding-bottom: var(--space-84); scroll-padding-bottom: 84px; }
-/* UI-68: 片单 scrolls inside its own panels. They end at the page, like the walls of the other tabs, and
-   .mp-collections-content carries the clearance. */
-.mp-library-page:has(> .mp-library-collections:not([inert])) { padding-bottom: 0; scroll-padding-bottom: 0; }
-.mp-library-sticky-inner { padding: var(--space-16) 0 var(--space-8); }
+.mp-library-page { --library-side: var(--space-26); display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; height: calc(100dvh - var(--topbar-height) - var(--content-top) - 12px); max-height: calc(100dvh - var(--topbar-height) - var(--content-top) - 12px); flex-direction: column; color: var(--color-ink-primary); overflow: clip; }
+@media (max-width: 1024px) { .mp-library-page { --library-side: var(--space-20); } }
+@media (max-width: 760px) { .mp-library-page { --library-side: var(--space-12); } }
+.mp-library-page.mp-content-panel { padding: 0; }
+/* UI-76: the header row, then the scroller. The scroller takes the whole width, so rings and
+   shadows are not cut at the sides, and its scrollbar stands inside the side space. */
+.mp-library-sticky-inner { padding: var(--space-16) 0 0; }
 @media (max-width: 1024px) { .mp-library-sticky-inner { padding-top: var(--space-18); } }
 @media (max-width: 760px) { .mp-library-sticky-inner { padding-top: var(--space-12); } }
+.mp-library-panel { position: relative; display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; padding: var(--pinned-content-gap) calc(var(--library-side) - var(--content-scrollbar)) var(--space-24) var(--library-side); scroll-padding-top: var(--pinned-content-gap); overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; }
+/* UI-34: the floating-ball clearance for lists lives on the library's own scroller (the outer
+   `.mp-content-scroll` no longer pads for it, so it cannot scroll the panel under the toolbar). */
+.mp-library-panel:has(:is([role="listbox"], [role="grid"], [role="list"], .mp-work-page)) { padding-bottom: var(--list-bottom-clearance); scroll-padding-bottom: var(--list-bottom-clearance); }
+/* UI-68: 片单 scrolls inside its own panels. They end at the page, like the walls of the other tabs, and
+   .mp-collections-content carries the clearance. */
+.mp-library-panel:has(> .mp-library-collections:not([inert])) { padding-bottom: 0; scroll-padding-bottom: 0; }
 /* H0-L03: the title keeps its full width (no 文字裁切); the trailing tools yield first. */
 .mp-library-page .mp-page-title { flex: none; }
-/* H0-L04 / UIF-R32: the title row + filter row are pinned by the shared
-   StickyPageHeader; .mp-library-sticky is a selector alias with no geometry. */
-/* The pinned row replaces the scrolled-edge fade of the plain content panel. */
-.mp-library-panel.mp-content-panel[data-scrolled="true"] { -webkit-mask-image: none; mask-image: none; }
 .mp-library-title-row { display: flex; min-width: 0; align-items: baseline; gap: var(--space-14); }
 .mp-library-title-row h1 { margin: 0; font: 700 var(--font-size-28)/1.25 var(--cinema-title-font, serif); letter-spacing: .02em; color: var(--color-ink-strong); }
 .mp-library-content, .mp-library-collections { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: visible; }
+/* UI-83 c: as high as what stands in it; pressed to one screen it would swallow the room for the ball below. */
+.mp-library-content { flex-shrink: 0; }
 /* V12: only carries inert for the wall and what belongs to it; it has no box of its own. */
 .mp-library-wall-rows { display: contents; }
+/* UI-83: the path row stands as far below the counts line as that line below the title. */
+.mp-library-content .mp-work-route-bar { margin-top: var(--space-8); }
 .mp-library-landing { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .mp-library-landing .mp-empty-state { max-width: 480px; text-align: center; }
 .mp-library-shelves { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-8) 0 var(--space-14); }
-.mp-library-shelf { min-width: 0; overflow: hidden; padding: var(--space-8) var(--space-4) var(--space-10); }
+.mp-library-shelf { min-width: 0; overflow: hidden; margin-inline: calc(var(--space-4) * -1); padding: var(--space-8) var(--space-4) var(--space-10); }
 .mp-library-shelf > header h2 { margin: 0 0 var(--space-8); font-size: var(--font-size-16); color: var(--color-ink-primary); }
 .mp-library-shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: var(--space-22); overflow: hidden; }
 .mp-library-facets { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-width: 0; padding: var(--space-6) 0 var(--space-10); }
@@ -58,84 +61,98 @@
 .mp-scrape-progress-list li[data-state="done"] .mp-scrape-progress-state { color: var(--color-success); }
 .mp-scrape-progress-footer { display: flex; justify-content: flex-end; gap: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--surface-border-color); }
 
-/* W4 (UIF-R32): `position: sticky; top: 0` lives in sticky-page-header.css. */
-.mp-scrape-dock {
-  z-index: calc(var(--z-sticky) + 3);
-  flex: none;
-  align-self: flex-end;
-  width: min(410px, 100%);
-  height: 0;
-}
+/* UI-77: the panel stands on the page level, where its glass can blur the page and the wallpaper.
+   ScrapePanel sets the box of the scroller below the header; the panel keeps to its right side. */
+.mp-scrape-dock { position: fixed; z-index: calc(var(--z-sticky) + 3); top: var(--mp-scrape-top, 0px); left: var(--mp-scrape-left, 0px); width: var(--mp-scrape-width, 100%); height: var(--mp-scrape-height, 100%); }
 /* UIF-R31: the elevated glass surface comes from the shared .mp-glass-menu. */
 .mp-scrape-panel {
+  /* The lighter accent stays under 4.5:1 on this glass over a dark wallpaper. */
+  --color-accent-link: var(--color-accent-text);
+  --scrape-title-x: calc(var(--space-4) + 19px + var(--space-10));
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-26);
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - var(--topbar-height) - var(--content-top) - 128px);
+  gap: var(--space-12);
+  width: min(410px, calc(100% - 2 * var(--space-26)));
+  max-height: max(260px, calc(100% - var(--space-32)));
   padding: var(--space-16);
   border-radius: var(--radius-18);
   color: var(--color-ink-primary);
   font-size: var(--font-size-13);
 }
-.mp-scrape-panel header, .mp-scrape-panel footer, .mp-scrape-panel footer > div,
-.mp-scrape-summary, .mp-scrape-incomplete > div {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
+@media (max-width: 1120px) { .mp-scrape-panel { width: min(370px, calc(100% - 2 * var(--space-20))); } }
+@media (max-width: 1024px) { .mp-scrape-panel { right: var(--space-20); } }
+.mp-scrape-panel header, .mp-scrape-options, .mp-scrape-actions, .mp-scrape-retry-all { display: flex; align-items: center; gap: var(--space-8); }
 .mp-scrape-panel h2 { margin: 0; font-size: var(--font-size-17); color: var(--color-ink-strong); }
-.mp-scrape-panel header label, .mp-scrape-panel footer > span { margin-left: auto; }
-.mp-scrape-summary .mp-checkbox, .mp-scrape-summary .mp-checkbox-text { min-width: 0; }
-.mp-scrape-scroll { overflow: auto; overscroll-behavior: contain; min-height: 0; margin: var(--space-12) 0; }
+.mp-scrape-panel header > [role="status"], .mp-scrape-actions > :first-child:not(button), .mp-scrape-retry-all > span { margin-right: auto; }
+/* The scrollbar stands in the padding of the panel, so the rows end where the header and the footer end. */
+.mp-scrape-scroll { overflow: auto; overscroll-behavior: contain; min-height: 0; margin-right: var(--space-neg-12); padding-right: var(--space-2); scrollbar-gutter: stable; }
 .mp-scrape-scroll ul { list-style: none; margin: 0; padding: 0; }
-.mp-scrape-row { display: flex; align-items: flex-start; gap: var(--space-10); border-top: 1px solid var(--surface-border-color); padding: var(--space-12) 0; }
-.mp-scrape-poster { display: grid; place-items: center; flex: none; width: 68px; height: 94px; overflow: hidden; border-radius: var(--radius-6); color: var(--hue-folder); background: var(--tint-folder); }
+/* No row has a check box: the titles need no room for one. */
+.mp-scrape-scroll ul[data-choices="none"] { --scrape-title-x: 0px; }
+.mp-scrape-row { display: flex; align-items: center; gap: var(--space-10); border-top: 1px solid var(--surface-border-color); padding: var(--space-12) 0; }
+.mp-scrape-row > .mp-btn { flex: none; }
+.mp-scrape-poster { display: grid; place-items: center; align-self: flex-start; flex: none; width: 68px; height: 94px; overflow: hidden; border-radius: var(--radius-6); color: var(--hue-folder); background: var(--tint-folder); }
 .mp-scrape-body { display: flex; flex-direction: column; gap: var(--space-2); flex: 1 1 auto; min-width: 0; }
-.mp-scrape-detail { margin: var(--space-2) 0 0 var(--space-24); color: var(--color-ink-secondary); font-size: var(--font-size-12); }
+.mp-scrape-summary .mp-checkbox, .mp-scrape-summary .mp-checkbox-text { min-width: 0; }
+.mp-scrape-summary .mp-checkbox-box { flex: none; }
+.mp-scrape-title { display: block; margin-left: var(--scrape-title-x); font-size: var(--font-size-14); line-height: 28px; }
+.mp-scrape-status { display: flex; align-items: center; gap: var(--space-6) var(--space-8); min-width: 0; margin-left: var(--scrape-title-x); color: var(--color-ink-secondary); font-size: var(--font-size-12); }
+.mp-scrape-reason { min-width: 0; }
+.mp-scrape-detail { margin: var(--space-2) 0 0 var(--scrape-title-x); color: var(--color-ink-secondary); font-size: var(--font-size-12); }
 .mp-scrape-row .mp-checkbox-label { white-space: nowrap; overflow: hidden; }
-.mp-scrape-row small { display: block; margin: var(--space-5) 0 0 var(--space-24); font-size: var(--font-size-12); color: var(--color-ink-secondary); }
-/* FB-04: compact 24 px status pill, centred on the row (checkbox + text). */
-.mp-scrape-badge { display: inline-flex; align-items: center; justify-content: center; flex: none; margin-left: auto; height: 24px; padding: 0 var(--space-8); border-radius: var(--radius-12); font-size: var(--font-size-12); line-height: 1; background: var(--surface-secondary-btn-bg); }
+.mp-scrape-row small { display: block; margin: var(--space-2) 0 0 var(--scrape-title-x); font-size: var(--font-size-12); color: var(--color-ink-secondary); }
+/* FB-04, UI-77: compact 24 px status pill on the line under the title. */
+.mp-scrape-badge { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 24px; padding: 0 var(--space-8); border-radius: var(--radius-12); font-size: var(--font-size-12); line-height: 1; background: var(--surface-secondary-btn-bg); }
 .mp-scrape-badge[data-status="matched"], .mp-scrape-badge[data-status="done"] { color: var(--color-success); background: var(--color-success-tint); }
 .mp-scrape-badge[data-status="ambiguous"] { color: var(--color-accent-link); background: var(--color-accent-tint); }
 .mp-scrape-badge[data-status="failed"] { color: var(--color-danger-text); background: var(--color-danger-tint); }
 /* LC-45/U14: the cover's source stands beside the status badge, so the user sees a JavDB cover before writing. */
-.mp-scrape-badge[data-status="source"] { margin-left: 0; color: var(--color-ink-secondary); }
+.mp-scrape-badge[data-status="source"] { color: var(--color-ink-secondary); }
 /* UI-23: the 番号 editor sits in the metadata row; input and both buttons share one 40 px height. */
 .mp-library-code { display: flex; align-items: flex-start; gap: var(--space-8); flex-wrap: wrap; width: 100%; }
 .mp-library-code-field { display: flex; flex-direction: column; gap: var(--space-6); flex: 1 1 100px; min-width: 0; }
 .mp-library-code-actions { display: flex; align-items: center; gap: var(--space-8); flex: none; }
-.mp-scrape-row .mp-select-trigger { width: calc(100% - 24px); margin: var(--space-8) 0 0 var(--space-24); }
+.mp-scrape-row .mp-select-trigger { width: calc(100% - var(--scrape-title-x)); margin: var(--space-8) 0 0 var(--scrape-title-x); }
 /* LUR2-6: 写入未完成 is a normal white card with the danger colour only on the
    round "!" and the hairline border — in the work page's right column and in
    the drawer list alike. */
-.mp-scrape-incomplete { position: relative; max-width: 560px; margin: var(--space-4) 0 var(--space-8); padding: var(--space-12) var(--space-14) var(--space-12) var(--space-46); border: 1px solid var(--color-danger-border); border-radius: var(--radius-card); color: var(--color-ink-primary); background: var(--surface-card-bg); box-shadow: var(--surface-highlight-shadow); animation: mp-incomplete-in var(--motion-duration-normal) var(--motion-ease-standard) both; }
+.mp-scrape-incomplete { position: relative; max-width: 560px; margin: var(--space-4) 0 var(--space-8); padding: var(--space-12) var(--space-14); border: 1px solid var(--color-danger-border); border-radius: var(--radius-card); color: var(--color-ink-primary); background: var(--surface-card-bg); box-shadow: var(--surface-highlight-shadow); animation: mp-incomplete-in var(--motion-duration-normal) var(--motion-ease-standard) both; }
 /* L08 at the compact width: the banner column reaches the floating ball's corner (ball spans
    x 888..944 at 980); keep the write-failure card and its 放弃 button 8 px clear of it. */
 @media (max-width: 1120px) {
   .mp-work-heading .mp-scrape-incomplete { margin-right: calc(var(--space-60) + var(--space-4)); }
 }
 .mp-scrape-incomplete::before { content: "!"; position: absolute; left: 14px; top: 13px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-pill); color: var(--color-danger-text); background: var(--color-danger-tint); font-weight: 700; font-size: var(--font-size-12); line-height: 1; }
-.mp-scrape-incomplete > strong { display: block; color: var(--color-ink-strong); font-size: var(--font-size-14); font-weight: 600; line-height: 20px; }
-.mp-scrape-incomplete > div { display: flex; align-items: center; gap: var(--space-8); margin-top: var(--space-2); flex-wrap: wrap; }
-.mp-scrape-incomplete > div > span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--color-ink-secondary); font-size: var(--font-size-13); }
+.mp-scrape-incomplete > strong { display: block; padding-left: var(--space-32); color: var(--color-ink-strong); font-size: var(--font-size-14); font-weight: 600; line-height: 20px; }
+/* UI-79: one column at every width: text over the whole card, then its buttons in one row. */
+.mp-scrape-incomplete-item { margin-top: var(--space-6); }
+.mp-scrape-incomplete-item + .mp-scrape-incomplete-item { margin-top: var(--space-12); }
+.mp-scrape-incomplete p { margin: 0; overflow-wrap: anywhere; color: var(--color-ink-secondary); font-size: var(--font-size-13); }
+.mp-scrape-incomplete-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-8); }
 .mp-scrape-incomplete b { display: block; font-weight: 500; color: var(--color-ink-primary); }
 @keyframes mp-incomplete-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.mp-scrape-panel footer { flex-wrap: wrap; padding-top: var(--space-12); border-top: 1px solid var(--surface-border-color); }
-.mp-scrape-panel footer > div { width: 100%; justify-content: flex-end; margin-top: var(--space-6); }
+.mp-scrape-retry-all { color: var(--color-ink-secondary); }
+.mp-scrape-panel footer { display: flex; flex-direction: column; gap: var(--space-10); padding-top: var(--space-12); border-top: 1px solid var(--surface-border-color); }
+.mp-scrape-options { gap: var(--space-20); }
+.mp-scrape-actions { justify-content: flex-end; }
+.mp-scrape-panel .mp-scrape-incomplete { margin: 0 0 var(--space-12); }
 .mp-work-heading .mp-library-code { margin-top: var(--space-10); font-size: var(--font-size-13); }
-@media (max-width: 1120px) {
-  .mp-scrape-dock { width: min(370px, 100%); }
-}
+/* The list below brings its own distance: no margin under the card, so the list stays on the first screen (LUR2-1). */
+.mp-work-heading .mp-scrape-incomplete { margin: var(--space-12) 0 0; }
 
 /* LIB2-5 subtitle marker; colours/radius/type come from tokens.css (UI-R67). */
 .mp-subtitle-badge { display: inline-flex; align-items: center; margin-right: var(--space-6); padding: var(--space-1) var(--space-6); border-radius: var(--radius-pill); color: var(--color-accent-link); background: var(--color-accent-tint); font-size: var(--font-size-meta); line-height: 1.4; vertical-align: middle; }
 
 /* LUR2 part A — breadcrumb path (LUR2-4/LUR2-5), stable header rail (LUR2-10/R11),
    code copy (LUR2-3) and page entrance motion. Tokens only (UI-R67). */
-.mp-lib-trail { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; height: 32px; color: var(--color-ink-location); font-size: var(--font-size-13); }
-.mp-lib-trail-item { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.mp-lib-trail-sep { padding: 0 var(--space-2); color: var(--color-ink-muted); }
+.mp-lib-trail { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-4); min-width: 0; max-width: 100%; height: 32px; color: var(--color-ink-location); font-size: var(--font-size-13); }
+.mp-lib-trail-item { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.mp-lib-trail-sep { color: var(--color-ink-muted); }
 .mp-lib-trail button { max-width: 320px; min-width: 0; }
+.mp-lib-trail-current, .mp-lib-trail-plain { padding: 0 var(--space-4); }
 .mp-lib-trail-current { min-width: 0; max-width: 320px; overflow: hidden; color: var(--color-ink-strong); font-weight: 600; line-height: 28px; white-space: nowrap; }
 .mp-lib-trail-plain { min-width: 0; max-width: 320px; overflow: hidden; color: var(--color-ink-location); line-height: 28px; white-space: nowrap; }
 

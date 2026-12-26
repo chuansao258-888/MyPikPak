@@ -4,7 +4,7 @@
 .mp-library-facet-x:hover { background: var(--surface-card-hover-bg); color: var(--color-ink-primary); }
 .mp-library-facet-menu { min-width: 250px; overflow: auto; }
 .mp-library-facet-menu button { display: flex; align-items: center; gap: var(--space-8); width: 100%; color: var(--color-ink-primary); text-align: start; cursor: pointer; }
-.mp-library-facet-menu em { margin-left: auto; color: var(--color-ink-muted); font-style: normal; font-variant-numeric: tabular-nums; }
+.mp-library-facet-menu em { flex: none; margin-left: auto; color: var(--color-ink-muted); font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mp-library-facet-check { width: 16px; color: var(--color-accent-text); }
 .mp-library-facet-search { padding: var(--space-4) var(--space-4) var(--space-6); }
 .mp-library-facet-none { margin: var(--space-6) var(--space-10); color: var(--color-ink-muted); font-size: var(--font-size-meta); }
@@ -32,7 +32,7 @@
 /* H0-L35: actor and series/studio names share one type scale. LIB-R1-1: the
    name and count rows reserve one line each so every card keeps one height. */
 .mp-lib-actor-name { max-width: 100%; min-height: 1.3em; overflow: hidden; color: var(--color-ink-primary); font-size: var(--font-size-title); font-weight: 500; line-height: 1.3; white-space: nowrap; }
-.mp-lib-entity-count { min-height: 1.3em; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.mp-lib-entity-count { min-height: 1.3em; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
 
 .mp-lib-entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: var(--space-28) var(--space-22); }
 .mp-lib-entity-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); color: var(--color-ink-primary); text-align: start; cursor: pointer; }
@@ -48,25 +48,27 @@
 .mp-lib-entity-card-name { max-width: 100%; min-height: 1.3em; overflow: hidden; font-size: var(--font-size-title); color: var(--color-ink-strong); line-height: 1.3; white-space: nowrap; }
 
 .mp-lib-tag-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 var(--space-24); }
-/* H0-L34: cap the row so the name and its count stay in one glance. */
-.mp-lib-tag-row { display: flex; align-items: center; max-width: 220px; height: 40px; padding: 0 var(--space-14); border-bottom: 1px solid var(--surface-row-separator); border-radius: var(--radius-inner); cursor: pointer; }
+/* H0-L34 / UI-71: cap the row, keep the shared gap, truncate the name, never shrink or wrap the count. */
+.mp-lib-tag-row { display: flex; align-items: center; gap: var(--space-8); max-width: 220px; height: 40px; padding: 0 var(--space-14); border-bottom: 1px solid var(--surface-row-separator); border-radius: var(--radius-inner); cursor: pointer; }
 .mp-lib-tag-row:hover, .mp-lib-tag-row:focus-visible { background: var(--surface-card-hover-bg); }
-.mp-lib-tag-row-name { min-width: 0; overflow: hidden; color: var(--color-ink-primary); white-space: nowrap; }
-.mp-lib-tag-row-count { margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
+.mp-lib-tag-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-ink-primary); white-space: nowrap; }
+.mp-lib-tag-row-count { flex: none; margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.mp-lib-entity-bar { display: flex; align-items: center; gap: var(--space-12); margin-bottom: var(--space-10); }
-.mp-lib-entity-header { display: flex; align-items: center; gap: var(--space-24); padding: var(--space-2) 0 var(--space-16); }
+.mp-lib-entity-bar { margin-bottom: var(--space-16); }
+.mp-lib-entity-header { display: flex; align-items: center; gap: var(--space-24); padding: 0 0 var(--space-16); }
 .mp-lib-entity-header h1 { margin: 0; color: var(--color-ink-strong); font: 600 var(--font-size-32)/1.2 var(--cinema-title-font, serif); }
 .mp-lib-entity-header p { margin: var(--space-6) 0 0; color: var(--color-ink-secondary); font-size: var(--font-size-body); }
 
-.mp-lib-meta { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-3) var(--space-12); margin: var(--space-8) 0 var(--space-10); align-items: start; color: var(--color-ink-primary); font-size: var(--font-size-body); }
+.mp-lib-meta { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-6) var(--space-12); margin: var(--space-8) 0 var(--space-16); align-items: start; color: var(--color-ink-primary); font-size: var(--font-size-body); }
 .mp-lib-meta dt { color: var(--color-ink-muted); line-height: 22px; white-space: nowrap; }
 .mp-lib-meta dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-12); min-height: 22px; margin: 0; }
 .mp-lib-meta-link, .mp-lib-person { color: var(--color-accent-link); cursor: pointer; }
 .mp-lib-meta-link:hover, .mp-lib-person:hover { text-decoration: underline; }
 .mp-lib-person { display: inline-flex; align-items: center; gap: var(--space-6); color: var(--color-ink-primary); }
-.mp-lib-tag-label { align-self: center; }
 .mp-lib-tag-dd { width: 100%; }
+/* UI-83: 8 px below the facts; 「标签」 names the first line of the tags. A list 「也在」 keeps the buttons 16 px below. */
+.mp-lib-meta > :is(.mp-lib-tag-label, .mp-lib-tag-dd) { align-self: baseline; margin-top: var(--space-2); }
+.mp-lib-meta + .mp-work-also { margin-top: 0; }
 .mp-lib-meta-unscraped { margin: var(--space-10) 0 var(--space-16); color: var(--color-ink-secondary); }
 .mp-lib-meta-error { margin: 0 0 var(--space-12); color: var(--color-danger-text); }
 
@@ -116,7 +118,7 @@
    facts and a 12.5 px / 21 px meta block with 52 px labels (片单 work pages
    share the same shell). */
 @media (min-width: 761px) {
-  .mp-lib-meta { grid-template-columns: 52px minmax(0, 1fr); gap: 0 var(--space-10); margin: var(--space-4) 0 var(--space-10); font-size: var(--font-size-12-5); }
+  .mp-lib-meta { grid-template-columns: 52px minmax(0, 1fr); gap: var(--space-6) var(--space-10); margin: var(--space-4) 0 var(--space-16); font-size: var(--font-size-12-5); }
   .mp-lib-meta dt { line-height: 21px; }
   .mp-lib-meta dd { min-height: 21px; gap: var(--space-4) var(--space-10); }
 }

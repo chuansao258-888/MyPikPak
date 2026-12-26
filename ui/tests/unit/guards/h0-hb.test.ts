@@ -45,7 +45,7 @@ describe("h0 review lane H-B guards", () => {
     // UI-19: the scrape list uses the single shared scrollbar rule in shell.css.
     const shell = read("components/styles/components/shell.css");
     expect(shell).toMatch(/\n  \.mp-scrape-scroll,/);
-    expect(shell).toMatch(/\n  \.mp-library-page \.mp-scrape-scroll,/);
+    expect(shell, "the library scrolls in its own panel (UI-76)").toMatch(/\n  \.mp-library-panel,/);
     expect(overlays()).not.toMatch(/scrollbar-width|::-webkit-scrollbar/);
     const panel = read("features/library/components/ScrapePanel.tsx");
     expect(panel).toContain("mp-scrape-more");

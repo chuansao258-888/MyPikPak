@@ -41,18 +41,18 @@ it("UI-58 a path that is too wide folds at any depth above two, and the row deci
   expect(crumbs()).toEqual(["全部文件", "/一"]);
 });
 
-it.each([[599, "folded"], [600, "whole"]])("UI-61 the readability plate is as wide as the path, not as its row (row of %i px, %s)", (row, state) => {
+it.each([[599, "folded"], [600, "whole"]])("UI-61 / ui74 the path has no plate and is no wider than its crumbs (row of %i px, %s)", (row, state) => {
   widths = breadcrumbWidths({ row, path: 600 });
   const removeStyles = addStylesheets("components/styles/components/content.css");
   render(bar(path("全部文件", "一", "二")));
   const nav = screen.getByRole("navigation");
-  const plate = nav.firstElementChild!;
+  const pathBox = nav.firstElementChild!;
   expect(getComputedStyle(nav).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-  expect(getComputedStyle(plate).backgroundColor).toBe("rgba(255, 255, 255, 0.9)");
-  // Nothing of the path stands beside the plate, and nothing widens it to the row.
+  expect(getComputedStyle(pathBox).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  // Nothing of the path stands beside its box, and nothing widens it to the row.
   expect(nav.children).toHaveLength(1);
-  expect(plate.contains(fold())).toBe(state === "folded");
-  expect(plate).toContainElement(screen.getByRole("list"));
-  expect(getComputedStyle(plate).flexGrow || "0").toBe("0");
+  expect(pathBox.contains(fold())).toBe(state === "folded");
+  expect(pathBox).toContainElement(screen.getByRole("list"));
+  expect(getComputedStyle(pathBox).flexGrow || "0").toBe("0");
   removeStyles();
 });

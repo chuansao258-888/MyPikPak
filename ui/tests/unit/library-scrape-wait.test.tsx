@@ -575,6 +575,101 @@ describe("LIB-B67 the header button beside results that wait", () => {
     expect(await screen.findByRole("button", { name: "预览 1 部" })).toBeVisible();
   });
 
+  it("lib_b71_finished_lookup_hides_stop_and_hint_and_unifies_total_after_partial_write", async () => {
+    const works = [work(1), work(2), work(3), work(4), work(5)];
+    const h = makePort();
+    await startSelected(h, works);
+    act(() => {
+      h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
+      h.emit(progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE }));
+      h.emit(progress("lib-work-3", 1, { kind: "matched", value: CANDIDATE }));
+      h.emit(progress("lib-work-4", 1, { kind: "not_found" }));
+      h.emit(progress("lib-work-5", 1, { kind: "not_found" }));
+    });
+    const panel = screen.getByRole("complementary", { name: "刮削预览" });
+    await waitFor(() => expect(panel).toHaveTextContent("5 / 5"));
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+
+    const trigger = await screen.findByRole("button", { name: "预览 5 部" });
+    fireEvent.click(trigger);
+    const popover = screen.getByRole("dialog", { name: "刮削进度" });
+    expect(popover).toHaveTextContent("查找完成 5 / 5");
+    expect(popover).toHaveTextContent("已匹配 3 部");
+    expect(popover).not.toHaveTextContent("查找会继续");
+    expect(within(popover).queryByRole("button", { name: "停止" })).toBeNull();
+    expect(within(popover).getByRole("button", { name: "放弃结果" })).toBeEnabled();
+    expect(within(popover).getByRole("button", { name: "查看结果" })).toBeEnabled();
+
+    // Open results, write 2 of the 3 matched works, leaving 3 works unwritten.
+    h.setStatus({ jobId: JOB, total: 5, done: 5, matched: 3, waiting: 0 });
+    h.setResultPages([{ rows: works.map((item, idx) => progress(item.folderId, 1, idx < 3 ? { kind: "matched", value: CANDIDATE } : { kind: "not_found" })), nextCursor: null }]);
+    fireEvent.click(within(popover).getByRole("button", { name: "查看结果" }));
+    const reopened = await screen.findByRole("complementary", { name: "刮削预览" });
+    fireEvent.click(within(reopened).getByRole("checkbox", { name: /影库示例作品 3/ }));
+    fireEvent.click(within(reopened).getByRole("button", { name: "写入云盘" }));
+
+    // Header button names only the 3 unwritten results; panel and card keep the look-up's total (5).
+    const afterTrigger = await screen.findByRole("button", { name: "预览 3 部" });
+    fireEvent.click(afterTrigger);
+    const afterPopover = screen.getByRole("dialog", { name: "刮削进度" });
+    expect(afterPopover).toHaveTextContent("查找完成 5 / 5");
+    expect(afterPopover).not.toHaveTextContent("查找会继续");
+    expect(within(afterPopover).queryByRole("button", { name: "停止" })).toBeNull();
+    expect(within(afterPopover).getByRole("button", { name: "放弃结果" })).toBeEnabled();
+
+    h.setStatus({ jobId: JOB, total: 5, done: 5, matched: 1, waiting: 0 });
+    h.setResultPages([{
+      rows: [
+        progress("lib-work-3", 1, { kind: "matched", value: CANDIDATE }),
+        progress("lib-work-4", 1, { kind: "not_found" }),
+        progress("lib-work-5", 1, { kind: "not_found" }),
+      ],
+      nextCursor: null,
+    }]);
+    fireEvent.click(within(afterPopover).getByRole("button", { name: "查看结果" }));
+    const finalPanel = await screen.findByRole("complementary", { name: "刮削预览" });
+    expect(finalPanel).toHaveTextContent("5 / 5");
+    expect(within(finalPanel).getByText(/影库示例作品 3/)).toBeVisible();
+    expect(within(finalPanel).queryByText(/影库示例作品 1/)).toBeNull();
+  });
+
+  it("lib_b71_finished_card_discard_results_confirms_cancels_and_confirms_with_enter", async () => {
+    const works = [work(1), work(2), work(3)];
+    const h = makePort();
+    await startSelected(h, works);
+    act(() => {
+      h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
+      h.emit(progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE }));
+      h.emit(progress("lib-work-3", 1, { kind: "not_found" }));
+    });
+    await waitFor(() => expect(screen.getByRole("complementary", { name: "刮削预览" })).toHaveTextContent("3 / 3"));
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "预览 3 部" }));
+    const popover = screen.getByRole("dialog", { name: "刮削进度" });
+    fireEvent.click(within(popover).getByRole("button", { name: "放弃结果" }));
+
+    const confirm = screen.getByRole("dialog", { name: "放弃查找结果？" });
+    expect(confirm).toHaveTextContent("将丢弃已查到的 2 条结果，尚未写入云盘。");
+    const confirmBtn = within(confirm).getByRole("button", { name: "放弃" });
+    expect(confirmBtn).toHaveFocus();
+
+    // 取消 keeps everything intact.
+    fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("dialog", { name: "放弃查找结果？" })).toBeNull();
+    expect(h.port.scrapeCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "预览 3 部" })).toBeVisible();
+
+    // Enter confirms, removes the header button, and sends stop to the port.
+    fireEvent.click(within(popover).getByRole("button", { name: "放弃结果" }));
+    const confirmAgain = screen.getByRole("dialog", { name: "放弃查找结果？" });
+    expect(within(confirmAgain).getByRole("button", { name: "放弃" })).toHaveFocus();
+    const user = userEvent.setup();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "预览 3 部" })).toBeNull();
+    await waitFor(() => expect(h.port.scrapeCancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: JOB }));
+  });
+
   it("lib_b67_a_refused_write_does_not_look_like_a_running_one", async () => {
     const h = await writeOne();
     vi.mocked(h.port.scrapeCommit).mockRejectedValue({ code: "network_failed" });

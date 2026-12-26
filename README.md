@@ -60,7 +60,7 @@ How it stays fast:
 - **Transfers:** segmented downloads with resume, uploads by drag and drop, a floating progress bubble, cloud (offline) downloads, archive preview and extraction.
 - **Sharing:** create and manage shares. Copy a PikPak share link, and MyPikPak offers it when you switch back; copy a magnet, ed2k, `thunder://` or FTP download link and it pops up at once, even while MyPikPak is minimized, with the name, size and cover previewed (optional); cloud download also accepts HTTP(S) links and `.torrent` files. Optionally handles `magnet:` links from the browser, in the same small popup.
 - **Sign-in and network:** several sign-in methods, credentials in the Windows Credential Manager, and system, HTTP or SOCKS5 proxy.
-- **Private:** no telemetry, no crash reporting. Besides PikPak, the client only contacts the metadata, subtitle and link-preview sites of features you use (link preview can be turned off). For bug reports, 设置 › 关于与更新 › 导出诊断包 puts redacted logs in a desktop folder.
+- **Private:** no telemetry, no crash reporting. Besides PikPak, the client only contacts the metadata, subtitle and link-preview sites of features you use (link preview can be turned off). For bug reports, 设置 › 关于 › 导出诊断包 puts redacted logs in a desktop folder.
 
 <sub>Screenshots use a demo account with fictional titles. The photos are from [Unsplash](https://unsplash.com) (via Picsum) and are used under the Unsplash licence.</sub>
 

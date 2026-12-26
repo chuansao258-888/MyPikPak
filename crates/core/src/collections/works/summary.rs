@@ -222,6 +222,8 @@ pub(super) fn make_detail(
                 stills.push(entry)
             }
             (_, EntryCategory::Image) => {}
+            // UI-83: the page shows what an NFO file says, not the file.
+            _ if entry.name.to_ascii_lowercase().ends_with(".nfo") => {}
             _ => others.push(entry),
         }
     }

@@ -517,6 +517,10 @@ export function useScrapeJob(
       early.current = null;
       const previous = job.current;
       if (previous !== result.jobId) {
+        committedRef.current.clear();
+        countedOutcomesRef.current.clear();
+        setServerStatus(null);
+        setHydratedPartial(false);
         const keep = new Set<string>(addedIds);
         if (namedIds) for (const id of namedIds) keep.add(id);
         // A new job counts the attempts of its rows from 1, whatever an ended job had reached.
@@ -690,22 +694,26 @@ export function useScrapeJob(
     const snapshotRows = rows;
     const snapshotStatus = serverStatus;
     const snapshotHydrated = hydratedPartial;
+    const snapshotCommitted = new Set(committedRef.current);
     const remaining = rows.filter((row) => !committedSet.has(row.work.folderId));
     const finishesJob = remaining.length === 0 && (!hydratedPartial || (serverStatus?.waiting ?? 0) === 0);
 
     setOpen(false);
     setRows(indexRows(remaining));
-    for (const id of folderIds) committedRef.current.add(id);
     if (finishesJob) {
+      committedRef.current.clear();
       job.current = null;
       setActiveJobId(null);
       setServerStatus(null);
       setHydratedPartial(false);
-    } else if (serverStatus) {
-      setServerStatus({
-        ...serverStatus,
-        matched: Math.max(0, serverStatus.matched - folderIds.length),
-      });
+    } else {
+      for (const id of folderIds) committedRef.current.add(id);
+      if (serverStatus) {
+        setServerStatus({
+          ...serverStatus,
+          matched: Math.max(0, serverStatus.matched - folderIds.length),
+        });
+      }
     }
     setError("");
     setBatch({ folderIds, error: "", ready: false });
@@ -715,8 +723,8 @@ export function useScrapeJob(
       try {
         await port.scrapeCommit({ ...session, jobId, folderIds, overwriteCover: overwrite, withSubtitles });
       } catch {
-        for (const id of folderIds) committedRef.current.delete(id);
         if (action.current === jobId) {
+          committedRef.current = snapshotCommitted;
           if (!job.current) {
             job.current = jobId;
             setActiveJobId(jobId);
@@ -730,6 +738,8 @@ export function useScrapeJob(
           if (snapshotStatus) setServerStatus(snapshotStatus);
           setBatch({ folderIds, error: text.error, ready: false });
           setError(text.error);
+        } else {
+          for (const id of folderIds) committedRef.current.delete(id);
         }
       } finally {
         if (action.current === jobId) {
@@ -795,21 +805,32 @@ export function useScrapeJob(
   const rowFailed = rows.filter((row) => row.outcome?.kind === "failed").length;
   const rowActionable = rows.filter((row) => row.outcome?.kind === "matched" || row.outcome?.kind === "ambiguous").length;
 
-  const lookupTotal = hydratedPartial && serverStatus ? Math.max(serverStatus.total, rows.length) : rows.length;
-  const lookupDone = hydratedPartial && serverStatus ? Math.min(lookupTotal, Math.max(serverStatus.done, rowDone)) : rowDone;
-  const lookupWaiting = hydratedPartial && serverStatus ? Math.max(0, lookupTotal - lookupDone) : rows.length - rowDone;
+  const rowIds = new Set(rows.map((row) => row.work.folderId));
+  let committedOnly = 0;
+  for (const id of committedRef.current) {
+    if (!rowIds.has(id)) committedOnly += 1;
+  }
+  // LIB-B71: panel, card and header button share one total (all works of the look-up, also after partial writes).
+  const localTotal = rows.length + committedOnly;
+  const localDone = rowDone + committedOnly;
+
+  const lookupTotal = hydratedPartial && serverStatus ? Math.max(serverStatus.total, localTotal) : localTotal;
+  const lookupDone = hydratedPartial && serverStatus ? Math.min(lookupTotal, Math.max(serverStatus.done, localDone)) : localDone;
+  const lookupWaiting = hydratedPartial && serverStatus ? Math.max(0, lookupTotal - lookupDone) : localTotal - localDone;
   const lookupMatched = hydratedPartial && serverStatus ? Math.max(serverStatus.matched, rowMatched) : rowMatched;
   const lookupDropCount = hydratedPartial && serverStatus ? Math.max(serverStatus.matched, rowActionable) : rowActionable;
 
   const lookupVisible = Boolean(activeJobId) || (open && rows.length > 0);
   const lookupRunning = lookupWaiting > 0 || loadingList;
+  // LIB-B71/LIB-B67: the header button counts only works whose results still wait, never written ones.
+  const lookupRemaining = Math.max(0, lookupTotal - committedOnly);
   const lookupLabel = open
     ? lookupWaiting > 0
       ? text.progressPreview(lookupDone, lookupTotal)
-      : text.previewDone(lookupTotal, rowFailed)
+      : text.previewDone(lookupRemaining, rowFailed)
     : lookupWaiting > 0
       ? text.lookupRunning
-      : text.previewDone(lookupTotal, rowFailed);
+      : text.previewDone(lookupRemaining, rowFailed);
 
   const batchTotal = batch?.folderIds.length ?? 0;
   const batchTerminal = !batch?.ready

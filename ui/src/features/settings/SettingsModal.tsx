@@ -212,10 +212,6 @@ export function SettingsModal({
           <AboutSection
             appVersion={snapshot.summary.appVersion}
             buildChannel={snapshot.summary.buildChannel}
-            canCheckUpdate={Boolean(port.checkUpdate) && snapshot.summary.updateAvailable !== false}
-            checkingUpdate={settings.updateChecking}
-            updateResult={settings.updateResult}
-            onCheckUpdate={() => void settings.checkUpdate()}
             canOpenLogs={Boolean(port.openLogsDir)}
             canToggleDebugLogging={Boolean(port.setDebugLogging)}
             diagnosticsStatus={settings.diagnosticsStatus}

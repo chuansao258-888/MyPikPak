@@ -21,6 +21,7 @@ import { zhCN } from "../../../../locales/zh-CN";
 import { usePageEscapeFallback } from "../../../../components/useBlankClickClear";
 
 const PANEL_SELECTOR = ".mp-library-panel";
+const COLLECTIONS_SELECTOR = ".mp-library-collections:not([inert]) .mp-collections-content";
 const OPEN_LAYER_SELECTOR = '[role="menu"], [role="dialog"], .mp-scrape-panel';
 
 interface Options {
@@ -61,13 +62,14 @@ export function useWorkRoute(options: Options) {
   const focusTitle = useCallback((kind: LibraryNavKind = "wall") => {
     const selector = kind === "work" ? ".mp-work-heading h1"
       : kind === "entity" ? ".mp-lib-entity-header h1"
-      : ".mp-page-title";
+      : PANEL_SELECTOR;
     const focusAtRoute = document.activeElement;
     requestAnimationFrame(() => {
       // Focus moved before this frame (e.g. the work menu opened): leave it there (same rule as e95ec2d5).
       const now = document.activeElement;
       if (now !== focusAtRoute && now && now !== document.body) return;
-      const node = document.querySelector<HTMLElement>(selector);
+      // UI-82: a wall takes the focus on its scroller, so that the scroll keys move it. 片单 has one of its own.
+      const node = (selector === PANEL_SELECTOR ? document.querySelector<HTMLElement>(COLLECTIONS_SELECTOR) : null) ?? document.querySelector<HTMLElement>(selector);
       if (node) { node.tabIndex = -1; node.focus({ preventScroll: true }); }
     });
   }, []);

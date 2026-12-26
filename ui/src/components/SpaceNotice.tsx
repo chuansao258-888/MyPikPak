@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Button } from "./Button";
 import { InlineNotice } from "./InlineNotice";
 import { formatByteSize } from "../domain/format";
@@ -46,6 +46,8 @@ export interface SpaceNoticeProps<C extends string = string> {
   dismissLabel?: string;
   /** SPC-B06: passive rows of old failures never trigger the space re-read. */
   refreshOnMount?: boolean;
+  /** UI-79: a card of its own lays the sentence and 「查看空间」 out itself; no notice is drawn in it. */
+  children?: (message: string, viewSpace: ReactNode) => ReactNode;
 }
 
 /** SPC-B04: one sentence, one action, in every place a quota refusal appears. */
@@ -60,31 +62,30 @@ export function SpaceNotice<C extends string>({
   onDismiss,
   dismissLabel,
   refreshOnMount = true,
+  children,
 }: SpaceNoticeProps<C>) {
   const space = useContext(SpaceNoticeContext);
   const refreshSpace = space?.refreshSpace;
   useEffect(() => {
     if (refreshOnMount) refreshSpace?.();
   }, [refreshSpace, code, refreshOnMount]);
+  const message = labels.message(code, undone);
+  const viewSpace = space ? (
+    <Button variant="secondary" size="sm" data-space-quota-trigger onClick={(event) => space.openQuota(event.currentTarget)}>
+      {labels.viewSpace}
+    </Button>
+  ) : undefined;
+  if (children) return children(message, viewSpace);
   return (
     <InlineNotice
       tone="error"
       size={size}
       fullWidth={fullWidth}
       className={className}
-      message={labels.message(code, undone)}
+      message={message}
       onDismiss={onDismiss}
       dismissLabel={dismissLabel}
-      action={space ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          data-space-quota-trigger
-          onClick={(event) => space.openQuota(event.currentTarget)}
-        >
-          {labels.viewSpace}
-        </Button>
-      ) : undefined}
+      action={viewSpace}
     />
   );
 }

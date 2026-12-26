@@ -104,14 +104,47 @@ it("shares_parity_batch_copy_disabled_without_active_and_revoke_enabled_for_inva
 });
 
 it("shares_parity_status_labels_prefer_server_text_and_keep_active_formula", async () => {
-  const deleted: ShareRecord = { ...makeRecord("deleted", 0), statusLabel: "  服务器状态文本  " };
+  const deleted: ShareRecord = { ...makeRecord("deleted", 0), statusLabel: "  Files Deleted  " };
   const active: ShareRecord = { ...record, id: "active-day", name: "四天.mp4", expirationDisplayLabel: "4天后过期" };
-  expect(shareStatusLabel(deleted)).toBe("服务器状态文本");
+  expect(shareStatusLabel(deleted)).toBe(labels.deleted);
   expect(shareStatusLabel({ ...deleted, statusLabel: "  " })).toBe(labels.deleted);
   expect(shareStatusLabel(active)).toBe("4天后过期");
   renderList([deleted, active]);
-  expect(await screen.findByText("服务器状态文本", { exact: true })).toBeVisible();
+  expect(await screen.findByText(labels.deleted, { exact: true })).toBeVisible();
   expect(screen.getByText("4天后过期", { exact: true })).toBeVisible();
+});
+
+it("lc72_known_share_statuses_use_chinese_labels_and_server_text_only_for_unknown", async () => {
+  const englishServerText: Partial<Record<ShareStatus, string>> = {
+    deleted: "Files Deleted",
+    expired: "Share Expired",
+  };
+  for (const status of allStatuses) {
+    if (status === "active") continue;
+    const item: ShareRecord = {
+      ...makeRecord(status, 0),
+      statusLabel: englishServerText[status] ?? `Server ${status}`,
+    };
+    expect(shareStatusLabel(item)).toBe(labels[status]);
+  }
+  const unknown = {
+    ...makeRecord("deleted", 0),
+    id: "share-unknown",
+    status: "futureServerStatus" as unknown as ShareStatus,
+    statusLabel: "  Future Status  ",
+  };
+  expect(shareStatusLabel(unknown)).toBe("Future Status");
+  expect(shareStatusLabel({ ...unknown, statusLabel: "  " })).toBe("");
+  renderList([
+    { ...makeRecord("deleted", 0), statusLabel: "Files Deleted" },
+    { ...makeRecord("expired", 1), statusLabel: "Share Expired" },
+    unknown,
+  ]);
+  expect(await screen.findByText(labels.deleted, { exact: true })).toBeVisible();
+  expect(screen.getByText(labels.expired, { exact: true })).toBeVisible();
+  expect(screen.getByText("Future Status", { exact: true })).toBeVisible();
+  expect(screen.queryByText("Files Deleted")).toBeNull();
+  expect(screen.queryByText("Share Expired")).toBeNull();
 });
 
 it("shares_parity_column_template: shared header/cell alignment, inner truncation, modified time fallback", async () => {

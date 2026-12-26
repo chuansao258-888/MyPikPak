@@ -22,6 +22,11 @@
   backdrop-filter: var(--surface-scrim-filter);
 }
 
+.mp-overlay-scrim--clear {
+  position: absolute;
+  inset: 0;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .mp-overlay-scrim--modal,
   .mp-overlay-scrim--column {

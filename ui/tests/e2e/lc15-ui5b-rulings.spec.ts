@@ -75,7 +75,7 @@ for (const width of [1440, 980] as const) {
       const summary = document.querySelector<HTMLElement>(".mp-library-sticky .mp-selection-header")?.getBoundingClientRect() ?? null;
       const page = document.querySelector<HTMLElement>(".mp-library-page")!.getBoundingClientRect();
       return {
-        scrollTop: document.querySelector<HTMLElement>(".mp-library-page")!.scrollTop,
+        scrollTop: document.querySelector<HTMLElement>(".mp-library-panel")!.scrollTop,
         barBottom: bar.bottom,
         segmentsTop: segments.top,
         summaryTop: summary ? summary.top : null,
@@ -86,7 +86,7 @@ for (const width of [1440, 980] as const) {
 
     // The unscrolled state: the outer page scroll must not be able to slide the library panel
     // under the toolbar (it used to get the list ball-clearance padding and scroll ~42 px).
-    await page.locator(".mp-library-page").evaluate((element) => { element.scrollTop = 0; });
+    await page.locator(".mp-library-panel").evaluate((element) => { element.scrollTop = 0; });
     const outerRange = await page.locator(".mp-content-scroll").evaluate((element) => element.scrollHeight - element.clientHeight);
     expect(outerRange, `outer page scroll range at ${width}`).toBeLessThanOrEqual(1);
     const before = await gaps();
@@ -95,7 +95,7 @@ for (const width of [1440, 980] as const) {
     expect(before.summaryTop, "selection summary present").not.toBeNull();
     expect(before.summaryTop! - before.barBottom, `unscrolled summary gap at ${width}`).toBeGreaterThanOrEqual(8);
 
-    await page.locator(".mp-library-page").evaluate((element) => { element.scrollTop = 320; });
+    await page.locator(".mp-library-panel").evaluate((element) => { element.scrollTop = 320; });
     await expect.poll(async () => (await gaps()).scrollTop).toBeGreaterThan(200);
     const after = await gaps();
     // The sticky block is pinned: its top did not travel with the scrolled content.

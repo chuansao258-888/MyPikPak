@@ -42,7 +42,9 @@ const NON_BLANK_SELECTOR = [
   ".mp-crumb-popover",
 ].join(", ");
 
-const OPEN_OVERLAY_SELECTOR = '[role="menu"], dialog[open], [role="dialog"], [role="alertdialog"]';
+export const OPEN_OVERLAY_SELECTOR = '[role="menu"], dialog[open], [role="dialog"], [role="alertdialog"]';
+/** UI-84: the scrape panel is no overlay, but the first Esc closes it and leaves the selection behind it. */
+const ESCAPE_LAYER_SELECTOR = `${OPEN_OVERLAY_SELECTOR}, .mp-scrape-panel`;
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
 
 function isScrollbarClick(target: Element, event: MouseEvent | PointerEvent): boolean {
@@ -104,7 +106,7 @@ export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null
     if (event.key !== "Escape" || event.defaultPrevented || nativeEvent.isComposing
       || !hasSelectionRef.current || !clearRef.current || !list
       || list.closest('[hidden], [inert], [aria-hidden="true"]')
-      || document.querySelector(OPEN_OVERLAY_SELECTOR)
+      || document.querySelector(ESCAPE_LAYER_SELECTOR)
       || (event.target instanceof Element && event.target.closest(EDITABLE_SELECTOR))) return;
     event.preventDefault();
     clearRef.current();

@@ -81,6 +81,44 @@ for (const width of [1440, 980]) {
 }
 
 for (const width of [1440, 980]) {
+  test(`ui75_the_lines_stand_under_their_own_cover_and_every_card_has_one_height ${width}`, async ({ page }) => {
+    await page.goto("/?scenario=library&chrome=hidden&delayMs=0", { timeout: 15_000 });
+    await enterLibrary(page, width);
+    await importRoots(page, width);
+    await page.waitForTimeout(600);
+
+    const cards = await page.locator(".mp-work-poster-wall").evaluate((wall) => [...wall.querySelectorAll(".mp-work-poster-card")].map((card) => {
+      const cover = card.querySelector(".mp-work-poster-frame")!.getBoundingClientRect();
+      const copy = card.querySelector(".mp-work-poster-copy")!;
+      const title = copy.querySelector(".mp-work-poster-title")!;
+      const lines = [...copy.children].filter((line) => line.textContent !== "").map((line) => {
+        const range = document.createRange();
+        range.selectNodeContents(line);
+        return { box: line.getBoundingClientRect(), text: range.getBoundingClientRect() };
+      });
+      return {
+        left: Math.round(cover.left), coverTop: cover.top, height: card.getBoundingClientRect().height,
+        toFirstLine: lines[0]!.box.top - cover.bottom,
+        lastLineBottom: Math.min(lines.at(-1)!.box.bottom, lines.at(-1)!.text.bottom),
+        titleLines: Math.round(title.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(title).lineHeight)),
+        hasCode: copy.querySelector(".mp-work-poster-code")!.textContent !== "",
+      };
+    }));
+    expect(cards.some((card) => card.titleLines === 2), "a two line title").toBe(true);
+    expect(cards.some((card) => card.titleLines === 1 && card.hasCode), "a one line title").toBe(true);
+    expect(cards.some((card) => !card.hasCode), "a card without a code").toBe(true);
+    expect(new Set(cards.map((card) => Math.round(card.coverTop))).size, "rows below each other").toBeGreaterThan(1);
+    for (const card of cards) {
+      expect(card.height).toBeCloseTo(cards[0]!.height, 0);
+      expect(card.toFirstLine).toBeGreaterThanOrEqual(0);
+      expect(card.toFirstLine).toBeLessThanOrEqual(10);
+      const below = cards.filter((other) => other.left === card.left && other.coverTop > card.coverTop + 1).sort((a, b) => a.coverTop - b.coverTop)[0];
+      if (below) expect(below.coverTop - card.lastLineBottom).toBeGreaterThanOrEqual(24);
+    }
+  });
+}
+
+for (const width of [1440, 980]) {
   test(`lib_r1_2_cover_opens_viewer ${width}`, async ({ page }) => {
     const runtimeErrors: string[] = [];
     page.on("pageerror", (error) => runtimeErrors.push(error.stack ?? error.message));

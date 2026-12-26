@@ -190,7 +190,8 @@ for (const variant of ["t100", "t0", "l60b24", "washi", "rt"]) {
     // covered by col3g-work-cover.spec.ts).
     await expect(stage(page).locator(".mp-work-cover > .mp-cover-image:not(.mp-work-cover-sharp) .mp-cover-foreground")).toBeVisible();
     if (variant === "rt") await expect(stage(page).locator(".mp-work-glow")).toBeHidden();
-    else await expect(stage(page).locator(".mp-work-glow")).toHaveCSS("opacity", "0.34");
+    // UI-74: the glow belongs to the panel, and at 透明度 100 there is none.
+    else await expect(stage(page).locator(".mp-work-glow")).toHaveCSS("opacity", variant === "t100" ? "0" : "0.34");
     await screenshot(page, "work", 1440, variant);
   });
 }

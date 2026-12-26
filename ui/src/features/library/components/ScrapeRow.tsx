@@ -47,6 +47,11 @@ function additions(hit: ScrapeCandidate, overwriteCover: boolean) {
   ].filter(Boolean).join("，");
 }
 
+/** UI-77: such a row has nothing to choose; it shows no check box. */
+export function rowFailed(row: PreviewRow) {
+  return row.step ? row.step === "failed" : row.outcome?.kind === "failed" || row.outcome?.kind === "not_found";
+}
+
 export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   const { work, outcome, step, detail } = row;
   const id = useId();
@@ -79,6 +84,9 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
         ? text.stage.metadata
         : text.stage.coverMatching
     : "";
+  const failed = rowFailed(row);
+  const why = stageLine || (outcome?.kind === "failed" && !timedOut && !step
+    ? row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value) : "");
   const matchingCover = !settled && (row.stage === "cover" || Boolean(detail));
   return <li className="mp-scrape-row">
     <div className="mp-scrape-poster" aria-hidden={matchingCover ? undefined : true}>
@@ -88,17 +96,21 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
     </div>
     <div className="mp-scrape-body">
       <div className="mp-scrape-summary">
-        <Checkbox checked={selectable && row.checked} disabled={!selectable || job.busy}
-          label={label}
-          onChange={(checked) => job.check(checked, work.folderId)} />
+        {failed
+          ? <span className="mp-scrape-title mp-text-truncate" title={label}>{label}</span>
+          : <Checkbox checked={selectable && row.checked} disabled={!selectable || job.busy}
+            label={label}
+            onChange={(checked) => job.check(checked, work.folderId)} />}
+      </div>
+      <div className="mp-scrape-status">
         <span className="mp-scrape-badge" data-status={statusKey}>
           {noCover ? <Icon name="alert" size={12} /> : null}
           {status}
         </span>
         {javDbCover && <span className="mp-scrape-badge" data-status="source" data-cover-source="jav_db_clean">{text.javDbCover}</span>}
+        {why && <span className="mp-scrape-reason">{why}</span>}
       </div>
       {detailLine && <p className="mp-scrape-detail mp-text-truncate" title={detailLine}>{detailLine}</p>}
-      {stageLine && <p className="mp-scrape-detail mp-scrape-stage mp-text-truncate" title={stageLine}>{stageLine}</p>}
       {hit && !step && <small>{additions(hit, job.overwrite)}</small>}
       {choices && <div inert={row.choosing || job.busy}>
         <label className="mp-sr-only" htmlFor={id}>{text.choose}</label>
@@ -112,10 +124,7 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
         </option>)}
         </Select>
       </div>}
-      {outcome?.kind === "failed" && <div className="mp-scrape-row-failed">
-        {!timedOut && <small>{row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value)}</small>}
-        <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview([work.folderId])}>{text.retry}</Button>
-      </div>}
     </div>
+    {failed && !step && <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview([work.folderId])}>{text.retry}</Button>}
   </li>;
 }

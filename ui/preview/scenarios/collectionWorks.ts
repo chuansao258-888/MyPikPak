@@ -93,7 +93,8 @@ export function createSyntheticCollectionWorks(
         folderId, coverage: "complete", cover: summary.cover,
         totalSizeBytes: rows.reduce((total, row) => total + (row.sizeBytes ?? 0), 0),
         videos, stills: images, subfolders: rows.filter((row) => row.kind === "folder"),
-        others: rows.filter((row) => row.kind === "file" && !["video", "image"].includes(row.category)),
+        // UI-83: like the core, without NFO files.
+        others: rows.filter((row) => row.kind === "file" && !["video", "image"].includes(row.category) && !row.name.toLowerCase().endsWith(".nfo")),
         alsoIn: membership?.collectionIds ?? [],
       };
     },

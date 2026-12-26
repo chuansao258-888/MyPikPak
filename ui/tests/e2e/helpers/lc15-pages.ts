@@ -60,15 +60,20 @@ async function openFiles(page: Page, width: number) {
   await expect(page.locator(".mp-main-col [data-entry-id]").first()).toBeVisible();
 }
 
-/** 影库 with 40 works in it; the `library` scenario itself starts empty. */
-async function openFilledLibrary(page: Page, width: number, segment?: string) {
-  await openFromNav(page, width, "library", "影库");
+/** Puts 40 works into the open 影库. */
+export async function importDemoWorks(page: Page, width: number) {
   await openLibraryImport(page, width);
   const dialog = page.getByRole("dialog", { name: "导入到影库" });
   await dialog.getByRole("button", { name: "选择 影库示例 A" }).click();
   await dialog.getByRole("button", { name: "选择 影库示例 B" }).click();
   await dialog.getByRole("button", { name: "导入", exact: true }).click();
   await expect(page.locator(".mp-work-poster-wall .mp-work-poster-card").first()).toBeVisible();
+}
+
+/** 影库 with 40 works in it; the `library` scenario itself starts empty. */
+async function openFilledLibrary(page: Page, width: number, segment?: string) {
+  await openFromNav(page, width, "library", "影库");
+  await importDemoWorks(page, width);
   if (segment) await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name: segment, exact: true }).click();
 }
 

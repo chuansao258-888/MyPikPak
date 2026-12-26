@@ -3,7 +3,7 @@ import { openLibraryImport } from "./helpers/library";
 
 // FB-04 (2026-12-19): scrape preview card alignment — checkbox box and label
 // share one vertical centre (<= 1.5 px), the status pill is a compact 24 px
-// badge centred on the row, and 取消 / 写入云盘 are the same shared Button size.
+// badge on its own line under the title, starting where the title text starts (UI-77), and 取消 / 写入云盘 are the same shared Button size.
 for (const width of [1440, 980]) {
   test(`FB-04 scrape card alignment at ${width}`, async ({ page }) => {
     test.setTimeout(60_000);
@@ -42,12 +42,13 @@ for (const width of [1440, 980]) {
         });
       const badges = [...node.querySelectorAll<HTMLElement>(".mp-scrape-row .mp-scrape-badge")].filter(visible)
         .map((badge) => {
-          const summary = badge.closest<HTMLElement>(".mp-scrape-summary")!;
-          const box = summary.querySelector<HTMLElement>(".mp-checkbox-box")!;
+          const line = badge.closest<HTMLElement>(".mp-scrape-status")!;
+          const title = badge.closest(".mp-scrape-row")!.querySelector<HTMLElement>(".mp-checkbox-label, .mp-scrape-title")!.getBoundingClientRect();
           const rect = badge.getBoundingClientRect();
           return {
             height: rect.height,
-            centreDelta: Math.abs(centre(badge) - centre(box)),
+            below: rect.top - title.bottom,
+            indentDelta: Math.abs(line.getBoundingClientRect().left - title.left),
           };
         });
       const cancel = [...node.querySelectorAll<HTMLButtonElement>("footer button")]
@@ -70,7 +71,8 @@ for (const width of [1440, 980]) {
     expect(metrics.badges.length).toBeGreaterThan(0);
     for (const badge of metrics.badges) {
       expect(Math.abs(badge.height - 24), "status pill is a compact 24 px badge").toBeLessThanOrEqual(0.5);
-      expect(badge.centreDelta, "status pill vertically centred on the row").toBeLessThanOrEqual(1.5);
+      expect(badge.below, "status line stands under the title").toBeGreaterThanOrEqual(0);
+      expect(badge.indentDelta, "status line starts at the title text").toBeLessThanOrEqual(1);
     }
     expect(metrics.footer, "footer has 取消 and 写入云盘").not.toBeNull();
     expect(Math.abs(metrics.footer!.cancel - metrics.footer!.commit), "equal footer button heights")

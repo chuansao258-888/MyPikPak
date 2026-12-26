@@ -81,6 +81,22 @@ it("spc_b04_library_subtitle_row_shows_the_space_notice", async () => {
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
 
+it("ui79_the_card_is_one_surface_with_heading_text_and_one_row_of_buttons", () => {
+  const job = jobWith("drive_space_full");
+  const { openQuota } = renderWithSpace(<IncompleteWrites job={job} folderId="w1" />);
+  const card = screen.getByTestId("incomplete-writes");
+  expect(card.querySelector(".mp-notice-card, .mp-inline-notice, [role=alert]")).toBeNull();
+  const item = card.querySelector(".mp-scrape-incomplete-item")!;
+  expect(card.firstElementChild).toHaveTextContent(/^写入未完成$/);
+  expect([...item.children].map((part) => part.textContent)).toEqual(["云盘空间不足，1 部作品未写入", "查看空间重试放弃"]);
+  const buttons = [...item.lastElementChild!.querySelectorAll("button")];
+  expect(buttons.map((button) => button.textContent)).toEqual(["查看空间", "重试", "放弃"]);
+  buttons.forEach((button) => fireEvent.click(button));
+  expect(openQuota).toHaveBeenCalledTimes(1);
+  expect(job.retryOp).toHaveBeenCalledWith("op-1");
+  expect(job.discardOp).toHaveBeenCalledWith("op-1");
+});
+
 it("spc_b06_library_write_row_rereads_space_once_after_a_refusal", async () => {
   const { refreshSpace } = renderWithSpace(<IncompleteWrites job={jobWith("drive_space_full")} />);
   await screen.findByText("云盘空间不足，1 部作品未写入");

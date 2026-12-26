@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DriveMenu } from "../../../components/DriveMenu";
 import { MenuItem } from "../../../components/MenuItem";
+import { Truncate } from "../../../components/Truncate";
 import type { LibraryEntity } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -66,7 +67,7 @@ export function TagList({ items, onOpen, onRename, onDelete }: Props) {
           event.preventDefault();
           openMenu(tag, event.currentTarget, event.clientX, event.clientY);
         }}>
-        <span className="mp-lib-tag-row-name mp-text-truncate" title={tag.name}>{tag.name}</span>
+        <Truncate as="span" className="mp-lib-tag-row-name" text={tag.name} />
         <span className="mp-lib-tag-row-count">{zhCN.library.entities.works(tag.count)}</span>
       </div>)}
     </div>

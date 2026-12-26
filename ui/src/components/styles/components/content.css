@@ -64,7 +64,9 @@
   scroll-padding-top: var(--pinned-content-gap);
 }
 
-/* Soft Liquid Glass top edge fade when scrolled under the pinned title row. */
+/* Soft Liquid Glass top edge fade when scrolled under the pinned title row (UI-76: 影库 too).
+   At rest there is no mask, so nothing cuts the shadow or the rings of the first row. */
+.mp-library-panel[data-scrolled="true"],
 .mp-scroll-wrap--pinned .mp-content-scroll[data-scrolled="true"] {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0px, var(--color-black) 24px, var(--color-black) 100%);
   mask-image: linear-gradient(to bottom, transparent 0px, var(--color-black) 24px, var(--color-black) 100%);
@@ -99,9 +101,15 @@
 /* UI-34: the library page is its own scroller (`overflow: auto`), so the outer page scroll keeps
    no bottom padding for it; otherwise the outer scroller could slide the panel under the toolbar
    and the sticky head would lose its gap. The library page carries the ball clearance itself. */
-.mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"]):not([style*="display: none"] *)):not(:has(.mp-library-page:not([style*="display: none"] *))) {
-  padding-bottom: var(--space-84);
-  scroll-padding-bottom: 84px;
+/* UI-73: when a selection bar is open, lists scroll clear of the bar plus the shared gap. */
+.mp-shell:has(.mp-selection-bar[data-open="true"]),
+body:has(.mp-selection-bar[data-open="true"]) {
+  --list-bottom-clearance: var(--selection-bar-clearance);
+}
+
+.mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"], .mp-share-table):not([style*="display: none"] *)):not(:has(.mp-library-page:not([style*="display: none"] *))) {
+  padding-bottom: var(--list-bottom-clearance);
+  scroll-padding-bottom: var(--list-bottom-clearance);
 }
 
 .mp-page-slot {
@@ -251,7 +259,7 @@
   height: var(--pinned-title-row-height, 36px);
   padding: 0 var(--space-12);
   border-radius: var(--radius-999);
-  background: var(--surface-notice-base-bg);
+  background: var(--surface-card-bg);
   -webkit-backdrop-filter: var(--surface-backdrop-filter);
   backdrop-filter: var(--surface-backdrop-filter);
   border: var(--surface-border-width) solid var(--surface-border-color);
@@ -312,15 +320,6 @@
   align-items: center;
   gap: var(--space-6);
   min-width: 0;
-}
-
-/* UI-17: the page title and breadcrumb keep a light readability plate so their contrast
-   stays >= 4.5:1 over every wallpaper at brightness 60/120 and transparency 0/100. */
-.mp-page-title,
-.mp-crumb-path {
-  background: var(--surface-read-plate);
-  border-radius: var(--radius-8);
-  box-shadow: 0 0 0 var(--space-4) var(--surface-read-plate);
 }
 
 .mp-crumb-list {

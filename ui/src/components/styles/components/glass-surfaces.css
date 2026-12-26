@@ -17,8 +17,25 @@
 
 /* features/collections/collections-works.css (.mp-content-panel) */
 .mp-content-panel {
-  backdrop-filter: var(--surface-backdrop-filter);
-  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-content-panel-filter);
+  -webkit-backdrop-filter: var(--surface-content-panel-filter);
+}
+/* UI-74: 片单 is a panel inside the library panel; one of the two carries the white. */
+.mp-content-panel .mp-content-panel {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* UI-77: what floats over the text of a content panel covers it at every 透明度. The scrape panel
+   keeps some glass; the small ones are solid like the menus (Chromium blurs nothing behind a glass
+   inside such a panel). */
+.mp-scrape-panel.mp-glass-menu {
+  background: var(--surface-over-text-bg);
+}
+.mp-scrape-progress-popover.mp-glass-menu,
+.mp-content-panel .mp-glass-menu {
+  background: var(--surface-menu-solid-bg);
 }
 
 /* features/clipboard/clipboard.css (.mp-clipboard-preview-glyph; clipboard hand-off) */

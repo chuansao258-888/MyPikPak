@@ -77,14 +77,12 @@ describe("Settings shell", () => {
     }
   });
 
-  it("M7B-U-05: resets cacheClearing and updateChecking on session change", async () => {
+  it("M7B-U-05: resets cacheClearing on session change and drops the late answer of the old session", async () => {
     const base = createSyntheticSettingsPort("default");
-    let resolveCache!: (v: { cleared: boolean; cacheBytes: number }) => void;
-    let resolveUpdate!: (v: { status: "up_to_date"; currentVersion: string }) => void;
+    const answers: ((v: { cleared: boolean; cacheBytes: number }) => void)[] = [];
     const port: SettingsPort = {
       ...base,
-      clearCache: () => new Promise((r) => { resolveCache = r; }),
-      checkUpdate: () => new Promise((r) => { resolveUpdate = r; }),
+      clearCache: () => new Promise((r) => { answers.push(r); }),
     };
 
     function HookHarness({ sessionId }: { sessionId: string }) {
@@ -92,9 +90,8 @@ describe("Settings shell", () => {
       return (
         <div>
           <span data-testid="clearing">{String(s.cacheClearing)}</span>
-          <span data-testid="checking">{String(s.updateChecking)}</span>
+          <span data-testid="cleared">{s.cacheClearedMsg ?? "none"}</span>
           <button type="button" onClick={() => void s.clearCache()}>clear</button>
-          <button type="button" onClick={() => void s.checkUpdate()}>check</button>
         </div>
       );
     }
@@ -102,15 +99,17 @@ describe("Settings shell", () => {
     const { rerender } = render(<HookHarness sessionId="s1" />);
     await waitFor(() => expect(screen.getByTestId("clearing")).toHaveTextContent("false"));
     fireEvent.click(screen.getByText("clear"));
-    fireEvent.click(screen.getByText("check"));
     expect(screen.getByTestId("clearing")).toHaveTextContent("true");
-    expect(screen.getByTestId("checking")).toHaveTextContent("true");
 
     rerender(<HookHarness sessionId="s2" />);
     expect(screen.getByTestId("clearing")).toHaveTextContent("false");
-    expect(screen.getByTestId("checking")).toHaveTextContent("false");
-    resolveCache({ cleared: true, cacheBytes: 0 });
-    resolveUpdate({ status: "up_to_date", currentVersion: "0.7.0" });
+
+    fireEvent.click(screen.getByText("clear"));
+    await act(async () => answers[0]!({ cleared: true, cacheBytes: 7 * 1024 * 1024 }));
+    expect(screen.getByTestId("clearing")).toHaveTextContent("true");
+    expect(screen.getByTestId("cleared")).toHaveTextContent("none");
+    await act(async () => answers[1]!({ cleared: true, cacheBytes: 3 * 1024 * 1024 }));
+    expect(screen.getByTestId("cleared")).toHaveTextContent(zhCN.settings.notifications.clearCacheDone("3.0 MB"));
   });
 
   it("discards stale session load results when sessionId changes", async () => {

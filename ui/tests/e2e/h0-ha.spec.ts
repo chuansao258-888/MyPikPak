@@ -49,9 +49,9 @@ for (const width of [1440, 980]) {
     const sticky = page.locator(".mp-library-sticky");
     await expect(sticky).toBeVisible();
     const stickyBox = (await sticky.boundingBox())!;
-    // The pinned row covers the panel's own top padding (negative sticky top).
-    expect(stickyBox.y).toBeLessThanOrEqual(panelTop + 2);
-    expect(stickyBox.y + stickyBox.height).toBeGreaterThan(panelTop + 40);
+    // UI-76: the header ends where the scroller begins.
+    expect(Math.abs(stickyBox.y + stickyBox.height - panelTop)).toBeLessThanOrEqual(1);
+    expect(stickyBox.height).toBeGreaterThan(40);
     await expect(facets).toBeVisible();
     await expect(title).toBeVisible();
     await panel.evaluate((node) => { node.scrollTop = 0; });
@@ -67,7 +67,7 @@ for (const width of [1440, 980]) {
     const sortBox = (await sort.boundingBox())!;
     const contentRight = await panel.evaluate((node) => {
       const rect = node.getBoundingClientRect();
-      return rect.right - parseFloat(getComputedStyle(node).paddingRight);
+      return rect.left + node.clientWidth - parseFloat(getComputedStyle(node).paddingRight);
     });
     expect(Math.abs(sortBox.x + sortBox.width - contentRight)).toBeLessThanOrEqual(2);
 

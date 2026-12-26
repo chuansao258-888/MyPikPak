@@ -152,7 +152,6 @@ export const SHARED_CONTROLS: readonly SharedControlDef[] = [
   },
   // --- composites: geometry guarded by cons-r16-component-surface through the classes they render ---
   composite("AccountCard", "components/AccountCard.tsx", ["button"], ["components/styles/components/sidebar.css"]),
-  composite("BackButton", "components/BackButton.tsx", ["button"], ["components/styles/components/works.css"]),
   composite("CollectionRecentSubmenu", "components/CollectionRecentSubmenu.tsx", ["button"], ["components/styles/components/menu.css"]),
   composite("DatePickerPopover", "components/DatePickerPopover.tsx", ["button"], ["components/styles/components/date-picker.css"]),
   composite("FileCard", "components/FileCard.tsx", ["div[role=option]"], ["components/styles/components/file-grid.css", "components/styles/components/file-list.css"]),

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LibraryEntityPage, LibraryPort, LibraryWorkPage } from "../../src/domain/library";
 import { flush, libraryDetail, libraryEntity, libraryWork, mountLibrary, openActor, openSegment, openWork } from "./support/libraryPage";
@@ -343,11 +343,80 @@ it("UI-68 the panels of 片单 end at the page, the other tabs keep the space fo
   const removeStyles = addStylesheets("features/collections/collections-works.css", "features/library/library.css");
   mountLibrary(works, libraryOf({ works, nextCursor: null, total: 2 }));
   await flush();
-  const page = () => getComputedStyle(document.querySelector(".mp-library-page")!).paddingBottom;
+  const page = () => getComputedStyle(document.querySelector(".mp-library-panel")!).paddingBottom;
   expect(page()).toBe("84px");
   await openSegment("片单");
   expect(page()).toBe("0px");
   await openSegment("作品");
   expect(page()).toBe("84px");
   removeStyles();
+});
+
+it("ui73_shares_table_without_a_list_role_gets_the_room_of_the_open_selection_bar", () => {
+  const removeStyles = addStylesheets("components/styles/components/content.css");
+  const view = render(
+    <div>
+      <div className="mp-content-scroll" data-testid="shares"><table className="mp-share-table" /></div>
+      <div className="mp-content-scroll" data-testid="plain"><p /></div>
+      <div className="mp-selection-bar" data-open="true" />
+    </div>,
+  );
+  const room = (id: string) => getComputedStyle(view.getByTestId(id));
+  try {
+    expect(room("shares").paddingBottom).toMatch(/108px|40px.*56px.*12px/);
+    expect(room("shares").scrollPaddingBottom).toBe(room("shares").paddingBottom);
+    expect(room("plain").paddingBottom).not.toBe(room("shares").paddingBottom);
+  } finally {
+    removeStyles();
+  }
+});
+
+it("ui73_open_selection_bar_extends_scroll_room_for_lists_and_library_wall", () => {
+  const removeStyles = addStylesheets(
+    "components/styles/components/content.css",
+    "components/styles/components/selection-bar.css",
+    "features/collections/collections-works.css",
+    "features/library/library.css",
+    "features/collections/collections.css",
+  );
+  try {
+    const view = render(
+      <div className="mp-shell">
+        <div className="mp-content-scroll">
+          <div role="listbox" />
+        </div>
+        <div className="mp-library-panel">
+          <div role="listbox" />
+        </div>
+        <div className="mp-collections-content">
+          <div role="listbox" />
+        </div>
+        <div className="mp-selection-bar" data-open="false" />
+      </div>,
+    );
+    const scroller = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
+    const library = view.container.querySelector<HTMLElement>(".mp-library-panel")!;
+    const collections = view.container.querySelector<HTMLElement>(".mp-collections-content")!;
+    const bar = view.container.querySelector<HTMLElement>(".mp-selection-bar")!;
+
+    expect(getComputedStyle(bar).bottom).toBe("40px");
+    expect(getComputedStyle(bar).height).toBe("56px");
+    expect(getComputedStyle(scroller).paddingBottom).toBe("84px");
+    expect(getComputedStyle(library).paddingBottom).toBe("84px");
+    expect(getComputedStyle(collections).paddingBottom).toBe("84px");
+
+    bar.setAttribute("data-open", "true");
+    const clearance = getComputedStyle(scroller).paddingBottom;
+    expect(clearance).not.toBe("84px");
+    expect(getComputedStyle(library).paddingBottom).toBe(clearance);
+    expect(getComputedStyle(collections).paddingBottom).toBe(clearance);
+    expect(getComputedStyle(scroller).scrollPaddingBottom).toBe(clearance);
+    expect(getComputedStyle(library).scrollPaddingBottom).toBe(clearance);
+    // Bar bottom (40) + bar height (56) + shared gap (12) = 108 px.
+    const matchPx = clearance === "108px" || (clearance.includes("40px") && clearance.includes("56px") && clearance.includes("12px"));
+    expect(matchPx, `unexpected open-bar clearance: ${clearance}`).toBe(true);
+    view.unmount();
+  } finally {
+    removeStyles();
+  }
 });

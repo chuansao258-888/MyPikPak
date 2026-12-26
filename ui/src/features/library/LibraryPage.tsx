@@ -481,7 +481,7 @@ function LibrarySession({
   // One wall for the works page and the entity pages, so that its posters stay mounted from one to the other.
   const wallPage = <>
     {entity && <EntityHeader entity={entity} count={entityCount} thumbnailUrls={thumbs.thumbnailUrls} photoUrls={actorPhotos.photoUrls}
-      onPhotoError={actorPhotos.dropPhotoUrl} trail={trail} onTrail={onTrail} />}
+      onPhotoError={actorPhotos.dropPhotoUrl} trail={trail} onTrail={onTrail} onBack={route.canGoBack ? goBack : undefined} />}
     {entity && facetBar}
     <LibraryWall list={model} wallRows={wallRows} onRetry={retryWorks}>{worksRoot}</LibraryWall>
   </>;
@@ -518,7 +518,7 @@ function LibrarySession({
     ? <div className="mp-library-landing"><LibraryEmpty onImport={() => rootActions.setDialogOpen(true)} /></div>
     : null;
   // H0-L04: the works filter row lives directly under the title row, above the
-  // shelves, and both rows stay pinned while the wall scrolls.
+  // shelves, and both rows stay in place while the wall scrolls.
   const showFacet = empty === null && !selectedWork && !entity && prefs.segment === "works";
 
   // NAV-CR-2: the mouse back thumb (button 3) pops the 影库 stack only while the
@@ -550,15 +550,11 @@ function LibrarySession({
 
   return (
     <main
-      ref={tabScroll.panelRef}
-      className="mp-library-page mp-content-panel mp-library-panel"
-      data-testid="library-content-panel"
+      className="mp-library-page mp-content-panel"
       onMouseDown={blockMouseBack}
       onAuxClick={blockMouseBack}
       onMouseUp={onMouseBack}
-      onScroll={tabScroll.onScroll}
     >
-      {job.open && <ScrapePanel job={job} />}
       <LibraryImportAction host={toolbarActionsHost} active={active && !compact && prefs.segment !== "collections"}
         onImport={() => rootActions.setDialogOpen(true)} />
       <StickyPageHeader className="mp-library-sticky">
@@ -602,6 +598,8 @@ function LibrarySession({
         actionGroups={actionGroups}
       />
       {pageMenu}
+      {/* UI-76: the header stands above the scroller, so nothing passes under it. */}
+      <div ref={tabScroll.panelRef} className="mp-library-panel" role="region" aria-label={zhCN.library.title} tabIndex={-1} data-focus-sink data-testid="library-content-panel" onScroll={tabScroll.onScroll}>
       {!job.open && job.error && <InlineNotice tone="error" message={job.error} />}
       {notice && <InlineNotice tone="info" message={notice} />}
       {pageError && <InlineNotice tone="error" message={pageError} />}
@@ -624,6 +622,7 @@ function LibrarySession({
               job={job}
               trail={trail}
               onTrail={onTrail}
+              onBack={route.canGoBack ? goBack : undefined}
               metadataSection={workMetadata
                 ? <MetadataSection
                   detail={workMetadata}
@@ -672,6 +671,8 @@ function LibrarySession({
         {collectionsContent(prefs.segment === "collections", () => changeSegment("works"))}
       </div>
       </KeepAliveActiveContext.Provider>
+      </div>
+      {job.open && <ScrapePanel job={job} area={tabScroll.panelRef} />}
       <LibraryDialogs
         ref={dialogsRef}
         sessionId={sessionId}

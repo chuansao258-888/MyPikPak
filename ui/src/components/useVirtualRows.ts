@@ -141,10 +141,13 @@ export function computeVirtualWindow(
   const effectiveBottom = Math.min(totalHeight, effectiveTop + bounds.height);
   const overscan = options?.overscanViewport ? Math.ceil(bounds.height / stride) : viewMode === "grid" ? GRID_OVERSCAN_ROWS : LIST_OVERSCAN_ROWS;
   const visibleStart = Math.max(0, Math.floor(effectiveTop / stride));
-  const visibleEnd = Math.min(totalRows - 1, Math.floor(Math.max(0, effectiveBottom - 1) / stride));
+  const lastRow = Math.min(totalRows - 1, Math.floor(Math.max(0, effectiveBottom - 1) / stride));
+  // UI-81 / UI-84: what stands above the list hides rows, but they stay rendered: nothing measures again when it goes.
+  const shownBottom = bounds.top > maxTop ? effectiveBottom : Math.min(totalHeight, bounds.bottom);
+  const visibleEnd = shownBottom <= 0 ? -1 : Math.min(lastRow, Math.floor(Math.max(0, shownBottom - 1) / stride));
   return {
     startRow: Math.max(0, visibleStart - overscan),
-    endRow: Math.min(totalRows - 1, visibleEnd + overscan),
+    endRow: Math.min(totalRows - 1, lastRow + overscan),
     visibleStartRow: visibleStart,
     visibleEndRow: visibleEnd,
     ...metrics,
@@ -266,6 +269,9 @@ export function useVirtualRows({
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
     if (scrollContainer) resizeObserver?.observe(scrollContainer);
     if (listEl) resizeObserver?.observe(listEl);
+    // UI-81: a box around the list and what stands above it changes when that comes or goes.
+    const box = listEl?.parentElement;
+    if (box && box !== scrollContainer) resizeObserver?.observe(box);
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       scrollContainer?.removeEventListener("scroll", schedule);

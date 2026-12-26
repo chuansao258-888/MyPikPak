@@ -12,31 +12,8 @@
   flex: none;
 }
 
-/* L16/N4: the drawer starts under the whole pinned block (title + filter row).
-   ScrapePanel measures the sticky block bottom into --mp-scrape-top and drives
-   the scrim geometry below; the panel height gives that offset back so it still
-   ends inside the content area. */
-.mp-library-page .mp-scrape-dock {
-  top: var(--mp-scrape-top, 0px);
-}
-
-.mp-library-page .mp-scrape-panel {
-  max-height: var(--mp-scrape-max, calc(100dvh - var(--topbar-height) - var(--content-top) - 128px));
-}
-
-/* N4 / UIF-R31: the scrim tokens live on the shared OverlayScrim (mode column);
-   this layer only lays out its measured box inside the sticky dock. */
-.mp-scrape-dock-layer {
-  position: absolute;
-  top: 0;
-  left: var(--mp-scrape-scrim-left, 0px);
-  width: var(--mp-scrape-scrim-width, 0px);
-  height: var(--mp-scrape-scrim-height, 0px);
-  z-index: -1;
-}
-
 .mp-scrape-more {
-  margin: 0 0 var(--space-8);
+  margin: 0;
   color: var(--color-ink-secondary);
   font-size: var(--font-size-meta);
   text-align: center;
@@ -50,13 +27,6 @@
   gap: var(--space-4);
   color: var(--color-warn-text);
   background: var(--color-warning-tint);
-}
-
-.mp-scrape-row-failed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
 }
 
 /* W4 (styles-ownership): the L19 `.mp-work-poster--frame` variants (shared PosterCard
