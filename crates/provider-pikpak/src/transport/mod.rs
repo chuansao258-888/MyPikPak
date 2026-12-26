@@ -130,8 +130,22 @@ pub struct ApiResponse {
     pub body: Value,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TransportError;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TransportError {
+    not_sent: bool,
+}
+
+#[allow(non_upper_case_globals)]
+pub const TransportError: TransportError = TransportError { not_sent: false };
+
+impl TransportError {
+    /// The first send certainly did not leave this process.
+    pub const NOT_SENT: Self = Self { not_sent: true };
+
+    pub(crate) fn not_sent(self) -> bool {
+        self.not_sent
+    }
+}
 
 pub type TransportFuture<'a> =
     Pin<Box<dyn Future<Output = Result<ApiResponse, TransportError>> + Send + 'a>>;

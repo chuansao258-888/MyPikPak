@@ -21,6 +21,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - More genres that DMM names in Japanese have a Simplified Chinese name in 影库 › 标签.
 - **Older 东热 titles were never found.** Their site keeps them under an inner number that the app did not recognize. They now get their data and the large cover of the site. Performers have their Japanese names there, as on DMM and JavDB, and the tags have their Simplified Chinese names.
 - A cover site that does not answer no longer makes the whole look-up of a title fail.
+- **A new folder or a rename without network left an entry that does not exist, and 重新核对 could not remove it.** A request that was never sent now fails at once and the list goes back; when the result is uncertain, the check shows what is really there.
 
 ## [0.12.0-beta.10] - 2026-12-26
 

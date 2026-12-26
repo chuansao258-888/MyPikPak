@@ -104,13 +104,13 @@ impl HttpApiTransport {
         let captcha_needed = request.host == ApiHost::Drive;
         let action = captcha_action(&request.method, &request.path);
         let Ok(token) = self.captcha_token(captcha_needed, &action, &access).await else {
-            return Err(TransportError);
+            return Err(TransportError::NOT_SENT);
         };
+        // Only the first send can still be known not to have happened.
         let mut response = self
             .http
             .request(self.build(&request, url.clone(), &access, token.as_deref()))
-            .await
-            .map_err(|_| TransportError)?;
+            .await?;
 
         if looks_like_unauthenticated(response.status, &response.body) {
             // 401 proved the call never executed; rotating and resending is the

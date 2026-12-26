@@ -137,7 +137,11 @@ impl HttpPort for ReqwestHttpPort {
             }
             let response = builder.send().await.map_err(|error| {
                 record_neterr(&request.url, &error);
-                TransportError
+                if error.is_connect() {
+                    TransportError::NOT_SENT
+                } else {
+                    TransportError
+                }
             })?;
             let status = response.status().as_u16();
             observe_upload_ratelimit_headers(

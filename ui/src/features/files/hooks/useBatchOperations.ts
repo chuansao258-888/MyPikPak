@@ -64,7 +64,7 @@ export function useBatchOperations({
   const inFlight = useRef<Set<string>>(new Set());
 
   const finishBatch = useCallback(
-    (kind: BatchKind, results: BatchItemResult[], targetFolderId: string | null, currentParentId: string | null, starred: boolean, receipt: string | null) => {
+    (kind: BatchKind, results: BatchItemResult[], targetFolderId: string | null, currentParentId: string | null, starred: boolean, receipt: string | null, pendingOperationId: string | null = null) => {
       if (!mountedRef.current) return;
       const unknown = results.filter((item) => item.outcome === "unknown");
       const succeededIds = results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId);
@@ -72,15 +72,23 @@ export function useBatchOperations({
       const current = stateRef.current;
       if (mountedRef.current && current.parentId === currentParentId && current.sessionId === sessionId) {
         updateFiles((prev) => {
+          let next = prev;
+          if (kind === "name" && pendingOperationId && results.length === 1) {
+            if (results[0]!.outcome === "succeeded") {
+              next = settleOptimisticFilesOperation(next, [pendingOperationId]);
+            } else if (results[0]!.outcome === "failed" || results[0]!.outcome === "skipped") {
+              next = rollbackOptimisticFilesOperation(next, [pendingOperationId]);
+            }
+          }
           // BRW-B18-R5: a trash settle arriving after a restore must not remove the rows that
           // the completed restore already claimed (they were re-inserted by the restore signal).
-          const claimed = kind === "trash" ? prev.restorableTrash?.restoredIds ?? [] : [];
+          const claimed = kind === "trash" ? next.restorableTrash?.restoredIds ?? [] : [];
           const effective = claimed.length > 0 ? results.filter((item) => !claimed.includes(item.entryId)) : results;
-          return applyBatchStateChange(prev, kind, effective, targetFolderId, starred);
+          return applyBatchStateChange(next, kind, effective, targetFolderId, starred);
         });
       }
       // Each result gets its own card so it cannot inherit an old exit.
-      const panel = { key: ++batchKey.current, kind, targetFolderId, currentParentId, starred, results, receipt };
+      const panel = { key: ++batchKey.current, kind, targetFolderId, currentParentId, starred, results, receipt, pendingOperationId };
       if (succeededCount === results.length) {
         setBatch((shown) => kind === "pack" && shown?.kind !== "pack" ? shown : null);
         if (kind === "pack" || kind === "unpack") setFinishedTar(panel);
@@ -239,8 +247,16 @@ export function useBatchOperations({
     setCheckingBatch(null);
   }, []);
   const closeBatch = useCallback(() => {
-    setBatch((shown) => shown === batch ? null : shown);
-  }, [batch, setBatch]);
+    const current = batch;
+    if (!current || batchRef.current !== current) return;
+    setBatch((shown) => shown === current ? null : shown);
+    if (current.kind !== "name" || !current.pendingOperationId
+      || !current.results.some((item) => item.outcome === "unknown")) return;
+    const state = stateRef.current;
+    if (!mountedRef.current || state.sessionId !== sessionId || state.parentId !== current.currentParentId) return;
+    const pendingOperationId = current.pendingOperationId;
+    updateFiles((prev) => beginRetryInitial(rollbackOptimisticFilesOperation(prev, [pendingOperationId])));
+  }, [batch, mountedRef, sessionId, setBatch, stateRef, updateFiles]);
   const reconcileBatch = useCallback(() => {
     if (!batch?.receipt || !reconcile || batchRef.current !== batch || checkingRef.current === batch) return;
     const receipt = batch.receipt;
@@ -255,13 +271,10 @@ export function useBatchOperations({
       (outcome) => {
         if (!acceptAnswer()) return;
         const observed = new Map(outcome.results.map((item) => [item.entryId, item]));
-        const results = batch.results.map((item) =>
-          item.operationId === receipt ? observed.get(item.entryId) ?? item : item);
-        if (batch.kind === "name" && outcome.results.length) {
-          finishBatch("name", outcome.results, null, batch.currentParentId, false, null);
-          return;
-        }
-        finishBatch(batch.kind, results, batch.targetFolderId, batch.currentParentId, batch.starred, null);
+        const results = batch.kind === "name" && outcome.results.length
+          ? outcome.results
+          : batch.results.map((item) => item.operationId === receipt ? observed.get(item.entryId) ?? item : item);
+        finishBatch(batch.kind, results, batch.targetFolderId, batch.currentParentId, batch.starred, null, batch.pendingOperationId);
         if (batch.kind === "unpack") {
           updateFiles((prev) => prev.parentId === batch.currentParentId ? beginRetryInitial(prev) : prev);
         }
