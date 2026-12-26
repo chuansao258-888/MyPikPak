@@ -1,18 +1,18 @@
-// UI-17: active chips, breadcrumb and page title keep >= 4.5:1 over every wallpaper at
-// brightness 60/120 and transparency 0/100 (appearance matrix, UI-R67).
+// UI-17 / UI-74: active chips and all text on the bare page or panel keep >= 4.5:1 over every wallpaper at
+// brightness 60/120 and transparency 0/100 (appearance matrix, UI-R67). A chip is measured against its plate;
+// text without a plate against the pixels that are really under its letters, the shadow of the light ink included.
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { applyAppearance, expectReadable, paintWallpaper } from "./helpers/appearance";
+import { importDemoWorks, openNav, signInAt } from "./helpers/lc15-pages";
 
 const SHOTS_DIR = path.resolve(import.meta.dirname, "../../../.local/runs/lc15/shots-r6");
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 test.beforeAll(() => { fs.mkdirSync(SHOTS_DIR, { recursive: true }); });
 
-const TARGETS = [
-  ".mp-page-title",
-  ".mp-files-root .mp-breadcrumb-row",
-  ".mp-files-root .mp-filter-chip[aria-pressed=\"true\"]",
-];
+const CHIP = [".mp-files-root .mp-filter-chip[aria-pressed=\"true\"]"];
+const BARE_TEXT = [".mp-page-title", ".mp-files-root .mp-breadcrumb-row"];
 
 async function contrastSamples(page: Page, selectors: string[]) {
   const counts = await page.evaluate((targets) => targets.map((selector) => [selector, document.querySelectorAll(selector).length] as const), selectors);
@@ -72,29 +72,6 @@ async function contrastSamples(page: Page, selectors: string[]) {
   }, { pngUrl: `data:image/png;base64,${png.toString("base64")}`, samples });
 }
 
-function glassAlphaScale(transparency: number) {
-  const clamped = Math.max(0, Math.min(100, transparency));
-  return clamped <= 50 ? 1.6 - (clamped / 50) * 0.6 : 1.0 - ((clamped - 50) / 50) * 0.65;
-}
-
-async function applyAppearance(page: Page, src: string, brightness: number, transparency: number) {
-  const scale = glassAlphaScale(transparency);
-  await page.evaluate(async ({ src: wallpaperSrc, brightness: bright, scale: alphaScale }) => {
-    const image = document.querySelector<HTMLImageElement>(".mp-wallpaper-img")!;
-    if (image.getAttribute("src") !== wallpaperSrc) {
-      image.src = wallpaperSrc;
-      await image.decode().catch(() => undefined);
-    }
-    const root = document.documentElement;
-    root.style.setProperty("--wallpaper-filter", `blur(0px) brightness(${bright}%)`);
-    root.style.setProperty("--wallpaper-brightness", `${bright}%`);
-    root.style.setProperty("--glass-alpha-scale", String(alphaScale));
-    if (alphaScale < 0.6) root.setAttribute("data-glass-thin", "true");
-    else root.removeAttribute("data-glass-thin");
-  }, { src, brightness, scale });
-  await page.waitForTimeout(50);
-}
-
 const WALLPAPERS = ["纸艺层叠（默认）", "虹彩柔光", "金箔和纸", "手绘水彩", "纸艺山丘"];
 
 async function collectWallpaperSources(page: Page): Promise<Record<string, string>> {
@@ -129,7 +106,8 @@ test("UI-17 appearance matrix keeps chip, breadcrumb and title >= 4.5:1", async 
     for (const brightness of [60, 120]) {
       for (const transparency of [0, 100]) {
         await applyAppearance(page, sources[wallpaper]!, brightness, transparency);
-        const samples = await contrastSamples(page, TARGETS);
+        await expectReadable(page, BARE_TEXT, `${wallpaper} brightness=${brightness} transparency=${transparency}`);
+        const samples = await contrastSamples(page, CHIP);
         for (const sample of samples) {
           expect(
             sample.minimum,
@@ -156,7 +134,88 @@ test("UI-17 extreme appearance screenshot at 980", async ({ page }) => {
   await expect(page.locator(".mp-files-root .mp-breadcrumb-row")).toBeVisible();
   const sources = await collectWallpaperSources(page);
   await applyAppearance(page, sources[WALLPAPERS[0]!]!, 60, 100);
-  const samples = await contrastSamples(page, TARGETS);
+  await expectReadable(page, BARE_TEXT, "@980");
+  const samples = await contrastSamples(page, CHIP);
   for (const sample of samples) expect(sample.minimum, `${sample.selector}[${sample.index}] @980 min=${sample.minimum}`).toBeGreaterThanOrEqual(4.5);
   await page.screenshot({ path: path.join(SHOTS_DIR, "ui17-contrast-extreme-980.png") });
 });
+
+for (const width of [1440, 980]) {
+  test(`ui74 empty state, counts, headings and captions stay >= 4.5:1 on a dark and a light wallpaper at ${width}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await signInAt(page, width, "library");
+    await openNav(page, "影库");
+    await expect(page.locator(".mp-empty-title")).toBeVisible();
+    const wallpapers = {
+      dark: await paintWallpaper(page, ["#6d4531", "#2c2a29"], "rgba(255, 255, 255, 0.35)"),
+      light: await paintWallpaper(page, ["#f3e3d3", "#dfe9f2"], "rgba(90, 70, 50, 0.35)"),
+    };
+    const html = page.locator("html");
+    const everywhere = async (selectors: string[], state: string) => {
+      for (const [name, src] of Object.entries(wallpapers)) {
+        for (const transparency of [0, 50, 100]) {
+          await applyAppearance(page, src, 100, transparency);
+          await expect(html).toHaveAttribute("data-page-ink", name === "dark" ? "light" : "dark");
+          await expectReadable(page, selectors, `${state} ${name} transparency=${transparency}`);
+          if (transparency !== 0) await page.screenshot({ path: path.join(SHOTS_DIR, `ui74-${state}-${name}-t${transparency}-${width}.png`) });
+        }
+      }
+    };
+    await everywhere([".mp-page-title", ".mp-empty-title", ".mp-empty-desc"], "empty");
+
+    await importDemoWorks(page, width);
+    await everywhere([".mp-page-title", ".mp-page-meta", ".mp-library-shelf h2", ".mp-work-poster-code", ".mp-work-poster-title"], "works");
+  });
+}
+
+// UI-80 / UI-82: glass over a dark wallpaper. Nothing here is a control with a light surface of its own.
+const DARK_WALL = [["#6d4531", "#2c2a29"], "rgba(255, 255, 255, 0.35)"] as const;
+for (const width of [1440, 980]) {
+  test(`ui80 text on glass is readable over a dark wallpaper at ${width}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await signInAt(page, width, "m7a");
+    const html = page.locator("html");
+    const own = (await page.locator(".mp-wallpaper-img").getAttribute("src"))!;
+    const dark = await paintWallpaper(page, ...DARK_WALL);
+    const frame = width === 1440 ? [".mp-sidebar .mp-nav-item"] : [];
+    const readable = async (selectors: string[], where: string) => {
+      await applyAppearance(page, dark, 100, 100);
+      for (const name of ["data-glass-ink", "data-card-ink", "data-panel-card-ink"]) await expect(html).toHaveAttribute(name, "light");
+      await expectReadable(page, selectors, `${where} dark`);
+      await applyAppearance(page, own, 100, 100);
+      await expect(html).not.toHaveAttribute("data-card-ink", "light");
+      await expectReadable(page, selectors, `${where} default`);
+      await applyAppearance(page, dark, 100, 100);
+    };
+    await readable([...frame, ".mp-file-card-name", ".mp-file-card-meta"], "files as cards");
+    await page.getByRole("button", { name: "列表视图" }).click();
+    await page.locator(".mp-file-row").nth(1).click();
+    await readable([".mp-file-row .mp-file-row-name", ".mp-selection-header"], "files as a list");
+
+    await signInAt(page, width, "library");
+    await openNav(page, "影库");
+    await importDemoWorks(page, width);
+    await expect(page.locator(".mp-toast-text")).toBeVisible();
+    await readable([".mp-toolbar .mp-toolbar-leading", ".mp-toast-text"], "toolbar and toast");
+    await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name: "演员", exact: true }).click();
+    const hoverAndFocus = async (selector: string) => {
+      const target = page.locator(selector).first();
+      await target.hover();
+      await page.waitForTimeout(250);
+      await expectReadable(page, [`${selector}:hover`], "hover");
+      await target.focus();
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(250);
+      await expectReadable(page, [`${selector}:focus`], "focus");
+    };
+    await hoverAndFocus(".mp-lib-actor");
+    await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name: "标签", exact: true }).click();
+    await hoverAndFocus(".mp-lib-tag-row");
+    await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name: "作品", exact: true }).click();
+    await page.locator(".mp-work-poster-wall button.mp-work-poster").first().dblclick();
+    await expect(page.locator(".mp-work-reels")).toBeVisible();
+    await hoverAndFocus(".mp-lib-trail button");
+    await page.locator(".mp-work-reels").scrollIntoViewIfNeeded();
+    await readable([".mp-work-reels"], "video rows");
+  });
+}

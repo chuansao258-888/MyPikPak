@@ -38,7 +38,7 @@ describe("CollectionPageHeader shared controls (LIB-B28)", () => {
     const onIncludeDescendants = vi.fn();
     render(<CollectionPageHeader {...props} onImport={onImport} onView={onView} onIncludeDescendants={onIncludeDescendants} />);
     expect(screen.getByRole("button", { name: "导入…" }).className).toContain("mp-header-action");
-    expect(screen.getByRole("button", { name: "返回" }).className).toContain("mp-cinema-back");
+    expect(screen.getByRole("button", { name: "返回" }).className).toContain("mp-back-btn");
     fireEvent.click(screen.getByRole("button", { name: "列表视图" }));
     expect(onView).toHaveBeenCalledWith("list");
     expect(screen.queryByRole("button", { name: "海报" })).toBeNull();

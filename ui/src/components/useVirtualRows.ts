@@ -138,7 +138,8 @@ export function computeVirtualWindow(
   const totalHeight = Math.max(0, totalRows * stride - metrics.rowGap);
   const maxTop = Math.max(0, totalHeight - bounds.height);
   const effectiveTop = Math.min(bounds.top, maxTop);
-  const effectiveBottom = Math.min(totalHeight, effectiveTop + bounds.height);
+  // UI-81: what stands above the list in the scroller takes its part of the viewport.
+  const effectiveBottom = Math.min(totalHeight, bounds.top > maxTop ? effectiveTop + bounds.height : bounds.bottom);
   const overscan = options?.overscanViewport ? Math.ceil(bounds.height / stride) : viewMode === "grid" ? GRID_OVERSCAN_ROWS : LIST_OVERSCAN_ROWS;
   const visibleStart = Math.max(0, Math.floor(effectiveTop / stride));
   const visibleEnd = Math.min(totalRows - 1, Math.floor(Math.max(0, effectiveBottom - 1) / stride));
@@ -266,6 +267,9 @@ export function useVirtualRows({
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
     if (scrollContainer) resizeObserver?.observe(scrollContainer);
     if (listEl) resizeObserver?.observe(listEl);
+    // UI-81: a box around the list and what stands above it changes when that comes or goes.
+    const box = listEl?.parentElement;
+    if (box && box !== scrollContainer) resizeObserver?.observe(box);
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       scrollContainer?.removeEventListener("scroll", schedule);

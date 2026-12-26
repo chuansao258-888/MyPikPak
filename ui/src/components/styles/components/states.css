@@ -22,13 +22,6 @@
   font-size: var(--font-size-14);
 }
 
-/* UI-72: loading label on the bare page background shares the readability plate without shifting layout. */
-.mp-empty-region .mp-loading-state-label:not(:empty) {
-  background: var(--state-read-plate);
-  border-radius: var(--state-read-plate-radius);
-  box-shadow: var(--state-read-plate-shadow);
-}
-
 .mp-state-actions {
   display: inline-flex;
   gap: var(--space-10);

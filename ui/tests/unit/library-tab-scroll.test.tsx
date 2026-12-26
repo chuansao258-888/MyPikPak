@@ -59,6 +59,20 @@ const drivePort = {
   listDirectory: vi.fn(async () => ({ items: [] as DriveEntry[], nextCursor: null })),
 };
 
+const libraryPage = (port: LibraryPort) => (
+  <LibraryPage
+    libraryPort={port}
+    drivePort={drivePort as never}
+    sessionId={SESSION}
+    accountKey={ACCOUNT}
+    collectionsContent={() => null}
+    onPublishFeedback={vi.fn()}
+    importFolders={vi.fn(async () => undefined)}
+    importStatus={IDLE}
+    onImportStateChange={vi.fn()}
+  />
+);
+
 function stubScroll(panel: HTMLElement) {
   let top = 0;
   Object.defineProperty(panel, "scrollTop", {
@@ -81,19 +95,7 @@ describe("FB-08 library per-tab scroll restore", () => {
   it("restores each tab's scroll position and restores the wall after drill-in", async () => {
     const works = [work("1"), work("2")];
     const port = makePort(works);
-    const view = render(
-      <LibraryPage
-        libraryPort={port}
-        drivePort={drivePort as never}
-        sessionId={SESSION}
-        accountKey={ACCOUNT}
-        collectionsContent={() => null}
-        onPublishFeedback={vi.fn()}
-        importFolders={vi.fn(async () => undefined)}
-        importStatus={IDLE}
-        onImportStateChange={vi.fn()}
-      />,
-    );
+    const view = render(libraryPage(port));
     await waitFor(() => expect(view.container.querySelector(".mp-work-poster-wall")).toBeTruthy());
     const panel = screen.getByTestId("library-content-panel");
     const scroller = stubScroll(panel);
@@ -137,4 +139,18 @@ describe("FB-08 library per-tab scroll restore", () => {
     await waitFor(() => expect(view.container.querySelector(".mp-work-poster-wall")).toBeTruthy());
     expect(panel.scrollTop).toBe(333);
   });
+});
+
+it("ui76_the_header_stands_outside_the_scroller_and_belongs_to_the_page_menu", async () => {
+  const view = render(<div className="mp-main-col">{libraryPage(makePort([work("1")]))}</div>);
+  await waitFor(() => expect(view.container.querySelector(".mp-work-poster-wall")).toBeTruthy());
+  const page = view.container.querySelector<HTMLElement>(".mp-library-page")!;
+  const header = page.querySelector<HTMLElement>(".mp-sticky-page-header")!;
+  const scroller = page.querySelector<HTMLElement>(".mp-library-panel")!;
+  expect(scroller).not.toBe(page);
+  expect(header.compareDocumentPosition(scroller)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(header.querySelector(".mp-library-facets")).toBeTruthy();
+  expect(scroller.querySelector(".mp-work-poster-wall")).toBeTruthy();
+  fireEvent.contextMenu(header);
+  expect(await screen.findByRole("menu", { name: "影库空白处操作" })).toBeVisible();
 });

@@ -21,4 +21,19 @@ describe("computeVirtualWindow layout-switch clamping", () => {
     expect(win.visibleStartRow).toBeLessThanOrEqual(87);
     expect(win.endRow - win.startRow + 1).toBeGreaterThanOrEqual(13);
   });
+
+  it("ui81_what_stands_above_the_list_takes_its_part_of_the_viewport", () => {
+    const scrollContainer = document.createElement("div");
+    Object.defineProperty(scrollContainer, "clientHeight", { value: 400 });
+    scrollContainer.getBoundingClientRect = () => new DOMRect(0, 100, 400, 400);
+    const listEl = document.createElement("div");
+    const lastVisible = (listTop: number) => {
+      listEl.getBoundingClientRect = () => new DOMRect(0, listTop, 400, 1000);
+      return computeVirtualWindow(10, "list", null, listEl, scrollContainer, { metrics: { columns: 1, rowHeight: 100, rowGap: 0 } }).visibleEndRow;
+    };
+    expect(lastVisible(100), "no offset: four rows").toBe(3);
+    expect(lastVisible(250), "a card of 150 px above: two and a half rows").toBe(2);
+    expect(lastVisible(-50), "scrolled past the card").toBe(5);
+    expect(lastVisible(-500), "at the end").toBe(9);
+  });
 });

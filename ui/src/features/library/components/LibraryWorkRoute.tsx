@@ -17,6 +17,7 @@ interface Props {
   /** LUR2-4/R3: 影库 / … / <work> from the navigation stack. */
   trail: readonly LibraryTrailCrumb[];
   onTrail: (target: LibraryTrailTarget) => void;
+  onBack?: () => void;
   work: LibraryWork;
   folder: DriveEntry;
   detail: WorkDetail | null;
@@ -33,7 +34,7 @@ interface Props {
 }
 
 /** LIB-B17/LUR2-4: opening a work renders the shared WorkPage under the real
- *  path; the old BackButton is gone — crumbs, Alt+←, Esc and mouse-back return. */
+ *  path; the back button (UI-78), crumbs, Alt+←, Esc and mouse-back return. */
 export function LibraryWorkRoute({
   work,
   job,
@@ -41,6 +42,7 @@ export function LibraryWorkRoute({
   metadataSection,
   trail,
   onTrail,
+  onBack,
   folder,
   detail,
   summary,
@@ -87,7 +89,7 @@ export function LibraryWorkRoute({
   return (
     <>
       <div className="mp-work-route-bar">
-        <LibraryTrail crumbs={trail} onSelect={onTrail} />
+        <LibraryTrail crumbs={trail} onSelect={onTrail} onBack={onBack} />
       </div>
       <WorkPage
         labels={zhCN.shell.works.workPage}

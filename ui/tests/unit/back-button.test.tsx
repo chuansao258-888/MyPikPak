@@ -8,7 +8,9 @@ describe("BackButton (LIB-B28)", () => {
     const onClick = vi.fn();
     const view = render(<BackButton label="返回作品列表" onClick={onClick} />);
     const button = screen.getByRole("button", { name: "返回作品列表" });
-    expect(button.className).toContain("mp-cinema-back");
+    // UI-78: one look for files, library, collections and duplicates.
+    expect(button.className).toContain("mp-icon-button--glass");
+    expect(button.title).toContain("Alt+←");
     expect(button.textContent).toBe("");
     expect(view.container.querySelector("svg")).toBeTruthy();
     fireEvent.click(button);

@@ -64,7 +64,9 @@
   scroll-padding-top: var(--pinned-content-gap);
 }
 
-/* Soft Liquid Glass top edge fade when scrolled under the pinned title row. */
+/* Soft Liquid Glass top edge fade when scrolled under the pinned title row (UI-76: 影库 too).
+   At rest there is no mask, so nothing cuts the shadow or the rings of the first row. */
+.mp-library-panel[data-scrolled="true"],
 .mp-scroll-wrap--pinned .mp-content-scroll[data-scrolled="true"] {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0px, var(--color-black) 24px, var(--color-black) 100%);
   mask-image: linear-gradient(to bottom, transparent 0px, var(--color-black) 24px, var(--color-black) 100%);
@@ -105,7 +107,7 @@ body:has(.mp-selection-bar[data-open="true"]) {
   --list-bottom-clearance: var(--selection-bar-clearance);
 }
 
-.mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"]):not([style*="display: none"] *)):not(:has(.mp-library-page:not([style*="display: none"] *))) {
+.mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"], .mp-share-table):not([style*="display: none"] *)):not(:has(.mp-library-page:not([style*="display: none"] *))) {
   padding-bottom: var(--list-bottom-clearance);
   scroll-padding-bottom: var(--list-bottom-clearance);
 }
@@ -320,15 +322,6 @@ body:has(.mp-selection-bar[data-open="true"]) {
   min-width: 0;
 }
 
-/* UI-17: the page title and breadcrumb keep a light readability plate so their contrast
-   stays >= 4.5:1 over every wallpaper at brightness 60/120 and transparency 0/100. */
-.mp-page-title,
-.mp-crumb-path {
-  background: var(--surface-read-plate);
-  border-radius: var(--radius-8);
-  box-shadow: 0 0 0 var(--space-4) var(--surface-read-plate);
-}
-
 .mp-crumb-list {
   display: inline-flex;
   align-items: center;
@@ -519,19 +512,6 @@ body:has(.mp-selection-bar[data-open="true"]) {
   max-width: 420px;
   font-size: var(--font-size-14);
   color: var(--color-ink-secondary);
-}
-
-/* UI-72: state texts on the bare page background use the shared readability plate without shifting layout. */
-.mp-empty-region :is(.mp-empty-title, .mp-empty-desc):not(:empty) {
-  background: var(--state-read-plate);
-  border-radius: var(--state-read-plate-radius);
-  box-shadow: var(--state-read-plate-shadow);
-}
-
-:is(.mp-dialog, .mp-dialog-panel, [role="dialog"], .mp-content-panel, .mp-glass, .mp-glass-panel, .mp-glass-menu, .mp-notice-card, .mp-card) {
-  --state-read-plate: transparent;
-  --state-read-plate-radius: 0;
-  --state-read-plate-shadow: none;
 }
 
 @media (forced-colors: active) {

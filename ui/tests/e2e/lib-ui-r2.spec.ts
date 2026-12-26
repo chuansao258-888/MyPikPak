@@ -156,7 +156,7 @@ for (const width of [1440, 980]) {
       for (const card of Array.from(document.querySelectorAll<HTMLElement>(".mp-work-poster-wall .mp-work-poster-card"))) {
         const rect = card.getBoundingClientRect();
         const offset = rect.top - panelTop;
-        if (offset < 120 || offset + rect.height > panel.clientHeight - 40) continue;
+        if (offset < 24 || offset + rect.height > panel.clientHeight - 40) continue;
         const distance = Math.abs(offset + rect.height / 2 - center);
         if (distance < bestDistance) {
           bestDistance = distance;
@@ -170,7 +170,7 @@ for (const width of [1440, 980]) {
     const target = page.locator(`.mp-work-poster-wall .mp-work-poster-card[data-work-id="${targetId}"]`);
     await expect(target).toBeVisible();
     const offsetBefore = await cardOffset(target);
-    expect(offsetBefore).toBeGreaterThan(80);
+    expect(offsetBefore).toBeGreaterThanOrEqual(24);
 
     // 影库 crumb return: the same card sits at the same viewport offset and owns focus.
     // The id also exists on the 继续观看 shelf, so the restored copy must be the wall's.

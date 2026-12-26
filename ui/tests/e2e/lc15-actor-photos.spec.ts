@@ -78,7 +78,7 @@ async function expectToolsRow(page: Page, state: "idle" | "running" | "notice", 
       for (const button of row.querySelectorAll<HTMLElement>(".mp-btn")) if (button.scrollWidth > button.clientWidth + 1) faults.push(`${button.textContent} is cut`);
       const slotBox = parts[1]!.rect;
       for (const button of row.querySelectorAll<HTMLElement>(".mp-lib-photo-slot .mp-btn")) if (button.getBoundingClientRect().right > slotBox.right + 1) faults.push(`${button.textContent} outside its slot`);
-      const wide = document.querySelector<HTMLElement>(".mp-library-page")!;
+      const wide = document.querySelector<HTMLElement>(".mp-library-panel")!;
       if (wide.scrollWidth > wide.clientWidth) faults.push(`page scrolls sideways ${wide.scrollWidth} > ${wide.clientWidth}`);
       return faults;
     }), { message: `${state} at ${width}`, timeout: 2_000 }).toEqual([]);

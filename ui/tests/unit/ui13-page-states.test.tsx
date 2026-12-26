@@ -218,48 +218,27 @@ describe("UI-49 archive preview", () => {
   });
 });
 
-describe("UI-72 readability plate for states on the bare page background", () => {
-  it("ui72_bare_page_states_use_read_plate_without_padding_and_containers_keep_their_look", () => {
+describe("UI-72 states on the bare page background", () => {
+  it("ui72_state_texts_have_no_plate_on_the_page_or_in_a_container", () => {
     const removeStyles = addStylesheets("components/styles/components/content.css", "components/styles/components/states.css");
     try {
-      const bare = render(
-        <div className="mp-page">
-          <EmptyState icon="folder" title="此文件夹为空" description="拖入文件或新建文件夹。" />
-          <ErrorState title="读取失败" description="请稍后重试。" retryLabel="重试" onRetry={vi.fn()} />
-          <LoadingState delayMs={0} label="正在读取…" showLabel />
-          <EmptyState icon="folder" title="无说明" description="" />
-        </div>,
-      );
-      const titles = bare.container.querySelectorAll<HTMLElement>(".mp-empty-title");
-      const descs = bare.container.querySelectorAll<HTMLElement>(".mp-empty-desc");
-      const loadingLabel = bare.container.querySelector<HTMLElement>(".mp-loading-state-label")!;
-      for (const el of [titles[0]!, descs[0]!, titles[1]!, descs[1]!, loadingLabel]) {
-        const style = getComputedStyle(el);
-        expect(style.backgroundColor).toContain("255");
-        expect(style.borderRadius).toBe("8px");
-        expect(style.boxShadow).toContain("4px");
-        expect(style.paddingTop).toMatch(/^0(px)?$|^$/);
-        expect(style.paddingLeft).toMatch(/^0(px)?$|^$/);
-      }
-      // Empty description gets no stray plate dot.
-      expect(getComputedStyle(descs[2]!).boxShadow).toContain("none");
-      expect(getComputedStyle(descs[2]!).boxShadow).not.toContain("4px");
-      bare.unmount();
-
-      for (const containerClass of ["mp-dialog-panel", "mp-content-panel", "mp-glass", "mp-glass-panel", "mp-notice-card", "mp-card"]) {
-        const wrapped = render(
+      for (const containerClass of ["mp-page", "mp-dialog-panel", "mp-content-panel", "mp-glass", "mp-glass-panel", "mp-notice-card", "mp-card"]) {
+        const view = render(
           <div className={containerClass}>
-            <EmptyState icon="folder" title="容器空态" description="保持原样。" />
-            <LoadingState delayMs={0} label="容器加载…" showLabel />
+            <EmptyState icon="folder" title="此文件夹为空" description="拖入文件或新建文件夹。" />
+            <ErrorState title="读取失败" description="请稍后重试。" retryLabel="重试" onRetry={vi.fn()} />
+            <LoadingState delayMs={0} label="正在读取…" showLabel />
           </div>,
         );
-        for (const selector of [".mp-empty-title", ".mp-empty-desc", ".mp-loading-state-label"]) {
-          const style = getComputedStyle(wrapped.container.querySelector<HTMLElement>(selector)!);
-          expect(style.boxShadow, `${containerClass} ${selector}`).toContain("none");
-          expect(style.boxShadow, `${containerClass} ${selector}`).not.toContain("4px");
-          expect(style.borderRadius, `${containerClass} ${selector}`).toBe("0px");
+        const texts = view.container.querySelectorAll<HTMLElement>(".mp-empty-title, .mp-empty-desc, .mp-loading-state-label");
+        expect(texts).toHaveLength(5);
+        for (const text of texts) {
+          const style = getComputedStyle(text);
+          expect(style.backgroundColor, `${containerClass} ${text.className}`).toMatch(/^(?:rgba\(0, 0, 0, 0\)|transparent|)$/);
+          expect(style.boxShadow, `${containerClass} ${text.className}`).not.toMatch(/\d+px/);
+          expect(style.paddingLeft).toMatch(/^0(px)?$|^$/);
         }
-        wrapped.unmount();
+        view.unmount();
       }
     } finally {
       removeStyles();

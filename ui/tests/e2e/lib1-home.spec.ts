@@ -15,11 +15,11 @@ for (const width of [1440, 980]) {
     const panel = page.getByTestId("library-content-panel");
     await expect(panel).toBeVisible();
     expect(await panel.evaluate((node) => Boolean(node.closest(".mp-workspace-content, .mp-content-shell, main")))).toBe(true);
-    // The pinned header's surface spans the panel: no strip of page shows beside it.
+    // UI-76: the header stands above the scroller, at its whole width.
     const edges = await panel.evaluate((node) => {
-      const header = node.querySelector<HTMLElement>(".mp-sticky-page-header")!.getBoundingClientRect();
+      const header = node.closest(".mp-library-page")!.querySelector<HTMLElement>(".mp-sticky-page-header")!.getBoundingClientRect();
       const left = node.getBoundingClientRect().left + node.clientLeft;
-      return { left: header.left - left, right: left + node.clientWidth - header.right, overflow: node.scrollWidth - node.clientWidth };
+      return { left: header.left - left, right: node.getBoundingClientRect().right - header.right, overflow: node.scrollWidth - node.clientWidth };
     });
     expect(Math.abs(edges.left)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(edges.right)).toBeLessThanOrEqual(0.5);
@@ -60,7 +60,7 @@ for (const width of [1440, 980]) {
 
     await page.getByRole("button", { name: /^未刮削/ }).click();
     await expect(page.locator(".mp-work-poster-card")).toHaveCount(6);
-    await panel.getByRole("button", { name: /^全部/ }).click();
+    await page.locator(".mp-library-sticky").getByRole("button", { name: /^全部/ }).click();
     const sort = page.locator(width > 1120 ? ".mp-library-facets .mp-sort-trigger" : ".mp-library-facets .mp-sort-icon");
     await sort.click(); await page.getByRole("menuitemradio", { name: "番号", exact: true }).click();
     if (width > 1120) await expect(sort).toContainText("番号");
@@ -100,6 +100,8 @@ for (const width of [1440, 980]) {
 
     // LIB-B07: two-column work hero — first-viewport coverage at 1440×900, side-by-side at 980×720.
     const b07Card = wallLocator.locator('.mp-work-poster-card[data-work-id="lib-work-05"]');
+    // UI-81: only the rows of the viewport and those next to it are rendered, so go to the wall first.
+    await wallLocator.evaluate((node) => node.scrollIntoView({ block: "start" }));
     await b07Card.scrollIntoViewIfNeeded();
     await b07Card.locator(".mp-work-poster-title").dblclick();
     await expect(panel.getByRole("navigation", { name: "面包屑" }).getByRole("button", { name: "影库", exact: true })).toBeVisible();
@@ -142,8 +144,10 @@ test("library title row and the sidebar count fit the narrowest windows", async 
   await page.getByRole("button", { name: "影库", exact: true }).click();
   const panel = page.getByTestId("library-content-panel");
   await expect(panel.getByRole("button", { name: /从云盘导入/ })).toBeVisible();
-  // The last title-row tool stays inside the panel's content box.
-  expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  // The last title-row tool stays inside the header.
+  for (const box of [panel, page.locator(".mp-library-sticky")]) {
+    expect(await box.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  }
 
   await page.goto("/?scenario=transfer-mixed&chrome=hidden&delayMs=0", { timeout: 15_000 });
   await page.getByRole("button", { name: "使用 Google 登录" }).click();

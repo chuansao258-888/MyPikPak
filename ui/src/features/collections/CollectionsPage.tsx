@@ -442,8 +442,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     onDelete: routeFolder === null ? () => { void remove(); } : undefined,
     onBack: navigateBack,
   });
-  // UI-37: the narrow drawer starts at the library panel's left edge, below its sticky
-  // head (segments stay sharp and usable); the scrim covers the page behind that line.
+  // UI-37: the narrow drawer starts at the library page's left edge, below its
+  // header (segments stay sharp and usable); the scrim covers the page behind that line.
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
@@ -458,8 +458,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       return undefined;
     }
     const place = () => {
-      // The library panel carries a backdrop filter, so it is the containing block of the
-      // fixed drawer/scrim: offsets are measured from the panel's own box, not the window.
+      // The library page carries a backdrop filter, so it is the containing block of the
+      // fixed drawer/scrim: offsets are measured from its own box, not the window.
       const pageRect = page.getBoundingClientRect();
       const head = page.querySelector<HTMLElement>(".mp-library-sticky");
       const headBottom = head ? head.getBoundingClientRect().bottom : pageRect.top;
@@ -474,11 +474,9 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     observer?.observe(page);
     window.addEventListener("resize", place);
-    page.addEventListener("scroll", place, { passive: true });
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", place);
-      page.removeEventListener("scroll", place);
       clear();
     };
   }, [sidebar.isNarrow, sidebar.drawerOpen]);
@@ -552,6 +550,9 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     <section
       className="mp-collections-content mp-cinema-stage mp-content-panel"
       ref={contentRef}
+      aria-label={zhCN.common.collectionsHeader.title(hostedInLibrary)}
+      tabIndex={-1}
+      data-focus-sink
       data-work-glow={workGlowUrl ? "true" : undefined}
       data-scrolled={stageScrolled ? "true" : "false"}
       onScroll={(event) => setStageScrolled(event.currentTarget.scrollTop > 2)}

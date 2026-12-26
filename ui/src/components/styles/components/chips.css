@@ -73,7 +73,8 @@
 
 .mp-menu-trigger[data-active="true"] {
   color: var(--color-accent-text);
-  background: var(--color-accent-tint);
+  /* UI-74: the same plate as the active chip; the tint alone is no surface over a dark wallpaper. */
+  background: linear-gradient(var(--color-accent-tint), var(--color-accent-tint)), var(--surface-chip-plate);
   box-shadow: none;
 }
 

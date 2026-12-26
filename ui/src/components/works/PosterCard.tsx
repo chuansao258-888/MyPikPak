@@ -57,7 +57,7 @@ export const PosterCard = memo(function PosterCard({ labels, entry, summary, thu
     <div className="mp-work-poster-copy">
       <div className="mp-work-poster-code mp-text-truncate" title={displayCode ?? undefined}>{displayCode}</div>
       <button type="button" tabIndex={-1} className="mp-work-poster-title mp-text-clamp-2" title={displayTitle ?? entry.name} onClick={(event) => onSelect(event.ctrlKey || event.metaKey, event.shiftKey)} onDoubleClick={open}>{displayTitle ?? entry.name}</button>
+      <div className="mp-work-poster-meta">{subtitleBadge}{metaText}</div>
     </div>
-    <div className="mp-work-poster-meta">{subtitleBadge}{metaText}</div>
   </article>;
 });

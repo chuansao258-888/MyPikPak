@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { openLibraryImport, revealInScrapeList } from "./helpers/library";
 
 // H0 adversarial review, lane H-B (floating layers, scrape panel, collections,
 // clip popup). These assertions are the geometry contracts a unit test cannot
@@ -82,6 +82,7 @@ for (const width of [1440, 980]) {
 
     // L18: 无官方封面 is a warning badge with an icon, not the 匹配 success pill.
     const noCover = panel.locator('.mp-scrape-badge[data-status="no-cover"]');
+    await revealInScrapeList(panel, noCover);
     await expect(noCover).toBeVisible();
     await expect(noCover).toHaveText("无官方封面");
     expect(await noCover.locator("svg").count()).toBe(1);

@@ -79,7 +79,7 @@ for (const width of [1440, 980] as const) {
   test(`UI-19/21/26/31/37 library panel, scrollbar, tree and drawer at ${width}`, async ({ page }) => {
     test.setTimeout(120_000);
     await openLibrarySeeds(page, width);
-    const pageLocator = page.locator(".mp-library-page");
+    const pageLocator = page.locator(".mp-library-panel");
     await expect(pageLocator).toBeVisible();
     // UI-19: the library scroll container keeps the one shared app scrollbar (no native thin width).
     const scrollStyle = await pageLocator.evaluate((node) => {

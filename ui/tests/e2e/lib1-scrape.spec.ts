@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { openLibraryImport, revealInScrapeList } from "./helpers/library";
 
 for (const width of [1440, 980]) {
   test(`LIB-B08/B09/B21 preview, choose, write and edit a work at ${width}`, async ({ page }, testInfo) => {
@@ -19,7 +19,9 @@ for (const width of [1440, 980]) {
     const panel = page.getByRole("complementary", { name: "刮削预览" });
     await expect(panel.getByText("6 / 6")).toBeVisible();
     for (const label of ["匹配", "待选", "未找到匹配", "失败", "无官方封面", "写入未完成", "+3 个标签，+1 位演员"]) {
-      await expect(panel.getByText(label, { exact: true }).first()).toBeVisible();
+      const shown = panel.getByText(label, { exact: true }).first();
+      await revealInScrapeList(panel, shown);
+      await expect(shown).toBeVisible();
     }
     const box = await panel.boundingBox();
     const content = await page.getByTestId("library-content-panel").boundingBox();
@@ -31,6 +33,7 @@ for (const width of [1440, 980]) {
     await page.screenshot({ path: testInfo.outputPath("preview.png") });
     await expect(panel.getByRole("checkbox", { name: "覆盖已有封面" })).not.toBeChecked();
     const ambiguous = panel.getByRole("listitem").filter({ hasText: "待选" }).first();
+    await revealInScrapeList(panel, ambiguous);
     await expect(ambiguous.getByRole("checkbox")).toBeDisabled();
     await panel.getByText("全选", { exact: true }).click();
     const commit = panel.getByRole("button", { name: "写入云盘" });
@@ -87,8 +90,8 @@ for (const width of [1440, 980]) {
     await expect(button("刮削")).toBeVisible();
     await posters.nth(1).click({ button: "right" });
     await page.getByRole("menuitem", { name: "刮削" }).click();
-    // LIB-B33b: the two named works join the job and stand first; the results before them stay.
-    await expect(panel.getByText("5 / 5")).toBeVisible();
+    // LIB-B33b: the two named works stand first; the results before them stay. LIB-B71: the job keeps its six works, the written one too.
+    await expect(panel.getByText("6 / 6")).toBeVisible();
     await expect(panel.getByRole("listitem").nth(0)).toContainText("ABP-888");
     await expect(panel.getByRole("listitem").nth(1)).toContainText("ABP-124");
   });

@@ -1,8 +1,8 @@
 import type { HTMLAttributes, MouseEvent } from "react";
 
 export interface OverlayScrimProps extends HTMLAttributes<HTMLDivElement> {
-  /** "modal" covers the viewport; "column" dims a scrolling content column. */
-  mode?: "modal" | "column";
+  /** "modal" covers the viewport; "column" dims a scrolling content column; "clear" draws nothing and only takes the click. */
+  mode?: "modal" | "column" | "clear";
   /** Clicking the scrim itself dismisses the owning overlay. */
   onDismiss?: () => void;
   className?: string;

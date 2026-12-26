@@ -18,6 +18,7 @@ import {
   useCompactViewport,
 } from "../../components";
 import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
+import { BackButton } from "../../components/BackButton";
 import { PAGE_KEYS } from "../../components/shortcuts";
 import { Truncate } from "../../components/Truncate";
 import { useThumbnails } from "../../components/useThumbnails";
@@ -190,9 +191,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
       <PageHeader
         title={t.title}
         leading={
-          <IconButton size="md" appearance="glass" label={t.back} className="mp-files-back-btn mp-lit mp-press" onClick={onBack}>
-            <Icon name="chevron-left" size={16} />
-          </IconButton>
+          <BackButton label={t.back} onClick={onBack} />
         }
         meta={scopeLabel}
         tools={

@@ -3,10 +3,9 @@
    from features/collections/collections-works.css (M1 batch, 2026-12-19). Relative order
    and values are unchanged. */
 
-.mp-cinema-back { background: transparent; border: 0; color: inherit; cursor: pointer; font-size: var(--font-size-13); display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; }
-.mp-cinema-back:hover { background: var(--surface-secondary-btn-bg); }
 
-.mp-work-poster-scroll { flex: none; padding: var(--space-5); }
+/* UI-78: the room for the focus ring lies outside, so the covers start on the page's left edge. */
+.mp-work-poster-scroll { flex: none; margin-inline: calc(var(--space-5) * -1); padding: var(--space-5); }
 /* LIB-R1-1: the grid carries NO padding of its own — the virtualiser's spacer
    padding must be the only thing setting the wall height, or a full-render frame
    (spacer undefined) flips against the base padding and the thumb jumps 10 px. */
@@ -70,12 +69,14 @@
 .mp-work-poster-frame:hover .mp-work-play, .mp-work-poster-frame:focus-within .mp-work-play { opacity: 1; }
 .mp-work-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; background: var(--color-black-35); }
 .mp-work-progress::after { content: ""; display: block; width: var(--work-progress); height: 100%; background: var(--color-accent); }
-.mp-work-poster-title { display: -webkit-box; width: 100%; height: 2.7em; margin-top: var(--space-9); overflow: hidden; -webkit-box-orient: vertical; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: var(--font-size-14); font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }
-.mp-work-poster-copy { min-width: 0; margin-top: var(--space-8); }
+.mp-work-poster-title { display: -webkit-box; width: 100%; max-height: 2.7em; margin-top: var(--space-9); overflow: hidden; -webkit-box-orient: vertical; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: var(--font-size-14); font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }
+/* LIB-R1-1: every card has the height of one code line, two title lines and one meta
+   line, so the wall has one stride regardless of content. UI-75: the lines stand
+   together under their own cover; what they leave over lies below them. */
+.mp-work-poster-copy { min-width: 0; height: calc(var(--font-size-12) * 1.2 + var(--font-size-14) * 2.7 + var(--space-2) + 20px); margin-top: var(--space-8); }
 .mp-work-poster-copy .mp-work-poster-title { margin-top: 0; }
-.mp-work-poster-code { overflow: hidden; min-height: 1.2em; line-height: 1.2; color: var(--color-ink-secondary); font-size: var(--font-size-12); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* LIB-R1-1: every card reserves the same code line, two title lines and one meta
-   line (badge/empty included) so the wall has one stride regardless of content. */
+.mp-work-poster-code:empty { display: none; }
+.mp-work-poster-code { overflow: hidden; line-height: 1.2; color: var(--color-ink-secondary); font-size: var(--font-size-12); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mp-work-poster-meta { display: flex; align-items: center; height: 20px; margin-top: var(--space-2); overflow: hidden; color: var(--color-ink-secondary); font-size: var(--font-size-12); }
 
 .mp-work-reels { overflow: hidden; border-radius: var(--radius-14); background: var(--surface-card-bg); box-shadow: 0 0 0 1px var(--surface-border-color); }

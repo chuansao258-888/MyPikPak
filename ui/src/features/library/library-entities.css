@@ -54,7 +54,7 @@
 .mp-lib-tag-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-ink-primary); white-space: nowrap; }
 .mp-lib-tag-row-count { flex: none; margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.mp-lib-entity-bar { display: flex; align-items: center; gap: var(--space-12); margin-bottom: var(--space-10); }
+.mp-lib-entity-bar { margin-bottom: var(--space-10); }
 .mp-lib-entity-header { display: flex; align-items: center; gap: var(--space-24); padding: var(--space-2) 0 var(--space-16); }
 .mp-lib-entity-header h1 { margin: 0; color: var(--color-ink-strong); font: 600 var(--font-size-32)/1.2 var(--cinema-title-font, serif); }
 .mp-lib-entity-header p { margin: var(--space-6) 0 0; color: var(--color-ink-secondary); font-size: var(--font-size-body); }

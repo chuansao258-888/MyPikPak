@@ -122,7 +122,8 @@
   --surface-card-border-color: transparent;
   --surface-card-stroke: linear-gradient(135deg, rgb(255 255 255 / 95%), rgb(153 186 199 / 20%) 35%, rgb(232 247 255 / 75%) 70%, rgb(171 204 219 / 45%));
   --surface-toolbar-action-border: #8e8e93;
-  --surface-view-icon: #59636d;
+  --view-icon-ink: #59636d;
+  --surface-view-icon: var(--view-icon-ink);
   --surface-view-icon-active: #202124;
   --surface-hair-color: rgba(15, 23, 42, 0.08);
   --surface-panel-shadow: 0 10px 24px rgba(50, 79, 104, 0.08), 0 3px 5px rgba(19, 51, 79, 0.08);
@@ -454,7 +455,7 @@
     --surface-card-stroke: none;
     --surface-hair-color: CanvasText;
     --surface-toolbar-action-border: ButtonText;
-    --surface-view-icon: ButtonText;
+    --view-icon-ink: ButtonText;
     --surface-view-icon-active: Highlight;
     --surface-highlight-shadow: 0 0 transparent;
     --fx-specular-display: none;
@@ -504,14 +505,9 @@
   --surface-secondary-btn-bg: #ffffff;
   --surface-secondary-btn-hover: #f6f8fa;
   --surface-secondary-btn-press: #edf0f4;
-  /* UI-17: readability plates keep title, breadcrumb and the active chip >= 4.5:1 over
-     every wallpaper at brightness 60/120 and transparency 0/100. */
-  --surface-read-plate: rgb(255 255 255 / 0.9);
+  /* UI-17: the readability plate keeps the active chip >= 4.5:1 over every wallpaper at
+     brightness 60/120 and transparency 0/100. Text without a surface: wallpaper-ink.css. */
   --surface-chip-plate: rgb(255 255 255 / 0.9);
-  /* UI-72: state-text readability plate; containers (dialogs, panels, cards, glass) reset these. */
-  --state-read-plate: var(--surface-read-plate);
-  --state-read-plate-radius: var(--radius-8);
-  --state-read-plate-shadow: 0 0 0 var(--space-4) var(--surface-read-plate);
 
   /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
   --tint-video: #eceafb;    --hue-video: #6b5bd6;
@@ -628,6 +624,43 @@
     --surface-highlight-shadow: 0 0 transparent;
     --fx-specular-display: none;
   }
+}
+
+/* UI-74: the content panel follows 透明度 to its end (50: 0.86 white, 100: nothing), with its blur,
+   ring and work glow. The two factors are repeated in app/appearance/wallpaperInk.ts. Cards, menus
+   and dialogs keep the floor of their own tokens. */
+:root {
+  --content-panel-presence: clamp(0, calc((var(--glass-alpha-scale) - 0.35) / 0.65), 1);
+  --surface-content-panel-bg: rgb(255 255 255 / clamp(0, calc(1.3231 * (var(--glass-alpha-scale) - 0.35)), 0.98));
+  --surface-content-panel-filter: blur(calc(28px * var(--glass-blur-scale) * var(--content-panel-presence))) saturate(calc(1 + 0.4 * var(--content-panel-presence)));
+  --surface-content-panel-ring: inset 0 0 0 1px rgb(255 255 255 / calc(0.72 * var(--content-panel-presence)));
+  /* UI-77: the glass of the scrape panel, which lies over text; opaque wherever --surface-elevated-bg is. */
+  --surface-over-text-bg: rgb(246 248 251 / max(0.92, var(--glass-el-alpha)));
+
+  /* UI-74: light ink on a dark wallpaper, used by wallpaper-ink.css only. */
+  --ink-shadow: none;
+  --wall-ink-light: #ffffff;
+  --wall-ink-light-shadow: 0 0 1px rgb(16 20 28 / 90%), 0 0 2px rgb(16 20 28 / 90%), 0 0 3px rgb(16 20 28 / 70%), 0 0 5px rgb(16 20 28 / 35%);
+  --wall-ink-light-hover: rgb(255 255 255 / 16%);
+  --wall-ink-light-glass: rgb(20 24 32 / 34%);
+  --wall-ink-light-float: rgb(20 24 32 / 55%);
+  --wall-ink-dark-float: rgb(255 255 255 / 62%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --content-panel-presence: 1;
+    --surface-content-panel-bg: var(--surface-content-bg);
+    --surface-content-panel-filter: none;
+    --surface-content-panel-ring: inset 0 0 0 1px var(--surface-border-color);
+    --surface-over-text-bg: var(--surface-elevated-bg);
+  }
+}
+:root:is([data-reduced-transparency="true"], [data-high-contrast="true"]) {
+  --content-panel-presence: 1;
+  --surface-content-panel-bg: var(--surface-content-bg);
+  --surface-content-panel-filter: none;
+  --surface-content-panel-ring: inset 0 0 0 1px var(--surface-border-color);
+  --surface-over-text-bg: var(--surface-elevated-bg);
 }
 
 /* UIF Phase 2 shell lane: exact literal values (UI-R67 / orchestrator 2026-12-17 items 1, 10). */

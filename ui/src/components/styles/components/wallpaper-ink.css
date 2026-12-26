@@ -1,0 +1,300 @@
+/* The one place for the ink on the wallpaper and on glass; glass has its own part (UI-80) at the end.
+   UI-74: text that lies on the wallpaper or on the content panel, without a surface of its own.
+   app/hooks/useWallpaperInk.ts sets data-page-ink and data-panel-ink on the root; a panel
+   that is dense enough has no attribute and keeps its normal inks. New text on a page or panel: add
+   its class to the list below, nothing else. Controls, cards, menus and dialogs never get in here.
+   Without the wallpaper (reduced transparency, forced colours) nothing of this applies. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  :root[data-page-ink="dark"]:not([data-reduced-transparency="true"]) .mp-scroll-wrap,
+  :root[data-panel-ink="dark"]:not([data-reduced-transparency="true"]) .mp-content-panel {
+    --wall-ink: var(--color-ink-primary);
+    --wall-ink-shadow: none;
+    --wall-ink-hover: var(--color-hover-ink);
+    --wall-ink-glass: var(--surface-glass-bg);
+  }
+
+  :root[data-page-ink="light"]:not([data-reduced-transparency="true"]) .mp-scroll-wrap,
+  :root[data-panel-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel {
+    --wall-ink: var(--wall-ink-light);
+    --wall-ink-shadow: var(--wall-ink-light-shadow);
+    --wall-ink-hover: var(--wall-ink-light-hover);
+    --wall-ink-glass: var(--wall-ink-light-glass);
+    --icon-button-glass-bg: var(--wall-ink-light-glass);
+    --focus-ring: 2px solid var(--wall-ink-light);
+    /* Segments and view toggles are half transparent; over a dark wallpaper only their full ink is readable. */
+    --surface-view-icon: var(--surface-view-icon-active);
+  }
+
+  /* Light surfaces inside a page with light ink take nothing of it over. */
+  :root:not([data-panel-ink="light"]) .mp-content-panel,
+  :root[data-high-contrast="true"] .mp-content-panel,
+  .mp-scroll-wrap .mp-glass-panel:not(.mp-collections-sidebar) {
+    --focus-ring: 2px solid var(--color-accent-ring);
+    --icon-button-glass-bg: transparent;
+    --surface-view-icon: var(--view-icon-ink);
+  }
+
+  /* The panel is opaque under high contrast. */
+  @media (prefers-contrast: more) {
+    :root[data-panel-ink] .mp-content-panel.mp-content-panel {
+      --wall-ink: var(--color-ink-primary);
+      --wall-ink-shadow: none;
+      --wall-ink-hover: var(--color-hover-ink);
+      --wall-ink-glass: var(--surface-glass-bg);
+      --focus-ring: 2px solid var(--color-accent-ring);
+      --icon-button-glass-bg: transparent;
+      --surface-view-icon: var(--view-icon-ink);
+    }
+  }
+
+  /* The tree beside the open list is glass on the panel: its tint follows the ink. */
+  :root[data-panel-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel .mp-collections-sidebar {
+    --surface-content-bg: var(--wall-ink-glass);
+  }
+  /* UI-77: as a drawer it is solid (sidebar.css) and has the dark ink. */
+  @media (max-width: 1024px) {
+    .mp-content-panel .mp-collections-sidebar {
+      --wall-ink: var(--color-ink-primary);
+      --wall-ink-shadow: none;
+      --wall-ink-hover: var(--color-hover-ink);
+      --wall-ink-glass: var(--surface-glass-bg);
+      --focus-ring: 2px solid var(--color-accent-ring);
+      --icon-button-glass-bg: transparent;
+    }
+  }
+
+  :is(
+    :root[data-page-ink]:not([data-reduced-transparency="true"]) .mp-scroll-wrap :not(.mp-content-panel *),
+    :root[data-panel-ink]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel *
+  ):is(
+    /* page header */
+    .mp-page-title, .mp-page-meta, .mp-crumb-list, .mp-crumb-overflow-wrap > :not(.mp-crumb-popover),
+    .mp-share-page-header p, .mp-trash-count, .mp-transfer-total-speed,
+    .mp-search-coverage-tag, .mp-search-sort-fallback,
+    .mp-duplicates-summary, .mp-duplicates-select-field > label, .mp-duplicate-preferred-folder > span,
+    .mp-archive-crumb, .mp-archive-crumb-group, .mp-archive-selection-tools > span,
+    .mp-archive-loaded-count, .mp-cloud-loaded-count,
+    .mp-icon-button--default, .mp-icon-button--glass, .mp-btn--ghost,
+    /* loading, empty and error state */
+    .mp-empty-title, .mp-empty-desc, .mp-loading-state,
+    /* works, performers, series, studios, tags */
+    .mp-library-shelf h2, .mp-work-poster-copy,
+    .mp-lib-avatar, .mp-lib-actor-name, .mp-lib-entity-card-name, .mp-lib-entity-count, .mp-lib-photo-text,
+    .mp-lib-entity-header :is(h1, p), .mp-lib-tag-row, .mp-lib-trail,
+    /* collections */
+    .mp-cinema-title :is(h1, h2), .mp-cinema-meta, .mp-collection-breadcrumb,
+    .mp-collections-sidebar-head > span:first-child, .mp-collection-tree-name, .mp-collection-count-slot,
+    .mp-collection-local-controls .mp-checkbox-text, .mp-child-collection-strip h2, .mp-collection-unknown,
+    /* work page */
+    .mp-work-heading h1, .mp-work-heading > p, .mp-work-facts, .mp-work-also, .mp-work-section h2,
+    .mp-lib-meta dt, .mp-lib-meta-plain, .mp-lib-meta-link, .mp-lib-person, .mp-lib-copy, .mp-lib-copy-state,
+    .mp-lib-subtitle, .mp-lib-meta-unscraped
+  ):not(
+    /* the same classes on a surface of its own keep the dark ink */
+    :is(.mp-glass-panel:not(.mp-collections-sidebar), .mp-list-panel, .mp-card, .mp-file-card, .mp-duplicate-card, .mp-notice-card,
+      .mp-share-table-wrap, .mp-external-items, .mp-selection-header, .mp-collection-overview-card, .mp-work-reels, .mp-lib-tag,
+      .mp-scrape-incomplete, .mp-scrape-dock, .mp-field-shell, .mp-glass-menu, [role="dialog"], [role="menu"]) *
+  ) {
+    --color-ink-primary: var(--wall-ink);
+    --color-ink-strong: var(--wall-ink);
+    --color-ink-secondary: var(--wall-ink);
+    --color-ink-muted: var(--wall-ink);
+    --color-ink-subtle: var(--wall-ink);
+    --color-ink-location: var(--wall-ink);
+    --color-accent-link: var(--wall-ink);
+    --color-accent-text: var(--wall-ink);
+    --color-danger-text: var(--wall-ink);
+    --color-hover-ink: var(--wall-ink-hover);
+    --surface-glass-bg: var(--wall-ink-glass);
+    --ink-shadow: var(--wall-ink-shadow);
+    color: var(--wall-ink);
+  }
+
+  /* UI-82: hover, focus and pressed of what takes the light ink never paint a light ground under it. */
+  :is(
+    :root[data-page-ink="light"]:not([data-reduced-transparency="true"]) .mp-scroll-wrap :not(.mp-content-panel *),
+    :root[data-panel-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-content-panel *
+  ):is(.mp-lib-actor, .mp-lib-tag-row, .mp-lib-copy, .mp-lib-trail, .mp-collection-breadcrumb, .mp-icon-button--glass) {
+    --surface-card-hover-bg: var(--wall-ink-hover);
+    --surface-secondary-btn-bg: var(--wall-ink-hover);
+  }
+  /* 显示目录树 is a card with the dark ink, so it keeps the white which that ink needs. */
+  :root[data-panel-ink]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-collection-show-tree {
+    --surface-card-bg: var(--surface-over-text-bg);
+  }
+}
+
+/* UI-80: text and icons on glass. Where a surface is not light enough for its normal inks, one ink stands
+   for all of them. useWallpaperInk.ts chooses it from the white of the surface and of what lies under it.
+   New glass that holds text: add it to the first list below. A new control with a light surface of its own:
+   add it to the second, which gives the normal inks back. An opaque or solid surface needs neither. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
+  :root {
+    --plain-ink-primary: var(--color-ink-primary);
+    --plain-ink-strong: var(--color-ink-strong);
+    --plain-ink-secondary: var(--color-ink-secondary);
+    --plain-ink-muted: var(--color-ink-muted);
+    --plain-ink-subtle: var(--color-ink-subtle);
+    --plain-ink-location: var(--color-ink-location);
+    --plain-accent-link: var(--color-accent-link);
+    --plain-accent-text: var(--color-accent-text);
+    --plain-danger: var(--color-danger);
+    --plain-danger-text: var(--color-danger-text);
+    --plain-success: var(--color-success);
+    --plain-warning: var(--color-warning);
+    --plain-star-ink: var(--color-star-ink);
+    --plain-pin-ink: var(--color-pin-ink);
+    --plain-hover-ink: var(--color-hover-ink);
+    --plain-hover-row: var(--color-slate-04);
+    --plain-hover-nav: var(--color-slate-045);
+    --plain-hover-bar: var(--color-slate-06);
+    --plain-focus-ring: var(--focus-ring);
+  }
+
+  /* A card, list or notice on the wallpaper; the same on the content panel, with what floats over a list;
+     the thin glass of the window's frame and of the selection header. */
+  :root[data-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
+    --glass-ink: var(--color-ink-primary);
+    --glass-ink-shadow: none;
+  }
+  :root[data-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) {
+    --glass-ink: var(--wall-ink-light);
+    --glass-ink-shadow: var(--wall-ink-light-shadow);
+  }
+  :root[data-panel-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-content-panel, .mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
+    --glass-ink: var(--plain-ink-primary);
+    --glass-ink-shadow: none;
+  }
+  :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-content-panel, .mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
+    --glass-ink: var(--wall-ink-light);
+    --glass-ink-shadow: var(--wall-ink-light-shadow);
+  }
+  :root:not([data-panel-card-ink]) :is(.mp-content-panel, .mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
+    --glass-ink: initial;
+    --glass-ink-shadow: initial;
+  }
+  :root[data-glass-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar, .mp-selection-header:not(.mp-content-panel *)) {
+    --glass-ink: var(--plain-ink-primary);
+    --glass-ink-shadow: none;
+  }
+  :root[data-glass-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar, .mp-toolbar, .mp-selection-header:not(.mp-content-panel *)) {
+    --glass-ink: var(--wall-ink-light);
+    --glass-ink-shadow: var(--wall-ink-light-shadow);
+  }
+  :root:not([data-glass-ink]) :is(.mp-sidebar, .mp-toolbar, .mp-selection-header:not(.mp-content-panel *)) {
+    --glass-ink: initial;
+    --glass-ink-shadow: initial;
+  }
+
+  :root:is([data-glass-ink], [data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(
+    .mp-sidebar, .mp-toolbar, .mp-selection-bar, .mp-bubble-ball,
+    .mp-file-card, .mp-list-panel, .mp-glass-panel, .mp-notice-card, .mp-drop-pill, .mp-selection-header, .mp-bubble-panel,
+    .mp-work-reels, .mp-work-others-toggle, .mp-scrape-incomplete, .mp-share-table-wrap, .mp-external-items,
+    .mp-cloud-task-list, .mp-duplicate-card, .mp-collection-overview-card, .mp-empty-icon
+  ):not(
+    /* the tree has the ink of its panel, or is a solid drawer; these are light by themselves */
+    .mp-collections-sidebar, .mp-history-list-panel, :is([role="dialog"], [role="menu"], .mp-dialog-panel, .mp-glass-menu, .mp-scrape-panel) *
+  ) {
+    --color-ink-primary: var(--glass-ink, var(--plain-ink-primary));
+    --color-ink-strong: var(--glass-ink, var(--plain-ink-strong));
+    --color-ink-secondary: var(--glass-ink, var(--plain-ink-secondary));
+    --color-ink-muted: var(--glass-ink, var(--plain-ink-muted));
+    --color-ink-subtle: var(--glass-ink, var(--plain-ink-subtle));
+    --color-ink-location: var(--glass-ink, var(--plain-ink-location));
+    --color-accent-link: var(--glass-ink, var(--plain-accent-link));
+    --color-accent-text: var(--glass-ink, var(--plain-accent-text));
+    --color-danger: var(--glass-ink, var(--plain-danger));
+    --color-danger-text: var(--glass-ink, var(--plain-danger-text));
+    --color-success: var(--glass-ink, var(--plain-success));
+    --color-warning: var(--glass-ink, var(--plain-warning));
+    --color-star-ink: var(--glass-ink, var(--plain-star-ink));
+    --color-pin-ink: var(--glass-ink, var(--plain-pin-ink));
+    --color-hover-ink: color-mix(in srgb, var(--glass-ink, var(--color-black)) 12%, transparent);
+    --color-slate-04: var(--color-hover-ink);
+    --color-slate-045: var(--color-hover-ink);
+    --color-slate-06: var(--color-hover-ink);
+    --surface-view-icon: var(--surface-view-icon-active);
+    --focus-ring: 2px solid var(--glass-ink, var(--color-accent-ring));
+    --ink-shadow: var(--glass-ink-shadow, none);
+    color: var(--color-ink-primary);
+  }
+
+  :root:is([data-glass-ink], [data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(
+    /* controls */
+    .mp-btn--primary, .mp-btn--secondary, .mp-btn--glass, .mp-toolbar-action, .mp-toolbar-more, .mp-filter-chip, .mp-menu-trigger,
+    .mp-segmented, .mp-view-toggle, .mp-select-trigger, .mp-input, .mp-field-shell, .mp-search-field, .mp-checkbox-box, .mp-switch,
+    .mp-work-reel-play, .mp-lib-tag,
+    /* badges, tiles and pictures */
+    .mp-nav-badge, .mp-bubble-badge, .mp-avatar, .mp-notice-icon, .mp-type-tile, .mp-task-tile, .mp-bubble-row-tile, .mp-file-card-thumb,
+    .mp-file-card .mp-select-circle, .mp-work-reel-thumb, .mp-duplicate-thumb,
+    .mp-sidebar-account-card, .mp-sidebar-account-settings,
+    /* what opens over a surface */
+    .mp-select-list, .mp-drive-menu
+  ) {
+    --color-ink-primary: var(--plain-ink-primary);
+    --color-ink-strong: var(--plain-ink-strong);
+    --color-ink-secondary: var(--plain-ink-secondary);
+    --color-ink-muted: var(--plain-ink-muted);
+    --color-ink-subtle: var(--plain-ink-subtle);
+    --color-ink-location: var(--plain-ink-location);
+    --color-accent-link: var(--plain-accent-link);
+    --color-accent-text: var(--plain-accent-text);
+    --color-danger: var(--plain-danger);
+    --color-danger-text: var(--plain-danger-text);
+    --color-success: var(--plain-success);
+    --color-warning: var(--plain-warning);
+    --color-star-ink: var(--plain-star-ink);
+    --color-pin-ink: var(--plain-pin-ink);
+    --color-hover-ink: var(--plain-hover-ink);
+    --color-slate-04: var(--plain-hover-row);
+    --color-slate-045: var(--plain-hover-nav);
+    --color-slate-06: var(--plain-hover-bar);
+    --ink-shadow: none;
+  }
+
+  /* Not quite white: only the full ink is readable there. */
+  :root[data-glass-ink]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-sidebar .mp-sidebar-account-card, .mp-sidebar .mp-sidebar-account-settings, .mp-history-list-panel) {
+    --color-ink-secondary: var(--plain-ink-primary);
+    --color-ink-muted: var(--plain-ink-primary);
+  }
+  :root[data-glass-ink]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-brand-name { color: var(--color-ink-primary); }
+
+  :root:is([data-glass-ink], [data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-task-meta, .mp-download-meta, .mp-cloud-task-meta) { opacity: 1; }
+
+  /* The coloured signs of a notice and of a row in the bubble stand on white. */
+  :root:is([data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-notice-icon, .mp-bubble-row-tile) {
+    --color-accent-tint: var(--color-white-90);
+    --color-success-tint: var(--color-white-90);
+    --glass-surface-subtle: var(--color-white-90);
+    --color-ok-tint: var(--color-white-90);
+    --color-info-tint: var(--color-white-90);
+    --color-warning-tint: var(--color-white-90);
+    --color-danger-soft: var(--color-white-90);
+  }
+
+  /* These float over pictures and cards of any colour: their glass follows the ink. */
+  :root[data-panel-card-ink="light"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill) {
+    --surface-glass-bg: var(--wall-ink-light-float);
+    --surface-elevated-bg: var(--wall-ink-light-float);
+  }
+  :root[data-panel-card-ink="dark"]:not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-selection-bar, .mp-bubble-ball, .mp-toast, .mp-drop-pill, .mp-bubble-panel) {
+    --surface-glass-bg: var(--wall-ink-dark-float);
+    --surface-elevated-bg: var(--wall-ink-dark-float);
+  }
+  :root:is([data-glass-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) .mp-bubble-ball {
+    --color-accent: var(--color-ink-primary);
+    --color-accent-tint-strong: color-mix(in srgb, var(--color-ink-primary) 24%, transparent);
+  }
+
+  /* A dialog or menu keeps its dark ink, so over a dark page it keeps the white which that ink needs
+     (the floor is the white at which the ink changes, so the slider makes no step). */
+  :root:root:root:is([data-card-ink], [data-panel-card-ink]):not([data-reduced-transparency="true"], [data-high-contrast="true"]) :is(.mp-dialog-panel, .mp-glass-menu, .mp-date-picker-shell, .mp-search-overlay):not(.mp-scrape-panel) {
+    --surface-elevated-bg: rgb(246 248 251 / max(0.55, var(--glass-el-alpha)));
+    --surface-menu-bg: var(--surface-elevated-bg);
+    --color-ink-secondary: var(--plain-ink-primary);
+    --color-ink-muted: var(--plain-ink-primary);
+    --color-ink-subtle: var(--plain-ink-primary);
+    --color-accent-link: var(--plain-ink-primary);
+    --color-accent-text: var(--plain-ink-primary);
+  }
+}

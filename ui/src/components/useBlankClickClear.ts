@@ -42,7 +42,7 @@ const NON_BLANK_SELECTOR = [
   ".mp-crumb-popover",
 ].join(", ");
 
-const OPEN_OVERLAY_SELECTOR = '[role="menu"], dialog[open], [role="dialog"], [role="alertdialog"]';
+export const OPEN_OVERLAY_SELECTOR = '[role="menu"], dialog[open], [role="dialog"], [role="alertdialog"]';
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
 
 function isScrollbarClick(target: Element, event: MouseEvent | PointerEvent): boolean {

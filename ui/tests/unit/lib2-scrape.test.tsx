@@ -249,12 +249,9 @@ describe("LIB2-3 scrape progress entry", () => {
     expect(port.scrapePreview).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(within(panel).getAllByText("匹配", { exact: true })).toHaveLength(3));
 
-    // Panel-level 重试 sends remaining not_found/failed folder (lib-work-4) via scrapeRetry and keeps row 1 & 2 checked.
-    const panelRetry = panel.querySelector<HTMLButtonElement>(".mp-scrape-scroll > button");
-    expect(panelRetry).not.toBeNull();
-    // UI-44: it retries every row without a match, so it says so (a row has its own 重试).
-    expect(panelRetry).toHaveTextContent("全部重试");
-    fireEvent.click(panelRetry!);
+    // UI-77: one row without a match has its own 重试 and no 全部重试; it goes via scrapeRetry and keeps row 1 & 2 checked.
+    expect(within(panel).queryByRole("button", { name: "全部重试" })).toBeNull();
+    fireEvent.click(within(panel.querySelectorAll<HTMLElement>(".mp-scrape-row")[3]!).getByRole("button", { name: "重试" }));
     await waitFor(() => expect(retryCalls[1]).toEqual({
       expectedSessionId: "session", jobId: "job-r", folderIds: ["lib-work-4"],
     }));
@@ -284,7 +281,7 @@ describe("LIB2-3 scrape progress entry", () => {
     await answer(0, { outcome: { kind: "matched", value: CANDIDATE }, refusedBy: null });
     expect(await screen.findByRole("button", { name: "获取中 1/2" })).toBeVisible();
     await answer(1, { outcome: { kind: "failed", value: "scrape_source_unavailable" }, refusedBy: "jav_db" });
-    expect(screen.getByText("JavDB 暂时不可用")).toBeVisible();
+    expect(screen.getByText("JavDB 限制了访问，约 1 小时后再重试")).toBeVisible();
     expect(screen.queryByText("来源暂时不可用")).toBeNull();
     expect(screen.getByRole("button", { name: "预览 2 部 · 1 部失败" })).toBeVisible();
     // A retry asks again, so the button counts again; without a failure it only gives the number.

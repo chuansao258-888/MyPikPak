@@ -303,4 +303,6 @@
     border-radius: 0 var(--radius-shell) var(--radius-shell) 0;
     box-shadow: var(--shadow-sidebar);
   }
+  /* UI-77: as a drawer the tree lies over the text of the list, so it is solid (its ink: wallpaper-ink.css). */
+  .mp-collections-sidebar.mp-glass-panel { background: var(--surface-menu-solid-bg); }
 }

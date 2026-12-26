@@ -1,21 +1,18 @@
-/* UIF-R32 / GATE-D2 (2026-12-19): single sticky page header container (flush top, no negative-top hacks). */
+/* UIF-R32 / GATE-D2 (2026-12-19), UI-76: the single page header container. It stands above the
+   scroller of its panel and has no surface; content.css cuts and fades what scrolls at its lower edge. */
 
 .mp-sticky-page-header {
-  position: sticky;
-  top: 0;
+  position: relative;
+  flex: none;
   z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  background: var(--surface-card-bg);
-  -webkit-backdrop-filter: var(--surface-backdrop-filter);
-  backdrop-filter: var(--surface-backdrop-filter);
 }
-/* Inside a content panel the header's surface reaches the panel edges: it cancels the
-   panel's side padding and takes it over, so the content stays inset the same. */
-.mp-content-panel > .mp-sticky-page-header { margin-inline: var(--space-neg-26); padding-inline: var(--space-26); }
-@media (max-width: 1024px) { .mp-content-panel > .mp-sticky-page-header { margin-inline: var(--space-neg-20); padding-inline: var(--space-20); } }
-@media (max-width: 760px) { .mp-content-panel > .mp-sticky-page-header { margin-inline: var(--space-neg-12); padding-inline: var(--space-12); } }
+/* The side space of the content panel, which leaves its own to its header and its scroller. */
+.mp-content-panel > .mp-sticky-page-header { padding-inline: var(--space-26); }
+@media (max-width: 1024px) { .mp-content-panel > .mp-sticky-page-header { padding-inline: var(--space-20); } }
+@media (max-width: 760px) { .mp-content-panel > .mp-sticky-page-header { padding-inline: var(--space-12); } }
 
 /* W4 (UIF-R32): the remaining shared sticky rules relocated from feature sheets
    (feature CSS declares no `position: sticky`; shrink-only stock retired 2026-12-19).
@@ -24,10 +21,6 @@
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-}
-.mp-scrape-dock {
-  position: sticky;
-  top: 0;
 }
 .mp-history-group-title {
   position: sticky;

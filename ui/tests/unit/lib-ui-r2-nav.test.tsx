@@ -303,7 +303,8 @@ describe("LUR2-4 trail", () => {
     expect(onLibraryRoot).toHaveBeenCalledOnce();
   });
 
-  it("lur2_4_no_back_button", () => {
+  it("ui78_the_path_row_starts_with_the_back_button_and_goes_back", () => {
+    const onBack = vi.fn();
     const view = render(<LibraryWorkRoute
       work={work("w1")}
       job={{ open: false, ops: [], busy: false, rows: [], works: [], error: "", cursor: null, overwrite: false, setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [], startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(), commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}), refreshOps: vi.fn(async () => {}), retryAllOps: vi.fn(async () => {}), discardAllOps: vi.fn(async () => {}), progressRows: [], progressVisible: false, progressLabel: "", progressFailed: false, progressError: "" } as unknown as ScrapeJob}
@@ -311,6 +312,7 @@ describe("LUR2-4 trail", () => {
       metadataSection={null}
       trail={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "work-w1", label: "作品 w1", current: true, target: null }]}
       onTrail={vi.fn()}
+      onBack={onBack}
       folder={driveEntry("w1", "作品 w1")}
       detail={null}
       thumbnails={new Map()}
@@ -318,14 +320,17 @@ describe("LUR2-4 trail", () => {
       onPlay={() => undefined}
       onSetCover={() => undefined}
     />);
-    expect(view.container.querySelector(".mp-cinema-back")).toBeNull();
-    expect(screen.queryByRole("button", { name: "返回作品列表" })).toBeNull();
+    const back = screen.getByRole("button", { name: "返回" });
+    expect(view.container.querySelector(".mp-work-route-bar")?.firstElementChild).toBe(back);
+    fireEvent.click(back);
+    expect(onBack).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("navigation", { name: "面包屑" })).toHaveTextContent("影库");
     view.unmount();
     render(<EntityHeader entity={entity("actor", 101, "七瀬りん")} thumbnailUrls={new Map()}
       trail={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "segment", label: "演员", current: true, target: null }]}
-      onTrail={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "返回演员" })).toBeNull();
+      onTrail={vi.fn()} onBack={onBack} />);
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
+    expect(onBack).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("navigation", { name: "面包屑" })).toHaveTextContent("演员");
   });
 });
@@ -493,9 +498,29 @@ describe("LUR2-8 navigation stack", () => {
     fireEvent.click(more);
     await screen.findByRole("menu", { name: "作品操作" });
     fireEvent.click(screen.getByRole("menuitem", { name: "重新刮削" }));
-    const drawer = await viWaitFor(() => container.querySelector<HTMLElement>(".mp-scrape-panel"));
+    const drawer = await viWaitFor(() => document.querySelector<HTMLElement>(".mp-scrape-panel"));
     fireEvent.mouseUp(drawer, { button: 3 });
     expect(container.querySelector(".mp-work-heading")).toBeTruthy();
+  });
+
+  it("ui82_a_change_of_segment_puts_the_focus_on_the_scroller_of_the_wall", async () => {
+    const collections = <section className="mp-collections-content" data-testid="own-scroller" />;
+    const { container } = render(<LibraryPage {...pageProps(makePort([work("w1")]), SESSION, { collectionsContent: () => collections })} />);
+    await viWaitFor(() => container.querySelector(".mp-work-poster-wall .mp-work-poster-title"));
+    const segments = container.querySelector<HTMLElement>(".mp-library-sticky .mp-segmented")!;
+    const choose = async (name: string) => {
+      const button = [...segments.querySelectorAll("button")].find((item) => item.textContent === name)!;
+      fireEvent.click(button);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+    };
+    const wall = screen.getByRole("region", { name: "影库" });
+    expect(wall).toBe(container.querySelector(".mp-library-panel"));
+    await choose("演员");
+    expect(wall).toHaveFocus();
+    await choose("片单");
+    expect(screen.getByTestId("own-scroller")).toHaveFocus();
+    await choose("作品");
+    expect(wall).toHaveFocus();
   });
 
   it("lur2_8_alt_left_and_mouse_back_pop", async () => {

@@ -31964,9 +31964,9 @@
       "kind": "ts-component",
       "name": "BackButton",
       "path": "ui/src/components/BackButton.tsx",
-      "line": 5,
+      "line": 7,
       "signature": "export function BackButton({ label, onClick, className = \"\" }: { label: string",
-      "doc": "Shared back control (LIB-B28): the round chevron-left icon button that the"
+      "doc": "Shared back control (LIB-B28, UI-78): the round glass button at the start of the"
     },
     {
       "kind": "ts-component",
@@ -32388,15 +32388,15 @@
       "kind": "ts-component",
       "name": "SpaceNotice",
       "path": "ui/src/components/SpaceNotice.tsx",
-      "line": 53,
-      "signature": "export function SpaceNotice<C extends string>({ code, labels, undone, size = \"md\", fullWidth = false, className, onDismiss, dismissLabel, refreshOnMount = true, }: SpaceNoticeProps<C>)",
+      "line": 55,
+      "signature": "export function SpaceNotice<C extends string>({ code, labels, undone, size = \"md\", fullWidth = false, className, onDismiss, dismissLabel, refreshOnMount = true, children, }: SpaceNoticeProps<C>)",
       "doc": "reuse-ignore: SPC-B04 entry point; InlineNotice stays as its rendering primitive"
     },
     {
       "kind": "ts-component",
       "name": "SpaceShortfallHint",
       "path": "ui/src/components/SpaceNotice.tsx",
-      "line": 101,
+      "line": 102,
       "signature": "export function SpaceShortfallHint({ needBytes, labels, className }: SpaceShortfallHintProps)",
       "doc": "reuse-ignore: SPC-B05 render-only wrapper around the pure domain shortfall helper"
     },
@@ -32412,7 +32412,7 @@
       "kind": "ts-component",
       "name": "StickyPageHeader",
       "path": "ui/src/components/StickyPageHeader.tsx",
-      "line": 14,
+      "line": 15,
       "signature": "export function StickyPageHeader({ children, className = \"\", ...rest }: StickyPageHeaderProps)",
       "doc": "reuse-ignore: StickyPageHeader is the single sticky page header entry point (UIF-R32)"
     },

@@ -6,6 +6,7 @@ import { useSettings, type LiveAppearance, type SettingsPort } from "../../featu
 import { transparencyToGlassAlphaScale } from "../../features/settings";
 import type { AccountPort } from "../../features/account";
 import { zhCN } from "../../locales/zh-CN";
+import { useWallpaperInk } from "./useWallpaperInk";
 
 interface UsePreferencesOptions {
   sessionId: string | undefined;
@@ -50,11 +51,11 @@ export function usePreferences({
     setLiveAppearance({ wallpaper: { kind: "default" }, blur: 0, brightness: 100, transparency: 50, sidebarBlur: 28 });
   }, [sessionId]);
 
+  const glassAlphaScale = transparencyToGlassAlphaScale(liveAppearance.transparency);
   useEffect(() => {
-    const scale = transparencyToGlassAlphaScale(liveAppearance.transparency);
     const root = document.documentElement;
-    root.style.setProperty("--glass-alpha-scale", String(scale));
-    if (scale < 0.6) {
+    root.style.setProperty("--glass-alpha-scale", String(glassAlphaScale));
+    if (glassAlphaScale < 0.6) {
       root.setAttribute("data-glass-thin", "true");
     } else {
       root.removeAttribute("data-glass-thin");
@@ -63,7 +64,7 @@ export function usePreferences({
       root.style.removeProperty("--glass-alpha-scale");
       root.removeAttribute("data-glass-thin");
     };
-  }, [liveAppearance.transparency]);
+  }, [glassAlphaScale]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -113,6 +114,7 @@ export function usePreferences({
       : liveAppearance.wallpaper.kind === "builtin"
         ? resolveBuiltinWallpaper(liveAppearance.wallpaper.id)
         : defaultWallpaperImg;
+  useWallpaperInk(wallpaperSrc, liveAppearance.brightness, glassAlphaScale);
 
   const wallpaperStyle = useMemo<CSSProperties | undefined>(() => {
     if (liveAppearance.blur === 0 && liveAppearance.brightness === 100) {

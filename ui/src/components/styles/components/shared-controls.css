@@ -2,10 +2,11 @@
 /* W4 (styles-ownership): structural state hook rendered by IconButton while pending;
    deliberately unstyled (aria-disabled/cursor come from .mp-icon-button:disabled). */
 .mp-icon-button--pending { }
+.mp-icon-button--default.mp-glass { background: var(--icon-button-glass-bg, transparent); }
 .mp-icon-button--sm { width: 28px; height: 28px; }
 .mp-icon-button--md { width: var(--mp-icon-button-size, 32px); height: var(--mp-icon-button-size, 32px); }
 .mp-icon-button:hover:not(:disabled) { color: var(--color-ink-primary); background: var(--color-hover-ink); }
-.mp-icon-button:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: 2px; }
+.mp-icon-button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .mp-icon-button:disabled { opacity: .5; cursor: default; }
 .mp-icon-button--overlay { color: var(--color-primary-fg); background: var(--color-overlay-scrim); border-color: var(--color-overlay-border); }
 .mp-icon-button--overlay:hover:not(:disabled) { color: var(--color-primary-fg); background: var(--color-overlay-scrim-strong); }

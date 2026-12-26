@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { openLibraryImport, scrapeListTitles } from "./helpers/library";
 
 async function importSeeds(page: Page, width: number) {
   await openLibraryImport(page, width);
@@ -54,8 +54,8 @@ for (const width of [1440, 980]) {
     await popover.getByRole("button", { name: "查看结果", exact: true }).click();
     await expect(panel).toBeVisible();
     await expect(panel.getByText("6 / 6", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(panel.locator(".mp-scrape-row")).toHaveCount(6);
     await expect(panel.getByText("匹配", { exact: true }).first()).toBeVisible();
+    expect(await scrapeListTitles(panel)).toHaveLength(6);
     expect(runtimeErrors).toEqual([]);
   });
 
@@ -80,7 +80,8 @@ for (const width of [1440, 980]) {
     await expect(panel).toBeVisible();
     const rows = panel.locator(".mp-scrape-row");
     await expect(rows.first()).toContainText(title);
-    await expect(rows).toHaveCount(6);
+    // UI-81: the list renders the rows on screen and those next to it.
+    expect(await scrapeListTitles(panel)).toHaveLength(6);
     await expect(panel.locator('header [role="status"]')).toHaveText(/\/ 6$/);
     expect(runtimeErrors).toEqual([]);
   });

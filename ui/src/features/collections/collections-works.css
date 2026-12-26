@@ -5,26 +5,29 @@
   --cinema-title-font: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
   /* UI-R67c: content-derived colour stays under the glass, bounded and blurable. */
   --work-glow-filter: var(--blur-64) saturate(1.3) brightness(1.35);
-  --work-glow-opacity: .34;
+  --work-glow-opacity: calc(.34 * var(--content-panel-presence));
   position: relative;
   isolation: isolate;
   border-radius: var(--radius-18);
-  background: var(--surface-content-bg);
+  background: var(--surface-content-panel-bg);
   /* W4 (UIF-R31): the backdrop-filter pair lives in components/styles/components/glass-surfaces.css. */
-  box-shadow: inset 0 0 0 1px var(--surface-border-color);
+  box-shadow: var(--surface-content-panel-ring);
   padding: var(--space-16) var(--space-26) var(--space-24);
 }
 .mp-cinema-header { position: relative; z-index: calc(var(--z-base) + 1); }
 .mp-work-route-bar { display: flex; align-items: center; min-height: 32px; gap: var(--space-8); color: var(--color-ink-primary); font-size: var(--font-size-13); }
-.mp-work-route-bar nav { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: var(--space-4); }
-.mp-work-route-bar nav > span { display: inline-flex; align-items: center; gap: var(--space-4); }
-/* W4 (styles-ownership): the work surfaces (.mp-cinema-back, .mp-work-poster*, .mp-cover-*,
+/* UI-82: one line; the first letter, not the padding of its button, stands 8 px after the back button or on the left edge. */
+.mp-work-route-bar nav { display: flex; flex-wrap: nowrap; align-items: center; min-width: 0; margin-left: calc(-1 * var(--space-4)); gap: var(--space-4); }
+.mp-work-route-bar nav > span { display: inline-flex; align-items: center; min-width: 0; gap: var(--space-4); }
+.mp-work-route-bar nav span[aria-hidden="true"] { flex: none; }
+.mp-work-route-bar nav > .mp-collection-library-root { flex: none; }
+/* W4 (styles-ownership): the work surfaces (.mp-work-poster*, .mp-cover-*,
    .mp-work-reels/-reel*, .mp-work-stills*, .mp-work-anchor-missing) live in
    components/styles/components/works.css. */
 .mp-work-route-bar nav button:not([class*="mp-btn"]) { color: inherit; cursor: pointer; }
 .mp-work-route-bar nav button:not([class*="mp-btn"])[aria-current] { color: var(--color-ink-strong); }
 /* LIB2-7/R-LIB7: the work-route breadcrumb truncates on one line; the title attribute keeps the full name. */
-.mp-work-route-bar nav button:not([class*="mp-btn"]) { max-width: 320px; overflow: hidden; white-space: nowrap; }
+.mp-work-route-bar nav button:not([class*="mp-btn"]) { display: block; min-width: 0; max-width: 320px; overflow: hidden; white-space: nowrap; }
 .mp-cinema-title { display: flex; align-items: baseline; flex-wrap: nowrap; gap: var(--space-14); margin: var(--space-8) 0 var(--space-18); }
 /* W4: the `.mp-work-heading h1` member stays in components/styles/components/work-page.css
    (that sheet loaded after this one before the entry re-order; the member is a single

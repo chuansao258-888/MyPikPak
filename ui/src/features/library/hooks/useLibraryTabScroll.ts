@@ -37,7 +37,7 @@ export function useLibraryTabScroll({
 }: Options) {
   // FB-08: per-account, per-tab scroll memory (wall list only; work/entity pages
   // keep it untouched).
-  const panelRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const scrollByTab = useRef<Map<string, number>>(new Map());
   const tabKey = `${accountKey}:${segment}`;
   const saveTabScroll = useCallback(() => {
