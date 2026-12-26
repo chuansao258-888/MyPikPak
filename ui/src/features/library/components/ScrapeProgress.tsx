@@ -66,7 +66,7 @@ export function ScrapeProgress({ job, disabled = false, compact: headerCompact, 
 
   if (!job.progressVisible && !organize?.visible) return null;
   // One button for both: what runs names it, so an old unfinished write never hides an organize run.
-  const jobRuns = job.progressVisible && (job.lookup.visible ? job.lookup.running : !job.progressFailed);
+  const jobRuns = job.progressVisible && ((job.lookup.visible && job.lookup.running) || job.writeProgress.running);
   const named = organize?.visible && !jobRuns ? organize : null;
   const buttonLabel = named ? named.label : job.progressLabel;
   const buttonFailed = named ? named.failed : job.progressFailed;

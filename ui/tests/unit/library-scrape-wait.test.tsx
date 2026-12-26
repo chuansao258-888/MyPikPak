@@ -542,6 +542,48 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
   });
 });
 
+describe("LIB-B67 the header button beside results that wait", () => {
+  async function writeOne(options: FakePortOptions = {}) {
+    const h = makePort(options);
+    await startSelected(h, [work(1), work(2)]);
+    act(() => {
+      h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
+      h.emit(progress("lib-work-2", 1, { kind: "not_found" }));
+    });
+    await screen.findByText("匹配");
+    return h;
+  }
+
+  it("lib_b67_a_running_and_a_failed_write_are_named_before_results_that_wait", async () => {
+    let accept: () => void = () => undefined;
+    const ops: LibraryWriteOp[] = [];
+    const h = await writeOne({ ops });
+    vi.mocked(h.port.scrapeCommit).mockImplementation(() => new Promise((resolve) => { accept = () => resolve({ opIds: ["op-1"] }); }));
+    fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
+    expect(await screen.findByRole("button", { name: "刮削中 0/1" })).toBeVisible();
+
+    ops.push({ opId: "op-1", folderId: "lib-work-1", step: "failed", error: "network_failed" });
+    await act(async () => { accept(); });
+    fireEvent.click(await screen.findByRole("button", { name: "写入未完成 1" }));
+    // The result that waits stays one click away.
+    expect(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "查看结果" })).toBeEnabled();
+  });
+
+  it("lib_b67_a_finished_write_leaves_the_name_to_the_results", async () => {
+    await writeOne();
+    fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
+    expect(await screen.findByRole("button", { name: "预览 1 部" })).toBeVisible();
+  });
+
+  it("lib_b67_a_refused_write_does_not_look_like_a_running_one", async () => {
+    const h = await writeOne();
+    vi.mocked(h.port.scrapeCommit).mockRejectedValue({ code: "network_failed" });
+    fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
+    expect(await screen.findByRole("button", { name: "写入未完成" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /刮削中/ })).toBeNull();
+  });
+});
+
 describe("UX-01 and KBD-2 on the background job", () => {
   it("ux_01_stop_drops_the_job_in_the_same_frame_and_rolls_back_with_a_page_error", async () => {
     const works = [work(1), work(2)];

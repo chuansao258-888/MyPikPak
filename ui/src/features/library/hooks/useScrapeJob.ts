@@ -818,7 +818,7 @@ export function useScrapeJob(
         const op = ops.find((item) => item.folderId === folderId);
         return !op || op.step === "failed" || Boolean(op.error);
       }).length;
-  const batchRunning = Boolean(batch) && batchTerminal < batchTotal;
+  const batchRunning = Boolean(batch) && !batch?.error && batchTerminal < batchTotal;
 
   const allProgressRows: ProgressRow[] = [];
   const seen = new Set<string>();
@@ -863,8 +863,10 @@ export function useScrapeJob(
   const writeFailed = writeVisible && !batchRunning;
 
   const progressVisible = lookupVisible || writeVisible;
-  const progressLabel = lookupVisible ? lookupLabel : writeLabel;
-  const progressFailed = !lookupVisible && writeFailed;
+  // LIB-B67: a running look-up names the button, then a write, then results that wait.
+  const namesLookup = lookupVisible && (open || lookupRunning || !writeVisible);
+  const progressLabel = namesLookup ? lookupLabel : writeLabel;
+  const progressFailed = !namesLookup && writeFailed;
 
   const lookup = {
     visible: lookupVisible,

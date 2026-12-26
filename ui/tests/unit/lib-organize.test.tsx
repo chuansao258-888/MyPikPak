@@ -234,10 +234,11 @@ afterEach(cleanup);
 
 describe("library organize page (LIB-B34..B47)", () => {
   it.each([
-    ["an old failed write", { progressFailed: true, lookup: { visible: false, running: false } }, "正在整理"],
-    ["a finished look-up", { progressFailed: false, lookup: { visible: true, running: false } }, "正在整理"],
-    ["a running look-up", { progressFailed: false, lookup: { visible: true, running: true } }, "刮削在进行"],
-    ["a running write", { progressFailed: false, lookup: { visible: false, running: false } }, "刮削在进行"],
+    ["an old failed write", { progressFailed: true, lookup: { visible: false, running: false }, writeProgress: { running: false } }, "正在整理"],
+    ["a finished look-up", { progressFailed: false, lookup: { visible: true, running: false }, writeProgress: { running: false } }, "正在整理"],
+    ["a running look-up", { progressFailed: false, lookup: { visible: true, running: true }, writeProgress: { running: false } }, "刮削在进行"],
+    ["a running write", { progressFailed: false, lookup: { visible: false, running: false }, writeProgress: { running: true } }, "刮削在进行"],
+    ["a running write beside results that wait", { progressFailed: false, lookup: { visible: true, running: false }, writeProgress: { running: true } }, "刮削在进行"],
   ])("lib_b34_the_header_button_names_what_runs_next_to_%s", (_name, state, label) => {
     const job = { ops: [], progressVisible: true, progressLabel: "刮削在进行", progressRows: [], progressError: "", ...state } as unknown as ScrapeJob;
     render(<ScrapeProgress job={job} organize={{ visible: true, label: "正在整理", failed: false, panelLabel: "整理进度", section: null }} />);
