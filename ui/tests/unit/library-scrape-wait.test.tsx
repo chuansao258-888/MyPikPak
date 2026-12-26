@@ -435,10 +435,11 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     await waitFor(() => expect(screen.getAllByText("匹配")).toHaveLength(2));
 
     fireEvent.click(screen.getByText("start-last"));
+    // LIB-B76: its own look-up shows this work only; the other result waits behind the header button.
     const firstRows = panel.querySelectorAll(".mp-scrape-row");
+    expect(firstRows).toHaveLength(1);
     expect(firstRows[0]).toHaveTextContent("影库示例作品 2");
-    expect(firstRows).toHaveLength(2);
-    expect(screen.getAllByText("匹配")).toHaveLength(1);
+    expect(screen.queryByText("匹配")).toBeNull();
     expect(h.port.scrapeCancel).not.toHaveBeenCalled();
     await waitFor(() => expect(h.previewInputs).toHaveLength(2));
     expect(h.previewInputs[1]).toMatchObject({
@@ -448,8 +449,38 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     act(() => {
       h.emit(progress("lib-work-2", 2, { kind: "matched", value: CANDIDATE }));
     });
-    await waitFor(() => expect(screen.getAllByText("匹配")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("匹配")).toHaveLength(1));
+    expect(panel.querySelector("header [role=status]")).toHaveTextContent("1 / 1");
     expect(h.port.scrapeCancel).not.toHaveBeenCalled();
+
+    // Writing takes this work alone, though the other one is ticked too.
+    expect(within(panel).queryByRole("checkbox", { name: "全选" })).toBeNull();
+    expect(panel.querySelector("footer")).toHaveTextContent("已选 1 部");
+    fireEvent.click(within(panel).getByRole("button", { name: "写入云盘" }));
+    await waitFor(() => expect(h.port.scrapeCommit).toHaveBeenCalledWith(expect.objectContaining({ folderIds: ["lib-work-2"] })));
+  });
+
+  it("lib_b76_results_opened_from_the_header_show_every_work_that_waits", async () => {
+    const works = [work(1), work(2)];
+    const h = makePort();
+    await startSelected(h, works);
+    fireEvent.click(screen.getByText("start-last"));
+    act(() => {
+      h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
+      h.emit(progress("lib-work-2", 2, { kind: "matched", value: CANDIDATE }));
+    });
+    const panel = screen.getByRole("complementary", { name: "刮削预览" });
+    await waitFor(() => expect(panel.querySelector("header [role=status]")).toHaveTextContent("1 / 1"));
+    expect(panel.querySelectorAll(".mp-scrape-row")).toHaveLength(1);
+    fireEvent.click(within(panel).getByRole("button", { name: "关闭" }));
+
+    h.setStatus({ jobId: JOB, total: 2, done: 2, matched: 2, waiting: 0 });
+    h.setResultPages([{ rows: [progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }), progress("lib-work-2", 2, { kind: "matched", value: CANDIDATE })], nextCursor: null }]);
+    fireEvent.click(await screen.findByRole("button", { name: "预览 2 部" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "查看结果" }));
+    const all = await screen.findByRole("complementary", { name: "刮削预览" });
+    expect(all.querySelectorAll(".mp-scrape-row")).toHaveLength(2);
+    expect(all.querySelector("header [role=status]")).toHaveTextContent("2 / 2");
   });
 
   it("lib_b33b_new_request_shows_rows_and_rolls_back_without_touching_older_rows", async () => {
@@ -608,7 +639,7 @@ describe("LIB-B67 the header button beside results that wait", () => {
     fireEvent.click(within(reopened).getByRole("checkbox", { name: /影库示例作品 3/ }));
     fireEvent.click(within(reopened).getByRole("button", { name: "写入云盘" }));
 
-    // Header button names only the 3 unwritten results; panel and card keep the look-up's total (5).
+    // LIB-B76: header button and panel name the 3 results that wait; the card keeps the look-up's total (5).
     const afterTrigger = await screen.findByRole("button", { name: "预览 3 部" });
     fireEvent.click(afterTrigger);
     const afterPopover = screen.getByRole("dialog", { name: "刮削进度" });
@@ -628,7 +659,7 @@ describe("LIB-B67 the header button beside results that wait", () => {
     }]);
     fireEvent.click(within(afterPopover).getByRole("button", { name: "查看结果" }));
     const finalPanel = await screen.findByRole("complementary", { name: "刮削预览" });
-    expect(finalPanel).toHaveTextContent("5 / 5");
+    expect(finalPanel).toHaveTextContent("3 / 3");
     expect(within(finalPanel).getByText(/影库示例作品 3/)).toBeVisible();
     expect(within(finalPanel).queryByText(/影库示例作品 1/)).toBeNull();
   });

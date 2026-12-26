@@ -6,7 +6,7 @@ import type {
   LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeProgress, WriteProgress,
 } from "../../src/domain/library";
 import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
-import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
+import { IncompleteWrites, ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import { ScrapeProgress as ScrapeProgressView } from "../../src/features/library/components/ScrapeProgress";
 
 afterEach(cleanup);
@@ -69,6 +69,7 @@ function Harness({ port, works }: { port: LibraryPort; works: LibraryWork[] }) {
   return <>
     <button type="button" onClick={() => void job.startPreview(works)}>start</button>
     {job.open && <ScrapePanel job={job} />}
+    <IncompleteWrites job={job} folderId="lib-work-1" />
     <ScrapeProgressView job={job} />
   </>;
 }
@@ -107,6 +108,21 @@ describe("LIB2-3 scrape progress entry", () => {
     } finally {
       window.matchMedia = original;
     }
+  });
+
+  it("lib_b75_a_running_write_is_not_called_unfinished", async () => {
+    const works = [work(1)];
+    let finish = () => {};
+    const harness = makePort(() => new Promise<void>((resolve) => { finish = resolve; }));
+    render(<Harness port={harness.port} works={works} />);
+    await previewAndSelect(works);
+    act(() => harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null }));
+    expect(await screen.findByRole("button", { name: /刮削中/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("incomplete-writes")).toBeNull();
+    // A write that fails is still listed at once, with its reason.
+    act(() => harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: "network_failed" }));
+    expect(screen.getByTestId("incomplete-writes")).toHaveTextContent("网络连接失败");
+    await act(async () => finish());
   });
 
   it("lib2_3_progress_button_lists_ops", async () => {

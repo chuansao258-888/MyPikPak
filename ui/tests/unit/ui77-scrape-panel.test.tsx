@@ -22,7 +22,7 @@ function jobOf(outcomes: ReadonlyArray<ScrapeOutcome | undefined>): ScrapeJob {
   }));
   const eligible = (row: PreviewRow) => row.outcome?.kind === "matched";
   return {
-    rows, ops: [], works: [], busy: false, error: "", overwrite: false, withSubtitles: true, eligible,
+    rows, shown: rows, shownCount: { done: rows.length, total: rows.length }, single: null, ops: [], works: [], busy: false, error: "", overwrite: false, withSubtitles: true, eligible,
     selected: rows.filter(eligible), lookup: { done: rows.length, total: rows.length },
     retryPreview: vi.fn(async () => undefined), closePanel: vi.fn(), check: vi.fn(),
   } as unknown as ScrapeJob;

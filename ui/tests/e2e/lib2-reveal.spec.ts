@@ -29,8 +29,15 @@ for (const width of [1440, 980]) {
     await page.setViewportSize({ width, height: width === 980 ? 720 : 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openCollectionWork(page);
-    await page.getByRole("button", { name: "更多", exact: true }).click();
-    await page.getByRole("menuitem", { name: "打开所在文件夹", exact: true }).click();
+    const more = page.getByRole("button", { name: "更多", exact: true });
+    await more.click();
+    // UI-85: the menu stands clear of the row of buttons it opens from, above or below it.
+    const reveal = page.getByRole("menuitem", { name: "打开所在文件夹", exact: true });
+    await expect(reveal).toBeVisible();
+    const [button, menu] = await Promise.all([more.boundingBox(), page.getByRole("menu").filter({ has: reveal }).boundingBox()]);
+    expect(Math.max(menu!.y - (button!.y + button!.height), button!.y - (menu!.y + menu!.height))).toBeGreaterThanOrEqual(3.5);
+    if (process.env.SHOT_OUT) await page.screenshot({ path: `${process.env.SHOT_OUT}/ui85-menu-${width}.png` });
+    await reveal.click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     const breadcrumbs = page.getByRole("navigation").filter({ hasText: "全部文件" }).first();
     await expect(breadcrumbs).toBeVisible();

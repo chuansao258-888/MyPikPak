@@ -81,6 +81,10 @@ for (const width of [1440, 980]) {
     await button("更多").click();
     await page.getByRole("menuitem", { name: "刮削", exact: true }).click();
     await expect(panel.getByText("匹配", { exact: true })).toBeVisible();
+    // LIB-B76: the look-up of one work shows this work only.
+    await expect(panel.locator(".mp-scrape-row")).toHaveCount(1);
+    await expect(panel.locator("header [role=status]")).toHaveText("1 / 1");
+    await page.screenshot({ path: testInfo.outputPath("lib-b76-one-work.png") });
     await panel.getByRole("button", { name: "取消" }).click();
     await backToWall();
     const posters = wall.locator("button.mp-work-poster");
@@ -88,10 +92,19 @@ for (const width of [1440, 980]) {
     await posters.nth(1).click({ modifiers: ["Control"] });
     await expect(page.getByLabel("已选 2 部")).toBeVisible();
     await expect(button("刮削")).toBeVisible();
+    // UI-86: names stand on the bar, in one row, inside the window.
+    const bar = page.locator('.mp-selection-bar[data-open="true"]');
+    await expect(bar.getByRole("button")).toHaveText(["刮削", "编辑标签…", "查找字幕"]);
+    await expect.poll(() => bar.evaluate((node) => node.getAnimations().length)).toBe(0);
+    const place = (await bar.boundingBox())!;
+    expect(place.x).toBeGreaterThanOrEqual(0);
+    expect(place.x + place.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await bar.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("ui86-bar.png") });
     await posters.nth(1).click({ button: "right" });
     await page.getByRole("menuitem", { name: "刮削" }).click();
-    // LIB-B33b: the two named works stand first; the results before them stay. LIB-B71: the job keeps its six works, the written one too.
-    await expect(panel.getByText("6 / 6")).toBeVisible();
+    // LIB-B33b: the two named works stand first; the results before them stay. LIB-B76: the title counts the five that wait, not the written one.
+    await expect(panel.getByText("5 / 5")).toBeVisible();
     await expect(panel.getByRole("listitem").nth(0)).toContainText("ABP-888");
     await expect(panel.getByRole("listitem").nth(1)).toContainText("ABP-124");
   });

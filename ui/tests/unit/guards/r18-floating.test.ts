@@ -90,3 +90,20 @@ describe("uif_r18_floating", () => {
     expect(evaluateSiteAllowlist(stockR18Violations(), loadSiteAllowlistDir(R18_ALLOWLIST))).toEqual([]);
   });
 });
+
+/** UI-85: a menu never touches the control that opened it. */
+export function findTouchingMenus(sources: SourceMap): string[] {
+  return [...sources].filter(([file]) => inScope(file)).flatMap(([file, source]) =>
+    [...stripTsComments(source).matchAll(/\boffset=\{0\}|\boffset:\s*0\s*[,}]/g)].map((match) => `${file}:${match[0]}`));
+}
+
+describe("UI-85 distance between a menu and its button", () => {
+  it("finds a menu without a distance", () => {
+    expect(findTouchingMenus(new Map([["components/A.tsx", "<DriveMenu offset={0} />"]]))).toHaveLength(1);
+    expect(findTouchingMenus(new Map([["components/A.tsx", "<DriveMenu offset={4} />"]]))).toEqual([]);
+  });
+
+  it("no menu of the app touches its button", () => {
+    expect(findTouchingMenus(readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".ts", ".tsx"])))).toEqual([]);
+  });
+});

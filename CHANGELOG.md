@@ -6,8 +6,15 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- 刮削 on the page of a work, or with one work selected, shows and writes this work only. Earlier results wait behind 预览 N 部 in the header, and the title of the panel now counts the same works as that button.
+- The bar for selected works in 影库 names its actions, and 刮削 has its own icon instead of a magnifying glass.
+
 ### Fixed
 
+- **A write that was still running was shown as 写入未完成 · 写入中断** on the page of the work, although it then succeeded. Only a write that has really failed is listed there now.
+- The ⋯ menu on the page of a work no longer touches the buttons above it.
 - **The app went on asking JavDB after it was refused.** One kind of refusal was not recognized, so every further title sent another request. The app now stops at the first one and asks again after an hour.
 - More genres that DMM names in Japanese have a Simplified Chinese name in 影库 › 标签.
 

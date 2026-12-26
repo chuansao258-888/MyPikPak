@@ -32716,7 +32716,7 @@
       "kind": "ts-component",
       "name": "ActionTray",
       "path": "ui/src/components/SelectionActionBar.tsx",
-      "line": 50,
+      "line": 52,
       "signature": "export function SelectionActionBar(props: SelectionActionBarProps | ActionTrayProps)",
       "doc": "UIF-R33 / UI-11: the one bottom tray — icon-only selection actions or a summary/progress/actions tray —"
     },
@@ -32724,7 +32724,7 @@
       "kind": "ts-component",
       "name": "SelectionActionBar",
       "path": "ui/src/components/SelectionActionBar.tsx",
-      "line": 50,
+      "line": 52,
       "signature": "export function SelectionActionBar(props: SelectionActionBarProps | ActionTrayProps)",
       "doc": "UIF-R33 / UI-11: the one bottom tray — icon-only selection actions or a summary/progress/actions tray —"
     },
@@ -32732,7 +32732,7 @@
       "kind": "ts-component",
       "name": "SelectionActionMenuItems",
       "path": "ui/src/components/SelectionActionBar.tsx",
-      "line": 125,
+      "line": 131,
       "signature": "export function SelectionActionMenuItems({ groups, onSelect }: { groups: readonly (readonly SelectionAction[])[]",
       "doc": "Renders the same descriptors used by a selection bar inside a page context menu."
     },

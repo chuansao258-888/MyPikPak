@@ -128,7 +128,7 @@ export function WorkPage({ labels, extraActions, moreActions, notice, metadataSe
             <IconButton size="md" label={labels.moreAria} aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={(event) => setMenu(menu ? null : event.currentTarget)}><Icon name="ellipsis" size={18} /></IconButton>
           </div>
           {resumeVideo && resumePosition !== undefined && <p className="mp-work-resume">{labels.resume(resumeVideo.entry.name, formatWorkTime(resumePosition))}</p>}
-          {menu && <DriveMenu className="mp-context-menu" label={labels.menuLabel} anchor={menu} placement="bottom-end" offset={0} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>
+          {menu && <DriveMenu className="mp-context-menu" label={labels.menuLabel} anchor={menu} placement="bottom-end" offset={4} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>
             <button type="button" role="menuitem" onClick={() => choose(onReveal)}>{labels.reveal}</button>
             {stills[0] && <button type="button" role="menuitem" onClick={() => choose(() => onSetCover(stills[0]!.id))}>{labels.setCover}</button>}
             <button type="button" role="menuitem" onClick={() => choose(() => onSetCover(null))}>{labels.resetCover}</button>

@@ -237,7 +237,7 @@ function LibrarySession({
   const scrapeGroups = [[{
     id: "scrape",
     label: zhCN.library.scrape.start,
-    icon: <Icon name="search" />,
+    icon: <Icon name="sparkle" />,
     onSelect: () => {
       selection.closeContext();
       selection.setSelectedIds([]);

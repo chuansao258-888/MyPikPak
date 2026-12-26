@@ -80,8 +80,15 @@ for (const width of [1440, 980]) {
 
     await expect(panel).toBeVisible();
     const rows = panel.locator(".mp-scrape-row");
+    // LIB-B76: its own look-up shows this work only; the running job stands behind the header button.
     await expect(rows.first()).toContainText(title);
+    await expect(rows).toHaveCount(1);
+    await expect(panel.locator('header [role="status"]')).toHaveText(/\/ 1$/);
+    await panel.locator("header").getByRole("button", { name: "关闭", exact: true }).click();
+    await page.getByRole("button", { name: /^(正在查找|预览 6 部)/ }).click();
+    await page.getByRole("dialog", { name: "刮削进度" }).getByRole("button", { name: "查看结果" }).click();
     await expect(rows).toHaveCount(6);
+    await expect(rows.first()).toContainText(title);
     await expect(panel.locator('header [role="status"]')).toHaveText(/\/ 6$/);
     expect(runtimeErrors).toEqual([]);
   });

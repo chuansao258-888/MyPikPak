@@ -85,7 +85,8 @@ it("session-mismatch-drops-events", async () => {
 });
 
 it.each(["重试", "放弃"])("incomplete-write-retry-and-discard %s", async (action) => {
-  const { retry, discard } = await mount(1);
+  // LIB-B76: the look-up of one work lists only its own writes; this one belongs to another work.
+  const { retry, discard } = await mount(3);
   expect(screen.getByText(/云盘空间不足/)).toBeTruthy();
   fireEvent.click(screen.getByText(action));
   await waitFor(() => expect(screen.queryByText("写入未完成")).toBeNull());

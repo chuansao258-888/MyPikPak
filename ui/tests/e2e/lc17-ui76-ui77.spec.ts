@@ -357,7 +357,7 @@ for (const width of [1440, 980]) {
     await openWorks(page, width);
     await scrapeWorks(page, ["lib-work-36"]);
     const panel = panelOf(page);
-    await panel.locator(".mp-scrape-incomplete").getByRole("button", { name: "放弃", exact: true }).click();
+    // LIB-B76: the unfinished write of another work does not stand here.
     await expect(panel.locator(".mp-scrape-incomplete")).toHaveCount(0);
     const row = panel.locator(".mp-scrape-row");
     await expect(row).toHaveCount(1);

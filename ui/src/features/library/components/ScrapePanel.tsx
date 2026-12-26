@@ -19,7 +19,7 @@ export function hiddenRowCount(rows: ReadonlyArray<{ top: number; bottom: number
 }
 
 export function IncompleteWrites({ job, folderId }: { job: ScrapeJob; folderId?: string }) {
-  const ops = job.ops.filter((op) => !folderId || op.folderId === folderId);
+  const ops = job.ops.filter((op) => (!folderId || op.folderId === folderId) && !job.isWriting(op));
   if (!ops.length) return null;
   const titles = new Map([...job.works, ...job.rows.map((r) => r.work)].map((w) =>
     [w.folderId, libraryWorkLabel(w)],
@@ -47,7 +47,7 @@ function IncompleteWrite({ job, op, title }: { job: ScrapeJob; op: ScrapeJob["op
     {title && <b>{title}</b>}
     {space
       ? <SpaceNotice code={space} labels={zhCN.driveSpace} undone={zhCN.driveSpace.undone.works(1)}>{layout}</SpaceNotice>
-      : layout(reason(op.error, op.step))}
+      : layout(job.busy && !op.error ? text.writing : reason(op.error, op.step))}
   </div>;
 }
 
@@ -63,11 +63,12 @@ export function ScrapePanel({ job, area }: { job: ScrapeJob; area?: RefObject<HT
 function ScrapeDock({ job, area, listTop }: {
   job: ScrapeJob; area?: RefObject<HTMLElement | null>; listTop: RefObject<number>;
 }) {
-  const ready = job.rows.filter((row) => row.outcome).length;
-  const eligible = job.rows.filter(job.eligible).length;
-  const failures = job.rows.filter((row) => row.outcome?.kind === "failed" || row.outcome?.kind === "not_found");
+  const rows = job.shown;
+  const ready = rows.filter((row) => row.outcome).length;
+  const eligible = rows.filter(job.eligible).length;
+  const failures = rows.filter((row) => row.outcome?.kind === "failed" || row.outcome?.kind === "not_found");
   const missing = failures.some((row) => row.outcome?.kind === "not_found");
-  const nothingToWrite = job.rows.every(rowFailed);
+  const nothingToWrite = rows.every(rowFailed);
   const dock = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -75,7 +76,7 @@ function ScrapeDock({ job, area, listTop }: {
   const [hidden, setHidden] = useState(0);
   const rowHeight = useRowPitch({ listRef: list, cardSelector: ".mp-scrape-row", initial: SCRAPE_ROW_HEIGHT });
   const { startIndex, endIndex, visibleEndIndex, spacerStyle } = useVirtualRows({
-    itemCount: job.rows.length,
+    itemCount: rows.length,
     viewMode: "list",
     containerRef: scroll,
     listBodyRef: list,
@@ -121,10 +122,10 @@ function ScrapeDock({ job, area, listTop }: {
 
   // L17: keep "还有 N 项" truthful while the list scrolls or the panel resizes.
   useEffect(() => {
-    setHidden(job.rows.length === 0 ? 0 : Math.max(0, job.rows.length - 1 - visibleEndIndex));
-  }, [job.rows.length, visibleEndIndex]);
+    setHidden(rows.length === 0 ? 0 : Math.max(0, rows.length - 1 - visibleEndIndex));
+  }, [rows.length, visibleEndIndex]);
 
-  const renderedRows = endIndex >= startIndex ? job.rows.slice(startIndex, endIndex + 1) : [];
+  const renderedRows = endIndex >= startIndex ? rows.slice(startIndex, endIndex + 1) : [];
   return <div className="mp-scrape-dock" ref={dock}>
     <OverlayScrim mode="clear" className="mp-scrape-scrim" onDismiss={() => job.closePanel()} />
     <aside ref={panel} tabIndex={-1} data-focus-sink className="mp-scrape-panel mp-glass-menu" aria-label={text.panel} onKeyDown={(event) => {
@@ -134,19 +135,19 @@ function ScrapeDock({ job, area, listTop }: {
     }}>
       <header>
         <h2>{text.panel}</h2>
-        <span role="status">{text.progress(job.lookup.done, job.lookup.total)}</span>
-        {eligible > 0 && <Checkbox label={text.selectAll} disabled={job.busy}
+        <span role="status">{text.progress(job.shownCount.done, job.shownCount.total)}</span>
+        {eligible > 0 && rows.length > 1 && <Checkbox label={text.selectAll} disabled={job.busy}
           checked={job.selected.length === eligible} onChange={(checked) => job.check(checked)} />}
         <IconButton size="sm" label={text.close} onClick={job.closePanel}><Icon name="x" size={16} /></IconButton>
       </header>
       <div className="mp-scrape-scroll" ref={scroll} onScroll={(event) => { listTop.current = event.currentTarget.scrollTop; }}>
         <div>
-          <IncompleteWrites job={job} />
+          <IncompleteWrites job={job} folderId={job.single ?? undefined} />
           <ul ref={list as unknown as RefObject<HTMLUListElement>} style={spacerStyle} data-choices={nothingToWrite ? "none" : undefined}>{renderedRows.map((row) => <ScrapeRow key={row.work.folderId} job={job} row={row} />)}</ul>
         </div>
       </div>
       {hidden > 0 && <p className="mp-scrape-more" role="status">{text.more(hidden)}</p>}
-      {failures.length > 1 && ready === job.rows.length && <div className="mp-scrape-retry-all">
+      {failures.length > 1 && ready === rows.length && <div className="mp-scrape-retry-all">
         <span>{missing ? text.unmatchedCount(failures.length) : text.failedCount(failures.length)}</span>
         <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview(failures.map((row) => row.work.folderId))}>{text.retryAll}</Button>
       </div>}

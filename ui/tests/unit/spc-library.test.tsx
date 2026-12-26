@@ -13,6 +13,7 @@ function jobWith(error: string): ScrapeJob {
     works: [],
     rows: [],
     busy: false,
+    isWriting: () => false,
     retryOp: vi.fn(),
     discardOp: vi.fn(),
   } as unknown as ScrapeJob;

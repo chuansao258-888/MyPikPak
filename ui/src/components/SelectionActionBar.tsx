@@ -35,6 +35,8 @@ interface SelectionBarBaseProps {
 
 interface SelectionActionBarProps extends SelectionBarBaseProps {
   groups: readonly (readonly SelectionAction[])[];
+  /** UI-86: names stand beside the icons; for a bar with few actions. */
+  showLabels?: boolean;
 }
 
 interface ActionTrayProps extends SelectionBarBaseProps {
@@ -81,7 +83,11 @@ export function SelectionActionBar(props: SelectionActionBarProps | ActionTrayPr
         props.groups.filter((group) => group.length > 0).map((group, groupIndex) => (
           <span className="mp-selection-action-group" key={group.map((action) => action.id).join("-")}>
             {groupIndex > 0 ? <span className="mp-sel-sep" aria-hidden="true" /> : null}
-            {group.map((action) => (
+            {group.map((action) => props.showLabels ? (
+              <Button key={action.id} variant="ghost" tone={action.tone ?? "default"} disabled={action.disabled} onClick={action.onSelect}>
+                {action.icon}{action.label}
+              </Button>
+            ) : (
               <IconButton key={action.id} className={`mp-detail-action${action.tone === "danger" ? " mp-detail-action--danger" : ""}`}
                 label={action.label} disabled={action.disabled} onClick={action.onSelect}>
                 {action.icon}

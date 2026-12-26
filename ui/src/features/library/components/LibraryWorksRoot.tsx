@@ -55,7 +55,7 @@ export function LibraryWorksRoot({
         />)}
       </div>
     )}
-    <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectionOpen} groups={actionGroups} />
+    <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectionOpen} groups={actionGroups} showLabels />
     {wall}
   </>;
 }
