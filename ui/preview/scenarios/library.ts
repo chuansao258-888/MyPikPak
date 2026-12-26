@@ -1,6 +1,8 @@
 import { foldLibraryName, type LibraryActorPhotoProgress, type LibraryEntity, type LibraryEntityRef, type LibraryFacetFilter, type LibraryPort, type LibraryRoot, type LibraryWork, type LibraryWorkDetail } from "../../src/domain/library";
 import { syntheticScrape } from "./libraryScrape";
 import { syntheticOrganize, type SyntheticOrganizeMode } from "./libraryOrganize";
+import { scrapeStatePort } from "./scrapeStates";
+import type { PreviewSwitches } from "./switches";
 
 const ACTORS = ["桜井みお", "白石ゆな", "七瀬りん", "水野あかり", "橘まどか", "早川しずく", "如月ひな", "藤宮さや", "篠原えま", "小野寺るい", "神崎あおい", "星野まい"];
 const SERIES = ["夏の記憶", "放課後シリーズ", "ドキュメント密着", "温泉旅行記", "一日彼女", "初体験"];
@@ -38,6 +40,7 @@ interface ActorPhotoState {
 const ACTOR_PHOTO_STOP_DELAY_MS = 120;
 
 export interface SyntheticLibraryOptions {
+  scrape?: PreviewSwitches["scrape"];
   works?: number;
   actorPhotoDelayMs?: number;
   actorPhotos?: "closed" | "failed";
@@ -205,7 +208,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
     };
   }
 
-  return {
+  const port: LibraryPort = {
     ...syntheticScrape((session) => visible(session), key, options.scrapeStepDelayMs, options.scrapeLastCovers),
     ...syntheticOrganize(key, options),
     async rootsList({ expectedSessionId }) { return [...(roots.get(key(expectedSessionId)) ?? [])]; },
@@ -481,4 +484,5 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       }
     },
   };
+  return options.scrape ? scrapeStatePort(port, options.scrape) : port;
 }

@@ -3,8 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrganizeModel } from "../../src/features/library/organize/useOrganize";
-import { ScrapeProgress } from "../../src/features/library/components/ScrapeProgress";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { OrganizeProgress as OrganizeEntry } from "../../src/features/library/organize/OrganizeProgress";
 import { organizeErrorText, organizeRefusalText, organizeRunView } from "../../src/features/library/organize/reasons";
 import type { LibraryPort, OrganizePlanPage, OrganizeProgress, OrganizeRow, OrganizeStatus } from "../../src/domain/library";
 import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";
@@ -307,10 +306,9 @@ describe("library organize review repairs (ORGUI-1..12, LIB-B58..B61)", () => {
       nowSpy.mockRestore();
     }
 
-    // Scrape busy must not disable the header button while an organize run is visible.
+    // The scrape job has no part in this button, so it never disables it.
     cleanup();
-    const busyJob = { busy: true, ops: [], progressVisible: false, progressLabel: "", progressFailed: false, progressRows: [], progressError: "", lookup: { visible: false, running: false, dropCount: 0, done: 0, total: 0, matched: 0 } } as unknown as ScrapeJob;
-    render(<ScrapeProgress job={busyJob} disabled={false} organize={{ visible: true, label: "正在整理", failed: false, panelLabel: "整理进度", section: null }} />);
+    render(<OrganizeEntry visible label="正在整理" failed={false} panelLabel="整理进度" section={null} />);
     expect(screen.getByRole("button", { name: "正在整理" })).toBeEnabled();
   });
 

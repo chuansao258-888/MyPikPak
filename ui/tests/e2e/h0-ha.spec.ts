@@ -16,21 +16,20 @@ for (const width of [1440, 980]) {
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
     await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 
-    // H0-L03: the title keeps its full width at both supported sizes, and below
-    // 1120 px 刮削全部未刮削 collapses to an icon button.
+    // H0-L03: the title keeps its full width at both supported sizes. SCT-7: without the
+    // chip of the look-up beside it, 刮削全部未刮削 keeps its words at 980 as well.
     const title = page.locator(".mp-page-title").first();
     await expect(title).toContainText("影库");
     expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     const scrapeAll = page.getByRole("button", { name: "刮削全部未刮削", exact: true });
     await expect(scrapeAll).toBeVisible();
-    if (width <= 1120) {
-      expect(await scrapeAll.getAttribute("class")).toContain("mp-icon-button");
-    } else {
-      expect((await scrapeAll.textContent())?.trim()).toBe("刮削全部未刮削");
-    }
+    expect((await scrapeAll.textContent())?.trim()).toBe("刮削全部未刮削");
+    expect(await scrapeAll.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
 
-    // H0-L01: the seeded failed write surfaces as 写入未完成 N, never as a dead 刮削中 chip.
-    await expect(page.getByRole("button", { name: /写入未完成 \d+/ })).toBeVisible();
+    // H0-L01 / SCT-7: the seeded failed write is named in the ··· menu, never as a dead 刮削中 chip.
+    await page.getByRole("button", { name: "管理影库文件夹", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: /查看未完成的写入（\d+）/ })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: /刮削中/ })).toHaveCount(0);
 
     // H0-L04: the filter row sits above the shelves and stays pinned while the wall scrolls.

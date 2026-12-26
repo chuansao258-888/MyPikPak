@@ -142,6 +142,7 @@
     --plain-danger-text: var(--color-danger-text);
     --plain-success: var(--color-success);
     --plain-warning: var(--color-warning);
+    --plain-warn-text: var(--color-warn-text);
     --plain-star-ink: var(--color-star-ink);
     --plain-pin-ink: var(--color-pin-ink);
     --plain-hover-ink: var(--color-hover-ink);
@@ -207,6 +208,7 @@
     --color-danger-text: var(--glass-ink, var(--plain-danger-text));
     --color-success: var(--glass-ink, var(--plain-success));
     --color-warning: var(--glass-ink, var(--plain-warning));
+    --color-warn-text: var(--glass-ink, var(--plain-warn-text));
     --color-star-ink: var(--glass-ink, var(--plain-star-ink));
     --color-pin-ink: var(--glass-ink, var(--plain-pin-ink));
     --color-hover-ink: color-mix(in srgb, var(--glass-ink, var(--color-black)) 12%, transparent);
@@ -243,6 +245,7 @@
     --color-danger-text: var(--plain-danger-text);
     --color-success: var(--plain-success);
     --color-warning: var(--plain-warning);
+    --color-warn-text: var(--plain-warn-text);
     --color-star-ink: var(--plain-star-ink);
     --color-pin-ink: var(--plain-pin-ink);
     --color-hover-ink: var(--plain-hover-ink);

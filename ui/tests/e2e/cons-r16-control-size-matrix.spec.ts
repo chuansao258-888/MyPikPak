@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { open } from "./fe01-geometry-helpers";
 import { bareRulesOnComponents } from "./helpers/component-surface";
-import { openLibraryImport, showCollectionTreeIfNeeded } from "./helpers/library";
+import { openLibraryImport, openScrapePage, showCollectionTreeIfNeeded } from "./helpers/library";
 import { expectSingleOpenBar } from "./helpers/selectionBar";
 
 // CONS-R16 (user 2026-12-15 「好」): control height and type size come from the
@@ -499,14 +499,14 @@ test("cons_r16 checkbox box and label are vertically centred (<= 1px)", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await setupLibrary(page, 1440);
   await page.getByRole("button", { name: "刮削全部未刮削" }).click();
-  const panel = page.getByRole("complementary", { name: "刮削预览" });
-  await expect(panel).toBeVisible({ timeout: 15_000 });
+  await openScrapePage(page);
+  await expect(page.getByRole("region", { name: "查找进度" })).toBeVisible({ timeout: 15_000 });
   const result = await page.evaluate(() => {
     const visible = (el: Element) => {
       const rect = el.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
     };
-    const rows = [...document.querySelectorAll<HTMLElement>(".mp-scrape-panel .mp-checkbox")].filter(visible);
+    const rows = [...document.querySelectorAll<HTMLElement>(".mp-scrape-page .mp-checkbox")].filter(visible);
     const deltas = rows.map((checkbox) => {
       const box = checkbox.querySelector<HTMLElement>(".mp-checkbox-box")!.getBoundingClientRect();
       const label = checkbox.querySelector<HTMLElement>(".mp-checkbox-label")!.getBoundingClientRect();

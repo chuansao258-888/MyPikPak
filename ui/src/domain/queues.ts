@@ -1,5 +1,27 @@
 export type QueueKind = "cloud" | "upload" | "download";
 
+export type ScrapeRowState = "queued" | "running" | "matched" | "ambiguous" | "not_found" | "failed" | "write_waiting" | "writing" | "written";
+
+export interface ScrapeRecentRow {
+  folderId: string;
+  name: string;
+  state: ScrapeRowState;
+}
+
+export interface ScrapeSection {
+  phase: "reading" | "looking" | "waiting" | "writing";
+  done: number;
+  total: number;
+  matched: number;
+  unmatched: number;
+  /** A running look-up counts as 1, a running write batch as 1, waiting results as 0. */
+  activeCount: number;
+  action: "stop" | "stop_writing" | "discard";
+  /** Newest first, at most 50. */
+  recent: ScrapeRecentRow[];
+  progressHidden?: number;
+}
+
 export interface QueueSummaryItem {
   taskId: string;
   name: string;
@@ -48,4 +70,9 @@ export interface QueueSummary {
   completedRows?: QueueSummaryItem[];
   /** F9: finished/failed folder jobs omitted after the 50-row cap. */
   completedHiddenFolderCount?: number;
+}
+
+export function transferActiveCount(summary: QueueSummary | null | undefined, scrapeActiveCount = 0): number {
+  return (summary?.download?.activeCount ?? 0) + (summary?.upload?.activeCount ?? 0)
+    + (summary?.cloud?.activeCount ?? 0) + scrapeActiveCount;
 }

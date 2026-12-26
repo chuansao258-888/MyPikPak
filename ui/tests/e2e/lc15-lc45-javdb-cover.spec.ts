@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { openLibraryImport, revealInScrapeList } from "./helpers/library";
+import { lookUpOneByOne, openLibraryImport, openScrapePage } from "./helpers/library";
 
 // UI-19: this round's screenshots keep the app's own scrollbars visible.
 test.use({
@@ -32,10 +32,16 @@ async function openScrapePreview(page: Page, width: number, height: number, extr
   for (const name of ["A", "B"]) await dialog.getByRole("button", { name: `选择 影库示例 ${name}` }).click();
   await dialog.getByRole("button", { name: "导入", exact: true }).click();
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
-  await page.getByRole("button", { name: "刮削全部未刮削", exact: true }).click();
-  const panel = page.getByRole("complementary", { name: "刮削预览" });
-  await expect(panel.getByText("6 / 6")).toBeVisible();
-  return;
+  // The sixth look-up has the JavDB cover; its small panel stays open.
+  await lookUpOneByOne(page, 6);
+}
+
+/** SCT-3: from the small panel to the page with all six results. */
+async function openResults(page: Page) {
+  await page.getByRole("complementary", { name: "刮削预览" }).locator("header").getByRole("button", { name: "关闭", exact: true }).click();
+  const scrape = await openScrapePage(page);
+  await expect(scrape.locator('.mp-task-row:not([data-task-id="lib-work-40"])')).toHaveCount(6);
+  return scrape;
 }
 
 for (const { width, height } of VIEWPORTS) {
@@ -44,17 +50,24 @@ for (const { width, height } of VIEWPORTS) {
     await openScrapePreview(page, width, height, "&scrapeLastCovers=1");
     const panel = page.getByRole("complementary", { name: "刮削预览" });
     const marked = panel.locator('.mp-scrape-badge[data-cover-source="jav_db_marked"]');
-    await revealInScrapeList(panel, marked);
     await expect(marked).toHaveText("JavDB 封面 · 带水印");
-    const unreachable = panel.getByText("稍后重新刮削可以再试", { exact: true });
-    await revealInScrapeList(panel, unreachable);
-    await expect(unreachable).toBeVisible();
     // Badges and the reason stay inside their row; the reason may wrap, a badge never does.
     const wide = await panel.locator(".mp-scrape-status > *").evaluateAll((nodes) => nodes.filter((node) => {
       const row = node.closest("li")!.getBoundingClientRect(); const box = node.getBoundingClientRect();
       return box.right > row.right + 0.5 || (node.classList.contains("mp-scrape-badge") && box.height > 26);
     }).map((node) => node.textContent));
     expect(wide).toEqual([]);
+    const scrape = await openResults(page);
+    const results = scrape.locator(".mp-scrape-page-result");
+    await expect(results.filter({ hasText: "JavDB 封面 · 带水印" })).toBeVisible();
+    const unreachable = results.filter({ hasText: "稍后重新刮削可以再试" });
+    await expect(unreachable).toBeVisible();
+    // The result lines stay inside their rows and no reason is cut off.
+    const cut = await results.evaluateAll((nodes) => nodes.filter((node) => {
+      const row = node.closest("[data-task-id]")!.getBoundingClientRect(); const box = node.getBoundingClientRect();
+      return box.right > row.right + 0.5 || box.bottom > row.bottom + 0.5 || node.scrollHeight > node.clientHeight + 1;
+    }).map((node) => node.textContent));
+    expect(cut).toEqual([]);
     await page.screenshot({ path: path.join(SHOTS_DIR, `cov2-covers-${width}.png`), animations: "disabled" });
   });
 
@@ -64,7 +77,6 @@ for (const { width, height } of VIEWPORTS) {
     const panel = page.getByRole("complementary", { name: "刮削预览" });
     // LC-45: a matched candidate with a clean JavDB cover shows its source label before writing.
     const source = panel.locator('.mp-scrape-badge[data-cover-source="jav_db_clean"]');
-    await revealInScrapeList(panel, source);
     await expect(source).toHaveText("JavDB 封面");
     const row = source.locator("xpath=ancestor::li");
     const matched = row.locator('.mp-scrape-badge[data-status="matched"]');
@@ -73,11 +85,6 @@ for (const { width, height } of VIEWPORTS) {
     const geometry = (node: Element) => { const css = getComputedStyle(node); return [css.height, css.fontSize, css.paddingLeft, css.paddingRight, css.borderRadius, css.borderTopWidth]; };
     expect(await source.evaluate(geometry)).toEqual(await matched.evaluate(geometry));
     expect((await source.boundingBox())!.y).toBe((await matched.boundingBox())!.y);
-    const noCover = panel.getByText("无封面", { exact: true });
-    await revealInScrapeList(panel, noCover);
-    await expect(noCover).toBeVisible();
-    await revealInScrapeList(panel, source);
-    await page.waitForTimeout(200);
     await expect(source).toBeVisible();
     // UI-43: the library page never scrolls sideways, also with the scrape preview open.
     const wide = await page.locator(".mp-library-panel").evaluate((node) => node.scrollWidth <= node.clientWidth ? [] : [
@@ -86,6 +93,11 @@ for (const { width, height } of VIEWPORTS) {
         .slice(0, 12).map((child) => `${child.tagName}.${child.getAttribute("class")} ${Math.round(child.getBoundingClientRect().left)}-${Math.round(child.getBoundingClientRect().right)} ${getComputedStyle(child).position}`),
     ]);
     expect(wide).toEqual([]);
+    const scrape = await openResults(page);
+    const results = scrape.locator(".mp-scrape-page-result");
+    await expect(results.filter({ hasText: "无封面" })).toBeVisible();
+    await expect(scrape.locator('.mp-task-row[data-state="matched"] .mp-scrape-page-result').filter({ hasText: "JavDB 封面" })).toContainText("匹配");
+    expect(await scrape.evaluate((node) => { const scroller = node.closest(".mp-content-scroll") ?? node; return scroller.scrollWidth - scroller.clientWidth; })).toBeLessThanOrEqual(0);
     await page.screenshot({ path: path.join(SHOTS_DIR, `lc45-javdb-cover-${width}.png`), animations: "disabled" });
   });
 }

@@ -1,7 +1,11 @@
-export type Tab = "download" | "upload" | "cloud" | "completed";
+export type Tab = "download" | "upload" | "cloud" | "scrape" | "completed";
 export type FailedKind = "cloud" | "upload" | "download";
 
-export const TAB_ORDER: readonly Tab[] = ["download", "upload", "cloud", "completed"];
+export const TAB_ORDER: readonly Tab[] = ["download", "upload", "cloud", "scrape", "completed"];
+const TAB_ORDER_WITHOUT_SCRAPE: readonly Tab[] = ["download", "upload", "cloud", "completed"];
+export function shownTabs(hasScrape: boolean): readonly Tab[] {
+  return hasScrape ? TAB_ORDER : TAB_ORDER_WITHOUT_SCRAPE;
+}
 export const PANEL_WIDTH = 376;
 export const PANEL_HEIGHT = 266.4;
 export const BALL = 56;

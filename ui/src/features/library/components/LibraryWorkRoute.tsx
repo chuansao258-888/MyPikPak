@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { Button, Input, MenuItem, NoticeCard } from "../../../components";
-import type { ScrapeJob } from "../hooks/useScrapeJob";
+import type { ScrapeJob } from "../scrapeJob";
 import { IncompleteWrites } from "./ScrapePanel";
 import type { DriveEntry } from "../../../domain/drive";
 import type { WorkDetail, WorkSummary } from "../../../domain/collectionWorks";

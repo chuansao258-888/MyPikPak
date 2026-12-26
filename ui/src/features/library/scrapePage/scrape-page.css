@@ -1,0 +1,15 @@
+/* SCT-3: the page lays out shared controls only. */
+.mp-scrape-page .mp-task-list { overflow: hidden; }
+/* The last column holds up to two text buttons, so that the results of all rows start at one line. */
+.mp-scrape-page .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) minmax(112px, auto); }
+.mp-scrape-page-result { font-size: var(--font-size-12); color: var(--color-ink-secondary); }
+[data-state="matched"] .mp-scrape-page-result,
+[data-state="done"] .mp-scrape-page-result { color: var(--color-success); }
+[data-state="ambiguous"] .mp-scrape-page-result { color: var(--color-accent-text); }
+[data-state="failed"] .mp-scrape-page-result,
+[data-state="not_found"] .mp-scrape-page-result { color: var(--color-danger-text); }
+[data-state="no-cover"] .mp-scrape-page-result { color: var(--color-warn-text); }
+.mp-scrape-page-options { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); }
+.mp-scrape-page-writes { display: grid; gap: var(--space-6); font-size: var(--font-size-12); color: var(--color-ink-secondary); }
+/* Each notice brings its own distance to what follows. */
+.mp-scrape-page-lines { display: grid; }

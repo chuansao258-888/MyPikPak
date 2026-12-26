@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LibraryEntityPage, LibraryPort, LibraryWorkPage } from "../../src/domain/library";
 import { flush, libraryDetail, libraryEntity, libraryWork, mountLibrary, openActor, openSegment, openWork } from "./support/libraryPage";
+import { pageJob } from "./support/scrapeJob";
 import { addStylesheets } from "./stylesheet-helpers";
 
 type WorksInput = Parameters<LibraryPort["worksPage"]>[0];
@@ -200,8 +201,7 @@ describe("Review UI-B U5: numbers and errors of the works page", () => {
     await flush();
     fireEvent.click(chip("失败"));
     await flush();
-    fireEvent.click(document.querySelector('[aria-haspopup="dialog"].mp-scrape-progress-button, .mp-library-page [aria-label^="写入未完成"]')!);
-    expect(document.querySelector(".mp-scrape-progress-name")?.textContent).toBe("作品 a");
+    expect(pageJob().getState().progressRows.map((row) => row.title)).toEqual(["作品 a"]);
   });
 
   it("a count that could not be read is no 0", async () => {

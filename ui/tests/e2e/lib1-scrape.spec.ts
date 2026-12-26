@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openLibraryImport, revealInScrapeList } from "./helpers/library";
+import { backToLibrary, openLibraryImport, openScrapePage } from "./helpers/library";
 
 for (const width of [1440, 980]) {
   test(`LIB-B08/B09/B21 preview, choose, write and edit a work at ${width}`, async ({ page }, testInfo) => {
@@ -17,44 +17,52 @@ for (const width of [1440, 980]) {
     const all = button("刮削全部未刮削");
     await all.click();
     const panel = page.getByRole("complementary", { name: "刮削预览" });
-    await expect(panel.getByText("6 / 6")).toBeVisible();
-    for (const label of ["匹配", "待选", "未找到匹配", "失败", "无封面", "写入未完成", "+3 个标签，+1 位演员"]) {
-      const shown = panel.getByText(label, { exact: true }).first();
-      await revealInScrapeList(panel, shown);
-      await expect(shown).toBeVisible();
+    // SCT-7: many works have no panel; the page 刮削 lists them.
+    await expect(panel).toHaveCount(0);
+    const scrape = await openScrapePage(page);
+    const card = page.getByRole("region", { name: "查找进度" });
+    await expect(card.getByText("查找完成 6 / 6", { exact: true })).toBeVisible();
+    const rows = scrape.locator(".mp-task-row");
+    const results = scrape.locator(".mp-scrape-page-result");
+    for (const label of ["2 个版本，请选择", "未找到匹配", "失败", "无封面", "+3 个标签，+1 位演员"]) {
+      await expect(results.filter({ hasText: label }).first()).toBeVisible();
     }
-    const box = await panel.boundingBox();
-    const content = await page.getByTestId("library-content-panel").boundingBox();
+    await expect(scrape.locator('.mp-task-row[data-state="matched"] .mp-scrape-page-result').first()).toContainText("匹配");
+    await expect(scrape.getByText("云盘空间不足，1 部作品未写入", { exact: true })).toBeVisible();
+    await expect(scrape.locator('[data-task-id="lib-work-40"]')).toHaveAttribute("data-state", "failed");
+    await rows.last().scrollIntoViewIfNeeded();
+    const box = await scrape.locator(".mp-task-list").boundingBox();
+    const content = await page.locator(".mp-main-col").boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(content!.x);
     expect(box!.x + box!.width).toBeLessThanOrEqual(content!.x + content!.width + 1);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(content!.y + content!.height + 1);
+    await scrape.evaluate((node) => { const scroller = node.closest(".mp-content-scroll"); if (scroller) scroller.scrollTop = scroller.scrollHeight; });
+    const last = await rows.last().boundingBox();
+    expect(last!.y + last!.height).toBeLessThanOrEqual(content!.y + content!.height + 1);
     const ball = await page.locator(".mp-bubble-ball").first().boundingBox({ timeout: 1000 }).catch(() => null);
-    if (ball) expect(box!.y + box!.height <= ball.y || box!.x + box!.width <= ball.x).toBeTruthy();
+    if (ball) expect(last!.y + last!.height <= ball.y || last!.x + last!.width <= ball.x).toBeTruthy();
     await page.screenshot({ path: testInfo.outputPath("preview.png") });
-    await expect(panel.getByRole("checkbox", { name: "覆盖已有封面" })).not.toBeChecked();
-    const ambiguous = panel.getByRole("listitem").filter({ hasText: "待选" }).first();
-    await revealInScrapeList(panel, ambiguous);
-    await expect(ambiguous.getByRole("checkbox")).toBeDisabled();
-    await panel.getByText("全选", { exact: true }).click();
-    const commit = panel.getByRole("button", { name: "写入云盘" });
-    await expect(commit).toBeDisabled();
-    // H0 L16: the drawer starts below the header, so the ambiguous row can sit
-    // below the list fold; reveal it before opening its select (any scroll
-    // closes an open Select, so let this one settle first).
-    await ambiguous.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(150);
-    await ambiguous.getByRole("combobox").click();
-    await page.getByRole("option", { name: /特别版/ }).click();
+    await expect(card.getByRole("checkbox", { name: "覆盖已有封面" })).not.toBeChecked();
+    const ambiguous = scrape.locator('.mp-task-row[data-state="ambiguous"]').first();
+    // SCT-4: three of the six can be written; the one with two versions cannot until one is chosen.
+    await expect(card.getByRole("button", { name: "写入云盘（3）", exact: true })).toBeEnabled();
+    const writable = scrape.locator('.mp-task-row:is([data-state="matched"], [data-state="no-cover"])');
+    for (let left = 3; left > 0; left -= 1) {
+      await writable.first().getByRole("button", { name: "不写入", exact: true }).click();
+      await expect(writable).toHaveCount(left - 1);
+    }
+    await expect(card.getByRole("button", { name: "写入云盘（0）", exact: true })).toBeDisabled();
+    await ambiguous.getByRole("button", { name: "选择版本", exact: true }).click();
+    await page.getByRole("menuitem", { name: /特别版/ }).click();
+    const commit = card.getByRole("button", { name: "写入云盘（1）", exact: true });
     await expect(commit).toBeEnabled();
     await commit.click();
-    // LIB2-4: the panel collapses at once; the committed batch reports in the header entry.
-    // H0-L01: the batch is already terminal, so the only remaining write is the
-    // seeded failed op — the chip says 写入未完成, never a dead 刮削中.
-    await expect(panel).toBeHidden();
-    await expect(page.getByRole("button", { name: /写入未完成 \d+/ })).toBeVisible();
+    // LIB2-4 / H0-L01: the written work stays as 已写入; the seeded failed write stays unfinished.
+    await expect(scrape.locator('.mp-task-row[data-state="done"]')).toHaveCount(1);
+    await expect(scrape.getByRole("button", { name: "已写入 1", exact: true })).toBeVisible();
+    await expect(scrape.getByText("云盘空间不足，1 部作品未写入", { exact: true })).toBeVisible();
+    await backToLibrary(page);
     await all.click();
-    await panel.getByRole("button", { name: "取消" }).click();
-    await expect(panel).toBeHidden();
+    await expect(panel).toHaveCount(0);
 
     await page.locator(".mp-work-poster-wall").scrollIntoViewIfNeeded();
     await page.waitForTimeout(350);
@@ -103,9 +111,12 @@ for (const width of [1440, 980]) {
     await page.screenshot({ path: testInfo.outputPath("ui86-bar.png") });
     await posters.nth(1).click({ button: "right" });
     await page.getByRole("menuitem", { name: "刮削" }).click();
-    // LIB-B33b: the two named works stand first; the results before them stay. LIB-B76: the title counts the five that wait, not the written one.
-    await expect(panel.getByText("5 / 5")).toBeVisible();
-    await expect(panel.getByRole("listitem").nth(0)).toContainText("ABP-888");
-    await expect(panel.getByRole("listitem").nth(1)).toContainText("ABP-124");
+    // LIB-B33b: the two named works stand first; the results before them stay.
+    await openScrapePage(page);
+    // LIB-B71: the title counts all works of the look-up; five of them are not written.
+    await expect(card.getByText("查找完成 6 / 6", { exact: true })).toBeVisible();
+    await expect(scrape.locator('.mp-task-row:not([data-state="done"])')).toHaveCount(5);
+    await expect(rows.nth(0)).toContainText("ABP-888");
+    await expect(rows.nth(1)).toContainText("ABP-124");
   });
 }

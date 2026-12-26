@@ -7,6 +7,7 @@ import { isZipFileName } from "../../features/archive";
 import type { AppRoute } from "../routes";
 import type { useCloudFeed } from "./useCloudFeed";
 import type { OpenSegment } from "./useTransferSegment";
+import type { Tab } from "../../features/floating-bubble";
 
 type CloudFlow = ReturnType<typeof useCloudFeed>;
 export type ArchiveRequest = OpenedArchive & { returnPage: AppRoute };
@@ -55,9 +56,10 @@ export function useAppNavigationActions({
     if (cloudPort && canCreateCloud) { cloud.openCloudCreate(origin); return; }
     cloud.openCloudTasks();
   }, [cloudPort, canCreateCloud, cloud]);
-  const handleBubbleOpenFull = useCallback((tab: "download" | "upload" | "cloud" | "completed") => {
+  const handleBubbleOpenFull = useCallback((tab: Tab) => {
     // BUB-3-01: 下载 opens the Transfers download queue; 完成 falls back to it too.
-    openSegment(tab === "completed" ? "download" : tab, "active");
+    if (tab === "scrape") openSegment("scrape");
+    else openSegment(tab === "completed" ? "download" : tab, "active");
   }, [openSegment]);
   const handleBubbleOpenFailed = useCallback((kind: "cloud" | "upload" | "download") => {
     openSegment(kind, "failed");

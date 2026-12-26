@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openLibraryImport } from "./helpers/library";
+import { backToLibrary, openLibraryImport, openScrapePage } from "./helpers/library";
 
 // SCRX S-lane end-to-end: the「同时下载字幕」checkbox (R14) and the「查找字幕」
 // menu entries (R15) against the synthetic library scenario.
@@ -16,20 +16,22 @@ for (const width of [1440, 980]) {
     for (const name of ["A", "B"]) await dialog.getByRole("button", { name: `选择 影库示例 ${name}` }).click();
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
 
-    // R14: the checkbox sits in the panel footer next to 写入云盘 and defaults
-    // to checked; a toggle is remembered when the panel is reopened.
+    // R14: the checkbox sits in the card of the page next to 写入云盘 and defaults
+    // to checked; a toggle is remembered when the look-up is started again.
     await button("刮削全部未刮削").click();
-    const panel = page.getByRole("complementary", { name: "刮削预览" });
-    await expect(panel.getByText("6 / 6")).toBeVisible();
-    const subtitleFlag = panel.getByRole("checkbox", { name: "同时下载字幕" });
+    await openScrapePage(page);
+    const card = page.getByRole("region", { name: "查找进度" });
+    await expect(card.getByText("查找完成 6 / 6", { exact: true })).toBeVisible();
+    const subtitleFlag = card.getByRole("checkbox", { name: "同时下载字幕" });
     await expect(subtitleFlag).toBeChecked();
     await subtitleFlag.click();
     await expect(subtitleFlag).not.toBeChecked();
-    await panel.getByRole("button", { name: "取消" }).click();
+    await backToLibrary(page);
     await button("刮削全部未刮削").click();
-    await expect(panel.getByRole("checkbox", { name: "同时下载字幕" })).not.toBeChecked();
+    await openScrapePage(page);
+    await expect(card.getByRole("checkbox", { name: "同时下载字幕" })).not.toBeChecked();
     await page.screenshot({ path: testInfo.outputPath("panel.png") });
-    await panel.getByRole("button", { name: "取消" }).click();
+    await backToLibrary(page);
 
     // R15: the work page's 更多 menu offers 查找字幕 and it enqueues.
     await page.locator(".mp-work-poster-wall").scrollIntoViewIfNeeded();

@@ -310,13 +310,15 @@ describe("LC-38 UX-01 optimistic removal in the bubble panel", () => {
   it("LC-38 removes a cloud row and closes the card in the same frame, then restores it on failure", async () => {
     const pending = deferred<boolean>();
     const value = summary({ cloud: section({ activeCount: 1, recent: activeRows("cloud", 1) }) });
-    const { panel, onError, view } = mount(value, { cloudPort: { removeTask: vi.fn(() => pending.promise) } });
+    const { panel, onError, view, ball } = mount(value, { cloudPort: { removeTask: vi.fn(() => pending.promise) } });
     await expectSelected(panel, "云端");
+    expect(ball).toHaveAttribute("data-badge", "true");
     fireEvent.click(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "删除任务？" })).getByRole("button", { name: "确定" }));
     // Same frame: the card is gone and the row has left the list before the port answers.
     expect(screen.queryByRole("dialog", { name: "删除任务？" })).toBeNull();
     expect(within(panel).queryByRole("button", { name: "移除任务 cloud任务-0.bin" })).toBeNull();
+    expect(ball).toHaveAttribute("data-badge", "false");
     pending.reject({ code: "cloud_remove_failed", messageKey: "cloud.remove_failed", retry: "manual" });
     await waitFor(() => expect(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" })).toBeInTheDocument());
     expect(onError).toHaveBeenCalledWith("移除任务记录失败，任务仍保留。");

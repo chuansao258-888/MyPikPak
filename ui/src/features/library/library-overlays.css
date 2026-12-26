@@ -12,13 +12,6 @@
   flex: none;
 }
 
-.mp-scrape-more {
-  margin: 0;
-  color: var(--color-ink-secondary);
-  font-size: var(--font-size-meta);
-  text-align: center;
-}
-
 /* L18: a missing official cover is a warning, not a match (DESIGN-PREF-04:
    semantic tint from tokens plus the icon drawn by ScrapeRow). */
 .mp-scrape-badge[data-status="no-cover"] {

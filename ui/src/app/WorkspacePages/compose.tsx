@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from "react";
 import type { WorkspacePagesProps } from "./props";
 import { WorkspacePagesContent } from "./content";
 import { areWorkspacePagesPropsEqual } from "./compare";
-import { loadArchive, loadBatchRename, loadCloudDownloads, loadCollections, loadHistory, loadShares, loadTransfers, loadTrash } from "./pageLoads";
+import { loadArchive, loadBatchRename, loadCloudDownloads, loadCollections, loadHistory, loadScrape, loadShares, loadTransfers, loadTrash } from "./pageLoads";
 import { useCollectionSidebarDrop } from "../hooks/useCollectionSidebarDrop";
 import { usePagePrefetch } from "../hooks/usePagePrefetch";
 
@@ -55,6 +55,7 @@ export const WorkspacePages = memo(function WorkspacePages(props: WorkspacePages
       void loadShares().catch(() => undefined);
       void loadTransfers().catch(() => undefined);
       void loadCloudDownloads().catch(() => undefined);
+      void loadScrape().catch(() => undefined);
       void loadArchive().catch(() => undefined);
       void loadBatchRename().catch(() => undefined);
     };

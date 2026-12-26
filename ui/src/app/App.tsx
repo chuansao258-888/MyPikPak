@@ -1,10 +1,12 @@
 import { PinnedEntriesPage, parseDrivePortError, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, SpaceNoticeContext, Toast, useOptionalFeedback, type IconName, type SpaceNoticeContextValue } from "../components";
+import { BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, SpaceNoticeContext, Toast, useOptionalFeedback, type IconName, type SpaceNoticeContextValue } from "../components";
 import { FolderPickerContext, type FolderPickerContextValue } from "../components/FolderPickerDialog";
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
-import { FloatingBubble } from "../features/floating-bubble";
+import { ScrapeBall } from "./ScrapeBall";
+import { ScrapeAppShell } from "./ScrapeAppShell";
+import { ScrapeJobContext, ScrapeJobHost, useScrapeJobStore } from "../features/library";
 import { SearchShell } from "../features/search";
 import {
   ClipboardMagnetDialog,
@@ -183,6 +185,7 @@ function WorkspaceApp({
   });
   const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife;
   const accountKey = session?.accountLabel ?? sessionId ?? "";
+  const scrapeJob = useScrapeJobStore();
   // FE-P2-03: one membership/quick-add state for search results and the Files page,
   // so `collectionsPort.listTree` runs once per mount instead of once per consumer.
   const collectionMemberships = useCollectionMemberships(
@@ -409,7 +412,12 @@ function WorkspaceApp({
     <KeyHintFormatContext.Provider value={zhCN.shell.components.keyHint}>
     <FolderPickerContext.Provider value={folderPicker}>
     <SpaceNoticeContext.Provider value={spaceNotice}>
-    <AppShell
+    <ScrapeJobContext.Provider value={scrapeJob}>
+    {libraryPort && !isRestoring ? <ScrapeJobHost key={session.sessionId} store={scrapeJob} libraryPort={libraryPort}
+      sessionId={session.sessionId} accountKey={accountKey}
+      folderName={drivePort.getEntry ? async (entryId) => (await drivePort.getEntry!({ entryId, expectedSessionId: session.sessionId, localOnly: true })).name : undefined}
+      openResults={() => openSegment("scrape")} /> : null}
+    <ScrapeAppShell summary={transfers.queueSummary}
       wallpaperSrc={prefs.wallpaperSrc}
       wallpaperStyle={prefs.wallpaperStyle}
       onWallpaperError={prefs.handleWallpaperError}
@@ -624,7 +632,8 @@ function WorkspaceApp({
           onClose={() => clipboard.setClipboardHit(null)} />
       ) : null}
       {showBubble ? (
-        <FloatingBubble key={`${session.sessionId}:bubble`} sessionId={session.sessionId}
+        <ScrapeBall key={`${session.sessionId}:bubble`} sessionId={session.sessionId}
+          pageShown={activePage === "transfers" && transferSegment.segment === "scrape"}
           summary={transfers.queueSummary} cloudPort={canRemoveCloud ? cloudPort : undefined}
           transferPort={transferPort} folderJobsPort={folderJobsPort} canRemoveCloud={canRemoveCloud}
           onDeletePending={transfers.revokePendingDownload}
@@ -633,7 +642,8 @@ function WorkspaceApp({
           onOpenCreate={appActions.handleBubbleOpenCreate}
           onOpenFull={appActions.handleBubbleOpenFull} onOpenFailed={appActions.handleBubbleOpenFailed} />
       ) : null}
-    </AppShell>
+    </ScrapeAppShell>
+    </ScrapeJobContext.Provider>
     </SpaceNoticeContext.Provider>
     </FolderPickerContext.Provider>
     </KeyHintFormatContext.Provider>

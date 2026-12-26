@@ -10,6 +10,8 @@ async function openTransfers(page: Page, width: number) {
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+  // The page that is still loading has the control too; what is pressed there is gone with it.
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
 }
 
 for (const width of [1440, 980]) {

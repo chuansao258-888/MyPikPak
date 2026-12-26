@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentErrorBoundary } from "../../src/app/WorkspacePages/ContentErrorBoundary";
 import { LibraryImportAction } from "../../src/features/library/components/LibraryImportAction";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import type { DriveEntry } from "../../src/domain/drive";
 import type { LibraryWork } from "../../src/domain/library";
 import type { WorkDetail } from "../../src/components/works/types";
@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 function scrapeJobStub(): ScrapeJob {
   return {
-    open: false, rows: [], ops: [], works: [], busy: false, error: "", cursor: null, overwrite: false,
+    open: false, rows: [], unfinished: [], works: [], busy: false, error: "", cursor: null, overwrite: false,
     setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [],
     startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(),
     commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}),
