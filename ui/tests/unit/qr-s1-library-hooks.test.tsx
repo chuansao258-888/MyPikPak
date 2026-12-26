@@ -6,7 +6,7 @@ import { useLibrarySelection } from "../../src/features/library/hooks/useLibrary
 import { useOpenedWorkHost } from "./support/openedWork";
 import { useLibraryTabScroll } from "../../src/features/library/hooks/useLibraryTabScroll";
 import type { LibrarySegment } from "../../src/features/library/hooks/useLibraryPrefs";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import type { DriveEntry } from "../../src/domain/drive";
 import type { LibraryPort, LibraryWork, LibraryWorkDetail } from "../../src/domain/library";
 import type { WorkDetail } from "../../src/domain/collectionWorks";

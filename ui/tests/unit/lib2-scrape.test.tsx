@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeProgress, WriteProgress,
 } from "../../src/domain/library";
-import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { ScrapeList, useScrapeJob } from "./support/scrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import { IncompleteWrites, ScrapePanel } from "../../src/features/library/components/ScrapePanel";
-import { ScrapeProgress as ScrapeProgressView } from "../../src/features/library/components/ScrapeProgress";
 
 afterEach(cleanup);
 
@@ -64,14 +64,17 @@ function makePort(commit: (folderIds: string[]) => Promise<void> = async () => {
   return { port, emitWrite: (event) => emitters.writes?.(event), ops };
 }
 
+/** The job as the page 刮削 and the ball get it. */
+let now: ScrapeJob;
+
 function Harness({ port, works, other }: { port: LibraryPort; works: LibraryWork[]; other?: string }) {
   const job = useScrapeJob(port, "session", () => Promise.resolve(), works);
+  now = job;
   return <>
     <button type="button" onClick={() => void job.startPreview(works)}>start</button>
-    {job.open && <ScrapePanel job={job} />}
+    {job.single ? <ScrapePanel job={job} folderId={job.single} /> : <ScrapeList job={job} />}
     <IncompleteWrites job={job} folderId="lib-work-1" />
     {other && <IncompleteWrites job={job} folderId={other} />}
-    <ScrapeProgressView job={job} />
   </>;
 }
 
@@ -81,35 +84,10 @@ async function previewAndSelect(works: LibraryWork[]) {
   // Matched previews are checked by default; the commit action is enabled.
   await waitFor(() => expect((screen.getByRole("button", { name: "写入云盘" }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
+  expect(now.writeProgress).toMatchObject({ running: true, done: 0, total: works.length });
 }
 
-describe("LIB2-3 scrape progress entry", () => {
-  it("lib2_3_progress_compact_viewport_uses_named_icon_button", async () => {
-    // beta.4 screenshot review: <= 1120 px the 32 px header slot rendered an
-    // empty square; the compact trigger is the shared icon button with a name.
-    const original = window.matchMedia;
-    window.matchMedia = ((query: string) => ({
-      matches: query.includes("max-width: 1120px"), media: query, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia;
-    try {
-      const works = [work(1), work(2)];
-      const harness = makePort();
-      render(<Harness port={harness.port} works={works} />);
-      await previewAndSelect(works);
-      await waitFor(() => expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull());
-      act(() => {
-        harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null });
-      });
-      const trigger = await screen.findByRole("button", { name: /刮削中/ });
-      expect(trigger).toHaveClass("mp-icon-button");
-      expect(trigger.querySelector("svg")).not.toBeNull();
-      fireEvent.click(trigger);
-      expect(screen.getByRole("dialog", { name: "刮削进度" })).toBeInTheDocument();
-    } finally {
-      window.matchMedia = original;
-    }
-  });
+describe("LIB2-3 progress of the writes", () => {
 
   it("lib_b75_a_running_write_is_not_called_unfinished", async () => {
     const works = [work(1)];
@@ -118,7 +96,7 @@ describe("LIB2-3 scrape progress entry", () => {
     render(<Harness port={harness.port} works={works} other="lib-work-2" />);
     await previewAndSelect(works);
     act(() => harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null }));
-    expect(await screen.findByRole("button", { name: /刮削中/ })).toBeInTheDocument();
+    expect(now.writeProgress).toEqual({ running: true, done: 0, total: 1 });
     expect(screen.queryByTestId("incomplete-writes")).toBeNull();
     // An interrupted write of a work outside the batch stays listed, and is not being written.
     act(() => harness.emitWrite({ sessionId: "session", jobId: "0", folderId: "lib-work-2", opId: "op-w2", step: "upload", error: null }));
@@ -149,30 +127,32 @@ describe("LIB2-3 scrape progress entry", () => {
     expect(first).not.toHaveTextContent("正在写入");
   });
 
-  it("lib2_3_progress_button_lists_ops", async () => {
+  it("lib2_3_progress_lists_ops", async () => {
     const works = [work(1), work(2)];
     const harness = makePort();
     render(<Harness port={harness.port} works={works} />);
     await previewAndSelect(works);
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull());
 
     // Post-commit write events own the ops table (R-LIB3): one work is writing,
-    // the other failed and offers 重试 / 放弃.
+    // the other failed and offers 重试 / 放弃. The core keeps the failed one in its list.
+    harness.ops.push({ opId: "op-w2", folderId: "lib-work-2", step: "failed", error: "quota_exceeded" });
     act(() => {
       harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null });
       harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-2", opId: "op-w2", step: "failed", error: "quota_exceeded" });
     });
-    const button = await screen.findByRole("button", { name: "刮削中 1/2" });
-    fireEvent.click(button);
-    const panel = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(panel).toHaveTextContent("影库示例作品 1");
-    expect(panel).toHaveTextContent("写回中");
-    expect(panel).toHaveTextContent("影库示例作品 2");
-    expect(panel).toHaveTextContent("失败");
-    const row = panel.querySelector('li[data-state="failed"]')!;
-    fireEvent.click(row.querySelector("button")!);
-    await waitFor(() => expect(harness.port.writeRetry).toHaveBeenCalledWith({ expectedSessionId: "session", opId: "op-w2" }));
-    expect(row.querySelectorAll("button")).toHaveLength(2);
+    expect(now.writeProgress).toEqual({ running: true, done: 1, total: 2 });
+    expect(now.progressRows).toEqual([
+      { folderId: "lib-work-2", opId: "op-w2", title: expect.stringContaining("影库示例作品 2"), state: "failed" },
+      { folderId: "lib-work-1", opId: "op-w1", title: expect.stringContaining("影库示例作品 1"), state: "writing" },
+    ]);
+    expect(now.unfinished.map((op) => op.opId)).toEqual(["op-w2"]);
+    await act(async () => { await now.retryOp("op-w2"); });
+    expect(harness.port.writeRetry).toHaveBeenCalledWith({ expectedSessionId: "session", opId: "op-w2" });
+    // The core still lists it, so 重试 and 放弃 stay.
+    expect(now.unfinished.map((op) => op.opId)).toEqual(["op-w2"]);
+    expect(now.busy).toBe(false);
+    await act(async () => { await now.discardOp("op-w2"); });
+    expect(harness.port.writeDiscard).toHaveBeenCalledWith({ expectedSessionId: "session", opId: "op-w2" });
   });
 
   it("lib2_3_post_commit_progress_event_moves_op", async () => {
@@ -180,46 +160,50 @@ describe("LIB2-3 scrape progress entry", () => {
     const harness = makePort();
     render(<Harness port={harness.port} works={works} />);
     await previewAndSelect(works);
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull());
 
+    await waitFor(() => expect(now.writeProgress.running).toBe(false));
     // The event arrives after scrapeCommit returned: work 1 is still writing,
     // work 2 is already terminal, so the op row shows 写回中 and the batch is 1/2.
     act(() => {
       harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null });
     });
-    fireEvent.click(await screen.findByRole("button", { name: "刮削中 1/2" }));
-    let panel = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(panel.querySelector('li[data-state="writing"]')).toHaveTextContent("影库示例作品 1");
-    expect(panel.querySelector('li[data-state="done"]')).toHaveTextContent("文件夹作品二");
-    expect(panel).not.toHaveTextContent("lib-work-2");
+    await waitFor(() => expect(now.writeProgress).toEqual({ running: true, done: 1, total: 2 }));
+    expect(now.progressRows.find((row) => row.state === "writing")?.title).toContain("影库示例作品 1");
+    expect(now.progressRows.find((row) => row.state === "done")?.title).toBe("文件夹作品二");
+    expect(now.progressRows.map((row) => row.title).join()).not.toContain("lib-work-2");
 
     act(() => {
       harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "done", error: null });
     });
-    // The post-commit event moved the last op to done; the finished batch hides.
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "刮削进度" })).toBeNull());
-    expect(screen.queryByRole("button", { name: /刮削中/ })).toBeNull();
+    // The post-commit event moved the last op to done; the batch is finished.
+    expect(now.writeProgress).toEqual({ running: false, done: 2, total: 2 });
+    expect(now.unfinished).toEqual([]);
   });
 
   it("lib2_4_commit_collapses_panel", async () => {
     const works = [work(1)];
     let rejectCommit: (error: Error) => void = () => {};
     const harness = makePort(() => new Promise<void>((_resolve, reject) => { rejectCommit = reject; }));
+    // SCT-4 d: the core refused before writing, so it still holds the result.
+    harness.port.scrapeResults = async ({ jobId }) => ({
+      rows: [{ sessionId: "session", jobId, folderId: "lib-work-1", outcome: { kind: "matched", value: CANDIDATE } }], nextCursor: null,
+    });
     render(<Harness port={harness.port} works={works} />);
     await previewAndSelect(works);
 
     // Optimistic: the panel is gone in the same frame the commit is accepted.
     expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull();
-    const button = await screen.findByRole("button", { name: "刮削中 0/1" });
+    expect(now.open).toBe(false);
 
     await act(async () => { rejectCommit(new Error("quota_exceeded")); });
     await waitFor(() => expect(harness.port.writeOpsList).toHaveBeenCalled());
     expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull();
-    fireEvent.click(button);
-    expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请重试");
+    expect(now.error).toBe("操作失败，请重试");
+    // SCT-4 c: the work is back in the look-up as one that could not be written.
+    await waitFor(() => expect(now.rows).toMatchObject([{ work: { folderId: "lib-work-1" }, refused: null }]));
   });
 
-  it("LC-21/LC-22/LC-14 retry uses libraryScrapeRetry, renders 来源暂时不可用 with 重试, and uses work label in IncompleteWrites", async () => {
+  it("LC-21/LC-22/LC-14 retry uses libraryScrapeRetry, renders 来源暂时不可用 with 重试, and names an unfinished write by its work", async () => {
     const emitters: { progress?: (event: ScrapeProgress) => void } = {};
     const retryCalls: Array<{ expectedSessionId: string; jobId: string; folderIds: string[] }> = [];
     const ops: LibraryWriteOp[] = [{ opId: "op-inc", folderId: "lib-work-4", step: "upload", error: "network_failed" }];
@@ -262,10 +246,11 @@ describe("LIB2-3 scrape progress entry", () => {
 
     render(<Harness port={port} works={works} />);
     fireEvent.click(screen.getByText("start"));
-    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
+    const panel = await screen.findByRole("region", { name: "刮削" });
     await waitFor(() => expect(within(panel).getByText("4 / 4")).toBeVisible());
 
-    // LC-14: IncompleteWrites uses work label (folderName), never folderId.
+    // LC-14: a work without number and title is called by its folder, never by its folderId, also in the list of writes.
+    expect(now.progressRows).toMatchObject([{ folderId: "lib-work-4", title: "文件夹作品四", state: "failed" }]);
     expect(panel).toHaveTextContent("文件夹作品四");
     expect(panel).not.toHaveTextContent("lib-work-4");
 
@@ -289,8 +274,7 @@ describe("LIB2-3 scrape progress entry", () => {
     expect(port.scrapePreview).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(within(panel).getAllByText("匹配", { exact: true })).toHaveLength(3));
 
-    // UI-77: one row without a match has its own 重试 and no 全部重试; it goes via scrapeRetry and keeps row 1 & 2 checked.
-    expect(within(panel).queryByRole("button", { name: "全部重试" })).toBeNull();
+    // UI-77: one row without a match has its own 重试; it goes via scrapeRetry and keeps row 1 & 2 checked.
     fireEvent.click(within(panel.querySelectorAll<HTMLElement>(".mp-scrape-row")[3]!).getByRole("button", { name: "重试" }));
     await waitFor(() => expect(retryCalls[1]).toEqual({
       expectedSessionId: "session", jobId: "job-r", folderIds: ["lib-work-4"],
@@ -317,19 +301,19 @@ describe("LIB2-3 scrape progress entry", () => {
     };
   }
 
-  it("LC-60 a refused lookup names the site, and the head button ends with the last answer", async () => {
+  it("LC-60 a refused lookup names the site, and the look-up ends with the last answer", async () => {
     const answer = openPreview([work(1), work(2)]);
     await answer(0, { outcome: { kind: "matched", value: CANDIDATE }, refusedBy: null });
-    expect(await screen.findByRole("button", { name: "获取中 1/2" })).toBeVisible();
+    expect(now.lookup).toMatchObject({ running: true, done: 1, total: 2 });
     await answer(1, { outcome: { kind: "failed", value: "scrape_source_unavailable" }, refusedBy: "jav_db" });
     expect(screen.getByText("JavDB 限制了访问，约 1 小时后再重试")).toBeVisible();
     expect(screen.queryByText("来源暂时不可用")).toBeNull();
-    expect(screen.getByRole("button", { name: "预览 2 部 · 1 部失败" })).toBeVisible();
-    // A retry asks again, so the button counts again; without a failure it only gives the number.
+    expect(now.lookup).toMatchObject({ running: false, remaining: 2, failed: 1 });
+    // A retry asks again, so the look-up counts again.
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
-    expect(screen.getByRole("button", { name: "获取中 1/2" })).toBeVisible();
+    expect(now.lookup).toMatchObject({ running: true, done: 1, total: 2 });
     await answer(1, { outcome: { kind: "matched", value: CANDIDATE }, refusedBy: null });
-    expect(screen.getByRole("button", { name: "预览 2 部" })).toBeVisible();
+    expect(now.lookup).toMatchObject({ running: false, remaining: 2, failed: 0 });
   });
 
   it("LC-63 the line of changes names the cover that the write will add", async () => {

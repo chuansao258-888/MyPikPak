@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { syntheticScrape } from "../../preview/scenarios/libraryScrape";
 import { syntheticOrganize } from "../../preview/scenarios/libraryOrganize";
-import { LibraryPage } from "../../src/features/library/LibraryPage";
+import { LibraryPage } from "./support/scrapeJob";
 import { importFoldersToLibrary } from "../../src/app/WorkspacePages/libraryImport";
 import type { LibraryPort, LibraryRoot, LibraryWork } from "../../src/domain/library";
 import type { DriveEntry } from "../../src/domain/drive";

@@ -1,0 +1,70 @@
+import { Component, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import type { LibraryPort } from "../../../domain/library";
+import { PREFS_KEY_PREFIX } from "../domain/snapshot";
+import type { ScrapeJobStore } from "./store";
+import { useScrapeJob } from "./useScrapeJob";
+
+interface Props {
+  store: ScrapeJobStore;
+  libraryPort: LibraryPort;
+  sessionId: string;
+  accountKey: string;
+  folderName?: (folderId: string) => Promise<string>;
+  /** D5: goes to the page that lists the look-up. */
+  openResults?: () => void;
+}
+
+/** SCRX R13: default checked; remembered per account. */
+export function useScrapeSubtitles(accountKey: string) {
+  const key = `${PREFS_KEY_PREFIX}${accountKey}:scrape-subtitles`;
+  const [checked, set] = useState<boolean>(() => {
+    try { return localStorage.getItem(key) !== "0"; } catch { return true; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(key, checked ? "1" : "0"); } catch { /* storage may be unavailable */ }
+  }, [key, checked]);
+  return { checked, set };
+}
+
+function whenIdle(run: () => void) {
+  const w = window as Window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+  if (w.requestIdleCallback) {
+    const id = w.requestIdleCallback(run, { timeout: 2_000 });
+    return () => w.cancelIdleCallback?.(id);
+  }
+  const timer = window.setTimeout(run, 1_200);
+  return () => window.clearTimeout(timer);
+}
+
+function RunningJob({ store, libraryPort, sessionId, accountKey, folderName, openResults }: Props) {
+  const subtitles = useScrapeSubtitles(accountKey);
+  const { state, actions } = useScrapeJob({
+    port: libraryPort, sessionId, library: store.library, subtitles, firstReads: whenIdle, folderName, showResults: openResults,
+  });
+  // UX-01: published before the paint, so a click shows its result in the same frame.
+  useLayoutEffect(() => { store.publish(state, actions); });
+  useLayoutEffect(() => () => store.reset(), [store]);
+  return null;
+}
+
+class JobBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    const message = error instanceof Error ? error.stack ?? error.message : String(error);
+    window.dispatchEvent(new CustomEvent("mypikpak:diag", { detail: { level: "error", source: "library.scrapeJob", message } }));
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/** D1: runs the look-up and the writes of one session outside of every page. The app mounts it with the session as key. */
+export function ScrapeJobHost(props: Props) {
+  return <JobBoundary><RunningJob {...props} /></JobBoundary>;
+}

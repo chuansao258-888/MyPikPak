@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryPort, LibraryWork, ScrapeCandidate, ScrapeProgress } from "../../src/domain/library";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
-import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { useScrapeJob } from "./support/scrapeJob";
 
 afterEach(cleanup);
 
@@ -51,7 +51,7 @@ function Harness({ port, works }: { port: LibraryPort; works: LibraryWork[] }) {
   const job = useScrapeJob(port, "session", () => Promise.resolve(), works);
   return <>
     <button type="button" onClick={() => void job.startPreview(works)}>start</button>
-    {job.open && <ScrapePanel job={job} />}
+    {job.single && <ScrapePanel job={job} folderId={job.single} />}
   </>;
 }
 

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LibraryPort, LibraryTagsEditResult, LibraryWork, LibraryWorkDetail } from "../../src/domain/library";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
 import type { CollectionWorksPort } from "../../src/domain/collectionWorks";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import { flush, libraryDetail, libraryEntity, libraryWork, mountLibrary, openWork } from "./support/libraryPage";
 import { useOpenedWorkHost } from "./support/openedWork";
 

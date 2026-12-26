@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InlineNotice } from "../../src/components";
 import type {
   LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeEvent, ScrapeProgress, ScrapeResultsPage, ScrapeStatus, WriteProgress,
 } from "../../src/domain/library";
-import { applyScrapeEvent, useScrapeJob, type PreviewRow } from "../../src/features/library/hooks/useScrapeJob";
+import { applyScrapeEvent, type PreviewRow, type ScrapeJob } from "../../src/features/library/scrapeJob";
+import { ScrapeList, useScrapeJob } from "./support/scrapeJob";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
-import { ScrapeProgress as ScrapeProgressView } from "../../src/features/library/components/ScrapeProgress";
 
 afterEach(cleanup);
 
@@ -103,15 +102,18 @@ function makePort(options: FakePortOptions = {}) {
   };
 }
 
+/** The job as the page 刮削 and the ball get it. */
+let now: ScrapeJob;
+
 function Harness({ port, works, extra }: { port: LibraryPort; works: LibraryWork[]; extra?: LibraryWork }) {
   const job = useScrapeJob(port, "session", () => Promise.resolve(), works);
+  now = job;
   return <>
     <button type="button" onClick={() => void job.startPreview(works)}>start</button>
     <button type="button" onClick={() => void job.startPreview()}>start-all</button>
     <button type="button" onClick={() => { const last = works[works.length - 1]; if (last) void job.startPreview([last]); }}>start-last</button>
     {extra && <button type="button" onClick={() => void job.startPreview([extra])}>start-extra</button>}
-    {job.open && <ScrapePanel job={job} />}
-    <ScrapeProgressView job={job} />
+    {job.single ? <ScrapePanel job={job} folderId={job.single} /> : <ScrapeList job={job} />}
     {!job.open && job.error && <InlineNotice tone="error" message={job.error} />}
   </>;
 }
@@ -119,10 +121,12 @@ function Harness({ port, works, extra }: { port: LibraryPort; works: LibraryWork
 async function startSelected(h: ReturnType<typeof makePort>, works: LibraryWork[]) {
   render(<Harness port={h.port} works={works} />);
   fireEvent.click(screen.getByText("start"));
-  await screen.findByRole("complementary", { name: "刮削预览" });
   await waitFor(() => expect(h.port.scrapePreview).toHaveBeenCalled());
   await flush();
 }
+
+const list = () => screen.getByRole("region", { name: "刮削" });
+const listed = () => list().querySelectorAll(".mp-scrape-row");
 
 function progress(folderId: string, attempt: number, outcome: ScrapeProgress["outcome"]): ScrapeProgress {
   return { sessionId: "session", jobId: JOB, folderId, attempt, outcome };
@@ -228,33 +232,31 @@ describe("LIB-B31 attempts", () => {
 });
 
 describe("LIB-B33 background job and results", () => {
-  it("lib_b33_close_keeps_the_job_running_and_view_results_loads_every_page", async () => {
+  it("lib_b33_the_job_runs_without_a_panel_and_view_results_loads_every_page", async () => {
     const works = [work(1), work(2)];
     const h = makePort();
     await startSelected(h, works);
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull();
     expect(h.port.scrapeCancel).not.toHaveBeenCalled();
 
-    const trigger = await screen.findByRole("button", { name: "正在查找" });
     h.setStatus({ jobId: JOB, total: 2, done: 2, matched: 1, waiting: 0 });
     h.setResultPages([
       { rows: [progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE })], nextCursor: `${JOB}:1` },
       { rows: [progress("lib-work-2", 1, { kind: "not_found" })], nextCursor: null },
     ]);
-    fireEvent.click(trigger);
-    const popover = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(popover).toHaveTextContent("正在查找 0 / 2");
-    expect(popover).toHaveTextContent("已匹配 0 部");
-    expect(popover).toHaveTextContent("可以关闭面板或切换页面，查找会继续");
-    fireEvent.click(within(popover).getByRole("button", { name: "查看结果" }));
+    expect(now.lookup).toMatchObject({ visible: true, running: true, done: 0, total: 2 });
+    expect(now.lookup.matched).toBe(0);
+    await act(async () => { await now.openResults(); });
 
-    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
     await waitFor(() => expect(h.resultCalls.map((call) => call.cursor)).toEqual([null, `${JOB}:1`]));
     expect(h.resultCalls.every((call) => call.limit === 500 && call.jobId === JOB)).toBe(true);
-    expect(panel).toHaveTextContent("匹配");
-    expect(panel).toHaveTextContent("未找到匹配");
-    await waitFor(() => expect(within(panel).getByText("2 / 2")).toBeVisible());
+    expect(list()).toHaveTextContent("匹配");
+    expect(list()).toHaveTextContent("未找到匹配");
+    expect(list()).toHaveTextContent("2 / 2");
+    expect(now.lookup).toMatchObject({ running: false, done: 2, matched: 1 });
+    // SCT-8: the results of a look-up are read once; from then on its events tell the rest.
+    await act(async () => { await now.openResults(); });
+    expect(h.resultCalls).toHaveLength(2);
   });
 
   it("lib_b33_scrape_all_takes_every_work_in_one_job_without_another_click", async () => {
@@ -293,39 +295,22 @@ describe("LIB-B33 background job and results", () => {
     await waitFor(() => expect(h.port.scrapeCommit).toHaveBeenCalledWith(expect.objectContaining({
       folderIds: ["lib-work-1", "lib-work-3"],
     })));
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull());
+    expect(now.rows.map((row) => row.work.folderId)).toEqual(["lib-work-2"]);
     expect(h.port.scrapeCancel).not.toHaveBeenCalled();
 
     h.setStatus({ jobId: JOB, total: 3, done: 2, matched: 2, waiting: 0 });
     h.setResultPages([{ rows: [progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE })], nextCursor: null }]);
-    const trigger = await screen.findByRole("button", { name: /预览|正在查找/ });
-    fireEvent.click(trigger);
-    fireEvent.click(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "查看结果" }));
-    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
-    expect(await within(panel).findByText(/影库示例作品 2/)).toBeVisible();
-    expect(within(panel).queryByText(/影库示例作品 1|影库示例作品 3/)).toBeNull();
+    expect(now.lookup.visible).toBe(true);
+    await act(async () => { await now.openResults(); });
+    expect(within(list()).getByText(/影库示例作品 2/)).toBeVisible();
+    expect(within(list()).queryByText(/影库示例作品 1|影库示例作品 3/)).toBeNull();
     expect(h.port.scrapeCommit).toHaveBeenCalledTimes(1);
-  });
-
-  it("lib_b33_a_large_result_list_renders_only_the_visible_rows", async () => {
-    const works = Array.from({ length: 2879 }, (_, index) => work(index + 1));
-    const h = makePort();
-    render(<Harness port={h.port} works={works} />);
-    fireEvent.click(screen.getByText("start"));
-    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
-    expect(panel).toHaveTextContent("0 / 2,879");
-    const rendered = panel.querySelectorAll(".mp-scrape-row").length;
-    expect(rendered).toBeGreaterThan(0);
-    expect(rendered).toBeLessThan(60);
-    const list = panel.querySelector<HTMLElement>(".mp-scrape-scroll ul")!;
-    expect(Number.parseFloat(list.style.paddingBottom)).toBeGreaterThan(0);
   });
 
   it("lib_b33_background_events_find_their_row_without_scanning", async () => {
     const works = [work(1), work(2), work(3)];
     const h = makePort();
     await startSelected(h, works);
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     type FindIndex = (predicate: (value: unknown, index: number, obj: unknown[]) => unknown, thisArg?: unknown) => number;
     const original = Array.prototype.findIndex as FindIndex;
     let rowScans = 0;
@@ -345,46 +330,42 @@ describe("LIB-B33 background job and results", () => {
       Array.prototype.findIndex = original as typeof Array.prototype.findIndex;
     }
     expect(rowScans).toBe(0);
-    expect(await screen.findByRole("button", { name: "正在查找" })).toBeVisible();
+    expect(now.lookup).toMatchObject({ visible: true, running: true, done: 2, waiting: 1 });
   });
 
-  it("lib_b33_stop_asks_nothing_when_no_result_is_waiting", async () => {
+  it("lib_b33_stop_drops_nothing_when_no_result_is_waiting", async () => {
     const works = [work(1), work(2)];
     const h = makePort();
     await startSelected(h, works);
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
-    fireEvent.click(await screen.findByRole("button", { name: "正在查找" }));
-    const popover = screen.getByRole("dialog", { name: "刮削进度" });
-    fireEvent.click(within(popover).getByRole("button", { name: "停止" }));
-    expect(screen.queryByRole("dialog", { name: "停止查找？" })).toBeNull();
-    await waitFor(() => expect(h.port.scrapeCancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: JOB }));
+    expect(now.lookup).toMatchObject({ running: true, dropCount: 0 });
+    await act(async () => { await now.stopPreview(); });
+    expect(h.port.scrapeCancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: JOB });
+    expect(now.lookup.visible).toBe(false);
   });
 
-  it("lib_b33_stop_confirms_and_says_how_many_results_would_be_dropped", async () => {
-    const works = [work(1), work(2)];
+  it("lib_b33_stop_says_how_many_results_would_be_dropped", async () => {
+    const works = [work(1), work(2), work(3), work(4)];
     const h = makePort();
     await startSelected(h, works);
     act(() => {
       h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
     });
-    await screen.findByText("匹配");
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
-    fireEvent.click(await screen.findByRole("button", { name: "正在查找" }));
-    const popover = screen.getByRole("dialog", { name: "刮削进度" });
-    fireEvent.click(within(popover).getByRole("button", { name: "停止" }));
-    const confirm = screen.getByRole("dialog", { name: "停止查找？" });
-    expect(confirm).toHaveTextContent("停止后将丢弃已查到的 1 条结果，尚未写入云盘。");
+    expect(await screen.findByText("匹配")).toBeVisible();
+    expect(now.lookup).toMatchObject({ running: true, dropCount: 1 });
+    // A work to choose counts too, one that was not found has nothing to lose.
+    act(() => {
+      h.emit(progress("lib-work-2", 1, { kind: "ambiguous", value: [CANDIDATE, { ...CANDIDATE, candidateId: "two" }] }));
+      h.emit(progress("lib-work-3", 1, { kind: "not_found" }));
+    });
+    expect(now.lookup).toMatchObject({ running: true, dropCount: 2 });
     expect(h.port.scrapeCancel).not.toHaveBeenCalled();
-    fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
-    expect(screen.queryByRole("dialog", { name: "停止查找？" })).toBeNull();
-    expect(h.port.scrapeCancel).not.toHaveBeenCalled();
-    fireEvent.click(within(popover).getByRole("button", { name: "停止" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "停止查找？" })).getByRole("button", { name: "停止" }));
-    await waitFor(() => expect(h.port.scrapeCancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: JOB }));
+    await act(async () => { await now.stopPreview(); });
+    expect(h.port.scrapeCancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: JOB });
+    expect(now.rows).toEqual([]);
   });
 });
 
-describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
+describe("LIB-B33b join, rollback and LIB-B33c cap", () => {
   it("lib_b33b_a_written_work_that_is_looked_up_again_shows_its_new_result", async () => {
     const works = [work(1), work(2)];
     const h = makePort();
@@ -422,7 +403,6 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     const h = makePort();
     render(<Harness port={h.port} works={works} />);
     fireEvent.click(screen.getByText("start"));
-    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
     await waitFor(() => expect(h.previewInputs).toHaveLength(1));
     expect(h.previewInputs[0]).toMatchObject({
       placement: "front",
@@ -435,7 +415,8 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     await waitFor(() => expect(screen.getAllByText("匹配")).toHaveLength(2));
 
     fireEvent.click(screen.getByText("start-last"));
-    // LIB-B76: its own look-up shows this work only; the other result waits behind the header button.
+    // LIB-B76: its own look-up shows this work only; the other result waits on the page 刮削.
+    const panel = screen.getByRole("complementary", { name: "刮削预览" });
     const firstRows = panel.querySelectorAll(".mp-scrape-row");
     expect(firstRows).toHaveLength(1);
     expect(firstRows[0]).toHaveTextContent("影库示例作品 2");
@@ -460,7 +441,7 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     await waitFor(() => expect(h.port.scrapeCommit).toHaveBeenCalledWith(expect.objectContaining({ folderIds: ["lib-work-2"] })));
   });
 
-  it("lib_b76_results_opened_from_the_header_show_every_work_that_waits", async () => {
+  it("lib_b76_the_results_show_every_work_that_waits", async () => {
     const works = [work(1), work(2)];
     const h = makePort();
     await startSelected(h, works);
@@ -476,15 +457,15 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
 
     h.setStatus({ jobId: JOB, total: 2, done: 2, matched: 2, waiting: 0 });
     h.setResultPages([{ rows: [progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }), progress("lib-work-2", 2, { kind: "matched", value: CANDIDATE })], nextCursor: null }]);
-    fireEvent.click(await screen.findByRole("button", { name: "预览 2 部" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "查看结果" }));
-    const all = await screen.findByRole("complementary", { name: "刮削预览" });
-    expect(all.querySelectorAll(".mp-scrape-row")).toHaveLength(2);
-    expect(all.querySelector("header [role=status]")).toHaveTextContent("2 / 2");
+    expect(now.lookup.remaining).toBe(2);
+    await act(async () => { await now.openResults(); });
+    expect(listed()).toHaveLength(2);
+    expect(within(list()).getByRole("status")).toHaveTextContent("2 / 2");
+    expect(now.open).toBe(false);
   });
 
   it("lib_b33b_new_request_shows_rows_and_rolls_back_without_touching_older_rows", async () => {
-    // R5-7: the panel of the one work stays empty; the older rows wait behind the header button.
+    // R5-7: the panel of the one work stays empty; the older rows wait on the page 刮削.
     let rejectSecond: (error: Error) => void = () => undefined;
     const works = [work(1), work(2)];
     const h = makePort({
@@ -494,7 +475,6 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     });
     render(<Harness port={h.port} works={works} extra={work(3)} />);
     fireEvent.click(screen.getByText("start"));
-    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
     await waitFor(() => expect(h.previewInputs).toHaveLength(1));
     act(() => {
       h.emit({ sessionId: "session", jobId: JOB, folderId: "lib-work-1", attempt: 1, stage: "cover", detail: DETAIL });
@@ -502,6 +482,7 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     expect(await screen.findByText("ABC-123 · 正式标题")).toBeVisible();
 
     fireEvent.click(screen.getByText("start-extra"));
+    const panel = screen.getByRole("complementary", { name: "刮削预览" });
     await waitFor(() => expect(h.previewInputs).toHaveLength(2));
     expect(h.previewInputs[1]).toMatchObject({
       placement: "front",
@@ -528,10 +509,8 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     act(() => {
       h.emit(progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE }));
     });
-    fireEvent.click(await screen.findByRole("button", { name: "预览 2 部" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "查看结果" }));
-    const all = await screen.findByRole("complementary", { name: "刮削预览" });
-    const rows = all.querySelectorAll(".mp-scrape-row");
+    expect(now.lookup).toMatchObject({ running: false, remaining: 2 });
+    const rows = listed();
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("ABC-123 · 正式标题");
     expect(rows[0]).toHaveTextContent("匹配");
@@ -544,7 +523,6 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     });
     render(<Harness port={h.port} works={works} />);
     fireEvent.click(screen.getByText("start"));
-    await screen.findByRole("complementary", { name: "刮削预览" });
     await waitFor(() => expect(h.previewInputs).toHaveLength(1));
     act(() => {
       h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
@@ -557,13 +535,13 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
       placement: "back",
       folderIds: ["lib-work-3"],
     });
-    const panel = screen.getByRole("complementary", { name: "刮削预览" });
-    expect(panel.querySelectorAll(".mp-scrape-row")).toHaveLength(3);
+    expect(listed()).toHaveLength(3);
+    expect(now.open).toBe(false);
     expect(screen.getByText("匹配")).toBeVisible();
     expect(h.port.scrapeCancel).not.toHaveBeenCalled();
   });
 
-  it("lib_b33c_popover_lists_at_most_fifty_works_failed_first", async () => {
+  it("lib_b33c_at_most_fifty_works_are_named_failed_first", async () => {
     const ops: LibraryWriteOp[] = Array.from({ length: 2000 }, (_, index) => {
       const step: LibraryWriteOp["step"] = index >= 1995 ? "failed" : index < 10 ? "upload" : "organize";
       return {
@@ -575,19 +553,16 @@ describe("LIB-B33b join, rollback and LIB-B33c popover cap", () => {
     });
     const h = makePort({ ops });
     render(<Harness port={h.port} works={[]} />);
-    const trigger = await screen.findByRole("button", { name: /写入未完成/ });
-    fireEvent.click(trigger);
-    const popover = await screen.findByRole("dialog", { name: "刮削进度" });
-    const items = Array.from(popover.querySelectorAll(".mp-scrape-progress-list li"));
-    expect(items).toHaveLength(50);
-    expect(items.slice(0, 5).every((item) => item.getAttribute("data-state") === "failed")).toBe(true);
-    expect(items.slice(5, 15).every((item) => item.getAttribute("data-state") === "writing")).toBe(true);
-    expect(items.slice(15).every((item) => item.getAttribute("data-state") === "queued")).toBe(true);
-    expect(popover).toHaveTextContent("还有 1,950 部");
+    await waitFor(() => expect(now.progressRows).toHaveLength(50));
+    expect(now.progressRows.slice(0, 5).every((row) => row.state === "failed")).toBe(true);
+    expect(now.progressRows.slice(5, 15).every((row) => row.state === "writing")).toBe(true);
+    expect(now.progressRows.slice(15).every((row) => row.state === "queued")).toBe(true);
+    expect(now.progressHidden).toBe(1_950);
+    expect(now.unfinished).toHaveLength(2_000);
   });
 });
 
-describe("LIB-B67 the header button beside results that wait", () => {
+describe("LIB-B67 writes beside results that wait", () => {
   async function writeOne(options: FakePortOptions = {}) {
     const h = makePort(options);
     await startSelected(h, [work(1), work(2)]);
@@ -599,28 +574,31 @@ describe("LIB-B67 the header button beside results that wait", () => {
     return h;
   }
 
-  it("lib_b67_a_running_and_a_failed_write_are_named_before_results_that_wait", async () => {
+  it("lib_b67_a_running_and_a_failed_write_are_told_apart_from_results_that_wait", async () => {
     let accept: () => void = () => undefined;
     const ops: LibraryWriteOp[] = [];
     const h = await writeOne({ ops });
     vi.mocked(h.port.scrapeCommit).mockImplementation(() => new Promise((resolve) => { accept = () => resolve({ opIds: ["op-1"] }); }));
     fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
-    expect(await screen.findByRole("button", { name: "刮削中 0/1" })).toBeVisible();
+    expect(now.writeProgress).toEqual({ running: true, done: 0, total: 1 });
 
     ops.push({ opId: "op-1", folderId: "lib-work-1", step: "failed", error: "network_failed" });
     await act(async () => { accept(); });
-    fireEvent.click(await screen.findByRole("button", { name: "写入未完成 1" }));
-    // The result that waits stays one click away.
-    expect(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "查看结果" })).toBeEnabled();
+    await waitFor(() => expect(now.unfinished).toHaveLength(1));
+    expect(now.writeProgress.running).toBe(false);
+    // The result that waits stays.
+    expect(now.lookup).toMatchObject({ visible: true, running: false, remaining: 1 });
   });
 
-  it("lib_b67_a_finished_write_leaves_the_name_to_the_results", async () => {
+  it("lib_b67_a_finished_write_leaves_the_results_that_wait", async () => {
     await writeOne();
     fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
-    expect(await screen.findByRole("button", { name: "预览 1 部" })).toBeVisible();
+    await waitFor(() => expect(now.writeProgress).toEqual({ running: false, done: 1, total: 1 }));
+    expect(now.lookup).toMatchObject({ visible: true, remaining: 1 });
+    expect(now.unfinished).toEqual([]);
   });
 
-  it("lib_b71_finished_lookup_hides_stop_and_hint_and_unifies_total_after_partial_write", async () => {
+  it("lib_b71_a_finished_lookup_keeps_its_total_after_a_partial_write", async () => {
     const works = [work(1), work(2), work(3), work(4), work(5)];
     const h = makePort();
     await startSelected(h, works);
@@ -631,54 +609,34 @@ describe("LIB-B67 the header button beside results that wait", () => {
       h.emit(progress("lib-work-4", 1, { kind: "not_found" }));
       h.emit(progress("lib-work-5", 1, { kind: "not_found" }));
     });
-    const panel = screen.getByRole("complementary", { name: "刮削预览" });
-    await waitFor(() => expect(panel).toHaveTextContent("5 / 5"));
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    await waitFor(() => expect(list()).toHaveTextContent("5 / 5"));
+    expect(now.lookup).toMatchObject({ visible: true, done: 5, total: 5 });
+    expect(now.lookup.matched).toBe(3);
+    expect(now.lookup.running).toBe(false);
+    expect(now.lookup.remaining).toBe(5);
+    expect(now.lookup.dropCount).toBe(3);
 
-    const trigger = await screen.findByRole("button", { name: "预览 5 部" });
-    fireEvent.click(trigger);
-    const popover = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(popover).toHaveTextContent("查找完成 5 / 5");
-    expect(popover).toHaveTextContent("已匹配 3 部");
-    expect(popover).not.toHaveTextContent("查找会继续");
-    expect(within(popover).queryByRole("button", { name: "停止" })).toBeNull();
-    expect(within(popover).getByRole("button", { name: "放弃结果" })).toBeEnabled();
-    expect(within(popover).getByRole("button", { name: "查看结果" })).toBeEnabled();
-
-    // Open results, write 2 of the 3 matched works, leaving 3 works unwritten.
+    // Read the results, write 2 of the 3 matched works, leaving 3 works unwritten.
     h.setStatus({ jobId: JOB, total: 5, done: 5, matched: 3, waiting: 0 });
     h.setResultPages([{ rows: works.map((item, idx) => progress(item.folderId, 1, idx < 3 ? { kind: "matched", value: CANDIDATE } : { kind: "not_found" })), nextCursor: null }]);
-    fireEvent.click(within(popover).getByRole("button", { name: "查看结果" }));
-    const reopened = await screen.findByRole("complementary", { name: "刮削预览" });
-    fireEvent.click(within(reopened).getByRole("checkbox", { name: /影库示例作品 3/ }));
-    fireEvent.click(within(reopened).getByRole("button", { name: "写入云盘" }));
+    await act(async () => { await now.openResults(); });
+    fireEvent.click(within(list()).getByRole("checkbox", { name: /影库示例作品 3/ }));
+    fireEvent.click(within(list()).getByRole("button", { name: "写入云盘" }));
 
-    // LIB-B76: header button and panel name the 3 results that wait; the card keeps the look-up's total (5).
-    const afterTrigger = await screen.findByRole("button", { name: "预览 3 部" });
-    fireEvent.click(afterTrigger);
-    const afterPopover = screen.getByRole("dialog", { name: "刮削进度" });
-    expect(afterPopover).toHaveTextContent("查找完成 5 / 5");
-    expect(afterPopover).not.toHaveTextContent("查找会继续");
-    expect(within(afterPopover).queryByRole("button", { name: "停止" })).toBeNull();
-    expect(within(afterPopover).getByRole("button", { name: "放弃结果" })).toBeEnabled();
-
-    h.setStatus({ jobId: JOB, total: 5, done: 5, matched: 1, waiting: 0 });
-    h.setResultPages([{
-      rows: [
-        progress("lib-work-3", 1, { kind: "matched", value: CANDIDATE }),
-        progress("lib-work-4", 1, { kind: "not_found" }),
-        progress("lib-work-5", 1, { kind: "not_found" }),
-      ],
-      nextCursor: null,
-    }]);
-    fireEvent.click(within(afterPopover).getByRole("button", { name: "查看结果" }));
-    const finalPanel = await screen.findByRole("complementary", { name: "刮削预览" });
-    expect(finalPanel).toHaveTextContent("3 / 3");
-    expect(within(finalPanel).getByText(/影库示例作品 3/)).toBeVisible();
-    expect(within(finalPanel).queryByText(/影库示例作品 1/)).toBeNull();
+    // LIB-B71: 3 results wait; the look-up keeps its total (5).
+    expect(now.lookup.remaining).toBe(3);
+    await waitFor(() => expect(now.writeProgress).toEqual({ running: false, done: 2, total: 2 }));
+    expect(now.lookup).toMatchObject({ visible: true, done: 5, total: 5 });
+    expect(now.lookup.running).toBe(false);
+    expect(now.lookup.remaining).toBe(3);
+    expect(now.lookup.matched).toBe(1);
+    expect(now.lookup.dropCount).toBe(1);
+    expect(listed()).toHaveLength(3);
+    expect(within(list()).getByText(/影库示例作品 3/)).toBeVisible();
+    expect(within(list()).queryByText(/影库示例作品 1/)).toBeNull();
   });
 
-  it("lib_b71_finished_card_discard_results_confirms_cancels_and_confirms_with_enter", async () => {
+  it("lib_b71_results_that_wait_are_dropped_with_one_request", async () => {
     const works = [work(1), work(2), work(3)];
     const h = makePort();
     await startSelected(h, works);
@@ -687,83 +645,48 @@ describe("LIB-B67 the header button beside results that wait", () => {
       h.emit(progress("lib-work-2", 1, { kind: "matched", value: CANDIDATE }));
       h.emit(progress("lib-work-3", 1, { kind: "not_found" }));
     });
-    await waitFor(() => expect(screen.getByRole("complementary", { name: "刮削预览" })).toHaveTextContent("3 / 3"));
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
-
-    fireEvent.click(await screen.findByRole("button", { name: "预览 3 部" }));
-    const popover = screen.getByRole("dialog", { name: "刮削进度" });
-    fireEvent.click(within(popover).getByRole("button", { name: "放弃结果" }));
-
-    const confirm = screen.getByRole("dialog", { name: "放弃查找结果？" });
-    expect(confirm).toHaveTextContent("将丢弃已查到的 2 条结果，尚未写入云盘。");
-    const confirmBtn = within(confirm).getByRole("button", { name: "放弃" });
-    expect(confirmBtn).toHaveFocus();
-
-    // 取消 keeps everything intact.
-    fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
-    expect(screen.queryByRole("dialog", { name: "放弃查找结果？" })).toBeNull();
+    await waitFor(() => expect(list()).toHaveTextContent("3 / 3"));
+    expect(now.lookup).toMatchObject({ visible: true, running: false, remaining: 3, dropCount: 2 });
     expect(h.port.scrapeCancel).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "预览 3 部" })).toBeVisible();
-
-    // Enter confirms, removes the header button, and sends stop to the port.
-    fireEvent.click(within(popover).getByRole("button", { name: "放弃结果" }));
-    const confirmAgain = screen.getByRole("dialog", { name: "放弃查找结果？" });
-    expect(within(confirmAgain).getByRole("button", { name: "放弃" })).toHaveFocus();
-    const user = userEvent.setup();
-    await user.keyboard("{Enter}");
-    expect(screen.queryByRole("button", { name: "预览 3 部" })).toBeNull();
-    await waitFor(() => expect(h.port.scrapeCancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: JOB }));
+    act(() => { void now.stopPreview(); });
+    expect(now.lookup).toMatchObject({ visible: false, remaining: 0, dropCount: 0 });
+    expect(listed()).toHaveLength(0);
+    await flush();
+    expect(h.port.scrapeCancel).toHaveBeenCalledTimes(1);
+    expect(h.port.scrapeCancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: JOB });
   });
 
   it("lib_b67_a_refused_write_does_not_look_like_a_running_one", async () => {
     const h = await writeOne();
     vi.mocked(h.port.scrapeCommit).mockRejectedValue({ code: "network_failed" });
+    h.setResultPages([{ rows: [progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE })], nextCursor: null }]);
     fireEvent.click(screen.getByRole("button", { name: "写入云盘" }));
-    expect(await screen.findByRole("button", { name: "写入未完成" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /刮削中/ })).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请重试");
+    expect(now.writeProgress.running).toBe(false);
+    expect(now.unfinished).toEqual([]);
   });
 });
 
-describe("UX-01 and KBD-2 on the background job", () => {
+describe("UX-01 on the background job", () => {
   it("ux_01_stop_drops_the_job_in_the_same_frame_and_rolls_back_with_a_page_error", async () => {
     const works = [work(1), work(2)];
     let rejectCancel: (error: Error) => void = () => undefined;
     const h = makePort({ cancel: () => new Promise<void>((_resolve, reject) => { rejectCancel = reject; }) });
     await startSelected(h, works);
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
-    fireEvent.click(await screen.findByRole("button", { name: "正在查找" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "停止" }));
+    act(() => { void now.stopPreview(); });
 
-    // UX-01: the button and popover are gone before the backend answers.
+    // UX-01: the look-up is gone before the backend answers.
     expect(h.port.scrapeCancel).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "正在查找" })).toBeNull();
-    expect(screen.queryByRole("dialog", { name: "刮削进度" })).toBeNull();
+    expect(now.lookup).toMatchObject({ visible: false, running: false });
+    expect(listed()).toHaveLength(0);
 
     await act(async () => {
       rejectCancel(new Error("refused"));
       await Promise.resolve();
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请重试");
-    expect(await screen.findByRole("button", { name: "正在查找" })).toBeVisible();
+    expect(now.lookup).toMatchObject({ visible: true, running: true, total: 2 });
+    expect(listed()).toHaveLength(2);
     expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull();
-  });
-
-  it("kbd_2_stop_confirmation_enter_confirms_yes", async () => {
-    const works = [work(1), work(2)];
-    const h = makePort();
-    await startSelected(h, works);
-    act(() => {
-      h.emit(progress("lib-work-1", 1, { kind: "matched", value: CANDIDATE }));
-    });
-    await screen.findByText("匹配");
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
-    fireEvent.click(await screen.findByRole("button", { name: "正在查找" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "刮削进度" })).getByRole("button", { name: "停止" }));
-    const confirm = screen.getByRole("dialog", { name: "停止查找？" });
-    const confirmButton = within(confirm).getByRole("button", { name: "停止" });
-    expect(confirmButton).toHaveFocus();
-    const user = userEvent.setup();
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(h.port.scrapeCancel).toHaveBeenCalledTimes(1));
   });
 });

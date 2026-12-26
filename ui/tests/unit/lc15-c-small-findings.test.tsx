@@ -9,7 +9,7 @@ import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/f
 import { FloatingBubble } from "../../src/features/floating-bubble";
 import { LibraryRootsDialog } from "../../src/features/library/components/LibraryRootsDialog";
 import { useOpenedWorkHost } from "./support/openedWork";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import { SearchOverlay } from "../../src/features/search";
 import { deferred } from "./transfer-fixture";
 

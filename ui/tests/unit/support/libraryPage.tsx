@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { vi } from "vitest";
 import { syntheticScrape } from "../../../preview/scenarios/libraryScrape";
 import { syntheticOrganize } from "../../../preview/scenarios/libraryOrganize";
-import { LibraryPage } from "../../../src/features/library/LibraryPage";
+import { LibraryPage } from "./scrapeJob";
 import type { CollectionWorksPort } from "../../../src/domain/collectionWorks";
 import type { DriveEntry } from "../../../src/domain/drive";
 import type { LibraryEntity, LibraryEntityRef, LibraryPort, LibraryWork, LibraryWorkDetail } from "../../../src/domain/library";
@@ -22,7 +23,7 @@ export const libraryDetail = (folderId: string, actors: LibraryEntityRef[]): Lib
 });
 
 /** A library with one folder; a case replaces the calls it is about. */
-export function mountLibrary(works: LibraryWork[], overrides: Partial<LibraryPort>, drive: Record<string, unknown> = {}, collectionWorks: Partial<CollectionWorksPort> = {}) {
+export function mountLibrary(works: LibraryWork[], overrides: Partial<LibraryPort>, drive: Record<string, unknown> = {}, collectionWorks: Partial<CollectionWorksPort> = {}, props: Partial<ComponentProps<typeof LibraryPage>> = {}) {
   const port = {
     ...syntheticScrape(() => works, (session) => session),
     ...syntheticOrganize((session) => session),
@@ -49,7 +50,7 @@ export function mountLibrary(works: LibraryWork[], overrides: Partial<LibraryPor
   };
   return render(<LibraryPage libraryPort={port} drivePort={drivePort as never} worksPort={worksPort} sessionId="s" accountKey="account"
     collectionsContent={() => null} onPublishFeedback={vi.fn()} importFolders={vi.fn(async () => undefined)}
-    importStatus={{ state: "idle", revision: 0, event: null, imported: false }} onImportStateChange={vi.fn()} />);
+    importStatus={{ state: "idle", revision: 0, event: null, imported: false }} onImportStateChange={vi.fn()} {...props} />);
 }
 
 /** Lets every answer that is ready, and what follows from it, reach the page. */

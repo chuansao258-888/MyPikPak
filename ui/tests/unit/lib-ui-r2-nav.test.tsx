@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { LibraryPage } from "../../src/features/library/LibraryPage";
+import { LibraryPage } from "./support/scrapeJob";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
 import { FacetBar } from "../../src/features/library/components/FacetBar";
 import { EntityHeader } from "../../src/features/library/components/EntityHeader";
@@ -11,7 +11,7 @@ import { MetadataSection } from "../../src/features/library/components/MetadataS
 import { CollectionPageHeader } from "../../src/features/collections/components/CollectionPageHeader";
 import { useCollectionTrail } from "../../src/features/collections/hooks/useCollectionTrail";
 import { EMPTY_LIBRARY_FILTER, useWorkRoute } from "../../src/features/library/hooks/useWorkRoute";
-import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import type { ScrapeJob } from "../../src/features/library/scrapeJob";
 import type { LibrarySegment } from "../../src/features/library/hooks/useLibraryPrefs";
 import type {
   LibraryEntity, LibraryEntityRef, LibraryFacetFilter, LibraryImportSnapshot, LibraryPort, LibrarySort, LibraryWork, LibraryWorkDetail,
@@ -307,7 +307,7 @@ describe("LUR2-4 trail", () => {
     const onBack = vi.fn();
     const view = render(<LibraryWorkRoute
       work={work("w1")}
-      job={{ open: false, ops: [], busy: false, rows: [], works: [], error: "", cursor: null, overwrite: false, setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [], startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(), commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}), refreshOps: vi.fn(async () => {}), retryAllOps: vi.fn(async () => {}), discardAllOps: vi.fn(async () => {}), progressRows: [], progressVisible: false, progressLabel: "", progressFailed: false, progressError: "" } as unknown as ScrapeJob}
+      job={{ open: false, unfinished: [], busy: false, rows: [], works: [], error: "", cursor: null, overwrite: false, setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [], startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(), commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}), refreshOps: vi.fn(async () => {}), retryAllOps: vi.fn(async () => {}), discardAllOps: vi.fn(async () => {}), progressRows: [], progressVisible: false, progressLabel: "", progressFailed: false, progressError: "" } as unknown as ScrapeJob}
       saveCode={async () => "ok" as const}
       metadataSection={null}
       trail={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "work-w1", label: "作品 w1", current: true, target: null }]}
