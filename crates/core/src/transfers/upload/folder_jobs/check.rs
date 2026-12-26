@@ -14,7 +14,7 @@ use super::{
 use crate::transfers::{
     engine::core::Engine,
     ports::{FolderDirEntry, SourceGrants, UploadRemote, UploadTargetChild},
-    state::{MISSING_AFTER_RETRY, candidate_name, stable_code},
+    state::{MISSING_AFTER_RETRY, candidate_name},
     store_call::store_call,
     upload::runner::UploadFence,
 };
@@ -27,7 +27,7 @@ pub(in crate::transfers) struct FolderCheckResult {
     bytes_landed: u64,
     missing: Vec<(String, String)>,
     resend: Vec<String>,
-    error: Option<String>,
+    error: Option<DomainError>,
 }
 
 impl Engine {
@@ -83,7 +83,7 @@ impl Engine {
                 )
                 .await
                 .unwrap_or_else(|error| FolderCheckResult {
-                    error: Some(stable_code(error).to_owned()),
+                    error: Some(error),
                     ..FolderCheckResult::default()
                 });
                 guard.finish(FolderRunResult::Check(Box::new(result)));
@@ -97,7 +97,7 @@ impl Engine {
             return;
         };
         if let Some(error) = result.error {
-            self.job_list_failed(&job_id, &error).await;
+            self.job_list_failed(&job_id, error).await;
             return;
         }
         self.job_list_read(&job_id);

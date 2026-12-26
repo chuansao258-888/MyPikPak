@@ -147,8 +147,9 @@ impl UploadWorker {
     /// LUP-B24: a read before the first step of the upload failed; the gate
     /// counts it like a step.
     pub(super) fn note_read(&self, error: DomainError) {
-        self.pace
-            .report(&self.record.operation, UploadAnswer::of(error));
+        let _ = self
+            .pace
+            .report_read(&self.record.operation, UploadAnswer::of(error));
     }
 
     /// TRF-U03: hashing bytes are a view projection, never upload bytes.

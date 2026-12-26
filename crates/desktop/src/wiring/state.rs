@@ -379,6 +379,15 @@ impl AppState {
         self.drop_inbox.take(drop_id, window, session)
     }
 
+    pub(crate) fn upload_scan_progress(
+        &self,
+        session: &str,
+        grant_id: &mypikpak_domain::transfers::SourceGrantId,
+    ) -> Option<(u64, u64, bool)> {
+        use mypikpak_core::transfers::ports::SourceGrants as _;
+        self.upload_sources.folder_scan_progress(session, grant_id)
+    }
+
     pub fn issue_destination(
         &self,
         window: &str,

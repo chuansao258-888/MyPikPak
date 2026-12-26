@@ -343,9 +343,9 @@ impl SourceGrants for JobSource {
 
     fn consume(&self, _: &str, _: &[SourceGrantId]) {}
 
-    fn fingerprint<'a>(&'a self, _: &'a PrivatePath) -> TransferFuture<'a, SourceFingerprint> {
-        Box::pin(async {
-            if self.fingerprint_unreadable.load(Relaxed) {
+    fn fingerprint<'a>(&'a self, path: &'a PrivatePath) -> TransferFuture<'a, SourceFingerprint> {
+        Box::pin(async move {
+            if self.fingerprint_unreadable.load(Relaxed) || path.0 == "private/unreadable-single" {
                 Err(DomainError::SourceUnreadable)
             } else {
                 Ok(synthetic_fingerprint(6))

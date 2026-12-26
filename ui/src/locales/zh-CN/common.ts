@@ -61,6 +61,7 @@ export const errors: Record<string, string> = {
   "upload.checkpoint_rejected": "分片检查点失效。重试将重新探测并从头开始。",
   "upload.outcome_unknown": "上传结果待核对。",
   "upload.limit_exceeded": "所选文件或目录超出本次上传上限。",
+  "upload.folder_job_exists": "已在上传列表中",
   "upload.restarted": "重启后已暂停。继续时会复核本地源并重新探测。",
   "upload.network_failed": "上传遇到网络错误，请重试此项。",
   "cloud.task_failed": "云下载任务失败，可重新提交。",

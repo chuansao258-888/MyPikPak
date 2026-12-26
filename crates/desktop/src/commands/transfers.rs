@@ -31,6 +31,20 @@ const SUBSCRIBE_OPERATION: &str = "transfer.subscribe";
 const REMOVE_OPERATION: &str = "transfer.remove";
 const REVEAL_OPERATION: &str = "transfer.reveal";
 
+fn upload_candidate_dtos(
+    state: &AppState,
+    session: &str,
+    candidates: Vec<(mypikpak_domain::transfers::UploadCandidate, u32)>,
+) -> Result<Vec<UploadCandidateDto>, mypikpak_domain::error::DomainError> {
+    candidates
+        .into_iter()
+        .map(|(candidate, empty)| {
+            let progress = state.upload_scan_progress(session, &candidate.source_grant_id);
+            UploadCandidateDto::with_scan_progress(candidate, empty, progress)
+        })
+        .collect()
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn transfer_pick_upload_sources<R: Runtime>(
@@ -55,10 +69,7 @@ pub async fn transfer_pick_upload_sources<R: Runtime>(
             let cancelled = candidates.is_empty();
             Ok(UploadPickResultDto {
                 cancelled,
-                candidates: candidates
-                    .into_iter()
-                    .map(|(candidate, empty)| UploadCandidateDto::new(candidate, empty))
-                    .collect::<Result<_, _>>()?,
+                candidates: upload_candidate_dtos(&state, &input.expected_session_id, candidates)?,
             })
         },
     )
@@ -89,10 +100,7 @@ pub async fn transfer_take_dropped_sources<R: Runtime>(
             )?;
             Ok(UploadPickResultDto {
                 cancelled: false,
-                candidates: candidates
-                    .into_iter()
-                    .map(|(candidate, empty)| UploadCandidateDto::new(candidate, empty))
-                    .collect::<Result<_, _>>()?,
+                candidates: upload_candidate_dtos(&state, &input.expected_session_id, candidates)?,
             })
         },
     )

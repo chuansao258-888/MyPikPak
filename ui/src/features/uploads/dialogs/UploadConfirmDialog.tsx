@@ -129,16 +129,21 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
 
 export function UploadAdmissionNotice({ result, onClose }: { result: UploadAdmission; onClose: () => void }) {
   const items = result.items.filter((item) => !item.emptyDirectory);
+  const hasFolders = (result.folders?.length ?? 0) > 0;
   return (
     <BatchResultNotice
       key={result.requestId}
-      results={items.map((item, index) => ({
-        entryId: item.uploadId ?? `rejected:${index}`,
-        name: item.errorCode
-          ? `${item.candidate.displayName} · ${resolveMessage(labels.errorKey(item.errorCode))}`
-          : item.candidate.displayName,
-        outcome: item.uploadId ? "succeeded" : "failed",
-      }))}
+      results={items.map((item, index) => {
+        const acceptedFolder = !item.errorCode && item.candidate.kind === "directory" && hasFolders;
+        const succeeded = Boolean(item.uploadId) || acceptedFolder;
+        return {
+          entryId: item.uploadId ?? (acceptedFolder ? `folder:${item.candidate.sourceGrantId}` : `rejected:${index}`),
+          name: item.errorCode
+            ? `${item.candidate.displayName} · ${resolveMessage(labels.errorKey(item.errorCode))}`
+            : item.candidate.displayName,
+          outcome: succeeded ? "succeeded" : "failed",
+        };
+      })}
       groupSucceededLabel={labels.accepted}
       groupFailedLabel={labels.rejected}
       groupSkippedLabel={zhCN.shell.components.batchSkipped}

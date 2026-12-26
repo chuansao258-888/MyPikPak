@@ -162,8 +162,7 @@ impl Engine {
                     }
                 }
                 FolderControlAction::Cancel | FolderControlAction::Remove => {
-                    if action == FolderControlAction::Remove
-                        && (state != UploadFolderJobState::Done || job.files_failed > 0)
+                    if action == FolderControlAction::Remove && state != UploadFolderJobState::Done
                     {
                         continue;
                     }

@@ -92,7 +92,12 @@ pub(super) async fn target_label(
     let Some(target) = target else {
         return Ok("根目录".into());
     };
-    let entry = drive.get_entry(session, target).await?.entry;
+    validate_target(&drive.get_entry(session, target).await?.entry)
+}
+
+pub(super) fn validate_target(
+    entry: &mypikpak_domain::drive::DriveEntry,
+) -> Result<String, DomainError> {
     if entry.kind != EntryKind::Folder {
         return Err(DomainError::InvalidInput);
     }

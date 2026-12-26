@@ -4606,6 +4606,7 @@ export type UploadCandidateDto = {
 	fileCount: number,
 	emptyDirectoryCount: number,
 	totalBytes: number,
+	scanning: boolean,
 };
 
 export type UploadCandidateKindDto = "file" | "directory";

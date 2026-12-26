@@ -151,6 +151,7 @@ impl super::core::Engine {
     }
 
     /// LUP-B10: count progress while the confirm dialog of a large drop is open.
+    /// `revision` is unused on the wire; send the current task revision without advancing it.
     // reuse-ignore: LUP scan-progress emitter; distinct payload from the task emit (shared event vocabulary only)
     pub(in crate::transfers) fn emit_folder_scan(
         &mut self,
@@ -166,7 +167,6 @@ impl super::core::Engine {
         let Some(current) = self.current.as_ref() else {
             return;
         };
-        self.revision += 1;
         self.broadcast(TransferEvent::FolderScan {
             session_id: current.session_id.clone(),
             revision: self.revision,

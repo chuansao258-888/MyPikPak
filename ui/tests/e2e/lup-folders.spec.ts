@@ -40,7 +40,7 @@ for (const width of [1440, 980]) {
     for (const chip of ["全部", "未完成", "已完成", "失败"]) {
       await expect(page.getByRole("button", { name: chip, exact: true })).toBeVisible();
     }
-    await expect(page.getByRole("option", { name: /示例套图 009/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /示例套图 011/ })).toBeVisible();
     await expect(page.getByRole("option", { name: /示例套图 012/ })).toContainText("356 / 790");
     await expect(page.getByRole("option", { name: /示例套图 013/ })).toContainText("等待中");
   });
@@ -84,7 +84,7 @@ for (const width of [1440, 980]) {
     await expect(panel.getByRole("button", { name: "重试这 3 个" })).toBeVisible();
     await expect(row.getByRole("button", { name: "重试", exact: true })).toHaveCount(0);
     await expect(panel.getByText("img_0123.jpg")).toBeVisible();
-    await expect(panel.getByText("文件已被移走")).toBeVisible();
+    await expect(panel.getByText("校验时未在云端找到")).toBeVisible();
   });
 
   test(`lup_b31 done state at ${width}px: completion summary and clear button`, async ({ page }) => {

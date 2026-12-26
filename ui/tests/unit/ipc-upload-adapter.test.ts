@@ -173,4 +173,26 @@ describe("lup_upload_adapter_contract", () => {
       targetFolderId: null,
     })).rejects.toMatchObject({ code: "transfer_invalid_response" });
   });
+
+  it("lupui2_5_nullable_failure_reason_normalizes_to_file_failed", async () => {
+    const { folderJobsPort } = createUploadAdapter(caps);
+    invoke.mockResolvedValueOnce({
+      items: [
+        { taskId: "u-1", relativePath: "a.jpg", reason: null },
+        { taskId: "u-2", relativePath: "b.jpg", reason: "missing_after_retry" },
+      ],
+      nextCursor: null,
+    });
+    await expect(folderJobsPort!.listUploadFolderFailures({
+      expectedSessionId: "s1",
+      jobId: "job-1",
+      cursor: null,
+    })).resolves.toEqual({
+      items: [
+        { taskId: "u-1", relativePath: "a.jpg", reason: "file_failed" },
+        { taskId: "u-2", relativePath: "b.jpg", reason: "missing_after_retry" },
+      ],
+      nextCursor: null,
+    });
+  });
 });

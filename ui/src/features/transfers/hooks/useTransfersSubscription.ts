@@ -63,6 +63,8 @@ export function useTransfersSubscription({
   onFolderEventRef.current = onFolderEvent;
   const onResyncFoldersRef = useRef(onResyncFolders);
   onResyncFoldersRef.current = onResyncFolders;
+  const revisionRef = useRef(state.revision);
+  revisionRef.current = state.revision;
 
   const updateTransfers = useCallback((updater: (prev: TransfersState) => TransfersState) => {
     setState((prev) => updater(prev));
@@ -121,8 +123,9 @@ export function useTransfersSubscription({
         routeTransferStreamEvent(raw, sessionId, {
           onInvalid: report,
           onFolderEvent: (event) => onFolderEventRef.current?.(event),
-          onResync: () => {
+          onResync: (neededRevision) => {
             onResyncFoldersRef.current?.();
+            if (revisionRef.current >= 0 && neededRevision <= revisionRef.current) return;
             void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then(
               (result) => { if (!disposed) applySnapshot(result); },
               report,

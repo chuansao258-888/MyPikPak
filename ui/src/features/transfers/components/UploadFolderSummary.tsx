@@ -5,6 +5,7 @@ import { zhCN } from "../../../locales/zh-CN";
 import { formatBytes } from "../state/format";
 import {
   canStillSendFolderJobs,
+  isFolderJobCancelOnly,
   isFolderJobHardStopped,
   type UploadFolderJob,
   type UploadFolderTotal,
@@ -120,7 +121,7 @@ export function UploadFolderSummary({
   // Decided rule: 「全部暂停」 stays visible in every state in which something could still be sent.
   const showPauseAll = canStillSendFolderJobs(jobs, pace);
   const showResumeAll = !showPauseAll && canRun && !isFolderJobHardStopped(pace)
-    && jobs.some((job) => job.state === "paused");
+    && jobs.some((job) => job.state === "paused" || (job.state === "stopped" && !isFolderJobCancelOnly(job)));
 
   // F11: at <= 0 s show 「即将继续」 instead of sitting at 0:00.
   const remainingSeconds = pace.resumesAtMs !== null
@@ -179,34 +180,38 @@ export function UploadFolderSummary({
     }
   })();
 
+  if (jobs.length === 0 && !gate) return null;
+
   return (
     <section className="mp-glass-panel mp-folder-summary" aria-label={labels.folderSummaryAria}>
-      <div className="mp-folder-summary-top">
-        <div className="mp-folder-summary-main">
-          <div className="mp-folder-summary-head">
-            <span className="mp-folder-summary-title">
-              <span className="mp-text-truncate" title={progressTitle}>{progressTitle}</span>
-            </span>
-            {metaText ? <span className="mp-folder-summary-meta">{metaText}</span> : null}
+      {jobs.length > 0 ? (
+        <div className="mp-folder-summary-top">
+          <div className="mp-folder-summary-main">
+            <div className="mp-folder-summary-head">
+              <span className="mp-folder-summary-title">
+                <span className="mp-text-truncate" title={progressTitle}>{progressTitle}</span>
+              </span>
+              {metaText ? <span className="mp-folder-summary-meta">{metaText}</span> : null}
+            </div>
+            <ProgressBar value={progressFraction} label={labels.folderSummaryProgress} />
           </div>
-          <ProgressBar value={progressFraction} label={labels.folderSummaryProgress} />
+          {showPauseAll ? (
+            <div className="mp-folder-summary-actions">
+              <Button variant="secondary" size="sm" onClick={onPauseAll}>
+                <Icon name="pause" size={14} />
+                <span>{zhCN.transfers.pauseAll}</span>
+              </Button>
+            </div>
+          ) : showResumeAll ? (
+            <div className="mp-folder-summary-actions">
+              <Button variant="secondary" size="sm" onClick={onResumeAll}>
+                <Icon name="play" size={14} />
+                <span>{zhCN.transfers.resumeAll}</span>
+              </Button>
+            </div>
+          ) : null}
         </div>
-        {showPauseAll ? (
-          <div className="mp-folder-summary-actions">
-            <Button variant="secondary" size="sm" onClick={onPauseAll}>
-              <Icon name="pause" size={14} />
-              <span>{zhCN.transfers.pauseAll}</span>
-            </Button>
-          </div>
-        ) : showResumeAll ? (
-          <div className="mp-folder-summary-actions">
-            <Button variant="secondary" size="sm" onClick={onResumeAll}>
-              <Icon name="play" size={14} />
-              <span>{zhCN.transfers.resumeAll}</span>
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      ) : null}
       {gate ? (
         <div className={`mp-folder-summary-gate mp-folder-summary-gate--${gate.tone}`} role="status">
           <span className="mp-folder-summary-gate-text">

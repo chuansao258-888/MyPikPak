@@ -37,7 +37,7 @@ pub(in crate::transfers) struct PreparedPortion {
     pub cursor: Option<String>,
     pub exhausted: bool,
     pub pending: Vec<String>,
-    pub error: Option<String>,
+    pub error: Option<DomainError>,
 }
 
 impl Default for PreparedPortion {
@@ -388,7 +388,15 @@ impl Engine {
     /// LUP-B24/B29: a cut network or a refused list is no reason to stop, the
     /// job waits at the gate. When files of others went through since its last
     /// failure, the fault is in this folder, and it stops alone.
-    pub(super) async fn job_list_failed(&mut self, job_id: &str, error: &str) {
+    pub(super) async fn job_list_failed(&mut self, job_id: &str, error: DomainError) {
+        if error == DomainError::Cancelled {
+            return;
+        }
+        let retry_after_ms = match error {
+            DomainError::RateLimitedFor(ms) => Some(ms),
+            _ => None,
+        };
+        let error = stable_code(error);
         let opened = self.pace.opened();
         let own = error != "rate_limited"
             && self.folder_jobs.get_mut(job_id).is_some_and(|job| {
@@ -398,7 +406,7 @@ impl Engine {
                 }
                 job.list_failures.0 > crate::limits::UPLOAD_JOB_LIST_FAILURES_MAX
             });
-        if own || !self.pace.hold(error) {
+        if own || !self.pace.hold(error, retry_after_ms) {
             self.job_list_read(job_id);
             self.stop_job(job_id, error).await;
         }
@@ -427,7 +435,7 @@ impl Engine {
             return;
         }
         if let Some(error) = portion.error {
-            self.job_list_failed(&job_id, &error).await;
+            self.job_list_failed(&job_id, error).await;
             return;
         }
         self.job_list_read(&job_id);
@@ -546,7 +554,7 @@ async fn prepare_portion(
     }
     .await;
     result.unwrap_or_else(|error| PreparedPortion {
-        error: Some(stable_code(error).to_owned()),
+        error: Some(error),
         ..PreparedPortion::default()
     })
 }

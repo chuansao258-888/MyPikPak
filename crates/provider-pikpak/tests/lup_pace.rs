@@ -331,3 +331,271 @@ async fn lup_b25_a_full_drive_closes_the_gate_until_the_user_goes_on() {
     assert_eq!(view.reason, Some(UploadPaceReason::Space));
     assert_eq!(view.resumes_at_ms, None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn lup_b38_job_lists_keep_the_server_deadline() {
+    use mypikpak_core::transfers::ports::{Clock, TransferFuture};
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    struct ListClock(AtomicU64);
+    impl Clock for ListClock {
+        fn now_ms(&self) -> u64 {
+            self.0.load(Relaxed)
+        }
+
+        fn sleep_until(&self, _: u64) -> TransferFuture<'_, ()> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    for wait in [120_000, 20_000] {
+        for resolve_first in [false, true] {
+            let mut script = Vec::new();
+            if resolve_first {
+                script.push(resp(
+                    200,
+                    page_body(vec![folder_body("folder", "pics")], ""),
+                ));
+                script.push(empty_page());
+            }
+            script.extend([
+                resp(
+                    429,
+                    json!({"error": "rate_limit_exceeded", RETRY_AFTER_MS_FIELD: wait}),
+                ),
+                empty_page(),
+            ]);
+            let h = harness_with_api(Fake::ok(script), ObjectFake::new());
+            let clock = Arc::new(ListClock(AtomicU64::new(NOW)));
+            let pace = Arc::new(UploadPace::new(clock.clone()));
+            h.up.bind_pace(pace.clone());
+            if resolve_first {
+                h.up.list_upload_target(&account(), None, "pics")
+                    .await
+                    .unwrap();
+            }
+            let before = h.api.count();
+            assert_eq!(
+                h.up.list_upload_target(&account(), None, "pics")
+                    .await
+                    .unwrap_err(),
+                DomainError::RateLimitedFor(wait)
+            );
+            assert_eq!(pace.view().resumes_at_ms, Some(NOW + wait));
+            clock.0.store(NOW + wait - 1, Relaxed);
+            assert!(!pace.admit(&operation()));
+            assert!(
+                h.up.list_upload_target(&account(), None, "pics")
+                    .await
+                    .is_err()
+            );
+            assert_eq!(h.api.count(), before + 1);
+            assert!(h.delays.lock().unwrap().is_empty());
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn lup_b39_a_closing_during_backoff_or_a_page_prevents_the_next_send() {
+    use mypikpak_provider_pikpak::{
+        ApiRequest, ApiTransport, PikPakUpload, Sleeper, transport::TransportFuture,
+    };
+    use tokio::sync::Barrier;
+
+    #[derive(Clone)]
+    struct SendBarrier(Arc<Barrier>, Arc<Barrier>);
+
+    impl Sleeper for SendBarrier {
+        fn sleep(
+            &self,
+            _: u64,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+            Box::pin(async {
+                self.0.wait().await;
+                self.1.wait().await;
+            })
+        }
+    }
+
+    struct PageBarrier {
+        api: Fake,
+        barrier: Option<SendBarrier>,
+    }
+
+    impl ApiTransport for PageBarrier {
+        fn send(&self, request: ApiRequest) -> TransportFuture<'_> {
+            let first = self.api.count() == 0;
+            let result = self.api.send(request);
+            Box::pin(async move {
+                let result = result.await;
+                if first && let Some(barrier) = &self.barrier {
+                    barrier.sleep(0).await;
+                }
+                result
+            })
+        }
+    }
+
+    let cases = [
+        Ok(resp(500, json!({"error": "internal"}))),
+        Err(TransportError),
+        Ok(resp(404, json!({"error": "file_not_found"}))),
+        Ok(resp(200, page_body(vec![], "next"))),
+    ];
+    for (case, first) in cases.into_iter().enumerate() {
+        let receipt = case == 2;
+        let paged = case == 3;
+        let mut script = if receipt {
+            vec![
+                Ok(resumable()),
+                Ok(resp(200, upload_task_body("PHASE_TYPE_COMPLETE", "f-9"))),
+            ]
+        } else {
+            vec![]
+        };
+        script.extend([first, Ok(empty_page())]);
+        let api = Fake::make(script);
+        let barrier = SendBarrier(Arc::new(Barrier::new(2)), Arc::new(Barrier::new(2)));
+        let transport = PageBarrier {
+            api: api.clone(),
+            barrier: paged.then(|| barrier.clone()),
+        };
+        let up = PikPakUpload::with_sleeper(
+            transport,
+            Arc::new(ObjectFake::new()),
+            tcommon::counter_handles().0,
+            barrier.clone(),
+        );
+        let pace = Arc::new(UploadPace::new(Arc::new(FixedClock::new(NOW))));
+        up.bind_pace(pace.clone());
+        assert!(pace.admit(&operation()));
+        pace.report(&operation(), UploadAnswer::Stored);
+        let other = OperationId("op-refuses".into());
+        assert!(pace.admit(&other));
+        for id in ["op-c", "op-d"] {
+            assert!(pace.admit(&OperationId(id.into())));
+        }
+
+        let worker = async {
+            let account = account();
+            let op = operation();
+            let target = target(if receipt { "" } else { "pics" });
+            let write = write(&op, &target, 3);
+            if receipt {
+                up.probe_instant(&account, &write).await.unwrap();
+                assert!(
+                    up.upload_whole(&account, &write, vec![1, 2, 3])
+                        .await
+                        .is_err()
+                );
+            } else {
+                assert!(up.probe_instant(&account, &write).await.is_err());
+            }
+        };
+        let cut = async {
+            barrier.0.wait().await;
+            assert_eq!(api.count(), if receipt { 3 } else { 1 });
+            pace.report(
+                &other,
+                UploadAnswer::Slowed {
+                    retry_after_ms: Some(120_000),
+                },
+            );
+            barrier.1.wait().await;
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            tokio::join!(worker, cut);
+        })
+        .await
+        .unwrap();
+        assert_eq!(api.count(), if receipt { 3 } else { 1 });
+        assert_eq!(pace.view().resumes_at_ms, Some(NOW + 120_000));
+    }
+}
+
+#[tokio::test]
+async fn pace2_4_non_root_target_validation_reports_the_first_raw_refusal() {
+    use mypikpak_domain::drive::EntryId;
+    let target = EntryId("folder".into());
+    let h = harness_with_api(
+        Fake::ok(vec![
+            resp(
+                429,
+                json!({"error": "rate_limit_exceeded", RETRY_AFTER_MS_FIELD: 20_000}),
+            ),
+            resp(200, folder_body("folder", "pics")),
+        ]),
+        ObjectFake::new(),
+    );
+    let pace = gated(&h);
+    assert_eq!(
+        h.up.upload_target_entry(&operation(), &target)
+            .unwrap()
+            .await
+            .unwrap_err(),
+        DomainError::RateLimitedFor(20_000)
+    );
+    assert_eq!(h.api.count(), 1);
+    assert_eq!(pace.view().resumes_at_ms, Some(NOW + 20_000));
+
+    let h = harness_with_api(
+        Fake::ok(
+            (0..7)
+                .map(|_| resp(500, json!({"error": "internal"})))
+                .collect(),
+        ),
+        ObjectFake::new(),
+    );
+    let pace = gated(&h);
+    pace.report(&operation(), UploadAnswer::Stored);
+    for (index, op) in [
+        operation(),
+        OperationId("op-2".into()),
+        OperationId("op-3".into()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if index != 0 {
+            assert!(pace.admit(&op));
+        }
+        assert!(
+            h.up.upload_target_entry(&op, &target)
+                .unwrap()
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            pace.view().reason,
+            (index == 2).then_some(UploadPaceReason::Slowed)
+        );
+    }
+    assert_eq!(h.api.count(), 7);
+}
+
+#[tokio::test]
+async fn pace2_5_browsing_repeats_a_long_refusal_even_while_uploads_are_closed() {
+    use mypikpak_core::drive::DriveRemote;
+
+    let h = harness_with_api(Fake::ok(vec![too_often()]), ObjectFake::new());
+    let pace = gated(&h);
+    assert!(probe(&h, "op-1", &target(""), 3).await.is_err());
+    let before = pace.view().resumes_at_ms;
+    assert_eq!(before, Some(NOW + WAIT_MS));
+
+    let api = Fake::ok(vec![
+        resp(
+            429,
+            json!({"error": "rate_limit_exceeded", RETRY_AFTER_MS_FIELD: 3_600_000}),
+        ),
+        empty_page(),
+    ]);
+    let (drive, delays) = common::drive(api.clone());
+    drive
+        .list_directory(&account(), &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(api.count(), 2);
+    assert_eq!(&*delays.lock().unwrap(), &[60_000]);
+    assert_eq!(pace.view().resumes_at_ms, before);
+}

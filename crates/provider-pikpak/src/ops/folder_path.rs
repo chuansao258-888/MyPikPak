@@ -9,7 +9,7 @@ use mypikpak_domain::{
 
 use mypikpak_core::sync::lock;
 
-use crate::ops::client::{Client, filters, request};
+use crate::ops::client::{Client, ReadWatch, filters, request};
 use crate::ops::upload::paced::PacedFile;
 use crate::ops::upload::session::{FOLDER_CACHE_CAP, KeyedLocks, insert_bounded};
 use crate::transport::{ApiTransport, Sleeper};
@@ -132,7 +132,7 @@ pub(crate) async fn ensure_relative_dir<T: ApiTransport, S: Sleeper>(
         relative_dir,
         is_job,
         Some(file),
-        true,
+        Some(file),
     )
     .await?
     .ok_or(DomainError::OutcomeUnknown)
@@ -155,7 +155,7 @@ pub(crate) async fn find_upload_target<T: ApiTransport, S: Sleeper>(
         relative_dir,
         is_job,
         Some(file),
-        false,
+        None,
     )
     .await
 }
@@ -168,8 +168,8 @@ async fn resolve_path<T: ApiTransport, S: Sleeper>(
     base: Option<&EntryId>,
     relative_dir: &str,
     is_job: bool,
-    file: Option<&PacedFile<'_>>,
-    create: bool,
+    watch: Option<&dyn ReadWatch>,
+    create: Option<&PacedFile<'_>>,
 ) -> Result<Option<String>, DomainError> {
     let page_size = if is_job {
         JOB_PAGE_SIZE
@@ -203,18 +203,15 @@ async fn resolve_path<T: ApiTransport, S: Sleeper>(
             continue;
         }
         let result = async {
-            let found = find_folder(client, file, &parent, segment, page_size).await?;
+            let found = find_folder(client, watch, &parent, segment, page_size).await?;
             match found {
                 Some(id) => Ok(Some(id)),
-                None if create => {
-                    let Some(file) = file else {
-                        return Ok(None);
-                    };
-                    create_folder(client, file, &parent, segment, page_size)
+                None => match create {
+                    Some(file) => create_folder(client, file, &parent, segment, page_size)
                         .await
-                        .map(Some)
-                }
-                None => Ok(None),
+                        .map(Some),
+                    None => Ok(None),
+                },
             }
         }
         .await;
@@ -244,6 +241,7 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
     account: &AccountScope,
     base: Option<&EntryId>,
     relative_dir: &str,
+    watch: Option<&dyn ReadWatch>,
 ) -> Result<Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>, DomainError> {
     use mypikpak_core::transfers::ports::UploadTargetChild;
     let Some(parent) = resolve_path(
@@ -253,8 +251,8 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
         base,
         relative_dir,
         true,
+        watch,
         None,
-        false,
     )
     .await?
     else {
@@ -266,11 +264,12 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
     let mut children = Vec::new();
     for _ in 0..MAX_FOLDER_PAGES {
         let result = client
-            .list_files(
+            .list_files_for(
                 &parent,
                 JOB_PAGE_SIZE,
                 filter_json.clone(),
                 token.as_deref(),
+                watch,
             )
             .await;
         let (files, next, _) = paths.check_parent(account, &parent, result)?;
@@ -303,7 +302,7 @@ pub(crate) async fn list_target_children<T: ApiTransport, S: Sleeper>(
 
 async fn find_folder<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
-    file: Option<&PacedFile<'_>>,
+    file: Option<&dyn ReadWatch>,
     parent: &str,
     name: &str,
     page_size: u32,
@@ -327,7 +326,7 @@ async fn find_folder<T: ApiTransport, S: Sleeper>(
 #[allow(clippy::type_complexity)]
 pub(crate) async fn find_child<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
-    file: Option<&PacedFile<'_>>,
+    file: Option<&dyn ReadWatch>,
     parent: &str,
     name: &str,
     max_pages: usize,
@@ -558,13 +557,13 @@ mod ba18_tests {
         let account = "account-a".to_owned();
         let paths = FolderPaths::default();
         assert!(
-            list_target_children(&client, &paths, &account, None, "pics")
+            list_target_children(&client, &paths, &account, None, "pics", None)
                 .await
                 .is_ok()
         );
         *lock(&server.id) = Some("new".to_owned());
         assert!(matches!(
-            list_target_children(&client, &paths, &account, None, "pics").await,
+            list_target_children(&client, &paths, &account, None, "pics", None).await,
             Err(DomainError::DriveNotFound)
         ));
         assert_eq!(
@@ -586,7 +585,7 @@ mod ba18_tests {
             Ok("old".to_owned())
         );
         server.trashed.store(true, Ordering::SeqCst);
-        let children = list_target_children(&client, &paths, &account, None, "")
+        let children = list_target_children(&client, &paths, &account, None, "", None)
             .await
             .unwrap()
             .unwrap();

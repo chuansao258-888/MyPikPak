@@ -9,7 +9,7 @@ use std::sync::Arc;
 use mypikpak_core::transfers::{UploadAnswer, UploadPace, UploadPass};
 use mypikpak_domain::{error::DomainError, transfers::OperationId};
 
-use crate::ops::client::{Client, WriteFailure};
+use crate::ops::client::{Client, ReadWatch, WriteFailure};
 use crate::ops::upload::quota;
 use crate::transport::{ApiRequest, ApiResponse, ApiTransport, ObjectError, Sleeper, classify};
 use crate::wire::{self, WireError};
@@ -27,6 +27,10 @@ impl<'a> PacedFile<'a> {
     /// The pass for ONE create; it waits for the distance to the last one.
     pub(crate) async fn pass(&self) -> Result<UploadPass, DomainError> {
         self.pace.pass(self.file).await
+    }
+
+    pub(crate) fn check_read(&self) -> Result<(), DomainError> {
+        self.pace.check_read(self.file)
     }
 
     /// The gate has closed since this file started: nothing is repeated.
@@ -64,24 +68,7 @@ impl<'a> PacedFile<'a> {
         client: &Client<T, S>,
         request: ApiRequest,
     ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
-        let watch = |response: Option<&ApiResponse>| {
-            let answer = match response {
-                None => UploadAnswer::NoResponse,
-                Some(response) if classify::is_rejection_status(response.status) => {
-                    let wire = wire::error::parse(response.status, &response.body);
-                    let signal = classify::signal_from_body(response.status, &response.body);
-                    classify::upload_answer(
-                        classify::map_signal(&signal, false, classify::ErrorPolicy::Api),
-                        Some(response.status),
-                        wire.retry_after_ms,
-                    )
-                }
-                Some(_) => UploadAnswer::Answered,
-            };
-            self.pace.report(self.file, answer);
-            !self.is_cut()
-        };
-        client.read_detailed(request, Some(&watch)).await
+        client.read_detailed(request, Some(self)).await
     }
 
     /// One answer of the object storage; `accepted` is what a success means.
@@ -90,6 +77,58 @@ impl<'a> PacedFile<'a> {
             .as_ref()
             .map_or_else(classify::object_answer, |_| accepted);
         self.pace.report(self.file, answer);
+    }
+}
+
+impl ReadWatch for PacedFile<'_> {
+    fn may_send(&self) -> Result<(), DomainError> {
+        self.check_read()
+    }
+
+    fn saw(&self, response: Option<&ApiResponse>) -> Result<bool, DomainError> {
+        self.pace.report_read(self.file, read_answer(response))?;
+        Ok(self.may_send().is_ok())
+    }
+}
+
+pub(crate) struct PacedList<'a> {
+    pace: &'a UploadPace,
+    generation: u64,
+}
+
+impl<'a> PacedList<'a> {
+    pub(crate) fn new(pace: &'a UploadPace) -> Self {
+        Self {
+            pace,
+            generation: pace.list_generation(),
+        }
+    }
+}
+
+impl ReadWatch for PacedList<'_> {
+    fn may_send(&self) -> Result<(), DomainError> {
+        self.pace.check_list(self.generation)
+    }
+
+    fn saw(&self, response: Option<&ApiResponse>) -> Result<bool, DomainError> {
+        self.pace
+            .report_list(self.generation, read_answer(response))
+    }
+}
+
+fn read_answer(response: Option<&ApiResponse>) -> UploadAnswer {
+    match response {
+        None => UploadAnswer::NoResponse,
+        Some(response) if classify::is_rejection_status(response.status) => {
+            let wire = wire::error::parse(response.status, &response.body);
+            let signal = classify::signal_from_body(response.status, &response.body);
+            classify::upload_answer(
+                classify::map_signal(&signal, false, classify::ErrorPolicy::Api),
+                Some(response.status),
+                wire.retry_after_ms,
+            )
+        }
+        Some(_) => UploadAnswer::Answered,
     }
 }
 

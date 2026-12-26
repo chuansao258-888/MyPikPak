@@ -32,6 +32,7 @@ declare global {
       | { drop: { count: number } }
       | { largeDrop: { folders: number; filesPerFolder?: number; bytesPerFolder?: number; streaming?: boolean } }
       | { folderScan: { grantId: string; files: number; bytes: number; done: boolean } }
+      | { resync: { revision?: number } }
       | { error: { code: string } }) => void;
   }
 }
@@ -65,7 +66,7 @@ function buildLupSeed(lupState: PreviewLupState | undefined): {
 } {
   const failures = new Map<string, UploadFolderFailure[]>();
   const sampleFailures: UploadFolderFailure[] = [
-    { taskId: "fail-1", relativePath: "img_0123.jpg", reason: "source_missing" },
+    { taskId: "fail-1", relativePath: "img_0123.jpg", reason: "missing_after_retry" },
     {
       taskId: "fail-2",
       relativePath: "img_0458_2026_spring_outdoor_studio_raw_export_full_resolution_uncompressed_archive_long_filename_truncation_sample_0001_final_copy.jpg",
@@ -85,7 +86,7 @@ function buildLupSeed(lupState: PreviewLupState | undefined): {
       Array.from({ length: 105 }, (_, i) => ({
         taskId: `scale-fail-${i + 1}`,
         relativePath: `img_${String(i + 1).padStart(4, "0")}.jpg`,
-        reason: i % 2 === 0 ? "source_missing" : "source_unreadable",
+        reason: i % 2 === 0 ? "missing_after_retry" : "source_unreadable",
       })),
     );
     const jobs: UploadFolderJob[] = Array.from({ length: 300 }, (_, idx) => {
@@ -136,117 +137,70 @@ function buildLupSeed(lupState: PreviewLupState | undefined): {
     return {
       jobs,
       pace: EMPTY_UPLOAD_PACE,
-      total: {
-        foldersTotal: 2000,
-        foldersDone: 100,
-        filesTotal: 1_600_000,
-        filesDone: 80_356,
-        filesFailed: 0,
-        bytesTotal: 2000 * Math.round(420 * MB),
-        bytesDone: 100 * Math.round(420 * MB) + Math.round(187 * MB),
-        speedBps: Math.round(6.2 * MB),
-        secondsLeft: 22_800,
-      },
+      total: { ...computeFolderTotal(jobs), secondsLeft: 22_800 },
       failures,
     };
   }
 
+  // LUP-B37: totals always derive from the real 300-job list, matching core invariants.
   if (lupState === "done") {
     failures.set("lup-job-011", sampleFailures);
-    const jobs: UploadFolderJob[] = [
-      makeJob({
-        jobId: "lup-job-011", position: 1, name: "示例套图 011", state: "done",
-        filesTotal: 800, filesDone: 797, filesFailed: 3, bytesTotal: Math.round(418.2 * MB), bytesDone: Math.round(416.8 * MB),
-        completedAtMs: 1_766_700_110_000,
-      }),
-      makeJob({
-        jobId: "lup-job-300", position: 2, name: "示例套图 300", state: "done",
-        filesTotal: 804, filesDone: 804, bytesTotal: Math.round(420.1 * MB), bytesDone: Math.round(420.1 * MB),
-        completedAtMs: 1_766_700_300_000,
-      }),
-      makeJob({
-        jobId: "lup-job-299", position: 3, name: "示例套图 299", state: "done",
-        filesTotal: 812, filesDone: 812, bytesTotal: Math.round(424.6 * MB), bytesDone: Math.round(424.6 * MB),
-        completedAtMs: 1_766_700_299_000,
-      }),
-      makeJob({
-        jobId: "lup-job-298", position: 4, name: `示例套图 298${LONG_SUFFIX}`, state: "done",
-        filesTotal: 836, filesDone: 836, bytesTotal: Math.round(438.9 * MB), bytesDone: Math.round(438.9 * MB),
-        completedAtMs: 1_766_700_298_000,
-      }),
-      makeJob({
-        jobId: "lup-job-297", position: 5, name: "示例套图 297", state: "done",
-        filesTotal: 790, filesDone: 790, bytesTotal: Math.round(412.8 * MB), bytesDone: Math.round(412.8 * MB),
-        completedAtMs: 1_766_700_297_000,
-      }),
-      makeJob({
-        jobId: "lup-job-296", position: 6, name: "示例套图 296", state: "done",
-        filesTotal: 816, filesDone: 816, bytesTotal: Math.round(426.3 * MB), bytesDone: Math.round(426.3 * MB),
-        completedAtMs: 1_766_700_296_000,
-      }),
-    ];
+    const jobs: UploadFolderJob[] = Array.from({ length: 300 }, (_, idx) => {
+      const num = idx + 1;
+      const n = String(num).padStart(3, "0");
+      const failed = num === 11 ? 3 : 0;
+      const name = num === 298 ? `示例套图 ${n}${LONG_SUFFIX}` : `示例套图 ${n}`;
+      return makeJob({
+        jobId: `lup-job-${n}`,
+        position: num,
+        name,
+        state: "done",
+        filesTotal: 800,
+        filesDone: 800 - failed,
+        filesFailed: failed,
+        bytesTotal: Math.round(420 * MB),
+        bytesDone: failed > 0 ? Math.round(418.4 * MB) : Math.round(420 * MB),
+        completedAtMs: 1_766_700_000_000 + num * 1000,
+      });
+    });
     return {
       jobs,
       pace: EMPTY_UPLOAD_PACE,
-      total: {
-        foldersTotal: 300,
-        foldersDone: 300,
-        filesTotal: 240_000,
-        filesDone: 239_997,
-        filesFailed: 3,
-        bytesTotal: Math.round(125.4 * 1024 * MB),
-        bytesDone: Math.round(125.4 * 1024 * MB),
-        speedBps: 0,
-        secondsLeft: null,
-      },
+      total: computeFolderTotal(jobs),
       failures,
     };
   }
 
   if (lupState === "full") {
-    const jobs: UploadFolderJob[] = [
-      makeJob({
-        jobId: "lup-job-234", position: 1, name: "示例套图 234", state: "done",
-        filesTotal: 812, filesDone: 812, bytesTotal: Math.round(424.6 * MB), bytesDone: Math.round(424.6 * MB),
-        completedAtMs: 1_766_700_234_000,
-      }),
-      makeJob({
-        jobId: "lup-job-235", position: 2, name: "示例套图 235", state: "done",
-        filesTotal: 798, filesDone: 798, bytesTotal: Math.round(418.2 * MB), bytesDone: Math.round(418.2 * MB),
-        completedAtMs: 1_766_700_235_000,
-      }),
-      makeJob({
-        jobId: "lup-job-236", position: 3, name: "示例套图 236", state: "stopped", reason: "space",
-        filesTotal: 790, filesDone: 124, bytesTotal: Math.round(412.8 * MB), bytesDone: Math.round(64.8 * MB),
-      }),
-      makeJob({
-        jobId: "lup-job-237", position: 4, name: `示例套图 237${LONG_SUFFIX}`, state: "waiting",
-        filesTotal: 804, filesDone: 0, bytesTotal: Math.round(420.1 * MB), bytesDone: 0,
-      }),
-      makeJob({
-        jobId: "lup-job-238", position: 5, name: "示例套图 238", state: "waiting",
-        filesTotal: 804, filesDone: 0, bytesTotal: Math.round(420.1 * MB), bytesDone: 0,
-      }),
-    ];
+    // LUP-B37: core's handle_pace_change stops every feedable job on `space` (no waiting rows).
+    const jobs: UploadFolderJob[] = Array.from({ length: 300 }, (_, idx) => {
+      const num = idx + 1;
+      const n = String(num).padStart(3, "0");
+      const done = num <= 235;
+      const partial = num === 236;
+      const name = num === 237 ? `示例套图 ${n}${LONG_SUFFIX}` : `示例套图 ${n}`;
+      return makeJob({
+        jobId: `lup-job-${n}`,
+        position: num,
+        name,
+        state: done ? "done" : "stopped",
+        reason: done ? null : "space",
+        filesTotal: 800,
+        filesDone: done ? 800 : partial ? 200 : 0,
+        bytesTotal: Math.round(420 * MB),
+        bytesDone: done ? Math.round(420 * MB) : partial ? Math.round(105 * MB) : 0,
+        completedAtMs: done ? 1_766_700_000_000 + num * 1000 : null,
+      });
+    });
     return {
       jobs,
       pace: { state: "closed", reason: "space", resumesAtMs: null },
-      total: {
-        foldersTotal: 300,
-        foldersDone: 235,
-        filesTotal: 240_000,
-        filesDone: 188_200,
-        filesFailed: 0,
-        bytesTotal: Math.round(125.4 * 1024 * MB),
-        bytesDone: Math.round(98.2 * 1024 * MB),
-        speedBps: 0,
-        secondsLeft: null,
-      },
+      total: computeFolderTotal(jobs),
       failures,
     };
   }
 
-  // running / slowed / offline / failures
+  // running / slowed / offline / failures: 300 real jobs whose counts sum to 9,640 / 240,000.
   failures.set("lup-job-011", sampleFailures);
   const pace: UploadPace = lupState === "slowed"
     ? { state: "closed", reason: "slowed", resumesAtMs: Date.now() + 118_000 }
@@ -254,51 +208,70 @@ function buildLupSeed(lupState: PreviewLupState | undefined): {
       ? { state: "closed", reason: "network", resumesAtMs: null }
       : EMPTY_UPLOAD_PACE;
 
-  const jobs: UploadFolderJob[] = [
-    makeJob({
-      jobId: "lup-job-009", position: 1, name: "示例套图 009", state: "done",
-      filesTotal: 812, filesDone: 812, bytesTotal: Math.round(424.6 * MB), bytesDone: Math.round(424.6 * MB),
-      completedAtMs: 1_766_700_009_000,
-    }),
-    makeJob({
-      jobId: "lup-job-010", position: 2, name: "示例套图 010", state: "done",
-      filesTotal: 812, filesDone: 812, bytesTotal: Math.round(423.8 * MB), bytesDone: Math.round(423.8 * MB),
-      completedAtMs: 1_766_700_010_000,
-    }),
-    makeJob({
-      jobId: "lup-job-011", position: 3, name: "示例套图 011", state: "done",
-      filesTotal: 800, filesDone: 797, filesFailed: 3, bytesTotal: Math.round(418.2 * MB), bytesDone: Math.round(416.8 * MB),
-      completedAtMs: 1_766_700_011_000,
-    }),
-    makeJob({
-      jobId: "lup-job-012", position: 4, name: "示例套图 012", state: "running",
-      filesTotal: 790, filesDone: 356, bytesTotal: Math.round(412.8 * MB), bytesDone: Math.round(186.0 * MB),
-      speedBps: pace.state === "open" ? Math.round(6.2 * MB) : 0,
-    }),
-    makeJob({
-      jobId: "lup-job-013", position: 5, name: `示例套图 013${LONG_SUFFIX}`, state: "waiting",
-      filesTotal: 804, filesDone: 0, bytesTotal: Math.round(420.1 * MB), bytesDone: 0,
-    }),
-    ...(lupState === "running" ? [
-      makeJob({
-        jobId: "lup-job-014", position: 6, name: "示例套图 014", state: "waiting",
-        filesTotal: 804, filesDone: 0, bytesTotal: Math.round(420.1 * MB), bytesDone: 0,
-      }),
-    ] : []),
-  ];
+  const jobs: UploadFolderJob[] = Array.from({ length: 300 }, (_, idx) => {
+    const num = idx + 1;
+    const n = String(num).padStart(3, "0");
+    const name = num === 13 ? `示例套图 ${n}${LONG_SUFFIX}` : `示例套图 ${n}`;
+    if (num <= 10) {
+      const files = num <= 9 ? 850 : 837;
+      return makeJob({
+        jobId: `lup-job-${n}`,
+        position: num,
+        name,
+        state: "done",
+        filesTotal: files,
+        filesDone: files,
+        bytesTotal: Math.round(420 * MB),
+        bytesDone: Math.round(420 * MB),
+        completedAtMs: 1_766_700_000_000 + num * 1000,
+      });
+    }
+    if (num === 11) {
+      return makeJob({
+        jobId: "lup-job-011",
+        position: 11,
+        name,
+        state: "done",
+        filesTotal: 800,
+        filesDone: 797,
+        filesFailed: 3,
+        bytesTotal: Math.round(418.2 * MB),
+        bytesDone: Math.round(416.8 * MB),
+        completedAtMs: 1_766_700_011_000,
+      });
+    }
+    if (num === 12) {
+      return makeJob({
+        jobId: "lup-job-012",
+        position: 12,
+        name,
+        state: "running",
+        filesTotal: 790,
+        filesDone: 356,
+        bytesTotal: Math.round(412.8 * MB),
+        bytesDone: Math.round(186.0 * MB),
+        speedBps: pace.state === "open" ? Math.round(6.2 * MB) : 0,
+      });
+    }
+    const waitingFiles = num === 13 ? 897 : 798;
+    return makeJob({
+      jobId: `lup-job-${n}`,
+      position: num,
+      name,
+      state: "waiting",
+      filesTotal: waitingFiles,
+      filesDone: 0,
+      bytesTotal: Math.round(420 * MB),
+      bytesDone: 0,
+    });
+  });
 
+  const computed = computeFolderTotal(jobs);
   return {
     jobs,
     pace,
     total: {
-      foldersTotal: 300,
-      foldersDone: 11,
-      filesTotal: 240_000,
-      filesDone: 9_640,
-      filesFailed: 3,
-      bytesTotal: Math.round(125.4 * 1024 * MB),
-      bytesDone: Math.round(5.0 * 1024 * MB),
-      speedBps: pace.state === "open" ? Math.round(6.2 * MB) : 0,
+      ...computed,
       secondsLeft: pace.state === "open" ? 22_800 : null,
     },
     failures,
@@ -319,7 +292,7 @@ function buildLargeFolderCandidates(count: number, filesPerFolder = 800, bytesPe
       fileCount: streaming ? 0 : filesPerFolder,
       emptyDirectoryCount: 0,
       totalBytes: streaming ? 0 : bytesPerFolder,
-      ...(streaming ? { scanning: true } : {}),
+      scanning: streaming,
     };
   });
 }
@@ -391,7 +364,7 @@ export function syntheticUploads(
   };
   const candidate = (id: string, name: string, size: number): UploadCandidate => ({
     sourceGrantId: id, kind: "file", displayName: name, relativeDir: "", fileCount: 1,
-    totalBytes: size, emptyDirectoryCount: 0,
+    totalBytes: size, emptyDirectoryCount: 0, scanning: false,
   });
 
   const folderSnapshot = (): UploadFolders => ({
@@ -436,32 +409,72 @@ export function syntheticUploads(
         && (folderFiles > 500 || folderSources.some((item) => item.scanning));
 
       if (isFolderBatch) {
-        const created: UploadFolderJob[] = sources.map((source, idx) => makeJob({
-          jobId: `preview-folder-job-${++sequence}`,
-          position: folderJobs.length + idx + 1,
-          name: source.displayName,
-          targetFolderId,
-          targetLabel: targetFolderId ? "云盘/套图" : "云盘/根目录",
-          state: idx === 0 ? "running" : "waiting",
-          filesTotal: source.scanning ? null : source.fileCount,
-          bytesTotal: source.scanning ? null : source.totalBytes,
-          filesDone: 0,
-          bytesDone: 0,
-          speedBps: idx === 0 ? Math.round(6.2 * MB) : 0,
-        }));
-        folderJobs = [...folderJobs, ...created];
-        uploadFolderTotal = computeFolderTotal(folderJobs);
+        const created: UploadFolderJob[] = [];
+        const returnedFolders: UploadFolderJob[] = [];
+        const admissionItems: UploadAdmission["items"] = [];
+        let rejectedCount = 0;
+        let hasRunning = folderJobs.some((job) => job.state === "running");
+
+        for (const source of sources) {
+          const existing = folderJobs.find(
+            (job) => job.state !== "done" && job.name === source.displayName && job.targetFolderId === targetFolderId,
+          );
+          if (existing) {
+            returnedFolders.push(existing);
+            admissionItems.push({
+              candidate: source,
+              uploadId: null,
+              errorCode: "folder_job_exists",
+              emptyDirectory: false,
+            });
+            rejectedCount += 1;
+            continue;
+          }
+          const jobState = source.scanning
+            ? "counting" as const
+            : !hasRunning
+              ? "running" as const
+              : "waiting" as const;
+          if (jobState === "running") hasRunning = true;
+          const job = makeJob({
+            jobId: `preview-folder-job-${++sequence}`,
+            position: folderJobs.length + created.length + 1,
+            name: source.displayName,
+            targetFolderId,
+            targetLabel: targetFolderId ? "云盘/套图" : "云盘/根目录",
+            state: jobState,
+            filesTotal: source.scanning ? null : source.fileCount,
+            bytesTotal: source.scanning ? null : source.totalBytes,
+            filesDone: 0,
+            bytesDone: 0,
+            speedBps: 0,
+          });
+          created.push(job);
+          returnedFolders.push(job);
+          // LUP-B37: core puts admitted folder candidates into `items` with uploadId: null, errorCode: null.
+          admissionItems.push({
+            candidate: source,
+            uploadId: null,
+            errorCode: null,
+            emptyDirectory: false,
+          });
+        }
+
+        if (created.length > 0) {
+          folderJobs = [...folderJobs, ...created];
+          uploadFolderTotal = computeFolderTotal(folderJobs);
+          emitFolders(expectedSessionId, created);
+        }
         const result: UploadAdmission = {
           requestId,
-          items: [],
-          folders: created,
-          acceptedCount: created.length,
-          rejectedCount: 0,
+          items: admissionItems,
+          folders: returnedFolders,
+          acceptedCount: 0,
+          rejectedCount,
           expandedFileCount: folderFiles,
           emptyDirectoryCount: 0,
         };
         requests.set(requestId, result);
-        emitFolders(expectedSessionId, created);
         return result;
       }
 
@@ -526,6 +539,12 @@ export function syntheticUploads(
       const targetSet = new Set(jobIds);
       const changed: UploadFolderJob[] = [];
       const removed: string[] = [];
+      const draining: string[] = [];
+      // LUP-B37 / §13: resume/retry_failed reopens every closed gate except `slowed`.
+      const reopenedPace = (action === "resume" || action === "retry_failed")
+        && uploadPace.state === "closed"
+        && uploadPace.reason !== "slowed";
+      if (reopenedPace) uploadPace = EMPTY_UPLOAD_PACE;
 
       if (action === "pause") {
         folderJobs = folderJobs.map((job) => {
@@ -535,47 +554,90 @@ export function syntheticUploads(
           return next;
         });
       } else if (action === "resume") {
-        if (all) {
-          uploadPace = EMPTY_UPLOAD_PACE;
-          emitPace(expectedSessionId);
-        }
         let startedRunning = folderJobs.some((job) => job.state === "running");
         folderJobs = folderJobs.map((job) => {
-          if ((!all && !targetSet.has(job.jobId)) || (job.state !== "paused" && job.state !== "stopped")) return job;
-          const nextState = !startedRunning ? "running" as const : "waiting" as const;
+          if (!all && !targetSet.has(job.jobId)) return job;
+          if (job.state !== "paused" && job.state !== "stopped") return job;
+          if (job.reason === "target_parent_deleted" || job.reason === "cancelled") return job;
+          const nextState = job.filesTotal === null
+            ? "counting" as const
+            : !startedRunning ? "running" as const : "waiting" as const;
           if (nextState === "running") startedRunning = true;
           const next = {
             ...job,
             state: nextState,
             reason: null,
-            speedBps: nextState === "running" ? Math.round(6.2 * MB) : 0,
+            speedBps: nextState === "running" && uploadPace.state === "open" ? Math.round(6.2 * MB) : 0,
           };
           changed.push(next);
           return next;
         });
-      } else if (action === "cancel" || action === "remove") {
+      } else if (action === "cancel") {
+        const kept: UploadFolderJob[] = [];
+        for (const job of folderJobs) {
+          const match = all ? job.state !== "done" : targetSet.has(job.jobId);
+          if (!match) {
+            kept.push(job);
+          } else if (job.state === "running") {
+            // LUP-B37: core moves a running job to stopped(cancelled) while files drain, then removes it.
+            const stopped = { ...job, state: "stopped" as const, reason: "cancelled", speedBps: 0 };
+            kept.push(stopped);
+            changed.push(stopped);
+            draining.push(job.jobId);
+          } else {
+            folderFailures.delete(job.jobId);
+            removed.push(job.jobId);
+          }
+        }
+        folderJobs = kept;
+      } else if (action === "remove") {
         const kept: UploadFolderJob[] = [];
         for (const job of folderJobs) {
           const match = all
-            ? (action === "cancel" ? job.state !== "done" : job.state === "done" && job.filesFailed === 0)
-            : targetSet.has(job.jobId);
-          if (match) removed.push(job.jobId);
-          else kept.push(job);
+            ? job.state === "done" && job.filesFailed === 0
+            : targetSet.has(job.jobId) && job.state === "done";
+          if (match) {
+            folderFailures.delete(job.jobId);
+            removed.push(job.jobId);
+          } else {
+            kept.push(job);
+          }
         }
         folderJobs = kept;
       } else if (action === "retry_failed") {
         folderJobs = folderJobs.map((job) => {
           if ((!all && !targetSet.has(job.jobId)) || job.filesFailed <= 0) return job;
+          if (
+            job.reason === "target_parent_deleted"
+            || job.reason === "cancelled"
+            || job.reason === "target_deleted"
+            || job.reason === "folder_too_large"
+          ) {
+            return job;
+          }
           folderFailures.delete(job.jobId);
-          const next = { ...job, state: "waiting" as const, filesFailed: 0, reason: null };
+          const next = { ...job, state: "waiting" as const, filesFailed: 0, reason: null, completedAtMs: null };
           changed.push(next);
           return next;
         });
       }
 
       uploadFolderTotal = computeFolderTotal(folderJobs, uploadFolderTotal);
-      emitFolders(expectedSessionId, changed, removed);
-      return folderSnapshot();
+      // LUP-B37: core emits `folders` before `pace`.
+      if (changed.length > 0 || removed.length > 0) emitFolders(expectedSessionId, changed, removed);
+      if (reopenedPace) emitPace(expectedSessionId);
+      const result = folderSnapshot();
+      if (draining.length > 0) {
+        const drainSet = new Set(draining);
+        void wait(0).then(() => {
+          if (expectedSessionId !== session) return;
+          folderJobs = folderJobs.filter((job) => !drainSet.has(job.jobId));
+          for (const id of draining) folderFailures.delete(id);
+          uploadFolderTotal = computeFolderTotal(folderJobs, uploadFolderTotal);
+          emitFolders(expectedSessionId, [], draining);
+        });
+      }
+      return result;
     },
     async listUploadFolderFailures({ expectedSessionId, jobId, cursor }) {
       activate(expectedSessionId);
@@ -675,7 +737,14 @@ export function syntheticUploads(
     if ("folderScan" in arg) {
       if (!session) return;
       for (const send of subscribers) {
-        send({ kind: "folder_scan", sessionId: session, ...arg.folderScan });
+        send({ kind: "folder_scan", sessionId: session, revision, ...arg.folderScan });
+      }
+      return;
+    }
+    if ("resync" in arg) {
+      if (!session) return;
+      for (const send of subscribers) {
+        send({ kind: "resync_required", sessionId: session, revision: arg.resync.revision ?? revision });
       }
       return;
     }

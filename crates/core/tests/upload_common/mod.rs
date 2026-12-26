@@ -858,6 +858,7 @@ impl TransferStore for UploadStore {
             return Err(StorageError::Failed);
         }
         jobs.remove(job_id);
+        self.folder_paths.lock().unwrap().remove(job_id);
         let mut rows = self.uploads.lock().unwrap();
         let mut job_of = self.job_of.lock().unwrap();
         let ids: Vec<_> = job_of

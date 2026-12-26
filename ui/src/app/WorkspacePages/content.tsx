@@ -67,13 +67,14 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
   };
   const batchResults = batchRename.summary?.results ?? [];
   const batchNoticeItems = batchResults.map((result) => ({ entryId: result.entryId, name: result.outcome === "succeeded" ? batchRename.summary?.kind === "undo" ? result.originalName : result.newName : result.originalName, outcome: result.outcome }));
+  const hasUploadAdmissionRejection = Boolean(upload.uploadAdmission?.items.some((item) => Boolean(item.errorCode)));
   return (
     <>
       {activePage === "transfers" && queue ? (
         <ContentErrorBoundary key={`${sessionId}:transfers`}>
           {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
           {/* §9: a fully accepted upload is T0/T1 (transfers page + badge); only rejections get the T3 card. */}
-          {queueKind === "upload" && upload.uploadAdmission && upload.uploadAdmission.items.some((item) => !item.uploadId && !item.emptyDirectory) ? (
+          {queueKind === "upload" && upload.uploadAdmission && hasUploadAdmissionRejection ? (
             <UploadAdmissionNotice result={upload.uploadAdmission} onClose={() => upload.setUploadAdmission(null)} />
           ) : null}
           <Suspense fallback={<PageShell title={zhCN.transfers.title} />}><TransfersPage
@@ -89,7 +90,6 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             hubSnapshotReady={transfers.transferSnapshotReady}
             hubOptimistic={transfers.optimisticOverrides}
             hubFolderJobs={transfers.folderJobs}
-            hubFolderRevision={transfers.folderRevision}
             hubUploadPace={transfers.uploadPace}
             hubUploadFolderTotal={transfers.uploadFolderTotal}
             onRetryPending={transfers.retryPendingDownload}

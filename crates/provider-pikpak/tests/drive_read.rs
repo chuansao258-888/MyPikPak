@@ -193,21 +193,21 @@ async fn retry_policy_read_detailed() {
     assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
     assert_eq!(&*delays.lock().unwrap(), &[750]);
 
-    // A minute is waited for; a longer wait ends the read with the refusal.
+    // Ordinary reads cap both the backoff and the terminal hint.
     let limited = |wait_ms: u64| ApiResponse {
         status: 429,
         body: json!({"error": "rate_limited", "_mypikpak_retry_after_ms": wait_ms}),
     };
-    let fake = Fake::make(vec![limited(60_000), limited(60_001), page(vec![], None)]);
+    let fake = Fake::make((0..3).map(|_| limited(3_600_000)).collect());
     let delays = Arc::new(Mutex::new(Vec::new()));
     let drive = PikPakDrive::with_sleeper(fake.clone(), Clock(delays.clone()));
     let error = drive
         .list_directory(&"acct".into(), &Default::default())
         .await
         .unwrap_err();
-    assert_eq!(error, DomainError::RateLimitedFor(60_001));
-    assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
-    assert_eq!(&*delays.lock().unwrap(), &[60_000]);
+    assert_eq!(error, DomainError::RateLimitedFor(60_000));
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 3);
+    assert_eq!(&*delays.lock().unwrap(), &[60_000, 60_000]);
 
     let fake = Fake::make(vec![ApiResponse {
         status: 404,

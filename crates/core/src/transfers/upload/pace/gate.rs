@@ -132,6 +132,7 @@ struct Run {
 struct State {
     gate: Gate,
     runs: HashMap<OperationId, Run>,
+    list_generation: u64,
     /// Refusals in a row.
     refusals: u32,
     /// The distance after a refusal, and the one of the quota headers.
@@ -160,6 +161,7 @@ impl Default for State {
                 after: None,
             },
             runs: HashMap::new(),
+            list_generation: 0,
             refusals: 0,
             slowed_ms: 0,
             quota_ms: 0,
@@ -176,6 +178,13 @@ impl Default for State {
 }
 
 impl State {
+    fn check_list(&self, generation: u64) -> Result<(), DomainError> {
+        if self.list_generation != generation || matches!(self.gate, Gate::Closed(_)) {
+            return Err(DomainError::Cancelled);
+        }
+        Ok(())
+    }
+
     fn distance_ms(&self) -> u64 {
         self.slowed_ms.max(self.quota_ms)
     }
@@ -214,6 +223,7 @@ impl State {
     }
 
     fn close(&mut self, stop: Stop) {
+        self.list_generation = self.list_generation.wrapping_add(1);
         for run in self.runs.values_mut() {
             run.cut = true;
         }
@@ -425,9 +435,8 @@ impl UploadPace {
         } else if let Gate::First { file: first, .. } = &mut state.gate
             && first.as_ref() == Some(file)
         {
-            // LUP-B22: it failed for a reason of its own, the next one takes
-            // its place.
             *first = None;
+            moved = true;
         }
         drop(guard);
         if moved {
@@ -443,6 +452,43 @@ impl UploadPace {
             return Err(DomainError::RateLimited);
         }
         Ok(())
+    }
+
+    /// May this file still read? A closing cuts every run, so the run knows it.
+    pub fn check_read(&self, file: &OperationId) -> Result<(), DomainError> {
+        let state = lock(&self.state);
+        match state.runs.get(file) {
+            None if self.unbound => Ok(()),
+            Some(run) if !run.stopped && !run.cut => Ok(()),
+            Some(run) if !run.stopped => Err(DomainError::RateLimited),
+            _ => Err(DomainError::Cancelled),
+        }
+    }
+
+    pub fn list_generation(&self) -> u64 {
+        lock(&self.state).list_generation
+    }
+
+    pub fn check_list(&self, generation: u64) -> Result<(), DomainError> {
+        lock(&self.state).check_list(generation)
+    }
+
+    pub fn report_list(&self, generation: u64, answer: UploadAnswer) -> Result<bool, DomainError> {
+        let mut state = lock(&self.state);
+        state.check_list(generation)?;
+        let moved = match answer {
+            UploadAnswer::Slowed { retry_after_ms } => {
+                state.refuse(self.clock.as_ref(), false, retry_after_ms)
+            }
+            UploadAnswer::Quota(error) => state.exhaust(self.clock.as_ref(), error),
+            _ => false,
+        };
+        let may_send = state.check_list(generation).is_ok();
+        drop(state);
+        if moved {
+            self.notify();
+        }
+        Ok(may_send)
     }
 
     /// LUP-B28: a paused or cancelled file gets no pass any more; a wait for
@@ -475,25 +521,32 @@ impl UploadPace {
 
     /// LUP-B28: a new account starts with a new gate.
     pub fn reset(&self) {
-        *lock(&self.state) = State::default();
+        let mut state = lock(&self.state);
+        *state = State {
+            list_generation: state.list_generation.wrapping_add(1),
+            ..State::default()
+        };
+        drop(state);
         self.notify();
     }
 
     /// A list of a folder job failed, which belongs to no file. `true`: the
     /// gate closes and the job waits with it.
-    pub(in crate::transfers) fn hold(&self, code: &str) -> bool {
+    pub(in crate::transfers) fn hold(&self, code: &str, retry_after_ms: Option<u64>) -> bool {
         if !crate::transfers::state::transient_upload_code(Some(code)) {
             return false;
         }
         let clock = self.clock.as_ref();
         let mut guard = lock(&self.state);
-        if code == "rate_limited" {
-            guard.refuse(clock, false, None);
-        } else if !matches!(guard.gate, Gate::Closed(_)) {
-            guard.close_network(clock);
+        if !matches!(guard.gate, Gate::Closed(_)) {
+            if code == "rate_limited" {
+                guard.refuse(clock, false, retry_after_ms);
+            } else {
+                guard.close_network(clock);
+            }
+            drop(guard);
+            self.notify();
         }
-        drop(guard);
-        self.notify();
         true
     }
 
@@ -628,13 +681,28 @@ impl UploadPace {
 
     /// Every answer of an upload step, before it becomes a `DomainError`.
     pub fn report(&self, file: &OperationId, answer: UploadAnswer) {
+        self.report_file(file, answer, false);
+    }
+
+    pub fn report_read(&self, file: &OperationId, answer: UploadAnswer) -> Result<(), DomainError> {
+        if self.report_file(file, answer, true) {
+            Ok(())
+        } else {
+            Err(DomainError::RateLimited)
+        }
+    }
+
+    fn report_file(&self, file: &OperationId, answer: UploadAnswer, read: bool) -> bool {
         let clock = self.clock.as_ref();
         let mut guard = lock(&self.state);
         let run = guard.runs.get(file).map(|run| run.cut);
         if run.is_none() && !self.unbound {
-            return;
+            return false;
         }
         let cut = run == Some(true);
+        if read && cut {
+            return false;
+        }
         let moved = match answer {
             UploadAnswer::Answered | UploadAnswer::Stored | UploadAnswer::Broken if cut => false,
             UploadAnswer::Answered | UploadAnswer::Stored => {
@@ -657,6 +725,7 @@ impl UploadPace {
         if moved {
             self.notify();
         }
+        true
     }
 
     /// LUP-B21: the rest of each window is spread over its time and one part

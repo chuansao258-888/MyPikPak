@@ -3,13 +3,15 @@ import type { Dispatch, SetStateAction } from "react";
 import { isSessionChangedError } from "../../../domain/portError";
 import { resolveMessage } from "../../../locales/zh-CN";
 import {
+  EMPTY_UPLOAD_FOLDER_TOTAL,
   EMPTY_UPLOAD_PACE,
   applyFolderSnapshot,
   applyFolderStreamEvent,
   computeFolderTotal,
   createFolderSyncState,
   isFolderJobActive,
-  sortFolderJobs,
+  isFolderJobCancelOnly,
+  isFolderJobRetryBlocked,
   type FolderSyncState,
   type UploadFolderControlAction,
   type UploadFolderJob,
@@ -46,7 +48,6 @@ export interface UseFolderJobsStateParams {
   upload: boolean;
   folderJobsPort?: UploadFolderJobsPort;
   hubFolderJobs?: readonly UploadFolderJob[];
-  hubFolderRevision?: number;
   hubUploadPace?: UploadPace;
   hubUploadFolderTotal?: UploadFolderTotal;
   onHubFolderReconcile?: (snapshot: UploadFolders) => void;
@@ -60,24 +61,20 @@ export function useFolderJobsState({
   upload,
   folderJobsPort,
   hubFolderJobs,
-  hubFolderRevision,
   hubUploadPace,
   hubUploadFolderTotal,
   onHubFolderReconcile,
   onSessionChanged,
   setNotice,
 }: UseFolderJobsStateParams) {
-  const initialSync = createFolderSyncState({
-    revision: hubFolderRevision,
-    jobs: hubFolderJobs,
-    pace: hubUploadPace,
-    total: hubUploadFolderTotal,
-  });
+  const hubManaged = hubFolderJobs !== undefined;
+  const initialSync = createFolderSyncState();
   const [rawJobs, setRawJobs] = useState<UploadFolderJob[]>(() => initialSync.jobs);
   const [rawPace, setRawPace] = useState<UploadPace>(() => initialSync.pace);
   const [rawTotal, setRawTotal] = useState<UploadFolderTotal>(() => initialSync.total);
   const [patches, setPatches] = useState<Map<string, FolderJobOptimisticPatch>>(() => new Map());
   const [removingIds, setRemovingIds] = useState<Map<string, number>>(() => new Map());
+  const [drainingCancelIds, setDrainingCancelIds] = useState<Set<string>>(() => new Set());
   const [paceOverride, setPaceOverride] = useState<{ pace: UploadPace; token: number } | null>(null);
 
   const mountedRef = useRef(true);
@@ -91,8 +88,8 @@ export function useFolderJobsState({
   const pendingIntentsRef = useRef(new Map<string, PendingControlIntent>());
   const portRef = useRef(folderJobsPort);
   portRef.current = folderJobsPort;
-  const hubManagedRef = useRef(hubFolderJobs !== undefined);
-  hubManagedRef.current = hubFolderJobs !== undefined;
+  const hubManagedRef = useRef(hubManaged);
+  hubManagedRef.current = hubManaged;
   const onSessionChangedRef = useRef(onSessionChanged);
   onSessionChangedRef.current = onSessionChanged;
   const onHubReconcileRef = useRef(onHubFolderReconcile);
@@ -119,44 +116,46 @@ export function useFolderJobsState({
     inFlightRef.current = new Set();
     setPatches(new Map());
     setRemovingIds(new Map());
+    setDrainingCancelIds(new Set());
     setPaceOverride(null);
-    if (!hubManagedRef.current) {
-      commitSync(createFolderSyncState());
-    }
+    commitSync(createFolderSyncState());
   }, [sessionId, commitSync]);
 
+  // LUPUI2-12: when hub-managed, take the hub's already-sorted lists directly (one sort, one commit).
+  const baseJobs = hubManaged ? (hubFolderJobs as UploadFolderJob[]) : rawJobs;
+  const basePace = hubManaged ? (hubUploadPace ?? EMPTY_UPLOAD_PACE) : rawPace;
+  const baseTotal = hubManaged ? (hubUploadFolderTotal ?? EMPTY_UPLOAD_FOLDER_TOTAL) : rawTotal;
+  const basePaceRef = useRef(basePace);
+  basePaceRef.current = basePace;
+
+  // LUPUI2-17: keep accepted cancels hidden while core drains stopped(cancelled), then prune on removal.
   useEffect(() => {
-    if (hubFolderJobs === undefined) return;
-    if (hubFolderRevision !== undefined && hubFolderRevision >= 0 && hubFolderRevision < syncRef.current.revision) {
-      return;
-    }
-    const sorted = sortFolderJobs(hubFolderJobs);
-    const nextRev = hubFolderRevision !== undefined && hubFolderRevision >= 0
-      ? Math.max(syncRef.current.revision, hubFolderRevision)
-      : syncRef.current.revision;
-    const nextPace = hubUploadPace ?? syncRef.current.pace;
-    const nextTotal = hubUploadFolderTotal
-      ?? (sorted.length > 0 ? computeFolderTotal(sorted, syncRef.current.total) : syncRef.current.total);
-    commitSync({
-      revision: nextRev,
-      minRevision: Math.max(syncRef.current.minRevision, nextRev),
-      jobs: sorted,
-      pace: nextPace,
-      total: nextTotal,
+    setDrainingCancelIds((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set<string>();
+      for (const job of baseJobs) {
+        if (prev.has(job.jobId) && job.state === "stopped" && job.reason === "cancelled") {
+          next.add(job.jobId);
+        }
+      }
+      return next.size === prev.size ? prev : next;
     });
-  }, [hubFolderJobs, hubFolderRevision, hubUploadPace, hubUploadFolderTotal, commitSync]);
+  }, [baseJobs]);
 
   const resyncFoldersRef = useRef<() => void>(() => undefined);
 
   const applyAuthoritative = useCallback((snapshot: UploadFolders): boolean => {
-    onHubReconcileRef.current?.(snapshot);
+    if (hubManagedRef.current) {
+      onHubReconcileRef.current?.(snapshot);
+      return true;
+    }
     const result = applyFolderSnapshot(syncRef.current, snapshot);
     if (result.applied) {
       resyncAttemptsRef.current = 0;
       commitSync(result.state);
       return true;
     }
-    if (result.needsResync && !hubManagedRef.current && resyncAttemptsRef.current < MAX_RESYNC_RETRIES) {
+    if (result.needsResync && resyncAttemptsRef.current < MAX_RESYNC_RETRIES) {
       resyncAttemptsRef.current += 1;
       resyncFoldersRef.current();
     }
@@ -196,17 +195,17 @@ export function useFolderJobsState({
 
   // Load initial snapshot when rendered standalone (or before the hub has fetched).
   useEffect(() => {
-    if (!upload || !folderJobsPort || hubFolderJobs !== undefined) return;
+    if (!upload || !folderJobsPort || hubManaged) return;
     resyncFolders();
-  }, [upload, folderJobsPort, hubFolderJobs, sessionId, resyncFolders]);
+  }, [upload, folderJobsPort, hubManaged, sessionId, resyncFolders]);
 
   const applyFolderEvent = useCallback((event: UploadFolderStreamEvent) => {
-    if (event.sessionId !== sessionId) return;
+    if (hubManagedRef.current || event.sessionId !== sessionId) return;
     if (event.kind !== "folders" && event.kind !== "pace") return;
     const result = applyFolderStreamEvent(syncRef.current, event);
     syncRef.current = result.state;
     if (result.applied) commitSync(result.state);
-    if (result.needsResync && !hubManagedRef.current) resyncFoldersRef.current();
+    if (result.needsResync) resyncFoldersRef.current();
   }, [sessionId, commitSync]);
 
   const handleResyncRequired = useCallback(() => {
@@ -215,9 +214,9 @@ export function useFolderJobsState({
   }, [upload]);
 
   const jobs = useMemo<UploadFolderJob[]>(() => {
-    if (patches.size === 0 && removingIds.size === 0) return rawJobs;
-    return rawJobs
-      .filter((job) => !removingIds.has(job.jobId))
+    if (patches.size === 0 && removingIds.size === 0 && drainingCancelIds.size === 0) return baseJobs;
+    return baseJobs
+      .filter((job) => !removingIds.has(job.jobId) && !drainingCancelIds.has(job.jobId))
       .map((job) => {
         const patch = patches.get(job.jobId);
         if (!patch) return job;
@@ -229,18 +228,18 @@ export function useFolderJobsState({
           ...(patch.reason !== undefined ? { reason: patch.reason } : {}),
         };
       });
-  }, [rawJobs, patches, removingIds]);
+  }, [baseJobs, patches, removingIds, drainingCancelIds]);
 
-  const pace = paceOverride ? paceOverride.pace : rawPace;
+  const pace = paceOverride ? paceOverride.pace : basePace;
 
   const total = useMemo<UploadFolderTotal>(() => {
-    if (patches.size === 0 && removingIds.size === 0 && !paceOverride) {
-      return rawJobs.length > 0 && rawTotal.foldersTotal === 0
-        ? computeFolderTotal(rawJobs, rawTotal)
-        : rawTotal;
+    if (patches.size === 0 && removingIds.size === 0 && drainingCancelIds.size === 0 && !paceOverride) {
+      return baseJobs.length > 0 && baseTotal.foldersTotal === 0
+        ? computeFolderTotal(baseJobs, baseTotal)
+        : baseTotal;
     }
-    return computeFolderTotal(jobs, rawTotal);
-  }, [jobs, rawJobs, rawTotal, patches, removingIds, paceOverride]);
+    return computeFolderTotal(jobs, baseTotal);
+  }, [jobs, baseJobs, baseTotal, patches, removingIds, drainingCancelIds, paceOverride]);
 
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
@@ -315,12 +314,12 @@ export function useFolderJobsState({
         setPatches((prev) => new Map([...prev, ...nextPatches]));
       }
     } else if (action === "resume") {
-      if (jobIds.length === 0) {
+      if (jobIds.length === 0 && basePaceRef.current.reason !== "slowed") {
         setPaceOverride({ pace: EMPTY_UPLOAD_PACE, token });
       }
       const nextPatches = new Map<string, FolderJobOptimisticPatch>();
       for (const job of targetJobs) {
-        if (job.state !== "paused" && job.state !== "stopped") continue;
+        if (job.state !== "paused" && (job.state !== "stopped" || isFolderJobCancelOnly(job))) continue;
         nextPatches.set(job.jobId, { state: "waiting", reason: null, token });
         affectedIds.push(job.jobId);
       }
@@ -330,7 +329,7 @@ export function useFolderJobsState({
     } else if (action === "retry_failed") {
       const nextPatches = new Map<string, FolderJobOptimisticPatch>();
       for (const job of targetJobs) {
-        if (job.filesFailed <= 0) continue;
+        if (job.filesFailed <= 0 || isFolderJobRetryBlocked(job)) continue;
         nextPatches.set(job.jobId, { state: "waiting", filesFailed: 0, reason: null, token });
         affectedIds.push(job.jobId);
       }
@@ -374,6 +373,19 @@ export function useFolderJobsState({
       (snapshot) => {
         release();
         if (!mountedRef.current || sessionEpochRef.current !== capturedEpoch) return;
+        if (intent.action === "cancel") {
+          const affected = new Set(intent.affectedIds);
+          const draining = snapshot.jobs
+            .filter((job) => affected.has(job.jobId) && job.state === "stopped" && job.reason === "cancelled")
+            .map((job) => job.jobId);
+          if (draining.length > 0) {
+            setDrainingCancelIds((prev) => {
+              const next = new Set(prev);
+              for (const id of draining) next.add(id);
+              return next;
+            });
+          }
+        }
         applyAuthoritative(snapshot);
         clearOptimisticIntent(intent);
         drainPending();

@@ -80,6 +80,7 @@ pub enum TransferEvent {
     /// LUP-B10: count progress of a large drop while the dialog is open.
     FolderScan {
         session_id: String,
+        /// Unused on the wire; carries the current task revision without advancing it.
         revision: u64,
         grant_id: String,
         files: u64,

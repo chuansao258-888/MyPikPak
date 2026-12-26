@@ -419,6 +419,21 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
         *lock(&self.pace) = pace;
     }
 
+    fn upload_target_entry<'a>(
+        &'a self,
+        operation: &'a OperationId,
+        id: &'a EntryId,
+    ) -> Option<TransferFuture<'a, mypikpak_domain::drive::DriveEntry>> {
+        Some(Box::pin(async move {
+            if id.0.trim().is_empty() {
+                return Err(DomainError::InvalidInput);
+            }
+            let file = self.paced(operation);
+            let wire = self.client.fetch_file_for(&id.0, Some(&file)).await?;
+            crate::wire::decode_entry(&wire).map_err(|_| DomainError::DriveInvalidResponse)
+        }))
+    }
+
     /// PV-21 / TRN-10: instant-hit probe. It creates the server-side
     /// entry, so it is a write (PV-09/PV-17) and is sent at most once per
     /// operation: with a live in-memory session the stored plan is
@@ -778,12 +793,15 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
         relative_dir: &'a str,
     ) -> TransferFuture<'a, Option<Vec<mypikpak_core::transfers::ports::UploadTargetChild>>> {
         Box::pin(async move {
+            let pace = Arc::clone(&lock(&self.pace));
+            let watch = super::paced::PacedList::new(&pace);
             crate::ops::folder_path::list_target_children(
                 &self.client,
                 &self.paths,
                 account,
                 target,
                 relative_dir,
+                Some(&watch),
             )
             .await
             .map_err(ambiguous)

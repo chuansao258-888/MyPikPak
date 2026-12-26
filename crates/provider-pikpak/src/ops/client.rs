@@ -14,7 +14,6 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::ops::task_wait::{TaskOutcome, wait_for_task};
-use crate::ops::upload::paced::PacedFile;
 use crate::wire::{self, FileWire, WireError, decode_file};
 use crate::{
     http_port::RETRY_AFTER_MS_FIELD,
@@ -275,22 +274,26 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
     pub(crate) async fn read_detailed(
         &self,
         request: ApiRequest,
-        watch: Option<&ReadWatch<'_>>,
+        watch: Option<&dyn ReadWatch>,
     ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
-        let watch = |answer: Option<&ApiResponse>| watch.is_none_or(|watch| watch(answer));
+        let saw = |answer: Option<&ApiResponse>| watch.map_or(Ok(true), |watch| watch.saw(answer));
         // DIAG-2: one redacted timing line per read (guard records on drop).
         let mut diag = ReadDiag::new(&request);
         let mut delay = RETRY_INITIAL_DELAY_MS;
         for attempt in 0..MAX_READ_ATTEMPTS {
+            if let Some(watch) = watch {
+                watch.may_send().map_err(|error| (error, None))?;
+            }
             diag.attempts = attempt + 1;
-            let (response, may_repeat) = match self.transport.send(request.clone()).await {
+            let (mut response, may_repeat) = match self.transport.send(request.clone()).await {
                 Ok(response) => {
                     diag.status = Some(response.status);
-                    let may_repeat = watch(Some(&response));
+                    let may_repeat = saw(Some(&response)).map_err(|error| (error, None))?;
                     (response, may_repeat)
                 }
                 Err(_) => {
-                    if watch(None) && attempt + 1 < MAX_READ_ATTEMPTS {
+                    if saw(None).map_err(|error| (error, None))? && attempt + 1 < MAX_READ_ATTEMPTS
+                    {
                         diag.timed(self.sleeper.sleep(jittered_delay(delay, attempt)))
                             .await;
                         delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
@@ -299,10 +302,13 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                     return Err((DomainError::NetworkFailed, None));
                 }
             };
+            if may_repeat {
+                bound_read_hint(&mut response.body);
+            }
             // SPC-B01: a quota refusal is never repeated by itself, even when
             // the status alone would retry (429, 5xx).
             let retryable = may_repeat
-                && classify::read_answer_repeats(response.status, &response.body)
+                && classify::read_repeats(response.status)
                 && classify::signal_quota_refusal(&classify::signal_from_body(
                     response.status,
                     &response.body,
@@ -412,12 +418,11 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
     async fn read_for(
         &self,
         request: ApiRequest,
-        file: Option<&PacedFile<'_>>,
+        file: Option<&dyn ReadWatch>,
     ) -> Result<ApiResponse, DomainError> {
-        match file {
-            Some(file) => file.read(self, request).await.map_err(|(error, _)| error),
-            None => self.read(request).await,
-        }
+        self.read_detailed(request, file)
+            .await
+            .map_err(|(error, _)| error)
     }
 
     /// One drive list page with its rows already split into accepted files and
@@ -425,7 +430,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
     async fn page_rows(
         &self,
         query: Vec<(String, String)>,
-        file: Option<&PacedFile<'_>>,
+        file: Option<&dyn ReadWatch>,
     ) -> Result<FileRows, DomainError> {
         let response = self
             .read_for(request("GET", "/drive/v1/files", query, None), file)
@@ -457,7 +462,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         limit: u32,
         filter_json: String,
         cursor: Option<&str>,
-        file: Option<&PacedFile<'_>>,
+        file: Option<&dyn ReadWatch>,
     ) -> Result<FileRows, DomainError> {
         // Page one is 100 rows and continuations are 500, so the token scope
         // binds the stable parent/filter pair, not the intentionally changing limit.
@@ -508,7 +513,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         limit: u32,
         filter_json: String,
         cursor: Option<&str>,
-        file: Option<&PacedFile<'_>>,
+        file: Option<&dyn ReadWatch>,
     ) -> Result<(Vec<FileWire>, Option<String>, Option<String>), DomainError> {
         let rows = self
             .list_files_rows_for(parent, limit, filter_json, cursor, file)
@@ -523,7 +528,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
     pub(crate) async fn fetch_file_for(
         &self,
         id: &str,
-        file: Option<&PacedFile<'_>>,
+        file: Option<&dyn ReadWatch>,
     ) -> Result<FileWire, DomainError> {
         let mut request = request("GET", "/drive/v1/files", vec![], None);
         request.push_segment(id);
@@ -665,7 +670,18 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
 }
 
 /// Judges one answer of a read, or its absence; false ends the read.
-pub(crate) type ReadWatch<'a> = dyn Fn(Option<&ApiResponse>) -> bool + Sync + 'a;
+pub(crate) trait ReadWatch: Sync {
+    fn may_send(&self) -> Result<(), DomainError>;
+    fn saw(&self, answer: Option<&ApiResponse>) -> Result<bool, DomainError>;
+}
+
+fn bound_read_hint(body: &mut Value) {
+    if let Some(hint) = body.get_mut(RETRY_AFTER_MS_FIELD)
+        && let Some(ms) = hint.as_u64()
+    {
+        *hint = Value::from(ms.min(crate::transport::tuning::READ_RETRY_AFTER_MAX_MS));
+    }
+}
 
 /// DIAG-2: the redacted timing record of one `read_detailed` call; the line is
 /// written to `api_diag` when the call returns, on every exit path.

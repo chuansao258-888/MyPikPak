@@ -18,7 +18,7 @@ use mypikpak_domain::{
 };
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
-use super::admission::target_label;
+use super::admission::{target_label, validate_target};
 use super::pace::UploadPace;
 use super::ports::{
     UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCheckpoint, UploadMultipartCheckpoint,
@@ -112,14 +112,17 @@ impl UploadWorker {
         self.verify().await?;
         // LUP-B18: a job file sends no per-file target-label read; the job
         // row already carries the label.
-        if !super::folder_jobs::feeder::is_job_task(&record) {
-            target_label(
-                &self.assembly.drive,
-                &self.fence.expected,
-                record.target.as_ref(),
-            )
-            .await
-            .inspect_err(|error| self.note_read(*error))?;
+        if !super::folder_jobs::feeder::is_job_task(&record)
+            && let Some(target) = record.target.as_ref()
+        {
+            if let Some(read) = remote.upload_target_entry(&record.operation, target) {
+                let entry = self.fence.call(crate::drive::GET_OPERATION, read).await?;
+                validate_target(&entry)?;
+            } else {
+                target_label(&self.assembly.drive, &self.fence.expected, Some(target))
+                    .await
+                    .inspect_err(|error| self.note_read(*error))?;
+            }
         }
         self.check_stop()?;
         let cancel = Arc::new(AtomicBool::new(false));

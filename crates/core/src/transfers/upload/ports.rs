@@ -250,6 +250,13 @@ pub struct UploadRemoteRef {
 pub trait UploadRemote: Send + Sync {
     /// LUP-B20: the gate the provider takes its passes from and reports to.
     fn bind_pace(&self, _pace: Arc<super::pace::UploadPace>) {}
+    fn upload_target_entry<'a>(
+        &'a self,
+        _operation: &'a OperationId,
+        _id: &'a EntryId,
+    ) -> Option<TransferFuture<'a, mypikpak_domain::drive::DriveEntry>> {
+        None
+    }
     fn probe_instant<'a>(
         &'a self,
         account: &'a AccountScope,

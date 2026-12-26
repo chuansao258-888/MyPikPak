@@ -9,6 +9,7 @@ import {
   isFolderJobCancelOnly,
   isFolderJobFailed,
   isFolderJobHardStopped,
+  isFolderJobRetryBlocked,
   type UploadFolderFailure,
   type UploadFolderJob,
   type UploadPace,
@@ -29,9 +30,9 @@ function fileIconForPath(relativePath: string): IconName {
 }
 
 export function folderJobTaskRowState(job: UploadFolderJob): string {
+  if (job.state === "running") return "running";
   if (isFolderJobFailed(job)) return "failed";
   if (job.state === "done") return "completed";
-  if (job.state === "running") return "running";
   if (job.state === "counting" || job.state === "waiting") return "queued";
   return "paused";
 }
@@ -56,7 +57,7 @@ export function FolderJobStatus({ job, pace }: { job: UploadFolderJob; pace: Upl
       </span>
     );
   }
-  if (isFolderJobFailed(job)) {
+  if (job.state !== "running" && isFolderJobFailed(job)) {
     const text = job.filesFailed > 0
       ? labels.folderFailedFiles(formatCount(job.filesFailed))
       : labels.jobReason(job.reason);
@@ -466,48 +467,51 @@ export function FolderFailuresPanel({
   }, [job.jobId, items.length, loading, error, nextCursor]);
 
   const countText = formatCount(job.filesFailed);
+  const canRetryFailed = canRun && !isFolderJobRetryBlocked(job);
   return (
     <div ref={panelRef} className="mp-folder-failures" role="region" aria-label={labels.failuresRegionAria(job.name)}>
       <div className="mp-folder-failures-head">
         <span className="mp-folder-failures-count">{labels.failuresHeading(countText)}</span>
-        {canRun ? (
+        {canRetryFailed ? (
           <Button variant="secondary" size="sm" onClick={() => onRetryFailed(job.jobId)}>
             <Icon name="retry" size={14} />
             <span>{labels.retryTheseFailures(countText)}</span>
           </Button>
         ) : null}
       </div>
-      {error ? (
-        <InlineNotice
-          tone="error"
-          size="sm"
-          message={error}
-          action={
-            <Button variant="secondary" size="sm" onClick={() => onRetryLoad(job.jobId)}>
-              {zhCN.transfers.retry}
-            </Button>
-          }
-        />
-      ) : loading && items.length === 0 ? (
+      {loading && items.length === 0 ? (
         <p className="mp-folder-failures-status">{labels.failuresLoading}</p>
       ) : (
         <>
-          <ul className="mp-folder-failures-list">
-            {items.map((item) => (
-              <li key={item.taskId} className="mp-folder-failure-item">
-                <span className="mp-folder-failure-icon" aria-hidden="true">
-                  <Icon name={fileIconForPath(item.relativePath)} size={14} />
-                </span>
-                <span className="mp-folder-failure-name mp-text-truncate" title={item.relativePath}>
-                  {item.relativePath}
-                </span>
-                <span className="mp-folder-failure-reason">
-                  {labels.failureReason(item.reason)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {nextCursor !== null ? (
+          {items.length > 0 ? (
+            <ul className="mp-folder-failures-list">
+              {items.map((item) => (
+                <li key={item.taskId} className="mp-folder-failure-item">
+                  <span className="mp-folder-failure-icon" aria-hidden="true">
+                    <Icon name={fileIconForPath(item.relativePath)} size={14} />
+                  </span>
+                  <span className="mp-folder-failure-name mp-text-truncate" title={item.relativePath}>
+                    {item.relativePath}
+                  </span>
+                  <span className="mp-folder-failure-reason">
+                    {labels.failureReason(item.reason)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {error ? (
+            <InlineNotice
+              tone="error"
+              size="sm"
+              message={error}
+              action={
+                <Button variant="secondary" size="sm" onClick={() => onRetryLoad(job.jobId)}>
+                  {zhCN.transfers.retry}
+                </Button>
+              }
+            />
+          ) : nextCursor !== null ? (
             <div className="mp-folder-failures-more">
               <Button variant="secondary" size="sm" disabled={loading} onClick={() => onLoadMore(job.jobId)}>
                 {labels.failuresLoadMore}

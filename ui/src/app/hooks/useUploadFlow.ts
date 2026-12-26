@@ -363,7 +363,8 @@ export function useUploadFlow({
     }
     const colliding = new Set(conflict.collisions.map((item) => item.sourceGrantId));
     const remaining = conflict.draft.candidates.filter((item) => !colliding.has(item.sourceGrantId));
-    if (remaining.length === 0 || remaining.every((item) => item.fileCount === 0)) {
+    const isLarge = Boolean(conflict.draft.large) || isLargeFolderDrop(remaining);
+    if (remaining.length === 0 || (!isLarge && remaining.every((item) => item.fileCount === 0))) {
       closeUpload();
       // A toast, not the page region: the region scrolls away with the list the upload started from.
       publishFeedback?.(zhCN.uploads.conflict.allSkipped, "info");
