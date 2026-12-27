@@ -164,3 +164,84 @@ fn col_3b_no_image_uses_video_frame() {
         Some("two")
     );
 }
+
+fn standing(folder: &str, files: &[DriveEntry], manual: Option<&str>) -> Option<String> {
+    let files = files.iter().map(Picture::from).collect::<Vec<_>>();
+    standing_cover(folder, &files, manual).map(|cover| cover.id.to_owned())
+}
+#[test]
+fn lc80_a_named_the_chosen_or_the_only_picture_is_the_cover() {
+    let still = |id: &str| image(id, &format!("{id}.jpg"), 1600.into(), 900.into());
+    for name in ["ABC-123.jpg", "poster.PNG", "fanart.jpg", "封面.webp"] {
+        let files = [still("s1"), image("named", name, None, None), still("s2")];
+        let found = standing("ABC-123", &files, None);
+        assert_eq!(found.as_deref(), Some("named"), "{name}");
+    }
+    let stills = [still("s1"), still("s2")];
+    let chosen = standing("ABC-123", &stills, Some("s2"));
+    assert_eq!(chosen.as_deref(), Some("s2"));
+    // Neither a file of another kind nor a temporary upload is a second picture.
+    let files = [
+        still("s1"),
+        video("v"),
+        image("gif", "ABC-123.gif", None, None),
+        image("temp", ".fanart.jpg.mpk-0123456789ab.tmp", None, None),
+    ];
+    assert_eq!(standing("ABC-123", &files, None).as_deref(), Some("s1"));
+    assert_eq!(standing("ABC-123", &files[1..], None), None);
+}
+#[test]
+fn lc80_several_stills_without_a_name_are_no_cover() {
+    let files = [
+        image("s1", "s1.jpg", 1600.into(), 900.into()),
+        image("s2", "s2.jpg", 900.into(), 1600.into()),
+        image("logo", "logo.png", None, None),
+    ];
+    assert_eq!(standing("ABC-123", &files, None), None);
+    assert_eq!(standing("ABC-123", &files, Some("gone")), None);
+    // A row of numbered stills has the name of the folder or the word too.
+    for names in [
+        ["ABC-123-1.jpg", "ABC-123-2.jpg"],
+        ["still-01.jpg", "still-02.jpg"],
+        ["剧照（1）.jpg", "剧照（2）.jpg"],
+    ] {
+        let files = [
+            image("s1", names[0], None, None),
+            image("s2", names[1], None, None),
+        ];
+        assert_eq!(standing("ABC-123", &files, None), None, "{names:?}");
+        assert_eq!(
+            standing("ABC-123", &files, Some("s2")).as_deref(),
+            Some("s2")
+        );
+    }
+    let files = [
+        image("own", "ABC-123.jpg", 900.into(), 600.into()),
+        image("next", "ABC-124.jpg", None, None),
+    ];
+    assert_eq!(standing("ABC-123", &files, None).as_deref(), Some("own"));
+    let files = [
+        image("small", "poster.jpg", None, None),
+        image("big", "POSTER.JPG", None, None),
+    ];
+    assert_eq!(standing("ABC-123", &files, None).as_deref(), Some("big"));
+    let files = [
+        image("fanart", "ABC-123-fanart.jpg", None, None),
+        image("thumb", "ABC-123-thumb.jpg", None, None),
+    ];
+    assert_eq!(standing("ABC-123", &files, None).as_deref(), Some("fanart"));
+}
+#[test]
+fn lc80_the_cover_is_the_picture_that_the_wall_shows() {
+    // The size decides between two names, for the wall and for the write.
+    let files = [
+        image("poster", "poster.jpg", 600.into(), 900.into()),
+        image("named", "ABC-123.jpg", 900.into(), 600.into()),
+        image("s1", "s1.jpg", 1600.into(), 900.into()),
+    ];
+    for (manual, id) in [(None, "named"), (Some("s1"), "s1"), (Some("gone"), "named")] {
+        let wall = choose_cover("ABC-123", &files, manual).entry_id;
+        assert_eq!(wall.as_deref(), Some(id), "{manual:?}");
+        assert_eq!(standing("ABC-123", &files, manual), wall, "{manual:?}");
+    }
+}

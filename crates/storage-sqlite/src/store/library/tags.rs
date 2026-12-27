@@ -181,6 +181,7 @@ fn schedule_rewrites(
                 nfo_only: true,
                 failed_pictures: vec![],
                 records_replaced: false,
+                old_cover: None,
             },
             error_code: None,
             updated_at: now,

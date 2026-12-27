@@ -468,6 +468,8 @@ impl CloudWritePort for Cloud {
                     name: item.name,
                     sha1,
                     folder: item.kind == EntryKind::Folder,
+                    width: item.width,
+                    height: item.height,
                 });
             }
             Ok(entries)
@@ -776,6 +778,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn src_m1_r6_9_a_silent_maker_leaves_the_work_and_the_cover_of_javdb() {
         use mypikpak_domain::library::{CoverSource, ScrapeOutcome, ScrapeSourceKind};
+        #[cfg(any(debug_assertions, feature = "dev-fake"))]
         use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
 
         // A picture without room for the mark counts as marked.

@@ -324,8 +324,8 @@ describe("LIB2-3 progress of the writes", () => {
     await answer(1, { outcome: { kind: "matched", value: { ...CANDIDATE, fields: ["title"] } } });
     await answer(2, { outcome: { kind: "matched", value: { ...CANDIDATE, cover: "no_official_cover", fields: ["title"] } } });
     expect([0, 1, 2].map(line)).toEqual(["+1 个标签，+1 位演员，+标题，+封面", "+1 个标签，+1 位演员，+标题", "+1 个标签，+1 位演员，+标题"]);
-    // With 覆盖已有封面 the write brings the found cover into every folder, once.
-    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面" }));
-    expect([0, 1, 2].map(line)).toEqual(["+1 个标签，+1 位演员，+标题，+封面", "+1 个标签，+1 位演员，+标题，+封面", "+1 个标签，+1 位演员，+标题"]);
+    // LC-80: with 覆盖已有封面 the write replaces the cover of a folder that has one.
+    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面（旧图移到回收站）" }));
+    expect([0, 1, 2].map(line)).toEqual(["+1 个标签，+1 位演员，+标题，+封面", "+1 个标签，+1 位演员，+标题，替换封面", "+1 个标签，+1 位演员，+标题"]);
   });
 });

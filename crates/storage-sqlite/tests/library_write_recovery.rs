@@ -502,3 +502,245 @@ async fn lib_b09_the_old_file_is_recorded_before_it_moves() {
     let cloud = h.cloud();
     assert_eq!((cloud.count("movie.nfo"), cloud.count(NFO_TEMP)), (1, 0));
 }
+
+/// Names that make a picture the cover of the work ABC-123, or its only picture.
+const COVER_NAMES: [&str; 3] = ["ABC-123.jpg", "poster.png", "other.webp"];
+
+/// A hit with a cover, for a work with these pictures `(id, name)`.
+async fn work_with(pictures: &[(&str, &str)]) -> Harness {
+    let h = Harness::new().await;
+    h.source.cover.store(true, SeqCst);
+    for (id, name) in pictures {
+        h.cloud().add("w", id, name, false);
+    }
+    h
+}
+
+fn moved(h: &Harness) -> Vec<String> {
+    let mut calls = h.cloud().calls.clone();
+    calls.retain(|call| call.starts_with("trash "));
+    calls
+}
+
+fn chosen_cover(h: &Harness) -> Option<String> {
+    h.store.cover_hints("a", "w").unwrap().chosen
+}
+
+#[tokio::test]
+async fn lc80_ticked_trashes_the_old_cover_after_the_new_one_has_its_name() {
+    for name in COVER_NAMES {
+        let h = work_with(&[("old", name)]).await;
+        commit(&h, true).await.unwrap();
+        let cloud = h.cloud();
+        assert_eq!(
+            cloud.calls[cloud.calls.len() - 3..],
+            ["rename movie.nfo", "rename fanart.jpg", "trash old"],
+            "{name}"
+        );
+        assert_eq!((cloud.count(name), cloud.count("fanart.jpg")), (0, 1));
+        assert!(cloud.staged_text("movie.nfo").contains("fanart.jpg"));
+    }
+}
+
+#[tokio::test]
+async fn lc80_not_ticked_keeps_a_cover_of_any_name_and_adds_none() {
+    for name in COVER_NAMES {
+        let h = work_with(&[("old", name)]).await;
+        commit(&h, false).await.unwrap();
+        assert!(moved(&h).is_empty(), "{name}");
+        assert!(h.source.picture_calls.lock().unwrap().is_empty(), "{name}");
+        assert_eq!(chosen_cover(&h), None, "{name}");
+        let cloud = h.cloud();
+        assert_eq!(cloud.ids(name), ["old"]);
+        assert_eq!(cloud.count("fanart.jpg"), 0, "{name}");
+        let nfo = cloud.staged_text("movie.nfo");
+        assert!(nfo.contains(name), "the file that is there is named");
+        assert!(!nfo.contains("fanart.jpg"), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn lc80_stills_are_never_moved() {
+    let stills = [("s1", "s1.jpg"), ("s2", "s2.jpg")];
+    let with_cover = [stills[0], ("old", "ABC-123.jpg"), stills[1]];
+    for (pictures, overwrite, trashed) in [
+        (&stills[..], false, vec![]),
+        (&stills[..], true, vec![]),
+        (&with_cover[..], true, vec!["trash old"]),
+    ] {
+        let h = work_with(pictures).await;
+        commit(&h, overwrite).await.unwrap();
+        assert_eq!(moved(&h), trashed, "{pictures:?} overwrite={overwrite}");
+        let cloud = h.cloud();
+        for (id, name) in stills {
+            assert_eq!(cloud.ids(name), [id], "{pictures:?}");
+        }
+        assert_eq!(cloud.count("fanart.jpg"), 1, "{pictures:?}");
+    }
+}
+
+#[tokio::test]
+async fn lc80_a_marked_cover_leaves_a_cover_of_any_name() {
+    for name in COVER_NAMES {
+        let h = work_with(&[("old", name)]).await;
+        h.source.javdb_marked.store(true, SeqCst);
+        commit(&h, true).await.unwrap();
+        assert!(moved(&h).is_empty(), "{name}");
+        let cloud = h.cloud();
+        assert_eq!(cloud.ids(name), ["old"]);
+        assert_eq!(cloud.count("fanart.jpg"), 0, "{name}");
+        assert!(cloud.staged_text("movie.nfo").contains(name), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn lc80_a_failed_or_lost_trash_is_repeated_without_moving_twice() {
+    for (carried_out, error) in [(false, NetworkFailed), (true, OutcomeUnknown)] {
+        let h = work_with(&[("old", "ABC-123.jpg")]).await;
+        h.cloud().fail_call = Some(("trash old".into(), carried_out));
+        assert_eq!(commit(&h, true).await, Err(error));
+        let op = op_of(&h, "w");
+        assert_eq!(op.step, WriteOpStep::Rename);
+        let recorded = op.payload.old_cover.map(|cover| (cover.id, cover.name));
+        assert_eq!(recorded, Some(("old".into(), "ABC-123.jpg".into())));
+        assert_eq!(h.cloud().count("fanart.jpg"), 1, "the new one stands");
+        let uploads = h.cloud().requests.len();
+
+        assert_eq!(retry(&h).await, Ok(()), "carried_out={carried_out}");
+        assert!(h.ops().is_empty());
+        assert_eq!(moved(&h), ["trash old"], "carried_out={carried_out}");
+        let cloud = h.cloud();
+        assert_eq!(cloud.count("ABC-123.jpg"), 0);
+        assert_eq!(cloud.count("fanart.jpg"), 1);
+        assert_eq!(cloud.requests.len(), uploads);
+    }
+}
+
+#[tokio::test]
+async fn lc80_a_picture_that_does_not_arrive_leaves_the_old_cover() {
+    for error in [SourceUnreadable, NetworkFailed] {
+        let h = work_with(&[("old", "ABC-123.jpg")]).await;
+        all_pictures(&h, Some(error));
+        if error == NetworkFailed {
+            assert_eq!(commit(&h, true).await, Err(error));
+            assert_eq!(op_of(&h, "w").payload.old_cover, None);
+            assert_eq!(retry(&h).await, Ok(()));
+        } else {
+            commit(&h, true).await.unwrap();
+        }
+        assert!(moved(&h).is_empty(), "{error:?}");
+        assert_eq!(chosen_cover(&h), None, "{error:?}");
+        let cloud = h.cloud();
+        assert_eq!(cloud.ids("ABC-123.jpg"), ["old"]);
+        assert_eq!(cloud.count("fanart.jpg"), 0, "{error:?}");
+        assert!(cloud.staged_text("movie.nfo").contains("ABC-123.jpg"));
+    }
+}
+
+#[tokio::test]
+async fn lc80_the_new_cover_is_shown_over_a_chosen_one() {
+    const CHOOSE: &str = "INSERT INTO local_work_covers VALUES('a','w','chosen',1)";
+    let other = ("other", "ABC-123.jpg");
+    for (pictures, trashed) in [
+        (vec![("chosen", "s1.jpg"), other], vec!["trash chosen"]),
+        // The name of the one that is not the cover is needed.
+        (
+            vec![("chosen", "s1.jpg"), other, ("taken", "fanart.jpg")],
+            vec!["trash taken", "trash chosen"],
+        ),
+        (vec![("chosen", "fanart.jpg"), other], vec!["trash chosen"]),
+    ] {
+        let h = work_with(&pictures).await;
+        h.sql(CHOOSE);
+        commit(&h, true).await.unwrap();
+        assert_eq!(moved(&h), trashed, "{pictures:?}");
+        let new = h.cloud().ids("fanart.jpg");
+        assert_eq!(new.len(), 1, "{pictures:?}");
+        assert_eq!(chosen_cover(&h).as_ref(), new.first(), "{pictures:?}");
+        assert_eq!(h.cloud().ids("ABC-123.jpg"), ["other"], "{pictures:?}");
+    }
+    let h = work_with(&[]).await;
+    commit(&h, true).await.unwrap();
+    assert_eq!(chosen_cover(&h), None, "nothing was replaced");
+}
+
+#[tokio::test]
+async fn lc80_an_operation_without_the_new_field_loads() {
+    let h = work_with(&[("old", "ABC-123.jpg")]).await;
+    h.cloud().fail_call = Some(("trash old".into(), false));
+    assert_eq!(commit(&h, true).await, Err(NetworkFailed));
+    let recorded = "SELECT json_extract(payload_json,'$.oldCover.id') FROM library_write_ops";
+    let stored: Option<String> = rusqlite::Connection::open(h.path())
+        .unwrap()
+        .query_row(recorded, [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(stored.as_deref(), Some("old"));
+    h.sql("UPDATE library_write_ops SET payload_json=json_remove(payload_json,'$.oldCover')");
+    assert_eq!(op_of(&h, "w").payload.old_cover, None);
+    assert_eq!(retry(&h).await, Ok(()));
+    assert!(h.ops().is_empty());
+    assert!(moved(&h).is_empty(), "without a record nothing moves");
+}
+
+#[tokio::test]
+async fn lc80_a_cover_that_the_user_renamed_since_stays() {
+    let h = work_with(&[("old", "ABC-123.jpg")]).await;
+    h.cloud().fail_call = Some(("trash old".into(), false));
+    assert_eq!(commit(&h, true).await, Err(NetworkFailed));
+    h.ports
+        .cloud
+        .rename(&h.sid, "old", "mine.jpg")
+        .await
+        .unwrap();
+    assert_eq!(retry(&h).await, Ok(()));
+    assert!(moved(&h).is_empty());
+    assert_eq!(h.cloud().ids("mine.jpg"), ["old"]);
+}
+
+#[tokio::test]
+async fn lc80_nothing_moves_when_the_wall_shows_another_picture() {
+    // The index knows sizes that the listing does not have, so the wall shows the other one.
+    let rows = "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,width,height) VALUES('a',1,'named','w','ABC-123.jpg','abc-123.jpg','file','image',900,600),('a',1,'poster','w','poster.jpg','poster.jpg','file','image',600,900);";
+    for (known, trashed) in [(false, vec!["trash poster"]), (true, vec![])] {
+        let h = work_with(&[("named", "ABC-123.jpg"), ("poster", "poster.jpg")]).await;
+        if known {
+            h.sql("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category) VALUES('a',1,'w','r','ABC-123','abc-123','folder','folder') ON CONFLICT DO UPDATE SET display_name=excluded.display_name;");
+            h.sql(rows);
+        }
+        commit(&h, true).await.unwrap();
+        assert_eq!(moved(&h), trashed, "known={known}");
+        assert_eq!(h.cloud().count("fanart.jpg"), 1, "known={known}");
+    }
+}
+
+#[tokio::test]
+async fn lc80_discard_never_leaves_a_work_without_a_cover() {
+    for (call, carried_out, old, new) in [
+        ("rename fanart.jpg", false, 1, 0),
+        ("rename fanart.jpg", true, 1, 1),
+        ("trash old", false, 1, 1),
+        ("trash old", true, 0, 1),
+    ] {
+        let case = format!("{call} carried_out={carried_out}");
+        let h = work_with(&[("old", "ABC-123.jpg")]).await;
+        h.cloud().fail_call = Some((call.into(), carried_out));
+        assert!(commit(&h, true).await.is_err(), "{case}");
+        assert_eq!(op_of(&h, "w").step, WriteOpStep::Rename, "{case}");
+        assert_eq!(discard(&h).await, Ok(()), "{case}");
+        assert!(h.ops().is_empty(), "{case}");
+        let cloud = h.cloud();
+        let left = (cloud.count("ABC-123.jpg"), cloud.count("fanart.jpg"));
+        assert_eq!(left, (old, new), "{case}");
+        assert_eq!(cloud.count(COVER_TEMP), 0, "{case}");
+    }
+
+    // The new cover was taken away meanwhile: the old one is not moved either.
+    let h = work_with(&[("old", "ABC-123.jpg")]).await;
+    h.cloud().fail_call = Some(("trash old".into(), false));
+    assert!(commit(&h, true).await.is_err());
+    let new = h.cloud().ids("fanart.jpg").remove(0);
+    h.ports.cloud.trash(&h.sid, &new).await.unwrap();
+    assert!(retry(&h).await.is_err());
+    assert_eq!(discard(&h).await, Ok(()));
+    assert_eq!(h.cloud().ids("ABC-123.jpg"), ["old"]);
+}

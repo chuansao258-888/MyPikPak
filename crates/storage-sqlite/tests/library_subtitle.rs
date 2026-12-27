@@ -96,6 +96,8 @@ impl SubtitleSourcePort for FakeSource {
                 name,
                 sha1: String::new(),
                 folder: false,
+                width: None,
+                height: None,
             });
         }
         let behavior = self.behavior;
@@ -369,6 +371,8 @@ async fn subtitle_existing_file_short_circuits() {
         name: "already.srt".into(),
         sha1: String::new(),
         folder: false,
+        width: None,
+        height: None,
     }]);
     worker(&harness.store, &source, cloud, staging)
         .drain()
@@ -404,6 +408,8 @@ async fn subtitle_reenqueue_keeps_recorded_source() {
         name: "already.srt".into(),
         sha1: String::new(),
         folder: false,
+        width: None,
+        height: None,
     }]);
     worker(&harness.store, &found, cloud, staging)
         .drain()

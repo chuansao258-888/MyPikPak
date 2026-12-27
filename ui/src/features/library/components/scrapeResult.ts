@@ -37,13 +37,14 @@ export function withoutCover(cover: ScrapeCandidate["cover"] | undefined) {
 
 // reuse-ignore: formats candidate fields for the result row rather than defining candidate data.
 export function additions(hit: ScrapeCandidate, overwriteCover: boolean) {
-  // LC-63: Overwriting can add a cover, except for a marked JavDB cover.
-  const fields = overwriteCover && !withoutCover(hit.cover) && hit.cover !== "jav_db_marked" ? new Set([...hit.fields, "cover"]) : hit.fields;
+  // LC-80: A work without `cover` in the fields has one. Overwriting replaces it, except with a marked JavDB cover.
+  const replacesCover = overwriteCover && !hit.fields.includes("cover") && !withoutCover(hit.cover) && hit.cover !== "jav_db_marked";
   return [
     hit.tags && text.tags(hit.tags),
     hit.actors && text.actors(hit.actors),
     hit.directors && text.directors(hit.directors),
-    ...[...fields].map((field) => text.fields[field as keyof typeof text.fields]).filter(Boolean).map((name) => `+${name}`),
+    ...hit.fields.map((field) => text.fields[field as keyof typeof text.fields]).filter(Boolean).map((name) => `+${name}`),
+    replacesCover && text.replacesCover,
   ].filter(Boolean).join("，");
 }
 

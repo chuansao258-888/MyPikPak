@@ -138,6 +138,17 @@ pub struct WriteOpPayload {
     /// which moved old files without a record.
     #[serde(default)]
     pub records_replaced: bool,
+    /// LC-80: the cover under another name than `fanart.jpg` that this write
+    /// replaces. It goes to the trash once the new one has its final name.
+    #[serde(default)]
+    pub old_cover: Option<OldCover>,
+}
+
+/// With its name: a file that was renamed since is the user's and stays.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct OldCover {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Serialize, Deserialize, Type)]

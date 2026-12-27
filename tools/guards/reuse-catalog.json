@@ -1681,26 +1681,50 @@
       "doc": ""
     },
     {
+      "kind": "rust-struct",
+      "name": "Picture",
+      "path": "crates/core/src/collections/works/cover.rs",
+      "line": 23,
+      "signature": "pub struct Picture<'a>",
+      "doc": "What the cover rules read of a picture, from the index or from a fresh listing."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "from",
+      "path": "crates/core/src/collections/works/cover.rs",
+      "line": 30,
+      "signature": "fn from(entry: &'a DriveEntry) -> Self",
+      "doc": ""
+    },
+    {
       "kind": "rust-fn",
       "name": "score_cover",
       "path": "crates/core/src/collections/works/cover.rs",
-      "line": 83,
-      "signature": "pub fn score_cover(folder_name: &str, candidate: &DriveEntry) -> i32",
+      "line": 140,
+      "signature": "pub fn score_cover<'a>(folder_name: &str, candidate: impl Into<Picture<'a>>) -> i32",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "is_cover_image",
       "path": "crates/core/src/collections/works/cover.rs",
-      "line": 127,
+      "line": 162,
       "signature": "pub fn is_cover_image(entry: &DriveEntry) -> bool",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "standing_cover",
+      "path": "crates/core/src/collections/works/cover.rs",
+      "line": 208,
+      "signature": "pub fn standing_cover<'a>( folder_name: &str, files: &[Picture<'a>], manual: Option<&str>, ) -> Option<Picture<'a>>",
+      "doc": "LC-80: the cover that a work has, out of the files of its folder: the picture"
+    },
+    {
+      "kind": "rust-fn",
       "name": "choose_cover",
       "path": "crates/core/src/collections/works/cover.rs",
-      "line": 137,
+      "line": 227,
       "signature": "pub fn choose_cover(folder_name: &str, children: &[DriveEntry], manual: Option<&str>) -> Cover",
       "doc": ""
     },
@@ -5129,10 +5153,18 @@
       "doc": "The mutable columns a worker cycle writes; borrowing keeps the store call"
     },
     {
+      "kind": "rust-struct",
+      "name": "CoverHints",
+      "path": "crates/core/src/library/ports.rs",
+      "line": 158,
+      "signature": "pub struct CoverHints",
+      "doc": "LC-80: what the listing of a work folder does not say about its cover."
+    },
+    {
       "kind": "rust-trait",
       "name": "LibraryStore",
       "path": "crates/core/src/library/ports.rs",
-      "line": 156,
+      "line": 167,
       "signature": "pub trait LibraryStore: Send + Sync",
       "doc": ""
     },
@@ -5140,7 +5172,7 @@
       "kind": "rust-struct",
       "name": "NfoItem",
       "path": "crates/core/src/library/ports.rs",
-      "line": 514,
+      "line": 527,
       "signature": "pub struct NfoItem",
       "doc": ""
     },
@@ -5148,7 +5180,7 @@
       "kind": "rust-enum",
       "name": "Site",
       "path": "crates/core/src/library/ports.rs",
-      "line": 529,
+      "line": 542,
       "signature": "pub enum Site",
       "doc": ""
     },
@@ -5156,7 +5188,7 @@
       "kind": "rust-const",
       "name": "COUNT",
       "path": "crates/core/src/library/ports.rs",
-      "line": 544,
+      "line": 557,
       "signature": "pub const COUNT: usize = 11",
       "doc": ""
     },
@@ -5164,7 +5196,7 @@
       "kind": "rust-const",
       "name": "ALL",
       "path": "crates/core/src/library/ports.rs",
-      "line": 545,
+      "line": 558,
       "signature": "pub const ALL: [Site; Self::COUNT] = [ Site::Dmm, Site::JavDb, Site::Mgstage, Site::OnePondo, Site::TenMusume, Site::Pacopacomama, Site::Carib, Site::TokyoHot, Site::Xunlei, Site::SubtitleCat, Site::KnightsVisual, ]",
       "doc": ""
     },
@@ -5172,7 +5204,7 @@
       "kind": "rust-struct",
       "name": "HttpRequest",
       "path": "crates/core/src/library/ports.rs",
-      "line": 560,
+      "line": 573,
       "signature": "pub struct HttpRequest",
       "doc": ""
     },
@@ -5180,7 +5212,7 @@
       "kind": "rust-struct",
       "name": "HttpResponse",
       "path": "crates/core/src/library/ports.rs",
-      "line": 571,
+      "line": 584,
       "signature": "pub struct HttpResponse",
       "doc": ""
     },
@@ -5188,7 +5220,7 @@
       "kind": "rust-enum",
       "name": "StepTime",
       "path": "crates/core/src/library/ports.rs",
-      "line": 579,
+      "line": 592,
       "signature": "pub enum StepTime",
       "doc": "SRC-M1: how long one step of a look-up may take, waits for a lane not counted."
     },
@@ -5196,7 +5228,7 @@
       "kind": "rust-trait",
       "name": "ScrapeHttp",
       "path": "crates/core/src/library/ports.rs",
-      "line": 585,
+      "line": 598,
       "signature": "pub trait ScrapeHttp: Send + Sync",
       "doc": ""
     },
@@ -5204,7 +5236,7 @@
       "kind": "rust-trait",
       "name": "ScrapeClock",
       "path": "crates/core/src/library/ports.rs",
-      "line": 609,
+      "line": 622,
       "signature": "pub trait ScrapeClock: Send + Sync",
       "doc": "APH-R6 / LIB-B13 / F-13: monotonic source for scrape access policies (the"
     },
@@ -5212,7 +5244,7 @@
       "kind": "rust-trait",
       "name": "ScrapeObserver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 612,
+      "line": 625,
       "signature": "pub trait ScrapeObserver: Send + Sync",
       "doc": ""
     },
@@ -5220,7 +5252,7 @@
       "kind": "rust-trait",
       "name": "ScrapeSource",
       "path": "crates/core/src/library/ports.rs",
-      "line": 617,
+      "line": 630,
       "signature": "pub trait ScrapeSource: Send + Sync",
       "doc": ""
     },
@@ -5228,7 +5260,7 @@
       "kind": "rust-trait",
       "name": "CoverResolver",
       "path": "crates/core/src/library/ports.rs",
-      "line": 666,
+      "line": 679,
       "signature": "pub trait CoverResolver: Send + Sync",
       "doc": ""
     },
@@ -5236,7 +5268,7 @@
       "kind": "rust-trait",
       "name": "NfoContentReader",
       "path": "crates/core/src/library/ports.rs",
-      "line": 677,
+      "line": 690,
       "signature": "pub trait NfoContentReader: Send + Sync",
       "doc": ""
     },
@@ -5244,7 +5276,7 @@
       "kind": "rust-trait",
       "name": "StagingPort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 681,
+      "line": 694,
       "signature": "pub trait StagingPort: Send + Sync",
       "doc": "Host stores bytes at staging/library/<sha1>/<name>. Only the digest survives restart."
     },
@@ -5252,7 +5284,7 @@
       "kind": "rust-struct",
       "name": "CloudEntry",
       "path": "crates/core/src/library/ports.rs",
-      "line": 697,
+      "line": 710,
       "signature": "pub struct CloudEntry",
       "doc": ""
     },
@@ -5260,7 +5292,7 @@
       "kind": "rust-trait",
       "name": "CloudWritePort",
       "path": "crates/core/src/library/ports.rs",
-      "line": 704,
+      "line": 719,
       "signature": "pub trait CloudWritePort: Send + Sync",
       "doc": "The host fences all calls by session and supplies fully paginated listings."
     },
@@ -6612,7 +6644,7 @@
       "kind": "rust-fn",
       "name": "temp",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 7,
+      "line": 13,
       "signature": "pub(super) fn temp(file: &WriteFile) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -6620,7 +6652,7 @@
       "kind": "rust-fn",
       "name": "named",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 13,
+      "line": 19,
       "signature": "pub(super) fn named<'a>(entries: &'a [CloudEntry], name: &str) -> Option<&'a CloudEntry>",
       "doc": ""
     },
@@ -6628,7 +6660,7 @@
       "kind": "rust-fn",
       "name": "is_new",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 18,
+      "line": 24,
       "signature": "pub(super) fn is_new(file: &WriteFile) -> bool",
       "doc": "The write made this file; an avatar that was there before is only referred"
     },
@@ -6636,7 +6668,7 @@
       "kind": "rust-fn",
       "name": "owned_names",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 22,
+      "line": 28,
       "signature": "pub(super) fn owned_names(ops: &[WriteOp], folder: &str) -> HashSet<String>",
       "doc": "The temporary names in `folder` that these operations still need."
     },
@@ -6644,7 +6676,7 @@
       "kind": "rust-fn",
       "name": "owned_staging",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 32,
+      "line": 38,
       "signature": "fn owned_staging(&self, folder: &str) -> Result<HashSet<String>, DomainError>",
       "doc": "FB-20: `.mpk-*.tmp` names that belong to an incomplete write op in this"
     },
@@ -6652,7 +6684,7 @@
       "kind": "rust-fn",
       "name": "cleanup_stale_staging",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 36,
+      "line": 42,
       "signature": "async fn cleanup_stale_staging( &self, folder: &str, entries: Vec<CloudEntry>, ) -> Result<Vec<CloudEntry>, DomainError>",
       "doc": ""
     },
@@ -6660,7 +6692,7 @@
       "kind": "rust-fn",
       "name": "list",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 57,
+      "line": 63,
       "signature": "async fn list(&self, folder: &str) -> Result<Vec<CloudEntry>, DomainError>",
       "doc": ""
     },
@@ -6668,7 +6700,7 @@
       "kind": "rust-fn",
       "name": "cleanup_after_failure",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 62,
+      "line": 68,
       "signature": "pub(super) async fn cleanup_after_failure(&self, op: &WriteOp)",
       "doc": ""
     },
@@ -6676,7 +6708,7 @@
       "kind": "rust-fn",
       "name": "folder",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 74,
+      "line": 80,
       "signature": "async fn folder(&self, parent: &str, name: &str) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -6684,7 +6716,7 @@
       "kind": "rust-fn",
       "name": "organize",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 88,
+      "line": 94,
       "signature": "async fn organize(&self, op: &mut WriteOp) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6692,7 +6724,7 @@
       "kind": "rust-fn",
       "name": "stage",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 112,
+      "line": 118,
       "signature": "async fn stage( &self, folder: &str, name: &str, bytes: Vec<u8>, ) -> Result<WriteFile, DomainError>",
       "doc": ""
     },
@@ -6700,7 +6732,7 @@
       "kind": "rust-fn",
       "name": "prepare",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 131,
+      "line": 137,
       "signature": "async fn prepare(&self, op: &mut WriteOp) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6708,7 +6740,7 @@
       "kind": "rust-fn",
       "name": "upload",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 220,
+      "line": 259,
       "signature": "async fn upload(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -6716,15 +6748,23 @@
       "kind": "rust-fn",
       "name": "finalize",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 273,
+      "line": 312,
       "signature": "async fn finalize(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "retire_old_cover",
+      "path": "crates/core/src/library/write/steps.rs",
+      "line": 354,
+      "signature": "async fn retire_old_cover(&self, op: &WriteOp) -> Result<(), DomainError>",
+      "doc": "LC-80: a stop before this leaves both covers, one after it the new one."
+    },
+    {
+      "kind": "rust-fn",
       "name": "use_existing_picture",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 316,
+      "line": 384,
       "signature": "async fn use_existing_picture( &self, op: &mut WriteOp, i: usize, taken: CloudEntry, rows: Vec<CloudEntry>, ) -> Result<(), DomainError>",
       "doc": "Another work has written the picture of this actor meanwhile. Its file"
     },
@@ -6732,7 +6772,7 @@
       "kind": "rust-fn",
       "name": "advance",
       "path": "crates/core/src/library/write/steps.rs",
-      "line": 339,
+      "line": 407,
       "signature": "pub(super) async fn advance(&self, op: &mut WriteOp) -> Result<WriteOpStep, DomainError>",
       "doc": ""
     },
@@ -26044,7 +26084,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 476,
+      "line": 478,
       "signature": "fn create_folder<'a>( &'a self, session: &'a str, parent: &'a str, name: &'a str, ) -> LibraryFuture<'a, String>",
       "doc": ""
     },
@@ -26052,7 +26092,7 @@
       "kind": "rust-fn",
       "name": "move_video",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 498,
+      "line": 500,
       "signature": "fn move_video<'a>( &'a self, session: &'a str, entry: &'a str, folder: &'a str, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -26060,7 +26100,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 517,
+      "line": 519,
       "signature": "fn enqueue<'a>( &'a self, session: &'a str, folder: &'a str, request: &'a str, grant: SourceGrantId, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -26068,7 +26108,7 @@
       "kind": "rust-fn",
       "name": "upload_outcome",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 548,
+      "line": 550,
       "signature": "fn upload_outcome<'a>( &'a self, account: &'a str, request: &'a str, ) -> LibraryFuture<'a, UploadOutcome>",
       "doc": ""
     },
@@ -26076,7 +26116,7 @@
       "kind": "rust-fn",
       "name": "trash",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 559,
+      "line": 561,
       "signature": "fn trash<'a>(&'a self, session: &'a str, entry: &'a str) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -26084,7 +26124,7 @@
       "kind": "rust-fn",
       "name": "rename",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 568,
+      "line": 570,
       "signature": "fn rename<'a>( &'a self, session: &'a str, entry: &'a str, name: &'a str, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -30114,9 +30154,17 @@
     },
     {
       "kind": "rust-struct",
+      "name": "OldCover",
+      "path": "crates/domain/src/library/scrape.rs",
+      "line": 149,
+      "signature": "pub struct OldCover",
+      "doc": "With its name: a file that was renamed since is the user's and stays."
+    },
+    {
+      "kind": "rust-struct",
       "name": "WriteOp",
       "path": "crates/domain/src/library/scrape.rs",
-      "line": 145,
+      "line": 156,
       "signature": "pub struct WriteOp",
       "doc": ""
     },
@@ -30124,7 +30172,7 @@
       "kind": "rust-struct",
       "name": "WriteProgressEvent",
       "path": "crates/domain/src/library/scrape.rs",
-      "line": 157,
+      "line": 168,
       "signature": "pub struct WriteProgressEvent",
       "doc": ""
     },
@@ -30132,7 +30180,7 @@
       "kind": "rust-struct",
       "name": "ScrapeProgressEvent",
       "path": "crates/domain/src/library/scrape.rs",
-      "line": 168,
+      "line": 179,
       "signature": "pub struct ScrapeProgressEvent",
       "doc": ""
     },
@@ -30140,7 +30188,7 @@
       "kind": "rust-enum",
       "name": "UploadOutcome",
       "path": "crates/domain/src/library/scrape.rs",
-      "line": 180,
+      "line": 191,
       "signature": "pub enum UploadOutcome",
       "doc": ""
     },
@@ -30148,7 +30196,7 @@
       "kind": "rust-fn",
       "name": "from_state",
       "path": "crates/domain/src/library/scrape.rs",
-      "line": 193,
+      "line": 204,
       "signature": "pub fn from_state( state: TransferState, receipt: Option<(String, String)>, error: Option<String>, ) -> Self",
       "doc": ""
     },
@@ -30156,7 +30204,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/library/scrape.rs",
-      "line": 218,
+      "line": 229,
       "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },

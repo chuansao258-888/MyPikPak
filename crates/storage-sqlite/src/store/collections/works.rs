@@ -7,7 +7,7 @@ use mypikpak_domain::{
     error::DomainError,
     time::format_rfc3339_utc_ms,
 };
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 // BE-R2: use the parent range and sort its children instead of scanning the generation.
 const SUMMARY_CHILDREN_SQL: &str = "SELECT entry_id, display_name, category, size_bytes, width, height, modified_at, entry_kind FROM search_index_entries INDEXED BY idx_search_entries_parent WHERE account_scope=?1 AND generation=?2 AND parent_id=?3 ORDER BY entry_id LIMIT 201";
@@ -48,6 +48,22 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<DriveEntry> {
         created_at: None,
         starred: false,
     })
+}
+
+/// The one write of `local_work_covers`: 设为封面 and a write that replaced the
+/// cover of a work (LC-80).
+pub(in crate::store) fn save_manual_cover(
+    conn: &Connection,
+    account: &str,
+    folder_id: &str,
+    image_id: &str,
+) -> Result<(), DomainError> {
+    conn.execute(
+        "INSERT INTO local_work_covers(account_scope,folder_id,image_entry_id,updated_at) VALUES(?1,?2,?3,?4) ON CONFLICT(account_scope,folder_id) DO UPDATE SET image_entry_id=excluded.image_entry_id,updated_at=excluded.updated_at",
+        params![account, folder_id, image_id, crate::store::now_ms() as i64],
+    )
+    .map(|_| ())
+    .map_err(fail)
 }
 
 impl SqliteTransferStore {
@@ -207,11 +223,7 @@ impl WorkStore for SqliteTransferStore {
                 if !child {
                     return Err(DomainError::InvalidInput);
                 }
-                tx.execute(
-                    "INSERT INTO local_work_covers(account_scope,folder_id,image_entry_id,updated_at) VALUES(?1,?2,?3,?4) ON CONFLICT(account_scope,folder_id) DO UPDATE SET image_entry_id=excluded.image_entry_id,updated_at=excluded.updated_at",
-                    params![account, folder_id, image_id, crate::store::now_ms() as i64],
-                )
-                .map_err(fail)?;
+                save_manual_cover(&tx, &account, &folder_id, &image_id)?;
             } else {
                 tx.execute(
                     "DELETE FROM local_work_covers WHERE account_scope=?1 AND folder_id=?2",

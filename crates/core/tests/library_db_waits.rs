@@ -22,8 +22,8 @@ use mypikpak_core::{
     library::{
         LibraryService, LibraryStore,
         ports::{
-            LibraryFuture, MainVideo, NfoContentReader, NfoItem, SubtitleJob, SubtitleJobUpdate,
-            SyncStats, WorksPage,
+            CoverHints, LibraryFuture, MainVideo, NfoContentReader, NfoItem, SubtitleJob,
+            SubtitleJobUpdate, SyncStats, WorksPage,
         },
     },
     playback::TextBytes,
@@ -216,6 +216,9 @@ impl LibraryStore for FakeLibraryStore {
         unimplemented!()
     }
     fn work_metadata(&self, _: &str, _: &str) -> Result<NfoMetadata, DomainError> {
+        unimplemented!()
+    }
+    fn cover_hints(&self, _: &str, _: &str) -> Result<CoverHints, DomainError> {
         unimplemented!()
     }
     fn work_code_kind(&self, _: &str, _: &str) -> Result<Option<String>, DomainError> {

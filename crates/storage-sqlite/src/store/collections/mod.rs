@@ -2,6 +2,7 @@ mod items;
 mod snapshot;
 mod tree;
 mod works;
+pub(super) use works::save_manual_cover;
 
 const ENTRY_MEMBERSHIPS_SQL: &str = "SELECT entry_id, collection_id FROM local_collection_items INDEXED BY idx_local_collection_items_entry WHERE account_scope = ?1 AND entry_id IN ({}) ORDER BY entry_id, collection_id";
 

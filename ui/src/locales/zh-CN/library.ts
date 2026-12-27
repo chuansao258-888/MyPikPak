@@ -33,7 +33,7 @@ export const library = {
     stage: { metadata: "正在查询元数据 1/2", cover: "正在匹配封面 2/2", coverMatching: "正在匹配封面" }, timeout: "超时",
     tags: (n: number) => `+${n} 个标签`, actors: (n: number) => `+${n} 位演员`, directors: (n: number) => `+${n} 位导演`,
     fields: { title: "标题", originalTitle: "原标题", releaseDate: "发行日期", runtime: "时长", plot: "简介", rating: "评分", studio: "厂商", label: "发行商", series: "系列", cover: "封面" },
-    overwrite: "覆盖已有封面", commit: "写入云盘", cancel: "取消", close: "关闭", writing: "正在写入…",
+    overwrite: "覆盖已有封面（旧图移到回收站）", replacesCover: "替换封面", commit: "写入云盘", cancel: "取消", close: "关闭", writing: "正在写入…",
     done: "已写入", incomplete: "写入未完成", retry: "重试", discard: "放弃",
     retryAll: "全部重试",
     failedCount: (count: number) => `${formatCount(count)} 部失败`,

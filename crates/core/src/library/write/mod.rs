@@ -175,6 +175,7 @@ impl LibraryService {
                     nfo_only: false,
                     failed_pictures: vec![],
                     records_replaced: false,
+                    old_cover: None,
                 },
             });
         }

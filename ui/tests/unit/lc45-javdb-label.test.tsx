@@ -92,15 +92,15 @@ describe("LC-45 JavDB cover label in the preview", () => {
     await waitFor(() => expect(panel.querySelector('.mp-scrape-badge[data-status="matched"]')).not.toBeNull());
     expect(panel.querySelector("[data-cover-source]")).toBeNull();
     // 覆盖已有封面 writes the clean picture, so it is named then.
-    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面（旧图移到回收站）" }));
     expect(panel.querySelector('[data-cover-source="jav_db_clean"]')).toHaveTextContent("JavDB 封面");
   });
 
   it("cov2_e does not promise the marked cover through 覆盖已有封面", async () => {
     const { panel } = await openPanel("jav_db_marked", []);
     await waitFor(() => expect(panel.querySelector(".mp-scrape-row small")).not.toBeNull());
-    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面" }));
-    expect(panel.querySelector(".mp-scrape-row small")).not.toHaveTextContent("+封面");
+    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面（旧图移到回收站）" }));
+    expect(panel.querySelector(".mp-scrape-row small")).not.toHaveTextContent("封面");
     expect(panel.querySelector("[data-cover-source]")).toBeNull();
   });
 
@@ -115,8 +115,8 @@ describe("LC-45 JavDB cover label in the preview", () => {
     expect(status.querySelector("svg")).not.toBeNull();
     expect(panel.querySelector(".mp-scrape-reason")).toHaveTextContent(why);
     expect(panel.querySelector("[data-cover-source]")).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面" }));
-    expect(panel.querySelector(".mp-scrape-row small")).not.toHaveTextContent("+封面");
+    fireEvent.click(screen.getByRole("checkbox", { name: "覆盖已有封面（旧图移到回收站）" }));
+    expect(panel.querySelector(".mp-scrape-row small")).not.toHaveTextContent("封面");
   });
 
   it("keeps other cover sources unlabelled", async () => {

@@ -1057,6 +1057,7 @@ mod scrape_tests {
                 nfo_only: false,
                 failed_pictures: vec![],
                 records_replaced: false,
+                old_cover: None,
             },
             error_code: Some("invalid_input".into()),
             updated_at: 0,

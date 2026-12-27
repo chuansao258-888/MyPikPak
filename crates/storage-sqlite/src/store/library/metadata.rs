@@ -2,10 +2,14 @@ const CURRENT_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_index_entries e JO
  WHERE account_scope=?1 AND parent_id=?2 AND entry_id=?3 AND modified_at IS ?4 AND g.state='active')
  AND NOT EXISTS(SELECT 1 FROM library_write_ops WHERE account_scope=?1 AND folder_id=?2 AND step<>'done')";
 use super::{NfoItem, SqliteTransferStore, db, entities, write_ops};
-use mypikpak_core::library::{CodeKind, code_kind_for};
+use crate::store::collections::save_manual_cover;
+use mypikpak_core::{
+    collections::works::{Picture, standing_cover},
+    library::{CodeKind, code_kind_for, ports::CoverHints},
+};
 use mypikpak_domain::{
     error::DomainError,
-    library::{NfoMetadata, ScrapeSourceKind, WriteOp, WriteOpStep},
+    library::{NfoMetadata, OldCover, ScrapeSourceKind, WriteOp, WriteOpStep},
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -68,7 +72,8 @@ AND NOT EXISTS(SELECT 1 FROM library_write_ops op WHERE op.account_scope=w.accou
 ORDER BY w.folder_id,lower(e.display_name)='movie.nfo' DESC,e.entry_id";
 const VIDEO_SQL: &str = "SELECT e.display_name FROM search_index_entries e INDEXED BY idx_search_entries_video JOIN search_index_generations g ON g.account_scope=e.account_scope AND g.generation=e.generation WHERE e.account_scope=?1 AND g.state='active' AND e.parent_id=?2 AND e.entry_kind='file' AND e.category='video'";
 
-const COVER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE account_scope=?1 AND g.state='active' AND parent_id=?2 AND entry_kind='file' AND lower(display_name)='fanart.jpg')";
+const COVER_SQL: &str = "SELECT e.entry_id,e.display_name,e.width,e.height FROM search_index_generations g CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_parent ON e.account_scope=g.account_scope AND e.generation=g.generation AND e.parent_id=?2 WHERE g.account_scope=?1 AND g.state='active' AND e.entry_kind='file' AND e.category='image'";
+const HINTS_SQL: &str = "SELECT (SELECT e.display_name FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE e.account_scope=?1 AND e.entry_id=?2 AND e.entry_kind='folder' AND g.state='active'),(SELECT image_entry_id FROM local_work_covers WHERE account_scope=?1 AND folder_id=?2)";
 
 pub(super) fn load(
     c: &Connection,
@@ -105,11 +110,57 @@ pub(super) fn work_metadata(
     store.call_search_read(move |c| {
         let mut m = load(c, &a, &f)?;
         // LC-63: with it the preview knows whether a write adds a cover.
-        if c.query_row(COVER_SQL, [&a, &f], |r| r.get(0)).map_err(db)? {
-            m.fanart = "fanart.jpg".into();
+        if let Some(cover) = read_hints(c, &a, &f)?.shown {
+            m.fanart = cover.name;
         }
         Ok(m)
     })
+}
+
+/// LC-80: what the index says about the cover of a work, by the rule that the write uses.
+// reuse-ignore: fills CoverHints from the index; the rule is standing_cover, shared with prepare
+fn read_hints(c: &Connection, account: &str, folder: &str) -> Result<CoverHints, DomainError> {
+    type Row = (String, String, Option<u32>, Option<u32>);
+    let (folder_name, chosen): (Option<String>, Option<String>) = c
+        .query_row(HINTS_SQL, [account, folder], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(db)?;
+    let rows = c
+        .prepare(COVER_SQL)
+        .map_err(db)?
+        .query_map([account, folder], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .map_err(db)?
+        .collect::<rusqlite::Result<Vec<Row>>>()
+        .map_err(db)?;
+    let pictures = rows
+        .iter()
+        .map(|(id, name, width, height)| Picture {
+            id,
+            name,
+            width: *width,
+            height: *height,
+        })
+        .collect::<Vec<_>>();
+    let name = folder_name.as_deref().unwrap_or_default();
+    let shown = standing_cover(name, &pictures, chosen.as_deref()).map(|cover| OldCover {
+        id: cover.id.to_owned(),
+        name: cover.name.to_owned(),
+    });
+    Ok(CoverHints {
+        folder_name,
+        chosen,
+        shown,
+    })
+}
+
+pub(super) fn cover_hints(
+    store: &SqliteTransferStore,
+    account: &str,
+    folder: &str,
+) -> Result<CoverHints, DomainError> {
+    let [a, f] = [account, folder].map(str::to_owned);
+    store.call_search_read(move |c| read_hints(c, &a, &f))
 }
 
 const KIND_SQL: &str =
@@ -213,6 +264,13 @@ pub(super) fn commit_work_metadata(
             let id = file.entry_id.as_ref().ok_or(DomainError::InvalidInput)?;
             if let Some(name) = &file.actor {
                 entities::avatar(&tx, &a, name, id)?;
+            }
+            // LC-80: neither an earlier 设为封面 nor another picture wins over it.
+            if file.name == "fanart.jpg"
+                && file.actor.is_none()
+                && (file.replaces.is_some() || op.payload.old_cover.is_some())
+            {
+                save_manual_cover(&tx, &a, &op.folder_id, id)?;
             }
             if file.name == "movie.nfo" {
                 tx.execute(STAMP_SQL, params![a, op.folder_id, id, None::<i64>, false])
@@ -331,7 +389,7 @@ pub(super) fn pending_nfos(
 
 #[cfg(test)]
 mod perf5_tests {
-    use super::{PENDING_SQL, VIDEO_SQL, pending_nfos};
+    use super::{COVER_SQL, PENDING_SQL, VIDEO_SQL, pending_nfos};
     use crate::migrations;
     use crate::store::SqliteTransferStore;
     use rusqlite::Connection;
@@ -377,6 +435,13 @@ mod perf5_tests {
             "{access}"
         );
         assert!(!access.contains("SCAN search_index_entries"), "{access}");
+    }
+
+    #[test]
+    fn lc80_the_cover_query_reads_one_folder_over_the_parent_index() {
+        let conn = empty_db();
+        let access = plan(&conn, COVER_SQL, &[&"a", &"w"]);
+        crate::store::search::assert_parent_index_plan(&access);
     }
 
     #[test]

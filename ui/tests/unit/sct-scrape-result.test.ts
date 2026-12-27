@@ -17,4 +17,13 @@ describe("shared scrape result", () => {
       .toMatchObject({ status: zhCN.library.scrape.coverUnreachable, why: zhCN.library.scrape.coverUnreachableWhy });
     expect(additions(hit, true)).not.toContain(zhCN.library.scrape.fields.cover);
   });
+
+  it("lc80_the_line_says_that_a_cover_is_replaced", () => {
+    const line = (value: Partial<ScrapeCandidate>, overwrite: boolean) => additions({ ...hit, cover: "dmm_official_hd", fields: ["title"], ...value }, overwrite);
+    expect(line({}, true)).toBe("+标题，替换封面");
+    expect(line({}, false)).toBe("+标题");
+    expect(line({ fields: ["title", "cover"] }, true)).toBe("+标题，+封面");
+    for (const cover of ["jav_db_marked", "no_official_cover", "cover_unreachable"] as const) expect(line({ cover }, true)).toBe("+标题");
+    expect(zhCN.library.scrape.overwrite).toBe("覆盖已有封面（旧图移到回收站）");
+  });
 });
