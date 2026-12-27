@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { App } from "../../src/app";
@@ -70,7 +70,8 @@ it("retains drafts on picker cancellation, dedupes only grant IDs, and submits t
   });
   expect(screen.queryByRole("heading", { name: "传输" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "传输" }));
-  expect(await screen.findByRole("heading", { name: "传输" })).toBeVisible();
+  // The shell of the page draws the heading first and the loaded page replaces it: look it up anew.
+  await waitFor(() => expect(screen.getByRole("heading", { name: "传输" })).toBeVisible());
   await user.click(await screen.findByRole("button", { name: "本地上传" }));
   expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByText(/failed\.txt/)).toBeVisible();
