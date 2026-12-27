@@ -4,7 +4,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 简体中文：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)
 
-## [0.12.0] - 2026-12-27
+## [0.12.0] - 2026-12-28
 
 Everything that changed since the last stable version, 0.10.0. The sections of the betas below hold the details.
 

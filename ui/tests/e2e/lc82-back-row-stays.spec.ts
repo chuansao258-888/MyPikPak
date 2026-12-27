@@ -116,8 +116,11 @@ test("lc82_the_page_keys_move_an_opened_list", async ({ page }) => {
   const list = page.locator(".mp-collections-scroll");
   await list.evaluate((node) => { const more = document.createElement("div"); more.style.height = "3000px"; node.append(more); });
   await expect(list).toBeFocused();
+  // The list comes to rest before the next key: Chromium can drop a key in the last 40 ms of its own smooth scroll.
+  await list.evaluate((node) => node.addEventListener("scrollend", () => node.setAttribute("data-rested", "true"), { once: true }));
   await page.keyboard.press("PageDown");
-  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(100);
+  await expect(list).toHaveAttribute("data-rested", "true");
+  expect(await list.evaluate((node) => node.scrollTop)).toBeGreaterThan(100);
   await page.keyboard.press("Home");
   await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(0);
 });
