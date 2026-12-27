@@ -6,7 +6,7 @@ import type {
 } from "../../src/domain/library";
 import { useScrapeJob } from "./support/scrapeJob";
 
-const HIT: ScrapeCandidate = { candidateId: "one", title: "示例", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: ["cover"] };
+const HIT: ScrapeCandidate = { candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "示例", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: ["cover"] };
 const MATCHED: ScrapeOutcome = { kind: "matched", value: HIT };
 
 const work = (id: string): LibraryWork => ({

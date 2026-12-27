@@ -9,7 +9,7 @@ import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import type { PreviewRow, ScrapeJob, WriteEntry } from "../../src/features/library/scrapeJob";
 import type { ScrapeOutcome } from "../../src/domain/library";
 
-const MATCHED: ScrapeOutcome = { kind: "matched", value: { candidateId: "one", title: "候选", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [] } };
+const MATCHED: ScrapeOutcome = { kind: "matched", value: { candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "候选", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [] } };
 const FAILED: ScrapeOutcome = { kind: "failed", value: "network_failed" };
 const NOT_FOUND: ScrapeOutcome = { kind: "not_found" };
 

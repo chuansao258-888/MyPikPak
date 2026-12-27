@@ -837,6 +837,10 @@ pub struct LibraryCommitDto {
 pub struct LibraryCandidateDto {
     candidate_id: String,
     title: String,
+    maker: String,
+    release_date: String,
+    runtime_min: Option<u32>,
+    performers: Vec<String>,
     cover: CoverSource,
     tags: u32,
     actors: u32,
@@ -845,6 +849,10 @@ pub struct LibraryCandidateDto {
 }
 impl From<ScrapeCandidate> for LibraryCandidateDto {
     fn from(c: ScrapeCandidate) -> Self {
+        let maker = c.metadata.studio.clone();
+        let release_date = c.metadata.release_date.clone();
+        let runtime_min = c.metadata.runtime_min;
+        let performers = c.metadata.actors.clone();
         let m = c.diff.additions;
         let fields = [
             ("title", !m.title.is_empty()),
@@ -866,6 +874,10 @@ impl From<ScrapeCandidate> for LibraryCandidateDto {
         Self {
             candidate_id: c.candidate_id,
             title: c.metadata.title,
+            maker,
+            release_date,
+            runtime_min,
+            performers,
             cover: c.cover,
             tags: m.tags.len() as u32,
             actors: m.actors.len() as u32,
@@ -972,7 +984,7 @@ mod scrape_tests {
     }
 
     #[test]
-    fn lib_b08_candidate_projection_excludes_asset_urls_and_existing_values() {
+    fn lib_b08_lc84_candidate_projection_has_its_facts_counts_additions_and_no_asset_url() {
         let url = "https://example.invalid/cover";
         let dto = LibraryCandidateDto::from(ScrapeCandidate {
             candidate_id: "one".into(),
@@ -982,6 +994,9 @@ mod scrape_tests {
                 fanart: url.into(),
                 website: url.into(),
                 actors: vec!["existing".into()],
+                studio: "maker".into(),
+                release_date: "2024-03-15".into(),
+                runtime_min: Some(121),
                 ..Default::default()
             },
             diff: ScrapeDiff {
@@ -996,7 +1011,10 @@ mod scrape_tests {
         assert_eq!(json["tags"], 1);
         assert_eq!(json["actors"], 0);
         assert!(!json.to_string().contains(url));
-        assert!(!json.to_string().contains("existing"));
+        assert_eq!(json["maker"], "maker");
+        assert_eq!(json["releaseDate"], "2024-03-15");
+        assert_eq!(json["runtimeMin"], 121);
+        assert_eq!(json["performers"], serde_json::json!(["existing"]));
     }
 
     #[test]

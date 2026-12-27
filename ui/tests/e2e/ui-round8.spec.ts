@@ -40,11 +40,11 @@ test("G1: external share page uses shared PageHeader and file-list row geometry"
   await page.goto("/?scenario=share-external&chrome=hidden&delayMs=0");
   await expect(page.getByText("分享链接 · 预览，不会自动转存")).toBeVisible();
 
-  const header = page.locator(".mp-external-share .mp-content-header");
-  await expect(header.locator(".mp-page-title")).toHaveCSS("font-size", filesTitleSize);
+  // LC-82: the title row stands in the slot of the shell and stays while the share scrolls.
+  await expect(page.locator(".mp-page-title")).toHaveCSS("font-size", filesTitleSize);
 
   const alignment = await page.evaluate(() => {
-    const titleRow = document.querySelector<HTMLElement>(".mp-external-share .mp-content-title-row")!.getBoundingClientRect();
+    const titleRow = document.querySelector<HTMLElement>(".mp-content-title-row")!.getBoundingClientRect();
     const save = document.querySelector<HTMLElement>(".mp-external-save")!.getBoundingClientRect();
     const panel = document.querySelector<HTMLElement>(".mp-external-items")!.getBoundingClientRect();
     const firstIcon = document.querySelector<HTMLElement>(".mp-external-items li:first-child svg")!.getBoundingClientRect();

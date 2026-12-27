@@ -5,11 +5,11 @@ import type {
 /** `lastCovers` (COV-2 e/f): the last two kinds are a marked JavDB cover and a picture that did not come. */
 function outcome(index: number, lastCovers = false): ScrapeOutcome {
   const candidate: ScrapeCandidate = {
-    candidateId: "one", title: "示例作品 · 通常版", cover: "dmm_official_hd",
+    candidateId: "one", maker: "示例厂商 A", releaseDate: "2024-03-15", runtimeMin: 121, performers: ["示例演员甲", "示例演员乙"], title: "示例作品 · 通常版", cover: "dmm_official_hd",
     tags: 3, actors: 1, directors: 0, fields: ["cover"],
   };
   switch (index % 6) {
-    case 1: return { kind: "ambiguous", value: [candidate, { ...candidate, candidateId: "two", title: "示例作品 · 特别版" }] };
+    case 1: return { kind: "ambiguous", value: [candidate, { ...candidate, candidateId: "two", maker: "示例厂商 B", releaseDate: "2023-06-20", runtimeMin: 98, performers: ["示例演员丙"], title: "示例作品 · 特别版 · 这是一段用于展示长名称的中性示例文字，记录一场平静的旅行和沿途风景，以及朋友们共同度过的美好时光和更多日常故事" }] };
     case 2: return { kind: "not_found" };
     case 3: return { kind: "failed", value: "network_failed" };
     case 4: return { kind: "matched", value: { ...candidate, cover: lastCovers ? "cover_unreachable" : "no_official_cover", fields: [] } };

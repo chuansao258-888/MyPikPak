@@ -84,7 +84,7 @@ for (const width of [1440, 980]) {
   test(`ui76 nothing passes under the header of 影库 at ${width}`, async ({ page }) => {
     test.setTimeout(120_000);
     await openWorks(page, width);
-    const header = page.locator(".mp-sticky-page-header");
+    const header = page.locator(".mp-library-sticky");
     const scroller = page.locator(".mp-library-panel");
     const scrollTo = async (top: number) => {
       await scroller.evaluate((node, value) => { node.scrollTop = value; }, top);
@@ -399,7 +399,7 @@ for (const width of [1440, 980]) {
     await unfinished.getByRole("button", { name: "放弃", exact: true }).click();
     await expect(unfinished).toHaveCount(0);
     // The second work with a number has two candidates; choosing one makes it a match.
-    await scrape.getByRole("button", { name: "选择版本", exact: true }).click();
+    await scrape.getByRole("button", { name: "选择作品", exact: true }).click();
     await page.getByRole("menuitem", { name: /特别版/ }).click();
     await expect(scrape.locator('.mp-task-row[data-state="matched"]')).toHaveCount(2);
     const card = page.getByRole("region", { name: "查找进度" });

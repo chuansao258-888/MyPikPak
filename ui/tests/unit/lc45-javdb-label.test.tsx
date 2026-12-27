@@ -11,7 +11,7 @@ import { useScrapeJob } from "./support/scrapeJob";
 afterEach(cleanup);
 
 const CANDIDATE: ScrapeCandidate = {
-  candidateId: "one", title: "示例作品", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [],
+  candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "示例作品", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [],
 };
 
 function work(index: number): LibraryWork {

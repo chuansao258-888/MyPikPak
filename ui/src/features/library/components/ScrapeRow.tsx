@@ -1,8 +1,9 @@
-import { useId } from "react";
-import { Button, Checkbox, Icon, Select, Spinner } from "../../../components";
+import { useState } from "react";
+import { Button, Checkbox, Icon, Spinner } from "../../../components";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PreviewRow, ScrapeJob } from "../scrapeJob";
+import { CandidateMenu } from "./CandidateMenu";
 import { additions, rowFailed, scrapeResult } from "./scrapeResult";
 
 export { reason, rowFailed } from "./scrapeResult";
@@ -10,7 +11,7 @@ export { reason, rowFailed } from "./scrapeResult";
 const text = zhCN.library.scrape;
 export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   const { work, outcome, step, detail } = row;
-  const id = useId();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const code = detail?.code || work.manualCode || work.code || null;
   const title = detail?.title || work.title || null;
   const { hit, status, statusKey, noCover, javDbCover, why, matchingCover } = scrapeResult(row, job.overwrite);
@@ -45,18 +46,13 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
       </div>
       {detailLine && <p className="mp-scrape-detail mp-text-truncate" title={detailLine}>{detailLine}</p>}
       {hit && !step && <small>{additions(hit, job.overwrite)}</small>}
-      {choices && <div inert={row.choosing || job.busy}>
-        <label className="mp-sr-only" htmlFor={id}>{text.choose}</label>
-        <Select id={id} value="" onChange={(value) => {
-          const choice = choices.find((item) => item.candidateId === value);
-          if (choice) void job.chooseCandidate(row, choice);
-        }}>
-        <option value="" disabled>{text.choose}</option>
-        {choices.map((choice) => <option key={choice.candidateId} value={choice.candidateId}>
-          {choice.title || choice.candidateId}
-        </option>)}
-        </Select>
-      </div>}
+      {choices && <>
+        <Button size="sm" disabled={row.choosing || job.busy} aria-haspopup="menu" onClick={(event) => setAnchor(event.currentTarget)}>
+          {text.chooseWork} <Icon name="chevron-down" size={16} />
+        </Button>
+        {anchor && <CandidateMenu anchor={anchor} placement="bottom-start" candidates={choices} onClose={(restore) => { if (restore) anchor.focus(); setAnchor(null); }}
+          onChoose={(choice) => { (anchor.closest<HTMLElement>("aside") ?? anchor).focus({ preventScroll: true }); setAnchor(null); void job.chooseCandidate(row, choice); }} />}
+      </>}
     </div>
     {failed && !step && <Button size="sm" pending={job.busy} onClick={() => void job.retryPreview([work.folderId])}>{text.retry}</Button>}
   </li>;

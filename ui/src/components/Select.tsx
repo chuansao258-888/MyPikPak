@@ -4,6 +4,7 @@ import { Icon } from "./Icon";
 import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
 import { useFloatingPlacement } from "./floating";
+import { Truncate } from "./Truncate";
 
 interface OptionData {
   value: string;
@@ -145,7 +146,7 @@ export function Select({ id, value, onChange, size = "md", children }: {
           openList();
         }
       }}>
-      <span className="mp-select-value">{current?.label ?? ""}</span>
+      <Truncate className="mp-select-value" text={current?.label ?? ""} />
       <Icon name="chevron-down" size={16} />
     </button>
     {mounted ? createPortal(
@@ -191,7 +192,7 @@ export function Select({ id, value, onChange, size = "md", children }: {
           <li key={option.value} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} aria-disabled={option.disabled || undefined}
             className="mp-select-option" data-active={index === active ? "true" : undefined}
             onPointerEnter={() => { if (!option.disabled) setActive(index); }} onClick={() => choose(index)}>
-            <span>{option.label}</span>
+            <Truncate lines={2} text={option.label} />
             {option.value === value ? <Icon name="check" size={14} /> : null}
           </li>
         ))}

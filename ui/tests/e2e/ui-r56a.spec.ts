@@ -10,7 +10,8 @@ async function signIn(page: Page, scenario: string, width = 980, height = 700) {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
-async function expectEllipsis(target: Locator, title: string) {
+// LC-83: a one-line name is cut at the side only; `hidden` took the lower part of g, j, p and y.
+async function expectEllipsis(target: Locator, title: string, overflow = "clip visible") {
   await expect(target).toHaveAttribute("title", title);
   const style = await target.evaluate((element) => {
     const computed = getComputedStyle(element);
@@ -21,7 +22,7 @@ async function expectEllipsis(target: Locator, title: string) {
       clipped: element.scrollWidth > element.clientWidth,
     };
   });
-  expect(style).toMatchObject({ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", clipped: true });
+  expect(style).toMatchObject({ overflow, textOverflow: "ellipsis", whiteSpace: "nowrap", clipped: true });
 }
 
 test("long folder names truncate with native tooltips in card, row, title, and breadcrumb", async ({ page }) => {

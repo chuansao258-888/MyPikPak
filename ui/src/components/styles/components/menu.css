@@ -39,6 +39,12 @@
   background: var(--color-accent-tint);
 }
 
+/* LC-84: items of two parts, a name and a line of facts, are as high as their text. */
+.mp-candidate-menu { width: min(420px, calc(100vw - 16px)); }
+.mp-drive-menu.mp-candidate-menu button { height: auto; min-height: 32px; padding-block: var(--space-6); }
+.mp-candidate-content { display: block; min-width: 0; width: 100%; line-height: 20px; }
+.mp-candidate-facts { color: var(--color-ink-secondary); }
+
 .mp-sort-popover {
   width: 248px;
   height: auto;

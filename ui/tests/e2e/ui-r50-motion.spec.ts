@@ -10,9 +10,16 @@ async function openFiles(page: Page, scenario = "normal") {
 test("UI-R50-R52 animate filter and sort surfaces without moving the content column", async ({ page }) => {
   await openFiles(page);
   const folder = page.getByRole("button", { name: "文件夹", exact: true });
-  await folder.click();
   const plate = page.locator(".mp-filter-chip-indicator");
-  await expect.poll(() => plate.evaluate((node) => node.getAnimations().some((animation) => animation.playState === "running"))).toBe(true);
+  // Watched in every frame from before the click: the motion is shorter than two looks from outside can be apart.
+  await plate.evaluate((node) => {
+    const seen = window as unknown as { plateMoved?: boolean };
+    const look = () => { if (node.getAnimations().some((animation) => animation.playState === "running")) seen.plateMoved = true; else requestAnimationFrame(look); };
+    look();
+  });
+  expect(await page.evaluate(() => Boolean((window as unknown as { plateMoved?: boolean }).plateMoved)), "nothing moves before the click").toBe(false);
+  await folder.click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { plateMoved?: boolean }).plateMoved))).toBe(true);
   await expect.poll(async () => {
     const [indicator, chip] = await Promise.all([plate.boundingBox(), folder.boundingBox()]);
     return indicator && chip ? Math.abs(indicator.x - chip.x) <= 1 && Math.abs(indicator.width - chip.width) <= 1 : false;

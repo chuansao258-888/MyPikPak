@@ -3,9 +3,7 @@ import {
   Button, EmptyState, Icon, InlineNotice, LoadingState, PageHeader, SelectAllButton, SelectionActionBar,
   SelectionSummary, SpaceNotice, type SelectionAction,
 } from "../../../components";
-import { DriveMenu } from "../../../components/DriveMenu";
 import { FilterChip, FilterChips } from "../../../components/FilterChips";
-import { MenuItem } from "../../../components/MenuItem";
 import { usePagePanel } from "../../../components/page";
 import { selectAllCommand } from "../../../components/page/pageCommands";
 import { useBlankClickClear } from "../../../components/useBlankClickClear";
@@ -15,6 +13,7 @@ import { useWindowedList } from "../../../components/useWindowedList";
 import { driveSpaceCode } from "../../../domain/driveSpace";
 import { formatCount } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
+import { CandidateMenu } from "../components/CandidateMenu";
 import { failedRows, rowFailed } from "../components/scrapeResult";
 import { workUnread } from "../domain/workLabel";
 import { ScrapeStopDialog } from "../components/ScrapeStopDialog";
@@ -215,16 +214,13 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
           </div>
         )}
         {menu && choices ? (
-          <DriveMenu label={text.choose} anchor={menu.anchor} placement="bottom-end"
-            onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}>
-            {choices.map((choice) => (
-              <MenuItem key={choice.candidateId} onClick={() => {
-                navigation.itemRefs.current.get(menu.folderId)?.focus({ preventScroll: true });
-                setMenu(null);
-                void actions.chooseCandidate(menuRow!, choice);
-              }}>{choice.title || choice.candidateId}</MenuItem>
-            ))}
-          </DriveMenu>
+          <CandidateMenu anchor={menu.anchor} candidates={choices}
+            onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}
+            onChoose={(choice) => {
+              navigation.itemRefs.current.get(menu.folderId)?.focus({ preventScroll: true });
+              setMenu(null);
+              void actions.chooseCandidate(menuRow!, choice);
+            }} />
         ) : null}
         {pageMenu}
       </div>

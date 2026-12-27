@@ -10,7 +10,8 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-22);
-  margin-top: var(--space-16);
+  /* UI-83: 16 px under the path row, of which the scroller of the page has a part. */
+  margin-top: calc(var(--space-16) - var(--pinned-content-gap));
   color: var(--color-ink-primary);
 }
 .mp-work-main { min-width: 0; max-width: 860px; }

@@ -34,7 +34,7 @@ async function openLibraryWorkPage(page: Page, width: number): Promise<void> {
   await card.scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   await card.locator(".mp-work-poster-title").dblclick();
-  await expect(panel.getByRole("navigation", { name: "面包屑" })).toBeVisible();
+  await expect(page.locator(".mp-library-sticky").getByRole("navigation", { name: "面包屑" })).toBeVisible();
 }
 
 async function mountPlayerOverWorkspace(page: Page, scenario: string) {

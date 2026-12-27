@@ -254,7 +254,9 @@ test("col_3a_route_change_clears_selection_focuses_title", async ({ page }) => {
   await openPoster(page);
   await expect(heading(page, film)).toBeFocused();
   await back(page).click();
-  await expect(collectionHeading(page, collection)).toBeFocused();
+  // LC-82: the opened list has the focus, named like its title, so that PageDown, Home and End move it.
+  await expect(collectionHeading(page, collection)).toBeVisible();
+  await expect(stage(page).getByRole("region", { name: collection, exact: true })).toBeFocused();
   await expect(stage(page).locator("[aria-selected=true]")).toHaveCount(0);
 });
 

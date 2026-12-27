@@ -70,7 +70,7 @@ describe("FB-06 toast slot (user 2026-12-19)", () => {
 
 describe("L16/L17/L18 scrape panel", () => {
   const CANDIDATE: ScrapeCandidate = {
-    candidateId: "one", title: "示例作品", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [],
+    candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "示例作品", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [],
   };
 
   function work(index: number): LibraryWork {

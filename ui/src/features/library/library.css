@@ -27,7 +27,7 @@
 /* V12: only carries inert for the wall and what belongs to it; it has no box of its own. */
 .mp-library-wall-rows { display: contents; }
 /* UI-83: the path row stands as far below the counts line as that line below the title. */
-.mp-library-sticky-inner > .mp-work-route-bar { margin-top: var(--space-6); }
+.mp-library-sticky-inner > .mp-work-route-bar { margin-top: var(--space-16); }
 .mp-library-landing { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .mp-library-landing .mp-empty-state { max-width: 480px; text-align: center; }
 .mp-library-shelves { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-8) 0 var(--space-14); }
@@ -108,7 +108,7 @@
 .mp-library-code { display: flex; align-items: flex-start; gap: var(--space-8); flex-wrap: wrap; width: 100%; }
 .mp-library-code-field { display: flex; flex-direction: column; gap: var(--space-6); flex: 1 1 100px; min-width: 0; }
 .mp-library-code-actions { display: flex; align-items: center; gap: var(--space-8); flex: none; }
-.mp-scrape-row .mp-select-trigger { width: calc(100% - var(--scrape-title-x)); margin: var(--space-8) 0 0 var(--scrape-title-x); }
+.mp-scrape-body > .mp-btn { align-self: flex-start; margin: var(--space-8) 0 0 var(--scrape-title-x); }
 /* LUR2-6: 写入未完成 is a normal white card with the danger colour only on the
    round "!" and the hairline border — in the work page's right column and in
    the drawer list alike. */

@@ -3,13 +3,13 @@ import type { PreviewSwitches } from "./switches";
 
 type State = NonNullable<PreviewSwitches["scrape"]>;
 const JOB = "preview-scrape";
-const candidate: ScrapeCandidate = { candidateId: "one", title: "影库示例作品", cover: "dmm_official_hd", tags: 0, actors: 0, directors: 0, fields: ["cover"] };
+const candidate: ScrapeCandidate = { candidateId: "one", maker: "示例厂商 A", releaseDate: "2024-03-15", runtimeMin: 121, performers: ["示例演员甲", "示例演员乙"], title: "影库示例作品", cover: "dmm_official_hd", tags: 0, actors: 0, directors: 0, fields: ["cover"] };
 
 function result(index: number): { outcome: ScrapeOutcome; refusedBy?: "jav_db" } {
   const covers = ["no_official_cover", "cover_unreachable", "jav_db_clean", "jav_db_marked"] as const;
   if (index < 4) return { outcome: { kind: "matched", value: { ...candidate, cover: covers[index]!, fields: index < 2 ? [] : ["cover"] } } };
   if (index < 7) return { outcome: { kind: "matched", value: candidate } };
-  if (index < 9) return { outcome: { kind: "ambiguous", value: [candidate, { ...candidate, candidateId: "two", title: "影库示例作品 · 版本二" }] } };
+  if (index < 9) return { outcome: { kind: "ambiguous", value: [candidate, { ...candidate, candidateId: "two", maker: "示例厂商 B", releaseDate: "2023-06-20", runtimeMin: 98, performers: ["示例演员丙"], title: "影库示例作品 · 版本二 · 这是一段用于展示长名称的中性示例文字，记录一场平静的旅行和沿途风景，以及朋友们共同度过的美好时光和更多日常故事" }] } };
   if (index < 11) return { outcome: { kind: "not_found" } };
   if (index === 11) return { outcome: { kind: "failed", value: "network_failed" } };
   return { outcome: { kind: "failed", value: "network_failed" }, refusedBy: "jav_db" };

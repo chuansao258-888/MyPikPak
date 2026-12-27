@@ -43,7 +43,7 @@ for (const width of [1440, 980]) {
     await expect(page.locator("[data-page-shell]")).toHaveCount(0);
     const list = page.getByRole("listbox", { name: "刮削作品" });
     await page.getByRole("button", { name: /^待选 [1-9]/ }).click();
-    await list.getByRole("button", { name: "选择版本" }).first().click();
+    await list.getByRole("button", { name: "选择作品" }).first().click();
     await page.getByRole("menuitem", { name: /特别版/ }).click();
     await page.getByRole("button", { name: /^全部 / }).click();
     const write = page.getByRole("button", { name: /^写入云盘（[1-9]/ });

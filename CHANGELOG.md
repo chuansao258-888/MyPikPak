@@ -62,6 +62,7 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 
 #### Fixed
 
+- **When several works share a number, nothing told which one to take.** Only titles were listed, and long ones lay on each other. Each work now shows its maker, date, length and performers.
 - **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added. The poster in 影库 changes at once too; before, it took a restart of the app.
 - **A write that was still running was shown as 写入未完成 · 写入中断** on the page of the work, although it then succeeded. Only a write that has really failed is listed there now.
 - The ⋯ menu on the page of a work no longer touches the buttons above it.
@@ -73,6 +74,7 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 - **Without a network, moving along a playing video stopped it with no message.** It now reconnects once by itself at the place you chose; if that fails it shows the reason and 重试. A video that broke off is no longer kept as watched to the end.
 - **A new folder or a rename without network left an entry that does not exist, and 重新核对 could not remove it.** A request that was never sent now fails at once and the list goes back; when the result is uncertain, the check shows what is really there.
 - **A manual refresh without a network showed no message.** It now shows 「刷新失败，显示的是上次的内容」 and leaves the files already shown in place.
+- Selecting files while a batch rename runs no longer puts one bottom bar over the other.
 
 #### Removed
 

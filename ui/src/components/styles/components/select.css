@@ -1,8 +1,7 @@
 /* Form controls: toggle switch, checkbox, custom select (REF-1c). */
 
-/* W4 (styles-ownership): Select renders the value label class; the layout comes from
-   the trigger rule below, so the base definition is intentionally unstyled. */
-.mp-select-value { }
+/* LC-84: the closed control stays one line; an option of the open list has two at most. */
+.mp-select-value { min-width: 0; }
 
 .mp-toggle {
   display: block;
@@ -114,8 +113,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
-  height: 34px;
-  padding: 0 var(--space-10);
+  min-height: 34px;
+  padding: var(--space-6) var(--space-10);
+  line-height: 20px;
   border-radius: var(--radius-9);
   font-size: var(--font-size-14);
   color: var(--color-ink-primary);
@@ -124,7 +124,7 @@
 
 .mp-select-option[data-active="true"] { background: var(--color-slate-06); }
 .mp-select-option[aria-selected="true"] { color: var(--color-accent-text); font-weight: 500; }
-.mp-select-option svg { color: var(--color-accent-text); }
+.mp-select-option svg { color: var(--color-accent-text); flex: none; }
 
 @media (prefers-reduced-transparency: reduce) {
   .mp-select-list {

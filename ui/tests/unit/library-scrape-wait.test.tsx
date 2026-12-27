@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const JOB = "job-1";
 const CANDIDATE: ScrapeCandidate = {
-  candidateId: "one", title: "示例作品", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: ["cover"],
+  candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "示例作品", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: ["cover"],
 };
 const DETAIL = { title: "正式标题", code: "ABC-123", performers: ["演员甲", "演员乙"], releaseDate: "2020-01-02" };
 
@@ -217,9 +217,9 @@ describe("LIB-B31 attempts", () => {
     });
     expect(await screen.findByText("匹配")).toBeVisible();
 
-    const select = screen.getByRole("combobox");
+    const select = screen.getByRole("button", { name: "选择作品" });
     fireEvent.click(select);
-    fireEvent.click(await screen.findByRole("option", { name: /候选二/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /候选二/ }));
     await waitFor(() => expect(h.port.scrapeChoose).toHaveBeenCalledWith({
       expectedSessionId: "session", jobId: JOB, folderId: "lib-work-2", candidateId: "two",
     }));

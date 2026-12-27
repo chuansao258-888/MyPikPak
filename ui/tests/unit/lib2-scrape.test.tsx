@@ -12,7 +12,7 @@ import { IncompleteWrites, ScrapePanel } from "../../src/features/library/compon
 afterEach(cleanup);
 
 const CANDIDATE: ScrapeCandidate = {
-  candidateId: "one", title: "示例作品", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [],
+  candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "示例作品", cover: "dmm_official_hd", tags: 1, actors: 1, directors: 0, fields: [],
 };
 
 function work(index: number): LibraryWork {
@@ -256,8 +256,8 @@ describe("LIB2-3 progress of the writes", () => {
     expect(panel).not.toHaveTextContent("lib-work-4");
 
     // Pick candidate on row 2 before retrying failures so choice and check mark must stay.
-    fireEvent.click(within(panel).getByRole("combobox"));
-    fireEvent.click(await screen.findByRole("option", { name: "候选二" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "选择作品" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "候选二" }));
     await waitFor(() => expect(port.scrapeChoose).toHaveBeenCalledWith({
       expectedSessionId: "session", jobId: "job-r", folderId: "lib-work-2", candidateId: "two",
     }));

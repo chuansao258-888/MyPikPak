@@ -1884,6 +1884,10 @@ export type LibraryActorPhotosStartInput = {
 export type LibraryCandidateDto = {
 	candidateId: string,
 	title: string,
+	maker: string,
+	releaseDate: string,
+	runtimeMin: number | null,
+	performers: string[],
 	cover: CoverSource,
 	tags: number,
 	actors: number,

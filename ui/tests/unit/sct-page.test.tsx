@@ -25,7 +25,7 @@ window.requestIdleCallback ??= (run) => { run({ didTimeout: false, timeRemaining
 
 afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); renders.clear(); });
 
-const HIT: ScrapeCandidate = { candidateId: "one", title: "示例版本一", cover: "dmm_official_hd", tags: 1, actors: 0, directors: 0, fields: ["cover"] };
+const HIT: ScrapeCandidate = { candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "示例版本一", cover: "dmm_official_hd", tags: 1, actors: 0, directors: 0, fields: ["cover"] };
 const MATCHED: ScrapeOutcome = { kind: "matched", value: HIT };
 const AMBIGUOUS: ScrapeOutcome = { kind: "ambiguous", value: [HIT, { ...HIT, candidateId: "two", title: "示例版本二" }] };
 const NOT_FOUND: ScrapeOutcome = { kind: "not_found" };
@@ -181,8 +181,8 @@ describe("page 刮削", () => {
     const fake = makePort({ results: MIXED });
     fake.calls.scrapeChoose.mockImplementation(() => new Promise(() => undefined));
     await show(fake.port);
-    expect(rowOf("b")).toHaveTextContent("2 个版本，请选择");
-    press("b", "选择版本");
+    expect(rowOf("b")).toHaveTextContent("2 部作品，请选择");
+    press("b", "选择作品");
     fireEvent.click(await screen.findByRole("menuitem", { name: "示例版本二" }));
     expect(rowOf("b")).toHaveTextContent("匹配");
     expect(rowOf("b")).toHaveFocus();

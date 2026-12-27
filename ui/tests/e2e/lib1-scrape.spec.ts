@@ -24,7 +24,7 @@ for (const width of [1440, 980]) {
     await expect(card.getByText("查找完成 6 / 6", { exact: true })).toBeVisible();
     const rows = scrape.locator(".mp-task-row");
     const results = scrape.locator(".mp-scrape-page-result");
-    for (const label of ["2 个版本，请选择", "未找到匹配", "失败", "无封面", "+3 个标签，+1 位演员"]) {
+    for (const label of ["2 部作品，请选择", "未找到匹配", "失败", "无封面", "+3 个标签，+1 位演员"]) {
       await expect(results.filter({ hasText: label }).first()).toBeVisible();
     }
     await expect(scrape.locator('.mp-task-row[data-state="matched"] .mp-scrape-page-result').first()).toContainText("匹配");
@@ -51,7 +51,7 @@ for (const width of [1440, 980]) {
       await expect(writable).toHaveCount(left - 1);
     }
     await expect(card.getByRole("button", { name: "写入云盘（0）", exact: true })).toBeDisabled();
-    await ambiguous.getByRole("button", { name: "选择版本", exact: true }).click();
+    await ambiguous.getByRole("button", { name: "选择作品", exact: true }).click();
     await page.getByRole("menuitem", { name: /特别版/ }).click();
     const commit = card.getByRole("button", { name: "写入云盘（1）", exact: true });
     await expect(commit).toBeEnabled();

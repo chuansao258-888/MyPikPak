@@ -7,7 +7,7 @@ const work: LibraryWork = {
   folderId: "one", rootId: "root", state: "unscraped", visible: true, code: null, manualCode: null,
   title: null, releaseDate: null, discoveredAtMs: 0, hasSubtitle: false, subtitleCount: 0,
 };
-const hit: ScrapeCandidate = { candidateId: "one", title: "one", cover: "no_official_cover", tags: 0, actors: 0, directors: 0, fields: [] };
+const hit: ScrapeCandidate = { candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "one", cover: "no_official_cover", tags: 0, actors: 0, directors: 0, fields: [] };
 
 describe("shared scrape result", () => {
   it("sct_3a_explains_missing_and_unreachable_covers", () => {

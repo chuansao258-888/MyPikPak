@@ -17,6 +17,7 @@ async function mount(count = 5) {
   });
   const works = all.filter((work) => work.code && work.folderId !== "lib-work-40").slice(0, count);
   const commit = vi.spyOn(port, "scrapeCommit");
+  const choose = vi.spyOn(port, "scrapeChoose");
   const cancel = vi.spyOn(port, "scrapeCancel");
   const retry = vi.spyOn(port, "writeRetry");
   const discard = vi.spyOn(port, "writeDiscard");
@@ -32,7 +33,7 @@ async function mount(count = 5) {
   render(<Panel />);
   fireEvent.click(screen.getByText("start"));
   await screen.findByText("匹配");
-  return { commit, cancel, retry, discard, works, emit: subscribe.mock.calls[0]![0] };
+  return { commit, choose, cancel, retry, discard, works, emit: subscribe.mock.calls[0]![0] };
 }
 
 it("lib_b08_panel_states", async () => {
@@ -48,9 +49,10 @@ it("lib_b21_panel_shows_only_additions", async () => {
   expect(screen.queryByText(/通常版/)).toBeNull();
 });
 
-it("ambiguous-cannot-commit-until-chosen", async () => {
-  const { commit, works } = await mount(2);
-  const select = await screen.findByRole("combobox");
+it("lc84_ambiguous_cannot_commit_until_chosen", async () => {
+  const { commit, choose, works } = await mount(2);
+  const select = await screen.findByRole("button", { name: "选择作品" });
+  expect(screen.queryByRole("combobox")).toBeNull();
   const checkbox = select.closest("li")!.querySelector("input")!;
   expect(checkbox.disabled).toBe(true);
   // The other work is matched and ticked; without it only this one is left to write.
@@ -58,7 +60,8 @@ it("ambiguous-cannot-commit-until-chosen", async () => {
   const write = screen.getByRole("button", { name: "写入云盘" }) as HTMLButtonElement;
   expect(write.disabled).toBe(true);
   fireEvent.click(select);
-  fireEvent.click(await screen.findByRole("option", { name: /特别版/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /特别版/ }));
+  await waitFor(() => expect(choose).toHaveBeenCalledWith(expect.objectContaining({ folderId: works[1]!.folderId, candidateId: "two" })));
   await waitFor(() => expect(write.disabled).toBe(false));
   fireEvent.click(write);
   await waitFor(() => expect(commit).toHaveBeenCalledWith(expect.objectContaining({

@@ -80,7 +80,7 @@ function ScrapeTaskRowView(props: ScrapeTaskRowProps) {
   } else if (kind === "lookup") {
     buttons = <>
       {row!.outcome?.kind === "ambiguous" ? (
-        <IconButton size="sm" label={text.chooseVersion} disabled={row!.choosing} aria-haspopup="menu"
+        <IconButton size="sm" label={text.chooseOne} disabled={row!.choosing} aria-haspopup="menu"
           onClick={(event) => onChoose(folderId, event.currentTarget)}><Icon name="chevron-down" size={16} /></IconButton>
       ) : null}
       <IconButton size="sm" label={text.leftOut} onClick={(event) => { stay(event); actions.leaveOut(folderId); }}><Icon name="x" size={16} /></IconButton>

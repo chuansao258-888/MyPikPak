@@ -56,7 +56,7 @@ it("sct_perf_event_the_ledger_of_the_writes_keeps_the_same_limit", async () => {
   } as unknown as LibraryPort;
   const { result } = renderHook(() => useScrapeJob(port, "s", async () => undefined, works));
   await act(async () => { await result.current.startPreview(works); });
-  const hit = { candidateId: "one", title: "示例", cover: "dmm_official_hd" as const, tags: 0, actors: 0, directors: 0, fields: [] };
+  const hit = { candidateId: "one", maker: "", releaseDate: "", runtimeMin: null, performers: [], title: "示例", cover: "dmm_official_hd" as const, tags: 0, actors: 0, directors: 0, fields: [] };
   act(() => {
     for (let index = 0; index < WRITES; index += 1) {
       emit.look!({ sessionId: "s", jobId: "job", folderId: `w${index}`, attempt: 1, outcome: { kind: "matched", value: hit } });

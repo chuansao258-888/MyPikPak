@@ -39,7 +39,7 @@ async function coverRatio(page: Page): Promise<number> {
 }
 
 async function backToWall(page: Page): Promise<void> {
-  await page.getByTestId("library-content-panel").getByRole("navigation", { name: "面包屑" }).getByRole("button").first().click();
+  await page.locator(".mp-library-sticky").getByRole("navigation", { name: "面包屑" }).getByRole("button").first().click();
   await expect(page.locator(".mp-work-poster-wall")).toBeVisible();
 }
 

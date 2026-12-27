@@ -137,7 +137,7 @@ for (const width of [1440, 980]) {
     await card.locator(".mp-work-poster-title").dblclick();
     // LUR2-4: the work page is identified by its real path (the old 返回作品列表
     // button is gone).
-    await expect(panel.getByRole("navigation", { name: "面包屑" })).toBeVisible();
+    await expect(page.locator(".mp-library-sticky").getByRole("navigation", { name: "面包屑" })).toBeVisible();
 
     const coverButton = panel.getByRole("button", { name: "查看封面" });
     await expect(coverButton).toBeVisible();
