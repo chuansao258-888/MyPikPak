@@ -1,4 +1,4 @@
-import { foldLibraryName, type LibraryActorPhotoProgress, type LibraryEntity, type LibraryEntityRef, type LibraryFacetFilter, type LibraryPort, type LibraryRoot, type LibraryWork, type LibraryWorkDetail } from "../../src/domain/library";
+import { foldLibraryName, type LibraryActorPhotoProgress, type LibraryEntity, type LibraryEntityRef, type LibraryFacetFilter, type LibraryPort, type LibraryRoot, type LibraryTagGroup, type LibraryWork, type LibraryWorkDetail } from "../../src/domain/library";
 import { syntheticScrape } from "./libraryScrape";
 import { syntheticOrganize, type SyntheticOrganizeMode } from "./libraryOrganize";
 import { scrapeStatePort } from "./scrapeStates";
@@ -8,7 +8,28 @@ const ACTORS = ["桜井みお", "白石ゆな", "七瀬りん", "水野あかり
 const SERIES = ["夏の記憶", "放課後シリーズ", "ドキュメント密着", "温泉旅行記", "一日彼女", "初体験"];
 const STUDIOS = ["Moonlight", "S-Line", "Aurora", "Prestige Lab", "Kaname", "Blue Room"];
 const LABELS = ["Moonlight", "S-Line"];
-const TAGS = ["单体作品", "高画质", "剧情", "中文字幕", "制服", "温泉", "独家", "旅行", "企划", "偶像", "4K", "校园", "长腿", "姐姐", "OL", "职场", "恋爱", "纯爱", "第一人称", "超长"];
+const TAGS = ["单体作品", "高画质", "剧情", "中文字幕", "制服", "温泉", "独家", "旅行", "企划", "偶像", "4K", "美食", "长腿", "姐姐", "OL", "职场", "恋爱", "纯爱", "第一人称", "超长"];
+const TAG_GROUPS: Record<string, LibraryTagGroup> = {
+  "单体作品": "kind",
+  "剧情": "kind",
+  "高画质": "medium",
+  "中文字幕": "medium",
+  "4K": "medium",
+  "制服": "costume",
+  "温泉": "theme",
+  "旅行": "theme",
+  "企划": "theme",
+  "美食": "theme",
+  "职场": "theme",
+  "恋爱": "theme",
+  "纯爱": "theme",
+  "偶像": "character",
+  "姐姐": "character",
+  "OL": "character",
+  "长腿": "body",
+  "第一人称": "play",
+};
+const tagGroup = (name: string): LibraryTagGroup | null => TAG_GROUPS[name] ?? null;
 
 export const LIBRARY_WORKS = 40;
 
@@ -41,6 +62,7 @@ const ACTOR_PHOTO_STOP_DELAY_MS = 120;
 
 export interface SyntheticLibraryOptions {
   scrape?: PreviewSwitches["scrape"];
+  site?: PreviewSwitches["site"];
   works?: number;
   actorPhotoDelayMs?: number;
   actorPhotos?: "closed" | "failed";
@@ -56,6 +78,11 @@ const actorAvatar = (index: number) => index % 4 === 3 ? null : `lib-avatar-${in
 function actorPhotoDataUrl(entityId: number, photoAt: number): string {
   const hue = (entityId * 37 + photoAt % 360) % 360;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><rect width="200" height="200" fill="hsl(${hue}, 45%, 82%)"/><circle cx="100" cy="88" r="52" fill="hsl(${(hue + 40) % 360}, 55%, 52%)"/><rect x="42" y="144" width="116" height="56" rx="28" fill="hsl(${(hue + 80) % 360}, 50%, 44%)"/></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function candidatePictureDataUrl(color: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="336" height="224"><rect width="336" height="224" fill="${color}"/></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
@@ -216,6 +243,23 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
   const port: LibraryPort = {
     ...syntheticScrape((session) => visible(session), key, options.scrapeStepDelayMs, options.scrapeLastCovers),
     ...syntheticOrganize(key, options),
+    async candidatePictures({ expectedSessionId, jobId }) {
+      key(expectedSessionId);
+      void jobId;
+      return {
+        pictures: [
+          { candidateId: "one", url: candidatePictureDataUrl("#c73d5a") },
+          { candidateId: "two", url: null },
+        ],
+      };
+    },
+    async workLength({ expectedSessionId }) {
+      key(expectedSessionId);
+      return { minutes: 121 };
+    },
+    async siteOpen() { return { passed: false }; },
+    async siteForget() {},
+    async siteState() { return { known: false }; },
     async rootsList({ expectedSessionId }) { return [...(roots.get(key(expectedSessionId)) ?? [])]; },
     async rootsImport({ expectedSessionId, folderIds, contentKind }) {
       const account = key(expectedSessionId); const values = roots.get(account) ?? [];
@@ -292,7 +336,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       } else if (kind === "tag") {
         const data = state(expectedSessionId);
         values = [...data.tags.entries()].map(([entityId, name]) => ({
-          entityId, kind: "tag" as const, name,
+          entityId, kind: "tag" as const, name, group: tagGroup(name),
           count: [...folderIds].filter((folder) => (data.workTags.get(folder) ?? []).includes(entityId)).length,
           avatarEntryId: null, recentFolderIds: [],
         }));
@@ -325,7 +369,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       } else if (kind === "tag") {
         const data = state(expectedSessionId);
         values = [...data.tags.entries()].map(([entityId, name]) => ({
-          entityId, kind: "tag" as const, name,
+          entityId, kind: "tag" as const, name, group: tagGroup(name),
           count: visible(expectedSessionId).filter((work) => (data.workTags.get(work.folderId) ?? []).includes(entityId)).length,
           avatarEntryId: null, recentFolderIds: [],
         }));
@@ -489,5 +533,5 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       }
     },
   };
-  return options.scrape ? scrapeStatePort(port, options.scrape) : port;
+  return options.scrape ? scrapeStatePort(port, options.scrape, options.site) : port;
 }

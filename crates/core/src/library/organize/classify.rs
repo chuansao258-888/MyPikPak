@@ -78,6 +78,11 @@ pub fn family_number(code: &ExtractedCode) -> FamilyNumber {
         CodeKind::Fc2 => ("fc2".to_owned(), trim_number(&all_digits)),
         CodeKind::Heyzo => ("heyzo".to_owned(), trim_number(&all_digits)),
         CodeKind::Carib => ("carib".to_owned(), trim_number(&all_digits)),
+        // The three sister sites count their works separately.
+        CodeKind::H4610 => {
+            let page = value.trim_end_matches(|c: char| c.is_ascii_digit());
+            (format!("h4610:{page}"), trim_number(last_digits))
+        }
         CodeKind::D2Pass(variant) => (format!("d2pass:{variant:?}"), trim_number(&all_digits)),
         CodeKind::Unknown => ("unknown".to_owned(), trim_number(&all_digits)),
     };

@@ -87,6 +87,7 @@ pub struct AppState {
     pub display_store: Arc<dyn FolderDisplayStore>,
     pub trash: Arc<TrashService>,
     pub(crate) scrape: Option<super::library::ScrapeRuntime>,
+    pub(crate) site_browser: Option<Arc<super::site_browser::SiteBrowser>>,
     pub(crate) library_sync_notifier: Arc<super::library_sync::DesktopSyncNotifier>,
     pub(crate) nfo_reader: Option<Arc<mypikpak_core::library::nfo_read::MediaNfoReader>>,
     pub(crate) preview_job: Mutex<Option<(String, String, String)>>,

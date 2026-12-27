@@ -6,6 +6,7 @@
 [data-state="matched"] .mp-scrape-page-result,
 [data-state="done"] .mp-scrape-page-result { color: var(--color-success); }
 [data-state="ambiguous"] .mp-scrape-page-result { color: var(--color-accent-text); }
+[data-state="needs-check"] .mp-scrape-page-result { color: var(--color-accent-link); }
 [data-state="failed"] .mp-scrape-page-result,
 [data-state="not_found"] .mp-scrape-page-result { color: var(--color-danger-text); }
 [data-state="no-cover"] .mp-scrape-page-result { color: var(--color-warn-text); }

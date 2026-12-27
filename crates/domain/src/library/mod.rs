@@ -5,7 +5,7 @@ mod work;
 
 pub use entity::{
     Entity, EntityKind, EntityPage, EntityPageItem, EntityRef, EntitySort, FacetValue, TagCount,
-    TagDeleteResult, TagEditResult, TagMergeRequired, TagRenameResult, WorkDetail,
+    TagDeleteResult, TagEditResult, TagGroup, TagMergeRequired, TagRenameResult, WorkDetail,
 };
 pub use organize::*;
 pub use scrape::*;

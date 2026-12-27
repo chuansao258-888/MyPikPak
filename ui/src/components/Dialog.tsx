@@ -36,6 +36,8 @@ export interface DialogProps {
    * active element, and only `undefined` allows the validated active-element fallback.
    */
   originElement?: HTMLElement | null;
+  /** Keys the dialog itself has no use for (arrows, Home, End), wherever the focus stands in it. */
+  onOtherKey?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onClose: () => void;
   children?: ReactNode;
 }
@@ -111,6 +113,7 @@ export function Dialog({
   footerClassName = "",
   dismissOnMask = true,
   originElement,
+  onOtherKey,
   onClose,
   children,
 }: DialogProps) {
@@ -309,6 +312,7 @@ export function Dialog({
       return;
     }
     if (event.key !== "Tab") {
+      onOtherKey?.(event);
       return;
     }
     const focusables = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));

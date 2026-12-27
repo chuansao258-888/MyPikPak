@@ -77,16 +77,25 @@ impl Rig {
             router: ScrapeRouter {
                 dmm: station("dmm", dmm),
                 maker: station("maker", maker),
+                javlibrary: station("javlibrary", Answer::Nothing),
                 javdb: station("javdb", javdb),
                 one_pondo: other.clone(),
                 ten_musume: other.clone(),
                 pacopacomama: other.clone(),
                 carib: other.clone(),
-                tokyo_hot: other,
+                carib_pr: other.clone(),
+                tokyo_hot: other.clone(),
+                fc2: other.clone(),
+                h4610: other,
             },
             log,
             code: "KV-116",
         }
+    }
+
+    fn javlibrary(mut self, answer: Answer) -> Self {
+        self.router.javlibrary = Arc::new(Station("javlibrary", answer, self.log.clone()));
+        self
     }
 
     fn asked(&self) -> Vec<&'static str> {
@@ -171,13 +180,13 @@ async fn src_m1_a_the_maker_is_asked_before_javdb() {
         let rig = Rig::new(dmm, hit(maker_page), hit(javdb_page));
         let hits = rig.look_up().await.unwrap().unwrap();
         assert_eq!(hits[0].candidate_id, "maker");
-        assert_eq!(rig.asked(), ["dmm", "maker", "javdb"]);
+        assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary", "javdb"]);
     }
     for maker in [Answer::Nothing, Answer::Fails(DomainError::NetworkFailed)] {
         let rig = Rig::new(Answer::Nothing, maker, hit(javdb_page));
         let hits = rig.look_up().await.unwrap().unwrap();
         assert_eq!(hits[0].candidate_id, "javdb");
-        assert_eq!(rig.asked(), ["dmm", "maker", "javdb"]);
+        assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary", "javdb"]);
     }
 }
 
@@ -227,7 +236,7 @@ async fn src_m1_r6_1_a_label_without_a_maker_follows_the_same_order() {
         let rig = ask(hit(maker_page), javdb);
         let hits = rig.look_up().await.expect("in time").unwrap();
         assert_eq!(hits[0].candidate_id, "dmm");
-        assert_eq!(rig.asked(), ["dmm", "javdb"]);
+        assert_eq!(rig.asked(), ["dmm", "javlibrary", "javdb"]);
     }
     for dmm in [
         Answer::Nothing,
@@ -237,7 +246,7 @@ async fn src_m1_r6_1_a_label_without_a_maker_follows_the_same_order() {
         let rig = ask(dmm, hit(javdb_page));
         let hits = rig.look_up().await.expect("in time").unwrap();
         assert_eq!(hits[0].candidate_id, "javdb");
-        assert_eq!(rig.asked(), ["dmm", "javdb"]);
+        assert_eq!(rig.asked(), ["dmm", "javlibrary", "javdb"]);
     }
 }
 
@@ -246,7 +255,7 @@ async fn src_m1_d_a_complete_hit_of_dmm_does_not_ask_the_maker() {
     let rig = Rig::new(hit(maker_page), hit(maker_page), hit(javdb_page));
     let hits = rig.look_up().await.unwrap().unwrap();
     assert_eq!(hits[0].metadata.plot, "plot");
-    assert_eq!(rig.asked(), ["dmm", "javdb"]);
+    assert_eq!(rig.asked(), ["dmm", "javlibrary", "javdb"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -254,7 +263,7 @@ async fn src_m1_a_silent_stations_leave_time_for_the_next_one() {
     let rig = Rig::new(Answer::Silent, Answer::Silent, hit(javdb_page));
     let hits = rig.look_up().await.expect("in time").unwrap();
     assert_eq!(hits[0].candidate_id, "javdb");
-    assert_eq!(rig.asked(), ["dmm", "maker", "javdb"]);
+    assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary", "javdb"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -292,21 +301,26 @@ async fn src_m1_the_memory_never_keeps_an_answer_of_the_maker() {
     let hits = mixed.remembering(Some(&memory)).await.unwrap().unwrap();
     assert!(!incomplete(&hits[0].metadata));
     let kind = crate::library::CodeKind::Censored;
-    for site in [Site::Dmm, Site::JavDb, Site::KnightsVisual] {
+    for site in [
+        Site::Dmm,
+        Site::JavDb,
+        Site::JavLibrary,
+        Site::KnightsVisual,
+    ] {
         assert!(memory.get("KV-116", kind, site).is_none(), "{site:?}");
     }
     // Without the maker the two answers are kept as before.
     let rig = Rig::new(hit(maker_page), Answer::Nothing, hit(javdb_page));
     rig.remembering(Some(&memory)).await.unwrap().unwrap();
     rig.remembering(Some(&memory)).await.unwrap().unwrap();
-    assert_eq!(rig.asked(), ["dmm", "javdb"]);
+    assert_eq!(rig.asked(), ["dmm", "javlibrary", "javdb"]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn src_m1_r6_5_a_silent_maker_has_five_seconds_of_its_own() {
     let rig = Rig::new(Answer::Nothing, Answer::Silent, hit(javdb_page));
     assert!(rig.ends_at(5_000).await);
-    assert_eq!(rig.asked(), ["dmm", "maker", "javdb"]);
+    assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary", "javdb"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -361,8 +375,220 @@ async fn src_m1_r6_9_a_cut_off_dmm_frees_its_lane_and_is_not_remembered() {
     let rig = Rig::new(Answer::Silent, Answer::Nothing, hit(complete));
     let hits = rig.observed(Some(&memory), &Lane(rig.log.clone())).await;
     assert_eq!(hits.unwrap().unwrap()[0].candidate_id, "javdb");
-    assert_eq!(rig.asked(), ["dmm", "lane free", "maker", "javdb"]);
+    assert_eq!(
+        rig.asked(),
+        ["dmm", "lane free", "maker", "javlibrary", "javdb"]
+    );
     let kind = crate::library::CodeKind::Censored;
     assert!(memory.get("KV-116", kind, Site::Dmm).is_none());
     assert!(memory.get("KV-116", kind, Site::JavDb).is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r21_a_missing_series_or_plot_asks_nobody() {
+    let dmm = hit(|m| {
+        complete(m);
+        m.plot.clear();
+        m.series.clear();
+        m.original_title.clear();
+        m.rating = None;
+    });
+    let rig = Rig::new(dmm, hit(maker_page), hit(javdb_page));
+    let hits = rig.look_up().await.unwrap().unwrap();
+    assert_eq!(hits[0].candidate_id, "dmm");
+    assert_eq!(rig.asked(), ["dmm"]);
+
+    let missing: [fn(&mut NfoMetadata); 4] = [
+        |m| m.directors.clear(),
+        |m| m.tags.clear(),
+        |m| m.actors.clear(),
+        |m| m.release_date.clear(),
+    ];
+    for clear in missing {
+        let dmm = hit(|m| {
+            complete(m);
+            clear(m);
+        });
+        let rig = Rig::new(dmm, Answer::Nothing, hit(javdb_page));
+        rig.look_up().await.unwrap().unwrap();
+        assert_eq!(rig.asked().last(), Some(&"javdb"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r7_order_is_dmm_maker_javlibrary_javdb() {
+    let rig = Rig::new(Answer::Nothing, Answer::Nothing, Answer::Nothing);
+    assert!(rig.look_up().await.unwrap().unwrap().is_empty());
+    assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary", "javdb"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r7_a_hit_of_javlibrary_ends_the_search_when_complete() {
+    let library = hit(|m| {
+        complete(m);
+        m.title = "library title".into();
+    });
+    let rig = Rig::new(Answer::Nothing, Answer::Nothing, hit(javdb_page)).javlibrary(library);
+    let hits = rig.look_up().await.unwrap().unwrap();
+    assert_eq!(hits[0].candidate_id, "javlibrary");
+    assert_eq!(hits[0].metadata.title, "library title");
+    assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r7_javdb_fills_what_javlibrary_leaves_open() {
+    let library = hit(|m| {
+        m.title = "library title".into();
+        m.studio = "library studio".into();
+    });
+    let rig = Rig::new(Answer::Nothing, Answer::Nothing, hit(javdb_page)).javlibrary(library);
+    let hits = rig.look_up().await.unwrap().unwrap();
+    let m = &hits[0].metadata;
+    assert_eq!(hits[0].candidate_id, "javlibrary");
+    assert_eq!(
+        (m.title.as_str(), m.studio.as_str()),
+        ("library title", "library studio")
+    );
+    assert_eq!(
+        (m.original_title.as_str(), m.plot.as_str()),
+        ("original", "plot")
+    );
+    assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary", "javdb"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r7_a_filled_field_is_never_overwritten() {
+    let dmm = hit(|m| {
+        m.title = "dmm title".into();
+        m.plot = "dmm plot".into();
+    });
+    let library = hit(|m| {
+        m.title = "library title".into();
+        m.plot = "library plot".into();
+        m.series = "library series".into();
+    });
+    let rig = Rig::new(dmm, Answer::Nothing, hit(javdb_page)).javlibrary(library);
+    let hits = rig.look_up().await.unwrap().unwrap();
+    let m = &hits[0].metadata;
+    assert_eq!(m.title, "dmm title");
+    assert_eq!(m.plot, "dmm plot");
+    assert_eq!(m.series, "library series");
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r7_check_is_the_answer_only_when_javdb_has_nothing() {
+    for (javdb, javdb_hits) in [
+        (hit(javdb_page), true),
+        (Answer::Nothing, false),
+        (Answer::Fails(DomainError::NetworkFailed), false),
+    ] {
+        let rig = Rig::new(Answer::Nothing, Answer::Nothing, javdb)
+            .javlibrary(Answer::Fails(DomainError::ScrapeCheckRequired));
+        let result = rig.look_up().await.unwrap();
+        if javdb_hits {
+            assert_eq!(result.unwrap()[0].candidate_id, "javdb");
+        } else {
+            assert_eq!(result.err(), Some(DomainError::ScrapeCheckRequired));
+        }
+        assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary", "javdb"]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r7_a_silent_javlibrary_leaves_time_for_javdb() {
+    let rig =
+        Rig::new(Answer::Nothing, Answer::Nothing, hit(javdb_page)).javlibrary(Answer::Silent);
+    assert!(rig.ends_at(12_000).await);
+    assert_eq!(rig.asked(), ["dmm", "maker", "javlibrary", "javdb"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r7_other_kinds_never_ask_javlibrary() {
+    for code in [
+        "010121_01",
+        "010121_001",
+        "010121-001",
+        "N1500",
+        "HEYZO-1234",
+        "FC2-PPV-1234567",
+    ] {
+        let rig = Rig {
+            code,
+            ..Rig::new(Answer::Nothing, Answer::Nothing, hit(javdb_page)).javlibrary(hit(complete))
+        };
+        rig.look_up().await.unwrap().unwrap();
+        assert!(
+            !rig.asked().contains(&"javlibrary"),
+            "{code} asked {:?}",
+            rig.asked()
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r7_a_mixture_is_not_remembered() {
+    let kind = crate::library::CodeKind::Censored;
+    let after_library = Rig {
+        code: "SSIS-001",
+        ..Rig::new(
+            hit(|m| m.title = "dmm title".into()),
+            Answer::Nothing,
+            hit(javdb_page),
+        )
+        .javlibrary(hit(complete))
+    };
+    let memory = AnswerMemory::default();
+    for _ in 0..2 {
+        let hits = after_library
+            .remembering(Some(&memory))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!incomplete(&hits[0].metadata));
+        assert!(memory.get("SSIS-001", kind, Site::Dmm).is_none());
+    }
+    assert_eq!(
+        after_library
+            .asked()
+            .iter()
+            .filter(|name| **name == "dmm")
+            .count(),
+        2
+    );
+
+    let after_javdb = Rig {
+        code: "SSIS-001",
+        ..Rig::new(
+            hit(|m| m.title = "dmm title".into()),
+            Answer::Nothing,
+            hit(complete),
+        )
+        .javlibrary(hit(|m| m.studio = "library studio".into()))
+    };
+    let memory = AnswerMemory::default();
+    for _ in 0..2 {
+        let hits = after_javdb
+            .remembering(Some(&memory))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!incomplete(&hits[0].metadata));
+        assert!(memory.get("SSIS-001", kind, Site::Dmm).is_none());
+    }
+    assert_eq!(
+        after_javdb
+            .asked()
+            .iter()
+            .filter(|name| **name == "dmm")
+            .count(),
+        2
+    );
+    assert_eq!(
+        after_javdb
+            .asked()
+            .iter()
+            .filter(|name| **name == "javlibrary")
+            .count(),
+        2
+    );
 }

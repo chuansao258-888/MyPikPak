@@ -592,6 +592,7 @@ function WorkspaceApp({
           onSessionChanged={sessionLife.handleSessionChanged}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canReconcileCloud={canReconcileCloud}
           settingsPort={settingsPort} accountPort={accountPort} accountSummaryState={accountSummaryState} preferences={prefs}
+          libraryPort={libraryPort}
           displayModes={displayModes}
           upload={upload} cloud={cloud} logoutGuard={logoutGuard}
           closeGuard={closeGuard}

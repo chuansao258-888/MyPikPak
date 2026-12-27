@@ -552,9 +552,13 @@ pub enum Site {
     SubtitleCat,
     /// COV-2 c / SRC-M1: the site of a maker, for data and covers.
     KnightsVisual,
+    JavLibrary,
+    Fc2,
+    CaribPr,
+    H4610,
 }
 impl Site {
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 15;
     pub const ALL: [Site; Self::COUNT] = [
         Site::Dmm,
         Site::JavDb,
@@ -567,6 +571,10 @@ impl Site {
         Site::Xunlei,
         Site::SubtitleCat,
         Site::KnightsVisual,
+        Site::JavLibrary,
+        Site::Fc2,
+        Site::CaribPr,
+        Site::H4610,
     ];
 }
 #[derive(Clone)]
@@ -597,6 +605,10 @@ pub enum StepTime {
 }
 pub trait ScrapeHttp: Send + Sync {
     fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse>;
+
+    fn ready(&self, _site: Site) -> LibraryFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
 
     /// SRC-M1: runs one step within its time. A step that runs out of time is
     /// dropped and gives `Ok`, so the caller sets what that means beforehand.

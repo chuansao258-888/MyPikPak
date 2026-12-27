@@ -13,9 +13,10 @@ import { useWindowedList } from "../../../components/useWindowedList";
 import { driveSpaceCode } from "../../../domain/driveSpace";
 import { formatCount } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
-import { CandidateMenu } from "../components/CandidateMenu";
-import { failedRows, rowFailed } from "../components/scrapeResult";
-import { workUnread } from "../domain/workLabel";
+import { CandidateDialog } from "../components/CandidateDialog";
+import { SiteCheckNotice } from "../components/SiteCheckNotice";
+import { failedRows, needsCheck, rowFailed } from "../components/scrapeResult";
+import { libraryWorkLabel, workUnread } from "../domain/workLabel";
 import { ScrapeStopDialog } from "../components/ScrapeStopDialog";
 import { useScrapeJobActions, useScrapeJobState } from "../scrapeJob";
 import { ScrapeSummaryCard } from "./ScrapeSummaryCard";
@@ -41,6 +42,9 @@ export interface ScrapePageProps {
 export function ScrapePage({ segments, initialFilter = "all", onFilterChange, onPageReady, onGoToLibrary }: ScrapePageProps) {
   const actions = useScrapeJobActions();
   const ready = useScrapeJobState((state) => state.ready);
+  const sessionId = useScrapeJobState((state) => state.sessionId);
+  const libraryPort = useScrapeJobState((state) => state.libraryPort);
+  const jobId = useScrapeJobState((state) => state.jobId);
   const rows = useScrapeJobState((state) => state.rows);
   const writes = useScrapeJobState((state) => state.writes);
   const unfinished = useScrapeJobState((state) => state.unfinished);
@@ -53,10 +57,11 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
   const overwrite = useScrapeJobState((state) => state.overwrite);
   const busy = useScrapeJobState((state) => state.busy);
   const retrying = useScrapeJobState((state) => state.retrying);
+  const siteCheck = useScrapeJobState((state) => state.siteCheck);
 
   const [chip, setChip] = useState<ScrapeChip>(initialFilter);
   const [selection, setSelection] = useState<readonly string[]>([]);
-  const [menu, setMenu] = useState<{ folderId: string; anchor: HTMLElement } | null>(null);
+  const [choosing, setChoosing] = useState<{ folderId: string; anchor: HTMLElement } | null>(null);
   const [asking, setAsking] = useState<"stop" | "discard" | null>(null);
 
   const { items, counts } = useScrapeRows({ rows, writes, unfinished, eligible, chip });
@@ -92,7 +97,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
   };
   const onSelect = useCallback((id: string, additive: boolean) => setSelection((current) =>
     !additive ? [id] : current.includes(id) ? current.filter((other) => other !== id) : [...current, id]), []);
-  const onChoose = useCallback((folderId: string, anchor: HTMLElement) => setMenu({ folderId, anchor }), []);
+  const onChoose = useCallback((folderId: string, anchor: HTMLElement) => setChoosing({ folderId, anchor }), []);
 
   const clearSelection = () => setSelection([]);
   const handleClearKey = useBlankClickClear(page, clearSelection, selectedIds.length > 0);
@@ -118,6 +123,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
   const ask = (action: "stop" | "discard") => (lookup.dropCount ? setAsking(action) : void actions.stopPreview());
 
   const failed = useMemo(() => failedRows(rows, unfinished), [rows, unfinished]);
+  const checkCount = useMemo(() => rows.filter(needsCheck).length, [rows]);
   const notFound = failed.some((row) => row.outcome?.kind === "not_found");
   const space = useMemo(() => {
     for (const op of unfinished) {
@@ -131,9 +137,13 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
     <Button variant="ghost" size="sm" pending={busy} onClick={() => void actions.discardAllOps()}>{text.discardAll}</Button>
   </> : undefined;
 
-  const menuRow = menu ? rows.find((row) => row.work.folderId === menu.folderId) : undefined;
-  const choices = menuRow?.outcome?.kind === "ambiguous" ? menuRow.outcome.value : null;
-  useEffect(() => { if (menu && !choices) setMenu(null); }, [menu, choices]);
+  const choosingRow = choosing ? rows.find((row) => row.work.folderId === choosing.folderId) : undefined;
+  const choices = choosingRow?.outcome?.kind === "ambiguous" ? choosingRow.outcome.value : null;
+  const choosingCode = choosingRow
+    ? choosingRow.detail?.code || choosingRow.work.manualCode || choosingRow.work.code
+      || libraryWorkLabel(names.get(choosingRow.work.folderId) ?? choosingRow.work)
+    : "";
+  useEffect(() => { if (choosing && !choices) setChoosing(null); }, [choosing, choices]);
   const reading = !counts.all && (loadingList || (lookup.visible && !error));
   const selectionActions: SelectionAction[][] = [[{
     id: "write", icon: <Icon name="upload" />, label: text.commitCount(writeIds.length), disabled: !writeIds.length, onSelect: write,
@@ -166,7 +176,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
       />
       <div className="mp-page-canvas">
         <ScrapeSummaryCard count={writeIds.length} onWrite={write} onAsk={ask} />
-        {unfinished.length || failed.length > 1 || (error && !space) ? (
+        {unfinished.length || failed.length > 1 || checkCount > 0 || (error && !space) ? (
           <div className="mp-scrape-page-lines">
             {space ? (
               <SpaceNotice code={space} labels={zhCN.driveSpace} undone={zhCN.driveSpace.undone.works(unfinished.length)}>
@@ -180,6 +190,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
                 action={<Button variant="secondary" size="sm" pending={busy}
                   onClick={() => void actions.retryPreview(failed.map((row) => row.work.folderId))}>{text.retryAll}</Button>} />
             ) : null}
+            <SiteCheckNotice count={checkCount} state={siteCheck} onOpen={actions.openSiteCheck} />
             {error && !space ? <InlineNotice tone="error" message={error} /> : null}
           </div>
         ) : null}
@@ -208,19 +219,30 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
             {items.slice(windowed.start, windowed.end).map(({ folderId, kind, row, op }) => (
               <ScrapeTaskRow key={folderId} folderId={folderId} kind={kind} row={row} op={op}
                 work={names.get(folderId) ?? row?.work} unread={workUnread(names, folderId, row?.work)} selected={selected.has(folderId)} overwrite={overwrite}
+                siteCheck={siteCheck}
                 busy={busy && (kind === "unfinished" || (kind === "lookup" && rowFailed(row!)))} retrying={op !== undefined && retrying === op.opId}
                 actions={actions} itemRef={itemRef(folderId)} onSelect={onSelect} onArrowNav={onArrowNav} onChoose={onChoose} />
             ))}
           </div>
         )}
-        {menu && choices ? (
-          <CandidateMenu anchor={menu.anchor} candidates={choices}
-            onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}
+        {choosing && choices ? (
+          <CandidateDialog
+            open
+            sessionId={sessionId ?? ""}
+            jobId={jobId}
+            folderId={choosing.folderId}
+            code={choosingCode}
+            candidates={choices}
+            port={libraryPort}
+            originElement={choosing.anchor}
+            onClose={() => setChoosing(null)}
+            onLeaveOut={() => actions.leaveOut(choosing.folderId)}
             onChoose={(choice) => {
-              navigation.itemRefs.current.get(menu.folderId)?.focus({ preventScroll: true });
-              setMenu(null);
-              void actions.chooseCandidate(menuRow!, choice);
-            }} />
+              navigation.itemRefs.current.get(choosing.folderId)?.focus({ preventScroll: true });
+              setChoosing(null);
+              void actions.chooseCandidate(choosingRow!, choice);
+            }}
+          />
         ) : null}
         {pageMenu}
       </div>

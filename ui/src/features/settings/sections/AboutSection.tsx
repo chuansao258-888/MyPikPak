@@ -4,6 +4,7 @@ import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import type { DiagnosticsStatus } from "../state/types";
 import { SettingRow } from "../components/SettingRow";
+import { SiteVerificationRow, type SiteVerificationPort } from "../components/SiteVerificationRow";
 
 export interface AboutSectionProps {
   appVersion: string;
@@ -26,6 +27,8 @@ export interface AboutSectionProps {
   cacheClearing?: boolean;
   cacheClearedMsg?: string | null;
   onClearCache?: () => Promise<unknown>;
+  libraryPort?: SiteVerificationPort;
+  sessionId?: string;
 }
 
 export function AboutSection({
@@ -48,6 +51,8 @@ export function AboutSection({
   cacheClearing = false,
   cacheClearedMsg = null,
   onClearCache,
+  libraryPort,
+  sessionId,
 }: AboutSectionProps) {
   const t = zhCN.settings.about;
   const cacheText = zhCN.settings.notifications;
@@ -117,31 +122,34 @@ export function AboutSection({
           ) : null}
         </>
       ) : null}
-      {canClearCache ? (
+      {canClearCache || (libraryPort && sessionId) ? (
         <>
           <h3 className="mp-settings-group-title">{t.sectionLocalCache}</h3>
-          <SettingRow
-            title={cacheText.clearCacheTitle}
-            description={`${cacheText.clearCacheDesc} ${cacheText.clearCacheSize(
-              cacheBytes !== null
-                ? formatByteSize(cacheBytes, "file", "", { unit: "MB", fractionDigits: 1 })
-                : cacheText.clearCacheCalculating,
-            )}`}
-            persistentNotice={cacheClearedMsg ? { tone: "info", message: cacheClearedMsg } : undefined}
-            control={() => (
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={cacheClearing}
-                onClick={(event) => {
-                  triggerRef.current = event.currentTarget;
-                  setConfirmOpen(true);
-                }}
-              >
-                {cacheText.clearCacheButton}
-              </Button>
-            )}
-          />
+          {canClearCache ? (
+            <SettingRow
+              title={cacheText.clearCacheTitle}
+              description={`${cacheText.clearCacheDesc} ${cacheText.clearCacheSize(
+                cacheBytes !== null
+                  ? formatByteSize(cacheBytes, "file", "", { unit: "MB", fractionDigits: 1 })
+                  : cacheText.clearCacheCalculating,
+              )}`}
+              persistentNotice={cacheClearedMsg ? { tone: "info", message: cacheClearedMsg } : undefined}
+              control={() => (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={cacheClearing}
+                  onClick={(event) => {
+                    triggerRef.current = event.currentTarget;
+                    setConfirmOpen(true);
+                  }}
+                >
+                  {cacheText.clearCacheButton}
+                </Button>
+              )}
+            />
+          ) : null}
+          {libraryPort && sessionId ? <SiteVerificationRow port={libraryPort} sessionId={sessionId} /> : null}
         </>
       ) : null}
       <Dialog

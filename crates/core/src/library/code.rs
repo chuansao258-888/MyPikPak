@@ -9,6 +9,7 @@ pub enum CodeKind {
     TokyoHot,
     D2Pass(D2PassVariant),
     Carib,
+    H4610,
     Unknown,
 }
 
@@ -17,6 +18,7 @@ pub enum D2PassVariant {
     OnePondo,
     TenMusume,
     Pacopacomama,
+    CaribPr,
     Ambiguous,
 }
 
@@ -31,8 +33,10 @@ impl CodeKind {
             CodeKind::D2Pass(D2PassVariant::OnePondo) => "d2pass_one_pondo",
             CodeKind::D2Pass(D2PassVariant::TenMusume) => "d2pass_ten_musume",
             CodeKind::D2Pass(D2PassVariant::Pacopacomama) => "d2pass_pacopacomama",
+            CodeKind::D2Pass(D2PassVariant::CaribPr) => "d2pass_carib_pr",
             CodeKind::D2Pass(D2PassVariant::Ambiguous) => "d2pass_ambiguous",
             CodeKind::Carib => "carib",
+            CodeKind::H4610 => "h4610",
             CodeKind::Unknown => "unknown",
         }
     }
@@ -48,8 +52,10 @@ impl CodeKind {
             "d2pass_one_pondo" => CodeKind::D2Pass(D2PassVariant::OnePondo),
             "d2pass_ten_musume" => CodeKind::D2Pass(D2PassVariant::TenMusume),
             "d2pass_pacopacomama" => CodeKind::D2Pass(D2PassVariant::Pacopacomama),
+            "d2pass_carib_pr" => CodeKind::D2Pass(D2PassVariant::CaribPr),
             "d2pass_ambiguous" => CodeKind::D2Pass(D2PassVariant::Ambiguous),
             "carib" => CodeKind::Carib,
+            "h4610" => CodeKind::H4610,
             "unknown" => CodeKind::Unknown,
             _ => return None,
         })
@@ -532,7 +538,7 @@ fn best_uncensored(upper: &str) -> Option<(u8, usize, ExtractedCode)> {
 
 fn priority(kind: &CodeKind) -> u8 {
     match kind {
-        CodeKind::Heyzo | CodeKind::Fc2 => 0,
+        CodeKind::Heyzo | CodeKind::Fc2 | CodeKind::H4610 => 0,
         CodeKind::TokyoHot => 1,
         CodeKind::Carib | CodeKind::D2Pass(_) => 2,
         CodeKind::Censored | CodeKind::Unknown => 3,
@@ -567,6 +573,9 @@ fn match_at(upper: &str, start: usize) -> Option<(usize, ExtractedCode)> {
         return Some((start + end, found));
     }
     if let Some((end, found)) = match_fc2(s) {
+        return Some((start + end, found));
+    }
+    if let Some((end, found)) = match_h4610(s) {
         return Some((start + end, found));
     }
     if let Some((end, found)) = match_tokyo_hot(s) {
@@ -635,6 +644,43 @@ fn match_fc2(s: &str) -> Option<(usize, ExtractedCode)> {
             kind: CodeKind::Fc2,
         },
     ))
+}
+
+// reuse-ignore: finds the number in a name; family_number groups numbers already found.
+fn match_h4610(s: &str) -> Option<(usize, ExtractedCode)> {
+    let site = ["H4610", "C0930", "H0930"]
+        .into_iter()
+        .find(|site| s.starts_with(*site))?;
+    let bytes = s.as_bytes();
+    let mut i = site.len();
+    match bytes.get(i) {
+        Some(b'-' | b'_' | b' ') => i += 1,
+        Some(byte) if byte.is_ascii_uppercase() => {}
+        _ => return None,
+    }
+    let name_start = i;
+    let letters = bytes[i..]
+        .iter()
+        .take_while(|byte| byte.is_ascii_alphabetic())
+        .count();
+    if !(2..=4).contains(&letters) {
+        return None;
+    }
+    i += letters;
+    let count = digits(&s[i..]);
+    if !(3..=6).contains(&count) {
+        return None;
+    }
+    i += count;
+    next_boundary(s, i).then(|| {
+        (
+            i,
+            ExtractedCode {
+                value: format!("{site}-{}", &s[name_start..i]),
+                kind: CodeKind::H4610,
+            },
+        )
+    })
 }
 
 fn match_tokyo_hot(s: &str) -> Option<(usize, ExtractedCode)> {
@@ -719,7 +765,8 @@ fn known_prefix_kind(prefix: &str) -> Option<CodeKind> {
         "1PON" | "1PONDO" => Some(CodeKind::D2Pass(D2PassVariant::OnePondo)),
         "PACO" | "PACOPACOMAMA" => Some(CodeKind::D2Pass(D2PassVariant::Pacopacomama)),
         "10MU" | "10MUSUME" => Some(CodeKind::D2Pass(D2PassVariant::TenMusume)),
-        "CARIB" | "CARIBPR" | "CARIBBEANCOM" => Some(CodeKind::Carib),
+        "CARIBPR" | "CARIBBEANCOMPR" => Some(CodeKind::D2Pass(D2PassVariant::CaribPr)),
+        "CARIB" | "CARIBBEANCOM" => Some(CodeKind::Carib),
         _ => None,
     }
 }
@@ -858,4 +905,56 @@ const TECHNICAL_WORDS: &[&str] = &[
 
 fn is_noise(value: &str) -> bool {
     TECHNICAL_WORDS.contains(&value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sbr_r15_numbers_of_the_new_sites() {
+        let cases = [
+            (
+                "caribpr 010121_001",
+                Some(("010121_001", CodeKind::D2Pass(D2PassVariant::CaribPr))),
+            ),
+            (
+                "CARIBBEANCOMPR_010121_001",
+                Some(("010121_001", CodeKind::D2Pass(D2PassVariant::CaribPr))),
+            ),
+            (
+                "caribbeancompr.com@010121_001",
+                Some(("010121_001", CodeKind::D2Pass(D2PassVariant::CaribPr))),
+            ),
+            (
+                "010121_001",
+                Some(("010121_001", CodeKind::D2Pass(D2PassVariant::Ambiguous))),
+            ),
+            ("H4610-ORI1234", Some(("H4610-ORI1234", CodeKind::H4610))),
+            ("c0930_ki220101", Some(("C0930-KI220101", CodeKind::H4610))),
+            ("h0930 ori1000", Some(("H0930-ORI1000", CodeKind::H4610))),
+            ("h4610ab999", Some(("H4610-AB999", CodeKind::H4610))),
+            ("H4610", None),
+            ("C0930-12", None),
+            ("ABC-0930", Some(("ABC-0930", CodeKind::Censored))),
+            ("FC2-PPV-1234567", Some(("FC2-PPV-1234567", CodeKind::Fc2))),
+            ("010121-001", Some(("010121-001", CodeKind::Carib))),
+            ("caribpr-010121-001", Some(("010121-001", CodeKind::Carib))),
+        ];
+        for (input, expected) in cases {
+            let got = extract_code(input, &[]).map(|code| (code.value, code.kind));
+            let want = expected.map(|(value, kind)| (value.to_owned(), kind));
+            assert_eq!(got, want, "{input}");
+        }
+        assert_eq!(
+            CodeKind::decode("d2pass_carib_pr"),
+            Some(CodeKind::D2Pass(D2PassVariant::CaribPr))
+        );
+        assert_eq!(
+            CodeKind::D2Pass(D2PassVariant::CaribPr).as_str(),
+            "d2pass_carib_pr"
+        );
+        assert_eq!(CodeKind::decode("h4610"), Some(CodeKind::H4610));
+        assert_eq!(CodeKind::H4610.as_str(), "h4610");
+    }
 }

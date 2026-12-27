@@ -1,7 +1,8 @@
 mod organize;
+use mypikpak_core::library::tag_names::tag_group;
 use mypikpak_domain::library::{
     EntityPage, EntityRef, FacetFilter, FacetValue, LibraryRoot, LibraryWork, TagCount,
-    TagDeleteResult, TagEditResult, TagRenameResult, WorkDetail,
+    TagDeleteResult, TagEditResult, TagGroup, TagRenameResult, WorkDetail,
 };
 pub use organize::*;
 use serde::{Deserialize, Serialize};
@@ -241,6 +242,20 @@ pub struct LibraryWorkDetailsInput {
 
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryWorkLengthInput {
+    pub expected_session_id: String,
+    pub folder_id: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryWorkLengthDto {
+    #[specta(type = Option<Number>)]
+    pub minutes: Option<u64>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryTagsEditInput {
     pub expected_session_id: String,
     pub request_id: String,
@@ -281,6 +296,35 @@ pub struct LibraryEntityDto {
     #[specta(type = Option<Number>)]
     pub photo_at: Option<i64>,
     pub recent_folder_ids: Vec<String>,
+    pub group: Option<LibraryTagGroupDto>,
+}
+
+#[derive(Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryTagGroupDto {
+    Theme,
+    Character,
+    Costume,
+    Body,
+    Act,
+    Play,
+    Kind,
+    Medium,
+}
+
+impl From<TagGroup> for LibraryTagGroupDto {
+    fn from(group: TagGroup) -> Self {
+        match group {
+            TagGroup::Theme => Self::Theme,
+            TagGroup::Character => Self::Character,
+            TagGroup::Costume => Self::Costume,
+            TagGroup::Body => Self::Body,
+            TagGroup::Act => Self::Act,
+            TagGroup::Play => Self::Play,
+            TagGroup::Kind => Self::Kind,
+            TagGroup::Medium => Self::Medium,
+        }
+    }
 }
 
 #[derive(Serialize, Type)]
@@ -296,20 +340,29 @@ pub struct LibraryEntitiesPageDto {
     pub missing_photos: Option<u64>,
 }
 
-impl From<EntityPage> for LibraryEntitiesPageDto {
-    fn from(page: EntityPage) -> Self {
+impl LibraryEntitiesPageDto {
+    pub fn from_page(page: EntityPage, kind: &str) -> Self {
+        let is_tag = kind == "tag";
         Self {
             items: page
                 .items
                 .into_iter()
-                .map(|item| LibraryEntityDto {
-                    entity_id: item.entity_id,
-                    kind: format!("{:?}", item.kind).to_ascii_lowercase(),
-                    name: item.name,
-                    count: item.count,
-                    avatar_entry_id: item.avatar_entry_id,
-                    photo_at: item.photo_at,
-                    recent_folder_ids: item.recent_folder_ids,
+                .map(|item| {
+                    let group = if is_tag {
+                        tag_group(&item.name).map(Into::into)
+                    } else {
+                        None
+                    };
+                    LibraryEntityDto {
+                        entity_id: item.entity_id,
+                        kind: format!("{:?}", item.kind).to_ascii_lowercase(),
+                        name: item.name,
+                        count: item.count,
+                        avatar_entry_id: item.avatar_entry_id,
+                        photo_at: item.photo_at,
+                        recent_folder_ids: item.recent_folder_ids,
+                        group,
+                    }
                 })
                 .collect(),
             next_cursor: page.next_cursor,
@@ -498,14 +551,21 @@ pub struct LibraryFacetValueDto {
     #[specta(type=Number)]
     pub count: u64,
     pub avatar_entry_id: Option<String>,
+    pub group: Option<LibraryTagGroupDto>,
 }
-impl From<FacetValue> for LibraryFacetValueDto {
-    fn from(v: FacetValue) -> Self {
+impl LibraryFacetValueDto {
+    pub fn from_value(v: FacetValue, kind: &str) -> Self {
+        let group = if kind == "tag" {
+            tag_group(&v.name).map(Into::into)
+        } else {
+            None
+        };
         Self {
             entity_id: v.entity_id,
             name: v.name,
             count: v.count,
             avatar_entry_id: v.avatar_entry_id,
+            group,
         }
     }
 }
@@ -543,6 +603,24 @@ pub struct LibraryScrapeChooseInput {
     pub job_id: String,
     pub folder_id: String,
     pub candidate_id: String,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryCandidatePicturesInput {
+    pub expected_session_id: String,
+    pub job_id: String,
+    pub folder_id: String,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryCandidatePictureDto {
+    pub candidate_id: String,
+    pub url: Option<String>,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryCandidatePicturesDto {
+    pub pictures: Vec<LibraryCandidatePictureDto>,
 }
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1043,6 +1121,27 @@ mod scrape_tests {
     }
 
     #[test]
+    fn lc84_r6_the_dto_holds_no_address() {
+        let dto = LibraryCandidatePicturesDto {
+            pictures: vec![LibraryCandidatePictureDto {
+                candidate_id: "one".into(),
+                url: Some("mypikpak-thumb://localhost/opaque".into()),
+            }],
+        };
+        let json = serde_json::to_value(dto).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "pictures": [{
+                    "candidateId": "one",
+                    "url": "mypikpak-thumb://localhost/opaque"
+                }]
+            })
+        );
+        assert!(!json.to_string().contains("https://"));
+    }
+
+    #[test]
     fn lc89_r4_time_left_is_sent() {
         let event = ScrapeProgressEvent {
             attempt: 1,
@@ -1074,6 +1173,12 @@ mod scrape_tests {
                 Some(ScrapeSourceKind::KnightsVisual),
                 serde_json::json!("knights_visual"),
             ),
+            (Some(ScrapeSourceKind::Fc2), serde_json::json!("fc2")),
+            (
+                Some(ScrapeSourceKind::CaribPr),
+                serde_json::json!("carib_pr"),
+            ),
+            (Some(ScrapeSourceKind::H4610), serde_json::json!("h4610")),
             (None, serde_json::Value::Null),
         ] {
             let dto = LibraryScrapeProgressDto::from(event(source));
@@ -1124,5 +1229,94 @@ mod scrape_tests {
         let json = serde_json::to_value(LibraryWriteProgressDto::from(event)).unwrap();
         assert_eq!(json["step"], "upload");
         assert_eq!(json["error"], "invalid_input");
+    }
+}
+
+#[cfg(test)]
+mod tag_group_tests {
+    use super::*;
+    use mypikpak_domain::library::{EntityKind, EntityPage, EntityPageItem};
+    use serde_json::{Value, json};
+
+    fn page(kind: EntityKind, name: &str) -> EntityPage {
+        EntityPage {
+            items: vec![EntityPageItem {
+                entity_id: 1,
+                kind,
+                name: name.into(),
+                count: 1,
+                avatar_entry_id: None,
+                photo_at: None,
+                recent_folder_ids: vec![],
+            }],
+            next_cursor: None,
+            total: Some(1),
+            missing_photos: None,
+        }
+    }
+
+    fn facet_value(name: &str) -> FacetValue {
+        FacetValue {
+            entity_id: 1,
+            name: name.into(),
+            count: 1,
+            avatar_entry_id: None,
+        }
+    }
+
+    #[test]
+    fn lc92_r3_only_tags_carry_a_group() {
+        for (group, wire) in [
+            (TagGroup::Theme, "theme"),
+            (TagGroup::Character, "character"),
+            (TagGroup::Costume, "costume"),
+            (TagGroup::Body, "body"),
+            (TagGroup::Act, "act"),
+            (TagGroup::Play, "play"),
+            (TagGroup::Kind, "kind"),
+            (TagGroup::Medium, "medium"),
+        ] {
+            assert_eq!(
+                serde_json::to_value(LibraryTagGroupDto::from(group)).unwrap(),
+                json!(wire)
+            );
+        }
+
+        let tag_page = serde_json::to_value(LibraryEntitiesPageDto::from_page(
+            page(EntityKind::Tag, "制服"),
+            "tag",
+        ))
+        .unwrap();
+        assert_eq!(tag_page["items"][0]["group"], json!("costume"));
+        let own_tag = serde_json::to_value(LibraryEntitiesPageDto::from_page(
+            page(EntityKind::Tag, "自分の分類"),
+            "tag",
+        ))
+        .unwrap();
+        assert_eq!(own_tag["items"][0]["group"], Value::Null);
+
+        let tag_facet =
+            serde_json::to_value(LibraryFacetValueDto::from_value(facet_value("制服"), "tag"))
+                .unwrap();
+        assert_eq!(tag_facet["group"], json!("costume"));
+        let own_facet = serde_json::to_value(LibraryFacetValueDto::from_value(
+            facet_value("自分の分類"),
+            "tag",
+        ))
+        .unwrap();
+        assert_eq!(own_facet["group"], Value::Null);
+
+        for kind in ["actor", "series", "studio", "label", "director"] {
+            let entity = serde_json::to_value(LibraryEntitiesPageDto::from_page(
+                page(EntityKind::Actor, "制服"),
+                kind,
+            ))
+            .unwrap();
+            assert_eq!(entity["items"][0]["group"], Value::Null, "{kind}");
+            let facet_dto =
+                serde_json::to_value(LibraryFacetValueDto::from_value(facet_value("制服"), kind))
+                    .unwrap();
+            assert_eq!(facet_dto["group"], Value::Null, "{kind}");
+        }
     }
 }

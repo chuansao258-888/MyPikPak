@@ -13,7 +13,7 @@ use std::sync::{
 
 use mypikpak_core::library::CodeKind;
 use mypikpak_core::library::ports::{
-    HttpRequest, HttpResponse, LibraryFuture, ScrapeClock, ScrapeHttp,
+    HttpRequest, HttpResponse, LibraryFuture, ScrapeClock, ScrapeHttp, Site,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -325,6 +325,10 @@ impl ScrapeHttp for DoorHttp {
             }
             Ok(response)
         })
+    }
+
+    fn ready(&self, site: Site) -> LibraryFuture<'_, ()> {
+        self.inner.ready(site)
     }
 }
 

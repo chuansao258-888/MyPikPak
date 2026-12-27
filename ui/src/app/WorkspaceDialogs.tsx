@@ -5,6 +5,7 @@ import type { CloudPort } from "../features/cloud-downloads";
 import { GLOBAL_DISPLAY_KEY, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError } from "../features/files";
 import { ShareCreateDialog, type SharePort } from "../features/shares";
 import type { SettingsPort } from "../features/settings";
+import type { LibraryPort } from "../domain/library";
 import type { AccountPort, AccountSummaryState } from "../features/account";
 import { QuotaDialog } from "../features/account";
 import { folderPickerLabels } from "../domain/folderPickerLabels";
@@ -48,6 +49,7 @@ export interface WorkspaceDialogsProps {
   canCreateCloud: boolean;
   canReconcileCloud: boolean;
   settingsPort?: SettingsPort;
+  libraryPort?: LibraryPort;
   accountPort?: AccountPort;
   accountSummaryState: AccountSummaryState;
   preferences: ReturnType<typeof usePreferences>;
@@ -74,6 +76,7 @@ export function WorkspaceDialogs({
   canCreateCloud,
   canReconcileCloud,
   settingsPort,
+  libraryPort,
   accountPort,
   accountSummaryState,
   preferences,
@@ -237,6 +240,8 @@ export function WorkspaceDialogs({
         <Suspense fallback={null}><SettingsModal
           open
           port={settingsPort}
+          libraryPort={libraryPort}
+          sessionId={sessionId}
           settings={preferences.settings}
           orderSettingGlobal={displayModes?.resolve(GLOBAL_DISPLAY_KEY).orderSettingGlobal ?? false}
           viewSettingGlobal={displayModes?.resolve(GLOBAL_DISPLAY_KEY).viewSettingGlobal ?? false}

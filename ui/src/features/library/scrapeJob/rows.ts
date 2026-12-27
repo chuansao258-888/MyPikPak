@@ -30,6 +30,18 @@ export interface PreviewRow {
   skipped?: boolean;
 }
 
+const CHECK_REQUIRED_CODES = new Set(["scrape_check_required", "library.scrape.check_required"]);
+
+export function needsCheck(row: PreviewRow) {
+  return !row.step && row.outcome?.kind === "failed" && CHECK_REQUIRED_CODES.has(row.outcome.value);
+}
+
+// UI-77: Failed rows have nothing to choose.
+export function rowFailed(row: PreviewRow) {
+  if (needsCheck(row)) return false;
+  return row.step ? row.step === "failed" : row.refused !== undefined || row.outcome?.kind === "failed" || row.outcome?.kind === "not_found";
+}
+
 /** The place of each work in the look-up, so that one that comes back from the writes stands where it was. */
 export class RowOrder {
   private readonly ranks = new Map<string, number>();

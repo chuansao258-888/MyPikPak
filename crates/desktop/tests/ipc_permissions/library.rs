@@ -1,5 +1,6 @@
 use crate::ipc_common::*;
 use serde_json::json;
+use std::{fs, path::Path};
 
 #[test]
 fn library_commands_are_workspace_only_and_session_fenced() {
@@ -96,6 +97,17 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 "library_scrape_choose",
                 json!({"expectedSessionId": "stale", "jobId": "j", "folderId": "f", "candidateId": "c"}),
             ),
+            ("library_site_open", json!({"expectedSessionId": "stale"})),
+            ("library_site_forget", json!({"expectedSessionId": "stale"})),
+            ("library_site_state", json!({"expectedSessionId": "stale"})),
+            (
+                "library_candidate_pictures",
+                json!({"expectedSessionId": "stale", "jobId": "j", "folderId": "f"}),
+            ),
+            (
+                "library_work_length",
+                json!({"expectedSessionId": "stale", "folderId": "f"}),
+            ),
             (
                 "library_scrape_retry",
                 json!({"expectedSessionId": "stale", "jobId": "j", "folderIds": ["f"]}),
@@ -176,4 +188,25 @@ fn library_commands_are_workspace_only_and_session_fenced() {
             assert_eq!(stale["code"], "session_changed", "{name}");
         }
     });
+}
+
+#[test]
+fn sbr_the_site_window_has_no_capability() {
+    let capabilities = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+    for entry in fs::read_dir(capabilities).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
+            continue;
+        }
+        let value: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        for window in value["windows"].as_array().into_iter().flatten() {
+            let window = window.as_str().unwrap();
+            assert!(
+                window != "*" && !window.starts_with("site-"),
+                "{} grants a capability to {window}",
+                path.display()
+            );
+        }
+    }
 }

@@ -54,7 +54,11 @@ pub async fn library_facets<R: Runtime>(
             input.query.as_deref(),
             input.limit,
         )
-        .map(|v| v.into_iter().map(Into::into).collect())
+        .map(|v| {
+            v.into_iter()
+                .map(|value| LibraryFacetValueDto::from_value(value, &input.kind))
+                .collect()
+        })
     })
     .await
     .map_err(IpcError::from)

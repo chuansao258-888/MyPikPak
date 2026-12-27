@@ -5,10 +5,11 @@
  */
 
 const LIBRARY_FAILURES = ["works", "entities", "append"] as const;
-const SCRAPE_STATES = ["running", "waiting", "writing", "writeRefused", "unfinished", "space", "many", "empty"] as const;
+const SCRAPE_STATES = ["running", "waiting", "writing", "writeRefused", "unfinished", "space", "many", "empty", "check"] as const;
 
 export interface PreviewSwitches {
   scrape?: (typeof SCRAPE_STATES)[number];
+  site?: "closed";
   libraryDelayMs?: number;
   /** The number of example works of the library scenario instead of 40; the app reads 96 in a page. */
   libraryWorks?: number;
@@ -83,6 +84,7 @@ export function parsePreviewSwitches(params: URLSearchParams): PreviewSwitches {
   const switches: PreviewSwitches = {};
   const scrape = SCRAPE_STATES.find((state) => state === params.get("scrape"));
   if (scrape) switches.scrape = scrape;
+  if (params.get("site") === "closed") switches.site = "closed";
   if (libraryDelayMs !== undefined) switches.libraryDelayMs = libraryDelayMs;
   if (libraryWorks > 0) switches.libraryWorks = libraryWorks;
   if (libraryFail !== undefined) switches.libraryFail = libraryFail;

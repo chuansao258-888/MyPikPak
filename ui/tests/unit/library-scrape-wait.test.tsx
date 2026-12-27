@@ -219,7 +219,8 @@ describe("LIB-B31 attempts", () => {
 
     const select = screen.getByRole("button", { name: "选择作品" });
     fireEvent.click(select);
-    fireEvent.click(await screen.findByRole("menuitem", { name: /候选二/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /候选二/ }));
+    fireEvent.click(screen.getByRole("button", { name: "用这部" }));
     await waitFor(() => expect(h.port.scrapeChoose).toHaveBeenCalledWith({
       expectedSessionId: "session", jobId: JOB, folderId: "lib-work-2", candidateId: "two",
     }));

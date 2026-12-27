@@ -403,7 +403,9 @@ for (const width of [1440, 980]) {
     await expect(unfinished).toHaveCount(0);
     // The second work with a number has two candidates; choosing one makes it a match.
     await scrape.getByRole("button", { name: "选择作品", exact: true }).click();
-    await page.getByRole("menuitem", { name: /特别版/ }).click();
+    const candidates = page.getByRole("dialog", { name: /有 2 部作品，选哪部？/ });
+    await candidates.getByRole("radio", { name: /特别版/ }).click();
+    await candidates.getByRole("button", { name: "用这部" }).click();
     await expect(scrape.locator('.mp-task-row[data-state="matched"]')).toHaveCount(2);
     const card = page.getByRole("region", { name: "查找进度" });
     await expect(card.getByRole("button", { name: "写入云盘（2）", exact: true })).toBeEnabled();

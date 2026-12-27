@@ -27,6 +27,7 @@ mod dom;
 pub mod http;
 mod image_decode;
 pub mod javdb;
+pub mod javlibrary;
 pub mod maker;
 pub mod official_cover;
 pub mod photos;

@@ -1,6 +1,6 @@
 import type { LibraryWriteOp, ScrapeStatus } from "../../../domain/library";
 import { failedWrite, type Ledger } from "./ledger";
-import type { PreviewRow } from "./rows";
+import { rowFailed, type PreviewRow } from "./rows";
 
 const MAX_PROGRESS_ROWS = 50;
 
@@ -35,7 +35,7 @@ export function lookupTotals(
   rows: readonly PreviewRow[], rowById: ReadonlyMap<string, PreviewRow>, committed: ReadonlySet<string>, status: ScrapeStatus | null,
 ) {
   const rowDone = rows.filter((row) => Boolean(row.outcome)).length;
-  const rowFailed = rows.filter((row) => row.outcome?.kind === "failed").length;
+  const failed = rows.filter((row) => row.outcome?.kind === "failed" && rowFailed(row)).length;
   const rowActionable = rows.filter((row) => row.outcome?.kind === "matched" || row.outcome?.kind === "ambiguous").length;
 
   let committedOnly = 0;
@@ -50,7 +50,7 @@ export function lookupTotals(
   const done = status ? Math.min(total, Math.max(status.done, localDone)) : localDone;
   return {
     committedOnly,
-    rowFailed,
+    rowFailed: failed,
     total,
     done,
     waiting: Math.max(0, total - done),

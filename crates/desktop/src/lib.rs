@@ -218,48 +218,25 @@ pub async fn thumb_http_response_async(
             }
             None => None,
         };
-        return match image {
-            Some(bytes) if !bytes.is_empty() => {
-                wiring::log_event(
-                    wiring::DiagLogLevel::Debug,
-                    "thumb",
-                    &wiring::DiagEvent {
-                        op: "legacy",
-                        code: "-",
-                        elapsed_ms: None,
-                        fields: &[(
-                            "msg",
-                            &format!(
-                                "status=200 kind=actor_photo bytes={} mime=image/jpeg",
-                                bytes.len()
-                            ),
-                        )],
-                    },
-                );
-                tauri::http::Response::builder()
-                    .status(200)
-                    .header("Cache-Control", "private, max-age=86400, immutable")
-                    .header("Content-Type", "image/jpeg")
-                    .body(bytes)
-                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
-            }
-            _ => {
-                wiring::log_event(
-                    wiring::DiagLogLevel::Debug,
-                    "thumb",
-                    &wiring::DiagEvent {
-                        op: "legacy",
-                        code: "-",
-                        elapsed_ms: None,
-                        fields: &[("msg", "status=404 kind=actor_photo")],
-                    },
-                );
-                builder
-                    .status(404)
-                    .body(Vec::new())
-                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
-            }
+        return stored_picture_response("actor_photo", image, 86_400);
+    }
+    // LC84-R6: candidate covers are fetched inside core; this protocol only
+    // receives their bytes and never sees the upstream address.
+    if let Some(candidate) = target.candidate.as_ref() {
+        let image = match (state.library.as_ref(), state.scrape.as_ref()) {
+            (Some(library), Some(runtime)) => library
+                .candidate_picture(
+                    &target.session_id,
+                    &candidate.job_id,
+                    &candidate.folder_id,
+                    &candidate.candidate_id,
+                    runtime.queue.clone(),
+                )
+                .await
+                .ok(),
+            _ => None,
         };
+        return stored_picture_response("candidate", image, 3_600);
     }
     // CLIP-3b: a task preview handle answers from the provider link the
     // CLD-01 reply carried; everything else keeps the drive-entry path.
@@ -383,6 +360,59 @@ pub async fn thumb_http_response_async(
             // provider collapsed into a bare error (host + range + reqwest kind).
             wiring::drain_thumb_diag();
             builder
+                .status(404)
+                .body(Vec::new())
+                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+        }
+    }
+}
+
+fn stored_picture_response(
+    kind: &str,
+    image: Option<Vec<u8>>,
+    max_age: u64,
+) -> tauri::http::Response<Vec<u8>> {
+    match image {
+        Some(bytes) if !bytes.is_empty() => {
+            wiring::log_event(
+                wiring::DiagLogLevel::Debug,
+                "thumb",
+                &wiring::DiagEvent {
+                    op: "legacy",
+                    code: "-",
+                    elapsed_ms: None,
+                    fields: &[(
+                        "msg",
+                        &format!(
+                            "status=200 kind={kind} bytes={} mime=image/jpeg",
+                            bytes.len()
+                        ),
+                    )],
+                },
+            );
+            tauri::http::Response::builder()
+                .status(200)
+                .header(
+                    "Cache-Control",
+                    format!("private, max-age={max_age}, immutable"),
+                )
+                .header("Content-Type", "image/jpeg")
+                .body(bytes)
+                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+        }
+        _ => {
+            wiring::log_event(
+                wiring::DiagLogLevel::Debug,
+                "thumb",
+                &wiring::DiagEvent {
+                    op: "legacy",
+                    code: "-",
+                    elapsed_ms: None,
+                    fields: &[("msg", &format!("status=404 kind={kind}"))],
+                },
+            );
+            tauri::http::Response::builder()
+                .header("Cache-Control", "no-store")
                 .status(404)
                 .body(Vec::new())
                 .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
@@ -568,4 +598,27 @@ pub fn run() {
             wiring::shutdown_on_exit(app_handle);
         }
     });
+}
+
+#[cfg(test)]
+mod lc84_r6_protocol_tests {
+    use super::stored_picture_response;
+
+    #[test]
+    fn lc84_r6_candidate_protocol_uses_jpeg_cache_and_404() {
+        let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0];
+        let ok = stored_picture_response("candidate", Some(jpeg.clone()), 3_600);
+        assert_eq!(ok.status(), 200);
+        assert_eq!(
+            ok.headers()["Cache-Control"],
+            "private, max-age=3600, immutable"
+        );
+        assert_eq!(ok.headers()["Content-Type"], "image/jpeg");
+        assert_eq!(ok.body(), &jpeg);
+
+        let missing = stored_picture_response("candidate", None, 3_600);
+        assert_eq!(missing.status(), 404);
+        let empty = stored_picture_response("candidate", Some(Vec::new()), 3_600);
+        assert_eq!(empty.status(), 404);
+    }
 }

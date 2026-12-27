@@ -49,7 +49,7 @@ pub async fn library_entities_page<R: Runtime>(
             input.query.as_deref(),
             input.limit.unwrap_or(200),
         )
-        .map(Into::into)
+        .map(|page| LibraryEntitiesPageDto::from_page(page, &input.kind))
     })
     .await
     .map_err(IpcError::from)

@@ -183,6 +183,34 @@
   box-shadow: 0 0 0 1px var(--color-danger), 0 0 0 4px var(--color-danger-ring);
 }
 
+.mp-candidate-card {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-16);
+  width: 100%;
+  padding: var(--space-10);
+  border: 2px solid var(--color-slate-14);
+  border-radius: var(--radius-14);
+  background: var(--surface-card-bg);
+  color: var(--color-ink-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mp-candidate-card:hover {
+  background: var(--surface-card-hover-bg);
+}
+
+.mp-candidate-card[aria-checked="true"] {
+  border-color: var(--color-accent);
+}
+
+.mp-candidate-card:focus-visible {
+  outline-offset: 2px;
+}
+
 /* Shared control variants */
 .mp-sr-only {
   height: 1px;

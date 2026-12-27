@@ -1,5 +1,6 @@
 export type LibraryWorkState = "unscraped" | "noCode" | "scraped" | "nfo" | "nfoInvalid" | "failed" | "missing" | "outside";
 export type LibraryEntityKind = "actor" | "series" | "studio" | "label" | "director" | "tag";
+export type LibraryTagGroup = "theme" | "character" | "costume" | "body" | "act" | "play" | "kind" | "medium";
 export interface LibraryRoot { rootId: string; contentKind: "jav"; addedAtMs: number }
 export interface LibraryWork { folderId: string; rootId: string; state: LibraryWorkState; visible: boolean; code: string | null; manualCode: string | null; title: string | null; folderName?: string | null; releaseDate: string | null; discoveredAtMs: number; hasSubtitle: boolean; subtitleCount: number }
 export interface LibraryFacetFilter { query: string; actorIds: number[]; tagIds: number[]; directorIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null; subtitle: boolean | null }
@@ -7,11 +8,12 @@ export type LibrarySort = "added" | "releaseDate" | "code" | "title";
 export type LibraryEntitySort = "count" | "name";
 /** L09: the backend counts only the first page; later pages carry null. */
 export interface LibraryWorkPage { works: LibraryWork[]; nextCursor: string | null; total: number | null }
-export interface LibraryFacetValue { entityId: number; name: string; count: number; avatarEntryId: string | null }
+export interface LibraryFacetValue { entityId: number; name: string; count: number; avatarEntryId: string | null; group?: LibraryTagGroup | null }
 export interface LibraryEntity {
   entityId: number;
   kind: LibraryEntityKind;
   name: string;
+  group?: LibraryTagGroup | null;
   count: number;
   avatarEntryId: string | null;
   /** APH: the local photo row version; null when the actor has no stored photo. */
@@ -59,7 +61,10 @@ export interface ScrapeCandidate {
   fields: string[];
   removedActors?: string[];
 }
-export type ScrapeSource = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot" | "knights_visual";
+export interface LibraryCandidatePicture { candidateId: string; url: string | null }
+export interface LibraryCandidatePictures { pictures: LibraryCandidatePicture[] }
+export interface LibraryWorkLength { minutes: number | null }
+export type ScrapeSource = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "carib_pr" | "tokyo_hot" | "h4610" | "fc2" | "knights_visual" | "jav_library";
 export type ScrapeOutcome =
   | { kind: "matched"; value: ScrapeCandidate }
   | { kind: "ambiguous"; value: ScrapeCandidate[] }
@@ -251,6 +256,11 @@ export interface LibraryOrganizePort {
 }
 
 export interface LibraryPort extends LibraryScrapePort, LibraryOrganizePort {
+  candidatePictures(input: Job & { folderId: string }): Promise<LibraryCandidatePictures>;
+  workLength(input: Session & { folderId: string }): Promise<LibraryWorkLength>;
+  siteOpen(input: Session): Promise<{ passed: boolean }>;
+  siteForget(input: Session): Promise<void>;
+  siteState(input: Session): Promise<{ known: boolean }>;
   rootsList(input: { expectedSessionId: string }): Promise<LibraryRoot[]>;
   rootsImport(input: { expectedSessionId: string; folderIds: string[]; contentKind: "jav" }): Promise<{ added: number; merged: number; alreadyIn: number }>;
   rootsMergeCount(input: { expectedSessionId: string; folderIds: string[] }): Promise<number>;

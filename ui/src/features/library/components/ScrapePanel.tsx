@@ -7,6 +7,8 @@ import { driveSpaceCode } from "../../../domain/driveSpace";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../scrapeJob";
 import { reason, rowFailed, ScrapeRow } from "./ScrapeRow";
+import { needsCheck } from "./scrapeResult";
+import { SiteCheckNotice } from "./SiteCheckNotice";
 
 const text = zhCN.library.scrape;
 
@@ -59,7 +61,8 @@ function ScrapeDock({ job, folderId, area, listTop }: {
 }) {
   const row = rowOf(job, folderId);
   const chosen = row !== undefined && row.checked && job.eligible(row);
-  const nothingToWrite = !row || rowFailed(row);
+  const check = row !== undefined && needsCheck(row);
+  const nothingToWrite = !row || rowFailed(row) || check;
   const dock = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -114,6 +117,7 @@ function ScrapeDock({ job, folderId, area, listTop }: {
       <div className="mp-scrape-scroll" ref={scroll} onScroll={(event) => { listTop.current = event.currentTarget.scrollTop; }}>
         <div>
           <IncompleteWrites job={job} folderId={folderId} />
+          <SiteCheckNotice count={check ? 1 : 0} state={job.siteCheck ?? "idle"} onOpen={job.openSiteCheck ?? (() => undefined)} />
           <ul data-choices={nothingToWrite ? "none" : undefined}>{row && <ScrapeRow job={job} row={row} />}</ul>
         </div>
       </div>

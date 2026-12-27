@@ -14,7 +14,7 @@ use crate::library::{
 };
 use mypikpak_domain::{
     error::DomainError,
-    library::{ScrapeCandidate, ScrapeOutcome},
+    library::{ScrapeCandidate, ScrapeOutcome, ScrapeSourceKind},
 };
 use std::{
     future::Future,
@@ -245,10 +245,7 @@ impl Worker {
             }
             Err(error) => Err(error),
         };
-        let refused_by = match &result {
-            Err(DomainError::ScrapeSourceUnavailable) => self.queue.sources.refusing_source(),
-            _ => None,
-        };
+        let refused_by = refused_by(&result, || self.queue.sources.refusing_source());
         let outcome = result.unwrap_or_else(|error| {
             ScrapeOutcome::Failed(crate::transfers::stable_code(error).into())
         });
@@ -263,5 +260,42 @@ impl Worker {
         let _ = self.with_job(|job| {
             job.finish_with_retry(folder, attempt.number, outcome, refused_by, retry_after_ms)
         });
+    }
+}
+
+fn refused_by(
+    result: &Result<ScrapeOutcome, DomainError>,
+    refusing_source: impl FnOnce() -> Option<ScrapeSourceKind>,
+) -> Option<ScrapeSourceKind> {
+    match result {
+        Err(DomainError::ScrapeCheckRequired) => Some(ScrapeSourceKind::JavLibrary),
+        Err(DomainError::ScrapeSourceUnavailable) => refusing_source(),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::state::{Job, Sink};
+    use super::*;
+    use crate::library::ScrapeJobEvent;
+
+    #[test]
+    fn sbr_r8_the_row_names_javlibrary() {
+        let result = Err::<ScrapeOutcome, DomainError>(DomainError::ScrapeCheckRequired);
+        let refused = refused_by(&result, || panic!("a check is not a closed JavDB door"));
+        assert_eq!(refused, Some(ScrapeSourceKind::JavLibrary));
+
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (mut job, _, _) = Job::new("session", 1, "job", &["folder".into()], Sink::Ordered(tx));
+        let outcome = ScrapeOutcome::Failed(
+            crate::transfers::stable_code(DomainError::ScrapeCheckRequired).into(),
+        );
+        job.finish_with_retry("folder", 1, outcome, refused, None);
+        let ScrapeJobEvent::Outcome(row) = rx.try_recv().unwrap() else {
+            panic!("expected an outcome row");
+        };
+        assert_eq!(row.refused_by, Some(ScrapeSourceKind::JavLibrary));
+        assert_eq!(row.retry_after_ms, None);
     }
 }

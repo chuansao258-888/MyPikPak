@@ -60,7 +60,8 @@ it("lc84_ambiguous_cannot_commit_until_chosen", async () => {
   const write = screen.getByRole("button", { name: "写入云盘" }) as HTMLButtonElement;
   expect(write.disabled).toBe(true);
   fireEvent.click(select);
-  fireEvent.click(await screen.findByRole("menuitem", { name: /特别版/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: /特别版/ }));
+  fireEvent.click(screen.getByRole("button", { name: "用这部" }));
   await waitFor(() => expect(choose).toHaveBeenCalledWith(expect.objectContaining({ folderId: works[1]!.folderId, candidateId: "two" })));
   await waitFor(() => expect(write.disabled).toBe(false));
   fireEvent.click(write);

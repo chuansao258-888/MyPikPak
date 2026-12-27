@@ -336,6 +336,7 @@ impl AppState {
             page_snapshots,
             trash: trash_service,
             scrape: None,
+            site_browser: None,
             preview_job: Default::default(),
             subtitle_worker: Default::default(),
             subtitle_server: None,

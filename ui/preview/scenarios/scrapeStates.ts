@@ -16,8 +16,8 @@ function result(index: number): { outcome: ScrapeOutcome; refusedBy?: "jav_db"; 
   return { outcome: { kind: "failed", value: "network_failed" }, refusedBy: "jav_db", retryAfterMs: 125000 };
 }
 
-export function scrapeStatePort(base: LibraryPort, state: State): LibraryPort {
-  const count = state === "many" ? 2879 : state === "writing" ? 25 : state === "running" ? 12 : state === "waiting" ? 13 : state === "writeRefused" || state === "space" ? 4 : 0;
+export function scrapeStatePort(base: LibraryPort, state: State, site?: PreviewSwitches["site"]): LibraryPort {
+  const count = state === "many" ? 2879 : state === "check" ? 2 : state === "writing" ? 25 : state === "running" ? 12 : state === "waiting" ? 13 : state === "writeRefused" || state === "space" ? 4 : 0;
   const ids = Array.from({ length: count }, (_, index) => state === "writeRefused" && index === 2 ? "sct-work-refused" : `sct-work-${index + 1}`);
   const events = new Map<string, ScrapeProgress>();
   const completed = new Set<string>();
@@ -34,7 +34,8 @@ export function scrapeStatePort(base: LibraryPort, state: State): LibraryPort {
   ] : [];
   const emitResult = (id: string, index: number) => {
     if (!active || stopped || events.has(id)) return;
-    const item = state === "waiting" || state === "running" ? result(index) : { outcome: { kind: "matched", value: candidate } as ScrapeOutcome };
+    const item = state === "check" ? { outcome: { kind: "failed", value: "scrape_check_required" } as ScrapeOutcome }
+      : state === "waiting" || state === "running" ? result(index) : { outcome: { kind: "matched", value: candidate } as ScrapeOutcome };
     const event: ScrapeProgress = { sessionId: session, jobId: JOB, folderId: id, attempt: 1, ...item };
     events.set(id, event);
     previews.forEach((handler) => handler(event));
@@ -99,6 +100,13 @@ export function scrapeStatePort(base: LibraryPort, state: State): LibraryPort {
         setTimeout(() => emitResult(folderId, index), (index + 1) * 400);
       });
       return { jobId: JOB };
+    },
+    async siteOpen({ expectedSessionId }) {
+      if (state !== "check") return { passed: false };
+      if (session && session !== expectedSessionId) return { passed: false };
+      if (site === "closed") return { passed: false };
+      await new Promise<void>((resolve) => setTimeout(resolve, 600));
+      return { passed: true };
     },
     async scrapeRetry({ expectedSessionId, jobId, folderIds }) {
       check(expectedSessionId, jobId);

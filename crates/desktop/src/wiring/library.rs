@@ -1,5 +1,8 @@
 pub(crate) mod organize;
-use super::AppState;
+use super::{
+    AppState,
+    site_browser::{SiteBrowser, SiteHttp},
+};
 use crate::platform::{scrape_staging::Staging, token::confirmation_token};
 use mypikpak_core::sync::lock;
 use mypikpak_core::{
@@ -34,12 +37,16 @@ use mypikpak_scrape::{
         JavDb,
         door::{DoorHttp, JavDbDoor},
     },
+    javlibrary::JavLibrary,
     maker::Makers,
     official_cover::OfficialSiteCover,
     subtitle::{subtitlecat, xunlei},
     uncensored::{
         carib::Carib,
+        carib_pr::CaribPr,
         d2pass::{OnePondo, Pacopacomama, TenMusume},
+        fc2::Fc2,
+        h4610::H4610,
         tokyohot::TokyoHot,
     },
 };
@@ -121,6 +128,7 @@ pub(super) fn install_production_scrape(
     state: &mut AppState,
     data_dir: &Path,
     scrape: &Arc<mypikpak_scrape::http::ReqwestScrapeHttp>,
+    site_browser: Option<Arc<SiteBrowser>>,
 ) {
     let door = Arc::new(JavDbDoor::reporting(
         Arc::new(crate::platform::clock::MonotonicClock::new()),
@@ -137,10 +145,15 @@ pub(super) fn install_production_scrape(
             );
         },
     ));
-    let queue = production_queue(scrape.clone(), door.clone());
+    let http: Arc<dyn ScrapeHttp> = match site_browser.clone() {
+        Some(browser) => Arc::new(SiteHttp::new(scrape.clone(), browser)),
+        None => scrape.clone(),
+    };
+    let queue = production_queue(http, door.clone());
     let http: Arc<dyn ScrapeHttp> = queue.http.clone();
     let photos: Arc<dyn PhotoSources> =
         Arc::new(mypikpak_scrape::photos::ScrapePhotoSources::new(http, door));
+    state.site_browser = site_browser;
     state.install_scrape(data_dir, queue, photos);
     state.install_link_preview(link_preview_source(scrape));
 }
@@ -200,12 +213,16 @@ pub(super) fn production_queue(
     // SRC-M1: a label with a maker's site asks the maker between the two.
     let router = ScrapeRouter {
         dmm: Arc::new(Dmm),
+        javlibrary: Arc::new(JavLibrary),
         javdb: Arc::new(JavDb::new(door.clone())),
         one_pondo: Arc::new(OnePondo),
         ten_musume: Arc::new(TenMusume),
         pacopacomama: Arc::new(Pacopacomama),
         carib: Arc::new(Carib),
+        carib_pr: Arc::new(CaribPr),
         tokyo_hot: Arc::new(TokyoHot),
+        fc2: Arc::new(Fc2),
+        h4610: Arc::new(H4610),
         maker: Arc::new(Makers),
     };
     queue(http, Arc::new(router), None, door)

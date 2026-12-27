@@ -3,6 +3,10 @@ import { formatTimeOfDay } from "../../../domain/format";
 import { DRIVE_SPACE_MESSAGE_KEYS } from "../../../domain/driveSpace";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { PreviewRow } from "../scrapeJob";
+import type { SiteCheckState } from "../scrapeJob/siteCheck";
+import { needsCheck, rowFailed } from "../scrapeJob/rows";
+
+export { needsCheck, rowFailed } from "../scrapeJob/rows";
 
 const text = zhCN.library.scrape;
 // UI-22: Unknown write error codes use the general write message.
@@ -52,11 +56,6 @@ export function additions(hit: ScrapeCandidate, overwriteCover: boolean) {
   ].filter(Boolean).join("，");
 }
 
-// UI-77: Failed rows have nothing to choose.
-export function rowFailed(row: PreviewRow) {
-  return row.step ? row.step === "failed" : row.refused !== undefined || row.outcome?.kind === "failed" || row.outcome?.kind === "not_found";
-}
-
 /** 未匹配, on the page and in the ball: a work with an unfinished write stands there as that write. */
 export function failedRows(rows: readonly PreviewRow[], unfinished: readonly LibraryWriteOp[]) {
   const open = new Set(unfinished.map((op) => op.folderId));
@@ -64,22 +63,24 @@ export function failedRows(rows: readonly PreviewRow[], unfinished: readonly Lib
 }
 
 // reuse-ignore: derives row presentation from a candidate and its lookup state.
-export function scrapeResult(row: PreviewRow, overwrite: boolean) {
+export function scrapeResult(row: PreviewRow, overwrite: boolean, siteCheck: SiteCheckState = "idle") {
   const { outcome, step, detail } = row;
   const hit = outcome?.kind === "matched" ? outcome.value : null;
   const timedOut = outcome?.kind === "failed" && outcome.value === "timeout";
+  const check = needsCheck(row);
   const settled = Boolean(outcome);
   const pendingDetail = !settled && !detail && !row.stage;
   const refused = !step && row.refused !== undefined;
   const status = step ? text.steps[step]
     : refused ? text.writeRefused
+    : check ? `${siteCheck === "open" ? text.siteCheck.waiting : text.siteCheck.status} · ${text.sources.jav_library}`
     : !outcome ? (pendingDetail ? text.waiting : text.searching)
     : timedOut ? text.timeout
     : hit?.cover === "no_official_cover" ? text.noCover
     : hit?.cover === "cover_unreachable" ? text.coverUnreachable : text[outcome.kind];
   // L18: A missing cover is a warning, rather than a successful match.
   const noCover = !step && !refused && withoutCover(hit?.cover);
-  const statusKey = refused ? "failed" : noCover ? "no-cover" : step ?? outcome?.kind ?? (pendingDetail ? "waiting" : "searching");
+  const statusKey = check ? "needs-check" : refused ? "failed" : noCover ? "no-cover" : step ?? outcome?.kind ?? (pendingDetail ? "waiting" : "searching");
   // R5-9: Show the JavDB source only when its picture will be written.
   const writesCover = Boolean(hit && (hit.fields.includes("cover") || (overwrite && hit.cover === "jav_db_clean")));
   // LC-45: A JavDB cover identifies its source before writing.
@@ -89,7 +90,7 @@ export function scrapeResult(row: PreviewRow, overwrite: boolean) {
     ? row.stage === "cover" ? (detail ? text.stage.coverMatching : text.stage.cover)
       : row.stage === "metadata" || !detail ? text.stage.metadata : text.stage.coverMatching
     : "";
-  const why = stageLine || (refused ? row.refused ? reason(row.refused) : resolveMessage("library.write.failed") : "") || (outcome?.kind === "failed" && !timedOut && !step
+  const why = stageLine || (refused ? row.refused ? reason(row.refused) : resolveMessage("library.write.failed") : "") || (outcome?.kind === "failed" && !timedOut && !step && !check
     ? row.refusedBy ? text.refused(text.sources[row.refusedBy], row.retryAt == null ? null : formatTimeOfDay(row.retryAt)) : reason(outcome.value) : "")
     || (noCover ? hit?.cover === "cover_unreachable" ? text.coverUnreachableWhy : text.noCoverWhy : "");
   return { hit, status, statusKey, noCover, javDbCover, why, matchingCover: !settled && (row.stage === "cover" || Boolean(detail)) };

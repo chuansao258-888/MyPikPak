@@ -981,12 +981,16 @@ async fn manual_code_clear_routes_preview_by_discovered_kind() {
     let sources = Sources {
         primary: Arc::new(ScrapeRouter {
             dmm: dmm.clone(),
+            javlibrary: Arc::new(CountingSource::new("javlibrary", false)),
             javdb: javdb.clone(),
             one_pondo: one.clone(),
             ten_musume: ten.clone(),
             pacopacomama: paco.clone(),
             carib: carib.clone(),
+            carib_pr: Arc::new(CountingSource::new("carib_pr", false)),
             tokyo_hot: tokyo.clone(),
+            fc2: Arc::new(CountingSource::new("fc2", false)),
+            h4610: Arc::new(CountingSource::new("h4610", false)),
             maker: Arc::new(CountingSource::new("maker", false)),
         }),
         fallback: None,

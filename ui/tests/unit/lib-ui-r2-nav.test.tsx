@@ -146,6 +146,11 @@ function makePort(works: LibraryWork[]): LibraryPort {
     actorPhotosCancel: vi.fn(async () => undefined),
     actorPhotoUrls: vi.fn(async () => []),
     onActorPhotosProgress: vi.fn(async () => () => undefined),
+    candidatePictures: vi.fn(async () => ({ pictures: [] })),
+    workLength: vi.fn(async () => ({ minutes: null })),
+    siteOpen: vi.fn(async () => ({ passed: false })),
+    siteForget: vi.fn(async () => undefined),
+    siteState: vi.fn(async () => ({ known: false })),
   } as LibraryPort;
 }
 

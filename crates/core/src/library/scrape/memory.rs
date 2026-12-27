@@ -90,21 +90,14 @@ impl AnswerMemory {
 }
 
 // reuse-ignore: the shared completeness policy for fallback and the site cache.
+// SBR-R21: a missing plot, original title, series or rating is no reason to ask the next site:
+// the later ones have no plot, many works have no series, and JavDB counts every page.
 pub(super) fn incomplete(m: &NfoMetadata) -> bool {
-    [
-        &m.title,
-        &m.original_title,
-        &m.plot,
-        &m.release_date,
-        &m.studio,
-        &m.label,
-        &m.series,
-        &m.fanart,
-    ]
-    .iter()
-    .any(|v| v.is_empty())
+    [&m.title, &m.release_date, &m.studio, &m.label]
+        .iter()
+        .any(|v| v.is_empty())
+        || (m.fanart.is_empty() && m.landscape.is_empty())
         || m.runtime_min.is_none()
-        || m.rating.is_none()
         || m.actors.is_empty()
         || m.tags.is_empty()
         || m.directors.is_empty()

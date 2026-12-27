@@ -85,6 +85,13 @@ pub struct ActorPhotoHandle {
     pub photo_at: i64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CandidatePictureHandle {
+    pub job_id: String,
+    pub folder_id: String,
+    pub candidate_id: String,
+}
+
 #[derive(Clone)]
 pub struct ThumbHandleTarget {
     pub handle: String,
@@ -102,6 +109,8 @@ pub struct ThumbHandleTarget {
     pub remote_url: Option<SecretText>,
     /// APH-R1: actor photo handles serve a stored photo, not a drive thumbnail.
     pub actor_photo: Option<ActorPhotoHandle>,
+    /// LC84-R6: an ambiguous candidate's already-resolved cover.
+    pub candidate: Option<CandidatePictureHandle>,
 }
 
 /// THC-S14 (PR-4): one issued direct link and the (window, session, entry)
@@ -229,6 +238,7 @@ impl ThumbnailHandleRegistry {
             modified_at,
             size,
             None,
+            None,
             cancel_token,
             |entry| {
                 entry.window_label == window_label
@@ -264,6 +274,7 @@ impl ThumbnailHandleRegistry {
             Some(photo_at.to_string()),
             ThumbnailSize::Grid,
             Some(key),
+            None,
             cancel_token,
             |entry| {
                 entry.window_label == window_label
@@ -273,8 +284,41 @@ impl ThumbnailHandleRegistry {
         )
     }
 
+    /// LC84-R6: register one ambiguous candidate's cover under its job,
+    /// folder and candidate id. A repeated registration returns the same
+    /// opaque handle; the address never enters the registry.
+    pub fn insert_candidate_picture(
+        &self,
+        window_label: &str,
+        session_id: &str,
+        account: AccountScope,
+        key: CandidatePictureHandle,
+        cancel_token: ThumbnailCancelToken,
+    ) -> Option<String> {
+        let match_key = key.clone();
+        self.insert_target(
+            window_label,
+            session_id,
+            account,
+            EntryId(format!(
+                "candidate-picture:{}:{}:{}",
+                key.job_id, key.folder_id, key.candidate_id
+            )),
+            None,
+            ThumbnailSize::Grid,
+            None,
+            Some(key),
+            cancel_token,
+            |entry| {
+                entry.window_label == window_label
+                    && entry.session_id == session_id
+                    && entry.candidate.as_ref() == Some(&match_key)
+            },
+        )
+    }
+
     /// F-12: one registry insertion for both handle kinds (drive thumbnails
-    /// and actor photos): same key match, same re-arm rule, one FIFO budget.
+    /// and stored pictures): same key match, same re-arm rule, one FIFO budget.
     #[allow(clippy::too_many_arguments)]
     fn insert_target(
         &self,
@@ -285,6 +329,7 @@ impl ThumbnailHandleRegistry {
         modified_at: Option<String>,
         size: ThumbnailSize,
         actor_photo: Option<ActorPhotoHandle>,
+        candidate: Option<CandidatePictureHandle>,
         cancel_token: ThumbnailCancelToken,
         matches: impl Fn(&ThumbHandleTarget) -> bool,
     ) -> Option<String> {
@@ -320,6 +365,7 @@ impl ThumbnailHandleRegistry {
             cancel_token,
             remote_url: None,
             actor_photo,
+            candidate,
         });
         Some(handle)
     }
@@ -367,6 +413,7 @@ impl ThumbnailHandleRegistry {
             cancel_token,
             remote_url: Some(remote_url),
             actor_photo: None,
+            candidate: None,
         });
         Some(handle)
     }

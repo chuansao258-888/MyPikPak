@@ -6,6 +6,7 @@ import { zhCN } from "../../../locales/zh-CN";
 import { libraryWorkLabel } from "../domain/workLabel";
 import { additions, reason, rowFailed, scrapeResult } from "../components/scrapeResult";
 import type { PreviewRow, ScrapeJobActions } from "../scrapeJob";
+import type { SiteCheckState } from "../scrapeJob/siteCheck";
 import type { ScrapePageItem } from "./useScrapeRows";
 
 const text = zhCN.library.scrape;
@@ -21,6 +22,7 @@ export interface ScrapeTaskRowProps {
   unread: boolean;
   selected: boolean;
   overwrite: boolean;
+  siteCheck: SiteCheckState;
   /** Rows that offer 重试 or 放弃 wait for the running retry or discard of a write. */
   busy: boolean;
   retrying: boolean;
@@ -39,7 +41,7 @@ function stay(event: MouseEvent<HTMLElement>) {
 /** A sentence of its own stands in one line with others here. */
 const inLine = (part: string) => part.replace(/。$/, "");
 
-function present({ kind, row, op, overwrite, retrying }: ScrapeTaskRowProps): { status: string; result: string } {
+function present({ kind, row, op, overwrite, siteCheck, retrying }: ScrapeTaskRowProps): { status: string; result: string } {
   if (kind === "unfinished") {
     return { status: "failed", result: retrying && !op?.error ? text.writing : inLine(reason(op?.error ?? null, op?.step)) };
   }
@@ -47,7 +49,7 @@ function present({ kind, row, op, overwrite, retrying }: ScrapeTaskRowProps): { 
   if (kind === "writing") return { status: "writing", result: text.states.writing };
   if (kind === "written") return { status: "done", result: text.done };
   if (row!.skipped) return { status: "skipped", result: text.leftOut };
-  const shown = scrapeResult(row!, overwrite);
+  const shown = scrapeResult(row!, overwrite, siteCheck);
   const choices = !row!.step && row!.outcome?.kind === "ambiguous" ? row!.outcome.value.length : 0;
   const result = choices
     ? text.versions(choices)
@@ -80,8 +82,8 @@ function ScrapeTaskRowView(props: ScrapeTaskRowProps) {
   } else if (kind === "lookup") {
     buttons = <>
       {row!.outcome?.kind === "ambiguous" ? (
-        <IconButton size="sm" label={text.chooseOne} disabled={row!.choosing} aria-haspopup="menu"
-          onClick={(event) => onChoose(folderId, event.currentTarget)}><Icon name="chevron-down" size={16} /></IconButton>
+        <Button size="sm" variant="ghost" disabled={row!.choosing} aria-haspopup="dialog"
+          onClick={(event) => onChoose(folderId, event.currentTarget)}>{text.chooseOne}</Button>
       ) : null}
       <IconButton size="sm" label={text.leftOut} onClick={(event) => { stay(event); actions.leaveOut(folderId); }}><Icon name="x" size={16} /></IconButton>
     </>;

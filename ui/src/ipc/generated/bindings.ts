@@ -68,6 +68,11 @@ export const commands = {
 	libraryScrapeCommit: (input: LibraryScrapeCommitInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryCommitDto>("library_scrape_commit", { input }, options),
 	libraryScrapeCancel: (input: LibraryScrapeCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_cancel", { input }, options),
 	libraryScrapeChoose: (input: LibraryScrapeChooseInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_choose", { input }, options),
+	libraryCandidatePictures: (input: LibraryCandidatePicturesInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryCandidatePicturesDto_Serialize>("library_candidate_pictures", { input }, options),
+	libraryWorkLength: (input: LibraryWorkLengthInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWorkLengthDto_Serialize>("library_work_length", { input }, options),
+	librarySiteOpen: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySiteOpenDto>("library_site_open", { input }, options),
+	librarySiteForget: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_site_forget", { input }, options),
+	librarySiteState: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySiteStateDto>("library_site_state", { input }, options),
 	libraryScrapePreview: (input: LibraryScrapePreviewInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryPreviewDto>("library_scrape_preview", { input }, options),
 	libraryScrapeRetry: (input: LibraryScrapeRetryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_retry", { input }, options),
 	libraryScrapeStatus: (input: LibraryScrapeStatusInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryScrapeStatusDto>("library_scrape_status", { input }, options),
@@ -1913,6 +1918,34 @@ export type LibraryCandidateDto_Serialize = {
 	fields: string[],
 };
 
+export type LibraryCandidatePictureDto = LibraryCandidatePictureDto_Serialize | LibraryCandidatePictureDto_Deserialize;
+
+export type LibraryCandidatePictureDto_Deserialize = {
+	candidateId: string,
+	url?: string | null,
+};
+
+export type LibraryCandidatePictureDto_Serialize = {
+	candidateId: string,
+	url: string | null,
+};
+
+export type LibraryCandidatePicturesDto = LibraryCandidatePicturesDto_Serialize | LibraryCandidatePicturesDto_Deserialize;
+
+export type LibraryCandidatePicturesDto_Deserialize = {
+	pictures: LibraryCandidatePictureDto_Deserialize[],
+};
+
+export type LibraryCandidatePicturesDto_Serialize = {
+	pictures: LibraryCandidatePictureDto_Serialize[],
+};
+
+export type LibraryCandidatePicturesInput = {
+	expectedSessionId: string,
+	jobId: string,
+	folderId: string,
+};
+
 export type LibraryChangedDto = LibraryChangedDto_Serialize | LibraryChangedDto_Deserialize;
 
 export type LibraryChangedDto_Deserialize = {
@@ -1985,6 +2018,7 @@ export type LibraryEntityDto_Deserialize = {
 	avatarEntryId?: string | null,
 	photoAt?: number | null,
 	recentFolderIds: string[],
+	group?: LibraryTagGroupDto | null,
 };
 
 export type LibraryEntityDto_Serialize = {
@@ -1995,6 +2029,7 @@ export type LibraryEntityDto_Serialize = {
 	avatarEntryId: string | null,
 	photoAt: number | null,
 	recentFolderIds: string[],
+	group: LibraryTagGroupDto | null,
 };
 
 export type LibraryEntityRefDto = LibraryEntityRefDto_Serialize | LibraryEntityRefDto_Deserialize;
@@ -2048,6 +2083,7 @@ export type LibraryFacetValueDto_Deserialize = {
 	name: string,
 	count: number,
 	avatarEntryId?: string | null,
+	group?: LibraryTagGroupDto | null,
 };
 
 export type LibraryFacetValueDto_Serialize = {
@@ -2055,6 +2091,7 @@ export type LibraryFacetValueDto_Serialize = {
 	name: string,
 	count: number,
 	avatarEntryId: string | null,
+	group: LibraryTagGroupDto | null,
 };
 
 export type LibraryFacetsInput = LibraryFacetsInput_Serialize | LibraryFacetsInput_Deserialize;
@@ -2565,6 +2602,14 @@ export type LibrarySetManualCodeInput_Serialize = {
 	code: string | null,
 };
 
+export type LibrarySiteOpenDto = {
+	passed: boolean,
+};
+
+export type LibrarySiteStateDto = {
+	known: boolean,
+};
+
 export type LibrarySubtitleEnqueueInput = {
 	expectedSessionId: string,
 	folderIds: string[],
@@ -2611,6 +2656,8 @@ export type LibraryTagDeleteInput = {
 	expectedSessionId: string,
 	entityId: number,
 };
+
+export type LibraryTagGroupDto = "theme" | "character" | "costume" | "body" | "act" | "play" | "kind" | "medium";
 
 export type LibraryTagMergeDto = {
 	targetEntityId: number,
@@ -2736,6 +2783,21 @@ export type LibraryWorkDto_Serialize = {
 	discoveredAtMs: number,
 	hasSubtitle: boolean,
 	subtitleCount: number,
+};
+
+export type LibraryWorkLengthDto = LibraryWorkLengthDto_Serialize | LibraryWorkLengthDto_Deserialize;
+
+export type LibraryWorkLengthDto_Deserialize = {
+	minutes?: number | null,
+};
+
+export type LibraryWorkLengthDto_Serialize = {
+	minutes: number | null,
+};
+
+export type LibraryWorkLengthInput = {
+	expectedSessionId: string,
+	folderId: string,
 };
 
 export type LibraryWorksPageDto = LibraryWorksPageDto_Serialize | LibraryWorksPageDto_Deserialize;
@@ -3544,7 +3606,7 @@ export type RevealStatusDto = "revealed" | "missing_or_replaced";
 
 export type ScrapeSourceKind = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot" | 
 /**  SRC-M1: the site of the maker of the label KV. */
-"knights_visual";
+"knights_visual" | "jav_library" | "fc2" | "carib_pr" | "h4610";
 
 export type SearchCoverageDto = SearchCoverageDto_Serialize | SearchCoverageDto_Deserialize;
 
