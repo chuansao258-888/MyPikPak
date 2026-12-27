@@ -79,6 +79,16 @@ beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("Review UI-B V12: the wall after a change of filter, sort or place", () => {
+  it("lc86_search_keeps_rows_until_the_answer", async () => {
+    const host = await openWall();
+    fireEvent.change(screen.getByRole("textbox", { name: "搜索番号、片名、演员…" }), { target: { value: "示例" } });
+    await settle(150);
+    await settle(500);
+    expect(cards()).toEqual(["a", "b"]);
+    expect(cardNodes()[0]?.closest("[inert]")).not.toBeNull();
+    await host.answer(pageOf(c));
+    expect(cards()).toEqual(["c"]);
+  });
   const changes = [
     ["filter", "作品", () => fireEvent.click(chip("失败"))],
     ["sort", "作品", () => chooseSort("番号")],

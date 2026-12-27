@@ -144,14 +144,16 @@ it("CON-R-2 Escape closes the transfer menus and returns focus to the triggering
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   expect(document.activeElement).toBe(target);
 
-  // The 更多 button menu returns focus to its anchor button.
-  const more = Array.from(target.querySelectorAll<HTMLButtonElement>("button"))
-    .find((button) => /更多操作/.test(button.getAttribute("aria-label") ?? ""))!;
-  fireEvent.click(more);
-  const rowMenu = await screen.findByRole("menu");
-  fireEvent.keyDown(rowMenu, { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-  expect(document.activeElement).toBe(more);
+  // The 删除 button of a row gets the focus back when its question is closed.
+  const remove = within(target).getByRole("button", { name: /^删除 / });
+  // A dialog gives the focus back only to a control that has a place on the page.
+  remove.getBoundingClientRect = () => new DOMRect(10, 10, 32, 32);
+  remove.focus();
+  fireEvent.click(remove);
+  const question = await screen.findByRole("dialog");
+  fireEvent.keyDown(question, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(remove));
 });
 
 it("CON-R-6 the selection bar follows the list in DOM order, after the filter chips", async () => {
@@ -165,35 +167,21 @@ it("CON-R-6 the selection bar follows the list in DOM order, after the filter ch
   expect(chips.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-it("CONS-R2 transfers have no range: badge Shift equals a plain badge click and body Shift equals a plain body click", async () => {
-  // Badge path: Shift+badge toggles exactly like a plain badge click.
+it("CONS-R2 transfers range on Shift from both the badge and the row body", async () => {
+  // Badge path: Shift+badge extends from the row anchor like FileRow.
   mountLive(running, paused, failed);
   fireEvent.click(row("海岸日出"));
   fireEvent.click(badge("配乐参考"), { shiftKey: true });
-  const withShift = Array.from(document.querySelectorAll(".mp-task-row [role=checkbox][aria-checked=true]"))
-    .map((node) => node.getAttribute("data-entry-id") ?? node.closest("[data-task-id]")?.getAttribute("data-task-id"));
+  expect(caption(3)).not.toBeNull();
+  expect(document.querySelectorAll(".mp-task-row [role=checkbox][aria-checked=true]")).toHaveLength(3);
   cleanup();
 
-  mountLive(running, paused, failed);
-  fireEvent.click(row("海岸日出"));
-  fireEvent.click(badge("配乐参考"));
-  const withoutShift = Array.from(document.querySelectorAll(".mp-task-row [role=checkbox][aria-checked=true]"))
-    .map((node) => node.getAttribute("data-entry-id") ?? node.closest("[data-task-id]")?.getAttribute("data-task-id"));
-  expect(withShift).toEqual(withoutShift);
-  expect(caption(2)).not.toBeNull();
-  cleanup();
-
-  // Body path: Shift+click singles exactly like a plain click (never a range of 3).
+  // Body path: the same Shift range replaces the selection.
   mountLive(running, paused, failed);
   fireEvent.click(row("海岸日出"));
   fireEvent.click(row("配乐参考"), { shiftKey: true });
-  expect(caption(1)).not.toBeNull();
-  cleanup();
-
-  mountLive(running, paused, failed);
-  fireEvent.click(row("海岸日出"));
-  fireEvent.click(row("配乐参考"));
-  expect(caption(1)).not.toBeNull();
+  expect(caption(3)).not.toBeNull();
+  expect(document.querySelectorAll('.mp-task-row[aria-selected="true"]')).toHaveLength(3);
 });
 
 it("CONS-R5 Ctrl+A matches the 全选 button, Delete runs the same removal as the bar, Esc and blank click clear", async () => {

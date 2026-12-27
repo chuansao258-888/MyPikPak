@@ -135,8 +135,7 @@ test("shared dialog surfaces match their §2.4 tier triplet", async ({ page }) =
   await open(page, 1440, 900, "transfer-mixed");
   await signIn(page, 16);
   await page.getByRole("button", { name: "传输", exact: true }).click();
-  await page.getByRole("button", { name: "更多操作 拍摄清单.pdf" }).click();
-  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+  await page.getByRole("button", { name: "删除 拍摄清单.pdf" }).click();
   const transferDelete = page.getByRole("dialog", { name: "移除下载记录" });
   await expect(transferDelete).toBeVisible({ timeout: 5000 });
   const transferDeleteStyle = await transferDelete.evaluate((el) => {

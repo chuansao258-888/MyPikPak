@@ -11,6 +11,23 @@ const UI_ROOT = path.resolve(import.meta.dirname, "../..");
 const readSrc = (rel: string) => fs.readFileSync(path.join(UI_ROOT, rel), "utf8");
 const readCss = () => readSrc("src/components/styles/components/selection-circle.css");
 
+function splitSelectors(source: string): string[] {
+  const selectors: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === "(") depth += 1;
+    else if (char === ")") depth = Math.max(0, depth - 1);
+    else if (char === "," && depth === 0) {
+      selectors.push(source.slice(start, index));
+      start = index + 1;
+    }
+  }
+  selectors.push(source.slice(start));
+  return selectors.map((selector) => selector.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
 const entry = (id: string): CollectionEntry => ({
   id, name: `${id}.mp4`, kind: "file", category: "video", sizeLabel: "1 GB", modifiedLabel: "2026-12-01",
 });
@@ -118,11 +135,16 @@ describe("SEL-R1 TaskRow badge", () => {
     expect(container.querySelector(".mp-task-row .mp-type-check-badge")).toBeNull();
 
     fireEvent.click(badge);
-    expect(harness.onSelect).toHaveBeenCalledWith("t1", true);
+    expect(harness.onSelect).toHaveBeenCalledWith("t1", true, false);
+    fireEvent.click(badge, { shiftKey: true });
+    expect(harness.onSelect).toHaveBeenLastCalledWith("t1", true, true);
 
     // Row body click keeps its own single-select semantics.
     fireEvent.click(container.querySelector(".mp-task-name")!);
-    expect(harness.onSelect).toHaveBeenLastCalledWith("t1", false);
+    expect(harness.onSelect).toHaveBeenLastCalledWith("t1", false, false);
+
+    fireEvent.keyDown(container.querySelector(".mp-task-row")!, { key: " " });
+    expect(harness.onSelect).toHaveBeenLastCalledWith("t1", true);
   });
 });
 
@@ -144,7 +166,7 @@ describe("SEL-R1 shared circle badge variant and CSS contract", () => {
     // declarations independently of formatting/line breaks (SEL-F1: no brittle regex).
     const code = readCss().replace(/\/\*[\s\S]*?\*\//g, "");
     const rules = [...code.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-      selectors: m[1]!.split(",").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean),
+      selectors: splitSelectors(m[1]!),
       decls: Object.fromEntries(
         m[2]!.split(";")
           .map((d) => d.split(":").map((p) => p.trim()))
@@ -175,7 +197,7 @@ describe("SEL-R1 shared circle badge variant and CSS contract", () => {
 
     // Reveal: the badge's own hover/:focus-visible plus keyboard-focused rows (files, tasks,
     // history — shares reuse these rows). Work must be equal everywhere: one rule, no per-page
-    // duplicates, and NO .mp-selecting reveal for the badge.
+    // duplicates; .mp-selecting reveals the ring only in the rows of 传输 (TRF-R4), not in the file list.
     const reveal = rules.find((r) => r.decls.opacity === "1" && r.selectors.some((s) => s.includes("--badge:hover")));
     expect(reveal?.selectors).toEqual([
       '.mp-select-circle--badge:hover[aria-checked="false"] .mp-select-circle-ring',
@@ -184,7 +206,8 @@ describe("SEL-R1 shared circle badge variant and CSS contract", () => {
       '.mp-task-row:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring',
       '.mp-history-row:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring',
     ]);
-    expect(rules.some((r) => r.selectors.some((s) => s.includes(".mp-selecting") && s.includes("--badge")))).toBe(false);
+    expect(ruleFor(".mp-selecting :is(.mp-task-row, .mp-cloud-task) .mp-select-circle--badge[aria-checked=\"false\"] .mp-select-circle-ring")?.decls)
+      .toEqual({ opacity: "1" });
 
     // No duplicate history inset rules here: history.css owns the thumb re-inset.
     expect(rules.some((r) => r.selectors.some((s) => s.includes(".mp-history-thumb")))).toBe(false);

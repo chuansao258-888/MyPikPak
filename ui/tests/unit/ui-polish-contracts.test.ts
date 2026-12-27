@@ -47,20 +47,18 @@ it("ru_02_dialogs_single_close_button", () => {
   expect(dialogSource).toContain("restoreTarget.focus");
 });
 
-it("ux_06_no_always_visible_destructive_row_actions", async () => {
+it("trf_r2_the_buttons_of_a_transfer_row_are_always_visible", async () => {
   const transferCss = ["components/styles/components/task-row.css", "features/transfers/transfers.css"]
     .map((file) => readFileSync(path.join(sourceRoot, file), "utf8")).join("\n");
   const shareCss = readFileSync(path.join(sourceRoot, "features/shares/shares.css"), "utf8");
   const transfers = readFileSync(path.join(sourceRoot, "features/transfers/TransfersPage.tsx"), "utf8");
   const trash = readFileSync(path.join(sourceRoot, "features/trash/TrashPage.tsx"), "utf8");
   const cloud = readFileSync(path.join(sourceRoot, "features/cloud-downloads/CloudTasksPage.tsx"), "utf8");
-  expect(transferCss).toContain(".mp-task-icon-action { opacity: 0; }");
-  expect(transferCss).not.toMatch(/\.mp-task-icon-action\s*\{[^}]*\b(?:visibility\s*:\s*hidden|display\s*:\s*none|pointer-events\s*:\s*none)/);
-  expect(transferCss).toContain('.mp-task-row[aria-selected="true"] .mp-task-icon-action { opacity: 1; }');
+  expect(transferCss).not.toMatch(/\.mp-task-(?:icon-action|actions)[^{]*\{[^}]*\b(?:opacity\s*:\s*0|visibility\s*:\s*hidden|display\s*:\s*none)/);
   expect(shareCss).toContain(".mp-share-row-action { opacity: 0; }");
   expect(shareCss).not.toMatch(/\.mp-share-row-action\s*\{[^}]*\b(?:visibility\s*:\s*hidden|display\s*:\s*none|pointer-events\s*:\s*none)/);
   expect(shareCss).toContain('.mp-share-table tbody tr[data-selected="true"] .mp-share-row-action { opacity: 1; }');
-  // B4: the row menu of 传输 is built once for the … button and the right click; its entries are MenuItems.
+  // B4: the row menu of 传输 is built once for the row action and the right click; its entries are MenuItems.
   expect(transfers).toContain('<SelectionActionMenuItems ');
   expect(readFileSync(path.join(sourceRoot, "components/SelectionActionBar.tsx"), "utf8")).toContain('<MenuItem ');
   expect(trash).toContain('<MenuItem ');
@@ -81,13 +79,15 @@ it("ux_06_no_always_visible_destructive_row_actions", async () => {
     onBackToFiles: vi.fn(), onSessionChanged: vi.fn() }));
   await user.click(await screen.findByRole("button", { name: "已完成" }));
   const row = (await screen.findByRole("option")) as HTMLElement;
+  expect(screen.getByRole("button", { name: "打开文件夹" })).toBeVisible();
   row.focus();
   await user.tab();
+  expect(screen.getByRole("button", { name: "打开文件夹" })).toHaveFocus();
   await user.tab();
-  const more = screen.getByRole("button", { name: "更多操作 fixture.bin" });
-  expect(more).toHaveFocus();
+  const remove = screen.getByRole("button", { name: "删除 fixture.bin" });
+  expect(remove).toHaveFocus();
   await user.keyboard("{Enter}");
-  expect(await screen.findByRole("menu", { name: "传输操作" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "移除下载记录" })).toBeVisible();
   cleanup();
 });
 

@@ -13,7 +13,7 @@ import { FacetBar } from "../../src/features/library/components/FacetBar";
 import type { LibraryFacetFilter, LibraryWork } from "../../src/domain/library";
 import type { DriveEntry } from "../../src/domain/drive";
 
-const filter: LibraryFacetFilter = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
+const filter: LibraryFacetFilter = { query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
 const work = (id: string, state: LibraryWork["state"] = "scraped"): LibraryWork => ({ folderId: id, rootId: "root", state, visible: true, code: `ABP-${id}`, manualCode: null, title: `Title ${id}`, releaseDate: null, discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0 });
 const entry: DriveEntry = { id: "one", name: "ABP-123 作品", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
 

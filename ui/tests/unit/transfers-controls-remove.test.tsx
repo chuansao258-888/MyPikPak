@@ -61,29 +61,30 @@ it("requires an explicit check to delete an owned completed file and reports a m
   });
 });
 
-it("UI-18 the row menu of a completed download offers 在资源管理器中显示 and 删除", async () => {
+it("trf_r1 completed download offers open folder and delete on right click", async () => {
   const transferPort = mountTasks("completed", task("completed"));
-  fireEvent.click(screen.getByRole("button", { name: "更多操作 fixture.bin" }));
+  fireEvent.contextMenu(screen.getByRole("option", { name: /fixture.bin/ }));
   const menu = await screen.findByRole("menu", { name: "传输操作" });
-  expect(within(menu).getByRole("menuitem", { name: "在资源管理器中显示" })).toBeVisible();
+  expect(within(menu).getByRole("menuitem", { name: "打开文件夹" })).toBeVisible();
   expect(within(menu).getByRole("menuitem", { name: "删除" })).toBeVisible();
-  fireEvent.click(within(menu).getByRole("menuitem", { name: "在资源管理器中显示" }));
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "打开文件夹" }));
   await waitFor(() => expect(transferPort.reveal).toHaveBeenCalledWith({ transferId: "task-1", expectedSessionId: "session-1" }));
 });
 
 const menuNames = (menu: HTMLElement) => within(menu).getAllByRole("menuitem").map((item) => item.textContent);
 
 for (const state of ["completed", "paused", "running", "failed"] as const) {
-  it(`B4 a right click on one ${state} row opens the same entries as its … button`, async () => {
+  it(`B4 a right click on one ${state} row opens the same entries as its buttons`, async () => {
     mountTasks(state === "completed" ? "completed" : "active", task(state));
-    fireEvent.click(screen.getByRole("button", { name: "更多操作 fixture.bin" }));
-    const fromButton = menuNames(await screen.findByRole("menu", { name: "传输操作" }));
+    const row = screen.getByRole("option", { name: /fixture.bin/ });
+    const fromButtons = within(row).getAllByRole("button")
+      .map((button) => (button.getAttribute("aria-label") ?? button.textContent ?? "").replace("fixture.bin", "").trim());
+    fireEvent.contextMenu(row, { clientX: 40, clientY: 40 });
+    const fromRightClick = menuNames(await screen.findByRole("menu", { name: "传输操作" }));
+    expect(fromRightClick).toEqual(fromButtons);
+    expect(fromRightClick.length).toBeGreaterThan(1);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    fireEvent.contextMenu(screen.getByRole("option", { name: /fixture.bin/ }), { clientX: 40, clientY: 40 });
-    const fromRightClick = menuNames(await screen.findByRole("menu", { name: "传输操作" }));
-    expect(fromRightClick).toEqual(fromButton);
-    expect(fromRightClick.length).toBeGreaterThan(1);
   });
 }
 

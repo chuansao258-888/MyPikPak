@@ -3,6 +3,7 @@ export { TransferDeleteDialog, type TransferDeleteDialogProps } from "./dialogs/
 export { TransfersPage, type TransfersPageProps } from "./TransfersPage";
 export { TransferSegments, queryPressedSegment, type TransferSegment } from "./components/TransferSegments";
 export { formatBytes } from "./state/format";
+export { effectiveUploadKind, type UploadKind } from "./state/uploadKind";
 export {
   applyTransferEvent,
   applyTransferSnapshot,
@@ -14,7 +15,6 @@ export {
   partitionByActivity,
   replaceTransferSelection,
   routeTransferStreamEvent,
-  selectTransferTask,
   setTransferFilter,
   settleTransfersFailure,
   transferFailureMessageKey,

@@ -1,6 +1,6 @@
 /* BRW-B22a: shared selection circle (20 px check, 28 px hit area).
    Hidden at rest; visible on row hover/focus and on every row in selection mode
-   (.mp-selecting, set by FileList when at least one item is selected). Theme tokens only. */
+   (.mp-selecting, set when at least one item is selected). Theme tokens only. */
 .mp-select-circle {
   flex: 0 0 auto;
   display: grid;
@@ -65,8 +65,9 @@
    the control covers the whole tile (>= 28 px hit area), stays visible and clickable at all
    times, and only the unchecked ring fades. Both states share the 14 px bottom-right corner
    geometry; the unchecked ring is hidden at rest and appears only on the badge's own
-   hover/:focus-visible or a keyboard-focused row — never via .mp-selecting (revealing every
-   unselected ring read as a selection). History owns its inset override in history.css.
+   hover/:focus-visible or a keyboard-focused row — in the file list never via .mp-selecting
+   (every ring read as a selection there); the rows of 传输 show theirs (TRF-R4).
+   History owns its inset override in history.css.
    Theme tokens only. */
 .mp-selection-tile {
   position: relative;
@@ -103,9 +104,10 @@
   border-color: var(--color-primary-fg);
 }
 
-/* Unchecked: hidden at rest; the ring (not the control) reveals on the badge's own
-   hover/:focus-visible, or when the row itself holds keyboard focus. */
+/* Unchecked: hidden at rest; the ring (not the control) reveals on hover, keyboard focus,
+   or while a list of 传输 is selecting (TRF-R4). */
 .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring { opacity: 0; }
+.mp-selecting :is(.mp-task-row, .mp-cloud-task) .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring { opacity: 1; }
 
 .mp-select-circle--badge:hover[aria-checked="false"] .mp-select-circle-ring,
 .mp-select-circle--badge:focus-visible[aria-checked="false"] .mp-select-circle-ring,

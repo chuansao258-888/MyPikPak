@@ -145,7 +145,7 @@ describe("TOP-R2b: selecting never removes a page-level button", () => {
     expectSelectionSummaryLast();
     cleanup();
 
-    // Transfers download queue: 全选/全部暂停/全部继续 stay; 删除 appended; queue tabs unaffected.
+    // Transfers download queue: 全选/全部暂停/全部继续 stay; bulk delete lives in the selection bar.
     const dlSource = transferPort();
     vi.mocked(dlSource.subscribe).mockImplementation(({ onEvent }) => {
       onEvent({ kind: "snapshot", ...transferSnapshot(0, transferTask()) });
@@ -156,12 +156,13 @@ describe("TOP-R2b: selecting never removes a page-level button", () => {
     expect(dlBefore).toEqual([["全选", "全部暂停", "全部继续"]]);
     fireEvent.click(await screen.findByRole("option"));
     const dlAfter = actionGroups();
-    expect(dlAfter[0]).toEqual(["取消全选", "全部暂停", "全部继续"]); // the toggle renames, never disappears
-    expect(dlAfter[1]).toEqual(["删除"]);
+    expect(dlAfter).toEqual([["取消全选", "全部暂停", "全部继续"]]); // the toggle renames, never disappears
+    const dlBar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
+    expect(within(dlBar).getByRole("button", { name: "删除" })).toBeTruthy();
     expectSelectionSummaryLast();
     cleanup();
 
-    // Transfers upload queue: same page-level set; the removal action is appended.
+    // Transfers upload queue: same page-level set; removal lives in the selection bar.
     const upSource = transferPort();
     vi.mocked(upSource.subscribe).mockImplementation(({ onEvent }) => {
       onEvent({ kind: "snapshot", ...transferSnapshot(0, { ...transferTask("running"), queueKind: "upload" }) });
@@ -173,8 +174,9 @@ describe("TOP-R2b: selecting never removes a page-level button", () => {
     expect(document.querySelector(".mp-transfer-scope")).toBeTruthy();
     fireEvent.click(await screen.findByRole("option"));
     const upAfter = actionGroups();
-    expect(upAfter[0]).toEqual(["取消全选", "全部暂停", "全部继续"]);
-    expect(upAfter[1]).toEqual(["移除任务"]);
+    expect(upAfter).toEqual([["取消全选", "全部暂停", "全部继续"]]);
+    const upBar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
+    expect(within(upBar).getByRole("button", { name: "移除任务" })).toBeTruthy();
     expect(document.querySelector(".mp-transfer-scope")).toBeTruthy();
     expectSelectionSummaryLast();
     cleanup();
@@ -239,8 +241,8 @@ describe("TOP-R2/R3 few-action pages: title buttons + capsule", () => {
     expect(within(shareBar).getByRole("button", { name: "取消分享" })).toBeDisabled();
     cleanup();
 
-    // Transfers: single danger delete action top and capsule; TOP-R2b keeps the page
-    // actions; no summary capsule in the filter row (TRF-UI-02 dropped).
+    // Transfers: TOP-R2b keeps the page actions top; bulk delete lives in the selection
+    // bar; no summary capsule in the filter row (TRF-UI-02 dropped).
     const source = transferPort();
     vi.mocked(source.subscribe).mockImplementation(({ onEvent }) => {
       onEvent({ kind: "snapshot", ...transferSnapshot(0, transferTask()) });
@@ -249,14 +251,14 @@ describe("TOP-R2/R3 few-action pages: title buttons + capsule", () => {
     render(<TransfersPage sessionId="session-1" transferPort={source} onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
     fireEvent.click(await screen.findByRole("option"));
     const transferRow = document.querySelector<HTMLElement>(".mp-content-title-row")!;
-    const topDelete = within(transferRow).getByRole("button", { name: /^删除$/ });
-    expect(topDelete).toHaveClass("mp-header-action");
-    expect(topDelete).toHaveClass("mp-btn--danger-tone");
     expect(within(transferRow).getByRole("button", { name: "取消全选" })).toBeTruthy();
     expect(within(transferRow).getByRole("button", { name: "全部暂停" })).toBeTruthy();
     expect(document.querySelector(".mp-transfers-filter-row .mp-selection-header")).toBeNull();
     const transferBar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
-    expect(within(transferBar).getByRole("button", { name: "删除" })).toBeTruthy();
+    const barDelete = within(transferBar).getByRole("button", { name: "删除" });
+    expect(barDelete).toBeTruthy();
+    expect(within(transferBar).getAllByRole("button", { name: /删除/ })).toHaveLength(1);
+    expect(within(transferRow).queryByRole("button", { name: /^删除$/ })).toBeNull();
     cleanup();
 
     // History: TOP-R2b — 删除记录 is appended after 清除播放历史; capsule present; ⊖ keeps both.

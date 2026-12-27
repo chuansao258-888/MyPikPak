@@ -169,17 +169,17 @@ for (const width of [1440, 980] as const) {
     let compared = 0;
     for (let index = 0; index < count; index += 1) {
       const row = rows.nth(index);
-      const more = row.getByRole("button", { name: /^更多操作/ });
-      if (!await more.count()) continue;
+      const name = (await row.locator(".mp-task-name").textContent())!.trim();
+      const buttons = (await row.locator(".mp-task-actions button").evaluateAll((list) =>
+        list.map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "")))
+        .map((label) => label.replace(name, "").trim());
+      expect(buttons.length, `row ${index} has buttons of its own`).toBeGreaterThan(0);
       await row.click({ button: "right", position: { x: 80, y: 12 } });
       await expect(menu).toBeVisible();
       const byMouse = await labels();
       if (index === 0) await shoot(page, `b4-row-menu-${width}.png`);
       await page.keyboard.press("Escape");
-      await more.click();
-      await expect(menu).toBeVisible();
-      expect(byMouse, `row ${index}`).toEqual(await labels());
-      await page.keyboard.press("Escape");
+      expect(byMouse, `row ${index}`).toEqual(buttons);
       compared += 1;
     }
     expect(compared).toBeGreaterThan(1);

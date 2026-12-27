@@ -29,6 +29,8 @@ export interface ActorPhotoRun {
 interface Options {
   port: Pick<LibraryPort, "actorPhotosStart" | "actorPhotosCancel" | "onActorPhotosProgress" | "entitiesPage">;
   sessionId: string;
+  inView?: boolean;
+  onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
   missingPhotos: number | null;
   onChanged: (changes: readonly LibraryActorPhotoChange[]) => void;
   /** null while the host has not answered how many actors are still missing. */
@@ -47,13 +49,13 @@ interface Run {
 type Phase = "idle" | "running" | "stopping";
 
 // reuse-ignore: hook that runs the job; LibraryActorPhotoProgress is the event type it reads
-export function useActorPhotoRun({ port, sessionId, missingPhotos, onChanged, onMissingChange }: Options): ActorPhotoRun {
+export function useActorPhotoRun({ port, sessionId, missingPhotos, onChanged, onMissingChange, inView = true, onPublishFeedback }: Options): ActorPhotoRun {
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [notice, setNotice] = useState<ActorPhotoNotice | null>(null);
   const [error, setError] = useState("");
-  const latest = useRef({ missingPhotos, onChanged, onMissingChange });
-  latest.current = { missingPhotos, onChanged, onMissingChange };
+  const latest = useRef({ missingPhotos, onChanged, onMissingChange, inView, onPublishFeedback });
+  latest.current = { missingPhotos, onChanged, onMissingChange, inView, onPublishFeedback };
   /** The count of the last answer; it stands in when the host cannot be asked (V4). */
   const lastCount = useRef(missingPhotos);
   if (missingPhotos !== null) lastCount.current = missingPhotos;
@@ -99,6 +101,12 @@ export function useActorPhotoRun({ port, sessionId, missingPhotos, onChanged, on
     clearTimeout(stopTimer.current);
     setPhase("idle");
     if (!run.stopping) {
+      if (!latest.current.inView && event.state !== "stopped") {
+        const text = zhCN.library.actorPhotos;
+        const message = event.state === "failed" ? text.failed : event.javdbClosed && event.remaining > 0
+          ? text.javdbClosed(event.remaining) : text.found(event.found, event.remaining);
+        latest.current.onPublishFeedback?.(message, event.state === "failed" ? "alert" : "check");
+      }
       showMessage(event.state === "failed" ? { notice: { kind: "failed" } }
         : event.state === "stopped" ? {}
           : event.javdbClosed && event.remaining > 0 ? { notice: { kind: "closed", remaining: event.remaining } }
@@ -155,6 +163,7 @@ export function useActorPhotoRun({ port, sessionId, missingPhotos, onChanged, on
     clearTimeout(stopTimer.current);
     showMessage({});
     setPhase("running");
+    latest.current.onPublishFeedback?.(zhCN.library.actorPhotos.started, "check");
     setProgress({ done: 0, total });
     port.actorPhotosStart({ expectedSessionId: sessionId, requestId: newRequestId() }).then((started) => {
       run.jobId = started.jobId;

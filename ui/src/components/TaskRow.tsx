@@ -15,7 +15,7 @@ export interface TaskRowProps {
   selectItemLabel?: (name: string) => string;
   /** Expanded folder row with an inline sub-panel below it (LUP-B30). */
   expanded?: boolean;
-  onSelect: (taskId: string, additive: boolean) => void;
+  onSelect: (taskId: string, additive: boolean, range?: boolean) => void;
   onContextMenu?: (taskId: string, anchor: HTMLElement, x: number, y: number) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
   itemRef?: (el: HTMLElement | null) => void;
@@ -46,11 +46,7 @@ export function TaskRow({
 }: TaskRowProps) {
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button")) return;
-    // CONS-R2 (SEL-PR-4): the transfer queue has no range selection, so Shift is ignored
-    // on both surfaces and degrades to the plain-click semantics of each — body Shift+click
-    // == body click (single select), badge Shift+click == badge click (additive toggle).
-    // Keeping the badge path on the same onSelect keeps both results equal per surface.
-    onSelect(taskId, event.ctrlKey || event.metaKey);
+    onSelect(taskId, event.ctrlKey || event.metaKey, event.shiftKey);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -85,9 +81,14 @@ export function TaskRow({
         <span className={`mp-task-tile mp-tile-${category}`} aria-hidden="true">
           <Icon name={category} size={16} />
         </span>
-        {/* CONS-R2: the badge discards SelectionCircle's modifiers on purpose — transfers
-            never range-select, so Shift here equals a plain badge click (additive toggle). */}
-        <SelectionCircle badge entryId={taskId} name={name} label={selectItemLabel ? selectItemLabel(name) : name} selected={selected} onSelect={(id) => onSelect(id, true)} />
+        <SelectionCircle
+          badge
+          entryId={taskId}
+          name={name}
+          label={selectItemLabel ? selectItemLabel(name) : name}
+          selected={selected}
+          onSelect={(id, modifiers) => onSelect(id, true, modifiers.range)}
+        />
       </span>
       <span className="mp-task-info">
         <span className="mp-task-name mp-text-truncate" title={name}>{name}</span>

@@ -14,6 +14,8 @@
   border-top-color: var(--surface-row-separator);
   /* Its raised buttons stay in the row: a list that scrolls passes under the toolbar with them. */
   isolation: isolate;
+  /* Shift picks a range of rows, never their text. */
+  user-select: none;
 }
 .mp-task-row[aria-selected="true"] { background: var(--color-accent-tint-row); }
 .mp-task-row[data-expanded="true"] { background: var(--color-slate-04); }
@@ -49,10 +51,6 @@
 }
 /* Structural hook used by TaskRow.tsx and feature layouts; intentionally unstyled. */
 .mp-task-trailing { }
-.mp-task-icon-action { opacity: 0; }
-.mp-task-row:hover .mp-task-icon-action,
-.mp-task-row:focus-within .mp-task-icon-action,
-.mp-task-row[aria-selected="true"] .mp-task-icon-action { opacity: 1; }
 
 @media (max-width: 1100px) {
   .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }

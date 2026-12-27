@@ -38,7 +38,7 @@ test("summary tabs, failed jump, full transfers and click opens cloud create", a
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "失败", exact: true })).toHaveAttribute("aria-pressed", "true");
   // UI-63: the failed task is on the second page, which a list without rows loads by itself.
-  await expect(page.getByRole("listitem").filter({ hasText: "失效链接.bin" })).toBeVisible();
+  await expect(page.getByRole("option").filter({ hasText: "失效链接.bin" })).toBeVisible();
 
   await page.getByRole("navigation").getByRole("button", { name: "全部文件", exact: true }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();

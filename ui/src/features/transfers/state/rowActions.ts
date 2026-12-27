@@ -27,7 +27,7 @@ export function transferRowActionIds(task: TransferTask, { upload, canRun, canRe
     retry: state === "failed" && canRun && (!upload || error?.retry === "manual"),
     reconcile: upload && canReconcile && isOutcomeUnknownError(error),
     reselect: upload && canReselect && needsNewFile,
-    reveal: !upload && state === "completed",
+    reveal: state === "completed" && (!upload || Boolean(task.targetFolderId)),
     delete: true,
   };
   return (Object.keys(possible) as (keyof typeof possible)[]).filter((id) => possible[id]);

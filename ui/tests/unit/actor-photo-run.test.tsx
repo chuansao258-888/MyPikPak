@@ -339,3 +339,24 @@ describe("Review UI-B V8: the focus moves with the button", () => {
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+
+it("lc87_background_run_reports_its_end_once", async () => {
+  const fake = actorPhotoHost(THREE);
+  const publish = vi.fn();
+  function Run({ inView }: { inView: boolean }) {
+    const [missing, setMissing] = useState<number | null>(fake.missing);
+    const run = useActorPhotoRun({ port: fake.port as unknown as LibraryPort, sessionId: "s", missingPhotos: missing,
+      onChanged: () => {}, onMissingChange: setMissing, inView, onPublishFeedback: publish });
+    return <button onClick={run.start}>start</button>;
+  }
+  const view = render(<Run inView />);
+  await settle();
+  await press(screen.getByText("start"));
+  expect(publish).toHaveBeenCalledWith("正在获取头像，可以切换到其他页面", "check");
+  view.rerender(<Run inView={false} />);
+  await host(() => { fake.store(1); fake.end("done"); });
+  expect(publish).toHaveBeenCalledTimes(2);
+  expect(publish).toHaveBeenLastCalledWith("找到 1 位，2 位没有照片", "check");
+  expect(fake.port.actorPhotosCancel).not.toHaveBeenCalled();
+});

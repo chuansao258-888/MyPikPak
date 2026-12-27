@@ -24,6 +24,7 @@ export interface LibraryNavEntry {
 }
 
 export const EMPTY_LIBRARY_FILTER: LibraryFacetFilter = {
+  query: "",
   actorIds: [],
   tagIds: [],
   directorIds: [],
@@ -77,7 +78,8 @@ export function workEntryFor(source: LibraryNavEntry, workId: string): LibraryNa
 }
 
 export function sameFilter(left: LibraryFacetFilter, right: LibraryFacetFilter): boolean {
-  return left.actorIds.join(",") === right.actorIds.join(",")
+  return left.query === right.query
+    && left.actorIds.join(",") === right.actorIds.join(",")
     && left.tagIds.join(",") === right.tagIds.join(",")
     && left.directorIds.join(",") === right.directorIds.join(",")
     && left.seriesId === right.seriesId

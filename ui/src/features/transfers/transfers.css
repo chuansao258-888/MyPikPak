@@ -26,6 +26,13 @@
   gap: var(--space-12);
   min-height: 30px;
 }
+.mp-transfers-filter-groups {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  min-width: 0;
+}
 .mp-transfers-filter-row .mp-filter-chips { margin: 0; }
 
 /* TRF-UI-03: per-row speed hugs the right end of its status line. */

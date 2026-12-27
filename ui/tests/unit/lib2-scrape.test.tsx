@@ -296,7 +296,7 @@ describe("LIB2-3 progress of the writes", () => {
     });
     render(<Harness port={port} works={works} />);
     fireEvent.click(screen.getByText("start"));
-    return async (index: number, answer: Pick<ScrapeProgress, "outcome" | "refusedBy">) => {
+    return async (index: number, answer: Pick<ScrapeProgress, "outcome" | "refusedBy" | "retryAfterMs">) => {
       await screen.findByText(new RegExp(`/ ${works.length}$`));
       await act(async () => { emit({ sessionId: "session", jobId: "job", folderId: works[index]!.folderId, ...answer }); });
     };
@@ -306,8 +306,8 @@ describe("LIB2-3 progress of the writes", () => {
     const answer = openPreview([work(1), work(2)]);
     await answer(0, { outcome: { kind: "matched", value: CANDIDATE }, refusedBy: null });
     expect(now.lookup).toMatchObject({ running: true, done: 1, total: 2 });
-    await answer(1, { outcome: { kind: "failed", value: "scrape_source_unavailable" }, refusedBy: "jav_db" });
-    expect(screen.getByText("JavDB 限制了访问，约 1 小时后再重试")).toBeVisible();
+    await answer(1, { outcome: { kind: "failed", value: "scrape_source_unavailable" }, refusedBy: "jav_db", retryAfterMs: 125_000 });
+    expect(screen.getByText(/^JavDB 限制了访问，约 \d\d:\d\d 后再重试$/)).toBeVisible();
     expect(screen.queryByText("来源暂时不可用")).toBeNull();
     expect(now.lookup).toMatchObject({ running: false, remaining: 2, failed: 1 });
     // A retry asks again, so the look-up counts again.

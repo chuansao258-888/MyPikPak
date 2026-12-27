@@ -87,6 +87,9 @@ export const uploads = {
   all: "全部",
   failed: "失败",
   active: "未完成",
+  kindFilterLabel: "按上传类型筛选",
+  folderKind: (count: string) => `文件夹 ${count}`,
+  singleFileKind: (count: string) => `单独文件 ${count}`,
   hashing: "正在校验",
   running: "上传中",
   folderSummaryAria: "上传总览",
@@ -100,6 +103,7 @@ export const uploads = {
     filesFailed !== null
       ? `已完成 · ${totalFolders} 个文件夹 · ${filesDone} 个文件 · ${filesFailed} 个没有上传`
       : `已完成 · ${totalFolders} 个文件夹 · ${filesDone} 个文件`,
+  singleFiles: (count: string) => `${count} 个单独文件`,
   clearCompleted: "清除已完成",
   etaHoursMinutes: (hours: number, minutes: number) => `约剩 ${hours} 小时 ${minutes} 分`,
   etaMinutes: (minutes: number) => `约剩 ${minutes} 分`,

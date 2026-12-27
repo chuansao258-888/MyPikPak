@@ -3,10 +3,11 @@ import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { useNarrowerThan } from "../../components/useNarrowerThan";
 import { useTaskListNavigation } from "../../components/useTaskListNavigation";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, queryPageHeading, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, queryPageHeading, SelectAllButton, selectInList, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
 import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
 import { DriveMenu } from "../../components/DriveMenu";
+import { formatCount } from "../../domain/format";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
 import { TransferDeleteDialog } from "./dialogs/TransferDeleteDialog";
@@ -32,9 +33,10 @@ import { useFolderFailures } from "./hooks/useFolderFailures";
 import {
   beginTransfersReload,
   replaceTransferSelection,
-  selectTransferTask,
   setTransferFilter,
+  visibleTransferTasks,
 } from "./state/reducer";
+import { effectiveUploadKind, type UploadKind } from "./state/uploadKind";
 import {
   canStillSendFolderJobs,
   folderRowId,
@@ -140,10 +142,12 @@ export function TransfersPage({
   // TOP-R4: the same name in the title button, the capsule and the row menu.
   const deleteLabel = upload ? uploadLabels.remove : zhCN.transfers.remove;
   const [notice, setNotice] = useState<PageNotice | null>(null);
-  const [deleteSelection, setDeleteSelection] = useState<{ tasks: TransferTask[]; origin: HTMLElement | null } | null>(null);
+  const [deleteSelection, setDeleteSelection] = useState<{ tasks: TransferTask[]; origin?: HTMLElement | null } | null>(null);
   const [rowMenu, setRowMenu] = useState<RowMenuTarget | null>(null);
   const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
+  const [uploadKind, setUploadKind] = useState<UploadKind | null>(null);
   const page = useRef<HTMLDivElement>(null);
+  const anchor = useRef<string | null>(null);
 
   const {
     folderJobs,
@@ -180,25 +184,36 @@ export function TransfersPage({
     sessionId, portRef, mountedRef, onSessionChangedRef, applySnapshot, updateTransfers, tasks: state.tasks, onOptimisticControl, onHubReconcile, setNotice, onReconcileUpload,
   });
 
-  const {
-    visible, currentTasks, selectedTasks, pauseCandidates, resumeCandidates,
-    retryCandidates, activeCount: taskActiveCount, completedCount: taskCompletedCount,
-  } = useVisibleTransfers({ state, queueKind, upload, busyIds });
-
   const visibleFolders = useMemo(
     () => (upload ? visibleFolderJobs(folderJobs, state.filter, removingFolderIds) : []),
     [upload, folderJobs, state.filter, removingFolderIds],
+  );
+  const visible = useMemo(() => visibleTransferTasks(state), [state]);
+  const effectiveKind = upload ? effectiveUploadKind(uploadKind, visibleFolders.length, visible.length) : null;
+  const {
+    shownTasks, currentTasks, selectedTasks, pauseCandidates, resumeCandidates,
+    retryCandidates, activeCount: taskActiveCount, completedCount: taskCompletedCount,
+  } = useVisibleTransfers({ state, queueKind, upload, busyIds, visible, uploadKind: effectiveKind });
+  const shownFolders = useMemo(
+    () => effectiveKind === "files" ? [] : visibleFolders,
+    [effectiveKind, visibleFolders],
+  );
+  const singleFiles = useMemo(
+    () => upload
+      ? currentTasks.filter((task) => !state.optimisticRemoving.has(task.transferId)).length
+      : 0,
+    [currentTasks, state.optimisticRemoving, upload],
   );
 
   // LUPUI2-8: follow the visible list so filtering out a settled job closes its failure panel.
   const failures = useFolderFailures({
     sessionId,
     folderJobsPort,
-    folderJobs: visibleFolders,
+    folderJobs: shownFolders,
     onSessionChanged,
   });
 
-  const requestDelete = (tasks: TransferTask[], origin: HTMLElement | null) => {
+  const requestDelete = (tasks: TransferTask[], origin?: HTMLElement | null) => {
     const pending = tasks.filter((task) => task.pendingKind);
     const persistent = tasks.filter((task) => !task.pendingKind);
     if (pending.length > 0) onRemovePendingRows(pending);
@@ -211,30 +226,36 @@ export function TransfersPage({
   // A dialog that closes with the way in gives its focus back in the same flush, before this runs.
   useEffect(() => { onPageReady(page.current); }, [onPageReady]);
 
-  // CONS-R1: keep selected folder job ids narrowed to the visible filtered set.
+  // CONS-R1: hidden rows leave both local folder selection and reducer task selection.
   useEffect(() => {
-    const visibleFolderSet = new Set(visibleFolders.map((job) => job.jobId));
+    const visibleFolderSet = new Set(shownFolders.map((job) => job.jobId));
     setSelectedFolderIds((prev) => {
       const next = prev.filter((id) => visibleFolderSet.has(id));
       return next.length === prev.length ? prev : next;
     });
-  }, [visibleFolders]);
+    const visibleTaskSet = new Set(shownTasks.map((task) => task.transferId));
+    updateTransfers((prev) => {
+      const next = prev.selectedIds.filter((id) => visibleTaskSet.has(id));
+      return next.length === prev.selectedIds.length ? prev : replaceTransferSelection(prev, next);
+    });
+  }, [shownFolders, shownTasks, updateTransfers]);
 
   const selectedFolderIdSet = useMemo(() => new Set(selectedFolderIds), [selectedFolderIds]);
   const selectedFolderJobs = useMemo(
-    () => visibleFolders.filter((job) => selectedFolderIdSet.has(job.jobId)),
-    [visibleFolders, selectedFolderIdSet],
+    () => shownFolders.filter((job) => selectedFolderIdSet.has(job.jobId)),
+    [shownFolders, selectedFolderIdSet],
   );
 
   const visibleRows = useMemo<VisibleRow[]>(() => [
-    ...visibleFolders.map((job): VisibleRow => ({ kind: "folder", id: folderRowId(job.jobId), job })),
-    ...visible.map((task): VisibleRow => ({ kind: "task", id: task.transferId, task })),
-  ], [visibleFolders, visible]);
+    ...shownFolders.map((job): VisibleRow => ({ kind: "folder", id: folderRowId(job.jobId), job })),
+    ...shownTasks.map((task): VisibleRow => ({ kind: "task", id: task.transferId, task })),
+  ], [shownFolders, shownTasks]);
 
   const visibleIds = useMemo(() => visibleRows.map((row) => row.id), [visibleRows]);
+  const visibleIdSet = useMemo(() => new Set(visibleIds), [visibleIds]);
   const selectedRowIds = useMemo(
-    () => [...selectedFolderIds.map(folderRowId), ...state.selectedIds],
-    [selectedFolderIds, state.selectedIds],
+    () => [...selectedFolderIds.map(folderRowId), ...state.selectedIds].filter((id) => visibleIdSet.has(id)),
+    [selectedFolderIds, state.selectedIds, visibleIdSet],
   );
   const selectedCount = selectedTasks.length + selectedFolderJobs.length;
 
@@ -247,6 +268,7 @@ export function TransfersPage({
   const completedCount = taskCompletedCount + folderCompletedCount;
 
   const clearSelection = () => {
+    anchor.current = null;
     setSelectedFolderIds([]);
     updateTransfers((prev) => ({ ...prev, selectedIds: [] }));
   };
@@ -263,21 +285,20 @@ export function TransfersPage({
     updateTransfers((prev) => replaceTransferSelection(prev, nextTasks));
   };
 
-  const selectFolderRow = (jobId: string, additive: boolean) => {
-    if (!additive) {
-      updateTransfers((prev) => (prev.selectedIds.length ? { ...prev, selectedIds: [] } : prev));
-      setSelectedFolderIds([jobId]);
-      return;
-    }
-    setSelectedFolderIds((prev) =>
-      prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId],
+  const selectRow = (rowId: string, additive: boolean, range = false) => {
+    const next = selectInList(
+      visibleIds,
+      { selectedIds: selectedRowIds, anchorId: anchor.current },
+      rowId,
+      { additive, range },
     );
+    anchor.current = next.anchorId;
+    selectIds(next.selectedIds);
   };
 
-  const selectTaskRow = (taskId: string, additive: boolean) => {
-    if (!additive && selectedFolderIds.length > 0) setSelectedFolderIds([]);
-    updateTransfers((prev) => selectTransferTask(prev, taskId, additive));
-  };
+  useEffect(() => {
+    anchor.current = null;
+  }, [state.filter, queueKind, uploadKind, effectiveKind]);
 
   const deleteSelected = () => {
     if (selectedFolderJobs.length > 0) {
@@ -313,18 +334,21 @@ export function TransfersPage({
 
   // CONS-R4: a right click on one of several selected rows acts on them all; every other row menu
   // (right click or the … button) holds the actions of its own row.
-  const rowGroups = (task: TransferTask, origin: HTMLElement | null) => transferRowActions(task, { upload, canRun }, {
+  const rowGroups = (task: TransferTask, origin?: HTMLElement | null) => transferRowActions(task, { upload, canRun }, {
     onRetryPending,
     onControl: (id, action) => runControl([id], action),
     onReconcile: onReconcileUpload ? (id) => void reconcile(id) : undefined,
     onReselect: onReselectUpload,
-    onReveal: handleReveal,
+    onReveal: !upload || onOpenUploadFolder ? (target) => {
+      if (upload && target.targetFolderId) onOpenUploadFolder?.(target.targetFolderId, target.name);
+      else if (!upload) handleReveal(target);
+    } : undefined,
     onDelete: (target) => requestDelete([target], origin),
   });
   const rowMenuGroups = !rowMenu ? []
-    : rowMenu.point && selectedCount > 1
+    : rowMenu.point && selectedCount > 1 && (rowMenu.kind === "folder" ? selectedFolderIdSet.has(rowMenu.job.jobId) : state.selectedIds.includes(rowMenu.task.transferId))
       ? selectionActions
-      : rowMenu.kind === "folder"
+    : rowMenu.kind === "folder"
         ? folderJobMenuActions(
             rowMenu.job,
             { canRun, pace: uploadPace, failuresOpen: failures.expandedJobId === rowMenu.job.jobId },
@@ -378,6 +402,21 @@ export function TransfersPage({
       ))}
     </FilterChips>
   );
+  const handleUploadKind = (kind: UploadKind) => {
+    setUploadKind(effectiveKind === kind ? null : kind);
+  };
+  const kindChips = upload && visibleFolders.length > 0 && visible.length > 0 ? (
+    <FilterChips ariaLabel={uploadLabels.kindFilterLabel}>
+      {(["folders", "files"] as const).map((kind) => (
+        <FilterChip key={kind} selected={effectiveKind === kind} className="mp-press"
+          onClick={() => handleUploadKind(kind)}>
+          {kind === "folders"
+            ? uploadLabels.folderKind(formatCount(visibleFolders.length))
+            : uploadLabels.singleFileKind(formatCount(visible.length))}
+        </FilterChip>
+      ))}
+    </FilterChips>
+  ) : null;
 
   const pauseAll = () => {
     if (upload && folderJobs.some((job) => isFolderJobActive(job))) {
@@ -458,19 +497,6 @@ export function TransfersPage({
         {pageActions}
         {pauseResumeActions}
       </div>
-      {selectedCount > 0 ? (
-        <div className="mp-header-actions">
-          {compactSelection ? (
-            <IconButton size="sm" tone="danger" label={deleteLabel} onClick={deleteSelected}><Icon name="trash" size={16} /></IconButton>
-          ) : (
-            <HeaderActionButton tone="danger"
-              onClick={deleteSelected}>
-              <Icon name="trash" size={14} />
-              <span>{deleteLabel}</span>
-            </HeaderActionButton>
-          )}
-        </div>
-      ) : null}
       {/* SEL-A01 (CONS-R1): the count and every bulk target read the one visible-intersected set. */}
       <SelectionSummary count={selectedCount}
         text={compactSelection ? String(selectedCount) : zhCN.transfers.selectionCountText(selectedCount)}
@@ -503,11 +529,11 @@ export function TransfersPage({
           selected={selectedFolderIdSet.has(job.jobId)}
           expanded={failuresOpen}
           selectItemLabel={zhCN.shell.components.selectItem}
-          onSelect={(_id, additive) => selectFolderRow(job.jobId, additive)}
-          onContextMenu={(_id, anchor, x, y) => {
+          onSelect={(_id, additive, range) => selectRow(folderRowId(job.jobId), additive, range)}
+          onContextMenu={(_id, menuAnchor, x, y) => {
             rememberFocus(row.id);
-            if (!selectedFolderIdSet.has(job.jobId)) selectFolderRow(job.jobId, false);
-            setRowMenu({ kind: "folder", job, anchor, point: { x, y } });
+            if (!selectedFolderIdSet.has(job.jobId)) selectRow(folderRowId(job.jobId), false);
+            setRowMenu({ kind: "folder", job, anchor: menuAnchor, point: { x, y } });
           }}
           onArrowNav={handleArrowNav}
           itemRef={registerRef(row.id)}
@@ -518,10 +544,6 @@ export function TransfersPage({
               pace={uploadPace}
               canRun={canRun}
               failuresOpen={failuresOpen}
-              onMore={(anchor) => {
-                rememberFocus(row.id);
-                setRowMenu({ kind: "folder", job, anchor });
-              }}
               handlers={folderHandlers}
             />
           }
@@ -542,20 +564,16 @@ export function TransfersPage({
         state={task.state}
         selected={selectedIdSet.has(task.transferId)}
         selectItemLabel={zhCN.shell.components.selectItem}
-        onSelect={selectTaskRow}
-        onContextMenu={(id, anchor, x, y) => {
+        onSelect={selectRow}
+        onContextMenu={(id, menuAnchor, x, y) => {
           rememberFocus(id);
-          if (!selectedIdSet.has(id)) selectTaskRow(id, false);
-          setRowMenu({ kind: "task", task, anchor, point: { x, y } });
+          if (!selectedIdSet.has(id)) selectRow(id, false);
+          setRowMenu({ kind: "task", task, anchor: menuAnchor, point: { x, y } });
         }}
         onArrowNav={handleArrowNav}
         itemRef={registerRef(task.transferId)}
         trailing={<TaskStatus task={task} now={now} />}
-        actions={<TransferRowButtons task={task} actions={rowGroups(task, null)[0] ?? []}
-          onMore={(anchor) => {
-            rememberFocus(task.transferId);
-            setRowMenu({ kind: "task", task, anchor });
-          }} />}
+        actions={<TransferRowButtons task={task} actions={rowGroups(task).flat()} />}
       />
     );
   };
@@ -569,7 +587,10 @@ export function TransfersPage({
         controlsPlacement="start"
         rightSlot={headerEnd}
         filters={<div className="mp-transfers-filter-row">
-          {filterChips}
+          <div className="mp-transfers-filter-groups">
+            {filterChips}
+            {kindChips}
+          </div>
           {!hasFolderJobs ? <TransferTotalSpeed tasks={currentTasks} upload={upload} /> : null}
         </div>}
       />
@@ -596,6 +617,7 @@ export function TransfersPage({
           total={uploadFolderTotal}
           pace={uploadPace}
           canRun={canRun}
+          singleFiles={singleFiles}
           now={now}
           onPauseAll={pauseAll}
           onResumeAll={resumeAll}
@@ -629,7 +651,7 @@ export function TransfersPage({
         <div
           ref={windowed.ref}
           style={windowed.style}
-          className="mp-task-list mp-glass-panel"
+          className={`mp-task-list mp-glass-panel${selectedCount > 0 ? " mp-selecting" : ""}`}
           role={expandedJob ? undefined : "listbox"}
           aria-multiselectable={expandedJob ? undefined : "true"}
           aria-label={expandedJob ? undefined : listAriaLabel}

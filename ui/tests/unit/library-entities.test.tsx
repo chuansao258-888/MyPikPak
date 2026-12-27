@@ -79,10 +79,10 @@ describe("LIB-1c entity surfaces", () => {
   });
 
   it("lib_b06_entity_page_prefilters", () => {
-    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "actor", 7)).toMatchObject({ actorIds: [7] });
-    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "series", 8)).toMatchObject({ seriesId: 8 });
-    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "studio", 9)).toMatchObject({ studioId: 9 });
-    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "tag", 10)).toMatchObject({ tagIds: [10] });
+    expect(applyEntityToFilter({ query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "actor", 7)).toMatchObject({ actorIds: [7] });
+    expect(applyEntityToFilter({ query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "series", 8)).toMatchObject({ seriesId: 8 });
+    expect(applyEntityToFilter({ query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "studio", 9)).toMatchObject({ studioId: 9 });
+    expect(applyEntityToFilter({ query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "tag", 10)).toMatchObject({ tagIds: [10] });
   });
 
   // CONS-R14/R10: a single click selects the tag row; double-click opens it.

@@ -343,19 +343,6 @@ export function visibleTransferTasks(state: TransfersState): TransferTask[] {
   return current.sort(byNewestEnd);
 }
 
-export function selectTransferTask(state: TransfersState, transferId: string, additive: boolean): TransfersState {
-  // CONS-R1: hidden rows (other queue/filter, or in-flight removal) are never selectable.
-  if (!selectableTransferIds(state, state.tasks).has(transferId)) return state;
-  if (!additive) return { ...state, selectedIds: [transferId] };
-  const exists = state.selectedIds.includes(transferId);
-  return {
-    ...state,
-    selectedIds: exists
-      ? state.selectedIds.filter((id) => id !== transferId)
-      : [...state.selectedIds, transferId],
-  };
-}
-
 // SEL-R3: the group toggle replaces the selection with exactly the visible loaded ids
 // (the button passes every id or none); partial or hidden selections never survive it.
 // CONS-R1: ids outside the current queue+filter are dropped here too.

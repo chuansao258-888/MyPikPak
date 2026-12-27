@@ -2,6 +2,9 @@ import { formatCount } from "../../domain/format";
 
 export const library = {
   title: "影库",
+  workSearch: "搜索番号、片名、演员…",
+  workSearchEmpty: "没有找到匹配的作品",
+  clearWorkSearch: "清除搜索",
   unnamedWork: "未命名作品",
   ui: {
     worksCount: (count: number) => `${formatCount(count)} 部作品`,
@@ -31,6 +34,7 @@ export const library = {
     javDbMarked: "JavDB 封面 · 带水印", coverUnreachable: "封面暂时取不到",
     noCoverWhy: "没有找到可用的封面", coverUnreachableWhy: "稍后重新刮削可以再试",
     stage: { metadata: "正在查询元数据 1/2", cover: "正在匹配封面 2/2", coverMatching: "正在匹配封面" }, timeout: "超时",
+    removedActors: (names: string[]) => `移除演员：${names.join("、")}`,
     tags: (n: number) => `+${n} 个标签`, actors: (n: number) => `+${n} 位演员`, directors: (n: number) => `+${n} 位导演`,
     fields: { title: "标题", originalTitle: "原标题", releaseDate: "发行日期", runtime: "时长", plot: "简介", rating: "评分", studio: "厂商", label: "发行商", series: "系列", cover: "封面" },
     overwrite: "覆盖已有封面（旧图移到回收站）", replacesCover: "替换封面", commit: "写入云盘", cancel: "取消", close: "关闭", writing: "正在写入…",
@@ -57,7 +61,7 @@ export const library = {
     discardResultsConfirmBody: (count: number) => `将丢弃已查到的 ${formatCount(count)} 条结果，尚未写入云盘。`,
     manual: "手动填番号", save: "保存", saveFailed: "番号保存失败，请重试", codeInvalid: "番号格式不对",
     error: "操作失败，请重试", invalid_input: "请先在作品页填写有效番号", upload_rejected: "云盘拒绝了上传，请重试",
-    network_failed: "网络连接失败", source_unavailable: "来源暂时不可用", login_required: "JavDB 要登录才能看这类作品", refused: (source: string) => `${source} 限制了访问，约 1 小时后再重试`, cancelled: "已取消", interrupted: "写入中断",
+    network_failed: "网络连接失败", source_unavailable: "来源暂时不可用", login_required: "JavDB 要登录才能看这类作品", refused: (source: string, at?: string | null) => at ? `${source} 限制了访问，约 ${at} 后再重试` : `${source} 限制了访问，请稍后再试`, cancelled: "已取消", interrupted: "写入中断",
     steps: { organize: "整理中", upload: "上传中", replace: "替换中", rename: "重命名中", commit: "保存中", done: "已写入", failed: "失败" },
     sources: { dmm: "DMM", jav_db: "JavDB", one_pondo: "1Pondo", ten_musume: "10musume", pacopacomama: "Pacopacomama", carib: "Caribbeancom", tokyo_hot: "Tokyo-Hot", knights_visual: "Knights Visual" },
     progressPanel: "刮削进度",
@@ -89,6 +93,7 @@ export const library = {
   },
   actorPhotos: {
     fetch: "获取头像",
+    started: "正在获取头像，可以切换到其他页面",
     running: (done: number, total: number) => `正在获取头像 ${done} / ${total}`,
     stop: "停止",
     found: (found: number, missing: number) => `找到 ${found} 位，${missing} 位没有照片`,

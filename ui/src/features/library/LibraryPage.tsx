@@ -182,6 +182,8 @@ function LibrarySession({
     missingPhotos: actors.missingPhotos,
     onChanged: sessionPhotos.add,
     onMissingChange: actors.setMissingPhotos,
+    inView: active && prefs.segment === "actors",
+    onPublishFeedback,
   });
   const series = useEntities(libraryPort, sessionId, "series", entitySort, prefs.segment === "series");
   const studios = useEntities(libraryPort, sessionId, "studio", entitySort, prefs.segment === "studios");
@@ -215,7 +217,7 @@ function LibrarySession({
   const entity = useMemo(() => route.entity && withSessionPhotos([route.entity], sessionPhotos.photos)[0]!, [route.entity, sessionPhotos.photos]);
   const entityKey = entity ? `${entity.kind}:${entity.entityId}` : null;
   const wallOpen = !selectedWork && (entity !== null || prefs.segment === "works");
-  const wallRows = useWallRows(model, wallOpen);
+  const wallRows = useWallRows(model, wallOpen, filter.query !== model.rowsFilter.query);
   const tabScroll = useLibraryTabScroll({
     accountKey,
     segment: prefs.segment,
@@ -502,10 +504,10 @@ function LibrarySession({
   const retryWorks = () => { void model.reload(); refreshCounts(); };
   // One wall for the works page and the entity pages, so that its posters stay mounted from one to the other.
   const wallPage = <>
-    {entity && <EntityHeader entity={entity} count={entityCount} thumbnailUrls={thumbs.thumbnailUrls} photoUrls={actorPhotos.photoUrls}
+    {entity && <EntityHeader entity={entity} count={model.placeTotal ?? entityCount} thumbnailUrls={thumbs.thumbnailUrls} photoUrls={actorPhotos.photoUrls}
       onPhotoError={actorPhotos.dropPhotoUrl} />}
     {entity && facetBar}
-    <LibraryWall list={model} wallRows={wallRows} onRetry={retryWorks}>{worksRoot}</LibraryWall>
+    <LibraryWall list={model} wallRows={wallRows} onRetry={retryWorks} query={filter.query} onClearQuery={() => setFacetFilter({ ...filter, query: "" })}>{worksRoot}</LibraryWall>
   </>;
 
   const entitySegment = <EntitySegment
@@ -592,7 +594,7 @@ function LibrarySession({
             panelLabel={zhCN.library.organize.panel}
             section={<OrganizeRunPanel model={organize} />} />}
           onScrapeAll={scrapeAll}
-          meta={headerMeta}
+          meta={selectedWork || entity ? null : headerMeta}
           segment={prefs.segment}
           onSegment={tabScroll.changeTab}
           onManage={(anchor) => setMenuAnchor(menuAnchor ? null : anchor)}

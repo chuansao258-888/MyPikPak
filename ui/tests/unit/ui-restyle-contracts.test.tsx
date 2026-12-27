@@ -45,6 +45,38 @@ it("UI-R50 chip plate snaps on first render, slides with width on changes, and s
   delete document.documentElement.dataset.reducedMotion;
 });
 
+it("UI-R50b chip plate hides without a selection and snaps in place for the next one", () => {
+  const cancel = vi.fn();
+  const animate = vi.fn(() => ({ playState: "running", pending: false, cancel } as unknown as Animation));
+  (HTMLElement.prototype as unknown as { animate: typeof animate }).animate = animate;
+  const ChipFixture = () => {
+    const [selected, setSelected] = useState<"all" | "folder" | null>("all");
+    return <FilterChips ariaLabel="筛选类别">
+      {(["all", "folder"] as const).map((value, index) => <button key={value} type="button" className="mp-filter-chip"
+        aria-pressed={selected === value} ref={(node) => {
+          if (!node) return;
+          Object.defineProperties(node, {
+            offsetLeft: { configurable: true, value: index * 60 },
+            offsetWidth: { configurable: true, value: 52 },
+          });
+        }} onClick={() => setSelected((current) => current === value ? null : value)}>{value}</button>)}
+    </FilterChips>;
+  };
+  render(<ChipFixture />);
+  const indicator = document.querySelector<HTMLElement>(".mp-filter-chip-indicator")!;
+  fireEvent.click(screen.getByRole("button", { name: "folder" }));
+  expect(animate).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "folder" }));
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(indicator.style.opacity).toBe("0");
+
+  fireEvent.click(screen.getByRole("button", { name: "all" }));
+  expect(animate).toHaveBeenCalledTimes(1);
+  expect(indicator.style.opacity).toBe("1");
+  expect(indicator.style.transform).toBe("translateX(0px)");
+});
+
 it("UI-R51 DriveMenu exits before unmounting and Select exposes expanded chevron state", async () => {
   let finishExit!: () => void;
   const entry = { playState: "finished", pending: false, cancel: vi.fn(), finished: Promise.resolve() } as unknown as Animation;

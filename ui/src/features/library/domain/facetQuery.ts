@@ -2,6 +2,7 @@ import type { LibraryFacetFilter, LibraryWork } from "../../../domain/library";
 
 export function hasActiveLibraryFilter(filter: LibraryFacetFilter): boolean {
   return (
+    filter.query.trim() !== "" ||
     filter.state !== null ||
     filter.subtitle !== null ||
     filter.actorIds.length > 0 ||

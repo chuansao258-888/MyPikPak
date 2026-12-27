@@ -75,8 +75,7 @@ test("source reselect, unknown reconciliation and local-only removal", async ({ 
   await unknown.hover();
   await unknown.getByRole("button", { name: /核对状态/ }).click();
   await expect(page.getByText("已核对，上传完成。")).toBeVisible();
-  await changed.getByRole("button", { name: "更多操作 会议议程.pdf" }).click();
-  await page.getByRole("menuitem", { name: "移除任务", exact: true }).click();
+  await changed.getByRole("button", { name: "移除任务 会议议程.pdf" }).click();
   const remove = page.getByRole("dialog", { name: "移除上传任务？" });
   await expect(remove.getByText("本地文件和已创建的云文件均不受影响。")).toBeVisible();
   await expect(remove.getByRole("checkbox")).toHaveCount(0);

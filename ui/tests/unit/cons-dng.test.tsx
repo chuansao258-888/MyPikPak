@@ -166,8 +166,7 @@ describe("CONS-R13 destructive confirm button style", () => {
         prefetchedPage={page}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "更多操作 已完成.mp4" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "移除记录" }));
+    fireEvent.click(await screen.findByRole("button", { name: "移除记录 已完成.mp4" }));
     const dialog = await screen.findByRole("dialog", { name: "移除云任务记录？" });
     expect(dialog.querySelector(".mp-detail-close")).toBeNull();
     const [dismiss, btn] = Array.from(dialog.querySelectorAll<HTMLButtonElement>(".mp-dialog-footer button"));

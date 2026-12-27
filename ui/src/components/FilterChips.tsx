@@ -12,7 +12,14 @@ export function FilterChips({ ariaLabel, className, children }: { ariaLabel: str
     const host = group.current;
     const indicator = plate.current;
     const selected = host?.querySelector<HTMLElement>('.mp-filter-chip[aria-pressed="true"]');
-    if (!host || !indicator || !selected) return;
+    if (!host || !indicator) return;
+    if (!selected) {
+      motion.current?.cancel();
+      motion.current = null;
+      indicator.style.opacity = "0";
+      previous.current = null;
+      return;
+    }
 
     const next = { left: selected.offsetLeft, width: selected.offsetWidth };
     const from = previous.current;

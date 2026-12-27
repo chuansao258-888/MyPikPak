@@ -529,12 +529,12 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
       onRetryFailed: vi.fn(), onRemove: vi.fn(), onToggleFailures: vi.fn(),
     };
     const { rerender } = render(
-      <FolderJobButtons job={tooLarge} pace={EMPTY_UPLOAD_PACE} canRun failuresOpen={false} onMore={vi.fn()} handlers={handlers} />,
+      <FolderJobButtons job={tooLarge} pace={EMPTY_UPLOAD_PACE} canRun failuresOpen={false} handlers={handlers} />,
     );
     expect(screen.getByRole("button", { name: "继续 超大目录" })).toBeVisible();
 
     rerender(
-      <FolderJobButtons job={limitFailed} pace={EMPTY_UPLOAD_PACE} canRun failuresOpen={false} onMore={vi.fn()} handlers={handlers} />,
+      <FolderJobButtons job={limitFailed} pace={EMPTY_UPLOAD_PACE} canRun failuresOpen={false} handlers={handlers} />,
     );
     expect(screen.getByRole("button", { name: "重试" })).toBeVisible();
 
@@ -545,6 +545,7 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
         total={computeFolderTotal([tooLarge])}
         pace={EMPTY_UPLOAD_PACE}
         canRun
+        singleFiles={0}
         onPauseAll={vi.fn()}
         onResumeAll={vi.fn()}
         onClearCompleted={vi.fn()}
@@ -558,6 +559,7 @@ describe("LUPUI2 review fixes and LUP-B37 core-shaped contracts", () => {
         total={computeFolderTotal([parentGone])}
         pace={EMPTY_UPLOAD_PACE}
         canRun
+        singleFiles={0}
         onPauseAll={vi.fn()}
         onResumeAll={vi.fn()}
         onClearCompleted={vi.fn()}

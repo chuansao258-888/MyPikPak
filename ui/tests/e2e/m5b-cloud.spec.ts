@@ -114,25 +114,23 @@ test("paging, failed resubmit and local-only record removal", async ({ page }) =
   await expect(page.getByRole("button", { name: "停止观察", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "失败", exact: true }).click();
-  const failedRow = page.getByRole("listitem").filter({ hasText: "失效链接.bin" });
+  const failedRow = page.getByRole("option").filter({ hasText: "失效链接.bin" });
   await expect(failedRow).toBeVisible();
   await failedRow.getByRole("button", { name: "重新提交", exact: true }).click();
   const dialog = createDialog(page);
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "取消", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await failedRow.getByRole("button", { name: /更多操作/ }).click();
-  await page.getByRole("menuitem", { name: "移除记录", exact: true }).click();
+  await failedRow.getByRole("button", { name: "移除记录 失效链接.bin" }).click();
   const remove = page.getByRole("dialog", { name: "移除云任务记录？" });
   await expect(remove.getByText("仅移除本地任务记录，不会删除云端文件，也不会停止云端下载。")).toBeVisible();
   await remove.getByRole("button", { name: "保留记录", exact: true }).click();
   await expect(remove).toHaveCount(0);
   await expect(failedRow).toBeVisible();
-  await failedRow.getByRole("button", { name: /更多操作/ }).click();
-  await page.getByRole("menuitem", { name: "移除记录", exact: true }).click();
+  await failedRow.getByRole("button", { name: "移除记录 失效链接.bin" }).click();
   await remove.getByRole("button", { name: "移除记录", exact: true }).click();
   await expect(page.getByText("已移除任务记录。", { exact: true })).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "失效链接.bin" })).toHaveCount(0);
+  await expect(page.getByRole("option").filter({ hasText: "失效链接.bin" })).toHaveCount(0);
   await expect(page.getByText("暂无失败的云任务", { exact: true })).toBeVisible();
 });
 

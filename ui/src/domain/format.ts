@@ -113,6 +113,12 @@ export function formatListTime(ms: number | null, now: number): string {
   return absoluteDate(date);
 }
 
+/** The time of day alone, for something that is less than a day away. */
+export function formatTimeOfDay(ms: number): string {
+  const date = new Date(ms);
+  return Number.isFinite(date.getTime()) ? `${pad(date.getHours())}:${pad(date.getMinutes())}` : "—";
+}
+
 export interface FormatDetailTimeOptions {
   /** Render only the date part. */
   dateOnly?: boolean;
