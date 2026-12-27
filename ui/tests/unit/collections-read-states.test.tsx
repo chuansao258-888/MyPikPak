@@ -20,8 +20,8 @@ const flush = (ms = 0) => act(async () => { await new Promise((resolve) => { set
 const retry = () => screen.getByRole("button", { name: "重试" });
 const isPending = (button: HTMLElement) => button.getAttribute("aria-busy") === "true" || (button as HTMLButtonElement).disabled;
 const meta = () => document.querySelector(".mp-cinema-meta")?.textContent ?? "";
-const errorState = () => document.querySelector(".mp-collections-content > .mp-empty-region.mp-error-state");
-const loadingState = () => document.querySelector(".mp-collections-content > .mp-empty-region > .mp-loading-state");
+const errorState = () => document.querySelector(".mp-collections-scroll > .mp-empty-region.mp-error-state");
+const loadingState = () => document.querySelector(".mp-collections-scroll > .mp-empty-region > .mp-loading-state");
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -125,7 +125,7 @@ it("G5 reading, failure and no lists at all stand in the same place, right in th
   expect(errorState()).not.toBeNull();
   fireEvent.click(retry());
   await flush();
-  expect(screen.getByText(NO_LISTS).closest(".mp-empty-region")?.parentElement).toBe(document.querySelector(".mp-collections-content"));
+  expect(screen.getByText(NO_LISTS).closest(".mp-empty-region")?.parentElement).toBe(document.querySelector(".mp-collections-scroll"));
 });
 
 describe("Review UI-B V7: a folder inside a list", () => {
@@ -250,20 +250,20 @@ describe("Review UI-B U11: failures of the list tree", () => {
     fireEvent.click(retry());
     await flush();
     expect(screen.queryByText(REFRESH_FAILED)).toBeNull();
-    expect(document.querySelector(".mp-collections-content .mp-inline-notice")).toBeNull();
+    expect(document.querySelector(".mp-collections-scroll .mp-inline-notice")).toBeNull();
   });
 });
 
 it("UI-68 the scrolled content of a list keeps the space for the floating ball, an empty list stays centred", async () => {
   const removeStyles = addStylesheets("features/collections/collections-works.css", "features/collections/collections.css");
   const { openList } = await openPage();
-  const content = () => getComputedStyle(document.querySelector(".mp-collections-content")!).paddingBottom;
+  const content = () => getComputedStyle(document.querySelector(".mp-collections-scroll")!).paddingBottom;
   // The overview has cards up to the last row too.
   expect(content()).toBe("84px");
   await openList("甲");
   expect(content()).toBe("84px");
   // A list hides its overflow: pressed together it would lose its last rows and the panel would not scroll.
-  expect(getComputedStyle(screen.getByRole("option").closest(".mp-collections-content > *")!).flexShrink).toBe("0");
+  expect(getComputedStyle(screen.getByRole("option").closest(".mp-collections-scroll > *")!).flexShrink).toBe("0");
   await openList("乙");
   expect(content()).toBe("22px"); // The padding of the panel at the 1024 px of the test window.
   removeStyles();

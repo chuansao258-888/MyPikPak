@@ -17,7 +17,7 @@ for (const width of [1440, 980] as const) {
   test(`UI-68 the panels of 片单 end at the page and their last row scrolls clear of the ball at ${width}`, async ({ page }) => {
     await WORKSPACE_PAGES.find((entry) => entry.name === "collections")!.open(page, width);
     const end = await bottom(page.locator(".mp-library-page"));
-    const content = page.locator(".mp-collections-content");
+    const content = page.locator(".mp-collections-scroll");
     expect(Math.abs(await bottom(page.locator(".mp-collections-sidebar")) - end)).toBeLessThanOrEqual(2);
     expect(Math.abs(await bottom(content) - end)).toBeLessThanOrEqual(2);
     await shoot(page, `lc16-c-lists-${width}.png`);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, LoadingState, PageHeader, SpaceNotice, SpaceShortfallHint } from "../../components";
+import { BackButton, BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, LoadingState, PageHeader, SpaceNotice, SpaceShortfallHint } from "../../components";
 import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { driveSpaceCode, knownTotalBytes } from "../../domain/driveSpace";
 import { formatByteSize } from "../../domain/format";
@@ -192,8 +192,9 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
   });
 
   return <div className="mp-external-share mp-page" ref={page}>
-    <Button variant="ghost" className="mp-share-back" onClick={onBack}><Icon name="chevron-left" size={16} />{copy.external.backToFiles}</Button>
     <PageHeader
+      pinned
+      leading={<BackButton label={copy.external.backToFiles} onClick={onBack} />}
       className="mp-share-page-header"
       title={copy.external.title}
       meta={copy.external.meta}

@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LibraryPage } from "./support/scrapeJob";
 import { LibraryHeader } from "../../src/features/library/components/LibraryHeader";
-import { EntityHeader } from "../../src/features/library/components/EntityHeader";
+import { LibraryTrail } from "../../src/features/library/components/LibraryTrail";
 import { ActorGrid } from "../../src/features/library/components/ActorGrid";
 import { EntityCardGrid } from "../../src/features/library/components/EntityCardGrid";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
@@ -215,12 +215,11 @@ describe("H0 lane H-A fixes", () => {
   it("h0_l12_entity_breadcrumb_labels_the_back_control", () => {
     // LUR2-4/R15: the chevron is gone; the trail names each level and the
     // current one is an aria-current span.
-    render(<EntityHeader entity={actor(101, "七瀬りん")} thumbnailUrls={new Map()}
-      trail={[
+    render(<LibraryTrail crumbs={[
         { id: "root", label: "影库", current: false, target: { kind: "root" } },
         { id: "segment", label: "演员", current: true, target: null },
       ]}
-      onTrail={vi.fn()} />);
+      onSelect={vi.fn()} />);
     const nav = screen.getByRole("navigation", { name: "面包屑" });
     expect(nav).toHaveTextContent("影库");
     expect(nav).toHaveTextContent("演员");
@@ -363,11 +362,6 @@ describe("H0 lane H-A fixes", () => {
       job={job}
       saveCode={async () => "ok" as const}
       metadataSection={null}
-      trail={[
-        { id: "root", label: "影库", current: false, target: { kind: "root" } },
-        { id: "work-work-1", label: "作品 work-1", current: true, target: null },
-      ]}
-      onTrail={() => {}}
       folder={folder}
       detail={detail}
       thumbnails={new Map()}

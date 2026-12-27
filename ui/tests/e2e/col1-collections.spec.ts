@@ -261,7 +261,7 @@ for (const width of [1440, 980]) {
     await showCollectionTreeIfNeeded(page, width);
     await page.getByRole("button", { name: "下载测试", exact: true }).click();
     const row = page.getByRole("option", { name: new RegExp(name) });
-    const stage = page.locator(".mp-collections-content");
+    const stage = page.locator(".mp-collections-scroll");
     // Measure against the list scroller: Playwright's click can scroll the document by 1 px
     // while the shell's sr-only live region overflows the viewport; the contract is that the
     // list does not move inside its stage.

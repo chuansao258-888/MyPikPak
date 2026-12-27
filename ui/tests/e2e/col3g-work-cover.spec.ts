@@ -34,7 +34,7 @@ async function openPoster(page: Page, title: string) {
   const poster = page.locator(".mp-work-poster-title").getByText(title, { exact: true });
   await expect.poll(async () => {
     if (await poster.count()) return true;
-    await stage(page).evaluate((element) => {
+    await page.locator(".mp-collections-scroll").evaluate((element) => {
       element.scrollTop += Math.max(240, element.clientHeight - 160);
     });
     return false;

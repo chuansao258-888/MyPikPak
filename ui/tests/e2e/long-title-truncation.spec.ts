@@ -284,7 +284,7 @@ for (const width of [1440, 980]) {
     const poster = page.locator(".mp-work-poster-card").filter({ hasText: longWork.slice(0, 12) }).first();
     await expect.poll(async () => {
       if (await poster.count()) return true;
-      await stage.evaluate((element) => { element.scrollTop += Math.max(240, element.clientHeight - 160); });
+      await page.locator(".mp-collections-scroll").evaluate((element) => { element.scrollTop += Math.max(240, element.clientHeight - 160); });
       return false;
     }, { timeout: 10_000, intervals: [120] }).toBe(true);
 

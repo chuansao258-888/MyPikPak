@@ -162,7 +162,6 @@ body:has(.mp-selection-bar[data-open="true"]) {
 .mp-history-header { min-height: 48px; }
 .mp-share-page-header { min-height: 0; }
 .mp-share-page-header p { font-size: var(--font-size-meta); }
-.mp-external-share .mp-share-page-header { padding-top: var(--space-6); }
 
 .mp-content-title-row {
   display: flex;

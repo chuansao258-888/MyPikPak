@@ -26,7 +26,7 @@ export function useWorkThumbnails(ref: RefObject<HTMLElement | null>, detail: Wo
       }
       const ids = new Set([...visible].map((node) => node.dataset.workThumbnail ?? ""));
       publishRef.current?.([...ids].flatMap((id) => { const entry = entries.get(id); return entry ? [entry] : []; }));
-    }, { root: page.closest(".mp-cinema-stage") });
+    }, { root: page.closest(".mp-collections-scroll") });
     for (const element of elements) observer.observe(element);
     return () => observer.disconnect();
   }, [ref, detail]);

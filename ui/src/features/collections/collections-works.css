@@ -88,7 +88,7 @@
 }
 .mp-work-glow > span { position: absolute; inset: -80px; background: var(--work-glow) center / cover; filter: var(--work-glow-filter); }
 /* W4 (styles-ownership): the reels/stills rules moved to components/styles/components/works.css. */
-.mp-content-panel[data-scrolled="true"] {
+.mp-collections-scroll[data-scrolled="true"] {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0px, var(--color-ink-strong) 24px, var(--color-ink-strong) 100%);
   mask-image: linear-gradient(to bottom, transparent 0px, var(--color-ink-strong) 24px, var(--color-ink-strong) 100%);
 }

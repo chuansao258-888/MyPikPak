@@ -6,6 +6,7 @@ import { useState } from "react";
 import { LibraryPage } from "./support/scrapeJob";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
 import { FacetBar } from "../../src/features/library/components/FacetBar";
+import { LibraryTrail } from "../../src/features/library/components/LibraryTrail";
 import { EntityHeader } from "../../src/features/library/components/EntityHeader";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
 import { CollectionPageHeader } from "../../src/features/collections/components/CollectionPageHeader";
@@ -305,30 +306,25 @@ describe("LUR2-4 trail", () => {
 
   it("ui78_the_path_row_starts_with_the_back_button_and_goes_back", () => {
     const onBack = vi.fn();
-    const view = render(<LibraryWorkRoute
+    const view = render(<><div className="mp-work-route-bar"><LibraryTrail crumbs={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "work-w1", label: "作品 w1", current: true, target: null }]} onSelect={vi.fn()} onBack={onBack} /></div><LibraryWorkRoute
       work={work("w1")}
       job={{ open: false, unfinished: [], busy: false, rows: [], works: [], error: "", cursor: null, overwrite: false, setOverwrite: vi.fn(), check: vi.fn(), eligible: () => false, selected: [], startPreview: vi.fn(async () => {}), chooseCandidate: vi.fn(async () => {}), cancelPreview: vi.fn(), commitSelected: vi.fn(async () => {}), retryOp: vi.fn(async () => {}), discardOp: vi.fn(async () => {}), refreshOps: vi.fn(async () => {}), retryAllOps: vi.fn(async () => {}), discardAllOps: vi.fn(async () => {}), progressRows: [], progressVisible: false, progressLabel: "", progressFailed: false, progressError: "" } as unknown as ScrapeJob}
       saveCode={async () => "ok" as const}
       metadataSection={null}
-      trail={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "work-w1", label: "作品 w1", current: true, target: null }]}
-      onTrail={vi.fn()}
-      onBack={onBack}
       folder={driveEntry("w1", "作品 w1")}
       detail={null}
       thumbnails={new Map()}
       onVisibleThumbnails={() => undefined}
       onPlay={() => undefined}
       onSetCover={() => undefined}
-    />);
+    /></>);
     const back = screen.getByRole("button", { name: "返回" });
     expect(view.container.querySelector(".mp-work-route-bar")?.firstElementChild).toBe(back);
     fireEvent.click(back);
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("navigation", { name: "面包屑" })).toHaveTextContent("影库");
     view.unmount();
-    render(<EntityHeader entity={entity("actor", 101, "七瀬りん")} thumbnailUrls={new Map()}
-      trail={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "segment", label: "演员", current: true, target: null }]}
-      onTrail={vi.fn()} onBack={onBack} />);
+    render(<><LibraryTrail crumbs={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "segment", label: "演员", current: true, target: null }]} onSelect={vi.fn()} onBack={onBack} /><EntityHeader entity={entity("actor", 101, "七瀬りん")} thumbnailUrls={new Map()} /></>);
     fireEvent.click(screen.getByRole("button", { name: "返回" }));
     expect(onBack).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("navigation", { name: "面包屑" })).toHaveTextContent("演员");
@@ -504,7 +500,7 @@ describe("LUR2-8 navigation stack", () => {
   });
 
   it("ui82_a_change_of_segment_puts_the_focus_on_the_scroller_of_the_wall", async () => {
-    const collections = <section className="mp-collections-content" data-testid="own-scroller" />;
+    const collections = <section className="mp-collections-scroll" data-testid="own-scroller" />;
     const { container } = render(<LibraryPage {...pageProps(makePort([work("w1")]), SESSION, { collectionsContent: () => collections })} />);
     await viWaitFor(() => container.querySelector(".mp-work-poster-wall .mp-work-poster-title"));
     const segments = container.querySelector<HTMLElement>(".mp-library-sticky .mp-segmented")!;
@@ -674,14 +670,11 @@ describe("R6 entity kind segments", () => {
     expect(api().stack.at(-1)?.segment).toBe("works");
     expect(api().trail.map((crumb) => crumb.label)).toEqual(["影库", "导演", "監督示例"]);
     expect(api().trail[1]?.target).toBeNull();
-    const view = render(<EntityHeader entity={director} thumbnailUrls={new Map()}
-      trail={[{ id: "root", label: "影库", current: false, target: { kind: "root" } }, { id: "segment", label: "导演", current: false, target: null }, { id: "entity-701", label: "監督示例", current: true, target: null }]}
-      onTrail={vi.fn()} />);
+    const view = render(<EntityHeader entity={director} thumbnailUrls={new Map()} />);
     // R6: director/publisher pages never render the count row.
     expect(view.container.querySelector(".mp-lib-entity-header p")).toBeNull();
     view.unmount();
-    const label = render(<EntityHeader entity={entity("label", 401, "Moonlight")} thumbnailUrls={new Map()}
-      trail={[]} onTrail={vi.fn()} />);
+    const label = render(<EntityHeader entity={entity("label", 401, "Moonlight")} thumbnailUrls={new Map()} />);
     expect(label.container.querySelector(".mp-lib-entity-header p")).toBeNull();
   });
 });
@@ -847,7 +840,7 @@ describe("R13 stack rules", () => {
     // NAV-CR-7: an entity opened from metadata has no count until it is listed.
     expect(api().entityCount).toBeNull();
     const header = render(<EntityHeader entity={{ entityId: 201, kind: "series", name: "夏の記憶", count: 0, avatarEntryId: null, recentFolderIds: [] }}
-      count={null} thumbnailUrls={new Map()} trail={[]} onTrail={vi.fn()} />);
+      count={null} thumbnailUrls={new Map()} />);
     expect(header.container.querySelector(".mp-lib-entity-header p")).toBeNull();
     header.unmount();
     binding.setEntities!([entity("series", 201, "夏の記憶", 9)]);

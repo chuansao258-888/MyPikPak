@@ -1,4 +1,5 @@
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   loadJsonArrayDir,
@@ -80,7 +81,58 @@ export function evaluateFeatureCssSites(
   return errors.sort();
 }
 
+export function findUnpinnedBacks(sources: SourceMap): string[] {
+  const files = [...sources].filter(([file]) => file.endsWith(".tsx")).map(([file, text]) => ({
+    file, tree: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX),
+  }));
+  const sites: Array<{ file: string; node: ts.JsxOpeningLikeElement; owner: string | null; name: string; safe: boolean }> = [];
+  for (const { file, tree } of files) {
+    const visit = (node: ts.Node, owner: string | null, safe: boolean) => {
+      if (ts.isFunctionDeclaration(node) && node.name) owner = node.name.text;
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) owner = node.name.text;
+      if (ts.isJsxElement(node)) {
+        const tag = node.openingElement.tagName.getText(tree);
+        const pinned = tag === "PageHeader" && node.openingElement.attributes.properties.some((a) => ts.isJsxAttribute(a) && a.name.getText(tree) === "pinned" && (!a.initializer || a.initializer.getText(tree) === "{true}"));
+        safe = safe || tag === "StickyPageHeader" || pinned;
+      }
+      if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
+        const name = node.tagName.getText(tree);
+        const pinned = name === "PageHeader" && node.attributes.properties.some((a) => ts.isJsxAttribute(a) && a.name.getText(tree) === "pinned" && (!a.initializer || a.initializer.getText(tree) === "{true}"));
+        safe = safe || pinned || name === "StickyPageHeader";
+        sites.push({ file, node, owner, name, safe });
+      }
+      ts.forEachChild(node, (child) => visit(child, owner, safe));
+    };
+    visit(tree, null, false);
+  }
+  const wrappers = new Set(["BackButton"]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const site of sites) {
+      if (wrappers.has(site.name) && !site.safe && site.owner && !wrappers.has(site.owner)) {
+        wrappers.add(site.owner); changed = true;
+      }
+    }
+  }
+  return sites.filter((site) => {
+    const ghostBack = site.name === "Button" && (site.node.getText().includes("backToFiles") || (ts.isJsxElement(site.node.parent) && site.node.parent.getText().includes("backToFiles")));
+    if ((!wrappers.has(site.name) && !ghostBack) || site.safe) return false;
+    return !site.owner || !sites.some((caller) => caller.name === site.owner);
+  }).map((site) => `${site.file}:${site.node.getStart()}`);
+}
+
 describe("r32_sticky_header_guard", () => {
+  it("lc82_a_way_back_stands_in_the_fixed_header", () => {
+    const bad: SourceMap = new Map([["features/demo/Page.tsx", "function Page() { return <main><BackButton /></main>; }"]]);
+    const good: SourceMap = new Map([["features/demo/Page.tsx", "function Page() { return <StickyPageHeader><BackButton /></StickyPageHeader>; }"]]);
+    expect(findUnpinnedBacks(bad)).toHaveLength(1);
+    expect(findUnpinnedBacks(good)).toEqual([]);
+    expect(findUnpinnedBacks(new Map([["features/demo/Page.tsx", "function Page() { return <Button onClick={onBack}>{copy.external.backToFiles}</Button>; }"]]))).toHaveLength(1);
+    expect(findUnpinnedBacks(new Map([["features/demo/Page.tsx", "function Page() { return <PageHeader pinned leading={<BackButton />} />; }"]]))).toEqual([]);
+    expect(findUnpinnedBacks(readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".tsx"])))).toEqual([]);
+  });
+
   it("r32_seeded_feature_sticky_rule_fails", () => {
     const sample: SourceMap = new Map([
       ["features/demo/demo.css", ".mp-bar { position: sticky; top: 0; }"],

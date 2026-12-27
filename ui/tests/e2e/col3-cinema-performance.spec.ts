@@ -80,7 +80,7 @@ for (const width of [1440, 980, 1200]) {
     const row = 9;
     const target = row * stride;
     await wall.evaluate((element, offset) => {
-      const scroll = element.closest(".mp-cinema-stage")!;
+      const scroll = element.closest(".mp-collections-scroll")!;
       scroll.scrollTop = element.getBoundingClientRect().top - scroll.getBoundingClientRect().top + offset;
     }, target);
     await expect.poll(() => wall.evaluate((element, { stride, target, columns }) => {
@@ -99,7 +99,7 @@ test("col_3e_wall_virtualized_over_1000", async ({ page }) => {
   const cards = page.locator(".mp-work-poster-card");
   const early = await cards.first().getAttribute("data-work-id");
   expect(await cards.count()).toBeLessThan(100);
-  await page.locator(".mp-cinema-stage").evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await page.locator(".mp-collections-scroll").evaluate((element) => { element.scrollTop = element.scrollHeight; });
   await expect(cards.first()).not.toHaveAttribute("data-work-id", early!);
   expect(await cards.count()).toBeLessThan(100);
   await expect(page.locator(".mp-work-poster-wall")).toHaveCSS("padding-bottom", "0px");
