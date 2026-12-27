@@ -70,7 +70,9 @@ import "./library-entities.css";
 interface Props {
   libraryPort: LibraryPort;
   worksPort?: CollectionWorksPort;
-  drivePort: Pick<ImportBrowserOptions, "listDirectory"> & ThumbnailPort;
+  drivePort: Pick<ImportBrowserOptions, "listDirectory"> & ThumbnailPort & {
+    subscribeChanges?(input: { expectedSessionId: string }, onEvent: (event: { parents: (string | null)[] }) => void): () => void;
+  };
   sessionId: string;
   accountKey: string;
   onOpenMedia?: (entry: { id: string; name: string; category: string }, autoResume?: boolean) => void;
@@ -347,6 +349,12 @@ function LibrarySession({
   const selectOnWall = useMemo(() => selection.selectFrom(wallOrder), [selection.selectFrom, wallOrder]);
   const summaryModel = useWorkSummaries(worksPort, sessionId, entries);
   const summaries = summaryModel.summaries as Record<string, WorkSummary>;
+  const refreshSummaries = useRef(summaryModel.refreshAffected);
+  refreshSummaries.current = summaryModel.refreshAffected;
+  // LC-80: a folder that changed, by a write of the scraper or anywhere else, may have a new cover.
+  useEffect(() => drivePort.subscribeChanges?.({ expectedSessionId: sessionId }, (event) => {
+    refreshSummaries.current(event.parents.filter((id): id is string => id !== null));
+  }), [drivePort, sessionId]);
   const subtitleNames = (opened.collectionDetail?.others ?? [])
     .filter((entry) => isSubtitleFile(entry.name))
     .map((entry) => entry.name);

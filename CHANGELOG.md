@@ -54,7 +54,7 @@ This build only repairs what the check of beta.9 on a real account found. It has
 ### Fixed
 
 - **整理文件夹… left out folders right after an upload.** They are now known as soon as they are uploaded. The preview reads other unread folders by itself and offers 重试 when it cannot.
-- **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added.
+- **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added. The poster in 影库 changes at once too; before, it took a restart of the app.
 - **JavDB was reported as unavailable although it answered.** The app took an ordinary JavDB page for a check of the site and asked it nothing more for an hour. When JavDB does refuse, the row now says when to try again.
 - **Older titles such as EKDV-321 were not found on DMM.** DMM keeps them under a number with a prefix of the maker. The app now asks for the known prefixes too.
 - **A video that could not be opened showed only a black window.** The player now shows the reason and a button that closes it.
