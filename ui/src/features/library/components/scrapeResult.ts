@@ -19,6 +19,8 @@ export function reason(code: string | null, step?: LibraryWriteOp["step"]) {
   switch (code) {
     case "invalid_input": return step === "upload" ? text.upload_rejected : text.invalid_input;
     case "network_failed": return text.network_failed;
+    case "scrape_login_required":
+    case "library.scrape.login_required": return text.login_required;
     case "scrape_source_unavailable":
     case "library.scrape.source_unavailable": return text.source_unavailable;
     case "cancelled": return text.cancelled;

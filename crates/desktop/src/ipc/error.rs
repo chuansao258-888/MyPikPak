@@ -238,6 +238,11 @@ impl From<DomainError> for IpcError {
                 ("captcha_cancelled", "auth.captcha_cancelled", Manual)
             }
             DomainError::NetworkFailed => ("network_failed", "auth.network_failed", Manual),
+            DomainError::ScrapeLoginRequired => (
+                "scrape_login_required",
+                "library.scrape.login_required",
+                Manual,
+            ),
             DomainError::ScrapeSourceUnavailable => (
                 "scrape_source_unavailable",
                 "library.scrape.source_unavailable",
@@ -430,6 +435,7 @@ impl IpcError {
             "undo_unfinished" => DomainError::UndoUnfinished,
             "request_conflict" => DomainError::RequestConflict,
             "network_failed" => DomainError::NetworkFailed,
+            "scrape_login_required" => DomainError::ScrapeLoginRequired,
             "storage_failed" => DomainError::StorageFailed,
             "cancelled" => DomainError::Cancelled,
             "destination_unavailable" => DomainError::DestinationUnavailable,
@@ -463,6 +469,17 @@ impl IpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lc85_login_error_mapping() {
+        let error = IpcError::from(DomainError::ScrapeLoginRequired);
+        assert_eq!(error.code, "scrape_login_required");
+        assert_eq!(error.message_key, "library.scrape.login_required");
+        assert_eq!(
+            mypikpak_core::transfers::state::stable_code(DomainError::ScrapeLoginRequired),
+            "scrape_login_required"
+        );
+    }
 
     #[test]
     fn ipc_error_maps_identity_unavailable() {

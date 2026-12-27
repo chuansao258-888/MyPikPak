@@ -729,6 +729,63 @@ mod tests {
         assert_eq!(http.sent_to("www.knights-visual.com"), 5);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn lc85_login_for_fc2_does_not_block_censored_lookup() {
+        let http = Transport::new(|request| match request.site {
+            Site::Dmm => {
+                let mut data = serde_json::json!({"legacySearchPPV":{"result":{"contents":[]}}});
+                for i in 0..20 {
+                    data[format!("a{i}")] = serde_json::Value::Null;
+                }
+                page(200, &serde_json::json!({ "data": data }).to_string(), None)
+            }
+            Site::JavDb if request.url.contains("/search?") => {
+                let code = if request.url.contains("FC2") {
+                    "FC2-PPV-100001"
+                } else {
+                    "SSIS-001"
+                };
+                let id = if code.starts_with("FC2") {
+                    "fc2id"
+                } else {
+                    "censoredid"
+                };
+                page(
+                    200,
+                    &format!(
+                        r#"<div class="movie-list"><a class="box" href="/v/{id}"><span class="video-title"><strong>{code}</strong></span></a></div>"#
+                    ),
+                    None,
+                )
+            }
+            Site::JavDb if request.url.contains("/v/fc2id") => page(302, "", Some("/login")),
+            Site::JavDb => page(
+                200,
+                r#"<h2 class="title"><strong>SSIS-001</strong></h2><span class="current-title">Title</span>"#,
+                None,
+            ),
+            _ => page(404, "", None),
+        });
+        let door = open_door();
+        let queue = production_queue(http.clone(), door.clone());
+        assert_eq!(
+            queue
+                .sources
+                .lookup(queue.http.as_ref(), "FC2-PPV-100001")
+                .await
+                .err(),
+            Some(DomainError::ScrapeLoginRequired)
+        );
+        let hits = queue
+            .sources
+            .lookup(queue.http.as_ref(), "SSIS-001")
+            .await
+            .unwrap();
+        assert_eq!(hits[0].metadata.code, "SSIS-001");
+        assert!(!door.is_closed());
+        assert_eq!(http.sent_to("javdb.com"), 4);
+    }
+
     const JAVDB_PICTURE: &str = "https://c0.jdbstatic.com/covers/zy/ZY5eq.jpg";
 
     /// A grey JPEG of 64 x 64: one DC and one AC code, every block empty.

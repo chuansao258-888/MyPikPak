@@ -83,22 +83,34 @@ async fn get_with(
     http: &dyn ScrapeHttp,
     path: &str,
     retry: bool,
+    work_kind: Option<mypikpak_core::library::CodeKind>,
 ) -> Result<String, DomainError> {
     if door.is_closed() {
         return Err(DomainError::ScrapeSourceUnavailable);
     }
+    let url = format!("https://javdb.com{path}");
     let response = http
         .send(HttpRequest {
             site: Site::JavDb,
-            url: format!("https://javdb.com{path}"),
+            url: url.clone(),
             json: None,
             no_redirect: true,
             retry,
             max_bytes: None,
         })
         .await?;
+    if let Some(kind) = work_kind
+        && door.work_login_answer(&url, &response)
+    {
+        door.work_login(kind);
+        return Err(DomainError::ScrapeLoginRequired);
+    }
     door.observe(&response)?;
-    String::from_utf8(response.body).map_err(|_| DomainError::DriveInvalidResponse)
+    let page = String::from_utf8(response.body).map_err(|_| DomainError::DriveInvalidResponse)?;
+    if work_kind.is_some() {
+        door.work_read();
+    }
+    Ok(page)
 }
 
 /// APH-R6 / LC-45: the one guarded JavDB page GET. While the door is closed
@@ -109,7 +121,7 @@ pub(crate) async fn get(
     http: &dyn ScrapeHttp,
     path: &str,
 ) -> Result<String, DomainError> {
-    get_with(door, http, path, true).await
+    get_with(door, http, path, true, None).await
 }
 
 /// F-03: one attempt bounded by the transport timeout, for the photo run's
@@ -119,7 +131,7 @@ pub(crate) async fn get_once(
     http: &dyn ScrapeHttp,
     path: &str,
 ) -> Result<String, DomainError> {
-    get_with(door, http, path, false).await
+    get_with(door, http, path, false, None).await
 }
 
 impl JavDb {
@@ -146,10 +158,18 @@ impl ScrapeSource for JavDb {
             // Carib, so it accepts those codes as plain search words. The
             // exact title match below still rejects fuzzy hits.
             validate_code(code)?;
+            let kind = mypikpak_core::library::classify(code);
+            if self.door.is_closed() {
+                return Err(DomainError::ScrapeSourceUnavailable);
+            }
+            if self.door.kind_closed(kind) {
+                return Err(DomainError::ScrapeLoginRequired);
+            }
             let html = self.get(http, &format!("/search?q={code}&f=all")).await?;
             let mut hits = vec![];
             for id in search::parse(&html, code) {
-                let html = self.get(http, &format!("/v/{id}")).await?;
+                let html =
+                    get_with(&self.door, http, &format!("/v/{id}"), true, Some(kind)).await?;
                 hits.push(detail::parse(&html, code, &id)?);
             }
             Ok(hits)
