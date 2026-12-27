@@ -81,15 +81,18 @@ fn perf_work_fixture(count: usize) -> (tempfile::TempDir, SqliteTransferStore) {
     (dir, store)
 }
 
-fn timed_best_of_five(mut operation: impl FnMut()) -> std::time::Duration {
-    (0..5)
+/// The median of 40 runs; the README names the p50 and p95 printed here.
+fn timed_p50(mut operation: impl FnMut()) -> std::time::Duration {
+    let mut runs: Vec<_> = (0..40)
         .map(|_| {
             let start = std::time::Instant::now();
             operation();
             start.elapsed()
         })
-        .min()
-        .unwrap()
+        .collect();
+    runs.sort_unstable();
+    println!("40 runs: p50={:?} p95={:?}", runs[20], runs[37]);
+    runs[20]
 }
 
 #[test]
@@ -327,7 +330,7 @@ fn lib_b02_sync_20k_works_on_1m_index_under_2s() {
 #[ignore = "perf: 20k works"]
 fn lib_b15_home_first_page_under_300ms_20k() {
     let (_dir, store) = perf_work_fixture(20_000);
-    let best = timed_best_of_five(|| {
+    let p50 = timed_p50(|| {
         let page = LibraryStore::works_page(
             &store,
             "a",
@@ -340,10 +343,10 @@ fn lib_b15_home_first_page_under_300ms_20k() {
         assert_eq!(page.0.len(), 20);
         assert_eq!(page.2, Some(20_000));
     });
-    println!("home_first_page best-of-five: {best:?}");
+    println!("home_first_page p50: {p50:?}");
     assert!(
-        best < budget(Duration::from_millis(240)),
-        "best-of-five {best:?}; budget 300ms with 20% headroom"
+        p50 < budget(Duration::from_millis(240)),
+        "p50 {p50:?}; budget 300ms with 20% headroom"
     );
 }
 #[test]
@@ -354,15 +357,15 @@ fn lib_b15_filter_under_150ms() {
         actor_ids: vec![1],
         ..Default::default()
     };
-    let best = timed_best_of_five(|| {
+    let p50 = timed_p50(|| {
         let page =
             LibraryStore::works_page(&store, "a", &filter, WorkSort::Added, None, 20).unwrap();
         assert_eq!(page.0.len(), 20);
         assert_eq!(page.2, Some(20_000));
     });
-    println!("filter_under_150ms best-of-five: {best:?}");
+    println!("filter_under_150ms p50: {p50:?}");
     assert!(
-        best < budget(Duration::from_millis(120)),
-        "best-of-five {best:?}; budget 150ms with 20% headroom"
+        p50 < budget(Duration::from_millis(120)),
+        "p50 {p50:?}; budget 150ms with 20% headroom"
     );
 }

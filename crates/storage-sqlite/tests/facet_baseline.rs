@@ -16,7 +16,7 @@ use mypikpak_core::{
     session::{LOGIN_OPERATION, SessionService},
 };
 use mypikpak_domain::drive::{
-    DriveFacet, DriveFacetQuery, FilterCategory, SortDirection, SortField,
+    DriveFacet, DriveFacetQuery, DriveListQuery, EntryId, FilterCategory, SortDirection, SortField,
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use std::{
@@ -38,31 +38,8 @@ impl SearchClock for Clock {
     }
 }
 
-#[tokio::test]
-#[ignore = "perf: 500k-row index, Recent and Starred first page"]
-async fn brw_b17_real_facet_baseline() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(SqliteTransferStore::open(&dir.path().join("index.sqlite")).unwrap());
-    let account = "synthetic-a";
-    let g = store.begin_generation(account, 1).unwrap();
-    for batch in 0..100 {
-        let rows: Vec<_> = (0..5000)
-            .map(|n| {
-                let i = batch * 5000 + n;
-                let mut entry = row(
-                    &format!("{i:08}"),
-                    &format!("file{i}"),
-                    Some(if i % 10 == 0 { 2_999_000_000 } else { 1 }),
-                );
-                entry.starred = i % 100 == 0;
-                entry
-            })
-            .collect();
-        store.insert_batch(account, g, &rows).unwrap();
-    }
-    store
-        .activate_generation(account, g, coverage(true), 1, 500_000, 2)
-        .unwrap();
+/// The real search service, signed in as `account`, on top of `store`.
+async fn signed_in(store: &Arc<SqliteTransferStore>, account: &str) -> (SearchService, String) {
     let capability = Arc::new(
         CapabilityService::new(
             include_str!("../../../specs/providers/pikpak/catalog.json"),
@@ -98,6 +75,35 @@ async fn brw_b17_real_facet_baseline() {
         None,
         Arc::new(Clock),
     );
+    (service, sid)
+}
+
+#[tokio::test]
+#[ignore = "perf: 500k-row index, Recent and Starred first page"]
+async fn brw_b17_real_facet_baseline() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteTransferStore::open(&dir.path().join("index.sqlite")).unwrap());
+    let account = "synthetic-a";
+    let g = store.begin_generation(account, 1).unwrap();
+    for batch in 0..100 {
+        let rows: Vec<_> = (0..5000)
+            .map(|n| {
+                let i = batch * 5000 + n;
+                let mut entry = row(
+                    &format!("{i:08}"),
+                    &format!("file{i}"),
+                    Some(if i % 10 == 0 { 2_999_000_000 } else { 1 }),
+                );
+                entry.starred = i % 100 == 0;
+                entry
+            })
+            .collect();
+        store.insert_batch(account, g, &rows).unwrap();
+    }
+    store
+        .activate_generation(account, g, coverage(true), 1, 500_000, 2)
+        .unwrap();
+    let (service, sid) = signed_in(&store, account).await;
     let measure = |label: &str| {
         let started = Instant::now();
         let status = store.status(account).unwrap();
@@ -159,4 +165,52 @@ async fn brw_b17_real_facet_baseline() {
     measure("write-held");
     release_tx.send(()).unwrap();
     writer.join().unwrap();
+}
+
+/// The README names this figure: opening a folder reads the local index only.
+#[tokio::test]
+#[ignore = "perf: M1-R03, 1M-row index, first page of 200 folders"]
+async fn folder_opens_within_50ms_on_1m_rows() {
+    const FOLDERS: usize = 2_000;
+    const PER_FOLDER: usize = 500;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteTransferStore::open(&dir.path().join("index.sqlite")).unwrap());
+    let account = "synthetic-a";
+    let g = store.begin_generation(account, 1).unwrap();
+    for folder in 0..FOLDERS {
+        let rows: Vec<_> = (0..PER_FOLDER)
+            .map(|n| {
+                let i = (folder * PER_FOLDER + n) as i64;
+                let mut entry = row(&format!("{i:08}"), &format!("file{i}"), Some(i));
+                entry.parent_id = Some(format!("folder-{folder}"));
+                entry
+            })
+            .collect();
+        store.insert_batch(account, g, &rows).unwrap();
+    }
+    let total = (FOLDERS * PER_FOLDER) as u64;
+    store
+        .activate_generation(account, g, coverage(true), 1, total, 2)
+        .unwrap();
+    let (service, sid) = signed_in(&store, account).await;
+    let mut times: Vec<_> = (0..200)
+        .map(|n| {
+            let query = DriveListQuery {
+                parent_id: Some(EntryId(format!("folder-{}", n * 9))),
+                ..Default::default()
+            };
+            let started = Instant::now();
+            let page = service.local_folder_page_for_session(&sid, &query).unwrap();
+            let elapsed = started.elapsed();
+            assert!(!page.items.is_empty(), "folder {n} must show rows");
+            elapsed
+        })
+        .collect();
+    times.sort_unstable();
+    let (p50, p95) = (times[100], times[190]);
+    eprintln!(
+        "folder open on {total} rows: p50={p50:?} p95={p95:?} max={:?}",
+        times[199]
+    );
+    assert!(p95 <= budget(Duration::from_millis(50)), "p95 {p95:?}");
 }
