@@ -106,12 +106,13 @@ pub struct PhotoActor {
     pub photo: String,
 }
 
-/// APH-R4: the answer for one code; `javdb_closed` means the JavDB step was
-/// skipped because of APH-R6, so unmatched actors get no `none` row.
+/// The JavDB answer for one code. A closed door or an allowance skip leaves
+/// unmatched actors missing; only the former reports a closed door.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WorkPhotos {
     pub actors: Vec<PhotoActor>,
     pub javdb_closed: bool,
+    pub javdb_skipped: bool,
 }
 
 /// APH-R4/R5: public-site actor photo lookup and fetch. Core gains no scrape
@@ -125,8 +126,7 @@ pub trait PhotoSources: Send + Sync {
         code: &'a str,
         kind: Option<CodeKind>,
     ) -> LibraryFuture<'a, WorkPhotos>;
-    /// APH-R4 / F-14: DMM fallback for a censored code when JavDB names the
-    /// work but has no picture for the wanted actor; asked once per code.
+    /// LC-89: DMM is asked first for censored works, once per code.
     // reuse-ignore: the DMM request of the port; Lookup::code is its caller and asks both sources
     fn dmm_photos<'a>(&'a self, code: &'a str) -> LibraryFuture<'a, Vec<PhotoActor>>;
     // reuse-ignore: APH-R5 photo-byte port; unrelated to the server subtitle link reader's fetch
@@ -673,6 +673,12 @@ pub trait ScrapeSource: Send + Sync {
     /// LC-60: the source behind a `ScrapeSourceUnavailable` of this lookup. The
     /// other sources fail like a network and never refuse, so they give none.
     fn refusing_source(&self) -> Option<ScrapeSourceKind> {
+        None
+    }
+    fn begin_lookup(&self) -> Option<Box<dyn Send>> {
+        None
+    }
+    fn retry_after_ms(&self) -> Option<u64> {
         None
     }
 }

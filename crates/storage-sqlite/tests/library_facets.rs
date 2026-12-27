@@ -369,3 +369,91 @@ fn lib_b15_filter_under_150ms() {
         "p50 {p50:?}; budget 150ms with 20% headroom"
     );
 }
+
+fn lc86_query(store: &SqliteTransferStore, query: &str) -> Vec<String> {
+    let filter = FacetFilter {
+        query: Some(query.into()),
+        ..Default::default()
+    };
+    LibraryStore::works_page(store, "a", &filter, WorkSort::Added, None, 20)
+        .unwrap()
+        .0
+        .into_iter()
+        .map(|w| w.folder_id)
+        .collect()
+}
+
+#[test]
+fn lc86_r2_number_without_hyphen() {
+    let (_dir, store) = fixture();
+    assert_eq!(lc86_query(&store, "a1"), ["w1"]);
+}
+#[test]
+fn lc86_r2_two_words_any_order() {
+    let (dir, store) = fixture();
+    let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    c.execute(
+        "UPDATE library_works SET title='Blue Sky' WHERE folder_id='w1'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(lc86_query(&store, "sky blue"), ["w1"]);
+}
+#[test]
+fn lc86_r2_performer_and_maker() {
+    let (_dir, store) = fixture();
+    assert_eq!(lc86_query(&store, "actor studio"), ["w1", "w2"]);
+}
+#[test]
+fn lc86_r2_percent_and_underscore_are_plain() {
+    let (dir, store) = fixture();
+    let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    c.execute(
+        "UPDATE library_works SET title='100%_real' WHERE folder_id='w1'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(lc86_query(&store, "%_"), ["w1"]);
+    assert!(lc86_query(&store, "%missing").is_empty());
+}
+#[test]
+fn lc86_r2_folder_name_when_no_title() {
+    let (dir, store) = fixture();
+    let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    c.execute_batch("INSERT INTO search_index_generations(account_scope,generation,state,started_at) VALUES('a',1,'active',1); INSERT INTO search_index_entries(account_scope,generation,entry_id,display_name,folded_name,entry_kind,category) VALUES('a',1,'w1','Secret folder','secret folder','folder','folder'),('a',1,'w2','Secret folder','secret folder','folder','folder'); UPDATE library_works SET title='Other' WHERE folder_id='w2';").unwrap();
+    assert_eq!(lc86_query(&store, "secret"), ["w1"]);
+}
+#[test]
+fn lc86_r2_hidden_work_not_found() {
+    let (dir, store) = fixture();
+    let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    c.execute(
+        "UPDATE library_works SET visible=0 WHERE folder_id='w1'",
+        [],
+    )
+    .unwrap();
+    assert!(lc86_query(&store, "a1").iter().all(|id| id != "w1"));
+}
+#[test]
+fn lc86_r3_counts_and_facets_follow_the_query() {
+    let (_dir, store) = fixture();
+    let filter = FacetFilter {
+        query: Some("a2".into()),
+        ..Default::default()
+    };
+    let page = LibraryStore::works_page(&store, "a", &filter, WorkSort::Added, None, 20).unwrap();
+    assert_eq!(page.2, Some(1));
+    let actors = LibraryStore::facets(&store, "a", &filter, "actor", None, 20).unwrap();
+    assert_eq!(actors.len(), 1);
+    assert_eq!(actors[0].entity_id, 1);
+    assert_eq!(actors[0].count, 1);
+}
+#[test]
+#[ignore = "perf: LC-86 first page budget"]
+fn lc86_r4_20k_works() {
+    let (_dir, store) = perf_work_fixture(20_000);
+    let elapsed = timed_p50(|| {
+        let _ = lc86_query(&store, "actor");
+    });
+    assert!(elapsed <= budget(Duration::from_millis(150)), "{elapsed:?}");
+}

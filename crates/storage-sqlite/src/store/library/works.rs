@@ -211,6 +211,9 @@ pub(super) fn filtered_where(
     let mut sql = "w.account_scope=? AND w.visible=1".to_string();
     let mut values = vec![Value::Text(account.to_owned())];
     sql.push_str(&state_clause(filter, &mut values));
+    if let Some(query) = &filter.query {
+        super::work_query::append(&mut sql, &mut values, account, generation, query);
+    }
     if let Some(want) = filter.subtitle {
         sql.push_str(if want { " AND " } else { " AND NOT " });
         sql.push_str(&fill_generation(SUBTITLE_EXISTS_SQL, generation));

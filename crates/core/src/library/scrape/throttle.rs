@@ -22,6 +22,8 @@ pub struct ThrottledHttp {
 }
 struct Lane {
     next: tokio::time::Instant,
+    /// LC89-R3: when another work may use the lane; each page of JavDB moves it on.
+    next_work: tokio::time::Instant,
     owner: Option<Weak<()>>,
 }
 impl ThrottledHttp {
@@ -29,7 +31,12 @@ impl ThrottledHttp {
     /// cover probes (`pics.dmm.co.jp`, 250 ms spacing) never queue behind the
     /// DMM GraphQL API lane (1000 ms spacing).
     const DMM_CDN_LANE: usize = Site::COUNT;
-    const LANE_COUNT: usize = Site::COUNT + 1;
+    /// The pictures of JavDB are on another host and do not wait for its pages.
+    const JAVDB_PICTURE_LANE: usize = Site::COUNT + 1;
+    const LANE_COUNT: usize = Site::COUNT + 2;
+    fn is_javdb_page(site: Site, url: &str) -> bool {
+        site == Site::JavDb && url.starts_with("https://javdb.com/")
+    }
     fn is_dmm_cdn(site: Site, url: &str) -> bool {
         site == Site::Dmm
             && (url.starts_with("https://pics.dmm.co.jp/")
@@ -38,6 +45,8 @@ impl ThrottledHttp {
     fn lane_index(site: Site, url: &str) -> usize {
         if Self::is_dmm_cdn(site, url) {
             Self::DMM_CDN_LANE
+        } else if site == Site::JavDb && !Self::is_javdb_page(site, url) {
+            Self::JAVDB_PICTURE_LANE
         } else {
             site as usize
         }
@@ -59,6 +68,7 @@ impl ThrottledHttp {
             lanes: std::array::from_fn(|_| {
                 Mutex::new(Lane {
                     next: crate::shared::clock::monotonic_now(),
+                    next_work: crate::shared::clock::monotonic_now(),
                     owner: None,
                 })
             }),
@@ -78,17 +88,25 @@ impl ThrottledHttp {
                 .lock()
                 .await;
             let owner = budget.map(ItemBudget::owner);
-            if let Some(owner) = &owner
-                && !lane
-                    .owner
+            let same_work = owner.as_ref().is_some_and(|owner| {
+                lane.owner
                     .as_ref()
                     .is_some_and(|previous| previous.ptr_eq(owner))
-            {
+            });
+            if !same_work {
+                lane.next = lane.next.max(lane.next_work);
+            }
+            if owner.is_some() && !same_work {
                 // Spacing or backoff left by the previous work belongs to that work.
                 sleep_until(lane.next).await;
             }
             drop(wait);
             lane.owner = owner;
+            if Self::is_javdb_page(site, &request.url) {
+                let start = lane.next.max(crate::shared::clock::monotonic_now());
+                lane.next_work = lane.next_work.max(start)
+                    + Duration::from_millis(crate::limits::SCRAPE_JAVDB_THROTTLE_SPACING_MS);
+            }
             let outcome: Arc<std::sync::Mutex<Option<Result<HttpResponse, DomainError>>>> =
                 Arc::new(std::sync::Mutex::new(None));
             let inner = Arc::clone(&self.inner);
@@ -158,7 +176,8 @@ impl ThrottledHttp {
                         *next = crate::shared::clock::monotonic_now()
                             + Duration::from_secs(
                                 crate::limits::SCRAPE_THROTTLE_BACKOFF_BASE_SECS << retry,
-                            );
+                            )
+                            .max(spacing);
                         if state.tick >= crate::limits::SCRAPE_THROTTLE_MAX_RETRIES {
                             crate::shared::tasks::PollTick::Stop
                         } else {
@@ -234,7 +253,7 @@ mod tests {
         );
         let t = Arc::new(Transport::default());
         let http = ThrottledHttp::new(t.clone(), t);
-        assert_eq!(http.lanes.len(), Site::COUNT + 1);
+        assert_eq!(http.lanes.len(), Site::COUNT + 2);
         for site in Site::ALL {
             assert!(
                 ThrottledHttp::lane_index(site, "https://example.test/")
@@ -448,5 +467,52 @@ mod tests {
             1,
             "a JavDB 429 closes the door and is never retried"
         );
+    }
+    #[tokio::test(start_paused = true)]
+    async fn lc89_r3_javdb_requests_are_spaced() {
+        let t = Arc::new(Transport {
+            status: 200,
+            ..Default::default()
+        });
+        let http = ThrottledHttp::new(t.clone(), t.clone());
+        let mut req = request();
+        req.site = Site::JavDb;
+        req.url = "https://javdb.com/test".into();
+        let (a, b) = tokio::join!(http.send(req.clone()), http.send(req));
+        assert!(a.is_ok() && b.is_ok());
+        let log = crate::shared::sync::lock(&t.log);
+        assert!(log[1].2 - log[0].2 >= Duration::from_secs(5));
+    }
+    /// A work gets its search, its page and its picture at once; the next work waits for them.
+    #[tokio::test(start_paused = true)]
+    async fn lc89_r3_the_pages_of_one_work_stay_together() {
+        let t = Arc::new(Transport {
+            status: 200,
+            ..Default::default()
+        });
+        let http = ThrottledHttp::new(t.clone(), t.clone());
+        let ask = |url: &str| HttpRequest {
+            site: Site::JavDb,
+            url: url.into(),
+            ..request()
+        };
+        let picture = "https://c0.jdbstatic.com/covers/ab/abc.jpg";
+        let start = tokio::time::Instant::now();
+        for _ in 0..2 {
+            let work = ItemBudget::new();
+            for url in [
+                "https://javdb.com/search",
+                "https://javdb.com/v/abc",
+                picture,
+            ] {
+                http.send_with_budget(ask(url), Some(&work)).await.unwrap();
+            }
+        }
+        http.send(ask("https://javdb.com/v/photos")).await.unwrap();
+        let at: Vec<u128> = crate::shared::sync::lock(&t.log)
+            .iter()
+            .map(|entry| (entry.2 - start).as_millis())
+            .collect();
+        assert_eq!(at, [0, 1_500, 1_500, 10_000, 11_500, 11_500, 20_000]);
     }
 }

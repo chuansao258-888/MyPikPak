@@ -252,6 +252,16 @@ impl Worker {
         let outcome = result.unwrap_or_else(|error| {
             ScrapeOutcome::Failed(crate::transfers::stable_code(error).into())
         });
-        let _ = self.with_job(|job| job.finish(folder, attempt.number, outcome, refused_by));
+        let retry_after_ms = if matches!(
+            refused_by,
+            Some(mypikpak_domain::library::ScrapeSourceKind::JavDb)
+        ) {
+            self.queue.sources.primary.retry_after_ms()
+        } else {
+            None
+        };
+        let _ = self.with_job(|job| {
+            job.finish_with_retry(folder, attempt.number, outcome, refused_by, retry_after_ms)
+        });
     }
 }

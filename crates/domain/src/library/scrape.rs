@@ -68,6 +68,8 @@ pub struct NfoMetadata {
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize, Type)]
 pub struct ScrapeDiff {
     pub additions: NfoMetadata,
+    #[serde(default)]
+    pub removed_actors: Vec<String>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -184,6 +186,7 @@ pub struct ScrapeProgressEvent {
     pub outcome: ScrapeOutcome,
     /// LC-60: the source that refused, for an outcome `scrape_source_unavailable`.
     pub refused_by: Option<ScrapeSourceKind>,
+    pub retry_after_ms: Option<u64>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]

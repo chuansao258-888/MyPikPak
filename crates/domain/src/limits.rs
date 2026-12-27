@@ -156,6 +156,7 @@ pub const SCRAPE_DMM_KNOWN_ID_DETAILS: usize = 2;
 
 /// APH actor photos: freshness, input/output caps, batching and pacing.
 pub const JAVDB_LOGIN_STREAK_LIMIT: u32 = 3;
+pub const ACTOR_PHOTO_JAVDB_WORKS_PER_HOUR: usize = 2;
 pub const JAVDB_DOOR_MS: u64 = 60 * 60 * 1_000;
 pub const ACTOR_PHOTO_NONE_FRESH_MS: i64 = 30 * 86_400 * 1_000;
 pub const ACTOR_PHOTO_MAX_BYTES: usize = 48 * 1024;

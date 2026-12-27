@@ -39,8 +39,8 @@ fn perf5_migration_0034_upgrades_from_33_to_34() {
             .unwrap();
         assert!(!exists, "{name} must not exist before 34");
     }
-    migrations::apply(&mut conn, MIGRATIONS).unwrap();
-    migrations::apply(&mut conn, MIGRATIONS).unwrap();
+    migrations::apply(&mut conn, &MIGRATIONS[..34]).unwrap();
+    migrations::apply(&mut conn, &MIGRATIONS[..34]).unwrap();
     let version: i64 = conn
         .query_row("SELECT max(version) FROM schema_migrations", [], |row| {
             row.get(0)

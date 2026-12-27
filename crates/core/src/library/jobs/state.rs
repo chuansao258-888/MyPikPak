@@ -1,7 +1,7 @@
 use super::events::*;
 use crate::{
     library::{
-        ports::Site,
+        ports::{ScrapeSource, Site},
         scrape::{memory::AnswerMemory, queue::FolderLookup},
     },
     limits::{LIBRARY_SCRAPE_JOB_MAX_FOLDERS, LIBRARY_SCRAPE_MAX_FOLDERS},
@@ -108,6 +108,8 @@ enum AdmitStep {
 }
 
 pub(super) struct Job {
+    source: Option<Arc<dyn ScrapeSource>>,
+    lookup_guard: Option<Box<dyn Send>>,
     session: String,
     pub(super) epoch: u64,
     id: String,
@@ -158,6 +160,8 @@ impl Job {
         }
         (
             Self {
+                source: None,
+                lookup_guard: None,
                 session: session.into(),
                 epoch,
                 id: id.into(),
@@ -177,6 +181,24 @@ impl Job {
             stop,
             waking,
         )
+    }
+
+    pub(super) fn set_source(&mut self, source: Arc<dyn ScrapeSource>) {
+        self.source = Some(source);
+        self.refresh_lookup_guard();
+    }
+
+    fn refresh_lookup_guard(&mut self) {
+        if self.rows.values().any(Row::pending) {
+            if self.lookup_guard.is_none() {
+                self.lookup_guard = self
+                    .source
+                    .as_ref()
+                    .and_then(|source| source.begin_lookup());
+            }
+        } else {
+            self.lookup_guard = None;
+        }
     }
 
     // reuse-ignore: the scrape job owns its two-ended queue; the transfer scheduler has a different one.
@@ -271,6 +293,7 @@ impl Job {
             }
         }
         if changed {
+            self.refresh_lookup_guard();
             let _ = self.wake.send(());
         }
         Ok(())
@@ -437,6 +460,7 @@ impl Job {
         );
     }
 
+    #[cfg(test)]
     pub(super) fn finish(
         &mut self,
         folder: &str,
@@ -444,7 +468,18 @@ impl Job {
         outcome: ScrapeOutcome,
         refused_by: Option<ScrapeSourceKind>,
     ) {
-        self.publish(folder, attempt, outcome, refused_by, false);
+        self.finish_with_retry(folder, attempt, outcome, refused_by, None);
+    }
+
+    pub(super) fn finish_with_retry(
+        &mut self,
+        folder: &str,
+        attempt: u32,
+        outcome: ScrapeOutcome,
+        refused_by: Option<ScrapeSourceKind>,
+        retry_after_ms: Option<u64>,
+    ) {
+        self.publish(folder, attempt, outcome, refused_by, retry_after_ms, false);
     }
 
     fn publish(
@@ -453,6 +488,7 @@ impl Job {
         attempt: u32,
         outcome: ScrapeOutcome,
         refused_by: Option<ScrapeSourceKind>,
+        retry_after_ms: Option<u64>,
         chosen: bool,
     ) {
         let event = ScrapeProgressEvent {
@@ -462,6 +498,7 @@ impl Job {
             attempt,
             outcome,
             refused_by,
+            retry_after_ms,
         };
         let Some(row) = self.active_row(folder, attempt) else {
             return;
@@ -474,6 +511,7 @@ impl Job {
             self.order.push(folder.into());
         }
         self.sink.send(ScrapeJobEvent::Outcome(event), chosen);
+        self.refresh_lookup_guard();
     }
 
     pub(super) fn retry(&mut self, folders: &[String]) -> Result<(), DomainError> {
@@ -513,9 +551,11 @@ impl Job {
         for attempt in attempts.iter().rev() {
             self.front.push_front(attempt.clone());
         }
-        self.wake
-            .send(())
-            .map_err(|_| DomainError::OperationNotFound)?;
+        self.refresh_lookup_guard();
+        if self.wake.send(()).is_err() {
+            self.lookup_guard = None;
+            return Err(DomainError::OperationNotFound);
+        }
         Ok(())
     }
 
@@ -544,6 +584,7 @@ impl Job {
             folder,
             attempt,
             ScrapeOutcome::Matched(Box::new(picked)),
+            None,
             None,
             true,
         );
@@ -604,7 +645,15 @@ impl Job {
                 next_cursor = Some(format!("{}:{index}", self.id));
                 break;
             }
-            rows.push(event.clone());
+            let mut event = event.clone();
+            event.retry_after_ms = if matches!(event.refused_by, Some(ScrapeSourceKind::JavDb)) {
+                self.source
+                    .as_ref()
+                    .and_then(|source| source.retry_after_ms())
+            } else {
+                None
+            };
+            rows.push(event);
         }
         Ok(ScrapeResultsPage { rows, next_cursor })
     }

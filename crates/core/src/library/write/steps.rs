@@ -233,7 +233,15 @@ impl Runner<'_> {
                         entry_id: Some(existing.id.clone()),
                         ..Default::default()
                     }
-                } else if let Some(bytes) = self.picture(&mut pictures, &url).await? {
+                } else if let Some(bytes) = if url.starts_with("https://c0.jdbstatic.com/avatars/")
+                {
+                    match self.service.photo_jobs.get() {
+                        Some(jobs) => jobs.source_slot().fetch(&url).await.ok(),
+                        None => None,
+                    }
+                } else {
+                    self.picture(&mut pictures, &url).await?
+                } {
                     self.stage(dir, &name, bytes).await?
                 } else {
                     continue;

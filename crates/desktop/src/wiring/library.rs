@@ -145,6 +145,52 @@ pub(super) fn install_production_scrape(
     state.install_link_preview(link_preview_source(scrape));
 }
 
+struct DoorSource {
+    inner: Arc<dyn ScrapeSource>,
+    door: Arc<JavDbDoor>,
+}
+impl ScrapeSource for DoorSource {
+    fn lookup<'a>(
+        &'a self,
+        http: &'a dyn ScrapeHttp,
+        code: &'a str,
+    ) -> LibraryFuture<'a, Vec<mypikpak_domain::library::ScrapeCandidate>> {
+        self.inner.lookup(http, code)
+    }
+    fn lookup_kind<'a>(
+        &'a self,
+        http: &'a dyn ScrapeHttp,
+        code: &'a str,
+        kind: Option<mypikpak_core::library::CodeKind>,
+    ) -> LibraryFuture<'a, Vec<mypikpak_domain::library::ScrapeCandidate>> {
+        self.inner.lookup_kind(http, code, kind)
+    }
+    fn lookup_observed<'a>(
+        &'a self,
+        lookup: mypikpak_core::library::scrape::ScrapeLookup<'a>,
+    ) -> LibraryFuture<'a, Vec<mypikpak_domain::library::ScrapeCandidate>> {
+        self.inner.lookup_observed(lookup)
+    }
+    fn serves(&self, code: &str) -> bool {
+        self.inner.serves(code)
+    }
+    fn answer_site(&self, kind: mypikpak_core::library::CodeKind) -> Option<Site> {
+        self.inner.answer_site(kind)
+    }
+    fn admission_route(&self, kind: mypikpak_core::library::CodeKind) -> Option<Site> {
+        self.inner.admission_route(kind)
+    }
+    fn refusing_source(&self) -> Option<mypikpak_domain::library::ScrapeSourceKind> {
+        self.inner.refusing_source()
+    }
+    fn begin_lookup(&self) -> Option<Box<dyn Send>> {
+        Some(Box::new(self.door.begin_lookup()))
+    }
+    fn retry_after_ms(&self) -> Option<u64> {
+        self.door.retry_after_ms()
+    }
+}
+
 pub(super) fn production_queue(
     http: Arc<dyn ScrapeHttp>,
     door: Arc<JavDbDoor>,
@@ -183,7 +229,10 @@ pub(super) fn queue(
     let guarded = Arc::new(DoorHttp::new(http, door.clone()));
     Arc::new(PreviewQueue {
         sources: Sources {
-            primary,
+            primary: Arc::new(DoorSource {
+                inner: primary,
+                door: door.clone(),
+            }),
             fallback,
             covers: Arc::new(OfficialSiteCover::new(door)),
         },

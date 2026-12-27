@@ -7,7 +7,7 @@ use mypikpak_core::library::ports::{PhotoActor, ScrapeHttp};
 use mypikpak_domain::error::DomainError;
 use std::collections::HashSet;
 
-fn avatar_url(id: &str) -> Option<String> {
+pub(super) fn avatar_url(id: &str) -> Option<String> {
     if !(3..=8).contains(&id.len()) || !id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return None;
     }
@@ -17,17 +17,22 @@ fn avatar_url(id: &str) -> Option<String> {
     ))
 }
 
-/// Read all actor anchors of one work page. Duplicate names keep the first
-/// anchor; the anchor without `actor-female` counts too.
+/// Read performer anchors, preferring explicitly marked women when present.
 // reuse-ignore: JavDB actor-anchor HTML parser (APH-R4); unrelated to the ED2K link parser's parse
 pub fn parse(html: &str) -> Vec<PhotoActor> {
     let Ok(anchor) = selector("a[href^=\"/actors/\"]") else {
         return Vec::new();
     };
     let doc = scraper::Html::parse_document(html);
+    let marked = doc
+        .select(&anchor)
+        .any(|link| link.value().classes().any(|class| class == "actor-female"));
     let mut seen = HashSet::new();
     let mut actors = Vec::new();
     for link in doc.select(&anchor) {
+        if marked && !link.value().classes().any(|class| class == "actor-female") {
+            continue;
+        }
         let Some(href) = link.attr("href") else {
             continue;
         };
@@ -73,18 +78,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn aph_r4_actors_page_reads_three_anchors_including_one_without_class() {
+    fn lc88_r1_actors_page_prefers_marked_women() {
         let html = include_str!("../../tests/fixtures/javdb_detail_ssis001.html");
         let actors = parse(html);
         let names: Vec<&str> = actors.iter().map(|actor| actor.name.as_str()).collect();
-        assert_eq!(names, ["葵つかさ", "乙白さやか", "平田司"]);
+        assert_eq!(names, ["葵つかさ", "乙白さやか"]);
         assert_eq!(
             actors[0].photo,
             "https://c0.jdbstatic.com/avatars/a5/A5yq.jpg"
-        );
-        assert_eq!(
-            actors[2].photo,
-            "https://c0.jdbstatic.com/avatars/8v/8VNb9.jpg"
         );
     }
 
@@ -94,10 +95,15 @@ mod tests {
             <a class="actor-female" href="/actors/AGR0">葵つかさ</a>
             <a href="/actors/8VNb9">平田司</a>"#;
         let actors = parse(html);
-        assert_eq!(actors.len(), 2);
+        assert_eq!(actors.len(), 1);
         assert_eq!(
             actors[0].photo,
             "https://c0.jdbstatic.com/avatars/a5/A5yq.jpg"
         );
+    }
+    #[test]
+    fn lc88_r1_unmarked_page_keeps_all_performers() {
+        let html = r#"<a href="/actors/A5yq">One</a><a href="/actors/8VNb9">Two</a>"#;
+        assert_eq!(parse(html).len(), 2);
     }
 }

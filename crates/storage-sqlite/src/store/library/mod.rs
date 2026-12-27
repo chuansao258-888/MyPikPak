@@ -47,6 +47,7 @@ mod photos;
 mod roots;
 mod subtitle_jobs;
 mod tags;
+mod work_query;
 mod works;
 
 use mypikpak_core::library::LibraryStore;

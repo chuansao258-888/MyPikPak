@@ -153,9 +153,7 @@ impl LibraryService {
             runner.fence()?;
             super::merge::additive(&mut current, &candidate.metadata, &removed);
             current.fanart = candidate.metadata.fanart;
-            current.actor_thumbs.retain(|_, url| {
-                url.starts_with("https://awsimgsrc.dmm.co.jp/") && !url.contains(['?', '#'])
-            });
+            current.actor_thumbs.retain(|_, url| known_actor_photo(url));
             candidate.metadata = current;
             let id_seed = format!("{job}:{epoch}:{folder}:{}", self.store.now_ms());
             prepared.push(WriteOp {
@@ -233,5 +231,32 @@ impl LibraryService {
             }
         }
         error.map_or(Ok(ids), Err)
+    }
+}
+
+// reuse-ignore: tells an address of a performer picture; is_dmm_cdn picks the lane of a request.
+fn known_actor_photo(url: &str) -> bool {
+    !url.contains(['?', '#'])
+        && (url.starts_with("https://awsimgsrc.dmm.co.jp/")
+            || url.starts_with("https://c0.jdbstatic.com/avatars/"))
+}
+
+#[cfg(test)]
+mod lc88_tests {
+    use super::known_actor_photo;
+    #[test]
+    fn lc88_r5_only_known_hosts_are_kept() {
+        assert!(known_actor_photo("https://awsimgsrc.dmm.co.jp/a.jpg"));
+        assert!(known_actor_photo(
+            "https://c0.jdbstatic.com/avatars/a/a.jpg"
+        ));
+        for url in [
+            "https://c0.jdbstatic.com/covers/a.jpg",
+            "https://evil.invalid/a.jpg",
+            "https://c0.jdbstatic.com/avatars/a.jpg?x",
+            "https://awsimgsrc.dmm.co.jp/a.jpg#x",
+        ] {
+            assert!(!known_actor_photo(url));
+        }
     }
 }
