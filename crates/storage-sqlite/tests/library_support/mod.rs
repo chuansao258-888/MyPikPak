@@ -229,6 +229,8 @@ impl Cloud {
                 name: name.into(),
                 folder,
                 sha1: "a".repeat(40),
+                width: None,
+                height: None,
             },
         ));
     }

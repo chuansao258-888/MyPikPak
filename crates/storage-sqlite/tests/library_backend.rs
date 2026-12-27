@@ -122,6 +122,34 @@ async fn lc63_a_preview_adds_a_cover_only_to_a_folder_without_one() {
     assert!(cover(outcome).is_empty());
 }
 
+/// LC-80: the cover that the wall shows counts, whatever its name is.
+#[tokio::test]
+async fn lc80_a_preview_adds_no_cover_beside_one_of_any_name() {
+    let choose_s2 = "INSERT INTO local_work_covers VALUES('a','w','p1',1);";
+    for (pictures, sql, cover) in [
+        (vec!["s1.jpg", "Some Film.jpg"], "", "Some Film.jpg"),
+        (vec!["s1.jpg", "poster.png"], "", "poster.png"),
+        (vec!["s1.jpg"], "", "s1.jpg"),
+        (vec!["s1.jpg", "s2.jpg"], choose_s2, "s2.jpg"),
+        (vec!["s1.jpg", "s2.jpg"], "", ""),
+    ] {
+        let h = Harness::new().await;
+        h.source.cover.store(true, SeqCst);
+        h.sql("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category) VALUES('a',1,'w','r','Some Film','some film','folder','folder');");
+        for (i, name) in pictures.iter().enumerate() {
+            h.sql(&format!("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category) VALUES('a',1,'p{i}','w','{name}','{name}','file','image');"));
+        }
+        h.sql(sql);
+        assert_eq!(h.metadata().fanart, cover, "{pictures:?}");
+        let (_, outcome) = h.preview().await;
+        let ScrapeOutcome::Matched(hit) = outcome else {
+            panic!("the work matches");
+        };
+        let adds = !hit.diff.additions.fanart.is_empty();
+        assert_eq!(adds, cover.is_empty(), "{pictures:?}");
+    }
+}
+
 #[tokio::test]
 async fn lib_b08_ambiguous_requires_choice() {
     let h = Harness::new().await;

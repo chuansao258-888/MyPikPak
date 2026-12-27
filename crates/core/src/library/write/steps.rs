@@ -1,8 +1,14 @@
 use super::{pictures::PicturePass, *};
-use crate::{library::nfo, transfers::sanitize_segment};
+use crate::{
+    collections::works::{Picture, standing_cover},
+    library::nfo,
+    transfers::sanitize_segment,
+};
 use WriteOpStep::*;
 use mypikpak_domain::drive::is_internal_staging_name;
 use std::collections::{BTreeMap, HashSet};
+
+const COVER_NAME: &str = "fanart.jpg";
 
 pub(super) fn temp(file: &WriteFile) -> Result<String, DomainError> {
     if file.sha1.len() != 40 || !file.sha1.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -130,6 +136,10 @@ impl Runner<'_> {
     }
     async fn prepare(&self, op: &mut WriteOp) -> Result<(), DomainError> {
         let entries = self.list(&op.folder_id).await?;
+        let hints = self
+            .service
+            .store
+            .cover_hints(&self.account, &op.folder_id)?;
         let p = &mut op.payload;
         let mut m = p.candidate.metadata.clone();
         if p.video_id.is_some() {
@@ -153,18 +163,46 @@ impl Runner<'_> {
             }
         }
         let mut files = vec![];
-        let existing = named(&entries, "fanart.jpg").is_some();
+        // A folder that the write has just made or found has the code as its name.
+        let folder_name = hints.folder_name.as_deref().unwrap_or(&m.code);
+        let present = entries
+            .iter()
+            .filter(|entry| !entry.folder)
+            .map(|entry| Picture {
+                id: &entry.id,
+                name: &entry.name,
+                width: entry.width,
+                height: entry.height,
+            })
+            .collect::<Vec<_>>();
+        let standing = standing_cover(folder_name, &present, hints.chosen.as_deref());
+        let existing = standing.is_some() || named(&entries, COVER_NAME).is_some();
         let write_cover = p.candidate.cover.has_picture() && (!existing || may_replace_cover(p));
         let mut cover_staged = false;
         let mut pictures = PicturePass::new(&mut p.failed_pictures);
         if write_cover && let Some(bytes) = self.picture(&mut pictures, &m.fanart).await? {
-            files.push(self.stage(&op.folder_id, "fanart.jpg", bytes).await?);
+            files.push(self.stage(&op.folder_id, COVER_NAME, bytes).await?);
             cover_staged = true;
         }
-        m.fanart = if cover_staged || existing {
-            "fanart.jpg".into()
+        // One with the name `fanart.jpg` is moved and recorded by `finalize`.
+        // Where the wall shows another picture of this folder, it is open which one is the cover: none is moved.
+        let doubt = hints.shown.as_ref().is_some_and(|shown| {
+            standing.is_none_or(|cover| cover.id != shown.id)
+                && present.iter().any(|picture| picture.id == shown.id)
+        });
+        let old_cover = standing
+            .filter(|cover| cover_staged && !doubt && !cover.name.eq_ignore_ascii_case(COVER_NAME))
+            .map(|cover| OldCover {
+                id: cover.id.to_owned(),
+                name: cover.name.to_owned(),
+            });
+        m.fanart = if cover_staged {
+            COVER_NAME.into()
         } else {
-            String::new()
+            let kept = standing.map(|cover| cover.name);
+            kept.or(existing.then_some(COVER_NAME))
+                .unwrap_or_default()
+                .to_owned()
         };
         m.landscape.clone_from(&m.fanart);
         let mut actors = None;
@@ -215,6 +253,7 @@ impl Runner<'_> {
         p.files = files;
         p.prepared = true;
         p.records_replaced = true;
+        p.old_cover = old_cover;
         self.save(op).await
     }
     async fn upload(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError> {
@@ -293,7 +332,7 @@ impl Runner<'_> {
         if let Some(old) = named(&rows, &file.name) {
             if old.folder
                 || op.step != Replace
-                || (file.name == "fanart.jpg" && !may_replace_cover(&op.payload))
+                || (file.name == COVER_NAME && !may_replace_cover(&op.payload))
             {
                 return Err(DomainError::RequestConflict);
             }
@@ -309,6 +348,35 @@ impl Runner<'_> {
                 .await?;
         }
         Ok(())
+    }
+    /// LC-80: a stop before this leaves both covers, one after it the new one.
+    /// An old cover that is gone from the folder counts as moved.
+    async fn retire_old_cover(&self, op: &WriteOp) -> Result<(), DomainError> {
+        let Some(old) = &op.payload.old_cover else {
+            return Ok(());
+        };
+        let rows = self.list(&op.folder_id).await?;
+        let stands = |id: &str, name: &str| {
+            rows.iter()
+                .any(|row| !row.folder && row.id == id && row.name == name)
+        };
+        let files = &op.payload.files;
+        let new_stands = files
+            .iter()
+            .filter(|file| file.name == COVER_NAME && file.actor.is_none())
+            .filter_map(|file| file.entry_id.as_deref())
+            .any(|id| stands(id, COVER_NAME));
+        if !new_stands {
+            return Err(DomainError::RequestConflict);
+        }
+        let own = files
+            .iter()
+            .any(|file| file.entry_id.as_ref() == Some(&old.id));
+        if own || !stands(&old.id, &old.name) {
+            return Ok(());
+        }
+        self.fence()?;
+        self.ports.cloud.trash(self.session, &old.id).await
     }
     /// Another work has written the picture of this actor meanwhile. Its file
     /// is used like one that was there before the write; the own upload goes
@@ -356,7 +424,11 @@ impl Runner<'_> {
                 for i in 0..op.payload.files.len() {
                     self.finalize(op, i).await?;
                 }
-                Ok(if op.step == Replace { Rename } else { Commit })
+                if op.step == Replace {
+                    return Ok(Rename);
+                }
+                self.retire_old_cover(op).await?;
+                Ok(Commit)
             }
             Commit => {
                 op.updated_at = self.service.store.now_ms();

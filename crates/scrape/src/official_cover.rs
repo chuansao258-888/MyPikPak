@@ -451,6 +451,9 @@ mod tests {
         fn work_metadata(&self, _: &str, _: &str) -> Result<NfoMetadata, DomainError> {
             unimplemented!()
         }
+        fn cover_hints(&self, _: &str, _: &str) -> Result<CoverHints, DomainError> {
+            unimplemented!()
+        }
         fn work_code_kind(&self, _: &str, _: &str) -> Result<Option<String>, DomainError> {
             unimplemented!()
         }

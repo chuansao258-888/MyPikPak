@@ -2,7 +2,7 @@ use super::SqliteTransferStore;
 mod entities;
 mod metadata;
 mod write_ops;
-use mypikpak_core::library::ports::NfoItem;
+use mypikpak_core::library::ports::{CoverHints, NfoItem};
 use mypikpak_domain::{
     error::DomainError,
     library::{NfoMetadata, WriteOp},
@@ -253,6 +253,9 @@ impl LibraryStore for super::SqliteTransferStore {
     }
     fn work_metadata(&self, account: &str, folder: &str) -> Result<NfoMetadata, DomainError> {
         metadata::work_metadata(self, account, folder)
+    }
+    fn cover_hints(&self, account: &str, folder: &str) -> Result<CoverHints, DomainError> {
+        metadata::cover_hints(self, account, folder)
     }
     fn work_code_kind(&self, account: &str, folder: &str) -> Result<Option<String>, DomainError> {
         metadata::work_code_kind(self, account, folder)

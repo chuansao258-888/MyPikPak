@@ -39,7 +39,7 @@ it("lib_b08_panel_states", async () => {
   await mount();
   await screen.findByText("无封面");
   for (const label of ["待选", "未找到匹配", "失败"]) expect(screen.getByText(label)).toBeTruthy();
-  expect((screen.getByLabelText("覆盖已有封面") as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByLabelText("覆盖已有封面（旧图移到回收站）") as HTMLInputElement).checked).toBe(false);
 });
 
 it("lib_b21_panel_shows_only_additions", async () => {

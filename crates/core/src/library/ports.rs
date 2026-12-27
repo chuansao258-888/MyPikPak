@@ -153,6 +153,17 @@ pub struct SubtitleJobUpdate<'a> {
     pub error_code: Option<&'a str>,
 }
 
+/// LC-80: what the listing of a work folder does not say about its cover.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CoverHints {
+    /// `None` while the index does not have the folder.
+    pub folder_name: Option<String>,
+    /// The picture of 设为封面, by entry id.
+    pub chosen: Option<String>,
+    /// The cover by the index, which is what the wall shows.
+    pub shown: Option<OldCover>,
+}
+
 pub trait LibraryStore: Send + Sync {
     fn now_ms(&self) -> i64;
     fn roots(&self, account: &str) -> Result<Vec<LibraryRoot>, DomainError>;
@@ -277,7 +288,9 @@ pub trait LibraryStore: Send + Sync {
         account: &str,
         folder: &str,
     ) -> Result<(String, Option<String>), DomainError>;
+    /// `fanart` is the name of the cover in the folder (LC-80), empty without one.
     fn work_metadata(&self, account: &str, folder: &str) -> Result<NfoMetadata, DomainError>;
+    fn cover_hints(&self, account: &str, folder: &str) -> Result<CoverHints, DomainError>;
     /// Stored factory family of the effective code (CR-1). `None` when the row
     /// predates 0027 or the code has no kind; the router then classifies the
     /// code itself.
@@ -509,7 +522,7 @@ pub trait LibraryStore: Send + Sync {
         Ok(())
     }
 }
-use mypikpak_domain::library::{NfoMetadata, WriteOp};
+use mypikpak_domain::library::{NfoMetadata, OldCover, WriteOp};
 #[derive(Clone)]
 pub struct NfoItem {
     pub folder_id: String,
@@ -699,6 +712,8 @@ pub struct CloudEntry {
     pub name: String,
     pub sha1: String,
     pub folder: bool,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
 }
 /// The host fences all calls by session and supplies fully paginated listings.
 pub trait CloudWritePort: Send + Sync {
