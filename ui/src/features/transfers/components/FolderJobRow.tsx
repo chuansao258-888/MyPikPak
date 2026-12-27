@@ -273,14 +273,12 @@ export function FolderJobButtons({
   pace,
   canRun,
   failuresOpen,
-  onMore,
   handlers,
 }: {
   job: UploadFolderJob;
   pace: UploadPace;
   canRun: boolean;
   failuresOpen: boolean;
-  onMore: (anchor: HTMLElement) => void;
   handlers: FolderJobHandlers;
 }) {
   if (job.state === "done" && job.filesFailed === 0) {
@@ -298,10 +296,11 @@ export function FolderJobButtons({
         ) : null}
         <IconButton
           size="sm"
-          label={`${zhCN.files.more} ${job.name}`}
-          onClick={(event) => onMore(event.currentTarget)}
+          tone="danger"
+          label={`${labels.remove} ${job.name}`}
+          onClick={() => handlers.onRemove(job.jobId)}
         >
-          <Icon name="ellipsis" size={16} />
+          <Icon name="trash" size={16} />
         </IconButton>
       </>
     );

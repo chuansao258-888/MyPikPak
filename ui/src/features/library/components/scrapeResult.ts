@@ -1,4 +1,5 @@
 import type { LibraryWriteOp, ScrapeCandidate } from "../../../domain/library";
+import { formatTimeOfDay } from "../../../domain/format";
 import { DRIVE_SPACE_MESSAGE_KEYS } from "../../../domain/driveSpace";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { PreviewRow } from "../scrapeJob";
@@ -44,6 +45,7 @@ export function additions(hit: ScrapeCandidate, overwriteCover: boolean) {
   return [
     hit.tags && text.tags(hit.tags),
     hit.actors && text.actors(hit.actors),
+    hit.removedActors?.length && text.removedActors(hit.removedActors),
     hit.directors && text.directors(hit.directors),
     ...hit.fields.map((field) => text.fields[field as keyof typeof text.fields]).filter(Boolean).map((name) => `+${name}`),
     replacesCover && text.replacesCover,
@@ -88,7 +90,7 @@ export function scrapeResult(row: PreviewRow, overwrite: boolean) {
       : row.stage === "metadata" || !detail ? text.stage.metadata : text.stage.coverMatching
     : "";
   const why = stageLine || (refused ? row.refused ? reason(row.refused) : resolveMessage("library.write.failed") : "") || (outcome?.kind === "failed" && !timedOut && !step
-    ? row.refusedBy ? text.refused(text.sources[row.refusedBy]) : reason(outcome.value) : "")
+    ? row.refusedBy ? text.refused(text.sources[row.refusedBy], row.retryAt == null ? null : formatTimeOfDay(row.retryAt)) : reason(outcome.value) : "")
     || (noCover ? hit?.cover === "cover_unreachable" ? text.coverUnreachableWhy : text.noCoverWhy : "");
   return { hit, status, statusKey, noCover, javDbCover, why, matchingCover: !settled && (row.stage === "cover" || Boolean(detail)) };
 }

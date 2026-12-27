@@ -171,7 +171,7 @@ describe("UX-01 download and transfer hub", () => {
     renderTransfers({ transferPort, tasks: [running, pending], onRemovePendingRows: removePending });
     fireEvent.click(document.querySelector('[data-task-id="running"]')!);
     fireEvent.click(document.querySelector('[data-task-id="pending:req:e-1"]')!, { ctrlKey: true });
-    fireEvent.click(document.querySelector(".mp-content-title-row .mp-header-actions .mp-btn--danger-tone")!);
+    fireEvent.click(document.querySelector('.mp-selection-bar[data-open="true"] button[aria-label="删除"]')!);
     expect(removePending).toHaveBeenCalledWith([expect.objectContaining({ pendingRequestId: "req" })]);
     fireEvent.click(screen.getByRole("button", { name: "取消这项下载" }));
     await waitFor(() => expect(transferPort.controlTask).toHaveBeenCalledWith({ transferIds: ["running"], action: "cancel", expectedSessionId: "session-1" }));
@@ -180,7 +180,7 @@ describe("UX-01 download and transfer hub", () => {
     const completed = { ...task("completed"), transferId: "completed" };
     renderTransfers({ transferPort: completedPort, tasks: [completed], initialFilter: "completed" });
     fireEvent.click(document.querySelector('[data-task-id="completed"]')!);
-    fireEvent.click(document.querySelector(".mp-content-title-row .mp-header-actions .mp-btn--danger-tone")!);
+    fireEvent.click(document.querySelector('.mp-selection-bar[data-open="true"] button[aria-label="删除"]')!);
     fireEvent.click(screen.getByRole("button", { name: "仅移除记录" }));
     await waitFor(() => expect(completedPort.removeRecords).toHaveBeenCalledWith({ transferIds: ["completed"], deleteLocalFiles: false, expectedSessionId: "session-1" }));
   });

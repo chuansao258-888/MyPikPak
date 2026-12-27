@@ -17,18 +17,18 @@ export interface WallRows {
 /** V12 (BRW-B21a): after a change of filter, sort or place the painted rows stay until the answer, at most
  *  as long as the loading state waits, so that no empty frame stands between two filled walls. Only rows that
  *  were on the screen are kept, and a failed read takes them away. */
-export function useWallRows(list: WorksList, wallOpen: boolean): WallRows {
+export function useWallRows(list: WorksList, wallOpen: boolean, holdUntilAnswer = false): WallRows {
   const waiting = wallOpen && list.works.length === 0 && !list.loaded && !list.error;
   const [expired, setExpired] = useState(false);
   const painted = useRef(false);
-  const held = waiting && !expired && painted.current;
+  const held = waiting && (!expired || holdUntilAnswer) && painted.current;
   const rows = held ? list.knownWorks : list.works;
   useLayoutEffect(() => { painted.current = wallOpen && rows.length > 0; });
   useEffect(() => {
     if (!waiting) setExpired(false);
-    if (!held) return undefined;
+    if (!held || holdUntilAnswer) return undefined;
     const timer = window.setTimeout(() => setExpired(true), LOADING_STATE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [held, list.scopeKey, waiting]);
+  }, [held, holdUntilAnswer, list.scopeKey, waiting]);
   return { rows, held, loadingDelayMs: expired ? 0 : LOADING_STATE_DELAY_MS };
 }

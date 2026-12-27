@@ -19,7 +19,7 @@ function work(id: string): LibraryWork {
   };
 }
 
-const FILTER = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
+const FILTER = { query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
 
 function node(id: string): CollectionNode {
   return { collectionId: id, parentId: null, name: id, itemCount: 0, directItemCount: 0, createdAtMs: 1, updatedAtMs: 1 };

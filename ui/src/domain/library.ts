@@ -2,7 +2,7 @@ export type LibraryWorkState = "unscraped" | "noCode" | "scraped" | "nfo" | "nfo
 export type LibraryEntityKind = "actor" | "series" | "studio" | "label" | "director" | "tag";
 export interface LibraryRoot { rootId: string; contentKind: "jav"; addedAtMs: number }
 export interface LibraryWork { folderId: string; rootId: string; state: LibraryWorkState; visible: boolean; code: string | null; manualCode: string | null; title: string | null; folderName?: string | null; releaseDate: string | null; discoveredAtMs: number; hasSubtitle: boolean; subtitleCount: number }
-export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; directorIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null; subtitle: boolean | null }
+export interface LibraryFacetFilter { query: string; actorIds: number[]; tagIds: number[]; directorIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null; subtitle: boolean | null }
 export type LibrarySort = "added" | "releaseDate" | "code" | "title";
 export type LibraryEntitySort = "count" | "name";
 /** L09: the backend counts only the first page; later pages carry null. */
@@ -57,6 +57,7 @@ export interface ScrapeCandidate {
   actors: number;
   directors: number;
   fields: string[];
+  removedActors?: string[];
 }
 export type ScrapeSource = "dmm" | "jav_db" | "one_pondo" | "ten_musume" | "pacopacomama" | "carib" | "tokyo_hot" | "knights_visual";
 export type ScrapeOutcome =
@@ -87,6 +88,7 @@ export interface ScrapeProgress {
   outcome: ScrapeOutcome;
   /** LC-60: the site that turned the lookup down. */
   refusedBy?: ScrapeSource | null;
+  retryAfterMs?: number | null;
 }
 export type ScrapeEvent = ScrapeProgress | ScrapeStageEvent;
 export function isScrapeStageEvent(event: ScrapeEvent): event is ScrapeStageEvent {

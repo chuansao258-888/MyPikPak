@@ -15,7 +15,7 @@ interface Props {
   /** LIB2-3: the header progress entry (scrape running / failed writes). */
   progress?: ReactNode | ((compact: boolean) => ReactNode);
   /** H0-L11/CONS-R15: the current segment's own count; an &nbsp; keeps the row. */
-  meta?: string;
+  meta?: string | null;
   segment: LibrarySegment;
   onSegment: (segment: LibrarySegment) => void;
   onManage: (anchor: HTMLButtonElement) => void;
@@ -147,7 +147,7 @@ export function LibraryHeader({
     <PageHeader
       className={headerClass}
       title={zhCN.library.title}
-      meta={meta ?? NBSP}
+      meta={meta === null ? null : meta ?? NBSP}
       rightSlot={summaryNode}
       controls={<LibrarySegments value={segment} onChange={onSegment} />}
       controlsPlacement="start"

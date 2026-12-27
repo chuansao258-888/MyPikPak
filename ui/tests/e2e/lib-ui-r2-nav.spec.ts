@@ -254,7 +254,8 @@ for (const width of [1440, 980]) {
     for (const frame of frames) {
       expectSameBoxes(frame.title, before.title);
       expectSameBoxes(frame.segments, before.segments);
-      expectSameBoxes(frame.meta, before.meta);
+      // LC-91: a page with a path has no line of counts.
+      expect(frame.meta).toBeNull();
     }
   });
 

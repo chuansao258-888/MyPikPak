@@ -18,6 +18,8 @@ export interface PreviewRow {
   detail?: ScrapeDetail | null;
   outcome?: ScrapeOutcome;
   refusedBy?: ScrapeSource | null;
+  /** LC89-R4: when the site may answer again; a time of day stays right while the row stands. */
+  retryAt?: number | null;
   checked: boolean;
   choosing?: boolean;
   step?: LibraryWriteOp["step"];
@@ -49,7 +51,9 @@ export class RowOrder {
   }
 }
 
-/** LIB-B29/LIB-B31: pure per-row event transition. Events of an older attempt
+const retryTime = (afterMs: number | null | undefined) => afterMs == null ? null : Date.now() + afterMs;
+
+/** LIB-B29/LIB-B31: per-row event transition. Events of an older attempt
  *  and events arriving after an outcome for the same attempt are dropped. */
 export function applyScrapeEvent(row: PreviewRow, event: ScrapeEvent): PreviewRow {
   const attempt = event.attempt ?? row.attempt;
@@ -65,7 +69,7 @@ export function applyScrapeEvent(row: PreviewRow, event: ScrapeEvent): PreviewRo
       attempt,
       stage: event.stage,
       detail,
-      ...(newer ? { outcome: undefined, refusedBy: undefined, checked: false, choosing: false } : {}),
+      ...(newer ? { outcome: undefined, refusedBy: undefined, retryAt: undefined, checked: false, choosing: false } : {}),
     };
   }
 
@@ -74,6 +78,7 @@ export function applyScrapeEvent(row: PreviewRow, event: ScrapeEvent): PreviewRo
     attempt,
     outcome: event.outcome,
     refusedBy: event.refusedBy,
+    retryAt: retryTime(event.retryAfterMs),
     stage: undefined,
     choosing: false,
     checked: event.outcome.kind === "matched",

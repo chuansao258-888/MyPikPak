@@ -235,7 +235,7 @@ test("UI-36 keyboard: search overlay focus/arrows and one Tab stop per file list
   await expect(overlay).toHaveCount(0);
 });
 
-test("UI-18 completed download row menu offers 在资源管理器中显示 and 删除", async ({ page }) => {
+test("UI-18 completed download row menu offers 打开文件夹 and 删除", async ({ page }) => {
   for (const width of [1440, 980] as const) {
     await openScenario(page, width, "ui-active-transfers");
     await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
@@ -243,9 +243,10 @@ test("UI-18 completed download row menu offers 在资源管理器中显示 and �
     await page.locator(".mp-filter-chip:visible").filter({ hasText: "已完成" }).first().click();
     const row = page.locator('.mp-task-row[data-state="completed"]').first();
     await expect(row).toBeVisible();
-    await row.getByRole("button", { name: /更多/ }).click();
+    await expect(row.getByRole("button", { name: /更多/ })).toHaveCount(0);
+    await row.click({ button: "right", position: { x: 80, y: 12 } });
     const menu = page.getByRole("menu", { name: "传输操作" });
-    await expect(menu.getByRole("menuitem", { name: "在资源管理器中显示" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "打开文件夹" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "删除" })).toBeVisible();
     await page.screenshot({ path: path.join(SHOTS_DIR, `ui18-transfer-row-menu-${width}.png`) });
     await page.keyboard.press("Escape");

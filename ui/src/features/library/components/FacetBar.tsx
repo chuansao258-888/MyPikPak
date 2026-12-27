@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FilterChip, FilterChips, Input, MenuTrigger, MenuItem, SortMenu, useCompactViewport } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
 import type { LibraryEntityKind, LibraryFacetFilter, LibraryFacetValue, LibrarySort } from "../../../domain/library";
@@ -98,6 +98,16 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
   const compact = useCompactViewport();
   const [picker, setPicker] = useState<{ kind: LibraryEntityKind; anchor: HTMLButtonElement } | null>(null);
   const [query, setQuery] = useState("");
+  const [workQuery, setWorkQuery] = useState(filter.query);
+  useEffect(() => { setWorkQuery(filter.query); }, [filter.query]);
+  // A render of the page must not start the 150 ms again.
+  const latest = useRef({ filter, onChange });
+  useEffect(() => { latest.current = { filter, onChange }; });
+  useEffect(() => {
+    if (workQuery === filter.query) return;
+    const timer = window.setTimeout(() => latest.current.onChange({ ...latest.current.filter, query: workQuery }), 150);
+    return () => window.clearTimeout(timer);
+  }, [workQuery, filter.query]);
   const chips: Array<{ value: LibraryFacetFilter["state"]; label: string; count: number | null }> = [
     { value: null, label: zhCN.library.facets.all, count: total },
     { value: "unscraped", label: zhCN.library.facets.unscraped, count: unscraped },
@@ -126,6 +136,10 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
   };
   return (
     <div className="mp-library-facets">
+      <Input className="mp-library-entity-search" value={workQuery} maxLength={100}
+        placeholder={zhCN.library.workSearch} aria-label={zhCN.library.workSearch}
+        onChange={(event) => setWorkQuery(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Escape" && workQuery) { event.stopPropagation(); setWorkQuery(""); } }} />
       <div className="mp-library-entity-pickers" aria-label={zhCN.library.facets.filter}>
         {PICKERS.map(({ kind, label }) => <MenuTrigger key={kind}
           active={selectedIds(filter, kind).length > 0}

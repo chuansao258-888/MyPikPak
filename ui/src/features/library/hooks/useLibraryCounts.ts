@@ -14,6 +14,7 @@ export function useLibraryCounts({ libraryPort, sessionId, activeFilter, revisio
   // U5: a count is shown only for the place whose read has succeeded, never as a 0 that nobody has read.
   const place = JSON.stringify([
     activeFilter.actorIds, activeFilter.tagIds, activeFilter.directorIds, activeFilter.seriesId, activeFilter.studioId, activeFilter.labelId,
+    activeFilter.query,
   ]);
   const [stateCounts, setStateCounts] = useState({ all: 0, unscraped: 0, failed: 0, subtitled: 0 });
   const [countedPlace, setCountedPlace] = useState<string | null>(null);

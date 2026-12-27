@@ -9,7 +9,7 @@ async function signIn(page: Page, scenario = "normal", width = 1440) {
 }
 
 for (const width of [1440, 980]) {
-  test(`ux_04 transfers keeps page actions with the title-row delete, standard summary and the icon capsule at ${width}px`, async ({ page }) => {
+  test(`ux_04 transfers keeps page actions, the delete only in the tray, standard summary and the icon capsule at ${width}px`, async ({ page }) => {
     await signIn(page, "transfer-missing-file", width);
     await page.getByRole("option", { name: /海边日记.mp4/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "下载到 PC" }).click();
@@ -22,10 +22,8 @@ for (const width of [1440, 980]) {
     const titleRow = page.locator(".mp-content-title-row");
     const summary = titleRow.locator(".mp-selection-header");
     await expect(summary.getByLabel("已选 1 项")).toBeVisible();
-    const topDelete = titleRow.getByRole("button", { name: "删除", exact: true });
-    await expect(topDelete).toBeVisible();
-    await expect(topDelete).toHaveClass(/mp-header-action/);
-    await expect(topDelete).toHaveClass(/mp-btn--danger-tone/);
+    // TRF-R4: only the tray at the bottom deletes a selection.
+    await expect(titleRow.getByRole("button", { name: "删除", exact: true })).toHaveCount(0);
     // TOP-R2b: page-level actions stay while selected (the toggle renames to 取消全选);
     // no select-all switch in the summary.
     await expect(titleRow.getByRole("button", { name: "取消全选" })).toBeVisible();
@@ -39,7 +37,7 @@ for (const width of [1440, 980]) {
     await expect(bar.locator("button:not(.mp-icon-button)")).toHaveCount(0);
     // The filter row no longer carries the selection capsule.
     await expect(page.locator(".mp-transfers-filter-row .mp-selection-header")).toHaveCount(0);
-    // TOP-R2b: the page-level buttons never left; ⊖ only drops the selection delete.
+    // TOP-R2b: the page-level buttons never left.
     await summary.getByRole("button", { name: "取消选择" }).click();
     await expect(page.locator(".mp-selection-header")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "全选" })).toBeVisible();
@@ -89,10 +87,12 @@ async function openEnqueuedDownload(page: Page) {
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
 }
 
-async function openRemoveMenu(page: Page, row: Locator) {
-  await row.hover();
-  await row.getByRole("button", { name: /更多操作/ }).click();
-  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+/** TRF-R2: the row has its own 删除 button, always there. */
+async function removeRow(row: Locator) {
+  const remove = row.getByRole("button", { name: /^删除 / });
+  await expect(remove).toBeVisible();
+  await expect(remove).toHaveCSS("opacity", "1");
+  await remove.click();
 }
 
 test("select, choose a destination, pause, resume, and remove the completed record", async ({ page }) => {
@@ -120,7 +120,7 @@ test("select, choose a destination, pause, resume, and remove the completed reco
   await row.getByRole("button", { name: /继续/ }).click();
   await page.getByRole("button", { name: "已完成", exact: true }).click();
   await expect(row).toHaveAttribute("data-state", "completed");
-  await openRemoveMenu(page, row);
+  await removeRow(row);
   const removal = page.getByRole("dialog", { name: "移除下载记录" });
   await expectDialogCentred(page, removal);
   await expect(removal.getByRole("checkbox")).not.toBeChecked();
@@ -139,7 +139,7 @@ test("cancel active downloads and report a missing local file", async ({ page })
   await page.getByRole("button", { name: "确认下载" }).click();
   await openEnqueuedDownload(page);
   const row = page.locator(".mp-task-row").filter({ hasText: "海边日记.mp4" });
-  await openRemoveMenu(page, row);
+  await removeRow(row);
   await page.getByRole("button", { name: "取消这项下载" }).click();
   await expect(page.getByText("暂无未完成下载")).toBeVisible();
   await page.getByRole("button", { name: "回到云盘" }).click();
@@ -149,9 +149,9 @@ test("cancel active downloads and report a missing local file", async ({ page })
   await openEnqueuedDownload(page);
   await page.getByRole("button", { name: "已完成", exact: true }).click();
   await row.hover();
-  await row.getByRole("button", { name: /在资源管理器中显示/ }).click();
+  await row.getByRole("button", { name: /打开文件夹/ }).click();
   await expect(page.getByText(/已被移走或替换/)).toBeVisible();
-  await openRemoveMenu(page, row);
+  await removeRow(row);
   await page.getByRole("checkbox", { name: "同时删除本地文件" }).check();
   await page.getByRole("button", { name: "移除记录与文件" }).click();
   await expect(page.getByText(/以下本地文件已不存在/)).toBeVisible();

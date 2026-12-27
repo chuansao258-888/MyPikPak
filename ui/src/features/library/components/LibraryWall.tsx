@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ErrorState, LoadingState } from "../../../components";
+import { Button, EmptyState, ErrorState, LoadingState } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { useLibraryWorks } from "../hooks/useLibraryWorks";
 import type { WallRows } from "../hooks/useWallRows";
@@ -9,6 +9,8 @@ interface Props {
   wallRows: Pick<WallRows, "held" | "loadingDelayMs">;
   /** 重试 of the first page: the rows and everything that was read with them (V2). */
   onRetry: () => void;
+  query?: string;
+  onClearQuery?: () => void;
   /** The wall with what belongs to it (shelves, selection bar). */
   children: ReactNode;
 }
@@ -17,7 +19,7 @@ interface Props {
  *  Without rows: the error with 重试, or the loading state. With rows: they stay, with the failure beside them.
  *  V12: rows that wait for the answer of another filter are inert. */
 // reuse-ignore: read states of a wall that loads by itself (first page, reload, later page); PagedListFooter is the footer with a 加载更多 button
-export function LibraryWall({ list, wallRows, onRetry, children }: Props) {
+export function LibraryWall({ list, wallRows, onRetry, query, onClearQuery, children }: Props) {
   const text = zhCN.library;
   if (list.works.length === 0 && list.error) {
     return <ErrorState title={text.loadErrorTitle} description={list.error} retryLabel={text.retry}
@@ -25,6 +27,9 @@ export function LibraryWall({ list, wallRows, onRetry, children }: Props) {
   }
   if (!wallRows.held && list.works.length === 0 && !list.loaded) {
     return <LoadingState variant="spinner" label={text.updating} delayMs={wallRows.loadingDelayMs} />;
+  }
+  if (!wallRows.held && !list.loading && list.loaded && !list.error && list.works.length === 0 && query?.trim()) {
+    return <EmptyState icon="search" title={text.workSearchEmpty} description="" action={<Button onClick={onClearQuery}>{text.clearWorkSearch}</Button>} />;
   }
   return <>
     {list.error && <ErrorState variant="inline" title={list.error} description={list.error}

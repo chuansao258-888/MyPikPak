@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FilterChip, FilterChips } from "../../components/FilterChips";
 import { MenuItem } from "../../components/MenuItem";
+import { useBlankClickClear } from "../../components/useBlankClickClear";
+import { useTaskListNavigation } from "../../components/useTaskListNavigation";
 import { useWindowedList } from "../../components/useWindowedList";
 import {
   Button,
@@ -13,13 +15,18 @@ import {
   PagedListFooter,
   PageHeader,
   ProgressBar,
+  SelectAllButton,
+  SelectionActionBar,
+  SelectionCircle,
+  SelectionSummary,
   SpaceNotice,
   type IconName,
+  type SelectionAction,
 } from "../../components";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DriveMenu } from "../../components/DriveMenu";
 import { Truncate } from "../../components/Truncate";
-import { refreshCommand, usePagePanel } from "../../components/page";
+import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { PAGE_KEYS } from "../../components/shortcuts";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type {
@@ -34,6 +41,8 @@ import { cloudProgress, isCloudTaskActive } from "./state/types";
 import { formatByteSize } from "../../domain/format";
 import { driveSpaceCode } from "../../domain/driveSpace";
 import { entryVisual } from "../../domain/entryVisual";
+import { useCloudRemoval } from "./hooks/useCloudRemoval";
+import { useCloudSelection } from "./hooks/useCloudSelection";
 import { useCloudTasks } from "./hooks/useCloudTasks";
 import { useEmptyListFill } from "./hooks/useEmptyListFill";
 import { useOptionalFeedback } from "../../components";
@@ -84,12 +93,10 @@ export function CloudTasksPage({
   } = useCloudTasks({ sessionId, port, snapshot, refreshToken, onSessionChanged, initialPage: prefetchedPage });
   const feedback = useOptionalFeedback();
   const [filter, setFilter] = useState<CloudTaskFilter>(initialFilter);
-  const [removeTarget, setRemoveTarget] = useState<CloudTask | null>(null);
-  const [removeOrigin, setRemoveOrigin] = useState<HTMLElement | null>(null);
   const [removeMenu, setRemoveMenu] = useState<{ task: CloudTask; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
-  const [busyRemove, setBusyRemove] = useState(false);
   const [reconciling, setReconciling] = useState<string | null>(null);
   const [resuming, setResuming] = useState(false);
+  const pageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!snapshotError) return;
@@ -125,17 +132,52 @@ export function CloudTasksPage({
     [tasks, snapshotActive, snapshotUnresolved],
   );
 
-  const visible = useMemo(
-    () => liveTasks.filter((task) =>
-      filter === "active" ? isCloudTaskActive(task.state)
-        : filter === "completed" ? task.state === "completed"
-          : task.state === "failed"),
-    [liveTasks, filter],
-  );
+  const selectionAddRef = useRef<(ids: readonly string[]) => void>(() => undefined);
+  const removal = useCloudRemoval({
+    sessionId,
+    port,
+    canRemove,
+    setTasks,
+    setNotice,
+    handleFailure,
+    loadFirst,
+    publishSuccess,
+    onFailed: (ids) => selectionAddRef.current(ids),
+  });
+  const { visible, loadedCount, unresolved } = useMemo(() => {
+    const available = liveTasks.filter((task) => !removal.removing.has(task.taskId));
+    return {
+      loadedCount: available.length,
+      visible: available.filter((task) =>
+        filter === "active" ? isCloudTaskActive(task.state)
+          : filter === "completed" ? task.state === "completed"
+            : task.state === "failed"),
+      unresolved: (snapshot?.unresolved ?? available.filter((task) => task.state === "outcome_unknown"))
+        .filter((task) => !removal.removing.has(task.taskId)),
+    };
+  }, [liveTasks, filter, removal.removing, snapshot?.unresolved]);
+  const visibleIds = useMemo(() => visible.map((task) => task.taskId), [visible]);
+  const selection = useCloudSelection(visibleIds);
+  selectionAddRef.current = selection.add;
   const hasMore = status === "ready" && nextCursor !== null;
   const { filling, loadNext } = useEmptyListFill({ cursor: hasMore && visible.length === 0 ? nextCursor : null, filter, inFlight, append, loadMore });
   const windowed = useWindowedList(visible.length, 80);
-  const unresolved = snapshot?.unresolved ?? liveTasks.filter((task) => task.state === "outcome_unknown");
+  const { handleArrowNav, registerRef, handleFocusCapture, rememberFocus } = useTaskListNavigation(visibleIds, windowed.scrollToIndex);
+  const selectedTasks = useMemo(
+    () => visible.filter((task) => selection.selectedIdSet.has(task.taskId)),
+    [visible, selection.selectedIdSet],
+  );
+  const selectedRemovable = selectedTasks.filter(removal.isRemovable);
+  const selectedCount = selection.selectedIds.length;
+  const removeSelected = () => removal.remove(selectedRemovable, document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const selectionActions: SelectionAction[][] = [[{
+    id: "delete",
+    icon: <Icon name="trash" />,
+    label: zhCN.transfers.remove,
+    tone: "danger",
+    disabled: removal.busy || selectedRemovable.length === 0,
+    onSelect: removeSelected,
+  }]];
 
   const resumeWatching = async () => {
     if (resuming) return;
@@ -174,47 +216,38 @@ export function CloudTasksPage({
     }
   };
 
-  const confirmRemove = async () => {
-    if (!removeTarget || busyRemove) return;
-    setBusyRemove(true);
-    try {
-      const removed = await port.removeTask({ expectedSessionId: sessionId, taskId: removeTarget.taskId });
-      setRemoveTarget(null);
-      if (removed) {
-        setTasks((prev) => prev.filter((task) => task.taskId !== removeTarget.taskId));
-        publishSuccess(labels.removedToast);
-      } else {
-        setNotice({ tone: "info", message: labels.removedAlready });
-      }
-      void loadFirst(true);
-    } catch (raw) {
-      setRemoveTarget(null);
-      setNotice({ tone: "error", message: resolveMessage(handleFailure(raw).messageKey) });
-    } finally {
-      setBusyRemove(false);
-    }
-  };
-
   const emptyFor = (current: CloudTaskFilter) => current === "active"
     ? { icon: "download" as const, title: labels.emptyActiveTitle, description: labels.emptyActiveDesc }
     : current === "completed"
       ? { icon: "check" as const, title: labels.emptyCompletedTitle, description: labels.emptyCompletedDesc }
       : { icon: "alert" as const, title: labels.emptyFailedTitle, description: labels.emptyFailedDesc };
 
-  const pageRef = useRef<HTMLDivElement>(null);
   // A dialog that closes with the way in gives its focus back in the same flush, before this runs.
   useEffect(() => { onPageReady?.(pageRef.current); }, [onPageReady]);
+  const handleClearKey = useBlankClickClear(pageRef, selection.clear, selectedCount > 0);
   const pageMenu = usePagePanel({
     page: pageRef, menuLabel: labels.blankMenuLabel,
     commands: [
       canCreate && { id: "new-task", icon: "plus", label: labels.newTask, onSelect: onNewTask },
       refreshCommand({ label: labels.refresh, disabled: status === "loading", onSelect: () => void loadFirst() }),
+      selectAllCommand({
+        ids: visibleIds,
+        selectedIds: selection.selectedIds,
+        onChange: selection.replace,
+        disabled: visibleIds.length === 0,
+        label: zhCN.shell.components.selectAllLabel,
+      }),
     ],
+    selection: { count: selectedCount, onDelete: removeSelected },
   });
-  const isRemovable = (task: CloudTask) => canRemove && !isCloudTaskActive(task.state);
+  const rowMenuTargets = removeMenu
+    ? (selection.selectedIdSet.has(removeMenu.task.taskId) ? selectedTasks : [removeMenu.task])
+    : [];
+  const rowMenuRemovable = rowMenuTargets.filter(removal.isRemovable);
+  const rowMenuDeleteDisabled = removal.busy || rowMenuRemovable.length === 0;
 
   return (
-    <div className="mp-cloud-page mp-page" ref={pageRef}>
+    <div className="mp-cloud-page mp-page" ref={pageRef} onKeyDown={handleClearKey}>
       <PageHeader
         title={zhCN.transfers.title}
         meta={labels.tasksSubtitle}
@@ -222,6 +255,13 @@ export function CloudTasksPage({
         controlsPlacement="start"
         rightSlot={<div className="mp-header-end">
           <div className="mp-header-actions" role="group" aria-label={labels.actionsAria}>
+            <SelectAllButton
+              ids={visibleIds}
+              selectedIds={selection.selectedIds}
+              label={zhCN.shell.components.selectAllLabel}
+              onChange={selection.replace}
+              disabled={visibleIds.length === 0}
+            />
             {canCreate ? (
               <Button variant="primary" size="sm" onClick={(event) => onNewTask(event.currentTarget)}>
                 <Icon name="plus" size={14} /><span>{labels.newTask}</span>
@@ -232,6 +272,12 @@ export function CloudTasksPage({
               <Icon name="refresh" size={15} />
             </IconButton>
           </div>
+          <SelectionSummary
+            count={selectedCount}
+            text={zhCN.transfers.selectionCountText(selectedCount)}
+            clearLabel={zhCN.bubble.clearSelection}
+            onClear={selection.clear}
+          />
         </div>}
       />
 
@@ -311,18 +357,63 @@ export function CloudTasksPage({
             ? <Button variant="secondary" onClick={(event) => onNewTask(event.currentTarget)}>{labels.newTask}</Button>
             : undefined} />
       ) : (
-        <div ref={windowed.ref} style={windowed.style} className={`mp-cloud-task-list mp-glass-panel${visible.length > 60 ? " mp-cloud-task-list--windowed" : ""}`} role="list" aria-label={labels.collectionAriaLabel}>
+        <div
+          ref={windowed.ref}
+          style={windowed.style}
+          className={`mp-cloud-task-list mp-glass-panel${visible.length > 60 ? " mp-cloud-task-list--windowed" : ""}${selectedCount > 0 ? " mp-selecting" : ""}`}
+          role="listbox"
+          aria-multiselectable="true"
+          aria-label={labels.collectionAriaLabel}
+          onFocusCapture={handleFocusCapture}
+        >
           {visible.slice(windowed.start, windowed.end).map((task) => {
             const spaceCode = driveSpaceCode(task.errorCode);
+            const selected = selection.selectedIdSet.has(task.taskId);
             return (
-            <div key={task.taskId} role="listitem" className="mp-cloud-task" data-state={task.state}
+            <div
+              key={task.taskId}
+              ref={registerRef(task.taskId)}
+              role="option"
+              tabIndex={0}
+              aria-selected={selected}
+              className="mp-cloud-task"
+              data-state={task.state}
               data-task-id={task.taskId}
-              onContextMenu={isRemovable(task) ? (event) => {
+              onClick={(event) => {
+                if ((event.target as Element).closest("button")) return;
+                selection.select(task.taskId, {
+                  additive: event.ctrlKey || event.metaKey,
+                  range: event.shiftKey,
+                });
+              }}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === " ") {
+                  event.preventDefault();
+                  selection.select(task.taskId, { additive: true, range: false });
+                } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  handleArrowNav(task.taskId, event.key === "ArrowDown" ? "next" : "prev");
+                }
+              }}
+              onContextMenu={(event) => {
                 event.preventDefault();
+                rememberFocus(task.taskId);
+                if (!selected) selection.select(task.taskId, { additive: false, range: false });
                 setRemoveMenu({ task, anchor: event.currentTarget, point: { x: event.clientX, y: event.clientY } });
-              } : undefined}>
-              <span className={`mp-task-tile mp-tile-${entryVisual(task.kind).tileClass}`} aria-hidden="true">
-                <Icon name={entryVisual(task.kind).icon} size={16} />
+              }}>
+              <span className="mp-selection-tile">
+                <span className={`mp-task-tile mp-tile-${entryVisual(task.kind).tileClass}`} aria-hidden="true">
+                  <Icon name={entryVisual(task.kind).icon} size={16} />
+                </span>
+                <SelectionCircle
+                  badge
+                  entryId={task.taskId}
+                  name={task.fileName}
+                  label={zhCN.shell.components.selectItem(task.fileName)}
+                  selected={selected}
+                  onSelect={selection.select}
+                />
               </span>
               <span className="mp-cloud-task-info">
                 <Truncate className="mp-cloud-task-name" text={task.fileName} />
@@ -350,10 +441,10 @@ export function CloudTasksPage({
                   <Button variant="secondary" size="sm" title={labels.resubmitHint}
                     onClick={(event) => onNewTask(event.currentTarget)}>{labels.resubmit}</Button>
                 ) : null}
-                {isRemovable(task) ? (
-                  <IconButton size="sm" label={labels.moreAction(task.fileName)} onClick={(event) => {
-                    setRemoveMenu({ task, anchor: event.currentTarget });
-                  }}><Icon name="ellipsis" size={16} /></IconButton>
+                {removal.isRemovable(task) ? (
+                  <IconButton size="sm" tone="danger" label={`${labels.removeRecord} ${task.fileName}`} onClick={(event) => {
+                    removal.remove([task], event.currentTarget);
+                  }}><Icon name="trash" size={16} /></IconButton>
                 ) : null}
               </span>
             </div>
@@ -364,11 +455,11 @@ export function CloudTasksPage({
       {removeMenu ? <DriveMenu className="mp-context-menu" label={labels.removeMenuLabel} anchor={removeMenu.anchor}
         placement={removeMenu.point ? "bottom-start" : "bottom-end"} point={removeMenu.point}
         onClose={(restore) => { if (restore) removeMenu.anchor.focus({ preventScroll: true }); setRemoveMenu(null); }}>
-        <MenuItem onClick={() => {
-          setRemoveOrigin(removeMenu.anchor);
-          setRemoveTarget(removeMenu.task);
+        <MenuItem className="mp-menu-danger" disabled={rowMenuDeleteDisabled} onClick={() => {
+          const origin = removeMenu.anchor;
           setRemoveMenu(null);
-        }}>{labels.removeRecord}</MenuItem>
+          removal.remove(rowMenuRemovable, origin);
+        }}><Icon name="trash" size={16} />{zhCN.transfers.remove}</MenuItem>
       </DriveMenu> : null}
 
       <PagedListFooter
@@ -381,25 +472,34 @@ export function CloudTasksPage({
         labels={labels}
       />
       {status === "ready" && visible.length > 0 ? (
-        <p className="mp-cloud-loaded-count">{labels.loadedCount(liveTasks.length)}</p>
+        <p className="mp-cloud-loaded-count">{labels.loadedCount(loadedCount)}</p>
       ) : null}
       </div>
 
-      {removeTarget ? (
+      <SelectionActionBar
+        menuLabel={zhCN.shell.components.selectionMenuLabel}
+        open={selectedCount > 0}
+        groups={selectionActions}
+      />
+
+      {removal.confirm ? (
         <ConfirmDialog
           open
           tier="destructive"
-          title={labels.removeTitle}
+          title={removal.confirm.tasks.length === 1
+            ? labels.removeTitle
+            : labels.removeManyTitle(removal.confirm.tasks.length)}
           className="mp-cloud-confirm mp-dialog-panel--alert"
           confirmLabel={labels.removeConfirm}
           cancelLabel={labels.keep}
-          pending={busyRemove}
-          originElement={removeOrigin}
-          onClose={() => setRemoveTarget(null)}
-          onConfirm={() => { void confirmRemove(); }}
+          originElement={removal.confirm.origin}
+          onClose={removal.closeConfirm}
+          onConfirm={removal.confirmRemoval}
         >
           <p className="mp-dialog-desc">{labels.removeBody}</p>
-          <Truncate as="p" className="mp-cloud-remove-name" text={removeTarget.fileName} />
+          {removal.confirm.tasks.length === 1 ? (
+            <Truncate as="p" className="mp-cloud-remove-name" text={removal.confirm.tasks[0]!.fileName} />
+          ) : null}
         </ConfirmDialog>
       ) : null}
 

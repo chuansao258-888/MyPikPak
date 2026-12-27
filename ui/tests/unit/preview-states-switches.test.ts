@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 const EMPTY_FILTER = {
-  actorIds: [], tagIds: [], directorIds: [],
+  query: "", actorIds: [], tagIds: [], directorIds: [],
   seriesId: null, studioId: null, labelId: null, state: null, subtitle: null,
 };
 

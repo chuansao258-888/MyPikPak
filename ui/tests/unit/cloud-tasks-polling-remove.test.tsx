@@ -149,10 +149,10 @@ it("removes only the local record with confirmation, hides removed controls, and
   expect(onNewTask).toHaveBeenCalledTimes(1);
   expect(port.createTasks).not.toHaveBeenCalled();
 
-  port.removeTask = vi.fn().mockImplementation(({ taskId }: { taskId: string }) => {
-    page.tasks = page.tasks.filter((item) => item.taskId !== taskId);
-    return Promise.resolve(true);
-  });
+  let answerRemove!: (removed: boolean) => void;
+  port.removeTask = vi.fn().mockImplementation(() => new Promise<boolean>((resolve) => {
+    answerRemove = resolve;
+  }));
   view.rerender(
     <CloudTasksPage sessionId={sessionId} port={port} snapshot={snapshot(2, { completedCount: 1 })}
       snapshotError={null} canCreate canRemove canReconcile refreshToken={0}
@@ -160,12 +160,15 @@ it("removes only the local record with confirmation, hides removed controls, and
   );
   await user.click(screen.getByRole("button", { name: "已完成" }));
   const completedRow = screen.getByText("已完成.mp4").closest("[data-task-id]") as HTMLElement;
-  await user.click(within(completedRow).getByRole("button", { name: "更多操作 已完成.mp4" }));
-  await user.click(await screen.findByRole("menuitem", { name: "移除记录" }));
+  await user.click(within(completedRow).getByRole("button", { name: "移除记录 已完成.mp4" }));
   const dialog = await screen.findByRole("dialog", { name: "移除云任务记录？" });
   expect(within(dialog).getByText(/仅移除本地任务记录，不会删除云端文件，也不会停止云端下载。/)).toBeVisible();
   await user.click(within(dialog).getByRole("button", { name: "移除记录" }));
   expect(port.removeTask).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: sessionId, taskId: "cloud-done" });
+  expect(screen.queryByRole("dialog", { name: "移除云任务记录？" })).toBeNull();
+  expect(screen.queryByText("已完成.mp4")).toBeNull();
+  page.tasks = page.tasks.filter((item) => item.taskId !== "cloud-done");
+  await act(async () => { answerRemove(true); });
   expect(await screen.findByText("已移除任务记录。")).toBeVisible();
   await waitFor(() => expect(screen.queryByText("已完成.mp4")).toBeNull());
 });
@@ -215,7 +218,7 @@ it("G6 names the number of loaded tasks only beside rows", async () => {
   expect(await screen.findByRole("heading", { name: "暂无进行中的云任务" })).toBeVisible();
   expect(screen.queryByText(/^已加载/)).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "已完成" }));
-  expect(screen.getByRole("listitem")).toHaveTextContent("已完成.mp4");
+  expect(screen.getByRole("option")).toHaveTextContent("已完成.mp4");
   expect(screen.getByText("已加载 1 项")).toBeVisible();
 });
 

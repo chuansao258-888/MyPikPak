@@ -59,6 +59,14 @@ function makeJob(partial: Partial<UploadFolderJob> & Pick<UploadFolderJob, "jobI
   };
 }
 
+const MIXED_FILES: TransferTask[] = [
+  { transferId: "mixed-file-1", name: "拍摄计划.docx", state: "running", transferredBytes: 3 * MB, speedBytesPerSec: MB },
+  { transferId: "mixed-file-2", name: "场地合同.pdf", state: "queued", transferredBytes: 0, speedBytesPerSec: null },
+].map((file) => ({
+  ...file, state: file.state as TransferTask["state"], sourceEntryId: "", queueKind: "upload", targetFolderId: null,
+  category: "doc", totalBytes: 8 * MB, destinationLabel: "根目录", completedAt: null, canDeleteLocalFile: false,
+}));
+
 function buildLupSeed(lupState: PreviewLupState | undefined): {
   jobs: UploadFolderJob[];
   pace: UploadPace;
@@ -78,6 +86,17 @@ function buildLupSeed(lupState: PreviewLupState | undefined): {
 
   if (!lupState || lupState === "confirm") {
     return { jobs: [], pace: EMPTY_UPLOAD_PACE, total: EMPTY_UPLOAD_FOLDER_TOTAL, failures };
+  }
+
+  // TRF-R3/R4: a few folders beside single files, so both kinds fit on one page.
+  if (lupState === "mixed") {
+    const sizes = { filesTotal: 24, bytesTotal: 180 * MB };
+    const jobs = [
+      makeJob({ jobId: "mixed-1", position: 1, name: "外景素材", state: "running", ...sizes, filesDone: 9, bytesDone: 66 * MB, speedBps: 4 * MB }),
+      makeJob({ jobId: "mixed-2", position: 2, name: "访谈录音", state: "waiting", ...sizes }),
+      makeJob({ jobId: "mixed-3", position: 3, name: "分镜草稿", state: "waiting", ...sizes }),
+    ];
+    return { jobs, pace: EMPTY_UPLOAD_PACE, total: computeFolderTotal(jobs), failures };
   }
 
   if (lupState === "scale-failures") {
@@ -346,6 +365,7 @@ export function syntheticUploads(
     tasks.clear();
     grants.clear();
     requests.clear();
+    if (lupState === "mixed") for (const task of MIXED_FILES) tasks.set(task.transferId, { ...task });
     resetFolderState();
   }
   const snapshot = (sessionId: string) => ({ sessionId, revision, tasks: [...downloadTasks, ...tasks.values()] });

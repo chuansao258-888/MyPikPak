@@ -23,9 +23,10 @@ async function wallpapers(page: Page) {
   };
 }
 
-/** Largest difference of one colour channel between two pictures of the same place. */
-async function difference(page: Page, pictures: [Buffer, Buffer]) {
-  return page.evaluate(async (urls) => {
+/** Largest difference of one colour channel between two pictures of the same place, without the `spare` pixels
+ *  that differ most: the edge of a round corner is drawn anew by one pixel, a poster changes hundreds. */
+async function difference(page: Page, pictures: [Buffer, Buffer], spare = 0) {
+  return page.evaluate(async ({ urls, spare }) => {
     const [a, b] = await Promise.all(urls.map(async (url) => {
       const image = new Image();
       image.src = url;
@@ -37,10 +38,12 @@ async function difference(page: Page, pictures: [Buffer, Buffer]) {
       context.drawImage(image, 0, 0);
       return context.getImageData(0, 0, image.width, image.height).data;
     }));
-    let most = 0;
-    for (let i = 0; i < a!.length; i += 1) most = Math.max(most, Math.abs(a![i]! - b![i]!));
+    const found = new Array<number>(256).fill(0);
+    for (let i = 0; i < a!.length; i += 4) found[Math.max(...[0, 1, 2].map((k) => Math.abs(a![i + k]! - b![i + k]!)))]! += 1;
+    let most = 255;
+    for (let left = spare; most > 0 && found[most]! <= left; most -= 1) left -= found[most]!;
     return most;
-  }, pictures.map((picture) => `data:image/png;base64,${picture.toString("base64")}`));
+  }, { urls: pictures.map((picture) => `data:image/png;base64,${picture.toString("base64")}`), spare });
 }
 
 /** `inset` leaves out the round corners, where the page itself is seen. */
@@ -100,7 +103,7 @@ for (const width of [1440, 980]) {
         const rest = await pictureOf(page, header);
         expect(await scroller.evaluate((node) => getComputedStyle(node).maskImage), `${where} at rest`).toBe("none");
         await scrollTo(400);
-        expect(await difference(page, [rest, await pictureOf(page, header)]), where).toBeLessThanOrEqual(3);
+        expect(await difference(page, [rest, await pictureOf(page, header)], 4), where).toBeLessThanOrEqual(3);
         expect(await header.evaluate((node) => [node, ...node.querySelectorAll(".mp-library-sticky-inner")].map((element) => {
           const style = getComputedStyle(element);
           return [style.backgroundColor, style.backgroundImage, style.backdropFilter, style.boxShadow].join(" ");
@@ -215,9 +218,9 @@ for (const width of [1440, 980]) {
     const line = page.locator(".mp-work-resume");
 
     await openWork("lib-work-39");
-    const step = await gap(header.locator(".mp-page-title"), header.locator(".mp-page-meta"));
-    near(step, 16, "title to counts line", 0.5);
-    near(await gap(header.locator(".mp-page-meta"), bar), step, "counts line to path row", 0.5);
+    // LC-91: with a path there is no line for the count.
+    await expect(header.locator(".mp-page-meta")).toHaveCount(0);
+    near(await gap(header.locator(".mp-content-title-row"), bar), 16, "title row to path row", 0.5);
     await underPath(cover, "path row to cover");
     const rows = await page.locator(".mp-lib-meta").evaluate((list) => {
       const boxes = [...list.querySelectorAll(":scope > dt")].map((term) => [term.getBoundingClientRect(), term.nextElementSibling!.getBoundingClientRect()]);

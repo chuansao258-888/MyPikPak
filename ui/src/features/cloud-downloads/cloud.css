@@ -230,6 +230,7 @@
   min-height: 62px;
   padding: var(--space-10) var(--space-16);
   border-top: 1px solid var(--surface-row-separator);
+  user-select: none;
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 

@@ -143,6 +143,11 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
     const data = state(sessionId);
     return visible(sessionId).filter((work) => {
       const index = indexFor(work.folderId);
+      const words = filter.query.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
+      const code = `${work.manualCode ?? ""} ${work.code ?? ""}`.toLowerCase().replace(/[-_\s]/g, "");
+      const names = actorIds(index).map((id) => ACTORS[id - 101] ?? "");
+      const text = [work.title, work.folderName, ...names].join(" ").toLowerCase();
+      if (!words.every((word) => code.includes(word.replace(/[-_\s]/g, "")) || text.includes(word))) return false;
       if (filter.state === "failed" && work.state !== "failed") return false;
       if (filter.state === "unscraped" && work.state !== "unscraped") return false;
       if (filter.subtitle === true && !work.hasSubtitle) return false;

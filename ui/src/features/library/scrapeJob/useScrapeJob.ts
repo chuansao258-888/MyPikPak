@@ -54,7 +54,7 @@ function useLive<T>(initial: T) {
 }
 
 const forget = (row: PreviewRow): PreviewRow => ({
-  ...row, attempt: row.attempt + 1, outcome: undefined, refusedBy: undefined, stage: undefined, detail: undefined,
+  ...row, attempt: row.attempt + 1, outcome: undefined, refusedBy: undefined, retryAt: undefined, stage: undefined, detail: undefined,
   choosing: false, checked: false, refused: undefined, skipped: undefined, step: undefined,
 });
 
@@ -636,7 +636,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
             sort: "added",
             cursor: next,
             limit: Math.min(WORKS_PAGE_LIMIT, remainingBudget),
-            filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: "unscraped", subtitle: null },
+            filter: { query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: "unscraped", subtitle: null },
           });
           if (!alive.current || token !== generation.current) return;
           batchWorks.push(...page.works);
@@ -803,6 +803,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
           attempt: snapshot.attempt,
           outcome: snapshot.outcome,
           refusedBy: snapshot.refusedBy,
+          retryAt: snapshot.retryAt,
           stage: snapshot.stage,
           checked: snapshot.checked,
           choosing: false,

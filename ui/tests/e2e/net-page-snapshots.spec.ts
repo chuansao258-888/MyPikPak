@@ -50,7 +50,7 @@ for (const width of [1440, 980]) {
   test(`STU-B04 cloud tasks paint their snapshot then reconcile @ ${width}`, async ({ page }) => {
     await signIn(page, "m5b", width);
     await openCloudTasks(page);
-    const list = page.getByRole("list", { name: "云任务列表" });
+    const list = page.getByRole("listbox", { name: "云任务列表" });
 
     await expect(list.getByText("快照任务.mkv")).toBeVisible({ timeout: 1500 });
     await expect(page.getByText("正在读取云任务")).toHaveCount(0);

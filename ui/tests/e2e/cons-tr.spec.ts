@@ -115,23 +115,21 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 980, hei
       });
     }
 
-    test(`CONS-R2 Shift degrades to the plain-click semantics of each surface`, async ({ page }) => {
+    test(`TRF-R4 Shift selects the range on the row and on its circle`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       // ui-active-transfers keeps its rows static — no auto-completion race.
       await signIn(page, "ui-active-transfers");
       const rows = page.locator(".mp-task-row");
       await expect(rows).toHaveCount(3);
-      // Badge: Shift+badge toggles like a plain badge click (2 rows, not a 3-row range).
       await rows.nth(0).click();
       await rows.nth(2).locator(".mp-select-circle").click({ modifiers: ["Shift"] });
-      await expect(summaryOf(page, 2)).toBeVisible();
+      await expect(summaryOf(page, 3)).toBeVisible();
+      await expect(rows.nth(1).locator(".mp-select-circle")).toHaveAttribute("aria-checked", "true");
       await page.getByRole("button", { name: "取消选择" }).click();
-      // Body: Shift+body singles like a plain body click (1 row, never a range of 3).
       await rows.nth(0).click();
       await rows.nth(2).click({ modifiers: ["Shift"] });
-      await expect(summaryOf(page, 1)).toBeVisible();
-      await expect(rows.nth(2).locator(".mp-select-circle")).toHaveAttribute("aria-checked", "true");
-      await expect(rows.nth(1).locator(".mp-select-circle")).toHaveAttribute("aria-checked", "false");
+      await expect(summaryOf(page, 3)).toBeVisible();
+      await expect(rows.nth(1).locator(".mp-select-circle")).toHaveAttribute("aria-checked", "true");
     });
 
     test(`CONS-R5 Ctrl+A selects all visible and Delete opens the same removal dialog; Esc clears`, async ({ page }) => {

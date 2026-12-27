@@ -150,7 +150,7 @@ for (const width of [1440, 980]) {
     await expectTitleRowFitsOneLine(page);
   });
 
-  test(`top_r2b transfers download: page actions stay, delete appends at ${width}px`, async ({ page }) => {
+  test(`top_r2b transfers download: page actions stay, the header only counts at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/?scenario=transfer-missing-file&chrome=hidden&delayMs=0`);
@@ -164,11 +164,10 @@ for (const width of [1440, 980]) {
     // Pages render after navigation: poll instead of a single read.
     await expect.poll(() => headerActionGroupNames(page)).toEqual([["全选", "全部暂停", "全部继续"]]);
     await page.getByRole("option", { name: /海边日记.mp4/ }).click();
-    await expect.poll(async () => (await headerActionGroupNames(page)).length).toBe(2);
-    const after = await headerActionGroupNames(page);
-    // the toggle renames (all visible selected); the set neither shrinks nor reorders
-    expect(after[0]).toEqual(["取消全选", "全部暂停", "全部继续"]);
-    expect(after[1]).toEqual(["删除"]);
+    // The toggle renames (all visible selected); the set neither shrinks nor reorders.
+    // TRF-R6: the header only counts; the one delete is in the tray.
+    await expect.poll(() => headerActionGroupNames(page)).toEqual([["取消全选", "全部暂停", "全部继续"]]);
+    await expect(page.locator(".mp-selection-bar[data-open='true']").getByRole("button", { name: "删除" })).toHaveCount(1);
     expect(await summaryIsLastInTitleRow(page)).toBe(true);
     await expectTitleRowFitsOneLine(page);
   });
@@ -198,7 +197,9 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "全选", exact: true }).click();
     const all = await headerActionGroupNames(page);
     expect(all[0]).toEqual(["取消全选", "全部暂停", "全部继续"]);
-    expect(all[1]).toEqual(["移除任务"]);
+    // TRF-R6: the header only counts; the one delete is in the tray.
+    expect(all.flat()).not.toContain("移除任务");
+    await expect(page.locator(".mp-selection-bar[data-open='true']").getByRole("button", { name: "移除任务" })).toHaveCount(1);
     expect(await page.locator(".mp-selection-header").getByLabel("已选 3 项").count()).toBe(1);
     expect(await summaryIsLastInTitleRow(page)).toBe(true);
     await expectTitleRowFitsOneLine(page);

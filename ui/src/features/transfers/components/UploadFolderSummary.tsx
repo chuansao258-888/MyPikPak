@@ -32,6 +32,7 @@ export interface UploadFolderSummaryProps {
   total: UploadFolderTotal;
   pace: UploadPace;
   canRun: boolean;
+  singleFiles: number;
   now?: () => Date;
   onPauseAll: () => void;
   onResumeAll: () => void;
@@ -49,6 +50,7 @@ export function UploadFolderSummary({
   total,
   pace,
   canRun,
+  singleFiles,
   now = systemNow,
   onPauseAll,
   onResumeAll,
@@ -68,13 +70,14 @@ export function UploadFolderSummary({
 
   const allDone = jobs.length > 0 && jobs.every((job) => job.state === "done");
   const cleanDoneCount = jobs.filter((job) => job.state === "done" && job.filesFailed === 0).length;
+  const singleFilesSuffix = singleFiles > 0 ? ` · ${labels.singleFiles(formatCount(singleFiles))}` : "";
 
   if (allDone) {
-    const doneTitle = labels.folderSummaryDoneTitle(
+    const doneTitle = `${labels.folderSummaryDoneTitle(
       formatCount(total.foldersTotal),
       formatCount(total.filesDone),
       total.filesFailed > 0 ? formatCount(total.filesFailed) : null,
-    );
+    )}${singleFilesSuffix}`;
     return (
       <TaskSummaryCard ariaLabel={labels.folderSummaryAria} title={doneTitle}
         icon={<Icon name="check" size={16} className="mp-task-check" />}
@@ -87,12 +90,12 @@ export function UploadFolderSummary({
   }
 
   const currentFolder = Math.min(total.foldersTotal, total.foldersDone + 1);
-  const progressTitle = labels.folderSummaryProgressTitle(
+  const progressTitle = `${labels.folderSummaryProgressTitle(
     formatCount(currentFolder),
     formatCount(total.foldersTotal),
     formatCount(total.filesDone),
     total.filesTotal !== null ? formatCount(total.filesTotal) : null,
-  );
+  )}${singleFilesSuffix}`;
   const progressFraction = total.filesTotal !== null && total.filesTotal > 0
     ? Math.min(1, total.filesDone / total.filesTotal)
     : total.bytesTotal !== null && total.bytesTotal > 0

@@ -19,7 +19,8 @@ describe("B4 transferRowActionIds", () => {
     ["paused download without a runner", task("paused"), { ...download, canRun: false }, ["delete"]],
     ["being prepared", { ...task("running"), pendingKind: "preparing" }, download, ["delete"]],
     ["not accepted yet", { ...task("failed"), pendingKind: "notAdded", pendingRequestId: "r" }, download, ["retry-pending", "delete"]],
-    ["completed upload", task("completed"), upload, ["delete"]],
+    ["completed upload without folder", task("completed"), upload, ["delete"]],
+    ["trf_r1_completed upload with folder", { ...task("completed"), targetFolderId: "folder" }, upload, ["reveal", "delete"]],
     ["failed upload to try again", { ...task("failed"), error: failed("transport", "manual") }, upload, ["retry", "delete"]],
     ["failed upload that cannot be tried again", { ...task("failed"), error: failed("transport", "never") }, upload, ["delete"]],
     ["upload with an unknown outcome", { ...task("failed"), error: failed("outcome_unknown", "never") }, upload, ["reconcile", "delete"]],
@@ -37,14 +38,20 @@ describe("B4 transferRowActionIds", () => {
   });
 });
 
-it("B4 the buttons of a row are the first group of its menu, 删除 stays in the menu", () => {
+it("trf_r2 row buttons include the removal action", () => {
   const handlers = { onRetryPending: vi.fn(), onControl: vi.fn(), onReconcile: vi.fn(), onReselect: vi.fn(), onReveal: vi.fn(), onDelete: vi.fn() } satisfies TransferRowHandlers;
   const row = task("pausing");
   const [actions, removal] = transferRowActions(row, { upload: false, canRun: true }, handlers);
   expect(actions!.map((action) => [action.id, action.disabled])).toEqual([["pause", true]]);
   expect(removal!.map((action) => action.id)).toEqual(["delete"]);
-  render(<TransferRowButtons task={row} actions={actions!} onMore={vi.fn()} />);
+  render(<TransferRowButtons task={row} actions={[...actions!, ...removal!]} />);
   expect(screen.getByRole("button", { name: "暂停 fixture.bin" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: /^更多操作/ })).toBeEnabled();
-  expect(screen.queryByRole("button", { name: /移除|删除/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /删除/ })).toBeEnabled();
+});
+
+
+it("trf_r1 upload folder action requires an open handler", () => {
+  const handlers = { onRetryPending: vi.fn(), onControl: vi.fn(), onDelete: vi.fn() } satisfies TransferRowHandlers;
+  const row = { ...task("completed"), targetFolderId: "folder" };
+  expect(transferRowActions(row, { upload: true, canRun: true }, handlers).flat().map((action) => action.id)).toEqual(["delete"]);
 });

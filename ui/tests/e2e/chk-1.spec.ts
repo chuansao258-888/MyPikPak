@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectSingleOpenBar } from "./helpers/selectionBar";
 
 async function openPausedRemoval(page: Page, width: number) {
   await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
@@ -10,7 +11,7 @@ async function openPausedRemoval(page: Page, width: number) {
   const row = page.locator(".mp-task-row").filter({ hasText: "拍摄清单.pdf" });
   await expect(row).toBeVisible();
   await row.click();
-  await page.locator(".mp-content-title-row").getByRole("button", { name: "删除", exact: true }).click();
+  await (await expectSingleOpenBar(page)).getByRole("button", { name: "删除", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "移除下载记录" });
   await expect(dialog).toBeVisible();
   return dialog;

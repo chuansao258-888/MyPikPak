@@ -16,7 +16,7 @@ import { filterLibraryWorks } from "../../src/features/library/domain/facetQuery
 import type { LibraryFacetFilter } from "../../src/domain/library";
 
 const session = "lib-fix-b-session";
-const filter: LibraryFacetFilter = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
+const filter: LibraryFacetFilter = { query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
 const work = (id: number): LibraryWork => ({ folderId: `work-${id}`, rootId: "root", state: "scraped", visible: true, code: `AB-${id}`, manualCode: null, title: `Work ${id}`, releaseDate: null, discoveredAtMs: id, hasSubtitle: false, subtitleCount: 0 });
 const entity = (id: number): LibraryEntity => ({ entityId: id, kind: "actor", name: `Actor ${id}`, count: 1, avatarEntryId: null, recentFolderIds: [] });
 

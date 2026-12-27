@@ -8,7 +8,7 @@ import { useFacets } from "../../src/features/library/hooks/useFacets";
 import { BatchTagDialog } from "../../src/features/library/components/TagDialogs";
 
 const session = "h0-hc-session";
-const filter: LibraryFacetFilter = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
+const filter: LibraryFacetFilter = { query: "", actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
 
 const work = (id: number): LibraryWork => ({
   folderId: `work-${id}`, rootId: "root", state: "scraped", visible: true, code: `AB-${id}`,
