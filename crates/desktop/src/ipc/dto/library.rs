@@ -49,6 +49,8 @@ pub struct LibraryWorksPageInput {
 #[derive(Deserialize, Type, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryFacetFilterDto {
+    #[serde(default)]
+    pub query: String,
     #[specta(type=Vec<Number>)]
     pub actor_ids: Vec<i64>,
     #[specta(type=Vec<Number>)]
@@ -68,7 +70,9 @@ pub struct LibraryFacetFilterDto {
 }
 impl From<LibraryFacetFilterDto> for FacetFilter {
     fn from(v: LibraryFacetFilterDto) -> Self {
+        let query: String = v.query.trim().chars().take(100).collect();
         Self {
+            query: (!query.is_empty()).then_some(query),
             actor_ids: v.actor_ids,
             tag_ids: v.tag_ids,
             director_ids: v.director_ids,
@@ -841,6 +845,7 @@ pub struct LibraryCandidateDto {
     release_date: String,
     runtime_min: Option<u32>,
     performers: Vec<String>,
+    removed_actors: Vec<String>,
     cover: CoverSource,
     tags: u32,
     actors: u32,
@@ -878,6 +883,7 @@ impl From<ScrapeCandidate> for LibraryCandidateDto {
             release_date,
             runtime_min,
             performers,
+            removed_actors: c.diff.removed_actors,
             cover: c.cover,
             tags: m.tags.len() as u32,
             actors: m.actors.len() as u32,
@@ -904,6 +910,9 @@ pub struct LibraryScrapeProgressDto {
     outcome: LibraryOutcomeDto,
     /// LC-60: the source that refused, when that is why the lookup failed.
     refused_by: Option<ScrapeSourceKind>,
+    /// LC89-R4: until JavDB may be asked again, for a refusal of JavDB.
+    #[specta(type=Option<Number>)]
+    retry_after_ms: Option<u64>,
 }
 impl From<ScrapeProgressEvent> for LibraryScrapeProgressDto {
     fn from(e: ScrapeProgressEvent) -> Self {
@@ -922,6 +931,7 @@ impl From<ScrapeProgressEvent> for LibraryScrapeProgressDto {
             attempt: e.attempt,
             outcome,
             refused_by: e.refused_by,
+            retry_after_ms: e.retry_after_ms,
         }
     }
 }
@@ -979,6 +989,7 @@ mod scrape_tests {
             metadata: NfoMetadata::default(),
             diff: ScrapeDiff {
                 additions: NfoMetadata::default(),
+                ..Default::default()
             },
         }
     }
@@ -1000,6 +1011,7 @@ mod scrape_tests {
                 ..Default::default()
             },
             diff: ScrapeDiff {
+                removed_actors: vec!["removed".into()],
                 additions: NfoMetadata {
                     landscape: url.into(),
                     tags: vec!["new".into()],
@@ -1008,6 +1020,7 @@ mod scrape_tests {
             },
         });
         let json = serde_json::to_value(dto).unwrap();
+        assert_eq!(json["removedActors"], serde_json::json!(["removed"]));
         assert_eq!(json["tags"], 1);
         assert_eq!(json["actors"], 0);
         assert!(!json.to_string().contains(url));
@@ -1030,6 +1043,21 @@ mod scrape_tests {
     }
 
     #[test]
+    fn lc89_r4_time_left_is_sent() {
+        let event = ScrapeProgressEvent {
+            attempt: 1,
+            session_id: "session".into(),
+            job_id: "job".into(),
+            folder_id: "folder".into(),
+            outcome: ScrapeOutcome::Failed("scrape_source_unavailable".into()),
+            refused_by: Some(ScrapeSourceKind::JavDb),
+            retry_after_ms: Some(42_000),
+        };
+        let json = serde_json::to_value(LibraryScrapeProgressDto::from(event)).unwrap();
+        assert_eq!(json["retryAfterMs"], 42_000);
+    }
+
+    #[test]
     fn lc60_a_refusal_carries_the_source_to_the_page() {
         let event = |refused_by| ScrapeProgressEvent {
             attempt: 2,
@@ -1038,6 +1066,7 @@ mod scrape_tests {
             folder_id: "folder".into(),
             outcome: ScrapeOutcome::Failed("scrape_source_unavailable".into()),
             refused_by,
+            retry_after_ms: None,
         };
         for (source, wire) in [
             (Some(ScrapeSourceKind::JavDb), serde_json::json!("jav_db")),

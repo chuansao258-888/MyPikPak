@@ -79,7 +79,8 @@ fn javdb_detail_fixture() {
     .unwrap();
     assert_eq!(hit.metadata.runtime_min, Some(150));
     assert_eq!(hit.metadata.rating, Some(4.43));
-    assert_eq!(hit.metadata.actors.len(), 3);
+    // LC88-R1: the page marks two women; the man it also names is left out.
+    assert_eq!(hit.metadata.actors.len(), 2);
     assert_eq!(hit.metadata.tags.len(), 6);
     assert!(hit.metadata.fanart.is_empty());
     assert_eq!(hit.cover, CoverSource::NoOfficialCover);

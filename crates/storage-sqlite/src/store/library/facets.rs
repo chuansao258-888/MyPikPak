@@ -1,4 +1,5 @@
 use super::discover;
+use super::work_query::escape_like;
 use super::works::filtered_where;
 use crate::store::SqliteTransferStore;
 use mypikpak_core::library::fold_facet_query;
@@ -16,13 +17,6 @@ const FACETS_UNFILTERED_SQL: &str = "SELECT e.entity_id,e.name,count(*),e.avatar
 /// `w` constraints apply before the entity links are expanded.
 const FACETS_FILTERED_SQL: &str = "SELECT e.entity_id,e.name,count(*),e.avatar_entry_id FROM library_works AS w CROSS JOIN library_work_entities AS we CROSS JOIN library_entities AS e WHERE __FILTERS__ AND we.account_scope=w.account_scope AND we.folder_id=w.folder_id AND we.kind=? AND e.account_scope=we.account_scope AND e.entity_id=we.entity_id AND e.kind=we.kind AND (? IS NULL OR e.folded_name LIKE ? ESCAPE '\\') GROUP BY e.entity_id ORDER BY count(*) DESC,e.name COLLATE NOCASE,e.entity_id LIMIT ?";
 
-fn escape_like(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
-}
-
 fn valid_kind(kind: &str) -> bool {
     matches!(
         kind,
@@ -32,7 +26,8 @@ fn valid_kind(kind: &str) -> bool {
 
 /// True when the filter constrains works beyond the kind being faceted.
 fn filter_narrows_works(filter: &FacetFilter, omit_kind: &str) -> bool {
-    filter.state.is_some()
+    filter.query.is_some()
+        || filter.state.is_some()
         || filter.subtitle.is_some()
         || (omit_kind != "actor" && !filter.actor_ids.is_empty())
         || (omit_kind != "series" && filter.series_id.is_some())

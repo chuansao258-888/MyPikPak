@@ -32,6 +32,21 @@ pub struct JavDbDoor {
     /// SCR-R1 / LC85-R3: told once per closing why.
     on_close: fn(&'static str),
     login: Mutex<LoginState>,
+    photo: Arc<Mutex<PhotoState>>,
+}
+
+#[derive(Default)]
+struct PhotoState {
+    works: std::collections::VecDeque<u64>,
+    lookups: usize,
+}
+
+pub struct LookupGuard(Arc<Mutex<PhotoState>>);
+impl Drop for LookupGuard {
+    fn drop(&mut self) {
+        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        state.lookups -= 1;
+    }
 }
 
 #[derive(Default)]
@@ -141,7 +156,40 @@ impl JavDbDoor {
             closed_until_ms: AtomicU64::new(0),
             on_close,
             login: Mutex::new(LoginState::default()),
+            photo: Arc::new(Mutex::new(PhotoState::default())),
         }
+    }
+
+    pub fn begin_lookup(&self) -> LookupGuard {
+        let mut state = self.photo.lock().unwrap_or_else(|e| e.into_inner());
+        state.lookups += 1;
+        LookupGuard(self.photo.clone())
+    }
+    pub fn retry_after_ms(&self) -> Option<u64> {
+        let remaining = self
+            .closed_until_ms
+            .load(Ordering::SeqCst)
+            .saturating_sub(self.clock.now_ms());
+        (remaining > 0).then_some(remaining)
+    }
+    pub fn take_photo_work(&self) -> bool {
+        let mut state = self.photo.lock().unwrap_or_else(|e| e.into_inner());
+        let now = self.clock.now_ms();
+        while state
+            .works
+            .front()
+            .is_some_and(|time| now.saturating_sub(*time) >= JAVDB_DOOR_MS)
+        {
+            state.works.pop_front();
+        }
+        if self.is_closed()
+            || state.lookups != 0
+            || state.works.len() >= mypikpak_domain::limits::ACTOR_PHOTO_JAVDB_WORKS_PER_HOUR
+        {
+            return false;
+        }
+        state.works.push_back(now);
+        true
     }
 
     // reuse-ignore: JavDB access-door state (APH-R6), unrelated to a playback controller's closed flag
@@ -325,6 +373,23 @@ mod tests {
             retry: true,
             max_bytes: None,
         }
+    }
+
+    #[test]
+    fn lc89_r2_guard_ends_with_cancel() {
+        let door = JavDbDoor::new(Arc::new(FixedClock));
+        let task = async {
+            let _guard = door.begin_lookup();
+            std::future::pending::<()>().await
+        };
+        let mut task = Box::pin(task);
+        use std::future::Future;
+        let waker = std::task::Waker::noop();
+        let mut context = std::task::Context::from_waker(waker);
+        assert!(task.as_mut().poll(&mut context).is_pending());
+        assert!(!door.take_photo_work());
+        drop(task);
+        assert!(door.take_photo_work());
     }
 
     #[tokio::test]

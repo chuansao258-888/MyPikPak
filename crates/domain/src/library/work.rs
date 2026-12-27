@@ -61,6 +61,7 @@ pub enum WorkSort {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FacetFilter {
+    pub query: Option<String>,
     pub actor_ids: Vec<i64>,
     pub tag_ids: Vec<i64>,
     pub director_ids: Vec<i64>,

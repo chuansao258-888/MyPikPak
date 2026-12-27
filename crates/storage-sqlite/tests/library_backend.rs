@@ -1017,3 +1017,21 @@ async fn lib_b33_a_failed_write_preflight_keeps_the_result() {
         ));
     }
 }
+
+#[tokio::test]
+async fn lc88_r3_removal_only_is_offered_and_written() {
+    let h = Harness::new().await;
+    h.write(false).await;
+    h.sql("INSERT INTO library_entities(account_scope,kind,name,folded_name) VALUES ('a','actor','Removed Man','removedman'); INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) SELECT 'a','w',entity_id,'actor',2 FROM library_entities WHERE account_scope='a' AND kind='actor' AND folded_name='removedman';");
+    let (job, outcome) = h.preview().await;
+    let ScrapeOutcome::Matched(hit) = outcome else {
+        panic!("expected match")
+    };
+    assert_eq!(hit.diff.removed_actors, ["Removed Man"]);
+    assert!(hit.diff.additions == NfoMetadata::default());
+    h.commit(&job, false).await.unwrap();
+    assert_eq!(h.metadata().actors, ["A", "B"]);
+    let nfo = h.cloud().staged_text("movie.nfo");
+    assert!(!nfo.contains("Removed Man"));
+    assert!(nfo.contains("<name>A</name>"));
+}

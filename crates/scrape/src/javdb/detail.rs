@@ -46,7 +46,27 @@ pub fn parse(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, Domain
             "系列" => m.series = value,
             "評分" => m.rating = value.split('分').next().and_then(|s| s.trim().parse().ok()),
             "類別" => m.tags = links(),
-            "演員" => m.actors = links(),
+            "演員" => {
+                let actors: Vec<_> = v.select(&link_selector).collect();
+                let marked = actors
+                    .iter()
+                    .any(|a| a.value().classes().any(|c| c == "actor-female"));
+                for actor in actors
+                    .into_iter()
+                    .filter(|a| !marked || a.value().classes().any(|c| c == "actor-female"))
+                {
+                    let name = text(actor);
+                    if marked
+                        && let Some(id) = actor
+                            .attr("href")
+                            .and_then(|href| href.strip_prefix("/actors/"))
+                        && let Some(url) = super::actors::avatar_url(id)
+                    {
+                        m.actor_thumbs.insert(name.clone(), url);
+                    }
+                    m.actors.push(name);
+                }
+            }
             _ => {}
         }
     }
@@ -57,4 +77,41 @@ pub fn parse(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, Domain
         cover: CoverSource::NoOfficialCover,
         diff: Default::default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lc88_r1_detail_prefers_women_and_falls_back_without_marks() {
+        let html = include_str!("../../tests/fixtures/javdb_detail_ssis001.html");
+        let candidate = parse(html, "SSIS-001", "ZY5eq").unwrap();
+        assert_eq!(candidate.metadata.actors, ["葵つかさ", "乙白さやか"]);
+        let unmarked = html.replace("class=\"actor-female\"", "");
+        let candidate = parse(&unmarked, "SSIS-001", "ZY5eq").unwrap();
+        assert_eq!(
+            candidate.metadata.actors,
+            ["葵つかさ", "乙白さやか", "平田司"]
+        );
+    }
+    #[test]
+    fn lc88_r5_javdb_women_have_photos() {
+        let html = include_str!("../../tests/fixtures/javdb_detail_ssis001.html");
+        let hit = parse(html, "SSIS-001", "ZY5eq").unwrap();
+        assert_eq!(hit.metadata.actor_thumbs.len(), 2);
+        assert_eq!(
+            hit.metadata.actor_thumbs["葵つかさ"],
+            "https://c0.jdbstatic.com/avatars/a5/A5yq.jpg"
+        );
+        assert!(!hit.metadata.actor_thumbs.contains_key("平田司"));
+        let unmarked = html.replace("class=\"actor-female\"", "");
+        assert!(
+            parse(&unmarked, "SSIS-001", "ZY5eq")
+                .unwrap()
+                .metadata
+                .actor_thumbs
+                .is_empty()
+        );
+    }
 }

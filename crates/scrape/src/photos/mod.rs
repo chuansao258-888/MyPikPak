@@ -64,7 +64,8 @@ impl PhotoSources for ScrapePhotoSources {
         Box::pin(async move {
             let mut javdb_closed = self.door.is_closed();
             let mut actors = Vec::new();
-            if !javdb_closed {
+            let javdb_skipped = !javdb_closed && !self.door.take_photo_work();
+            if !javdb_closed && !javdb_skipped {
                 match actors::work_actors(self.http.as_ref(), &self.door, code).await {
                     Ok(found) => actors = found,
                     Err(DomainError::ScrapeSourceUnavailable) => javdb_closed = true,
@@ -74,6 +75,7 @@ impl PhotoSources for ScrapePhotoSources {
             Ok(WorkPhotos {
                 actors,
                 javdb_closed,
+                javdb_skipped,
             })
         })
     }
@@ -176,6 +178,72 @@ mod tests {
 
     fn sources_for(http: Arc<dyn ScrapeHttp>) -> ScrapePhotoSources {
         ScrapePhotoSources::new(http, Arc::new(JavDbDoor::new(Arc::new(FixedClock))))
+    }
+
+    struct ManualPhotoClock(std::sync::atomic::AtomicU64);
+    impl ScrapeClock for ManualPhotoClock {
+        fn now_ms(&self) -> u64 {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    #[tokio::test]
+    async fn lc89_r2_two_works_an_hour() {
+        let clock = Arc::new(ManualPhotoClock(std::sync::atomic::AtomicU64::new(1000)));
+        let door = Arc::new(JavDbDoor::new(clock.clone()));
+        let http = Stub::new(vec![(200, vec![]), (200, vec![]), (200, vec![])]);
+        let source = ScrapePhotoSources::new(http.clone(), door);
+        assert!(
+            !source
+                .work_photos("TEST-001", None)
+                .await
+                .unwrap()
+                .javdb_skipped
+        );
+        assert!(
+            !source
+                .work_photos("TEST-002", None)
+                .await
+                .unwrap()
+                .javdb_skipped
+        );
+        assert!(
+            source
+                .work_photos("TEST-003", None)
+                .await
+                .unwrap()
+                .javdb_skipped
+        );
+        assert_eq!(http.requests.lock().unwrap().len(), 2);
+        clock.0.store(
+            1000 + crate::javdb::door::JAVDB_DOOR_MS,
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        assert!(
+            !source
+                .work_photos("TEST-004", None)
+                .await
+                .unwrap()
+                .javdb_skipped
+        );
+        assert_eq!(http.requests.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn lc89_r2_none_while_a_look_up_is_open() {
+        let door = Arc::new(JavDbDoor::new(Arc::new(FixedClock)));
+        let guard = door.begin_lookup();
+        let http = Stub::new(vec![]);
+        let source = ScrapePhotoSources::new(http.clone(), door);
+        assert!(
+            source
+                .work_photos("TEST-001", None)
+                .await
+                .unwrap()
+                .javdb_skipped
+        );
+        assert!(http.requests.lock().unwrap().is_empty());
+        drop(guard);
     }
 
     #[tokio::test]

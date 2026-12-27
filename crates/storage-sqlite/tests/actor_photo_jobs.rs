@@ -55,12 +55,24 @@ impl FakeSources {
         })
     }
 
+    /// The allowance of an hour is used up, or a look-up is open (LC89-R2).
+    fn skip_code(&self, code: &str) {
+        self.state.lock().unwrap().answers.insert(
+            code.into(),
+            WorkPhotos {
+                javdb_skipped: true,
+                ..Default::default()
+            },
+        );
+    }
+
     fn answer(&self, code: &str, actors: Vec<PhotoActor>, javdb_closed: bool) {
         self.state.lock().unwrap().answers.insert(
             code.into(),
             WorkPhotos {
                 actors,
                 javdb_closed,
+                javdb_skipped: false,
             },
         );
     }
@@ -165,6 +177,7 @@ impl PhotoSources for FakeSources {
                 Ok(WorkPhotos {
                     actors: Vec::new(),
                     javdb_closed: state.closed_codes.contains(code),
+                    javdb_skipped: false,
                 })
             };
             (result, gate)
@@ -900,17 +913,18 @@ async fn aph_r7_a_picture_of_dmm_does_not_hide_the_dead_picture_host_of_javdb() 
 #[tokio::test]
 async fn aph_r7_javdb_down_counts_like_a_closed_door_and_dmm_goes_on() {
     let env = make_env(&five_actors_sql()).await;
-    for (index, code) in FIVE.into_iter().enumerate() {
+    for code in FIVE {
         env.sources.fail_code(code, DomainError::NetworkFailed);
-        env.sources.dmm_answer(code, vec![dmm_photo(index + 1)]);
     }
+    env.sources.dmm_answer("SSIS-005", vec![dmm_photo(5)]);
     let (_, _, events) = run_to_end(&env, "n1-javdb").await;
     let last = events.last().unwrap();
     assert_eq!(last.state, ActorPhotoRunState::Done);
-    assert_eq!(last.found, 5);
+    assert_eq!(last.found, 1);
     assert!(last.javdb_closed);
     assert_eq!(env.sources.work_calls().len(), 3);
-    assert_eq!(env.missing(), 0);
+    assert_eq!(env.sources.dmm_calls().len(), 5);
+    assert_eq!(env.missing(), 4);
 }
 
 #[tokio::test]
@@ -934,7 +948,7 @@ async fn aph_r7_dmm_down_leaves_javdb_and_writes_no_none_row() {
 }
 
 #[tokio::test]
-async fn aph_r4_dmm_serves_an_actor_whose_javdb_picture_is_missing_or_refused() {
+async fn lc89_r1_javdb_serves_an_actor_whose_dmm_picture_is_missing_or_refused() {
     for error in [
         DomainError::SourceUnreadable,
         DomainError::ScrapeSourceUnavailable,
@@ -945,13 +959,14 @@ async fn aph_r4_dmm_serves_an_actor_whose_javdb_picture_is_missing_or_refused() 
         env.sources
             .dmm_answer("SSIS-001", vec![dmm_photo(1), dmm_photo(2)]);
         for id in [1, 2] {
-            env.sources.fail_fetch(&javdb_photo(id).photo, error);
+            env.sources.fail_fetch(&dmm_photo(id).photo, error);
         }
         let (_, _, events) = run_to_end(&env, "n2").await;
         let last = events.last().unwrap();
         assert_eq!(last.state, ActorPhotoRunState::Done, "{error:?}");
         assert_eq!(last.found, 2, "{error:?}");
         assert_eq!(env.sources.dmm_calls(), ["SSIS-001"], "{error:?}");
+        assert_eq!(env.sources.work_calls(), ["SSIS-001"], "{error:?}");
         for folded in ["actor1", "actor2"] {
             assert_eq!(
                 env.store.actor_photo("a", folded).unwrap(),
@@ -960,6 +975,45 @@ async fn aph_r4_dmm_serves_an_actor_whose_javdb_picture_is_missing_or_refused() 
             );
         }
     }
+}
+
+#[tokio::test]
+async fn lc89_r1_dmm_is_asked_first() {
+    let env = make_env(&actors_sql(&[
+        &["SSIS-001"],
+        &["SSIS-002"],
+        &["FC2 PPV 123"],
+    ]))
+    .await;
+    env.sources.dmm_answer("SSIS-001", vec![dmm_photo(1)]);
+    for (code, id) in [("SSIS-001", 1), ("SSIS-002", 2), ("FC2 PPV 123", 3)] {
+        env.sources.answer(code, vec![javdb_photo(id)], false);
+    }
+    let (_, _, events) = run_to_end(&env, "dmm-first").await;
+    assert_eq!(events.last().unwrap().found, 3);
+    let sorted = |mut calls: Vec<String>| {
+        calls.sort();
+        calls
+    };
+    assert_eq!(sorted(env.sources.dmm_calls()), ["SSIS-001", "SSIS-002"]);
+    assert_eq!(
+        sorted(env.sources.work_calls()),
+        ["FC2 PPV 123", "SSIS-002"],
+        "a picture of DMM needs no page of JavDB"
+    );
+}
+
+#[tokio::test]
+async fn lc89_r2_skipped_performer_stays_missing() {
+    let env = make_env(&five_actors_sql()).await;
+    env.sources.skip_code("SSIS-001");
+    env.sources.dmm_answer("SSIS-005", vec![dmm_photo(5)]);
+    let (_, _, events) = run_to_end(&env, "allowance").await;
+    let last = events.last().unwrap();
+    assert_eq!((last.state, last.found), (ActorPhotoRunState::Done, 1));
+    assert!(!last.javdb_closed, "an allowance is no refusal");
+    assert_eq!(env.sources.work_calls().len(), 1);
+    assert_eq!(env.missing(), 4, "they are asked again in the next run");
 }
 
 #[tokio::test]

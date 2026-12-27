@@ -181,6 +181,10 @@ impl LibraryService {
                     let (job_id, started) = self
                         .jobs
                         .join(expected, epoch, &id, request_id, &folders, placement, sink)?;
+                    self.jobs.access(expected, epoch, Some(&job_id), |job| {
+                        job.set_source(queue.sources.primary.clone());
+                        Ok(())
+                    })?;
                     Ok((epoch, account.clone(), job_id, started))
                 })?;
         let Some(mut started) = started else {

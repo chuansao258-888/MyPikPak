@@ -1,4 +1,4 @@
-//! APH-R4: the photo of one actor, code by code, from JavDB and then DMM.
+//! APH-R4: the photo of one actor, code by code, from DMM first for censored works, then JavDB.
 
 use super::{
     ActorPhotoRunState,
@@ -75,6 +75,7 @@ pub(super) struct Lookup<'a> {
     run: &'a PhotoRun,
     cancel: watch::Receiver<bool>,
     pub sources: SourceState,
+    javdb_skipped: bool,
     javdb: HashMap<String, Named>,
     dmm: HashMap<String, Named>,
     /// The first answer of an address without a picture: the works of an actor
@@ -88,6 +89,7 @@ impl<'a> Lookup<'a> {
             run,
             cancel: run.cancel.clone(),
             sources: SourceState::default(),
+            javdb_skipped: false,
             javdb: HashMap::new(),
             dmm: HashMap::new(),
             without_picture: HashMap::new(),
@@ -113,18 +115,24 @@ impl<'a> Lookup<'a> {
     }
 
     // reuse-ignore: asks the sources for one code (APH-R4); WorkPhotos is the answer type of its port
-    /// One code: DMM is asked for a censored code whenever JavDB brought no
-    /// picture, also when it named the actor and the picture is missing.
+    /// One code: a censored work asks DMM first, then JavDB if needed.
     async fn code(&mut self, actor: &str, code: &str, kind: CodeKind) -> Step<Answer<Vec<u8>>> {
+        let dmm = if kind == CodeKind::Censored {
+            let photo = self.dmm_actors(code).await?.photo_of(actor);
+            let answer = self.picture(Source::DmmPictures, photo).await?;
+            if matches!(answer, Answer::Found(_)) {
+                return Ok(answer);
+            }
+            answer
+        } else {
+            Answer::Nothing
+        };
         let photo = self.javdb_actors(code, kind).await?.photo_of(actor);
         let javdb = self.picture(Source::JavDbPictures, photo).await?;
-        if kind != CodeKind::Censored || matches!(javdb, Answer::Found(_)) {
-            return Ok(javdb);
-        }
-        let photo = self.dmm_actors(code).await?.photo_of(actor);
-        Ok(match self.picture(Source::DmmPictures, photo).await? {
-            Answer::Nothing => javdb,
-            dmm => dmm,
+        Ok(match (dmm, javdb) {
+            (_, Answer::Found(photo)) => Answer::Found(photo),
+            (Answer::Unknown, _) | (_, Answer::Unknown) => Answer::Unknown,
+            _ => Answer::Nothing,
         })
     }
 
@@ -133,13 +141,17 @@ impl<'a> Lookup<'a> {
         if let Some(known) = self.javdb.get(code) {
             return Ok(known.clone());
         }
-        if self.sources.javdb_down() {
+        if self.javdb_skipped || self.sources.javdb_down() {
             return Ok(Named::default());
         }
         let request = self.run.sources.work_photos(code, Some(kind));
         let named = match self.ask(request).await? {
             Ok(page) if page.javdb_closed => {
                 self.sources.javdb_door_closed();
+                Named::default()
+            }
+            Ok(page) if page.javdb_skipped => {
+                self.javdb_skipped = true;
                 Named::default()
             }
             answer => self.named(Source::JavDbPages, answer.map(|page| page.actors)),

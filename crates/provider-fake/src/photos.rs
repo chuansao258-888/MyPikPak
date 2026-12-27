@@ -58,6 +58,7 @@ impl PhotoSources for FakePhotoSources {
                 return Ok(WorkPhotos {
                     actors: Vec::new(),
                     javdb_closed: true,
+                    javdb_skipped: false,
                 });
             }
             let actors = match code {
@@ -76,6 +77,7 @@ impl PhotoSources for FakePhotoSources {
             Ok(WorkPhotos {
                 actors,
                 javdb_closed: false,
+                javdb_skipped: false,
             })
         })
     }

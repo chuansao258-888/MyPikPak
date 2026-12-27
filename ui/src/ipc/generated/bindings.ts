@@ -1890,6 +1890,7 @@ export type LibraryCandidateDto_Deserialize = {
 	releaseDate: string,
 	runtimeMin?: number | null,
 	performers: string[],
+	removedActors: string[],
 	cover: CoverSource,
 	tags: number,
 	actors: number,
@@ -1904,6 +1905,7 @@ export type LibraryCandidateDto_Serialize = {
 	releaseDate: string,
 	runtimeMin: number | null,
 	performers: string[],
+	removedActors: string[],
 	cover: CoverSource,
 	tags: number,
 	actors: number,
@@ -2014,6 +2016,7 @@ export type LibraryEntityRefDto_Serialize = {
 export type LibraryFacetFilterDto = LibraryFacetFilterDto_Serialize | LibraryFacetFilterDto_Deserialize;
 
 export type LibraryFacetFilterDto_Deserialize = {
+	query?: string,
 	actorIds: number[],
 	tagIds: number[],
 	directorIds?: number[],
@@ -2026,6 +2029,7 @@ export type LibraryFacetFilterDto_Deserialize = {
 };
 
 export type LibraryFacetFilterDto_Serialize = {
+	query: string,
 	actorIds: number[],
 	tagIds: number[],
 	directorIds: number[],
@@ -2451,6 +2455,8 @@ export type LibraryScrapeProgressDto_Deserialize = {
 	outcome: LibraryOutcomeDto_Deserialize,
 	/**  LC-60: the source that refused, when that is why the lookup failed. */
 	refusedBy?: ScrapeSourceKind | null,
+	/**  LC89-R4: until JavDB may be asked again, for a refusal of JavDB. */
+	retryAfterMs?: number | null,
 };
 
 export type LibraryScrapeProgressDto_Serialize = {
@@ -2461,6 +2467,8 @@ export type LibraryScrapeProgressDto_Serialize = {
 	outcome: LibraryOutcomeDto_Serialize,
 	/**  LC-60: the source that refused, when that is why the lookup failed. */
 	refusedBy: ScrapeSourceKind | null,
+	/**  LC89-R4: until JavDB may be asked again, for a refusal of JavDB. */
+	retryAfterMs: number | null,
 };
 
 export type LibraryScrapeResultsDto = LibraryScrapeResultsDto_Serialize | LibraryScrapeResultsDto_Deserialize;

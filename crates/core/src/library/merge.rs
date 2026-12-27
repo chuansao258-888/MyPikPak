@@ -5,6 +5,7 @@ use mypikpak_domain::library::{NfoMetadata, ScrapeDiff};
 pub fn fill(primary: &mut NfoMetadata, fallback: &NfoMetadata) {
     merge(primary, fallback, &[], false);
 }
+/// LIB-B21 holds for tags and directors; performers come from the source (user 2026-12-28).
 pub fn additive(
     current: &mut NfoMetadata,
     incoming: &NfoMetadata,
@@ -54,6 +55,47 @@ fn merge(
         current.rating = incoming.rating;
         additions.rating = incoming.rating;
     }
+    let mut removed_actors = Vec::new();
+    if union {
+        let names: Vec<_> = incoming
+            .actors
+            .iter()
+            .filter(|name| !fold_facet_query(name).is_empty() && !blocked("actor", name))
+            .collect();
+        if !names.is_empty() {
+            let old = std::mem::take(&mut current.actors);
+            for name in names {
+                let key = fold_facet_query(name);
+                if current
+                    .actors
+                    .iter()
+                    .any(|value| fold_facet_query(value) == key)
+                {
+                    continue;
+                }
+                if let Some(existing) = old.iter().find(|value| fold_facet_query(value) == key) {
+                    current.actors.push(existing.clone());
+                } else {
+                    current.actors.push(name.clone());
+                    additions.actors.push(name.clone());
+                }
+            }
+            removed_actors = old
+                .into_iter()
+                .filter(|name| {
+                    !current
+                        .actors
+                        .iter()
+                        .any(|value| fold_facet_query(value) == fold_facet_query(name))
+                })
+                .collect();
+            current.actor_thumbs.retain(|name, _| {
+                !removed_actors
+                    .iter()
+                    .any(|removed| fold_facet_query(removed) == fold_facet_query(name))
+            });
+        }
+    }
     for (kind, old, new, diff) in [
         (
             "actor",
@@ -74,6 +116,9 @@ fn merge(
             &mut additions.directors,
         ),
     ] {
+        if kind == "actor" && union {
+            continue;
+        }
         if !union && !old.is_empty() {
             continue;
         }
@@ -89,14 +134,28 @@ fn merge(
         }
     }
     for name in &current.actors {
-        if let Some(url) = incoming.actor_thumbs.get(name) {
+        let url = incoming.actor_thumbs.get(name).or_else(|| {
+            union
+                .then(|| {
+                    incoming
+                        .actor_thumbs
+                        .iter()
+                        .find(|(key, _)| fold_facet_query(key) == fold_facet_query(name))
+                        .map(|(_, url)| url)
+                })
+                .flatten()
+        });
+        if let Some(url) = url {
             current
                 .actor_thumbs
                 .entry(name.clone())
                 .or_insert_with(|| url.clone());
         }
     }
-    ScrapeDiff { additions }
+    ScrapeDiff {
+        additions,
+        removed_actors,
+    }
 }
 
 #[cfg(test)]
@@ -158,5 +217,70 @@ mod tests {
         let mut a = NfoMetadata::default();
         additive(&mut a, &sample(), &[("tag".into(), "a".into())]);
         assert!(a.tags.is_empty());
+    }
+    fn cast(names: &[&str]) -> NfoMetadata {
+        NfoMetadata {
+            actors: names.iter().map(|s| (*s).into()).collect(),
+            ..Default::default()
+        }
+    }
+    #[test]
+    fn lc88_r2_source_cast_replaces_latin_names_and_men() {
+        let mut old = cast(&["Alice", "Man"]);
+        old.actor_thumbs.insert("Man".into(), "old".into());
+        let diff = additive(&mut old, &cast(&["女性"]), &[]);
+        assert_eq!(old.actors, ["女性"]);
+        assert_eq!(diff.removed_actors, ["Alice", "Man"]);
+        assert_eq!(diff.additions.actors, ["女性"]);
+        assert!(old.actor_thumbs.is_empty());
+    }
+    #[test]
+    fn lc88_r2_no_performer_in_hit_changes_nothing() {
+        let mut old = cast(&["Alice"]);
+        let diff = additive(&mut old, &cast(&[]), &[]);
+        assert_eq!(old.actors, ["Alice"]);
+        assert!(diff.removed_actors.is_empty());
+    }
+    #[test]
+    fn lc88_r2_removed_by_user_stays_removed() {
+        let mut old = cast(&["Alice", "Man"]);
+        let diff = additive(
+            &mut old,
+            &cast(&["Alice", "Bob"]),
+            &[("actor".into(), fold_facet_query("Bob"))],
+        );
+        assert_eq!(old.actors, ["Alice"]);
+        assert_eq!(diff.removed_actors, ["Man"]);
+        let diff = additive(
+            &mut old,
+            &cast(&["Bob"]),
+            &[("actor".into(), fold_facet_query("Bob"))],
+        );
+        assert_eq!(old.actors, ["Alice"]);
+        assert!(diff.removed_actors.is_empty());
+    }
+    #[test]
+    fn lc88_r2_equal_name_keeps_spelling() {
+        let mut old = cast(&["Ａlice", "Bob"]);
+        let diff = additive(&mut old, &cast(&["bob", "alice"]), &[]);
+        assert_eq!(old.actors, ["Bob", "Ａlice"]);
+        assert!(diff.removed_actors.is_empty());
+        assert!(diff.additions.actors.is_empty());
+    }
+    #[test]
+    fn lc88_r2_tags_still_union() {
+        let mut old = NfoMetadata {
+            tags: vec!["A".into()],
+            directors: vec!["D".into()],
+            ..Default::default()
+        };
+        let incoming = NfoMetadata {
+            tags: vec!["B".into()],
+            directors: vec!["E".into()],
+            ..Default::default()
+        };
+        additive(&mut old, &incoming, &[]);
+        assert_eq!(old.tags, ["A", "B"]);
+        assert_eq!(old.directors, ["D", "E"]);
     }
 }
