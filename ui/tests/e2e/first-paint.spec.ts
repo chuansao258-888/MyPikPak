@@ -53,8 +53,10 @@ test("fp_preloaded_page_renders_without_shell", async ({ page }) => {
     for (const title of visit.pages) {
       const frame = await page.evaluate((pageTitle) => new Promise<{ shells: number; heading: boolean }>((resolve) => {
         const navButton = [...document.querySelectorAll<HTMLElement>("nav button")]
-          .find((button) => button.textContent?.trim() === pageTitle);
-        navButton?.click();
+          // The number behind 传输 counts its running tasks.
+          .find((button) => button.textContent?.trim().replace(/\d+$/, "") === pageTitle);
+        if (!navButton) throw new Error(`no entry ${pageTitle} in the sidebar`);
+        navButton.click();
         requestAnimationFrame(() => {
           const heading = [...document.querySelectorAll<HTMLElement>('h1, [role="heading"]')]
             .some((node) => node.textContent?.trim() === pageTitle && node.getBoundingClientRect().width > 0);

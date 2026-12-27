@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { Component, useLayoutEffect, useState, type ReactNode } from "react";
 import type { LibraryPort } from "../../../domain/library";
 import { PREFS_KEY_PREFIX } from "../domain/snapshot";
 import type { ScrapeJobStore } from "./store";
@@ -20,10 +20,12 @@ export function useScrapeSubtitles(accountKey: string) {
   const [checked, set] = useState<boolean>(() => {
     try { return localStorage.getItem(key) !== "0"; } catch { return true; }
   });
-  useEffect(() => {
-    try { localStorage.setItem(key, checked ? "1" : "0"); } catch { /* storage may be unavailable */ }
-  }, [key, checked]);
-  return { checked, set };
+  /** Only a choice of the user is stored: the host runs from the start of the app. */
+  const choose = (next: boolean) => {
+    set(next);
+    try { localStorage.setItem(key, next ? "1" : "0"); } catch { /* storage may be unavailable */ }
+  };
+  return { checked, set: choose };
 }
 
 function whenIdle(run: () => void) {

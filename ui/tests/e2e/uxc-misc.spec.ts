@@ -17,13 +17,15 @@ for (const width of [1440, 980]) {
       await expect(group).toBeVisible();
       await expect(group).not.toHaveClass(/mp-view-toggle/);
       const segments = group.getByRole("button");
-      await expect(segments).toHaveCount(2);
+      // SCT-1: only what the account can use; this scenario has no cloud downloads.
+      await expect(segments).toHaveText(["PC 下载", "本地上传", "刮削"]);
       const boxes = await segments.evaluateAll((elements) => elements.map((element) => {
         const box = element.getBoundingClientRect();
         return { width: box.width, height: box.height };
       }));
-      expect(boxes).toHaveLength(2);
-      expect(Math.abs(boxes[0]!.width - boxes[1]!.width)).toBeLessThanOrEqual(1);
+      expect(boxes).toHaveLength(3);
+      const widths = boxes.map((box) => box.width);
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
       for (const box of boxes) {
         expect(box.width).toBeGreaterThanOrEqual(88);
         // CONS-R16 (2026-12-15): the toolbar segmented control is 36 px tall.

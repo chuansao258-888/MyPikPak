@@ -45,6 +45,8 @@ it("scrx_checkbox_persists_and_sends_flag", async () => {
 
   const box = screen.getByLabelText("同时下载字幕") as HTMLInputElement;
   expect(box.checked).toBe(true);
+  // The host runs from the start of the app: nothing is stored before the user chooses.
+  expect(Object.keys(localStorage).filter((key) => key.endsWith(":scrape-subtitles"))).toEqual([]);
   // Matched rows are checked automatically; just turn the checkbox off.
   fireEvent.click(box);
   await waitFor(() => expect(screen.getByTestId("flag").textContent).toBe("false"));
