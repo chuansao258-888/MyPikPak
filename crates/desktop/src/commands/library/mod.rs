@@ -3,6 +3,7 @@ pub mod organize;
 pub mod photos;
 pub mod roots;
 pub mod scrape;
+pub mod sites;
 pub mod works;
 use crate::{
     ipc::{
@@ -16,7 +17,7 @@ pub use entities::{
     library_work_detail, library_work_details,
 };
 use mypikpak_core::library::LibraryService;
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{error::DomainError, session::AccountScope};
 pub use roots::{
     library_root_remove, library_roots_contains, library_roots_import, library_roots_list,
     library_roots_merge_count,
@@ -29,13 +30,23 @@ fn service<R: Runtime>(
     state: &State<'_, AppState>,
     expected: &str,
 ) -> Result<Arc<LibraryService>, IpcError> {
+    service_of_account(window, state, expected).map(|(service, _)| service)
+}
+
+/// The same, with the account of the session, for commands that register a picture or ask PikPak.
+fn service_of_account<R: Runtime>(
+    window: &WebviewWindow<R>,
+    state: &State<'_, AppState>,
+    expected: &str,
+) -> Result<(Arc<LibraryService>, AccountScope), IpcError> {
     require_scope(window, WindowScope::Workspace)?;
-    state
+    let account = state
         .session
         .committed_account(expected)
         .map_err(IpcError::from)?;
-    state
+    let service = state
         .library
         .clone()
-        .ok_or_else(|| IpcError::from(DomainError::StorageFailed))
+        .ok_or_else(|| IpcError::from(DomainError::StorageFailed))?;
+    Ok((service, account))
 }

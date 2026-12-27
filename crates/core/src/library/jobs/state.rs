@@ -591,6 +591,40 @@ impl Job {
         Ok(())
     }
 
+    pub(super) fn candidate_cover(
+        &self,
+        folder: &str,
+        candidate: &str,
+    ) -> Result<Option<String>, DomainError> {
+        let row = self.rows.get(folder).ok_or(DomainError::InvalidInput)?;
+        let Some(ScrapeOutcome::Ambiguous(options)) =
+            row.outcome.as_ref().map(|event| &event.outcome)
+        else {
+            return Err(DomainError::InvalidInput);
+        };
+        let hit = options
+            .iter()
+            .find(|hit| hit.candidate_id == candidate)
+            .ok_or(DomainError::InvalidInput)?;
+        Ok((!hit.metadata.fanart.is_empty()).then(|| hit.metadata.fanart.clone()))
+    }
+
+    pub(super) fn candidate_cover_presence(
+        &self,
+        folder: &str,
+    ) -> Result<Vec<(String, bool)>, DomainError> {
+        let row = self.rows.get(folder).ok_or(DomainError::InvalidInput)?;
+        let Some(ScrapeOutcome::Ambiguous(options)) =
+            row.outcome.as_ref().map(|event| &event.outcome)
+        else {
+            return Err(DomainError::InvalidInput);
+        };
+        Ok(options
+            .iter()
+            .map(|hit| (hit.candidate_id.clone(), !hit.metadata.fanart.is_empty()))
+            .collect())
+    }
+
     pub(super) fn status(&self) -> ScrapeStatus {
         let mut status = ScrapeStatus {
             job_id: self.id.clone(),

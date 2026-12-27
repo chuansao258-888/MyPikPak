@@ -250,6 +250,10 @@ pub(super) fn commit_work_metadata(
                 ScrapeSourceKind::Carib => "carib",
                 ScrapeSourceKind::TokyoHot => "tokyo_hot",
                 ScrapeSourceKind::KnightsVisual => "knights_visual",
+                ScrapeSourceKind::JavLibrary => "javlibrary",
+                ScrapeSourceKind::Fc2 => "fc2",
+                ScrapeSourceKind::CaribPr => "carib_pr",
+                ScrapeSourceKind::H4610 => "h4610",
             };
             update(
                 &tx,

@@ -49,6 +49,9 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 #### Added
 
 - **影库 has a search.** The page 作品 finds numbers (with or without the hyphen), titles, performers, series and studios, and the numbers beside it follow.
+- **JavLibrary is a new source of 刮削.** The app opens it silently, without a window. When the site asks for a check, 刮削 says how many titles wait; pass it once with 去验证 and these titles go on by themselves. The pass can be cleared in the settings.
+- **Tags stand in groups.** The page of tags and the filter show themes, characters, costumes, body types, acts, play, categories and media; tags of your own are under 其他.
+- **More makers' sites.** Titles of Caribbeancom PR, H4610, C0930, H0930 and FC2 take their data and cover from their own site.
 - **Uploads can show folders or single files only**, and the summary counts both. 云下载 can select several records or all of them and remove them at once.
 - **传输 has a page 刮削.** Look-ups of 影库 now stand beside downloads and uploads: follow the progress, filter by result, choose a match, leave a title out or retry it one by one, then write them to the drive together. You can keep choosing while titles are written, and stop at any time. The header of 影库 no longer shows the progress; one notice with 「查看」 leads to the page.
 - While titles are looked up or written, the floating ball has a tab 刮削 with the progress and the newest titles.
@@ -59,11 +62,11 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 - **The rows of 传输 have the same buttons.** 打开文件夹 is one button everywhere, and the menu behind the three dots is now a delete button. With a selection only the bar at the bottom deletes; the header shows the count. Shift selects a range.
 - **Performers carry the Japanese name of the source**, and only women are listed. When a title is looked up again, the preview names the performers that leave. English names written earlier are replaced by looking the title up once more.
 - Pictures of performers come from DMM first and use at most two titles an hour of JavDB, so that its limit is left for 刮削.
-- When JavDB limits the access, the message says from what time a retry makes sense.
+- When JavDB limits the access, the message says from what time a retry makes sense. A title that lacks only its plot or series no longer asks JavDB, so that its limit is left for titles that need it.
 - 刮削 on the page of a work, or with one work selected, shows and writes this work only. The results of other titles are in 传输 › 刮削.
 - **The bar for selected items looks the same everywhere.** On every page it shows icons only, and the name appears as soon as the pointer is on one. 刮削 has its own icon instead of a magnifying glass.
 - **The back button and the path no longer scroll away.** On the pages of performers, series, tags and works in 影库, in lists, in duplicate files and in a shared link, you can go back from anywhere on the page.
-- **More titles get data and a cover.** 刮削 now asks in one order: DMM, the maker's own site (Knights Visual for KV), then JavDB. What the first one leaves empty is filled by the next. A JavDB cover with a mark is taken when nothing else has one; it is labelled 「JavDB 封面 · 带水印」 in the preview and never replaces a cover that is already in the folder.
+- **More titles get data and a cover.** 刮削 now asks in one order: DMM, the maker's own site (Knights Visual for KV), JavLibrary, then JavDB. What the first one leaves empty is filled by the next. A JavDB cover with a mark is taken when nothing else has one; it is labelled 「JavDB 封面 · 带水印」 in the preview and never replaces a cover that is already in the folder.
 - When a title gets no cover, the preview says whether none was found or whether the picture could not be fetched this time.
 
 #### Fixed
@@ -72,7 +75,7 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 - Fetching the pictures of performers goes on when you leave the page, and the app now says so.
 - The pages of a performer or a series no longer leave a large gap between the title and the path.
 - **One work that needs a login shut JavDB for an hour.** JavDB shows uncensored and FC2 works to signed-in users only. The app took that for a refusal, and no later work was found. Now it skips only works of this kind and looks up the others as usual.
-- **When several works share a number, nothing told which one to take.** Only titles were listed, and long ones lay on each other. Each work now shows its maker, date, length and performers.
+- **When several works share a number, nothing told which one to take.** Only titles were listed, and long ones lay on each other. The works now stand side by side with their cover, maker, date, length and performers, and the one closest in length to your video is marked.
 - **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added. The poster in 影库 changes at once too; before, it took a restart of the app.
 - **A write that was still running was shown as 写入未完成 · 写入中断** on the page of the work, although it then succeeded. Only a write that has really failed is listed there now.
 - The ⋯ menu on the page of a work no longer touches the buttons above it.

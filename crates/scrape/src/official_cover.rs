@@ -7,12 +7,15 @@ use mypikpak_core::library::{LibraryStore, ports::*};
 use mypikpak_domain::{error::DomainError, library::*};
 use std::sync::Arc;
 
-const OFFICIAL: [Site; 5] = [
+const OFFICIAL: [Site; 8] = [
     Site::OnePondo,
     Site::TenMusume,
     Site::Pacopacomama,
     Site::Carib,
     Site::TokyoHot,
+    Site::Fc2,
+    Site::CaribPr,
+    Site::H4610,
 ];
 
 fn official_source(kind: ScrapeSourceKind) -> bool {
@@ -23,6 +26,9 @@ fn official_source(kind: ScrapeSourceKind) -> bool {
             | ScrapeSourceKind::Pacopacomama
             | ScrapeSourceKind::Carib
             | ScrapeSourceKind::TokyoHot
+            | ScrapeSourceKind::Fc2
+            | ScrapeSourceKind::CaribPr
+            | ScrapeSourceKind::H4610
     )
 }
 
@@ -653,6 +659,25 @@ mod tests {
         // before any request, clearing the URL and returning Ok. The official
         // path would instead fetch and fail against `NoHttp`.
         assert!(!official_source(ScrapeSourceKind::Dmm));
+        for source in [
+            ScrapeSourceKind::Fc2,
+            ScrapeSourceKind::CaribPr,
+            ScrapeSourceKind::H4610,
+        ] {
+            assert!(official_source(source), "{source:?}");
+        }
+        assert_eq!(
+            official_site("https://storage17.contents.fc2.com/cover/sample.jpg"),
+            Some(Site::Fc2)
+        );
+        assert_eq!(
+            official_site("https://www.caribbeancompr.com/moviepages/010121_001/images/l_l.jpg"),
+            Some(Site::CaribPr)
+        );
+        assert_eq!(
+            official_site("https://www.c0930.com/moviepages/ki220101/images/movie.jpg"),
+            Some(Site::H4610)
+        );
         let mut c = candidate_with(
             ScrapeSourceKind::Dmm,
             "https://www.caribbeancom.com/moviepages/010121-001/images/l_l.jpg",
@@ -1012,6 +1037,9 @@ mod tests {
         fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
             self.0.send(request)
         }
+        fn ready(&self, site: Site) -> LibraryFuture<'_, ()> {
+            self.0.ready(site)
+        }
         fn step<'a>(&'a self, _: StepTime, work: LibraryFuture<'a, ()>) -> LibraryFuture<'a, ()> {
             work
         }
@@ -1086,6 +1114,9 @@ mod tests {
                 }
                 answer.await
             })
+        }
+        fn ready(&self, site: Site) -> LibraryFuture<'_, ()> {
+            self.0.ready(site)
         }
     }
 

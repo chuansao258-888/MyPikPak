@@ -221,6 +221,35 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
                 && ((path.ends_with("/index.html") && none_query)
                     || (path.contains("/images/") && path.ends_with(".jpg") && none_query))
         }
+        Site::Fc2 => match host {
+            "adult.contents.fc2.com" => {
+                path.strip_prefix("/article/")
+                    .and_then(|path| path.strip_suffix('/'))
+                    .is_some_and(|id| numeric(id, 6..=8))
+                    && none_query
+            }
+            "contents-thumbnail2.fc2.com" => path.ends_with(".jpg") && none_query,
+            host if fc2_storage_host(host) => path.ends_with(".jpg") && none_query,
+            _ => false,
+        },
+        Site::CaribPr => {
+            host == "www.caribbeancompr.com"
+                && none_query
+                && path.strip_prefix("/moviepages/").is_some_and(|rest| {
+                    rest.strip_suffix("/index.html")
+                        .or_else(|| rest.strip_suffix("/images/l_l.jpg"))
+                        .is_some_and(carib_pr_id)
+                })
+        }
+        Site::H4610 => {
+            matches!(host, "www.h4610.com" | "www.c0930.com" | "www.h0930.com")
+                && none_query
+                && path.strip_prefix("/moviepages/").is_some_and(|rest| {
+                    rest.strip_suffix("/index.html")
+                        .or_else(|| rest.strip_suffix("/images/movie.jpg"))
+                        .is_some_and(h4610_id)
+                })
+        }
         Site::TokyoHot => match host {
             "www.tokyo-hot.com" => {
                 // LIB-B77 b: a product page may ask for Japanese, nothing else.
@@ -259,7 +288,40 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
                         && path.ends_with(".jpg")
                         && none_query))
         }
+        Site::JavLibrary => {
+            host == "www.javlibrary.com"
+                && ((path == "/ja/vl_searchbyid.php" && only("keyword="))
+                    || (path
+                        .strip_prefix("/ja/jav")
+                        .and_then(|name| name.strip_suffix(".html"))
+                        .is_some_and(|id| {
+                            !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())
+                        })
+                        && none_query))
+        }
     }
+}
+
+fn numeric(value: &str, lengths: std::ops::RangeInclusive<usize>) -> bool {
+    lengths.contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn fc2_storage_host(host: &str) -> bool {
+    host.strip_prefix("storage")
+        .and_then(|rest| rest.strip_suffix(".contents.fc2.com"))
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn carib_pr_id(id: &str) -> bool {
+    id.len() == 10
+        && id.as_bytes()[..6].iter().all(u8::is_ascii_digit)
+        && id.as_bytes()[6] == b'_'
+        && id.as_bytes()[7..].iter().all(u8::is_ascii_digit)
+}
+
+fn h4610_id(id: &str) -> bool {
+    let letters = id.bytes().take_while(u8::is_ascii_alphabetic).count();
+    (2..=4).contains(&letters) && numeric(&id[letters..], 3..=6)
 }
 
 /// LC-62: a subtitle lies at `/<2 hex>/<2 hex>/<40 hex>.<ext>`.
@@ -486,6 +548,46 @@ mod tests {
                 true,
             ),
             (
+                Site::Fc2,
+                "https://adult.contents.fc2.com/article/1234567/",
+                true,
+            ),
+            (
+                Site::Fc2,
+                "https://storage17.contents.fc2.com/images/sample.jpg",
+                true,
+            ),
+            (
+                Site::Fc2,
+                "https://contents-thumbnail2.fc2.com/images/sample.jpg",
+                true,
+            ),
+            (
+                Site::CaribPr,
+                "https://www.caribbeancompr.com/moviepages/010121_001/index.html",
+                true,
+            ),
+            (
+                Site::CaribPr,
+                "https://www.caribbeancompr.com/moviepages/010121_001/images/l_l.jpg",
+                true,
+            ),
+            (
+                Site::H4610,
+                "https://www.h4610.com/moviepages/ori1234/index.html",
+                true,
+            ),
+            (
+                Site::H4610,
+                "https://www.c0930.com/moviepages/ki220101/images/movie.jpg",
+                true,
+            ),
+            (
+                Site::H4610,
+                "https://www.h0930.com/moviepages/ori1000/index.html",
+                true,
+            ),
+            (
                 Site::TokyoHot,
                 "https://www.tokyo-hot.com/product/?q=n1500",
                 true,
@@ -540,6 +642,21 @@ mod tests {
                 "https://www.subtitlecat.com/subs/252/SSIS-001-zh-CN.srt",
                 true,
             ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/vl_searchbyid.php?keyword=KV-116",
+                true,
+            ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/javabc123.html",
+                true,
+            ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/javA1b2.html",
+                true,
+            ),
             // Rejects: wrong host, http, query where none is allowed, extra params, wrong path.
             (
                 Site::OnePondo,
@@ -564,6 +681,66 @@ mod tests {
             (
                 Site::Carib,
                 "https://evil.example/moviepages/010121-001/images/l_l.jpg",
+                false,
+            ),
+            (
+                Site::Fc2,
+                "https://adult.contents.fc2.com/article/12345/",
+                false,
+            ),
+            (
+                Site::Fc2,
+                "https://adult.contents.fc2.com/article/123456789/",
+                false,
+            ),
+            (
+                Site::Fc2,
+                "https://adult.contents.fc2.com/article/1234567/?x=1",
+                false,
+            ),
+            (
+                Site::Fc2,
+                "https://storage.fc2.com/images/sample.jpg",
+                false,
+            ),
+            (
+                Site::Fc2,
+                "https://storage12.contents.fc2.com/images/sample.png",
+                false,
+            ),
+            (
+                Site::CaribPr,
+                "https://www.caribbeancompr.com/moviepages/010121-001/index.html",
+                false,
+            ),
+            (
+                Site::CaribPr,
+                "https://www.caribbeancompr.com/moviepages/010121_001/images/other.jpg",
+                false,
+            ),
+            (
+                Site::CaribPr,
+                "https://www.caribbeancompr.com/moviepages/010121_001/index.html?x=1",
+                false,
+            ),
+            (
+                Site::H4610,
+                "https://www.h4610.com/moviepages/ori/index.html",
+                false,
+            ),
+            (
+                Site::H4610,
+                "https://www.h4610.com/moviepages/ori1234567/index.html",
+                false,
+            ),
+            (
+                Site::H4610,
+                "https://www.c0930.com/moviepages/ki220101/images/other.jpg",
+                false,
+            ),
+            (
+                Site::H4610,
+                "https://www.c0930.com/moviepages/ki220101/index.html?x=1",
                 false,
             ),
             (
@@ -620,6 +797,46 @@ mod tests {
             (
                 Site::SubtitleCat,
                 "https://evil.example/subs/252/SSIS-001.html",
+                false,
+            ),
+            (
+                Site::JavLibrary,
+                "https://javlibrary.com/ja/javabc123.html",
+                false,
+            ),
+            (
+                Site::JavLibrary,
+                "http://www.javlibrary.com/ja/javabc123.html",
+                false,
+            ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/javabc123.html?x=1",
+                false,
+            ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/javabc-123.html",
+                false,
+            ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/jav.html",
+                false,
+            ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/vl_searchbyid.php?keyword=KV-116&page=2",
+                false,
+            ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/vl_searchbyid.php?query=KV-116",
+                false,
+            ),
+            (
+                Site::JavLibrary,
+                "https://www.javlibrary.com/ja/other.php?keyword=KV-116",
                 false,
             ),
         ];

@@ -1,4 +1,4 @@
-use super::{LibraryStore, WorksPage};
+use super::{LibraryStore, WorksPage, ports::MainVideo};
 use crate::session::SessionService;
 use mypikpak_domain::{
     error::DomainError,
@@ -195,6 +195,20 @@ impl LibraryService {
         }
         let (epoch, account) = self.account_epoch(expected)?;
         let result = self.store.work_detail(&account, folder_id)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+
+    pub fn main_video(
+        &self,
+        expected: &str,
+        folder_id: &str,
+    ) -> Result<Option<MainVideo>, DomainError> {
+        if folder_id.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self.store.main_video(&account, folder_id)?;
         self.refence(expected, epoch, &account)?;
         Ok(result)
     }

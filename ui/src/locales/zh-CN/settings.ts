@@ -11,6 +11,12 @@ export const settings = {
   osDenied: "系统未允许修改此项，已恢复原设置。",
   requiresRestart: "已保存，将在下次启动应用时生效。",
   runtimeFailed: "未能应用到当前会话，已恢复原设置。",
+  siteVerification: {
+    title: "网站验证",
+    description: "JavLibrary 的验证保存在这台电脑上",
+    clear: "清除",
+    clearFailed: "清除验证失败，请重试",
+  },
   keyTitles: {
     "desktop.launch_at_login": "开机自动启动",
     "general.prevent_sleep": "传输期间阻止系统休眠",

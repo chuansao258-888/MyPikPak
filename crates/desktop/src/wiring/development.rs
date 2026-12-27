@@ -75,7 +75,7 @@ pub(super) fn development_state<R: Runtime>(
             real.mpv_proxy_option,
         );
         let mut state = super::pikpak::build_pikpak_state(instance, host, real.ports)?;
-        super::library::install_production_scrape(&mut state, data_dir, &scrape);
+        super::library::install_production_scrape(&mut state, data_dir, &scrape, None);
         return Ok(state);
     }
     let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();

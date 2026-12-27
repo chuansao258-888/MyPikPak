@@ -1,6 +1,6 @@
 use super::state::{Job, Sink};
 use crate::library::{ScrapeJobEvent, ScrapePlacement, ScrapeStage};
-use mypikpak_domain::library::*;
+use mypikpak_domain::{error::DomainError, library::*};
 
 #[test]
 fn lib_b31_reordered_early_and_late_events_are_dropped() {
@@ -117,4 +117,140 @@ fn lib_b32_session_change_releases_the_answer_memory() {
     jobs.drop_session(1);
     assert_eq!(Arc::strong_count(&memory), 1);
     assert!(!Arc::ptr_eq(&memory, &start("second", 2).memory));
+}
+
+fn candidate(id: &str, fanart: &str) -> ScrapeCandidate {
+    ScrapeCandidate {
+        candidate_id: id.into(),
+        source: ScrapeSourceKind::Dmm,
+        metadata: NfoMetadata {
+            fanart: fanart.into(),
+            ..Default::default()
+        },
+        diff: ScrapeDiff::default(),
+        cover: if fanart.is_empty() {
+            CoverSource::NoOfficialCover
+        } else {
+            CoverSource::DmmOfficialHd
+        },
+    }
+}
+
+#[tokio::test]
+async fn lc84_r6_a_cover_is_read_through_the_lane_of_its_site() {
+    use super::preview::{PreviewQueue, candidate_picture_bytes};
+    use crate::library::{
+        ports::{HttpRequest, HttpResponse, LibraryFuture, ScrapeHttp, ScrapeSource, Site},
+        scrape::{
+            queue::{Sources, tests::FixedCovers},
+            throttle::{Diagnostics, ThrottledHttp},
+        },
+    };
+    use std::{sync::Arc, time::Duration};
+
+    struct NoSource;
+    impl ScrapeSource for NoSource {
+        fn lookup<'a>(
+            &'a self,
+            _: &'a dyn ScrapeHttp,
+            _: &'a str,
+        ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+    }
+
+    struct NoHttp;
+    impl ScrapeHttp for NoHttp {
+        fn send(&self, _: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            Box::pin(async { Err(DomainError::NetworkFailed) })
+        }
+    }
+    impl Diagnostics for NoHttp {
+        fn record(&self, _: Site, _: u16, _: Duration) {}
+    }
+
+    let cover = Arc::new(FixedCovers {
+        picture: b"jpeg",
+        ..Default::default()
+    });
+    let transport = Arc::new(NoHttp);
+    let queue = PreviewQueue {
+        sources: Sources {
+            primary: Arc::new(NoSource),
+            fallback: None,
+            covers: cover.clone(),
+        },
+        http: Arc::new(ThrottledHttp::new(transport.clone(), transport)),
+    };
+    let url = "https://example.invalid/candidate.jpg".to_owned();
+    assert_eq!(
+        candidate_picture_bytes(&queue, url.clone()).await.unwrap(),
+        b"jpeg".to_vec()
+    );
+    assert_eq!(*cover.asked.lock().unwrap(), vec![url]);
+}
+
+#[test]
+fn lc84_r6_a_candidate_without_cover_has_no_handle() {
+    let (tx, _) = tokio::sync::mpsc::unbounded_channel();
+    let (mut job, _, _) = Job::new("session", 1, "job", &["folder".into()], Sink::Ordered(tx));
+    job.finish(
+        "folder",
+        1,
+        ScrapeOutcome::Ambiguous(vec![candidate("plain", "")]),
+        None,
+    );
+    assert_eq!(job.candidate_cover("folder", "plain"), Ok(None));
+    assert_eq!(
+        job.candidate_cover_presence("folder").unwrap(),
+        vec![("plain".into(), false)]
+    );
+}
+
+#[test]
+fn lc84_r6_a_foreign_job_or_candidate_is_refused() {
+    use super::state::Jobs;
+
+    let jobs = Jobs::default();
+    let (_, started) = jobs
+        .join(
+            "session",
+            1,
+            "job",
+            None,
+            &["folder".into()],
+            ScrapePlacement::Back,
+            Sink::Ordered(tokio::sync::mpsc::unbounded_channel().0),
+        )
+        .unwrap();
+    assert!(started.is_some());
+    jobs.access("session", 1, Some("job"), |job| {
+        job.finish(
+            "folder",
+            1,
+            ScrapeOutcome::Ambiguous(vec![candidate("pick", "https://example.invalid/cover.jpg")]),
+            None,
+        );
+        Ok(())
+    })
+    .unwrap();
+
+    assert!(matches!(
+        jobs.access("session", 1, Some("foreign"), |job| {
+            job.candidate_cover("folder", "pick")
+        }),
+        Err(DomainError::OperationNotFound)
+    ));
+    assert!(matches!(
+        jobs.access("other-session", 1, Some("job"), |job| {
+            job.candidate_cover("folder", "pick")
+        }),
+        Err(DomainError::OperationNotFound)
+    ));
+    assert_eq!(
+        jobs.access("session", 1, Some("job"), |job| {
+            job.candidate_cover("folder", "foreign")
+        }),
+        Err(DomainError::InvalidInput)
+    );
 }

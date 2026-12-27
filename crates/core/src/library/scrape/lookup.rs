@@ -74,7 +74,11 @@ impl<'a> ScrapeLookup<'a> {
                 self.observer.first_detail(&hit);
             }
             if let Some((_, fill)) = answer.fill {
-                super::super::merge::fill(&mut hit.metadata, &fill.metadata);
+                super::super::merge::fill(
+                    &mut hit.metadata,
+                    &fill.metadata,
+                    hit.cover.has_picture(),
+                );
             }
             Ok(vec![hit])
         } else {
@@ -128,7 +132,8 @@ impl<'a> ScrapeLookup<'a> {
         let [extra] = other else { return };
         let key = self.cache_key(hit_site);
         let raw = key.map(|_| hit.clone());
-        super::super::merge::fill(&mut hit.metadata, &extra.metadata);
+        let has_cover = hit.cover.has_picture();
+        super::super::merge::fill(&mut hit.metadata, &extra.metadata, has_cover);
         if let (Some(((memory, hit_site), kind)), Some(raw), Some(fill_site)) =
             (key, raw, fill_site)
             && !super::memory::incomplete(&hit.metadata)

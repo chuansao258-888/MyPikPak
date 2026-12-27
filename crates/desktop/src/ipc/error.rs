@@ -243,6 +243,11 @@ impl From<DomainError> for IpcError {
                 "library.scrape.login_required",
                 Manual,
             ),
+            DomainError::ScrapeCheckRequired => (
+                "scrape_check_required",
+                "library.scrape.check_required",
+                Manual,
+            ),
             DomainError::ScrapeSourceUnavailable => (
                 "scrape_source_unavailable",
                 "library.scrape.source_unavailable",
@@ -436,6 +441,7 @@ impl IpcError {
             "request_conflict" => DomainError::RequestConflict,
             "network_failed" => DomainError::NetworkFailed,
             "scrape_login_required" => DomainError::ScrapeLoginRequired,
+            "scrape_check_required" => DomainError::ScrapeCheckRequired,
             "storage_failed" => DomainError::StorageFailed,
             "cancelled" => DomainError::Cancelled,
             "destination_unavailable" => DomainError::DestinationUnavailable,
@@ -520,6 +526,11 @@ mod tests {
                 DomainError::DailyTaskLimit,
                 "daily_task_limit",
                 "drive.daily_limit",
+            ),
+            (
+                DomainError::ScrapeCheckRequired,
+                "scrape_check_required",
+                "library.scrape.check_required",
             ),
         ] {
             let plain = IpcError::from(error);

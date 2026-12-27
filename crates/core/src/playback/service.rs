@@ -204,6 +204,20 @@ impl PlaybackService {
         self
     }
 
+    /// Reuses the player's resolve operation to read a stream's length without
+    /// starting or touching a playback session.
+    pub async fn resolve_duration_ms(
+        &self,
+        account: &str,
+        entry_id: &str,
+    ) -> Result<u64, DomainError> {
+        let entry = mypikpak_domain::playback::EntryId(entry_id.to_owned());
+        self.remote
+            .resolve(account, &entry)
+            .await
+            .map(|descriptor| descriptor.duration_ms)
+    }
+
     pub fn with_subtitle_choice_store(mut self, store: Arc<dyn SubtitleChoiceStore>) -> Self {
         self.subtitle_choice_store = Some(store);
         self

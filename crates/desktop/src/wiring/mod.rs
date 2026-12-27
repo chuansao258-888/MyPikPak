@@ -24,6 +24,7 @@ mod restore_gate;
 mod search;
 pub mod settings;
 mod setup;
+mod site_browser;
 pub mod startup;
 mod state;
 mod stream_proxy;
@@ -391,8 +392,8 @@ pub use startup::{MAIN_PRESENT_FALLBACK, SelectOutcome, StartupPresentation, pre
 pub use state::{AppState, ClipboardMagnetHit, MAX_PENDING_EXTERNAL_MAGNETS};
 pub use streams::{StreamKind, WindowStreams};
 pub use thumbnail_handles::{
-    ContentPreviewImages, PreviewFuture, PreviewImageSource, ThumbnailHandleRegistry,
-    extract_thumb_handle, sniff_thumbnail_mime, thumb_handle_url,
+    CandidatePictureHandle, ContentPreviewImages, PreviewFuture, PreviewImageSource,
+    ThumbnailHandleRegistry, extract_thumb_handle, sniff_thumbnail_mime, thumb_handle_url,
 };
 
 #[cfg(test)]

@@ -1,3 +1,15 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TagGroup {
+    Theme,
+    Character,
+    Costume,
+    Body,
+    Act,
+    Play,
+    Kind,
+    Medium,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntityKind {
     Actor,

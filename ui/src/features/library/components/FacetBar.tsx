@@ -3,6 +3,7 @@ import { FilterChip, FilterChips, Input, MenuTrigger, MenuItem, SortMenu, useCom
 import { DriveMenu } from "../../../components/DriveMenu";
 import type { LibraryEntityKind, LibraryFacetFilter, LibraryFacetValue, LibrarySort } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
+import { groupTags } from "../state/tagGroups";
 
 const SORTS: Array<{ value: LibrarySort; label: string }> = [
   { value: "added", label: zhCN.library.sorts.added },
@@ -117,6 +118,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
   const active = picker ? selectedIds(filter, picker.kind) : [];
   const values = picker ? facets[picker.kind] ?? [] : [];
   const visible = values;
+  const grouped = picker?.kind === "tag" ? groupTags(visible) : null;
   useEffect(() => {
     if (!onPickerSearch) return;
     if (!picker) { onPickerSearch(null, ""); return; }
@@ -134,6 +136,13 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
     const names = ids.map((id) => (facets[kind] ?? []).find((value) => value.entityId === id)?.name).filter((name): name is string => Boolean(name));
     return <><span>{label}：{names.length === 1 ? names[0] : names.length || ids.length}</span><span className="mp-library-facet-x" aria-label={zhCN.library.facets.clear} onClick={(event) => { event.stopPropagation(); onChange(clear(filter, kind)); }}>×</span></>;
   };
+  const facetItem = (value: LibraryFacetValue) => <MenuItem key={value.entityId} role="menuitemcheckbox"
+    checked={active.includes(value.entityId)}
+    onClick={() => { close(true); onChange(toggleFacet(filter, picker!.kind, value.entityId)); }}>
+    <span className="mp-library-facet-check" aria-hidden="true">{active.includes(value.entityId) ? "✓" : ""}</span>
+    <span className="mp-text-truncate" title={value.name}>{value.name}</span>
+    <em>{value.count}</em>
+  </MenuItem>;
   return (
     <div className="mp-library-facets">
       <Input className="mp-library-entity-search" value={workQuery} maxLength={100}
@@ -170,13 +179,13 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Escape") close(true); }} />
         </div>
-        {visible.map((value) => <MenuItem key={value.entityId} role="menuitemcheckbox"
-          checked={active.includes(value.entityId)}
-          onClick={() => { close(true); onChange(toggleFacet(filter, picker.kind, value.entityId)); }}>
-          <span className="mp-library-facet-check" aria-hidden="true">{active.includes(value.entityId) ? "✓" : ""}</span>
-          <span className="mp-text-truncate" title={value.name}>{value.name}</span>
-          <em>{value.count}</em>
-        </MenuItem>)}
+        {grouped ? grouped.map((group) => {
+          const label = zhCN.library.tagGroups[group.key];
+          return <div key={group.key} className="mp-library-facet-group" role="group" aria-label={label}>
+            <h2 className="mp-library-facet-group-heading mp-text-truncate" title={label}>{label}</h2>
+            {group.items.map(facetItem)}
+          </div>;
+        }) : visible.map(facetItem)}
         {visible.length === 0 && <p className="mp-library-facet-none">{zhCN.library.facets.empty}</p>}
       </DriveMenu>}
     </div>

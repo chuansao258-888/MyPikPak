@@ -18,7 +18,8 @@ import { isOperationGoneError } from "../../../domain/portError";
 import { zhCN } from "../../../locales/zh-CN";
 import { applyWriteEvent, failedWrite, idsIn, markWritten, takeGroup, without, type Ledger, type WriteGroup } from "./ledger";
 import { buildProgressRows, firstOpByFolder, lookupTotals } from "./progress";
-import { applyScrapeEvent, fallbackWork, mergeResultsIntoRows, RowOrder, type PreviewRow } from "./rows";
+import { applyScrapeEvent, fallbackWork, mergeResultsIntoRows, needsCheck, RowOrder, type PreviewRow } from "./rows";
+import { open as openSiteCheck, useSiteCheckState } from "./siteCheck";
 import { readSkipped, writeSkipped } from "./skipped";
 import type { LibraryBinding } from "./store";
 import { readWorkNames } from "./workNames";
@@ -76,6 +77,7 @@ export interface ScrapeJobOptions {
 // reuse-ignore: this keeps the state of the job; LibraryScrapePort is the port that it calls.
 export function useScrapeJob({ port, sessionId: expectedSessionId, library, subtitles, firstReads = atOnce, folderName, showResults }: ScrapeJobOptions) {
   const session = { expectedSessionId };
+  const siteCheck = useSiteCheckState(expectedSessionId);
   /** LIB-B76 / D3b: the work whose panel is open. */
   const [single, setSingle] = useState<string | null>(null);
   const [rows, rowsRef, setRows] = useLive<PreviewRow[]>([]);
@@ -1081,16 +1083,21 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
 
   const state = useStable({
     ready: true,
+    sessionId: expectedSessionId as string | null,
+    libraryPort: port as LibraryPort | undefined,
     /** The look-up of the core, null without one. */
     jobId: activeJobId,
     open: single !== null, single, rows, names, busy, retrying, loadingList, error, overwrite, withSubtitles, eligible,
-    writable, writes, unfinished, subtitleStates, lookup, writeProgress, progressRows, progressHidden,
+    writable, writes, unfinished, subtitleStates, lookup, writeProgress, progressRows, progressHidden, siteCheck,
   });
   const actions = {
     startPreview, retryPreview, chooseCandidate, closePanel, loadResults, openResults, stopPreview,
     commitWorks, stopWriting, leaveOut: (folderId: string) => setSkipped(folderId, true), restore: (folderId: string) => setSkipped(folderId, false),
     retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
     findSubtitle, refreshSubtitleStatus, check, setOverwrite, setWithSubtitles, learnNames, nameVisible,
+    openSiteCheck: () => {
+      void openSiteCheck(port, { ...session, waiting: () => rowsRef.current.filter(needsCheck).map((row) => row.work.folderId) }, retryPreview);
+    },
   };
   return { state, actions };
 }

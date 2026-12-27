@@ -257,7 +257,8 @@ describe("LIB2-3 progress of the writes", () => {
 
     // Pick candidate on row 2 before retrying failures so choice and check mark must stay.
     fireEvent.click(within(panel).getByRole("button", { name: "选择作品" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "候选二" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "候选二" }));
+    fireEvent.click(screen.getByRole("button", { name: "用这部" }));
     await waitFor(() => expect(port.scrapeChoose).toHaveBeenCalledWith({
       expectedSessionId: "session", jobId: "job-r", folderId: "lib-work-2", candidateId: "two",
     }));

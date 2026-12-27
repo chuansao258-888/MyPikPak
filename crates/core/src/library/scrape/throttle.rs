@@ -37,6 +37,16 @@ impl ThrottledHttp {
     fn is_javdb_page(site: Site, url: &str) -> bool {
         site == Site::JavDb && url.starts_with("https://javdb.com/")
     }
+    fn paid_page(site: Site, url: &str) -> bool {
+        Self::is_javdb_page(site, url) || site == Site::JavLibrary
+    }
+    fn paid_page_spacing_ms(site: Site) -> u64 {
+        if site == Site::JavLibrary {
+            crate::limits::SCRAPE_JAVLIBRARY_THROTTLE_SPACING_MS
+        } else {
+            crate::limits::SCRAPE_JAVDB_THROTTLE_SPACING_MS
+        }
+    }
     fn is_dmm_cdn(site: Site, url: &str) -> bool {
         site == Site::Dmm
             && (url.starts_with("https://pics.dmm.co.jp/")
@@ -100,12 +110,13 @@ impl ThrottledHttp {
                 // Spacing or backoff left by the previous work belongs to that work.
                 sleep_until(lane.next).await;
             }
+            self.inner.ready(site).await?;
             drop(wait);
             lane.owner = owner;
-            if Self::is_javdb_page(site, &request.url) {
+            if Self::paid_page(site, &request.url) {
                 let start = lane.next.max(crate::shared::clock::monotonic_now());
                 lane.next_work = lane.next_work.max(start)
-                    + Duration::from_millis(crate::limits::SCRAPE_JAVDB_THROTTLE_SPACING_MS);
+                    + Duration::from_millis(Self::paid_page_spacing_ms(site));
             }
             let outcome: Arc<std::sync::Mutex<Option<Result<HttpResponse, DomainError>>>> =
                 Arc::new(std::sync::Mutex::new(None));
@@ -199,6 +210,10 @@ impl ThrottledHttp {
 impl ScrapeHttp for ThrottledHttp {
     fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
         self.send_with_budget(request, None)
+    }
+
+    fn ready(&self, site: Site) -> LibraryFuture<'_, ()> {
+        self.inner.ready(site)
     }
 }
 

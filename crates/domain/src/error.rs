@@ -30,6 +30,7 @@ pub enum DomainError {
     NetworkFailed,
     ScrapeSourceUnavailable,
     ScrapeLoginRequired,
+    ScrapeCheckRequired,
     StorageFailed,
     Cancelled,
     DriveNotFound,

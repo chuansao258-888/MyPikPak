@@ -3,16 +3,17 @@
 mod table;
 
 use super::fold_facet_query;
+use mypikpak_domain::library::TagGroup;
 use std::{
     collections::{HashMap, HashSet},
     sync::LazyLock,
 };
 
-static NAMES: LazyLock<HashMap<String, Option<&'static str>>> = LazyLock::new(|| {
-    let named = table::NAMES.iter().flat_map(|(name, spellings)| {
-        std::iter::once(name)
-            .chain(*spellings)
-            .map(move |spelling| (fold_facet_query(spelling), Some(*name)))
+static NAMES: LazyLock<HashMap<String, Option<(&'static str, TagGroup)>>> = LazyLock::new(|| {
+    let named = table::NAMES.iter().flat_map(|(name, group, spellings)| {
+        std::iter::once(*name)
+            .chain(spellings.iter().copied())
+            .map(move |spelling| (fold_facet_query(spelling), Some((*name, *group))))
     });
     let hidden = table::HIDDEN
         .iter()
@@ -25,12 +26,23 @@ static NAMES: LazyLock<HashMap<String, Option<&'static str>>> = LazyLock::new(||
 pub fn tag_name(source: &str) -> Option<&str> {
     let key = fold_facet_query(source);
     match NAMES.get(&key) {
-        Some(name) => *name,
+        Some(entry) => (*entry).map(|(name, _)| name),
         None => (!table::HIDDEN_PREFIXES
             .iter()
             .any(|prefix| key.starts_with(prefix)))
         .then_some(source),
     }
+}
+
+/// The JavLibrary group of a tag that has a shown name in the table.
+pub fn tag_group(name: &str) -> Option<TagGroup> {
+    let key = fold_facet_query(name);
+    (*NAMES.get(&key)?).map(|(_, group)| group)
+}
+
+/// Whether the table lists `source` as a shown name or one of its spellings.
+pub fn is_known_tag(source: &str) -> bool {
+    matches!(NAMES.get(&fold_facet_query(source)), Some(Some(_)))
 }
 
 /// Renames the tags of a source; doubles after that fall together.
@@ -53,7 +65,7 @@ mod tests {
     #[test]
     fn lib_b73_table_has_no_doubles_and_is_stable_on_its_results() {
         let mut seen = HashSet::new();
-        for (name, spellings) in table::NAMES {
+        for (name, _, spellings) in table::NAMES {
             assert_eq!(tag_name(name), Some(*name));
             for spelling in std::iter::once(name).chain(*spellings) {
                 assert!(seen.insert(fold_facet_query(spelling)), "{spelling}");
@@ -131,5 +143,37 @@ mod tests {
         ] {
             assert_eq!(tag_name(source), Some(name), "{source}");
         }
+    }
+
+    #[test]
+    fn lc92_r2_every_name_has_one_group() {
+        for (name, group, spellings) in table::NAMES {
+            assert_eq!(tag_group(name), Some(*group), "{name}");
+            for spelling in *spellings {
+                assert_eq!(tag_group(spelling), Some(*group), "{spelling}");
+            }
+        }
+        for spelling in table::HIDDEN {
+            assert_eq!(tag_group(spelling), None, "{spelling}");
+        }
+    }
+
+    #[test]
+    fn lc92_r2_spellings_of_javlibrary_give_the_shown_names() {
+        for (ja, cn, shown, group) in [
+            ("温泉", "温泉", "温泉", TagGroup::Theme),
+            ("旅行", "旅行", "旅行", TagGroup::Theme),
+            ("制服", "制服", "制服", TagGroup::Costume),
+        ] {
+            for spelling in [ja, cn] {
+                assert_eq!(tag_name(spelling), Some(shown), "{spelling}");
+                assert_eq!(tag_group(spelling), Some(group), "{spelling}");
+            }
+        }
+    }
+
+    #[test]
+    fn lc92_r2_an_own_tag_has_no_group() {
+        assert_eq!(tag_group("自分の分類"), None);
     }
 }

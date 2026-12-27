@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { LibraryWriteOp } from "../../../domain/library";
 import type { Ledger, PreviewRow } from "../scrapeJob";
+import { needsCheck, rowFailed } from "../scrapeJob/rows";
 
 export type ScrapeChip = "all" | "writable" | "choose" | "unmatched" | "written";
 export interface ScrapePageItem {
@@ -35,7 +36,7 @@ export function scrapeRows({ rows, writes, unfinished, eligible, chip }: Inputs)
   for (const [folderId, entry] of writes) add({ folderId, kind: entry.state, row: entry.row }, entry.state === "written" ? "written" : undefined);
   for (const row of rows) {
     const filter = eligible(row) ? "writable" : !row.skipped && row.outcome?.kind === "ambiguous" ? "choose"
-      : row.refused !== undefined || row.outcome?.kind === "failed" || row.outcome?.kind === "not_found" ? "unmatched" : undefined;
+      : needsCheck(row) || rowFailed(row) ? "unmatched" : undefined;
     add({ folderId: row.work.folderId, kind: "lookup", row }, filter);
   }
   return { items: groups.flat(), counts };

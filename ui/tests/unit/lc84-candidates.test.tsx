@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Select } from "../../src/components/Select";
-import { candidateFacts } from "../../src/features/library/components/CandidateMenu";
+import { candidateFacts } from "../../src/features/library/components/CandidateDialog";
 import type { ScrapeCandidate } from "../../src/domain/library";
 
 afterEach(cleanup);

@@ -56,6 +56,8 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     })),
     scrapeRetry: (input) => callIpc("library_scrape_retry", () => commands.libraryScrapeRetry(input)).then(() => undefined),
     scrapeChoose: (input) => callIpc("library_scrape_choose", () => commands.libraryScrapeChoose(input)).then(() => undefined),
+    candidatePictures: (input) => callIpc("library_candidate_pictures", () => commands.libraryCandidatePictures(input)),
+    workLength: (input) => callIpc("library_work_length", () => commands.libraryWorkLength(input)),
     scrapeCancel: (input) => callIpc("library_scrape_cancel", () => commands.libraryScrapeCancel(input)).then(() => undefined),
     scrapeCommit: (input) => callIpc("library_scrape_commit", () => commands.libraryScrapeCommit(input)),
     subtitleEnqueue: (input) => callIpc("library_subtitle_enqueue", () => commands.librarySubtitleEnqueue(input)).then(() => undefined),
@@ -140,6 +142,9 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     ),
     syncNow: (input) => callIpc("library_sync_now", () => commands.librarySyncNow(input)).then(() => undefined),
     setManualCode: (input) => callIpc("library_set_manual_code", () => commands.librarySetManualCode(input)).then(() => undefined),
+    siteOpen: (input) => callIpc("library_site_open", () => commands.librarySiteOpen(input)),
+    siteForget: (input) => callIpc("library_site_forget", () => commands.librarySiteForget(input)).then(() => undefined),
+    siteState: (input) => callIpc("library_site_state", () => commands.librarySiteState(input)),
   };
   return { libraryPort };
 }

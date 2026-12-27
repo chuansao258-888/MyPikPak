@@ -16,6 +16,7 @@ import { NotificationsSection } from "./sections/NotificationsSection";
 import { ProxySection } from "./sections/ProxySection";
 import { TransferSection } from "./sections/TransferSection";
 import type { SettingsCategoryId, SettingsPort } from "./state/types";
+import type { SiteVerificationPort } from "./components/SiteVerificationRow";
 
 /** UI-16: every category keeps the shared icon set next to its label (DESIGN-PREF-14). */
 const CATEGORY_ICONS: Record<SettingsCategoryId, IconName> = {
@@ -37,6 +38,8 @@ export interface SettingsModalProps {
   onToggleOrderGlobal?: () => void;
   onToggleViewGlobal?: () => void;
   originElement?: HTMLElement | null;
+  libraryPort?: SiteVerificationPort;
+  sessionId?: string;
   onClose: () => void;
 }
 
@@ -49,6 +52,8 @@ export function SettingsModal({
   onToggleOrderGlobal,
   onToggleViewGlobal,
   originElement,
+  libraryPort,
+  sessionId,
   onClose,
 }: SettingsModalProps) {
   const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>("basic");
@@ -229,6 +234,8 @@ export function SettingsModal({
             cacheClearing={settings.cacheClearing}
             cacheClearedMsg={settings.cacheClearedMsg}
             onClearCache={settings.clearCache}
+            libraryPort={libraryPort}
+            sessionId={sessionId}
           />
         );
     }

@@ -83,11 +83,7 @@ pub async fn library_actor_photo_urls<R: Runtime>(
     input: LibraryActorPhotoUrlsInput,
 ) -> Result<Vec<LibraryActorPhotoUrlDto>, IpcError> {
     let s = input.expected_session_id.clone();
-    let svc = service(&window, &state, &s)?;
-    let account = state
-        .session
-        .committed_account(&s)
-        .map_err(IpcError::from)?;
+    let (svc, account) = service_of_account(&window, &state, &s)?;
     let entity_ids = input.entity_ids;
     let rows = run_blocking({
         let svc = svc.clone();

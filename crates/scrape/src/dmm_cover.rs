@@ -127,6 +127,43 @@ async fn probe(
     Ok(probe_detailed(http, site, url, reference).await? == ProbeOutcome::Matched)
 }
 
+fn is_pics_dmm_jacket(url: &str) -> bool {
+    allowed(Site::Dmm, url)
+        && reqwest::Url::parse(url).is_ok_and(|parsed| parsed.host_str() == Some("pics.dmm.co.jp"))
+}
+
+async fn resolve_javlibrary_jacket(
+    http: &dyn ScrapeHttp,
+    metadata: &mut NfoMetadata,
+    cover: &mut CoverSource,
+    url: &str,
+) -> Result<bool, DomainError> {
+    if !is_pics_dmm_jacket(url) {
+        return Err(DomainError::InvalidInput);
+    }
+    let response = match http
+        .send(HttpRequest {
+            site: Site::Dmm,
+            url: url.into(),
+            json: None,
+            no_redirect: true,
+            retry: false,
+            max_bytes: None,
+        })
+        .await
+    {
+        Ok(response) => response,
+        Err(DomainError::InvalidInput) => return Err(DomainError::InvalidInput),
+        Err(_) => return Ok(false),
+    };
+    if photo_status(response.status).is_err() || thumbnail(&response.body).is_none() {
+        return Ok(false);
+    }
+    metadata.fanart = url.into();
+    *cover = CoverSource::DmmProbed;
+    Ok(true)
+}
+
 impl OfficialCover {
     /// FB-05: probe DMM image prefixes with a hard cap on unlearned fallback
     /// probes and an immediate stop on a non-placeholder DMM image redirect.
@@ -191,8 +228,14 @@ impl OfficialCover {
         let Some((label, _)) = cid::parts(&m.code) else {
             return Ok(());
         };
+        let javlibrary_jacket =
+            c.source == ScrapeSourceKind::JavLibrary && is_pics_dmm_jacket(&reference);
+        let javlibrary_other = c.source == ScrapeSourceKind::JavLibrary
+            && !reference.is_empty()
+            && !crate::javdb::is_cover_url(&reference);
         // Covers lie on the picture host; an address on the site itself is none.
-        let picture_named = !reference.is_empty() && !crate::javdb::is_site_page(&reference);
+        let picture_named =
+            !javlibrary_other && !reference.is_empty() && !crate::javdb::is_site_page(&reference);
         // SRC-M1 g: the maker comes before JavDB, whose picture is asked for only
         // without one. `nothing` is what the work has when no source has a cover.
         let mut nothing = CoverSource::NoOfficialCover;
@@ -230,6 +273,10 @@ impl OfficialCover {
                 (Some(_), Err(_)) => CoverSource::CoverUnreachable,
             };
             c.cover = nothing;
+        }
+        if javlibrary_jacket && resolve_javlibrary_jacket(http, m, &mut c.cover, &reference).await?
+        {
+            return Ok(());
         }
         let mut gray = None;
         if picture_named {
@@ -680,5 +727,103 @@ mod tests {
             urls.iter()
                 .all(|url| url.starts_with("https://pics.dmm.co.jp/"))
         );
+    }
+
+    struct OneCover {
+        status: u16,
+        body: Vec<u8>,
+        location: Option<String>,
+        requests: Mutex<Vec<HttpRequest>>,
+    }
+
+    impl OneCover {
+        fn new(status: u16, body: Vec<u8>, location: Option<&str>) -> Self {
+            Self {
+                status,
+                body,
+                location: location.map(str::to_owned),
+                requests: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl ScrapeHttp for OneCover {
+        fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+            self.requests.lock().unwrap().push(request);
+            let status = self.status;
+            let body = self.body.clone();
+            let location = self.location.clone();
+            Box::pin(async move {
+                Ok(HttpResponse {
+                    status,
+                    body,
+                    location,
+                })
+            })
+        }
+    }
+
+    fn javlibrary_candidate(jacket: &str) -> ScrapeCandidate {
+        ScrapeCandidate {
+            candidate_id: "javkv116".into(),
+            source: ScrapeSourceKind::JavLibrary,
+            metadata: NfoMetadata {
+                code: "KV-116".into(),
+                landscape: jacket.into(),
+                ..Default::default()
+            },
+            cover: CoverSource::NoOfficialCover,
+            diff: ScrapeDiff::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn sbr_r7_the_jacket_of_dmm_is_the_cover() {
+        let url = "https://pics.dmm.co.jp/mono/movie/adult/118kv116/118kv116pl.jpg";
+        let http = OneCover::new(200, jpeg_bytes(160, 100, &[90; 160 * 100]), None);
+        let mut candidate = javlibrary_candidate(url);
+        assert!(
+            resolve_javlibrary_jacket(&http, &mut candidate.metadata, &mut candidate.cover, url,)
+                .await
+                .unwrap()
+        );
+        assert_eq!(candidate.cover, CoverSource::DmmProbed);
+        assert_eq!(candidate.metadata.fanart, url);
+        let requests = http.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].site, Site::Dmm);
+        assert_eq!(requests[0].url, url);
+        assert!(requests[0].no_redirect && !requests[0].retry && requests[0].json.is_none());
+    }
+
+    #[tokio::test]
+    async fn sbr_r7_a_refused_jacket_is_no_cover() {
+        let url = "https://pics.dmm.co.jp/mono/movie/adult/118kv116/118kv116pl.jpg";
+        for (status, body, location) in [
+            (
+                302,
+                Vec::new(),
+                Some("https://pics.dmm.co.jp/now_printing.jpg"),
+            ),
+            (200, jpeg_bytes(159, 100, &[90; 159 * 100]), None),
+            (200, jpeg_bytes(160, 99, &[90; 160 * 99]), None),
+            (404, Vec::new(), None),
+        ] {
+            let http = OneCover::new(status, body, location);
+            let mut candidate = javlibrary_candidate(url);
+            assert!(
+                !resolve_javlibrary_jacket(
+                    &http,
+                    &mut candidate.metadata,
+                    &mut candidate.cover,
+                    url,
+                )
+                .await
+                .unwrap()
+            );
+            assert_eq!(candidate.cover, CoverSource::NoOfficialCover);
+            assert!(candidate.metadata.fanart.is_empty());
+            assert_eq!(http.requests.lock().unwrap().len(), 1, "status {status}");
+        }
     }
 }

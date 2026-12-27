@@ -1,7 +1,9 @@
 use super::*;
 use crate::ipc::command::{run_blocking, timed_command};
 use crate::ipc::dto::library::*;
+use crate::wiring::{CandidatePictureHandle, ThumbnailHandleRegistry, thumb_handle_url};
 use mypikpak_core::library::{ScrapeJobEvent, ScrapePlacement, write::WritePorts};
+use mypikpak_core::thumbnails::ThumbnailCancelToken;
 use tauri::Emitter;
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -15,6 +17,8 @@ const SCRAPE_COMMIT_OPERATION: &str = "library_scrape_commit";
 const SUBTITLE_ENQUEUE_OPERATION: &str = "library_subtitle_enqueue";
 const WRITE_RETRY_OPERATION: &str = "library_write_retry";
 const WRITE_DISCARD_OPERATION: &str = "library_write_discard";
+const CANDIDATE_PICTURES_OPERATION: &str = "library_candidate_pictures";
+const WORK_LENGTH_OPERATION: &str = "library_work_length";
 
 pub(super) fn writes<R: Runtime>(
     window: WebviewWindow<R>,
@@ -202,6 +206,121 @@ pub async fn library_scrape_choose<R: Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn library_candidate_pictures<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibraryCandidatePicturesInput,
+) -> Result<LibraryCandidatePicturesDto, IpcError> {
+    let s = input.expected_session_id.clone();
+    let (svc, account) = service_of_account(&window, &state, &s)?;
+    let handles = state.thumbnail_handles.clone();
+    let window_label = window.label().to_owned();
+    let job_id = input.job_id;
+    let folder_id = input.folder_id;
+    timed_command(
+        &state,
+        CANDIDATE_PICTURES_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async move {
+            let presence = {
+                let svc = svc.clone();
+                let session = s.clone();
+                let job_id = job_id.clone();
+                let folder_id = folder_id.clone();
+                run_blocking(move || svc.candidate_cover_presence(&session, &job_id, &folder_id))
+                    .await?
+            };
+            let pictures = presence
+                .into_iter()
+                .map(|(candidate_id, has_cover)| {
+                    let url = candidate_picture_url(
+                        &handles,
+                        &window_label,
+                        &s,
+                        account.clone(),
+                        CandidatePictureHandle {
+                            job_id: job_id.clone(),
+                            folder_id: folder_id.clone(),
+                            candidate_id: candidate_id.clone(),
+                        },
+                        has_cover,
+                    );
+                    LibraryCandidatePictureDto { candidate_id, url }
+                })
+                .collect();
+            Ok(LibraryCandidatePicturesDto { pictures })
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn library_work_length<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibraryWorkLengthInput,
+) -> Result<LibraryWorkLengthDto, IpcError> {
+    let session = input.expected_session_id;
+    let (svc, account) = service_of_account(&window, &state, &session)?;
+    let playback = state.playback.clone();
+    let state_ref: &AppState = &state;
+    timed_command(
+        &state,
+        WORK_LENGTH_OPERATION,
+        |error: DomainError| IpcError::from(error),
+        async move {
+            let folder_id = input.folder_id;
+            let main = {
+                let svc = svc.clone();
+                let session = session.clone();
+                let folder_id = folder_id.clone();
+                run_blocking(move || svc.main_video(&session, &folder_id)).await?
+            };
+            let Some(main) = main else {
+                return Ok(LibraryWorkLengthDto { minutes: None });
+            };
+            let duration_ms = playback
+                .resolve_duration_ms(&account, &main.entry_id)
+                .await?;
+            state_ref.session.committed_account(&session)?;
+            Ok(LibraryWorkLengthDto {
+                minutes: rounded_minutes(duration_ms),
+            })
+        },
+    )
+    .await
+}
+
+fn rounded_minutes(duration_ms: u64) -> Option<u64> {
+    (duration_ms > 0).then(|| duration_ms / 60_000 + u64::from(duration_ms % 60_000 >= 30_000))
+}
+
+// reuse-ignore: a candidate without a cover gets no handle; insert_candidate_picture only registers one.
+fn candidate_picture_url(
+    handles: &ThumbnailHandleRegistry,
+    window_label: &str,
+    session_id: &str,
+    account: AccountScope,
+    picture: CandidatePictureHandle,
+    has_cover: bool,
+) -> Option<String> {
+    if !has_cover {
+        return None;
+    }
+    handles
+        .insert_candidate_picture(
+            window_label,
+            session_id,
+            account,
+            picture,
+            ThumbnailCancelToken::default(),
+        )
+        .map(|handle| thumb_handle_url(&handle))
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn library_scrape_cancel<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
@@ -226,6 +345,78 @@ pub async fn library_scrape_cancel<R: Runtime>(
         },
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture() -> CandidatePictureHandle {
+        CandidatePictureHandle {
+            job_id: "job".into(),
+            folder_id: "folder".into(),
+            candidate_id: "candidate".into(),
+        }
+    }
+
+    #[test]
+    fn lc84_r6_a_candidate_without_cover_has_no_handle() {
+        let handles = ThumbnailHandleRegistry::default();
+        assert_eq!(
+            candidate_picture_url(
+                &handles,
+                "workspace",
+                "session",
+                "account".into(),
+                picture(),
+                false,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn lc84_r6_candidate_picture_handles_are_stable() {
+        let handles = ThumbnailHandleRegistry::default();
+        let first = candidate_picture_url(
+            &handles,
+            "workspace",
+            "session",
+            "account".into(),
+            picture(),
+            true,
+        )
+        .unwrap();
+        let again = candidate_picture_url(
+            &handles,
+            "workspace",
+            "session",
+            "account".into(),
+            picture(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(first, again);
+    }
+
+    #[test]
+    fn lc84_r6_length_of_the_main_video_in_minutes() {
+        assert_eq!(rounded_minutes(1_500_000), Some(25));
+        assert_eq!(rounded_minutes(1_530_000), Some(26));
+        assert_eq!(rounded_minutes(7_200_000), Some(120));
+    }
+
+    #[test]
+    fn lc84_r6_no_length_is_null() {
+        assert_eq!(rounded_minutes(0), None);
+        assert_eq!(
+            serde_json::to_value(LibraryWorkLengthDto {
+                minutes: rounded_minutes(0),
+            })
+            .unwrap(),
+            serde_json::json!({ "minutes": null })
+        );
+    }
 }
 
 #[tauri::command]

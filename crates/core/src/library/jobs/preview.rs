@@ -79,6 +79,45 @@ impl LibraryService {
         })
     }
 
+    pub fn candidate_cover(
+        &self,
+        expected: &str,
+        job: &str,
+        folder: &str,
+        candidate: &str,
+    ) -> Result<Option<String>, DomainError> {
+        self.with_preview_job(expected, None, Some(job), |active| {
+            active.candidate_cover(folder, candidate)
+        })
+    }
+
+    /// Candidate ids and whether their already-resolved metadata has a cover.
+    /// The cover address itself stays inside the core.
+    pub fn candidate_cover_presence(
+        &self,
+        expected: &str,
+        job: &str,
+        folder: &str,
+    ) -> Result<Vec<(String, bool)>, DomainError> {
+        self.with_preview_job(expected, None, Some(job), |active| {
+            active.candidate_cover_presence(folder)
+        })
+    }
+
+    pub async fn candidate_picture(
+        self: &Arc<Self>,
+        expected: &str,
+        job: &str,
+        folder: &str,
+        candidate: &str,
+        queue: Arc<PreviewQueue>,
+    ) -> Result<Vec<u8>, DomainError> {
+        let url = self
+            .candidate_cover(expected, job, folder, candidate)?
+            .ok_or(DomainError::SourceUnreadable)?;
+        candidate_picture_bytes(queue.as_ref(), url).await
+    }
+
     pub fn cancel(&self, expected: &str, job: &str) {
         self.jobs.drop_job(expected, job);
     }
@@ -232,6 +271,13 @@ impl LibraryService {
             created: true,
         })
     }
+}
+
+pub(super) async fn candidate_picture_bytes(
+    queue: &PreviewQueue,
+    url: String,
+) -> Result<Vec<u8>, DomainError> {
+    queue.sources.covers.image(queue.http.as_ref(), &url).await
 }
 
 fn validate_preview_folders(folders: &[String]) -> Result<(), DomainError> {

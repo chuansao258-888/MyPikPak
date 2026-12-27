@@ -5,12 +5,16 @@ use std::sync::Arc;
 
 pub struct ScrapeRouter {
     pub dmm: Arc<dyn ScrapeSource>,
+    pub javlibrary: Arc<dyn ScrapeSource>,
     pub javdb: Arc<dyn ScrapeSource>,
     pub one_pondo: Arc<dyn ScrapeSource>,
     pub ten_musume: Arc<dyn ScrapeSource>,
     pub pacopacomama: Arc<dyn ScrapeSource>,
     pub carib: Arc<dyn ScrapeSource>,
+    pub carib_pr: Arc<dyn ScrapeSource>,
     pub tokyo_hot: Arc<dyn ScrapeSource>,
+    pub fc2: Arc<dyn ScrapeSource>,
+    pub h4610: Arc<dyn ScrapeSource>,
     /// SRC-M1: the sites of makers; serves only the labels of its table.
     pub maker: Arc<dyn ScrapeSource>,
 }
@@ -29,11 +33,12 @@ impl ScrapeRouter {
             CodeKind::D2Pass(D2PassVariant::Pacopacomama) => {
                 (self.pacopacomama.as_ref(), Site::Pacopacomama)
             }
+            CodeKind::D2Pass(D2PassVariant::CaribPr) => (self.carib_pr.as_ref(), Site::CaribPr),
             CodeKind::Carib => (self.carib.as_ref(), Site::Carib),
             CodeKind::TokyoHot => (self.tokyo_hot.as_ref(), Site::TokyoHot),
-            CodeKind::Heyzo | CodeKind::Fc2 | CodeKind::Unknown => {
-                (self.javdb.as_ref(), Site::JavDb)
-            }
+            CodeKind::Fc2 => (self.fc2.as_ref(), Site::Fc2),
+            CodeKind::H4610 => (self.h4610.as_ref(), Site::H4610),
+            CodeKind::Heyzo | CodeKind::Unknown => (self.javdb.as_ref(), Site::JavDb),
         }
     }
 }
@@ -69,7 +74,8 @@ impl ScrapeSource for ScrapeRouter {
             let javdb = (self.javdb.as_ref(), Some(Site::JavDb));
             if site == Site::Dmm {
                 let maker = self.maker.serves(lookup.code).then(|| self.maker.as_ref());
-                return in_order(lookup, (primary, Some(site)), maker, javdb).await;
+                let javlibrary = (self.javlibrary.as_ref(), Some(Site::JavLibrary));
+                return in_order(lookup, (primary, Some(site)), maker, javlibrary, javdb).await;
             }
             let hits = lookup.site(primary, Some(site)).await;
             if site == Site::JavDb || hits.as_ref().is_ok_and(|hits| !hits.is_empty()) {
@@ -81,6 +87,7 @@ impl ScrapeSource for ScrapeRouter {
                 for (source, site) in [
                     (self.pacopacomama.as_ref(), Site::Pacopacomama),
                     (self.ten_musume.as_ref(), Site::TenMusume),
+                    (self.carib_pr.as_ref(), Site::CaribPr),
                     (self.carib.as_ref(), Site::Carib),
                 ] {
                     if let Ok(hits) = lookup.site(source, Some(site)).await
@@ -99,6 +106,8 @@ impl ScrapeSource for ScrapeRouter {
     }
 
     fn refusing_source(&self) -> Option<ScrapeSourceKind> {
-        self.javdb.refusing_source()
+        self.javdb
+            .refusing_source()
+            .or_else(|| self.javlibrary.refusing_source())
     }
 }

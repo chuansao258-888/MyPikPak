@@ -70,6 +70,10 @@ impl ScrapeHttp for ItemHttp<'_> {
         self.0.send_with_budget(request, Some(self.1))
     }
 
+    fn ready(&self, site: Site) -> LibraryFuture<'_, ()> {
+        self.0.ready(site)
+    }
+
     fn cover_budget<'a>(&'a self, work: LibraryFuture<'a, ()>) -> LibraryFuture<'a, ()> {
         Box::pin(async move { self.1.cover(work).await.unwrap_or(Ok(())) })
     }
@@ -224,9 +228,13 @@ fn timed_out() -> Result<ScrapeOutcome, DomainError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    use crate::library::D2PassVariant;
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+    };
     use std::time::Duration;
 
     struct NoHttp;
@@ -285,7 +293,11 @@ mod tests {
             })
         }
         fn refusing_source(&self) -> Option<ScrapeSourceKind> {
-            (self.id == "javdb").then_some(ScrapeSourceKind::JavDb)
+            match self.id {
+                "javdb" => Some(ScrapeSourceKind::JavDb),
+                "javlibrary" => Some(ScrapeSourceKind::JavLibrary),
+                _ => None,
+            }
         }
         fn serves(&self, code: &str) -> bool {
             self.id != "maker" || code.starts_with("KV-")
@@ -295,41 +307,57 @@ mod tests {
     struct Rig {
         router: ScrapeRouter,
         dmm: Arc<Fake>,
+        javlibrary: Arc<Fake>,
         javdb: Arc<Fake>,
         one: Arc<Fake>,
         ten: Arc<Fake>,
         paco: Arc<Fake>,
         carib: Arc<Fake>,
+        carib_pr: Arc<Fake>,
         tokyo: Arc<Fake>,
+        fc2: Arc<Fake>,
+        h4610: Arc<Fake>,
         maker: Arc<Fake>,
     }
     fn rig() -> Rig {
         let dmm = Arc::new(Fake::new("dmm"));
+        let javlibrary = Arc::new(Fake::new("javlibrary"));
         let javdb = Arc::new(Fake::new("javdb"));
         let one = Arc::new(Fake::new("1pondo"));
         let ten = Arc::new(Fake::new("10musume"));
         let paco = Arc::new(Fake::new("paco"));
         let carib = Arc::new(Fake::new("carib"));
+        let carib_pr = Arc::new(Fake::new("caribpr"));
         let tokyo = Arc::new(Fake::new("tokyohot"));
+        let fc2 = Arc::new(Fake::new("fc2"));
+        let h4610 = Arc::new(Fake::new("h4610"));
         let maker = Arc::new(Fake::new("maker"));
         Rig {
             router: ScrapeRouter {
                 dmm: dmm.clone(),
+                javlibrary: javlibrary.clone(),
                 javdb: javdb.clone(),
                 one_pondo: one.clone(),
                 ten_musume: ten.clone(),
                 pacopacomama: paco.clone(),
                 carib: carib.clone(),
+                carib_pr: carib_pr.clone(),
                 tokyo_hot: tokyo.clone(),
+                fc2: fc2.clone(),
+                h4610: h4610.clone(),
                 maker: maker.clone(),
             },
             dmm,
+            javlibrary,
             javdb,
             one,
             ten,
             paco,
             carib,
+            carib_pr,
             tokyo,
+            fc2,
+            h4610,
             maker,
         }
     }
@@ -367,15 +395,54 @@ mod tests {
         r.tokyo.hits();
         assert_eq!(first_id(&r, "N1500").await, "tokyohot");
 
-        // HEYZO has no phase-one official source; FC2 uses JavDB directly.
+        // HEYZO has no phase-one official source; FC2 has its own site first.
         let r = rig();
         r.javdb.hits();
         assert_eq!(first_id(&r, "HEYZO-1234").await, "javdb");
         assert_eq!(r.one.calls() + r.carib.calls() + r.tokyo.calls(), 0);
 
         let r = rig();
-        r.javdb.hits();
-        assert_eq!(first_id(&r, "FC2-PPV-1234567").await, "javdb");
+        r.fc2.hits();
+        assert_eq!(first_id(&r, "FC2-PPV-1234567").await, "fc2");
+        assert_eq!(r.javdb.calls(), 0);
+    }
+
+    async fn first_of(rig: &Rig, code: &str, kind: CodeKind) -> String {
+        let hits = rig.router.lookup_kind(&NoHttp, code, Some(kind)).await;
+        hits.unwrap()[0].candidate_id.clone()
+    }
+
+    #[tokio::test]
+    async fn sbr_r15_each_site_only_gets_its_own_numbers() {
+        let r = rig();
+        r.carib_pr.hits();
+        let kind = CodeKind::D2Pass(D2PassVariant::CaribPr);
+        assert_eq!(first_of(&r, "010121_001", kind).await, "caribpr");
+        assert_eq!((r.carib.calls(), r.fc2.calls(), r.h4610.calls()), (0, 0, 0));
+
+        let r = rig();
+        r.h4610.hits();
+        assert_eq!(first_id(&r, "C0930-KI220101").await, "h4610");
+        assert_eq!(
+            (r.carib_pr.calls(), r.fc2.calls(), r.carib.calls()),
+            (0, 0, 0)
+        );
+    }
+
+    #[tokio::test]
+    async fn sbr_r15_javdb_comes_after_the_own_site() {
+        for (code, kind) in [
+            ("FC2-PPV-1234567", CodeKind::Fc2),
+            ("010121_001", CodeKind::D2Pass(D2PassVariant::CaribPr)),
+            ("H0930-ORI1000", CodeKind::H4610),
+        ] {
+            let r = rig();
+            r.javdb.hits();
+            assert_eq!(first_of(&r, code, kind).await, "javdb");
+            let own = r.fc2.calls() + r.carib_pr.calls() + r.h4610.calls();
+            assert_eq!((own, r.javdb.calls()), (1, 1), "{code}");
+            assert_eq!(r.javlibrary.calls(), 0, "{code}");
+        }
     }
 
     #[tokio::test]
@@ -408,6 +475,10 @@ mod tests {
     fn lc60_the_router_names_the_source_that_can_refuse() {
         let router = rig().router;
         assert_eq!(router.refusing_source(), Some(ScrapeSourceKind::JavDb));
+        assert_eq!(
+            router.javlibrary.refusing_source(),
+            Some(ScrapeSourceKind::JavLibrary)
+        );
         assert_eq!(router.dmm.refusing_source(), None);
     }
 
@@ -433,8 +504,13 @@ mod tests {
         }
     }
 
-    struct NoCovers;
-    impl CoverResolver for NoCovers {
+    /// Covers that ask nothing: every address gives the same picture and is written down.
+    #[derive(Default)]
+    pub(crate) struct FixedCovers {
+        pub picture: &'static [u8],
+        pub asked: Mutex<Vec<String>>,
+    }
+    impl CoverResolver for FixedCovers {
         fn resolve<'a>(
             &'a self,
             _: &'a dyn ScrapeHttp,
@@ -443,8 +519,9 @@ mod tests {
         ) -> LibraryFuture<'a, ()> {
             Box::pin(async { Ok(()) })
         }
-        fn image<'a>(&'a self, _: &'a dyn ScrapeHttp, _: &'a str) -> LibraryFuture<'a, Vec<u8>> {
-            Box::pin(async { Ok(vec![]) })
+        fn image<'a>(&'a self, _: &'a dyn ScrapeHttp, url: &'a str) -> LibraryFuture<'a, Vec<u8>> {
+            self.asked.lock().unwrap().push(url.to_owned());
+            Box::pin(async { Ok(self.picture.to_vec()) })
         }
     }
 
@@ -452,7 +529,7 @@ mod tests {
         let sources = Sources {
             primary: Arc::new(Tagged(source)),
             fallback: None,
-            covers: Arc::new(NoCovers),
+            covers: Arc::new(FixedCovers::default()),
         };
         let mut hits = sources.lookup(&NoHttp, "SSIS-001").await.unwrap();
         hits.remove(0).metadata
@@ -493,7 +570,7 @@ mod tests {
             .lookup_kind(
                 &NoHttp,
                 "010121_001",
-                Some(CodeKind::D2Pass(crate::library::D2PassVariant::TenMusume)),
+                Some(CodeKind::D2Pass(D2PassVariant::TenMusume)),
             )
             .await
             .unwrap();
@@ -525,6 +602,7 @@ mod tests {
         assert_eq!(r.one.calls(), 1);
         assert_eq!(r.paco.calls(), 1);
         assert_eq!(r.ten.calls(), 1);
+        assert_eq!(r.carib_pr.calls(), 1);
     }
 
     #[tokio::test(start_paused = true)]

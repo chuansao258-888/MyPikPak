@@ -183,7 +183,8 @@ describe("page 刮削", () => {
     await show(fake.port);
     expect(rowOf("b")).toHaveTextContent("2 部作品，请选择");
     press("b", "选择作品");
-    fireEvent.click(await screen.findByRole("menuitem", { name: "示例版本二" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "示例版本二" }));
+    fireEvent.click(screen.getByRole("button", { name: "用这部" }));
     expect(rowOf("b")).toHaveTextContent("匹配");
     expect(rowOf("b")).toHaveFocus();
     expect(fake.calls.scrapeChoose).toHaveBeenCalledWith(expect.objectContaining({ folderId: "b", candidateId: "two" }));

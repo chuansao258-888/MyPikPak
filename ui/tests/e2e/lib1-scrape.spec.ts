@@ -52,7 +52,9 @@ for (const width of [1440, 980]) {
     }
     await expect(card.getByRole("button", { name: "写入云盘（0）", exact: true })).toBeDisabled();
     await ambiguous.getByRole("button", { name: "选择作品", exact: true }).click();
-    await page.getByRole("menuitem", { name: /特别版/ }).click();
+    const candidates = page.getByRole("dialog", { name: /有 2 部作品，选哪部？/ });
+    await candidates.getByRole("radio", { name: /特别版/ }).click();
+    await candidates.getByRole("button", { name: "用这部" }).click();
     const commit = card.getByRole("button", { name: "写入云盘（1）", exact: true });
     await expect(commit).toBeEnabled();
     await commit.click();

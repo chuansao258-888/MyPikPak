@@ -233,3 +233,25 @@ pub(crate) const STREAM_CHUNK_RETRY_POLICY: RetryPolicy = RetryPolicy {
 
 /// A live list of one cloud folder for a library write or an undo ends here.
 pub const LIBRARY_LIVE_LIST_MAX_PAGES: usize = 100;
+
+// Site window (SBR-R8)
+/// Wait between reads of a newly navigated JavLibrary document.
+pub const SITE_WINDOW_LOAD_POLL_MS: u64 = 100;
+/// Wait between retries while an old browser profile directory is released.
+pub const SITE_WINDOW_FORGET_POLL_MS: u64 = 200;
+/// Poll cadence for settling a page, waiting for the user and closing an idle window.
+pub const SITE_WINDOW_POLL_MS: u64 = 500;
+/// Upper bound for a window to report Destroyed and for a profile directory to be released.
+pub const SITE_WINDOW_CLOSE_MS: u64 = 5_000;
+/// Upper bound for one navigation to expose its new document.
+pub const SITE_WINDOW_LOAD_MS: u64 = 10_000;
+/// Upper bound for a check of JavLibrary to pass by itself; it was seen to take 10 s.
+pub const SITE_WINDOW_SETTLE_MS: u64 = 30_000;
+/// Idle lifetime of the hidden JavLibrary window after its last use.
+pub const SITE_WINDOW_IDLE_MS: u64 = 300_000;
+/// How long the user may take on a check or age question after pressing the button.
+pub const SITE_WINDOW_OPEN_MS: u64 = 600_000;
+/// How long an unanswered check keeps automatic work away from the site.
+pub const SITE_WINDOW_BLOCKED_MS: u64 = 1_800_000;
+/// How long a site that did not answer is not asked again.
+pub const SITE_WINDOW_UNREACHABLE_MS: u64 = 300_000;

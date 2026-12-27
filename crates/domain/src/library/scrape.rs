@@ -14,6 +14,10 @@ pub enum ScrapeSourceKind {
     TokyoHot,
     /// SRC-M1: the site of the maker of the label KV.
     KnightsVisual,
+    JavLibrary,
+    Fc2,
+    CaribPr,
+    H4610,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]

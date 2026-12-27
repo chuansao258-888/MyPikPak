@@ -1,4 +1,5 @@
 //! Tokyo-Hot official search + detail pages (SCRX-U2, R9/R10).
+use super::shared::{clock_minutes, own_site};
 use crate::dom::{selector, text};
 use mypikpak_core::library::ports::*;
 use mypikpak_domain::{error::DomainError, library::*};
@@ -6,7 +7,7 @@ use scraper::{ElementRef, Html, Selector};
 
 pub const HOST: &str = "www.tokyo-hot.com";
 
-pub struct TokyoHot;
+own_site!(TokyoHot);
 
 /// LIB-B77 a: the id of the product link whose `/product/<id>/` equals `code`,
 /// else of the first one whose picture names exactly `code` (case-insensitive;
@@ -81,18 +82,6 @@ fn cover_url(doc: &Html, code: &str, id: &str) -> Result<String, DomainError> {
         .min_by_key(|(priority, _)| *priority)
         .map(|(_, url)| url.to_string())
         .unwrap_or_default())
-}
-
-fn clock_minutes(value: &str) -> Option<u32> {
-    let parts = value
-        .split(':')
-        .map(|p| p.trim().parse::<u32>().ok())
-        .collect::<Option<Vec<_>>>()?;
-    match parts.as_slice() {
-        [h, m, s] => Some((h * 3600 + m * 60 + s) / 60),
-        [m, s] => Some((m * 60 + s) / 60),
-        _ => None,
-    }
 }
 
 fn detail_rows(doc: &Html) -> Result<Vec<(String, ElementRef<'_>)>, DomainError> {
@@ -213,14 +202,4 @@ async fn lookup(http: &dyn ScrapeHttp, code: &str) -> Result<Vec<ScrapeCandidate
         return Ok(vec![]);
     }
     Ok(vec![detail(&html, code, &id)?])
-}
-
-impl ScrapeSource for TokyoHot {
-    fn lookup<'a>(
-        &'a self,
-        http: &'a dyn ScrapeHttp,
-        code: &'a str,
-    ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
-        Box::pin(lookup(http, code))
-    }
 }

@@ -35,6 +35,12 @@ describe("SCT preview states", () => {
     expect(rows.filter((row) => row.outcome.kind === "not_found")).toHaveLength(2);
     expect(rows.filter((row) => row.refusedBy === "jav_db")).toHaveLength(1);
     expect(rows.slice(0, 4).map((row) => row.outcome.kind === "matched" && row.outcome.value.cover)).toEqual(["no_official_cover", "cover_unreachable", "jav_db_clean", "jav_db_marked"]);
+    const pictures = await port.candidatePictures({ ...session, jobId: "preview-scrape", folderId: rows[7]!.folderId });
+    expect(pictures.pictures).toHaveLength(2);
+    expect(pictures.pictures[0]?.candidateId).toBe("one");
+    expect(pictures.pictures[0]?.url).toMatch(/^data:image\/svg\+xml/);
+    expect(pictures.pictures[1]).toEqual({ candidateId: "two", url: null });
+    expect(await port.workLength({ ...session, folderId: rows[7]!.folderId })).toEqual({ minutes: 121 });
     await port.scrapeChoose({ ...session, jobId: "preview-scrape", folderId: rows[7]!.folderId, candidateId: "two" });
     expect((await results(port)).rows[7]?.outcome.kind).toBe("matched");
     expect((await port.workDetails({ ...session, folderIds: [rows[0]!.folderId] }))[0]?.title).toContain("影库示例作品");

@@ -2,8 +2,8 @@ use super::fold_facet_query;
 use mypikpak_domain::library::{NfoMetadata, ScrapeDiff};
 
 /// B12 works field by field, whereas B21 unions individual values within fields.
-pub fn fill(primary: &mut NfoMetadata, fallback: &NfoMetadata) {
-    merge(primary, fallback, &[], false);
+pub fn fill(primary: &mut NfoMetadata, fallback: &NfoMetadata, has_cover: bool) {
+    merge(primary, fallback, &[], false, !has_cover);
 }
 /// LIB-B21 holds for tags and directors; performers come from the source (user 2026-12-28).
 pub fn additive(
@@ -11,13 +11,14 @@ pub fn additive(
     incoming: &NfoMetadata,
     removed: &[(String, String)],
 ) -> ScrapeDiff {
-    merge(current, incoming, removed, true)
+    merge(current, incoming, removed, true, true)
 }
 fn merge(
     current: &mut NfoMetadata,
     incoming: &NfoMetadata,
     removed: &[(String, String)],
     union: bool,
+    fill_landscape: bool,
 ) -> ScrapeDiff {
     let mut additions = NfoMetadata::default();
     let blocked = |kind: &str, value: &str| {
@@ -42,11 +43,13 @@ fn merge(
         studio,
         label,
         series,
-        landscape,
         fanart,
         javdb_id,
         website
     );
+    if fill_landscape {
+        scalar!(landscape);
+    }
     if current.runtime_min.is_none() {
         current.runtime_min = incoming.runtime_min;
         additions.runtime_min = incoming.runtime_min;
@@ -161,6 +164,8 @@ fn merge(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mypikpak_domain::library::{CoverSource, ScrapeCandidate, ScrapeSourceKind};
+
     fn sample() -> NfoMetadata {
         NfoMetadata {
             title: "first".into(),
@@ -178,9 +183,30 @@ mod tests {
                 studio: "s".into(),
                 ..Default::default()
             },
+            false,
         );
         assert_eq!(a.tags, ["A"]);
         assert_eq!(a.studio, "s");
+    }
+    #[test]
+    fn sbr_r7_a_fill_brings_no_reference_picture_to_a_covered_hit() {
+        let reference = NfoMetadata {
+            landscape: "https://example.test/reference.jpg".into(),
+            ..Default::default()
+        };
+        let mut hit = ScrapeCandidate {
+            candidate_id: "dmm".into(),
+            source: ScrapeSourceKind::Dmm,
+            metadata: NfoMetadata::default(),
+            cover: CoverSource::DmmOfficialHd,
+            diff: ScrapeDiff::default(),
+        };
+        fill(&mut hit.metadata, &reference, hit.cover.has_picture());
+        assert!(hit.metadata.landscape.is_empty());
+
+        hit.cover = CoverSource::NoOfficialCover;
+        fill(&mut hit.metadata, &reference, hit.cover.has_picture());
+        assert_eq!(hit.metadata.landscape, reference.landscape);
     }
     #[test]
     fn lib_b21_multi_valued_union_never_removes() {

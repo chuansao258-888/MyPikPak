@@ -5,10 +5,11 @@
     clippy::expect_used,
     clippy::panic
 )]
+use mypikpak_core::library::extract_code;
 use mypikpak_core::library::organize::{
     NameFit, NameNumbers, NameShape, better_match, classify_file_name, classify_folder_name,
-    compare_pair_names, decide_group, own_folder_name, pair_ticked, same_work_parts, scan_numbers,
-    title_text,
+    compare_pair_names, decide_group, family_number, own_folder_name, pair_ticked, same_work_parts,
+    scan_numbers, title_text,
 };
 use mypikpak_domain::library::{
     FamilyNumber, OrganizeDecision, OrganizeEntry, OrganizeEntryKind, OrganizeReason,
@@ -431,4 +432,12 @@ fn lib_b42_better_match_keeps_unit_suffixes() {
     );
     let as_video = vec![(key("tokyo_hot:N", "501"), unit.to_owned(), true)];
     assert_eq!(better_match("n0600.other", video, &as_video), None);
+}
+
+#[test]
+fn sbr_r15_the_sister_sites_are_never_one_work() {
+    let work = |name: &str| family_number(&extract_code(name, &[]).unwrap());
+    assert_eq!(work("h4610-ori1234.mp4"), work("H4610 ORI1234 photos"));
+    assert_ne!(work("C0930-KI220101"), work("H0930-KI220101"));
+    assert_ne!(work("H4610-ORI1234"), work("H4610-KI1234"));
 }

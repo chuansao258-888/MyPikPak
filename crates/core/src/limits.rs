@@ -192,6 +192,7 @@ pub const LIBRARY_MANUAL_CODE_MAX_CHARS: usize = 40;
 pub const LIBRARY_VIDEO_SHARE_PERCENT: i64 = 10;
 pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500;
 pub const SCRAPE_JAVDB_THROTTLE_SPACING_MS: u64 = 5_000;
+pub const SCRAPE_JAVLIBRARY_THROTTLE_SPACING_MS: u64 = 5_000;
 /// FB-05: hard wall-clock cap for scraping one library item.
 #[allow(dead_code)]
 pub const SCRAPE_ITEM_BUDGET_MS: u64 = 15_000;
