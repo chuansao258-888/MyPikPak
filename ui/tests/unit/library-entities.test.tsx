@@ -113,7 +113,7 @@ describe("LIB-1c entity surfaces", () => {
       const count = tagView.container.querySelector<HTMLElement>(".mp-lib-tag-row-count")!;
       expect(name).toHaveAttribute("title", longName);
       expect(getComputedStyle(row).gap).toBe("8px");
-      expect(getComputedStyle(name).overflow).toBe("clip visible");
+      expect(getComputedStyle(name).overflow).toBe("hidden");
       expect(getComputedStyle(name).textOverflow).toBe("ellipsis");
       expect(getComputedStyle(name).whiteSpace).toBe("nowrap");
       expect(getComputedStyle(count).flexShrink).toBe("0");
