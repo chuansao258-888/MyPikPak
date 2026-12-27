@@ -38,6 +38,11 @@ function makeVersionFixture() {
     const full = path.join(dir, relative);
     mkdirSync(path.dirname(full), { recursive: true });
     copyFileSync(path.join(root, relative), full);
+    // Right after a release the change log has no open section yet; a bump needs one.
+    if (!relative.startsWith('CHANGELOG')) continue;
+    const text = readFileSync(full, 'utf8');
+    const open = relative.includes('zh-CN') ? '## [未发布]' : '## [Unreleased]';
+    if (!text.includes(open)) writeFileSync(full, text.replace(/^## \[/m, `${open}\n\n## [`));
   }
   return dir;
 }

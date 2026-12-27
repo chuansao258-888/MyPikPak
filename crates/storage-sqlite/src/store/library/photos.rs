@@ -66,9 +66,10 @@ JOIN library_actor_photos AS p
   ON p.account_scope=e.account_scope AND p.folded_name=e.folded_name AND p.state='ok'
 WHERE e.account_scope=?1 AND e.kind='actor' AND e.entity_id IN (__IDS__)";
 
+// The asked performers first, by their id: with many ids the planner else walks every photo.
 const ACTOR_PHOTO_REFS_SQL: &str = "SELECT e.entity_id,p.checked_at
-FROM library_entities AS e
-JOIN library_actor_photos AS p INDEXED BY idx_library_actor_photos_state
+FROM library_entities AS e NOT INDEXED
+CROSS JOIN library_actor_photos AS p INDEXED BY idx_library_actor_photos_state
   ON p.account_scope=e.account_scope AND p.folded_name=e.folded_name AND p.state='ok'
 WHERE e.account_scope=?1 AND e.kind='actor' AND e.entity_id IN (__IDS__)";
 
@@ -459,12 +460,11 @@ mod plan_tests {
             page_plan.contains(PHOTO_STATE_SEARCH),
             "actor first page left join: {page_plan}"
         );
-        let refs_sql = ACTOR_PHOTO_REFS_SQL.replace("__IDS__", "?");
-        let refs_plan = plan(
-            conn,
-            &refs_sql,
-            &[Value::Text("a".into()), Value::Integer(1)],
-        );
+        // A page asks for 100 performers; one id alone gets a good plan in any case.
+        let refs_sql = ACTOR_PHOTO_REFS_SQL.replace("__IDS__", &["?"; 100].join(","));
+        let mut refs_values = vec![Value::Text("a".into())];
+        refs_values.extend((1..=100).map(Value::Integer));
+        let refs_plan = plan(conn, &refs_sql, &refs_values);
         assert!(
             refs_plan.contains(PHOTO_STATE_SEARCH),
             "100 addresses covering photo state index: {refs_plan}"

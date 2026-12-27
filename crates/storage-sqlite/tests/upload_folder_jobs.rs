@@ -977,15 +977,18 @@ fn perf_lup_folder_job_plans_at_scale() {
     let mut conn = Connection::open_in_memory().unwrap();
     migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
     let started = std::time::Instant::now();
+    // Without ANALYZE: the app never runs it, and with it SQLite picks other plans.
     seed_jobs(&mut conn, 300, 800);
-    conn.execute_batch("ANALYZE").unwrap();
     eprintln!("perf_lup seed elapsed={:?}", started.elapsed());
     let count = explain(
         &mut conn,
         "SELECT COUNT(*) FROM upload_tasks WHERE account_scope=?1 AND folder_job_id=?2 AND state='failed'",
         &[ACCOUNT, "j0"],
     );
-    assert!(count.contains("SEARCH") && count.contains("idx_upload_tasks_folder_job"));
+    assert!(
+        count.contains("SEARCH") && count.contains("idx_upload_tasks_folder_job"),
+        "{count}"
+    );
     let started = std::time::Instant::now();
     let failures: i64 = conn
         .query_row(

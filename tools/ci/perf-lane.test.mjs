@@ -38,7 +38,7 @@ test('perf lane finds the repository budgets', () => {
   const plan = planLane(repositoryFiles());
   assert.deepEqual([...plan.keys()].sort(), ['core', 'desktop', 'storage-sqlite']);
   // Guard fixtures under tests/support are strings, not budgets.
-  assert.deepEqual([...plan.get('desktop').targets], ['--test bef_overhead']);
+  assert.deepEqual([...plan.get('desktop').targets], ['--lib', '--test bef_overhead']);
   const total = [...plan.values()].reduce((sum, { names }) => sum + names.length, 0);
   assert.ok(total >= 18, `only ${total} perf tests found`);
 });

@@ -76,6 +76,7 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 - **A new folder or a rename without network left an entry that does not exist, and 重新核对 could not remove it.** A request that was never sent now fails at once and the list goes back; when the result is uncertain, the check shows what is really there.
 - **A manual refresh without a network showed no message.** It now shows 「刷新失败，显示的是上次的内容」 and leaves the files already shown in place.
 - Selecting files while a batch rename runs no longer puts one bottom bar over the other.
+- Performer photos show faster in a library with many performers.
 
 #### Removed
 
