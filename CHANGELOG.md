@@ -4,23 +4,64 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 简体中文：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)
 
-## [Unreleased]
+## [0.12.0] - 2026-12-27
+
+Everything that changed since the last stable version, 0.10.0. The sections of the betas below hold the details.
 
 ### Added
+
+- **影库 (Library).** Import cloud folders and browse them by work, performer, series, studio, tag and list. Titles, performers, covers and Chinese subtitles can be looked up and are written to the drive after you confirm. Tags can be edited by hand.
+- **Look-ups have a page in 传输.** 传输 now has four parts: PC downloads, uploads, cloud downloads and 刮削. There you follow the progress, choose a match or leave a title out, and write everything to the drive together. The floating ball shows the progress too.
+- **整理文件夹… (Organize folders).** Puts a video and the photo set with the same number into one folder. It lists every change first, moves only what you tick, deletes nothing and can be undone.
+- **Large uploads.** Drop hundreds of folders at once; each has one row with its progress. An upload goes on after a restart, is compared with the drive at the end, and sends missing files again.
+- **Pictures of performers, and covers.** Covers are looked up at DMM, MGStage, the maker's own site and JavDB, in this order. The preview says when a cover has a watermark, and such a cover never replaces one you already have. Uncensored titles (东热, 一本道, 加勒比 and others) get their data and covers from their own sites.
+- **More cloud download links.** ed2k, thunder and FTP links and torrent files. Copying a magnet link, or clicking one in the browser, opens a small window with a preview and a choice of the folder.
+- **解包为文件夹 (Unpack to folder)** turns a `.tar` made by 打包为 tar back into a folder.
+- **A full drive** is recognized in uploads, cloud downloads, saved shares, extraction, copies, restores and library writes. The message says what is done and what is not.
+- The location picker can search folders. Uploading, creating and renaming warn about a name that is taken.
+- Files without a preview can be downloaded directly.
+- A diagnostics package can be exported with one click. Account data in it is redacted.
+
+### Changed
+
+- One click selects, a double-click or Enter opens, and every page has a right-click menu. In dialogs Enter confirms and Esc cancels.
+- The status of shares and the rules for moving and copying match the official client. A share can be cancelled in any status.
+- A search for a number ignores the hyphen.
+- Controls, dialogs, menus and messages look the same on every page, and the color of the text follows the wallpaper.
+- The player uses a newer libmpv (mpv 0.42.0).
+
+### Fixed
+
+- On accounts with very many files the first folder no longer stays blank for about ten seconds after the start, and creating a folder no longer waits for many seconds.
+- Videos, pictures and documents no longer fail to open at random. After a lost connection the player gets a new link and continues at the same position; if that fails, it shows the reason and 重试.
+- Without a network, a new folder, a rename or a refresh fails with a message at once and leaves no entry that does not exist.
+- Archives that contain a folder open, and 打包为 tar works again.
+- After an unfinished upload is removed, uploading the same file again keeps its name.
+- With 「覆盖已有封面」 ticked the old cover goes to the trash and no longer stays beside the new one, and 影库 shows the new cover at once. Without the tick the cover you have is kept.
+- After JavDB refuses, the app stops asking it and tries again after an hour.
+
+### Removed
+
+- The card for files that have no preview no longer has 用默认应用打开 (open with the default app): it never worked for files on the drive. Download the file first.
+
+### Changes after beta.10
+
+#### Added
 
 - **传输 has a page 刮削.** Look-ups of 影库 now stand beside downloads and uploads: follow the progress, filter by result, choose a match, leave a title out or retry it one by one, then write them to the drive together. You can keep choosing while titles are written, and stop at any time. The header of 影库 no longer shows the progress; one notice with 「查看」 leads to the page.
 - While titles are looked up or written, the floating ball has a tab 刮削 with the progress and the newest titles.
 - **云下载 moved into 传输**, beside PC downloads and uploads, so the sidebar has one entry less.
 
-### Changed
+#### Changed
 
 - 刮削 on the page of a work, or with one work selected, shows and writes this work only. The results of other titles are in 传输 › 刮削.
 - The bar for selected works in 影库 names its actions, and 刮削 has its own icon instead of a magnifying glass.
 - **More titles get data and a cover.** 刮削 now asks in one order: DMM, the maker's own site (Knights Visual for KV), then JavDB. What the first one leaves empty is filled by the next. A JavDB cover with a mark is taken when nothing else has one; it is labelled 「JavDB 封面 · 带水印」 in the preview and never replaces a cover that is already in the folder.
 - When a title gets no cover, the preview says whether none was found or whether the picture could not be fetched this time.
 
-### Fixed
+#### Fixed
 
+- **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added. The poster in 影库 changes at once too; before, it took a restart of the app.
 - **A write that was still running was shown as 写入未完成 · 写入中断** on the page of the work, although it then succeeded. Only a write that has really failed is listed there now.
 - The ⋯ menu on the page of a work no longer touches the buttons above it.
 - **The app went on asking JavDB after it was refused.** One kind of refusal was not recognized, so every further title sent another request. The app now stops at the first one and asks again after an hour.
@@ -31,7 +72,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - **A new folder or a rename without network left an entry that does not exist, and 重新核对 could not remove it.** A request that was never sent now fails at once and the list goes back; when the result is uncertain, the check shows what is really there.
 - **A manual refresh without a network showed no message.** It now shows 「刷新失败，显示的是上次的内容」 and leaves the files already shown in place.
 
-### Removed
+#### Removed
 
 - The card of a file without a preview no longer has 「用默认应用打开」: it could never open a file of the drive. Download the file first.
 
@@ -54,7 +95,6 @@ This build only repairs what the check of beta.9 on a real account found. It has
 ### Fixed
 
 - **整理文件夹… left out folders right after an upload.** They are now known as soon as they are uploaded. The preview reads other unread folders by itself and offers 重试 when it cannot.
-- **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added. The poster in 影库 changes at once too; before, it took a restart of the app.
 - **JavDB was reported as unavailable although it answered.** The app took an ordinary JavDB page for a check of the site and asked it nothing more for an hour. When JavDB does refuse, the row now says when to try again.
 - **Older titles such as EKDV-321 were not found on DMM.** DMM keeps them under a number with a prefix of the maker. The app now asks for the known prefixes too.
 - **A video that could not be opened showed only a black window.** The player now shows the reason and a button that closes it.
