@@ -48,12 +48,18 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 
 #### Added
 
+- **影库 has a search.** The page 作品 finds numbers (with or without the hyphen), titles, performers, series and studios, and the numbers beside it follow.
+- **Uploads can show folders or single files only**, and the summary counts both. 云下载 can select several records or all of them and remove them at once.
 - **传输 has a page 刮削.** Look-ups of 影库 now stand beside downloads and uploads: follow the progress, filter by result, choose a match, leave a title out or retry it one by one, then write them to the drive together. You can keep choosing while titles are written, and stop at any time. The header of 影库 no longer shows the progress; one notice with 「查看」 leads to the page.
 - While titles are looked up or written, the floating ball has a tab 刮削 with the progress and the newest titles.
 - **云下载 moved into 传输**, beside PC downloads and uploads, so the sidebar has one entry less.
 
 #### Changed
 
+- **The rows of 传输 have the same buttons.** 打开文件夹 is one button everywhere, and the menu behind the three dots is now a delete button. With a selection only the bar at the bottom deletes; the header shows the count. Shift selects a range.
+- **Performers carry the Japanese name of the source**, and only women are listed. When a title is looked up again, the preview names the performers that leave. English names written earlier are replaced by looking the title up once more.
+- Pictures of performers come from DMM first and use at most two titles an hour of JavDB, so that its limit is left for 刮削.
+- When JavDB limits the access, the message says from what time a retry makes sense.
 - 刮削 on the page of a work, or with one work selected, shows and writes this work only. The results of other titles are in 传输 › 刮削.
 - **The bar for selected items looks the same everywhere.** On every page it shows icons only, and the name appears as soon as the pointer is on one. 刮削 has its own icon instead of a magnifying glass.
 - **The back button and the path no longer scroll away.** On the pages of performers, series, tags and works in 影库, in lists, in duplicate files and in a shared link, you can go back from anywhere on the page.
@@ -62,6 +68,9 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 
 #### Fixed
 
+- **Performers, series and tags showed too many works.** Works that are no longer in 影库 were counted too. Now only the visible ones count.
+- Fetching the pictures of performers goes on when you leave the page, and the app now says so.
+- The pages of a performer or a series no longer leave a large gap between the title and the path.
 - **One work that needs a login shut JavDB for an hour.** JavDB shows uncensored and FC2 works to signed-in users only. The app took that for a refusal, and no later work was found. Now it skips only works of this kind and looks up the others as usual.
 - **When several works share a number, nothing told which one to take.** Only titles were listed, and long ones lay on each other. Each work now shows its maker, date, length and performers.
 - **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added. The poster in 影库 changes at once too; before, it took a restart of the app.
