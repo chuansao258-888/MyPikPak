@@ -62,6 +62,7 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 
 #### Fixed
 
+- **One work that needs a login shut JavDB for an hour.** JavDB shows uncensored and FC2 works to signed-in users only. The app took that for a refusal, and no later work was found. Now it skips only works of this kind and looks up the others as usual.
 - **When several works share a number, nothing told which one to take.** Only titles were listed, and long ones lay on each other. Each work now shows its maker, date, length and performers.
 - **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added. The poster in 影库 changes at once too; before, it took a restart of the app.
 - **A write that was still running was shown as 写入未完成 · 写入中断** on the page of the work, although it then succeeded. Only a write that has really failed is listed there now.

@@ -142,6 +142,7 @@ export const errors: Record<string, string> = {
   "trash.load_failed": "读取回收站失败，请重试。",
   "trash.append_failed": "加载下一页失败，已保留当前已加载条目。",
   "trash.invalid_response": "读取回收站失败，请重试。",
+  "library.scrape.login_required": "JavDB 要登录才能看这类作品",
   "library.scrape.source_unavailable": "来源暂时不可用",
   "library.write.failed": "写入未完成，请重试。",
 };

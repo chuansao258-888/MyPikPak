@@ -17,3 +17,9 @@ it("UI-22 an unknown code gets a general sentence, never the code", () => {
 it("UI-22 a messageKey input resolves through the same table", () => {
   expect(reason("library.scrape.source_unavailable")).toBe("来源暂时不可用");
 });
+
+
+it("lc85 login required text", () => {
+  expect(reason("scrape_login_required")).toBe("JavDB 要登录才能看这类作品");
+  expect(reason("library.scrape.login_required")).toBe("JavDB 要登录才能看这类作品");
+});

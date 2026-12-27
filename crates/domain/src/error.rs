@@ -29,6 +29,7 @@ pub enum DomainError {
     CaptchaCancelled,
     NetworkFailed,
     ScrapeSourceUnavailable,
+    ScrapeLoginRequired,
     StorageFailed,
     Cancelled,
     DriveNotFound,

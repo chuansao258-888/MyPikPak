@@ -57,7 +57,7 @@ export const library = {
     discardResultsConfirmBody: (count: number) => `将丢弃已查到的 ${formatCount(count)} 条结果，尚未写入云盘。`,
     manual: "手动填番号", save: "保存", saveFailed: "番号保存失败，请重试", codeInvalid: "番号格式不对",
     error: "操作失败，请重试", invalid_input: "请先在作品页填写有效番号", upload_rejected: "云盘拒绝了上传，请重试",
-    network_failed: "网络连接失败", source_unavailable: "来源暂时不可用", refused: (source: string) => `${source} 限制了访问，约 1 小时后再重试`, cancelled: "已取消", interrupted: "写入中断",
+    network_failed: "网络连接失败", source_unavailable: "来源暂时不可用", login_required: "JavDB 要登录才能看这类作品", refused: (source: string) => `${source} 限制了访问，约 1 小时后再重试`, cancelled: "已取消", interrupted: "写入中断",
     steps: { organize: "整理中", upload: "上传中", replace: "替换中", rename: "重命名中", commit: "保存中", done: "已写入", failed: "失败" },
     sources: { dmm: "DMM", jav_db: "JavDB", one_pondo: "1Pondo", ten_musume: "10musume", pacopacomama: "Pacopacomama", carib: "Caribbeancom", tokyo_hot: "Tokyo-Hot", knights_visual: "Knights Visual" },
     progressPanel: "刮削进度",
