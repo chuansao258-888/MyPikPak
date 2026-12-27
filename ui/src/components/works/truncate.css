@@ -1,7 +1,8 @@
 /* R19: the one truncation utility (used by Truncate / Truncate.Part). Detail
    pages keep the full name and must not use these classes. */
+/* LC-83: cut at the side only. A line is lower than the letters of its font need, so `hidden` took the lower part of g, j, p and y. */
 .mp-text-truncate {
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;

@@ -162,7 +162,6 @@ body:has(.mp-selection-bar[data-open="true"]) {
 .mp-history-header { min-height: 48px; }
 .mp-share-page-header { min-height: 0; }
 .mp-share-page-header p { font-size: var(--font-size-meta); }
-.mp-external-share .mp-share-page-header { padding-top: var(--space-6); }
 
 .mp-content-title-row {
   display: flex;
@@ -216,7 +215,6 @@ body:has(.mp-selection-bar[data-open="true"]) {
   font-weight: 600;
   line-height: 20px;
   color: var(--color-ink-primary);
-  overflow: hidden;
   white-space: nowrap;
 }
 

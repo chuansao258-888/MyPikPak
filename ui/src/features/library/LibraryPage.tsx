@@ -40,6 +40,7 @@ import { LibraryWorkRoute } from "./components/LibraryWorkRoute";
 import { LibraryEmpty } from "./components/LibraryEmpty";
 import { EntitySegment } from "./components/EntitySegment";
 import { EntityHeader } from "./components/EntityHeader";
+import { LibraryTrail } from "./components/LibraryTrail";
 import { MetadataSection } from "./components/MetadataSection";
 import { SubtitleBadge, isSubtitleFile } from "./components/SubtitleBadge";
 import type { BatchTagWork } from "./components/TagDialogs";
@@ -502,7 +503,7 @@ function LibrarySession({
   // One wall for the works page and the entity pages, so that its posters stay mounted from one to the other.
   const wallPage = <>
     {entity && <EntityHeader entity={entity} count={entityCount} thumbnailUrls={thumbs.thumbnailUrls} photoUrls={actorPhotos.photoUrls}
-      onPhotoError={actorPhotos.dropPhotoUrl} trail={trail} onTrail={onTrail} onBack={route.canGoBack ? goBack : undefined} />}
+      onPhotoError={actorPhotos.dropPhotoUrl} />}
     {entity && facetBar}
     <LibraryWall list={model} wallRows={wallRows} onRetry={retryWorks}>{worksRoot}</LibraryWall>
   </>;
@@ -597,7 +598,9 @@ function LibrarySession({
           onManage={(anchor) => setMenuAnchor(menuAnchor ? null : anchor)}
           manageExpanded={Boolean(menuAnchor)}
         />
-        {showFacet && facetBar}
+        {prefs.segment !== "collections" && (selectedWork || entity)
+          ? <div className="mp-work-route-bar"><LibraryTrail crumbs={trail} onSelect={onTrail} onBack={route.canGoBack ? goBack : undefined} /></div>
+          : showFacet && facetBar}
         </div>
       </StickyPageHeader>
       <LibraryMenus
@@ -637,9 +640,6 @@ function LibrarySession({
           ? (openedWork && openedFolder
             ? <WithScrapeJob key={openedWork.folderId}>{(shown) => <LibraryWorkRoute
               job={shown}
-              trail={trail}
-              onTrail={onTrail}
-              onBack={route.canGoBack ? goBack : undefined}
               metadataSection={workMetadata
                 ? <MetadataSection
                   detail={workMetadata}

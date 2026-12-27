@@ -15,7 +15,7 @@
    `.mp-content-scroll` no longer pads for it, so it cannot scroll the panel under the toolbar). */
 .mp-library-panel:has(:is([role="listbox"], [role="grid"], [role="list"], .mp-work-page)) { padding-bottom: var(--list-bottom-clearance); scroll-padding-bottom: var(--list-bottom-clearance); }
 /* UI-68: 片单 scrolls inside its own panels. They end at the page, like the walls of the other tabs, and
-   .mp-collections-content carries the clearance. */
+   .mp-collections-scroll carries the clearance. */
 .mp-library-panel:has(> .mp-library-collections:not([inert])) { padding-bottom: 0; scroll-padding-bottom: 0; }
 /* H0-L03: the title keeps its full width (no 文字裁切); the trailing tools yield first. */
 .mp-library-page .mp-page-title { flex: none; }
@@ -27,7 +27,7 @@
 /* V12: only carries inert for the wall and what belongs to it; it has no box of its own. */
 .mp-library-wall-rows { display: contents; }
 /* UI-83: the path row stands as far below the counts line as that line below the title. */
-.mp-library-content .mp-work-route-bar { margin-top: var(--space-8); }
+.mp-library-sticky-inner > .mp-work-route-bar { margin-top: var(--space-6); }
 .mp-library-landing { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .mp-library-landing .mp-empty-state { max-width: 480px; text-align: center; }
 .mp-library-shelves { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-8) 0 var(--space-14); }
@@ -144,7 +144,7 @@
 
 /* LUR2-5: entering a work/entity page fades the path and title up 6px. */
 @keyframes mp-lib-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.mp-work-route-bar, .mp-work-heading, .mp-lib-entity-bar, .mp-lib-entity-header { animation: mp-lib-page-in var(--motion-duration-normal) var(--motion-ease-standard) both; }
+.mp-work-heading, .mp-lib-entity-header { animation: mp-lib-page-in var(--motion-duration-normal) var(--motion-ease-standard) both; }
 
 /* UI-8 (amends LC-13a): only the segment bar stays fixed (PageHeader controlsPlacement="start"); tools and
    selection summary align to the right edge with no empty hole when nothing is selected. */

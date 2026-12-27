@@ -32,7 +32,7 @@ interface Props {
   restoreAnchor?: PosterRestoreAnchor | null;
 }
 
-export function PosterWall({ labels, entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, scrollSelector = ".mp-cinema-stage", onVisible, onOpen, onPlay, onSelect, onSelectAll, onClearSelection, onContext, loading = false, onLoadMore, restoreAnchor }: Props) {
+export function PosterWall({ labels, entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, scrollSelector = ".mp-collections-scroll", onVisible, onOpen, onPlay, onSelect, onSelectAll, onClearSelection, onContext, loading = false, onLoadMore, restoreAnchor }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleClearKey = useBlankClickClear(containerRef, onClearSelection, selectedIds.length > 0);
   const listRef = useRef<HTMLDivElement>(null);

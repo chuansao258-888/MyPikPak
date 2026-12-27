@@ -76,8 +76,6 @@ describe("APH-R1 actor photo order", () => {
       count={4}
       thumbnailUrls={thumbnails}
       photoUrls={photoUrls}
-      trail={[]}
-      onTrail={vi.fn()}
     />);
     expect(header.container.querySelector(".mp-lib-entity-header .mp-lib-avatar img")?.getAttribute("src")).toBe("photo:101");
     header.unmount();

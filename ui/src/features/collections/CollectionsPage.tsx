@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActionButton, Button, EmptyState, ErrorState, FileList, InlineNotice, LoadingState, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary } from "../../components";
+import { ActionButton, Button, EmptyState, ErrorState, FileList, InlineNotice, LoadingState, OverlayScrim, SelectAllButton, SelectionActionBar, SelectionSummary, StickyPageHeader } from "../../components";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
 import type { CollectionsPort } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
@@ -12,6 +12,7 @@ import { useThumbnails } from "../../components/useThumbnails";
 import { CollectionTree } from "./components/CollectionTree";
 import { CollectionDialogs } from "./components/CollectionDialogs";
 import { CollectionOverview } from "./components/CollectionOverview";
+import { ChildCollectionStrip } from "./components/ChildCollectionStrip";
 import { CollectionPageHeader } from "./components/CollectionPageHeader";
 import { useTreeDrag } from "./hooks/useTreeDrag";
 import { useCollectionPreferences } from "./hooks/useCollectionPreferences";
@@ -88,7 +89,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   );
   const childPreviews = useChildCollectionPreviews(port, drivePort, sessionId, childNodes);
   const [stageScrolled, setStageScrolled] = useState(false);
-  const contentRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const onOverview = useCallback(() => collections.setActiveId(null), [collections.setActiveId]);
   const restoreCollection = useCallback((id: string | null) => {
     collections.setActiveId(collections.tree.some((node) => node.collectionId === id) ? id : null);
@@ -196,7 +197,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       const now = document.activeElement;
       if (now !== focusAtRoute && now && now !== document.body) return;
       // LIB-B28: hosted in 影库 the collection title is an h2 (one h1 per page).
-      content.querySelector<HTMLElement>("h1, .mp-cinema-title h2")?.focus({ preventScroll: true });
+      content.parentElement?.querySelector<HTMLElement>("h1, .mp-cinema-title h2")?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [routeKey]);
@@ -549,21 +550,16 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     />}
     <section
       className="mp-collections-content mp-cinema-stage mp-content-panel"
-      ref={contentRef}
       aria-label={zhCN.common.collectionsHeader.title(hostedInLibrary)}
-      tabIndex={-1}
-      data-focus-sink
       data-work-glow={workGlowUrl ? "true" : undefined}
-      data-scrolled={stageScrolled ? "true" : "false"}
-      onScroll={(event) => setStageScrolled(event.currentTarget.scrollTop > 2)}
     >
       {workGlowUrl && <div className="mp-work-glow" aria-hidden="true" style={{ "--work-glow": `url("${workGlowUrl}")` } as React.CSSProperties}><span /></div>}
-      <CollectionPageHeader hostedInLibrary={hostedInLibrary} tree={collections.tree} activeId={collections.activeId} view={view}
+      <StickyPageHeader><CollectionPageHeader hostedInLibrary={hostedInLibrary} tree={collections.tree} activeId={collections.activeId} view={view}
         filter={filter} sortField={preferences.sortField} sortDirection={preferences.sortDirection} includeDescendants={includeDescendants}
         onView={onView} onFilter={setFilter}
         onSort={(sortField, sortDirection) => updatePreferences((old) => ({ ...old, sortField, sortDirection }))}
         onIncludeDescendants={(value) => { setIncludeDescendants(value); const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId}`; try { localStorage.setItem(key, String(value)); } catch { /* Remembering is best-effort. */ } }}
-        onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open} childPreviews={childPreviews}
+        onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open}
         onRefresh={refresh} refreshLabel={zhCN.files.refreshLabel}
         onOverview={onOverview} onBack={navigateBack} trail={trail.map((entry) => ({ id: entry.id, name: entry.name }))} onTrail={(index) => route.truncate(index + 1)}
         work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} countsKnown={countsKnown} folderCount={folderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined}
@@ -572,16 +568,13 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
           ? <SelectionSummary count={selected.length} text={zhCN.files.selectionCountText(selected.length)}
             clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelected([])} />
           : collectionSummary}
-        childSelectedIds={selectedCollections}
-        onChildOpen={openCollectionCard}
-        onChildSelect={selectCollectionCard}
-        onChildContext={openCollectionContext}
-        onChildClearSelection={clearCollectionSelection}
         selectAll={collections.activeId !== null && !workFolder ? <SelectAllButton ids={selectableIds} selectedIds={selected}
           label={zhCN.shell.components.selectAllLabel}
           disabled={selectableIds.length === 0}
           onChange={selectIds} /> : undefined}
-        onLibraryRoot={onLibraryRoot} />
+        onLibraryRoot={onLibraryRoot} /></StickyPageHeader>
+      <div className="mp-collections-scroll" ref={contentRef} tabIndex={-1} data-focus-sink data-scrolled={stageScrolled ? "true" : "false"} onScroll={(event) => setStageScrolled(event.currentTarget.scrollTop > 2)}>
+      {collections.activeId && !trail.length && !workFolder && <ChildCollectionStrip hostedInLibrary={hostedInLibrary} children={childNodes} allNodes={collections.tree} previews={childPreviews} onOpen={openCollectionCard} selectedIds={selectedCollections} onSelect={selectCollectionCard} onContext={openCollectionContext} onClearSelection={clearCollectionSelection} />}
       {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
       <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selected.length > 0 && !workFolder} groups={actionGroups} />
       {error ? <InlineNotice tone="error" message={error} /> : null}
@@ -661,7 +654,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
             : childNodes.length > 0
               ? null
               : <EmptyState icon="folder-open" title={t.emptyCollection} description={t.emptyHint} action={drivePort.listDirectory ? <Button variant="primary" onClick={() => setImportOpen(true)}>{t.importFromDrive}</Button> : undefined} />)
-        : view === "grid" ? <PosterWall labels={zhCN.shell.works.posterWall} entries={visibleEntries} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList scopeKey={collections.activeId ?? "root"} items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-cinema-stage"
+        : view === "grid" ? <PosterWall labels={zhCN.shell.works.posterWall} entries={visibleEntries} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList scopeKey={collections.activeId ?? "root"} items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-collections-scroll"
         labels={{ ...fileListLabels, colAddedAt: t.addedAtLabel }}
         onSelect={openSelection}
         onSelectAllKey={selectAllFromKeyboard}
@@ -672,6 +665,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
         onThumbnailError={onThumbnailError}
         onThumbnailLoad={onThumbnailLoad}
         onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ x, y, anchor }); }} />}
+      </div>
     </section>
     <CollectionDialogs
       hostedInLibrary={hostedInLibrary}

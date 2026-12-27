@@ -39,7 +39,7 @@
   color: var(--color-ink-strong);
 }
 /* HDR-2 R3: a long collection name stays on one line and the toggle never wraps below it. */
-.mp-cinema-title h1, .mp-cinema-title h2 { min-width: 0; overflow: hidden; white-space: nowrap; }
+.mp-cinema-title h1, .mp-cinema-title h2 { min-width: 0; white-space: nowrap; }
 .mp-cinema-meta { flex: none; color: var(--color-ink-secondary); font-size: var(--font-size-13); }
 .mp-cinema-title .mp-view-toggle { margin-inline-start: auto; margin-inline-end: 0; align-self: center; width: auto; }
 /* BRW-B22-R2: the selection capsule joins the title row instead of a new in-flow line, so
@@ -88,7 +88,7 @@
 }
 .mp-work-glow > span { position: absolute; inset: -80px; background: var(--work-glow) center / cover; filter: var(--work-glow-filter); }
 /* W4 (styles-ownership): the reels/stills rules moved to components/styles/components/works.css. */
-.mp-content-panel[data-scrolled="true"] {
+.mp-collections-scroll[data-scrolled="true"] {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0px, var(--color-ink-strong) 24px, var(--color-ink-strong) 100%);
   mask-image: linear-gradient(to bottom, transparent 0px, var(--color-ink-strong) 24px, var(--color-ink-strong) 100%);
 }

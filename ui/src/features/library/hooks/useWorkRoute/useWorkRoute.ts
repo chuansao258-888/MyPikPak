@@ -21,7 +21,7 @@ import { zhCN } from "../../../../locales/zh-CN";
 import { usePageEscapeFallback } from "../../../../components/useBlankClickClear";
 
 const PANEL_SELECTOR = ".mp-library-panel";
-const COLLECTIONS_SELECTOR = ".mp-library-collections:not([inert]) .mp-collections-content";
+const COLLECTIONS_SELECTOR = ".mp-library-collections:not([inert]) .mp-collections-scroll";
 const OPEN_LAYER_SELECTOR = '[role="menu"], [role="dialog"], .mp-scrape-panel';
 
 interface Options {

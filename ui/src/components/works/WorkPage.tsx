@@ -144,7 +144,7 @@ export function WorkPage({ labels, extraActions, moreActions, notice, metadataSe
       <WorkStills labels={labels.stills} stills={detail.stills} coverId={detail.cover?.entryId ?? null} thumbnails={thumbnails} onOpen={onOpenStill} onReveal={onRevealEntry} onSetCover={(entry) => onSetCover(entry.id)} />
       {detail.others.length > 0 && <section className="mp-work-section">
         <button type="button" className="mp-work-others-toggle" aria-expanded={othersOpen} onClick={() => setOthersOpen(!othersOpen)}><Icon name={othersOpen ? "chevron-down" : "chevron-right"} size={16} />{labels.othersToggle(detail.others.length)}</button>
-        {othersOpen && <FileList items={detail.others.map((entry) => driveEntryToListItem(entry, { unknown: labels.unknown, folder: labels.folderKind }))} selectedIds={[]} viewMode="list" scrollSelector=".mp-cinema-stage" labels={labels.otherFilesLabels} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}
+        {othersOpen && <FileList items={detail.others.map((entry) => driveEntryToListItem(entry, { unknown: labels.unknown, folder: labels.folderKind }))} selectedIds={[]} viewMode="list" scrollSelector=".mp-collections-scroll" labels={labels.otherFilesLabels} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}
       </section>}
     </>}
     </div>

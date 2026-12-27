@@ -388,7 +388,7 @@ it("ui73_open_selection_bar_extends_scroll_room_for_lists_and_library_wall", () 
         <div className="mp-library-panel">
           <div role="listbox" />
         </div>
-        <div className="mp-collections-content">
+        <div className="mp-collections-scroll">
           <div role="listbox" />
         </div>
         <div className="mp-selection-bar" data-open="false" />
@@ -396,7 +396,7 @@ it("ui73_open_selection_bar_extends_scroll_room_for_lists_and_library_wall", () 
     );
     const scroller = view.container.querySelector<HTMLElement>(".mp-content-scroll")!;
     const library = view.container.querySelector<HTMLElement>(".mp-library-panel")!;
-    const collections = view.container.querySelector<HTMLElement>(".mp-collections-content")!;
+    const collections = view.container.querySelector<HTMLElement>(".mp-collections-scroll")!;
     const bar = view.container.querySelector<HTMLElement>(".mp-selection-bar")!;
 
     expect(getComputedStyle(bar).bottom).toBe("40px");

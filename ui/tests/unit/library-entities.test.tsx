@@ -113,7 +113,7 @@ describe("LIB-1c entity surfaces", () => {
       const count = tagView.container.querySelector<HTMLElement>(".mp-lib-tag-row-count")!;
       expect(name).toHaveAttribute("title", longName);
       expect(getComputedStyle(row).gap).toBe("8px");
-      expect(getComputedStyle(name).overflow).toBe("hidden");
+      expect(getComputedStyle(name).overflow).toBe("clip visible");
       expect(getComputedStyle(name).textOverflow).toBe("ellipsis");
       expect(getComputedStyle(name).whiteSpace).toBe("nowrap");
       expect(getComputedStyle(count).flexShrink).toBe("0");
@@ -127,7 +127,7 @@ describe("LIB-1c entity surfaces", () => {
       const cardName = seriesView.container.querySelector<HTMLElement>(".mp-lib-entity-card-name")!;
       const cardCount = seriesView.container.querySelector<HTMLElement>(".mp-lib-entity-count")!;
       expect(cardName).toHaveAttribute("title", longName);
-      expect(getComputedStyle(cardName).overflow).toBe("hidden");
+      expect(getComputedStyle(cardName).overflow).toBe("clip visible");
       expect(getComputedStyle(cardName).textOverflow).toBe("ellipsis");
       expect(getComputedStyle(cardName).whiteSpace).toBe("nowrap");
       expect(getComputedStyle(cardCount).whiteSpace).toBe("nowrap");

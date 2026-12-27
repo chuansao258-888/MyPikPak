@@ -5,19 +5,13 @@ import { IncompleteWrites } from "./ScrapePanel";
 import type { DriveEntry } from "../../../domain/drive";
 import type { WorkDetail, WorkSummary } from "../../../domain/collectionWorks";
 import type { LibraryWork } from "../../../domain/library";
-import type { LibraryTrailCrumb, LibraryTrailTarget } from "../hooks/useWorkRoute";
 import { WorkPage } from "../../../components/works/WorkPage";
 import { zhCN } from "../../../locales/zh-CN";
-import { LibraryTrail } from "./LibraryTrail";
 
 interface Props {
   job: ScrapeJob;
   saveCode: (code: string | null) => Promise<"ok" | "invalid" | "failed">;
   metadataSection?: ReactNode;
-  /** LUR2-4/R3: 影库 / … / <work> from the navigation stack. */
-  trail: readonly LibraryTrailCrumb[];
-  onTrail: (target: LibraryTrailTarget) => void;
-  onBack?: () => void;
   work: LibraryWork;
   folder: DriveEntry;
   detail: WorkDetail | null;
@@ -40,9 +34,6 @@ export function LibraryWorkRoute({
   job,
   saveCode,
   metadataSection,
-  trail,
-  onTrail,
-  onBack,
   folder,
   detail,
   summary,
@@ -88,9 +79,6 @@ export function LibraryWorkRoute({
   const canInjectEditor = isValidElement(metadataSection);
   return (
     <>
-      <div className="mp-work-route-bar">
-        <LibraryTrail crumbs={trail} onSelect={onTrail} onBack={onBack} />
-      </div>
       <WorkPage
         labels={zhCN.shell.works.workPage}
         extraActions={!canInjectEditor ? codeForm : null}

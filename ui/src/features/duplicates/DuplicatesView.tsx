@@ -189,6 +189,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   return (
     <section className="mp-duplicates-page mp-page" ref={pageRef} aria-label={t.title}>
       <PageHeader
+        pinned
         title={t.title}
         leading={
           <BackButton label={t.back} onClick={onBack} />

@@ -44,7 +44,7 @@
 
 /* Library / collections page entrance, drawer and tree motion moved from the feature sheets (UIF-09). */
 @media (prefers-reduced-motion: reduce) {
-  :root:root .mp-work-route-bar, :root:root .mp-work-heading, :root:root .mp-lib-entity-bar, :root:root .mp-lib-entity-header, :root:root .mp-scrape-incomplete, :root:root .mp-collection-count[data-pulse="true"], :root:root .mp-collection-tree-group, :root:root .mp-collection-row-remove {
+  :root:root .mp-work-route-bar, :root:root .mp-work-heading, :root:root .mp-lib-entity-header, :root:root .mp-scrape-incomplete, :root:root .mp-collection-count[data-pulse="true"], :root:root .mp-collection-tree-group, :root:root .mp-collection-row-remove {
     animation: none;
   }
   :root:root .mp-work-cover, :root:root .mp-collection-tree-row, :root:root .mp-collections-sidebar, :root:root .mp-collection-collapse-button, :root:root .mp-collection-resize-hit::after {
@@ -53,7 +53,6 @@
 }
 :root:root[data-reduced-motion="true"] .mp-work-route-bar,
 :root:root[data-reduced-motion="true"] .mp-work-heading,
-:root:root[data-reduced-motion="true"] .mp-lib-entity-bar,
 :root:root[data-reduced-motion="true"] .mp-lib-entity-header,
 :root:root[data-reduced-motion="true"] .mp-scrape-incomplete,
 :root:root[data-reduced-motion="true"] .mp-collection-count[data-pulse="true"],

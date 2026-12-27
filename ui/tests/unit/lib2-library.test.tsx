@@ -72,11 +72,6 @@ describe("LIB2-2 library work actions", () => {
       job={scrapeJobStub()}
       saveCode={async () => "ok" as const}
       metadataSection={null}
-      trail={[
-        { id: "root", label: "影库", current: false, target: { kind: "root" } },
-        { id: "work-work-1", label: "作品", current: true, target: null },
-      ]}
-      onTrail={() => {}}
       folder={folder}
       detail={detail}
       thumbnails={new Map()}

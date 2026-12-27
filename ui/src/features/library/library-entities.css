@@ -31,7 +31,7 @@
 .mp-lib-avatar--xl { width: 132px; height: 132px; font-size: var(--font-size-46); }
 /* H0-L35: actor and series/studio names share one type scale. LIB-R1-1: the
    name and count rows reserve one line each so every card keeps one height. */
-.mp-lib-actor-name { max-width: 100%; min-height: 1.3em; overflow: hidden; color: var(--color-ink-primary); font-size: var(--font-size-title); font-weight: 500; line-height: 1.3; white-space: nowrap; }
+.mp-lib-actor-name { max-width: 100%; min-height: 1.3em; color: var(--color-ink-primary); font-size: var(--font-size-title); font-weight: 500; line-height: 1.3; white-space: nowrap; }
 .mp-lib-entity-count { min-height: 1.3em; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
 
 .mp-lib-entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: var(--space-28) var(--space-22); }
@@ -45,7 +45,7 @@
 .mp-lib-fan-slot--1 { left: 28%; top: 22%; transform: rotate(5deg); }
 .mp-lib-fan-slot--2 { left: 14%; top: 6%; z-index: calc(var(--z-base) + 2); }
 .mp-lib-fan-fallback { display: grid; place-items: center; width: 100%; height: 100%; color: var(--color-accent-text); background: var(--color-accent-tint); font-size: var(--font-size-28); }
-.mp-lib-entity-card-name { max-width: 100%; min-height: 1.3em; overflow: hidden; font-size: var(--font-size-title); color: var(--color-ink-strong); line-height: 1.3; white-space: nowrap; }
+.mp-lib-entity-card-name { max-width: 100%; min-height: 1.3em; font-size: var(--font-size-title); color: var(--color-ink-strong); line-height: 1.3; white-space: nowrap; }
 
 .mp-lib-tag-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 var(--space-24); }
 /* H0-L34 / UI-71: cap the row, keep the shared gap, truncate the name, never shrink or wrap the count. */
@@ -54,8 +54,7 @@
 .mp-lib-tag-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-ink-primary); white-space: nowrap; }
 .mp-lib-tag-row-count { flex: none; margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.mp-lib-entity-bar { margin-bottom: var(--space-16); }
-.mp-lib-entity-header { display: flex; align-items: center; gap: var(--space-24); padding: 0 0 var(--space-16); }
+.mp-lib-entity-header { display: flex; align-items: center; gap: var(--space-24); padding: var(--space-8) 0 var(--space-16); }
 .mp-lib-entity-header h1 { margin: 0; color: var(--color-ink-strong); font: 600 var(--font-size-32)/1.2 var(--cinema-title-font, serif); }
 .mp-lib-entity-header p { margin: var(--space-6) 0 0; color: var(--color-ink-secondary); font-size: var(--font-size-body); }
 
