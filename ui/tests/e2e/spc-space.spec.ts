@@ -42,7 +42,8 @@ for (const viewport of VIEWPORTS) {
       await expect(dialog.getByText("云盘空间不足，已提交 1 个，1 个未提交")).toBeVisible();
       await expect(box).toHaveValue("https://example.com/spacefull");
       await expect(dialog).toContainText("下载到");
-      await expect.poll(() => summaryCalls(page), { timeout: 3000 }).toBeGreaterThan(before);
+      // ACC-Q01 reads again 1.5 s after the refusal; on a busy computer 3 s were not enough to see it.
+      await expect.poll(() => summaryCalls(page), { timeout: 8000 }).toBeGreaterThan(before);
 
       await dialog.getByRole("button", { name: "查看空间" }).click();
       await expect(page.getByRole("dialog", { name: "传输配额详情" })).toBeVisible();

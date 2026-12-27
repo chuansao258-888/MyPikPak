@@ -193,35 +193,32 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
   const gridBtn = page.getByRole("button", { name: "网格视图" });
   await waitForAnimations(page);
 
-  await listBtn.click();
-  await page.waitForTimeout(70);
-  const midListState = await page.locator(".mp-list-panel").evaluate((el) => {
-    const cs = getComputedStyle(el);
-    return {
-      opacity: Number.parseFloat(cs.opacity),
-      animCount: el.getAnimations().length,
+  // FE-01-IR-01: both clicks and both looks happen inside the page. The UI-R68b view-switch motion takes 200 ms;
+  // on a busy computer it ends between two calls from outside, and the second click would start a fresh
+  // two-keyframe entrance instead of the interrupted one.
+  const { mid: midListState, handoff: handoffGridState } = await page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => { requestAnimationFrame(resolve); });
+    const press = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+    const look = (el: HTMLElement) => {
+      const effect = el.getAnimations()[0]?.effect;
+      return {
+        opacity: Number.parseFloat(getComputedStyle(el).opacity),
+        animCount: el.getAnimations().length,
+        keyframeCount: effect instanceof KeyframeEffect ? effect.getKeyframes().length : 0,
+      };
     };
+    const list = () => document.querySelector<HTMLElement>(".mp-list-panel");
+    press("列表视图");
+    for (let tries = 0; !list()?.getAnimations().length && tries < 60; tries += 1) await frame();
+    for (const motion of list()!.getAnimations()) motion.currentTime = 70;
+    const mid = look(list()!);
+    press("网格视图");
+    await frame();
+    return { mid, handoff: look(document.querySelector<HTMLElement>(".mp-file-grid")!) };
   });
   expect(midListState.animCount).toBeGreaterThan(0);
   expect(midListState.opacity).toBeGreaterThan(0.72);
   expect(midListState.opacity).toBeLessThan(0.99);
-
-  // FE-01-IR-01: the handoff has to be read in the frame React commits the grid in. A Playwright
-  // click round-trip can outlast the 200 ms UI-R68b view-switch motion, which would let the list
-  // animation settle first and start a fresh two-keyframe entrance instead of the interrupted one.
-  const handoffGridState = await page.evaluate(async () => {
-    document.querySelector<HTMLButtonElement>('button[aria-label="网格视图"]')!.click();
-    await new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); });
-    const el = document.querySelector<HTMLElement>(".mp-file-grid")!;
-    const cs = getComputedStyle(el);
-    const anim = el.getAnimations()[0];
-    const keyframes = anim?.effect instanceof KeyframeEffect ? anim.effect.getKeyframes() : [];
-    return {
-      opacity: Number.parseFloat(cs.opacity),
-      animCount: el.getAnimations().length,
-      keyframeCount: keyframes.length,
-    };
-  });
   expect(handoffGridState.animCount).toBeGreaterThan(0);
   expect(handoffGridState.keyframeCount).toBe(1);
   expect(handoffGridState.opacity).toBeGreaterThanOrEqual(midListState.opacity - 0.03);

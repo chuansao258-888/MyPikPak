@@ -1881,7 +1881,23 @@ export type LibraryActorPhotosStartInput = {
 	requestId: string,
 };
 
-export type LibraryCandidateDto = {
+export type LibraryCandidateDto = LibraryCandidateDto_Serialize | LibraryCandidateDto_Deserialize;
+
+export type LibraryCandidateDto_Deserialize = {
+	candidateId: string,
+	title: string,
+	maker: string,
+	releaseDate: string,
+	runtimeMin?: number | null,
+	performers: string[],
+	cover: CoverSource,
+	tags: number,
+	actors: number,
+	directors: number,
+	fields: string[],
+};
+
+export type LibraryCandidateDto_Serialize = {
 	candidateId: string,
 	title: string,
 	maker: string,
@@ -2334,7 +2350,11 @@ export type LibraryOrganizeUndoLeftDto = {
 	reason: string,
 };
 
-export type LibraryOutcomeDto = { kind: "matched"; value: LibraryCandidateDto } | { kind: "ambiguous"; value: LibraryCandidateDto[] } | { kind: "not_found" } | { kind: "failed"; value: string };
+export type LibraryOutcomeDto = LibraryOutcomeDto_Serialize | LibraryOutcomeDto_Deserialize;
+
+export type LibraryOutcomeDto_Deserialize = { kind: "matched"; value: LibraryCandidateDto_Deserialize } | { kind: "ambiguous"; value: LibraryCandidateDto_Deserialize[] } | { kind: "not_found" } | { kind: "failed"; value: string };
+
+export type LibraryOutcomeDto_Serialize = { kind: "matched"; value: LibraryCandidateDto_Serialize } | { kind: "ambiguous"; value: LibraryCandidateDto_Serialize[] } | { kind: "not_found" } | { kind: "failed"; value: string };
 
 export type LibraryPreviewDto = {
 	jobId: string,
@@ -2428,7 +2448,7 @@ export type LibraryScrapeProgressDto_Deserialize = {
 	sessionId: string,
 	jobId: string,
 	folderId: string,
-	outcome: LibraryOutcomeDto,
+	outcome: LibraryOutcomeDto_Deserialize,
 	/**  LC-60: the source that refused, when that is why the lookup failed. */
 	refusedBy?: ScrapeSourceKind | null,
 };
@@ -2438,7 +2458,7 @@ export type LibraryScrapeProgressDto_Serialize = {
 	sessionId: string,
 	jobId: string,
 	folderId: string,
-	outcome: LibraryOutcomeDto,
+	outcome: LibraryOutcomeDto_Serialize,
 	/**  LC-60: the source that refused, when that is why the lookup failed. */
 	refusedBy: ScrapeSourceKind | null,
 };
