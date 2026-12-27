@@ -55,7 +55,8 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 #### Changed
 
 - 刮削 on the page of a work, or with one work selected, shows and writes this work only. The results of other titles are in 传输 › 刮削.
-- The bar for selected works in 影库 names its actions, and 刮削 has its own icon instead of a magnifying glass.
+- **The bar for selected items looks the same everywhere.** On every page it shows icons only, and the name appears as soon as the pointer is on one. 刮削 has its own icon instead of a magnifying glass.
+- **The back button and the path no longer scroll away.** On the pages of performers, series, tags and works in 影库, in lists, in duplicate files and in a shared link, you can go back from anywhere on the page.
 - **More titles get data and a cover.** 刮削 now asks in one order: DMM, the maker's own site (Knights Visual for KV), then JavDB. What the first one leaves empty is filled by the next. A JavDB cover with a mark is taken when nothing else has one; it is labelled 「JavDB 封面 · 带水印」 in the preview and never replaces a cover that is already in the folder.
 - When a title gets no cover, the preview says whether none was found or whether the picture could not be fetched this time.
 
@@ -64,6 +65,7 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 - **With 「覆盖已有封面」 ticked the old cover stayed in the folder.** Only a cover named `fanart.jpg` was replaced, one named after the number was not. Now the old cover goes to the trash once the new one is in place; other stills stay. Without the tick the old cover stays and no second one is added. The poster in 影库 changes at once too; before, it took a restart of the app.
 - **A write that was still running was shown as 写入未完成 · 写入中断** on the page of the work, although it then succeeded. Only a write that has really failed is listed there now.
 - The ⋯ menu on the page of a work no longer touches the buttons above it.
+- In the grid, the lower part of the letters g, j, p and y in file names is no longer cut off.
 - **The app went on asking JavDB after it was refused.** One kind of refusal was not recognized, so every further title sent another request. The app now stops at the first one and asks again after an hour.
 - More genres that DMM names in Japanese have a Simplified Chinese name in 影库 › 标签.
 - **Older 东热 titles were never found.** Their site keeps them under an inner number that the app did not recognize. They now get their data and the large cover of the site. Performers have their Japanese names there, as on DMM and JavDB, and the tags have their Simplified Chinese names.

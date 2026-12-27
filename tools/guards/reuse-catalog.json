@@ -32796,8 +32796,8 @@
       "kind": "ts-component",
       "name": "IconButton",
       "path": "ui/src/components/IconButton.tsx",
-      "line": 21,
-      "signature": "export function IconButton({ label, shortcut, size = \"md\", appearance = \"default\", tone = \"default\", pending = false, disabled, className = \"\", onClick, children, ...props }: IconButtonProps)",
+      "line": 23,
+      "signature": "export function IconButton({ label, nativeTitle = true, shortcut, size = \"md\", appearance = \"default\", tone = \"default\", pending = false, disabled, className = \"\", onClick, children, ...props }: IconButtonProps)",
       "doc": "Shared 28/32px icon control with an accessible name, tooltip, and visible keyboard focus."
     },
     {
@@ -32996,23 +32996,23 @@
       "kind": "ts-component",
       "name": "ActionTray",
       "path": "ui/src/components/SelectionActionBar.tsx",
-      "line": 52,
+      "line": 45,
       "signature": "export function SelectionActionBar(props: SelectionActionBarProps | ActionTrayProps)",
-      "doc": "UIF-R33 / UI-11: the one bottom tray — icon-only selection actions or a summary/progress/actions tray —"
+      "doc": "UIF-R33 / UI-11 / LC-81: the one bottom tray — selection actions or a summary/progress/actions tray, icons only —"
     },
     {
       "kind": "ts-component",
       "name": "SelectionActionBar",
       "path": "ui/src/components/SelectionActionBar.tsx",
-      "line": 52,
+      "line": 45,
       "signature": "export function SelectionActionBar(props: SelectionActionBarProps | ActionTrayProps)",
-      "doc": "UIF-R33 / UI-11: the one bottom tray — icon-only selection actions or a summary/progress/actions tray —"
+      "doc": "UIF-R33 / UI-11 / LC-81: the one bottom tray — selection actions or a summary/progress/actions tray, icons only —"
     },
     {
       "kind": "ts-component",
       "name": "SelectionActionMenuItems",
       "path": "ui/src/components/SelectionActionBar.tsx",
-      "line": 131,
+      "line": 121,
       "signature": "export function SelectionActionMenuItems({ groups, onSelect }: { groups: readonly (readonly SelectionAction[])[]",
       "doc": "Renders the same descriptors used by a selection bar inside a page context menu."
     },

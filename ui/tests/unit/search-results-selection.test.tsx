@@ -41,7 +41,7 @@ describe("search results selection bar (R59-E SRC-B03/B05)", () => {
     expect(within(bar).getByRole("button", { name: "下载到 PC" })).toBeVisible();
     for (const button of bar.querySelectorAll<HTMLButtonElement>("button.mp-icon-button")) {
       expect(button.getAttribute("aria-label")).toBeTruthy();
-      expect(button.title).not.toBe("");
+      expect(button).not.toHaveAttribute("title");
     }
     expect(bar.querySelectorAll("button:not(.mp-icon-button)")).toHaveLength(0);
     await user.click(within(summary).getByRole("button", { name: "取消选择" }));

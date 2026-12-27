@@ -10,7 +10,7 @@ it("SelectionActionBar renders icon-only labelled actions, group separators, and
     [{ id: "delete", icon: <Icon name="trash" />, label: "永久删除", tone: "danger", onSelect: vi.fn() }],
   ]} />);
   const bar = document.querySelector<HTMLElement>(".mp-selection-bar")!;
-  expect(within(bar).getByRole("button", { name: "恢复" })).toHaveAttribute("title", "恢复");
+  expect(within(bar).getByRole("button", { name: "恢复" })).not.toHaveAttribute("title");
   expect(within(bar).getByRole("button", { name: "恢复" })).toHaveTextContent("");
   expect(within(bar).getByRole("button", { name: "永久删除" })).toHaveClass("mp-detail-action--danger");
   expect(bar.querySelectorAll(".mp-sel-sep[aria-hidden=\"true\"]")).toHaveLength(1);

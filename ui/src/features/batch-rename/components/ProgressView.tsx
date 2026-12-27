@@ -1,4 +1,4 @@
-import { ActionTray, Button, ProgressBar } from "../../../components";
+import { ActionTray, Button, Icon, ProgressBar } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { zhCN } from "../../../locales/zh-CN";
 import type { BatchRenameProgress } from "../../../domain/batchRename";
@@ -43,6 +43,7 @@ export function ProgressView(props: ProgressViewProps | BatchRenameStatusTrayPro
         progress={open ? <ProgressBar className="mp-batch-status-bar" value={value} label={label} /> : undefined}
         actions={[{
           id: "stop",
+          icon: <Icon name="x" />,
           label: t.stopLabel,
           disabled: !progress.running || progress.stopped,
           onSelect: onStop,

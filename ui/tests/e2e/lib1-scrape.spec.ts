@@ -100,15 +100,16 @@ for (const width of [1440, 980]) {
     await posters.nth(1).click({ modifiers: ["Control"] });
     await expect(page.getByLabel("已选 2 部")).toBeVisible();
     await expect(button("刮削")).toBeVisible();
-    // UI-86: names stand on the bar, in one row, inside the window.
+    // LC-81: icons only, in one row, inside the window.
     const bar = page.locator('.mp-selection-bar[data-open="true"]');
-    await expect(bar.getByRole("button")).toHaveText(["刮削", "编辑标签…", "查找字幕"]);
+    await expect(bar.getByRole("button")).toHaveText(["", "", ""]);
+    expect(await bar.getByRole("button").evaluateAll((buttons) => buttons.map((node) => node.getAttribute("aria-label")))).toEqual(["刮削", "编辑标签…", "查找字幕"]);
     await expect.poll(() => bar.evaluate((node) => node.getAnimations().length)).toBe(0);
     const place = (await bar.boundingBox())!;
     expect(place.x).toBeGreaterThanOrEqual(0);
     expect(place.x + place.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     expect(await bar.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath("ui86-bar.png") });
+    await page.screenshot({ path: testInfo.outputPath("lc81-bar.png") });
     await posters.nth(1).click({ button: "right" });
     await page.getByRole("menuitem", { name: "刮削" }).click();
     // LIB-B33b: the two named works stand first; the results before them stay.

@@ -52,8 +52,8 @@ it("ux_04_selection_bar_uses_grouped_icon_actions_and_a_separate_header_summary"
   expect(within(summary).getByLabelText("已选 3 项")).toBeVisible();
   expect(within(summary).getByRole("button", { name: "取消选择" })).toBeVisible();
   expect(bar.querySelector("[aria-label^='已选']")).toBeNull();
-  expect(within(bar).getByRole("button", { name: "加入片单" })).toHaveAttribute("title", "加入片单");
-  expect(within(bar).getByRole("button", { name: "下载到 PC" })).toHaveAttribute("title", "下载到 PC");
+  expect(within(bar).getByRole("button", { name: "加入片单" })).not.toHaveAttribute("title");
+  expect(within(bar).getByRole("button", { name: "下载到 PC" })).not.toHaveAttribute("title");
   expect(bar.querySelectorAll("button:not(.mp-icon-button)")).toHaveLength(0);
   expect(bar.querySelectorAll(".mp-sel-sep")).toHaveLength(1);
 });

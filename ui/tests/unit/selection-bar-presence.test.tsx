@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ActionTray, KeepAliveActiveContext, SelectionActionBar } from "../../src/components";
+import { ActionTray, Icon, KeepAliveActiveContext, SelectionActionBar } from "../../src/components";
 import { getSnapshot, subscribe } from "../../src/components/selectionBarPresence";
 import { useAppFeedback } from "../../src/app/hooks/useAppFeedback";
 
@@ -24,7 +24,7 @@ function TwoBars({ first, second }: { first: boolean; second: boolean }) {
 it("Q5 the menu of the bar does not come back with the bar after its page was left", () => {
   const bar = (active: boolean) => (
     <KeepAliveActiveContext.Provider value={active}>
-      <SelectionActionBar menuLabel="所选项操作" open groups={[[{ id: "trash", icon: null, label: "移到回收站", onSelect: vi.fn() }]]} />
+      <SelectionActionBar menuLabel="所选项操作" open groups={[[{ id: "trash", icon: <Icon name="trash" />, label: "移到回收站", onSelect: vi.fn() }]]} />
     </KeepAliveActiveContext.Provider>
   );
   const { rerender } = render(bar(true));
@@ -76,7 +76,7 @@ describe("selectionBarPresence store (FB-06)", () => {
     vi.useFakeTimers();
     vi.setSystemTime(3_000_000);
     const onSelect = vi.fn();
-    const actions = [{ id: "trash", label: "移到回收站", tone: "danger" as const, onSelect }];
+    const actions = [{ id: "trash", icon: <Icon name="trash" />, label: "移到回收站", tone: "danger" as const, onSelect }];
     const { rerender, unmount } = render(<ActionTray menuLabel="所选项操作" open summary="已标记 1 个" actions={actions} />);
     const tray = document.querySelector(".mp-selection-bar");
     expect(tray).toHaveClass("mp-action-tray", "mp-glass");

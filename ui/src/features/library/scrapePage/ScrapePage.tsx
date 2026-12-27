@@ -228,7 +228,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
         ) : null}
         {pageMenu}
       </div>
-      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectedIds.length > 0} groups={selectionActions} showLabels />
+      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selectedIds.length > 0} groups={selectionActions} />
       {asking ? (
         <ScrapeStopDialog action={asking} onClose={() => setAsking(null)}
           onConfirm={() => { setAsking(null); void actions.stopPreview(); }} />

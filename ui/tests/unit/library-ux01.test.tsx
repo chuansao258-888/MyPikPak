@@ -265,7 +265,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     expect(port.rootsImport).not.toHaveBeenCalled();
   });
 
-  it("UI-12 / UI-86 scrape and find-subtitle have their own icons and their names in the selection bar", async () => {
+  it("UI-12 / LC-81 scrape and find-subtitle have their own icons and no words in the selection bar", async () => {
     const root: LibraryRoot = { rootId: "root-a", contentKind: "jav", addedAtMs: 1 };
     const work: LibraryWork = {
       folderId: "w-1", rootId: root.rootId, state: "unscraped", visible: true,
@@ -282,8 +282,9 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     const scrapeBtn = within(bar).getByRole("button", { name: "刮削" });
     const subtitleBtn = within(bar).getByRole("button", { name: "查找字幕" });
     expect(scrapeBtn.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("sparkle");
-    // UI-86: the names are text on the bar, not a hint that waits for the pointer.
-    expect([...bar.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["刮削", "编辑标签…", "查找字幕"]);
+    // LC-81: the bar has icons only; the name is the accessible one.
+    expect([...bar.querySelectorAll("button")].map((button) => [button.getAttribute("aria-label"), button.textContent]))
+      .toEqual([["刮削", ""], ["编辑标签…", ""], ["查找字幕", ""]]);
     expect(subtitleBtn.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("captions");
   });
 

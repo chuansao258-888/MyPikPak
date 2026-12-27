@@ -688,7 +688,6 @@ a:focus-visible,
 .mp-content-title-row .mp-btn--sm { height: var(--pinned-title-row-height, 36px); }
 .mp-dialog-footer .mp-btn { height: 36px; border-radius: var(--radius-control); }
 .mp-selection-bar .mp-detail-action { width: 40px; color: var(--color-ink-primary); }
-.mp-selection-bar .mp-btn--ghost { color: var(--color-ink-primary); }
 
 /* CONS-R13: one danger-tint confirm in every dialog footer (relocated from dialog.css). */
 .mp-dialog-footer .mp-btn.mp-btn--danger-tint { background: color-mix(in srgb, var(--color-danger) 10%, var(--surface-secondary-btn-bg)); border-color: color-mix(in srgb, var(--color-danger) 24%, transparent); color: var(--color-danger); }

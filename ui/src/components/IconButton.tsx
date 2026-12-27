@@ -5,6 +5,8 @@ import { Spinner } from "./Spinner";
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Required accessible name, also used as the tooltip. */
   label: string;
+  /** LC-81: false where the name is shown another way, so it never stands there twice. */
+  nativeTitle?: boolean;
   /** KBD-5: the key that does the same; named in the tooltip, never in the accessible name. */
   shortcut?: string | KeyBinding;
   size?: "sm" | "md";
@@ -20,6 +22,7 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 /** Shared 28/32px icon control with an accessible name, tooltip, and visible keyboard focus. */
 export function IconButton({
   label,
+  nativeTitle = true,
   shortcut,
   size = "md",
   appearance = "default",
@@ -42,7 +45,7 @@ export function IconButton({
     onClick?.(event);
   };
   return (
-    <button {...props} type={props.type ?? "button"} aria-label={label} title={label} {...keyProps}
+    <button {...props} type={props.type ?? "button"} aria-label={label} title={label} {...keyProps} {...(nativeTitle ? null : { title: undefined })}
       disabled={disabled || pending}
       aria-busy={pending ? true : undefined}
       onClick={handleClick}

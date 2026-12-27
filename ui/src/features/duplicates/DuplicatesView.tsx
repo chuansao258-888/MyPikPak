@@ -397,6 +397,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         ) : undefined}
         actions={[{
           id: "trash",
+          icon: <Icon name="trash" />,
           label: t.moveToTrash,
           tone: "danger",
           disabled: cleanup.pending || deleteIds.length === 0,
