@@ -140,6 +140,7 @@ cargo tauri dev                          # desktop app, offline demo; MYPIKPAK_R
 # the installer, written to target/release/bundle/nsis
 gh release download deps-libmpv-20261224 -R chuansao258-888/MyPikPak -p "*.7z"
 pwsh -File scripts/vendor-libmpv.ps1 -Archive (Get-Item mpv-dev-lgpl-*.7z).FullName
+npm --prefix ui run build
 pwsh -File scripts/build-release.ps1
 ```
 

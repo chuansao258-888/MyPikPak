@@ -140,6 +140,7 @@ cargo tauri dev                          # 桌面应用，默认离线演示；M
 # 打安装包，输出在 target/release/bundle/nsis
 gh release download deps-libmpv-20261224 -R chuansao258-888/MyPikPak -p "*.7z"
 pwsh -File scripts/vendor-libmpv.ps1 -Archive (Get-Item mpv-dev-lgpl-*.7z).FullName
+npm --prefix ui run build
 pwsh -File scripts/build-release.ps1
 ```
 
