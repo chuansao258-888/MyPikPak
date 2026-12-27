@@ -30,6 +30,7 @@ export function ProgressView(props: ProgressViewProps | BatchRenameStatusTrayPro
     const { open } = props;
     return (
       <ActionTray
+        className="mp-task-tray"
         menuLabel={label}
         open={open}
         summary={open ? (

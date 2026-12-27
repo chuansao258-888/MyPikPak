@@ -86,12 +86,23 @@
   from { transform: translateY(100%); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
-.mp-selection-bar .mp-detail-action--danger {
+.mp-selection-bar .mp-detail-action--danger,
+.mp-selection-bar .mp-detail-action--danger:hover:not(:disabled) {
   color: var(--color-danger);
 }
 
-/* LC-81: one tray at a time. A running task keeps its tray while its files are still selected. */
-.mp-shell:has(> .mp-action-tray[data-open="true"]) > .mp-selection-bar:not(.mp-action-tray) { visibility: hidden; }
+/* LC-81: a running task keeps its tray, and it stands above the bar of a selection, so both can be used.
+   Lists and messages keep clear of the two. */
+.mp-shell:has(> .mp-selection-bar[data-open="true"]:not(.mp-task-tray)) {
+  --tray-step: calc(var(--selection-bar-height) + var(--space-8));
+  > .mp-task-tray { bottom: calc(var(--selection-bar-bottom) + var(--tray-step)); }
+  &:has(> .mp-task-tray[data-open="true"]) { --list-bottom-clearance: calc(var(--selection-bar-clearance) + var(--tray-step)); }
+}
+body:has(.mp-task-tray[data-open="true"]):has(.mp-selection-bar[data-open="true"]:not(.mp-task-tray)) {
+  --tray-messages-bottom: calc(var(--selection-bar-clearance) + var(--selection-bar-height) + var(--space-8));
+  .mp-toast { --mp-toast-bottom: var(--tray-messages-bottom); }
+  .mp-notice-slot { bottom: var(--tray-messages-bottom); }
+}
 
 /* LC-81: the span takes the pointer that a disabled button does not report. */
 .mp-tray-action { display: inline-flex; flex: none; cursor: default; }
@@ -102,7 +113,7 @@
 .mp-tray-caption {
   position: fixed;
   z-index: calc(var(--z-toast) + 1);
-  bottom: calc(var(--selection-bar-bottom) + var(--selection-bar-height) + var(--space-8));
+  bottom: calc(var(--tray-caption-bar-bottom, var(--selection-bar-bottom)) + var(--selection-bar-height) + var(--space-8));
   left: var(--tray-caption-centre);
   /* Centred on the button and 8 px inside the window; 100% is its own width. */
   translate: clamp(var(--space-8) - var(--tray-caption-centre), -50%, 100vw - var(--space-8) - 100% - var(--tray-caption-centre)) 0;

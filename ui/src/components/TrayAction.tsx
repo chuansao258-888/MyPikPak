@@ -37,7 +37,10 @@ export function TrayCaption({ label, bar }: { label: string; bar: RefObject<HTML
   const caption = useRef<HTMLSpanElement>(null);
   const place = useCallback(() => {
     const button = bar.current?.querySelector("[data-named]")?.getBoundingClientRect();
-    if (button) caption.current?.style.setProperty("--tray-caption-centre", `${button.left + button.width / 2}px`);
+    if (!button) return;
+    caption.current?.style.setProperty("--tray-caption-centre", `${button.left + button.width / 2}px`);
+    // The place of the bar without its opening motion; the tray of a task may stand above another bar.
+    caption.current?.style.setProperty("--tray-caption-bar-bottom", getComputedStyle(bar.current!).bottom);
   }, [bar]);
   // After every render: other actions may have come or gone, and then the button stands elsewhere.
   useLayoutEffect(place);

@@ -196,8 +196,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       // Focus moved before this frame (e.g. a menu opened by keyboard): leave it there.
       const now = document.activeElement;
       if (now !== focusAtRoute && now && now !== document.body) return;
-      // LIB-B28: hosted in 影库 the collection title is an h2 (one h1 per page).
-      content.parentElement?.querySelector<HTMLElement>("h1, .mp-cinema-title h2")?.focus({ preventScroll: true });
+      // LC-82: the title stands in the fixed header, so the scroller takes the focus: the page keys move the content.
+      (content.querySelector<HTMLElement>("h1") ?? content).focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [routeKey]);
@@ -254,6 +254,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     }
     return merged;
   }, [workSummaries.summaries, recursiveCovers]);
+  const regionName = trail.at(-1)?.name ?? collections.tree.find((node) => node.collectionId === collections.activeId)?.name ?? zhCN.common.collectionsHeader.title(hostedInLibrary);
   const collectionLabels = useMemo(() => new Map(collections.tree.map((node) => [node.collectionId, collectionPath(collections.tree, node.collectionId).map((part) => part.name).join(" / ")])), [collections.tree]);
   const chosen = useMemo(
     () => (routeFolder ? folderRows : visibleEntries).filter((entry) => selectedSet.has(entry.id)),
@@ -573,7 +574,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
           disabled={selectableIds.length === 0}
           onChange={selectIds} /> : undefined}
         onLibraryRoot={onLibraryRoot} /></StickyPageHeader>
-      <div className="mp-collections-scroll" ref={contentRef} tabIndex={-1} data-focus-sink data-scrolled={stageScrolled ? "true" : "false"} onScroll={(event) => setStageScrolled(event.currentTarget.scrollTop > 2)}>
+      <div className="mp-collections-scroll" ref={contentRef} role="region" aria-label={regionName} tabIndex={-1} data-focus-sink data-scrolled={stageScrolled ? "true" : "false"} onScroll={(event) => setStageScrolled(event.currentTarget.scrollTop > 2)}>
       {collections.activeId && !trail.length && !workFolder && <ChildCollectionStrip hostedInLibrary={hostedInLibrary} children={childNodes} allNodes={collections.tree} previews={childPreviews} onOpen={openCollectionCard} selectedIds={selectedCollections} onSelect={selectCollectionCard} onContext={openCollectionContext} onClearSelection={clearCollectionSelection} />}
       {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
       <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selected.length > 0 && !workFolder} groups={actionGroups} />

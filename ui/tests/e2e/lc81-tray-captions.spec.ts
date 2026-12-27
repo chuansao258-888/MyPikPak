@@ -117,8 +117,6 @@ for (const [width, height] of [[1440, 900], [980, 720]] as const) {
       test.setTimeout(90_000);
       await tray.open(page, width);
       const bar = await expectSingleOpenBar(page, tray.kind);
-      // The bar of the files that are being renamed does not show from under the tray of the task.
-      await expect(page.locator('.mp-shell > .mp-selection-bar[data-open="true"]:visible')).toHaveCount(1);
       await expect.poll(() => bar.evaluate((node) => node.getAnimations().length)).toBe(0);
       const buttons = bar.getByRole("button");
       const actions = bar.locator(".mp-tray-action");
@@ -133,10 +131,13 @@ for (const [width, height] of [[1440, 900], [980, 720]] as const) {
         await expect(button, name).toHaveText("");
         await expect(button, name).not.toHaveAttribute("title");
         await expect(button.locator("svg"), name).toHaveCount(1);
+        const ink = () => button.evaluate((node) => getComputedStyle(node).color);
+        const inkBefore = await ink();
         await actions.nth(index).hover();
         const caption = page.locator(CAPTION);
         await expect(caption).toHaveText(name);
         await expect(caption).toHaveAttribute("aria-hidden", "true");
+        expect(await ink(), `${name}: the pointer changes the ground, not the ink`).toBe(inkBefore);
         const seen = await seenName(page);
         expect(seen.name).toBe(name);
         expect(seen.after, `${name}: ms from the pointer to the name`).toBeGreaterThanOrEqual(0);
@@ -154,6 +155,30 @@ for (const [width, height] of [[1440, 900], [980, 720]] as const) {
       await expect(page.locator(CAPTION)).toHaveCount(0);
     });
   }
+
+  test(`lc81 a running task and a selection keep one bar each at ${width}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await openRunningRename(page, width);
+    const task = await expectSingleOpenBar(page, "mp-task-tray");
+    const selection = page.locator('.mp-shell > .mp-selection-bar[data-open="true"]:not(.mp-task-tray)');
+    await expect(selection).toHaveCount(1);
+    await expect.poll(() => task.evaluate((node) => node.getAnimations().length)).toBe(0);
+    const [upper, lower] = [(await task.boundingBox())!, (await selection.boundingBox())!];
+    expect(Math.abs(lower.y - (upper.y + upper.height) - EDGE)).toBeLessThanOrEqual(1);
+    for (const [bar, box] of [[task, upper], [selection, lower]] as const) {
+      const button = bar.getByRole("button").first();
+      await button.hover();
+      const caption = page.locator(CAPTION);
+      await expect(caption).toHaveText((await button.getAttribute("aria-label"))!);
+      const name = (await caption.boundingBox())!;
+      expect(Math.abs(box.y - (name.y + name.height) - EDGE), "the name stands above its own bar").toBeLessThanOrEqual(1);
+    }
+    await page.screenshot({ path: path.join(SHOTS, `two-${width}x${height}.png`) });
+    await page.mouse.move(width / 2, 4);
+    await page.keyboard.press("Escape");
+    await expect(selection).toHaveCount(0);
+    await expect.poll(async () => (await task.boundingBox())!.y).toBeCloseTo(lower.y, 0);
+  });
 
   test(`lc81 a stopped task keeps the name of its disabled button at ${width}`, async ({ page }) => {
     test.setTimeout(90_000);

@@ -110,3 +110,14 @@ for (const width of [1440, 980]) {
     });
   }
 }
+
+test("lc82_the_page_keys_move_an_opened_list", async ({ page }) => {
+  await openCollection(page, 980);
+  const list = page.locator(".mp-collections-scroll");
+  await list.evaluate((node) => { const more = document.createElement("div"); more.style.height = "3000px"; node.append(more); });
+  await expect(list).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(100);
+  await page.keyboard.press("Home");
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(0);
+});
