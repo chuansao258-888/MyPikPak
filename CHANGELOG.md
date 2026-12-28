@@ -49,7 +49,7 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 #### Added
 
 - **影库 has a search.** The page 作品 finds numbers (with or without the hyphen), titles, performers, series and studios, and the numbers beside it follow.
-- **JavLibrary is a new source of 刮削.** The app opens it silently, without a window. When the site asks for a check, 刮削 says how many titles wait; pass it once with 去验证 and these titles go on by themselves. The pass can be cleared in the settings.
+- **JavLibrary is a new source of 刮削.** The first time, 刮削 shows 去验证: confirm once on the site itself. Until then the other sources are asked as usual, without a wait. Afterwards the app opens the site silently, without a window, and the titles that waited go on by themselves. The pass can be cleared in the settings.
 - **Tags stand in groups.** The page of tags and the filter show themes, characters, costumes, body types, acts, play, categories and media; tags of your own are under 其他.
 - **More makers' sites.** Titles of Caribbeancom PR, H4610, C0930, H0930 and FC2 take their data and cover from their own site.
 - **Uploads can show folders or single files only**, and the summary counts both. 云下载 can select several records or all of them and remove them at once.
@@ -72,7 +72,7 @@ Everything that changed since the last stable version, 0.10.0. The sections of t
 #### Fixed
 
 - **Performers, series and tags showed too many works.** Works that are no longer in 影库 were counted too. Now only the visible ones count.
-- Fetching the pictures of performers goes on when you leave the page, and the app now says so.
+- Fetching the pictures of performers goes on when you leave the page, and the app now says so. At the end it says how many were found, how many have no picture and how many are asked again later.
 - The pages of a performer or a series no longer leave a large gap between the title and the path.
 - **One work that needs a login shut JavDB for an hour.** JavDB shows uncensored and FC2 works to signed-in users only. The app took that for a refusal, and no later work was found. Now it skips only works of this kind and looks up the others as usual.
 - **When several works share a number, nothing told which one to take.** Only titles were listed, and long ones lay on each other. The works now stand side by side with their cover, maker, date, length and performers, and the one closest in length to your video is marked.
