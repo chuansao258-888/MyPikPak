@@ -1063,8 +1063,9 @@ async fn lupb2_30_lup_b36_folders_revision_is_one_consecutive_counter() {
     );
 }
 
+/// A little longer than the flush (500 ms): two timers of the same millisecond have no order.
 async fn wait_folder_flush() {
-    let delay = 500;
+    let delay = 550;
     tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
 }
 
