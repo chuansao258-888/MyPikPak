@@ -70,7 +70,7 @@ for (const width of [1440, 980]) {
     await shoot(page, `sbr-check-${width}-idle.png`);
 
     await page.getByRole("button", { name: "去验证" }).click();
-    await expect(page.getByText("请在打开的窗口里完成验证，通过后自动接着查")).toBeVisible();
+    await expect(page.getByText("请在打开的窗口里完成验证，再点「同意する」确认年龄，通过后自动接着查")).toBeVisible();
     await expect(page.getByRole("button", { name: "等待验证…" })).toBeDisabled();
     await expect(rows.nth(0)).toContainText("等待验证 · JavLibrary");
     await expect(rows.nth(1)).toContainText("等待验证 · JavLibrary");

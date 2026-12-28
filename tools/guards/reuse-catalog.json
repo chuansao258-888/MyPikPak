@@ -28332,7 +28332,7 @@
       "kind": "rust-struct",
       "name": "SitePage",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 48,
+      "line": 49,
       "signature": "pub(crate) struct SitePage",
       "doc": ""
     },
@@ -28340,7 +28340,7 @@
       "kind": "rust-trait",
       "name": "SiteWindow",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 53,
+      "line": 54,
       "signature": "pub(crate) trait SiteWindow: Send + Sync",
       "doc": ""
     },
@@ -28348,7 +28348,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 73,
+      "line": 74,
       "signature": "fn new() -> Self",
       "doc": ""
     },
@@ -28356,7 +28356,7 @@
       "kind": "rust-fn",
       "name": "destroyed",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 80,
+      "line": 81,
       "signature": "fn destroyed(&self)",
       "doc": ""
     },
@@ -28364,7 +28364,7 @@
       "kind": "rust-struct",
       "name": "TauriSiteWindow",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 89,
+      "line": 90,
       "signature": "pub(crate) struct TauriSiteWindow<R: Runtime>",
       "doc": ""
     },
@@ -28372,7 +28372,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 96,
+      "line": 97,
       "signature": "pub(crate) fn new(handle: AppHandle<R>, folder: PathBuf) -> Self",
       "doc": ""
     },
@@ -28380,7 +28380,7 @@
       "kind": "rust-fn",
       "name": "window",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 104,
+      "line": 105,
       "signature": "fn window(&self) -> Result<WebviewWindow<R>, DomainError>",
       "doc": ""
     },
@@ -28388,7 +28388,7 @@
       "kind": "rust-fn",
       "name": "evaluate",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 110,
+      "line": 111,
       "signature": "async fn evaluate(&self, script: &'static str) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -28396,7 +28396,7 @@
       "kind": "rust-fn",
       "name": "read_document",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 115,
+      "line": 116,
       "signature": "async fn read_document(&self) -> Result<SitePage, DomainError>",
       "doc": ""
     },
@@ -28404,7 +28404,7 @@
       "kind": "rust-fn",
       "name": "evaluate_bool",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 130,
+      "line": 131,
       "signature": "async fn evaluate_bool(&self, script: &'static str) -> Result<bool, DomainError>",
       "doc": ""
     },
@@ -28412,7 +28412,7 @@
       "kind": "rust-fn",
       "name": "ensure",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 159,
+      "line": 160,
       "signature": "fn ensure(&self, visible: bool) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -28420,7 +28420,7 @@
       "kind": "rust-fn",
       "name": "load",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 196,
+      "line": 197,
       "signature": "fn load<'a>(&'a self, url: &'a str) -> LibraryFuture<'a, SitePage>",
       "doc": ""
     },
@@ -28428,7 +28428,7 @@
       "kind": "rust-fn",
       "name": "read",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 254,
+      "line": 255,
       "signature": "fn read<'a>(&'a self) -> LibraryFuture<'a, SitePage>",
       "doc": ""
     },
@@ -28436,7 +28436,7 @@
       "kind": "rust-fn",
       "name": "asks",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 258,
+      "line": 259,
       "signature": "fn asks(&self) -> LibraryFuture<'_, bool>",
       "doc": ""
     },
@@ -28444,7 +28444,7 @@
       "kind": "rust-fn",
       "name": "answered",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 262,
+      "line": 263,
       "signature": "fn answered(&self) -> LibraryFuture<'_, bool>",
       "doc": ""
     },
@@ -28452,7 +28452,7 @@
       "kind": "rust-fn",
       "name": "show",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 266,
+      "line": 267,
       "signature": "fn show(&self) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -28460,7 +28460,7 @@
       "kind": "rust-fn",
       "name": "hide",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 272,
+      "line": 273,
       "signature": "fn hide(&self) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -28468,7 +28468,7 @@
       "kind": "rust-fn",
       "name": "close",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 279,
+      "line": 280,
       "signature": "fn close<'a>(&'a self) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -28476,7 +28476,7 @@
       "kind": "rust-fn",
       "name": "is_open",
       "path": "crates/desktop/src/wiring/site_browser/window.rs",
-      "line": 302,
+      "line": 303,
       "signature": "fn is_open(&self) -> bool",
       "doc": ""
     },

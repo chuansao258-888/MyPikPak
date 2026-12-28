@@ -24,7 +24,8 @@ use super::page;
 use crate::limits::{SITE_WINDOW_CLOSE_MS, SITE_WINDOW_LOAD_MS, SITE_WINDOW_LOAD_POLL_MS};
 
 const LABEL: &str = "site-javlibrary";
-const TITLE: &str = "JavLibrary";
+/// The site asks for the age in Japanese after its check: the title says which button goes on.
+const TITLE: &str = "JavLibrary：完成验证后，再点「同意する」确认年龄";
 const HOME: &str = "https://www.javlibrary.com/ja/";
 const MARK_OLD_DOCUMENT: &str = "window.__mypikpakSiteOldDocument = true";
 const NEW_DOCUMENT_READY: &str =

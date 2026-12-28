@@ -71,7 +71,7 @@ export const library = {
       status: "需要验证",
       waiting: "等待验证",
       verify: "去验证",
-      waitingLine: "请在打开的窗口里完成验证，通过后自动接着查",
+      waitingLine: "请在打开的窗口里完成验证，再点「同意する」确认年龄，通过后自动接着查",
       waitingButton: "等待验证…",
       line: (count: number) => `JavLibrary 需要你验证一次，${formatCount(count)} 个作品在等`,
       lineWithoutWorks: "JavLibrary 需要你验证一次，之后优先用它查",

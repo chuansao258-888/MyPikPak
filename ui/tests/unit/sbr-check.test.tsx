@@ -201,7 +201,7 @@ describe("SBR-R8 JavLibrary site check", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "去验证" }));
     expect(fake.calls.siteOpen).toHaveBeenCalledWith({ expectedSessionId: "s" });
-    expect(screen.getByText("请在打开的窗口里完成验证，通过后自动接着查")).toBeInTheDocument();
+    expect(screen.getByText("请在打开的窗口里完成验证，再点「同意する」确认年龄，通过后自动接着查")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "等待验证…" })).toBeDisabled();
     expect(rowOf("a")).toHaveTextContent("等待验证 · JavLibrary");
     expect(rowOf("b")).toHaveTextContent("等待验证 · JavLibrary");
@@ -342,7 +342,7 @@ describe("SBR-R8 JavLibrary site check", () => {
     await waitFor(() => expect(within(panel).getByText("JavLibrary 需要你验证一次，1 个作品在等")).toBeVisible());
     expect(within(panel).getByRole("button", { name: "去验证" })).toBeEnabled();
     fireEvent.click(within(panel).getByRole("button", { name: "去验证" }));
-    expect(await within(panel).findByText("请在打开的窗口里完成验证，通过后自动接着查")).toBeVisible();
+    expect(await within(panel).findByText("请在打开的窗口里完成验证，再点「同意する」确认年龄，通过后自动接着查")).toBeVisible();
     await act(async () => opened.resolve({ passed: false }));
   });
 
