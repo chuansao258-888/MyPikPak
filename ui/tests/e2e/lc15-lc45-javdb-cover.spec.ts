@@ -100,4 +100,13 @@ for (const { width, height } of VIEWPORTS) {
     expect(await scrape.evaluate((node) => { const scroller = node.closest(".mp-content-scroll") ?? node; return scroller.scrollWidth - scroller.clientWidth; })).toBeLessThanOrEqual(0);
     await page.screenshot({ path: path.join(SHOTS_DIR, `lc45-javdb-cover-${width}.png`), animations: "disabled" });
   });
+
+  test(`LC-94 the two options of the preview are read in full at ${width}x${height}`, async ({ page }) => {
+    await openScrapePreview(page, width, height);
+    const panel = page.getByRole("complementary", { name: "刮削预览" });
+    const options = panel.locator(".mp-scrape-options .mp-checkbox-text");
+    await expect(options).toHaveText(["覆盖已有封面（旧图移到回收站）", "同时下载字幕"]);
+    expect(await options.evaluateAll((texts) => texts.map((text) => Math.max(...[text, ...text.querySelectorAll("*")].map((node) => node.scrollWidth - node.clientWidth))))).toEqual([0, 0]);
+    await page.screenshot({ path: path.join(SHOTS_DIR, `lc94-options-${width}.png`), animations: "disabled" });
+  });
 }
