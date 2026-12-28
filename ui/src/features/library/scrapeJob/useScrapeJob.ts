@@ -480,8 +480,10 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
       resultsOf.current = jobId;
     } catch (raw) {
       if (!current()) return;
-      if (isOperationGoneError(raw) && !idsIn(writesRef.current, "waiting", "writing").length) clearJobLocally();
-      else setError(text.error);
+      if (!isOperationGoneError(raw)) setError(text.error);
+      // LC-102: a write that took the last result ends the look-up; the rows of the write stay.
+      else if (idsIn(writesRef.current, "waiting", "writing").length) resultsOf.current = jobId;
+      else clearJobLocally();
     }
   }
 

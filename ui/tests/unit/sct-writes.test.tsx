@@ -182,6 +182,21 @@ it("sct_3a_left_out_ends_with_its_look_up", async () => {
   expect(job().writable).toHaveLength(1);
 });
 
+it("lc102_the_page_opened_during_the_last_write_reports_no_failure", async () => {
+  const { core, job, ids, states } = await matched(1);
+  core.gate();
+  act(() => { void job().commitWorks(ids); });
+  await flush();
+  // The core ends a look-up when the write takes its last result.
+  core.calls.scrapeResults.mockImplementation(async () => { throw { code: "operation_not_found" }; });
+  await act(async () => { await job().loadResults(); });
+  expect(job().error).toBe("");
+  expect(states()).toEqual({ w0: "writing" });
+  await core.open();
+  expect(job().error).toBe("");
+  expect(job().writeProgress).toMatchObject({ done: 1, total: 1 });
+});
+
 it("sct_4_looked_up_again_leaves_the_batch", async () => {
   const { core, job, ids } = await matched(15);
   core.gate();
