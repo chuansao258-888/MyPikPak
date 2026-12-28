@@ -529,8 +529,9 @@ fn native_event_before_slot_insert_attributed_by_instance() {
             .auto_loaded_on_loadfile
             .store(false, Ordering::SeqCst);
         let task = stack.spawn_step(&op.key);
-        wait_until_async("candidate player created", || {
-            stack.api.handles_count() == 2
+        // mpv plays nothing before `loadfile`, and the instance is bound by then.
+        wait_until_async("candidate player got loadfile", || {
+            stack.api.handles_count() == 2 && stack.api.command_seen(1, "loadfile")
         })
         .await;
         // The candidate is still blocked awaiting file-loaded: its slot is
