@@ -29,7 +29,8 @@ async function installFirstFrameProbe(page: Page) {
 const thumbnailCalls = (page: Page) =>
   page.evaluate(() => window.previewDriveTest!.thumbnailCalls.map((call) => call.entryId));
 
-test("THC-B11 revisit A -> B -> A paints A's thumbnails in the first frame without re-requesting", async ({ page }) => {
+/** A -> B -> A; the first frame of the return has A's picture and nothing is asked for again. */
+async function expectFlashFreeReturn(page: Page, beforeReturn?: () => Promise<void>) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installFirstFrameProbe(page);
   await page.goto("/?scenario=pagination&chrome=hidden&delayMs=0&driveTest=1");
@@ -53,6 +54,7 @@ test("THC-B11 revisit A -> B -> A paints A's thumbnails in the first frame witho
     (window as unknown as { __thcB11FirstFrame: { snapshot: unknown } }).__thcB11FirstFrame.snapshot = null;
   });
   const beforeBack = await thumbnailCalls(page);
+  await beforeReturn?.();
   await page.getByRole("button", { name: "返回上一级" }).click();
   await expect(page.getByRole("heading", { name: "旅行照片" })).toBeVisible();
 
@@ -69,4 +71,20 @@ test("THC-B11 revisit A -> B -> A paints A's thumbnails in the first frame witho
   await expect
     .poll(async () => (await thumbnailCalls(page)).filter((id) => A_MEDIA_IDS.includes(id)).length)
     .toBe(aCountBefore);
+}
+
+test("THC-B11 revisit A -> B -> A paints A's thumbnails in the first frame without re-requesting", async ({ page }) => {
+  await expectFlashFreeReturn(page);
+});
+
+test("THC-B20 a memory clean-up of the browser between leaving and returning causes no flash", async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await expectFlashFreeReturn(page, async () => {
+    for (let pass = 0; pass < 2; pass++) {
+      await cdp.send("Memory.simulatePressureNotification", { level: "critical" });
+      await page.waitForTimeout(100);
+      await cdp.send("HeapProfiler.collectGarbage");
+      await page.waitForTimeout(100);
+    }
+  });
 });

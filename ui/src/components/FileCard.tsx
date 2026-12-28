@@ -79,7 +79,7 @@ export const FileCard = memo(function FileCard({
   const iconName: IconName = entry.category;
   const membership = collectionMembership ?? entry.collectionMembership;
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
-  const thumb = useThumbImageState(resolvedThumbUrl, onThumbnailLoad ? () => onThumbnailLoad(entry.id) : undefined);
+  const thumb = useThumbImageState(resolvedThumbUrl, onThumbnailLoad ? () => onThumbnailLoad(entry.id) : undefined, { keep: true });
   const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, true>>({});
   const handlePreviewFail = useCallback((url: string) => {
     setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }));
@@ -172,7 +172,7 @@ function FolderPreviewTile({
   onThumbnailError?: (entryId: string, url: string) => void;
   onThumbnailLoad?: (entryId: string) => void;
 }) {
-  const thumb = useThumbImageState(url, onThumbnailLoad ? () => onThumbnailLoad(id) : undefined);
+  const thumb = useThumbImageState(url, onThumbnailLoad ? () => onThumbnailLoad(id) : undefined, { keep: true });
   return (
     <img
       ref={thumb.imgRef}

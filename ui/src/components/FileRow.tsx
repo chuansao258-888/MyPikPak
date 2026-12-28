@@ -46,7 +46,7 @@ export const FileRow = memo(function FileRow({
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
   const membership = collectionMembership ?? entry.collectionMembership;
   const visual = entryVisual(entry.kind, entry.category);
-  const thumb = useThumbImageState(resolvedThumbUrl, onThumbnailLoad ? () => onThumbnailLoad(entry.id) : undefined);
+  const thumb = useThumbImageState(resolvedThumbUrl, onThumbnailLoad ? () => onThumbnailLoad(entry.id) : undefined, { keep: true });
   const handleClick = fileEntryClickHandler(entry.id, onSelect);
   const handleKeyDown = fileEntryKeyDownHandler(entry, { onSelect, onOpen, onArrowNav }, { horizontal: false, selfTargetOnly: true });
 

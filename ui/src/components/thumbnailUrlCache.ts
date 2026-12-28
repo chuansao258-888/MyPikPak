@@ -1,4 +1,5 @@
 import type { CollectionPreviewChild } from "./FileCard";
+import { clearKeptThumbnailImages } from "./thumbnailImageKeeper";
 
 /**
  * THC-B11: one session-scoped LRU shared by every thumbnail consumer (Files,
@@ -96,6 +97,7 @@ class ThumbnailUrlCache {
     if (this.session === sessionId) return;
     this.session = sessionId;
     this.records.clear();
+    clearKeptThumbnailImages();
     this.urlsDirty = true;
     this.previewsDirty = true;
     this.version++;
@@ -226,6 +228,7 @@ class ThumbnailUrlCache {
   reset() {
     this.session = "";
     this.records.clear();
+    clearKeptThumbnailImages();
     this.urlsDirty = true;
     this.previewsDirty = true;
     this.version++;
