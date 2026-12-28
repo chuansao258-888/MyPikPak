@@ -58,6 +58,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
   const busy = useScrapeJobState((state) => state.busy);
   const retrying = useScrapeJobState((state) => state.retrying);
   const siteCheck = useScrapeJobState((state) => state.siteCheck);
+  const siteCheckNeeded = useScrapeJobState((state) => state.siteCheckNeeded);
 
   const [chip, setChip] = useState<ScrapeChip>(initialFilter);
   const [selection, setSelection] = useState<readonly string[]>([]);
@@ -124,6 +125,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
 
   const failed = useMemo(() => failedRows(rows, unfinished), [rows, unfinished]);
   const checkCount = useMemo(() => rows.filter(needsCheck).length, [rows]);
+  const showSiteCheck = checkCount > 0 || (siteCheckNeeded && rows.length > 0);
   const notFound = failed.some((row) => row.outcome?.kind === "not_found");
   const space = useMemo(() => {
     for (const op of unfinished) {
@@ -176,7 +178,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
       />
       <div className="mp-page-canvas">
         <ScrapeSummaryCard count={writeIds.length} onWrite={write} onAsk={ask} />
-        {unfinished.length || failed.length > 1 || checkCount > 0 || (error && !space) ? (
+        {unfinished.length || failed.length > 1 || showSiteCheck || (error && !space) ? (
           <div className="mp-scrape-page-lines">
             {space ? (
               <SpaceNotice code={space} labels={zhCN.driveSpace} undone={zhCN.driveSpace.undone.works(unfinished.length)}>
@@ -190,7 +192,7 @@ export function ScrapePage({ segments, initialFilter = "all", onFilterChange, on
                 action={<Button variant="secondary" size="sm" pending={busy}
                   onClick={() => void actions.retryPreview(failed.map((row) => row.work.folderId))}>{text.retryAll}</Button>} />
             ) : null}
-            <SiteCheckNotice count={checkCount} state={siteCheck} onOpen={actions.openSiteCheck} />
+            {showSiteCheck && <SiteCheckNotice count={checkCount} needed={siteCheckNeeded} state={siteCheck} onOpen={actions.openSiteCheck} />}
             {error && !space ? <InlineNotice tone="error" message={error} /> : null}
           </div>
         ) : null}

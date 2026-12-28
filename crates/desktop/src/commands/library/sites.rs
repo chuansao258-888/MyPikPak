@@ -18,6 +18,7 @@ pub struct LibrarySiteOpenDto {
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySiteStateDto {
     pub known: bool,
+    pub needed: bool,
 }
 
 #[tauri::command]
@@ -75,15 +76,17 @@ pub async fn library_site_state<R: Runtime>(
 ) -> Result<LibrarySiteStateDto, IpcError> {
     let s = &input.expected_session_id;
     let _service = service(&window, &state, s)?;
-    let known = state
+    let (known, needed) = state
         .site_browser
         .as_ref()
-        .is_some_and(|browser| browser.known());
+        .map_or((false, false), |browser| {
+            (browser.known(), browser.needed())
+        });
     timed_command(
         &state,
         SITE_STATE_OPERATION,
         |error: DomainError| IpcError::from(error),
-        async move { Ok(LibrarySiteStateDto { known }) },
+        async move { Ok(LibrarySiteStateDto { known, needed }) },
     )
     .await
 }

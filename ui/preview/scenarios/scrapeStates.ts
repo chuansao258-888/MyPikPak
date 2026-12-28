@@ -27,6 +27,7 @@ export function scrapeStatePort(base: LibraryPort, state: State, site?: PreviewS
   let active = count > 0;
   let stopped = false;
   let released = false;
+  let needed = state === "check" || site === "closed";
   const ops: LibraryWriteOp[] = state === "unfinished" ? [
     { opId: "sct-op-1", folderId: "sct-work-1", step: "upload", error: "network_failed" },
     { opId: "sct-op-2", folderId: "sct-work-2", step: "replace", error: "permission_denied" },
@@ -106,8 +107,10 @@ export function scrapeStatePort(base: LibraryPort, state: State, site?: PreviewS
       if (session && session !== expectedSessionId) return { passed: false };
       if (site === "closed") return { passed: false };
       await new Promise<void>((resolve) => setTimeout(resolve, 600));
+      needed = false;
       return { passed: true };
     },
+    async siteState() { return { known: false, needed }; },
     async scrapeRetry({ expectedSessionId, jobId, folderIds }) {
       check(expectedSessionId, jobId);
       folderIds.forEach((id) => {

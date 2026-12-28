@@ -15,7 +15,7 @@ const IDLE_STATE: ScrapeJobState = {
   eligible: () => false, writable: [], writes: new Map(), unfinished: [], subtitleStates: {},
   lookup: { visible: false, running: false, total: 0, done: 0, matched: 0, waiting: 0, failed: 0, remaining: 0, dropCount: 0 },
   writeProgress: { running: false, done: 0, total: 0 },
-  progressRows: [], progressHidden: 0, siteCheck: "idle",
+  progressRows: [], progressHidden: 0, siteCheck: "idle", siteCheckNeeded: false,
 };
 
 const IDLE_ACTIONS: ScrapeJobActions = {

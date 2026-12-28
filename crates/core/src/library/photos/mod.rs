@@ -48,6 +48,7 @@ pub struct ActorPhotoProgress {
     pub done: u64,
     pub total: u64,
     pub found: u64,
+    pub later: u64,
     pub remaining: u64,
     pub javdb_closed: bool,
     pub state: ActorPhotoRunState,

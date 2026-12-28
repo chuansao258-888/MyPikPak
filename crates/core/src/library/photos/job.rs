@@ -3,7 +3,7 @@
 use super::{
     ActorPhotoChange, ActorPhotoProgress, ActorPhotoRunState,
     lookup::{Answer, Lookup},
-    progress::Emitter,
+    progress::{Emitter, Recorded},
 };
 use crate::library::{
     CodeKind, classify, fold_facet_query,
@@ -131,11 +131,11 @@ async fn walk(run: &PhotoRun, emitter: &mut Emitter) -> Result<(), ActorPhotoRun
         let codes = actor_codes(works.get(&actor.entity_id));
         let answer = lookup.actor(&actor.name, &codes).await;
         emitter.javdb_closed |= lookup.sources.javdb_missing();
-        let change = match answer {
+        let recorded = match answer {
             Ok(Answer::Found(photo)) => {
                 let photo_at = run.store.now_ms();
                 save(run, &actor, photo_at, Some(photo)).await?;
-                Some(ActorPhotoChange {
+                Recorded::Found(ActorPhotoChange {
                     entity_id: actor.entity_id,
                     photo_at,
                 })
@@ -143,18 +143,18 @@ async fn walk(run: &PhotoRun, emitter: &mut Emitter) -> Result<(), ActorPhotoRun
             // APH-R4: also an actor without any code.
             Ok(Answer::Nothing) => {
                 save(run, &actor, run.store.now_ms(), None).await?;
-                None
+                Recorded::None
             }
             // No row: the actor stays in the list of the next run.
-            Ok(Answer::Unknown) => None,
+            Ok(Answer::Unknown) => Recorded::Later,
             Err(state) => {
                 if state == ActorPhotoRunState::Failed {
-                    emitter.record(None);
+                    emitter.record(Recorded::Later);
                 }
                 return Err(state);
             }
         };
-        emitter.record(change);
+        emitter.record(recorded);
         emitter.maybe_running();
     }
     Ok(())

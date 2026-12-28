@@ -62,6 +62,8 @@ function ScrapeDock({ job, folderId, area, listTop }: {
   const row = rowOf(job, folderId);
   const chosen = row !== undefined && row.checked && job.eligible(row);
   const check = row !== undefined && needsCheck(row);
+  const siteCheckNeeded = job.siteCheckNeeded ?? false;
+  const showSiteCheck = Boolean(check || (siteCheckNeeded && job.rows.length));
   const nothingToWrite = !row || rowFailed(row) || check;
   const dock = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -117,7 +119,8 @@ function ScrapeDock({ job, folderId, area, listTop }: {
       <div className="mp-scrape-scroll" ref={scroll} onScroll={(event) => { listTop.current = event.currentTarget.scrollTop; }}>
         <div>
           <IncompleteWrites job={job} folderId={folderId} />
-          <SiteCheckNotice count={check ? 1 : 0} state={job.siteCheck ?? "idle"} onOpen={job.openSiteCheck ?? (() => undefined)} />
+          {showSiteCheck && <SiteCheckNotice count={check ? 1 : 0} needed={siteCheckNeeded}
+            state={job.siteCheck ?? "idle"} onOpen={job.openSiteCheck ?? (() => undefined)} />}
           <ul data-choices={nothingToWrite ? "none" : undefined}>{row && <ScrapeRow job={job} row={row} />}</ul>
         </div>
       </div>

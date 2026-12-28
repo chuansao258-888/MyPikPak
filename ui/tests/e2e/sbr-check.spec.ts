@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { shoot, signInAt } from "./helpers/lc15-pages";
 
-async function openCheck(page: Page, width: number) {
-  await signInAt(page, width, "library", "&scrape=check");
+async function openCheck(page: Page, width: number, query = "&scrape=check") {
+  await signInAt(page, width, "library", query);
   await page.getByRole("navigation").getByRole("button", { name: /^传输/ }).click();
   await page.locator(".mp-transfer-scope").getByRole("button", { name: "刮削", exact: true }).click();
   await expect(page.locator(".mp-scrape-page")).toBeVisible();
@@ -82,5 +82,17 @@ for (const width of [1440, 980]) {
     await expect(page.locator(".mp-scrape-page-lines .mp-inline-notice")).toHaveCount(0);
     await expectNoOverlap(page);
     await shoot(page, `sbr-check-${width}-passed.png`);
+  });
+
+  test(`sbr_r26_site_check_hint_without_waiting_works_${width}`, async ({ page }) => {
+    await openCheck(page, width, "&scrape=writing&site=closed");
+    const list = page.getByRole("listbox", { name: "刮削作品" });
+    await expect(list.getByRole("option").first()).toBeVisible();
+    await expect(list.getByRole("option").first()).toContainText("匹配");
+    await expect(page.getByText("JavLibrary 需要你验证一次，之后优先用它查")).toBeVisible();
+    await expect(page.getByRole("button", { name: "去验证" })).toBeEnabled();
+    await expect(page.getByText(/需要验证 · JavLibrary|等待验证 · JavLibrary/)).toHaveCount(0);
+    await expectNoOverlap(page);
+    await shoot(page, `sbr-check-${width}-needed.png`);
   });
 }

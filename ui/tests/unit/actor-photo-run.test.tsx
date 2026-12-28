@@ -57,7 +57,7 @@ describe("Review UI-B U1: the host counts the missing actors, the UI never compu
     await press(fetchButton());
     expect(slotText()).toContain("正在获取头像 0 / 2");
     await host(() => { fake.store(6); fake.store(7); fake.end("done"); });
-    expect(slotText()).toBe("找到 2 位，0 位没有照片");
+    expect(slotText()).toBe("找到 2 位");
     await wait(6_000);
     expect(fake.missing()).toBe(0);
     expect(fetchButton()).toBeNull();
@@ -166,7 +166,7 @@ describe("Review UI-B U2: 停止 keeps the job until its last event", () => {
     expect(slotText()).toContain("正在获取头像 0 / 3");
     expect(stopButton()).not.toBeNull();
     await host(() => { fake.store(1); fake.end("done"); });
-    expect(slotText()).toBe("找到 1 位，2 位没有照片");
+    expect(slotText()).toBe("找到 1 位，2 位稍后再查");
   });
 
   it("a refused cancel does not bring back a run that has ended meanwhile", async () => {
@@ -212,7 +212,7 @@ describe("Review UI-B U7: events of the run", () => {
     await host(() => { fake.store(1); fake.store(2); fake.store(3); fake.end("done"); });
     await host(() => answer());
     expect(onChanged).toHaveBeenCalledTimes(1);
-    expect(slotText()).toBe("找到 3 位，0 位没有照片");
+    expect(slotText()).toBe("找到 3 位");
   });
 
   it("an event of another session or another job changes neither the text nor the state", async () => {
@@ -230,7 +230,7 @@ describe("Review UI-B U8 and U13: the end texts", () => {
     const { fake } = await open(THREE);
     await press(fetchButton());
     await host(() => { fake.store(1); fake.store(2); fake.store(3); fake.end("done", true); });
-    expect(slotText()).toBe("找到 3 位，0 位没有照片");
+    expect(slotText()).toBe("找到 3 位");
   });
 
   it("the error of a refused start goes after 6 s", async () => {
@@ -252,6 +252,22 @@ describe("Review UI-B U8 and U13: the end texts", () => {
     await host(() => refuse());
     expect(screen.queryByText("操作失败，请重试")).toBeNull();
     expect(fetchButton()).not.toBeNull();
+  });
+
+  it("lc93_the_end_names_found_none_and_later", async () => {
+    const names = Object.fromEntries(Array.from({ length: 16 }, (_, index) => [index + 1, `演员${index + 1}`]));
+    const fake = actorPhotoHost(names);
+    render(<Segment host={fake} query="" onChanged={vi.fn()} />);
+    await settle();
+    await press(fetchButton());
+    await host(() => {
+      fake.store(1);
+      fake.storeNone(2);
+      fake.storeNone(3);
+      for (let id = 4; id <= 16; id += 1) fake.pass();
+      fake.end("done");
+    });
+    expect(slotText()).toBe("找到 1 位，2 位没有照片，13 位稍后再查");
   });
 });
 
@@ -357,6 +373,6 @@ it("lc87_background_run_reports_its_end_once", async () => {
   view.rerender(<Run inView={false} />);
   await host(() => { fake.store(1); fake.end("done"); });
   expect(publish).toHaveBeenCalledTimes(2);
-  expect(publish).toHaveBeenLastCalledWith("找到 1 位，2 位没有照片", "check");
+  expect(publish).toHaveBeenLastCalledWith("找到 1 位，2 位稍后再查", "check");
   expect(fake.port.actorPhotosCancel).not.toHaveBeenCalled();
 });

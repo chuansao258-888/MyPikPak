@@ -13,11 +13,14 @@ export type SiteCheckRetry = (folderIds: string[]) => void | Promise<void>;
 interface Snapshot {
   state: SiteCheckState;
   sessionId: string | null;
+  needed: boolean;
 }
 
-let snapshot: Snapshot = { state: "idle", sessionId: null };
+const IDLE_SNAPSHOT: Snapshot = { state: "idle", sessionId: null, needed: false };
+let snapshot: Snapshot = IDLE_SNAPSHOT;
 let active: { sessionId: string; token: number } | null = null;
 let revision = 0;
+let neededRevision = 0;
 const listeners = new Set<() => void>();
 
 function publish(next: Snapshot) {
@@ -30,20 +33,40 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-function stateFor(sessionId: string | undefined): SiteCheckState {
-  return sessionId && snapshot.sessionId === sessionId ? snapshot.state : "idle";
+function snapshotFor(sessionId: string | undefined): Snapshot {
+  return sessionId && snapshot.sessionId === sessionId ? snapshot : IDLE_SNAPSHOT;
+}
+
+function publishNeeded(sessionId: string, needed: boolean) {
+  if (active && active.sessionId !== sessionId) return;
+  if (snapshot.sessionId === sessionId) {
+    if (snapshot.needed !== needed) publish({ ...snapshot, needed });
+    return;
+  }
+  publish({ state: "idle", sessionId, needed });
+}
+
+export async function readNeeded(port: Pick<LibraryPort, "siteState">, sessionId: string) {
+  const token = ++neededRevision;
+  try {
+    const answer = await port.siteState({ expectedSessionId: sessionId });
+    if (token === neededRevision) publishNeeded(sessionId, answer.needed);
+  } catch {
+    // A failed read keeps the last known value for this session.
+  }
 }
 
 function release(sessionId: string) {
+  if (active?.sessionId === sessionId || snapshot.sessionId === sessionId) neededRevision += 1;
   if (active?.sessionId === sessionId) {
     revision += 1;
     active = null;
   }
-  if (snapshot.sessionId === sessionId) publish({ state: "idle", sessionId });
+  if (snapshot.sessionId === sessionId) publish({ state: "idle", sessionId, needed: false });
 }
 
 export async function open(
-  port: Pick<LibraryPort, "siteOpen">,
+  port: Pick<LibraryPort, "siteOpen"> & Partial<Pick<LibraryPort, "siteState">>,
   session: SiteCheckSession | string,
   retry: SiteCheckRetry,
 ) {
@@ -52,7 +75,7 @@ export async function open(
 
   const token = ++revision;
   active = { sessionId, token };
-  publish({ state: "open", sessionId });
+  publish({ ...snapshotFor(sessionId), state: "open", sessionId, needed: snapshotFor(sessionId).needed });
 
   let answer: { passed: boolean };
   try {
@@ -60,18 +83,20 @@ export async function open(
   } catch {
     if (active?.token !== token) return;
     active = null;
-    publish({ state: "notPassed", sessionId });
+    publish({ ...snapshotFor(sessionId), state: "notPassed", sessionId, needed: snapshotFor(sessionId).needed });
     return;
   }
   if (active?.token !== token) return;
   active = null;
   if (!answer.passed) {
-    publish({ state: "notPassed", sessionId });
+    publish({ ...snapshotFor(sessionId), state: "notPassed", sessionId, needed: snapshotFor(sessionId).needed });
     return;
   }
 
-  publish({ state: "idle", sessionId });
+  publish({ ...snapshotFor(sessionId), state: "idle", sessionId, needed: false });
+  if (port.siteState) void readNeeded({ siteState: port.siteState }, sessionId);
   const folderIds = typeof session === "string" ? [] : session.waiting?.() ?? [];
+  if (!folderIds.length) return;
   try {
     await retry(folderIds);
   } catch {
@@ -79,18 +104,23 @@ export async function open(
   }
 }
 
-export function useSiteCheckState(sessionId: string | undefined): SiteCheckState {
-  const state = useSyncExternalStore(subscribe, () => stateFor(sessionId), () => "idle" as SiteCheckState);
+export function useSiteCheck(sessionId: string | undefined): Pick<Snapshot, "state" | "needed"> {
+  const current = useSyncExternalStore(subscribe, () => snapshotFor(sessionId), () => IDLE_SNAPSHOT);
   useEffect(() => {
     if (!sessionId) return;
     if (snapshot.sessionId && snapshot.sessionId !== sessionId) release(snapshot.sessionId);
     return () => release(sessionId);
   }, [sessionId]);
-  return state;
+  return current;
+}
+
+export function useSiteCheckState(sessionId: string | undefined): SiteCheckState {
+  return useSiteCheck(sessionId).state;
 }
 
 export function resetSiteCheck() {
   revision += 1;
+  neededRevision += 1;
   active = null;
-  publish({ state: "idle", sessionId: null });
+  publish(IDLE_SNAPSHOT);
 }

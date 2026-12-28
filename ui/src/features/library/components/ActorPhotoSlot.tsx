@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Button } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
-import type { ActorPhotoRun } from "../hooks/useActorPhotoRun";
+import { actorPhotoNoticeText, type ActorPhotoRun } from "../hooks/useActorPhotoRun";
 
 /** APH: 获取头像, its progress with 停止, and the end text, all in one place behind the search field. */
 // reuse-ignore: button, progress and end text of one background run; CollectionRecentSubmenu is a menu of lists
@@ -10,10 +10,7 @@ export function ActorPhotoSlot({ run, missing }: { run: ActorPhotoRun; missing: 
   const { notice } = run;
   const state = run.running ? "running" : notice ? "notice" : missing > 0 && !run.stopping ? "idle" : null;
   const progressText = text.running(run.done, run.total);
-  const noticeText = !notice ? ""
-    : notice.kind === "found" ? text.found(notice.found, notice.remaining)
-      : notice.kind === "closed" ? text.javdbClosed(notice.remaining)
-        : text.failed;
+  const noticeText = notice ? actorPhotoNoticeText(notice) : "";
 
   // V8: the two buttons replace each other, some time apart after 停止. A pressed button takes the focus with it
   // when it goes; the next one gets it, unless the user has put the focus somewhere else by then.

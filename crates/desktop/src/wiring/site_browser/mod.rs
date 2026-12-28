@@ -67,6 +67,8 @@ pub(crate) struct SiteBrowser {
     misses: AtomicU32,
     /// SBR-R24: a check came in place of a page and was not waited for to its end.
     unsettled: AtomicBool,
+    /// SBR-R26: a lookup ended without a pass and still needs the user's check.
+    needed: AtomicBool,
     activity: Arc<RwLock<()>>,
     last_use: Arc<StdMutex<tokio::time::Instant>>,
     now: Arc<dyn Fn() -> tokio::time::Instant + Send + Sync>,
@@ -147,6 +149,7 @@ impl SiteBrowser {
             rest: StdMutex::new(None),
             misses: AtomicU32::new(0),
             unsettled: AtomicBool::new(false),
+            needed: AtomicBool::new(false),
             activity: Arc::new(RwLock::new(())),
             last_use: Arc::new(StdMutex::new(last_use)),
             now,
@@ -161,8 +164,15 @@ impl SiteBrowser {
         self.folder.join("passed").exists()
     }
 
+    pub(crate) fn needed(&self) -> bool {
+        self.needed.load(Ordering::Acquire)
+    }
+
     /// The answer without asking the site, while the user or a rest is awaited.
     fn may_ask(&self) -> Result<(), DomainError> {
+        if !self.has_answer() && !self.known() {
+            return Err(DomainError::ScrapeCheckRequired);
+        }
         if self.waiting.load(Ordering::Acquire) {
             return Err(DomainError::ScrapeCheckRequired);
         }
@@ -217,6 +227,7 @@ impl SiteBrowser {
 
     fn record_pass(&self) -> Result<(), DomainError> {
         self.write_passed()?;
+        self.needed.store(false, Ordering::Release);
         *lock(&self.rest) = None;
         self.misses.store(0, Ordering::Release);
         self.touch();
@@ -355,50 +366,64 @@ impl SiteBrowser {
     }
 
     pub(crate) async fn ready(&self) -> Result<(), DomainError> {
-        self.may_ask()?;
-        let _turn = self.turn.lock().await;
-        let _use = self.begin_use().await;
-        self.ready_locked().await
+        let result = async {
+            self.may_ask()?;
+            let _turn = self.turn.lock().await;
+            let _use = self.begin_use().await;
+            self.ready_locked().await
+        }
+        .await;
+        if matches!(&result, Err(DomainError::ScrapeCheckRequired)) {
+            self.needed.store(true, Ordering::Release);
+        }
+        result
     }
 
     pub(crate) async fn fetch(&self, url: &str) -> Result<SitePage, DomainError> {
-        self.may_ask()?;
-        let _turn = self.turn.lock().await;
-        let _use = self.begin_use().await;
-        self.ready_locked().await?;
-        let page = match self.window.load(url).await {
-            Ok(page) => page,
-            Err(error) => {
-                self.missed_a_page().await;
-                return Err(error);
-            }
-        };
-        match page_kind(&page.html) {
-            PageKind::Other => {
-                self.missed_a_page().await;
-                Err(DomainError::NetworkFailed)
-            }
-            PageKind::Page if self.has_answer() || !self.window.asks().await? => {
-                self.record_pass()?;
-                Ok(page)
-            }
-            PageKind::Page | PageKind::Check => {
-                // The time of a work may end before the check does.
-                self.unsettled.store(true, Ordering::Release);
-                let settled = self.settle().await;
-                self.unsettled.store(false, Ordering::Release);
-                match settled? {
-                    Some(page) => {
-                        self.record_pass()?;
-                        Ok(page)
-                    }
-                    None => {
-                        self.mark_blocked();
-                        Err(DomainError::ScrapeCheckRequired)
+        let result = async {
+            self.may_ask()?;
+            let _turn = self.turn.lock().await;
+            let _use = self.begin_use().await;
+            self.ready_locked().await?;
+            let page = match self.window.load(url).await {
+                Ok(page) => page,
+                Err(error) => {
+                    self.missed_a_page().await;
+                    return Err(error);
+                }
+            };
+            match page_kind(&page.html) {
+                PageKind::Other => {
+                    self.missed_a_page().await;
+                    Err(DomainError::NetworkFailed)
+                }
+                PageKind::Page if self.has_answer() || !self.window.asks().await? => {
+                    self.record_pass()?;
+                    Ok(page)
+                }
+                PageKind::Page | PageKind::Check => {
+                    // The time of a work may end before the check does.
+                    self.unsettled.store(true, Ordering::Release);
+                    let settled = self.settle().await;
+                    self.unsettled.store(false, Ordering::Release);
+                    match settled? {
+                        Some(page) => {
+                            self.record_pass()?;
+                            Ok(page)
+                        }
+                        None => {
+                            self.mark_blocked();
+                            Err(DomainError::ScrapeCheckRequired)
+                        }
                     }
                 }
             }
         }
+        .await;
+        if matches!(&result, Err(DomainError::ScrapeCheckRequired)) {
+            self.needed.store(true, Ordering::Release);
+        }
+        result
     }
 
     pub(crate) async fn open(&self) -> Result<bool, DomainError> {
@@ -571,6 +596,7 @@ impl SiteBrowser {
             }
         });
         let _ = tokio::time::timeout(Duration::from_millis(SITE_WINDOW_CLOSE_MS), retry).await;
+        self.needed.store(false, Ordering::Release);
         if removed.load(Ordering::Acquire) {
             Ok(())
         } else {

@@ -9,7 +9,7 @@ export function actorPhotoHost(names: Record<number, string>) {
   const handlers = new Set<(event: LibraryActorPhotoProgress) => void>();
   let jobs = 0;
   let clock = 900;
-  let active: { jobId: string; total: number; done: number; found: number; pending: { entityId: number; photoAt: number }[] } | null = null;
+  let active: { jobId: string; total: number; done: number; found: number; none: number; pending: { entityId: number; photoAt: number }[] } | null = null;
 
   const ids = Object.keys(names).map(Number);
   const missing = () => ids.filter((id) => !photos.has(id) && !none.has(id));
@@ -20,7 +20,8 @@ export function actorPhotoHost(names: Record<number, string>) {
   const event = (state: LibraryActorPhotoState, javdbClosed = false): LibraryActorPhotoProgress => {
     const run = active!;
     return {
-      sessionId: "s", jobId: run.jobId, done: run.done, total: run.total, found: run.found, remaining: run.total - run.found,
+      sessionId: "s", jobId: run.jobId, done: run.done, total: run.total, found: run.found,
+      later: run.total - run.found - run.none, remaining: run.total - run.found,
       javdbClosed, state, changed: run.pending.splice(0),
     };
   };
@@ -35,7 +36,7 @@ export function actorPhotoHost(names: Record<number, string>) {
     }),
     actorPhotosStart: vi.fn(async () => {
       if (active) throw { code: "request_conflict" };
-      active = { jobId: `job-${++jobs}`, total: missing().length, done: 0, found: 0, pending: [] };
+      active = { jobId: `job-${++jobs}`, total: missing().length, done: 0, found: 0, none: 0, pending: [] };
       return { jobId: active.jobId, total: active.total };
     }),
     actorPhotosCancel: vi.fn(async (_input: { expectedSessionId: string; jobId: string }) => undefined),
@@ -58,7 +59,7 @@ export function actorPhotoHost(names: Record<number, string>) {
       active!.pending.push({ entityId: id, photoAt: clock });
     },
     /** All sources asked, no photo: the actor is not missing any more. */
-    storeNone(id: number) { none.add(id); active!.done += 1; },
+    storeNone(id: number) { none.add(id); active!.done += 1; active!.none += 1; },
     /** Asked without an answer (network, closed door): no row, still missing. */
     pass() { active!.done += 1; },
     /** Photos that came by another way than this run. */
@@ -71,7 +72,7 @@ export function actorPhotoHost(names: Record<number, string>) {
     },
     /** An event as the host would send it, with single fields replaced. */
     forge(overrides: Partial<LibraryActorPhotoProgress>) {
-      send({ sessionId: "s", jobId: "job-1", done: 0, total: 3, found: 0, remaining: 3, javdbClosed: false, state: "running", changed: [], ...overrides });
+      send({ sessionId: "s", jobId: "job-1", done: 0, total: 3, found: 0, later: 3, remaining: 3, javdbClosed: false, state: "running", changed: [], ...overrides });
     },
   };
 }

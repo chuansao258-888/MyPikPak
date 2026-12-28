@@ -11,7 +11,7 @@ import type {
 } from "../../src/domain/library";
 import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
 import { ScrapeJobContext, ScrapeJobHost, createScrapeJobStore } from "../../src/features/library/scrapeJob";
-import { open as openSiteCheck, resetSiteCheck, useSiteCheckState } from "../../src/features/library/scrapeJob/siteCheck";
+import { open as openSiteCheck, readNeeded, resetSiteCheck, useSiteCheck, useSiteCheckState } from "../../src/features/library/scrapeJob/siteCheck";
 import { ScrapePage } from "../../src/features/library/scrapePage/ScrapePage";
 import { SettingsModal, useSettings } from "../../src/features/settings";
 import { createLibraryAdapter } from "../../src/ipc/libraryAdapter";
@@ -69,7 +69,11 @@ const flush = () => act(async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
-function makePort(outcomes: Readonly<Record<string, ScrapeOutcome>>, siteOpen?: LibraryPort["siteOpen"]) {
+function makePort(
+  outcomes: Readonly<Record<string, ScrapeOutcome>>,
+  siteOpen?: LibraryPort["siteOpen"],
+  siteState: LibraryPort["siteState"] = async () => ({ known: false, needed: false }),
+) {
   let emit: ((event: ScrapeEvent) => void) | undefined;
   const initial: ScrapeProgress[] = Object.entries(outcomes).map(([folderId, outcome]) => ({
     sessionId: "s", jobId: "job", folderId, attempt: 1, outcome,
@@ -77,7 +81,7 @@ function makePort(outcomes: Readonly<Record<string, ScrapeOutcome>>, siteOpen?: 
   const calls = {
     siteOpen: vi.fn(siteOpen ?? (async () => ({ passed: true }))),
     siteForget: vi.fn(async () => undefined),
-    siteState: vi.fn(async () => ({ known: false })),
+    siteState: vi.fn(siteState),
     scrapeRetry: vi.fn(async () => undefined),
   };
   const port = {
@@ -152,13 +156,13 @@ describe("SBR-R8 JavLibrary site check", () => {
   it("sbr_ui_site_port_uses_the_generated_commands", async () => {
     siteIpc.librarySiteOpen.mockResolvedValue({ passed: true });
     siteIpc.librarySiteForget.mockResolvedValue(null);
-    siteIpc.librarySiteState.mockResolvedValue({ known: true });
+    siteIpc.librarySiteState.mockResolvedValue({ known: true, needed: false });
     const { libraryPort } = createLibraryAdapter();
     const session = { expectedSessionId: "s" };
 
     await expect(libraryPort.siteOpen(session)).resolves.toEqual({ passed: true });
     await expect(libraryPort.siteForget(session)).resolves.toBeUndefined();
-    await expect(libraryPort.siteState(session)).resolves.toEqual({ known: true });
+    await expect(libraryPort.siteState(session)).resolves.toEqual({ known: true, needed: false });
     expect(siteIpc.librarySiteOpen).toHaveBeenCalledWith(session);
     expect(siteIpc.librarySiteForget).toHaveBeenCalledWith(session);
     expect(siteIpc.librarySiteState).toHaveBeenCalledWith(session);
@@ -260,6 +264,65 @@ describe("SBR-R8 JavLibrary site check", () => {
     expect(retry).not.toHaveBeenCalled();
   });
 
+  it("sbr_r26_the_hint_stands_when_javdb_found_the_work", async () => {
+    let stateReads = 0;
+    const panelPort = makePort({ a: MATCHED }, undefined, async () => ({ known: false, needed: ++stateReads > 1 }));
+    panelPort.port.scrapeStatus = vi.fn(async () => { throw { code: "operation_not_found" }; });
+    const works = [work("a")];
+
+    function PanelHarness() {
+      const job = useScrapeJob(panelPort.port, "s", () => Promise.resolve(), works);
+      return <>
+        <button type="button" onClick={() => void job.startPreview(works)}>start</button>
+        {job.single ? <ScrapePanel job={job} folderId={job.single} /> : null}
+      </>;
+    }
+
+    render(<PanelHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "start" }));
+    const panel = await screen.findByRole("complementary", { name: "刮削预览" });
+    await waitFor(() => expect(panelPort.calls.siteState).toHaveBeenCalledTimes(2));
+    expect(await within(panel).findByText("JavLibrary 需要你验证一次，之后优先用它查")).toBeVisible();
+    expect(within(panel).getByRole("button", { name: "去验证" })).toBeEnabled();
+
+    cleanup();
+    act(() => resetSiteCheck());
+    const pagePort = makePort({ a: MATCHED }, undefined, async () => ({ known: false, needed: true }));
+    await showPort(pagePort.port);
+    expect(rowOf("a")).toHaveTextContent("匹配");
+    expect(await screen.findByText("JavLibrary 需要你验证一次，之后优先用它查")).toBeVisible();
+    expect(screen.getByText("JavLibrary 需要你验证一次，之后优先用它查")).toBeVisible();
+  });
+
+  it("sbr_r26_a_pass_without_waiting_works_looks_nothing_up", async () => {
+    const opened = deferred<{ passed: boolean }>();
+    const reread = deferred<{ known: boolean; needed: boolean }>();
+    const siteState = vi.fn()
+      .mockResolvedValueOnce({ known: false, needed: true })
+      .mockReturnValueOnce(reread.promise);
+    const port = {
+      siteOpen: vi.fn(() => opened.promise),
+      siteState,
+    } as Pick<LibraryPort, "siteOpen" | "siteState">;
+    const retry = vi.fn();
+    const { result } = renderHook(() => useSiteCheck("a"));
+
+    await act(async () => { await readNeeded(port, "a"); });
+    expect(result.current.state).toBe("idle");
+    expect(result.current.needed).toBe(true);
+    act(() => {
+      void openSiteCheck(port, { expectedSessionId: "a", waiting: () => [] }, retry);
+    });
+    expect(result.current.state).toBe("open");
+    await act(async () => opened.resolve({ passed: true }));
+    expect(result.current.state).toBe("idle");
+    expect(result.current.needed).toBe(false);
+    expect(siteState).toHaveBeenCalledTimes(2);
+    expect(retry).not.toHaveBeenCalled();
+    await act(async () => reread.resolve({ known: false, needed: true }));
+    expect(result.current.needed).toBe(true);
+  });
+
   it("sbr_ui_the_panel_shows_the_same_line", async () => {
     const opened = deferred<{ passed: boolean }>();
     const fake = makePort({ a: CHECK }, () => opened.promise);
@@ -287,7 +350,7 @@ describe("SBR-R8 JavLibrary site check", () => {
     const forget = deferred<void>();
     const settingsPort = createSyntheticSettingsPort("default");
     const libraryPort = {
-      siteState: vi.fn(async () => ({ known: true })),
+      siteState: vi.fn(async () => ({ known: true, needed: false })),
       siteForget: vi.fn(() => forget.promise),
     } as unknown as Pick<LibraryPort, "siteState" | "siteForget">;
 

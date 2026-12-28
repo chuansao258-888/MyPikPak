@@ -259,7 +259,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
     },
     async siteOpen() { return { passed: false }; },
     async siteForget() {},
-    async siteState() { return { known: false }; },
+    async siteState() { return { known: false, needed: false }; },
     async rootsList({ expectedSessionId }) { return [...(roots.get(key(expectedSessionId)) ?? [])]; },
     async rootsImport({ expectedSessionId, folderIds, contentKind }) {
       const account = key(expectedSessionId); const values = roots.get(account) ?? [];
@@ -477,10 +477,11 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       const pending: { entityId: number; photoAt: number }[] = [];
       let done = 0;
       let found = 0;
+      let none = 0;
       const emit = (stateName: LibraryActorPhotoProgress["state"], javdbClosed = false) => {
         if (stateName !== "running") state.running = null;
         const event: LibraryActorPhotoProgress = {
-          sessionId: expectedSessionId, jobId, done, total, found,
+          sessionId: expectedSessionId, jobId, done, total, found, later: total - found - none,
           remaining: total - found, javdbClosed, state: stateName, changed: pending.splice(0),
         };
         for (const handler of photoHandlers) handler(event);
@@ -510,6 +511,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
             found += 1;
           } else if (mode === "normal") {
             state.none.add(entityId);
+            none += 1;
           }
           emit(final ? "done" : "running", final && mode === "closed");
         }, delay * (step + 1)));

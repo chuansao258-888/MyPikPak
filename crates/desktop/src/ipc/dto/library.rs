@@ -745,6 +745,8 @@ pub struct LibraryActorPhotoProgressDto {
     #[specta(type = Number)]
     pub found: u64,
     #[specta(type = Number)]
+    pub later: u64,
+    #[specta(type = Number)]
     pub remaining: u64,
     pub javdb_closed: bool,
     pub state: LibraryActorPhotoStateDto,
@@ -775,6 +777,7 @@ impl From<ActorPhotoProgress> for LibraryActorPhotoProgressDto {
             done: event.done,
             total: event.total,
             found: event.found,
+            later: event.later,
             remaining: event.remaining,
             javdb_closed: event.javdb_closed,
             state,

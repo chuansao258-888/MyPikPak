@@ -5,6 +5,12 @@ use mypikpak_domain::limits::ACTOR_PHOTO_EVENT_INTERVAL_MS;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
+pub(super) enum Recorded {
+    Found(ActorPhotoChange),
+    None,
+    Later,
+}
+
 pub(super) struct Emitter {
     events: UnboundedSender<ActorPhotoProgress>,
     session_id: String,
@@ -14,6 +20,7 @@ pub(super) struct Emitter {
     pub javdb_closed: bool,
     done: u64,
     found: u64,
+    none: u64,
     pending: Vec<ActorPhotoChange>,
     dirty: bool,
     last_emit: Option<tokio::time::Instant>,
@@ -29,6 +36,7 @@ impl Emitter {
             javdb_closed: false,
             done: 0,
             found: 0,
+            none: 0,
             pending: Vec::new(),
             dirty: false,
             last_emit: None,
@@ -36,11 +44,15 @@ impl Emitter {
     }
 
     // reuse-ignore: actor photo progress counter update; unrelated to bounded ring record
-    pub fn record(&mut self, change: Option<ActorPhotoChange>) {
+    pub fn record(&mut self, recorded: Recorded) {
         self.done += 1;
-        if let Some(change) = change {
-            self.found += 1;
-            self.pending.push(change);
+        match recorded {
+            Recorded::Found(change) => {
+                self.found += 1;
+                self.pending.push(change);
+            }
+            Recorded::None => self.none += 1,
+            Recorded::Later => {}
         }
         self.dirty = true;
     }
@@ -48,12 +60,17 @@ impl Emitter {
     // reuse-ignore: actor photo progress event emit; unrelated to the throttled HTTP send
     fn send(&mut self, state: ActorPhotoRunState, at: tokio::time::Instant) {
         let changed = std::mem::take(&mut self.pending);
+        let later = self
+            .total
+            .saturating_sub(self.found)
+            .saturating_sub(self.none);
         let _ = self.events.send(ActorPhotoProgress {
             session_id: self.session_id.clone(),
             job_id: self.job_id.clone(),
             done: self.done,
             total: self.total,
             found: self.found,
+            later,
             remaining: self.total.saturating_sub(self.found),
             javdb_closed: self.javdb_closed,
             state,
@@ -86,5 +103,45 @@ impl Emitter {
             }
         }
         self.send(state, crate::shared::clock::monotonic_now());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::mpsc::unbounded_channel;
+
+    #[test]
+    fn lc93_a_performer_who_was_not_reached_is_later_not_without_a_photo() {
+        let (events, mut received) = unbounded_channel();
+        let mut emitter = Emitter {
+            events,
+            session_id: "s".into(),
+            job_id: "photos".into(),
+            total: 4,
+            javdb_closed: false,
+            done: 0,
+            found: 0,
+            none: 0,
+            pending: Vec::new(),
+            dirty: false,
+            last_emit: None,
+        };
+        emitter.record(Recorded::Found(ActorPhotoChange {
+            entity_id: 1,
+            photo_at: 10,
+        }));
+        emitter.record(Recorded::None);
+        emitter.record(Recorded::Later);
+        emitter.send(ActorPhotoRunState::Done, tokio::time::Instant::now());
+
+        let event = received.try_recv().unwrap();
+        assert_eq!(event.found, 1);
+        assert_eq!(event.later, 2);
+        assert_eq!(event.done, 3);
+        assert_eq!(event.remaining, 3);
+        let none = event.total - event.found - event.later;
+        assert_eq!(none, 1);
+        assert_eq!(event.found + none + event.later, event.total);
     }
 }

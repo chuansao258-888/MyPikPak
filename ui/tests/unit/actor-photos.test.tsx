@@ -33,7 +33,7 @@ const actor = (id: number, name: string, extra: Partial<LibraryEntity> = {}): Li
 
 function progress(overrides: Partial<LibraryActorPhotoProgress>): LibraryActorPhotoProgress {
   return {
-    sessionId: "s", jobId: "j1", done: 0, total: 3, found: 0, remaining: 3,
+    sessionId: "s", jobId: "j1", done: 0, total: 3, found: 0, later: 0, remaining: 3,
     javdbClosed: false, state: "running", changed: [], ...overrides,
   };
 }
@@ -317,11 +317,11 @@ describe("useActorPhotoRun", () => {
     expect(hook.result.current.done).toBe(1);
     await emit(progress({ done: 3, found: 2, remaining: 1, state: "done", changed: [{ entityId: 104, photoAt: 900 }, { entityId: 108, photoAt: 901 }] }));
     expect(hook.result.current.running).toBe(false);
-    expect(hook.result.current.notice).toEqual({ kind: "found", found: 2, remaining: 1 });
+    expect(hook.result.current.notice).toEqual({ kind: "found", found: 2, none: 1, later: 0 });
     // U1: hidden until the host has answered, then the count of the host.
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(calls.onMissingChange.mock.calls).toEqual([[null], [0]]);
-    expect(zhCN.library.actorPhotos.found(2, 1)).toBe("找到 2 位，1 位没有照片");
+    expect(zhCN.library.actorPhotos.found(2, 1, 0)).toBe("找到 2 位，1 位没有照片");
     act(() => { vi.advanceTimersByTime(6000); });
     expect(hook.result.current.notice).toBeNull();
   });
@@ -330,8 +330,8 @@ describe("useActorPhotoRun", () => {
     const closed = setup(3, undefined, 1);
     act(() => closed.hook.result.current.start());
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-    await closed.emit(progress({ done: 3, found: 1, remaining: 2, javdbClosed: true, state: "done" }));
-    expect(closed.hook.result.current.notice).toEqual({ kind: "closed", remaining: 2 });
+    await closed.emit(progress({ done: 3, found: 1, later: 2, remaining: 2, javdbClosed: true, state: "done" }));
+    expect(closed.hook.result.current.notice).toEqual({ kind: "closed", later: 2 });
     // One of the two was asked everywhere and has no photo: only the host can know that.
     await waitFor(() => expect(closed.calls.onMissingChange).toHaveBeenLastCalledWith(1));
     expect(zhCN.library.actorPhotos.javdbClosed(2)).toBe("JavDB 暂时限制访问，其余 2 位请稍后再试");
@@ -394,7 +394,7 @@ describe("actor rows and button states", () => {
       onRenameTag: vi.fn(),
       onDeleteTag: vi.fn(),
     };
-    const run = (overrides: Partial<{ running: boolean; stopping: boolean; done: number; total: number; notice: null | { kind: "found"; found: number; remaining: number } | { kind: "closed"; remaining: number } | { kind: "failed" } }> = {}) => ({
+    const run = (overrides: Partial<{ running: boolean; stopping: boolean; done: number; total: number; notice: null | { kind: "found"; found: number; none: number; later: number } | { kind: "closed"; later: number } | { kind: "failed" } }> = {}) => ({
       running: false, stopping: false, done: 0, total: 0, notice: null, error: "", start: vi.fn(), stop: vi.fn(), ...overrides,
     });
     const first = render(<EntitySegment {...base} missingPhotos={null} actorPhotoRun={run()} />);
@@ -411,11 +411,11 @@ describe("actor rows and button states", () => {
     expect(screen.queryByRole("button", { name: "获取头像" })).toBeNull();
     running.unmount();
 
-    const found = render(<EntitySegment {...base} missingPhotos={0} actorPhotoRun={run({ notice: { kind: "found", found: 2, remaining: 1 } })} />);
+    const found = render(<EntitySegment {...base} missingPhotos={0} actorPhotoRun={run({ notice: { kind: "found", found: 2, none: 1, later: 0 } })} />);
     expect(screen.getByRole("status")).toHaveTextContent("找到 2 位，1 位没有照片");
     found.unmount();
 
-    const closed = render(<EntitySegment {...base} missingPhotos={2} actorPhotoRun={run({ notice: { kind: "closed", remaining: 2 } })} />);
+    const closed = render(<EntitySegment {...base} missingPhotos={2} actorPhotoRun={run({ notice: { kind: "closed", later: 2 } })} />);
     expect(screen.getByRole("status")).toHaveTextContent("JavDB 暂时限制访问，其余 2 位请稍后再试");
     closed.unmount();
 
@@ -439,8 +439,8 @@ describe("actor rows and button states", () => {
     const view = render(<EntitySegment {...base} actorPhotoRun={idle} />);
     fireEvent.click(view.container.querySelector(".mp-lib-actor")!);
     const texts: string[] = [];
-    for (const state of [{}, { running: true, done: 1, total: 3 }, { notice: { kind: "found" as const, found: 2, remaining: 1 } },
-      { notice: { kind: "closed" as const, remaining: 2 } }, { notice: { kind: "failed" as const } }]) {
+    for (const state of [{}, { running: true, done: 1, total: 3 }, { notice: { kind: "found" as const, found: 2, none: 1, later: 0 } },
+      { notice: { kind: "closed" as const, later: 2 } }, { notice: { kind: "failed" as const } }]) {
       view.rerender(<EntitySegment {...base} actorPhotoRun={{ ...idle, ...state }} />);
       const row = view.container.querySelector(".mp-library-entity-tools")!;
       const at = (selector: string) => [...row.children].findIndex((node) => node.matches(selector) || node.querySelector(selector));

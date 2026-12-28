@@ -61,7 +61,7 @@ function makePort(overrides: Partial<LibraryPort> = {}): LibraryPort {
     workLength: vi.fn(async () => ({ minutes: null })),
     siteOpen: vi.fn(async () => ({ passed: false })),
     siteForget: vi.fn(async () => undefined),
-    siteState: vi.fn(async () => ({ known: false })),
+    siteState: vi.fn(async () => ({ known: false, needed: false })),
     ...overrides,
   };
 }

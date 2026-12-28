@@ -19,7 +19,7 @@ import { zhCN } from "../../../locales/zh-CN";
 import { applyWriteEvent, failedWrite, idsIn, markWritten, takeGroup, without, type Ledger, type WriteGroup } from "./ledger";
 import { buildProgressRows, firstOpByFolder, lookupTotals } from "./progress";
 import { applyScrapeEvent, fallbackWork, mergeResultsIntoRows, needsCheck, RowOrder, type PreviewRow } from "./rows";
-import { open as openSiteCheck, useSiteCheckState } from "./siteCheck";
+import { open as openSiteCheck, readNeeded, useSiteCheck } from "./siteCheck";
 import { readSkipped, writeSkipped } from "./skipped";
 import type { LibraryBinding } from "./store";
 import { readWorkNames } from "./workNames";
@@ -77,7 +77,9 @@ export interface ScrapeJobOptions {
 // reuse-ignore: this keeps the state of the job; LibraryScrapePort is the port that it calls.
 export function useScrapeJob({ port, sessionId: expectedSessionId, library, subtitles, firstReads = atOnce, folderName, showResults }: ScrapeJobOptions) {
   const session = { expectedSessionId };
-  const siteCheck = useSiteCheckState(expectedSessionId);
+  const site = useSiteCheck(expectedSessionId);
+  const siteCheck = site.state;
+  const siteCheckNeeded = site.needed;
   /** LIB-B76 / D3b: the work whose panel is open. */
   const [single, setSingle] = useState<string | null>(null);
   const [rows, rowsRef, setRows] = useLive<PreviewRow[]>([]);
@@ -138,6 +140,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   const order = useRef(new RowOrder()).current;
   const rowIndex = useRef(new Map<string, number>());
   const countedOutcomesRef = useRef<Set<string>>(new Set());
+  const lookupWasRunning = useRef(false);
 
   function putRows(next: PreviewRow[]) {
     rowIndex.current = new Map(next.map((row, index) => [row.work.folderId, index]));
@@ -500,6 +503,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
   useEffect(() => {
     let disposed = false;
     alive.current = true;
+    void readNeeded(port, expectedSessionId);
     const removers: Array<() => void> = [];
     function register(remove: () => void) {
       if (disposed) remove();
@@ -1061,6 +1065,10 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
 
   const lookupVisible = Boolean(activeJobId) || starting > 0;
   const lookupRunning = lookupWaiting > 0 || loadingList || starting > 0;
+  useEffect(() => {
+    if (lookupWasRunning.current && !lookupRunning) void readNeeded(port, expectedSessionId);
+    lookupWasRunning.current = lookupRunning;
+  }, [lookupRunning, port, expectedSessionId]);
 
   const batchTotal = batch.size;
   const batchDone = useMemo(() => [...batch].filter((id) => (writes.get(id)?.state ?? "written") === "written").length, [batch, writes]);
@@ -1088,7 +1096,7 @@ export function useScrapeJob({ port, sessionId: expectedSessionId, library, subt
     /** The look-up of the core, null without one. */
     jobId: activeJobId,
     open: single !== null, single, rows, names, busy, retrying, loadingList, error, overwrite, withSubtitles, eligible,
-    writable, writes, unfinished, subtitleStates, lookup, writeProgress, progressRows, progressHidden, siteCheck,
+    writable, writes, unfinished, subtitleStates, lookup, writeProgress, progressRows, progressHidden, siteCheck, siteCheckNeeded,
   });
   const actions = {
     startPreview, retryPreview, chooseCandidate, closePanel, loadResults, openResults, stopPreview,

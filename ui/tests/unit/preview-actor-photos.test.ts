@@ -38,7 +38,7 @@ describe("Review UI-B U7: the preview answers like the host", () => {
     await port.actorPhotosCancel({ ...session, jobId });
     expect(events.at(-1)?.state).toBe("running");
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(events.at(-1)).toMatchObject({ jobId, state: "stopped", done: 1, found: 1, remaining: 2, total: 3 });
+    expect(events.at(-1)).toMatchObject({ jobId, state: "stopped", done: 1, found: 1, later: 2, remaining: 2, total: 3 });
     expect(await missing(port)).toBe(2);
     expect((await start("b")).total).toBe(2);
   });

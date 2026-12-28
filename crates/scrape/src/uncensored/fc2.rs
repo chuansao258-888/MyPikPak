@@ -65,7 +65,7 @@ pub fn parse_html(html: &str, code: &str) -> Result<Option<ScrapeCandidate>, Dom
             release_date: release_date(&doc)?,
             runtime_min,
             rating: rating(&product),
-            studio: seller(&product),
+            studio: seller(&product, header)?,
             tags,
             fanart,
             ..Default::default()
@@ -166,13 +166,22 @@ fn offer(product: &Value) -> Option<&Value> {
     }
 }
 
-fn seller(product: &Value) -> String {
-    offer(product)
+/// The site often leaves the name in its product data empty; the heading links the seller too.
+fn seller(product: &Value, header: ElementRef<'_>) -> Result<String, DomainError> {
+    let named = offer(product)
         .and_then(|offer| offer.pointer("/seller/name"))
         .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_owned()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    if let Some(name) = named {
+        return Ok(name.to_owned());
+    }
+    let link = selector("a[href*='/users/']")?;
+    Ok(header
+        .select(&link)
+        .map(text)
+        .find(|name| !name.is_empty())
+        .unwrap_or_default())
 }
 
 fn rating(product: &Value) -> Option<f64> {
@@ -291,6 +300,16 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(hit.metadata.studio, "Sample Seller");
+        let unnamed = page("1234567")
+            .replace(r#""name":"Sample Seller""#, r#""name":null"#)
+            .replace(
+                "</h3>",
+                r#"</h3><ul><li><a href="https://adult.contents.fc2.com/users/sample/">Linked Seller</a></li></ul>"#,
+            );
+        let linked = parse(unnamed.as_bytes(), "FC2-PPV-1234567")
+            .unwrap()
+            .unwrap();
+        assert_eq!(linked.metadata.studio, "Linked Seller");
         assert_eq!(hit.metadata.tags, ["単体作品", "巨乳"]);
         assert!(
             !hit.metadata

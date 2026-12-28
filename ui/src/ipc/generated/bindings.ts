@@ -1853,6 +1853,7 @@ export type LibraryActorPhotoProgressDto = {
 	done: number,
 	total: number,
 	found: number,
+	later: number,
 	remaining: number,
 	javdbClosed: boolean,
 	state: LibraryActorPhotoStateDto,
@@ -2608,6 +2609,7 @@ export type LibrarySiteOpenDto = {
 
 export type LibrarySiteStateDto = {
 	known: boolean,
+	needed: boolean,
 };
 
 export type LibrarySubtitleEnqueueInput = {

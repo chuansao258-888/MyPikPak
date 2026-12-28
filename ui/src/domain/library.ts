@@ -133,6 +133,7 @@ export interface LibraryActorPhotoProgress {
   done: number;
   total: number;
   found: number;
+  later: number;
   remaining: number;
   javdbClosed: boolean;
   state: LibraryActorPhotoState;
@@ -260,7 +261,7 @@ export interface LibraryPort extends LibraryScrapePort, LibraryOrganizePort {
   workLength(input: Session & { folderId: string }): Promise<LibraryWorkLength>;
   siteOpen(input: Session): Promise<{ passed: boolean }>;
   siteForget(input: Session): Promise<void>;
-  siteState(input: Session): Promise<{ known: boolean }>;
+  siteState(input: Session): Promise<{ known: boolean; needed: boolean }>;
   rootsList(input: { expectedSessionId: string }): Promise<LibraryRoot[]>;
   rootsImport(input: { expectedSessionId: string; folderIds: string[]; contentKind: "jav" }): Promise<{ added: number; merged: number; alreadyIn: number }>;
   rootsMergeCount(input: { expectedSessionId: string; folderIds: string[] }): Promise<number>;

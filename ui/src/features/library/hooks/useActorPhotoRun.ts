@@ -10,9 +10,24 @@ export const ACTOR_PHOTO_NOTICE_MS = 6000;
 export const ACTOR_PHOTO_STOP_MS = 2000;
 
 export type ActorPhotoNotice =
-  | { kind: "found"; found: number; remaining: number }
-  | { kind: "closed"; remaining: number }
+  | { kind: "found"; found: number; none: number; later: number }
+  | { kind: "closed"; later: number }
   | { kind: "failed" };
+
+export function actorPhotoNoticeFor(event: LibraryActorPhotoProgress): ActorPhotoNotice {
+  if (event.state === "failed") return { kind: "failed" };
+  const none = Math.max(0, event.total - event.found - event.later);
+  return event.javdbClosed && event.later > 0
+    ? { kind: "closed", later: event.later }
+    : { kind: "found", found: event.found, none, later: event.later };
+}
+
+export function actorPhotoNoticeText(notice: ActorPhotoNotice): string {
+  const text = zhCN.library.actorPhotos;
+  return notice.kind === "failed" ? text.failed
+    : notice.kind === "closed" ? text.javdbClosed(notice.later)
+      : text.found(notice.found, notice.none, notice.later);
+}
 
 export interface ActorPhotoRun {
   running: boolean;
@@ -101,16 +116,11 @@ export function useActorPhotoRun({ port, sessionId, missingPhotos, onChanged, on
     clearTimeout(stopTimer.current);
     setPhase("idle");
     if (!run.stopping) {
-      if (!latest.current.inView && event.state !== "stopped") {
-        const text = zhCN.library.actorPhotos;
-        const message = event.state === "failed" ? text.failed : event.javdbClosed && event.remaining > 0
-          ? text.javdbClosed(event.remaining) : text.found(event.found, event.remaining);
-        latest.current.onPublishFeedback?.(message, event.state === "failed" ? "alert" : "check");
+      const ended = event.state === "stopped" ? null : actorPhotoNoticeFor(event);
+      if (!latest.current.inView && ended) {
+        latest.current.onPublishFeedback?.(actorPhotoNoticeText(ended), ended.kind === "failed" ? "alert" : "check");
       }
-      showMessage(event.state === "failed" ? { notice: { kind: "failed" } }
-        : event.state === "stopped" ? {}
-          : event.javdbClosed && event.remaining > 0 ? { notice: { kind: "closed", remaining: event.remaining } }
-            : { notice: { kind: "found", found: event.found, remaining: event.remaining } });
+      showMessage(ended ? { notice: ended } : {});
     }
     readMissing();
   }, [readMissing, showMessage]);

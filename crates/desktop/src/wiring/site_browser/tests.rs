@@ -234,6 +234,11 @@ impl Rig {
         self.dir.path().join("javlibrary")
     }
 
+    fn put_mark(&self, name: &str) {
+        std::fs::create_dir_all(self.folder()).unwrap();
+        std::fs::write(self.folder().join(name), b"").unwrap();
+    }
+
     fn window_is_visible(&self) -> bool {
         self.window.state.lock().unwrap().visible
     }
@@ -252,6 +257,77 @@ async fn tick(wait: Duration) {
 }
 
 #[tokio::test(start_paused = true)]
+async fn sbr_r25_no_hidden_try_before_the_user_answered() {
+    for mark in ["answered", "passed"] {
+        for call in ["ready", "fetch"] {
+            let rig = Rig::new(PAGE, false);
+            assert_eq!(
+                rig.browser.ready().await,
+                Err(DomainError::ScrapeCheckRequired)
+            );
+            assert_eq!(
+                rig.browser.fetch(HOME).await,
+                Err(DomainError::ScrapeCheckRequired)
+            );
+            assert!(rig.window.ensure_calls().is_empty());
+            assert!(rig.window.load_calls().is_empty());
+            assert_eq!(rig.window.reads(), 0);
+            assert!(!rig.window.is_open());
+
+            rig.put_mark(mark);
+            if call == "ready" {
+                rig.browser.ready().await.unwrap();
+            } else {
+                rig.browser.fetch(HOME).await.unwrap();
+            }
+            assert_eq!(rig.window.ensure_calls(), vec![false]);
+            assert!(rig.window.is_open());
+            assert!(!rig.window_is_visible());
+        }
+    }
+
+    let rig = Rig::new(PAGE, false);
+    assert!(rig.browser.open().await.unwrap());
+    assert_eq!(rig.window.ensure_calls(), vec![true]);
+    assert!(rig.window.is_open());
+}
+
+#[tokio::test(start_paused = true)]
+async fn sbr_r26_needed_is_remembered_until_the_site_is_passed_or_forgotten() {
+    let rig = Rig::new(CHECK, false);
+    assert!(!rig.browser.needed());
+    assert_eq!(
+        rig.browser.ready().await,
+        Err(DomainError::ScrapeCheckRequired)
+    );
+    assert!(rig.browser.needed());
+
+    rig.put_mark("answered");
+    assert_eq!(
+        rig.browser.ready().await,
+        Err(DomainError::ScrapeCheckRequired)
+    );
+    assert!(rig.browser.needed());
+
+    rig.window.set_page(PAGE, false);
+    tick(Duration::from_millis(
+        crate::limits::SITE_WINDOW_BLOCKED_MS + SITE_WINDOW_POLL_MS,
+    ))
+    .await;
+    rig.browser.ready().await.unwrap();
+    assert!(!rig.browser.needed());
+
+    rig.window.respond_load(CHECK, false);
+    assert_eq!(
+        rig.browser.fetch(HOME).await,
+        Err(DomainError::ScrapeCheckRequired)
+    );
+    assert!(rig.browser.needed());
+    rig.browser.forget().await.unwrap();
+    assert!(!rig.browser.needed());
+}
+
+#[tokio::test(start_paused = true)]
 async fn sbr_r8_no_window_before_a_work_needs_it() {
     let rig = Rig::new(PAGE, false);
     assert!(!rig.window.is_open());
@@ -263,6 +339,7 @@ async fn sbr_r8_no_window_before_a_work_needs_it() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_a_pass_that_holds_never_shows_the_window() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
     rig.browser.ready().await.unwrap();
     assert!(rig.browser.known());
     assert!(rig.window.is_open());
@@ -279,6 +356,7 @@ async fn sbr_r8_a_pass_that_holds_never_shows_the_window() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_only_open_shows_the_window() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
     rig.browser.ready().await.unwrap();
     assert_eq!(rig.window.shows(), 0);
     assert!(!rig.window_is_visible());
@@ -325,6 +403,7 @@ async fn sbr_r8_open_twice_is_one_window() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_after_half_an_hour_it_is_tried_hidden_again() {
     let rig = Rig::new(CHECK, false);
+    rig.put_mark("answered");
     assert_eq!(
         rig.browser.ready().await,
         Err(DomainError::ScrapeCheckRequired)
@@ -353,6 +432,7 @@ async fn sbr_r8_after_half_an_hour_it_is_tried_hidden_again() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_a_check_ends_the_reading_and_nothing_is_asked_again() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
     rig.window.respond_load(CHECK, false);
     assert_eq!(
         rig.browser.fetch(HOME).await,
@@ -377,6 +457,7 @@ async fn sbr_r8_a_check_ends_the_reading_and_nothing_is_asked_again() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_a_check_that_passes_by_itself_gives_the_page() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
     rig.window.respond_load(CHECK, false);
     let fetch = tokio::spawn({
         let browser = Arc::clone(&rig.browser);
@@ -398,6 +479,7 @@ async fn sbr_r8_a_check_that_passes_by_itself_gives_the_page() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_open_waits_for_the_page_and_hides() {
     let rig = Rig::new(CHECK, false);
+    rig.put_mark("answered");
     assert_eq!(
         rig.browser.ready().await,
         Err(DomainError::ScrapeCheckRequired)
@@ -424,6 +506,7 @@ async fn sbr_r8_open_waits_for_the_page_and_hides() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_closing_the_window_gives_false() {
     let rig = Rig::new(CHECK, false);
+    rig.put_mark("answered");
     assert_eq!(
         rig.browser.ready().await,
         Err(DomainError::ScrapeCheckRequired)
@@ -448,6 +531,7 @@ async fn sbr_r8_closing_the_window_gives_false() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_an_age_question_is_left_to_the_user() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("passed");
     rig.browser.ready().await.unwrap();
     rig.window.respond_load(PAGE, true);
     assert_eq!(
@@ -508,6 +592,7 @@ async fn sbr_r8_the_age_is_answered_once() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r24_a_check_in_a_run_is_waited_for_before_the_next_work() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
     rig.browser.ready().await.unwrap();
     rig.window.respond_load(CHECK, false);
     let cut = tokio::time::timeout(Duration::from_secs(2), rig.browser.fetch(HOME)).await;
@@ -528,6 +613,7 @@ async fn sbr_r24_a_check_in_a_run_is_waited_for_before_the_next_work() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_a_page_on_its_way_is_read_again() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
     rig.window.state.lock().unwrap().unreadable = 2;
     rig.browser.ready().await.unwrap();
     assert_eq!(rig.window.reads(), 3);
@@ -536,6 +622,7 @@ async fn sbr_r8_a_page_on_its_way_is_read_again() {
 #[tokio::test(start_paused = true)]
 async fn sbr_r8_a_site_that_does_not_answer_asks_nothing_of_the_user() {
     let rig = Rig::new(OTHER, false);
+    rig.put_mark("answered");
     assert_eq!(rig.browser.ready().await, Err(DomainError::NetworkFailed));
     assert!(!rig.window.is_open());
 
@@ -565,6 +652,7 @@ async fn sbr_r8_a_site_that_does_not_answer_asks_nothing_of_the_user() {
 #[tokio::test(start_paused = true)]
 async fn sbr_forget_deletes_the_folder() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
     rig.browser.ready().await.unwrap();
     assert!(rig.folder().exists());
     assert!(rig.browser.known());
@@ -600,6 +688,7 @@ async fn sbr_forget_stops_what_waits() {
 #[tokio::test(start_paused = true)]
 async fn sbr_a_cancelled_request_leaves_no_window_for_ever() {
     let rig = Rig::new(CHECK, false);
+    rig.put_mark("answered");
     let ready = tokio::spawn({
         let browser = Arc::clone(&rig.browser);
         async move { browser.ready().await }
@@ -642,6 +731,7 @@ async fn sbr_the_window_stays_while_the_user_answers() {
 #[tokio::test(start_paused = true)]
 async fn sbr_the_window_closes_after_the_idle_time() {
     let rig = Rig::new(PAGE, false);
+    rig.put_mark("answered");
     rig.browser.ready().await.unwrap();
     assert!(rig.window.is_open());
     assert!(rig.idle_poller_exists());
