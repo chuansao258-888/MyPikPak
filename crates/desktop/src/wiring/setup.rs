@@ -291,21 +291,7 @@ pub fn production_state<R: Runtime>(
             release.mpv_proxy_option,
         );
         let mut state = build_pikpak_state(instance, host, release.ports)?;
-        let folder = data_dir.join("sites").join("javlibrary");
-        let site_browser = Arc::new(super::site_browser::SiteBrowser::new(
-            Arc::new(super::site_browser::TauriSiteWindow::new(
-                handle.clone(),
-                folder.clone(),
-            )),
-            folder,
-            super::registry().clone(),
-        ));
-        super::library::install_production_scrape(
-            &mut state,
-            data_dir,
-            &scrape,
-            Some(site_browser),
-        );
+        super::library::install_production_scrape(&mut state, handle, data_dir, &scrape);
         return Ok(state);
     }
     #[cfg(windows)]

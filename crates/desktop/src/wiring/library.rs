@@ -1,7 +1,7 @@
 pub(crate) mod organize;
 use super::{
     AppState,
-    site_browser::{SiteBrowser, SiteHttp},
+    site_browser::{SiteBrowser, SiteHttp, TauriSiteWindow},
 };
 use crate::platform::{scrape_staging::Staging, token::confirmation_token};
 use mypikpak_core::sync::lock;
@@ -123,13 +123,20 @@ fn scrape_redirect_diagnostic_omits_ids_credentials_and_query() {
     );
 }
 /// One shared production path for the real scrape client: one JavDB door,
-/// the preview queue, the actor-photo sources and the link preview source.
-pub(super) fn install_production_scrape(
+/// the window of JavLibrary, the preview queue, the actor-photo sources and the
+/// link preview source.
+pub(super) fn install_production_scrape<R: tauri::Runtime>(
     state: &mut AppState,
+    handle: &tauri::AppHandle<R>,
     data_dir: &Path,
     scrape: &Arc<mypikpak_scrape::http::ReqwestScrapeHttp>,
-    site_browser: Option<Arc<SiteBrowser>>,
 ) {
+    let folder = data_dir.join("sites").join("javlibrary");
+    let browser = Arc::new(SiteBrowser::new(
+        Arc::new(TauriSiteWindow::new(handle.clone(), folder.clone())),
+        folder,
+        super::registry().clone(),
+    ));
     let door = Arc::new(JavDbDoor::reporting(
         Arc::new(crate::platform::clock::MonotonicClock::new()),
         |reason| {
@@ -145,15 +152,12 @@ pub(super) fn install_production_scrape(
             );
         },
     ));
-    let http: Arc<dyn ScrapeHttp> = match site_browser.clone() {
-        Some(browser) => Arc::new(SiteHttp::new(scrape.clone(), browser)),
-        None => scrape.clone(),
-    };
+    let http: Arc<dyn ScrapeHttp> = Arc::new(SiteHttp::new(scrape.clone(), browser.clone()));
     let queue = production_queue(http, door.clone());
     let http: Arc<dyn ScrapeHttp> = queue.http.clone();
     let photos: Arc<dyn PhotoSources> =
         Arc::new(mypikpak_scrape::photos::ScrapePhotoSources::new(http, door));
-    state.site_browser = site_browser;
+    state.site_browser = Some(browser);
     state.install_scrape(data_dir, queue, photos);
     state.install_link_preview(link_preview_source(scrape));
 }
