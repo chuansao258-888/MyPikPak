@@ -14,6 +14,7 @@ import zlib from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { resolveVisualBase } from "./approved.mjs";
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const DEFAULT_OUT_DIR = path.join(REPO_ROOT, ".shots");
@@ -781,13 +782,28 @@ function visualOptionsFromEnv() {
   };
 }
 
+function readApprovalText() {
+  try {
+    return fs.readFileSync(path.join(REPO_ROOT, "tools", "visual", "approved.json"), "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 export async function main(argv = process.argv.slice(2)) {
   const args = parseArgs(argv);
   if (args.help) {
     console.log("usage: node tools/visual/compare.mjs BASE_SHA [--out-dir DIR]");
     return 0;
   }
-  const { baseSha, outDir = DEFAULT_OUT_DIR } = args;
+  const { outDir = DEFAULT_OUT_DIR } = args;
+  const { sha: baseSha, source, note } = resolveVisualBase({
+    baseSha: args.baseSha,
+    approvalText: readApprovalText(),
+    runGit: (gitArgs) => spawnSync("git", ["-C", REPO_ROOT, ...gitArgs], { encoding: "utf8" }),
+  });
+  console.log(`[visual] comparing with ${baseSha} (${source}): ${note}`);
   const options = visualOptionsFromEnv();
   let workDir;
   let baseDir;
