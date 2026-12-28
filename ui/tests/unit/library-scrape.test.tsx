@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSyntheticLibrary } from "../../preview/scenarios/library";
 import { ScrapeList, useScrapeJob } from "./support/scrapeJob";
@@ -94,7 +94,8 @@ it.each(["重试", "放弃"])("incomplete-write-retry-and-discard %s", async (ac
   // LIB-B76: the look-up of one work lists only its own writes; this one belongs to another work.
   const { retry, discard } = await mount(3);
   expect(screen.getByText(/云盘空间不足/)).toBeTruthy();
-  fireEvent.click(screen.getByText(action));
+  // A look-up without a match has a 重试 of its own as soon as it is answered.
+  fireEvent.click(within(screen.getByTestId("incomplete-writes")).getByText(action));
   await waitFor(() => expect(screen.queryByText("写入未完成")).toBeNull());
   expect(action === "重试" ? retry : discard).toHaveBeenCalledWith({ expectedSessionId: "session", opId: "unfinished" });
 });
