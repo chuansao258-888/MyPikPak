@@ -23,10 +23,10 @@ test("BRW-B13 applies trash, rename, and star before a delayed write settles", a
 });
 
 test("BRW-B13 restores a row when the delayed trash write fails", async ({ page }) => {
-  await openM4(page, "m4-writes", "&writeDelayMs=150&writeFailure=trash");
+  await openM4(page, "m4-writes", "&writeDelayMs=1000&writeFailure=trash");
   const folder = page.getByRole("option", { name: /旅行照片/ });
   await folder.click();
   await folder.press("Delete");
   await expect(folder).toHaveCount(0, { timeout: 300 });
-  await expect(page.getByRole("option", { name: /旅行照片/ })).toBeVisible({ timeout: 1000 });
+  await expect(page.getByRole("option", { name: /旅行照片/ })).toBeVisible({ timeout: 3000 });
 });
