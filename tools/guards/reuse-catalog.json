@@ -6572,15 +6572,15 @@
       "kind": "rust-fn",
       "name": "unify",
       "path": "crates/core/src/library/tag_names/mod.rs",
-      "line": 49,
+      "line": 50,
       "signature": "pub fn unify(tags: &mut Vec<String>)",
-      "doc": "Renames the tags of a source; doubles after that fall together."
+      "doc": "Gives the tags of a source their shown names; doubles after that fall"
     },
     {
       "kind": "rust-const",
       "name": "HIDDEN_PREFIXES",
       "path": "crates/core/src/library/tag_names/table.rs",
-      "line": 6,
+      "line": 7,
       "signature": "pub(super) const HIDDEN_PREFIXES: &[&str] = &[\"特典あり\", \"特典付\", \"特典対象\", \"おまけ映像\"]",
       "doc": "Start of the Japanese names of extras, folded. 「特典」 alone is a Chinese word that a user may type."
     },
@@ -6588,7 +6588,7 @@
       "kind": "rust-const",
       "name": "HIDDEN",
       "path": "crates/core/src/library/tag_names/table.rs",
-      "line": 10,
+      "line": 11,
       "signature": "pub(super) const HIDDEN: &[&str] = &[ \"ハイビジョン\", \"高画質\", \"ハイクオリティVR\", \"デジモ\", \"DVDトースター\", \"Blu-ray（ブルーレイ）\", \"独占配信\", \"獨佔配信\", \"DMM独占\", \"配信専用\", \"FANZA配信限定\", \"先行配信\", \"予約商品\", \"サンプル動画\", \"セット商品\", \"アウトレット\", \"期間限定セール\", \"セール\", \"MGSだけのおまけ映像付き\", \"ショタ\", \"女子校生\", \"コギャル\", \"ロリ系\", \"幼なじみ\", \"その他学生\", \"学校\", \"學校\", \"学園もの\", \"…",
       "doc": "Names that describe the offer or the technique, or must not be shown."
     },
@@ -6596,7 +6596,7 @@
       "kind": "rust-const",
       "name": "HIDDEN_FROM_SOURCES",
       "path": "crates/core/src/library/tag_names/table.rs",
-      "line": 19,
+      "line": 25,
       "signature": "pub(super) const HIDDEN_FROM_SOURCES: &[&str] = &[ \"HD\", \"4K\", \"8K\", \"8KVR\", \"Blu-ray\", \"高画质\", \"数位马赛克\", \"独占\", ]",
       "doc": "The same, in names that the user may have typed: only the tags of a source lose them."
     },
@@ -6604,7 +6604,7 @@
       "kind": "rust-const",
       "name": "NAMES",
       "path": "crates/core/src/library/tag_names/table.rs",
-      "line": 31,
+      "line": 37,
       "signature": "pub(super) const NAMES: &[(&str, TagGroup, &[&str])] = &[ // Of the technique: only the tags of a source lose them (HIDDEN_FROM_SOURCES) (\"高画质\", TagGroup::Kind, &[\"高畫質\"]), (\"数位马赛克\", TagGroup::Kind, &[\"數位馬賽克\"]), // Kind of production (\"单体作品\", TagGroup::Kind, &[\"單體作品\", \"単体作品\"]), (\"素人\", TagGroup::Kind…",
       "doc": ""
     },

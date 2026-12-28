@@ -1,5 +1,5 @@
-//! LIB-B73: tags have one language. A source spelling of a genre has one
-//! Simplified Chinese name, or is not shown.
+//! LIB-B73, LC-101: tags have one language and one name for a meaning. A source
+//! brings only the names of the table; anything else is not taken.
 mod table;
 
 use super::fold_facet_query;
@@ -45,7 +45,8 @@ pub fn is_known_tag(source: &str) -> bool {
     matches!(NAMES.get(&fold_facet_query(source)), Some(Some(_)))
 }
 
-/// Renames the tags of a source; doubles after that fall together.
+/// Gives the tags of a source their shown names; doubles after that fall
+/// together, and a name that the table lacks is left out (LC-101).
 pub fn unify(tags: &mut Vec<String>) {
     let mut seen: HashSet<String> = table::HIDDEN_FROM_SOURCES
         .iter()
@@ -53,6 +54,7 @@ pub fn unify(tags: &mut Vec<String>) {
         .collect();
     *tags = std::mem::take(tags)
         .into_iter()
+        .filter(|tag| is_known_tag(tag))
         .filter_map(|tag| tag_name(&tag).map(str::to_owned))
         .filter(|tag| seen.insert(fold_facet_query(tag)))
         .collect();
@@ -96,7 +98,7 @@ mod tests {
             ("素人作品", "素人"),
             ("已婚婦女", "人妻"),
             ("熟女", "熟女"),
-            ("白天出軌", "白天出轨"),
+            ("白天出軌", "NTR"),
             ("巨乳", "巨乳"),
             ("中出", "中出"),
             ("肛門・肛交", "肛交"),
@@ -143,6 +145,57 @@ mod tests {
         ] {
             assert_eq!(tag_name(source), Some(name), "{source}");
         }
+    }
+
+    #[test]
+    fn lc101_one_meaning_has_one_name_on_every_site() {
+        for (name, spellings) in [
+            ("近亲相奸", ["近親相姦", "亂倫", "乱伦"]),
+            ("NTR", ["寝取り・寝取られ・NTR", "白天出軌", "白天出轨"]),
+            ("不伦", ["不倫", "出軌", "浮気"]),
+            ("深喉", ["イラマチオ", "Irrumatio", "强制口交"]),
+            ("骑乘位", ["騎乗位", "女上位", "Cowgirl"]),
+            ("捆绑", ["縛り・緊縛", "緊縛", "綑綁"]),
+            ("泳装", ["水着", "泳裝", "Swimsuit"]),
+            ("白虎", ["パイパン", "無毛", "无毛"]),
+            ("淫乱", ["淫乱・ハード系", "淫亂真實", "淫亂"]),
+            ("自拍", ["ハメ撮り", "第一人稱攝影", "第一人称摄影"]),
+            // Clothes are only clothes.
+            ("水手服", ["セーラー服", "水手服", " 水手 服"]),
+            ("制服", ["校服", "学生服", "Uniform"]),
+            ("熟女", ["熟女/人妻", "成熟的女人", "MILF"]),
+            ("模特", ["モデル系", "モデル", "模特兒"]),
+            ("无码破解", ["無碼破解", "无码破解", " 無碼 破解"]),
+        ] {
+            for spelling in spellings {
+                assert_eq!(tag_name(spelling), Some(name), "{spelling}");
+            }
+            let mut tags = spellings.map(str::to_owned).to_vec();
+            unify(&mut tags);
+            assert_eq!(tags, [name]);
+        }
+    }
+
+    #[test]
+    fn lc101_a_source_brings_only_names_of_the_table() {
+        let mut tags = [
+            "色白",
+            "1080p",
+            "60fps",
+            "超VIP",
+            "ロリ",
+            "表にない",
+            "表外的词",
+            "素人",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        unify(&mut tags);
+        assert_eq!(tags, ["白皙", "素人"]);
+        // A stored one may be the user's own word.
+        assert_eq!(tag_name("表外的词"), Some("表外的词"));
+        assert_eq!(tag_name("1080p"), Some("1080p"));
+        assert_eq!(tag_name("超VIP"), None);
     }
 
     #[test]
