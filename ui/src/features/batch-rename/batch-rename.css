@@ -130,63 +130,6 @@
   white-space: nowrap;
 }
 
-.mp-batch-rule-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  overflow-y: auto;
-}
-
-.mp-batch-rule {
-  border: 1px solid var(--surface-hair-color);
-  border-radius: var(--radius-control);
-  background: var(--surface-card-bg);
-  transition: border-color var(--motion-duration-fast) var(--motion-ease-standard);
-}
-
-.mp-batch-rule.is-selected {
-  border-color: var(--color-accent);
-}
-
-.mp-batch-rule.is-invalid {
-  border-color: var(--color-danger);
-}
-
-.mp-batch-rule-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4) var(--space-3) 0;
-}
-
-.mp-batch-rule-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  color: var(--color-ink-primary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.mp-batch-rule-index {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--color-accent-tint);
-  color: var(--color-accent-link);
-  font-size: var(--font-size-11);
-  font-weight: 600;
-  line-height: 18px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
 .mp-batch-rule-flag,
 .mp-batch-rule-error {
   color: var(--color-danger-text);
@@ -195,11 +138,6 @@
 
 .mp-batch-rule-error {
   margin: var(--space-4) 0 0;
-}
-
-.mp-batch-rule-actions {
-  display: inline-flex;
-  flex: 0 0 auto;
 }
 
 .mp-batch-rule-editor {

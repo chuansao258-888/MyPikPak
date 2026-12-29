@@ -1,3 +1,5 @@
+import type { KeepRule } from "./keepRules";
+
 export type DuplicateScope =
   | { kind: "all" }
   | { kind: "folder"; id: string; recursive: boolean }
@@ -15,6 +17,13 @@ export interface DuplicateEntry {
   inCollections: number;
 }
 
+export interface DuplicateFolder {
+  id: string;
+  parentId: string | null;
+  isWork: boolean;
+  singleFile: boolean;
+}
+
 export interface DuplicateGroup {
   contentHash: string;
   sizeBytes: number;
@@ -25,6 +34,7 @@ export interface DuplicatesResult {
   generation: number | null;
   coverage: { files: number; filesWithHash: number; building: boolean };
   groups: DuplicateGroup[];
+  folders?: DuplicateFolder[];
 }
 
 export interface DuplicateVerification {
@@ -40,6 +50,8 @@ export interface DuplicateVerification {
 export interface DuplicatesPort {
   find(input: { expectedSessionId: string; scope: DuplicateScope; categories?: DuplicateCategory[]; minSizeBytes: number }): Promise<DuplicatesResult>;
   verify(input: { expectedSessionId: string; entryIds: string[] }): Promise<DuplicateVerification[]>;
+  keepRules(input: { expectedSessionId: string }): Promise<KeepRule[]>;
+  setKeepRules(input: { expectedSessionId: string; rules: KeepRule[] }): Promise<KeepRule[]>;
   entryMemberships(input: { expectedSessionId: string; entryIds: string[] }): Promise<{ entryId: string; collectionIds: string[] }[]>;
   listCollectionIds(input: { expectedSessionId: string }): Promise<string[]>;
   setMemberships(input: { expectedSessionId: string; entryIds: string[]; addCollectionIds: string[]; removeCollectionIds: string[] }): Promise<null>;
@@ -50,5 +62,3 @@ export interface DuplicatesPort {
   >;
   reconcileMutation(input: { expectedSessionId: string; mutationReceiptId: string }): Promise<unknown>;
 }
-
-export type KeepStrategy = "oldest" | "newest" | "shortest-path" | "preferred-folder" | "clean-name";

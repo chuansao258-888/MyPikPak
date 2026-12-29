@@ -156,6 +156,10 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 37,
         sql: include_str!("../migrations/0037_local_pin_defaults.sql"),
     },
+    Migration {
+        version: 38,
+        sql: include_str!("../migrations/0038_duplicate_keep_rules.sql"),
+    },
 ];
 
 pub fn checksum(sql: &str) -> String {

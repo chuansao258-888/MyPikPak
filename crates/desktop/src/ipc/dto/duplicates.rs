@@ -1,6 +1,6 @@
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId},
-    duplicates::{DuplicateQuery, DuplicateScope},
+    duplicates::{DuplicateQuery, DuplicateScope, KeepRule, KeepRuleFolder, KeepRuleKind},
     error::DomainError,
 };
 use serde::{Deserialize, Serialize};
@@ -100,11 +100,21 @@ pub struct DuplicateGroupDto {
 
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct DuplicateFolderDto {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub is_work: bool,
+    pub single_file: bool,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct DuplicatesFindDto {
     #[specta(type = Number)]
     pub generation: Option<i64>,
     pub coverage: DuplicateCoverageDto,
     pub groups: Vec<DuplicateGroupDto>,
+    pub folders: Vec<DuplicateFolderDto>,
 }
 
 impl TryFrom<mypikpak_domain::duplicates::DuplicateResult> for DuplicatesFindDto {
@@ -148,8 +158,70 @@ impl TryFrom<mypikpak_domain::duplicates::DuplicateResult> for DuplicatesFindDto
                     })
                 })
                 .collect::<Result<Vec<_>, DomainError>>()?,
+            folders: value
+                .folders
+                .into_iter()
+                .map(|folder| DuplicateFolderDto {
+                    id: folder.id.0,
+                    parent_id: folder.parent_id.map(|id| id.0),
+                    is_work: folder.is_work,
+                    single_file: folder.single_file,
+                })
+                .collect(),
         })
     }
+}
+
+#[derive(Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeepRuleFolderDto {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeepRuleDto {
+    pub kind: KeepRuleKind,
+    #[serde(default)]
+    pub folder: Option<KeepRuleFolderDto>,
+}
+
+impl From<KeepRuleDto> for KeepRule {
+    fn from(value: KeepRuleDto) -> Self {
+        Self {
+            kind: value.kind,
+            folder: value.folder.map(|folder| KeepRuleFolder {
+                id: EntryId(folder.id),
+                name: folder.name,
+            }),
+        }
+    }
+}
+
+impl From<KeepRule> for KeepRuleDto {
+    fn from(value: KeepRule) -> Self {
+        Self {
+            kind: value.kind,
+            folder: value.folder.map(|folder| KeepRuleFolderDto {
+                id: folder.id.0,
+                name: folder.name,
+            }),
+        }
+    }
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DuplicatesKeepRulesGetInputDto {
+    pub expected_session_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DuplicatesKeepRulesSetInputDto {
+    pub expected_session_id: String,
+    pub rules: Vec<KeepRuleDto>,
 }
 
 #[derive(Serialize, Type)]

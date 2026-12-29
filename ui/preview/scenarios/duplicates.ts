@@ -1,12 +1,29 @@
-import type { DuplicateGroup, DuplicateScope, DuplicatesPort } from "../../src/domain/duplicates";
+import type { DuplicateFolder, DuplicateGroup, DuplicateScope, DuplicatesPort } from "../../src/domain/duplicates";
+import { cloneKeepRules, defaultKeepRules, type KeepRule } from "../../src/domain/keepRules";
 import type { duplicatePreviewDriveFixtures } from "../fixtures/drive";
 
 type Record = (typeof duplicatePreviewDriveFixtures)[number];
 
-export function createSyntheticDuplicatesPort(records: readonly Record[]): DuplicatesPort {
+export function createSyntheticDuplicatesPort(inputRecords: readonly Record[]): DuplicatesPort {
+  const sample = inputRecords[0];
+  const records: readonly Record[] = sample ? [
+    ...inputRecords,
+    ...["root", "work"].map((location): Record => ({
+      ...sample,
+      parent: location === "root" ? null : "fixture-folder-travel",
+      entry: {
+        ...sample.entry,
+        id: `preview-work-${location}`,
+        name: `影库示例 ${location}.mp4`,
+        starred: false,
+        contentHash: "preview-work-gcid-duplicate",
+      },
+    })),
+  ] : inputRecords;
   const trashed = new Set<string>();
   const memberships = new Map<string, string[]>();
   const byId = new Map(records.map((record) => [record.entry.id, record]));
+  let rules = defaultKeepRules();
   const groups = (scope: DuplicateScope, minSizeBytes: number, categories: readonly string[] = []): DuplicateGroup[] => {
     const inScope = (record: Record) => scope.kind === "all"
       || (scope.kind === "entries" ? scope.ids.includes(record.entry.id) : record.parent === scope.id || (scope.recursive && record.parent === "fixture-folder-travel" && scope.id === "fixture-folder-travel"));
@@ -15,13 +32,33 @@ export function createSyntheticDuplicatesPort(records: readonly Record[]): Dupli
       const entry = record.entry as Record["entry"] & { contentHash?: string };
       if (!inScope(record) || trashed.has(entry.id) || !entry.contentHash || (entry.sizeBytes ?? 0) < minSizeBytes || !categories.includes(entry.category) && categories.length > 0) continue;
       const group = grouped.get(entry.contentHash) ?? { contentHash: entry.contentHash, sizeBytes: entry.sizeBytes ?? 0, entries: [] };
-      group.entries.push({ id: entry.id, parentId: record.parent, name: entry.name, parentPath: record.parent ? "旅行照片" : "", modifiedAt: entry.modifiedAt, createdAt: entry.modifiedAt, starred: entry.starred, inCollections: memberships.get(entry.id)?.length ?? 0 });
+      group.entries.push({ id: entry.id, parentId: record.parent, name: entry.name, parentPath: record.parent ? "旅行照片" : "", modifiedAt: entry.modifiedAt, createdAt: entry.modifiedAt, starred: entry.id === "duplicate-a" ? false : entry.starred, inCollections: memberships.get(entry.id)?.length ?? 0 });
       grouped.set(entry.contentHash, group);
     }
     return [...grouped.values()].filter((group) => group.entries.length > 1).sort((a, b) => b.sizeBytes * (b.entries.length - 1) - a.sizeBytes * (a.entries.length - 1));
   };
+  const folders = (groups: readonly DuplicateGroup[]): DuplicateFolder[] => {
+    const parentIds = [...new Set(groups.flatMap((group) => group.entries.flatMap((entry) => entry.parentId ? [entry.parentId] : [])))];
+    return parentIds.map((id) => {
+      const children = records.filter((record) => record.parent === id);
+      return {
+        id,
+        parentId: null,
+        isWork: id === "fixture-folder-travel",
+        singleFile: children.length === 1 && children[0]?.entry.kind === "file",
+      };
+    });
+  };
   return {
-    async find(input) { return { generation: 1, coverage: { files: records.length, filesWithHash: records.length, building: false }, groups: groups(input.scope, input.minSizeBytes, input.categories) }; },
+    async find(input) {
+      const found = groups(input.scope, input.minSizeBytes, input.categories);
+      return {
+        generation: 1,
+        coverage: { files: records.length, filesWithHash: records.length, building: false },
+        groups: found,
+        folders: folders(found),
+      };
+    },
     async verify(input) { return input.entryIds.map((entryId) => {
       const record = byId.get(entryId);
       const entry = record?.entry as Record["entry"] & { contentHash?: string } | undefined;
@@ -33,5 +70,7 @@ export function createSyntheticDuplicatesPort(records: readonly Record[]): Dupli
     async moveToTrash(input) { return input.entryIds.map((entryId) => { trashed.add(entryId); return { entryId, name: byId.get(entryId)?.entry.name ?? entryId, outcome: "succeeded" as const }; }); },
     async restore(input) { input.entryIds.forEach((entryId) => trashed.delete(entryId)); return { status: "restored", results: input.entryIds.map((entryId) => ({ entryId, outcome: "succeeded" as const })) }; },
     async reconcileMutation() { return { results: [] }; },
+    async keepRules() { return cloneKeepRules(rules); },
+    async setKeepRules(input) { rules = cloneKeepRules(input.rules as readonly KeepRule[]); return cloneKeepRules(rules); },
   };
 }

@@ -12,6 +12,8 @@ fn main() {
             "play_history_snapshot",
             "duplicates_find",
             "duplicates_verify",
+            "duplicates_keep_rules_get",
+            "duplicates_keep_rules_set",
             "drive_folder_previews",
             "drive_display_list",
             "drive_display_set",

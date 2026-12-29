@@ -49,9 +49,15 @@ fn duplicates_commands_require_workspace_and_fence_session() {
         let viewer = window(&app, "viewer");
         let workspace = window(&app, "workspace");
         for origin in [&login, &viewer] {
-            for command in ["duplicates_find", "duplicates_verify"] {
+            for command in [
+                "duplicates_find",
+                "duplicates_verify",
+                "duplicates_keep_rules_get",
+                "duplicates_keep_rules_set",
+            ] {
                 acl_denied(command, invoke(origin, command, json!({"input": {
-                    "expectedSessionId":"stale", "scope":{"kind":"all"}, "entryIds":["missing"]
+                    "expectedSessionId":"stale", "scope":{"kind":"all"}, "entryIds":["missing"],
+                    "rules":[]
                 }})).await.unwrap_err());
             }
         }
@@ -80,6 +86,26 @@ fn duplicates_commands_require_workspace_and_fence_session() {
             .unwrap_err()["code"],
             "session_changed"
         );
+        assert_eq!(
+            invoke(
+                &workspace,
+                "duplicates_keep_rules_get",
+                json!({"input": {"expectedSessionId":"stale"}})
+            )
+            .await
+            .unwrap_err()["code"],
+            "session_changed"
+        );
+        assert_eq!(
+            invoke(
+                &workspace,
+                "duplicates_keep_rules_set",
+                json!({"input": {"expectedSessionId":"stale", "rules":[]}})
+            )
+            .await
+            .unwrap_err()["code"],
+            "session_changed"
+        );
 
         let found = invoke(
             &workspace,
@@ -91,6 +117,25 @@ fn duplicates_commands_require_workspace_and_fence_session() {
         .await
         .unwrap();
         assert_eq!(found["groups"], json!([]));
+        assert_eq!(found["folders"], json!([]));
+        let rules = invoke(
+            &workspace,
+            "duplicates_keep_rules_get",
+            json!({"input": {"expectedSessionId":session_id}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(rules.as_array().unwrap().len(), 4);
+        let saved = invoke(
+            &workspace,
+            "duplicates_keep_rules_set",
+            json!({"input": {"expectedSessionId":session_id, "rules":[
+                {"kind":"deleteRoot","folder":null}
+            ]}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved[0]["kind"], "deleteRoot");
         let checked = invoke(
             &workspace,
             "duplicates_verify",

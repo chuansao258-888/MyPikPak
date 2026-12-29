@@ -11,6 +11,8 @@
     "allow-play-history-snapshot",
     "allow-duplicates-find",
     "allow-duplicates-verify",
+    "allow-duplicates-keep-rules-get",
+    "allow-duplicates-keep-rules-set",
     "allow-drive-folder-previews",
     "allow-drive-display-list",
     "allow-drive-display-set",

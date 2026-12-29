@@ -6,10 +6,10 @@ import {
   ErrorState,
   FilterChip,
   FilterChips,
-  FolderPickerDialog,
   Icon,
   IconButton,
   InlineNotice,
+  MenuItem,
   PageHeader,
   LoadingState,
   ProgressBar,
@@ -17,6 +17,7 @@ import {
   SortMenu,
   useCompactViewport,
 } from "../../components";
+import { DriveMenuSeparator } from "../../components/DriveMenu";
 import { refreshCommand, selectAllCommand, usePagePanel } from "../../components/page";
 import { BackButton } from "../../components/BackButton";
 import { PAGE_KEYS } from "../../components/shortcuts";
@@ -24,14 +25,16 @@ import { Truncate } from "../../components/Truncate";
 import { useThumbnails } from "../../components/useThumbnails";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { formatByteSize } from "../../domain/format";
-import type { DuplicateCategory, DuplicateEntry, DuplicateGroup, DuplicateScope, DuplicatesPort, KeepStrategy } from "../../domain/duplicates";
+import type { DuplicateCategory, DuplicateEntry, DuplicateGroup, DuplicateScope, DuplicatesPort } from "../../domain/duplicates";
+import { buildKeepFolderContext, defaultKeepRules, type KeepRule } from "../../domain/keepRules";
 import { resolveGroupChoice, toggleCopy, toggleGroupBox, type GroupChoiceState } from "../../domain/keepPolicy";
 import { useDuplicates } from "./hooks/useDuplicates";
 import { useDuplicateCleanup } from "./hooks/useDuplicateCleanup";
 import { GroupCard } from "./components/GroupCard";
 import { DuplicatesToolbar } from "./components/DuplicatesToolbar";
-import { MIN_SIZE_OPTIONS, STRATEGY_OPTIONS } from "./components/duplicatesFilterOptions";
+import { MIN_SIZE_OPTIONS } from "./components/duplicatesFilterOptions";
 import { CleanupDialog } from "./components/CleanupDialog";
+import { KeepRulesDialog } from "./components/KeepRulesDialog";
 import { zhCN } from "../../locales/zh-CN";
 import "./duplicates.css";
 
@@ -63,9 +66,8 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   const [category, setCategory] = useState<DuplicateCategory | "">("");
   const [minSize, setMinSize] = useState(1_048_576);
   const [viewScope, setViewScope] = useState(scope);
-  const [strategy, setStrategy] = useState<KeepStrategy>("oldest");
-  const [preferredFolder, setPreferredFolder] = useState<{ id: string | null; name: string } | null>(null);
-  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesSaveError, setRulesSaveError] = useState<string | null>(null);
   const [manualKeep, setManualKeep] = useState<Record<string, string[]>>({});
   const [skippedGroups, setSkippedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
@@ -76,12 +78,17 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   const categoryList = useMemo(() => category ? [category] : [], [category]);
   const query = useDuplicates(port, sessionId, viewScope, categoryList, minSize);
   const groups = useMemo(() => query.result?.groups ?? EMPTY_GROUPS, [query.result]);
+  const rules = useMemo(() => query.rules ?? defaultKeepRules(), [query.rules]);
+  const folderContext = useMemo(
+    () => buildKeepFolderContext(query.result?.folders ?? []),
+    [query.result?.folders],
+  );
 
   const keepPlanByGroup = useMemo(() => new Map(groups.map((group) => {
     const key = duplicateGroupKey(group);
     const state: GroupChoiceState = { manualKeep: manualKeep[key], leftOut: skippedGroups.has(key) };
-    return [key, resolveGroupChoice(group.entries, state, strategy, preferredFolder?.id)] as const;
-  })), [groups, manualKeep, preferredFolder?.id, skippedGroups, strategy]);
+    return [key, resolveGroupChoice(group.entries, state, rules, folderContext)] as const;
+  })), [folderContext, groups, manualKeep, rules, skippedGroups]);
 
   const keepIds = useMemo(() => new Set([...keepPlanByGroup.values()].flatMap((plan) => plan.keepIds)), [keepPlanByGroup]);
 
@@ -140,7 +147,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
 
   const handleToggleKeep = (group: DuplicateGroup, entryId: string) => {
     const key = duplicateGroupKey(group);
-    const next = toggleCopy(group.entries, groupChoiceState(key), entryId, strategy, preferredFolder?.id);
+    const next = toggleCopy(group.entries, groupChoiceState(key), entryId, rules, folderContext);
     applyGroupChoice(key, next);
   };
 
@@ -171,6 +178,14 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   const confirmCount = pendingSingleGroup ? pendingSingleGroup.ids.length : deleteIds.length;
   const confirmBytes = pendingSingleGroup ? pendingSingleGroup.bytes : deleteBytes;
   const confirmMemberships = pendingSingleGroup ? pendingSingleGroup.memberships : memberships;
+
+  const saveRules = (next: KeepRule[]) => {
+    setRulesOpen(false);
+    setRulesSaveError(null);
+    void query.saveRules(next).then((saved) => {
+      if (saved === false) setRulesSaveError(t.rulesSaveFailed);
+    });
+  };
 
   const progressLabel = cleanup.progress
     ? cleanup.progress.phase === "verifying"
@@ -217,18 +232,19 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
                     options: MIN_SIZE_OPTIONS.map((option) => ({ value: String(option.value), label: option.label })),
                     onChange: (next) => { setMinSize(Number(next)); setVisibleLimit(PAGE_STEP); },
                   },
-                  {
-                    key: "strategy",
-                    heading: t.strategyLabel,
-                    value: strategy,
-                    options: STRATEGY_OPTIONS,
-                    onChange: (next) => {
-                      const nextStrategy = next as KeepStrategy;
-                      setStrategy(nextStrategy);
-                      if (nextStrategy === "preferred-folder") setFolderPickerOpen(true);
-                    },
-                  },
                 ]}
+                menuExtra={(close) => (
+                  <>
+                    <DriveMenuSeparator />
+                    <div className="mp-sort-heading">{t.keepRulesLabel}</div>
+                    <MenuItem disabled={query.rules === null} onClick={() => {
+                      close(true);
+                      setRulesOpen(true);
+                    }}>
+                      {t.keepRulesCount(rules.length)}
+                    </MenuItem>
+                  </>
+                )}
               />
             ) : null}
           </div>
@@ -254,25 +270,20 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
               onScope={(next) => { setViewScope(next); setVisibleLimit(PAGE_STEP); }}
               minSize={minSize}
               onMinSize={(next) => { setMinSize(next); setVisibleLimit(PAGE_STEP); }}
-              strategy={strategy}
-              onStrategy={(next) => { setStrategy(next); if (next === "preferred-folder") setFolderPickerOpen(true); }}
+              ruleCount={rules.length}
+              rulesLoading={query.rules === null}
+              onEditRules={() => setRulesOpen(true)}
             />
           </div>
         }
       />
 
       <div className="mp-duplicates-canvas">
-      {strategy === "preferred-folder" && preferredFolder ? (
-        <div className="mp-duplicate-preferred-folder">
-          <span>{t.preferredFolderPrefix}{preferredFolder.name}</span>
-          <Button variant="ghost" size="sm" onClick={() => setFolderPickerOpen(true)}>{t.changeFolder}</Button>
-        </div>
-      ) : null}
-
       {coverage && coverage.filesWithHash < coverage.files ? (
         <InlineNotice tone="warning" message={t.missingFingerprint(coverage.files - coverage.filesWithHash)} />
       ) : null}
       {coverage?.building ? <InlineNotice tone="warning" message={t.indexUpdating} /> : null}
+      {rulesSaveError ? <InlineNotice tone="error" message={rulesSaveError} /> : null}
 
       {/* UI-48: a count only beside groups; before the answer or after a failure 共 0 组 would be a claim. */}
       {groups.length > 0 ? (
@@ -306,6 +317,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
                 group={group}
                 included={!skippedGroups.has(key)}
                 deleteIds={deleteSet}
+                reasons={plan?.reasons}
                 boxState={plan?.boxState ?? "unchecked"}
                 thumbnailUrl={coverUrl(group.entries[0]?.id ?? "")}
                 pending={cleanup.pending}
@@ -414,18 +426,14 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         }}
       />
 
-      {drivePort.listFolders ? (
-        <FolderPickerDialog
-          open={folderPickerOpen}
-          mode="move"
-          sourceIds={[]}
-          sessionId={sessionId}
-          labels={t.folderPicker}
-          listFolders={(input) => drivePort.listFolders!(input)}
-          onClose={() => setFolderPickerOpen(false)}
-          onConfirm={(folder) => { setPreferredFolder(folder); setFolderPickerOpen(false); }}
-        />
-      ) : null}
+      <KeepRulesDialog
+        open={rulesOpen}
+        rules={rules}
+        sessionId={sessionId}
+        listFolders={drivePort.listFolders}
+        onCancel={() => setRulesOpen(false)}
+        onSave={saveRules}
+      />
       {pageMenu}
     </section>
   );

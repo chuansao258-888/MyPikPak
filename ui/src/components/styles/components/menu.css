@@ -1,5 +1,8 @@
 /* Menus and popovers: drive menu, backdrop cutout, sort popover, more/context menus (REF-1c). */
 
+/* LC-110: the menu of a button inside a dialog stands above that dialog. */
+.mp-drive-menu[data-over-dialog="true"] { z-index: var(--z-dialog-popover); }
+
 .mp-drive-menu {
   position: fixed;
   /* Body-portal menus must win over the in-shell selection bar, including when

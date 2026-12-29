@@ -76,6 +76,7 @@ export { MenuItem, type MenuItemProps } from "./MenuItem";
 export { TabButton, type TabButtonProps } from "./TabButton";
 export { ActionButton, type ActionButtonProps, type ActionIntent } from "./ActionButton";
 export { ListItem, type ListItemProps } from "./ListItem";
+export { OrderedRuleList, type OrderedRuleListItem } from "./OrderedRuleList";
 export { MediaStepButton } from "./MediaStepButton";
 export { NavigationItem, type NavigationItemProps } from "./NavigationItem";
 export { Radio, type RadioProps } from "./Radio";

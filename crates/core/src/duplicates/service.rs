@@ -2,12 +2,16 @@ use std::sync::Arc;
 
 use mypikpak_domain::{
     drive::EntryId,
-    duplicates::{DuplicateQuery, DuplicateResult},
+    duplicates::{DuplicateQuery, DuplicateResult, KeepRule},
     error::DomainError,
     session::AccountScope,
 };
 
-use crate::{drive::DriveRemote, duplicates::DuplicatesStore, session::SessionService};
+use crate::{
+    drive::DriveRemote,
+    duplicates::{DuplicatesStore, validate_keep_rules},
+    session::SessionService,
+};
 
 use crate::limits::VERIFY_BATCH_SIZE;
 
@@ -95,6 +99,32 @@ impl DuplicatesService {
         Ok(result)
     }
 
+    pub fn keep_rules(&self, expected_session_id: &str) -> Result<Vec<KeepRule>, DomainError> {
+        let (epoch, account) =
+            self.session
+                .with_committed_account(expected_session_id, None, |epoch, account| {
+                    Ok((epoch, account.clone()))
+                })?;
+        let rules = self.store.keep_rules(account.as_ref())?;
+        self.ensure_live(expected_session_id, epoch, &account)?;
+        Ok(rules)
+    }
+
+    pub async fn set_keep_rules(
+        &self,
+        expected_session_id: &str,
+        rules: Vec<KeepRule>,
+    ) -> Result<Vec<KeepRule>, DomainError> {
+        validate_keep_rules(&rules)?;
+        let store = self.store.clone();
+        self.session
+            .with_committed_write(expected_session_id, None, move |account| {
+                store.set_keep_rules(account.as_ref(), &rules)?;
+                Ok(rules)
+            })
+            .await
+    }
+
     pub async fn verify(
         &self,
         expected_session_id: &str,
@@ -153,9 +183,19 @@ impl DuplicatesService {
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashMap, sync::Arc, time::Duration};
+    use std::{
+        collections::HashMap,
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::Duration,
+    };
 
-    use mypikpak_domain::drive::{DriveEntry, DriveEntryDetail, EntryCategory, EntryKind};
+    use mypikpak_domain::{
+        drive::{DriveEntry, DriveEntryDetail, EntryCategory, EntryKind},
+        duplicates::{KeepRule, KeepRuleKind},
+    };
 
     use crate::{
         capability::{AdapterKind, CapabilityService},
@@ -170,12 +210,57 @@ mod tests {
 
     struct EmptyDuplicatesStore;
 
+    impl crate::duplicates::DuplicateRulesStore for EmptyDuplicatesStore {
+        fn keep_rules(&self, _: &str) -> Result<Vec<KeepRule>, DomainError> {
+            Ok(mypikpak_domain::duplicates::default_keep_rules())
+        }
+
+        fn set_keep_rules(&self, _: &str, _: &[KeepRule]) -> Result<(), DomainError> {
+            Ok(())
+        }
+    }
+
     impl DuplicatesStore for EmptyDuplicatesStore {
         fn duplicates(&self, _: &str, _: &DuplicateQuery) -> Result<DuplicateResult, DomainError> {
             Ok(DuplicateResult {
                 generation: None,
                 coverage: Default::default(),
                 groups: Vec::new(),
+                folders: Vec::new(),
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct RecordingRulesStore {
+        rules: Mutex<Vec<KeepRule>>,
+        reads: AtomicUsize,
+        writes: AtomicUsize,
+        last_account: Mutex<Option<String>>,
+    }
+
+    impl crate::duplicates::DuplicateRulesStore for RecordingRulesStore {
+        fn keep_rules(&self, account: &str) -> Result<Vec<KeepRule>, DomainError> {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            *self.last_account.lock().unwrap() = Some(account.to_owned());
+            Ok(self.rules.lock().unwrap().clone())
+        }
+
+        fn set_keep_rules(&self, account: &str, rules: &[KeepRule]) -> Result<(), DomainError> {
+            self.writes.fetch_add(1, Ordering::SeqCst);
+            *self.last_account.lock().unwrap() = Some(account.to_owned());
+            *self.rules.lock().unwrap() = rules.to_vec();
+            Ok(())
+        }
+    }
+
+    impl DuplicatesStore for RecordingRulesStore {
+        fn duplicates(&self, _: &str, _: &DuplicateQuery) -> Result<DuplicateResult, DomainError> {
+            Ok(DuplicateResult {
+                generation: None,
+                coverage: Default::default(),
+                groups: Vec::new(),
+                folders: Vec::new(),
             })
         }
     }
@@ -183,6 +268,118 @@ mod tests {
     struct EntryLookupRemote {
         failing: String,
         entries: HashMap<String, (Option<String>, Option<u64>)>,
+    }
+
+    async fn authenticated_session() -> (Arc<SessionService>, String, Arc<TestIdentity>) {
+        let identity = Arc::new(TestIdentity::synthetic());
+        let capability = Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../specs/providers/pikpak/catalog.json"),
+                &[(LOGIN_OPERATION, AdapterKind::Fake)],
+            )
+            .unwrap(),
+        );
+        let session = Arc::new(SessionService::new(
+            "duplicates-rules-test".into(),
+            capability,
+            Some(identity.clone() as Arc<dyn AuthRemote>),
+            Arc::new(StubCredentialStore::default()),
+        ));
+        let started = tokio::time::timeout(Duration::from_secs(5), session.start_login())
+            .await
+            .expect("start_login did not time out")
+            .expect("login starts");
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            session.run_login(&started.attempt_id),
+        )
+        .await
+        .expect("run_login did not time out");
+        let projection =
+            tokio::time::timeout(Duration::from_secs(5), session.restore_or_get_session())
+                .await
+                .expect("restore_or_get_session did not time out")
+                .expect("session projection");
+        let session_id = projection
+            .session
+            .expect("authenticated session")
+            .session_id;
+        (session, session_id, identity)
+    }
+
+    #[test]
+    fn lc110_rules_are_checked() {
+        assert!(serde_json::from_str::<KeepRule>(r#"{"kind":"unknown","folder":null}"#).is_err());
+        assert_eq!(
+            validate_keep_rules(&vec![
+                KeepRule::plain(KeepRuleKind::DeleteRoot);
+                crate::limits::DUPLICATE_KEEP_RULES_MAX + 1
+            ]),
+            Err(DomainError::InvalidInput)
+        );
+        assert_eq!(
+            validate_keep_rules(&[KeepRule::in_folder(KeepRuleKind::KeepFolder, "", "电影")]),
+            Err(DomainError::InvalidInput)
+        );
+        assert_eq!(
+            validate_keep_rules(&[KeepRule::in_folder(KeepRuleKind::KeepFolder, "folder", " ")]),
+            Err(DomainError::InvalidInput)
+        );
+        assert_eq!(
+            validate_keep_rules(&[
+                KeepRule::plain(KeepRuleKind::DeleteRoot),
+                KeepRule::plain(KeepRuleKind::DeleteRoot),
+            ]),
+            Err(DomainError::InvalidInput)
+        );
+        assert_eq!(
+            validate_keep_rules(&[
+                KeepRule::in_folder(KeepRuleKind::KeepFolder, "folder", "电影"),
+                KeepRule::in_folder(KeepRuleKind::KeepFolder, "folder", "电影"),
+            ]),
+            Err(DomainError::InvalidInput)
+        );
+        assert!(validate_keep_rules(&[]).is_ok());
+    }
+
+    #[tokio::test]
+    async fn lc110_the_session_is_fenced() {
+        let (session, session_id, _) = authenticated_session().await;
+        let store = Arc::new(RecordingRulesStore {
+            rules: Mutex::new(mypikpak_domain::duplicates::default_keep_rules()),
+            ..Default::default()
+        });
+        let service = DuplicatesService::new(
+            session,
+            store.clone(),
+            Arc::new(EntryLookupRemote {
+                failing: String::new(),
+                entries: HashMap::new(),
+            }),
+        );
+        assert_eq!(
+            service.keep_rules("stale"),
+            Err(DomainError::SessionChanged)
+        );
+        assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+
+        let loaded = service.keep_rules(&session_id).unwrap();
+        assert_eq!(loaded, mypikpak_domain::duplicates::default_keep_rules());
+        let next = vec![KeepRule::plain(KeepRuleKind::DeleteCopyName)];
+        assert_eq!(
+            service
+                .set_keep_rules(&session_id, next.clone())
+                .await
+                .unwrap(),
+            next
+        );
+        assert_eq!(store.writes.load(Ordering::SeqCst), 1);
+        assert_eq!(service.keep_rules(&session_id).unwrap(), next);
+        assert_eq!(
+            service.set_keep_rules("stale", Vec::new()).await,
+            Err(DomainError::SessionChanged)
+        );
+        assert_eq!(store.writes.load(Ordering::SeqCst), 1);
     }
 
     impl DriveRemote for EntryLookupRemote {

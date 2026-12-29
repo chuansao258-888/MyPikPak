@@ -9,6 +9,8 @@ export const commands = {
 	driveList: (input: DriveListInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DrivePageDto_Serialize>("drive_list", { input }, options),
 	duplicatesFind: (input: DuplicatesFindInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DuplicatesFindDto_Serialize>("duplicates_find", { input }, options),
 	duplicatesVerify: (input: DuplicatesVerifyInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DuplicateVerificationDto_Serialize[]>("duplicates_verify", { input }, options),
+	duplicatesKeepRulesGet: (input: DuplicatesKeepRulesGetInputDto, options?: InvokeOptions) => __TAURI_INVOKE<KeepRuleDto_Serialize[]>("duplicates_keep_rules_get", { input }, options),
+	duplicatesKeepRulesSet: (input: DuplicatesKeepRulesSetInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<KeepRuleDto_Serialize[]>("duplicates_keep_rules_set", { input }, options),
 	driveFolderPreviews: (input: DriveFolderPreviewsInputDto, options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: DrivePreviewChildDto_Serialize[] }>("drive_folder_previews", { input }, options),
 	driveSubscribeChanges: (input: DriveSubscribeChangesInputDto, onEvent: Channel<DriveChangeDto>, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_subscribe_changes", { input, onEvent }, options),
 	driveThumbnailHandles: (input: DriveThumbnailHandlesInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<DriveThumbnailHandleDto[]>("drive_thumbnail_handles", { input }, options),
@@ -1616,6 +1618,22 @@ export type DuplicateEntryDto_Serialize = {
 	inCollections: number,
 };
 
+export type DuplicateFolderDto = DuplicateFolderDto_Serialize | DuplicateFolderDto_Deserialize;
+
+export type DuplicateFolderDto_Deserialize = {
+	id: string,
+	parentId?: string | null,
+	isWork: boolean,
+	singleFile: boolean,
+};
+
+export type DuplicateFolderDto_Serialize = {
+	id: string,
+	parentId: string | null,
+	isWork: boolean,
+	singleFile: boolean,
+};
+
 export type DuplicateGroupDto = DuplicateGroupDto_Serialize | DuplicateGroupDto_Deserialize;
 
 export type DuplicateGroupDto_Deserialize = {
@@ -1658,12 +1676,14 @@ export type DuplicatesFindDto_Deserialize = {
 	generation?: number,
 	coverage: DuplicateCoverageDto,
 	groups: DuplicateGroupDto_Deserialize[],
+	folders: DuplicateFolderDto_Deserialize[],
 };
 
 export type DuplicatesFindDto_Serialize = {
 	generation: number,
 	coverage: DuplicateCoverageDto,
 	groups: DuplicateGroupDto_Serialize[],
+	folders: DuplicateFolderDto_Serialize[],
 };
 
 export type DuplicatesFindInputDto = DuplicatesFindInputDto_Serialize | DuplicatesFindInputDto_Deserialize;
@@ -1680,6 +1700,22 @@ export type DuplicatesFindInputDto_Serialize = {
 	scope: DuplicateScopeDto,
 	categories: EntryCategory[],
 	minSizeBytes: number,
+};
+
+export type DuplicatesKeepRulesGetInputDto = {
+	expectedSessionId: string,
+};
+
+export type DuplicatesKeepRulesSetInputDto = DuplicatesKeepRulesSetInputDto_Serialize | DuplicatesKeepRulesSetInputDto_Deserialize;
+
+export type DuplicatesKeepRulesSetInputDto_Deserialize = {
+	expectedSessionId: string,
+	rules: KeepRuleDto_Deserialize[],
+};
+
+export type DuplicatesKeepRulesSetInputDto_Serialize = {
+	expectedSessionId: string,
+	rules: KeepRuleDto_Serialize[],
 };
 
 export type DuplicatesVerifyInputDto = {
@@ -1847,6 +1883,25 @@ export type IpcError_Serialize = {
 	retry: RetryPolicy,
 	operationId?: string,
 };
+
+export type KeepRuleDto = KeepRuleDto_Serialize | KeepRuleDto_Deserialize;
+
+export type KeepRuleDto_Deserialize = {
+	kind: KeepRuleKind,
+	folder?: KeepRuleFolderDto | null,
+};
+
+export type KeepRuleDto_Serialize = {
+	kind: KeepRuleKind,
+	folder: KeepRuleFolderDto | null,
+};
+
+export type KeepRuleFolderDto = {
+	id: string,
+	name: string,
+};
+
+export type KeepRuleKind = "keepWork" | "keepFolder" | "keepOldest" | "keepNewest" | "keepDeepest" | "deleteRoot" | "deleteSingle" | "deleteFolder" | "deleteCopyName";
 
 export type LibraryActorPhotoChangeDto = {
 	entityId: number,

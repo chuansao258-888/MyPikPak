@@ -4,6 +4,7 @@ import { Thumb } from "../../../components/Thumb";
 import type { DuplicateEntry, DuplicateGroup } from "../../../domain/duplicates";
 import { formatByteSize } from "../../../domain/format";
 import type { GroupBoxState } from "../../../domain/keepPolicy";
+import type { KeepReason } from "../../../domain/keepRules";
 import { zhCN } from "../../../locales/zh-CN";
 import { GroupRow } from "./GroupRow";
 
@@ -14,6 +15,7 @@ export function GroupCard({
   group,
   included,
   deleteIds,
+  reasons = {},
   boxState,
   thumbnailUrl,
   pending,
@@ -25,6 +27,7 @@ export function GroupCard({
   group: DuplicateGroup;
   included: boolean;
   deleteIds: ReadonlySet<string>;
+  reasons?: Readonly<Record<string, KeepReason>>;
   boxState: GroupBoxState;
   thumbnailUrl?: string | null;
   pending?: boolean;
@@ -84,6 +87,7 @@ export function GroupCard({
               key={entry.id}
               entry={entry}
               checked={checked}
+              reason={included ? reasons[entry.id] : undefined}
               pending={pending}
               onToggle={() => onToggleCopy(entry.id)}
               onOpenFolder={onOpenFolder}

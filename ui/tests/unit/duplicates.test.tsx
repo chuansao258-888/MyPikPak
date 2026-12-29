@@ -6,10 +6,11 @@ import { useDuplicatesFlow } from "../../src/app/hooks/useDuplicatesFlow";
 import { useDuplicateCleanup } from "../../src/features/duplicates/hooks/useDuplicateCleanup";
 import { zhCN } from "../../src/locales/zh-CN";
 import type { DuplicateEntry, DuplicateGroup, DuplicatesPort } from "../../src/domain/duplicates";
+import { defaultKeepRules } from "../../src/domain/keepRules";
 
 const entry = (id: string, patch: Partial<DuplicateEntry> = {}): DuplicateEntry => ({ id, name: id, parentId: null, parentPath: "", modifiedAt: null, createdAt: "2024-01-01T00:00:00Z", starred: false, inCollections: 0, ...patch });
 const group = (items: DuplicateEntry[] = [entry("keep", { starred: true }), entry("remove")]): DuplicateGroup => ({ contentHash: "hash", sizeBytes: 2_000_000, entries: items });
-const result = (groups: DuplicateGroup[] = [group()], patch: Partial<Awaited<ReturnType<DuplicatesPort["find"]>>> = {}) => ({ generation: 1, coverage: { files: 10, filesWithHash: 10, building: false }, groups, ...patch });
+const result = (groups: DuplicateGroup[] = [group()], patch: Partial<Awaited<ReturnType<DuplicatesPort["find"]>>> = {}) => ({ generation: 1, coverage: { files: 10, filesWithHash: 10, building: false }, groups, folders: [], ...patch });
 
 function port(overrides: Partial<DuplicatesPort> = {}): DuplicatesPort {
   return {
@@ -17,6 +18,8 @@ function port(overrides: Partial<DuplicatesPort> = {}): DuplicatesPort {
     verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
       entryId, exists: true, trashed: false, unverified: false, contentHash: "hash", sizeBytes: 2_000_000,
     }))),
+    keepRules: vi.fn(async () => defaultKeepRules()),
+    setKeepRules: vi.fn(async ({ rules }) => rules),
     entryMemberships: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({ entryId, collectionIds: [] }))),
     listCollectionIds: vi.fn(async () => ["collection"]),
     setMemberships: vi.fn(async () => null),
@@ -61,12 +64,16 @@ describe("duplicate finder UI", () => {
     expect(screen.getByRole("button", { name: "取消全选" })).not.toHaveAttribute("aria-keyshortcuts");
   });
   it("dup_05_empty_state", async () => { renderView(port({ find: vi.fn(async () => result([])) })); expect(await screen.findByText("没有找到重复文件")).toBeVisible(); });
-  it("dup_06_manual_choice_survives_strategy_change", async () => {
-    renderView(port({ find: vi.fn(async () => result([group([entry("a"), entry("b")])])) }));
+  it("dup_06_manual_choice_survives_rules_change", async () => {
+    const p = port({ find: vi.fn(async () => result([group([entry("a"), entry("b")])])) });
+    renderView(p);
     const boxes = await screen.findAllByRole("checkbox", { name: /^移到回收站：/ });
     fireEvent.click(boxes[0]!);
-    fireEvent.click(screen.getByRole("combobox", { name: "保留策略" }));
-    fireEvent.click(await screen.findByRole("option", { name: "最近上传" }));
+    fireEvent.click(screen.getByRole("button", { name: "4 条" }));
+    const dialog = await screen.findByRole("dialog", { name: "保留规则" });
+    expect(dialog).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(p.setKeepRules).toHaveBeenCalledTimes(1));
     expect(boxes[0]).toBeChecked();
     expect(boxes[1]).not.toBeChecked();
     expect(screen.getByText(/已标记 1 个/)).toBeVisible();
@@ -339,7 +346,7 @@ function stubCompactViewport(compact: boolean) {
 }
 
 describe("duplicates FB-18 compact filters and W1D-R5 row action", () => {
-  it("fb18_compact_moves_min_size_and_strategy_into_one_filter_menu", async () => {
+  it("fb18_compact_moves_min_size_and_rules_into_one_filter_menu", async () => {
     const restore = stubCompactViewport(true);
     try {
       const p = port();
@@ -352,17 +359,11 @@ describe("duplicates FB-18 compact filters and W1D-R5 row action", () => {
       fireEvent.click(trigger);
       const menu = await screen.findByRole("menu", { name: "重复文件筛选" });
       expect(within(menu).getByText("最小大小")).toBeVisible();
-      expect(within(menu).getByText("保留策略")).toBeVisible();
-      expect(within(menu).getByRole("menuitemradio", { name: "最早上传" })).toHaveAttribute("aria-checked", "true");
+      expect(within(menu).getByText("保留规则")).toBeVisible();
+      expect(within(menu).getByRole("menuitem", { name: "4 条" })).toBeVisible();
       expect(within(menu).getByRole("menuitemradio", { name: "1 MB" })).toHaveAttribute("aria-checked", "true");
 
-      fireEvent.click(within(menu).getByRole("menuitemradio", { name: "最近上传" }));
-      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-      fireEvent.click(screen.getByRole("button", { name: "重复文件筛选" }));
-      const reopened = await screen.findByRole("menu", { name: "重复文件筛选" });
-      expect(within(reopened).getByRole("menuitemradio", { name: "最近上传" })).toHaveAttribute("aria-checked", "true");
-
-      fireEvent.click(within(reopened).getByRole("menuitemradio", { name: "100 MB" }));
+      fireEvent.click(within(menu).getByRole("menuitemradio", { name: "100 MB" }));
       await waitFor(() => expect(p.find).toHaveBeenLastCalledWith(expect.objectContaining({ minSizeBytes: 104_857_600 })));
     } finally {
       restore();
@@ -374,7 +375,8 @@ describe("duplicates FB-18 compact filters and W1D-R5 row action", () => {
     try {
       renderView(port());
       await screen.findByText("remove");
-      expect(document.querySelectorAll(".mp-duplicates-filters .mp-select-trigger")).toHaveLength(2);
+      expect(document.querySelectorAll(".mp-duplicates-filters .mp-select-trigger")).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "4 条" })).toBeVisible();
       expect(document.querySelector(".mp-duplicates-filter-trigger")).toBeNull();
     } finally {
       restore();

@@ -193,6 +193,7 @@ export const COMPONENT_SHEETS: Readonly<Record<string, readonly string[]>> = {
   "components/InlineNotice.tsx": ["components/styles/components/notice-card.css"],
   "components/NavIndicator.tsx": ["components/styles/components/sidebar.css"],
   "components/OverlayScrim.tsx": ["components/styles/components/overlay-scrim.css"],
+  "components/OrderedRuleList.tsx": ["components/styles/components/ordered-rule-list.css", "components/styles/components/shared-controls.css"],
   "components/PageHeader.tsx": ["components/styles/components/content.css"],
   "components/PinnedHeaderSlot.tsx": ["components/styles/components/content.css"],
   "components/ProgressBar.tsx": ["components/styles/components/progress.css"],

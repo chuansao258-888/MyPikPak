@@ -1,9 +1,11 @@
+use std::collections::HashMap;
+
 use mypikpak_core::duplicates::DuplicatesStore;
 use mypikpak_domain::{
     drive::EntryId,
     duplicates::{
-        DuplicateCoverage, DuplicateEntry, DuplicateGroup, DuplicateQuery, DuplicateResult,
-        DuplicateScope,
+        DuplicateCoverage, DuplicateEntry, DuplicateFolder, DuplicateGroup, DuplicateQuery,
+        DuplicateResult, DuplicateScope,
     },
     error::DomainError,
 };
@@ -17,7 +19,39 @@ fn storage_error() -> DomainError {
     DomainError::StorageFailed
 }
 
+const DUPLICATE_FOLDER_WALK_SQL: &str = "WITH RECURSIVE chain(id,parent_id) AS (
+  SELECT e.entry_id,e.parent_id
+  FROM json_each(?3) p
+  CROSS JOIN search_index_entries e INDEXED BY sqlite_autoindex_search_index_entries_1
+  WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_id=p.value
+  UNION
+  SELECT e.entry_id,e.parent_id
+  FROM chain
+  CROSS JOIN search_index_entries e INDEXED BY sqlite_autoindex_search_index_entries_1
+  WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_id=chain.parent_id
+)
+SELECT chain.id,chain.parent_id,
+  EXISTS(SELECT 1 FROM library_works w
+         WHERE w.account_scope=?1 AND w.folder_id=chain.id AND w.visible=1)
+FROM chain
+ORDER BY chain.id";
+
+const DUPLICATE_FOLDER_SINGLE_SQL: &str = "SELECT p.value,
+  (SELECT COUNT(*)=1 AND MAX(child.entry_kind)='file'
+   FROM (
+     SELECT entry_kind FROM search_index_entries INDEXED BY idx_search_entries_parent
+     WHERE account_scope=?1 AND generation=?2 AND parent_id=p.value
+     LIMIT 2
+   ) child)
+FROM json_each(?3) p";
+
 impl SqliteTransferStore {
+    /// The folder-chain statement used by `duplicates_find` (for its query-plan guard).
+    #[doc(hidden)]
+    pub fn duplicate_folder_walk_sql() -> &'static str {
+        DUPLICATE_FOLDER_WALK_SQL
+    }
+
     pub(super) fn store_duplicates(
         &self,
         account: &str,
@@ -41,6 +75,7 @@ impl SqliteTransferStore {
                     generation: None,
                     coverage: DuplicateCoverage::default(),
                     groups: Vec::new(),
+                    folders: Vec::new(),
                 });
             };
 
@@ -100,6 +135,7 @@ impl SqliteTransferStore {
                                 building,
                             },
                             groups: Vec::new(),
+                            folders: Vec::new(),
                         });
                     }
                     let first = values.len() + 1;
@@ -223,6 +259,21 @@ impl SqliteTransferStore {
                     .join(" / ");
             }
 
+            let mut folder_parents = parent_ids
+                .iter()
+                .flatten()
+                .filter(|id| !id.is_empty())
+                .cloned()
+                .collect::<Vec<_>>();
+            folder_parents.sort();
+            folder_parents.dedup();
+            let folders = load_duplicate_folders(
+                conn,
+                &account,
+                generation,
+                &folder_parents,
+            )?;
+
             for group in &mut result_groups {
                 group.entries.sort_by(|left, right| {
                     (left.created_at_ms.is_none(), left.created_at_ms, &left.id.0)
@@ -242,9 +293,65 @@ impl SqliteTransferStore {
                     building,
                 },
                 groups: result_groups,
+                folders,
             })
         })
     }
+}
+
+fn load_duplicate_folders(
+    conn: &rusqlite::Connection,
+    account: &str,
+    generation: i64,
+    parent_ids: &[String],
+) -> Result<Vec<DuplicateFolder>, DomainError> {
+    if parent_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let encoded_parents = json_array(parent_ids.iter().map(String::as_str));
+    let mut statement = conn
+        .prepare(DUPLICATE_FOLDER_WALK_SQL)
+        .map_err(|_| storage_error())?;
+    let mut rows = statement
+        .query(params![account, generation, encoded_parents])
+        .map_err(|_| storage_error())?;
+    let mut folders = Vec::new();
+    let mut indexes = HashMap::new();
+    while let Some(row) = rows.next().map_err(|_| storage_error())? {
+        let id = row.get::<_, String>(0).map_err(|_| storage_error())?;
+        indexes.insert(id.clone(), folders.len());
+        folders.push(DuplicateFolder {
+            id: EntryId(id),
+            parent_id: row
+                .get::<_, Option<String>>(1)
+                .map_err(|_| storage_error())?
+                .map(EntryId),
+            is_work: row.get::<_, i64>(2).map_err(|_| storage_error())? != 0,
+            single_file: false,
+        });
+    }
+    drop(rows);
+    drop(statement);
+
+    let folder_ids = folders
+        .iter()
+        .map(|folder| folder.id.0.as_str())
+        .collect::<Vec<_>>();
+    let encoded_folders = json_array(folder_ids.iter().copied());
+    let mut statement = conn
+        .prepare(DUPLICATE_FOLDER_SINGLE_SQL)
+        .map_err(|_| storage_error())?;
+    let mut rows = statement
+        .query(params![account, generation, encoded_folders])
+        .map_err(|_| storage_error())?;
+    while let Some(row) = rows.next().map_err(|_| storage_error())? {
+        let id = row.get::<_, String>(0).map_err(|_| storage_error())?;
+        let single_file = row.get::<_, i64>(1).map_err(|_| storage_error())? != 0;
+        if let Some(index) = indexes.get(&id) {
+            folders[*index].single_file = single_file;
+        }
+    }
+    Ok(folders)
 }
 
 impl DuplicatesStore for SqliteTransferStore {
@@ -277,4 +384,13 @@ fn json_string(value: &str) -> String {
     }
     encoded.push('"');
     encoded
+}
+
+fn json_array<'a>(values: impl IntoIterator<Item = &'a str>) -> String {
+    let encoded = values
+        .into_iter()
+        .map(json_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    format!("[{encoded}]")
 }

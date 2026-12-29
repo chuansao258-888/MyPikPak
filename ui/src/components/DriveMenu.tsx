@@ -166,7 +166,7 @@ export function DriveMenu({
   });
 
   return createPortal(<DriveSubmenuContext value={submenu}>
-    <div ref={menu} role="menu" aria-label={label} tabIndex={-1} data-focus-sink className={`mp-drive-menu mp-glass mp-glass-menu ${className}`}
+    <div ref={menu} role="menu" aria-label={label} tabIndex={-1} data-focus-sink data-over-dialog={anchor?.closest(".mp-dialog-mask") ? "true" : undefined} className={`mp-drive-menu mp-glass mp-glass-menu ${className}`}
       style={style}
       onKeyDown={(event) => {
         delete event.currentTarget.dataset.openedBy;

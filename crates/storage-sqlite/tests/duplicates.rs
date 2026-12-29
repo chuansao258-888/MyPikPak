@@ -6,12 +6,12 @@
     clippy::panic
 )]
 use mypikpak_core::{
-    duplicates::DuplicatesStore,
+    duplicates::{DuplicateRulesStore, DuplicatesStore},
     search::ports::{IndexedEntry, SearchIndexStore},
 };
 use mypikpak_domain::{
     drive::{EntryCategory, EntryId, EntryKind},
-    duplicates::{DuplicateQuery, DuplicateScope},
+    duplicates::{DuplicateQuery, DuplicateScope, KeepRule, KeepRuleKind, default_keep_rules},
     search::{CoverageCompleteness, CoverageSource, SearchCoverage},
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
@@ -824,4 +824,280 @@ fn duplicates_groups_are_not_fragmented() {
             group.content_hash
         );
     }
+}
+
+#[test]
+fn lc110_folders_carry_parent_work_and_single_file() {
+    let (dir, store, generation) = setup();
+    let folder = |id: &str, parent: Option<&str>| {
+        item(
+            id,
+            parent,
+            None,
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            None,
+        )
+    };
+    activate(
+        &store,
+        generation,
+        &[
+            folder("top", None),
+            folder("work", Some("top")),
+            folder("deep", Some("work")),
+            folder("lone", Some("top")),
+            item(
+                "a",
+                Some("deep"),
+                Some("same"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(1),
+            ),
+            item(
+                "b",
+                Some("lone"),
+                Some("same"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Video,
+                Some(2),
+            ),
+            item(
+                "extra",
+                Some("work"),
+                Some("unique"),
+                Some(3),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(3),
+            ),
+        ],
+    );
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    conn.execute(
+        "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,discovered_at,updated_at)
+         VALUES (?1,'work','top','scraped',1,0,0),(?1,'deep','top','scraped',0,0,0)",
+        params![ACCOUNT],
+    )
+    .unwrap();
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    assert_eq!(result.groups.len(), 1);
+    assert_eq!(
+        result
+            .folders
+            .iter()
+            .map(|folder| (
+                folder.id.0.as_str(),
+                folder.parent_id.as_ref().map(|id| id.0.as_str()),
+                folder.is_work,
+                folder.single_file,
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("deep", Some("work"), false, true),
+            ("lone", Some("top"), false, true),
+            ("top", None, false, false),
+            ("work", Some("top"), true, false),
+        ]
+    );
+}
+
+#[test]
+fn lc110_the_folder_walk_uses_the_primary_key() {
+    let (dir, _store, generation) = setup();
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    let sql = format!(
+        "EXPLAIN QUERY PLAN {}",
+        SqliteTransferStore::duplicate_folder_walk_sql()
+    );
+    let mut plan = conn.prepare(&sql).unwrap();
+    let details = plan
+        .query_map(params![ACCOUNT, generation, r#"["folder"]"#], |row| {
+            row.get::<_, String>(3)
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ");
+    assert!(
+        !details.contains("idx_search_entries_parent"),
+        "folder walk used the parent index: {details}"
+    );
+    assert!(
+        details
+            .matches(
+                "USING INDEX sqlite_autoindex_search_index_entries_1 (account_scope=? AND generation=? AND entry_id=?)"
+            )
+            .count()
+            >= 2,
+        "both recursive steps must use the primary key: {details}"
+    );
+}
+
+#[test]
+fn lc110_a_parent_circle_ends() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "a",
+                Some("b"),
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "b",
+                Some("a"),
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "copy-a",
+                Some("a"),
+                Some("same"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "copy-b",
+                None,
+                Some("same"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+        ],
+    );
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    assert_eq!(result.groups.len(), 1);
+    assert_eq!(
+        result
+            .folders
+            .iter()
+            .map(|folder| folder.id.0.as_str())
+            .collect::<Vec<_>>(),
+        ["a", "b"]
+    );
+}
+
+#[test]
+fn lc110_an_invisible_work_is_no_work() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "folder",
+                None,
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "a",
+                Some("folder"),
+                Some("same"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "b",
+                None,
+                Some("same"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+        ],
+    );
+    let conn = Connection::open(_dir.path().join("duplicates.sqlite3")).unwrap();
+    conn.execute(
+        "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,discovered_at,updated_at)
+         VALUES (?1,'folder','folder','scraped',0,0,0)",
+        params![ACCOUNT],
+    )
+    .unwrap();
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    let folder = result
+        .folders
+        .iter()
+        .find(|folder| folder.id.0 == "folder")
+        .unwrap();
+    assert!(!folder.is_work);
+}
+
+#[test]
+fn lc110_rules_are_saved_per_account() {
+    let (dir, store, _generation) = setup();
+    let rules = vec![
+        KeepRule::in_folder(KeepRuleKind::KeepFolder, "folder", "电影"),
+        KeepRule::plain(KeepRuleKind::DeleteCopyName),
+    ];
+    store.set_keep_rules(ACCOUNT, &rules).unwrap();
+    assert_eq!(store.keep_rules(ACCOUNT).unwrap(), rules);
+    assert_eq!(
+        store.keep_rules("another-account").unwrap(),
+        default_keep_rules()
+    );
+    drop(store);
+
+    let reopened = SqliteTransferStore::open(&dir.path().join("duplicates.sqlite3")).unwrap();
+    assert_eq!(reopened.keep_rules(ACCOUNT).unwrap(), rules);
+    reopened.set_keep_rules(ACCOUNT, &[]).unwrap();
+    assert_eq!(reopened.keep_rules(ACCOUNT).unwrap(), Vec::new());
+}
+
+#[test]
+fn lc110_an_unreadable_row_gives_the_default() {
+    let (dir, store, _generation) = setup();
+    store
+        .set_keep_rules(ACCOUNT, &[KeepRule::plain(KeepRuleKind::DeleteCopyName)])
+        .unwrap();
+    drop(store);
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    conn.execute(
+        "UPDATE duplicate_keep_rules SET rules_json='not json' WHERE account_scope=?1",
+        params![ACCOUNT],
+    )
+    .unwrap();
+    drop(conn);
+    let reopened = SqliteTransferStore::open(&dir.path().join("duplicates.sqlite3")).unwrap();
+    assert_eq!(reopened.keep_rules(ACCOUNT).unwrap(), default_keep_rules());
+    drop(reopened);
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    conn.execute(
+        "UPDATE duplicate_keep_rules SET rules_json=x'ff' WHERE account_scope=?1",
+        params![ACCOUNT],
+    )
+    .unwrap();
+    drop(conn);
+    let reopened = SqliteTransferStore::open(&dir.path().join("duplicates.sqlite3")).unwrap();
+    assert_eq!(reopened.keep_rules(ACCOUNT).unwrap(), default_keep_rules());
 }

@@ -2,19 +2,38 @@ import { Checkbox, Icon, IconButton } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { formatDetailTime } from "../../../domain/format";
 import type { DuplicateEntry } from "../../../domain/duplicates";
+import type { KeepReason } from "../../../domain/keepRules";
 import { zhCN } from "../../../locales/zh-CN";
 
 const t = zhCN.duplicates;
 
+// reuse-ignore: formats KeepReason into localized row copy; KeepRuleKind is the domain union
+function reasonLabel(reason?: KeepReason): string | null {
+  if (!reason) return null;
+  switch (reason.kind) {
+    case "keepWork": return t.reasonKeepWork;
+    case "keepFolder": return t.reasonKeepFolder(reason.folderName);
+    case "keepOldest": return t.reasonKeepOldest;
+    case "keepNewest": return t.reasonKeepNewest;
+    case "keepDeepest": return t.reasonKeepDeepest;
+    case "deleteRoot": return t.reasonDeleteRoot;
+    case "deleteSingle": return t.reasonDeleteSingle;
+    case "deleteFolder": return t.reasonDeleteFolder(reason.folderName);
+    case "deleteCopyName": return t.reasonDeleteCopyName;
+  }
+}
+
 export function GroupRow({
   entry,
   checked,
+  reason,
   pending,
   onToggle,
   onOpenFolder,
 }: {
   entry: DuplicateEntry;
   checked: boolean;
+  reason?: KeepReason;
   pending?: boolean;
   onToggle: () => void;
   onOpenFolder?: (entry: DuplicateEntry) => void;
@@ -35,6 +54,7 @@ export function GroupRow({
       </span>
       <div className="mp-duplicate-name-cell">
         <Truncate as="span" className="mp-duplicate-name" text={entry.name} />
+        {reasonLabel(reason) ? <span className="mp-duplicate-reason">{reasonLabel(reason)}</span> : null}
         {entry.starred || entry.inCollections > 0 ? (
           <span className="mp-duplicate-badges">
             {entry.starred ? t.starred : ""}

@@ -3309,6 +3309,8 @@ const MUTATING_COMMANDS: &[&str] = &[
     // duplicates
     "duplicates_find",
     "duplicates_verify",
+    "duplicates_keep_rules_get",
+    "duplicates_keep_rules_set",
     // library
     "library_root_remove",
     "library_roots_import",

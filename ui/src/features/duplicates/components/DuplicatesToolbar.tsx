@@ -1,8 +1,8 @@
 import { useId } from "react";
-import { SegmentedControl, Select } from "../../../components";
-import type { DuplicateScope, KeepStrategy } from "../../../domain/duplicates";
+import { Button, SegmentedControl, Select } from "../../../components";
+import type { DuplicateScope } from "../../../domain/duplicates";
 import { zhCN } from "../../../locales/zh-CN";
-import { MIN_SIZE_OPTIONS, STRATEGY_OPTIONS } from "./duplicatesFilterOptions";
+import { MIN_SIZE_OPTIONS } from "./duplicatesFilterOptions";
 
 const t = zhCN.duplicates;
 
@@ -12,8 +12,9 @@ export function DuplicatesToolbar({
   onScope,
   minSize,
   onMinSize,
-  strategy,
-  onStrategy,
+  ruleCount,
+  rulesLoading,
+  onEditRules,
   compact = false,
 }: {
   scope: DuplicateScope;
@@ -21,12 +22,12 @@ export function DuplicatesToolbar({
   onScope: (scope: DuplicateScope) => void;
   minSize: number;
   onMinSize: (value: number) => void;
-  strategy: KeepStrategy;
-  onStrategy: (value: KeepStrategy) => void;
+  ruleCount: number;
+  rulesLoading: boolean;
+  onEditRules: () => void;
   compact?: boolean;
 }) {
   const minSizeId = useId();
-  const strategyId = useId();
 
   return (
     <div className="mp-duplicates-controls" aria-label={t.filterAriaLabel}>
@@ -52,13 +53,17 @@ export function DuplicatesToolbar({
               ))}
             </Select>
           </div>
-          <div className="mp-duplicates-select-field">
-            <label htmlFor={strategyId}>{t.strategyLabel}</label>
-            <Select id={strategyId} size="sm" value={strategy} onChange={(val) => onStrategy(val as KeepStrategy)}>
-              {STRATEGY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </Select>
+          <div className="mp-duplicates-rule-field">
+            <span>{t.keepRulesLabel}</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-haspopup="dialog"
+              disabled={rulesLoading}
+              onClick={onEditRules}
+            >
+              {t.keepRulesCount(ruleCount)}
+            </Button>
           </div>
         </div>
       )}

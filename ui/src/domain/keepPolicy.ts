@@ -1,6 +1,17 @@
-import type { DuplicateEntry, KeepStrategy } from "./duplicates";
+import type { DuplicateEntry } from "./duplicates";
+import {
+  EMPTY_KEEP_FOLDER_CONTEXT,
+  selectKeepEntries,
+  type KeepFolderContext,
+  type KeepReason,
+  type KeepRule,
+} from "./keepRules";
 
-export interface KeepSelection { keepIds: string[]; deleteIds: string[]; protectedCount: number; needsManualChoice: boolean }
+const cleanName = (name: string) => !/(?:\(\d+\)|副本|copy)/i.test(name);
+export function isCleanDuplicateName(name: string): boolean {
+  return cleanName(name);
+}
+
 
 export interface GroupChoiceState {
   manualKeep?: readonly string[];
@@ -11,57 +22,10 @@ export interface GroupChoicePlan {
   keepIds: string[];
   deleteIds: string[];
   boxState: GroupBoxState;
+  reasons: Record<string, KeepReason>;
 }
 
 export type GroupBoxState = "unchecked" | "indeterminate" | "checked";
-
-const cleanName = (name: string) => !/(?:\(\d+\)|副本|copy)/i.test(name);
-const compareOldest = (a: DuplicateEntry, b: DuplicateEntry) => {
-  if (a.createdAt === null && b.createdAt !== null) return 1;
-  if (b.createdAt === null && a.createdAt !== null) return -1;
-  if (a.createdAt !== null && b.createdAt !== null) {
-    const order = Date.parse(a.createdAt) - Date.parse(b.createdAt);
-    if (order) return order;
-  }
-  return a.id.localeCompare(b.id);
-};
-
-export function selectKeepEntries(
-  entries: readonly DuplicateEntry[],
-  strategy: KeepStrategy,
-  preferredFolderId?: string | null,
-): KeepSelection {
-  if (entries.length <= 1) return { keepIds: entries.map(({ id }) => id), deleteIds: [], protectedCount: 0, needsManualChoice: false };
-  const protectedEntries = entries.filter((entry) => entry.starred || entry.inCollections > 0);
-  if (protectedEntries.length >= 2) {
-    return { keepIds: entries.map(({ id }) => id), deleteIds: [], protectedCount: protectedEntries.length, needsManualChoice: true };
-  }
-  if (protectedEntries.length === 1) {
-    const keep = protectedEntries[0]!;
-    return { keepIds: [keep.id], deleteIds: entries.filter(({ id }) => id !== keep.id).map(({ id }) => id), protectedCount: 1, needsManualChoice: false };
-  }
-  const ordered = [...entries].sort((a, b) => {
-    if (strategy === "newest") {
-      if (a.createdAt === null && b.createdAt !== null) return 1;
-      if (b.createdAt === null && a.createdAt !== null) return -1;
-      if (a.createdAt !== null && b.createdAt !== null) {
-        const order = Date.parse(b.createdAt) - Date.parse(a.createdAt);
-        if (order) return order;
-      }
-      return a.id.localeCompare(b.id);
-    }
-    if (strategy === "shortest-path") return a.parentPath.length - b.parentPath.length || compareOldest(a, b);
-    if (strategy === "preferred-folder") {
-      const aPreferred = preferredFolderId !== undefined && a.parentId === preferredFolderId;
-      const bPreferred = preferredFolderId !== undefined && b.parentId === preferredFolderId;
-      return Number(bPreferred) - Number(aPreferred) || compareOldest(a, b);
-    }
-    if (strategy === "clean-name") return Number(cleanName(b.name)) - Number(cleanName(a.name)) || compareOldest(a, b);
-    return compareOldest(a, b);
-  });
-  const keep = ordered[0]!;
-  return { keepIds: [keep.id], deleteIds: entries.filter(({ id }) => id !== keep.id).map(({ id }) => id), protectedCount: 0, needsManualChoice: false };
-}
 
 const entryIds = (entries: readonly DuplicateEntry[]) => entries.map(({ id }) => id);
 
@@ -78,61 +42,73 @@ const validManualKeep = (
 const currentKeepIds = (
   entries: readonly DuplicateEntry[],
   state: GroupChoiceState,
-  strategy: KeepStrategy,
-  preferredFolderId?: string | null,
-): string[] => {
+  rules: readonly KeepRule[],
+  context: KeepFolderContext,
+): { keepIds: string[]; reasons: Record<string, KeepReason> } => {
   const manual = validManualKeep(entries, state.manualKeep);
-  return manual ?? selectKeepEntries(entries, strategy, preferredFolderId).keepIds;
+  if (manual) return { keepIds: manual, reasons: {} };
+  const selection = selectKeepEntries(entries, rules, context);
+  return { keepIds: selection.keepIds, reasons: selection.reasons };
 };
 
 const planFromKeepIds = (
   entries: readonly DuplicateEntry[],
   keepIds: readonly string[],
   leftOut: boolean,
+  reasons: Record<string, KeepReason>,
 ): GroupChoicePlan => {
   const keepSet = new Set(leftOut ? entryIds(entries) : keepIds);
   const deleteIds = entries.filter(({ id }) => !keepSet.has(id)).map(({ id }) => id);
   const boxState: GroupBoxState = leftOut || deleteIds.length === 0
     ? "unchecked"
     : deleteIds.length === entries.length - 1 ? "checked" : "indeterminate";
-  return { keepIds: entries.filter(({ id }) => keepSet.has(id)).map(({ id }) => id), deleteIds, boxState };
+  return {
+    keepIds: entries.filter(({ id }) => keepSet.has(id)).map(({ id }) => id),
+    deleteIds,
+    boxState,
+    reasons: leftOut ? {} : reasons,
+  };
 };
 
 export function resolveGroupChoice(
   entries: readonly DuplicateEntry[],
   state: GroupChoiceState,
-  strategy: KeepStrategy,
-  preferredFolderId?: string | null,
+  rules: readonly KeepRule[],
+  context: KeepFolderContext = EMPTY_KEEP_FOLDER_CONTEXT,
 ): GroupChoicePlan {
-  const keepIds = state.leftOut ? entryIds(entries) : currentKeepIds(entries, state, strategy, preferredFolderId);
-  return planFromKeepIds(entries, keepIds, state.leftOut);
+  if (state.leftOut) return planFromKeepIds(entries, entryIds(entries), true, {});
+  const current = currentKeepIds(entries, state, rules, context);
+  return planFromKeepIds(entries, current.keepIds, false, current.reasons);
 }
 
 export const groupBoxState = (
   entries: readonly DuplicateEntry[],
   state: GroupChoiceState,
-  strategy: KeepStrategy,
-  preferredFolderId?: string | null,
-): GroupBoxState => resolveGroupChoice(entries, state, strategy, preferredFolderId).boxState;
+  rules: readonly KeepRule[],
+  context: KeepFolderContext = EMPTY_KEEP_FOLDER_CONTEXT,
+): GroupBoxState => resolveGroupChoice(entries, state, rules, context).boxState;
 
 const nextAvailableKeep = (
   entries: readonly DuplicateEntry[],
   excludedId: string,
-  strategy: KeepStrategy,
-  preferredFolderId?: string | null,
+  rules: readonly KeepRule[],
+  context: KeepFolderContext,
 ): string | undefined => {
   const candidates = entries.filter(({ id }) => id !== excludedId);
-  const orderedIds = selectKeepEntries(candidates, strategy, preferredFolderId).keepIds;
-  const protectedIds = new Set(candidates.filter((entry) => entry.starred || entry.inCollections > 0).map(({ id }) => id));
-  return orderedIds.find((id) => protectedIds.has(id)) ?? orderedIds[0];
+  if (candidates.length === 0) return undefined;
+  const selection = selectKeepEntries(candidates, rules, context);
+  return selection.keepIds.find((id) => {
+    const entry = candidates.find((candidate) => candidate.id === id);
+    return entry !== undefined && (entry.starred || entry.inCollections > 0);
+  }) ?? selection.keepIds[0];
 };
 
 export function toggleCopy(
   entries: readonly DuplicateEntry[],
   state: GroupChoiceState,
   entryId: string,
-  strategy: KeepStrategy,
-  preferredFolderId?: string | null,
+  rules: readonly KeepRule[],
+  context: KeepFolderContext = EMPTY_KEEP_FOLDER_CONTEXT,
 ): GroupChoiceState {
   if (!entries.some(({ id }) => id === entryId)) return state;
 
@@ -140,7 +116,7 @@ export function toggleCopy(
     return { manualKeep: entryIds(entries).filter((id) => id !== entryId), leftOut: false };
   }
 
-  const keepIds = currentKeepIds(entries, state, strategy, preferredFolderId);
+  const keepIds = currentKeepIds(entries, state, rules, context).keepIds;
   if (!keepIds.includes(entryId)) {
     const nextKeepIds = entryIds(entries).filter((id) => id === entryId || keepIds.includes(id));
     if (nextKeepIds.length === entries.length) {
@@ -153,7 +129,7 @@ export function toggleCopy(
     return { manualKeep: keepIds.filter((id) => id !== entryId), leftOut: false };
   }
 
-  const replacement = nextAvailableKeep(entries, entryId, strategy, preferredFolderId);
+  const replacement = nextAvailableKeep(entries, entryId, rules, context);
   return replacement
     ? { manualKeep: [replacement], leftOut: false }
     : { manualKeep: keepIds, leftOut: false };
