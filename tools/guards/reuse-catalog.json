@@ -35084,7 +35084,7 @@
       "kind": "ts-component",
       "name": "Toast",
       "path": "ui/src/components/Toast.tsx",
-      "line": 64,
+      "line": 65,
       "signature": "export function Toast({ message, icon = \"check\", action, onDone, renewal = 0 }: ToastProps)",
       "doc": "§9 T2 capsule: one line, leading icon chip + result + optional action, bottom-centre, role=\"status\"."
     },

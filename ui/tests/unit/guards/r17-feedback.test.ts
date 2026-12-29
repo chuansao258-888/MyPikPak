@@ -23,6 +23,7 @@ import {
   expressionContainsStringLiteral,
   findJsxAttribute,
   jsxAttributeExpression,
+  jsxAttributeLiteral,
   parseTsx,
 } from "./tsx-guard-helpers";
 
@@ -239,6 +240,56 @@ export function stockR17Violations(): SiteViolation[] {
   const files = walkFiles(SRC_ROOT, [".ts", ".tsx"]);
   return findR17Violations(readSources(SRC_ROOT, files));
 }
+
+// LC-121 (user 2026-12-29 「ui不对」, 「这个是怎么过门禁的？」): on clear glass the accent colour becomes the ink of the
+// notice (UI-74), so an action that is only coloured text looks like more of the message. It has a ground of its own.
+const NOTICE_TAGS = new Set(["NoticeCard", "InlineNotice"]);
+const GROUNDLESS_VARIANTS = new Set(["ghost", "bare"]);
+
+export function findNoticeActionsWithoutGround(sources: SourceMap): SiteViolation[] {
+  const violations: SiteViolation[] = [];
+  for (const [file, source] of sources) {
+    if (!file.endsWith(".tsx")) continue;
+    const tree = parseTsx(file, source);
+    const report = (node: ts.Node) => {
+      const start = node.getStart(tree);
+      violations.push({ file, snippet: lineSnippetAt(source, start), line: lineNumberAt(source, start) });
+    };
+    const scanAction = (node: ts.Node): void => {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tag = node.tagName.getText(tree);
+        if (tag === "button" || tag === "a") report(node);
+        if (tag === "Button" && GROUNDLESS_VARIANTS.has(jsxAttributeLiteral(node, "variant") ?? "")) report(node);
+      }
+      ts.forEachChild(node, scanAction);
+    };
+    const visit = (node: ts.Node): void => {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && NOTICE_TAGS.has(node.tagName.getText(tree))) {
+        const action = findJsxAttribute(node, "action");
+        if (action) scanAction(action);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(tree);
+  }
+  return violations;
+}
+
+describe("LC-121 the action of a notice", () => {
+  it("lc121_a_notice_action_has_a_ground_of_its_own", () => {
+    expect(findNoticeActionsWithoutGround(readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".tsx"])))).toEqual([]);
+  });
+
+  it("lc121_text_only_actions_are_found", () => {
+    const count = (action: string, tag = "InlineNotice") =>
+      findNoticeActionsWithoutGround(new Map([["features/x.tsx", `const x = <${tag} message="m" action={ok ? ${action} : null} />;`]])).length;
+    expect(count('<button className="mp-toast-action">查看</button>', "NoticeCard")).toBe(1);
+    expect(count('<Button variant="ghost" size="sm">查看</Button>')).toBe(1);
+    expect(count('<span><Button variant="secondary">查看</Button><Button variant="bare">x</Button></span>')).toBe(1);
+    expect(count('<Button variant="secondary" size="sm">查看</Button>')).toBe(0);
+    expect(count('<Button variant="ghost">查看</Button>', "PageHeader")).toBe(0);
+  });
+});
 
 // GATE-D5 (FB-21 option A, user 2026-12-19): NoticeCard (notice-card.css) owns the notice
 // background, border, radius and shadow. Features, content.css and feedback.css may not override them.

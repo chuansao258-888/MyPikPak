@@ -86,20 +86,5 @@ body:has(.mp-scrape-dock) .mp-toast {
   display: none;
 }
 
-/* §9 T2 toast parts: text, single action */
+/* §9 T2 toast text */
 .mp-toast .mp-toast-text { white-space: nowrap; }
-.mp-toast-action {
-  height: 30px;
-  margin-left: var(--space-2);
-  padding: 0 var(--space-10);
-  border: 0;
-  border-radius: var(--radius-9);
-  background: transparent;
-  color: var(--color-accent-text);
-  font: inherit;
-  font-size: var(--font-size-14);
-  font-weight: 500;
-  cursor: pointer;
-}
-.mp-toast-action:hover,
-.mp-toast-action:focus-visible { background: var(--color-accent-tint-row); }

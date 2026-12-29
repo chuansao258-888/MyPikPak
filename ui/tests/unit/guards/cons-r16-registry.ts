@@ -150,6 +150,7 @@ export const SHARED_CONTROLS: readonly SharedControlDef[] = [
     classes: ["mp-notice-card", "mp-notice-card-text", "mp-notice-card-action", "mp-notice-icon", "mp-notice-close"],
     ownSheets: ["components/styles/components/notice-card.css"],
   },
+  { name: "Toast", kind: "control", file: "components/Toast.tsx", classes: ["mp-toast"], ownSheets: ["components/styles/components/notice-card.css"], aliases: ["FeedbackToastHost"] },
   // --- composites: geometry guarded by cons-r16-component-surface through the classes they render ---
   composite("AccountCard", "components/AccountCard.tsx", ["button"], ["components/styles/components/sidebar.css"]),
   composite("CollectionRecentSubmenu", "components/CollectionRecentSubmenu.tsx", ["button"], ["components/styles/components/menu.css"]),
@@ -160,8 +161,6 @@ export const SHARED_CONTROLS: readonly SharedControlDef[] = [
   composite("SelectionCircle", "components/SelectionCircle.tsx", ["button"], ["components/styles/components/selection-circle.css"]),
   composite("Sidebar", "components/Sidebar.tsx", ["button"], ["components/styles/components/sidebar.css"]),
   composite("TaskRow", "components/TaskRow.tsx", ["div[role=option]"], ["components/styles/components/task-row.css"]),
-  composite("FeedbackToastHost", "components/Toast.tsx", ["button"], ["components/styles/components/toast.css", "components/styles/components/notice-card.css"]),
-  composite("Toast", "components/Toast.tsx", ["button"], ["components/styles/components/toast.css", "components/styles/components/notice-card.css"]),
   composite("ViewToggle", "components/ViewToggle.tsx", ["button"], ["components/styles/components/content.css"]),
   composite("WallpaperTile", "components/WallpaperTile.tsx", ["button"], ["components/styles/components/wallpaper-tile.css"]),
   composite("CollectionImportDialog", "components/import/CollectionImportDialog.tsx", ["button", "div[role=option]", "input"], ["components/import/collection-import.css", "components/styles/components/dialog.css", "components/styles/components/shared-controls.css"]),

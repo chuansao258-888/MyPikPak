@@ -32,6 +32,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - Performers without a photo are also looked up by name. Photos that an older version fetched are looked up once more.
 - A look-up that was written no longer reports "Operation failed, please try again".
 - A picture no longer flashes when the original has loaded.
+- With a transparent look, "View folder" and "Undo" in the notice at the bottom still look like buttons.
 - "Retry failed" on the duplicates page leaves out the copies marked to stay.
 - The cards of the duplicates page look the same before and after scrolling.
 - Going back to a folder you have just seen shows its thumbnails at once. They no longer flash now and then.

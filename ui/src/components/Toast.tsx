@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "./Button";
 import type { IconName } from "./Icon";
 import { NoticeCard } from "./NoticeCard";
 import { BATCH_NOTICE_OPENED } from "./noticeSlot";
@@ -135,9 +136,7 @@ export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: 
       className={`mp-toast${isError ? " mp-toast--error" : ""}`}
       role="status"
       action={action ? (
-        <button type="button" className="mp-toast-action" onClick={() => { action.onClick(); onDoneRef.current(); }}>
-          {action.label}
-        </button>
+        <Button variant="secondary" size="sm" onClick={() => { action.onClick(); onDoneRef.current(); }}>{action.label}</Button>
       ) : undefined}
       onMouseEnter={hold}
       onMouseLeave={release}

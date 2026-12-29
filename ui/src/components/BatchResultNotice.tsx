@@ -206,7 +206,7 @@ export function BatchResultNotice({
               <span>{reconcileLabel}</span>
             </Button>
           ) : null}
-          <Button variant="ghost" size="sm" onClick={requestClose}>{closeLabel}</Button>
+          <Button variant="secondary" size="sm" onClick={requestClose}>{closeLabel}</Button>
         </div>
       )}
     />

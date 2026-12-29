@@ -55,12 +55,12 @@ function firstComposite() {
 
 describe("cons_r16_registry", () => {
   it("cons_r16_registry_is_single_source_for_both_scans", () => {
-    // The 22 geometry-guarded tag/class owners (20 controls + 2 class owners).
+    // The 23 geometry-guarded tag/class owners (21 controls + 2 class owners).
     expect(GEOMETRY_DEFS.map((def) => def.name)).toEqual([
       "ActionButton", "MenuItem", "TabButton", "FilterChip", "Textarea", "Button",
       "HeaderActionButton", "IconButton", "SegmentedControl", "Select", "MenuTrigger",
       "SortMenu", "FilterChips", "ToolbarMore", "ToolbarAction", "Input", "FieldShell",
-      "Checkbox", "Toggle", "Slider", "Dialog", "NoticeCard",
+      "Checkbox", "Toggle", "Slider", "Dialog", "NoticeCard", "Toast",
     ]);
     // The inline tag set equals the control names (class owners have no tag).
     expect([...INLINE_TAGS].sort()).toEqual(
@@ -260,7 +260,7 @@ describe("cons_r16_registry", () => {
       if (!discoveredKeys.has(key)) {
         // Allowed only when the control delegates its interactive surface to a
         // child (actual child ownership) instead of rendering a native element.
-        const delegates = ["MenuItem", "TabButton", "FilterChip", "HeaderActionButton", "FilterChips", "FieldShell"];
+        const delegates = ["MenuItem", "TabButton", "FilterChip", "HeaderActionButton", "FilterChips", "FieldShell", "Toast"];
         expect(delegates, `control ${def.name} neither interactive nor a declared delegator`).toContain(def.name);
       }
     }
