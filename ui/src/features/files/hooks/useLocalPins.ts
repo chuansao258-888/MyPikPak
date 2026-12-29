@@ -2,6 +2,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatEntryModified, formatEntrySize } from "../format";
 import type { DriveEntry, DrivePort, LocalPin } from "../state/types";
 
+function mergeLoadedPins(
+  snapshot: { sessionId: string; pins: LocalPin[] },
+  sessionId: string,
+  loaded: LocalPin[],
+  baseline: ReadonlyMap<string, number>,
+  versions: ReadonlyMap<string, number>,
+) {
+  const changed = (id: string) => versions.get(id) !== baseline.get(id);
+  return {
+    sessionId,
+    pins: [
+      ...(snapshot.sessionId === sessionId ? snapshot.pins.filter((pin) => changed(pin.entryId)) : []),
+      ...loaded.filter((pin) => !changed(pin.entryId)),
+    ],
+  };
+}
+
 export function useLocalPins(
   sessionId: string | undefined,
   drivePort: DrivePort,
@@ -9,26 +26,81 @@ export function useLocalPins(
   onWriteError?: (error: unknown) => void,
 ) {
   const [snapshot, setSnapshot] = useState<{ sessionId: string; pins: LocalPin[] }>({ sessionId: "", pins: [] });
+  const [loadedSession, setLoadedSession] = useState<string | null>(null);
   // CONS-R11: size/modified captured from the drive entry at pin time; the pin snapshot carries none.
   const [knownMeta, setKnownMeta] = useState<ReadonlyMap<string, { sizeLabel: string; modifiedLabel: string }>>(() => new Map());
   const current = useRef(sessionId);
   const versions = useRef(new Map<string, number>());
   const pending = useRef(new Map<string, Promise<void>>());
+  const defaults = useRef<{ sessionId: string | undefined; started: boolean; asking: boolean; retry: boolean; pending: boolean }>({ sessionId, started: false, asking: false, retry: false, pending: true });
+  if (defaults.current.sessionId !== sessionId) {
+    defaults.current = { sessionId, started: false, asking: false, retry: false, pending: true };
+  }
   current.current = sessionId;
   const pins = snapshot.sessionId === sessionId ? snapshot.pins : [];
   useEffect(() => {
-    if (!sessionId || !drivePort.listPins) return;
+    if (!sessionId || !drivePort.listPins) {
+      setLoadedSession(null);
+      return;
+    }
     let active = true;
     const initialVersions = new Map(versions.current);
+    setLoadedSession(null);
     setSnapshot({ sessionId, pins: [] });
     void drivePort.listPins({ expectedSessionId: sessionId }).then((loaded) => {
-      if (active) setSnapshot((state) => {
-        const changed = (id: string) => versions.current.get(id) !== initialVersions.get(id);
-        return { sessionId, pins: [...(state.sessionId === sessionId ? state.pins.filter((pin) => changed(pin.entryId)) : []), ...loaded.filter((pin) => !changed(pin.entryId))] };
-      });
+      if (!active) return;
+      setSnapshot((state) => mergeLoadedPins(state, sessionId, loaded, initialVersions, versions.current));
+      setLoadedSession(sessionId);
     }).catch(() => {});
     return () => { active = false; };
   }, [sessionId, drivePort]);
+  const reloadPins = useCallback(async (targetSessionId: string, baseline: ReadonlyMap<string, number>) => {
+    if (!drivePort.listPins) return;
+    try {
+      const loaded = await drivePort.listPins({ expectedSessionId: targetSessionId });
+      if (current.current !== targetSessionId) return;
+      setSnapshot((state) => mergeLoadedPins(state, targetSessionId, loaded, baseline, versions.current));
+    } catch {
+      // A failed refresh keeps the pins already on screen.
+    }
+  }, [drivePort]);
+  const askDefaults = useCallback(async (targetSessionId: string) => {
+    const state = defaults.current;
+    if (!drivePort.applyDefaultPins || state.asking || state.sessionId !== targetSessionId) return;
+    state.asking = true;
+    do {
+      state.retry = false;
+      const baseline = new Map(versions.current);
+      try {
+        const result = await drivePort.applyDefaultPins({ expectedSessionId: targetSessionId });
+        if (defaults.current !== state || current.current !== targetSessionId) return;
+        state.pending = result.pending;
+        if (result.changed) await reloadPins(targetSessionId, baseline);
+      } catch {
+        state.pending = true;
+      }
+      if (defaults.current !== state || current.current !== targetSessionId) return;
+    } while (state.retry);
+    state.asking = false;
+  }, [drivePort, reloadPins]);
+  useEffect(() => {
+    if (!sessionId || loadedSession !== sessionId || !drivePort.applyDefaultPins) return;
+    const state = defaults.current;
+    if (state.sessionId !== sessionId || state.started) return;
+    state.started = true;
+    void askDefaults(sessionId);
+  }, [sessionId, loadedSession, drivePort.applyDefaultPins, askDefaults]);
+  useEffect(() => {
+    if (!sessionId || !drivePort.subscribeChanges || !drivePort.applyDefaultPins) return;
+    let active = true;
+    const unsubscribe = drivePort.subscribeChanges({ expectedSessionId: sessionId }, (event) => {
+      const state = defaults.current;
+      if (!active || current.current !== sessionId || state.sessionId !== sessionId || !state.started || !event.parents.includes(null)) return;
+      if (state.asking) state.retry = true;
+      else if (state.pending) void askDefaults(sessionId);
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [sessionId, drivePort.subscribeChanges, drivePort.applyDefaultPins, askDefaults]);
   const update = useCallback(async (entries: LocalPin[], pinning: boolean) => {
     if (!sessionId) return;
     if (!entries.length) return;

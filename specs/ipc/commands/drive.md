@@ -39,6 +39,22 @@ A null next cursor marks the final page. Continuations bind to the issuing sessi
 
 Example first page: `{"parentId":null,"expectedSessionId":"synthetic-session"}`. A missing parentId, unknown field, invalid enum, or malformed shape is rejected before provider invocation.
 
+# Local pin defaults IPC
+
+`drive_apply_default_pins` requires the real `workspace` WebView and the current
+session. Its input is `{"expectedSessionId":"synthetic-session"}` and its answer
+contains `changed` and `pending` booleans. `changed` is true only when at
+least one default folder pin was added. `pending` is true when at least one
+default name is still unmarked.
+
+The host pins the exact root folders `Pack From Shared` and `My Pack`, in that
+order, once per account when they exist in the active local search index. The
+command is idempotent: a remembered name or a folder the user already pinned
+keeps its place, and a remembered name stays unpinned if the user removes it.
+The read uses the local read pool; only an unmarked folder hit reaches the
+writer, where the pin and its remembered name are committed together. A
+failure is safe to retry.
+
 # Drive write IPC
 
 The write commands accept a single `input` object, require the real `workspace` WebView, and carry `requestId` fences. Repeating a request with the same `requestId` and identical parameters replays the recorded outcome without a provider call. The same `requestId` with different parameters is rejected with `request_conflict`.

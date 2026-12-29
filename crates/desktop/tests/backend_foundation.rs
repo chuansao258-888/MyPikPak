@@ -3335,6 +3335,7 @@ const MUTATING_COMMANDS: &[&str] = &[
     "library_write_discard",
     "library_write_retry",
     // pins
+    "drive_apply_default_pins",
     "drive_pin_entry",
     "drive_unpin_entry",
     // playback and player

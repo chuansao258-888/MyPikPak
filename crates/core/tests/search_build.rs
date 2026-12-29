@@ -354,3 +354,39 @@ async fn sign_in_auto_starts_exactly_one_build() {
         SearchIndexPhase::Active
     );
 }
+
+#[tokio::test]
+async fn lc113_a_finished_index_tells_the_root() {
+    let fixture = Fixture::new();
+    let session = fixture.login("lc113-events").await;
+    let mut events = fixture.service.subscribe_drive_changes();
+    assert_eq!(
+        fixture.settled_build(&session).await,
+        SearchIndexPhase::Active
+    );
+    let event = tokio::time::timeout(std::time::Duration::from_secs(5), events.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.account_scope, "lc113-events");
+    assert_eq!(event.parents, vec![None]);
+    assert!(event.facets.is_empty());
+    assert!(events.try_recv().is_err());
+
+    fixture.source.fail_next_call();
+    fixture.service.clone().rebuild(&session).unwrap();
+    assert_eq!(
+        fixture.settled_build(&session).await,
+        SearchIndexPhase::Failed
+    );
+    fixture.drain().await;
+    assert!(events.try_recv().is_err());
+
+    let (observed, release) = fixture.source.arm_gate();
+    fixture.service.clone().rebuild(&session).unwrap();
+    observed.await.unwrap();
+    fixture.service.cancel_rebuild(&session).unwrap();
+    release.send(()).unwrap();
+    fixture.drain().await;
+    assert!(events.try_recv().is_err());
+}

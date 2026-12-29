@@ -1,11 +1,129 @@
-use mypikpak_core::drive::LocalPinStore;
+use mypikpak_core::drive::{DEFAULT_LOCAL_PIN_NAMES, DefaultPins, LocalPinStore};
+use mypikpak_core::transfers::ports::StorageError;
 use mypikpak_domain::{
     drive::{EntryKind, LocalPin},
     error::DomainError,
 };
-use rusqlite::params;
+use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::HashSet;
 
 use super::{SqliteTransferStore, category_from, category_str};
+use crate::transfers_storage_failed as storage_failed;
+
+const DEFAULT_PIN_FOLDER_SQL: &str = "SELECT e.entry_id
+    FROM search_index_generations g
+    CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_folder
+    WHERE g.account_scope = ?1
+      AND g.state = 'active'
+      AND e.account_scope = g.account_scope
+      AND e.generation = g.generation
+      AND e.parent_id IS NULL
+      AND e.entry_kind = 'folder'
+      AND e.display_name = ?2
+    ORDER BY e.entry_id
+    LIMIT 1";
+
+fn default_pin_hits(
+    conn: &Connection,
+    account: &str,
+) -> Result<(Vec<(String, String)>, usize), StorageError> {
+    let mut marked_statement = conn
+        .prepare(
+            "SELECT name FROM local_pin_defaults
+             WHERE account_scope = ?1 AND name IN (?2, ?3)",
+        )
+        .map_err(|_| storage_failed())?;
+    let marked = marked_statement
+        .query_map(
+            params![
+                account,
+                DEFAULT_LOCAL_PIN_NAMES[0],
+                DEFAULT_LOCAL_PIN_NAMES[1]
+            ],
+            |row| row.get::<_, String>(0),
+        )
+        .map_err(|_| storage_failed())?
+        .collect::<Result<HashSet<_>, _>>()
+        .map_err(|_| storage_failed())?;
+
+    let mut hits = Vec::new();
+    for name in DEFAULT_LOCAL_PIN_NAMES {
+        if marked.contains(name) {
+            continue;
+        }
+        let entry_id = conn
+            .query_row(DEFAULT_PIN_FOLDER_SQL, params![account, name], |row| {
+                row.get::<_, String>(0)
+            })
+            .optional()
+            .map_err(|_| storage_failed())?;
+        if let Some(entry_id) = entry_id {
+            hits.push((name.to_owned(), entry_id));
+        }
+    }
+    Ok((hits, marked.len()))
+}
+
+fn insert_default_pins(
+    conn: &mut Connection,
+    account: &str,
+    hits: &[(String, String)],
+) -> Result<bool, StorageError> {
+    let tx = conn.transaction().map_err(|_| storage_failed())?;
+    let mut missing = Vec::new();
+    for (name, entry_id) in hits {
+        let marked = tx
+            .execute(
+                "INSERT OR IGNORE INTO local_pin_defaults (account_scope, name) VALUES (?1, ?2)",
+                params![account, name],
+            )
+            .map_err(|_| storage_failed())?;
+        if marked == 0 {
+            continue;
+        }
+        let already_pinned: bool = tx
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM local_pins WHERE account_scope = ?1 AND entry_id = ?2
+                 )",
+                params![account, entry_id],
+                |row| row.get(0),
+            )
+            .map_err(|_| storage_failed())?;
+        if !already_pinned {
+            missing.push((name.as_str(), entry_id.as_str()));
+        }
+    }
+
+    if missing.is_empty() {
+        tx.commit().map_err(|_| storage_failed())?;
+        return Ok(false);
+    }
+
+    let minimum: Option<i64> = tx
+        .query_row(
+            "SELECT MIN(pinned_at) FROM local_pins WHERE account_scope = ?1",
+            [account],
+            |row| row.get(0),
+        )
+        .map_err(|_| storage_failed())?;
+    let anchor = minimum.unwrap_or_else(|| crate::store::now_ms() as i64);
+    let mut changed = false;
+    for (index, (name, entry_id)) in missing.into_iter().enumerate() {
+        let pinned_at = anchor.saturating_sub(index as i64 + 1);
+        let inserted = tx
+            .execute(
+                "INSERT OR IGNORE INTO local_pins
+                    (account_scope, entry_id, parent_id, name, entry_kind, category, pinned_at)
+                 VALUES (?1, ?2, NULL, ?3, 'folder', 'folder', ?4)",
+                params![account, entry_id, name, pinned_at],
+            )
+            .map_err(|_| storage_failed())?;
+        changed |= inserted == 1;
+    }
+    tx.commit().map_err(|_| storage_failed())?;
+    Ok(changed)
+}
 
 impl LocalPinStore for SqliteTransferStore {
     fn list(&self, account: &str) -> Result<Vec<LocalPin>, DomainError> {
@@ -87,5 +205,32 @@ impl LocalPinStore for SqliteTransferStore {
             Ok(())
         })
         .map_err(|_| DomainError::StorageFailed)
+    }
+    fn apply_defaults(&self, account: &str) -> Result<DefaultPins, DomainError> {
+        if account.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let read_account = account.to_owned();
+        let (hits, marked) = self
+            .call_read(move |conn| default_pin_hits(conn, &read_account))
+            .map_err(|_| DomainError::StorageFailed)?;
+        if hits.is_empty() {
+            return Ok(DefaultPins {
+                changed: false,
+                pending: marked < DEFAULT_LOCAL_PIN_NAMES.len(),
+            });
+        }
+        let write_account = account.to_owned();
+        let changed = self
+            .call(move |conn| insert_default_pins(conn, &write_account, &hits))
+            .map_err(|_| DomainError::StorageFailed)?;
+        let read_account = account.to_owned();
+        let (_, marked) = self
+            .call_read(move |conn| default_pin_hits(conn, &read_account))
+            .map_err(|_| DomainError::StorageFailed)?;
+        Ok(DefaultPins {
+            changed,
+            pending: marked < DEFAULT_LOCAL_PIN_NAMES.len(),
+        })
     }
 }

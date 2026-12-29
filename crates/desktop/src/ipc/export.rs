@@ -26,6 +26,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::drive::write::drive_create_folder::<tauri::Wry>,
             crate::commands::drive::write::drive_rename::<tauri::Wry>,
             crate::commands::pins::drive_list_pins::<tauri::Wry>,
+            crate::commands::pins::drive_apply_default_pins::<tauri::Wry>,
             crate::commands::collections::tree::collection_list_tree::<tauri::Wry>,
             crate::commands::collections::tree::collection_create::<tauri::Wry>,
             crate::commands::collections::tree::collection_rename::<tauri::Wry>,

@@ -3,6 +3,7 @@ use std::sync::{Arc, atomic::Ordering::Relaxed};
 use crate::search::{
     SearchService,
     builder::{BuildRun, store_call},
+    drive_changes::DriveChange,
     query::error_code,
 };
 use mypikpak_domain::{error::DomainError, time::format_rfc3339_utc_ms};
@@ -109,6 +110,11 @@ impl SearchService {
                         if let Some(observer) = &self.index_change_observer {
                             observer.generation_activated(&build.account);
                         }
+                        self.publish_drive_change(DriveChange {
+                            account_scope: build.account.clone(),
+                            parents: vec![None],
+                            facets: Vec::new(),
+                        });
                         true
                     }
                 }

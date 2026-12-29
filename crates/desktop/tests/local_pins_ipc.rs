@@ -21,6 +21,12 @@ impl LocalPinStore for Store {
     fn list(&self, account: &str) -> Result<Vec<LocalPin>, DomainError> {
         self.db.list(account)
     }
+    fn apply_defaults(
+        &self,
+        account: &str,
+    ) -> Result<mypikpak_core::drive::DefaultPins, DomainError> {
+        self.db.apply_defaults(account)
+    }
     fn pin(&self, account: &str, pin: &LocalPin) -> Result<(), DomainError> {
         self.db.pin(account, pin)
     }
@@ -193,6 +199,102 @@ fn pin_1b_ipc_window_session_and_lifecycle_sync() {
                 .await
                 .unwrap(),
             json!([])
+        );
+    });
+}
+
+#[test]
+fn pin_1g_default_pins_command_checks_window_session_and_returns_changed() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("default-pins.sqlite");
+        let db = mypikpak_storage_sqlite::SqliteTransferStore::open(&path).unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "INSERT INTO search_index_generations
+                (account_scope, generation, state, started_at)
+             VALUES ('synthetic-a', 1, 'active', 0);
+             INSERT INTO search_index_entries
+                (account_scope, generation, entry_id, parent_id, display_name,
+                 folded_name, entry_kind, category)
+             VALUES
+                ('synthetic-a', 1, 'shared', NULL, 'Pack From Shared',
+                 'pack from shared', 'folder', 'folder'),
+                ('synthetic-a', 1, 'mine', NULL, 'My Pack',
+                 'my pack', 'folder', 'folder');",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Arc::new(Store {
+            db,
+            fail: AtomicBool::new(false),
+        });
+        let (drive, trash) = shared_fakes(
+            mypikpak_provider_fake::drive::DriveScenario::Normal,
+            mypikpak_provider_fake::trash::TrashScenario::Normal,
+        );
+        let mut state = AppState::with_services(
+            "default-pin-test".into(),
+            Some(Arc::new(FakeAuth::default())),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            true,
+            Some(drive),
+            Some(trash),
+            None,
+        )
+        .unwrap();
+        state.pins = Some(Arc::new(LocalPinService::new(state.session.clone(), store)));
+        let app = mock_builder()
+            .manage(state)
+            .invoke_handler(export::builder().invoke_handler())
+            .build(tauri::generate_context!())
+            .unwrap();
+        let workspace = window(&app, "workspace");
+        let viewer = window(&app, "viewer");
+        let sid = drive_session(&workspace).await;
+
+        let body = json!({"input":{"expectedSessionId":sid}});
+        let denied = invoke(&viewer, "drive_apply_default_pins", body.clone())
+            .await
+            .unwrap_err();
+        assert!(denied.as_str().unwrap().contains("not allowed"));
+        assert_eq!(
+            invoke(
+                &workspace,
+                "drive_apply_default_pins",
+                json!({"input":{"expectedSessionId":"stale"}})
+            )
+            .await
+            .unwrap_err()["code"],
+            "session_changed"
+        );
+        assert_eq!(
+            invoke(&workspace, "drive_apply_default_pins", body.clone())
+                .await
+                .unwrap(),
+            json!({"changed": true, "pending": false})
+        );
+        let pins = invoke(
+            &workspace,
+            "drive_list_pins",
+            json!({"input":{"expectedSessionId":sid}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            pins.as_array()
+                .unwrap()
+                .iter()
+                .map(|pin| pin["name"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            vec!["Pack From Shared", "My Pack"]
+        );
+        assert_eq!(
+            invoke(&workspace, "drive_apply_default_pins", body)
+                .await
+                .unwrap(),
+            json!({"changed": false, "pending": false})
         );
     });
 }

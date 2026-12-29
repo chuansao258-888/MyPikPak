@@ -1,6 +1,12 @@
 import type { BreadcrumbItem, CollectionViewMode } from "../../../components";
 
-import type { BatchItemResult, DriveEntry, DrivePortError, ReconcileResult } from "../../../domain/drive";
+import type {
+  ApplyDefaultPinsOutput,
+  BatchItemResult,
+  DriveEntry,
+  DrivePortError,
+  ReconcileResult,
+} from "../../../domain/drive";
 import type { RestoreRecord } from "./restoreRecords";
 export type { BatchItemResult, DriveCategory, DriveEntry, DrivePortError, DrivePreviewChild, ReconcileResult } from "../../../domain/drive";
 
@@ -150,6 +156,7 @@ export type LocalPin = { entryId: string; parentId: string | null; name: string;
 
 export interface DrivePort {
   listPins?(input: { expectedSessionId: string }): Promise<LocalPin[]>;
+  applyDefaultPins?(input: { expectedSessionId: string }): Promise<ApplyDefaultPinsOutput>;
   pinEntry?(input: { expectedSessionId: string; pin: LocalPin }): Promise<void>;
   unpinEntry?(input: { expectedSessionId: string; entryId: string }): Promise<void>;
   forceSync?(input: { expectedSessionId: string }): Promise<void>;

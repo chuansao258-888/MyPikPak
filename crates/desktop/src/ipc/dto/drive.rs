@@ -17,6 +17,13 @@ pub struct DriveForceSyncInputDto {
     pub expected_session_id: String,
 }
 
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveApplyDefaultPinsDto {
+    pub changed: bool,
+    pub pending: bool,
+}
+
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DriveSubscribeChangesInputDto {

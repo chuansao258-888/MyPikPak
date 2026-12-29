@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { createDriveAdapter } from "../../src/ipc/driveAdapter";
 import type { CapabilitySnapshotDto, DriveListInputDto_Deserialize } from "../../src/ipc/generated/bindings";
 
-const commands = vi.hoisted(() => ({ driveList: vi.fn(), driveGet: vi.fn(), driveCreateFolder: vi.fn() }));
+const commands = vi.hoisted(() => ({
+  driveList: vi.fn(),
+  driveGet: vi.fn(),
+  driveCreateFolder: vi.fn(),
+  driveApplyDefaultPins: vi.fn(),
+}));
 vi.mock("../../src/ipc/generated/bindings", () => ({ commands }));
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => ({ label: "workspace" }) }));
 
@@ -36,6 +41,9 @@ describe("Drive IPC adapter", () => {
       messageKey: "drive.details_failed", operationId: "drive.item.get",
     });
     expect(commands.driveGet).toHaveBeenCalledExactlyOnceWith({ entryId: "item", expectedSessionId: "S" });
+    commands.driveApplyDefaultPins.mockResolvedValueOnce({ changed: true, pending: false });
+    await expect(drivePort.applyDefaultPins?.({ expectedSessionId: "S" })).resolves.toEqual({ changed: true, pending: false });
+    expect(commands.driveApplyDefaultPins).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: "S" });
   });
 
   it("exposes the capabilities independently and masks unknown framework errors", async () => {

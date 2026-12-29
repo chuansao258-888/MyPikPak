@@ -26,6 +26,7 @@ export const commands = {
 	driveCreateFolder: (input: DriveCreateFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CreateFolderResultDto_Serialize>("drive_create_folder", { input }, options),
 	driveRename: (input: DriveRenameInputDto, options?: InvokeOptions) => __TAURI_INVOKE<RenameResultDto_Serialize>("drive_rename", { input }, options),
 	driveListPins: (input: PinSessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LocalPin_Serialize[]>("drive_list_pins", { input }, options),
+	driveApplyDefaultPins: (input: PinSessionInput, options?: InvokeOptions) => __TAURI_INVOKE<DriveApplyDefaultPinsDto>("drive_apply_default_pins", { input }, options),
 	collectionListTree: (input: CollectionSessionInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize[]>("collection_list_tree", { input }, options),
 	collectionCreate: (input: CollectionCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize>("collection_create", { input }, options),
 	collectionRename: (input: CollectionRenameInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionNodeDto_Serialize>("collection_rename", { input }, options),
@@ -1231,6 +1232,11 @@ export type DriveAncestorDto_Deserialize = {
 export type DriveAncestorDto_Serialize = {
 	id: string | null,
 	name: string,
+};
+
+export type DriveApplyDefaultPinsDto = {
+	changed: boolean,
+	pending: boolean,
 };
 
 export type DriveBatchInputDto = DriveBatchInputDto_Serialize | DriveBatchInputDto_Deserialize;

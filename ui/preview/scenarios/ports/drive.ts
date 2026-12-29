@@ -1,4 +1,4 @@
-import type { DriveListInput, DriveListOutput, DrivePort, FolderDisplayMode } from "../../../src/features/files";
+import type { DriveListInput, DriveListOutput, DrivePort, FolderDisplayMode, LocalPin } from "../../../src/features/files";
 import { directoryEntries, entryDetails } from "../../fixtures/drive";
 import { makeSyntheticSvgUrl } from "../viewer";
 import { createDriveFaultState, detailFaultAnswer, facetFaultAnswer, folderFaultAnswer, savePersistedDisplayModes } from "../driveFaults";
@@ -15,10 +15,45 @@ export function createSyntheticDrivePort(
   thumbnailUrl?: (entryId: string) => string | undefined,
 ): DrivePort {
   const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
-  const pinsByAccount = new Map<string, import("../../../src/features/files/state/types").LocalPin[]>();
+  const pinsByAccount = new Map<string, LocalPin[]>();
+  const defaultPinMarks = new Map<string, Set<string>>();
   const cinemaReconciled = new Map<string, number>();
   const drivePort: DrivePort = {
     async listPins(input) { return [...(pinsByAccount.get(accountFor(input.expectedSessionId)) ?? [])]; },
+    async applyDefaultPins(input) {
+      const account = accountFor(input.expectedSessionId);
+      const marked = defaultPinMarks.get(account) ?? new Set<string>();
+      defaultPinMarks.set(account, marked);
+      const pins = [...(pinsByAccount.get(account) ?? [])];
+      const anchor = pins.length > 0
+        ? Math.min(...pins.map((pin) => pin.pinnedAt ?? 0))
+        : Date.now();
+      let changed = false;
+      let inserted = 0;
+      for (const name of ["Pack From Shared", "My Pack"]) {
+        if (marked.has(name)) continue;
+        const match = records.find((record) =>
+          record.account === account
+          && record.parent === null
+          && record.entry.kind === "folder"
+          && record.entry.name === name);
+        if (!match) continue;
+        marked.add(name);
+        if (pins.some((pin) => pin.entryId === match.entry.id)) continue;
+        inserted += 1;
+        pins.push({
+          entryId: match.entry.id,
+          parentId: null,
+          name,
+          entryKind: "folder",
+          category: "folder",
+          pinnedAt: anchor - inserted,
+        });
+        changed = true;
+      }
+      if (changed) pinsByAccount.set(account, pins);
+      return { changed, pending: marked.size < 2 };
+    },
     async pinEntry(input) {
       const account = accountFor(input.expectedSessionId);
       pinsByAccount.set(account, [input.pin, ...(pinsByAccount.get(account) ?? []).filter((pin) => pin.entryId !== input.pin.entryId)]);

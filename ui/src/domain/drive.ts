@@ -40,6 +40,11 @@ export interface DrivePortError {
   operationId?: string;
 }
 
+export interface ApplyDefaultPinsOutput {
+  changed: boolean;
+  pending: boolean;
+}
+
 /** An archive opened from a listing. LC-58: `folder` is the open folder, unless that is the root or unknown. */
 export interface OpenedArchive {
   id: string;

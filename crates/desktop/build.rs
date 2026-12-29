@@ -21,6 +21,7 @@ fn main() {
             "drive_create_folder",
             "drive_rename",
             "drive_list_pins",
+            "drive_apply_default_pins",
             "collection_list_tree",
             "collection_create",
             "collection_rename",

@@ -20,6 +20,7 @@
     "allow-drive-create-folder",
     "allow-drive-rename",
     "allow-drive-list-pins",
+    "allow-drive-apply-default-pins",
     "allow-collection-list-tree",
     "allow-collection-create",
     "allow-collection-rename",

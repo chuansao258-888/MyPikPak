@@ -213,6 +213,13 @@ impl LocalPinStore for ProbePinStore {
         Ok(Vec::new())
     }
 
+    fn apply_defaults(
+        &self,
+        _account: &str,
+    ) -> Result<mypikpak_core::drive::DefaultPins, DomainError> {
+        unimplemented!()
+    }
+
     fn pin(&self, _account: &str, _pin: &LocalPin) -> Result<(), DomainError> {
         unimplemented!()
     }

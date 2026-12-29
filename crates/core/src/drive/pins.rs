@@ -3,8 +3,17 @@ use std::sync::Arc;
 
 use crate::session::SessionService;
 
+pub const DEFAULT_LOCAL_PIN_NAMES: [&str; 2] = ["Pack From Shared", "My Pack"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DefaultPins {
+    pub changed: bool,
+    pub pending: bool,
+}
+
 pub trait LocalPinStore: Send + Sync {
     fn list(&self, account: &str) -> Result<Vec<LocalPin>, DomainError>;
+    fn apply_defaults(&self, account: &str) -> Result<DefaultPins, DomainError>;
     fn pin(&self, account: &str, pin: &LocalPin) -> Result<(), DomainError>;
     fn unpin(&self, account: &str, entry_id: &str) -> Result<(), DomainError>;
     fn rename(&self, account: &str, entry_id: &str, name: &str) -> Result<(), DomainError>;
@@ -29,6 +38,13 @@ impl LocalPinService {
     pub fn list(&self, expected_session_id: &str) -> Result<Vec<LocalPin>, DomainError> {
         let (epoch, account) = self.account_epoch(expected_session_id)?;
         let result = self.store.list(&account)?;
+        self.refence(expected_session_id, epoch, &account)?;
+        Ok(result)
+    }
+
+    pub fn apply_defaults(&self, expected_session_id: &str) -> Result<DefaultPins, DomainError> {
+        let (epoch, account) = self.account_epoch(expected_session_id)?;
+        let result = self.store.apply_defaults(&account)?;
         self.refence(expected_session_id, epoch, &account)?;
         Ok(result)
     }

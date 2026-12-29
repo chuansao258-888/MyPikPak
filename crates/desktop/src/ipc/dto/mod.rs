@@ -52,14 +52,15 @@ pub use diagnostics::{
     DiagnosticsSetDebugInputDto, DiagnosticsStatusDto,
 };
 pub use drive::{
-    CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto, DriveCancelThumbnailsInputDto,
-    DriveChangeDto, DriveCreateFolderInputDto, DriveDisplayListInputDto, DriveDisplayListOutputDto,
-    DriveDisplaySetInputDto, DriveEntryDetailDto, DriveEntryDto, DriveFolderPreviewsInputDto,
-    DriveFoldersDto, DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto,
-    DriveListFoldersInputDto, DriveListInputDto, DrivePageDto, DrivePreviewChildDto,
-    DriveRenameInputDto, DriveSetStarredInputDto, DriveSubscribeChangesInputDto,
-    DriveThumbnailHandleDto, DriveThumbnailHandlesInputDto, DriveThumbnailRequestItemDto,
-    FolderDisplayModeDto, RenameResultDto,
+    CreateFolderResultDto, DriveApplyDefaultPinsDto, DriveBatchInputDto, DriveBatchResultDto,
+    DriveCancelThumbnailsInputDto, DriveChangeDto, DriveCreateFolderInputDto,
+    DriveDisplayListInputDto, DriveDisplayListOutputDto, DriveDisplaySetInputDto,
+    DriveEntryDetailDto, DriveEntryDto, DriveFolderPreviewsInputDto, DriveFoldersDto,
+    DriveForceSyncInputDto, DriveGetInputDto, DriveListFacetInputDto, DriveListFoldersInputDto,
+    DriveListInputDto, DrivePageDto, DrivePreviewChildDto, DriveRenameInputDto,
+    DriveSetStarredInputDto, DriveSubscribeChangesInputDto, DriveThumbnailHandleDto,
+    DriveThumbnailHandlesInputDto, DriveThumbnailRequestItemDto, FolderDisplayModeDto,
+    RenameResultDto,
 };
 pub use duplicates::{
     DuplicateCoverageDto, DuplicateEntryDto, DuplicateGroupDto, DuplicateScopeDto,

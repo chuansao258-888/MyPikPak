@@ -8,6 +8,7 @@ import { type CapabilitySnapshotDto } from "./generated/bindings";
 export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
   const drivePort: DrivePort = {
     listPins: (input) => callIpc("drive_list_pins", () => commands.driveListPins(input)),
+    applyDefaultPins: (input) => callIpc("drive_apply_default_pins", () => commands.driveApplyDefaultPins(input)),
     pinEntry: (input) => callIpc("drive_pin_entry", () => commands.drivePinEntry(input)).then(() => undefined),
     unpinEntry: (input) => callIpc("drive_unpin_entry", () => commands.driveUnpinEntry(input)).then(() => undefined),
     forceSync: (input) =>

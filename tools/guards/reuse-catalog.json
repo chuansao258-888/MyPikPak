@@ -2105,10 +2105,26 @@
       "doc": ""
     },
     {
+      "kind": "rust-const",
+      "name": "DEFAULT_LOCAL_PIN_NAMES",
+      "path": "crates/core/src/drive/pins.rs",
+      "line": 6,
+      "signature": "pub const DEFAULT_LOCAL_PIN_NAMES: [&str; 2] = [\"Pack From Shared\", \"My Pack\"]",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "DefaultPins",
+      "path": "crates/core/src/drive/pins.rs",
+      "line": 9,
+      "signature": "pub struct DefaultPins",
+      "doc": ""
+    },
+    {
       "kind": "rust-trait",
       "name": "LocalPinStore",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 6,
+      "line": 14,
       "signature": "pub trait LocalPinStore: Send + Sync",
       "doc": ""
     },
@@ -2116,7 +2132,7 @@
       "kind": "rust-struct",
       "name": "LocalPinService",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 19,
+      "line": 28,
       "signature": "pub struct LocalPinService",
       "doc": ""
     },
@@ -2124,7 +2140,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 25,
+      "line": 34,
       "signature": "pub fn new(session: Arc<SessionService>, store: Arc<dyn LocalPinStore>) -> Self",
       "doc": ""
     },
@@ -2132,15 +2148,23 @@
       "kind": "rust-fn",
       "name": "list",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 29,
+      "line": 38,
       "signature": "pub fn list(&self, expected_session_id: &str) -> Result<Vec<LocalPin>, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "apply_defaults",
+      "path": "crates/core/src/drive/pins.rs",
+      "line": 45,
+      "signature": "pub fn apply_defaults(&self, expected_session_id: &str) -> Result<DefaultPins, DomainError>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "pin",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 36,
+      "line": 52,
       "signature": "pub fn pin(&self, expected_session_id: &str, pin: &LocalPin) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -2148,7 +2172,7 @@
       "kind": "rust-fn",
       "name": "unpin",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 42,
+      "line": 58,
       "signature": "pub fn unpin(&self, expected_session_id: &str, entry_id: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -2156,7 +2180,7 @@
       "kind": "rust-fn",
       "name": "rename",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 47,
+      "line": 63,
       "signature": "pub fn rename(&self, session: &str, entry_id: &str, name: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -2164,7 +2188,7 @@
       "kind": "rust-fn",
       "name": "move_to",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 53,
+      "line": 69,
       "signature": "pub fn move_to( &self, session: &str, entry_id: &str, parent_id: Option<&str>, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -2172,7 +2196,7 @@
       "kind": "rust-fn",
       "name": "account_epoch",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 64,
+      "line": 80,
       "signature": "fn account_epoch(&self, session: &str) -> Result<(u64, String), DomainError>",
       "doc": ""
     },
@@ -2180,7 +2204,7 @@
       "kind": "rust-fn",
       "name": "refence",
       "path": "crates/core/src/drive/pins.rs",
-      "line": 71,
+      "line": 87,
       "signature": "fn refence(&self, session: &str, epoch: u64, account: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -11748,7 +11772,7 @@
       "kind": "rust-fn",
       "name": "run_build",
       "path": "crates/core/src/search/builder/run.rs",
-      "line": 11,
+      "line": 12,
       "signature": "pub(super) async fn run_build(&self, build: BuildRun) -> bool",
       "doc": ""
     },
@@ -34826,9 +34850,17 @@
     },
     {
       "kind": "ts-type",
+      "name": "ApplyDefaultPinsOutput",
+      "path": "ui/src/domain/drive.ts",
+      "line": 43,
+      "signature": "export interface ApplyDefaultPinsOutput",
+      "doc": ""
+    },
+    {
+      "kind": "ts-type",
       "name": "OpenedArchive",
       "path": "ui/src/domain/drive.ts",
-      "line": 44,
+      "line": 49,
       "signature": "export interface OpenedArchive",
       "doc": "An archive opened from a listing. LC-58: `folder` is the open folder, unless that is the root or unknown."
     },
