@@ -4,6 +4,7 @@ use super::*;
 use crate::platform::credentials::FakeCredentialStore;
 use mypikpak_core::library::LibraryService;
 use mypikpak_core::library::subtitle::{SubtitlePorts, SubtitleWorker};
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
 use mypikpak_provider_fake::auth::{Account, FakeAuth as SyntheticAuth};
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use std::collections::HashSet;

@@ -1,3 +1,4 @@
+#[cfg(any(debug_assertions, feature = "dev-fake"))]
 #[cfg(test)]
 mod lc96_tests;
 pub(crate) mod organize;
