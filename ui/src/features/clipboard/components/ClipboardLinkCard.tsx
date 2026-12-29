@@ -16,8 +16,8 @@ import { ClipboardLinkText } from "./ClipboardLinkText";
 
 const labels = zhCN.clipboard;
 
-export type ClipboardCardPhase = "confirm" | "submitting" | "result";
-export type ClipboardLinkState = "confirm" | "submitting" | "blocked" | "failed" | "added";
+export type ClipboardCardPhase = "confirm" | "result";
+export type ClipboardLinkState = "confirm" | "blocked" | "failed" | "unknown";
 
 export interface ClipboardLinkCardProps {
   hit: ClipboardMagnetHit;
@@ -64,9 +64,9 @@ function cardState(
   phase: ClipboardCardPhase,
   failed: boolean,
   blocked: boolean,
+  unknown: boolean,
 ): ClipboardLinkState {
-  if (phase === "submitting") return "submitting";
-  if (phase === "result") return failed ? "failed" : "added";
+  if (phase === "result") return unknown ? "unknown" : failed ? "failed" : "confirm";
   return blocked ? "blocked" : "confirm";
 }
 
@@ -99,11 +99,8 @@ export function ClipboardLinkCard({
       : null;
   useEffect(() => setBrokenCover(null), [preview?.coverDataUrl]);
 
-  const badge = failed
-    ? labels.failedBadge
-    : admission?.outcome === "confirmed"
-      ? labels.addedBadge
-      : labels.unknownBadge;
+  const isUnknown = admission?.outcome === "outcome_unknown";
+  const badge = isUnknown ? labels.unknownBadge : labels.failedBadge;
   const confirmName = preview?.name ?? hit.displayName;
   const meta = phase === "confirm" ? previewMeta(preview) : "";
   const blocked = phase === "confirm" && (resourceStatus === "limited" || resourceStatus === "error");
@@ -112,23 +109,23 @@ export function ClipboardLinkCard({
     : resourceStatus === "error"
       ? labels.resourceInvalid
       : null;
-  const state = cardState(phase, failed, blocked);
+  const state = cardState(phase, failed, blocked, isUnknown);
   const title = state === "blocked"
     ? labels.blockedTitle
     : state === "failed"
       ? labels.failedTitle
-      : state === "added"
-        ? labels.addedTitle
+      : state === "unknown"
+        ? labels.unknownBadge
         : labels.saveTitle;
-  const arrival = state === "added" && target
-    ? target.id === null ? labels.addedToDefault : labels.addedToFolder(target.name)
-    : null;
   const subtitle = state === "blocked"
     ? blockedReason
     : state === "failed"
       ? (failureReason || labels.failedGeneric)
-      : arrival;
+      : state === "unknown"
+        ? zhCN.cloud.unknownNotice
+        : null;
   const subtitleTone = state === "blocked" || state === "failed" ? "error" : "default";
+  void target;
 
   const coverMedia = phase === "confirm" ? (
     coverUrl ? (
@@ -186,7 +183,6 @@ export function ClipboardLinkCard({
         draggable={draggable}
         media={coverMedia}
         veil={veil}
-        busyLabel={phase === "submitting" ? labels.submitting : null}
         closeButton={onClose ? (
           <IconButton
             size="sm"
@@ -203,7 +199,7 @@ export function ClipboardLinkCard({
         subtitle={subtitle}
         tone={subtitleTone}
         titleId={titleId}
-        announce={state !== "confirm" && state !== "submitting"}
+        announce={state !== "confirm"}
       />
     </div>
   );

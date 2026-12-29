@@ -7,8 +7,8 @@ use mypikpak_core::sync::lock;
 use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError};
 
 use super::runtime::{
-    ClipPopupItem, ClipPopupKind, ClipPopupPayload, ClipPopupShare, ClipboardPopupHost,
-    ShareGrantValue,
+    ClipPopupItem, ClipPopupKind, ClipPopupPayload, ClipPopupSaveOrder, ClipPopupShare,
+    ClipboardPopupHost, ShareGrantValue,
 };
 use crate::{
     platform::pickers::ResolvedCloudGrant,
@@ -433,6 +433,29 @@ impl AppState {
             .collect()
     }
 
+    /// LC-124 R6: re-issue a popup-bound share grant for the workspace window.
+    pub fn reissue_clip_share_for_workspace(
+        &self,
+        label: &str,
+        session: &str,
+        grant_id: &str,
+        passcode: Option<String>,
+    ) -> Result<ClipPopupShare, DomainError> {
+        let value = self.resolve_clip_share(grant_id, label, session)?;
+        let effective_passcode = passcode.or(value.passcode);
+        Ok(self.issue_clip_share("workspace", session, value.share_code, effective_passcode))
+    }
+
+    /// LC-124 R6: enqueue a popup save order for the workspace to take in FIFO order.
+    pub fn push_clip_popup_save_order(&self, order: ClipPopupSaveOrder) -> Result<(), DomainError> {
+        self.clip_popup.push_save_order(order)
+    }
+
+    /// LC-124 R6: drain pending popup save orders for `session_id` in FIFO order.
+    pub fn take_clip_popup_save_orders(&self, session_id: &str) -> Vec<ClipPopupSaveOrder> {
+        self.clip_popup.take_save_orders(session_id)
+    }
+
     /// Debug/test seam (mirrors `set_clipboard_share_source`): seed a popup
     /// payload for `label` from raw clipboard text so IPC tests can resolve a
     /// grant that is bound to a popup label without a native window.
@@ -447,6 +470,27 @@ impl AppState {
         let count = payload.items.len();
         self.clip_popup.store_payload(label, payload);
         count
+    }
+
+    #[doc(hidden)]
+    pub fn seed_clip_share_popup(
+        &self,
+        label: &str,
+        session: &str,
+        share_code: String,
+        passcode: Option<String>,
+    ) -> ClipPopupShare {
+        let share = self.issue_clip_share(label, session, share_code, passcode);
+        self.clip_popup.store_payload(
+            label,
+            ClipPopupPayload {
+                session_id: session.to_owned(),
+                summary: false,
+                items: Vec::new(),
+                share: Some(share.clone()),
+            },
+        );
+        share
     }
 
     #[doc(hidden)]

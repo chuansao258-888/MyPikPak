@@ -86,20 +86,22 @@ describe("ClipboardLinkCard CLD-PV", () => {
     expect(screen.getByText("示例合集")).toBeInTheDocument();
   });
 
-  it("cld_pv_7_success_names_target_folder", () => {
-    render(
-      <ClipboardLinkCard hit={HIT} phase="result" admission={CONFIRMED} failed={false}
+  it("cld_pv_7_unknown_and_failed_render_clear_states", () => {
+    const { rerender } = render(
+      <ClipboardLinkCard hit={HIT} phase="result"
+        admission={{ ...CONFIRMED, outcome: "outcome_unknown", taskId: null }} failed={false}
         target={{ id: "folder-1", name: "电影" }} />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("保存在「电影」");
-  });
-
-  it("cld_pv_7_default_target_wording", () => {
-    render(
-      <ClipboardLinkCard hit={HIT} phase="result" admission={CONFIRMED} failed={false}
+    expect(screen.getByText("待确认", { selector: ".mp-clipboard-link-title" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("部分行结果未知");
+    rerender(
+      <ClipboardLinkCard hit={HIT} phase="result"
+        admission={{ ...CONFIRMED, outcome: "failed", taskId: null, errorCode: "drive_space_full" }}
+        failed failureReason="云盘空间不足"
         target={{ id: null, name: "全部文件" }} />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("已添加到默认下载目录");
+    expect(screen.getByText("添加失败", { selector: ".mp-clipboard-link-title" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("云盘空间不足");
   });
 });
 
@@ -113,7 +115,7 @@ describe("ClipboardMagnetDialog CLD-PV", () => {
       <ClipboardMagnetDialog hit={HIT} sessionId="s1"
         port={{ createTasks: vi.fn(), linkPreview }}
         target={{ id: null, name: "全部文件" }} onTargetChange={() => {}}
-        onOpenAdvanced={() => {}} onOpenTasks={() => {}} onClose={() => {}} />,
+        onOpenAdvanced={() => {}} onSubmit={() => {}} onClose={() => {}} />,
     );
     expect(await screen.findByText("该资源涉及违规内容，无法保存")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "云下载" })).toBeDisabled();
@@ -131,7 +133,7 @@ describe("ClipboardMagnetDialog CLD-PV", () => {
       <ClipboardMagnetDialog hit={HIT} sessionId="s1"
         port={{ createTasks: vi.fn(), linkPreview }}
         target={{ id: null, name: "全部文件" }} onTargetChange={() => {}}
-        onOpenAdvanced={() => {}} onOpenTasks={() => {}} onClose={() => {}} />,
+        onOpenAdvanced={() => {}} onSubmit={() => {}} onClose={() => {}} />,
     );
     expect(await screen.findByText("链接无效")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "云下载" })).toBeDisabled();

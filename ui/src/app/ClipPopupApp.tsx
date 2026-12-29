@@ -128,6 +128,7 @@ function ClipPopupContent() {
       onOpenFolder={(folderId, folderName) => {
         void adapter.openFolder({ folderId, folderName }).catch(() => undefined);
       }}
+      onHandOver={adapter.handOver}
     />
   );
 }

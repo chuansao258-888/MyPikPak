@@ -187,6 +187,7 @@ describe("LC-115 clipboard share card", () => {
   });
 
   it("lc115 enter in the password field saves", async () => {
+    const onSave = vi.fn();
     const sharePort = makeSharePort({
       openShare: vi.fn(async () => ({ status: "passcode_required" as const })),
     });
@@ -195,6 +196,7 @@ describe("LC-115 clipboard share card", () => {
         share={OTHER}
         sessionId="s1"
         port={sharePort}
+        onSave={onSave}
         onClose={vi.fn()}
         onOpenFolder={vi.fn()}
       />,
@@ -203,67 +205,84 @@ describe("LC-115 clipboard share card", () => {
     fireEvent.change(input, { target: { value: "k7f2" } });
     expect(screen.getByRole("button", { name: "转存到网盘" })).toBeEnabled();
     fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(sharePort.saveShare).toHaveBeenCalledWith(
-      expect.objectContaining({
-        grantId: OTHER.grantId,
-        passcode: "k7f2",
-        targetFolderId: null,
-        stayInShared: true,
-        expectedSessionId: "s1",
-      }),
-    ));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      grantId: OTHER.grantId,
+      passcode: "k7f2",
+      stayInShared: true,
+    }));
   });
 
   it("lc115 a wrong password keeps the text and says so", async () => {
-    const sharePort = makeSharePort({
-      openShare: vi.fn(async () => ({ status: "passcode_required" as const })),
-      saveShare: vi.fn().mockRejectedValue({
-        code: "passcode_invalid",
-        messageKey: "share.passcode_invalid",
-        retry: "manual",
-      }),
-    });
+    const sharePort = makeSharePort();
     render(
       <ClipboardShareCard
         share={OTHER}
         sessionId="s1"
         port={sharePort}
+        initialState={{
+          phase: "passcode",
+          passcode: "bad1",
+          passcodeError: zhCN.clipboard.sharePasscodeInvalid,
+        }}
         onClose={vi.fn()}
         onOpenFolder={vi.fn()}
       />,
     );
-    const input = (await screen.findByLabelText("提取码")) as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "bad1" } });
-    fireEvent.click(screen.getByRole("button", { name: "转存到网盘" }));
-    await screen.findByText("提取码不正确，请重新输入");
+    expect(screen.getByText("提取码不正确，请重新输入")).toBeInTheDocument();
     expect((screen.getByLabelText("提取码") as HTMLInputElement).value).toBe("bad1");
     expect(screen.getByLabelText("提取码")).toHaveFocus();
   });
 
-  it("lc115 a saved share names the folder and opens it", async () => {
+  it("lc124 restored partial share card names both counts without re-reading", () => {
     const onOpenFolder = vi.fn();
-    const sharePort = makeSharePort({
-      saveShare: vi.fn(async () => ({
-        savedCount: 128,
-        targetPathLabel: "旅行视频",
-        landedFolder: { id: "folder-9", name: "旅行视频" },
-        moveFailed: false,
-      })),
-    });
+    const sharePort = makeSharePort();
+    const { container } = render(
+      <ClipboardShareCard
+        share={OTHER}
+        sessionId="s1"
+        port={sharePort}
+        initialState={{
+          phase: "partial",
+          title: "夏日旅行",
+          itemCount: 3,
+          savedCount: 2,
+          failedCount: 1,
+          failureReason: zhCN.clipboard.shareSaveFailureReasons.drive_space_full,
+          landedFolder: { id: "pf-1", name: PACK_FROM_SHARED_NAME },
+        }}
+        onClose={vi.fn()}
+        onOpenFolder={onOpenFolder}
+      />,
+    );
+    expect(sharePort.openShare).not.toHaveBeenCalled();
+    expect(screen.getByText("夏日旅行")).toBeInTheDocument();
+    expect(screen.getByText("已保存 2 项，1 项没有保存")).toBeInTheDocument();
+    expect(screen.getByText(zhCN.clipboard.shareSaveFailureReasons.drive_space_full!)).toBeInTheDocument();
+    const actions = container.querySelector(".mp-clipboard-card-actions") as HTMLElement;
+    expect(within(actions).getByRole("button", { name: "查看文件夹" })).toBeInTheDocument();
+    expect(within(actions).getByRole("button", { name: "关闭" })).toBeInTheDocument();
+  });
+
+  it("lc115 a saved share card hands over to onSave", async () => {
+    const onSave = vi.fn();
+    const sharePort = makeSharePort();
     render(
       <ClipboardShareCard
         share={OTHER}
         sessionId="s1"
         port={sharePort}
+        onSave={onSave}
         onClose={vi.fn()}
-        onOpenFolder={onOpenFolder}
+        onOpenFolder={vi.fn()}
       />,
     );
     await screen.findByText("夏日旅行");
     fireEvent.click(screen.getByRole("button", { name: "转存到网盘" }));
-    await screen.findByText("已保存到「旅行视频」");
-    fireEvent.click(screen.getByRole("button", { name: "查看文件夹" }));
-    expect(onOpenFolder).toHaveBeenCalledWith("folder-9", "旅行视频");
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      grantId: OTHER.grantId,
+      title: "夏日旅行",
+      itemCount: 128,
+    }));
   });
 
   it("lc115 view files hands the share to the main window", async () => {
@@ -310,22 +329,20 @@ describe("LC-115 clipboard share card", () => {
           share={OTHER}
           sessionId="s1"
           port={sharePort}
-          autoClose
-          closeDelayMs={1_000}
           onClose={onClose}
           onOpenFolder={onOpenFolder}
+          initialState={{
+            phase: "partial",
+            title: "夏日旅行",
+            itemCount: 3,
+            savedCount: 2,
+            failedCount: 1,
+            failureReason: zhCN.clipboard.shareSaveFailureReasons.drive_space_full,
+            landedFolder: { id: "pf-1", name: PACK_FROM_SHARED_NAME },
+          }}
         />,
       );
-      await act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
-      });
       expect(screen.getByText("夏日旅行")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "转存到网盘" }));
-      await act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
-      });
       expect(screen.getByText("已保存 2 项，1 项没有保存")).toBeInTheDocument();
       const spaceFullReason = zhCN.clipboard.shareSaveFailureReasons.drive_space_full;
       expect(spaceFullReason).toBeTruthy();
@@ -344,24 +361,23 @@ describe("LC-115 clipboard share card", () => {
 
   it("lc115 an unknown outcome offers no second save", async () => {
     const onOpenFolder = vi.fn();
-    const saveShare = vi.fn().mockRejectedValue({
-      code: "outcome_unknown",
-      messageKey: "share.mutation_unknown",
-      retry: "reconcile",
-    });
-    const sharePort = makeSharePort({ saveShare });
+    const sharePort = makeSharePort();
     const { container } = render(
       <ClipboardShareCard
         share={OTHER}
         sessionId="s1"
         port={sharePort}
+        initialState={{
+          phase: "unknown",
+          title: "夏日旅行",
+          itemCount: 128,
+          landedFolder: null,
+        }}
         onClose={vi.fn()}
         onOpenFolder={onOpenFolder}
       />,
     );
-    await screen.findByText("夏日旅行");
-    fireEvent.click(screen.getByRole("button", { name: "转存到网盘" }));
-    await screen.findByText("不确定是否已保存");
+    expect(screen.getByText("不确定是否已保存")).toBeInTheDocument();
     expect(screen.getByText("请先到「Pack From Shared」看一下")).toBeInTheDocument();
     const actions = container.querySelector(".mp-clipboard-card-actions") as HTMLElement;
     expect(within(actions).queryByRole("button", { name: "重试" })).toBeNull();

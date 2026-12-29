@@ -76,8 +76,9 @@ describe("h0 review lane H-B guards", () => {
     const magnetDialog = read("features/clipboard/components/ClipboardMagnetDialog.tsx");
     expect(magnetDialog).not.toContain("labels.ignore");
     expect(magnetDialog).toContain("closeLabel={zhCN.common.close}");
+    // LC-124 R4: ClipPopupView no longer has a waiting/saving phase or its cancel button.
     const popup = read("features/clipboard/components/ClipPopupView.tsx");
-    expect(popup).toContain("labels.popupCancel");
+    expect(popup).not.toContain("labels.popupCancel");
     expect(popup).toContain("closeLabel={zhCN.common.close}");
     expect(popup).not.toMatch(/\{text\.discard\}|\{} 放弃/);
     const card = read("features/clipboard/components/ClipboardLinkCard.tsx");

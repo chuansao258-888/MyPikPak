@@ -3,7 +3,7 @@
 // ?clipPopup=<kind> where kind = ed2k | magnet | thunder | ftp | summary | fail |
 // cover | off | nocover | long | limited | error | share | share-pass |
 // share-saved | share-gone | share-error | share-partial | share-unknown.
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ClipPopupView } from "../src/features/clipboard";
 import { useCloudTarget } from "../src/features/cloud-downloads";
 import { type ClipPopupPayload } from "../src/domain/clipboard";
@@ -57,17 +57,26 @@ export function ClipPopupPreview({ kind }: { kind: string }) {
   const cloudTarget = useCloudTarget("preview");
   const payload = useMemo(() => payloadFor(kind), [kind]);
   const sharePort = useMemo(() => createSyntheticClipSharePort(kind), [kind]);
+  const [handedOver, setHandedOver] = useState(false);
   useEffect(() => {
     document.documentElement.classList.add("mp-clip-popup-body");
     document.body.classList.add("mp-clip-popup-body");
   }, []);
+  if (handedOver) {
+    return <p className="mp-clip-popup-loading" data-testid="popup-handed-over">ok</p>;
+  }
   return (
     <ClipPopupView
       payload={payload}
       sessionId="preview"
-      closeDelayMs={4_000}
       target={cloudTarget.target}
       onTargetChange={cloudTarget.setTarget}
+      onHandOver={async () => {
+        if (kind === "fail") {
+          throw new Error("hand_over_refused");
+        }
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }}
       port={{
         linkPreview: async () => {
           await new Promise((resolve) => setTimeout(resolve, 150));
@@ -104,7 +113,7 @@ export function ClipPopupPreview({ kind }: { kind: string }) {
       })}
       sharePort={sharePort}
       onOpenFolder={() => undefined}
-      onClose={() => undefined}
+      onClose={() => setHandedOver(true)}
       onOpenMain={() => undefined}
     />
   );

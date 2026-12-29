@@ -25,6 +25,8 @@ interface UseTrashUndoOptions {
   trashPort?: TrashPort;
   announceApp: (text: string) => void;
   clearAppToast: () => void;
+  holdRef?: MutableRefObject<boolean>;
+  onUndoEnded?: () => void;
 }
 
 export function useTrashUndo({
@@ -33,12 +35,23 @@ export function useTrashUndo({
   trashPort,
   announceApp,
   clearAppToast,
+  holdRef,
+  onUndoEnded,
 }: UseTrashUndoOptions) {
   const [trashUndo, setTrashUndo] = useState<{
     sessionId: string; ids: string[]; toast: boolean; key: number;
   } | null>(null);
   const trashUndoRef = useRef(trashUndo);
   trashUndoRef.current = trashUndo;
+  const wasToastRef = useRef(false);
+  useEffect(() => {
+    const isToast = Boolean(trashUndo?.toast);
+    if (holdRef) holdRef.current = isToast;
+    if (wasToastRef.current && !isToast) {
+      onUndoEnded?.();
+    }
+    wasToastRef.current = isToast;
+  }, [trashUndo, holdRef, onUndoEnded]);
   const trashUndoSeq = useRef(0);
   const [trashRestoreNotice, setTrashRestoreNotice] = useState<TrashRestoreNoticeState | null>(null);
   const trashRestoreSeq = useRef(0);
@@ -62,14 +75,16 @@ export function useTrashUndo({
     // Pages can publish a T2 while FilesPage's persistent T3 remains mounted.
     // Consume the ref in the same turn so that stale actions cannot read the old target.
     trashUndoRef.current = null;
+    if (holdRef) holdRef.current = false;
     setTrashUndo(null);
-  }, []);
+  }, [holdRef]);
 
   const clearTrashState = useCallback(() => {
     trashUndoRef.current = null;
+    if (holdRef) holdRef.current = false;
     setTrashUndo(null);
     setTrashRestoreNotice(null);
-  }, []);
+  }, [holdRef]);
 
   const clearTrashRestoreNotice = useCallback(() => {
     setTrashRestoreNotice(null);
@@ -79,11 +94,12 @@ export function useTrashUndo({
     const expected = activeSessionIdRef.current;
     if (!expected || entryIds.length === 0) return;
     setTrashRestoreNotice(null);
+    if (holdRef) holdRef.current = options.toast;
     // A trash success is itself a T2. Replace any existing App capsule before
     // exposing the undo capsule so there is never more than one transient owner.
     clearAppToast();
     setTrashUndo({ sessionId: expected, ids: [...entryIds], toast: options.toast, key: ++trashUndoSeq.current });
-  }, [activeSessionIdRef, clearAppToast]);
+  }, [activeSessionIdRef, clearAppToast, holdRef]);
 
   const handleUndoTrash = useCallback(async (): Promise<TrashUndoResult> => {
     const target = trashUndoRef.current;
@@ -92,6 +108,7 @@ export function useTrashUndo({
     if (!target || !restore || !expected || target.sessionId !== expected) return { status: "stale" };
     // Consume synchronously so a second click cannot restore the same subset.
     trashUndoRef.current = null;
+    if (holdRef) holdRef.current = false;
     setTrashUndo(null);
     try {
       const result = await restore({

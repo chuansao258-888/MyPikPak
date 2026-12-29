@@ -117,15 +117,13 @@ describe("CLIP-2c clipboard magnet detection", () => {
     render(
       <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks: vi.fn() }}
         target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
-        onOpenAdvanced={onOpenAdvanced} onOpenTasks={vi.fn()} onClose={onClose} />,
+        onOpenAdvanced={onOpenAdvanced} onSubmit={vi.fn()} onClose={onClose} />,
     );
     const dialog = screen.getByRole("dialog", { name: "保存到 PikPak" });
-    // CLIP-3a: a modal dialog, not the old bottom capsule.
     expect(dialog).toHaveClass("mp-clipboard-magnet-dialog");
     const card = dialog.querySelector(".mp-clipboard-preview");
     expect(card).toHaveAttribute("data-phase", "confirm");
     expect(card).toHaveTextContent("演示磁力链接");
-    // Only the short fingerprint badge travels, never the raw magnet (CLIP-2b).
     expect(card).toHaveTextContent("a1b2c3d4");
     expect(dialog.textContent).not.toContain("magnet:");
     expect(screen.getByRole("button", { name: "云下载" })).toBeEnabled();
@@ -135,95 +133,91 @@ describe("CLIP-2c clipboard magnet detection", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("CLIP-3c 立即添加 submits the grant and transitions in place to the result card", async () => {
-    const createTasks = vi.fn().mockResolvedValue([{
-      index: 0,
-      operationId: "op-1",
-      taskId: "cloud-task-9",
-      errorCode: null,
-      outcome: "confirmed",
-      fileName: "海边纪录片.mkv",
-      fileSize: 1073741824,
-      thumbnailPreviewUrl: "http://mypikpak-thumb.localhost/abc",
-    }]);
+  it("LC-124 云下载 hands the target to onSubmit without waiting inside the dialog", () => {
+    const onSubmit = vi.fn();
     render(
-      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks }}
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks: vi.fn() }}
         target={{ id: "folder-7", name: "影视" }} onTargetChange={vi.fn()}
-        onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
+        onOpenAdvanced={vi.fn()} onSubmit={onSubmit} onClose={vi.fn()} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-    const card = await waitFor(() => {
-      const node = document.querySelector(".mp-clipboard-preview");
-      expect(node).toHaveAttribute("data-phase", "result");
-      return node;
-    });
-    // The official SpeedSave result card: thumbnail, name, size and status.
-    expect(card).toHaveAttribute("data-thumbnail", "true");
-    expect(card).toHaveTextContent("海边纪录片.mkv");
-    expect(card).toHaveTextContent("已确认");
-    expect(screen.getByRole("button", { name: "查看云下载" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "完成" })).toBeVisible();
-    expect(createTasks).toHaveBeenCalledTimes(1);
-    expect(createTasks.mock.calls[0]?.[0]).toMatchObject({
-      expectedSessionId: "s1",
-      targetFolderId: "folder-7",
-      lines: [{ index: 0, kind: "magnet", grantId: "grant-magnet-1" }],
-    });
-    // Only the proxied handle reaches the DOM.
-    expect(document.querySelector(".mp-clipboard-preview-image img")).toHaveAttribute(
-      "src", "http://mypikpak-thumb.localhost/abc",
-    );
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ id: "folder-7", name: "影视" });
   });
 
-  it("LC-59 查看云下载 hands over the task that was just added", async () => {
-    const createTasks = vi.fn().mockResolvedValue([{
-      index: 0, operationId: "op-1", taskId: "cloud-task-9", errorCode: null, outcome: "confirmed",
-    }]);
-    const onOpenTasks = vi.fn();
+  it("LC-124 restored failed card shows 添加失败 and retries via onSubmit", () => {
+    const onSubmit = vi.fn();
     render(
-      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks }}
-        target={{ id: null, name: "根目录" }} onTargetChange={vi.fn()}
-        onOpenAdvanced={vi.fn()} onOpenTasks={onOpenTasks} onClose={vi.fn()} />,
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks: vi.fn() }}
+        target={{ id: "f-movies", name: "影视" }} onTargetChange={vi.fn()}
+        onOpenAdvanced={vi.fn()} onSubmit={onSubmit} onClose={vi.fn()}
+        initialOutcome={{
+          phase: "result",
+          admission: {
+            index: 0, operationId: "op-1", taskId: null, errorCode: "drive_space_full",
+            outcome: "failed", fileName: null, fileSize: null, thumbnailPreviewUrl: null,
+          },
+          failed: true,
+          errorCode: "drive_space_full",
+        }} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-    fireEvent.click(await screen.findByRole("button", { name: "查看云下载" }));
-    expect(onOpenTasks).toHaveBeenCalledExactlyOnceWith(["cloud-task-9"]);
+    const dialog = screen.getByRole("dialog", { name: "添加失败" });
+    expect(dialog.querySelector(".mp-clipboard-preview")).toHaveAttribute("data-phase", "result");
+    expect(dialog.querySelector(".mp-clipboard-preview-status")).toHaveTextContent("添加失败");
+    expect(dialog.querySelector(".mp-clipboard-preview-status")).toHaveAttribute("data-failed", "true");
+    expect(dialog.textContent).not.toContain("magnet:");
+    expect(within(dialog).getByText("影视")).toBeVisible();
+    expect(screen.getByText("云盘空间不足")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ id: "f-movies", name: "影视" });
   });
 
-  it("CLIP-3c a second click replays one submission, not two tasks", async () => {
-    const createTasks = vi.fn().mockResolvedValue([{
-      index: 0, operationId: "op-1", taskId: "t-1", errorCode: null, outcome: "confirmed",
-    }]);
+  it("LC-124 restored unknown card offers reconcile instead of retry", () => {
+    const onReconcile = vi.fn();
     render(
-      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks }}
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks: vi.fn() }}
+        target={{ id: "f-inbox", name: "收件箱" }} onTargetChange={vi.fn()}
+        onOpenAdvanced={vi.fn()} onSubmit={vi.fn()} onReconcile={onReconcile} onClose={vi.fn()}
+        initialOutcome={{
+          phase: "result",
+          admission: {
+            index: 0, operationId: "op-u1", taskId: null, errorCode: "outcome_unknown",
+            outcome: "outcome_unknown", fileName: null, fileSize: null, thumbnailPreviewUrl: null,
+          },
+          failed: false,
+          errorCode: "outcome_unknown",
+        }} />,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector(".mp-clipboard-preview")).toHaveAttribute("data-phase", "result");
+    expect(dialog.querySelector(".mp-clipboard-preview-status")).toHaveTextContent("待确认");
+    expect(within(dialog).getByText("收件箱")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
+    const reconcileButton = screen.getByRole("button", { name: "核对状态" });
+    expect(reconcileButton).toBeEnabled();
+    fireEvent.click(reconcileButton);
+    expect(onReconcile).toHaveBeenCalledExactlyOnceWith("op-u1");
+  });
+
+  it("LC-124 keyboard Escape closes a restored failed magnet dialog", () => {
+    const onClose = vi.fn();
+    render(
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks: vi.fn() }}
         target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
-        onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
+        onOpenAdvanced={vi.fn()} onSubmit={vi.fn()} onClose={onClose}
+        initialOutcome={{
+          phase: "result",
+          admission: {
+            index: 0, operationId: "op-2", taskId: null, errorCode: "network_failed",
+            outcome: "failed", fileName: null, fileSize: null, thumbnailPreviewUrl: null,
+          },
+          failed: true,
+          errorCode: "network_failed",
+        }} />,
     );
-    const add = screen.getByRole("button", { name: "云下载" });
-    fireEvent.click(add);
-    fireEvent.click(add);
-    await waitFor(() => expect(createTasks).toHaveBeenCalledTimes(1));
-    const first = createTasks.mock.calls[0]?.[0];
-    expect(first?.requestId).toBeTruthy();
-    expect(first?.lines?.[0]?.operationId).toBeTruthy();
-  });
-
-  it("CLIP-3c a failed create still lands on the result card with 添加失败", async () => {
-    const createTasks = vi.fn().mockRejectedValue(new Error("network"));
-    render(
-      <ClipboardMagnetDialog hit={HIT} sessionId="s1" port={{ createTasks }}
-        target={{ id: null, name: "云盘根目录" }} onTargetChange={vi.fn()}
-        onOpenAdvanced={vi.fn()} onOpenTasks={vi.fn()} onClose={vi.fn()} />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "云下载" }));
-    await waitFor(() => {
-      expect(document.querySelector(".mp-clipboard-preview")).toHaveAttribute("data-phase", "result");
-    });
-    expect(document.querySelector(".mp-clipboard-preview-status")).toHaveTextContent("添加失败");
-    expect(document.querySelector(".mp-clipboard-preview-status")).toHaveAttribute("data-failed", "true");
-    // No thumbnail came back, so the card keeps its glyph fallback.
-    expect(document.querySelector(".mp-clipboard-preview-image img")).toBeNull();
-    expect(document.querySelector(".mp-clipboard-preview-glyph")).not.toBeNull();
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByText("网络连接失败")).toBeVisible();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("CLIP-3c 高级添加 opens CloudCreateDialog with the magnet grant prefilled", async () => {
@@ -276,5 +270,55 @@ describe("CLIP-2c clipboard magnet detection", () => {
     // share detection (LC-115 R2) keeps focus read as a fallback.
     expect(app.clipboardPort.subscribeLinkHit).toHaveBeenCalledTimes(1);
     expect(app.clipboardPort.readShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("SR-3 delivers late save orders once even when onSaveOrder changes identity before resolution", async () => {
+    const { useClipboardWorkflow } = await import("../../src/app/hooks/useClipboardWorkflow");
+    type SaveOrder = import("../../src/domain/clipboard").ClipPopupSaveOrder;
+    let resolveOrders!: (orders: SaveOrder[]) => void;
+    const takeSaveOrders = vi.fn(() => new Promise<SaveOrder[]>((resolve) => {
+      resolveOrders = resolve;
+    }));
+    const clipboardPort = {
+      readShare: vi.fn(),
+      detectMagnet: vi.fn(),
+      takePendingMagnet: vi.fn(async () => null),
+      subscribeExternalMagnet: vi.fn(() => () => undefined),
+      takeSaveOrders,
+      subscribeSaveOrder: vi.fn(() => () => undefined),
+    };
+    const firstCb = vi.fn();
+    const secondCb = vi.fn();
+    const order: SaveOrder = {
+      kind: "links",
+      sessionId: "s1",
+      items: [HIT],
+      targetFolderId: "f1",
+      targetFolderName: "影视",
+    };
+
+    const { rerender } = renderHook(
+      ({ onSaveOrder }) => useClipboardWorkflow({
+        enabled: true,
+        sessionId: "s1",
+        clipboardPort,
+        clipboardShare: false,
+        clipboardMagnet: false,
+        canCreateCloud: true,
+        cloudCreateOpen: false,
+        appendCloudGrant: vi.fn(),
+        onSaveOrder,
+      }),
+      { initialProps: { onSaveOrder: firstCb } },
+    );
+
+    // Rerender with a brand new callback identity before the port resolves.
+    rerender({ onSaveOrder: secondCb });
+    resolveOrders([order]);
+    await flushPromises();
+
+    expect(takeSaveOrders).toHaveBeenCalledTimes(1);
+    expect(firstCb).not.toHaveBeenCalled();
+    expect(secondCb).toHaveBeenCalledExactlyOnceWith(order);
   });
 });

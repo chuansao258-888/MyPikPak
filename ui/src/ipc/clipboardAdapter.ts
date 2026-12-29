@@ -1,6 +1,12 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { ClipShareCardPort, ClipboardMagnetHit, ClipboardPort } from "../features/clipboard";
-import type { ClipPopupPayload, ClipShareOpenResult, ClipShareSaveResult } from "../domain/clipboard";
+import type {
+  ClipPopupHandOverInput,
+  ClipPopupPayload,
+  ClipPopupSaveOrder,
+  ClipShareOpenResult,
+  ClipShareSaveResult,
+} from "../domain/clipboard";
 import type { CloudAdmissionItem, CloudLinkPreview } from "../domain/cloud";
 import { callIpc } from "./client";
 import { mapLinkPreview } from "./cloudAdapter";
@@ -24,6 +30,8 @@ const SHARE_HIT_EVENT = "clipboard://share-hit";
 const OPEN_SHARE_EVENT = "clipboard://open-share";
 /** LC-115: popup 「查看文件夹」 opens a folder in the workspace. */
 const OPEN_FOLDER_EVENT = "clipboard://open-folder";
+/** LC-124 R6: popup handed a save order over to the workspace. */
+const SAVE_ORDER_EVENT = "clipboard://save-order";
 /** F2: a reused summary window reloads its replaced payload on this event. */
 const POPUP_PAYLOAD_UPDATED_EVENT = "clip-popup://payload-updated";
 
@@ -93,6 +101,33 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
         subscribeEvent<ClipPopupOpenFolderEventDto>(OPEN_FOLDER_EVENT, (dto) => {
           onOpen({ folderId: dto.folderId ?? null, folderName: dto.folderName });
         }),
+      takeSaveOrders: (input): Promise<ClipPopupSaveOrder[]> =>
+        callIpc("clip_popup_take_save_orders", () => commands.clipPopupTakeSaveOrders(input)).then((dtos) =>
+          dtos.map((dto): ClipPopupSaveOrder => dto.kind === "links"
+            ? {
+                kind: "links",
+                sessionId: dto.sessionId,
+                items: dto.items.map(toMagnetHit).filter((hit): hit is ClipboardMagnetHit => hit !== null),
+                targetFolderId: dto.targetFolderId ?? null,
+                targetFolderName: dto.targetFolderName,
+              }
+            : {
+                kind: "share",
+                sessionId: dto.sessionId,
+                share: { grantId: dto.share.grantId, hasPasscode: dto.share.hasPasscode },
+                title: dto.title ?? null,
+                itemCount: dto.itemCount ?? null,
+                sizeBytes: dto.sizeBytes ?? null,
+                passcode: dto.passcode ?? null,
+                targetFolderId: dto.targetFolderId ?? null,
+                targetFolderName: dto.targetFolderName,
+                stayInShared: dto.stayInShared,
+              }),
+        ),
+      subscribeSaveOrder: (onOrder) =>
+        subscribeEvent(SAVE_ORDER_EVENT, () => onOrder(), onOrder),
+      saveAnnounce: (input) =>
+        callIpc("save_announce", () => commands.saveAnnounce(input)).then(() => undefined),
     },
   };
 }
@@ -162,6 +197,8 @@ export interface ClipPopupAppPort extends ClipShareCardPort {
   }): Promise<{ items: { id: string; name: string }[]; nextCursor: string | null }>;
   openMain(): Promise<void>;
   openFolder(input: { folderId: string | null; folderName: string }): Promise<void>;
+  /** LC-124 R6: hand a popup's save order over to the workspace before closing. */
+  handOver(input: ClipPopupHandOverInput): Promise<void>;
   /** CLD-PV-2: one third-party preview per single-link grant. */
   linkPreview(input: { expectedSessionId: string; grantId: string }): Promise<CloudLinkPreview>;
   /** F2: the reused summary window was handed a new payload; reload it. */
@@ -205,6 +242,8 @@ export function createClipPopupAdapter(): ClipPopupAppPort {
     openMain: () => callIpc("clip_popup_open_main", () => commands.clipPopupOpenMain()).then(() => undefined),
     openFolder: (input) =>
       callIpc("clip_popup_open_folder", () => commands.clipPopupOpenFolder(input)).then(() => undefined),
+    handOver: (input) =>
+      callIpc("clip_popup_hand_over", () => commands.clipPopupHandOver(input)).then(() => undefined),
     linkPreview: (input) => callIpc("cloud_link_preview", () => commands.cloudLinkPreview(input)).then(mapLinkPreview),
     subscribePayloadUpdated: (onUpdated) =>
       subscribeEvent(POPUP_PAYLOAD_UPDATED_EVENT, () => onUpdated()),

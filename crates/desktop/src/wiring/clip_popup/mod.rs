@@ -13,7 +13,8 @@ pub(crate) use runtime::ClipPopupRuntime;
 #[doc(hidden)]
 pub use runtime::ClipboardPopupHost;
 pub use runtime::{
-    ClipPopupItem, ClipPopupKind, ClipPopupPayload, ClipPopupShare, ShareGrantValue,
+    ClipPopupItem, ClipPopupKind, ClipPopupPayload, ClipPopupSaveOrder, ClipPopupShare,
+    ShareGrantValue,
 };
 pub(crate) use windows::install;
 

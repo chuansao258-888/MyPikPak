@@ -46,6 +46,19 @@ interface UnknownResult {
   title: string;
 }
 
+export interface CloudCreateSubmitLine {
+  index: number;
+  kind: "magnet" | "url" | "torrent";
+  grantId?: string;
+  text?: string;
+  displayName: string;
+}
+
+export interface CloudCreateInitialState {
+  lines: CloudCreateSubmitLine[];
+  items: CloudAdmissionItem[];
+}
+
 export interface CloudCreateDialogProps {
   sessionId: string;
   port: CloudPort;
@@ -64,6 +77,12 @@ export interface CloudCreateDialogProps {
    * are appended to the list and never submitted on their own.
    */
   externalGrants?: CloudPrefillGrant[];
+  /** LC-124 R1/R4: hands the links to `useRunningSaves` and closes in the same frame. */
+  onSubmitLinks?: (input: { target: CloudTarget; lines: CloudCreateSubmitLine[] }) => void;
+  /** LC-124 R3/R4: restores failed/unknown lines and their reasons from a saved record. */
+  initialState?: CloudCreateInitialState;
+  /** LC-124 R8: reconcile an unknown line without resubmitting. */
+  onReconcileItem?: (operationId: string) => void;
   onClose: () => void;
   onCreated: (items: CloudAdmissionItem[]) => void;
   /** LC-59: gets the tasks that were just added; without an id the state of one is not known. */
@@ -87,22 +106,50 @@ export function CloudCreateDialog({
   canReconcile,
   originElement,
   externalGrants,
+  onSubmitLinks,
+  initialState,
+  onReconcileItem,
   onClose,
   onCreated,
   onOpenTasks,
   onTargetChange,
   onSessionChanged,
 }: CloudCreateDialogProps) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => {
+    if (!initialState) return "";
+    const settled = new Set(
+      initialState.items
+        .filter((item) => item.outcome === "confirmed" || item.outcome === "outcome_unknown")
+        .map((item) => item.index),
+    );
+    return initialState.lines
+      .filter((line) => !settled.has(line.index) && !line.grantId && line.text)
+      .map((line) => line.text!)
+      .join("\n");
+  });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useAutoGrowTextarea(textareaRef, text);
-  const [grants, setGrants] = useState<GrantRow[]>(() =>
-    (externalGrants ?? []).map((grant) => ({
+  const [grants, setGrants] = useState<GrantRow[]>(() => {
+    const base: GrantRow[] = (externalGrants ?? []).map((grant) => ({
       grantId: grant.grantId,
       kind: grant.kind ?? "magnet",
       displayName: grant.displayName,
-    })),
-  );
+    }));
+    if (!initialState) return base;
+    const settled = new Set(
+      initialState.items
+        .filter((item) => item.outcome === "confirmed" || item.outcome === "outcome_unknown")
+        .map((item) => item.index),
+    );
+    const restored = initialState.lines
+      .filter((line) => !settled.has(line.index) && line.grantId)
+      .map((line) => ({
+        grantId: line.grantId!,
+        kind: line.kind,
+        displayName: line.displayName,
+      }));
+    return [...base, ...restored];
+  });
   const [checks, setChecks] = useState<LineCheck[]>([]);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<CloudPortError | null>(null);
@@ -112,7 +159,13 @@ export function CloudCreateDialog({
   const [error, setError] = useState<CloudPortError | null>(null);
   /** SPC-B03: a refusal stopped the run; the links that were not created stay. */
   const [refusal, setRefusal] = useState<{ code: DriveSpaceCode; done: number; remaining: number } | null>(null);
-  const [unknownResults, setUnknownResults] = useState<UnknownResult[]>([]);
+  const [unknownResults, setUnknownResults] = useState<UnknownResult[]>(() => {
+    if (!initialState) return [];
+    const byIndex = new Map(initialState.lines.map((line) => [line.index, line.displayName]));
+    return initialState.items
+      .filter((item) => item.outcome !== "confirmed")
+      .map((item) => ({ item, title: byIndex.get(item.index) ?? item.fileName ?? "" }));
+  });
   const [admission, setAdmission] = useState<CloudAdmissionItem[] | null>(null);
   const [reconciling, setReconciling] = useState<string | null>(null);
   const [pickingTorrent, setPickingTorrent] = useState(false);
@@ -277,6 +330,18 @@ export function CloudCreateDialog({
 
   async function submit() {
     if (locked || submittable.length === 0) return;
+    if (onSubmitLinks) {
+      onSubmitLinks({
+        target,
+        lines: submittable.map((row) => ({
+          index: row.index,
+          kind: row.kind,
+          ...(row.grantId ? { grantId: row.grantId } : { text: row.text }),
+          displayName: row.title,
+        })),
+      });
+      return;
+    }
     setBusy(true);
     setError(null);
     setRefusal(null);
@@ -341,6 +406,10 @@ export function CloudCreateDialog({
   }
 
   async function reconcile(item: CloudAdmissionItem) {
+    if (onReconcileItem) {
+      onReconcileItem(item.operationId);
+      return;
+    }
     if (reconciling) return;
     setReconciling(item.operationId);
     try {

@@ -148,6 +148,38 @@ impl NotificationBridge {
         }
     }
 
+    /// LC-124 R7: announces a finished save (share or cloud add) using the
+    /// same focus guard, notification switches, and counts-only copy.
+    pub async fn announce(&self, topic: NotificationTopic, done: u32, failed: u32) {
+        if !matches!(
+            topic,
+            NotificationTopic::ShareSave | NotificationTopic::CloudAdd
+        ) {
+            return;
+        }
+        if self.focused.load(Ordering::SeqCst) {
+            return;
+        }
+        let summary = NotificationSummary {
+            topic,
+            done,
+            none: 0,
+            failed,
+        };
+        let (completed_on, failed_on) = *lock(&self.switches);
+        let Some(summary) = summary.allowed(completed_on, failed_on) else {
+            return;
+        };
+        match self.port.permission().await {
+            Ok(NotificationPermission::Denied) | Err(_) => return,
+            Ok(NotificationPermission::Granted | NotificationPermission::Unknown) => {}
+        }
+        if self.focused.load(Ordering::SeqCst) {
+            return;
+        }
+        let _ = self.port.deliver(summary).await;
+    }
+
     fn has_pending(&self, topics: &[NotificationTopic]) -> bool {
         let pending = lock(&self.pending);
         topics.iter().any(|topic| pending.contains_key(topic))

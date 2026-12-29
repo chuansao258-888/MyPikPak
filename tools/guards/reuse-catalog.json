@@ -24388,7 +24388,7 @@
       "kind": "rust-struct",
       "name": "TauriNotificationPort",
       "path": "crates/desktop/src/platform/notifications.rs",
-      "line": 64,
+      "line": 92,
       "signature": "pub struct TauriNotificationPort<R: tauri::Runtime = tauri::Wry>",
       "doc": "Desktop notification adapter backed by `tauri-plugin-notification` (Rust-only;"
     },
@@ -24396,7 +24396,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/notifications.rs",
-      "line": 69,
+      "line": 97,
       "signature": "pub fn new(handle: tauri::AppHandle<R>) -> Self",
       "doc": ""
     },
@@ -24404,7 +24404,7 @@
       "kind": "rust-fn",
       "name": "permission",
       "path": "crates/desktop/src/platform/notifications.rs",
-      "line": 75,
+      "line": 103,
       "signature": "fn permission(&self) -> SettingsFuture<'_, NotificationPermission>",
       "doc": ""
     },
@@ -24412,7 +24412,7 @@
       "kind": "rust-fn",
       "name": "deliver",
       "path": "crates/desktop/src/platform/notifications.rs",
-      "line": 88,
+      "line": 116,
       "signature": "fn deliver(&self, summary: NotificationSummary) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -24420,7 +24420,7 @@
       "kind": "rust-struct",
       "name": "WindowsNotificationPort",
       "path": "crates/desktop/src/platform/notifications.rs",
-      "line": 104,
+      "line": 132,
       "signature": "pub struct WindowsNotificationPort",
       "doc": "Fallback notification port for headless unit/wiring tests without a Tauri `AppHandle`."
     },
@@ -24428,7 +24428,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/notifications.rs",
-      "line": 107,
+      "line": 135,
       "signature": "pub fn new() -> Self",
       "doc": ""
     },
@@ -24436,7 +24436,7 @@
       "kind": "rust-fn",
       "name": "permission",
       "path": "crates/desktop/src/platform/notifications.rs",
-      "line": 113,
+      "line": 141,
       "signature": "fn permission(&self) -> SettingsFuture<'_, NotificationPermission>",
       "doc": ""
     },
@@ -24444,7 +24444,7 @@
       "kind": "rust-fn",
       "name": "deliver",
       "path": "crates/desktop/src/platform/notifications.rs",
-      "line": 117,
+      "line": 145,
       "signature": "fn deliver(&self, _summary: NotificationSummary) -> SettingsFuture<'_, ()>",
       "doc": ""
     },
@@ -26570,17 +26570,49 @@
     },
     {
       "kind": "rust-fn",
+      "name": "reissue_clip_share_for_workspace",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 437,
+      "signature": "pub fn reissue_clip_share_for_workspace( &self, label: &str, session: &str, grant_id: &str, passcode: Option<String>, ) -> Result<ClipPopupShare, DomainError>",
+      "doc": "LC-124 R6: re-issue a popup-bound share grant for the workspace window."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "push_clip_popup_save_order",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 450,
+      "signature": "pub fn push_clip_popup_save_order(&self, order: ClipPopupSaveOrder) -> Result<(), DomainError>",
+      "doc": "LC-124 R6: enqueue a popup save order for the workspace to take in FIFO order."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "take_clip_popup_save_orders",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 455,
+      "signature": "pub fn take_clip_popup_save_orders(&self, session_id: &str) -> Vec<ClipPopupSaveOrder>",
+      "doc": "LC-124 R6: drain pending popup save orders for `session_id` in FIFO order."
+    },
+    {
+      "kind": "rust-fn",
       "name": "seed_clip_popup",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 440,
+      "line": 463,
       "signature": "pub fn seed_clip_popup(&self, label: &str, session: &str, text: &str) -> usize",
       "doc": "Debug/test seam (mirrors `set_clipboard_share_source`): seed a popup"
     },
     {
       "kind": "rust-fn",
+      "name": "seed_clip_share_popup",
+      "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
+      "line": 476,
+      "signature": "pub fn seed_clip_share_popup( &self, label: &str, session: &str, share_code: String, passcode: Option<String>, ) -> ClipPopupShare",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "set_clip_popup_host",
       "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
-      "line": 453,
+      "line": 497,
       "signature": "pub fn set_clip_popup_host(&self, host: std::sync::Arc<dyn ClipboardPopupHost>)",
       "doc": ""
     },
@@ -26681,10 +26713,18 @@
       "doc": "CLD-POP-2/4: the host side of the popup decision. Window state lives behind"
     },
     {
+      "kind": "rust-enum",
+      "name": "ClipPopupSaveOrder",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 165,
+      "signature": "pub enum ClipPopupSaveOrder",
+      "doc": "LC-124 R6: a save order handed from a popup window to the workspace. Kept"
+    },
+    {
       "kind": "rust-struct",
       "name": "ClipPopupRuntime",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 164,
+      "line": 188,
       "signature": "pub struct ClipPopupRuntime",
       "doc": "Process-wide popup state: the single 12 h de-dupe, the label sequence, the"
     },
@@ -26692,7 +26732,7 @@
       "kind": "rust-fn",
       "name": "admit",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 180,
+      "line": 206,
       "signature": "pub fn admit(&self, group_digest: &str, now_ms: i64) -> bool",
       "doc": ""
     },
@@ -26700,7 +26740,7 @@
       "kind": "rust-fn",
       "name": "next_seq",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 184,
+      "line": 210,
       "signature": "pub fn next_seq(&self) -> u64",
       "doc": ""
     },
@@ -26708,7 +26748,7 @@
       "kind": "rust-fn",
       "name": "set_host",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 188,
+      "line": 214,
       "signature": "pub fn set_host(&self, host: Arc<dyn ClipboardPopupHost>)",
       "doc": ""
     },
@@ -26716,7 +26756,7 @@
       "kind": "rust-fn",
       "name": "host",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 192,
+      "line": 218,
       "signature": "pub fn host(&self) -> Option<Arc<dyn ClipboardPopupHost>>",
       "doc": ""
     },
@@ -26724,7 +26764,7 @@
       "kind": "rust-fn",
       "name": "external_section",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 196,
+      "line": 222,
       "signature": "pub fn external_section(&self) -> std::sync::MutexGuard<'_, ()>",
       "doc": ""
     },
@@ -26732,7 +26772,7 @@
       "kind": "rust-fn",
       "name": "store_payload",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 200,
+      "line": 226,
       "signature": "pub fn store_payload(&self, label: &str, payload: ClipPopupPayload)",
       "doc": ""
     },
@@ -26740,7 +26780,7 @@
       "kind": "rust-fn",
       "name": "payload",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 204,
+      "line": 230,
       "signature": "pub fn payload(&self, label: &str) -> Option<ClipPopupPayload>",
       "doc": ""
     },
@@ -26748,7 +26788,7 @@
       "kind": "rust-fn",
       "name": "remove_payload",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 208,
+      "line": 234,
       "signature": "pub fn remove_payload(&self, label: &str)",
       "doc": ""
     },
@@ -26756,7 +26796,7 @@
       "kind": "rust-fn",
       "name": "share_grants",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 213,
+      "line": 239,
       "signature": "pub fn share_grants(&self) -> &ClipShareGrants",
       "doc": ""
     },
@@ -26764,7 +26804,7 @@
       "kind": "rust-fn",
       "name": "record_own_sequence",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 217,
+      "line": 243,
       "signature": "pub fn record_own_sequence(&self, sequence: u32)",
       "doc": ""
     },
@@ -26772,7 +26812,7 @@
       "kind": "rust-fn",
       "name": "own_sequence",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 223,
+      "line": 249,
       "signature": "pub fn own_sequence(&self) -> Option<u32>",
       "doc": ""
     },
@@ -26780,7 +26820,7 @@
       "kind": "rust-fn",
       "name": "mark_link_open",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 229,
+      "line": 255,
       "signature": "pub fn mark_link_open(&self, label: &str)",
       "doc": "A per-link popup window exists now; it owns one slot of the cap."
     },
@@ -26788,7 +26828,7 @@
       "kind": "rust-fn",
       "name": "link_open_count",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 233,
+      "line": 259,
       "signature": "pub fn link_open_count(&self) -> usize",
       "doc": ""
     },
@@ -26796,9 +26836,25 @@
       "kind": "rust-fn",
       "name": "evict_oldest_link",
       "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
-      "line": 239,
+      "line": 265,
       "signature": "pub fn evict_oldest_link(&self) -> Option<String>",
       "doc": "Oldest still-open per-link popup, removed from the slot list. The caller"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "push_save_order",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 269,
+      "signature": "pub fn push_save_order(&self, order: ClipPopupSaveOrder) -> Result<(), DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "take_save_orders",
+      "path": "crates/desktop/src/wiring/clip_popup/runtime.rs",
+      "line": 278,
+      "signature": "pub fn take_save_orders(&self, session_id: &str) -> Vec<ClipPopupSaveOrder>",
+      "doc": ""
     },
     {
       "kind": "rust-fn",
@@ -27842,9 +27898,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "announce",
+      "path": "crates/desktop/src/wiring/notifications.rs",
+      "line": 153,
+      "signature": "pub async fn announce(&self, topic: NotificationTopic, done: u32, failed: u32)",
+      "doc": "LC-124 R7: announces a finished save (share or cloud add) using the"
+    },
+    {
+      "kind": "rust-fn",
       "name": "has_pending",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 151,
+      "line": 183,
       "signature": "fn has_pending(&self, topics: &[NotificationTopic]) -> bool",
       "doc": ""
     },
@@ -27852,7 +27916,7 @@
       "kind": "rust-fn",
       "name": "run",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 156,
+      "line": 188,
       "signature": "pub async fn run( self: Arc<Self>, mut rx: mpsc::UnboundedReceiver<TerminalEvent>, topics: &'static [NotificationTopic], busy: impl Fn() -> bool + Send, )",
       "doc": ""
     },
@@ -27860,7 +27924,7 @@
       "kind": "rust-fn",
       "name": "start_observers",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 184,
+      "line": 216,
       "signature": "pub fn start_observers( self: &Arc<Self>, tasks: &mypikpak_core::tasks::TaskRegistry, transfer: Arc<TransferService>, cloud: Arc<CloudService>, library: Option<Arc<LibraryService>>, )",
       "doc": ""
     },
@@ -27868,7 +27932,7 @@
       "kind": "rust-fn",
       "name": "focus_workspace",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 231,
+      "line": 263,
       "signature": "pub fn focus_workspace<R: tauri::Runtime>(app: &tauri::AppHandle<R>)",
       "doc": "Notification click handler: focuses the workspace window only."
     },
@@ -33676,7 +33740,7 @@
       "kind": "rust-struct",
       "name": "NotificationSummary",
       "path": "crates/domain/src/settings.rs",
-      "line": 380,
+      "line": 382,
       "signature": "pub struct NotificationSummary",
       "doc": "What one system notification says: numbers only, never a name or a path."
     },
@@ -33684,7 +33748,7 @@
       "kind": "rust-fn",
       "name": "of",
       "path": "crates/domain/src/settings.rs",
-      "line": 388,
+      "line": 390,
       "signature": "pub fn of(event: &TerminalEvent) -> Self",
       "doc": ""
     },
@@ -33692,7 +33756,7 @@
       "kind": "rust-fn",
       "name": "merge",
       "path": "crates/domain/src/settings.rs",
-      "line": 425,
+      "line": 427,
       "signature": "pub fn merge(self, other: Self) -> Self",
       "doc": ""
     },
@@ -33700,7 +33764,7 @@
       "kind": "rust-fn",
       "name": "allowed",
       "path": "crates/domain/src/settings.rs",
-      "line": 434,
+      "line": 436,
       "signature": "pub fn allowed(mut self, completed: bool, failed: bool) -> Option<Self>",
       "doc": ""
     },
@@ -33708,7 +33772,7 @@
       "kind": "rust-struct",
       "name": "TerminalEvent",
       "path": "crates/domain/src/settings.rs",
-      "line": 447,
+      "line": 449,
       "signature": "pub struct TerminalEvent",
       "doc": ""
     },
@@ -33716,7 +33780,7 @@
       "kind": "rust-enum",
       "name": "UpdateCheckResult",
       "path": "crates/domain/src/settings.rs",
-      "line": 458,
+      "line": 460,
       "signature": "pub enum UpdateCheckResult",
       "doc": ""
     },
@@ -33724,7 +33788,7 @@
       "kind": "rust-enum",
       "name": "ProxyTestOutcome",
       "path": "crates/domain/src/settings.rs",
-      "line": 468,
+      "line": 470,
       "signature": "pub enum ProxyTestOutcome",
       "doc": ""
     },
@@ -33732,7 +33796,7 @@
       "kind": "rust-struct",
       "name": "ClearCacheOutcome",
       "path": "crates/domain/src/settings.rs",
-      "line": 479,
+      "line": 481,
       "signature": "pub struct ClearCacheOutcome",
       "doc": ""
     },
@@ -33740,7 +33804,7 @@
       "kind": "rust-enum",
       "name": "SettingsCategory",
       "path": "crates/domain/src/settings.rs",
-      "line": 486,
+      "line": 488,
       "signature": "pub enum SettingsCategory",
       "doc": ""
     },
@@ -33748,7 +33812,7 @@
       "kind": "rust-struct",
       "name": "SettingsReadonlySummary",
       "path": "crates/domain/src/settings.rs",
-      "line": 498,
+      "line": 500,
       "signature": "pub struct SettingsReadonlySummary",
       "doc": ""
     },
@@ -33756,7 +33820,7 @@
       "kind": "rust-struct",
       "name": "SettingsEntry",
       "path": "crates/domain/src/settings.rs",
-      "line": 515,
+      "line": 517,
       "signature": "pub struct SettingsEntry",
       "doc": ""
     },
@@ -33764,7 +33828,7 @@
       "kind": "rust-struct",
       "name": "SettingsSnapshot",
       "path": "crates/domain/src/settings.rs",
-      "line": 521,
+      "line": 523,
       "signature": "pub struct SettingsSnapshot",
       "doc": ""
     },
@@ -35425,10 +35489,26 @@
       "doc": "LC-115 R5: parse a pasted share link (with optional surrounding text and"
     },
     {
+      "kind": "ts-type",
+      "name": "ClipPopupSaveOrder",
+      "path": "ui/src/domain/clipboard.ts",
+      "line": 145,
+      "signature": "export type ClipPopupSaveOrder = | { kind: \"links\"",
+      "doc": "LC-124 R6: save order handed from a popup window to the workspace."
+    },
+    {
+      "kind": "ts-type",
+      "name": "ClipPopupHandOverInput",
+      "path": "ui/src/domain/clipboard.ts",
+      "line": 167,
+      "signature": "export interface ClipPopupHandOverInput",
+      "doc": "LC-124 R6: input of `clip_popup_hand_over`."
+    },
+    {
       "kind": "ts-function",
       "name": "shareHitKey",
       "path": "ui/src/domain/clipboard.ts",
-      "line": 145,
+      "line": 180,
       "signature": "export function shareHitKey(hit: ClipPopupShare): string",
       "doc": "Dedupe key for a focus-read share hit grant."
     },

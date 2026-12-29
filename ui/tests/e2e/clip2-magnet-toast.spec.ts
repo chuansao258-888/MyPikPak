@@ -26,7 +26,7 @@ for (const viewport of VIEWPORTS) {
   test.describe(`CLIP-3c @${viewport.label}`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
-    test("CLIP-3c 云下载 transitions to the preview result card", async ({ page }) => {
+    test("CLIP-3c 云下载 closes immediately and reports via notice", async ({ page }) => {
       await signIn(page, viewport.width);
       const dialog = magnetDialog(page);
       await expect(dialog).toBeVisible();
@@ -39,18 +39,18 @@ for (const viewport of VIEWPORTS) {
       await expect(dialog).not.toContainText("magnet:?");
       // LNK-3: the folder row reads 云下载位置.
       await expect(dialog).toContainText("云下载位置");
+      await expect(dialog.getByRole("button", { name: "修改" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "高级添加", exact: true })).toBeEnabled();
 
       await dialog.getByRole("button", { name: "云下载", exact: true }).click();
-      // The dialog stays up and switches in place instead of closing abruptly.
-      await expect(card).toHaveAttribute("data-phase", "result", { timeout: 5_000 });
-      await expect(card).toContainText("云下载任务 1");
-      await expect(card).toContainText("已确认");
-      await expect(card.locator(".mp-clipboard-preview-image")).toBeVisible();
-      await expect(dialog.locator(".mp-clipboard-link-title")).toHaveText("已添加到云下载");
-      await expect(dialog).toContainText("已添加到默认下载目录");
-      await expect(dialog.getByRole("button", { name: "查看云下载", exact: true })).toBeVisible();
-      await dialog.getByRole("button", { name: "完成", exact: true }).click();
+      // LC-124: the dialog closes in the same frame and the result is a toast notice.
       await expect(dialog).toHaveCount(0);
+      const toast = page.locator(".mp-toast");
+      await expect(toast).toContainText("已加入云下载", { timeout: 5_000 });
+      const viewAction = toast.getByRole("button", { name: "查看云下载", exact: true });
+      await expect(viewAction).toBeVisible();
+      await viewAction.click();
+      await expect(page.getByRole("group", { name: "传输队列" }).getByRole("button", { name: "云下载", pressed: true })).toBeVisible();
     });
 
     test("CLIP-3c 高级添加 prefills CloudCreateDialog", async ({ page }) => {
@@ -62,8 +62,12 @@ for (const viewport of VIEWPORTS) {
       const create = page.getByRole("dialog", { name: "粘贴链接或打开种子" });
       await expect(create).toBeVisible();
       await expect(create.getByText("演示磁力链接")).toBeVisible();
+      await expect(create).toContainText("下载到云盘");
       // Prefilled, not submitted: one row waits for the user's 提交.
       await expect(create.getByRole("button", { name: "添加 1 个任务" })).toBeEnabled();
+      await create.getByRole("button", { name: "添加 1 个任务" }).click();
+      await expect(create).toHaveCount(0);
+      await expect(page.locator(".mp-toast")).toContainText("已加入云下载", { timeout: 5_000 });
     });
 
     test("CLIP-3c close suppresses the same link", async ({ page }) => {

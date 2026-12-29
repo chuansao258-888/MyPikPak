@@ -48,6 +48,7 @@ import { useWorkspaceFeedback } from "./hooks/useWorkspaceFeedback";
 import { useDuplicatesFlow } from "./hooks/useDuplicatesFlow";
 import { StorageQuotaCard } from "./StorageQuotaCard";
 import { useClipboardWorkflow } from "./hooks/useClipboardWorkflow";
+import { useRunningSaves } from "./hooks/useRunningSaves";
 import { useWorkspaceEntryActions } from "./hooks/useWorkspaceEntryActions";
 import { useAppNavigationActions, type ArchiveRequest } from "./hooks/useAppNavigationActions";
 import { openDriveEntry } from "./openDriveEntry";
@@ -87,6 +88,7 @@ function WorkspaceApp({
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [externalShareOpen, setExternalShareOpen] = useState(false);
+  const [externalShareCode, setExternalShareCode] = useState<string | null>(null);
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
   const [transitionKey, setTransitionKey] = useState<string>("root");
   const [currentFilesFolderId, setCurrentFilesFolderId] = useState<string | null>(null);
@@ -153,10 +155,16 @@ function WorkspaceApp({
   }, []);
 
   const clearTrashUndoRef = useRef<() => void>(() => undefined);
+  const trashUndoHeldRef = useRef(false);
+  const onUndoEndedRef = useRef<() => void>(() => undefined);
   const onBeforeLogoutRef = useRef<() => void>(() => undefined);
   const onSessionResetRef = useRef<() => void>(() => undefined);
 
-  const feedback = useAppFeedback({ onBeforePublish: () => clearTrashUndoRef.current() });
+  const feedback = useAppFeedback({
+    onBeforePublish: () => clearTrashUndoRef.current(),
+    isHeld: () => trashUndoHeldRef.current,
+  });
+  onUndoEndedRef.current = feedback.resumeToastQueue;
   const inlineFeedback = useOptionalFeedback();
   const publishError = useCallback((message: string) => {
     if (inlineFeedback) inlineFeedback.publish({ kind: "error", tone: "error", message, region: "app", replaceKey: "app-error" });
@@ -259,9 +267,13 @@ function WorkspaceApp({
   }, { enabled: Boolean(settingsPort), preventDefault: true });
   const displayModes = useDriveDisplayModes({ sessionId, drivePort });
 
+  const handleUndoEnded = useCallback(() => {
+    onUndoEndedRef.current();
+  }, []);
   const trash = useTrashUndo({
     sessionId, activeSessionIdRef, trashPort: quotaAwareTrashPort,
     announceApp: feedback.announceApp, clearAppToast: feedback.clearAppToast,
+    holdRef: trashUndoHeldRef, onUndoEnded: handleUndoEnded,
   });
   clearTrashUndoRef.current = trash.clearTrashUndo;
   // FB-06 (user 2026-12-19): the trash undo capsule shares the bottom-centre slot with the
@@ -300,6 +312,50 @@ function WorkspaceApp({
     },
     [],
   );
+  const runningSaves = useRunningSaves({
+    sessionId: isRestoring ? null : (sessionId ?? null),
+    clipSharePort: activeClipSharePort,
+    sharePort,
+    cloudPort,
+    moveEntries: drivePort.moveEntries,
+    activeShareCode: externalShareCode,
+    publishToast: feedback.publishFeedback,
+    publishWhenFree: feedback.publishWhenFree,
+    withdrawToast: feedback.withdrawAppToast,
+    onOpenFolder: (folderId, folderName) => openFolderFromClipboard({ folderId, folderName }),
+    onOpenCloudTasks: (taskIds) => cloud.openAddedTasks(taskIds),
+    onOpenShareCode: openExternalShareFromClipboard,
+    onContentRevision: () => setContentRevision((n) => n + 1),
+    onCloudCreated: () => cloud.setCloudRefreshToken((n) => n + 1),
+    announceSave: clipboardPort?.saveAnnounce
+      ? (input) => { void clipboardPort.saveAnnounce?.(input).catch(() => undefined); }
+      : undefined,
+  });
+  const handleSaveOrder = useCallback((order: import("../domain/clipboard").ClipPopupSaveOrder) => {
+    if (order.kind === "share") {
+      runningSaves.startShareGrantSave({
+        grantId: order.share.grantId,
+        title: order.title,
+        itemCount: order.itemCount,
+        sizeBytes: order.sizeBytes,
+        passcode: order.passcode,
+        target: { id: order.targetFolderId, name: order.targetFolderName },
+        stayInShared: order.stayInShared,
+      });
+    } else {
+      runningSaves.startLinksSave({
+        surface: order.items.length === 1 ? "magnet-card" : "cloud-create",
+        target: { id: order.targetFolderId, name: order.targetFolderName },
+        hit: order.items.length === 1 ? order.items[0] : undefined,
+        lines: order.items.map((item, index) => ({
+          index,
+          kind: item.kind === "magnet" ? "magnet" : "url",
+          grantId: item.grantId,
+          displayName: item.displayName,
+        })),
+      });
+    }
+  }, [runningSaves.startLinksSave, runningSaves.startShareGrantSave]);
 
   const clipboard = useClipboardWorkflow({
     enabled: !isRestoring,
@@ -312,6 +368,7 @@ function WorkspaceApp({
     appendCloudGrant: cloud.appendCloudGrant,
     onOpenShare: openExternalShareFromClipboard,
     onOpenFolder: openFolderFromClipboard,
+    onSaveOrder: handleSaveOrder,
   });
   const folderScanHandlerRef = useRef<(event: { grantId: string; files: number; bytes: number; done: boolean }) => void>(() => undefined);
   const transfers = useTransferHub({
@@ -326,7 +383,7 @@ function WorkspaceApp({
   });
   const folderFilesView = useFolderFilesView(sessionId);
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
-  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); feedback.clearAppToast(); }, [sessionId]);
+  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); feedback.clearToastQueue(); feedback.clearAppToast(); }, [sessionId]);
   // LNK-4/F8: a card opening with a remembered folder checks it once in the background.
   useEffect(() => {
     if (!clipboard.magnetHit) return;
@@ -452,6 +509,17 @@ function WorkspaceApp({
     return <LoginWorkspace sessionPort={sessionPort} sessionControl={sessionControl} sessionLife={sessionLife} />;
   }
 
+  const restoredMagnetOutcome =
+    runningSaves.activeRecord?.surface === "magnet-card"
+    && runningSaves.activeRecord.result?.kind === "links"
+      ? {
+          phase: "result" as const,
+          admission: runningSaves.activeRecord.result.items[0] ?? null,
+          failed: runningSaves.activeRecord.result.status !== "unknown",
+          errorCode: runningSaves.activeRecord.result.errorCode,
+        }
+      : undefined;
+
   return (
     <KeyHintFormatContext.Provider value={zhCN.shell.components.keyHint}>
     <FolderPickerContext.Provider value={folderPicker}>
@@ -538,8 +606,26 @@ function WorkspaceApp({
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
         displayModes={displayModes}
-        onExternalShareChange={setExternalShareOpen}
-        renderExternalShare={({ code, passcode, token, onBack }) => (
+        onExternalShareChange={(open, code) => {
+          setExternalShareOpen(open);
+          setExternalShareCode(open ? (code ?? null) : null);
+        }}
+        renderExternalShare={({ code, passcode, token, onBack }) => {
+          const shareRecord = runningSaves.sharePageRecordFor(code);
+          const ownerSaveState = shareRecord?.result?.kind === "share" && shareRecord.shareInput?.mode === "code"
+            ? {
+                status: shareRecord.state,
+                target: shareRecord.shareInput.target,
+                results: shareRecord.result.results ?? [],
+                receipt: shareRecord.result.receipt ?? null,
+                landedFolder: shareRecord.result.landedFolder,
+                moveFailed: shareRecord.result.moveFailed,
+                createdIds: shareRecord.result.createdIds,
+                pendingMoves: shareRecord.result.pendingMoves,
+                errorMessage: shareRecord.result.errorMessage ?? null,
+              }
+            : null;
+          return (
           <ExternalSharePage
             key={`${session.sessionId}:external:${token}`}
             sessionId={session.sessionId}
@@ -560,8 +646,14 @@ function WorkspaceApp({
             onContentRevision={() => setContentRevision((n) => n + 1)}
             onSessionChanged={sessionLife.handleSessionChanged}
             onPublishFeedback={(message, action) => feedback.publishFeedback(message, "check", action)}
+            onSaveToOwner={(input) => { runningSaves.startSharePageSave(input); }}
+            ownerSaveState={ownerSaveState}
+            onRetryOwnerMove={shareRecord ? () => { void runningSaves.retryShareMove(shareRecord.key); } : undefined}
+            onReconcileOwner={shareRecord ? () => { void runningSaves.reconcileSharePage(shareRecord.key); } : undefined}
+            onDismissOwner={shareRecord ? () => runningSaves.dismiss(shareRecord.key) : undefined}
           />
-        )}
+          );
+        }}
       >
         <div className="mp-sr-only" aria-live="polite">
           {feedback.appAnnouncement ? <span key={feedback.appAnnouncement.key}>{feedback.appAnnouncement.text}</span> : null}
@@ -654,6 +746,20 @@ function WorkspaceApp({
           upload={upload} cloud={cloud} logoutGuard={logoutGuard}
           closeGuard={closeGuard}
           quota={quotaDialog}
+          onSubmitCloudLinks={(input) => {
+            cloud.setCloudCreateOpen(false);
+            runningSaves.startLinksSave({ surface: "cloud-create", target: input.target, lines: input.lines });
+          }}
+          restoredCloudCreate={runningSaves.activeRecord?.surface === "cloud-create" && runningSaves.activeRecord.linksInput && runningSaves.activeRecord.result?.kind === "links"
+            ? {
+                recordKey: runningSaves.activeRecord.key,
+                target: runningSaves.activeRecord.linksInput.target,
+                lines: runningSaves.activeRecord.linksInput.lines,
+                items: runningSaves.activeRecord.result.items,
+                onClose: runningSaves.closeActiveRecord,
+                onReconcileItem: (operationId) => { void runningSaves.reconcileLink(runningSaves.activeRecord!.key, operationId); },
+              }
+            : null}
           onFindDuplicates={duplicatesPort && !isRestoring ? () => duplicatesFlow.open({ kind: "all" }) : undefined}
         />
         {collectionsPort && !isRestoring && collectionPickerRequest && collectionPickerRequest.sessionId === session.sessionId ? (
@@ -674,15 +780,95 @@ function WorkspaceApp({
         <Toast key={feedback.appToast.key} message={feedback.appToast.message} icon={feedback.appToast.icon}
           action={feedback.appToast.action} renewal={feedback.appToast.renewal} onDone={feedback.dismissAppToast} />
       ) : null}
-      {/* CLIP-3a: one clipboard modal at a time, magnet first; a pending share
-          hit shows once the magnet dialog is dismissed. */}
-      {clipboard.magnetHit && cloudPort && canCreateCloud ? (
+      {/* LC-124 R3: restored failed/partial/unknown save record, or live clipboard modal (at most one visible). */}
+      {restoredMagnetOutcome && runningSaves.activeRecord?.linksInput?.hit && cloudPort && canCreateCloud ? (
+        <ClipboardMagnetDialog
+          key={runningSaves.activeRecord.key}
+          hit={runningSaves.activeRecord.linksInput.hit}
+          sessionId={session.sessionId}
+          port={cloudPort}
+          target={runningSaves.activeRecord.linksInput.target}
+          onTargetChange={cloud.setCloudTarget}
+          listFolders={drivePort.listFolders}
+          onOpenAdvanced={() => {
+            const hit = runningSaves.activeRecord?.linksInput?.hit;
+            runningSaves.closeActiveRecord();
+            if (hit) {
+              cloud.appendCloudGrant({
+                grantId: hit.grantId,
+                displayName: hit.displayName,
+                kind: hit.kind === "magnet" ? "magnet" : "url",
+              });
+            }
+          }}
+          initialOutcome={restoredMagnetOutcome}
+          onReconcile={(operationId) => { void runningSaves.reconcileLink(runningSaves.activeRecord!.key, operationId); }}
+          onSubmit={(target) => {
+            const record = runningSaves.activeRecord!;
+            const hit = record.linksInput!.hit!;
+            runningSaves.startLinksSave({
+              key: record.key,
+              surface: "magnet-card",
+              target,
+              hit,
+              lines: [{ index: 0, kind: hit.kind === "magnet" ? "magnet" : "url", grantId: hit.grantId, displayName: hit.displayName }],
+            });
+          }}
+          onClose={runningSaves.closeActiveRecord}
+        />
+      ) : runningSaves.activeRecord?.surface === "clipboard-share" && runningSaves.activeRecord.shareInput?.mode === "grant" && runningSaves.activeRecord.result?.kind === "share" ? (
+        <ClipboardShareCardDialog
+          key={runningSaves.activeRecord.key}
+          share={{ grantId: runningSaves.activeRecord.shareInput.grantId, hasPasscode: Boolean(runningSaves.activeRecord.shareInput.passcode) }}
+          sessionId={session.sessionId}
+          port={activeClipSharePort}
+          listFolders={drivePort.listFolders}
+          initialState={{
+            phase: runningSaves.activeRecord.result.status === "saved" ? "failed" : runningSaves.activeRecord.result.status,
+            title: runningSaves.activeRecord.shareInput.title,
+            itemCount: runningSaves.activeRecord.shareInput.itemCount,
+            sizeBytes: runningSaves.activeRecord.shareInput.sizeBytes,
+            passcode: runningSaves.activeRecord.shareInput.passcode,
+            passcodeError: runningSaves.activeRecord.result.passcodeError === "invalid"
+              ? zhCN.clipboard.sharePasscodeInvalid
+              : runningSaves.activeRecord.result.passcodeError === "required"
+                ? zhCN.clipboard.sharePasscodeRequired
+                : null,
+            target: runningSaves.activeRecord.shareInput.target,
+            stayInShared: runningSaves.activeRecord.shareInput.stayInShared,
+            failureReason: runningSaves.activeRecord.result.errorMessage,
+            savedCount: runningSaves.activeRecord.result.savedCount,
+            failedCount: runningSaves.activeRecord.result.failedCount,
+            landedFolder: runningSaves.activeRecord.result.landedFolder,
+            unavailableReason: runningSaves.activeRecord.result.unavailableReason,
+          }}
+          onSave={(input) => {
+            const key = runningSaves.activeRecord!.key;
+            runningSaves.startShareGrantSave({ key, ...input });
+          }}
+          onClose={runningSaves.closeActiveRecord}
+          onOpenFolder={(folderId, folderName) => {
+            runningSaves.closeActiveRecord();
+            openFolderFromClipboard({ folderId, folderName });
+          }}
+          onViewFiles={runningSaves.closeActiveRecord}
+        />
+      ) : clipboard.magnetHit && cloudPort && canCreateCloud ? (
         <ClipboardMagnetDialog key={clipboard.magnetHit.grantId} hit={clipboard.magnetHit}
           sessionId={session.sessionId} port={cloudPort}
           target={cloud.cloudTarget} onTargetChange={cloud.setCloudTarget}
           listFolders={drivePort.listFolders}
           onOpenAdvanced={clipboard.openClipboardMagnetAdvanced}
-          onOpenTasks={(taskIds) => { clipboard.setMagnetHit(null); cloud.openAddedTasks(taskIds); }}
+          onSubmit={(target) => {
+            const hit = clipboard.magnetHit!;
+            clipboard.setMagnetHit(null);
+            runningSaves.startLinksSave({
+              surface: "magnet-card",
+              target,
+              hit,
+              lines: [{ index: 0, kind: hit.kind === "magnet" ? "magnet" : "url", grantId: hit.grantId, displayName: hit.displayName }],
+            });
+          }}
           onClose={() => clipboard.setMagnetHit(null)} />
       ) : clipboard.clipboardHit ? (
         <ClipboardShareCardDialog
@@ -691,6 +877,10 @@ function WorkspaceApp({
           sessionId={session.sessionId}
           port={activeClipSharePort}
           listFolders={drivePort.listFolders}
+          onSave={(input) => {
+            clipboard.setClipboardHit(null);
+            runningSaves.startShareGrantSave(input);
+          }}
           onClose={() => clipboard.setClipboardHit(null)}
           onOpenFolder={(folderId, folderName) => {
             clipboard.setClipboardHit(null);

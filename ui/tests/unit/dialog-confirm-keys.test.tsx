@@ -133,7 +133,7 @@ const CASES: DialogCase[] = [
   { name: "ClipboardMagnetDialog", focus: "confirm",
     ui: (onClose) => <ClipboardMagnetDialog sessionId="s" port={{ createTasks: vi.fn() }} target={{ id: null, name: "全部文件" }}
       hit={{ kind: "magnet", grantId: "g", fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", displayName: "演示" }}
-      onTargetChange={noop} onOpenAdvanced={noop} onOpenTasks={noop} onClose={onClose} /> },
+      onTargetChange={noop} onOpenAdvanced={noop} onSubmit={noop} onClose={onClose} /> },
   { name: "ClipboardShareCard", focus: "confirm",
     ready: () => screen.findByText("夏日旅行"),
     ui: (onClose) => (

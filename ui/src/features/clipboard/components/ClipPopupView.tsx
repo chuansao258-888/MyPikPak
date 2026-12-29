@@ -2,19 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Icon, IconButton, InlineNotice } from "../../../components";
 import { Truncate } from "../../../components/Truncate";
 import { useShortcut } from "../../../components/shortcuts";
-import { newRequestId } from "../../../domain/id";
-import { portErrorCode } from "../../../domain/portError";
-import { clipPopupCreateKind } from "../../../domain/clipboard";
-import type { ClipPopupPayload } from "../../../domain/clipboard";
-import type { CloudAdmissionItem, CloudTarget } from "../../../domain/cloud";
+import type { ClipPopupHandOverInput, ClipPopupPayload } from "../../../domain/clipboard";
+import type { CloudTarget } from "../../../domain/cloud";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PickerFolder } from "../../../components";
 import type { ClipboardCreatePort } from "../state/types";
-import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
-import { ClipboardShareCard, type ClipShareCardPort } from "./ClipboardShareCard";
+import { ClipboardLinkCard } from "./ClipboardLinkCard";
+import { ClipboardShareCard, type ClipShareCardPort, type ClipShareSaveSubmit } from "./ClipboardShareCard";
 import { ClipboardTargetPicker } from "./ClipboardTargetPicker";
 import { ClipboardTargetRow } from "./ClipboardTargetRow";
-import { useAutoCloseCountdown } from "../hooks/useAutoCloseCountdown";
 import { useLinkPreview } from "../hooks/useLinkPreview";
 
 const labels = zhCN.clipboard;
@@ -42,24 +38,21 @@ export interface ClipPopupViewProps {
   sharePort?: ClipShareCardPort;
   /** LC-115: popup 「查看文件夹」 raises the workspace and opens the saved folder. */
   onOpenFolder?: (folderId: string | null, folderName: string) => void;
+  /** LC-124 R6: hands the save order to the workspace and closes ONLY when accepted. */
+  onHandOver?: (input: ClipPopupHandOverInput) => Promise<void>;
   listFolders?: (input: {
     parentId: string | null;
     cursor?: string | null;
     expectedSessionId: string;
   }) => Promise<{ items: PickerFolder[]; nextCursor: string | null }>;
   autoSubmitOnOpen?: boolean;
-  /** Test seam: how long the success card stays up before the popup closes. */
-  closeDelayMs?: number;
 }
 
-type Phase = "confirm" | "submitting" | "result";
-
 /**
- * LNK-1/LNK-3: the independent clipboard window. A single link uses the
- * official landing card (cover with close button, title, 云下载, folder row);
- * the summary window for more than five links keeps its list layout.
- * L06: every branch has a way out, Escape always closes, and a stale
- * submission can never repaint the window.
+ * LNK-1/LNK-3 / LC-124 R6: the independent clipboard window. It hands its save
+ * order to the workspace via `clip_popup_hand_over` and closes only after the
+ * host confirms receipt; if refused, the window stays open with the reason.
+ * Waiting, countdown and success phases are removed.
  */
 export function ClipPopupView({
   payload,
@@ -71,26 +64,25 @@ export function ClipPopupView({
   onOpenMain,
   sharePort,
   onOpenFolder,
+  onHandOver,
   listFolders,
   autoSubmitOnOpen = AUTO_SUBMIT_ON_OPEN,
-  closeDelayMs = 4_000,
 }: ClipPopupViewProps) {
-  const [phase, setPhase] = useState<Phase>("confirm");
   const [items, setItems] = useState(payload.items);
-  const [admissions, setAdmissions] = useState<CloudAdmissionItem[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [handingOver, setHandingOver] = useState(false);
+  const [handOverError, setHandOverError] = useState<string | null>(null);
   const [choosingTarget, setChoosingTarget] = useState(false);
   const mounted = useRef(true);
   const requestSeq = useRef(0);
   mounted.current = true;
+
   // CLD-PV-2 (R6): only a single-link popup previews; the summary never does.
   const singleGrantId = !payload.summary && items.length === 1 ? items[0]?.grantId ?? "" : "";
   const { preview, resourceStatus } = useLinkPreview({
     grantId: singleGrantId,
     sessionId,
     port: singleGrantId ? port : null,
-    submitted: phase !== "confirm",
+    submitted: false,
   });
   const blocked = singleGrantId !== "" && (resourceStatus === "limited" || resourceStatus === "error");
 
@@ -102,61 +94,64 @@ export function ClipPopupView({
     onClose();
   }, [onClose]);
 
-  // L06: the window is frameless, always-on-top and taskbar-less, so Escape is
-  // the only keyboard exit a user can always reach.
   useShortcut("clip-popup.dismiss", "Escape", (context) => {
     if (choosingTarget) return;
     context.event.preventDefault();
     dismiss();
   }, { scope: "window", preventDefault: false });
 
-  const submit = useCallback(async () => {
+  const submitLinks = useCallback(async () => {
+    if (handingOver || items.length === 0 || !onHandOver) return;
     const seq = ++requestSeq.current;
-    if (items.length === 0) {
-      setFailed(true);
-      setErrorCode(null);
-      setPhase("result");
-      return;
-    }
-    setPhase("submitting");
-    setFailed(false);
-    setErrorCode(null);
+    setHandingOver(true);
+    setHandOverError(null);
     try {
-      const requestId = newRequestId();
-      const result = await port.createTasks({
+      await onHandOver({
         expectedSessionId: sessionId,
-        requestId,
         targetFolderId: target.id,
-        lines: items.map((item, index) => ({
-          index,
-          kind: clipPopupCreateKind(item.kind),
-          grantId: item.grantId,
-          operationId: `${requestId}-${index}`,
-        })),
+        targetFolderName: target.name,
+        grantIds: items.map((item) => item.grantId),
       });
       if (!mounted.current || seq !== requestSeq.current) return;
-      setAdmissions(result);
-      setFailed(result.length === 0 || result.some((item) => item.outcome === "failed"));
-      setErrorCode(result.find((item) => item.outcome === "failed")?.errorCode ?? null);
-      setPhase("result");
-    } catch (error) {
+      onClose();
+    } catch {
       if (!mounted.current || seq !== requestSeq.current) return;
-      setFailed(true);
-      setErrorCode(portErrorCode(error));
-      setPhase("result");
+      setHandOverError(labels.popupHandOverFailed);
+      setHandingOver(false);
     }
-  }, [items, port, sessionId, target.id]);
+  }, [handingOver, items, onClose, onHandOver, sessionId, target.id, target.name]);
+
+  const submitShare = useCallback(async (input: ClipShareSaveSubmit) => {
+    if (handingOver || !onHandOver) return;
+    const seq = ++requestSeq.current;
+    setHandingOver(true);
+    setHandOverError(null);
+    try {
+      await onHandOver({
+        expectedSessionId: sessionId,
+        targetFolderId: input.stayInShared ? null : input.target.id,
+        targetFolderName: input.target.name,
+        passcode: input.passcode,
+        stayInShared: input.stayInShared,
+        title: input.title,
+        itemCount: input.itemCount,
+        sizeBytes: input.sizeBytes,
+      });
+      if (!mounted.current || seq !== requestSeq.current) return;
+      onClose();
+    } catch {
+      if (!mounted.current || seq !== requestSeq.current) return;
+      setHandOverError(labels.popupHandOverFailed);
+      setHandingOver(false);
+    }
+  }, [handingOver, onClose, onHandOver, sessionId]);
 
   useEffect(() => {
-    if (!autoSubmitOnOpen) return;
-    void submit();
-    // Runs once on open; `submit` is stable for the initial payload.
+    if (!autoSubmitOnOpen || payload.share) return;
+    void submitLinks();
+    // Runs once on open; `submitLinks` is stable for the initial payload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const succeeded = phase === "result" && !failed;
-  const submitting = phase === "submitting";
-  const shownCountdown = useAutoCloseCountdown(succeeded, closeDelayMs, dismiss);
 
   const removeItem = (grantId: string) => {
     const next = items.filter((item) => item.grantId !== grantId);
@@ -165,14 +160,9 @@ export function ClipPopupView({
   };
 
   const single = !payload.summary ? items[0] ?? null : null;
-  const admission = admissions?.[0] ?? null;
-  const cardPhase: ClipboardCardPhase = phase;
-  const reason = errorCode ? labels.popupFailureReasons[errorCode] ?? null : null;
   const title = payload.summary
     ? labels.popupSummaryTitle(items.length)
-    : succeeded
-      ? labels.popupAddedTitle
-      : labels.popupTitle;
+    : labels.popupTitle;
 
   if (payload.share && sharePort) {
     return (
@@ -188,11 +178,11 @@ export function ClipPopupView({
             onOpenFolder?.(folderId, folderName);
             dismiss();
           }}
+          onSave={(input) => { void submitShare(input); }}
+          handOverError={handOverError}
           onViewFiles={dismiss}
           draggable
           pickerVariant="sheet"
-          autoClose
-          closeDelayMs={closeDelayMs}
         />
       </section>
     );
@@ -205,51 +195,50 @@ export function ClipPopupView({
     >
       {single ? (
         <>
-          <ClipboardLinkCard hit={single} phase={cardPhase} admission={admission} failed={failed}
-            preview={preview} resourceStatus={resourceStatus} target={target}
-            onClose={submitting ? undefined : dismiss} closeLabel={zhCN.common.close}
-            failureReason={reason} draggable />
+          <ClipboardLinkCard
+            hit={single}
+            phase={handOverError ? "result" : "confirm"}
+            admission={null}
+            failed={Boolean(handOverError)}
+            preview={preview}
+            resourceStatus={resourceStatus}
+            target={target}
+            onClose={dismiss}
+            closeLabel={zhCN.common.close}
+            failureReason={handOverError}
+            draggable
+          />
 
           <div className="mp-clipboard-dialog-actions mp-clipboard-card-actions">
-            {phase === "confirm" ? (
-              <Button variant="primary" className="mp-clip-popup-add" pending={submitting} disabled={blocked}
-                onClick={() => { void submit(); }}>
-                {labels.downloadAction}
-              </Button>
-            ) : phase === "submitting" ? (
-              <>
-                <Button variant="primary" className="mp-clip-popup-add" pending disabled>
-                  {labels.downloadAction}
-                </Button>
-                <Button variant="ghost" className="mp-clip-popup-cancel" onClick={dismiss}>
-                  {labels.popupCancel}
-                </Button>
-              </>
-            ) : failed ? (
-              <Button variant="primary" className="mp-clip-popup-retry" pending={submitting}
-                onClick={() => { void submit(); }}>
+            {handOverError ? (
+              <Button
+                variant="primary"
+                className="mp-clip-popup-retry"
+                pending={handingOver}
+                disabled={handingOver}
+                onClick={() => { void submitLinks(); }}
+              >
                 {labels.popupRetry}
               </Button>
             ) : (
-              <>
-                {onOpenMain ? (
-                  <Button variant="secondary" className="mp-clip-popup-open-main"
-                    onClick={() => { onOpenMain(); dismiss(); }}>
-                    {labels.popupOpenMain}
-                  </Button>
-                ) : null}
-                <Button variant="ghost" className="mp-clip-popup-close" onClick={dismiss}>
-                  {labels.popupCloseCountdown(shownCountdown)}
-                </Button>
-              </>
+              <Button
+                variant="primary"
+                className="mp-clip-popup-add"
+                pending={handingOver}
+                disabled={blocked || handingOver}
+                onClick={() => { void submitLinks(); }}
+              >
+                {labels.downloadAction}
+              </Button>
             )}
           </div>
 
-          {phase !== "result" || failed ? (
-            <ClipboardTargetRow target={target} variant="plain"
-              canChoose={Boolean(listFolders) && phase !== "submitting"}
-              onChoose={() => setChoosingTarget(true)} />
-          ) : null}
+          <ClipboardTargetRow
+            target={target}
+            variant="plain"
+            canChoose={Boolean(listFolders) && !handingOver}
+            onChoose={() => setChoosingTarget(true)}
+          />
         </>
       ) : (
         <>
@@ -268,30 +257,50 @@ export function ClipPopupView({
                     {labels.linkType(item.kind)}
                   </span>
                   <Truncate text={item.displayName} className="mp-clip-popup-summary-name" />
-                  {phase === "confirm" ? (
-                    <IconButton size="sm" tone="danger"
-                      label={labels.popupRemove(item.displayName)} onClick={() => removeItem(item.grantId)}>
-                      <Icon name="x" size={14} />
-                    </IconButton>
-                  ) : null}
+                  <IconButton
+                    size="sm"
+                    tone="danger"
+                    label={labels.popupRemove(item.displayName)}
+                    onClick={() => removeItem(item.grantId)}
+                  >
+                    <Icon name="x" size={14} />
+                  </IconButton>
                 </li>
               ))}
             </ul>
-            {succeeded ? <span className="mp-clip-popup-done">{labels.popupDone}</span> : null}
           </div>
 
-          {phase === "confirm" ? (
-            <ClipboardTargetRow target={target} canChoose={Boolean(listFolders)}
-              onChoose={() => setChoosingTarget(true)} />
-          ) : null}
+          <ClipboardTargetRow
+            target={target}
+            canChoose={Boolean(listFolders) && !handingOver}
+            onChoose={() => setChoosingTarget(true)}
+          />
 
-          {failed ? <InlineNotice tone="error" message={reason ? labels.popupFailedWithReason(reason) : labels.popupFailed} /> : null}
+          {handOverError ? <InlineNotice tone="error" message={handOverError} /> : null}
 
           <div className="mp-clipboard-dialog-actions">
-            {succeeded ? <span className="mp-clip-popup-countdown" role="status">{labels.popupCountdown(shownCountdown)}</span> : null}
-            {phase === "confirm" ? (
+            {handOverError ? (
               <>
-                <Button variant="primary" className="mp-clip-popup-add-all" pending={submitting} onClick={() => { void submit(); }}>
+                <Button
+                  variant="primary"
+                  className="mp-clip-popup-retry"
+                  pending={handingOver}
+                  disabled={handingOver}
+                  onClick={() => { void submitLinks(); }}
+                >
+                  {labels.popupRetry}
+                </Button>
+                <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="primary"
+                  className="mp-clip-popup-add-all"
+                  pending={handingOver}
+                  disabled={handingOver}
+                  onClick={() => { void submitLinks(); }}
+                >
                   {labels.popupAddAll}
                 </Button>
                 {onOpenMain ? (
@@ -301,35 +310,19 @@ export function ClipPopupView({
                 ) : null}
                 <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>
               </>
-            ) : phase === "submitting" ? (
-              <>
-                <span className="mp-clipboard-preview-busy">{labels.submitting}</span>
-                <Button variant="ghost" className="mp-clip-popup-cancel" onClick={dismiss}>{labels.popupCancel}</Button>
-              </>
-            ) : failed ? (
-              <>
-                <Button variant="primary" className="mp-clip-popup-retry" pending={submitting} onClick={() => { void submit(); }}>
-                  {labels.popupRetry}
-                </Button>
-                <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>
-              </>
-            ) : (
-              <>
-                {onOpenMain ? (
-                  <Button variant="secondary" className="mp-clip-popup-open-main" onClick={() => { onOpenMain(); dismiss(); }}>
-                    {labels.popupOpenMain}
-                  </Button>
-                ) : null}
-                <Button variant="ghost" className="mp-clip-popup-close" onClick={dismiss}>{zhCN.common.close}</Button>
-              </>
             )}
           </div>
         </>
       )}
 
       {choosingTarget && listFolders ? (
-        <ClipboardTargetPicker sessionId={sessionId} listFolders={listFolders} variant="sheet"
-          onClose={() => setChoosingTarget(false)} onConfirm={onTargetChange} />
+        <ClipboardTargetPicker
+          sessionId={sessionId}
+          listFolders={listFolders}
+          variant="sheet"
+          onClose={() => setChoosingTarget(false)}
+          onConfirm={onTargetChange}
+        />
       ) : null}
     </section>
   );

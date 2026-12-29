@@ -503,3 +503,61 @@ fn lc104_switches_hold_for_every_topic() {
         }
     });
 }
+
+#[test]
+fn lc124_save_announce_topics_texts_focus_and_switches() {
+    use NotificationTopic::*;
+    for (topic, done, failed, expected_title, expected_body) in [
+        (ShareSave, 1, 0, "转存完成", "已保存 1 项"),
+        (ShareSave, 3, 0, "转存完成", "已保存 3 项"),
+        (ShareSave, 2, 1, "转存没有成功", "2 项已保存，1 项失败"),
+        (ShareSave, 0, 2, "转存没有成功", "2 项失败"),
+        (CloudAdd, 1, 0, "已加入云下载", "1 个任务"),
+        (CloudAdd, 2, 1, "没有加入云下载", "2 个已加入，1 个失败"),
+        (CloudAdd, 0, 1, "没有加入云下载", "1 个失败"),
+    ] {
+        let (title, body) = notification_copy(&NotificationSummary {
+            topic,
+            done,
+            none: 0,
+            failed,
+        });
+        assert_eq!(title, expected_title);
+        assert_eq!(body, expected_body);
+    }
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        // Silent when main window is focused.
+        let port = Arc::new(FakeNotificationPort::default());
+        let bridge = NotificationBridge::new(port.clone());
+        bridge.set_focused(true);
+        bridge.announce(ShareSave, 2, 0).await;
+        bridge.announce(CloudAdd, 1, 1).await;
+        assert!(port.delivered().is_empty());
+
+        // Delivers when unfocused; respects completion/failure switches.
+        bridge.set_focused(false);
+        bridge.set_enabled(false, true);
+        bridge.announce(ShareSave, 2, 0).await;
+        assert!(port.delivered().is_empty());
+        bridge.announce(ShareSave, 2, 1).await;
+        assert_eq!(port.delivered().len(), 1);
+        assert_eq!(port.delivered()[0].done, 0);
+        assert_eq!(port.delivered()[0].failed, 1);
+
+        bridge.set_enabled(true, false);
+        bridge.announce(CloudAdd, 3, 2).await;
+        assert_eq!(port.delivered().len(), 2);
+        assert_eq!(port.delivered()[1].topic, CloudAdd);
+        assert_eq!(port.delivered()[1].done, 3);
+        assert_eq!(port.delivered()[1].failed, 0);
+
+        // Non-save topics are ignored by announce.
+        bridge.announce(Upload, 5, 0).await;
+        assert_eq!(port.delivered().len(), 2);
+    });
+}

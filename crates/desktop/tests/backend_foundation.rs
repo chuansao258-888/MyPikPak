@@ -3397,6 +3397,8 @@ const MUTATING_COMMANDS: &[&str] = &[
     "drive_rename",
     "drive_set_starred",
     // cloud
+    "clip_popup_hand_over",
+    "clip_popup_take_save_orders",
     "cloud_clear_tasks",
     "cloud_create_tar_pack",
     "cloud_create_tasks",
@@ -3521,6 +3523,7 @@ const READ_OR_SUBSCRIBE_COMMANDS: &[&str] = &[
     // Window navigation only (focus workspace + emit event), no data mutation.
     "clip_popup_open_main",
     "clip_popup_open_folder",
+    "save_announce",
     // Window presentation only (show/focus/hide the main window), no data
     // mutation; startup paint state is presentation, not user data.
     "window_main_ready",

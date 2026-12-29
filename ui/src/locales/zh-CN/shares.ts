@@ -153,6 +153,7 @@ export const shares = {
     savedFeedback: "已保存到网盘",
     savedAt: (name: string) => `已保存到「${name}」`,
     moveFailed: (landing: string, target: string) => `已保存到「${landing}」，没能移到「${target}」`,
+    moveFailedMany: (landing: string, count: number) => `已保存到「${landing}」，没能移到 ${count} 个目标文件夹`,
     openFolder: "查看文件夹",
     retryMove: "再试一次",
     reconciledFeedback: "已核对转存结果",

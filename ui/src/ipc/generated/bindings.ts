@@ -189,6 +189,12 @@ export const commands = {
 	 *  share was saved (`clipboard://open-folder`).
 	 */
 	clipPopupOpenFolder: (input: ClipPopupOpenFolderInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_open_folder", { input }, options),
+	/**  LC-124 R6: hands the popup's save order over to the workspace window. */
+	clipPopupHandOver: (input: ClipPopupHandOverInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_hand_over", { input }, options),
+	/**  LC-124 R6: drains queued popup save orders for `expected_session_id`. */
+	clipPopupTakeSaveOrders: (input: ClipPopupTakeOrdersInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ClipPopupSaveOrderDto_Serialize[]>("clip_popup_take_save_orders", { input }, options),
+	/**  LC-124 R7: announces one finished save through `NotificationBridge`. */
+	saveAnnounce: (input: SaveAnnounceInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_announce", { input }, options),
 	/**
 	 *  LC-115: resolves the share behind a clipboard grant. A passcode in the grant
 	 *  is used when the input supplies none; a verified passcode is kept in the grant.
@@ -565,6 +571,10 @@ export type ClipPopupItemDto = {
 	displayName: string,
 };
 
+export type ClipPopupHandOverInputDto_Deserialize = { expectedSessionId: string; targetFolderId: string | null; targetFolderName: string; passcode?: string | null; stayInShared?: boolean; title?: string | null; itemCount?: number | null; sizeBytes?: number | null; grantIds?: string[] | null };
+export type ClipPopupSaveOrderDto_Serialize = ({ kind: "links" } & { sessionId: string; items: ClipboardMagnetHitDto[]; targetFolderId: string | null; targetFolderName: string }) | ({ kind: "share" } & { sessionId: string; share: ClipPopupShareDto; title: string | null; itemCount: number | null; sizeBytes: number | null; passcode: string | null; targetFolderId: string | null; targetFolderName: string; stayInShared: boolean });
+export type ClipPopupTakeOrdersInputDto_Deserialize = { expectedSessionId: string };
+export type SaveAnnounceInputDto_Deserialize = { topic: "share_save" | "cloud_add"; done: number; failed: number };
 export type ClipPopupOpenFolderEventDto = ClipPopupOpenFolderEventDto_Serialize | ClipPopupOpenFolderEventDto_Deserialize;
 
 export type ClipPopupOpenFolderEventDto_Deserialize = {

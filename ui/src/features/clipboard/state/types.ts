@@ -1,4 +1,4 @@
-import type { ClipPopupShare, ClipboardMagnetHit } from "../../../domain/clipboard";
+import type { ClipPopupSaveOrder, ClipPopupShare, ClipboardMagnetHit } from "../../../domain/clipboard";
 import type { CloudAdmissionItem } from "../../../domain/cloud";
 import type { LinkPreviewPort } from "../hooks/useLinkPreview";
 
@@ -44,4 +44,10 @@ export interface ClipboardPort {
   subscribeOpenShare?(onOpen: (input: { shareCode: string; passcode: string | null }) => void): () => void;
   /** LC-115: popup 「查看文件夹」 opens the folder in the workspace. */
   subscribeOpenFolder?(onOpen: (input: { folderId: string | null; folderName: string }) => void): () => void;
+  /** LC-124 R6: drain popup save orders queued for this session. */
+  takeSaveOrders?(input: { expectedSessionId: string }): Promise<ClipPopupSaveOrder[]>;
+  /** LC-124 R6: notified when a popup hands a save order to the workspace. */
+  subscribeSaveOrder?(onOrder: () => void): () => void;
+  /** LC-124 R7: announce a finished save for unfocused Windows notifications. */
+  saveAnnounce?(input: { topic: "share_save" | "cloud_add"; done: number; failed: number }): Promise<void>;
 }

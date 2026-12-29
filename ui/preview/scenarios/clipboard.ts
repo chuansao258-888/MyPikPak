@@ -57,6 +57,8 @@ export const SHARE_PREVIEW_KINDS = new Set([
   "share-error",
   "share-partial",
   "share-unknown",
+  "share-held",
+  "share-space-full",
 ]);
 
 export function createSyntheticClipSharePort(kind = "share"): ClipShareCardPort {
@@ -71,9 +73,16 @@ export function createSyntheticClipSharePort(kind = "share"): ClipShareCardPort 
       return { status: "ok", title: "夏日旅行", itemCount: 128, sizeBytes: 2_469_606_195 };
     },
     async saveShare(input) {
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (kind === "share-held") {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
       if (kind === "share-pass" && input.passcode !== "k7f2") {
         throw { code: "passcode_invalid", messageKey: "share.passcode_invalid", retry: "manual" };
+      }
+      if (kind === "share-space-full") {
+        throw { code: "drive_space_full", messageKey: "drive.space_full", retry: "manual" };
       }
       if (kind === "share-unknown") {
         throw { code: "outcome_unknown", messageKey: "share.mutation_unknown", retry: "reconcile" };

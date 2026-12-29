@@ -1155,3 +1155,88 @@ fn lc115_code_and_password_stay_in_the_host() {
         assert!(!debug.contains(SHARE_PASS_A), "{debug}");
     });
 }
+
+#[test]
+fn sr5_save_order_queue_refuses_new_when_full() {
+    use mypikpak_desktop::wiring::clip_popup::ClipPopupSaveOrder;
+
+    const CAP: usize = 32;
+    let (state, _host) = cloud_state("sr5-full", false);
+    let make_order = |name: String| ClipPopupSaveOrder::Links {
+        session_id: "s1".into(),
+        hits: vec![],
+        target_folder_id: None,
+        target_folder_name: name,
+    };
+
+    for i in 0..CAP {
+        state
+            .push_clip_popup_save_order(make_order(format!("folder-{i}")))
+            .expect("within capacity");
+    }
+
+    let err = state
+        .push_clip_popup_save_order(make_order("overflow".into()))
+        .expect_err("must refuse above cap");
+    assert_eq!(err, mypikpak_domain::error::DomainError::RateLimited);
+
+    let taken = state.take_clip_popup_save_orders("s1");
+    assert_eq!(taken.len(), CAP);
+    let first_name = match &taken[0] {
+        ClipPopupSaveOrder::Links {
+            target_folder_name, ..
+        } => target_folder_name.as_str(),
+        _ => panic!("expected links order"),
+    };
+    let last_name = match taken.last().unwrap() {
+        ClipPopupSaveOrder::Links {
+            target_folder_name, ..
+        } => target_folder_name.as_str(),
+        _ => panic!("expected links order"),
+    };
+    assert_eq!(first_name, "folder-0", "oldest order must be kept");
+    assert_eq!(
+        last_name,
+        format!("folder-{}", CAP - 1),
+        "newest accepted order must be kept"
+    );
+}
+
+#[test]
+fn sr5_take_save_orders_drops_other_sessions() {
+    use mypikpak_desktop::wiring::clip_popup::{ClipPopupSaveOrder, ClipPopupShare};
+
+    let (state, _host) = cloud_state("sr5-sessions", false);
+    state
+        .push_clip_popup_save_order(ClipPopupSaveOrder::Share {
+            session_id: "s1".into(),
+            share: ClipPopupShare {
+                grant_id: "g1".into(),
+                has_passcode: true,
+            },
+            title: Some("secret".into()),
+            item_count: Some(1),
+            size_bytes: None,
+            passcode: Some("1234".into()),
+            target_folder_id: None,
+            target_folder_name: "Pack From Shared".into(),
+            stay_in_shared: true,
+        })
+        .unwrap();
+    state
+        .push_clip_popup_save_order(ClipPopupSaveOrder::Links {
+            session_id: "s2".into(),
+            hits: vec![],
+            target_folder_id: None,
+            target_folder_name: "s2-folder".into(),
+        })
+        .unwrap();
+
+    let s2_orders = state.take_clip_popup_save_orders("s2");
+    assert_eq!(s2_orders.len(), 1);
+    let s1_orders = state.take_clip_popup_save_orders("s1");
+    assert!(
+        s1_orders.is_empty(),
+        "orders of another session must be dropped when workspace takes its own"
+    );
+}

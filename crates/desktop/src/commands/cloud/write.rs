@@ -96,8 +96,8 @@ pub async fn cloud_create_tasks<R: Runtime>(
     state: State<'_, AppState>,
     input: CloudCreateInput,
 ) -> Result<Vec<CloudAdmissionDto>, IpcError> {
-    // CLD-POP-4: the independent popup submits its own popup-bound grants.
-    require_scope(&window, WindowScope::WorkspaceOrClipPopup)?;
+    // LC-124 R6: only the workspace creates tasks; the popup hands its order over.
+    require_scope(&window, WindowScope::Workspace)?;
     timed_command(
         &state,
         CREATE_OPERATION,

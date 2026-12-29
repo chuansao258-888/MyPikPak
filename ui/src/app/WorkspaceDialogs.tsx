@@ -1,7 +1,8 @@
 import { lazy, Suspense } from "react";
 import { Button, Dialog, FolderPickerDialog } from "../components";
 import { UploadConflictDialog } from "../features/uploads";
-import type { CloudPort } from "../features/cloud-downloads";
+import type { CloudAdmissionItem, CloudTarget } from "../domain/cloud";
+import type { CloudCreateSubmitLine, CloudPort } from "../features/cloud-downloads";
 import { GLOBAL_DISPLAY_KEY, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError } from "../features/files";
 import { ShareCreateDialog, type SharePort } from "../features/shares";
 import type { SettingsPort } from "../features/settings";
@@ -59,6 +60,15 @@ export interface WorkspaceDialogsProps {
   logoutGuard: ReturnType<typeof useLogoutGuard>;
   closeGuard: ReturnType<typeof useCloseGuard>;
   quota: ReturnType<typeof useQuotaDialog>;
+  onSubmitCloudLinks?: (input: { target: CloudTarget; lines: CloudCreateSubmitLine[] }) => void;
+  restoredCloudCreate?: {
+    recordKey: string;
+    target: CloudTarget;
+    lines: CloudCreateSubmitLine[];
+    items: CloudAdmissionItem[];
+    onClose: () => void;
+    onReconcileItem: (operationId: string) => void;
+  } | null;
   onFindDuplicates?: () => void;
 }
 
@@ -86,6 +96,8 @@ export function WorkspaceDialogs({
   logoutGuard,
   closeGuard,
   quota,
+  onSubmitCloudLinks,
+  restoredCloudCreate,
   onFindDuplicates,
 }: WorkspaceDialogsProps) {
   const { draft } = upload;
@@ -161,7 +173,32 @@ export function WorkspaceDialogs({
           }}
         />
       ) : null}
-      {cloud.cloudCreateOpen && cloudPort && canCreateCloud ? (
+      {restoredCloudCreate && cloudPort && canCreateCloud ? (
+        <Suspense fallback={null}><CloudCreateDialog
+          key={restoredCloudCreate.recordKey}
+          sessionId={sessionId}
+          port={cloudPort}
+          target={restoredCloudCreate.target}
+          listFolders={drivePort.listFolders}
+          canReconcile={canReconcileCloud}
+          originElement={null}
+          initialState={{ lines: restoredCloudCreate.lines, items: restoredCloudCreate.items }}
+          onSubmitLinks={(input) => {
+            restoredCloudCreate.onClose();
+            onSubmitCloudLinks?.(input);
+          }}
+          onReconcileItem={restoredCloudCreate.onReconcileItem}
+          onClose={restoredCloudCreate.onClose}
+          onCreated={() => cloud.setCloudRefreshToken((n) => n + 1)}
+          onOpenTasks={(taskIds, filter) => {
+            restoredCloudCreate.onClose();
+            if (filter) cloud.openCloudTasks(filter);
+            else cloud.openAddedTasks(taskIds);
+          }}
+          onTargetChange={cloud.setCloudTarget}
+          onSessionChanged={onSessionChanged}
+        /></Suspense>
+      ) : cloud.cloudCreateOpen && cloudPort && canCreateCloud ? (
         <Suspense fallback={null}><CloudCreateDialog
           key={`${sessionId}:cloud-create`}
           sessionId={sessionId}
@@ -171,6 +208,7 @@ export function WorkspaceDialogs({
           canReconcile={canReconcileCloud}
           originElement={cloud.cloudCreateOrigin}
           externalGrants={cloud.cloudExternalGrants}
+          onSubmitLinks={onSubmitCloudLinks}
           onClose={() => cloud.setCloudCreateOpen(false)}
           onCreated={() => cloud.setCloudRefreshToken((n) => n + 1)}
           onOpenTasks={(taskIds, filter) => {
