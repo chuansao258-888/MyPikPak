@@ -85,12 +85,15 @@ pub(in crate::transfers) fn spawn_command_loop(
                             });
                             let _ = reply.send(result);
                         }
-                        EngineCommand::SetMaxConcurrent { max, reply } => {
+                        EngineCommand::SetMaxConcurrent { kind, max, reply } => {
                             let result = if max == 0 {
                                 Err(DomainError::InvalidInput)
                             } else {
-                                engine.max_concurrent = max;
-                                engine.scheduler.set_max_active(max);
+                                for direction in [crate::transfers::scheduler::TransferKind::Download, crate::transfers::scheduler::TransferKind::Upload] {
+                                    if kind.is_none_or(|kind| kind == direction) {
+                                        engine.scheduler.set_max_active(direction, max);
+                                    }
+                                }
                                 engine.pump().await;
                                 Ok(())
                             };

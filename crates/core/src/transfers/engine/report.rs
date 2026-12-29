@@ -342,6 +342,8 @@ impl super::core::Engine {
 
     async fn report_stopped(&mut self, id: TransferId, bytes: u64) {
         let Some(runtime) = self.tasks.get_mut(&id) else {
+            self.scheduler.release_slot(&id);
+            self.pump().await;
             return;
         };
         runtime.task.transferred_bytes = bytes;
@@ -369,12 +371,14 @@ impl super::core::Engine {
                 self.emit(TransferUpdate::Task(view));
             }
         }
-        self.scheduler.release_slot();
+        self.scheduler.release_slot(&id);
         self.pump().await;
     }
 
     async fn report_range_mismatch(&mut self, id: TransferId) {
         let Some(runtime) = self.tasks.get_mut(&id) else {
+            self.scheduler.release_slot(&id);
+            self.pump().await;
             return;
         };
         if runtime.restarted_from_scratch {
@@ -390,7 +394,7 @@ impl super::core::Engine {
             return;
         }
         let Some(runtime) = self.tasks.get_mut(&id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(&id);
             self.pump().await;
             return;
         };
@@ -398,7 +402,7 @@ impl super::core::Engine {
         runtime.stop = None;
         let view = runtime.view();
         self.emit(TransferUpdate::Task(view));
-        self.scheduler.release_slot();
+        self.scheduler.release_slot(&id);
         self.scheduler.enqueue(id.clone());
         self.pump().await;
     }
@@ -528,6 +532,8 @@ impl super::core::Engine {
             return;
         }
         let Some(runtime) = self.tasks.get_mut(&id) else {
+            self.scheduler.release_slot(&id);
+            self.pump().await;
             return;
         };
         runtime.task.state = TransferState::Completed;
@@ -544,7 +550,7 @@ impl super::core::Engine {
         if let Some(runtime) = self.tasks.get_mut(&id) {
             runtime.task = task;
         }
-        self.scheduler.release_slot();
+        self.scheduler.release_slot(&id);
         self.pump().await;
     }
 }

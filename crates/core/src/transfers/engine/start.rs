@@ -19,11 +19,11 @@ use crate::transfers::{
 impl super::core::Engine {
     async fn start_task(&mut self, id: &TransferId) {
         let Some(runtime) = self.tasks.get(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         if runtime.task.state != TransferState::Queued {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         }
         if runtime.upload.is_some() {
@@ -37,7 +37,7 @@ impl super::core::Engine {
                 if let Some(runtime) = self.tasks.get_mut(id) {
                     runtime.task = task;
                 }
-                self.scheduler.release_slot();
+                self.scheduler.release_slot(id);
                 return;
             }
             let paused = match self.tasks.get_mut(id) {
@@ -46,7 +46,7 @@ impl super::core::Engine {
                     runtime.task.state == TransferState::Paused
                 }
                 None => {
-                    self.scheduler.release_slot();
+                    self.scheduler.release_slot(id);
                     return;
                 }
             };
@@ -65,7 +65,7 @@ impl super::core::Engine {
                 }
             }
             let Some(runtime) = self.tasks.get_mut(id) else {
-                self.scheduler.release_slot();
+                self.scheduler.release_slot(id);
                 return;
             };
             if runtime.task.state != TransferState::Queued {
@@ -74,14 +74,14 @@ impl super::core::Engine {
                 if completed {
                     self.emit(TransferUpdate::Task(view));
                 }
-                self.scheduler.release_slot();
+                self.scheduler.release_slot(id);
                 self.update_counts();
                 return;
             }
         }
         let now = self.clock.now_ms();
         let Some(runtime) = self.tasks.get(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         let mut task = runtime.task.clone();
@@ -93,7 +93,7 @@ impl super::core::Engine {
             return;
         }
         let Some(runtime) = self.tasks.get_mut(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         runtime.task = task;
@@ -122,7 +122,7 @@ impl super::core::Engine {
         let (stop_tx, stop_rx) = mpsc::channel(1);
         let context = {
             let Some(runtime) = self.tasks.get_mut(id) else {
-                self.scheduler.release_slot();
+                self.scheduler.release_slot(id);
                 return;
             };
             runtime.task.state = TransferState::Running;
@@ -149,7 +149,7 @@ impl super::core::Engine {
             }
         };
         let Some(runtime) = self.tasks.get(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         let view = runtime.view();
@@ -283,7 +283,7 @@ impl super::core::Engine {
         }
         let code = stable_code(error);
         let Some(runtime) = self.tasks.get_mut(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         let attempt = runtime.attempt;
@@ -312,7 +312,7 @@ impl super::core::Engine {
             crate::transfers::upload::diag::record_upload_failed();
         }
         let Some(runtime) = self.tasks.get_mut(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             self.update_counts();
             return;
         };
@@ -330,7 +330,7 @@ impl super::core::Engine {
         runtime.attempt = 0;
         let view = runtime.view();
         self.emit(TransferUpdate::Task(view));
-        self.scheduler.release_slot();
+        self.scheduler.release_slot(id);
         self.update_counts();
     }
 

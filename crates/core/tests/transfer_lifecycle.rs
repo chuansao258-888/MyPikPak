@@ -69,6 +69,7 @@ async fn invalid_enqueue_inputs_have_zero_side_effects() {
 async fn scheduler_holds_three_active_and_starts_the_rest_in_fifo_order() {
     let clock = TestClock::manual();
     let f = Fixture::build(true, true, clock.clone(), 65_536);
+    f.service.set_max_concurrent(3).await.unwrap();
     for index in 1..=5 {
         f.remote.add_file(
             &format!("e{index}"),
@@ -436,4 +437,112 @@ async fn range_mismatch_restarts_from_zero_once_then_fails_without_splicing() {
     let staging = stored.staging.expect("failed task keeps its owned staging");
     assert_eq!(f.fs.staging_bytes(&staging.path.0), Some(0));
     assert_eq!(f.fs.staging_count(), 1);
+}
+
+#[tokio::test]
+async fn lc105_every_end_of_a_transfer_frees_its_slot() {
+    use std::sync::atomic::Ordering;
+
+    let f = Fixture::new();
+    for name in ["done", "failed", "paused", "removed", "missing", "session"] {
+        f.remote.add_file(name, name, EntryCategory::Other, 200_000);
+    }
+    let session = f.login("synthetic-a").await;
+
+    let done = f
+        .enqueue(&session, "done", &["done"])
+        .await
+        .unwrap()
+        .accepted_transfer_ids[0]
+        .clone();
+    f.wait_state(&session, &done, TransferState::Completed)
+        .await;
+    assert_eq!(f.service.queue_counts().1, 0);
+
+    f.remote
+        .open_fail_once
+        .lock()
+        .unwrap()
+        .insert("failed".into(), DomainError::NetworkFailed);
+    let failed = f
+        .enqueue(&session, "failed", &["failed"])
+        .await
+        .unwrap()
+        .accepted_transfer_ids[0]
+        .clone();
+    f.wait_state(&session, &failed, TransferState::Failed).await;
+    assert_eq!(f.service.queue_counts().1, 0);
+
+    f.remote.gate_after_bytes.store(65_536, Ordering::Relaxed);
+    let (entered, release) = f.remote.gate_first_chunk();
+    let paused = f
+        .enqueue(&session, "paused", &["paused"])
+        .await
+        .unwrap()
+        .accepted_transfer_ids[0]
+        .clone();
+    entered.await.unwrap();
+    f.control(
+        &session,
+        ControlAction::Pause,
+        std::slice::from_ref(&paused),
+    )
+    .await
+    .unwrap();
+    drop(release);
+    f.wait_state(&session, &paused, TransferState::Paused).await;
+    assert_eq!(f.service.queue_counts().1, 0);
+
+    let (entered, release) = f.remote.gate_first_chunk();
+    let removed = f
+        .enqueue(&session, "removed", &["removed"])
+        .await
+        .unwrap()
+        .accepted_transfer_ids[0]
+        .clone();
+    entered.await.unwrap();
+    f.control(
+        &session,
+        ControlAction::Cancel,
+        std::slice::from_ref(&removed),
+    )
+    .await
+    .unwrap();
+    drop(release);
+    f.wait_for(&session, |snapshot| {
+        snapshot
+            .tasks
+            .iter()
+            .all(|task| task.transfer_id != removed)
+    })
+    .await;
+    assert_eq!(f.service.queue_counts().1, 0);
+
+    f.remote
+        .open_fail_once
+        .lock()
+        .unwrap()
+        .insert("missing".into(), DomainError::FileFailed);
+    let missing = f
+        .enqueue(&session, "missing", &["missing"])
+        .await
+        .unwrap()
+        .accepted_transfer_ids[0]
+        .clone();
+    f.wait_state(&session, &missing, TransferState::Failed)
+        .await;
+    assert_eq!(f.service.queue_counts().1, 0);
+
+    let (entered, release) = f.remote.gate_first_chunk();
+    let _ = f.enqueue(&session, "session", &["session"]).await.unwrap();
+    entered.await.unwrap();
+    f.logout(&session).await;
+    drop(release);
+    for _ in 0..50_000 {
+        if f.service.queue_counts().1 == 0 {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("session teardown kept an active slot");
 }

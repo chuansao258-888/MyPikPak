@@ -12,42 +12,40 @@ export interface TransferSectionProps {
   onUpdate: <K extends PreferenceKey>(key: K, value: SettingsValues[K]) => void;
 }
 
-const CONCURRENT_OPTIONS = [1, 2, 3, 5] as const;
+type ConcurrencyKey = "transfer.max_concurrent" | "transfer.max_concurrent_uploads";
 
-export function TransferSection({ values, savingKeys, feedback, onUpdate }: TransferSectionProps) {
+function ConcurrencyRow({ settingKey, title, description, max, values, savingKeys, feedback, onUpdate }: TransferSectionProps & {
+  settingKey: ConcurrencyKey;
+  title: string;
+  description: string;
+  max: number;
+}) {
+  const id = useId();
+  const options = Array.from({ length: max }, (_, i) => i + 1);
+  return (
+    <SettingRow title={title} description={description} saving={savingKeys[settingKey]} feedback={feedback[settingKey]}
+      control={(labelId) => (
+        <div className="mp-settings-select-wrap" aria-labelledby={labelId}>
+          <label className="mp-sr-only" htmlFor={id}>{title}</label>
+          <Select id={id} value={String(values[settingKey])} onChange={(next) => {
+            const number = Number(next);
+            if (!savingKeys[settingKey] && options.includes(number)) onUpdate(settingKey, number);
+          }}>
+            {options.map((number) => <option key={number} value={String(number)}>{zhCN.settings.transfer.maxConcurrentOption(number)}</option>)}
+          </Select>
+        </div>
+      )}
+    />
+  );
+}
+
+export function TransferSection(props: TransferSectionProps) {
   const t = zhCN.settings.transfer;
-  const selectId = useId();
   return (
     <div className="mp-settings-section">
       <h3 className="mp-settings-group-title">{t.sectionQueue}</h3>
-      <SettingRow
-        title={t.maxConcurrentTitle}
-        description={t.maxConcurrentDesc}
-        saving={savingKeys["transfer.max_concurrent"]}
-        feedback={feedback["transfer.max_concurrent"]}
-        control={(labelId) => (
-          <div className="mp-settings-select-wrap" aria-labelledby={labelId}>
-            <label className="mp-sr-only" htmlFor={selectId}>{t.maxConcurrentTitle}</label>
-            <Select
-              id={selectId}
-              value={String(values["transfer.max_concurrent"])}
-              onChange={(next) => {
-                if (savingKeys["transfer.max_concurrent"]) return;
-                const num = Number(next);
-                if (CONCURRENT_OPTIONS.includes(num as 1 | 2 | 3 | 5)) {
-                  onUpdate("transfer.max_concurrent", num);
-                }
-              }}
-            >
-              {CONCURRENT_OPTIONS.map((n) => (
-                <option key={n} value={String(n)}>
-                  {t.maxConcurrentOption(n)}
-                </option>
-              ))}
-            </Select>
-          </div>
-        )}
-      />
+      <ConcurrencyRow {...props} settingKey="transfer.max_concurrent_uploads" title={t.maxConcurrentUploadsTitle} description={t.maxConcurrentUploadsDesc} max={10} />
+      <ConcurrencyRow {...props} settingKey="transfer.max_concurrent" title={t.maxConcurrentTitle} description={t.maxConcurrentDesc} max={5} />
     </div>
   );
 }

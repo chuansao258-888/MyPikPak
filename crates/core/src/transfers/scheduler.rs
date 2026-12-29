@@ -1,67 +1,98 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use mypikpak_domain::transfers::TransferId;
 
-/// FIFO admission queue with a fixed active-slot budget (`running + pausing`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TransferKind {
+    Download,
+    Upload,
+}
+
+/// FIFO admission queue with independent budgets for each direction.
 #[derive(Default)]
 pub struct Scheduler {
-    queue: VecDeque<TransferId>,
-    active: usize,
-    max_active: usize,
+    queue: VecDeque<(TransferId, TransferKind)>,
+    queued: HashSet<TransferId>,
+    active: HashMap<TransferId, TransferKind>,
+    counts: [usize; 2],
+    limits: [usize; 2],
+}
+
+impl TransferKind {
+    fn index(self) -> usize {
+        match self {
+            Self::Download => 0,
+            Self::Upload => 1,
+        }
+    }
 }
 
 impl Scheduler {
     pub fn new(max_active: usize) -> Self {
         Self {
-            queue: VecDeque::new(),
-            active: 0,
-            max_active,
+            limits: [max_active; 2],
+            ..Self::default()
         }
     }
 
     pub fn enqueue(&mut self, id: TransferId) {
-        if !self.queue.contains(&id) {
-            self.queue.push_back(id);
+        self.enqueue_kind(id, TransferKind::Download);
+    }
+
+    pub fn enqueue_kind(&mut self, id: TransferId, kind: TransferKind) {
+        if self.queued.insert(id.clone()) {
+            self.queue.push_back((id, kind));
         }
     }
 
     pub fn remove_queued(&mut self, id: &TransferId) -> bool {
-        let before = self.queue.len();
-        self.queue.retain(|queued| queued != id);
-        before != self.queue.len()
+        if !self.queued.remove(id) {
+            return false;
+        }
+        self.queue.retain(|(queued, _)| queued != id);
+        true
     }
 
     pub fn take_next(&mut self) -> Option<TransferId> {
         self.take_next_where(|_| true)
     }
 
-    /// The first entry that may start now; the ones before it keep their
-    /// places (LUP-B27). `may_start` is only asked while a slot is free.
     pub fn take_next_where(
         &mut self,
-        may_start: impl FnMut(&TransferId) -> bool,
+        mut may_start: impl FnMut(&TransferId) -> bool,
     ) -> Option<TransferId> {
-        if self.active >= self.max_active {
-            return None;
+        let at = self.queue.iter().position(|(id, kind)| {
+            self.counts[kind.index()] < self.limits[kind.index()]
+                && !self.active.contains_key(id)
+                && may_start(id)
+        })?;
+        let (id, kind) = self.queue.remove(at)?;
+        self.queued.remove(&id);
+        self.active.insert(id.clone(), kind);
+        self.counts[kind.index()] += 1;
+        Some(id)
+    }
+
+    pub fn release_slot(&mut self, id: &TransferId) {
+        if let Some(kind) = self.active.remove(id) {
+            self.counts[kind.index()] -= 1;
         }
-        let at = self.queue.iter().position(may_start)?;
-        let next = self.queue.remove(at)?;
-        self.active += 1;
-        Some(next)
     }
 
-    pub fn release_slot(&mut self) {
-        self.active = self.active.saturating_sub(1);
+    pub fn set_max_active(&mut self, kind: TransferKind, max_active: usize) {
+        self.limits[kind.index()] = max_active;
     }
 
-    pub fn set_max_active(&mut self, max_active: usize) {
-        self.max_active = max_active;
+    pub fn clear(&mut self) {
+        self.queue.clear();
+        self.queued.clear();
+        self.active.clear();
+        self.counts = [0; 2];
     }
 
     pub fn active_count(&self) -> usize {
-        self.active
+        self.active.len()
     }
-
     pub fn queued_count(&self) -> usize {
         self.queue.len()
     }

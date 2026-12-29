@@ -80,7 +80,10 @@ impl Engine {
             let id = record.transfer_id.clone();
             let runtime = Runtime::from_upload(record, self.clock.now_ms());
             let view = runtime.view();
-            self.scheduler.enqueue(id.clone());
+            self.scheduler.enqueue_kind(
+                id.clone(),
+                crate::transfers::scheduler::TransferKind::Upload,
+            );
             self.tasks.insert(id, runtime);
             self.emit(TransferUpdate::Task(view));
         }
@@ -178,7 +181,7 @@ impl Engine {
                 .job_feed_state(job_id)
                 .is_some_and(|(feedable, _)| feedable)
         {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         }
         let Some(mut record) = self
@@ -186,11 +189,11 @@ impl Engine {
             .get(id)
             .and_then(|runtime| runtime.upload.clone())
         else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         let Some((assembly, current)) = self.upload.clone().zip(self.current.as_ref()) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         let attempt = self
@@ -213,7 +216,7 @@ impl Engine {
         let multipart_checkpoint = self.load_multipart_checkpoint(id).await;
         let (tx, stop) = mpsc::channel(1);
         let Some(runtime) = self.tasks.get_mut(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         runtime.attempt = attempt;
@@ -390,7 +393,10 @@ impl Engine {
             self.pace.cancel(&operation);
         }
         if state == Queued {
-            self.scheduler.enqueue(id.clone());
+            self.scheduler.enqueue_kind(
+                id.clone(),
+                crate::transfers::scheduler::TransferKind::Upload,
+            );
         } else {
             self.scheduler.remove_queued(id);
         }
@@ -567,7 +573,7 @@ impl Engine {
         }
         let Some((mut next, cancel_pending, auto_retries, reconciled)) = self.settle_context(id)
         else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         let prev_bytes = next.bytes;
@@ -659,7 +665,7 @@ impl Engine {
             .await;
         }
         let Some(runtime) = self.tasks.get_mut(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             self.pump().await;
             return;
         };
@@ -675,7 +681,10 @@ impl Engine {
         };
         self.emit(update);
         if state == TransferState::Queued {
-            self.scheduler.enqueue(id.clone());
+            self.scheduler.enqueue_kind(
+                id.clone(),
+                crate::transfers::scheduler::TransferKind::Upload,
+            );
         }
         if state == TransferState::Failed {
             if transient {
@@ -685,7 +694,7 @@ impl Engine {
                 self.schedule_upload_auto_reconcile(id, failed_attempt);
             }
         }
-        self.scheduler.release_slot();
+        self.scheduler.release_slot(id);
         self.pump().await;
     }
 

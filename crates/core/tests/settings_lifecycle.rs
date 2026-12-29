@@ -161,7 +161,10 @@ async fn apply_persisted_applies_runtime_and_proxy_falls_back_on_corruption_and_
 
     let failed = with_timeout(f.service.apply_persisted()).await;
     assert_eq!(failed, vec![PreferenceKey::TransferGlobalRateLimitKib]);
-    assert_eq!(f.consumers.max_concurrent.lock().unwrap().as_slice(), [5]);
+    assert_eq!(
+        f.consumers.max_concurrent.lock().unwrap().as_slice(),
+        [5, 5]
+    );
     assert_eq!(f.consumers.prevent_sleep.lock().unwrap().as_slice(), [true]);
     assert_eq!(
         f.proxy_consumer
@@ -211,4 +214,190 @@ async fn power_signal_concurrent_toggles_converge_to_true_atomic_state() {
     with_timeout(h1).await.unwrap();
     with_timeout(h2).await.unwrap();
     assert!(!*rx.borrow());
+}
+
+#[tokio::test]
+async fn lc105_uploads_follow_the_old_number_until_the_user_chooses() {
+    let f = SettingsFixture::new(false);
+    let sid = f.login("synthetic-a").await;
+    let upload = PreferenceKey::TransferMaxConcurrentUploads;
+    let value = |snapshot: mypikpak_domain::settings::SettingsSnapshot| {
+        snapshot
+            .entries
+            .into_iter()
+            .find(|entry| entry.key == upload)
+            .unwrap()
+            .value
+    };
+    f.store.entries.lock().unwrap().insert(
+        ("device".to_owned(), PreferenceKey::TransferMaxConcurrent),
+        mypikpak_core::settings::StoredPreference {
+            value: StoredPreferenceValue::Int(4),
+            version: 1,
+            updated_at_ms: 100,
+        },
+    );
+    assert_eq!(
+        value(f.service.get(&sid).await.unwrap()),
+        PreferenceValue::Int(4)
+    );
+    assert_eq!(f.store.get_stored(upload), None);
+    f.service
+        .update(&sid, upload, PreferenceValue::Int(10))
+        .await
+        .unwrap();
+    f.service
+        .update(
+            &sid,
+            PreferenceKey::TransferMaxConcurrent,
+            PreferenceValue::Int(2),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        value(f.service.get(&sid).await.unwrap()),
+        PreferenceValue::Int(10)
+    );
+}
+
+#[test]
+fn lc105_ranges_of_the_two_numbers() {
+    use mypikpak_core::settings::registry::{validate_input, validate_stored};
+    for (key, max) in [
+        (PreferenceKey::TransferMaxConcurrent, 5),
+        (PreferenceKey::TransferMaxConcurrentUploads, 10),
+    ] {
+        for n in 0..=11 {
+            assert_eq!(
+                validate_input(key, &PreferenceValue::Int(n)).is_ok(),
+                (1..=max).contains(&n)
+            );
+            assert_eq!(
+                validate_stored(key, &StoredPreferenceValue::Int(n)).is_ok(),
+                (1..=max).contains(&n)
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn lc105_both_numbers_are_applied_at_the_start_and_on_a_change() {
+    let f = SettingsFixture::new(false);
+    let sid = f.login("synthetic-a").await;
+    f.service
+        .update(
+            &sid,
+            PreferenceKey::TransferMaxConcurrent,
+            PreferenceValue::Int(4),
+        )
+        .await
+        .unwrap();
+    f.service
+        .update(
+            &sid,
+            PreferenceKey::TransferMaxConcurrentUploads,
+            PreferenceValue::Int(10),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        f.consumers.max_concurrent.lock().unwrap().as_slice(),
+        [4, 10]
+    );
+    f.consumers.max_concurrent.lock().unwrap().clear();
+    assert!(f.service.apply_persisted().await.is_empty());
+    assert_eq!(
+        f.consumers.max_concurrent.lock().unwrap().as_slice(),
+        [4, 10]
+    );
+    f.store
+        .fail_put
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let result = f
+        .service
+        .update(
+            &sid,
+            PreferenceKey::TransferMaxConcurrentUploads,
+            PreferenceValue::Int(3),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        result,
+        mypikpak_domain::settings::SettingsApplyStatus::StorageFailed
+    );
+    assert_eq!(
+        f.store
+            .get_stored(PreferenceKey::TransferMaxConcurrentUploads),
+        Some(StoredPreferenceValue::Int(10))
+    );
+}
+
+#[tokio::test]
+async fn lc105_a_new_download_number_leaves_the_uploads_alone() {
+    for (old, new, expected) in [(Some(3), 5, 3), (None, 2, 5)] {
+        let f = SettingsFixture::new(false);
+        let sid = f.login("synthetic-a").await;
+        let download = PreferenceKey::TransferMaxConcurrent;
+        let upload = PreferenceKey::TransferMaxConcurrentUploads;
+        if let Some(n) = old {
+            f.store.entries.lock().unwrap().insert(
+                ("device".to_owned(), download),
+                mypikpak_core::settings::StoredPreference {
+                    value: StoredPreferenceValue::Int(n),
+                    version: 1,
+                    updated_at_ms: 100,
+                },
+            );
+        }
+        assert!(f.service.apply_persisted().await.is_empty());
+        f.consumers.max_concurrent.lock().unwrap().clear();
+        f.store
+            .fail_put
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(
+            f.service
+                .update(&sid, download, PreferenceValue::Int(new))
+                .await
+                .unwrap(),
+            mypikpak_domain::settings::SettingsApplyStatus::StorageFailed
+        );
+        assert_eq!(f.store.get_stored(upload), None);
+        assert_eq!(
+            f.store.get_stored(download),
+            old.map(StoredPreferenceValue::Int)
+        );
+        assert!(f.consumers.max_concurrent.lock().unwrap().is_empty());
+        f.store
+            .fail_put
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        f.service
+            .update(&sid, download, PreferenceValue::Int(new))
+            .await
+            .unwrap();
+        assert_eq!(
+            f.store.get_stored(upload),
+            Some(StoredPreferenceValue::Int(expected))
+        );
+        assert_eq!(
+            f.consumers.max_concurrent.lock().unwrap().as_slice(),
+            [new as u32]
+        );
+        let entry = f
+            .service
+            .get(&sid)
+            .await
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|e| e.key == upload)
+            .unwrap();
+        assert_eq!(entry.value, PreferenceValue::Int(expected));
+        f.consumers.max_concurrent.lock().unwrap().clear();
+        assert!(f.service.apply_persisted().await.is_empty());
+        assert_eq!(
+            f.consumers.max_concurrent.lock().unwrap().as_slice(),
+            [new as u32, expected as u32]
+        );
+    }
 }

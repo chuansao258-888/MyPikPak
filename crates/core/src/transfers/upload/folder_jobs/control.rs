@@ -337,7 +337,8 @@ impl Engine {
             if let Some(runtime) = self.tasks.get_mut(&id) {
                 runtime.auto_retries = 0;
             }
-            self.scheduler.enqueue(id);
+            self.scheduler
+                .enqueue_kind(id, crate::transfers::scheduler::TransferKind::Upload);
         }
         Ok(())
     }

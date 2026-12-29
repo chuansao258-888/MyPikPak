@@ -69,6 +69,18 @@ impl RuntimeConsumers for DesktopRuntimeConsumers {
         Box::pin(async move { self.transfer.set_max_concurrent(max as usize).await })
     }
 
+    fn set_max_concurrent_for(
+        &self,
+        kind: mypikpak_core::transfers::scheduler::TransferKind,
+        max: u32,
+    ) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            self.transfer
+                .set_max_concurrent_for(kind, max as usize)
+                .await
+        })
+    }
+
     fn set_rate_limit(&self, kib_per_sec: u32) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
             self.transfer

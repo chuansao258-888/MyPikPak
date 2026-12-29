@@ -196,7 +196,7 @@ fn scheduler_enforces_fifo_dedup_and_the_active_slot_budget() {
     assert_eq!(scheduler.active_count(), 3);
     scheduler.enqueue(TransferId("e".into()));
     assert_eq!(scheduler.take_next(), None);
-    scheduler.release_slot();
+    scheduler.release_slot(&TransferId("a".into()));
     assert_eq!(scheduler.take_next(), Some(TransferId("e".into())));
 }
 

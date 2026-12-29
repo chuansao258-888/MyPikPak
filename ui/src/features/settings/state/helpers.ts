@@ -44,6 +44,7 @@ export function toPreferenceValue(key: PreferenceKey, raw: SettingsValues[Prefer
     key === "appearance.transparency" ||
     key === "appearance.sidebar_blur" ||
     key === "transfer.max_concurrent" ||
+    key === "transfer.max_concurrent_uploads" ||
     key === "transfer.global_rate_limit_kib"
   ) {
     return { kind: "int", value: raw as number };

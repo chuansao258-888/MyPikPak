@@ -52,7 +52,20 @@ impl SettingsService {
         };
         match (key, value) {
             (PreferenceKey::TransferMaxConcurrent, StoredPreferenceValue::Int(max)) => {
-                consumers.set_max_concurrent(*max as u32).await
+                consumers
+                    .set_max_concurrent_for(
+                        crate::transfers::scheduler::TransferKind::Download,
+                        *max as u32,
+                    )
+                    .await
+            }
+            (PreferenceKey::TransferMaxConcurrentUploads, StoredPreferenceValue::Int(max)) => {
+                consumers
+                    .set_max_concurrent_for(
+                        crate::transfers::scheduler::TransferKind::Upload,
+                        *max as u32,
+                    )
+                    .await
             }
             (PreferenceKey::TransferGlobalRateLimitKib, StoredPreferenceValue::Int(kib)) => {
                 consumers.set_rate_limit(*kib as u32).await

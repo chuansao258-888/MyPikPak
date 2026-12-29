@@ -53,6 +53,45 @@ function createTransferMock(enqueueImpl: TransferPort["enqueueDownload"]): Trans
 }
 
 describe("Settings transfer, download and notifications sections", () => {
+  it("lc105_two_choices_in_the_settings", async () => {
+    const port = createSyntheticSettingsPort();
+    const update = vi.spyOn(port, "update");
+    render(<Harness port={port} />);
+    fireEvent.click(await screen.findByRole("button", { name: "传输" }));
+    expect(screen.getByText("同时传输")).toBeInTheDocument();
+    expect(screen.getByText("最多 10 个。文件多而小的时候，数字大一些更快。")).toBeInTheDocument();
+    expect(screen.getByText("最多 5 个。")).toBeInTheDocument();
+    const upload = screen.getByRole("combobox", { name: "同时上传数" });
+    const download = screen.getByRole("combobox", { name: "同时下载数" });
+    expect(upload).toHaveTextContent("5 个");
+    expect(download).toHaveTextContent("5 个");
+    fireEvent.click(upload);
+    expect(screen.getAllByRole("option")).toHaveLength(10);
+    fireEvent.click(screen.getByRole("option", { name: "10 个" }));
+    await waitFor(() => expect(upload).toHaveTextContent("10 个"));
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ key: "transfer.max_concurrent_uploads" }));
+    fireEvent.click(download);
+    expect(screen.getAllByRole("option")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("option", { name: "4 个" }));
+    await waitFor(() => expect(download).toHaveTextContent("4 个"));
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ key: "transfer.max_concurrent" }));
+  });
+
+  it("lc105_a_refused_choice_goes_back", async () => {
+    const port = createSyntheticSettingsPort();
+    let refuse!: (value: { status: "storage_failed" }) => void;
+    vi.spyOn(port, "update").mockImplementation(() => new Promise((resolve) => { refuse = resolve; }));
+    render(<Harness port={port} />);
+    fireEvent.click(await screen.findByRole("button", { name: "传输" }));
+    const upload = screen.getByRole("combobox", { name: "同时上传数" });
+    fireEvent.click(upload);
+    fireEvent.click(screen.getByRole("option", { name: "10 个" }));
+    expect(upload).toHaveTextContent("10 个");
+    await act(async () => refuse({ status: "storage_failed" }));
+    await waitFor(() => expect(upload).toHaveTextContent("5 个"));
+    expect(screen.getByText("保存失败，已恢复原设置。")).toBeInTheDocument();
+  });
+
   it("validates rate limit bounds and updates askBeforeDownload", async () => {
     const onAsk = vi.fn();
     const port = createSyntheticSettingsPort("default");

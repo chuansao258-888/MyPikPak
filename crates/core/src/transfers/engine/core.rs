@@ -223,6 +223,7 @@ pub(in crate::transfers) enum EngineCommand {
         reply: oneshot::Sender<Result<(FinalFile, String), DomainError>>,
     },
     SetMaxConcurrent {
+        kind: Option<crate::transfers::scheduler::TransferKind>,
         max: usize,
         reply: oneshot::Sender<Result<(), DomainError>>,
     },
@@ -328,7 +329,6 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) current: Option<CurrentSession>,
     pub(in crate::transfers) tasks: HashMap<TransferId, Runtime>,
     pub(in crate::transfers) revision: u64,
-    pub(in crate::transfers) max_concurrent: usize,
     pub(in crate::transfers) scheduler: Scheduler,
     pub(in crate::transfers) subscribers: Vec<Subscriber>,
     pub(in crate::transfers) terminal_revision: u64,
@@ -449,7 +449,7 @@ impl Engine {
         self.removed_drop_failures.clear();
         self.pace.reset();
         self.pace_sent = UploadPaceView::default();
-        self.scheduler = Scheduler::new(self.max_concurrent);
+        self.scheduler.clear();
         self.current = None;
         self.revision = 0;
         self.update_counts();

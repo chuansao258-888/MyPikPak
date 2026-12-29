@@ -338,7 +338,7 @@ async fn registry_validation_rejects_bad_ranges_steps_and_mismatched_types() {
         ),
         (
             PreferenceKey::TransferMaxConcurrent,
-            PreferenceValue::Int(4),
+            PreferenceValue::Int(6),
         ),
         (
             PreferenceKey::TransferMaxConcurrent,

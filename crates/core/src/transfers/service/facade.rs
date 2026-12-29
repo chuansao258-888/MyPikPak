@@ -206,7 +206,6 @@ impl TransferService {
             current: None,
             tasks: HashMap::new(),
             revision: 0,
-            max_concurrent: MAX_ACTIVE_DOWNLOADS,
             scheduler: Scheduler::new(MAX_ACTIVE_DOWNLOADS),
             subscribers: Vec::new(),
             terminal_revision: 0,
@@ -334,8 +333,28 @@ impl TransferService {
         if max == 0 {
             return Err(DomainError::InvalidInput);
         }
-        self.request(|reply| EngineCommand::SetMaxConcurrent { max, reply })
-            .await
+        self.request(|reply| EngineCommand::SetMaxConcurrent {
+            kind: None,
+            max,
+            reply,
+        })
+        .await
+    }
+
+    pub async fn set_max_concurrent_for(
+        &self,
+        kind: crate::transfers::scheduler::TransferKind,
+        max: usize,
+    ) -> Result<(), DomainError> {
+        if max == 0 {
+            return Err(DomainError::InvalidInput);
+        }
+        self.request(|reply| EngineCommand::SetMaxConcurrent {
+            kind: Some(kind),
+            max,
+            reply,
+        })
+        .await
     }
 
     pub fn set_prevent_sleep(&self, enabled: bool) {

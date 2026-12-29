@@ -127,6 +127,13 @@ pub trait WallpaperStore: Send + Sync {
 
 pub trait RuntimeConsumers: Send + Sync {
     fn set_max_concurrent(&self, max: u32) -> SettingsFuture<'_, ()>;
+    fn set_max_concurrent_for(
+        &self,
+        _kind: crate::transfers::scheduler::TransferKind,
+        max: u32,
+    ) -> SettingsFuture<'_, ()> {
+        self.set_max_concurrent(max)
+    }
     fn set_rate_limit(&self, kib_per_sec: u32) -> SettingsFuture<'_, ()>;
     fn set_prevent_sleep(&self, enabled: bool) -> SettingsFuture<'_, ()>;
     fn set_clipboard_magnet(&self, enabled: bool) -> SettingsFuture<'_, ()>;

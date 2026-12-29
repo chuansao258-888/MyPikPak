@@ -29,6 +29,7 @@ use super::{
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum LockGroup {
     Notifications,
+    TransferConcurrency,
     Single(PreferenceKey),
 }
 
@@ -37,6 +38,9 @@ impl LockGroup {
         match key {
             PreferenceKey::NotificationsTaskCompleted | PreferenceKey::NotificationsTaskFailed => {
                 Self::Notifications
+            }
+            PreferenceKey::TransferMaxConcurrent | PreferenceKey::TransferMaxConcurrentUploads => {
+                Self::TransferConcurrency
             }
             other => Self::Single(other),
         }
@@ -157,17 +161,26 @@ impl SettingsService {
         let mut failed = Vec::new();
 
         if let Some(consumers) = &self.consumers {
-            let max = match loaded
-                .entries
-                .get(&PreferenceKey::TransferMaxConcurrent)
-                .map(|e| e.value.clone())
-                .or_else(|| default_stored(PreferenceKey::TransferMaxConcurrent))
-            {
-                Some(StoredPreferenceValue::Int(v)) => v as u32,
-                _ => 3,
-            };
-            if consumers.set_max_concurrent(max).await.is_err() {
-                failed.push(PreferenceKey::TransferMaxConcurrent);
+            for key in [
+                PreferenceKey::TransferMaxConcurrent,
+                PreferenceKey::TransferMaxConcurrentUploads,
+            ] {
+                if let Some(StoredPreferenceValue::Int(max)) =
+                    Self::effective_preference(&loaded.entries, key)
+                    && consumers
+                        .set_max_concurrent_for(
+                            if key == PreferenceKey::TransferMaxConcurrent {
+                                crate::transfers::scheduler::TransferKind::Download
+                            } else {
+                                crate::transfers::scheduler::TransferKind::Upload
+                            },
+                            max as u32,
+                        )
+                        .await
+                        .is_err()
+                {
+                    failed.push(key);
+                }
             }
 
             let rate = match loaded
@@ -329,11 +342,7 @@ impl SettingsService {
         let mut active_proxy = ProxyConfig::system();
 
         for key in PreferenceKey::ALL {
-            let stored = loaded
-                .entries
-                .get(&key)
-                .map(|entry| entry.value.clone())
-                .or_else(|| default_stored(key));
+            let stored = Self::effective_preference(&loaded.entries, key);
 
             let value = match (key, stored) {
                 (
@@ -485,6 +494,22 @@ impl SettingsService {
         };
         let old_stored = loaded.entries.get(&key).map(|entry| entry.value.clone());
 
+        if key == PreferenceKey::TransferMaxConcurrent
+            && !loaded
+                .entries
+                .contains_key(&PreferenceKey::TransferMaxConcurrentUploads)
+        {
+            let upload_key = PreferenceKey::TransferMaxConcurrentUploads;
+            if let Some(upload_value) = Self::effective_preference(&loaded.entries, upload_key)
+                && self
+                    .put_preference(scope.clone(), upload_key, upload_value, self.clock.now_ms())
+                    .await
+                    .is_err()
+            {
+                return Ok(SettingsApplyStatus::StorageFailed);
+            }
+        }
+
         match apply_kind(key) {
             ApplyKind::OsBound => {
                 let PreferenceValue::Bool(enabled) = value else {
@@ -560,6 +585,23 @@ impl SettingsService {
             PreferenceValue::Wallpaper(w) => Ok(StoredPreferenceValue::Wallpaper(w)),
             _ => Err(DomainError::InvalidInput),
         }
+    }
+
+    fn effective_preference(
+        entries: &HashMap<PreferenceKey, super::ports::StoredPreference>,
+        key: PreferenceKey,
+    ) -> Option<StoredPreferenceValue> {
+        entries
+            .get(&key)
+            .or_else(|| {
+                if key == PreferenceKey::TransferMaxConcurrentUploads {
+                    entries.get(&PreferenceKey::TransferMaxConcurrent)
+                } else {
+                    None
+                }
+            })
+            .map(|entry| entry.value.clone())
+            .or_else(|| default_stored(key))
     }
 
     fn notification_pair(

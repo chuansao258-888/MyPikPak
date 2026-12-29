@@ -22,6 +22,7 @@ export type PreferenceKey =
   | "appearance.transparency"
   | "appearance.sidebar_blur"
   | "transfer.max_concurrent"
+  | "transfer.max_concurrent_uploads"
   | "transfer.global_rate_limit_kib"
   | "download.default_directory"
   | "transfer.ask_before_download"
@@ -76,6 +77,7 @@ export interface SettingsValues {
   "appearance.transparency": number;
   "appearance.sidebar_blur": number;
   "transfer.max_concurrent": number;
+  "transfer.max_concurrent_uploads": number;
   "transfer.global_rate_limit_kib": number;
   "download.default_directory": DirectoryPreference;
   "transfer.ask_before_download": boolean;

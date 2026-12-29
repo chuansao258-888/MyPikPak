@@ -9,9 +9,12 @@ use mypikpak_domain::{
 use super::ports::StoredPreferenceValue;
 
 pub const PREFERENCE_VERSION: u32 = 1;
-pub use crate::limits::DEFAULT_MAX_CONCURRENT_TRANSFERS;
 pub use crate::limits::MAX_RATE_LIMIT_KIB;
 pub use crate::limits::MAX_VALUE_JSON_BYTES;
+pub use crate::limits::{
+    DEFAULT_MAX_CONCURRENT_DOWNLOADS, DEFAULT_MAX_CONCURRENT_TRANSFERS,
+    DEFAULT_MAX_CONCURRENT_UPLOADS, MAX_CONCURRENT_DOWNLOADS, MAX_CONCURRENT_UPLOADS,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApplyKind {
@@ -65,6 +68,7 @@ pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
         | PreferenceKey::AppearanceTransparency
         | PreferenceKey::AppearanceSidebarBlur
         | PreferenceKey::TransferMaxConcurrent
+        | PreferenceKey::TransferMaxConcurrentUploads
         | PreferenceKey::TransferGlobalRateLimitKib
         | PreferenceKey::DownloadDefaultDirectory
         | PreferenceKey::TransferAskBeforeDownload
@@ -96,7 +100,10 @@ pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
         // Keep the pre-R61 sidebar material unchanged until the user adjusts it.
         PreferenceKey::AppearanceSidebarBlur => Some(StoredPreferenceValue::Int(28)),
         PreferenceKey::TransferMaxConcurrent => {
-            Some(StoredPreferenceValue::Int(DEFAULT_MAX_CONCURRENT_TRANSFERS))
+            Some(StoredPreferenceValue::Int(DEFAULT_MAX_CONCURRENT_DOWNLOADS))
+        }
+        PreferenceKey::TransferMaxConcurrentUploads => {
+            Some(StoredPreferenceValue::Int(DEFAULT_MAX_CONCURRENT_UPLOADS))
         }
         PreferenceKey::TransferGlobalRateLimitKib => Some(StoredPreferenceValue::Int(0)),
         PreferenceKey::DownloadDefaultDirectory => None,
@@ -141,7 +148,12 @@ pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(),
             Ok(())
         }
         (PreferenceKey::TransferMaxConcurrent, PreferenceValue::Int(v))
-            if matches!(*v, 1 | 2 | 3 | 5) =>
+            if (1..=MAX_CONCURRENT_DOWNLOADS).contains(v) =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::TransferMaxConcurrentUploads, PreferenceValue::Int(v))
+            if (1..=MAX_CONCURRENT_UPLOADS).contains(v) =>
         {
             Ok(())
         }
@@ -220,7 +232,12 @@ pub fn validate_stored(
             Ok(())
         }
         (PreferenceKey::TransferMaxConcurrent, StoredPreferenceValue::Int(v))
-            if matches!(*v, 1 | 2 | 3 | 5) =>
+            if (1..=MAX_CONCURRENT_DOWNLOADS).contains(v) =>
+        {
+            Ok(())
+        }
+        (PreferenceKey::TransferMaxConcurrentUploads, StoredPreferenceValue::Int(v))
+            if (1..=MAX_CONCURRENT_UPLOADS).contains(v) =>
         {
             Ok(())
         }

@@ -166,7 +166,10 @@ impl Engine {
         for task in tasks {
             let id = task.transfer_id.clone();
             let runtime = Runtime::from_upload(task, now);
-            self.scheduler.enqueue(id.clone());
+            self.scheduler.enqueue_kind(
+                id.clone(),
+                crate::transfers::scheduler::TransferKind::Upload,
+            );
             self.tasks.insert(id.clone(), runtime);
             self.job_of_task.insert(id, job_id.to_string());
         }
@@ -211,7 +214,8 @@ impl Engine {
             };
             job.open_tasks += 1;
             if feedable {
-                self.scheduler.enqueue(id);
+                self.scheduler
+                    .enqueue_kind(id, crate::transfers::scheduler::TransferKind::Upload);
             }
         }
         self.seed_restored_drops();

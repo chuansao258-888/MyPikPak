@@ -278,7 +278,10 @@ impl Engine {
         }
         let view = runtime.view();
         self.emit(TransferUpdate::Task(view));
-        self.scheduler.enqueue(id.clone());
+        self.scheduler.enqueue_kind(
+            id.clone(),
+            crate::transfers::scheduler::TransferKind::Upload,
+        );
         self.pump().await;
     }
 }

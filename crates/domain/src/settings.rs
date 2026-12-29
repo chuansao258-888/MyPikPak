@@ -76,6 +76,8 @@ pub enum PreferenceKey {
     AppearanceSidebarBlur,
     #[serde(rename = "transfer.max_concurrent")]
     TransferMaxConcurrent,
+    #[serde(rename = "transfer.max_concurrent_uploads")]
+    TransferMaxConcurrentUploads,
     #[serde(rename = "transfer.global_rate_limit_kib")]
     TransferGlobalRateLimitKib,
     #[serde(rename = "download.default_directory")]
@@ -98,7 +100,7 @@ pub enum PreferenceKey {
 
 impl PreferenceKey {
     // PlayerVolume is internal playback state, not an entry in the settings UI.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::DesktopLaunchAtLogin,
         Self::GeneralPreventSleep,
         Self::GeneralClipboardMagnet,
@@ -113,6 +115,7 @@ impl PreferenceKey {
         Self::AppearanceTransparency,
         Self::AppearanceSidebarBlur,
         Self::TransferMaxConcurrent,
+        Self::TransferMaxConcurrentUploads,
         Self::TransferGlobalRateLimitKib,
         Self::DownloadDefaultDirectory,
         Self::TransferAskBeforeDownload,
@@ -139,6 +142,7 @@ impl PreferenceKey {
             Self::AppearanceTransparency => "appearance.transparency",
             Self::AppearanceSidebarBlur => "appearance.sidebar_blur",
             Self::TransferMaxConcurrent => "transfer.max_concurrent",
+            Self::TransferMaxConcurrentUploads => "transfer.max_concurrent_uploads",
             Self::TransferGlobalRateLimitKib => "transfer.global_rate_limit_kib",
             Self::DownloadDefaultDirectory => "download.default_directory",
             Self::TransferAskBeforeDownload => "transfer.ask_before_download",

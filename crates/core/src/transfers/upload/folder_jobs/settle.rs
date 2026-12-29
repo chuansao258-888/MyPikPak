@@ -23,7 +23,7 @@ impl Engine {
         outcome: WorkerOutcome,
     ) {
         let Some((mut next, cancel_pending, auto_retries, _)) = self.settle_context(id) else {
-            self.scheduler.release_slot();
+            self.scheduler.release_slot(id);
             return;
         };
         let prev_bytes = next.bytes;
@@ -145,7 +145,10 @@ impl Engine {
                     .job_feed_state(&job_id)
                     .is_some_and(|(feedable, _)| feedable)
                 {
-                    self.scheduler.enqueue(id.clone());
+                    self.scheduler.enqueue_kind(
+                        id.clone(),
+                        crate::transfers::scheduler::TransferKind::Upload,
+                    );
                 }
             }
             WorkerOutcome::Stopped | WorkerOutcome::SourceUnavailable => {
@@ -242,7 +245,7 @@ impl Engine {
             self.schedule_job_file_retry(id, delay);
         }
         self.mark_job_dirty(&job_id);
-        self.scheduler.release_slot();
+        self.scheduler.release_slot(id);
         self.update_counts();
         self.maybe_notify_drop(&job_id);
     }
@@ -446,7 +449,10 @@ impl Engine {
             return;
         }
         super::super::diag::record_upload_retry();
-        self.scheduler.enqueue(id.clone());
+        self.scheduler.enqueue_kind(
+            id.clone(),
+            crate::transfers::scheduler::TransferKind::Upload,
+        );
         self.pump().await;
     }
 }
