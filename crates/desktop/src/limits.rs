@@ -163,6 +163,8 @@ pub const WORK_COVER_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 /// Upper bound of remembered terminal task events used for deduplication.
 pub const NOTIFICATION_MAX_SEEN_TERMINAL_EVENTS: usize = 4_096;
+/// Quiet time before a notification summary may be sent.
+pub const NOTIFICATION_QUIET: std::time::Duration = std::time::Duration::from_secs(2);
 
 // Link preview
 

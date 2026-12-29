@@ -6,8 +6,8 @@ pub use mypikpak_domain::settings::StoredPreferenceValue;
 use mypikpak_domain::{
     error::DomainError,
     settings::{
-        LoginItemOutcome, LoginItemState, NotificationKind, NotificationPermission, PreferenceKey,
-        PreferenceScope, ProxyConfig, SecretText, UpdateCheckResult,
+        LoginItemOutcome, LoginItemState, NotificationPermission, NotificationSummary,
+        PreferenceKey, PreferenceScope, ProxyConfig, SecretText, UpdateCheckResult,
     },
     transfers::PrivatePath,
 };
@@ -97,7 +97,7 @@ pub trait MagnetProtocolPort: Send + Sync {
 
 pub trait NotificationPort: Send + Sync {
     fn permission(&self) -> SettingsFuture<'_, NotificationPermission>;
-    fn deliver(&self, kind: NotificationKind) -> SettingsFuture<'_, ()>;
+    fn deliver(&self, kind: NotificationSummary) -> SettingsFuture<'_, ()>;
 }
 
 pub trait DirectoryGrantPort: Send + Sync {

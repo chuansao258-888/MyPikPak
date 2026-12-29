@@ -195,12 +195,15 @@ impl LibraryService {
         let mut succeeded = vec![];
         let mut error = None;
         let mut stopped = false;
+        let mut failed = 0_u32;
         for mut op in ops {
             ids.push(op.op_id.clone());
             let op_id = op.op_id.clone();
             let result = runner.run(&mut op).await;
             if result.is_ok() {
                 succeeded.push(op_id);
+            } else {
+                failed += 1;
             }
             // SPC-B03: the job stops at the first quota refusal; the rows already
             // written and the ones still pending both stay visible.
@@ -212,6 +215,11 @@ impl LibraryService {
                 break;
             }
         }
+        self.terminal
+            .report(mypikpak_domain::settings::TerminalSource::LibraryWrite {
+                written: succeeded.len() as u32,
+                failed,
+            });
         // SCRX R1: queue subtitles only for works whose metadata write landed,
         // using the final folder (Organize may have moved a loose video).
         // SPC-B03: a quota refusal stopped the run; no subtitle may start.

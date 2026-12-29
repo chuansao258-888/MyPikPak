@@ -103,7 +103,8 @@ impl LibraryService {
                 account.clone(),
                 Arc::clone(&self.writes),
             )
-            .with_events(events.clone()),
+            .with_events(events.clone())
+            .with_terminal(Arc::clone(&self.terminal)),
         );
         *crate::shared::sync::lock(&self.subtitle_events) = Some(SubtitleEventSink {
             session_id: expected.to_owned(),

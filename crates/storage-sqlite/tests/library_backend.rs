@@ -1035,3 +1035,20 @@ async fn lc88_r3_removal_only_is_offered_and_written() {
     assert!(!nfo.contains("Removed Man"));
     assert!(nfo.contains("<name>A</name>"));
 }
+
+#[tokio::test]
+async fn lc104_a_written_look_up_reports_once() {
+    let h = Harness::new().await;
+    let mut reports = h.service.observe_terminal();
+    let (job, _) = h.preview().await;
+    h.commit(&job, false).await.unwrap();
+    let report = reports.try_recv().unwrap();
+    assert_eq!(
+        report.source,
+        mypikpak_domain::settings::TerminalSource::LibraryWrite {
+            written: 1,
+            failed: 0
+        }
+    );
+    assert!(reports.try_recv().is_err());
+}

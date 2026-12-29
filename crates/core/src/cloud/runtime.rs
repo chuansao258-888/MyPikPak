@@ -180,6 +180,8 @@ pub(in crate::cloud) fn emit_terminal(inner: &mut Inner, task_id: String, kind: 
     let event = TerminalEvent {
         task_id,
         kind,
+        files_done: u32::from(kind == NotificationKind::TaskCompleted),
+        files_failed: u32::from(kind == NotificationKind::TaskFailed),
         revision: inner.terminal_revision,
         source: TerminalSource::Cloud,
     };
@@ -187,9 +189,7 @@ pub(in crate::cloud) fn emit_terminal(inner: &mut Inner, task_id: String, kind: 
         inner.terminal_baseline.pop_front();
     }
     inner.terminal_baseline.push_back(event.clone());
-    inner
-        .terminal_subscribers
-        .retain(|sender| sender.send(event.clone()).is_ok());
+    crate::shared::terminal::publish(&mut inner.terminal_subscribers, &event);
 }
 
 pub(in crate::cloud) fn runtime_locked<'a>(

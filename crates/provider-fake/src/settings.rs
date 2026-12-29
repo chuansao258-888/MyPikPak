@@ -15,7 +15,7 @@ use mypikpak_core::sync;
 use mypikpak_domain::{
     error::DomainError,
     settings::{
-        LoginItemOutcome, LoginItemState, NotificationKind, NotificationPermission, ProxyConfig,
+        LoginItemOutcome, LoginItemState, NotificationPermission, NotificationSummary, ProxyConfig,
         SecretText, UpdateCheckResult,
     },
     transfers::PrivatePath,
@@ -199,7 +199,7 @@ impl MagnetProtocolPort for FakeMagnetProtocolPort {
 
 pub struct FakeNotificationPort {
     permission: Mutex<NotificationPermission>,
-    delivered: Mutex<Vec<NotificationKind>>,
+    delivered: Mutex<Vec<NotificationSummary>>,
 }
 
 impl Default for FakeNotificationPort {
@@ -216,7 +216,7 @@ impl FakeNotificationPort {
         *sync::lock(&self.permission) = perm;
     }
 
-    pub fn delivered(&self) -> Vec<NotificationKind> {
+    pub fn delivered(&self) -> Vec<NotificationSummary> {
         sync::lock(&self.delivered).clone()
     }
 }
@@ -226,7 +226,7 @@ impl NotificationPort for FakeNotificationPort {
         Box::pin(async move { Ok(*sync::lock(&self.permission)) })
     }
 
-    fn deliver(&self, kind: NotificationKind) -> SettingsFuture<'_, ()> {
+    fn deliver(&self, kind: NotificationSummary) -> SettingsFuture<'_, ()> {
         Box::pin(async move {
             if *sync::lock(&self.permission) != NotificationPermission::Granted {
                 return Err(DomainError::PermissionDenied);

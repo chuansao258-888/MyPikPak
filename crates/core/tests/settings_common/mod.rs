@@ -30,8 +30,8 @@ use mypikpak_domain::{
     error::DomainError,
     session::{AccountScope, AttemptId, LoginAttemptOutcome},
     settings::{
-        LoginItemOutcome, LoginItemState, NotificationKind, NotificationPermission, PreferenceKey,
-        PreferenceScope, SecretText,
+        LoginItemOutcome, LoginItemState, NotificationPermission, NotificationSummary,
+        PreferenceKey, PreferenceScope, SecretText,
     },
     transfers::PrivatePath,
 };
@@ -361,7 +361,7 @@ impl NotificationPort for MemNotifications {
         Box::pin(async move { Ok(*self.perm.lock().unwrap()) })
     }
 
-    fn deliver(&self, _: NotificationKind) -> SettingsFuture<'_, ()> {
+    fn deliver(&self, _: NotificationSummary) -> SettingsFuture<'_, ()> {
         Box::pin(async { Ok(()) })
     }
 }

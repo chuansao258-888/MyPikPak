@@ -40,6 +40,7 @@ impl super::core::Engine {
             .tasks
             .values()
             .filter(|runtime| !self.job_of_task.contains_key(&runtime.task.transfer_id))
+            .filter(|runtime| !is_library_request(runtime))
             .filter_map(|runtime| {
                 let kind = match runtime.task.state {
                     TransferState::Completed => NotificationKind::TaskCompleted,
@@ -49,6 +50,8 @@ impl super::core::Engine {
                 Some(TerminalEvent {
                     task_id: runtime.task.transfer_id.0.clone(),
                     kind,
+                    files_done: u32::from(kind == NotificationKind::TaskCompleted),
+                    files_failed: u32::from(kind == NotificationKind::TaskFailed),
                     revision: self.terminal_revision,
                     source: if runtime.upload.is_some() {
                         TerminalSource::Upload
@@ -73,14 +76,17 @@ impl super::core::Engine {
             return;
         }
         if let TransferUpdate::Task(ref view) = update
+            && self
+                .tasks
+                .get(&view.transfer_id)
+                .is_some_and(|runtime| !is_library_request(runtime))
             && let Some(event) = record_terminal_transition(
                 &mut self.last_notified_terminal,
                 &mut self.terminal_revision,
                 view,
             )
         {
-            self.terminal_subscribers
-                .retain(|sender| sender.send(event.clone()).is_ok());
+            crate::shared::terminal::publish(&mut self.terminal_subscribers, &event);
         }
         if self.session_stale() {
             self.subscribers.clear();
@@ -242,10 +248,10 @@ impl super::core::Engine {
     }
 
     pub(in crate::transfers) fn update_counts(&self) {
-        self.queued_count
-            .store(self.scheduler.queued_count(), Ordering::Relaxed);
-        self.active_count
-            .store(self.scheduler.active_count(), Ordering::Relaxed);
+        let queued = self.scheduler.queued_count();
+        let active = self.scheduler.active_count();
+        self.queued_count.store(queued, Ordering::Relaxed);
+        self.active_count.store(active, Ordering::Relaxed);
         let mut has_running = false;
         let mut upload_queued = 0_usize;
         let mut upload_active = 0_usize;
@@ -271,8 +277,22 @@ impl super::core::Engine {
             .folder_jobs
             .values()
             .any(|job| job.record.state.feedable());
+        self.busy.store(
+            queued.saturating_add(active) > 0 || job_running,
+            Ordering::Relaxed,
+        );
         self.power.set_active(has_running || job_running);
     }
+}
+
+fn is_library_request(runtime: &Runtime) -> bool {
+    let request_id = runtime
+        .upload
+        .as_ref()
+        .map_or(runtime.task.request_id.as_str(), |upload| {
+            upload.request_id.as_str()
+        });
+    request_id.starts_with(crate::library::LIBRARY_REQUEST_PREFIX)
 }
 
 pub(in crate::transfers) fn record_terminal_transition(
@@ -295,6 +315,8 @@ pub(in crate::transfers) fn record_terminal_transition(
             Some(TerminalEvent {
                 task_id: view.transfer_id.0.clone(),
                 kind,
+                files_done: u32::from(kind == NotificationKind::TaskCompleted),
+                files_failed: u32::from(kind == NotificationKind::TaskFailed),
                 revision: *terminal_revision,
                 source: if view.upload.is_some() {
                     TerminalSource::Upload

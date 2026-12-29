@@ -10,4 +10,5 @@ pub mod retry;
 pub mod store_call;
 pub mod sync;
 pub mod tasks;
+pub mod terminal;
 pub(crate) mod write_ledger;

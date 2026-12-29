@@ -1,5 +1,7 @@
+pub const LIBRARY_REQUEST_PREFIX: &str = "lib:";
 mod jobs;
 pub mod scrape;
+mod terminal;
 pub use crate::limits::{
     SCRAPE_ACTOR_PHOTO_SEARCH_MAX_CHARS, SCRAPE_API_THROTTLE_SPACING_MS,
     SCRAPE_CDN_THROTTLE_SPACING_MS, SCRAPE_COVER_PROBE_BUDGET_MS, SCRAPE_DMM_FALLBACK_PROBES,
@@ -43,3 +45,4 @@ pub use discover::{DiscoveryDiff, discovery_diff, parent_refresh};
 pub use ports::{LibraryStore, SyncStats, WorksPage};
 pub use service::LibraryService;
 pub use sync_queue::{LibrarySyncQueue, SyncNotifier};
+pub use terminal::TerminalReports;

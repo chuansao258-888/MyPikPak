@@ -7,6 +7,7 @@ use mypikpak_domain::{
 use std::sync::{Arc, OnceLock};
 
 pub struct LibraryService {
+    pub(super) terminal: Arc<super::terminal::TerminalReports>,
     pub(super) jobs: super::jobs::Jobs,
     pub(super) writes: Arc<tokio::sync::Mutex<()>>,
     pub(super) import_lock: tokio::sync::Mutex<()>,
@@ -26,6 +27,7 @@ impl LibraryService {
         Self {
             session,
             store,
+            terminal: Default::default(),
             jobs: Default::default(),
             writes: Arc::new(tokio::sync::Mutex::new(())),
             import_lock: Default::default(),
@@ -36,6 +38,11 @@ impl LibraryService {
             organize_state: Default::default(),
             sync: OnceLock::new(),
         }
+    }
+    pub fn observe_terminal(
+        &self,
+    ) -> tokio::sync::mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent> {
+        self.terminal.subscribe()
     }
     pub fn attach_sync_queue(&self, queue: Arc<super::LibrarySyncQueue>) {
         let _ = self.sync.set(queue);

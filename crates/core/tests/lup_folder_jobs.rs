@@ -123,6 +123,25 @@ async fn lup_b13_paused_job_stays_paused_across_restart() {
     assert_eq!(job_of(&view, 0).files_done, 400);
 }
 
+#[tokio::test(start_paused = true)]
+async fn lc104_paused_transfers_are_not_busy() {
+    let fx = LupFixture::new().await;
+    assert!(!fx.service.busy());
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+    *fx.source.portion_gate.lock().unwrap() = Some((entered_tx, release_rx));
+    fx.source.add_folder("g1", "pics", flat_files(5));
+    fx.admit("req-1", &["g1"]).await.unwrap();
+    entered_rx.await.unwrap();
+    assert!(fx.service.busy());
+    let view = fx.folders().await;
+    assert_eq!(job_of(&view, 0).state, UploadFolderJobViewState::Running);
+
+    fx.control(FolderControlAction::Pause, &[]).await;
+    assert!(!fx.service.busy());
+    let _ = release_tx.send(());
+}
+
 #[tokio::test]
 async fn lupb2_12_lupb2_28_crash_at_each_write_and_provider_call() {
     use lup_common::upload_common::CrashCuts;
@@ -2633,4 +2652,34 @@ async fn b_r4_an_instant_upload_does_not_raise_the_speed() {
     wait_speed_sample().await;
     let total = fx.folders().await.total;
     assert_eq!((total.speed_bps, total.seconds_left), (10_000, Some(60)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn lc104_a_drop_tells_how_many_files() {
+    let fx = LupFixture::new().await;
+    let (_, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(2));
+    fx.source.add_folder("g2", "docs", flat_files(3));
+    fx.admit("req-count", &["g1", "g2"]).await.unwrap();
+    let event = tokio::time::timeout(std::time::Duration::from_secs(5), terminal.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.task_id, "req-count");
+    assert_eq!(event.files_done, 5);
+    assert_eq!(event.files_failed, 0);
+    assert!(terminal.try_recv().is_err());
+
+    let fx = LupFixture::new().await;
+    let (_, mut terminal) = fx.service.observe_terminal().await.unwrap();
+    fx.source.add_folder("g1", "pics", flat_files(4));
+    *fx.peer.fail_whole.lock().unwrap() = Some(DomainError::FileFailed);
+    fx.admit("req-mixed", &["g1"]).await.unwrap();
+    let event = tokio::time::timeout(std::time::Duration::from_secs(5), terminal.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(event.files_done, 3);
+    assert_eq!(event.files_failed, 1);
+    assert_eq!(event.kind, NotificationKind::TaskFailed);
 }

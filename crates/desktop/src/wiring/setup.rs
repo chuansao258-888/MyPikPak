@@ -411,9 +411,12 @@ pub fn setup<R: Runtime>(
         use crate::platform::power::PowerPort;
         power_port.set_active(active);
     });
-    state
-        .notifications
-        .start_observers(&state.tasks, state.transfer.clone(), state.cloud.clone());
+    state.notifications.start_observers(
+        &state.tasks,
+        state.transfer.clone(),
+        state.cloud.clone(),
+        state.library.clone(),
+    );
     let settings_service = state.settings.clone();
     let wallpaper_prune = state.wallpaper_store.clone();
     state.tasks.spawn(

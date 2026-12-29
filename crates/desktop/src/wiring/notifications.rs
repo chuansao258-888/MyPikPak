@@ -1,18 +1,33 @@
 use mypikpak_core::sync::lock;
 use std::{
-    collections::{HashSet, VecDeque},
-    sync::{Arc, Mutex},
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
-use mypikpak_core::{cloud::CloudService, settings::NotificationPort, transfers::TransferService};
+use mypikpak_core::{
+    cloud::CloudService, library::LibraryService, settings::NotificationPort,
+    transfers::TransferService,
+};
 use mypikpak_domain::settings::{
-    NotificationKind, NotificationPermission, TerminalEvent, TerminalSource,
+    NotificationKind, NotificationPermission, NotificationSummary, NotificationTopic,
+    TerminalEvent, TerminalSource,
 };
 use tokio::sync::mpsc;
 
 pub use crate::platform::notifications::notification_copy;
 
 pub use crate::limits::NOTIFICATION_MAX_SEEN_TERMINAL_EVENTS as MAX_SEEN_TERMINAL_EVENTS;
+
+const TRANSFER_TOPICS: &[NotificationTopic] =
+    &[NotificationTopic::Upload, NotificationTopic::Download];
+const CLOUD_TOPICS: &[NotificationTopic] = &[NotificationTopic::Cloud];
+const LIBRARY_TOPICS: &[NotificationTopic] = &[
+    NotificationTopic::LibraryWrite,
+    NotificationTopic::LibrarySubtitle,
+];
 
 #[derive(Default)]
 struct SeenRing {
@@ -44,6 +59,8 @@ pub struct NotificationBridge {
     port: Arc<dyn NotificationPort>,
     switches: Mutex<(bool, bool)>,
     seen: Mutex<SeenRing>,
+    pending: Mutex<HashMap<NotificationTopic, NotificationSummary>>,
+    focused: AtomicBool,
 }
 
 impl NotificationBridge {
@@ -55,11 +72,17 @@ impl NotificationBridge {
             port,
             switches: Mutex::new((true, true)),
             seen: Mutex::new(SeenRing::default()),
+            pending: Mutex::new(HashMap::new()),
+            focused: AtomicBool::new(false),
         }
     }
 
     pub fn set_enabled(&self, completed: bool, failed: bool) {
         *lock(&self.switches) = (completed, failed);
+    }
+
+    pub fn set_focused(&self, focused: bool) {
+        self.focused.store(focused, Ordering::SeqCst);
     }
 
     pub fn seen_len(&self) -> usize {
@@ -73,47 +96,89 @@ impl NotificationBridge {
         }
     }
 
-    /// Processes a single terminal event: enforces switches, dedupes by
-    /// `(task_id, revision)`, and checks permission before calling `deliver`.
-    pub async fn handle_event(&self, event: TerminalEvent) -> bool {
+    /// Accepts one new terminal event and merges it into the pending summary.
+    pub fn collect(&self, event: TerminalEvent) -> bool {
         if !Self::accept_event(&event) {
             return false;
         }
-        let (completed_on, failed_on) = *lock(&self.switches);
-        let allowed = match event.kind {
-            NotificationKind::TaskCompleted => completed_on,
-            NotificationKind::TaskFailed => failed_on,
-        };
-        if !allowed {
-            return false;
-        }
+        let summary = NotificationSummary::of(&event);
         if !lock(&self.seen).insert((event.task_id, event.revision)) {
             return false;
         }
-        match self.port.permission().await {
-            Ok(NotificationPermission::Denied) | Err(_) => return false,
-            Ok(NotificationPermission::Granted | NotificationPermission::Unknown) => {}
+        if self.focused.load(Ordering::SeqCst) {
+            return false;
         }
-        self.port.deliver(event.kind).await.is_ok()
+        let mut pending = lock(&self.pending);
+        pending
+            .entry(summary.topic)
+            .and_modify(|current| *current = current.merge(summary))
+            .or_insert(summary);
+        true
     }
 
-    pub fn spawn_stream(
-        self: &Arc<Self>,
-        tasks: &mypikpak_core::tasks::TaskRegistry,
-        baseline: Vec<TerminalEvent>,
+    /// Drops or delivers the pending summaries for the given topics.
+    pub async fn flush(&self, topics: &[NotificationTopic]) {
+        let summaries: Vec<_> = {
+            let mut pending = lock(&self.pending);
+            topics
+                .iter()
+                .filter_map(|topic| pending.remove(topic))
+                .collect()
+        };
+        if summaries.is_empty() || self.focused.load(Ordering::SeqCst) {
+            return;
+        }
+        let (completed_on, failed_on) = *lock(&self.switches);
+        let summaries: Vec<_> = summaries
+            .into_iter()
+            .filter_map(|summary| summary.allowed(completed_on, failed_on))
+            .collect();
+        if summaries.is_empty() {
+            return;
+        }
+        match self.port.permission().await {
+            Ok(NotificationPermission::Denied) | Err(_) => return,
+            Ok(NotificationPermission::Granted | NotificationPermission::Unknown) => {}
+        }
+        if self.focused.load(Ordering::SeqCst) {
+            return;
+        }
+        for summary in summaries {
+            let _ = self.port.deliver(summary).await;
+        }
+    }
+
+    fn has_pending(&self, topics: &[NotificationTopic]) -> bool {
+        let pending = lock(&self.pending);
+        topics.iter().any(|topic| pending.contains_key(topic))
+    }
+
+    pub async fn run(
+        self: Arc<Self>,
         mut rx: mpsc::UnboundedReceiver<TerminalEvent>,
-    ) -> mypikpak_core::tasks::TaskHandle<()> {
-        self.record_baseline(&baseline);
-        let bridge = Arc::clone(self);
-        tasks.spawn(
-            "notifications.stream",
-            mypikpak_core::tasks::TaskScope::Global,
-            async move {
-                while let Some(event) = rx.recv().await {
-                    let _ = bridge.handle_event(event).await;
+        topics: &'static [NotificationTopic],
+        busy: impl Fn() -> bool + Send,
+    ) {
+        loop {
+            let Some(event) = rx.recv().await else {
+                self.flush(topics).await;
+                return;
+            };
+            self.collect(event);
+            while self.has_pending(topics) {
+                match tokio::time::timeout(crate::limits::NOTIFICATION_QUIET, rx.recv()).await {
+                    Ok(Some(event)) => {
+                        self.collect(event);
+                    }
+                    Ok(None) => {
+                        self.flush(topics).await;
+                        return;
+                    }
+                    Err(_) if !busy() => self.flush(topics).await,
+                    Err(_) => {}
                 }
-            },
-        )
+            }
+        }
     }
 
     pub fn start_observers(
@@ -121,9 +186,30 @@ impl NotificationBridge {
         tasks: &mypikpak_core::tasks::TaskRegistry,
         transfer: Arc<TransferService>,
         cloud: Arc<CloudService>,
+        library: Option<Arc<LibraryService>>,
     ) {
         let (cloud_baseline, cloud_rx) = cloud.observe_terminal();
-        self.spawn_stream(tasks, cloud_baseline, cloud_rx);
+        self.record_baseline(&cloud_baseline);
+        let bridge = Arc::clone(self);
+        tasks.spawn(
+            "notifications.cloud_observer",
+            mypikpak_core::tasks::TaskScope::Global,
+            async move {
+                bridge.run(cloud_rx, CLOUD_TOPICS, || false).await;
+            },
+        );
+
+        if let Some(library) = library {
+            let rx = library.observe_terminal();
+            let bridge = Arc::clone(self);
+            tasks.spawn(
+                "notifications.library_observer",
+                mypikpak_core::tasks::TaskScope::Global,
+                async move {
+                    bridge.run(rx, LIBRARY_TOPICS, || false).await;
+                },
+            );
+        }
 
         let bridge = Arc::clone(self);
         let tasks = tasks.clone();
@@ -131,11 +217,11 @@ impl NotificationBridge {
             "notifications.transfer_observer",
             mypikpak_core::tasks::TaskScope::Global,
             async move {
-                if let Ok((baseline, mut rx)) = transfer.observe_terminal().await {
+                if let Ok((baseline, rx)) = transfer.observe_terminal().await {
                     bridge.record_baseline(&baseline);
-                    while let Some(event) = rx.recv().await {
-                        let _ = bridge.handle_event(event).await;
-                    }
+                    bridge
+                        .run(rx, TRANSFER_TOPICS, move || transfer.busy())
+                        .await;
                 }
             },
         );

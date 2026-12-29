@@ -59,12 +59,18 @@ impl Engine {
         let mut terminal = true;
         let mut waiting = true;
         let mut any_ended = false;
+        let mut files_done = 0_u32;
+        let mut files_failed = 0_u32;
         let mut failed = self.removed_drop_failures.contains(&request_id);
         for job in self
             .folder_jobs
             .values()
             .filter(|job| job.record.request_id == request_id)
         {
+            files_done =
+                files_done.saturating_add(u32::try_from(job.record.files_done).unwrap_or(u32::MAX));
+            files_failed =
+                files_failed.saturating_add(u32::try_from(job.files_failed).unwrap_or(u32::MAX));
             let cannot_resume = job.record.reason.as_deref() == Some("target_parent_deleted");
             let done = job.record.state == UploadFolderJobState::Done;
             any_ended |= done || cannot_resume;
@@ -89,6 +95,13 @@ impl Engine {
                 return;
             }
         }
+        if files_done == 0 && files_failed == 0 {
+            if failed || !terminal {
+                files_failed = 1;
+            } else {
+                files_done = 1;
+            }
+        }
         self.terminal_revision += 1;
         let event = TerminalEvent {
             task_id: request_id,
@@ -97,10 +110,11 @@ impl Engine {
             } else {
                 NotificationKind::TaskCompleted
             },
+            files_done,
+            files_failed,
             revision: self.terminal_revision,
             source: TerminalSource::Upload,
         };
-        self.terminal_subscribers
-            .retain(|sender| sender.send(event.clone()).is_ok());
+        crate::shared::terminal::publish(&mut self.terminal_subscribers, &event);
     }
 }

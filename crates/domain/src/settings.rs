@@ -362,6 +362,85 @@ pub enum TerminalSource {
     Download,
     Upload,
     Cloud,
+    LibraryWrite { written: u32, failed: u32 },
+    LibrarySubtitle { found: u32, none: u32, failed: u32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NotificationTopic {
+    Upload,
+    Download,
+    Cloud,
+    LibraryWrite,
+    LibrarySubtitle,
+}
+
+/// What one system notification says: numbers only, never a name or a path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotificationSummary {
+    pub topic: NotificationTopic,
+    pub done: u32,
+    pub none: u32,
+    pub failed: u32,
+}
+
+impl NotificationSummary {
+    pub fn of(event: &TerminalEvent) -> Self {
+        let (topic, done, none, failed) = match event.source {
+            TerminalSource::Upload => (
+                NotificationTopic::Upload,
+                event.files_done,
+                0,
+                event.files_failed,
+            ),
+            TerminalSource::Download => (
+                NotificationTopic::Download,
+                event.files_done,
+                0,
+                event.files_failed,
+            ),
+            TerminalSource::Cloud => (
+                NotificationTopic::Cloud,
+                event.files_done,
+                0,
+                event.files_failed,
+            ),
+            TerminalSource::LibraryWrite { written, failed } => {
+                (NotificationTopic::LibraryWrite, written, 0, failed)
+            }
+            TerminalSource::LibrarySubtitle {
+                found,
+                none,
+                failed,
+            } => (NotificationTopic::LibrarySubtitle, found, none, failed),
+        };
+        Self {
+            topic,
+            done,
+            none,
+            failed,
+        }
+    }
+
+    pub fn merge(self, other: Self) -> Self {
+        Self {
+            topic: self.topic,
+            done: self.done.saturating_add(other.done),
+            none: self.none.saturating_add(other.none),
+            failed: self.failed.saturating_add(other.failed),
+        }
+    }
+
+    pub fn allowed(mut self, completed: bool, failed: bool) -> Option<Self> {
+        if !completed {
+            self.done = 0;
+            self.none = 0;
+        }
+        if !failed {
+            self.failed = 0;
+        }
+        (self.done != 0 || self.none != 0 || self.failed != 0).then_some(self)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -370,6 +449,8 @@ pub struct TerminalEvent {
     pub kind: NotificationKind,
     pub revision: u64,
     pub source: TerminalSource,
+    pub files_done: u32,
+    pub files_failed: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]

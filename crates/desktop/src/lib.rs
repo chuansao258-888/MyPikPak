@@ -556,6 +556,11 @@ pub fn run() {
                 let active = *focused
                     && window.is_visible().unwrap_or(true)
                     && !window.is_minimized().unwrap_or(false);
+                window
+                    .app_handle()
+                    .state::<wiring::AppState>()
+                    .notifications
+                    .set_focused(active);
                 let cloud = window
                     .app_handle()
                     .state::<wiring::AppState>()

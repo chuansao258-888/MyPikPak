@@ -858,3 +858,65 @@ async fn spc_b01_subtitle_list_quota_refusal_marks_all_waiting_failed() {
     assert_eq!(source.calls.load(SeqCst), 0);
     assert!(state.lock().unwrap().requests.is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn lc104_subtitles_report_once_when_the_queue_is_empty() {
+    let h = harness("w1");
+    h.store.subtitle_enqueue("a", "w1", 1).unwrap();
+    h.store.subtitle_enqueue("a", "missing", 2).unwrap();
+    let source = FakeSource::new(Behavior::Found);
+    let (cloud, staging, _) = empty_cloud();
+    let terminal = Arc::new(mypikpak_core::library::TerminalReports::default());
+    let mut reports = terminal.subscribe();
+    let worker = worker(&h.store, &source, cloud, staging).with_terminal(terminal);
+    worker.drain().await.unwrap();
+    assert_eq!(
+        reports.try_recv().unwrap().source,
+        mypikpak_domain::settings::TerminalSource::LibrarySubtitle {
+            found: 1,
+            none: 1,
+            failed: 0
+        }
+    );
+    assert!(reports.try_recv().is_err());
+    worker.drain().await.unwrap();
+    assert!(reports.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn lc104_an_empty_drain_reports_nothing() {
+    let h = harness("w1");
+    let source = FakeSource::new(Behavior::Empty);
+    let (cloud, staging, _) = empty_cloud();
+    let terminal = Arc::new(mypikpak_core::library::TerminalReports::default());
+    let mut reports = terminal.subscribe();
+    let worker = worker(&h.store, &source, cloud, staging).with_terminal(terminal);
+    worker.drain().await.unwrap();
+    assert!(reports.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn lc104_subtitle_retries_report_one_failure() {
+    let h = harness("w1");
+    h.store.subtitle_enqueue("a", "w1", 1).unwrap();
+    let source = FakeSource::new(Behavior::Fail);
+    let (cloud, staging, _) = empty_cloud();
+    let terminal = Arc::new(mypikpak_core::library::TerminalReports::default());
+    let mut reports = terminal.subscribe();
+    let worker = worker(&h.store, &source, cloud, staging).with_terminal(terminal);
+    worker.drain().await.unwrap();
+    let report = reports.try_recv().unwrap();
+    assert_eq!(
+        report.kind,
+        mypikpak_domain::settings::NotificationKind::TaskFailed
+    );
+    assert_eq!(
+        report.source,
+        mypikpak_domain::settings::TerminalSource::LibrarySubtitle {
+            found: 0,
+            none: 0,
+            failed: 1,
+        }
+    );
+    assert!(reports.try_recv().is_err());
+}

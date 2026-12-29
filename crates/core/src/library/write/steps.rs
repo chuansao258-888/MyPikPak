@@ -280,7 +280,12 @@ impl Runner<'_> {
             return self.save(op).await;
         }
         op.attempt = op.attempt.checked_add(1).ok_or(DomainError::InvalidInput)?;
-        let request = format!("lib:{}:upload:{}", op.op_id, op.attempt);
+        let request = format!(
+            "{}{}:upload:{}",
+            crate::library::LIBRARY_REQUEST_PREFIX,
+            op.op_id,
+            op.attempt
+        );
         if request.len() > 64 || !request.is_ascii() {
             return Err(DomainError::InvalidInput);
         }

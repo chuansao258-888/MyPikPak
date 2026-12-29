@@ -33,6 +33,7 @@ async fn lib_b09_upload_outcome_failed_and_cancelled() {
         let recorder = Arc::new(Recorder::default());
         env.set_observer(Some(recorder.clone()));
         let service = env.attach(remote.clone());
+        let (_, mut notices) = service.observe_terminal().await.unwrap();
         let request = "lib:test:upload:1";
         let expected = if cancel {
             let (entered, release) = remote.gate_part();
@@ -74,5 +75,44 @@ async fn lib_b09_upload_outcome_failed_and_cancelled() {
                 .unwrap(),
             expected
         );
+        assert!(notices.try_recv().is_err());
+        assert!(service.observe_terminal().await.unwrap().0.is_empty());
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn lc104_files_of_the_library_send_no_notification() {
+    let env = Env::new(trf_common::SIZE).await;
+    let remote = RecoveryRemote::new(
+        Server::new(),
+        env.store.clone(),
+        env.clock.clone(),
+        plan_parts(),
+        false,
+    );
+    let service = env.attach(remote);
+    let (_, mut notices) = service.observe_terminal().await.unwrap();
+    let id = env.admit(&service, "lib:test:upload:1").await;
+    let mut completed = false;
+    for _ in 0..1000 {
+        let snapshot = service.snapshot(&env.sid).await.unwrap();
+        if snapshot.tasks.iter().any(|task| {
+            task.transfer_id == id
+                && task.state == mypikpak_domain::transfers::TransferState::Completed
+        }) {
+            completed = true;
+            break;
+        }
+        trf_common::tick(100).await;
+    }
+    assert!(completed, "the transfer row reaches completion");
+    assert!(matches!(
+        service
+            .upload_outcome(&trf_common::ACCOUNT.into(), "lib:test:upload:1")
+            .unwrap(),
+        UploadOutcome::Completed { .. }
+    ));
+    assert!(notices.try_recv().is_err());
+    let (baseline, _) = service.observe_terminal().await.unwrap();
+    assert!(baseline.is_empty());
 }

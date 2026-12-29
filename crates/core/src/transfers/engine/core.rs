@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, AtomicUsize},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize},
     },
 };
 
@@ -342,6 +342,7 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) upload_byte_budget: Arc<tokio::sync::Semaphore>,
     pub(in crate::transfers) queued_count: Arc<AtomicUsize>,
     pub(in crate::transfers) active_count: Arc<AtomicUsize>,
+    pub(in crate::transfers) busy: Arc<AtomicBool>,
     pub(in crate::transfers) local_count: Arc<AtomicUsize>,
     pub(in crate::transfers) power: crate::transfers::power::PowerSignal,
     /// TRF-U05 (f): a handle to the engine's own command channel, so a

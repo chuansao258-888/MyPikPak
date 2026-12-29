@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -54,6 +54,7 @@ pub struct TransferService {
     workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>>,
     queued_count: Arc<AtomicUsize>,
     active_count: Arc<AtomicUsize>,
+    busy: Arc<AtomicBool>,
     local_count: Arc<AtomicUsize>,
     power: PowerSignal,
 }
@@ -186,6 +187,7 @@ impl TransferService {
         let workers: Arc<Mutex<HashMap<u64, JoinHandle<()>>>> = Arc::default();
         let queued_count = Arc::new(AtomicUsize::new(0));
         let active_count = Arc::new(AtomicUsize::new(0));
+        let busy = Arc::new(AtomicBool::new(false));
         let local_count = Arc::new(AtomicUsize::new(0));
         let (power, _) = PowerSignal::new();
         let spawns = tasks;
@@ -223,6 +225,7 @@ impl TransferService {
             )),
             queued_count: Arc::clone(&queued_count),
             active_count: Arc::clone(&active_count),
+            busy: Arc::clone(&busy),
             local_count: Arc::clone(&local_count),
             power: power.clone(),
             commands: command_tx.clone(),
@@ -277,6 +280,7 @@ impl TransferService {
             workers,
             queued_count,
             active_count,
+            busy,
             local_count,
             power,
         })
@@ -366,6 +370,10 @@ impl TransferService {
             self.queued_count.load(Ordering::Relaxed),
             self.active_count.load(Ordering::Relaxed),
         )
+    }
+
+    pub fn busy(&self) -> bool {
+        self.busy.load(Ordering::Relaxed)
     }
 
     /// LC-70: unfinished single transfers plus unfinished folder jobs.

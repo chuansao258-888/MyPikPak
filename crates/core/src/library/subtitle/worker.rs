@@ -38,6 +38,9 @@ pub struct SubtitleWorker {
     /// holds it only while that group moves.
     writes: Arc<tokio::sync::Mutex<()>>,
     events: UnboundedSender<SubtitleJob>,
+    terminal: Arc<crate::library::terminal::TerminalReports>,
+    counts: std::sync::Mutex<SubtitleCounts>,
+    drain_lock: tokio::sync::Mutex<()>,
 }
 
 impl SubtitleWorker {
@@ -60,6 +63,9 @@ impl SubtitleWorker {
             account,
             writes,
             events,
+            terminal: Default::default(),
+            counts: Default::default(),
+            drain_lock: Default::default(),
         }
     }
 
@@ -68,13 +74,24 @@ impl SubtitleWorker {
         self
     }
 
+    pub fn with_terminal(
+        mut self,
+        terminal: Arc<crate::library::terminal::TerminalReports>,
+    ) -> Self {
+        self.terminal = terminal;
+        self
+    }
+
     /// SCRX R2: crash recovery + drain the whole queue. Returns when idle.
     pub async fn drain(&self) -> Result<(), DomainError> {
+        let _drain = self.drain_lock.lock().await;
         let store = Arc::clone(&self.store);
         let account = self.account.clone();
         crate::shared::store_call::store_call(move || store.subtitle_reset_running(&account))
             .await?;
         while self.process_next().await? {}
+        let counts = std::mem::take(&mut *crate::shared::sync::lock(&self.counts));
+        counts.report(&self.terminal);
         Ok(())
     }
 
@@ -352,6 +369,7 @@ impl SubtitleWorker {
     }
 
     fn emit(&self, job: SubtitleJob) {
+        crate::shared::sync::lock(&self.counts).record(job.state);
         let _ = self.events.send(job);
     }
 
@@ -395,5 +413,31 @@ mod tests {
         assert_eq!(crate::retry::next_delay_ms(policy, 0, None), Some(500));
         assert_eq!(crate::retry::next_delay_ms(policy, 1, None), Some(1_000));
         assert_eq!(crate::retry::next_delay_ms(policy, 2, None), None);
+    }
+}
+
+#[derive(Default)]
+struct SubtitleCounts {
+    found: u32,
+    none: u32,
+    failed: u32,
+}
+impl SubtitleCounts {
+    fn record(&mut self, state: SubtitleJobState) {
+        match state {
+            SubtitleJobState::Done => self.found += 1,
+            SubtitleJobState::None => self.none += 1,
+            SubtitleJobState::Failed => self.failed += 1,
+            _ => {}
+        }
+    }
+    fn report(self, terminal: &crate::library::terminal::TerminalReports) {
+        if self.found + self.none + self.failed > 0 {
+            terminal.report(mypikpak_domain::settings::TerminalSource::LibrarySubtitle {
+                found: self.found,
+                none: self.none,
+                failed: self.failed,
+            });
+        }
     }
 }
