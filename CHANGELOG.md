@@ -23,6 +23,8 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - The same tag from different sites has one name. Existing tags are updated.
 - All files, Recently added, Starred and the play history stay at the same place after a visit to another page.
 - When an upload folder is paused, the next one starts at once, and continuing the first one no longer stops it.
+- **No more waiting in front of a spinner.** Saving a share, adding links, uploading, packing, extracting, adding to a collection, changing a tag, making a folder and renaming close their window at once and go on in the background. A notice tells the result; when something failed, "View" brings the window back with everything you entered.
+- The small window for a copied link closes as soon as you press "Save". A Windows notification or a notice in the main window tells the result.
 
 ### Fixed
 
