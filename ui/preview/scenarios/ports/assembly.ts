@@ -475,10 +475,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     : undefined;
   if (settingsPort) wrapFirstCall(settingsPort, "update", { delayMs: options.settingsSaveDelayMs });
   const accountPort = account?.port;
-  const duplicatesPort = duplicatesPreview || Boolean(showcase) ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures) : undefined;
-  if (duplicatesPort) {
+  const duplicatesPort = duplicatesPreview || Boolean(showcase)
+    ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures, { firstFindDelayMs: options.duplicatesDelayMs })
+    : undefined;
+  if (duplicatesPort && options.duplicatesFail) {
     wrapFirstCall(duplicatesPort, "find", {
-      delayMs: options.duplicatesDelayMs,
       fail: options.duplicatesFail,
       messageKey: "drive.load_failed",
     });

@@ -11,6 +11,7 @@ fn main() {
             "drive_force_sync",
             "play_history_snapshot",
             "duplicates_find",
+            "duplicates_cancel",
             "duplicates_verify",
             "duplicates_keep_rules_get",
             "duplicates_keep_rules_set",

@@ -52,6 +52,7 @@ const SESSION_CHANGED_CODES = new Set(["session_changed"]);
 const REFUSED_INPUT_CODES = new Set(["invalid_input"]);
 const OPERATION_GONE_CODES = new Set(["operation_not_found"]);
 const SHARE_GONE_CODES = new Set(["share_not_found"]);
+const CANCELLED_CODES = new Set(["cancelled"]);
 
 /** True when a port failure says the drive entry no longer exists. */
 export function isMissingEntryError(raw: unknown): boolean {
@@ -76,6 +77,11 @@ export function isOperationGoneError(raw: unknown): boolean {
 /** True when a port failure says the entered value itself was refused. */
 export function isRefusedInputError(raw: unknown): boolean {
   return REFUSED_INPUT_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
+}
+
+/** True when a port failure says the operation was stopped on purpose. */
+export function isCancelledError(raw: unknown): boolean {
+  return CANCELLED_CODES.has(parsePortError(raw, { code: "", messageKey: "" }).code);
 }
 
 const PASSCODE_REFUSALS = new Map<string, "required" | "invalid">([["passcode_required", "required"], ["passcode_invalid", "invalid"]]);

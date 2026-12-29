@@ -7,7 +7,8 @@ is read-only and asks the provider for current detail over the network.
 
 | Command | Input | Result |
 | --- | --- | --- |
-| `duplicates_find` | `expectedSessionId`, `scope` (`{kind:"all"}` / `{kind:"folder",id,recursive}` / `{kind:"entries",ids}`), optional `categories`, `minSizeBytes` (defaults to 1 MiB) | `{generation,coverage:{files,filesWithHash,building},groups:[{contentHash,sizeBytes,entries}],folders:[{id,parentId,isWork,singleFile}]}` |
+| `duplicates_find` | `expectedSessionId`, optional `searchId`, `scope` (`{kind:"all"}` / `{kind:"folder",id,recursive}` / `{kind:"entries",ids}`), optional `categories`, `minSizeBytes` (defaults to 1 MiB) | `{generation,coverage:{files,filesWithHash,building},groups:[{contentHash,sizeBytes,entries}],folders:[{id,parentId,isWork,singleFile}]}` |
+| `duplicates_cancel` | `expectedSessionId`, `searchId` | `null` |
 | `duplicates_verify` | `expectedSessionId`, `entryIds` | `[{entryId,exists,trashed,contentHash,sizeBytes}]` |
 | `duplicates_keep_rules_get` | `expectedSessionId` | `[{kind,folder}]` |
 | `duplicates_keep_rules_set` | `expectedSessionId`, `rules:[{kind,folder}]` | the saved `[{kind,folder}]` |

@@ -3308,6 +3308,7 @@ const MUTATING_COMMANDS: &[&str] = &[
     "diagnostics_set_debug_logging",
     // duplicates
     "duplicates_find",
+    "duplicates_cancel",
     "duplicates_verify",
     "duplicates_keep_rules_get",
     "duplicates_keep_rules_set",
