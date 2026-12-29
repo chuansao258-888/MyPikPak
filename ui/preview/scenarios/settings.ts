@@ -110,6 +110,14 @@ export function createSyntheticSettingsPort(mode: PreviewSettingsMode = "default
         previewUrl: SAMPLE_WALLPAPER_URL,
       };
     },
+    async wallpaperFromEntry({ entryId }) {
+      return {
+        cancelled: false,
+        token: `entry-preview-wallpaper-${entryId}`,
+        displayName: "晴空渐变",
+        previewUrl: SAMPLE_WALLPAPER_URL,
+      };
+    },
     async pickDirectory() {
       return {
         cancelled: false,

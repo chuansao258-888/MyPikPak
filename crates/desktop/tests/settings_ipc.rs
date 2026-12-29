@@ -325,3 +325,75 @@ fn settings_ipc_commands_enforce_window_and_redact_passwords_and_paths() {
     .unwrap();
     assert_eq!(cleared["cleared"], true);
 }
+
+#[test]
+fn lc112_the_viewer_window_may_not_set_a_wallpaper() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let wallpaper_store = Arc::new(WindowsWallpaperStore::with_disabled_picker(
+        dir.path().to_path_buf(),
+    ));
+    let state = runtime.block_on(async {
+        AppState::with_settings_services(
+            "settings-wallpaper-scope-test".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: Arc::new(InMemoryPreferenceStore::default()),
+                secrets: Some(Arc::new(InMemorySecretStore::default())),
+                login_item: Some(Arc::new(FakeLoginItemPort::default())),
+                magnet_protocol: Some(Arc::new(FakeMagnetProtocolPort::default())),
+                notifications: Some(Arc::new(FakeNotificationPort::default())),
+                wallpaper: Some(wallpaper_store.clone()),
+                proxy_tester: Some(Arc::new(FakeProxyTester::default())),
+                proxy_consumer: Some(Arc::new(FakeProxyConsumer::default())),
+                update_feed: Some(Arc::new(FakeUpdateFeed::default())),
+            },
+            Some(wallpaper_store),
+            None,
+        )
+        .unwrap()
+    });
+    let sid = runtime
+        .block_on(state.session.restore_or_get_session())
+        .unwrap()
+        .session
+        .unwrap()
+        .session_id;
+
+    let app = build_app(state);
+    WebviewWindowBuilder::new(&app, "viewer", Default::default())
+        .build()
+        .unwrap();
+    WebviewWindowBuilder::new(&app, "viewer-1", Default::default())
+        .build()
+        .unwrap();
+    let payload = json!({
+        "input": {
+            "expectedSessionId": sid,
+            "entryId": "entry-1"
+        }
+    });
+    for label in ["viewer", "viewer-1", "login", "third"] {
+        let window = app.get_webview_window(label).unwrap();
+        let denied = invoke(&window, "settings_wallpaper_from_entry", payload.clone()).unwrap_err();
+        assert_eq!(denied["code"], "permission_denied", "{label}");
+    }
+
+    let workspace = app.get_webview_window("workspace").unwrap();
+    let stale = invoke(
+        &workspace,
+        "settings_wallpaper_from_entry",
+        json!({
+            "input": {
+                "expectedSessionId": "stale-session",
+                "entryId": "entry-1"
+            }
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(stale["code"], "session_changed");
+}

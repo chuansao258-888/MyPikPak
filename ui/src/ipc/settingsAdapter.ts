@@ -331,6 +331,20 @@ export function createSettingsAdapter(
       };
     },
 
+    async wallpaperFromEntry({ expectedSessionId, entryId }) {
+      const res = await callIpc("settings_wallpaper_from_entry", () =>
+        commands.settingsWallpaperFromEntry({ expectedSessionId, entryId }));
+      if (res.cancelled || !res.token || !res.displayName || !res.previewUrl) {
+        return { cancelled: true };
+      }
+      return {
+        cancelled: false,
+        token: res.token,
+        displayName: res.displayName,
+        previewUrl: res.previewUrl,
+      };
+    },
+
     async pickDirectory({ expectedSessionId }) {
       const res = await callIpc("transfer_pick_directory", () => commands.transferPickDirectory({ expectedSessionId, pick: true }));
       if (res.cancelled || !res.destination) {

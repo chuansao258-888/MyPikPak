@@ -1,4 +1,4 @@
-use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
+use std::{collections::HashMap, fmt, future::Future, pin::Pin, sync::Arc};
 
 use crate::{capability::CapabilityService, session::SessionService};
 
@@ -44,6 +44,20 @@ pub struct DefaultDownloadDirectory {
 pub struct PickedWallpaper {
     pub token: String,
     pub display_name: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct WallpaperImage {
+    pub bytes: Vec<u8>,
+    pub display_name: String,
+}
+
+impl fmt::Debug for WallpaperImage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WallpaperImage")
+            .field("bytes_len", &self.bytes.len())
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,8 +135,24 @@ pub trait DirectoryGrantPort: Send + Sync {
 
 pub trait WallpaperStore: Send + Sync {
     fn import_picked(&self) -> SettingsFuture<'_, Option<PickedWallpaper>>;
+    fn import_bytes(
+        &self,
+        _bytes: Vec<u8>,
+        _display_name: String,
+    ) -> SettingsFuture<'_, PickedWallpaper> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
     fn resolve<'a>(&'a self, token: &'a str) -> SettingsFuture<'a, Option<String>>;
     fn discard<'a>(&'a self, token: &'a str) -> SettingsFuture<'a, ()>;
+}
+
+pub trait WallpaperSource: Send + Sync {
+    fn image<'a>(
+        &'a self,
+        account: &'a str,
+        entry_id: &'a str,
+        max_bytes: usize,
+    ) -> SettingsFuture<'a, WallpaperImage>;
 }
 
 pub trait RuntimeConsumers: Send + Sync {
@@ -181,6 +211,7 @@ pub struct SettingsPorts {
     pub notifications: Option<Arc<dyn NotificationPort>>,
     pub directory_grants: Option<Arc<dyn DirectoryGrantPort>>,
     pub wallpaper: Option<Arc<dyn WallpaperStore>>,
+    pub wallpaper_source: Option<Arc<dyn WallpaperSource>>,
     pub consumers: Option<Arc<dyn RuntimeConsumers>>,
     pub proxy_tester: Option<Arc<dyn ProxyTester>>,
     pub proxy_consumer: Option<Arc<dyn ProxyConsumer>>,

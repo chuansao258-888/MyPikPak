@@ -22,6 +22,8 @@ export interface ToastProps {
 export interface FeedbackToastHostItem {
   key: number;
   message: string;
+  /** "info": something has started; the check stands for what is done. */
+  tone?: string;
   icon?: IconName;
   action?: ToastAction;
   renewal?: number;
@@ -43,7 +45,7 @@ export function FeedbackToastHost({ item, onDone }: FeedbackToastHostProps) {
     <Toast
       key={item.key}
       message={item.message}
-      icon={item.icon ?? "check"}
+      icon={item.icon ?? (item.tone === "info" ? "info" : "check")}
       action={item.action}
       renewal={item.renewal}
       onDone={onDone}
@@ -127,7 +129,7 @@ export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: 
   return (
     <NoticeCard
       ref={host}
-      tone={isError ? "error" : "success"}
+      tone={isError ? "error" : icon === "info" ? "info" : "success"}
       icon={icon}
       message={<span className="mp-toast-text">{message}</span>}
       className={`mp-toast${isError ? " mp-toast--error" : ""}`}

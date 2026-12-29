@@ -24,7 +24,7 @@ import { zhCN } from "../../locales/zh-CN";
 import { publishLibraryChanged, setLibraryImportState, useLibraryImportStatus } from "./libraryImportStatus";
 
 export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
-  const { collectionsPort, collectionWorksPort, libraryPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, namesTaken, searchDrive, canListDrive, transferPort, canDownload, dropPort, trashPort, canListTrash, sharePort, cloudPort, canListCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, onRevealWorkFolder, onDownloadWork, onAddWorkToCollection, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
+  const { collectionsPort, collectionWorksPort, libraryPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, namesTaken, searchDrive, canListDrive, transferPort, canDownload, dropPort, trashPort, canListTrash, sharePort, cloudPort, canListCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, onRevealWorkFolder, onDownloadWork, onAddWorkToCollection, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onSetWallpaper, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
   const { downloadRequest } = transfers;
   const collectionFolderPageRef = useRef<HTMLDivElement>(null);
   const collectionFolderTailRef = useRef<HTMLDivElement>(null);
@@ -94,6 +94,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
             rootResetSignal={filesNav.rootResetSignal}
             onSessionChanged={onSessionChanged}
             onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
+            onSetWallpaper={onSetWallpaper}
             onShare={sharePort?.create && !isRestoring ? onShare : undefined}
             toolbarActionsHost={inFilesGroup ? toolbarActionsHost : null}
             contentRevision={contentRevision}

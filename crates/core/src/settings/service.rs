@@ -21,7 +21,7 @@ use super::{
         BuildInfo, DefaultDownloadDirectory, DirectoryGrantPort, LoadedPreferences, LoginItemPort,
         MagnetProtocolPort, NotificationPort, PreferenceStore, ProxyConsumer, ProxyTester,
         RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock, SettingsPorts,
-        StoredPreferenceValue, UpdateFeed, WallpaperStore,
+        StoredPreferenceValue, UpdateFeed, WallpaperSource, WallpaperStore,
     },
     registry::{ApplyKind, apply_kind, categories, default_stored, scope_for, validate_input},
 };
@@ -57,6 +57,7 @@ pub struct SettingsService {
     pub(crate) notifications: Option<Arc<dyn NotificationPort>>,
     pub(crate) directory_grants: Option<Arc<dyn DirectoryGrantPort>>,
     pub(crate) wallpaper: Option<Arc<dyn WallpaperStore>>,
+    pub(crate) wallpaper_source: Option<Arc<dyn WallpaperSource>>,
     pub(crate) consumers: Option<Arc<dyn RuntimeConsumers>>,
     pub(crate) proxy_tester: Option<Arc<dyn ProxyTester>>,
     pub(crate) proxy_consumer: Option<Arc<dyn ProxyConsumer>>,
@@ -79,6 +80,7 @@ impl SettingsService {
             notifications: ports.notifications,
             directory_grants: ports.directory_grants,
             wallpaper: ports.wallpaper,
+            wallpaper_source: ports.wallpaper_source,
             consumers: ports.consumers,
             proxy_tester: ports.proxy_tester,
             proxy_consumer: ports.proxy_consumer,
@@ -91,11 +93,21 @@ impl SettingsService {
     }
 
     pub(crate) fn fence(&self, expected_session_id: &str) -> Result<u64, DomainError> {
+        self.fence_account(expected_session_id)
+            .map(|(epoch, _)| epoch)
+    }
+
+    pub(crate) fn fence_account(
+        &self,
+        expected_session_id: &str,
+    ) -> Result<(u64, String), DomainError> {
         if expected_session_id.trim().is_empty() {
             return Err(DomainError::InvalidInput);
         }
         self.session
-            .with_committed_account(expected_session_id, None, |epoch, _| Ok(epoch))
+            .with_committed_account(expected_session_id, None, |epoch, account| {
+                Ok((epoch, account.clone()))
+            })
     }
 
     pub(crate) async fn load_preferences(

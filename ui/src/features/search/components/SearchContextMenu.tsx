@@ -46,13 +46,13 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
     + Number(singleContextEntry && Boolean(p.onOpenLocation)) + Number(singleContextEntry && Boolean(drivePort.getEntry));
   const middleGroupCount = Number(Boolean(drivePort.setStarred)) + Number(Boolean(p.localPins)) + Number(Boolean(onAddToCollections));
   const scopedAllPinned = scopedIds.length > 0 && scopedIds.every((id) => p.localPins?.pinnedIds.has(id));
+  const actionsById = new Map((p.selectionActionGroups ?? []).flat().map((action) => [action.id, action]));
   const fileActionCount = Number(Boolean(drivePort.renameEntry && selectedIds.length === 1))
     + Number(Boolean(p.onBatchRename && selectedIds.length >= 2))
     + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
     + Number(Boolean(drivePort.listFolders && drivePort.copyEntries))
-    + Number(Boolean(onDownload)) + Number(Boolean(onShare));
+    + Number(Boolean(onDownload)) + Number(Boolean(actionsById.get("wallpaper"))) + Number(Boolean(onShare));
   const run = (action: () => void) => () => { p.onDismiss(); action(); };
-  const actionsById = new Map((p.selectionActionGroups ?? []).flat().map((action) => [action.id, action]));
   const invoke = (action: SelectionAction) => { anchor.focus({ preventScroll: true }); p.onDismiss(); action.onSelect(); };
   return (
     <DriveMenu className="mp-context-menu" label={zhCN.search.contextMenuLabel} anchor={anchor}
@@ -89,7 +89,7 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
         <CollectionRecentSubmenu labels={zhCN.shell.components.recentSubmenu} recent={p.recentCollections ?? []} onChoose={(id) => { p.onQuickAddToCollection?.(scopedIds, id); p.onDismiss(); }} onChoosePicker={run(() => { anchor.focus({ preventScroll: true }); onAddToCollections(scopedIds); })} />
       ) : null}
       {fileActionCount > 0 && firstGroupCount + middleGroupCount > 0 ? <DriveMenuSeparator /> : null}
-      <SelectionActionMenuItems groups={[["rename", "batch-rename", "move", "copy", "download", "share"]
+      <SelectionActionMenuItems groups={[["rename", "batch-rename", "move", "copy", "download", "wallpaper", "share"]
         .map((id) => actionsById.get(id)).filter((action): action is SelectionAction => Boolean(action))]} onSelect={invoke} />
       {p.moveToTrash && firstGroupCount + middleGroupCount + fileActionCount > 0 ? <DriveMenuSeparator /> : null}
       {actionsById.get("trash") ? <SelectionActionMenuItems groups={[[actionsById.get("trash")!]]} onSelect={invoke} /> : null}

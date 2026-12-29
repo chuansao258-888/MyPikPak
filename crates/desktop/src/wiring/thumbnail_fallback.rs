@@ -6,11 +6,9 @@ use std::sync::Arc;
 use mypikpak_core::{
     playback::ports::MediaContent, search::SearchIndexStore, thumbnails::ThumbnailOriginalFallback,
 };
-use mypikpak_domain::{
-    drive::{EntryCategory, EntryId},
-    error::DomainError,
-    session::AccountScope,
-};
+use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
+
+use super::indexed_image::{ensure_media_fits, indexed_image_row};
 
 /// Reads the original only for an entry the active search index reports as an
 /// image whose indexed size fits the budget. Every refusal is the plain
@@ -34,22 +32,7 @@ impl ThumbnailOriginalFallback for SearchGatedOriginalFallback {
         max_bytes: usize,
     ) -> mypikpak_core::drive::DriveFuture<'a, Vec<u8>> {
         Box::pin(async move {
-            // The index lookup is blocking storage work, so it runs off the
-            // fetch worker; a failed read or an absent row is a refusal.
-            let store = Arc::clone(&self.store);
-            let lookup_account = account.clone();
-            let lookup_entry = entry.0.clone();
-            let indexed = match mypikpak_core::tasks::spawn_blocking(move || {
-                store.entry(&lookup_account, &lookup_entry)
-            })
-            .await
-            {
-                Ok(Ok(Some(row))) => row,
-                _ => return Err(DomainError::SourceUnreadable),
-            };
-            if indexed.category != EntryCategory::Image {
-                return Err(DomainError::SourceUnreadable);
-            }
+            let indexed = indexed_image_row(&self.store, account, entry).await?;
             // The declared size is refused before a single body byte is pulled;
             // the provider repeats the check against the resolved link.
             if indexed
@@ -63,9 +46,7 @@ impl ThumbnailOriginalFallback for SearchGatedOriginalFallback {
                 .image_capped(account, entry, max_bytes)
                 .await
                 .map_err(|_| DomainError::SourceUnreadable)?;
-            if media.bytes.is_empty() || media.bytes.len() > max_bytes {
-                return Err(DomainError::SourceUnreadable);
-            }
+            ensure_media_fits(&media, max_bytes)?;
             Ok(media.bytes)
         })
     }
@@ -73,90 +54,25 @@ impl ThumbnailOriginalFallback for SearchGatedOriginalFallback {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        },
-        time::Duration,
-    };
+    use std::{sync::Arc, time::Duration};
 
     use mypikpak_core::{
-        playback::ports::{MediaBytes, MediaContent, PinFuture},
-        search::{IndexedEntry, SearchIndexStore},
+        playback::ports::MediaContent,
         thumbnails::{THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES, ThumbnailOriginalFallback},
     };
     use mypikpak_domain::{
-        drive::{EntryCategory, EntryId, EntryKind},
+        drive::{EntryCategory, EntryId},
         error::DomainError,
-        search::SearchCoverage,
         session::AccountScope,
     };
-    use mypikpak_storage_sqlite::SqliteTransferStore;
 
-    use super::SearchGatedOriginalFallback;
+    use super::{
+        super::indexed_image::test_support::{ScriptedMediaContent, indexed_entry, seed_index},
+        SearchGatedOriginalFallback,
+    };
 
     const ACCOUNT: &str = "synthetic-b19";
     const MIB: u64 = 1024 * 1024;
-
-    /// Counts the original reads that actually reach the content plane.
-    #[derive(Default)]
-    struct CountingContent {
-        reads: AtomicUsize,
-    }
-
-    impl MediaContent for CountingContent {
-        fn image<'a>(
-            &'a self,
-            _account: &'a str,
-            _entry: &'a EntryId,
-        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
-            Box::pin(async { Err(DomainError::SourceUnreadable) })
-        }
-
-        fn image_capped<'a>(
-            &'a self,
-            _account: &'a str,
-            _entry: &'a EntryId,
-            _max_bytes: usize,
-        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
-            Box::pin(async move {
-                self.reads.fetch_add(1, Ordering::SeqCst);
-                Ok(MediaBytes {
-                    bytes: vec![7u8; 2048],
-                    mime: "image/jpeg".to_owned(),
-                })
-            })
-        }
-
-        fn thumbnail<'a>(
-            &'a self,
-            _account: &'a str,
-            _entry: &'a EntryId,
-        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
-            Box::pin(async { Err(DomainError::SourceUnreadable) })
-        }
-    }
-
-    fn indexed(entry_id: &str, category: EntryCategory, size_bytes: u64) -> IndexedEntry {
-        IndexedEntry {
-            width: None,
-            height: None,
-            entry_id: entry_id.to_owned(),
-            parent_id: None,
-            display_name: entry_id.to_owned(),
-            folded_name: entry_id.to_owned(),
-            entry_kind: EntryKind::File,
-            category,
-            size_bytes: Some(size_bytes),
-            content_hash: None,
-            modified_at_ms: Some(1_700_000_000_000),
-            created_at_ms: Some(1_700_000_000_000),
-            starred: false,
-            shared: None,
-            uploaded: None,
-        }
-    }
 
     /// THC-B19: every gate answer is bounded, so a stalled fake cannot hang.
     const SETTLE: Duration = Duration::from_secs(10);
@@ -177,36 +93,27 @@ mod tests {
 
     #[tokio::test]
     async fn thc_b19_adapter_only_reads_images() {
-        let dir = tempfile::tempdir().unwrap();
-        let store =
-            Arc::new(SqliteTransferStore::open(&dir.path().join("thc-b19.sqlite")).unwrap());
-        let generation = store.begin_generation(ACCOUNT, 1).unwrap();
-        store
-            .insert_batch(
-                ACCOUNT,
-                generation,
-                &[
-                    indexed("small.jpg", EntryCategory::Image, 200_640),
-                    indexed("huge.jpg", EntryCategory::Image, 5 * MIB),
-                    indexed("clip.mp4", EntryCategory::Video, MIB),
-                    indexed("mystery.bin", EntryCategory::Other, MIB),
-                ],
-            )
-            .unwrap();
-        store
-            .activate_generation(ACCOUNT, generation, SearchCoverage::NOT_BUILT, 0, 4, 2)
-            .unwrap();
-
-        let content = Arc::new(CountingContent::default());
-        let fallback = SearchGatedOriginalFallback::new(
-            store as Arc<dyn SearchIndexStore>,
-            content.clone() as Arc<dyn MediaContent>,
+        let (_dir, store) = seed_index(
+            ACCOUNT,
+            "thc-b19.sqlite",
+            &[
+                indexed_entry("small.jpg", "small.jpg", EntryCategory::Image, 200_640),
+                indexed_entry("huge.jpg", "huge.jpg", EntryCategory::Image, 5 * MIB),
+                indexed_entry("clip.mp4", "clip.mp4", EntryCategory::Video, MIB),
+                indexed_entry("mystery.bin", "mystery.bin", EntryCategory::Other, MIB),
+            ],
+            2,
         );
+
+        let content = Arc::new(ScriptedMediaContent::default());
+        *content.default_original.lock().unwrap() = Some(vec![7u8; 2048]);
+        let fallback =
+            SearchGatedOriginalFallback::new(store, content.clone() as Arc<dyn MediaContent>);
         let account = AccountScope::from(ACCOUNT);
 
         let read = gate_answer(&fallback, &account, "small.jpg").await;
         assert_eq!(read.unwrap(), vec![7u8; 2048]);
-        assert_eq!(content.reads.load(Ordering::SeqCst), 1);
+        assert_eq!(content.original_calls.lock().unwrap().len(), 1);
 
         // Never a video, never an unknown category, never an original whose
         // declared size is over budget: none of them reach the content plane.
@@ -218,6 +125,6 @@ mod tests {
                 "{entry} must be refused"
             );
         }
-        assert_eq!(content.reads.load(Ordering::SeqCst), 1);
+        assert_eq!(content.original_calls.lock().unwrap().len(), 1);
     }
 }

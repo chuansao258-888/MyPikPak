@@ -106,7 +106,7 @@ pub use settings::{
     ClearCacheResultDto, PickWallpaperResultDto, PreferenceValueDto, PreferenceValueInputDto,
     ProxyInputDto, ProxyTestResultDto, ProxyValueDto, SettingsEntryDto, SettingsReadonlySummaryDto,
     SettingsSessionInputDto, SettingsSnapshotDto, SettingsTestProxyInputDto,
-    SettingsUpdateInputDto, WallpaperSelectionDto,
+    SettingsUpdateInputDto, SettingsWallpaperFromEntryInputDto, WallpaperSelectionDto,
 };
 pub use share::{
     ExternalShareSnapshotDto, ShareCopiedDto, ShareCopyInputDto, ShareCreateInputDto,

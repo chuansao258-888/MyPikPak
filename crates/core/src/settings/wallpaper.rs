@@ -19,6 +19,30 @@ impl SettingsService {
         Ok(picked)
     }
 
+    pub async fn wallpaper_from_entry(
+        &self,
+        expected_session_id: &str,
+        entry_id: &str,
+        max_bytes: usize,
+    ) -> Result<PickedWallpaper, DomainError> {
+        if entry_id.trim().is_empty() || max_bytes == 0 {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.fence_account(expected_session_id)?;
+        let Some(store) = &self.wallpaper else {
+            return Err(DomainError::UnsupportedCapability);
+        };
+        let Some(source) = &self.wallpaper_source else {
+            return Err(DomainError::UnsupportedCapability);
+        };
+        let image = source.image(&account, entry_id, max_bytes).await?;
+        let (after_epoch, after_account) = self.fence_account(expected_session_id)?;
+        if after_epoch != epoch || after_account != account {
+            return Err(DomainError::SessionChanged);
+        }
+        store.import_bytes(image.bytes, image.display_name).await
+    }
+
     pub(crate) async fn discard_replaced_wallpaper(
         &self,
         old_value: Option<&StoredPreferenceValue>,

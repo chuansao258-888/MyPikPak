@@ -1,3 +1,4 @@
+use mypikpak_core::settings::PickedWallpaper;
 use mypikpak_domain::settings::{
     PreferenceKey, SettingsApplyStatus, UpdateCheckResult, WallpaperSelection,
 };
@@ -9,16 +10,18 @@ use crate::{
         dto::{
             ClearCacheResultDto, PickWallpaperResultDto, ProxyTestResultDto,
             SettingsSessionInputDto, SettingsSnapshotDto, SettingsTestProxyInputDto,
-            SettingsUpdateInputDto,
+            SettingsUpdateInputDto, SettingsWallpaperFromEntryInputDto,
         },
         error::IpcError,
     },
+    limits::MAX_WALLPAPER_BYTES,
     wiring::AppState,
 };
 
 const SETTINGS_GET_OPERATION: &str = "settings_get";
 const SETTINGS_UPDATE_OPERATION: &str = "settings_update";
 const PICK_WALLPAPER_OPERATION: &str = "settings_pick_wallpaper";
+const WALLPAPER_FROM_ENTRY_OPERATION: &str = "settings_wallpaper_from_entry";
 const TEST_PROXY_OPERATION: &str = "settings_test_proxy";
 const CLEAR_CACHE_OPERATION: &str = "settings_clear_cache";
 const CHECK_UPDATE_OPERATION: &str = "desktop_check_update";
@@ -87,25 +90,56 @@ pub async fn settings_pick_wallpaper<R: Runtime>(
             .settings
             .pick_wallpaper(&input.expected_session_id)
             .await
-            .map(|picked| match picked {
-                None => PickWallpaperResultDto {
-                    cancelled: true,
-                    token: None,
-                    display_name: None,
-                    preview_url: None,
-                },
-                Some(picked) => {
-                    let preview_url = crate::wiring::wallpaper_preview_url(&picked.token);
-                    PickWallpaperResultDto {
-                        cancelled: false,
-                        token: Some(picked.token),
-                        display_name: Some(picked.display_name),
-                        preview_url: Some(preview_url),
-                    }
-                }
-            })
+            .map(wallpaper_result)
     })
     .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_wallpaper_from_entry<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: SettingsWallpaperFromEntryInputDto,
+) -> Result<PickWallpaperResultDto, IpcError> {
+    require_scope(&window, WindowScope::Workspace)?;
+    timed_command(
+        &state,
+        WALLPAPER_FROM_ENTRY_OPERATION,
+        IpcError::from,
+        async {
+            state
+                .settings
+                .wallpaper_from_entry(
+                    &input.expected_session_id,
+                    &input.entry_id,
+                    MAX_WALLPAPER_BYTES as usize,
+                )
+                .await
+                .map(|picked| wallpaper_result(Some(picked)))
+        },
+    )
+    .await
+}
+
+fn wallpaper_result(picked: Option<PickedWallpaper>) -> PickWallpaperResultDto {
+    match picked {
+        None => PickWallpaperResultDto {
+            cancelled: true,
+            token: None,
+            display_name: None,
+            preview_url: None,
+        },
+        Some(picked) => {
+            let preview_url = crate::wiring::wallpaper_preview_url(&picked.token);
+            PickWallpaperResultDto {
+                cancelled: false,
+                token: Some(picked.token),
+                display_name: Some(picked.display_name),
+                preview_url: Some(preview_url),
+            }
+        }
+    }
 }
 
 #[tauri::command]

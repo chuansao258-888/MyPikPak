@@ -3381,6 +3381,7 @@ const MUTATING_COMMANDS: &[&str] = &[
     // settings
     "settings_clear_cache",
     "settings_pick_wallpaper",
+    "settings_wallpaper_from_entry",
     "settings_update",
     // window
     "window_ack_close_request",

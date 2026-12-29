@@ -17,6 +17,7 @@ import {
 } from "../../../components";
 import { pinnedFileListLabels, zhCN } from "../../../locales/zh-CN";
 import type { LocalPin } from "../state/types";
+import { createWallpaperSelectionAction } from "./SelectionBar";
 
 export interface PinnedEntriesPageProps {
   /** PIN-1-R1: the local pin list itself is the row source; nothing is fetched per row. */
@@ -29,9 +30,10 @@ export interface PinnedEntriesPageProps {
   knownMeta?: ReadonlyMap<string, { sizeLabel?: string; modifiedLabel?: string }>;
   onOpen: (pin: LocalPin) => void;
   onUnpin: (entryIds: string[]) => void;
+  onSetWallpaper?: (entryId: string) => void;
 }
 
-export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, onUnpin }: PinnedEntriesPageProps) {
+export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, onUnpin, onSetWallpaper }: PinnedEntriesPageProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const [context, setContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
@@ -52,8 +54,18 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
   })), [pins, knownMeta]);
 
   const pinById = useMemo(() => new Map(pins.map((pin) => [pin.entryId, pin])), [pins]);
-  const groups: SelectionAction[][] = [canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: zhCN.files.unpin,
-    onSelect: () => onUnpin(selection) }] : []];
+  const selectedEntries = useMemo(() => selection
+    .map((id) => pinById.get(id))
+    .filter((pin): pin is LocalPin => Boolean(pin))
+    .map((pin) => ({ id: pin.entryId, category: pin.category })), [pinById, selection]);
+  const wallpaperAction = useMemo(
+    () => createWallpaperSelectionAction(selectedEntries, onSetWallpaper),
+    [onSetWallpaper, selectedEntries],
+  );
+  const groups: SelectionAction[][] = [[
+    ...(canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: zhCN.files.unpin, onSelect: () => onUnpin(selection) }] : []),
+    ...(wallpaperAction ? [wallpaperAction] : []),
+  ]];
 
   const page = useRef<HTMLElement>(null);
   const selectIds = (ids: string[]) => { setSelectedIds(ids); setAnchorId(null); };
@@ -110,7 +122,7 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
           ) : undefined}
         />
       )}
-      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selection.length > 0 && canUnpin} groups={groups} />
+      <SelectionActionBar menuLabel={zhCN.shell.components.selectionMenuLabel} open={selection.length > 0 && (canUnpin || Boolean(wallpaperAction))} groups={groups} />
       {context ? <DriveMenu className="mp-context-menu" label={zhCN.files.pinnedContextLabel} anchor={context.anchor}
         point={{ x: context.x, y: context.y }}
         onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>

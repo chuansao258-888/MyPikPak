@@ -409,6 +409,7 @@ async fn categories_omit_playback_and_hide_proxy_when_ports_missing_and_apply_re
         notifications: None,
         directory_grants: None,
         wallpaper: None,
+        wallpaper_source: None,
         consumers: None,
         proxy_tester: Some(f.proxy_tester.clone()),
         proxy_consumer: None,

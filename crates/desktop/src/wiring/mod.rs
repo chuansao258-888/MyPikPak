@@ -8,6 +8,7 @@ mod close_guard;
 #[cfg(any(debug_assertions, feature = "dev-fake"))]
 mod development;
 mod identity_source;
+mod indexed_image;
 mod library;
 pub(crate) mod library_sync;
 mod media_handles;
@@ -34,6 +35,7 @@ mod thumb_assembly;
 mod thumbnail_fallback;
 mod thumbnail_handles;
 mod upload_diag;
+mod wallpaper_source;
 
 pub(crate) use proxy::read_boot_preferences;
 

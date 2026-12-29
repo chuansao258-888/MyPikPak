@@ -150,6 +150,7 @@ export interface SettingsPort {
     value: UserPreferenceValue;
   }): Promise<SettingsApplyStatus>;
   pickWallpaper?(input: { expectedSessionId: string }): Promise<PickWallpaperResult>;
+  wallpaperFromEntry?(input: { expectedSessionId: string; entryId: string }): Promise<PickWallpaperResult>;
   pickDirectory?(input: { expectedSessionId: string }): Promise<PickDirectoryResult>;
   testProxy?(input: { expectedSessionId: string; proxy: ProxyPreference }): Promise<ProxyTestResult>;
   clearCache?(input: { expectedSessionId: string }): Promise<ClearCacheResult>;

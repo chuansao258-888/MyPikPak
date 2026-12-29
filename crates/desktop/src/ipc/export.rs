@@ -172,6 +172,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::settings::settings_get::<tauri::Wry>,
             crate::commands::settings::settings_update::<tauri::Wry>,
             crate::commands::settings::settings_pick_wallpaper::<tauri::Wry>,
+            crate::commands::settings::settings_wallpaper_from_entry::<tauri::Wry>,
             crate::commands::settings::settings_test_proxy::<tauri::Wry>,
             crate::commands::settings::settings_clear_cache::<tauri::Wry>,
             crate::commands::settings::desktop_check_update::<tauri::Wry>,

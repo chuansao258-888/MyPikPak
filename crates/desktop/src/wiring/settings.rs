@@ -15,7 +15,7 @@ use mypikpak_core::{
         BuildInfo, DirectoryGrantPort, LoginItemPort, MagnetProtocolPort, NotificationPort,
         PreferenceStore, ProxyConsumer, ProxyTester, ResolvedDirectory, RuntimeConsumers,
         SearchCachePort, SecretStore, SettingsClock, SettingsFuture, SettingsPorts,
-        SettingsService, UpdateFeed, WallpaperStore,
+        SettingsService, UpdateFeed, WallpaperSource, WallpaperStore,
     },
     transfers::TransferService,
 };
@@ -306,6 +306,7 @@ pub fn build_settings_service(
     link_preview_enabled: Arc<AtomicBool>,
     notification_bridge: Arc<NotificationBridge>,
     assembly: SettingsAssembly,
+    wallpaper_source: Option<Arc<dyn WallpaperSource>>,
     clock: Arc<dyn SettingsClock>,
 ) -> Arc<SettingsService> {
     let consumers = Arc::new(DesktopRuntimeConsumers::new(
@@ -330,6 +331,7 @@ pub fn build_settings_service(
         notifications: assembly.notifications,
         directory_grants: Some(directory_grants),
         wallpaper: assembly.wallpaper,
+        wallpaper_source,
         consumers: Some(consumers),
         proxy_tester: assembly.proxy_tester,
         proxy_consumer: assembly.proxy_consumer,

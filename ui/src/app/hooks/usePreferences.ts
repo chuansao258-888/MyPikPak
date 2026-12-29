@@ -8,6 +8,8 @@ import type { AccountPort } from "../../features/account";
 import { zhCN } from "../../locales/zh-CN";
 import { useWallpaperInk } from "./useWallpaperInk";
 
+const WALLPAPER_FEEDBACK_KEY = "wallpaper";
+
 interface UsePreferencesOptions {
   sessionId: string | undefined;
   settingsPort?: SettingsPort;
@@ -38,6 +40,7 @@ export function usePreferences({
   });
 
   const prevWallpaperRef = useRef<string>("default");
+  const wallpaperNoticeSeqRef = useRef<number>(0);
   const inlineFeedback = useOptionalFeedback();
 
   useEffect(() => {
@@ -48,6 +51,7 @@ export function usePreferences({
     setClipboardMagnet(true);
     setWallpaperFallback(false);
     prevWallpaperRef.current = "default";
+    wallpaperNoticeSeqRef.current = 0;
     setLiveAppearance({ wallpaper: { kind: "default" }, blur: 0, brightness: 100, transparency: 50, sidebarBlur: 28 });
   }, [sessionId]);
 
@@ -97,6 +101,51 @@ export function usePreferences({
     onClipboardShareChanged: setClipboardShare,
     onClipboardMagnetChanged: setClipboardMagnet,
   });
+
+  const setWallpaperFromEntry = useCallback(async (entryId: string) => {
+    const seq = ++wallpaperNoticeSeqRef.current;
+    const noticeId = inlineFeedback?.publish({
+      // A short notice, like the one at the end: a line in the page would push the list down and up again.
+      kind: "success",
+      tone: "info",
+      message: zhCN.settings.appearance.wallpaperSettingNotice,
+      replaceKey: WALLPAPER_FEEDBACK_KEY,
+    });
+    if (noticeId === undefined) {
+      publishFeedback(zhCN.settings.appearance.wallpaperSettingNotice, "image");
+    }
+
+    const result = await settings.wallpaperFromEntry(entryId);
+    if (result !== "applied" && noticeId !== undefined && wallpaperNoticeSeqRef.current === seq) inlineFeedback?.dismiss(noticeId);
+    if (result === "superseded") return;
+
+    if (inlineFeedback) {
+      if (result === "applied") {
+        inlineFeedback.publish({
+          kind: "success",
+          tone: "success",
+          message: zhCN.settings.appearance.wallpaperSetNotice,
+          replaceKey: WALLPAPER_FEEDBACK_KEY,
+        });
+      } else {
+        inlineFeedback.publish({
+          kind: "error",
+          tone: "error",
+          message: zhCN.settings.appearance.wallpaperSetFailedNotice,
+          region: "app",
+          replaceKey: WALLPAPER_FEEDBACK_KEY,
+        });
+      }
+      return;
+    }
+
+    publishFeedback(
+      result === "applied"
+        ? zhCN.settings.appearance.wallpaperSetNotice
+        : zhCN.settings.appearance.wallpaperSetFailedNotice,
+      result === "applied" ? "check" : "alert",
+    );
+  }, [inlineFeedback, publishFeedback, settings.wallpaperFromEntry]);
 
   const handleWallpaperError = useCallback(() => {
     if (liveAppearance.wallpaper.kind !== "custom" || wallpaperFallback) return;
@@ -172,6 +221,7 @@ export function usePreferences({
     wallpaperSrc,
     wallpaperStyle,
     handleWallpaperError,
+    setWallpaperFromEntry,
     sidebarFooterItems,
   };
 }

@@ -349,3 +349,118 @@ fn wallpaper_protocol_responses_carry_cors_allow_origin() {
         }
     });
 }
+
+#[test]
+fn lc112_bytes_and_files_share_one_check() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let data_dir = dir.path().join("app-data");
+        let store = WindowsWallpaperStore::with_disabled_picker(data_dir.clone());
+
+        let png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR".to_vec();
+        let jpg = b"\xFF\xD8\xFF\xE0\x00\x10JFIF".to_vec();
+        let webp = b"RIFF\x24\x00\x00\x00WEBPVP8 ".to_vec();
+
+        // Both entry points accept valid PNG, JPEG and WebP.
+        for (name, bytes) in [("ok.png", &png), ("ok.jpg", &jpg), ("ok.webp", &webp)] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            let from_path = store.import_from_path(&path).unwrap();
+            let from_bytes = store
+                .import_bytes(bytes.clone(), name.to_owned())
+                .await
+                .unwrap();
+            assert_eq!(from_path.display_name, name);
+            assert_eq!(from_bytes.display_name, name);
+            assert!(store.resolve(&from_path.token).await.unwrap().is_some());
+            assert!(store.resolve(&from_bytes.token).await.unwrap().is_some());
+        }
+
+        // Importing bytes replaces the previous uncommitted token.
+        let first = store
+            .import_bytes(png.clone(), "first.png".to_owned())
+            .await
+            .unwrap();
+        let second = store
+            .import_bytes(jpg.clone(), "second.jpg".to_owned())
+            .await
+            .unwrap();
+        assert!(store.resolve(&first.token).await.unwrap().is_none());
+        assert!(store.resolve(&second.token).await.unwrap().is_some());
+
+        // Both entry points reject empty, bad magic, and oversized inputs with InvalidInput.
+        let oversized_len = mypikpak_desktop::platform::wallpaper::MAX_WALLPAPER_BYTES as usize + 1;
+        let bad_cases: Vec<(&str, Vec<u8>)> = vec![
+            ("empty.png", Vec::new()),
+            ("gif.png", b"GIF89a\x01\x00\x01\x00".to_vec()),
+            ("text.jpg", b"NOT_AN_IMAGE".to_vec()),
+            ("oversized.jpg", {
+                let mut buf = vec![0u8; oversized_len];
+                buf[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+                buf
+            }),
+        ];
+        for (name, bytes) in bad_cases {
+            let path = dir.path().join(name);
+            std::fs::write(&path, &bytes).unwrap();
+            assert_eq!(
+                store.import_from_path(&path).unwrap_err(),
+                mypikpak_domain::error::DomainError::InvalidInput,
+                "path {name}"
+            );
+            assert_eq!(
+                store
+                    .import_bytes(bytes, name.to_owned())
+                    .await
+                    .unwrap_err(),
+                mypikpak_domain::error::DomainError::InvalidInput,
+                "bytes {name}"
+            );
+        }
+    });
+}
+
+#[test]
+fn lc112_a_refused_picture_leaves_no_file() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let data_dir = dir.path().join("app-data");
+        let wp_dir = data_dir.join("wallpapers");
+        let store = WindowsWallpaperStore::with_disabled_picker(data_dir);
+
+        let oversized_len = mypikpak_desktop::platform::wallpaper::MAX_WALLPAPER_BYTES as usize + 1;
+        let mut oversized = vec![0u8; oversized_len];
+        oversized[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+
+        for (name, bytes) in [
+            ("empty.png", Vec::new()),
+            ("bad.webp", b"NOT_A_WEBP".to_vec()),
+            ("gif.gif", b"GIF89a\x01\x00\x01\x00".to_vec()),
+            ("huge.jpg", oversized),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, &bytes).unwrap();
+            assert!(store.import_from_path(&path).is_err(), "path {name}");
+            assert!(
+                store.import_bytes(bytes, name.to_owned()).await.is_err(),
+                "bytes {name}"
+            );
+        }
+
+        if wp_dir.exists() {
+            let leftover: Vec<_> = std::fs::read_dir(&wp_dir)
+                .unwrap()
+                .filter_map(|entry| entry.ok())
+                .collect();
+            assert!(leftover.is_empty(), "leftover files: {leftover:?}");
+        }
+    });
+}

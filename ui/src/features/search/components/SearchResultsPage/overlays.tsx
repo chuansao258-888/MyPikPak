@@ -11,7 +11,7 @@ type ContextMenu = ReturnType<typeof useSearchContextMenu>;
 
 interface SearchResultsOverlaysProps extends Pick<SearchResultsPageProps,
   | "sessionId" | "drivePort" | "canUndoTrash" | "onUndoTrash" | "onSessionChanged"
-  | "onAddToCollections" | "recentCollections" | "onQuickAddToCollection" | "onShare" | "onDownload"
+  | "onAddToCollections" | "recentCollections" | "onQuickAddToCollection" | "onShare" | "onDownload" | "onSetWallpaper"
   | "moveToTrash" | "onOpenFolder" | "onOpenLocation" | "onOpenMedia"
 > {
   state: SearchPageState;
@@ -46,6 +46,7 @@ export function SearchResultsOverlays({
   onQuickAddToCollection,
   onShare,
   onDownload,
+  onSetWallpaper,
   moveToTrash,
   onOpenFolder,
   onOpenLocation,
@@ -79,7 +80,7 @@ export function SearchResultsOverlays({
     onTogglePin: localPins ? () => onTogglePins(state.selectedIds) : undefined,
     hasMoveToTrash: Boolean(moveToTrash), hasCreateTarPack: false,
     onShare, onRunStar: selection.batchOps.runStar, onRequestDetails: openDetails,
-    onDownload, onOpenTarDialog, onOpenPicker: selection.batchOps.openPicker,
+    onDownload, onSetWallpaper, onOpenTarDialog, onOpenPicker: selection.batchOps.openPicker,
     onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => selection.nameDlg.openNameDialog("rename", entry, origin),
     onBatchRename: openBatchRename, onOpenTrashConfirm: selection.batchOps.openTrashConfirm,
   };

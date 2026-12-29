@@ -237,6 +237,12 @@ function WorkspaceApp({
     [quotaDialog.openQuota, notifyStorageChanged, storageQuota],
   );
   const prefs = usePreferences({ sessionId, settingsPort, accountPort, publishFeedback: feedback.publishFeedback });
+  const setWallpaperFromEntry = prefs.setWallpaperFromEntry;
+  const handleSetWallpaper = useCallback(
+    (entryId: string) => { void setWallpaperFromEntry(entryId); },
+    [setWallpaperFromEntry],
+  );
+  const onSetWallpaper = settingsPort?.wallpaperFromEntry && !isRestoring ? handleSetWallpaper : undefined;
   useReloadGuard();
   // LC-46: Ctrl+, opens the settings at every width; with no explicit origin (body focused)
   // the focus returns to the sidebar's settings button after closing.
@@ -488,6 +494,7 @@ function WorkspaceApp({
         onContentRevision={() => setContentRevision((n) => n + 1)}
         onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
         onDownload={transfers.handleDownload}
+        onSetWallpaper={onSetWallpaper}
         onAddToCollections={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined}
         collectionMemberships={collectionMemberships.badges}
         onVisibleCollectionEntriesChange={collectionMemberships.onVisibleEntriesChange}
@@ -581,6 +588,7 @@ function WorkspaceApp({
           onContentRevision={appActions.handleContentRevision}
           onPublishFeedback={publishNotice}
           onShare={appActions.handleShareEntries}
+          onSetWallpaper={onSetWallpaper}
           onTrashSucceeded={trash.handleTrashSucceeded} onUndoTrash={trash.handleUndoTrash}
           onOpenArchive={appActions.handleOpenArchive} onCloseArchive={appActions.handleCloseArchive}
           batchRename={batchRename} onBatchRename={batchRename.open}
@@ -593,6 +601,7 @@ function WorkspaceApp({
             canUnpin={Boolean(drivePort.unpinEntry)}
             onOpen={entryActions.handleOpenPinnedEntry}
             onUnpin={(ids) => { void localPins.unpinEntries(ids); }}
+            onSetWallpaper={onSetWallpaper}
           />
         ) : null}
         <WorkspaceDialogs

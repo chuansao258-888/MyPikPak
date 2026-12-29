@@ -163,6 +163,7 @@
     "allow-settings-get",
     "allow-settings-update",
     "allow-settings-pick-wallpaper",
+    "allow-settings-wallpaper-from-entry",
     "allow-settings-test-proxy",
     "allow-settings-clear-cache",
     "allow-account-get-security-summary",

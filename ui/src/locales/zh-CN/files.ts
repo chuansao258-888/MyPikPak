@@ -40,6 +40,7 @@ export const files = {
   filter: { all: "全部", folder: "文件夹", video: "视频", file: "文件" },
   details: "详细信息",
   download: "下载到 PC",
+  setAsWallpaper: "作为壁纸",
   sort: "排序",
   more: "更多操作",
   loginSuccess: "已登录",

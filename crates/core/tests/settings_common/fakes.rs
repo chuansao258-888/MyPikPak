@@ -8,7 +8,7 @@ use std::{
 
 use mypikpak_core::settings::{
     PickedWallpaper, ProxyConsumer, ProxyTester, RuntimeConsumers, SettingsClock, SettingsFuture,
-    UpdateFeed, WallpaperStore,
+    UpdateFeed, WallpaperImage, WallpaperSource, WallpaperStore,
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -21,6 +21,7 @@ pub struct MemWallpaper {
     pub tokens: Mutex<HashMap<String, String>>,
     pub discarded: Mutex<Vec<String>>,
     pub next_pick: Mutex<Option<Result<Option<PickedWallpaper>, DomainError>>>,
+    pub imported_bytes: Mutex<Vec<(usize, String)>>,
 }
 
 impl WallpaperStore for MemWallpaper {
@@ -37,6 +38,28 @@ impl WallpaperStore for MemWallpaper {
         })
     }
 
+    fn import_bytes(
+        &self,
+        bytes: Vec<u8>,
+        display_name: String,
+    ) -> SettingsFuture<'_, PickedWallpaper> {
+        Box::pin(async move {
+            let token = format!("wp-bytes-{}", self.imported_bytes.lock().unwrap().len() + 1);
+            self.imported_bytes
+                .lock()
+                .unwrap()
+                .push((bytes.len(), display_name.clone()));
+            self.tokens
+                .lock()
+                .unwrap()
+                .insert(token.clone(), display_name.clone());
+            Ok(PickedWallpaper {
+                token,
+                display_name,
+            })
+        })
+    }
+
     fn resolve<'a>(&'a self, token: &'a str) -> SettingsFuture<'a, Option<String>> {
         Box::pin(async move { Ok(self.tokens.lock().unwrap().get(token).cloned()) })
     }
@@ -46,6 +69,44 @@ impl WallpaperStore for MemWallpaper {
             self.tokens.lock().unwrap().remove(token);
             self.discarded.lock().unwrap().push(token.to_owned());
             Ok(())
+        })
+    }
+}
+
+pub struct ReadGate {
+    pub entered: oneshot::Sender<()>,
+    pub release: oneshot::Receiver<()>,
+}
+
+#[derive(Default)]
+pub struct MemWallpaperSource {
+    pub calls: Mutex<Vec<(String, String, usize)>>,
+    pub next_image: Mutex<Option<Result<WallpaperImage, DomainError>>>,
+    pub gate: Mutex<Option<ReadGate>>,
+}
+
+impl WallpaperSource for MemWallpaperSource {
+    fn image<'a>(
+        &'a self,
+        account: &'a str,
+        entry_id: &'a str,
+        max_bytes: usize,
+    ) -> SettingsFuture<'a, WallpaperImage> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((account.to_owned(), entry_id.to_owned(), max_bytes));
+            let gate = self.gate.lock().unwrap().take();
+            if let Some(gate) = gate {
+                let _ = gate.entered.send(());
+                let _ = gate.release.await;
+            }
+            self.next_image
+                .lock()
+                .unwrap()
+                .take()
+                .unwrap_or(Err(DomainError::SourceUnreadable))
         })
     }
 }

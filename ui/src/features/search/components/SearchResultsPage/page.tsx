@@ -48,6 +48,7 @@ export function SearchResultsPage({
   onOpenLocation,
   onOpenMedia,
   onDownload,
+  onSetWallpaper,
   onShare,
   onAddToCollections,
   recentCollections,
@@ -378,7 +379,7 @@ export function SearchResultsPage({
         sessionId={sessionId} drivePort={drivePort} canUndoTrash={canUndoTrash} onUndoTrash={onUndoTrash}
         onSessionChanged={onSessionChanged} onAddToCollections={onAddToCollections}
         recentCollections={recentCollections} onQuickAddToCollection={onQuickAddToCollection}
-        onShare={onShare} onDownload={onDownload} moveToTrash={moveToTrash}
+        onShare={onShare} onDownload={onDownload} onSetWallpaper={onSetWallpaper} moveToTrash={moveToTrash}
         onOpenFolder={onOpenFolder} onOpenLocation={onOpenLocation} onOpenMedia={onOpenMedia}
         state={state} selectedEntries={selectedEntries} allSelectedStarred={allSelectedStarred}
         selectionBarOpen={selectionBarOpen} selection={selection} openBatchRename={openBatchRename}

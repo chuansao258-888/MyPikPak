@@ -59,6 +59,7 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     || prev.onContentRevision !== next.onContentRevision
     || prev.onPublishFeedback !== next.onPublishFeedback
     || prev.onShare !== next.onShare
+    || prev.onSetWallpaper !== next.onSetWallpaper
     || prev.onTrashSucceeded !== next.onTrashSucceeded
     || prev.onUndoTrash !== next.onUndoTrash
     || prev.onOpenArchive !== next.onOpenArchive

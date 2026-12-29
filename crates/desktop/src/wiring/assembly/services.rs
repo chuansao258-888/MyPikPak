@@ -260,6 +260,18 @@ impl AppState {
             })),
         );
         let settings_clock: Arc<dyn SettingsClock> = Arc::new(DesktopSettingsClock);
+        let wallpaper_source: Option<Arc<dyn mypikpak_core::settings::WallpaperSource>> = match (
+            search_store_for_playback.as_ref(),
+            playback.media_content.as_ref(),
+        ) {
+            (Some(store), Some(content)) => Some(Arc::new(
+                crate::wiring::wallpaper_source::DesktopWallpaperSource::new(
+                    store.clone(),
+                    content.clone(),
+                ),
+            )),
+            _ => None,
+        };
         let nfo_reader = playback
             .media_content
             .clone()
@@ -295,6 +307,7 @@ impl AppState {
             link_preview_enabled.clone(),
             notifications.clone(),
             settings_assembly,
+            wallpaper_source,
             settings_clock,
         );
         let organize_cloud: Arc<dyn mypikpak_core::library::organize::OrganizeCloud> =

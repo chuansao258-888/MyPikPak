@@ -84,6 +84,7 @@ export interface FilesPageProps {
   reconcileTrashMutation?: DrivePort["reconcileMutation"];
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onDownload?: (entries: DriveEntry[], onEnqueued?: () => void) => void;
+  onSetWallpaper?: (entryId: string) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onOpenArchive?: (entry: OpenedArchive) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
@@ -121,7 +122,7 @@ export function FilesPage({
   active = true, localPins, sessionId, drivePort, namesTaken, canList = true, toolbarActionsHost, now = systemNow,
   rootResetSignal, contentRevision = 0, trashRestore, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
-  onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
+  onDownload, onSetWallpaper, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed, onCurrentFolderChange,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, unpackTar, getTarStatus,
   facet = null, backToSearch, displayModes, onBatchRename, onFindDuplicates,
@@ -351,12 +352,6 @@ export function FilesPage({
   const contextDetailsAction = Boolean(drivePort.getEntry && contextSelectedIds.length === 1);
   const contextFirstGroupCount = Number(contextOpenAction) + Number(contextDetailsAction);
   const contextMiddleCount = Number(Boolean(drivePort.setStarred)) + Number(Boolean(localPins)) + Number(Boolean(onAddToCollections));
-  const contextFileActionCount = Number(Boolean(drivePort.renameEntry && contextSelectedIds.length === 1))
-    + Number(Boolean(openBatchRename && contextSelectedIds.length >= 2))
-    + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
-    + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload)) + Number(Boolean(onShare))
-    + Number(canPackTar || canUnpackTar) + Number(Boolean(onFindDuplicates && duplicateScope))
-    + Number(Boolean(openContext?.entry.kind === "folder" && onFindDuplicates));
   const selectionBarProps = {
     open: selectionBarOpen || Boolean((localPins || onAddToCollections || (onFindDuplicates && duplicateScope)) && selectedEntries.length),
     onAddToCollections: onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined,
@@ -364,7 +359,8 @@ export function FilesPage({
     allSelectedPinned, onTogglePin: localPins ? togglePin : undefined, drivePort, selectedIds: state.selectedIds,
     selectedEntries, items: state.items, allSelectedStarred, hasMoveToTrash: Boolean(moveToTrash),
     hasCreateTarPack: canPackTar, onShare, onRunStar: batchOps.runStar,
-    onRequestDetails: nav.requestDetails, onDownload: onDownload ? onDownloadSelection : undefined, onOpenTarDialog: tar.openTarDialog,
+    onRequestDetails: nav.requestDetails, onDownload: onDownload ? onDownloadSelection : undefined,
+    onSetWallpaper, onOpenTarDialog: tar.openTarDialog,
     onUnpackTar: canUnpackTar ? () => batchOps.unpackEntries(selectedEntries) : undefined,
     onOpenPicker: batchOps.openPicker,
     onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => nameDlg.openNameDialog("rename", entry, origin),
@@ -372,6 +368,14 @@ export function FilesPage({
   };
   const selectionActionGroups = createSelectionActionGroups(selectionBarProps);
   const selectionActionById = new Map(selectionActionGroups.flat().map((action) => [action.id, action]));
+  const wallpaperMenuAction = selectionActionById.get("wallpaper");
+  const contextFileActionCount = Number(Boolean(drivePort.renameEntry && contextSelectedIds.length === 1))
+    + Number(Boolean(openBatchRename && contextSelectedIds.length >= 2))
+    + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
+    + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload))
+    + Number(Boolean(wallpaperMenuAction)) + Number(Boolean(onShare))
+    + Number(canPackTar || canUnpackTar) + Number(Boolean(onFindDuplicates && duplicateScope))
+    + Number(Boolean(openContext?.entry.kind === "folder" && onFindDuplicates));
   // A selection is all folders or all `.tar` files, so at most one of the two is there.
   const tarMenuAction = selectionActionById.get("archive") ?? selectionActionById.get("unpack");
 
@@ -485,7 +489,7 @@ export function FilesPage({
           onDeleteKey={onDeleteKey}
           onRenameKey={onRenameKey}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
-            if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
+            if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && !onSetWallpaper && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
             if (hasWritePort && !state.selectedIds.includes(entry.id)) {
               updateFiles((prev) => selectFilesEntry(prev, entry.id, { additive: false, range: false }));
             }
@@ -569,6 +573,8 @@ export function FilesPage({
               onDownloadSelection(contextSelectedEntries);
             }}><Icon name="download" size={16} />{zhCN.files.download}</MenuItem>
           ) : null}
+          {wallpaperMenuAction ? <SelectionActionMenuItems groups={[[wallpaperMenuAction]]}
+            onSelect={(action) => { nav.setContext(null); action.onSelect(); }} /> : null}
           {tarMenuAction ? <SelectionActionMenuItems groups={[[tarMenuAction]]}
             onSelect={(action) => { openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); action.onSelect(); }} /> : null}
           {onShare ? <MenuItem onClick={() => {

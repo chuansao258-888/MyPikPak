@@ -66,6 +66,22 @@ impl WindowsWallpaperStore {
             .map_err(|_| DomainError::StorageFailed)?
     }
 
+    async fn remember_uncommitted(
+        &self,
+        picked: PickedWallpaper,
+    ) -> Result<PickedWallpaper, DomainError> {
+        let previous = mypikpak_core::sync::lock(&self.uncommitted).replace(picked.token.clone());
+        if let Some(old_token) = previous
+            && !mypikpak_core::sync::lock(&self.committed).contains(&old_token)
+        {
+            let root_dir = self.root_dir.clone();
+            let _ =
+                mypikpak_core::tasks::spawn_blocking(move || discard_sync(&root_dir, &old_token))
+                    .await;
+        }
+        Ok(picked)
+    }
+
     pub fn prune_unreferenced(&self, keep_tokens: &[String]) {
         let mut keep: HashSet<String> = keep_tokens.iter().cloned().collect();
         if let Some(pending) = mypikpak_core::sync::lock(&self.uncommitted).clone() {
@@ -121,23 +137,23 @@ impl WallpaperStore for WindowsWallpaperStore {
             })
             .await
             .map_err(|_| DomainError::StorageFailed)??;
+            self.remember_uncommitted(picked).await.map(Some)
+        })
+    }
 
-            let previous = {
-                let mut pending = mypikpak_core::sync::lock(&self.uncommitted);
-                let prev = pending.take();
-                *pending = Some(picked.token.clone());
-                prev
-            };
-            if let Some(old_token) = previous
-                && !mypikpak_core::sync::lock(&self.committed).contains(&old_token)
-            {
-                let root_dir = self.root_dir.clone();
-                let _ = mypikpak_core::tasks::spawn_blocking(move || {
-                    discard_sync(&root_dir, &old_token)
-                })
-                .await;
-            }
-            Ok(Some(picked))
+    fn import_bytes(
+        &self,
+        bytes: Vec<u8>,
+        display_name: String,
+    ) -> SettingsFuture<'_, PickedWallpaper> {
+        Box::pin(async move {
+            let root_dir = self.root_dir.clone();
+            let picked = mypikpak_core::tasks::spawn_blocking(move || {
+                import_bytes_sync(&root_dir, bytes, display_name, None)
+            })
+            .await
+            .map_err(|_| DomainError::StorageFailed)??;
+            self.remember_uncommitted(picked).await
         })
     }
 
@@ -167,63 +183,81 @@ fn import_from_path_sync(root_dir: &Path, source: &Path) -> Result<PickedWallpap
         return Err(DomainError::InvalidInput);
     }
     let ext = validated_extension(source)?;
-    let metadata = fs::metadata(source).map_err(|_| DomainError::InvalidInput)?;
-    if metadata.len() == 0 || metadata.len() > MAX_WALLPAPER_BYTES {
-        return Err(DomainError::InvalidInput);
-    }
-
-    let mut file = fs::File::open(source).map_err(|_| DomainError::InvalidInput)?;
-    let mut header = [0u8; 16];
-    let read_n = file
-        .read(&mut header)
+    let file = fs::File::open(source).map_err(|_| DomainError::InvalidInput)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_WALLPAPER_BYTES.saturating_add(1))
+        .read_to_end(&mut bytes)
         .map_err(|_| DomainError::InvalidInput)?;
-    if mime_for_magic(&header[..read_n], &ext).is_none() {
-        return Err(DomainError::InvalidInput);
-    }
-
-    fs::create_dir_all(root_dir).map_err(|_| DomainError::StorageFailed)?;
-    let token = generate_token()?;
-    let temp_path = root_dir.join(format!(".tmp-{token}.{ext}"));
-    let final_path = root_dir.join(format!("{token}.{ext}"));
-
-    let copy_result = (|| -> Result<(), DomainError> {
-        let mut src = fs::File::open(source).map_err(|_| DomainError::InvalidInput)?;
-        let mut dst = fs::File::create(&temp_path).map_err(|_| DomainError::StorageFailed)?;
-        let mut total = 0u64;
-        let mut buf = [0u8; 64 * 1024];
-        loop {
-            let n = src.read(&mut buf).map_err(|_| DomainError::InvalidInput)?;
-            if n == 0 {
-                break;
-            }
-            total = total.saturating_add(n as u64);
-            if total > MAX_WALLPAPER_BYTES {
-                return Err(DomainError::InvalidInput);
-            }
-            dst.write_all(&buf[..n])
-                .map_err(|_| DomainError::StorageFailed)?;
-        }
-        dst.sync_all().map_err(|_| DomainError::StorageFailed)?;
-        drop(dst);
-        fs::rename(&temp_path, &final_path).map_err(|_| DomainError::StorageFailed)?;
-        Ok(())
-    })();
-
-    if let Err(error) = copy_result {
-        let _ = fs::remove_file(&temp_path);
-        let _ = fs::remove_file(&final_path);
-        return Err(error);
-    }
-
     let display_name = source
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| format!("wallpaper.{ext}"));
+    import_bytes_sync(root_dir, bytes, display_name, Some(&ext))
+}
+
+// reuse-ignore: atomic wallpaper token write; scrape_staging::stage is sha1 upload staging with CLEANUP_GATE
+fn import_bytes_sync(
+    root_dir: &Path,
+    bytes: Vec<u8>,
+    display_name: String,
+    expected_extension: Option<&str>,
+) -> Result<PickedWallpaper, DomainError> {
+    let ext = checked_wallpaper_extension(&bytes, expected_extension)?;
+    let display_name = if display_name.is_empty() {
+        format!("wallpaper.{ext}")
+    } else {
+        display_name
+    };
+    fs::create_dir_all(root_dir).map_err(|_| DomainError::StorageFailed)?;
+    let token = generate_token()?;
+    let temp_path = root_dir.join(format!(".tmp-{token}.{ext}"));
+    let final_path = root_dir.join(format!("{token}.{ext}"));
+    let write_result = (|| -> Result<(), DomainError> {
+        let mut dst = fs::File::create(&temp_path).map_err(|_| DomainError::StorageFailed)?;
+        dst.write_all(&bytes)
+            .map_err(|_| DomainError::StorageFailed)?;
+        dst.sync_all().map_err(|_| DomainError::StorageFailed)?;
+        drop(dst);
+        fs::rename(&temp_path, &final_path).map_err(|_| DomainError::StorageFailed)?;
+        Ok(())
+    })();
+    if let Err(error) = write_result {
+        let _ = fs::remove_file(&temp_path);
+        let _ = fs::remove_file(&final_path);
+        return Err(error);
+    }
     Ok(PickedWallpaper {
         token,
         display_name,
     })
+}
+
+// reuse-ignore: reuses sniff_thumbnail_mime; adds wallpaper-only format allowlist and extension check
+fn checked_wallpaper_extension(
+    bytes: &[u8],
+    expected_extension: Option<&str>,
+) -> Result<&'static str, DomainError> {
+    if bytes.is_empty() || bytes.len() as u64 > MAX_WALLPAPER_BYTES {
+        return Err(DomainError::InvalidInput);
+    }
+    let detected = match crate::wiring::sniff_thumbnail_mime(bytes) {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        _ => return Err(DomainError::InvalidInput),
+    };
+    let Some(expected) = expected_extension else {
+        return Ok(detected);
+    };
+    let expected = expected.to_ascii_lowercase();
+    match expected.as_str() {
+        "jpeg" if detected == "jpg" => Ok("jpeg"),
+        "jpg" if detected == "jpg" => Ok("jpg"),
+        "png" if detected == "png" => Ok("png"),
+        "webp" if detected == "webp" => Ok("webp"),
+        _ => Err(DomainError::InvalidInput),
+    }
 }
 
 fn read_by_token_sync(

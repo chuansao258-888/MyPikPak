@@ -15,6 +15,13 @@ pub struct SettingsSessionInputDto {
     pub expected_session_id: String,
 }
 
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SettingsWallpaperFromEntryInputDto {
+    pub expected_session_id: String,
+    pub entry_id: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyValueDto {

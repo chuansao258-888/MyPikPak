@@ -15,6 +15,7 @@ import {
 import type {
   ClearCacheResult,
   DiagnosticsStatus,
+  PickWallpaperResult,
   PreferenceKey,
   ProxyPreference,
   SettingsApplyStatus,
@@ -22,6 +23,8 @@ import type {
   SettingsSnapshot,
   SettingsValues,
 } from "../state/types";
+
+export type WallpaperEntryOutcome = "applied" | "failed" | "superseded";
 
 export type { KeyFeedback, LiveAppearance };
 interface UseSettingsOptions {
@@ -64,6 +67,7 @@ export function useSettings({
   const savingKeysRef = useRef<Partial<Record<PreferenceKey, boolean>>>({});
   const keySeqRef = useRef<Partial<Record<PreferenceKey, number>>>({});
   const committedSeqRef = useRef<Partial<Record<PreferenceKey, number>>>({});
+  const wallpaperPickSeqRef = useRef(0);
   const loadingRef = useRef(false);
   const failedRef = useRef(false);
   const prevOpenRef = useRef(open);
@@ -159,6 +163,7 @@ export function useSettings({
     savingKeysRef.current = {};
     keySeqRef.current = {};
     committedSeqRef.current = {};
+    wallpaperPickSeqRef.current = 0;
     loadingRef.current = false;
     failedRef.current = false;
     setValues(null);
@@ -300,23 +305,53 @@ export function useSettings({
     [port, sessionId, rollbackKey, setKeyFeedback, setKeySaving, syncAppearance],
   );
 
+  const applyWallpaperPick = useCallback(
+    async (
+      expected: string,
+      seq: number,
+      loadWallpaper: () => Promise<PickWallpaperResult>,
+    ): Promise<WallpaperEntryOutcome> => {
+      try {
+        const picked = await loadWallpaper();
+        if (activeSessionRef.current !== expected || wallpaperPickSeqRef.current !== seq) return "superseded";
+        if (picked.cancelled) {
+          setKeySaving("appearance.wallpaper", false);
+          return "superseded";
+        }
+        const status = await updatePreference("appearance.wallpaper", {
+          kind: "custom",
+          token: picked.token,
+          displayName: picked.displayName,
+          previewUrl: picked.previewUrl,
+        });
+        if (activeSessionRef.current !== expected || wallpaperPickSeqRef.current !== seq) return "superseded";
+        if (status === null) return "superseded";
+        return status.status === "applied" || status.status === "saved_requires_restart" ? "applied" : "failed";
+      } catch {
+        if (activeSessionRef.current !== expected || wallpaperPickSeqRef.current !== seq) return "superseded";
+        setKeySaving("appearance.wallpaper", false);
+        setKeyFeedback("appearance.wallpaper", { kind: "error", message: zhCN.settings.appearance.wallpaperPickError });
+        return "failed";
+      }
+    },
+    [setKeyFeedback, setKeySaving, updatePreference],
+  );
+
   const pickWallpaper = useCallback(async () => {
     if (!port?.pickWallpaper || !sessionId) return;
     const expected = sessionId;
+    const seq = ++wallpaperPickSeqRef.current;
     setKeySaving("appearance.wallpaper", true);
-    try {
-      const picked = await port.pickWallpaper({ expectedSessionId: expected });
-      if (activeSessionRef.current !== expected) return;
-      if (picked.cancelled) { setKeySaving("appearance.wallpaper", false); return; }
-      await updatePreference("appearance.wallpaper", {
-        kind: "custom", token: picked.token, displayName: picked.displayName, previewUrl: picked.previewUrl,
-      });
-    } catch {
-      if (activeSessionRef.current !== expected) return;
-      setKeySaving("appearance.wallpaper", false);
-      setKeyFeedback("appearance.wallpaper", { kind: "error", message: zhCN.settings.appearance.wallpaperPickError });
-    }
-  }, [port, sessionId, setKeyFeedback, setKeySaving, updatePreference]);
+    await applyWallpaperPick(expected, seq, () => port.pickWallpaper!({ expectedSessionId: expected }));
+  }, [applyWallpaperPick, port, sessionId, setKeySaving]);
+
+  const wallpaperFromEntry = useCallback(async (entryId: string): Promise<WallpaperEntryOutcome> => {
+    if (!port?.wallpaperFromEntry || !sessionId) return "failed";
+    const expected = sessionId;
+    const seq = ++wallpaperPickSeqRef.current;
+    setKeySaving("appearance.wallpaper", true);
+    return applyWallpaperPick(expected, seq, () => port.wallpaperFromEntry!({ expectedSessionId: expected, entryId }));
+  }, [applyWallpaperPick, port, sessionId, setKeySaving]);
 
   const pickDirectory = useCallback(async () => {
     if (!port?.pickDirectory || !sessionId) return;
@@ -458,6 +493,7 @@ export function useSettings({
     updatePreference,
     previewAppearance,
     pickWallpaper,
+    wallpaperFromEntry,
     pickDirectory,
     testAndSaveProxy,
     clearCache,

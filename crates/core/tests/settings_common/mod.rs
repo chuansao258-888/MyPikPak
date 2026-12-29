@@ -465,6 +465,7 @@ pub struct SettingsFixture {
     pub notifications: Arc<MemNotifications>,
     pub grants: Arc<MemDirectoryGrants>,
     pub wallpaper: Arc<MemWallpaper>,
+    pub wallpaper_source: Arc<MemWallpaperSource>,
     pub consumers: Arc<MemConsumers>,
     pub proxy_tester: Arc<MemProxyTester>,
     pub proxy_consumer: Arc<MemProxyConsumer>,
@@ -495,6 +496,7 @@ impl SettingsFixture {
         let notifications = Arc::new(MemNotifications::default());
         let grants = Arc::new(MemDirectoryGrants::default());
         let wallpaper = Arc::new(MemWallpaper::default());
+        let wallpaper_source = Arc::new(MemWallpaperSource::default());
         let consumers = Arc::new(MemConsumers::default());
         let proxy_tester = Arc::new(MemProxyTester::default());
         let proxy_consumer = Arc::new(MemProxyConsumer::default());
@@ -512,6 +514,7 @@ impl SettingsFixture {
             notifications: Some(notifications.clone()),
             directory_grants: Some(grants.clone()),
             wallpaper: Some(wallpaper.clone()),
+            wallpaper_source: Some(wallpaper_source.clone()),
             consumers: Some(consumers.clone()),
             proxy_tester: Some(proxy_tester.clone()),
             proxy_consumer: Some(proxy_consumer.clone()),
@@ -531,6 +534,7 @@ impl SettingsFixture {
             notifications,
             grants,
             wallpaper,
+            wallpaper_source,
             consumers,
             proxy_tester,
             proxy_consumer,

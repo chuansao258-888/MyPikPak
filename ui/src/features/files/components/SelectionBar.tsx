@@ -19,6 +19,7 @@ export interface SelectionBarProps {
   onRunStar: () => void;
   onRequestDetails: (entryId: string, anchor: HTMLElement) => void;
   onDownload?: (entries: DriveEntry[]) => void;
+  onSetWallpaper?: (entryId: string) => void;
   onOpenTarDialog: (origin: HTMLElement | null) => void;
   /** LC-56: set when every selected item is a `.tar` file. */
   onUnpackTar?: () => void;
@@ -33,10 +34,26 @@ function activeElement(): HTMLElement | null {
   return document.activeElement instanceof HTMLElement ? document.activeElement : null;
 }
 
+export function createWallpaperSelectionAction(
+  selectedEntries: readonly Pick<DriveEntry, "id" | "category">[],
+  onSetWallpaper?: (entryId: string) => void,
+): SelectionAction | null {
+  if (!onSetWallpaper || selectedEntries.length !== 1 || selectedEntries[0]?.category !== "image") {
+    return null;
+  }
+  const entryId = selectedEntries[0].id;
+  return {
+    id: "wallpaper",
+    icon: <Icon name="image" />,
+    label: zhCN.files.setAsWallpaper,
+    onSelect: () => onSetWallpaper(entryId),
+  };
+}
+
 export function createSelectionActionGroups({
   allSelectedPinned, onTogglePin, onAddToCollections, drivePort, selectedIds, selectedEntries,
   allSelectedStarred, hasMoveToTrash, hasCreateTarPack, onShare, onRunStar, onRequestDetails,
-  onDownload, onOpenTarDialog, onUnpackTar, onOpenPicker, onOpenRename, onBatchRename, onOpenTrashConfirm,
+  onDownload, onSetWallpaper, onOpenTarDialog, onUnpackTar, onOpenPicker, onOpenRename, onBatchRename, onOpenTrashConfirm,
   onFindDuplicates,
 }: SelectionBarProps): SelectionAction[][] {
   const group1: SelectionAction[] = [];
@@ -48,6 +65,10 @@ export function createSelectionActionGroups({
   const group2: SelectionAction[] = [];
   if (onFindDuplicates) group2.push({ id: "duplicates", icon: <Icon name="search" />, label: zhCN.files.findDuplicates, onSelect: onFindDuplicates });
   if (onDownload) group2.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(selectedEntries) });
+  const wallpaperAction = selectedIds.length === 1
+    ? createWallpaperSelectionAction(selectedEntries, onSetWallpaper)
+    : null;
+  if (wallpaperAction) group2.push(wallpaperAction);
   if (hasCreateTarPack) group2.push({ id: "archive", icon: <Icon name="archive" />, label: zhCN.files.tarPack, onSelect: () => onOpenTarDialog(activeElement()) });
   if (onUnpackTar) group2.push({ id: "unpack", icon: <Icon name="folder-open" />, label: zhCN.files.unpackTar, onSelect: onUnpackTar });
   if (drivePort.listFolders && drivePort.moveEntries) group2.push({ id: "move", icon: <Icon name="move" />, label: zhCN.files.moveTo, onSelect: () => onOpenPicker("move", activeElement()) });

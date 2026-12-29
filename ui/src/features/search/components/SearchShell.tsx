@@ -26,6 +26,7 @@ interface SearchShellProps {
   onOpenLocation?: (hit: import("../state/types").SearchHit) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   onDownload?: (entries: import("../../files").DriveEntry[]) => void;
+  onSetWallpaper?: (entryId: string) => void;
   onShare?: (entries: import("../../files").DriveEntry[], origin: HTMLElement | null) => void;
   /** COL-R09: App-owned collections picker shared with the Files page. */
   onAddToCollections?: (entryIds: string[]) => void;
@@ -73,6 +74,7 @@ export function SearchShell({
   onOpenLocation,
   onOpenMedia,
   onDownload,
+  onSetWallpaper,
   onShare,
   onAddToCollections,
   recentCollections,
@@ -173,6 +175,7 @@ export function SearchShell({
           onOpenLocation={onOpenLocation}
           onOpenMedia={onOpenMedia}
           onDownload={canDownload ? onDownload : undefined}
+          onSetWallpaper={onSetWallpaper}
           onShare={onShare}
           onAddToCollections={onAddToCollections}
           recentCollections={recentCollections}

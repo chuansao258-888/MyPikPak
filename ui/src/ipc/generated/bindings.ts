@@ -226,6 +226,7 @@ export const commands = {
 	settingsGet: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<SettingsSnapshotDto_Serialize>("settings_get", { input }, options),
 	settingsUpdate: (input: SettingsUpdateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SettingsApplyStatus>("settings_update", { input }, options),
 	settingsPickWallpaper: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickWallpaperResultDto_Serialize>("settings_pick_wallpaper", { input }, options),
+	settingsWallpaperFromEntry: (input: SettingsWallpaperFromEntryInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickWallpaperResultDto_Serialize>("settings_wallpaper_from_entry", { input }, options),
 	settingsTestProxy: (input: SettingsTestProxyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProxyTestResultDto_Serialize>("settings_test_proxy", { input }, options),
 	settingsClearCache: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ClearCacheResultDto>("settings_clear_cache", { input }, options),
 	desktopCheckUpdate: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<UpdateCheckResult_Serialize>("desktop_check_update", { input }, options),
@@ -4088,6 +4089,11 @@ export type SettingsUpdateInputDto_Serialize = {
 	expectedSessionId: string,
 	key: PreferenceKey,
 	value: PreferenceValueInputDto_Serialize,
+};
+
+export type SettingsWallpaperFromEntryInputDto = {
+	expectedSessionId: string,
+	entryId: string,
 };
 
 export type ShareCopiedDto = {

@@ -109,6 +109,7 @@ export interface WorkspacePagesProps {
     onDone?: () => void,
   ) => void;
   onShare: (entries: DriveEntry[], origin: HTMLElement | null) => void;
+  onSetWallpaper?: (entryId: string) => void;
   onTrashSucceeded: (entryIds: string[], options: { toast: boolean }) => void;
   onUndoTrash: () => Promise<TrashUndoResult>;
   onOpenArchive: (entry: OpenedArchive) => void;

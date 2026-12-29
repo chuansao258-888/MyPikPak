@@ -169,6 +169,7 @@ fn main() {
             "settings_get",
             "settings_update",
             "settings_pick_wallpaper",
+            "settings_wallpaper_from_entry",
             "settings_test_proxy",
             "settings_clear_cache",
             "account_get_security_summary",

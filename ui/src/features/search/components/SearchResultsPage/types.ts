@@ -16,6 +16,7 @@ export interface SearchResultsPageProps {
   onOpenLocation?: (hit: SearchHit) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
   onDownload?: (entries: DriveEntry[]) => void;
+  onSetWallpaper?: (entryId: string) => void;
   /** R59-E: shared Files selection actions on the search hits. */
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   /** COL-R09: App-owned collections picker, opened with the menu-scoped entry ids. */
