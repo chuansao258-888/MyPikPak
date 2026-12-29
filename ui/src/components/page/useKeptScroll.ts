@@ -81,10 +81,8 @@ export function useKeptScroll({
 
     lastActive.current = active;
     return () => {
-      if (active) {
-        scroll.removeEventListener("scroll", remember);
-        positions.current.set(scopeKey, Math.max(0, scroll.scrollTop));
-      }
+      // Never read scrollTop here: the next page already stands above this one, and scroll anchoring has added its height.
+      if (active) scroll.removeEventListener("scroll", remember);
       if (restoreHere && target !== null) scroll.removeEventListener("scroll", onScroll);
       if (frame !== null) cancelAnimationFrame(frame);
     };
