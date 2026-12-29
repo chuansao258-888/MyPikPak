@@ -1,6 +1,7 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { expectStepsAside } from "./helpers/stepsAside";
 import { CloudTasksPage } from "../../src/features/cloud-downloads";
 import type { IconName } from "../../src/components";
 import type {
@@ -262,4 +263,34 @@ it("A5 UI-63 a next page that fails ends the run and waits for the user", async 
   await userEvent.click(retry);
   expect(await screen.findByText("进行中.mkv")).toBeVisible();
   expect(listTasks).toHaveBeenCalledTimes(3);
+});
+
+it("lc126_cloud_task_remove_steps_aside", async () => {
+  let rejectRemove!: (error: unknown) => void;
+  const removeTask = vi.fn().mockImplementation(
+    () => new Promise<boolean>((_, reject) => { rejectRemove = reject; }),
+  );
+  const doneTask = task({ taskId: "cloud-done", fileName: "待删除.mkv", state: "completed" });
+  renderPage(
+    fakeCloud({ tasks: [doneTask], nextCursor: null, pending: [] }, { removeTask }).port,
+    snapshot(1, { completedCount: 1 }),
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "已完成" }));
+  const row = (await screen.findByText("待删除.mkv")).closest("[data-task-id]") as HTMLElement;
+  await user.click(within(row).getByRole("button", { name: "移除记录 待删除.mkv" }));
+  const dialog = await screen.findByRole("dialog", { name: "移除云任务记录？" });
+  await expectStepsAside({
+    confirm: () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "移除记录" }));
+    },
+    fail: async () => {
+      await act(async () => {
+        rejectRemove({ code: "network_failed", messageKey: "cloud.network_failed", retry: "manual" });
+      });
+    },
+    expectAfterFailure: () => {
+      expect(screen.getByText("待删除.mkv")).toBeVisible();
+    },
+  });
 });

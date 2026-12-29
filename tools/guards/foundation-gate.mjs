@@ -2271,6 +2271,144 @@ function remapBaselineKeys(value, renames) {
   return value;
 }
 
+const UX01_REGISTER_REL = 'ui/tests/unit/guards/ux01-confirm-register.ts';
+const BACKEND_FOUNDATION_REL = 'crates/desktop/tests/backend_foundation.rs';
+
+function countUx01RegisterKinds(text) {
+  if (!text) return { showsAnswer: 0, toRepair: 0 };
+  const showsAnswer = (text.match(/\bkind\s*:\s*["']shows-answer["']/g) ?? []).length;
+  const toRepair = (text.match(/\bkind\s*:\s*["']to-repair["']/g) ?? []).length;
+  return { showsAnswer, toRepair };
+}
+
+function parseSyncCommandList(text, constName = 'SYNC_MEMORY_COMMANDS') {
+  if (!text) return [];
+  const re = new RegExp(`const\\s+${constName}\\s*:\\s*&\\[&str\\]\\s*=\\s*&\\[([\\s\\S]*?)\\];`);
+  const match = re.exec(text);
+  if (!match) return [];
+  return [...match[1].matchAll(/"([A-Za-z0-9_]+)"/g)].map((m) => m[1]).sort();
+}
+
+function stripRustCommentsAndStrings(content) {
+  let out = '';
+  let i = 0;
+  while (i < content.length) {
+    const skipped = skipRustCommentOrString(content, i);
+    if (skipped > i) {
+      out += blankSpan(content.slice(i, skipped));
+      i = skipped;
+      continue;
+    }
+    out += content[i];
+    i += 1;
+  }
+  return out;
+}
+
+function isTauriCommandAttr(inner) {
+  return /^(?:tauri::)?command(?:\s*\(|$)/.test(inner.trim());
+}
+
+function findSyncCommandViolations(content, allowedNames) {
+  const production = stripRustCommentsAndStrings(stripCfgTestSpans(content));
+  const violations = [];
+  let i = 0;
+  while (i < production.length) {
+    if (production[i] === '#' && production[i + 1] !== '!') {
+      const attrEnd = matchAttributeEnd(production, i);
+      if (attrEnd === -1) {
+        i += 1;
+        continue;
+      }
+      const inner = production
+        .slice(i, attrEnd)
+        .replace(/^#\s*\[/, '')
+        .replace(/\]$/, '');
+      if (isTauriCommandAttr(inner)) {
+        let j = attrEnd;
+        while (j < production.length) {
+          if (/\s/.test(production[j])) {
+            j += 1;
+            continue;
+          }
+          if (production[j] === '#' && production[j + 1] !== '!') {
+            const nextEnd = matchAttributeEnd(production, j);
+            if (nextEnd !== -1) {
+              j = nextEnd;
+              continue;
+            }
+          }
+          break;
+        }
+        const sigMatch = /^(?:pub(?:\s*\([^)]*\))?\s+)?(?:(async)\s+)?(?:unsafe\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(
+          production.slice(j)
+        );
+        if (sigMatch && !sigMatch[1] && !allowedNames.has(sigMatch[2])) {
+          violations.push(sigMatch[2]);
+        }
+        i = j;
+        continue;
+      }
+      i = attrEnd;
+      continue;
+    }
+    i += 1;
+  }
+  return violations;
+}
+
+function findUx01SyncCommandViolations(root, entries) {
+  const rustEntries = entries.filter(
+    (entry) => entry.status !== 'D' && /^crates\/desktop\/src\/.*\.rs$/.test(entry.path)
+  );
+  if (rustEntries.length === 0) return [];
+  const backendText =
+    indexContent(root, BACKEND_FOUNDATION_REL) ?? headContent(root, BACKEND_FOUNDATION_REL) ?? '';
+  const allowedNames = new Set([
+    ...parseSyncCommandList(backendText, 'SYNC_MEMORY_COMMANDS'),
+    ...parseSyncCommandList(backendText, 'SYNC_DUPLICATES_PENDING_ASYNC'),
+  ]);
+  const findings = [];
+  for (const entry of rustEntries) {
+    const content = indexContent(root, entry.path);
+    if (!content) continue;
+    for (const name of findSyncCommandViolations(content, allowedNames)) {
+      findings.push({
+        rule: 'LC-126',
+        file: entry.path,
+        message: `synchronous command "${name}" is not in SYNC_MEMORY_COMMANDS or SYNC_DUPLICATES_PENDING_ASYNC`,
+        fix: 'make the command async and use run_blocking/timed_command',
+        always: true,
+        waivable: false,
+        category: 'lc126-sync-command',
+      });
+    }
+  }
+  return findings;
+}
+
+function findUx01ToRepairIncreases(root, entries) {
+  const touched = entries.some((entry) => entry.path === UX01_REGISTER_REL);
+  if (!touched) return [];
+  const oldText = headContent(root, UX01_REGISTER_REL);
+  // The commit that brings the register sets its counts; a removed register fails its own guard.
+  if (!oldText) return [];
+  const oldCounts = countUx01RegisterKinds(oldText);
+  const newCounts = countUx01RegisterKinds(indexContent(root, UX01_REGISTER_REL));
+  if (newCounts.toRepair > oldCounts.toRepair) {
+    return [{
+      rule: 'LC-126',
+      file: UX01_REGISTER_REL,
+      message: `to-repair count increased ${oldCounts.toRepair} → ${newCounts.toRepair}; to-repair may never grow`,
+      fix: 'close the surface in the same frame and register it as steps-aside with a G3 test',
+      always: true,
+      waivable: false,
+      category: 'ux01-to-repair',
+    }];
+  }
+  return [];
+}
+
 function findBaselineIncreases(root, entries) {
   const increases = findUiAllowlistGroupIncreases(root, entries);
   const renames = entries.some((entry) => isGuardedBaselinePath(entry.path))
@@ -2279,6 +2417,24 @@ function findBaselineIncreases(root, entries) {
   for (const entry of entries) {
     const rel = entry.path;
     if (UI_ALLOWLIST_DIR_RE.test(rel)) continue;
+    if (rel === UX01_REGISTER_REL && entry.status !== 'D') {
+      const oldText = headContent(root, entry.oldPath || rel);
+      if (!oldText) continue;
+      const oldCounts = countUx01RegisterKinds(oldText);
+      const newCounts = countUx01RegisterKinds(indexContent(root, rel));
+      if (newCounts.showsAnswer > oldCounts.showsAnswer) increases.push(`${rel}#shows-answer`);
+      continue;
+    }
+    if (rel === BACKEND_FOUNDATION_REL && entry.status !== 'D') {
+      const oldText = headContent(root, entry.oldPath || rel);
+      const newText = indexContent(root, rel);
+      for (const constName of ['SYNC_MEMORY_COMMANDS', 'SYNC_DUPLICATES_PENDING_ASYNC']) {
+        if (oldText?.includes(`const ${constName}`) && entryListHasIncrease(parseSyncCommandList(oldText, constName), parseSyncCommandList(newText, constName))) {
+          increases.push(`${rel}#${constName}`);
+        }
+      }
+      continue;
+    }
     if (!isGuardedBaselinePath(rel)) continue;
     if (entry.status === 'D') continue;
     const oldText = headContent(root, entry.oldPath || rel);
@@ -2327,6 +2483,8 @@ function collectStagedFindings(root, entries) {
     });
   }
   findings.push(...scanTestWeakening(root, entries));
+  findings.push(...findUx01ToRepairIncreases(root, entries));
+  findings.push(...findUx01SyncCommandViolations(root, entries));
   findings.push(...findG14(root, entries));
   findings.push(...findG15(root, entries));
   findings.push(...findG17(root));
@@ -2526,6 +2684,9 @@ export {
   parseAllowlistItems,
   stripUiAllowlistProse,
   remapAllowlistItem,
+  countUx01RegisterKinds,
+  parseSyncCommandList,
+  findSyncCommandViolations,
   FIX_G13,
   FIX_G16,
   FIX_G17,

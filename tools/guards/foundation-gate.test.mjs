@@ -20,6 +20,9 @@ import {
   UI_RULES,
   eslintBaselineHasIncrease,
   eslintEntryIdentity,
+  countUx01RegisterKinds,
+  parseSyncCommandList,
+  findSyncCommandViolations,
 } from './foundation-gate.mjs';
 
 // Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
@@ -675,7 +678,7 @@ test('g13_rust_ignoring_an_existing_test_needs_waiver', () => {
 test('g14_ipc_change_without_bindings_fails', () => {
   const dir = initHookRepo();
   try {
-    writeFixtureFile(dir, 'crates/desktop/src/commands/demo.rs', '#[tauri::command]\npub fn demo() {}\n');
+    writeFixtureFile(dir, 'crates/desktop/src/commands/demo.rs', '#[tauri::command]\npub async fn demo() {}\n');
     assert.equal(runGit(dir, 'add', 'crates/desktop/src/commands/demo.rs').status, 0);
     const refused = gitCommit(dir, 'feat: command edit');
     assert.notEqual(refused.status, 0, refused.stdout + refused.stderr);
@@ -702,7 +705,7 @@ test('g14_ipc_change_without_bindings_fails', () => {
 const DEMO_COMMAND_RS = [
   '#[tauri::command]',
   '#[specta::specta]',
-  'pub fn demo(value: u32) -> u32 {',
+  'pub async fn demo(value: u32) -> u32 {',
   '    let doubled = value * 2;',
   '    doubled + 1',
   '}',
@@ -785,8 +788,8 @@ test('g14_command_signature_change_without_bindings_fails', () => {
       dir,
       'crates/desktop/src/commands/demo.rs',
       DEMO_COMMAND_RS.replace(
-        'pub fn demo(value: u32) -> u32 {',
-        'pub fn demo(value: u32, extra: u32) -> u32 {'
+        'pub async fn demo(value: u32) -> u32 {',
+        'pub async fn demo(value: u32, extra: u32) -> u32 {'
       )
     );
     assert.equal(
@@ -2315,4 +2318,127 @@ test('eslint_site_key_entries_keep_tag_identity', () => {
   assert.equal(eslintEntryIdentity(`(G7) site:${ESLINT_HEX_A}`), 'G7');
   assert.equal(eslintEntryIdentity(`(UI-R30) site:${ESLINT_HEX_B}`), 'UI-R30');
   assert.equal(eslintEntryIdentity(`(G7/UI-R30) site:${ESLINT_HEX_C}`), 'UI-R30');
+});
+
+test('lc126_gt3_sync_command_detection', () => {
+  const allowed = new Set(['capability_get', 'duplicates_find']);
+  assert.deepEqual(
+    findSyncCommandViolations('#[tauri::command]\npub fn plain_sync() {}\n', allowed),
+    ['plain_sync']
+  );
+  assert.deepEqual(
+    findSyncCommandViolations('#[command(rename_all = "snake_case")]\npub fn arg_sync() {}\n', allowed),
+    ['arg_sync']
+  );
+  assert.deepEqual(
+    findSyncCommandViolations(
+      '#[tauri::command]\n// comment in between\n#[specta::specta]\n/* block */ pub(crate) fn attr_sync() {}\n',
+      allowed
+    ),
+    ['attr_sync']
+  );
+  assert.deepEqual(
+    findSyncCommandViolations(
+      '// #[tauri::command]\npub fn commented_out() {}\n/* #[command]\npub fn block_commented() {} */\nlet s = "#[tauri::command] pub fn in_string() {}";\n',
+      allowed
+    ),
+    []
+  );
+  assert.deepEqual(
+    findSyncCommandViolations(
+      '#[tauri::command]\npub fn capability_get() {}\n#[command]\npub fn duplicates_find() {}\n',
+      allowed
+    ),
+    []
+  );
+  assert.deepEqual(
+    findSyncCommandViolations(
+      '#[tauri::command]\npub async fn async_cmd() {}\n#[command(rename_all = "snake_case")]\n#[specta::specta]\npub(crate) async fn async_with_attr() {}\n',
+      allowed
+    ),
+    []
+  );
+});
+
+test('lc126_gt3_staged_sync_command_fails_even_with_waiver', () => {
+  const backendRel = 'crates/desktop/tests/backend_foundation.rs';
+  const cmdRel = 'crates/desktop/src/commands/new_sync.rs';
+  const baseBackend = [
+    'const SYNC_MEMORY_COMMANDS: &[&str] = &[',
+    '    "capability_get",',
+    '];',
+    'const SYNC_DUPLICATES_PENDING_ASYNC: &[&str] = &[];',
+    '',
+  ].join('\n');
+  const dir = initHookRepo({ [backendRel]: baseBackend });
+  try {
+    writeFixtureFile(dir, cmdRel, '#[tauri::command]\npub fn rogue_sync() {}\n');
+    writeFixtureFile(dir, 'ui/src/ipc/generated/bindings.ts', 'export const ok = true;\n');
+    assert.equal(runGit(dir, 'add', cmdRel, 'ui/src/ipc/generated/bindings.ts').status, 0);
+    const refused = gitCommit(dir, 'feat: sync cmd\n\nGATE-WAIVER: user 2026-12-29 "ok"');
+    assert.notEqual(refused.status, 0, refused.stdout + refused.stderr);
+    assert.match(refused.stdout + refused.stderr, /LC-126/);
+    assert.match(refused.stdout + refused.stderr, /rogue_sync/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('lc126_g4_shows_answer_and_g5_need_waiver_and_to_repair_never_grows', () => {
+  const registerRel = 'ui/tests/unit/guards/ux01-confirm-register.ts';
+  const backendRel = 'crates/desktop/tests/backend_foundation.rs';
+  const baseRegister = [
+    'export const UX01_CONFIRM_REGISTER = [',
+    '  { kind: "shows-answer" },',
+    '  { kind: "to-repair" },',
+    '];',
+    '',
+  ].join('\n');
+  const baseBackend = [
+    'const SYNC_MEMORY_COMMANDS: &[&str] = &[',
+    '    "capability_get",',
+    '];',
+    'const SYNC_DUPLICATES_PENDING_ASYNC: &[&str] = &[',
+    '    "duplicates_find",',
+    '];',
+    '',
+  ].join('\n');
+
+  assert.deepEqual(countUx01RegisterKinds(baseRegister), { showsAnswer: 1, toRepair: 1 });
+  assert.deepEqual(parseSyncCommandList(baseBackend, 'SYNC_MEMORY_COMMANDS'), ['capability_get']);
+  assert.deepEqual(parseSyncCommandList(baseBackend, 'SYNC_DUPLICATES_PENDING_ASYNC'), ['duplicates_find']);
+
+  const dir = initHookRepo({ [registerRel]: baseRegister, [backendRel]: baseBackend });
+  try {
+    // 1. Growing shows-answer without waiver fails; with waiver passes.
+    writeFixtureFile(dir, registerRel, baseRegister.replace('];', '  { kind: "shows-answer" },\n];'));
+    assert.equal(runGit(dir, 'add', registerRel).status, 0);
+    const showsRefused = gitCommit(dir, 'feat: add shows-answer');
+    assert.notEqual(showsRefused.status, 0, showsRefused.stdout + showsRefused.stderr);
+    assert.match(showsRefused.stdout + showsRefused.stderr, /WAIVER/);
+    const showsWaived = gitCommit(dir, 'feat: add shows-answer\n\nGATE-WAIVER: user 2026-12-29 "ok"');
+    assert.equal(showsWaived.status, 0, showsWaived.stdout + showsWaived.stderr);
+
+    // 2. Growing to-repair fails even WITH a GATE-WAIVER.
+    writeFixtureFile(dir, registerRel, baseRegister.replace('];', '  { kind: "shows-answer" },\n  { kind: "to-repair" },\n];'));
+    assert.equal(runGit(dir, 'add', registerRel).status, 0);
+    const repairWaived = gitCommit(dir, 'feat: add to-repair\n\nGATE-WAIVER: user 2026-12-29 "ok"');
+    assert.notEqual(repairWaived.status, 0, repairWaived.stdout + repairWaived.stderr);
+    assert.match(repairWaived.stdout + repairWaived.stderr, /to-repair may never grow/);
+
+    // Reset register to clean HEAD state before testing G5.
+    writeFixtureFile(dir, registerRel, baseRegister.replace('];', '  { kind: "shows-answer" },\n];'));
+    assert.equal(runGit(dir, 'add', registerRel).status, 0);
+
+    // 3. Growing G5 SYNC_MEMORY_COMMANDS without waiver fails; with waiver passes.
+    writeFixtureFile(dir, backendRel, baseBackend.replace('"capability_get",', '"capability_get",\n    "extra_sync",'));
+    assert.equal(runGit(dir, 'add', backendRel).status, 0);
+    const syncRefused = gitCommit(dir, 'feat: add sync command');
+    assert.notEqual(syncRefused.status, 0, syncRefused.stdout + syncRefused.stderr);
+    assert.match(syncRefused.stdout + syncRefused.stderr, /WAIVER/);
+    const syncWaived = gitCommit(dir, 'feat: add sync command\n\nGATE-WAIVER: user 2026-12-29 "ok"');
+    assert.equal(syncWaived.status, 0, syncWaived.stdout + syncWaived.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

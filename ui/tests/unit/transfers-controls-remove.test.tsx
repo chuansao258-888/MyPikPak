@@ -5,6 +5,7 @@
 // reports — drive TransfersPage and assert the same requests.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { expectStepsAside } from "./helpers/stepsAside";
 import { TransfersPage } from "../../src/features/transfers";
 import type { TransferTask } from "../../src/features/transfers";
 import { port, snapshot, task } from "./transfer-fixture";
@@ -158,4 +159,27 @@ it("LC-31(b) remove dialog labels a running upload task as 上传中", () => {
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByText("上传中")).toBeVisible();
   expect(within(dialog).queryByText("下载中")).toBeNull();
+});
+
+it("lc126_transfer_delete_steps_aside", async () => {
+  let rejectRemove!: (error: unknown) => void;
+  const transferPort = mountTasks("completed", task("completed"));
+  vi.mocked(transferPort.removeRecords).mockImplementation(
+    () => new Promise((_, reject) => { rejectRemove = reject; }),
+  );
+  fireEvent.click(screen.getByRole("option", { name: /fixture.bin/ }));
+  openDeleteFromBar();
+  const dialog = screen.getByRole("dialog");
+  await expectStepsAside({
+    confirm: () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "仅移除记录" }));
+    },
+    fail: async () => {
+      await waitFor(() => expect(rejectRemove).toBeTypeOf("function"));
+      rejectRemove(new Error("remove failed"));
+    },
+    expectAfterFailure: () => {
+      expect(screen.getByRole("option", { name: /fixture.bin/ })).toBeVisible();
+    },
+  });
 });
