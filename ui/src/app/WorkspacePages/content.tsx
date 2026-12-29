@@ -29,8 +29,10 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
   const collectionFolderPageRef = useRef<HTMLDivElement>(null);
   const collectionFolderTailRef = useRef<HTMLDivElement>(null);
   const [collectionFolderTarget, setCollectionFolderTarget] = useState<{ id: string; breadcrumbs: Breadcrumb[] } | null>(null);
-  const [libraryMounted, setLibraryMounted] = useState(activePage === "library");
-  useEffect(() => { if (activePage === "library") setLibraryMounted(true); }, [activePage]);
+  const [libraryVisited, setLibraryVisited] = useState(activePage === "library");
+  useEffect(() => { if (activePage === "library") setLibraryVisited(true); }, [activePage]);
+  // LC-127: mounted in the frame of the press; waiting for the effect left one empty frame.
+  const libraryMounted = libraryVisited || activePage === "library";
   useEffect(() => {
     if (!libraryPort) return;
     let unsubscribe: (() => void) | undefined;

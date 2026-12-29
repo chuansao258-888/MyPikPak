@@ -34,6 +34,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 - A picture no longer flashes when the original has loaded.
 - With a transparent look, "View folder" and "Undo" in the notice at the bottom stay blue instead of taking the colour of the text.
 - The sidebar and the top bar no longer have a harsh white line at their edge over a dark wallpaper with a transparent look.
+- The first press on the floating ball, 设置, 上传 or 加入片单 opens its window at once instead of after a pause with a flash. The library no longer starts with an empty page the first time.
 - "Retry failed" on the duplicates page leaves out the copies marked to stay.
 - The cards of the duplicates page look the same before and after scrolling.
 - Going back to a folder you have just seen shows its thumbnails at once. They no longer flash now and then.

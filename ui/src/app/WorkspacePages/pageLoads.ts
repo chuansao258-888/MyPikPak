@@ -13,16 +13,18 @@ const cloudDownloadsModule = createPreloadableModule(() => import("../../feature
 const sharesModule = createPreloadableModule(() => import("../../features/shares"));
 const transfersModule = createPreloadableModule(() => import("../../features/transfers"));
 const batchRenameModule = createPreloadableModule(() => import("../../features/batch-rename"));
+const settingsModule = createPreloadableModule(() => import("../../features/settings"));
+const uploadsModule = createPreloadableModule(() => import("../../features/uploads"));
 
-export const loadCollections = collectionsModule.load;
-export const loadHistory = historyModule.load;
-export const loadTrash = trashModule.load;
-export const loadArchive = archiveModule.load;
-export const loadCloudDownloads = cloudDownloadsModule.load;
-export const loadShares = sharesModule.load;
-export const loadTransfers = transfersModule.load;
-export const loadBatchRename = batchRenameModule.load;
-export const loadScrape = scrapeModule.load;
+/** Everything above, loaded while the app is idle, so that the first visit looks like every other one. */
+const surfaceModules = [
+  collectionsModule, libraryModule, scrapeModule, historyModule, trashModule, archiveModule,
+  cloudDownloadsModule, sharesModule, transfersModule, batchRenameModule, settingsModule, uploadsModule,
+];
+
+export function preloadSurfaces(): void {
+  for (const module of surfaceModules) void module.load().catch(() => undefined);
+}
 
 export function isPageModuleResolved(page: "transfers" | "trash" | "shares" | "history" | "archive" | "library") {
   switch (page) {
@@ -46,4 +48,9 @@ export const SharesPage = preloadableLazy(sharesModule, (m) => m.SharesPage);
 export const TransfersPage = preloadableLazy(transfersModule, (m) => m.TransfersPage);
 export const DownloadConfirmDialog = preloadableLazy(transfersModule, (m) => m.DownloadConfirmDialog);
 export const BatchRenameDialog = preloadableLazy(batchRenameModule, (m) => m.BatchRenameDialog);
+// LC-127: a loaded dialog opens in the frame of the press. Plain `lazy` held its first opening back for 300 ms.
+export const CloudCreateDialog = preloadableLazy(cloudDownloadsModule, (m) => m.CloudCreateDialog);
+export const CollectionPickerDialog = preloadableLazy(collectionsModule, (m) => m.CollectionPickerDialog);
+export const SettingsModal = preloadableLazy(settingsModule, (m) => m.SettingsModal);
+export const UploadConfirmDialog = preloadableLazy(uploadsModule, (m) => m.UploadConfirmDialog);
 export const ProgressView = preloadableLazy(batchRenameModule, (m) => m.ProgressView);
